@@ -37,26 +37,42 @@ pub(crate) fn potential_cells_only<
     cells: &mut [u32; unit::CELLS],
     memo: Option<&mut plain::Memo>,
 ) -> Result<bool, StepError> {
-    *cells = mana::pool(cx.g, seat);
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
     let prog = cx.env.derive.prog;
+    let trig_ok = !prog.has_mana_trigger()
+        || gx_view::derive::fresh_or_answered(&*cx.d, gx_view::derive::ViewId::TrigIndex);
+    if trig_ok && let Some(hit) = super::cache::try_load_cells(cx, seat, cells) {
+        return Ok(hit);
+    }
+    *cells = mana::pool(cx.g, seat);
     if gx_view::act_sets::walked(&cx.d.view(), usize::from(seat), true).mask() == 0 {
-        return Ok(!prog.has_mana_trigger()
-            || gx_view::derive::fresh_or_answered(&*cx.d, gx_view::derive::ViewId::TrigIndex));
+        if trig_ok {
+            super::cache::store_cells(cx, seat, cells);
+        }
+        return Ok(trig_ok);
     }
     // CR 106.12a: a "tapped for mana" trigger or flexible source needs the full
     // walk whenever at least one mana source is live; when tapped out, the pool
     // alone is already exact.
     if prog.features().flex_mana || prog.has_mana_trigger() {
-        let no_trig = !prog.has_mana_trigger()
-            || gx_view::derive::fresh_or_answered(&*cx.d, gx_view::derive::ViewId::TrigIndex);
-        return Ok(no_trig && !super::super::walk::any_live_mana(cx, seat));
+        let ok = trig_ok && !super::super::walk::any_live_mana(cx, seat);
+        if ok {
+            super::cache::store_cells(cx, seat, cells);
+        }
+        return Ok(ok);
     }
     // A mana ability with a mana cost is no cell (CR 605.1a): the full walk reads it.
+    let outer = core::mem::take(&mut cx.env.cond_read);
     let note = super::coupled::begin(cx);
     let ok = potential_cells_only_nonempty(cx, seat, cells, memo);
     let seen = super::coupled::end(cx, note);
-    Ok(ok? && seen == [0; 2])
+    let read = cx.env.cond_read;
+    cx.env.cond_read |= outer;
+    let res = ok? && seen == [0; 2];
+    if res && !read {
+        super::cache::store_cells(cx, seat, cells);
+    }
+    Ok(res)
 }
 
 /// Static plain-mana classification for precomputation (`FlatBook`): `None` if

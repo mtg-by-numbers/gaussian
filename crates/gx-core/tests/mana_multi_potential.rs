@@ -519,6 +519,7 @@ fn spending_a_multi_source_removes_it() {
 
     // Tap the first multi source as if spent for another cost.
     w.g.slots[usize::from(BASE_SLOT)].status |= status::TAPPED;
+    gx_state::event::EmitDerived::regions(&mut *w.d).bump(gx_state::event::facet::TAPPED);
     let armed = gx_alloc::check::arm();
     let (n, approx) = w.enumerate_window(&p);
     let has_cast = w.offered(n).iter().any(|&c| class_of(c) == class::CAST);

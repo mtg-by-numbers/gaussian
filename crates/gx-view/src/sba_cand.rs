@@ -625,6 +625,7 @@ fn refresh_objects(
         sba_cand: &[],
         repl_index: &[],
         mana_potential: &[],
+        cast_cand: &[],
         chars: &*r.parts.chars,
         // `act_sets::try_classify` reads the granted abilities (CR 113.10a).
         chars_spill: &*r.parts.chars_spill,

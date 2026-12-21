@@ -416,7 +416,6 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
     ) -> Result<(), StepError> {
-        let approx = cx.env.mana_approx;
         let s = self
             .full
             .insert(mana::Supply::of([0; gx_state::event::mana::CELLS]));
@@ -424,8 +423,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         let plain = self
             .plain
             .get_or_insert_with(super::super::activate::PlainMemo::new);
-        super::super::activate::try_potential_met(cx, seat, s, met, Some(plain))?;
-        self.exact = super::super::activate::Afford::exact_of(s, approx, cx.env.mana_approx);
+        self.exact = super::super::activate::try_potential_met(cx, seat, s, met, Some(plain))?;
         if self.yard.is_some() {
             self.hold_back(cx, seat)?;
         }

@@ -260,6 +260,7 @@ files! {
     loop_tally_threshold = "loop_tally_threshold.rs",
     lose_game_overflow = "lose_game_overflow.rs",
     loyalty_abilities = "loyalty_abilities.rs",
+    mana_cast_memo_parity = "mana_cast_memo_parity.rs",
     mana_filter_spare = "mana_filter_spare.rs",
     mana_flex = "mana_flex.rs",
     mana_flex_buckets = "mana_flex_buckets.rs",

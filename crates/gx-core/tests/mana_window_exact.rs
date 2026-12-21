@@ -683,6 +683,7 @@ fn cast_listed(cost: Pips, flex: bool, life: Option<i32>, cards: &[u16]) -> bool
     let d = w.priority();
     if let Some(lp) = life {
         w.g.seats[usize::from(a)].life = lp;
+        gx_state::event::EmitDerived::regions(&mut *w.d).bump(gx_state::event::facet::LIFE);
     }
     w.with(|cx| {
         let (mut buf, f) = ([0u32; 32], cx.frame(d.frame).unwrap());

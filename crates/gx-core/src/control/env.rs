@@ -78,6 +78,11 @@ pub struct Env<'a, C> {
     /// characteristic the move of a card from a hand cannot change
     /// (`gx_view::chars::hand_stack_writes`) keeps the condition's answer.
     pub cond_fields: gx_state::event::chars_field::FieldMask,
+    /// A cast restriction read a step-dependent combat window or "when attacked
+    /// this step" check (`cast::turn_bound::allows`, CR 506.8, 508.1). Scratch,
+    /// cleared and read per priority listing so `cast_cand` marks its memo
+    /// step-exact.
+    pub step_read: bool,
     /// While set, a mana ability's forage leg counts nothing (CR 701.61a;
     /// `activate::potential::legs::yard`): a delve or convoke cast is tested
     /// again as if no forage leg were there (`cast::convoke::forage`).
@@ -198,6 +203,7 @@ macro_rules! core_scratch {
                     cond_read: false,
                     cond_always: false,
                     cond_fields: 0,
+                    step_read: false,
                     forage_off: false,
                     forage_took: false,
                     restricted_mana: prog.has_restricted_mana(),

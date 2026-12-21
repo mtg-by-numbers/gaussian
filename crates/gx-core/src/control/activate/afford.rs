@@ -302,13 +302,11 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let (pot, met) = match af.pot.as_ref() {
         Some((pot, met)) => (pot, met),
         None => {
-            let approx = cx.env.mana_approx;
             let plain = af.plain.get_or_insert_with(super::plain::Memo::new);
             let (pot, met) = af
                 .pot
                 .insert((Supply::of([0; gx_state::event::mana::CELLS]), Met::new()));
-            try_potential_met(cx, seat, pot, met, Some(plain))?;
-            af.exact = is_exact(pot, approx, cx.env.mana_approx);
+            af.exact = try_potential_met(cx, seat, pot, met, Some(plain))?;
             (&*pot, &*met)
         }
     };

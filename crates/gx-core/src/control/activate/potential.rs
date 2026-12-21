@@ -5,6 +5,7 @@
 
 mod alts;
 mod branch;
+mod cache;
 mod cells;
 pub(in crate::control::activate) mod coupled;
 pub(in crate::control::activate) mod each;
@@ -511,14 +512,20 @@ pub fn potential_into<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let _ = try_potential_into(cx, seat, s);
 }
 
-/// Fallible [`potential_into`]: propagates view-pool capacity stalls (D5).
+/// Fallible [`potential_into`]: propagates view-pool capacity stalls (D5),
+/// serving from `derived.mana_potential`'s per-seat `SeatSupply` cache when fresh.
 #[inline]
 pub(crate) fn try_potential_into<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    try_potential_into_without(cx, seat, ([None, None], None), s)
+    cx.pull(gx_view::derive::ViewId::SbaCand)?;
+    if cache::try_load_supply(cx, seat, s, None).is_some() {
+        return Ok(());
+    }
+    let mut met = Met::new();
+    try_potential_met(cx, seat, s, &mut met, None).map(|_| ())
 }
 
 /// [`potential_into`] less the source in slot `skip`: what `seat` could pay

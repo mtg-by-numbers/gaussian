@@ -556,6 +556,7 @@ fn dual_use_mana_creature_not_double_counted_and_sick_still_convokes() {
     );
 
     w.g.slots[usize::from(dork)].status |= status::SICK;
+    gx_state::event::EmitDerived::regions(&mut *w.d).bump(gx_state::event::facet::CONTROL_SINCE);
     assert!(w.castable(0, small), "sick dork still convokes {{G}}");
     assert!(!w.castable(0, big));
 }
