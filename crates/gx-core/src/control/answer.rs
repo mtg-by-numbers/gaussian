@@ -7,7 +7,9 @@ use gx_state::event::{EmitError, Guard, commit_guard, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal, MarkOps};
 use gx_state::rng::ChanceSource;
 
-use super::{Ctx, Decision, FrameKind, FrameRef, GameStore, StepError, legal, resume, stall};
+use super::{
+    Ctx, Decision, DecisionKind, FrameKind, FrameRef, GameStore, StepError, legal, resume, stall,
+};
 
 pub(super) fn answer_decision<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -22,6 +24,17 @@ pub(super) fn answer_decision<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         return Err(StepError::OutOfRange);
     }
     let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
+    // Snapshot before `legal::try_nth` (which pulls `SbaCand`): a raw `emit`,
+    // SBA candidate, or pending trigger injected while this priority decision
+    // was open leaves `SbaCand` stale/non-empty or `pending_free` non-full, so
+    // a pass must re-run CR 117.5.
+    let clean_pass = posing.kind == FrameKind::Priority
+        && gx_view::derive::fresh_or_answered(&*cx.d, gx_view::derive::ViewId::SbaCand)
+        && gx_view::derive::Buffer::view(&*cx.d)
+            .sba_cand
+            .get(0..4)
+            .is_some_and(|b| b == [0; 4])
+        && cx.g.regions().pending_free.iter().all(|&w| w == u32::MAX);
     let id = legal::Id {
         addr: legal::store_addr(cx.g),
         generation: tag,
@@ -43,7 +56,7 @@ pub(super) fn answer_decision<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         None => legal::try_nth(cx, posing, dec.kind, index as u32)?.ok_or(StepError::OutOfRange)?,
     };
     legal::clear_tag(cx.env.legal_tag);
-    answer_atomic(cx, dec, posing, code)
+    answer_atomic(cx, dec, posing, code, clean_pass)
 }
 
 /// Debug builds only (04 "Invariants and verify"): a code `apply` read from
@@ -86,6 +99,11 @@ fn cached_is_listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
 }
 
+/// Mark-buffer headroom for an unguarded priority pass under an open mark
+/// (`ChoiceMade` 16 B, optional mutant `FrameSet` 16 B, `FrameSet` 16 B,
+/// `next_batch` 16 B, `PriorityTo` 16 B).
+const PASS_MARK_ROOM: usize = 128;
+
 /// Mark-buffer headroom for an unguarded priority cast or activation under an
 /// open mark (`on_answer` 16 B, `ChoiceMade` 16 B, `FullMark` up to 32 B,
 /// `FramePush` up to 72 B, `count_answer` 16 B).
@@ -111,7 +129,13 @@ fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     dec: Decision,
     posing: FrameRef,
     code: u32,
+    clean_pass: bool,
 ) -> Result<(), StepError> {
+    if fast_pass(cx, dec, posing, code) {
+        cx.answer(dec.frame, code)?;
+        super::loops::on_answer_and_count(cx, dec, code)?;
+        return super::priority::resume_pass(cx, posing, dec, clean_pass);
+    }
     if opens_own_mark(cx, posing, code) {
         // 04 "apply": `begin`'s checks run before any write, so a refused
         // code leaves the decision pending; the
@@ -150,6 +174,28 @@ fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return super::loops::count_answer(cx, dec, code);
     }
     commit_guard::<J, L, G>(cx.g, cx.log, m).map_err(|e| StepError::from(EmitError::Mark(e)))
+}
+
+/// Whether `code`, answering `posing`, is a priority pass whose writes
+/// (`ChoiceMade`, `FrameSet`, `PriorityTo`) cannot fail once mark-buffer
+/// headroom holds, so opening and committing a guard is skipped (04 "apply").
+fn fast_pass<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    dec: Decision,
+    posing: FrameRef,
+    code: u32,
+) -> bool {
+    use crate::legal::{class, class_of};
+    use gx_state::store::d04_control_stack::FramePriority;
+    if posing.kind != FrameKind::Priority
+        || dec.kind != DecisionKind::Priority
+        || class_of(code) != class::PASS
+        || usize::from(posing.size) < FramePriority::SIZE
+    {
+        return false;
+    }
+    let r = cx.g.regions();
+    !r.mb.is_open() || r.mb.free() >= PASS_MARK_ROOM
 }
 
 /// Whether `code`, answering `posing`, is a priority cast or activation

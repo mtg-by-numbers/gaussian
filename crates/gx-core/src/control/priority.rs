@@ -54,6 +54,9 @@ const HOLDER: usize = offset_of!(SeatHeader, priority);
 pub mod flag {
     /// CR 117.5's loop has run since the last action or resolution.
     pub const LOOP_DONE: u8 = 1;
+    /// Last CR 117.5 loop ended after a quiet SBA pass (`sba::QUIET`): a pass
+    /// must re-run the loop before the next seat gets priority (CR 704.3).
+    pub const RECHECK_SBA: u8 = 2;
 }
 
 /// The seats in APNAP order from `start` (CR 101.4; 13 "APNAP"): turn order
@@ -151,7 +154,7 @@ pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
     // Engine point (CR 508.2b): the attackers' triggers wait until the active
     // seat has had priority.
-    let flow = if (gx_state::mutant::on("attack-triggers-after-priority")
+    let flow = if (attack_triggers_after_priority_point()
         && cx.g.regions().turn_plan.cursor == super::step::id::ATTACKERS
         && holder(cx.g) == super::step::active(cx.g))
         || triggers_wait_for_a_pass(cx)
@@ -168,12 +171,22 @@ pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 
 /// Engine point (CR 117.2a): wrong, a waiting trigger goes on the stack only
 /// once the priority holder has passed, not each time a player would receive
+#[inline(always)]
+fn attack_triggers_after_priority_point() -> bool {
+    gx_state::mutant::on("attack-triggers-after-priority")
+}
+
+#[inline(always)]
+fn triggers_wait_for_a_pass_point() -> bool {
+    gx_state::mutant::on("triggers-wait-for-a-pass")
+}
+
 /// priority. Debug builds only: in release the call folds to `false`.
 #[inline(always)]
 fn triggers_wait_for_a_pass<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
-    gx_state::mutant::on("triggers-wait-for-a-pass")
+    triggers_wait_for_a_pass_point()
         && cx
             .top()
             .filter(|t| t.kind == FrameKind::Priority)
@@ -469,7 +482,7 @@ fn departures<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let w = cx.read(at + PASSES, 4) as u32;
     let n = cx.seats();
     let p = passes_after(passes, was, gone, h, n);
-    let stale = u32::from(flag::LOOP_DONE | super::sba::QUIET) << 16;
+    let stale = u32::from(flag::LOOP_DONE | flag::RECHECK_SBA | super::sba::QUIET) << 16;
     let w = (w & !0xffff & !stale) | u32::from(p) | u32::from(live) << 8;
     cx.set(at + PASSES, 4, w as u64)?;
     Ok(Word {
@@ -519,10 +532,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if let Some(flow) = before_priority(cx)? {
             return Ok(flow);
         }
-        // Both hooks idle: a quiet mark the SBA hook skipped on is cleared
-        // here, in the one write that sets the loop-done flag (CR 117.5, 704.3: the next action
-        // is checked).
-        let fl = (fl & !super::sba::QUIET) | flag::LOOP_DONE;
+        // Clear `QUIET` and set `LOOP_DONE` (CR 117.5, 704.3); remember a quiet
+        // SBA pass in `RECHECK_SBA` so a pass still re-checks SBAs.
+        let recheck = if fl & super::sba::QUIET != 0 {
+            flag::RECHECK_SBA
+        } else {
+            0
+        };
+        let fl = (fl & !(super::sba::QUIET | flag::RECHECK_SBA)) | flag::LOOP_DONE | recheck;
         cx.set(at + FLAGS, 1, fl as u64)?;
         // CR 733.4, 104.4b: once per grant that follows a resolution.
         if passes == 0 && super::loops::check(cx)? {
@@ -536,11 +553,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }))
 }
 
-/// Answers a priority decision. Pass (CR 117.3d): the counter rises by one,
-/// the loop-done flag clears (117.5 runs again before the next seat's
-/// priority) and priority moves to the next live seat in turn order; the
-/// counter, `live` and flags go in one 4-byte `FrameSet`. Every other
-/// action class is not offered yet.
+/// Answers a priority decision (CR 117.3d, 601.2, 602.2, 116.2).
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -589,13 +602,31 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if class_of(action) != class::PASS {
         return Err(StepError::OutOfRange);
     }
+    resume_pass(cx, f, d, false)
+}
+
+/// Answers a priority pass (`class::PASS`, CR 117.3d). Keeps `LOOP_DONE` when
+/// `clean` (no store write or pending trigger since the last CR 117.5 check)
+/// and no quiet SBA pass (`RECHECK_SBA`) ran.
+pub(super) fn resume_pass<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    d: Decision,
+    clean: bool,
+) -> Result<(), StepError> {
     let at = f.at as usize;
     let w = cx.read(at + PASSES, 4) as u32;
-    let passes = (w & 0xff) as u8;
-    let fl = ((w >> 16) & 0xff) as u8 & !flag::LOOP_DONE;
+    let (passes, old_fl) = ((w & 0xff) as u8, ((w >> 16) & 0xff) as u8);
+    let recheck = !clean
+        || (old_fl & flag::RECHECK_SBA != 0)
+        || triggers_wait_for_a_pass_point()
+        || attack_triggers_after_priority_point();
+    let fl = if recheck {
+        old_fl & !(flag::LOOP_DONE | flag::RECHECK_SBA)
+    } else {
+        old_fl
+    };
     let live = (w >> 8) as u8;
-    // Engine point (CR 117.3d, 117.3, 117.1): the next seat passes at once, so
-    // priority goes to the seat after it.
     let skip = gx_state::mutant::on("pass-skips-seat");
     let w = (w & 0xff00_0000)
         | u32::from(passes.saturating_add(1 + u8::from(skip)))
@@ -632,7 +663,7 @@ pub fn after_action<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<(), StepError> {
     let at = f.at as usize;
     let w = cx.read(at + PASSES, 4) as u32;
-    let fl = ((w >> 16) & 0xff) as u8 & !flag::LOOP_DONE;
+    let fl = ((w >> 16) & 0xff) as u8 & !(flag::LOOP_DONE | flag::RECHECK_SBA);
     let n = (w & 0xff00_ff00) | u32::from(fl) << 16;
     if n != w {
         cx.set(at + PASSES, 4, u64::from(n))?;
@@ -653,7 +684,7 @@ pub fn after_injected<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     };
     let at = top.at as usize + FLAGS;
     let fl = cx.read(at, 1) as u8;
-    let mark = flag::LOOP_DONE | super::sba::QUIET;
+    let mark = flag::LOOP_DONE | flag::RECHECK_SBA | super::sba::QUIET;
     if fl & mark != 0 {
         cx.set(at, 1, u64::from(fl & !mark))?;
     }
@@ -789,7 +820,8 @@ fn enumerate_with_afford<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         super::activate::try_list_with(cx, h, class::MANA, sink, &mut af)?;
     }
     if !ss {
-        super::cast::list_with_afford(cx, h, sink, &mut af);
+        let keep_af = has_act && (!ss || split_second_acts_point());
+        super::cast::list_with_afford(cx, h, sink, &mut af, keep_af);
         super::cast::relist_moved(cx, h, (stack_empty, has_mana), sink, &mut af)?;
     }
     if has_act && (!ss || split_second_acts_point()) {

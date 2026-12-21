@@ -358,7 +358,7 @@ fn pay_first_tap<
         super::list_help::pay_first::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, id, spell)?
             && tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (false, true))?;
     if !ok {
-        memo.paid = Some((id.1, id.2, false));
+        memo.set_paid(id.1, id.2, false);
     }
     Ok(ok)
 }

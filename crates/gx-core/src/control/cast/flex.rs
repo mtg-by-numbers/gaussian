@@ -642,7 +642,7 @@ pub(super) fn listing_plain<
         command,
     )?;
     if !command {
-        memo.paid = Some((id.1, id.2, ok));
+        memo.note_paid(id.1, id.2, ok);
     }
     Some(ok)
 }

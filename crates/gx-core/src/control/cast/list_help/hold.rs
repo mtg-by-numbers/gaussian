@@ -42,7 +42,7 @@ use super::super::super::activate::{
 };
 use super::super::super::{Ctx, GameStore, StepError, commander};
 use super::super::{Listing, SlotWalk, castable_card, faces, on_stack, operand};
-use super::Sources;
+use super::Shared;
 use crate::legal::{Held, Sink, class, code};
 use crate::mana;
 use gx_prog::spell::Pips;
@@ -94,7 +94,7 @@ fn relist_read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if has_mana {
         super::super::super::activate::try_list_with(cx, seat, class::MANA, sink, af)?;
     }
-    super::list_opt::<_, _, _, _, true>(cx, seat, sink, Some(af));
+    super::list_opt::<_, _, _, _, true>(cx, seat, sink, Some(af), true);
     Ok(())
 }
 
@@ -137,18 +137,17 @@ pub(super) fn list_one<
     const FLEX: bool,
     const CASTING: bool,
     const MOVED: bool,
+    const SHARED: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-    held: Option<&mut Held>,
-    rules: Option<&Sources>,
-    af: Option<&mut Afford>,
+    shared: Option<&mut Shared<'_>>,
 ) -> bool {
     if MOVED {
-        list_moved::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, sink, held, rules, af)
+        list_moved::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, sink, shared)
     } else {
-        super::list_with::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, sink, held, rules, af)
+        super::list_with::<_, _, _, _, MODS, FLEX, CASTING, SHARED>(cx, seat, sink, shared)
     }
 }
 
@@ -169,23 +168,19 @@ fn list_moved<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-    held: Option<&mut Held>,
-    rules: Option<&Sources>,
-    mut af: Option<&mut Afford>,
+    mut shared: Option<&mut Shared<'_>>,
 ) -> bool {
     let mut memo = Listing::<MODS, FLEX>::new();
-    if CASTING && let Some(found) = rules {
-        memo.sources = Some(*found);
-    }
-    if let Some(af) = af.as_deref_mut() {
-        memo.take_afford(af);
+    if let Some(sh) = shared.as_deref_mut() {
+        sh.take_into::<MODS, FLEX, CASTING>(&mut memo);
     }
     if memo.met.is_none() && memo.fill_pot_full(cx, seat).is_err() {
         (memo.full, memo.met) = (None, None);
     }
+    let held = shared.as_deref_mut().and_then(|s| s.held.as_deref_mut());
     let ok = moved_slots::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, sink, held, &mut memo);
-    if let Some(af) = af {
-        memo.return_afford(af);
+    if let Some(sh) = shared {
+        sh.return_from(&mut memo, cx.env.cond_read, true);
     }
     ok
 }
@@ -224,14 +219,14 @@ fn moved_slots<
         };
         // A pay answer kept for a copy belongs to the walk it was read from.
         if in_hand {
-            memo.paid = None;
+            memo.clear_paid();
         }
         // A card whose moved walk failed lists nothing, as a failed test does.
         let more = moved.is_err()
             || list_slot::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, sink, memo, faced);
         if in_hand {
             memo.release();
-            memo.paid = None;
+            memo.clear_paid();
         }
         if !more {
             return false;

@@ -166,6 +166,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     sink: &mut Sink,
     rules: &mut Option<Sources>,
+    active: &mut Option<costmods::Active>,
     af: Option<&mut super::super::activate::Afford>,
 ) {
     let prog = cx.env.derive.prog;
@@ -183,10 +184,18 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // One copy of the listing for a program with cost modifiers, one for a
     // program with none, as the printed listing does.
     match (prog.has_cost_mods(), cx.env.flex_pips) {
-        (false, false) => others::<_, _, _, _, false, false>(cx, seat, sink, casting, rules, af),
-        (true, false) => others::<_, _, _, _, true, false>(cx, seat, sink, casting, rules, af),
-        (false, true) => others::<_, _, _, _, false, true>(cx, seat, sink, casting, rules, af),
-        (true, true) => others::<_, _, _, _, true, true>(cx, seat, sink, casting, rules, af),
+        (false, false) => {
+            others::<_, _, _, _, false, false>(cx, seat, sink, casting, rules, active, af)
+        }
+        (true, false) => {
+            others::<_, _, _, _, true, false>(cx, seat, sink, casting, rules, active, af)
+        }
+        (false, true) => {
+            others::<_, _, _, _, false, true>(cx, seat, sink, casting, rules, active, af)
+        }
+        (true, true) => {
+            others::<_, _, _, _, true, true>(cx, seat, sink, casting, rules, active, af)
+        }
     }
 }
 
@@ -206,6 +215,7 @@ fn others<
     sink: &mut Sink,
     casting: bool,
     rules: &mut Option<Sources>,
+    active: &mut Option<costmods::Active>,
     mut af: Option<&mut super::super::activate::Afford>,
 ) {
     let memo = &mut Listing::<MODS, FLEX>::new();
@@ -228,9 +238,7 @@ fn others<
     if first.is_none() {
         return;
     }
-    if let Some(af) = af.as_deref_mut() {
-        memo.take_afford(af);
-    }
+    take_shared::<MODS, FLEX>(memo, active, af.as_deref_mut());
     while let Some((slot, [recorded, marked, permitted, offered])) = first
         .take()
         .or_else(|| next_slot([&mut records, &mut marks, &mut permits, &mut offers.walk]))
@@ -262,8 +270,35 @@ fn others<
             break;
         }
     }
+    return_shared::<MODS, FLEX>(memo, active, af, cx.env.cond_read);
+}
+
+#[inline(always)]
+fn take_shared<const MODS: bool, const FLEX: bool>(
+    memo: &mut Listing<MODS, FLEX>,
+    active: &mut Option<costmods::Active>,
+    af: Option<&mut super::super::activate::Afford>,
+) {
+    if MODS {
+        memo.active = active.take();
+    }
     if let Some(af) = af {
-        memo.return_afford(af);
+        memo.take_afford(af);
+    }
+}
+
+#[inline(always)]
+fn return_shared<const MODS: bool, const FLEX: bool>(
+    memo: &mut Listing<MODS, FLEX>,
+    active: &mut Option<costmods::Active>,
+    af: Option<&mut super::super::activate::Afford>,
+    cond_read: bool,
+) {
+    if MODS && memo.active.is_some() {
+        *active = memo.active.take();
+    }
+    if let Some(af) = af {
+        memo.return_afford(af, cond_read);
     }
 }
 

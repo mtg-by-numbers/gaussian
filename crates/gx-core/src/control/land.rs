@@ -172,7 +172,14 @@ pub(super) fn may_play_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     if other_seat || !main {
         return Ok(false);
     }
-    let (played, limit) = (played(cx.g, seat), limit(cx, seat)?);
+    let played = played(cx.g, seat);
+    // CR 305.2: the base land-play limit is always at least 1 (no rule lowers
+    // it below 1), so zero lands played always leaves a play open without
+    // walking the battlefield for `EXTRA_LANDS`.
+    if played == 0 {
+        return Ok(true);
+    }
+    let limit = limit(cx, seat)?;
     // Engine point `land-play-allows-equal` (CR 305.2a): wrong, a land play is
     // legal while the lands played do not exceed the limit.
     Ok(played < limit

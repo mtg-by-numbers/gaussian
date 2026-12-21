@@ -89,7 +89,7 @@ pub(super) fn list<
         }
     }
     if !command {
-        memo.paid = Some((card, face, any));
+        memo.note_paid(card, face, any);
     }
     Ok(Some(any))
 }
@@ -167,7 +167,7 @@ pub(super) fn origin<
     {
         return Ok(None);
     }
-    let saved = memo.paid;
+    let saved = memo.save_paid();
     let ok = list(
         cx,
         memo,
@@ -176,6 +176,6 @@ pub(super) fn origin<
         priced.as_ref().unwrap_or(spell),
         false,
     );
-    memo.paid = saved;
+    memo.restore_paid(saved);
     ok
 }
