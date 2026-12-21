@@ -187,6 +187,7 @@ impl super::Mutation {
             Self::CrCompileAfterRead(m) => Some(super::cr_compile_after_read::toggle(m)),
             Self::CrCompileFirstAttack(m) => Some(super::cr_compile_first_attack::toggle(m)),
             Self::CrCompileIncubate(m) => Some(super::cr_compile_incubate::toggle(m)),
+            Self::CrCompileDiscard(m) => Some(super::cr_compile_discard::toggle(m)),
             Self::GoadReal(m) => super::goad_real::toggle(m),
             Self::GoadSets(m) => super::goad_sets::toggle(m),
             Self::Mobilize(m) => super::mobilize::toggle(m),

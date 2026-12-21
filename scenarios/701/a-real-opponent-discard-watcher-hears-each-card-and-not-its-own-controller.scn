@@ -1,0 +1,79 @@
+# "Whenever an opponent discards a card" triggers once for each card an opponent of
+# the watcher's controller discards, and the player its effect names is the one who
+# discarded (CR 701.9a, 603.2). A real enchantment (Oracle id
+# a4aec0d6-13fa-4709-b1a9-2f483f032744) makes that player lose 2 life; a real sorcery
+# (Oracle id ad44cf74-b717-48fb-9fa2-77512024d76a) has its target discard two cards.
+# p1 controls the watcher: p3 discarding two cards loses 4; p1 discarding its one card
+# triggers nothing, for p1 is no opponent of p1; and a card milled from p3's library is
+# no discard.
+scenario a-real-opponent-discard-watcher-hears-each-card-and-not-its-own-controller
+cites 701.9a 603.2
+source cr-rule 701.9a
+seats 4
+format duel
+tag trigger discard multiplayer oracle
+def "Watcher" oracle a4aec0d6-13fa-4709-b1a9-2f483f032744
+def "Two Discards" oracle ad44cf74-b717-48fb-9fa2-77512024d76a
+
+[setup]
+card p1 battlefield "Watcher" as @watch
+card p1 hand "Two Discards" as @first
+card p1 hand "Two Discards" as @second
+card p1 hand "Filler Card" as @mine
+card p3 hand "Filler Card" x 2
+mana p1 {4}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+
+[expect]
+count p3 hand 0
+count p3 graveyard 2
+count p1 stack 2
+
+[actions]
+p1 pass-to p1 empty
+
+[expect]
+life p3 16
+life p1 20
+life p2 20
+life p4 20
+
+[actions]
+p1 cast @second target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mine graveyard
+count p1 hand 0
+count p1 stack 0
+life p1 20
+life p3 16
+
+# A card put into an opponent's graveyard from their library is no discard.
+[actions]
+p1 op MILL p3 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p3 graveyard 3
+count p1 stack 0
+life p3 16

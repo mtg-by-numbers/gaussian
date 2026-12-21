@@ -127,6 +127,7 @@ pub(super) fn trigger_row_with(
     }
     let (ev, batch, nth, once) = peel_event(ev)?;
     let (ev, pair_other) = blocked::peel(ev);
+    crate::discard::unbatched(ev, batch)?;
     let counters = counters::marks(ev, batch, nth)?;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
@@ -333,6 +334,7 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u
             } => this::FROM_GRAVEYARD,
             TriggerEvent::CastGiven { .. } => this::SPELL_SOURCE,
             TriggerEvent::Damage(x) => crate::dmgtrig::this_bits(x),
+            TriggerEvent::Discarded { .. } => crate::discard::this_bits(ev),
             TriggerEvent::CountersPut { counter, .. } => counters::this_bits(*counter, nth),
             TriggerEvent::LastCounterRemoved { .. } => counters::last_bits(nth),
             // Checked by `event_parts`, which refuses a kind with no code.
@@ -429,7 +431,10 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // CR 309.4: an inert row; the engine pends a room's ability itself.
         T::Room { .. } => (On::Room, seat::ANY, &ANY),
         T::Damage(x) => crate::dmgtrig::row(x)?,
-        T::Discards(x) => crate::discard::row(x)?,
+        // The seam's first variant holds a discard instruction, which is no event.
+        T::Discards(_) => return Err("engine:discard event".into()),
+        // CR 701.9a, 702.29c: the discarder is the row's seat relation.
+        T::Discarded { players, cards, .. } => crate::discard::row(players, cards, seat_of)?,
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
         // `counters` marker bits; `gx-view::trig_index` reads them as the
         // `K::AddCounters` event and the counter id.

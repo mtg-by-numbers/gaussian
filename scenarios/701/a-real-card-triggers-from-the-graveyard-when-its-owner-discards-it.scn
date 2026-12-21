@@ -1,0 +1,49 @@
+# "When you discard this card" triggers on any discard of the card by its owner, from the
+# graveyard the discard put it in (CR 701.9a, 113.6b, 603.6c). A real creature card
+# (Oracle id 510bccb1-61cd-49f1-a54a-80352653d1e3) has its owner gain 3 life. A real
+# sorcery (Oracle id ad44cf74-b717-48fb-9fa2-77512024d76a) an opponent casts has p4
+# discard two cards, one of them that card: p4, its owner, gains 3 life, and no one else.
+# The other copy stays in p2's hand and does nothing.
+scenario a-real-card-triggers-from-the-graveyard-when-its-owner-discards-it
+cites 701.9a 113.6b
+source cr-rule 701.9a
+seats 4
+format duel
+tag trigger discard multiplayer oracle
+def "Discarded" oracle 510bccb1-61cd-49f1-a54a-80352653d1e3
+def "Two Discards" oracle ad44cf74-b717-48fb-9fa2-77512024d76a
+
+[setup]
+card p4 hand "Discarded" as @gone
+card p4 hand "Filler Card" as @other
+card p2 hand "Discarded" as @held
+card p1 hand "Two Discards" as @spell
+mana p1 {2}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gone graveyard
+zone @other graveyard
+count p4 stack 1
+
+[actions]
+p1 pass-to p1 empty
+
+[expect]
+life p4 23
+life p1 20
+life p2 20
+life p3 20
+zone @held hand

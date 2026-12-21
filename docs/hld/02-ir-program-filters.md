@@ -1870,7 +1870,7 @@ or adds nothing, a defaulted `Program` method, and an engine hook that is false,
 | `players` | `players::instruction`, `player` | `Effect::ForEachPlayer`, `PlayerRef::Bound` | `routine/players.rs` | none |
 | `mana` | `mana::production`, `restriction` | `Effect::AddManaMore` | `routine/mana.rs` | `has_restricted_mana`; `exec/mana.rs`, `control/admit.rs` |
 | `dmgtrig` | `dmgtrig::event` | `TriggerEvent::Damage` | `dmgtrig::row`; `On::Damage` | `trigger/dmgtrig.rs` |
-| `discard` | `discard::effect`, `event` | `Effect::Discard`, `TriggerEvent::Discards` | `routine/discard.rs`, `discard::row`; `On::Discard` | `exec/discard.rs` |
+| `discard` | `discard::effect`, `event`, `own_scope` | `Effect::Discard`, `TriggerEvent::Discarded` | `routine/discard.rs`, `discard::row`; `On::Discard` | `exec/discard.rs` |
 | `rule` | `rule::change`, before a change refuses | `Change::Rule` | `rule::part` | `has_rules`; `ce/rules.rs`, `combat/rule.rs` |
 
 </details>

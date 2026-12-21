@@ -1350,6 +1350,57 @@ scenario fails on it with a refused attack action, which is no kill. Measured at
 was written against: `haste-grant: 41 of 41 supported passed, 0 unsupported, 0 misfits, 0
 findings`, the same bytes twice.
 
+##### `discard-watch`: discarded and cycled cards heard by real cards
+
+The template of the discard-trigger lowering (#6647), played with real cards
+(`template::discard_watch`). The subject is a printed card of one of two kinds:
+
+- a watcher: a permanent whose one triggered ability hears each card you, an opponent or any
+  player discards, or only the cards cycled;
+- a card that hears itself: one trigger on its own cycling or its own discard, which the card-data
+  release writes inside a scope of every zone.
+
+The trigger's body must be one fact a scenario can read (life for its controller, life lost by the
+player who discarded or by each opponent, a size change on its own permanent, tokens); anything else
+on the card must stay idle. Three fixed real cards do the rest: a creature card whose one ability is
+cycling, a creature whose one ability costs the discard of a card, and a sorcery whose target player
+discards two cards. A card reaches a graveyard one of four ways: `cycled`, `spell` (the sorcery's
+effect), `cost` (the creature's cost) and `milled` (from a library, never a discard, CR 701.17a).
+Each case expects the trigger, or no trigger, from a small model of the rules and the printed
+record, never from the engine: an ability that hears a discard triggers once for each card, for
+the players it names relative to its controller (CR 701.9a, 603.2); a cycled card is a discarded
+card and is heard once (702.29a, 702.29d); "cycle" hears only a card discarded to pay a cycling
+cost (702.29c); a card that hears itself triggers from the graveyard it is put in, under its
+owner's control (702.29c, 113.6b).
+
+Classes are whose discards, whether only cycled cards and whether the card hears itself: seven
+hold a compiled card, three cards each. The first card of each class is played over the whole
+grid, sixteen pairs of seats (the watcher's controller and the player who loses the card; for a
+card that hears itself, its owner and the seat whose turn it is) times every way, and the others
+over a short walk of the four seats; the grids come first, so the cap of 500 cuts only walks. The
+slot order of the cards on the battlefield and in each hand alternates from one case to the next.
+Its wrong engines, the first three wrong compiles of `cr_compile_discard` (`gx-compile::discard`)
+and the fourth an engine point of `eng_discard`:
+
+- `DiscardRowAnySeat`: the row names any player, so a watcher of its controller's discards hears an
+  opponent's and a watcher of opponents' hears its controller's. It fails only cases where the rule
+  names no trigger for the pair of seats, never a `milled` one.
+- `CycleRowHearsAnyDiscard`: a "cycle" row without the cycling mark. It fails only `spell` and
+  `cost` cases of the cycle classes.
+- `OwnDiscardRowOnBattlefield`: a card that hears itself keeps the battlefield as its row's zone,
+  so it never triggers from the graveyard. It fails only cases of the cards that hear themselves.
+- `DiscardHearsAnyCause`: every move to a graveyard is a discard. It fails `milled` cases, and
+  `spell` cases where the resolved sorcery's own move to the graveyard is heard.
+
+All four are also killed by a tracked scenario
+(`scenarios/701/a-real-opponent-discard-watcher-hears-each-card-and-not-its-own-controller.scn`,
+`scenarios/702/a-real-cycle-watcher-hears-a-cycled-card-and-not-a-plain-discard.scn`,
+`scenarios/702/a-real-card-triggers-from-the-graveyard-when-cycled-and-not-when-discarded.scn`,
+`scenarios/701/a-real-card-triggers-from-the-graveyard-when-its-owner-discards-it.scn`). Not in the
+grid yet: a discard a replacement effect sends outside the graveyard (#6668). Measured at the
+commit this was written against: `discard-watch: 500 of 500 supported passed, 0 unsupported, 0
+misfits, 0 findings`, the same bytes twice.
+
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
 ordinary `.scn` under `--out`.
@@ -1384,7 +1435,9 @@ zone-change triggers and with destroy, and zone-change triggers with destroy, ar
 `ManaSacrificeDeathUnheard`, by no tracked scenario; mana with sacrifice is no longer uncovered (652
 left). With `haste-grant` (#6485): 182 killed by a template's case, and seven, the six above and
 `TakenHasteUnread`, by no tracked scenario; continuous effects with haste is no longer uncovered (651
-left).
+left). With `discard-watch` (#6647): 191 killed by a template's case, and the same
+seven by no tracked scenario; it deepens one family (discard triggers of real cards) and crosses no new
+pair (651 left).
 
 ### Failure modes
 

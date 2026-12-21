@@ -1,0 +1,97 @@
+# A card is cycled when it is discarded to pay a cycling cost: "whenever you cycle a card"
+# hears its controller's cycled cards only, "whenever a player cycles a card" every
+# player's, and neither hears a card discarded another way (CR 702.29c, 702.29d). p1
+# controls a real creature (Oracle id 13e2a2c3-5ab5-4de4-96ca-5f9c72137000) that gains
+# its controller 1 life when they cycle another card; p2 controls a real 2/2 (Oracle id
+# 1203a80f-11ac-46ed-aa2a-5a6782b6303d) that gets +2/+2 until end of turn when a player
+# cycles a card. p1 cycles a card: both trigger. p3 cycles a card: only p2's does. p1
+# discards a card to pay the cost of a real creature's ability (Oracle id
+# 5dfbcdb4-d2ad-477d-b37d-db4725410b27): neither does.
+scenario a-real-cycle-watcher-hears-a-cycled-card-and-not-a-plain-discard
+cites 702.29c 702.29d 701.9a 603.3b
+source cr-rule 702.29c
+seats 4
+format duel
+tag keyword cycling trigger multiplayer oracle
+def "Cycle Watcher" oracle 13e2a2c3-5ab5-4de4-96ca-5f9c72137000
+def "Any Cycle Watcher" oracle 1203a80f-11ac-46ed-aa2a-5a6782b6303d
+def "Discard Outlet" oracle 5dfbcdb4-d2ad-477d-b37d-db4725410b27
+
+[setup]
+card p1 battlefield "Cycle Watcher" as @mine
+card p2 battlefield "Any Cycle Watcher" as @any
+card p1 battlefield "Discard Outlet" as @outlet
+card p1 hand "Cycle Watcher" as @first
+card p3 hand "Cycle Watcher" as @second
+card p1 hand "Filler Card" as @plain
+mana p1 {1}
+mana p3 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# p1 cycles: p1's watcher and p2's watcher both trigger, above the cycling ability. The
+# active player's trigger is put on the stack first, so p2's resolves first (CR 603.3b).
+[actions]
+p1 activate @first discard @first
+
+[expect]
+zone @first graveyard
+count p1 stack 2
+count p2 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @any 4
+life p1 20
+count p2 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 21
+count p1 hand 1
+count p1 stack 1
+
+[actions]
+p1 pass-to p1 empty
+
+[expect]
+life p1 21
+power @any 4
+count p1 hand 2
+
+# p3 cycles: "you" is p1, so only the any-player watcher triggers.
+[actions]
+p1 pass
+p2 pass
+p3 activate @second discard @second
+p3 pass-to p1 empty
+
+[expect]
+zone @second graveyard
+life p1 21
+life p3 20
+power @any 6
+
+# A discard to pay a cost is no cycling: neither watcher triggers.
+[actions]
+p1 activate @outlet discard @plain
+p1 pass-to p1 empty
+
+[expect]
+zone @plain graveyard
+life p1 21
+power @any 6

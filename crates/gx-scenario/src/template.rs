@@ -6,6 +6,7 @@
 
 pub mod assign;
 pub mod block;
+pub mod discard_watch;
 pub mod draw_sac;
 mod each;
 pub mod expand;
@@ -311,6 +312,16 @@ pub const SPECS: &[Spec] = &[
         name: "haste-grant",
         expand: haste_grant::expand_haste_grant,
         wrong: &[Mutation::TakenHasteUnread],
+    },
+    Spec {
+        name: "discard-watch",
+        expand: discard_watch::expand_discard_watch,
+        wrong: &[
+            Mutation::DiscardRowAnySeat,
+            Mutation::CycleRowHearsAnyDiscard,
+            Mutation::OwnDiscardRowOnBattlefield,
+            Mutation::DiscardHearsAnyCause,
+        ],
     },
 ];
 
