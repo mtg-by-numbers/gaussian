@@ -1,0 +1,42 @@
+# Two seats. A real creature (Oracle id 51f091a7-9b0b-4362-8e9c-c174752f369b) has its controller untap one creature
+# they control at the beginning of each opponent's upkeep. Only a tapped permanent can be untapped (CR 701.26b) and a
+# player cannot choose an impossible option (CR 608.2d), so the pick lists p1's tapped creatures only: two tapped
+# stand-ins are offered, the untapped one and the untapped source are not.
+scenario a-real-untap-one-at-an-opponents-upkeep-offers-only-tapped-creatures
+cites 701.26b
+source cr-rule 701.26b
+seats 2
+format duel
+tag untap choice oracle
+def "Stub Rival Upkeep Untap" oracle 51f091a7-9b0b-4362-8e9c-c174752f369b
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stub Rival Upkeep Untap" as @src
+card p1 battlefield "Ash Bear" as @t1 tapped
+card p1 battlefield "Ash Bear" as @t2 tapped
+card p1 battlefield "Ash Bear" as @u
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 end number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p2 pass
+p1 pass
+
+[expect]
+decision p1 choose
+offered choose @t1
+offered choose @t2
+not-offered choose @u
+not-offered choose @src
+
+[actions]
+p1 choose @t1
+
+[expect]
+untapped @t1
+tapped @t2

@@ -45,6 +45,9 @@ group! {
     /// A card another player picked enters under the chooser, not under the
     /// ability's controller (wrong, CR 110.2a, 608.2c).
     YoursPutUnderChooser,
+    /// A pick of permanents to untap offers untapped ones too, and a pick to
+    /// tap offers tapped ones (wrong, CR 701.26b, 608.2d).
+    ChooseActOffersAnyState,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -137,6 +140,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-each-opponent-picks-a-creature-card-and-you-get-all-of-them",
         ],
     ),
+    (
+        M::ChooseActOffersAnyState,
+        &["701.26b"],
+        &[
+            "a-real-untap-one-at-an-opponents-upkeep-offers-only-tapped-creatures",
+            "a-real-untap-one-at-an-opponents-upkeep-with-nothing-tapped-asks-nothing",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -155,6 +166,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EachChooseMoveInTurn, "gx-compile::routine::players::chosen"),
     (M::YardsOwnOnly, "gx-compile::routine::put_from_hand"),
     (M::YoursPutUnderChooser, "gx-compile::routine::put_from_hand"),
+    (M::ChooseActOffersAnyState, "gx-compile::routine::choose_act"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -174,5 +186,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::EachChooseMoveInTurn => "each-choose-move-in-turn",
         M::YardsOwnOnly => "yards-own-only",
         M::YoursPutUnderChooser => "yours-put-under-chooser",
+        M::ChooseActOffersAnyState => "choose-act-offers-any-state",
     }
 }

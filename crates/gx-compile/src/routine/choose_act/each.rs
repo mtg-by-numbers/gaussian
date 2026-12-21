@@ -40,6 +40,8 @@ pub(super) fn line(x: &ChooseEach, c: &mut Compiled, t: &mut Text<'_>) -> Result
         return Err("engine:choose each set".into());
     };
     let moved = choose_act::moved_to(x.act, c)?;
+    // CR 701.26, 608.2d: an untap offers only tapped permanents, a tap untapped ones.
+    let filter = &choose_act::pick_filter(x.act, filter);
     let mark = t.next;
     let picks = sacrifice::free_set(t, "choose each")?;
     // `CHOOSE_OBJS` delivers to `s0`, so the controller's picks wait in `s1`.
