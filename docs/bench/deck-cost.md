@@ -81,7 +81,10 @@ instructions, like for like. It flags:
 |---|--:|
 | the corpus total, over the games whose play is the same | +2% |
 | one deck, over its mirror games whose play is the same | +10% |
-| one game whose play is the same | +25% |
+
+A single game's rise is a pointer, never a flag: a game over +25% with the same play is named, with its replay
+command, so the cost can be found, but the corpus and deck lines carry the verdict. One game's count rises for
+reasons a rule fix brings (a longer combat, one more trigger) and would turn every such fix red.
 
 A game whose play changed is compared per decision and printed as advisory (`play changed`), never a flag: two
 different games differ in cost per decision for reasons that are not cost. Every game it cannot compare is a
@@ -102,10 +105,17 @@ whole games, because the positions that pay it never come up in a fixed row, pas
 as #6518 re-listed every hand cast when a mana ability's condition was read: whole-game rows rose 12% to 30%
 and every per-decision row less than 0.1%. On the commits just before and after it, this check flags:
 
-| Profile | Corpus | Deck 087 | Deck 098 | Deck 117 | Games over +25% |
+| Profile | Corpus | Deck 087 | Deck 098 | Deck 117 | Games over +25% (pointers) |
 |---|--:|--:|--:|--:|--:|
 | `fast` | +7.56% | +30.23% | +24.59% | +23.46% | 36 |
 | release | +7.76% | +30.96% | +24.64% | +23.33% | 36 |
 
 Every one of the 300 games kept its play, so every one drives the flags. Across two docs-only commits, each side
 built on its own, it stays quiet: the corpus at +0.00% and no game past +0.04%. (A diff that changes nothing `play` is built from ends before building: QUIET.)
+
+## Drift: every merge's cost, chained
+
+The per-pull-request limits above cannot stop creep: many merges each under the line add up. Every merge to main
+is also measured once a day, its parent against itself over the same 300 games, and the ratios are chained since a
+fixed reference: [deck-cost-drift.md](deck-cost-drift.md) has the method, the running total and the merges that
+cost most.

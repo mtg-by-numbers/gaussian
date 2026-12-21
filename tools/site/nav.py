@@ -112,6 +112,7 @@ TITLES = {
     "bench/README.md": "How fast is gaussian",
     "bench/methods.md": "Methods and data",
     "bench/deck-cost.md": "What each deck costs",
+    "bench/deck-cost-drift.md": "What each merge cost",
     "eval/README.md": "Evaluation panel",
     "policy-cost.md": "Policy cost",
 }

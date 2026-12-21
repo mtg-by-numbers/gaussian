@@ -2,8 +2,8 @@
 """Is the pins workflow's bench re-measurement due? Prints 1 or 0 and why.
 
 It is due on a manual run, and never on a push or schedule run while PUSH_BENCH is False: opsd dispatches
-the pins workflow at 00:00, 08:00 and 16:00 UTC (gaussian-ops D-BENCH-3X-1221), so the baseline is
-re-measured and re-pinned once a run, not after every merge. With PUSH_BENCH True (the rule before 12-21),
+the pins workflow once a day at 07:00 UTC (gaussian-ops D-BENCH-DAILY-1221; three times a day under D-BENCH-3X-1221
+before it), so the baseline is re-measured and re-pinned once a day, not after every merge. With PUSH_BENCH True (the rule before 12-21),
 a push or schedule run is due when the published baseline is stale,
 its commit at least MIN_AGE_HOURS older than HEAD (both git commit times, never the wall clock, so a
 delayed or dropped schedule run changes nothing), and the census floors changed, or the diff from the
@@ -26,8 +26,8 @@ import paths  # noqa: E402
 
 BASELINE = os.path.join(paths.ROOT, "docs", "hld", "spec", "bench-baseline.json")
 MIN_AGE_HOURS = 4
-# D-BENCH-3X-1221 (owner 12-21, "run maybe 3x a day"): a push or schedule run never measures; True restores the
-# age and path rule below.
+# D-BENCH-3X-1221, then D-BENCH-DAILY-1221 (owner 12-21, "go once a day, 30 min limit"): a push or schedule run
+# never measures; True restores the age and path rule below.
 PUSH_BENCH = False
 PINS_BRANCH = "bot/pins"
 BASELINE_PATH = "docs/hld/spec/bench-baseline.json"
@@ -57,8 +57,8 @@ def due(event, census_changed, files, prefs, age_hours=None, is_pending=False, p
     if event == "workflow_dispatch":
         return True, "a manual run"
     if not push_bench:
-        return False, (f"a {event or 'non-manual'} run never measures: the bench runs three times a day on "
-                       "opsd's dispatch (D-BENCH-3X-1221)")
+        return False, (f"a {event or 'non-manual'} run never measures: the bench runs once a day at 07:00 UTC on "
+                       "opsd's dispatch (D-BENCH-DAILY-1221)")
     if is_pending:
         why = is_pending if isinstance(is_pending, str) else f"open {PINS_BRANCH} pull request, or gh cannot say"
         return False, f"a re-measure is already pending ({why})"

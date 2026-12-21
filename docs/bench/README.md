@@ -105,7 +105,7 @@ All three play the identical 23-turn game (the same lands, casts, attackers, com
 
 **Since `cc0b55d` (2026-11-29), 29 of the 31 gated rows cost fewer instructions and 2 cost more; `replace_choice@4` fell most, to 17.3% of its first count.**
 
-The pins bot re-measures the whole suite on main three times a day (00:00, 08:00 and 16:00 UTC) and publishes the result as the next baseline; each baseline keeps the rows it measured. The rows charted are the gated ones every baseline measured: one more than 2% over the baseline keeps its old pin and turns the run red, and the merge that raised it gets an issue. Each line is a share of the first release-profile baseline; a dash in the fold is a row that baseline did not measure.
+The pins bot re-measures the whole suite on main once a day (07:00 UTC) and publishes the result as the next baseline; each baseline keeps the rows it measured. The rows charted are the gated ones every baseline measured: one more than 2% over the baseline keeps its old pin and turns the run red, and the merge that raised it gets an issue. Each line is a share of the first release-profile baseline; a dash in the fold is a row that baseline did not measure.
 
 ![Gated rows over the bot's baselines, first release baseline = 100: transition@4 100 to 55.5; legal@4 100 to 62.5; cast_resolve@4 100 to 64.5; derive_dirty1@4 100 to 31.2; undo_1@4 100 to 66.2; search_mark@4 100 to 44.7; trigger_wipe@4 100 to 75.9; replace_choice@4 100 to 17.3; fork@4 100 to 68.7; blob@4 100 to 77.1; transition@8 100 to 62.6; legal@8 100 to 63.9; search_mark@8 100 to 38.4; derive_dirty1@8 100 to 23.4](img/gated-rows-over-the-bot-s-baselines-first-release-baseline-1.svg)
 

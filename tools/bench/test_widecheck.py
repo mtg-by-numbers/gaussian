@@ -88,9 +88,11 @@ class Compare(unittest.TestCase):
     def test_total_deck_and_game_flags(self):
         base = data(*[g(f"m001/0123/{s}", 1000) for s in range(1, 5)], g("m002/0123/1", 4000, deck="002"))
         head = data(*[g(f"m001/0123/{s}", 1300 if s == 1 else 1000) for s in range(1, 5)], g("m002/0123/1", 4000, deck="002"))
-        lines, flags, _ = W.compare(base, head)
+        lines, flags, adv = W.compare(base, head)
         text = "\n".join(flags)
-        self.assertIn("game m001/0123/1 +30.00%", text)
+        self.assertNotIn("game m001/0123/1", text)  # a single game is a pointer, never a flag
+        self.assertIn("1 games rose over +25% with the same play (pointers, never a flag", "\n".join(adv))
+        self.assertIn("m001/0123/1 +30.00%", "\n".join(adv))
         self.assertIn("deck 001: +7.50%", "\n".join(lines))
         self.assertIn("corpus total +3.75%", text)
         self.assertNotIn("deck 001", text)  # +7.5% is under the deck line
@@ -123,7 +125,7 @@ class Compare(unittest.TestCase):
             self.assertEqual(W.report(["x"], ["corpus total +9%"], blocking=False), 0)
             self.assertEqual(W.report(["x"], ["corpus total +9%"], blocking=True), 1)
             self.assertEqual(W.report(["x"], [], blocking=True, advisory=["play changed"]), 0)
-            W.report([], [f"game m001/0123/{i} +30.00% with the same play" for i in range(20)], blocking=False)
+            W.report([], [f"game m001/0123/{i} now ends in deccap (base: ended)" for i in range(20)], blocking=False)
         text = out.getvalue()
         self.assertIn("widecheck: FLAG corpus total +9%", text)
         self.assertIn("widecheck: ADVISORY play changed", text)
@@ -296,13 +298,13 @@ class Daily(unittest.TestCase):
 
 
 class Due(unittest.TestCase):
-    def test_first_run_after_eight_each_day(self):
+    def test_first_run_after_seven_each_day(self):
         import time
         with tempfile.TemporaryDirectory() as d:
             f = os.path.join(d, "deck-cost.json")
             at = lambda h, day=21: time.strptime(f"2026-12-{day} {h:02d}", "%Y-%m-%d %H")  # noqa: E731
-            self.assertFalse(W.due(f, at(7)))
-            self.assertTrue(W.due(f, at(8)))  # no file yet
+            self.assertFalse(W.due(f, at(6)))
+            self.assertTrue(W.due(f, at(7)))  # no file yet
             with open(f, "w") as fh:
                 json.dump({"runs": [{"date": "2026-12-21"}]}, fh)
             self.assertFalse(W.due(f, at(16)))
@@ -311,7 +313,7 @@ class Due(unittest.TestCase):
             pending = os.path.join(d, "pending.json")
             with open(pending, "w") as fh:
                 json.dump({"runs": [{"date": "2026-12-22"}]}, fh)
-            self.assertFalse(W.due([f, pending], at(16, day=22)))  # made at 08:00, its pins pull request still open
+            self.assertFalse(W.due([f, pending], at(16, day=22)))  # made at 07:00, its pins pull request still open
             self.assertTrue(W.due([f, os.path.join(d, "absent.json")], at(9, day=22)))
 
 
