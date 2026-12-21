@@ -10,7 +10,9 @@
 //! `gxgame/1` decision record: a run's games as seeds and choice indices, with
 //! a state hash at each turn boundary. [`train`] is the `gxtrain/1`
 //! training record beside it: each searched decision's encoder rows, root
-//! candidates and values, and each game's result.
+//! candidates and values, and each game's result. [`trace`] is the event
+//! trace: the `Full` journal written out for a checker, line by line, when a
+//! test harness asks.
 //!
 //! # Chain hash: `gxchain64` version 1
 //!
@@ -66,4 +68,5 @@
 pub mod game;
 pub mod log;
 pub mod replay;
+pub mod trace;
 pub mod train;
