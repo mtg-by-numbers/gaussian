@@ -1,0 +1,44 @@
+# Two seats. A cast puts its card on the stack before any mana ability is
+# activated for it (CR 601.2a, 601.2g), and an ability activated only as a
+# sorcery needs an empty stack (CR 602.5d, 307.5). p1's artifact taps for
+# red only as a sorcery; p1's hand holds a sorcery costing {R}. In p1's main
+# phase with the stack empty the artifact makes {R}, but with the sorcery on
+# the stack it makes none, so the sorcery is not offered. No part of the
+# board reads a hand or the stack and no mana ability has an activation
+# condition: the timing test alone must send the listing to the moved test
+# (#6575). Made first, while the stack is still empty, the {R} pays for the
+# cast, which is then offered and made.
+scenario a-hand-cast-is-listed-for-a-sorcery-speed-mana-ability-with-the-card-on-the-stack
+cites 601.2g 602.5d
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana hand
+def "Dawn Lamp" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} as-sorcery
+def "Spark Rite" sorcery cost {R} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 battlefield "Dawn Lamp" as @lamp
+card p1 hand "Spark Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @rite
+
+[actions]
+p1 activate @lamp ability 0
+
+[expect]
+tapped @lamp
+pool p1 1
+castable @rite
+
+[actions]
+p1 cast @rite target p2
+
+[expect]
+zone @rite stack
+pool p1 0

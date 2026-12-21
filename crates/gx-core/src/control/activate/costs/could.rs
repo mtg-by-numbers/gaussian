@@ -36,6 +36,7 @@ mod twin;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg};
 use gx_prog::spell_legs;
+use gx_state::event::chars_field::FieldMask;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -87,6 +88,21 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         *a = Ask { yes, ..ask };
     }
     yes
+}
+
+/// The characteristics an ask of `l` has read (D12), after [`holds`]: what
+/// its filter and the filters of the permanents it followed read, and every
+/// field but power and toughness for the mana abilities, since no mana word
+/// the board reads counts them (the board stands on [`stamp`] alone). Every
+/// field when no board is kept.
+pub(super) fn reads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+) -> FieldMask {
+    use gx_state::event::chars_field::CHARS_PT;
+    cx.could.as_ref().map_or(FieldMask::MAX, |b| {
+        (FieldMask::MAX & !CHARS_PT) | super::requires::filter_reads(&l.filter) | b.follow_reads
+    })
 }
 
 /// What [`holds`] answered, kept for the transition (a small direct-mapped
@@ -261,6 +277,9 @@ pub(crate) struct Board {
     makes: [SlotSet; unit::TYPES],
     follows: [SlotSet; unit::TYPES],
     has_follows: bool,
+    /// What the filters of the followed permanents' own legs read
+    /// ([`reads`]).
+    follow_reads: FieldMask,
 }
 
 /// The generations a [`Board`] stands on: the activation sets' own (built
@@ -301,6 +320,7 @@ fn build_board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         makes: [[0; SLOT_WORDS]; unit::TYPES],
         follows: [[0; SLOT_WORDS]; unit::TYPES],
         has_follows: false,
+        follow_reads: 0,
     };
     let mut cache = [(u32::MAX, 0u8); 16];
     let mut next = 0usize;
@@ -343,10 +363,12 @@ fn note_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     chosen: &mut Option<u16>,
     (cacheable, makes_mask): (&mut bool, &mut u8),
 ) {
-    let is_follow = leg_of(ab).is_some();
-    let to = if is_follow {
+    let follow = leg_of(ab);
+    let is_follow = follow.is_some();
+    let to = if let Some(l) = follow {
         *cacheable = false;
         b.has_follows = true;
+        b.follow_reads |= super::requires::filter_reads(&l.filter);
         &mut b.follows
     } else {
         &mut b.makes

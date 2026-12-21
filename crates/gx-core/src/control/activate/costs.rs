@@ -226,6 +226,7 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         tapped,
     );
     for l in ab.costs {
+        cx.env.cond_fields |= requires::leg_reads(l); // even if the test fails (CR 601.2a)
         match l.kind {
             leg::LIFE => life += i64::from(l.n),
             leg::LIFE_IDENTITY | spell_legs::LIFE_HALF => {
