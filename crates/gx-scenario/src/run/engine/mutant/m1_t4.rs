@@ -65,6 +65,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "an-up-to-target-with-no-candidate-goes-on-to-the-next-target",
             "an-up-to-target-spell-with-no-candidate-left-asks-no-target",
+            "a-real-up-to-x-target-word-with-no-target-left-asks-no-pick",
         ],
     ),
     (

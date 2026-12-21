@@ -102,6 +102,9 @@ group! {
     /// `Targets` slots, leaving a later mode's prevention shield targeting
     /// slot 0 instead of its own target slot (wrong, CR 601.2c, 615.7, 700.2a).
     ModalShiftSkipsExternalTarget,
+    /// A modal spell's "X target" word keeps the places the other modes' targets
+    /// leave, so X past them is never offered (wrong, CR 601.2c, 107.3a).
+    ModalXWordKeepsPlaces,
     /// The "any number of untapped creatures you control" choice is lowered
     /// with no controller, so it offers every seat's creatures (wrong,
     /// CR 608.2d, 109.5).
@@ -294,6 +297,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-modal-spell-prevents-the-next-three-damage-to-its-mode-two-target"],
     ),
     (
+        M::ModalXWordKeepsPlaces,
+        &["601.2c", "107.3a"],
+        &[
+            "a-real-modal-x-target-word-takes-five-targets-past-its-mode-places",
+            "a-real-modal-up-to-x-target-word-takes-six-targets-past-its-mode-places",
+        ],
+    ),
+    (
         M::TapChoiceDropsController,
         &["701.26a", "118.12"],
         &["a-pick-of-creatures-to-tap-lists-your-own"],
@@ -401,6 +412,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::AlternativeCostNonManaDropped, "gx-front::lower::casting"),
     (M::ModalShiftSkipsExternalTarget, "gx-front::lower::modal"),
+    (M::ModalXWordKeepsPlaces, "gx-front::lower::modal"),
     (M::TapChoiceDropsController, "gx-front::lower::lanes::m1p_choose"),
     (M::BecomesTypeKeepsOthers, "gx-front::lower::cda"),
     (M::CardMisreadKept, "gx-front::lower::misread"),
@@ -449,6 +461,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PackTacticsRecheckedOnResolution => "pack-tactics-rechecked-on-resolution",
         M::AlternativeCostNonManaDropped => "alternative-cost-non-mana-dropped",
         M::ModalShiftSkipsExternalTarget => "modal-shift-skips-external-target",
+        M::ModalXWordKeepsPlaces => "modal-x-word-keeps-places",
         M::TapChoiceDropsController => "tap-choice-drops-controller",
         M::BecomesTypeKeepsOthers => "becomes-type-keeps-others",
         M::CardMisreadKept => "card-misread-kept",

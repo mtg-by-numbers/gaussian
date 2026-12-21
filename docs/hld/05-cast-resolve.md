@@ -1847,6 +1847,29 @@ word as a spell's (`lower::xrun`), and `gx-bench`'s `real::upto` serves a trigge
 picks run past the number read; `trigger-run-held-to-eight` (`trigger::run`) holds a trigger's run
 to the eight places the spread had.
 
+A mode's word (#6639): a modal spell's one "X target" or "up to X target" object word is a run
+word too, where it is the last target word of its mode, each word before it in the mode is one
+fixed target, and the mode's effects are those `lower::xrun` takes (`lower::modeword::run_mode`,
+`xrun::gathers`); before, the word was spread over the places the other modes left of five, so X
+of five or more was never offered. The word keeps one place in its mode's range and its count
+entry; its picks follow the places of every mode (`n` is the body's whole target list), so the
+word's place need not be the body's last. Only the chosen modes' targets are chosen (CR 700.2c):
+`cast::run::of_obj` gives a modal spell no run when the word's place is outside the chosen modes'
+ranges (the modes are chosen before X, CR 601.2b), so no pick is asked and an X past the run's
+room is no stall; with the mode chosen the target stage steps over the word's place wherever it
+lies and goes on to the picks after the last place of the chosen modes (`cast::modes::targets_stage`).
+Two such words in one spell, a spell whose modes repeat or have a budget, and a modal ability's
+"any number" word keep the spread. An open run's pick with no candidate left is not asked, as an
+"up to" place is not (CR 601.2c, 115.6; `upto::only_done`): the cast goes on as if `DONE` were
+chosen. An activated ability's open X word still asks it (no compiled card has one). A copy
+that takes new targets reads the picks it holds, each asked anew, and holds none for a mode its
+original left unchosen (CR 707.10, 707.10c, 700.2g). Only a spell's target stage knows the
+chosen modes, so gx-compile refuses a run word in a modal activated or triggered ability by
+name (`engine:modal ability run word`, `routine::ability_run_index`); the front lowers none.
+Wrong lowering `modal-x-word-keeps-places` (`lower::modal`) keeps the spread; engine points
+(`cast::modes`): `run-word-of-unchosen-mode-picked` asks the picks whatever modes were chosen,
+and `modal-run-word-picks-skipped` ends the stage at the last chosen place.
+
 Open words (#4344 design B, slice 2): the same lowering takes a modeless spell's one "up to X
 target" or "any number of target" object word. Its count entry has no X minimum ("up to X": the
 place's max bit only; "any number": no bit, which `gx-compile` accepts only when the body reads a
@@ -1892,13 +1915,20 @@ holds that set per card:
 - It counts, for each compiled card of the pinned release, the words whose number can pass eight
   and the compiled rows with a run word. Player words and counts of players are not counted: a
   game has at most eight players.
-- A card with more words than run words must be listed by Oracle id in
-  `tests/census_spread_words.ids`, a list kept by hand as a union. A change that compiles a new
-  spread word fails its own pull request.
+- A card with more words than run words must be listed in `tests/census_spread_words.ids`, a
+  list kept by hand as a union: its Oracle id, the fewest places a spread word of the card is
+  held to, and why, with the issue that tracks it. A change that compiles a new spread word
+  fails its own pull request.
+- The places are measured from the compiled rows' up-to masks (#6639: two modal words were
+  listed as spread over eight places while their mode held them to four and five). A card held
+  to fewer places than its line says fails; one held to more prints `raise me`.
 - A listed card that moves to a run word passes, and its line is printed as stale.
-- The causes today: an effect that is not yet a set op over a run word, a modal word, a damage
-  word that may name a player, a total over the picks, two words in one body, and a word in a
+- The causes today: a damage word that may name a player, a total over the picks, two words
+  in one body (four places each), a kicked branch's word beside the other branch's target
+  (seven places), a branch that also changes the cards its word puts, and a word in a
   reflexive trigger.
+- The same test file holds modes: a compiled card's rows hold at least the modes its announced
+  mode lists print.
 
 Effects beside the word (#4344 design B, slice 7): `lower::xrun` also takes the word's effects
 that `routine::word` already gathers but the lane did not accept. These are a put onto the

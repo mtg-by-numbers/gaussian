@@ -197,7 +197,7 @@ pub(super) fn trigger_row_with(
         divide,
         totals: upto::totals(body)?,
         cant_be_countered: body.cant_be_countered,
-        run_word: routine::run_index(body),
+        run_word: routine::ability_run_index(body)?,
         ..TriggerRow::default()
     })
 }

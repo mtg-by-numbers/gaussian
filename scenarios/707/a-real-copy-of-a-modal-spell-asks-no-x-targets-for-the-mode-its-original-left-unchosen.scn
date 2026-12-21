@@ -1,0 +1,82 @@
+# Four seats. p1 casts the same real "choose one" instant (Oracle id
+# e7564d66-767c-4cd9-a5f0-0f2488a4a74b) in its second mode, "target player gains twice X
+# life", with X = 3 at p3, while three artifacts are on the battlefield, then copies it with a
+# real instant (Oracle id a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca) whose copy may take new
+# targets. The copy has the mode its original chose (CR 707.10, 700.2g), so its controller is asked
+# for the player anew (CR 707.10c) and for no artifact: the word of the mode left unchosen
+# has no picks on a copy either (CR 700.2c). The copy gives p4 six life, the original gives
+# p3 six, and the artifacts stay.
+scenario a-real-copy-of-a-modal-spell-asks-no-x-targets-for-the-mode-its-original-left-unchosen
+cites 707.10 707.10c 700.2c 700.2g
+source cr-rule 707.10
+seats 4
+format commander
+tag copy modes target x oracle
+def "Sundering Rite" oracle e7564d66-767c-4cd9-a5f0-0f2488a4a74b
+def "Twin Cairn" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 hand "Sundering Rite" as @rite
+card p1 hand "Echo Charm" as @echo
+card p2 battlefield "Twin Cairn" as @a
+card p3 battlefield "Twin Cairn" as @b
+card p4 battlefield "Twin Cairn" as @c
+mana p1 {3}{W}{W}{R}{R}
+life p3 20
+life p4 20
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite mode 1 x 3
+p1 choose target p3
+p1 cast @echo target @rite
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p3
+offered choose p4
+not-offered target @a
+not-offered target @b
+
+[actions]
+p1 choose target p4
+
+[expect]
+decision p1 priority
+zone @echo graveyard
+zone @rite stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p4 26
+life p3 20
+zone @rite stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+life p3 26
+life p4 26
+zone @a battlefield
+zone @b battlefield
+zone @c battlefield

@@ -75,6 +75,18 @@ pub fn run_index(b: &Body) -> u8 {
     run_of(b).filter(|_| has).map_or(0, |(_, at)| at + 1)
 }
 
+/// [`run_index`] for the body of an activated or triggered ability. A modal one with a run
+/// word is refused (CR 700.2c): only a spell's pick stage leaves out the word of a mode that
+/// was not chosen (`gx-core::control::cast::modes::word_unchosen`), so an ability's would ask
+/// X picks for a mode its controller did not choose (#6639). The front lowers none today.
+pub fn ability_run_index(b: &Body) -> Result<u8, Refusal> {
+    let at = run_index(b);
+    if at != 0 && crate::layout::has_modes(&b.effects) {
+        return Err("engine:modal ability run word".into());
+    }
+    Ok(at)
+}
+
 /// The word `s` names: a union of targets, or the run word whose place is `run`.
 fn word_of(s: &ObjSet, run: Option<(u8, u8)>) -> Option<Vec<u8>> {
     match (s, run) {

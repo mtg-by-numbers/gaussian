@@ -87,6 +87,38 @@ pub fn spread_mode(
     Some((ann, body, spread.places, spread.distinct, word))
 }
 
+/// One mode of a modal spell whose last word is "X target" or "up to X target" objects (CR
+/// 700.2c, 601.2c, 107.3a), in [`spread_mode`]'s form with the word kept as one place and a
+/// run word (`xrun`, design 05 "X-bounded target word past eight places"): its picks follow
+/// the body's places, so X is bounded by the legal targets and what can be paid, never by the
+/// places the other modes leave. Each spec before the word is one fixed target. `None`: the
+/// mode has no such word, and spreads.
+pub fn run_mode(ann: &Value, body: &Value) -> Option<ModeSpread> {
+    use super::xrun;
+    let (t, others) = ann.get("targets")?.arr()?.split_last()?;
+    let at = u8::try_from(others.len()).ok()?;
+    let (min_x, max_x) = xrun::word(t, i64::from(at)).filter(|w| w.1)?;
+    if !others.iter().enumerate().all(|(i, o)| xrun::one(o, i)) {
+        return None;
+    }
+    let mut spec = t.clone();
+    *field_mut(&mut spec, "count")? = Value::Null;
+    let mut specs = others.to_vec();
+    specs.push(spec);
+    let (mut ann, mut body) = (ann.clone(), body.clone());
+    *field_mut(&mut ann, "targets")? = Value::Arr(specs);
+    xrun::rewrite(&mut body, i64::from(at));
+    let mut places = vec![None; usize::from(at)];
+    places.push(Some(0));
+    let word = TargetCount {
+        start: at,
+        places: 1,
+        min_x,
+        max_x,
+    };
+    Some((ann, body, places, Vec::new(), Some(word)))
+}
+
 fn count_any(ann: Option<&Value>) -> usize {
     let ts = ann.and_then(|a| a.get("targets")).and_then(Value::arr);
     ts.map_or(0, |ts| {
