@@ -333,6 +333,14 @@ pub const SPECS: &[Spec] = &[
         wrong: &[
             Mutation::DiscardRowAnySeat,
             Mutation::CycleRowHearsAnyDiscard,
+            Mutation::DiscardHearsAnyCause,
+        ],
+    },
+    Spec {
+        name: "discard-own",
+        expand: discard_watch::expand_discard_own,
+        wrong: &[
+            Mutation::CycleRowHearsAnyDiscard,
             Mutation::OwnDiscardRowOnBattlefield,
             Mutation::DiscardHearsAnyCause,
             Mutation::OwnDiscardHeardFromGraveyardOnly,

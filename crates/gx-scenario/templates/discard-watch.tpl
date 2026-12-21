@@ -1,10 +1,8 @@
-# Template discard-watch (CR 701.9a, 702.29a, 702.29c, 702.29d, 603.2, 113.6b): a card
-# discarded triggers "whenever a player discards a card" once, for the players the ability
-# names; a card is cycled only when it is discarded to pay a cycling cost; a card that hears
-# itself cycled or discarded triggers from the zone it is put in, a graveyard or, under a
-# replacement effect, exile (CR 701.9c); a card milled is not discarded.
-# Wrong engines: DiscardRowAnySeat, CycleRowHearsAnyDiscard, OwnDiscardRowOnBattlefield,
-# DiscardHearsAnyCause, OwnDiscardHeardFromGraveyardOnly.
+# Template discard-watch (CR 701.9a, 702.29a, 702.29c, 702.29d, 603.2): a card discarded
+# triggers "whenever a player discards a card" once, for the players the ability names; a
+# card is cycled only when it is discarded to pay a cycling cost; a card milled is not
+# discarded. The subject is a real permanent that hears discards.
+# Wrong engines: DiscardRowAnySeat, CycleRowHearsAnyDiscard, DiscardHearsAnyCause.
 scenario {{name}}
 cites {{cites}}
 source cr-rule {{rule}}

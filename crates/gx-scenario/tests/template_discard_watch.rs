@@ -1,15 +1,15 @@
-//! The `discard-watch` template (docs/hld/16-scenarios.md, "Interaction templates"; #6647):
-//! the discard triggers it reads, and, with the card data, its cases on the real engine and
-//! on each of its wrong engines.
+//! The `discard-watch` and `discard-own` templates (docs/hld/16-scenarios.md, "Interaction
+//! templates"; #6647): the discard triggers they read, the rule they expect from, and, with
+//! the card data, their cases on the real engine and on each of their wrong engines.
 
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
 use gx_scenario::ledger;
 use gx_scenario::run::engine::Mutation;
-use gx_scenario::template::discard_watch::{self as dw, Heard, Out, Play, Subject, Way, Who};
+use gx_scenario::template::discard_watch::{self as dw, Heard, Named, Out, Play, Rule, Subject, Way, Who};
 use gx_scenario::template::face::Corpus;
-use gx_scenario::template::{Verdict, expand, run_cases};
+use gx_scenario::template::{Case, Expansion, Verdict, expand, run_cases};
 use std::sync::OnceLock;
 
 fn v(s: &str) -> Value {
@@ -109,37 +109,49 @@ fn pin() -> ledger::Pin {
 }
 
 #[test]
-fn the_family_is_the_same_twice_covers_every_seat_pair_and_way_and_passes() {
-    let Some(corpus) = corpus() else { return };
-    let (a, b) = (dw::expand_discard_watch(corpus), dw::expand_discard_watch(corpus));
+fn a_wrong_rule_is_one_change_to_the_rule() {
+    let h = |who, cycled, own| Heard { who, cycled, own, out: Out::Life(1), may: false };
+    let at = |c, d, t, way| Play { c, d, t, way, flip: false };
+    let watcher = h(Who::Opponent, false, false);
+    // By the rule a trigger is `fires`, once.
+    for way in Way::ALL {
+        for (c, d) in [(1, 1), (1, 3), (2, 4)] {
+            assert_eq!(watcher.triggers(Rule::Right, &at(c, d, 2, way), true), u32::from(watcher.fires(c, d, way)));
+        }
+    }
+    // No seat on the row: the controller's own discard is heard too.
+    assert_eq!(watcher.triggers(Rule::AnySeat, &at(1, 1, 2, Way::Cost), true), 1);
+    // No mark on a cycle row: a plain discard is heard.
+    let cycle = h(Who::Any, true, false);
+    assert_eq!(cycle.triggers(Rule::Right, &at(1, 2, 2, Way::Cost), true), 0);
+    assert_eq!(cycle.triggers(Rule::AnyDiscard, &at(1, 2, 2, Way::Cost), true), 1);
+    // Every card put into a graveyard: the milled card, and the resolved spell of the
+    // seat whose turn it is; a cycle row hears neither.
+    assert_eq!(watcher.triggers(Rule::AnyCause, &at(1, 3, 3, Way::Milled), true), 1);
+    assert_eq!(watcher.triggers(Rule::AnyCause, &at(1, 3, 3, Way::Spell), true), 2);
+    assert_eq!(watcher.triggers(Rule::AnyCause, &at(1, 3, 1, Way::Spell), true), 1);
+    assert_eq!(cycle.triggers(Rule::AnyCause, &at(1, 3, 3, Way::Milled), true), 0);
+    // A card that hears itself: deaf on the battlefield row, and in exile from a graveyard only.
+    let own = h(Who::You, true, true);
+    assert_eq!(own.triggers(Rule::Right, &at(2, 2, 3, Way::Exiled), true), 1);
+    assert_eq!(own.triggers(Rule::YardOnly, &at(2, 2, 3, Way::Exiled), true), 0);
+    assert_eq!(own.triggers(Rule::YardOnly, &at(2, 2, 3, Way::Cycled), true), 1);
+    assert_eq!(own.triggers(Rule::OwnOnBattlefield, &at(2, 2, 3, Way::Cycled), true), 0);
+}
+
+/// One of the two templates: its expander and the plays of its cases.
+type Family = (fn(&Corpus) -> Expansion, fn(&Corpus) -> Vec<Named>);
+const WATCH: Family = (dw::expand_discard_watch, dw::plays_watch);
+const OWN: Family = (dw::expand_discard_own, dw::plays_own);
+
+/// The family is the same twice, each case has its play, no name is used twice, every
+/// definition is a real card, and every case passes on the real engine.
+fn passes(corpus: &Corpus, (expand_of, plays_of): Family) -> Vec<Case> {
+    let (a, b) = (expand_of(corpus), expand_of(corpus));
     assert_eq!((&a.cases, a.unsupported), (&b.cases, b.unsupported));
     assert!(!a.cases.is_empty() && a.cases.len() <= expand::CAP, "{} cases", a.cases.len());
-    for c in 1..=4 {
-        for d in 1..=4 {
-            for way in ["cycled", "spell", "cost", "milled"] {
-                let form = format!("-c{c}-d{d}-{way}");
-                assert!(a.cases.iter().any(|x| x.name.ends_with(&form)), "no {form} case");
-            }
-        }
-    }
-    for form in ["-t1-cycled", "-t2-spell", "-t3-cost", "-t4-milled", "-t3-exiled"] {
-        assert!(a.cases.iter().any(|x| x.name.ends_with(form)), "no {form} case");
-    }
-    // Every class has one card over its whole grid: sixteen pairs of seats (for a card
-    // that hears itself, its owner's seat and the turn's seat) and every way it can go.
-    let mut grids: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
-    for f in corpus.faces.iter().filter(|f| dw::subject(f).is_some()) {
-        let head = format!("tpl-discard-watch-{}-", &f.oracle_id[..8]);
-        let of: Vec<&str> = a.cases.iter().filter_map(|x| x.name.strip_prefix(&head)).collect();
-        let pairs: std::collections::BTreeSet<&str> = of.iter().filter_map(|n| n.rsplit_once('-')).map(|x| x.0).collect();
-        let ways: std::collections::BTreeSet<&str> = of.iter().filter_map(|n| n.rsplit_once('-')).map(|x| x.1).collect();
-        let e = grids.entry(dw::class(f)).or_default();
-        if pairs.len() == 16 && ways.len() >= 2 && of.len() == 16 * ways.len() {
-            *e += 1;
-        }
-    }
-    assert!(grids.len() >= 6, "{grids:?}");
-    assert!(grids.values().all(|n| *n >= 1), "a class has no card over the whole grid: {grids:?}");
+    let plays = plays_of(corpus);
+    assert_eq!(plays.iter().map(|n| &n.name).collect::<Vec<_>>(), a.cases.iter().map(|c| &c.name).collect::<Vec<_>>());
     let mut names: Vec<&str> = a.cases.iter().map(|c| c.name.as_str()).collect();
     names.sort_unstable();
     names.dedup();
@@ -151,43 +163,118 @@ fn the_family_is_the_same_twice_covers_every_seat_pair_and_way_and_passes() {
     for (c, v) in a.cases.iter().zip(&verdicts) {
         assert_eq!(*v, Verdict::Pass, "{}", c.name);
     }
+    a.cases
 }
 
-/// The names of the cases `wrong` fails at an `[expect]` fact.
-fn found(wrong: Mutation) -> Vec<String> {
-    let cases = dw::expand_discard_watch(corpus().expect("card data")).cases;
-    let verdicts = run_cases(&cases, &pin(), wrong);
-    (cases.iter().zip(&verdicts))
-        .filter(|(_, v)| matches!(v, Verdict::Finding(_)))
-        .map(|(c, _)| c.name.clone())
-        .collect()
+/// Every class of the family has one card over its whole grid: sixteen pairs of seats (for
+/// a card that hears itself, its owner's seat and the turn's seat) and every way it can go.
+fn whole_grids(corpus: &Corpus, template: &str, own: bool, cases: &[Case]) -> std::collections::BTreeMap<String, usize> {
+    let mut grids: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for f in corpus.faces.iter().filter(|f| dw::subject(f).is_some_and(|s| s.heard.own == own)) {
+        let head = format!("tpl-{template}-{}-", &f.oracle_id[..8]);
+        let of: Vec<&str> = cases.iter().filter_map(|x| x.name.strip_prefix(&head)).collect();
+        let pairs: std::collections::BTreeSet<&str> = of.iter().filter_map(|n| n.rsplit_once('-')).map(|x| x.0).collect();
+        let ways: std::collections::BTreeSet<&str> = of.iter().filter_map(|n| n.rsplit_once('-')).map(|x| x.1).collect();
+        let e = grids.entry(dw::class(f)).or_default();
+        if pairs.len() == 16 && ways.len() >= 2 && of.len() == 16 * ways.len() {
+            *e += 1;
+        }
+    }
+    grids
 }
 
 #[test]
-fn each_wrong_engine_fails_the_cases_of_its_mistake_and_no_other() {
-    if corpus().is_none() {
-        return;
+fn the_watchers_are_the_same_twice_cover_every_seat_pair_and_way_and_pass() {
+    let Some(corpus) = corpus() else { return };
+    let cases = passes(corpus, WATCH);
+    for c in 1..=4 {
+        for d in 1..=4 {
+            for way in ["cycled", "spell", "cost", "milled"] {
+                let form = format!("-c{c}-d{d}-{way}");
+                assert!(cases.iter().any(|x| x.name.ends_with(&form)), "no {form} case");
+            }
+        }
     }
-    // A row with no seat relation: a case fails only where the rule names no trigger.
-    let any_seat = found(Mutation::DiscardRowAnySeat);
-    assert!(!any_seat.is_empty() && any_seat.iter().all(|n| !n.ends_with("-milled")), "{any_seat:?}");
-    // A cycle row with no mark: only a card discarded another way.
-    let unmarked = found(Mutation::CycleRowHearsAnyDiscard);
-    assert!(!unmarked.is_empty(), "CycleRowHearsAnyDiscard fails no case");
-    assert!(unmarked.iter().all(|n| n.ends_with("-spell") || n.ends_with("-cost")), "{unmarked:?}");
-    // A card that hears itself, listed on the battlefield: only the cards with a seat for the turn.
-    let field = found(Mutation::OwnDiscardRowOnBattlefield);
-    assert!(!field.is_empty() && field.iter().all(|n| n.contains("-t") && !n.ends_with("-milled")), "{field:?}");
-    // Every move to a graveyard heard as a discard: the milled cards, and the resolved
-    // spell put into its owner's graveyard.
-    let moved = found(Mutation::DiscardHearsAnyCause);
-    assert!(moved.iter().any(|n| n.ends_with("-milled")), "{moved:?}");
-    assert!(moved.iter().all(|n| n.ends_with("-milled") || n.ends_with("-spell")), "{moved:?}");
-    // A card that hears itself, listed from a graveyard only: every case that cycles it
-    // under the exiling replacement effect, and no other.
-    let yard = found(Mutation::OwnDiscardHeardFromGraveyardOnly);
-    let cases = dw::expand_discard_watch(corpus().expect("card data")).cases;
-    let exiled: Vec<String> = cases.iter().filter(|c| c.name.ends_with("-exiled")).map(|c| c.name.clone()).collect();
-    assert!(exiled.len() >= 32, "{} exiled cases", exiled.len());
-    assert_eq!(yard, exiled);
+    let grids = whole_grids(corpus, "discard-watch", false, &cases);
+    assert!(grids.len() >= 4, "{grids:?}");
+    assert!(grids.values().all(|n| *n >= 1), "a class has no card over the whole grid: {grids:?}");
+}
+
+#[test]
+fn the_cards_that_hear_themselves_are_the_same_twice_cover_every_seat_turn_and_way_and_pass() {
+    let Some(corpus) = corpus() else { return };
+    let cases = passes(corpus, OWN);
+    for c in 1..=4 {
+        for t in 1..=4 {
+            for way in ["cycled", "spell", "cost", "milled", "exiled"] {
+                let form = format!("-c{c}-t{t}-{way}");
+                assert!(cases.iter().any(|x| x.name.ends_with(&form)), "no {form} case");
+            }
+        }
+    }
+    let grids = whole_grids(corpus, "discard-own", true, &cases);
+    assert!(grids.len() >= 2, "{grids:?}");
+    assert!(grids.values().all(|n| *n >= 1), "a class has no card over the whole grid: {grids:?}");
+}
+
+/// The names of the cases `wrong` fails at an `[expect]` fact; any other verdict but a pass
+/// (an error, a misfit) fails the test.
+fn found(corpus: &Corpus, (expand_of, _): Family, wrong: Mutation) -> Vec<String> {
+    let cases = expand_of(corpus).cases;
+    let verdicts = run_cases(&cases, &pin(), wrong);
+    let mut out = Vec::new();
+    for (c, v) in cases.iter().zip(&verdicts) {
+        match v {
+            Verdict::Pass => {}
+            Verdict::Finding(_) => out.push(c.name.clone()),
+            other => panic!("{wrong:?} on {}: {other:?}", c.name),
+        }
+    }
+    out
+}
+
+/// The names of the cases in which a trigger decided by `rule` triggers another number of
+/// times than the rule says: the cases a wrong engine with that one mistake fails.
+fn predicted(corpus: &Corpus, (_, plays_of): Family, rule: Rule) -> Vec<String> {
+    let differs = |n: &Named| {
+        let (h, cycling) = (&n.subject.heard, !n.subject.heard.own || n.subject.cycling.is_some());
+        h.triggers(rule, &n.play, cycling) != h.triggers(Rule::Right, &n.play, cycling)
+    };
+    plays_of(corpus).iter().filter(|n| differs(n)).map(|n| n.name.clone()).collect()
+}
+
+#[test]
+fn each_wrong_engine_fails_exactly_the_watcher_cases_of_its_mistake() {
+    let Some(corpus) = corpus() else { return };
+    for (wrong, rule) in [
+        (Mutation::DiscardRowAnySeat, Rule::AnySeat),
+        (Mutation::CycleRowHearsAnyDiscard, Rule::AnyDiscard),
+        (Mutation::DiscardHearsAnyCause, Rule::AnyCause),
+    ] {
+        let want = predicted(corpus, WATCH, rule);
+        assert!(!want.is_empty(), "{wrong:?} fails no case");
+        assert_eq!(found(corpus, WATCH, wrong), want, "{wrong:?}");
+    }
+    // The mistakes about a card that hears itself change no watcher.
+    for rule in [Rule::OwnOnBattlefield, Rule::YardOnly] {
+        assert!(predicted(corpus, WATCH, rule).is_empty());
+    }
+}
+
+#[test]
+fn each_wrong_engine_fails_exactly_the_own_card_cases_of_its_mistake() {
+    let Some(corpus) = corpus() else { return };
+    for (wrong, rule) in [
+        (Mutation::CycleRowHearsAnyDiscard, Rule::AnyDiscard),
+        (Mutation::OwnDiscardRowOnBattlefield, Rule::OwnOnBattlefield),
+        (Mutation::DiscardHearsAnyCause, Rule::AnyCause),
+        (Mutation::OwnDiscardHeardFromGraveyardOnly, Rule::YardOnly),
+    ] {
+        let want = predicted(corpus, OWN, rule);
+        assert!(!want.is_empty(), "{wrong:?} fails no case");
+        assert_eq!(found(corpus, OWN, wrong), want, "{wrong:?}");
+    }
+    // A card that hears itself has one seat: a row with no seat changes nothing.
+    assert!(predicted(corpus, OWN, Rule::AnySeat).is_empty());
+    assert!(found(corpus, OWN, Mutation::DiscardRowAnySeat).is_empty());
 }

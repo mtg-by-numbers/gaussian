@@ -1,10 +1,11 @@
-//! Template `discard-watch`: discarded and cycled cards heard by real cards (#6647).
+//! Templates `discard-watch` and `discard-own`: discarded and cycled cards heard by real
+//! cards (#6647).
 //!
 //! Design: [16-scenarios.md](../../../../docs/hld/16-scenarios.md), "Interaction templates".
-//! Two kinds of subject, each a printed card. A watcher: a permanent whose one triggered
-//! ability hears each card you, an opponent or any player discards, or only the cards
-//! cycled. A card that hears itself: "when you cycle this card", "when you discard this
-//! card". Each is played over every pair of seats and four ways a card reaches a graveyard:
+//! Two kinds of subject, each a printed card, one template each. A watcher (`discard-watch`):
+//! a permanent whose one triggered ability hears each card you, an opponent or any player
+//! discards, or only the cards cycled. A card that hears itself (`discard-own`): "when you
+//! cycle this card", "when you discard this card". Each is played over every pair of seats and four ways a card reaches a graveyard:
 //! cycled, discarded by a real spell's effect, discarded to pay a real permanent's cost, and
 //! milled; a card that hears itself is also cycled under a real permanent's replacement
 //! effect that exiles it instead. The rules, paraphrased: a discard moves a card from its owner's hand to their
@@ -24,8 +25,24 @@ use super::two::{Eff, perm, plain_ann, single_effect};
 use super::{Case, Expansion, case_name, pass_round};
 use gx_front::json::Value;
 
-const TPL: &str = include_str!("../../templates/discard-watch.tpl");
-const NAME: &str = "discard-watch";
+/// One of the two templates: its name, its text, and whether its subjects hear themselves.
+#[derive(Clone, Copy)]
+struct Kind {
+    name: &'static str,
+    tpl: &'static str,
+    own: bool,
+}
+
+const WATCH: Kind = Kind {
+    name: "discard-watch",
+    tpl: include_str!("../../templates/discard-watch.tpl"),
+    own: false,
+};
+const OWN: Kind = Kind {
+    name: "discard-own",
+    tpl: include_str!("../../templates/discard-own.tpl"),
+    own: true,
+};
 /// A real creature card whose one ability is cycling for two generic mana.
 const CYCLER: &str = "07237694-b5d5-4c92-a429-55e343b8dd1c";
 /// A real creature whose one ability costs the discard of a card and nothing else.
@@ -128,11 +145,52 @@ impl Way {
     }
 }
 
+/// How a discard trigger is decided: the rule, or the one mistake of a wrong engine.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Rule {
+    /// CR 701.9a, 702.29c, 702.29d, 113.6b, 603.2.
+    Right,
+    /// The row names no seat: any player's discard is heard (`DiscardRowAnySeat`).
+    AnySeat,
+    /// A "cycle" row has no mark: any discard is heard (`CycleRowHearsAnyDiscard`).
+    AnyDiscard,
+    /// A card that hears itself is listed on the battlefield, never where the discard
+    /// put it (`OwnDiscardRowOnBattlefield`).
+    OwnOnBattlefield,
+    /// Every card put into a graveyard is heard as discarded by its owner
+    /// (`DiscardHearsAnyCause`).
+    AnyCause,
+    /// A card that hears itself is listed from a graveyard only
+    /// (`OwnDiscardHeardFromGraveyardOnly`).
+    YardOnly,
+}
+
 impl Heard {
     /// Whether the trigger triggers when seat `d` loses a card `way`, its controller (for its
     /// own card, its owner) at seat `c`. A card with a trigger on its own cycling has cycling.
     pub fn fires(&self, c: usize, d: usize, way: Way) -> bool {
         way != Way::Milled && self.who.hears(c, d) && (!self.cycled || way.cycles(true))
+    }
+
+    /// How many times the trigger triggers in play `p` when it is decided by `rule`; the
+    /// card has cycling when `cycling`. By the rule it is [`Heard::fires`], once. A wrong
+    /// rule is one change to that: `AnyCause` also hears the card milled and, for a watcher,
+    /// the resolved spell put into the graveyard of the seat whose turn it is.
+    pub fn triggers(&self, rule: Rule, p: &Play, cycling: bool) -> u32 {
+        let Play { c, d, t, way, .. } = *p;
+        let who = |seat| rule == Rule::AnySeat || self.who.hears(c, seat);
+        let kind = |cycled: bool| !self.cycled || cycled || rule == Rule::AnyDiscard;
+        let deaf = self.own
+            && (rule == Rule::OwnOnBattlefield || (rule == Rule::YardOnly && way == Way::Exiled));
+        if deaf {
+            return 0;
+        }
+        let mut n = u32::from(way != Way::Milled && who(d) && kind(way.cycles(cycling)));
+        if rule == Rule::AnyCause && kind(false) {
+            n += u32::from(way == Way::Milled && who(d));
+            n += u32::from(way == Way::Spell && !self.own && who(t));
+        }
+        n
     }
 
     fn cites(&self) -> &'static str {
@@ -410,7 +468,7 @@ fn pass_until(from: usize, to: usize) -> String {
 
 /// One case: the subject's controller or owner at seat `c`, the card lost by seat `d` (the
 /// owner, for a card that hears itself) in seat `t`'s main phase, `way`, in slot order `flip`.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Play {
     pub c: usize,
     pub d: usize,
@@ -583,16 +641,24 @@ pub fn play(s: &Subject, base: i64, p: &Play, spell_mana: &str) -> Option<Bindin
     ]))
 }
 
+/// A case's name with the subject and the play it was made from: what a test needs to say,
+/// from the rule alone, which cases a wrong engine fails.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Named {
+    pub name: String,
+    pub subject: Subject,
+    pub play: Play,
+}
+
 /// The cases of one subject: every pair of seats and every way, the slot order and the
 /// turn's seat changing from one case to the next. `grid` is false for a short walk (the
 /// four seats once each).
 fn cases_of(
-    f: &Face,
-    s: &Subject,
+    (kind, f, s): (Kind, &Face, &Subject),
     grid: bool,
     fixed: &Bindings,
     spell_mana: &str,
-    out: &mut Vec<Case>,
+    out: &mut Vec<(Case, Named)>,
 ) {
     let base = f.size.map_or(0, |(p, _)| p);
     let mut n = 0usize;
@@ -626,20 +692,23 @@ fn cases_of(
                     if s.heard.own { t } else { d },
                     way.word()
                 );
+                let name = case_name(kind.name, f, &form);
                 b.extend(fixed.iter().map(|(k, v)| (*k, v.clone())));
-                b.extend([
-                    ("name", case_name(NAME, f, &form)),
-                    ("id", f.oracle_id.clone()),
-                ]);
-                out.push(Case::new(NAME, &b, TPL));
+                b.extend([("name", name.clone()), ("id", f.oracle_id.clone())]);
+                let named = Named {
+                    name,
+                    subject: s.clone(),
+                    play: p,
+                };
+                out.push((Case::new(kind.name, &b, kind.tpl), named));
             }
         }
     }
 }
 
-/// The template's cases: the first card of each class over the whole grid of seats and
-/// ways, every further card over a short walk.
-pub fn expand_discard_watch(corpus: &Corpus) -> Expansion {
+/// One template's cases with what each was made from: the first card of each class over
+/// the whole grid of seats and ways, every further card over a short walk.
+fn expand(corpus: &Corpus, kind: Kind) -> (Expansion, Vec<Named>) {
     let fixed = (
         corpus.by_id(CYCLER),
         corpus.by_id(OUTLET),
@@ -647,10 +716,10 @@ pub fn expand_discard_watch(corpus: &Corpus) -> Expansion {
         corpus.by_id(EXILER),
     );
     let (Some(cy), Some(ou), Some(sp), Some(ex)) = fixed else {
-        return Expansion::default();
+        return Default::default();
     };
     let Some(spell_mana) = expand::mana(&sp.cost, 0) else {
-        return Expansion::default();
+        return Default::default();
     };
     let fixed = Bindings::from([
         ("cycler", cy.oracle_id.clone()),
@@ -658,7 +727,8 @@ pub fn expand_discard_watch(corpus: &Corpus) -> Expansion {
         ("spell", sp.oracle_id.clone()),
         ("exiler", ex.oracle_id.clone()),
     ]);
-    let want = (corpus.faces.iter()).filter(|f| subject(f).is_some());
+    let want =
+        (corpus.faces.iter()).filter(|f| subject(f).is_some_and(|s| s.heard.own == kind.own));
     let p = expand::pick(
         want,
         class,
@@ -667,7 +737,7 @@ pub fn expand_discard_watch(corpus: &Corpus) -> Expansion {
         expand::CAP,
     );
     // The whole grid of every class first, so the cap cuts only the short walks.
-    let mut cases = Vec::new();
+    let mut all = Vec::new();
     for grid in [true, false] {
         let mut seen: Vec<String> = Vec::new();
         for f in &p.faces {
@@ -676,13 +746,35 @@ pub fn expand_discard_watch(corpus: &Corpus) -> Expansion {
             let first = !seen.contains(&cl);
             seen.push(cl);
             if first == grid {
-                cases_of(f, &s, grid, &fixed, &spell_mana, &mut cases);
+                cases_of((kind, f, &s), grid, &fixed, &spell_mana, &mut all);
             }
         }
     }
-    cases.truncate(expand::CAP);
-    Expansion {
+    all.truncate(expand::CAP);
+    let (cases, named) = all.into_iter().unzip();
+    let expansion = Expansion {
         cases,
         unsupported: p.unsupported,
-    }
+    };
+    (expansion, named)
+}
+
+/// The cases of `discard-watch`: the permanents that hear discards.
+pub fn expand_discard_watch(corpus: &Corpus) -> Expansion {
+    expand(corpus, WATCH).0
+}
+
+/// What each case of `discard-watch` was made from, in case order.
+pub fn plays_watch(corpus: &Corpus) -> Vec<Named> {
+    expand(corpus, WATCH).1
+}
+
+/// The cases of `discard-own`: the cards that hear their own cycling or discard.
+pub fn expand_discard_own(corpus: &Corpus) -> Expansion {
+    expand(corpus, OWN).0
+}
+
+/// What each case of `discard-own` was made from, in case order.
+pub fn plays_own(corpus: &Corpus) -> Vec<Named> {
+    expand(corpus, OWN).1
 }
