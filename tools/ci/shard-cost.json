@@ -1,5 +1,5 @@
 {
- "about": "Recorded cost the shards are balanced by (tools/ci/shard.py). test: per crate, the seconds its slow tests ran in merge-group test shards (sum over its tests of the median, over five green full runs of the gate workflow on main (runs 47994217443, 48137332402, 48232938056, 48412117389, 48528692736; 12-08 to 12-10; 20 test-shard logs), of the longest time Bazel's progress line showed each one running; a test it never showed is missed, so these are lower bounds, and gx-web and gx-core, never shown, keep their 12-04 numbers); a crate's weight is this plus its count of tests/*.rs (about one second of compile and link each), so a crate not listed still counts its files. bench: seconds one Callgrind run of a gated row takes (regress.py --rows ROW --no-build, one worker); a row not listed costs 1. Refresh both by hand when a shard runs well over the others; they only move work between shards, never add or drop it.",
+ "about": "Recorded cost the shards are balanced by (tools/ci/shard.py). test: per crate, the seconds its slow tests ran in merge-group test shards (sum over its tests of the median, over five green full runs of the gate workflow on main (runs 47994217443, 48137332402, 48232938056, 48412117389, 48528692736; 12-08 to 12-10; 20 test-shard logs), of the longest time Bazel's progress line showed each one running; a test it never showed is missed, so these are lower bounds, and gx-web and gx-core, never shown, keep their 12-04 numbers); a crate's weight is this plus its count of tests/*.rs (about one second of compile and link each), so a crate not listed still counts its files. bench: seconds one Callgrind run of a gated row takes (regress.py --rows ROW --no-build, one worker); a row not listed costs 1. Refresh both by hand when a shard runs well over the others; they only move work between shards, never add or drop it. The other gated rows' bench seconds (12-21, when the Commander rows were gated) are each row's shard time in pins run 50741308855 less the 114 s the shard of real_cmdr_game@4 spent besides its recorded 55; a shard that also measured a two-seat row charges it all to the gated row, so those are upper bounds.",
  "test": {
   "gx-bench": 662,
   "gx-search": 320,
@@ -19,6 +19,36 @@
   "gx-core": 1
  },
  "bench": {
-  "real_cmdr_game@4": 55
+  "real_cmdr_game@4": 55,
+  "search_redeal_cmdr@4": 123,
+  "search_tree_cmdr_s400@4": 111,
+  "real_cmdr_whole@4": 83,
+  "cmdr_tokens@4": 80,
+  "cmdr_mix@4": 76,
+  "search_tree_cmdr_s100_opp0@4": 74,
+  "search_sim_cmdr_d48_mark@4": 74,
+  "search_sim_cmdr_d8_mark@4": 73,
+  "search_tree_cmdr_s100@4": 71,
+  "search_tree_cmdr_s100_held8@4": 62,
+  "search_tree_cmdr_s100_skip@4": 59,
+  "search_sim_cmdr_d32_mark@4": 59,
+  "search_sim_cmdr_d8_fork@4": 57,
+  "search_sim_cmdr_d48_fork@4": 54,
+  "search_tree_cmdr_s64@4": 53,
+  "search_sim_cmdr_d32_fork@4": 53,
+  "transition@4": 80,
+  "legal@4": 75,
+  "cast_resolve@4": 76,
+  "derive_dirty1@4": 56,
+  "undo_1@4": 310,
+  "search_mark@4": 52,
+  "trigger_wipe@4": 83,
+  "replace_choice@4": 50,
+  "fork@4": 272,
+  "blob@4": 288,
+  "transition@8": 52,
+  "legal@8": 99,
+  "search_mark@8": 54,
+  "derive_dirty1@8": 51
  }
 }

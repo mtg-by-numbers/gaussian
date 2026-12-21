@@ -15,9 +15,12 @@
 # runner is re-run once by retry.yml, and the status stays pending meanwhile. A push to main runs no
 # gate (pins.yml, pages.yml, autorebase.yml and image.yml have their own push triggers).
 #
-# A scheduled run (every 2 hours, at minute 41) and a hand run (workflow_dispatch, from main only) run
-# full mode on main's head, on the batch pool, with an empty base: every crate's tests and every
-# gated bench row (bench-regress and the release mutant-point scan), whatever changed. They post no
+# A scheduled run (every 2 hours, at minute 41; opsd's backstop dispatches one every 2 hours too) and a hand
+# run (workflow_dispatch, from main only) run full mode on main's head, on the batch pool, with an empty
+# base: every crate's tests, whatever changed. The bench group measures only on a hand run with
+# `-f bench=true` (every gated row: bench-regress and the release mutant-point scan); otherwise it is one
+# job that says SKIP, because the pins workflow measures every row three times a day (00:00, 08:00 and
+# 16:00 UTC, dispatched by opsd; gaussian-ops D-BENCH-3X-1221). They post no
 # commit status; the run's own conclusion is the result (`gh run list --workflow gate --event
 # schedule --branch main --limit 1`), and a red one is the orchestrator's first priority. One such run
 # at a time (concurrency group gate-schedule, never cancelled); retry.yml re-runs one that timed out
@@ -36,6 +39,11 @@ on:
   schedule:
     - cron: "41 */2 * * *"
   workflow_dispatch:
+    inputs:
+      bench:
+        description: "measure the bench group too (every gated row); off by default: the pins workflow measures it three times a day"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -75,6 +83,7 @@ jobs:
       runs_on: ${{ steps.plan.outputs.runs_on }}
       test: ${{ steps.plan.outputs.test }}
       bench: ${{ steps.plan.outputs.bench }}
+      bench_on: ${{ steps.plan.outputs.bench_on }}
     # statuses: the solo step posts the `gate` failure itself, since no later job runs when it fails.
     permissions:
       contents: read
@@ -124,6 +133,7 @@ jobs:
           TEST_SHARDS: ${{ vars.GX_TEST_SHARDS }}
           BENCH_SHARDS: ${{ vars.GX_BENCH_SHARDS }}
           PR_TEST_SHARDS: ${{ vars.GX_PR_TEST_SHARDS }}
+          BENCH_INPUT: ${{ inputs.bench }}
         run: |
           python3 - <<'PY'
           import json, os
@@ -142,6 +152,10 @@ jobs:
               return json.dumps(["%d/%d" % (i, k) for i in range(1, k + 1)])
 
           merge = e["EVENT"] == "merge_group"
+          # The bench group measures only on a hand run with bench=true (and in the retired queue's modes): the
+          # 2-hourly run on main leaves it out, since the pins workflow measures every row three times a day on
+          # opsd's dispatch (gaussian-ops D-BENCH-3X-1221). Off, it is one job that says SKIP.
+          bench_on = (not main) or (e["EVENT"] == "workflow_dispatch" and e.get("BENCH_INPUT") == "true")
           pool = (e.get("BATCH_RUNS_ON") if full else e.get("PR_RUNS_ON")) or '["self-hosted","gaussian"]'
           out = {
               "mode": "full" if full else "pr",
@@ -150,7 +164,8 @@ jobs:
               "runs_on": pool,
               # A PR run takes fewer queue slots than a group: every slot it holds is one a group waits for.
               "test": shards("TEST_SHARDS" if full else "PR_TEST_SHARDS"),
-              "bench": shards("BENCH_SHARDS"),
+              "bench": shards("BENCH_SHARDS") if bench_on else json.dumps(["1/1"]),
+              "bench_on": "1" if bench_on else "0",
           }
           with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
               for k, v in out.items():
@@ -375,6 +390,7 @@ jobs:
         env:
           BASE: ${{ needs.plan.outputs.base }}
           SHARD: ${{ matrix.shard }}
+          GX_BENCH: ${{ needs.plan.outputs.bench_on == '1' && 'on' || 'off' }}
         run: timeout --signal=TERM --kill-after=20 540 tools/gate.sh --group bench --shard "$SHARD" --base "$BASE"
 
   # One status from every job. No job is named `gate`: the required check `gate` is the commit

@@ -304,13 +304,12 @@ def history_section(hist, image, doc=None):
     out = ["## How has it moved?", ""]
     verdict = history_verdict(hist, gate)
     out += [verdict, ""] if verdict else []
-    out += ["The pins bot re-measures the whole suite once main has changed a path the bench builds and the baseline "
-            "is at least four hours old, and publishes the result as the next baseline; each baseline keeps the rows "
-            "it measured. The rows charted are the gated ones every baseline measured: `bench-regress` fails main's "
-            "two-hourly full gate when one is more than " + (f"{tol:.0f}% " if tol is not None else "its tolerance ") + "over the baseline, and "
-            "an author runs the same check (`tools/gate.sh --group bench`) before labelling a pull request "
-            "`benched=true`. Each line is a share of the first release-profile baseline; a dash in the fold is a row "
-            "that baseline did not measure.", ""]
+    out += ["The pins bot re-measures the whole suite on main three times a day (00:00, 08:00 and 16:00 UTC) and "
+            "publishes the result as the next baseline; each baseline keeps the rows it measured. The rows charted "
+            "are the gated ones every baseline measured: one more than " + (f"{tol:.0f}% " if tol is not None else "its tolerance ") + "over the "
+            "baseline keeps its old pin and turns the run red, and the merge that raised it gets an issue. Each line "
+            "is a share of the first release-profile baseline; a dash in the fold is a row that baseline did not "
+            "measure.", ""]
     if rows:
         base = {k: hist[0]["rows"][k] for k in rows}
         series = {k: [round(100 * h["rows"][k] / base[k], 1) for h in hist] for k in rows}

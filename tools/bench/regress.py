@@ -29,7 +29,8 @@ rows; tools/ci/shard.py bench). The gate compares `Ir` only, so Callgrind runs w
                                  [--rows a@4,b@4] [--changed-since REF] [--report] [--json OUT]
   python3 tools/bench/regress.py --set-reference [--baseline FILE]   # owner-approved: move the fixed reference
   python3 tools/bench/regress.py --refresh [--fallback PERF.json] [--from RUN.json] [--force]   # owner-approved
-  python3 tools/bench/regress.py --refresh --within-tolerance [--held-out held.md] [--from RUN.json]   # the pins bot
+  python3 tools/bench/regress.py --refresh --within-tolerance [--held-out held.md] [--held-json held.json]
+                                 [--from RUN.json]   # the pins bot
 
 Cumulative drift. The tolerance is a step guard against the pin, and the pins bot moves the pin, so rows can
 climb by small steps no check sees (three gated rows sat 2.4 to 2.5% above their own low, health audit 12-19).
@@ -44,7 +45,13 @@ old baseline, missing or failed. A refusal is also written to the job summary.
 --within-tolerance (the pins workflow, .github/workflows/pins.yml; owner 12-08, A5) writes the rows within tolerance and
 keeps the old pin of every row over tolerance, missing or failed; it lists them in --held-out's file (the bot's pull
 request body) and exits 4, after writing, so the job goes red while the other rows still re-pin. A held row needs the
-owner (a --force refresh, or a recovered row).
+owner (a --force refresh, or a recovered row). --held-json writes the same rows for opsd, which searches the merges
+since the pin for the one that raised them (gaussian-ops D-BENCH-3X-1221). A row no gate reads re-pins whatever it
+measured; one that rose over tolerance is still listed in --held-out's file, under its own heading.
+
+A whole-game row whose game changed (another count of decisions a unit, `work_per_unit`, or other play hashes,
+`plays`) is compared as usual, and its verdict says the game changed and what the cost per decision did: a rules
+fix that lengthens the game is told apart from slower code, and the owner decides.
 
 Without valgrind it prints a loud skip and exits 0, except under CI=true, where it fails.
 
@@ -151,6 +158,40 @@ def drift_check(v, ref):
                          f"reference (tools/bench/regress.py --set-reference)")
 
 
+def game_change(b, n):
+    """How a whole-game row's game changed between the pinned row `b` and the measured row `n`, or None when it did
+    not (or cannot be told). `work_per_unit` is a unit's decisions (one game's, one table's) and `plays` the games'
+    hashes (the cmdr_* rows): either differing means another game was played, so the count per unit mixes slower or
+    faster code with a longer or shorter game. The cost per decision tells the two apart."""
+    wb, wn = b.get("work_per_unit"), n.get("work_per_unit")
+    pb, pn = b.get("plays"), n.get("plays")
+    plays = pb is not None and pn is not None and pb != pn
+    work = bool(wb and wn and wb != wn)
+    if not (plays or work):
+        return None
+    out = {"plays_changed": plays, "work_base": wb, "work_now": wn, "per_decision_pct": None}
+    ib, i_n = b.get("instructions"), n.get("instructions")
+    if wb and wn and ib and i_n:
+        out["per_decision_pct"] = round(100.0 * ((i_n / wn) / (ib / wb) - 1.0), 2)
+    return out
+
+
+def game_check(v, b, n):
+    """Add the game's change, with the cost per decision, to a verdict (it never changes the verdict: a longer game
+    is still over the pin, and the owner decides whether the rules fix was worth it)."""
+    g = game_change(b, n)
+    if g is None:
+        return
+    v["game"] = g
+    what = "its games' play hashes differ" if g["plays_changed"] else "another game was played"
+    if g["work_base"] and g["work_now"]:
+        what += f", decisions a unit {g['work_base']:g} -> {g['work_now']:g}"
+    if g["per_decision_pct"] is not None:
+        what += f"; per decision {g['per_decision_pct']:+.2f}%"
+    note = f"the game changed ({what})"
+    v["message"] = f"{v['message']}; {note}" if v["message"] else f"row {v['row']}: {note}"
+
+
 def compare(base_doc, now, rows=None, ci=False, extra=(), ref=None):
     """Verdicts for the gated rows.
 
@@ -198,6 +239,7 @@ def compare(base_doc, now, rows=None, ci=False, extra=(), ref=None):
             else:
                 v["verdict"] = "ok"
             drift_check(v, ref)
+            game_check(v, b, n)
         out.append(v)
     return out
 
@@ -323,6 +365,27 @@ def held_text(bad):
             + "".join(f"- {v['message']}\n" for v in bad))
 
 
+def moved_text(moved):
+    """Report-only rows that moved over the default tolerance: re-pinned (they are not gated), but listed."""
+    return ("Report-only rows over tolerance, re-pinned (not gated; gate one in tools/bench/gate-rows.json):\n\n"
+            + "".join(f"- {v['message']}\n" for v in moved))
+
+
+def held_doc(old, fresh, bad):
+    """The held rows for a machine (opsd's culprit search, gaussian-ops D-BENCH-3X-1221): the commit each pin was
+    taken at, the commit measured, and per row its pin, count, tolerance and game change."""
+    keep = ("row", "base", "now", "delta_pct", "tol", "verdict", "ref_pct", "game")
+    return {"schema": 1, "baseline_commit": old.get("commit"), "measured_commit": fresh.get("commit"),
+            "rows": [{k: v[k] for k in keep if k in v} for v in bad]}
+
+
+def report_only_moves(old, now, gated):
+    """Verdicts of the rows both runs measured that no gate reads and that rose over their tolerance."""
+    base = {key(r) for r in old.get("results", []) if r.get("instructions") is not None}
+    rows = [k for k in now if k in base and k not in gated and now[k].get("instructions") is not None]
+    return [v for v in compare(old, now, rows) if v["verdict"] == "REGRESSED"]
+
+
 def summary(verdicts, bad, held=False):
     """Write the refused (or, with `held`, partly held) refresh to the job summary (GITHUB_STEP_SUMMARY)."""
     path = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -365,11 +428,22 @@ def refresh(a):
                        ref=load_reference(a.reference))
     print(table(verdicts, "Before/after (paste into the pull request body):"))
     bad = refusals(verdicts)
+    moved = report_only_moves(old, now, gated) if a.within_tolerance else []
+    if moved:
+        print("bench-regress: refresh: report-only rows over tolerance, re-pinned:")
+        print("\n".join(v["message"] for v in moved), flush=True)
+        if a.held_out and not bad:
+            with open(a.held_out, "w") as f:
+                f.write(moved_text(moved))
     if bad and a.within_tolerance:
         doc = hold_rows(doc, old, bad)
         if a.held_out:
             with open(a.held_out, "w") as f:
-                f.write(held_text(bad))
+                f.write(held_text(bad) + ("\n" + moved_text(moved) if moved else ""))
+        if a.held_json:
+            with open(a.held_json, "w") as f:
+                json.dump(held_doc(old, fresh, bad), f, indent=1)
+                f.write("\n")
         summary(verdicts, bad, held=True)
         print("bench-regress: refresh: HELD rows keep their old pin; the owner must approve them:")
         print("\n".join(v["message"] for v in bad), flush=True)
@@ -408,6 +482,8 @@ def main(argv=None):
     ap.add_argument("--within-tolerance", action="store_true", help="with --refresh: write the rows within "
                     "tolerance, keep the old pin of the others, exit 4 when any was held")
     ap.add_argument("--held-out", metavar="FILE", help="with --within-tolerance: write the held rows here")
+    ap.add_argument("--held-json", metavar="FILE", help="with --within-tolerance: write the held rows as JSON here "
+                    "(only when a row is held)")
     ap.add_argument("--force", action="store_true", help="with --refresh: write the baseline although a gated row "
                     "regressed (a reviewed owner decision; the pins workflow never passes it)")
     a = ap.parse_args(argv)

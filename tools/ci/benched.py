@@ -4,11 +4,13 @@
     python3 tools/ci/benched.py --base REF [--head-ref BRANCH] [--labels a,b]
     python3 tools/ci/benched.py --list          # the benched paths, one per line
 
-The pull request set does not run the bench (`tools/gate.sh --group bench` is the full gate's). opsd, the
-merger, measures the head of every pull request that touches such a path, adds the label `benched=true`,
-and merges only a head it measured itself. So this step only says what it sees: a red here would hide the
-steps after it and cost a second run for nothing (#3457). It holds nobody, so a benched pull request is
-never merged by hand.
+The pull request set does not run the bench, and since 12-21 nothing measures a pull request: opsd
+dispatches the pins workflow three times a day, which measures every row on main, and traces a gated row
+over its tolerance to the merge that raised it (gaussian-ops D-BENCH-3X-1221; opsd's live key
+`bench.gaussian.per_pr` brings back the old rule, under which opsd measured each such head, added the label
+`benched=true` and merged only a head it had measured). So this step only says what it sees: a red here
+would hide the steps after it and cost a second run for nothing (#3457). It holds nobody, and the label is
+not needed.
 
 The paths are derived, never listed by hand: the crates `gx-bench` builds (its path dependencies,
 read from the crates' Cargo.toml files, so no cargo is needed), the generator's inputs (`tools/gen/`,
@@ -132,8 +134,8 @@ def main(argv=None, env=None):
     if not known:
         print("benched: WARN no pull request here, so its labels are unknown")
         return 0
-    print("benched: %d benched path%s, no label %s: not measured yet: let opsd merge this"
-          % (len(bad), "" if len(bad) == 1 else "s", LABEL))
+    print("benched: %d benched path%s; no label needed: main's bench runs three times a day (D-BENCH-3X-1221)"
+          % (len(bad), "" if len(bad) == 1 else "s"))
     return 0
 
 

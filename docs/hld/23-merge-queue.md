@@ -12,8 +12,10 @@ owner.
    `CONFLICTING`. It is operator tooling that runs outside this repository; nothing in
    the repository merges a pull request.
 3. **The backstop gate on main.** Every 2 hours the full gate (all four groups, every
-   crate's tests, every gated bench row) runs on main's head. A red run is the
-   orchestrator's first priority.
+   crate's tests; the `bench` group says SKIP unless a hand run asks for it) runs on main's
+   head. A red run is the orchestrator's first priority. Three times a day (00:00, 08:00 and
+   16:00 UTC) the pins workflow measures every bench row on main instead (see "The bench, three
+   times a day" below).
 
 Open pull requests are capped at 15. Landing does not live in this repository alone: the next
 section says what this repository does and what operator tooling does. Terms: [glossary](../glossary.md#landing). The
@@ -35,7 +37,7 @@ repository), under the operator's authority, and a reader of the tree cannot see
 | Run `static`, `lint` and the crates' tests, one status `pr` | `gate.yml` on a self-hosted runner (never a fork) | yes: `tools/gate.sh`, `tools/ci/verdict.py` |
 | Judge protected paths, lanes, ratchets, bench tolerance and drift | the gate's steps, run from the base commit's copy | yes (`tools/ci/`, `tools/static/`, `tools/bench/regress.py`) |
 | **Merge** a green pull request (every 60 s) | the sweeper | no |
-| Measure a benched pull request and add `benched=true` | the sweeper's bench step | only the report step `benched.py` |
+| Measure the bench on main three times a day, find the merge behind a held row, file its issue | the operator's daemon (dispatches `pins.yml`; reads its `bench-held` artifact; measures midpoints with `bench-sha.yml`) | the measuring, the pins and the held list: `pins.yml`, `tools/bench/regress.py` |
 | Dispatch the backstop gate on main every 2 hours | the operator's daemon (`gh workflow run gate --ref main`) | the cron in `gate.yml` is best effort: it fired 23 times in about 130 slots in the week of the 12-19 audit |
 | Freeze merging and revert on a red main | the sweeper and the orchestrator | no |
 | Refuse a push over 1,000 production lines; warn over 600, over 2,500 lines in all and on a file over 750 (D-SIZE-1219) | a pre-push hook outside the tree (#2687); `tools/orch/preflight.sh` reports the same (`size`, `cap`) | partly |
@@ -45,8 +47,8 @@ repository), under the operator's authority, and a reader of the tree cannot see
 
 So "every 2 hours" and "the sweeper merges" are properties of the operator's setup, not of
 the repository. What a contributor sees on a pull request: one `pr` status; open to merge took a median of 15
-minutes in the week of the audit; green merges it within about a minute, or after the sweeper measured the
-bench when the diff touches a benched path; red because main moved gets `gh pr update-branch`,
+minutes in the week of the audit; green merges it within about a minute, whatever paths it touches (no pull
+request is measured since 12-21); red because main moved gets `gh pr update-branch`,
 not a re-run; no human review is requested or enforced; a fork gets no check. Anyone who runs
 the gate elsewhere needs the runner image, the card-data release (`tools/cards/fetch.sh`) and
 their own merger.
@@ -77,8 +79,9 @@ two crossed changes is the signal that the net was needed.
 | When | Status | Runs |
 |---|---|---|
 | Pull request (non-draft, to main, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
-| Every 2 hours on main (dispatched by the operator's daemon; the cron `41 */2 * * *` is best effort), and by hand from main | none; the run's conclusion is the result | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts), every crate, empty base |
-| Push to main | none; no gate runs | `pins.yml` (only when the push touches `crates/**`, `Cargo.lock`, `tools/cards/**`, `tools/gen/**`, `tools/bench/**`, `tools/coverage/**`, `scenarios/**`, `alloc/**` or the toolchain files), `pages.yml` (publishes the docs site), `image.yml` (only when `deploy/docker/**` changes) |
+| Every 2 hours on main (dispatched by the operator's daemon; the cron `41 */2 * * *` is best effort), and by hand from main | none; the run's conclusion is the result | all four groups: `static`, `lint`, `test` (sharded), every crate, empty base; `bench` is one job that says SKIP unless a hand run passes `-f bench=true` |
+| 00:00, 08:00 and 16:00 UTC on main (dispatched by the operator's daemon; `pins.yml` has no cron) | none; a held row turns the run red | `pins.yml`'s bench: every row (`GX_PINS_BENCH_SHARDS` jobs), the gated rows checked against their pins and the drift reference, the rest re-pinned once by the bot's pull request |
+| Push to main | none; no gate runs | `pins.yml` (census, stream, coverage and the M1 floors; never the bench; only when the push touches `crates/**`, `Cargo.lock`, `tools/cards/**`, `tools/gen/**`, `tools/bench/**`, `tools/coverage/**`, `scenarios/**`, `alloc/**` or the toolchain files), `pages.yml` (publishes the docs site), `image.yml` (only when `deploy/docker/**` changes) |
 
 A draft, a stacked pull request (its base is not main) and a fork run nothing. A new push
 cancels the pull request's run before it. The check tests the pull request's own head, not
@@ -138,15 +141,37 @@ the shards of a group are disjoint and cover it.
 | `static` | toolchain, spike and layout checks, every Python test, shell, deny, web client | all |
 | `lint` | clippy, fmt, no-std, doctests, ratchet, fixtures | all |
 | `test` | `bazel test`, sharded by crate | changed crates and their dependents |
-| `bench` | the gated rows in `tools/bench/gate-rows.json`, `Ir` only | not run |
+| `bench` | the gated rows in `tools/bench/gate-rows.json`, `Ir` only (on main: a hand run with `bench=true`) | not run |
 
 Every job has `timeout-minutes: 10` and an inner deadline of 9 that prints a verdict. A
 group is split (more shards) when its 95th-percentile time passes 6 minutes. The `pr`
 check does not run the bench. Its `benched` step (`tools/ci/benched.py`) reports a pull
-request that touches a benchmarked path and is not measured yet; it fails nothing. opsd, the
-sweeper, is the guard: it measures the head, adds the label `benched=true`, and merges only a
-head it measured itself. A merge by hand skips that guard, so a benched pull request is never
-merged by hand.
+request that touches a benchmarked path; it fails nothing, and no label is needed.
+
+**The bench, three times a day** (owner 12-21, gaussian-ops D-BENCH-3X-1221). Until 12-21 opsd
+measured the head and merge base of every pull request that touched a benched path and held its
+merge until then (`benched=true`). The per-decision rows it measured never reached code that only
+whole games run: #6518 raised `real_cmdr_whole@4` by 29.8% and `cmdr_mix@4` by 12.2% while every
+gated row moved under 0.1% (the pins bot's baseline measured at `f4317bf799` against the one before it),
+and since neither row was gated the bot re-pinned both at the new level. Now no pull request is measured or held (opsd's live key `bench.gaussian.per_pr` switches
+the old rule back on). At 00:00, 08:00 and 16:00 UTC opsd dispatches `pins.yml`; GitHub's schedule is
+not used, because it fired a fraction of its slots (#3019; 23 of about 130 in the week of the 12-19
+audit) while opsd's backstop dispatch has kept time. The run measures every row in shards under the
+10-minute cap and re-pins once (the bot's pull request); `tools/bench/due.py` never makes a push run
+measure (`PUSH_BENCH`). The gated rows are the engine rows plus, since 12-21, the whole-game and
+Commander table rows (`real_cmdr_whole@4`, `cmdr_mix@4`, `cmdr_tokens@4`), the search-tree rows and
+the Commander search-sim rows, at the default 2.0% tolerance: Callgrind counts repeat exactly at one
+commit (`spread` 0), and the smallest baseline-to-baseline moves of these rows are under 0.03% (the
+baselines in `docs/bench/history.json` through the one measured at `f88fc0f3c1`). A
+gated row over its tolerance, or `DRIFTED` past its fixed reference, keeps its old pin, turns the run
+red and goes up in the `bench-held` artifact (`held.json`); opsd measures the first-parent merges
+between the pin's commit and the run with `bench-sha.yml`, bisects them to the one that raised the
+row (it must be shown over and its parent within), and files an issue naming that pull request
+(`area/bench`, `kind/perf`, milestone Speed passes). The baseline is never edited to hide a row. A
+whole-game row whose game changed (another count of decisions a unit, or other play hashes) says so
+beside its verdict, with its cost per decision, so a rules fix that lengthens the game is told from
+slower code; the owner decides. A row no gate reads still re-pins, and one that rose over tolerance
+is listed in the bot's pull request body.
 
 Pools and shard counts are repository variables (`GX_PR_RUNS_ON`, `GX_BATCH_RUNS_ON`,
 `GX_TEST_SHARDS`, `GX_PR_TEST_SHARDS`, `GX_BENCH_SHARDS`); a change is a setting, never a
@@ -229,7 +254,7 @@ rename, a removal, a reorder, a changed type or attribute, an edited comment, a 
 line of code (a new match arm included), an added, removed or renamed file or a read that fails,
 needs the label; the step prints `exempt` or `not exempt` with the reason for every IR file. An
 append changes `IR_VERSION` (a hash of the sources, computed at build time) and needs no derived
-re-pin; opsd still measures its head before the merge, since `crates/gx-ir/` is a benched path.
+re-pin; the next of the three daily bench runs measures it, since `crates/gx-ir/` is a benched path.
 
 **`test-times`** (`tools/static/test_times.py`): timed-out tests, then tests over half their
 Bazel timeout, from the run's build events; over 60% fails the `pr` check and is a report in a
@@ -254,7 +279,7 @@ modes. The `pr` check runs those targets when the diff touches `gx-state`, `gx-v
 enables `two-seat` as a dependency feature. The second configuration's runner minutes are
 measured when the lane lands; a shard near 60% of its timeout is split, never given more time.
 
-**Variables.** `GX_BATCH_RUNS_ON` (the backstop run's pool), `GX_BENCH_RUNS_ON` (`bench-sha`, opsd's per-head measurement: dedicated runners so it never queues behind `pr` jobs; default `GX_BATCH_RUNS_ON`), `GX_PR_RUNS_ON`, `GX_TEST_SHARDS`
+**Variables.** `GX_BATCH_RUNS_ON` (the backstop run's pool), `GX_BENCH_RUNS_ON` (`bench-sha`, opsd's measurement of one commit, now the midpoints of its culprit search: dedicated runners so it never queues behind `pr` jobs; default `GX_BATCH_RUNS_ON`), `GX_PR_RUNS_ON`, `GX_TEST_SHARDS`
 (1 to 8), `GX_PR_TEST_SHARDS`, `GX_BENCH_SHARDS`, `GX_REPORT_RUNS_ON` (`report`, `pages`, `pins`
 and `eval`; default `GX_PR_RUNS_ON`), `GX_COVERAGE_RATCHET` (`report` or `fail`, `pins.yml`).
 Unused since the queue is off: `QUEUE_ENGINE` (`batch` makes `verdict.py` post `gate` only on a
@@ -430,7 +455,7 @@ queue's own configuration file and change by pull request.
 | `GX_BATCH_RUNS_ON` | label list for batch jobs, as JSON | `["self-hosted","gaussian"]` |
 | `GX_PR_RUNS_ON` | label list for `pr` jobs, as JSON | `["self-hosted","gaussian"]` |
 | `GX_TEST_SHARDS` | number of `test` jobs | 1 |
-| `GX_BENCH_SHARDS` | number of `bench` jobs | 1 |
+| `GX_BENCH_SHARDS` | number of `bench` jobs (the gate's hand run, and opsd's `bench-sha` measurements) | 4 since 12-21: 31 gated rows; one shard of 15 took 471 s |
 | `QUEUE_ENGINE` | `native` or `batch` | `native` |
 | `GX_RED_FIRST_TIER` | tier of the pull request `red-first` step (`hard` blocks on `none-red` and on a new scenario the guard finds unguarded; set by the owner after the report-only week) | `report` (never blocks) |
 

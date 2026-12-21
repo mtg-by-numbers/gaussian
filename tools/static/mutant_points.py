@@ -12,7 +12,8 @@ crates/gx-scenario/src/run/engine/mutant/. The check fails when:
     (crates/gx-scenario/src/run/engine.rs and crates/gx-scenario/src/run/engine/);
   - a site name stands anywhere in the text, comments included, of a source a release crate
     embeds (the files its build.rs hands to tools/gen/sources.py, read from that build.rs):
-    the text is in the release binary, and only the bench group scans the binary (#4706);
+    the text is in the release binary, and only the bench runs scan the binary (#4706: the pins
+    workflow's shard 1 three times a day, and the gate's bench group on a hand run with bench=true);
   - with --release-binary, a site name occurs in the binary (a missing file is a SKIP).
 Comments are ignored for the site scan itself. A tools/gate.sh step (hard); exit 1 on any failure.
 """

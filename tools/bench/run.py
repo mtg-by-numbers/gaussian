@@ -415,8 +415,9 @@ def measure(bench, backend):
     row["runs"] = [round(u, 3) for u in units]
     row["spread"] = spread(units)
     wa, wb = works[0]
-    if name.startswith(("search_sim", "cmdr_")) and wa is not None and wb is not None and wb > wa:
-        # Work per unit (rollout decisions per simulation, a table's decisions), differenced like the count.
+    if name.startswith(("search_sim", "cmdr_", "real_cmdr_whole")) and wa is not None and wb is not None and wb > wa:
+        # Work per unit (rollout decisions per simulation, a table's or a game's decisions), differenced like the
+        # count: regress.py tells a changed game from slower code by it.
         row["work_per_unit"] = round((wb - wa) / (hi - lo), 4)
     plays = parse_plays(out)
     if plays:

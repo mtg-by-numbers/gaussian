@@ -117,6 +117,20 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertIn("missing.md", step_run_block(job, "rewrite the baseline and the pages"))
         self.assertIn("always()", job.split("name: missing rows")[1])
 
+    def test_pins_bench_runs_three_times_a_day_on_opsd_dispatch(self):
+        """D-BENCH-3X-1221: no schedule (opsd dispatches at 00, 08, 16 UTC); held rows go up for opsd; the
+        mutant-point scan of the release binary moved here from the gate's bench group."""
+        text = PINS_YML.read_text(encoding="utf-8")
+        head = text[:text.index("\njobs:")]
+        self.assertNotRegex(head, r"(?m)^  schedule:")
+        self.assertRegex(head, r"(?m)^  workflow_dispatch:")
+        job = job_block(text, "bench-merge")
+        self.assertIn("--held-json held.json", step_run_block(job, "rewrite the baseline and the pages"))
+        self.assertIn("name: bench-held", job)
+        bench = job_block(text, "bench")
+        self.assertIn("tools/static/mutant_points.py --release-binary target/release/gx-bench", bench)
+        self.assertIn("strategy.job-index == 0", bench)
+
     def test_pins_coverage_skip_is_decided_by_coverage_skip_py(self):
         # #1575: the decision (push vs schedule backstop) lives in tools/ci/coverage_skip.py, tested there.
         text = PINS_YML.read_text(encoding="utf-8")
@@ -220,7 +234,7 @@ class GateScheduleTests(unittest.TestCase):
         run = step_run_block(job_block(self.GATE.read_text(encoding="utf-8"), "plan"), "plan")
         base = {"EVENT": "", "HEAD_REF": "", "MAIN_SHA": "", "MG_BASE": "", "MG_HEAD": "", "PR_BASE": "",
                 "PR_HEAD": "", "BATCH_RUNS_ON": "", "PR_RUNS_ON": "", "TEST_SHARDS": "", "BENCH_SHARDS": "",
-                "PR_TEST_SHARDS": ""}
+                "PR_TEST_SHARDS": "", "BENCH_INPUT": ""}
         base.update(env)
         with tempfile.TemporaryDirectory() as d:
             out = pathlib.Path(d) / "out"
@@ -260,11 +274,25 @@ class GateScheduleTests(unittest.TestCase):
             self.assertEqual(got["sha"], "abc123")
             self.assertEqual(got["runs_on"], ["batch"])
             self.assertEqual(got["test"], ["1/3", "2/3", "3/3"])
-            self.assertEqual(got["bench"], ["1/2", "2/2"])
+            # D-BENCH-3X-1221: the bench group is one SKIP job unless a hand run asks for it.
+            self.assertEqual((got["bench"], got["bench_on"]), (["1/1"], "0"))
+        got = self.plan(EVENT="workflow_dispatch", MAIN_SHA="abc123", BENCH_SHARDS="2", BENCH_INPUT="true")
+        self.assertEqual((got["bench"], got["bench_on"]), (["1/2", "2/2"], "1"))
+        got = self.plan(EVENT="schedule", MAIN_SHA="abc123", BENCH_SHARDS="2", BENCH_INPUT="true")
+        self.assertEqual(got["bench_on"], "0", "a schedule run has no inputs")
+
+    def test_the_bench_job_passes_the_switch_to_the_gate(self):
+        text = self.GATE.read_text(encoding="utf-8")
+        head = text[:text.index("\njobs:")]
+        self.assertRegex(head, r"(?m)^      bench:\n(?:        .*\n)*?        default: false\s*$")
+        self.assertIn("GX_BENCH: ${{ needs.plan.outputs.bench_on == '1' && 'on' || 'off' }}", job_block(text, "bench"))
+        gate = (self.GATE.parents[2] / "tools" / "gate.sh").read_text(encoding="utf-8")
+        self.assertIn('if [ "${GX_BENCH:-on}" = off ]; then', gate)
 
     def test_pull_request_and_merge_group_plans_are_unchanged(self):
         got = self.plan(EVENT="pull_request", PR_BASE="b", PR_HEAD="h", MAIN_SHA="m", TEST_SHARDS="3")
         self.assertEqual((got["mode"], got["base"], got["sha"], got["test"]), ("pr", "b", "h", ["1/1"]))
+        self.assertEqual(got["bench_on"], "1", "pr mode has no bench job at all; the switch is for full mode on main")
         got = self.plan(EVENT="merge_group", MG_BASE="gb", MG_HEAD="gh", MAIN_SHA="m", TEST_SHARDS="2")
         self.assertEqual((got["mode"], got["base"], got["sha"], got["test"]), ("full", "gb", "gh", ["1/2", "2/2"]))
 

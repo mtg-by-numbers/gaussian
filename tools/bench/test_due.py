@@ -5,8 +5,10 @@
 import json
 import os
 import sys
+import io
 import types
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import due  # noqa: E402
@@ -19,7 +21,35 @@ FRESH = 1.0
 HIT = ["docs/x.md", "crates/gx-core/src/a.rs"]
 
 
+class ThreeADay(unittest.TestCase):
+    """D-BENCH-3X-1221: only opsd's dispatch (a manual run) measures; a push or schedule run never does."""
+
+    def test_push_and_schedule_never_measure(self):
+        for event in ("push", "schedule"):
+            ok, why = due.due(event, True, HIT, PREFS, STALE)
+            self.assertFalse(ok)
+            self.assertIn("D-BENCH-3X-1221", why)
+
+    def test_manual_run_still_measures(self):
+        self.assertTrue(due.due("workflow_dispatch", False, [], PREFS, FRESH)[0])
+
+    def test_the_switch_is_off_in_the_tree(self):
+        self.assertFalse(due.PUSH_BENCH)
+
+    def test_main_on_push_asks_nobody(self):
+        with unittest.mock.patch.object(due, "pending", side_effect=AssertionError("asked gh")), \
+                unittest.mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(due.main(["--event", "push"]), 0)
+        self.assertTrue(out.getvalue().startswith("0 "))
+
+
 class Due(unittest.TestCase):
+    """The rule before 12-21 (PUSH_BENCH True), kept so the switch can go back."""
+
+    def setUp(self):
+        patcher = unittest.mock.patch.object(due, "PUSH_BENCH", True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
     def test_stale_with_benchmarked_path_is_due_on_push(self):
         ok, why = due.due("push", False, HIT, PREFS, STALE)
         self.assertTrue(ok)
@@ -89,7 +119,7 @@ class Pending(unittest.TestCase):
     def test_gh_failure_reason_reaches_the_log_line(self):
         why = due.pending("o/r", Gh(rc=4, err="HTTP 401: Bad credentials"))
         self.assertIn("HTTP 401", why)
-        ok, line = due.due("push", True, HIT, PREFS, STALE, why)
+        ok, line = due.due("push", True, HIT, PREFS, STALE, why, push_bench=True)
         self.assertFalse(ok)
         self.assertIn("HTTP 401", line)
 
