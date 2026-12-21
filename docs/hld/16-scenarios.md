@@ -1515,4 +1515,4 @@ pair (651 left).
 ![CR ledger status counts: dry engine at the old pin, and with the engine now](img/16-ledger.svg)
 
 With only the dry engine nothing follows (top row). With `CoreEngine` the newest evidence row shows <!--num ledger.follows-->1,878<!--/num--> `follows`, <!--num ledger.partial-->124<!--/num--> `partial`
-and <!--num ledger.not-impl-->529<!--/num--> `not-impl` of <!--num ledger.ids-->3,330<!--/num--> ids (`docs/hld/spec/evidence.json`, commit <!--num row.commit-->8d689d0b3b40<!--/num-->, <!--num row.date-->2026-12-21<!--/num-->).
+and <!--num ledger.not-impl-->529<!--/num--> `not-impl` of <!--num ledger.ids-->3,330<!--/num--> ids (`docs/hld/spec/evidence.json`, commit <!--num row.commit-->aa5f03791d86<!--/num-->, <!--num row.date-->2026-12-21<!--/num-->).

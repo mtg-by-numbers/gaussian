@@ -1,6 +1,6 @@
 # How fast is gaussian
 
-What gaussian costs to run, counted so anyone can re-make it: machine instructions per unit of work, heap allocations, search, and whole games, where fewer is faster. gaussian's counts are the bench baseline the pins bot measured at `8d689d0b3b` on 2026-12-21 12:22 UTC, release profile (fat link-time optimisation, 1 codegen unit), and re-measures as main moves; wall time and the other engines are older hand-run measurements, each marked with its commit, its date and stale. How a number is taken: [methods and data](methods.md).
+What gaussian costs to run, counted so anyone can re-make it: machine instructions per unit of work, heap allocations, search, and whole games, where fewer is faster. gaussian's counts are the bench baseline the pins bot measured at `84a45d2ce4` on 2026-12-21 14:22 UTC, release profile (fat link-time optimisation, 1 codegen unit), and re-measures as main moves; wall time and the other engines are older hand-run measurements, each marked with its commit, its date and stale. How a number is taken: [methods and data](methods.md).
 
 <div class="stats"><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">One Commander decision</span><span class="stat-v">16,691</span><span class="stat-u">instructions, four seats</span><span class="stat-c">35x fewer than dirac (not like for like: other decks, counter and unit)</span></a><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">Commander search sim, depth 8</span><span class="stat-v">285k</span><span class="stat-u">instructions, four-seat roots</span><span class="stat-c"></span></a><a class="stat" href="#what-does-a-whole-game-cost"><span class="stat-q">One whole game</span><span class="stat-v">12.5M</span><span class="stat-u">instructions, same real decks</span><span class="stat-c">0% more than dirac, 11x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">Try a move, take it back</span><span class="stat-v">15,405</span><span class="stat-u">instructions, by undo</span><span class="stat-c">52x fewer than dirac, 120x fewer than gorge</span></a><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">One whole Commander game</span><span class="stat-v">104.4M</span><span class="stat-u">instructions, four seats</span><span class="stat-c"></span></a></div>
 
@@ -12,9 +12,9 @@ Five kinds of number, each with the commit it was taken at. The pins bot re-take
 
 | Measure | Now | Taken | Re-make |
 |---|---|---|---|
-| Instructions per unit of work, Callgrind | 31 rows gated (a row more than 2% over the baseline fails the gate); 16,691 per Commander decision (`real_cmdr_game@4`), 104.4M per whole Commander game ([how they moved](#how-has-it-moved)) | `8d689d0b3b`, 2026-12-21 12:22 UTC, by the pins bot | `python3 tools/bench/regress.py` |
-| Heap allocations per unit | none on 85 of the 85 rows measured | `8d689d0b3b`, 2026-12-21 12:22 UTC, by the pins bot | `python3 tools/bench/run.py` (each row's `allocs`) |
-| Search, instructions | 34.1M per searched Commander decision at 100 simulations (`search_tree_cmdr_s100@4`); 285k per simulation at depth 8 from a Commander root | `8d689d0b3b`, 2026-12-21 12:22 UTC, by the pins bot | `python3 tools/bench/run.py --only search_tree_cmdr_s100@4,search_sim_cmdr_d8_mark@4` |
+| Instructions per unit of work, Callgrind | 31 rows gated (a row more than 2% over the baseline fails the gate); 16,691 per Commander decision (`real_cmdr_game@4`), 104.4M per whole Commander game ([how they moved](#how-has-it-moved)) | `84a45d2ce4`, 2026-12-21 14:22 UTC, by the pins bot | `python3 tools/bench/regress.py` |
+| Heap allocations per unit | none on 85 of the 85 rows measured | `84a45d2ce4`, 2026-12-21 14:22 UTC, by the pins bot | `python3 tools/bench/run.py` (each row's `allocs`) |
+| Search, instructions | 34.1M per searched Commander decision at 100 simulations (`search_tree_cmdr_s100@4`); 285k per simulation at depth 8 from a Commander root | `84a45d2ce4`, 2026-12-21 14:22 UTC, by the pins bot | `python3 tools/bench/run.py --only search_tree_cmdr_s100@4,search_sim_cmdr_d8_mark@4` |
 | Wall time per game | 140.5 four-seat Commander games a second on one worker, measured at `51f894bb35` (2026-12-04, [scaling to 32 cores](../reports/scaling-32.md)); a two-seat game in 698 us on one core, measured at `bc2e185226`, against cantrip's 9,432 us, measured at `bf480c7c26` | by hand on a quiet box; **stale** | to measure on a quiet box: `cargo run --release -p gx-bench --bin play -- runs/m1-soak.toml` at two seed ranges, timed; the two-seat run is `perf-compare.sh run` as the [runbook](../../tools/xengine/runbook.md) sets it up |
 | Other engines | dirac and gorge at gorge `28d54c578e`, 2026-11-30, **stale**; cantrip at `9163f83f1a` and mtg-kernel at `30572d5f13`, 2026-12-19, instructions only; [every engine-to-engine number](#every-engine-to-engine-number) | by hand | dirac and gorge: not reproducible from this repository; cantrip: `tools/xengine/third-party/headtohead.sh`; mtg-kernel: [how it was run](#how-does-gaussian-compare-with-cantrip-and-mtg-kernel) |
 
@@ -24,7 +24,7 @@ Five kinds of number, each with the commit it was taken at. The pins bot re-take
 
 ![One Commander decision, four seats: gaussian 16,691; dirac (own pod) 584,002](img/one-commander-decision-four-seats.svg)
 
-![One whole Commander game: gaussian 104,379,789](img/one-whole-commander-game.svg)
+![One whole Commander game: gaussian 104,379,895](img/one-whole-commander-game.svg)
 
 <details>
 <summary>How it is measured: the Commander game, four seats</summary>
@@ -41,9 +41,9 @@ A search explores moves without playing them. One search sim makes a child of th
 
 ![One search sim: from the root decision make a child (mark, or fork), apply the action, roll out D decisions, read the leaf, roll back or discard, then the next sim](img/flow-search-sim.svg)
 
-![One search sim by rollout depth: gaussian mark at D = 32 488,916; gaussian fork at D = 32 411,581; gaussian mark, Commander at D = 32 914,277; gaussian fork, Commander at D = 32 796,637; dirac fork at D = 32 403,154](img/one-search-sim-by-rollout-depth.svg)
+![One search sim by rollout depth: gaussian mark at D = 32 488,916; gaussian fork at D = 32 411,565; gaussian mark, Commander at D = 32 914,277; gaussian fork, Commander at D = 32 796,653; dirac fork at D = 32 403,154](img/one-search-sim-by-rollout-depth.svg)
 
-![One searched decision at a budget, depth 8: 100 sims gaussian 14,168,910, gaussian, Commander 28,520,710, dirac 10,826,700; 1,000 sims gaussian 141,689,100, gaussian, Commander 285,207,100, dirac 108,267,000](img/one-searched-decision-at-a-budget-depth-8.svg)
+![One searched decision at a budget, depth 8: 100 sims gaussian 14,168,910, gaussian, Commander 28,520,700, dirac 10,826,700; 1,000 sims gaussian 141,689,100, gaussian, Commander 285,207,000, dirac 108,267,000](img/one-searched-decision-at-a-budget-depth-8.svg)
 
 <details>
 <summary>How it is measured: roots, depth, payment</summary>
@@ -109,9 +109,9 @@ The pins bot re-measures the whole suite on main three times a day (00:00, 08:00
 
 ![Gated rows over the bot's baselines, first release baseline = 100: transition@4 100 to 55.5; legal@4 100 to 62.5; cast_resolve@4 100 to 64.5; derive_dirty1@4 100 to 31.2; undo_1@4 100 to 66.2; search_mark@4 100 to 44.7; trigger_wipe@4 100 to 75.9; replace_choice@4 100 to 17.3; fork@4 100 to 68.7; blob@4 100 to 77.1; transition@8 100 to 62.6; legal@8 100 to 63.9; search_mark@8 100 to 38.4; derive_dirty1@8 100 to 23.4](img/gated-rows-over-the-bot-s-baselines-first-release-baseline-1.svg)
 
-Change against the previous baseline, `f88fc0f`, on each gated row more than 2% away from it: Callgrind `Ir`, so a positive change is more instructions, which is worse.
+Change against the previous baseline, `8d689d0`, on each gated row more than 2% away from it: Callgrind `Ir`, so a positive change is more instructions, which is worse.
 
-![Moved since the previous baseline (`f88fc0f`): real_cmdr_whole@4 -20.8%, search_redeal_cmdr@4 -9.1%, undo_1@4 -7.8%, search_mark@8 -6.6%, search_mark@4 -5.2%, trigger_wipe@4 -5.0%, search_sim_cmdr_d8_mark@4 -3.7%, search_sim_cmdr_d32_mark@4 -3.2%, search_sim_cmdr_d48_mark@4 -3.1%, transition@4 -2.9%, search_sim_cmdr_d48_fork@4 -2.5%, search_sim_cmdr_d32_fork@4 -2.4%, search_sim_cmdr_d8_fork@4 -2.1%](img/moved-since-the-previous-baseline.svg)
+![Moved since the previous baseline (`8d689d0`): cmdr_mix@4 -10.4%, cmdr_tokens@4 -2.5%](img/moved-since-the-previous-baseline.svg)
 
 <details>
 <summary>Full numbers: every baseline</summary>
@@ -190,6 +190,7 @@ Change against the previous baseline, `f88fc0f`, on each gated row more than 2% 
 | `6dc46b9efa` | 2026-12-21 01:25 UTC | 6,647.4 | 1,957.0 | 202,645.3 | 1,026.5 | 1,020.0 | 16,238.9 | 662,488.2 | 8,724.0 | 50,860.0 | 2,282,630.0 | 5,562.6 | 1,988.0 | 17,916.9 | 1,044.5 | 17,001.7 | 131,711,286.8 | 232,550,627.0 | 208,735,453.0 | 21,093,993.0 | 34,797,863.7 | 29,445,505.7 | 162,492,608.2 | 219,100.0 | 46,618,539.9 | 96,183,224.9 | 295,938.6 | 287,385.2 | 944,242.5 | 815,815.3 | 1,402,751.6 | 1,198,149.5 |
 | `f88fc0f3c1` | 2026-12-21 06:08 UTC | 6,647.7 | 1,957.0 | 202,664.2 | 1,026.5 | 1,020.0 | 16,251.1 | 662,443.2 | 8,724.0 | 50,860.0 | 2,282,630.0 | 5,562.7 | 1,988.0 | 17,929.1 | 1,044.5 | 17,006.8 | 131,754,414.8 | 232,596,335.0 | 209,213,219.0 | 21,103,880.2 | 34,813,631.0 | 29,460,954.8 | 162,589,199.0 | 219,157.6 | 46,639,730.2 | 96,221,178.7 | 296,035.2 | 287,502.7 | 944,482.7 | 816,063.2 | 1,403,149.4 | 1,198,521.0 |
 | `8d689d0b3b` | 2026-12-21 12:22 UTC | 6,457.0 | 1,956.0 | 201,417.3 | 1,028.5 | 940.0 | 15,404.8 | 629,552.2 | 8,642.0 | 50,863.0 | 2,282,630.0 | 5,461.5 | 1,987.0 | 16,747.0 | 1,046.5 | 16,690.9 | 104,379,788.8 | 232,596,335.0 | 209,213,219.0 | 20,684,748.4 | 34,140,951.2 | 28,877,080.8 | 159,411,026.5 | 199,255.5 | 46,046,493.8 | 95,246,278.5 | 285,207.1 | 281,391.3 | 914,277.2 | 796,637.3 | 1,359,693.7 | 1,168,010.4 |
+| `84a45d2ce4` | 2026-12-21 14:22 UTC | 6,457.0 | 1,956.0 | 201,417.3 | 1,028.5 | 940.0 | 15,404.8 | 629,552.2 | 8,642.0 | 50,863.0 | 2,282,630.0 | 5,461.5 | 1,987.0 | 16,747.0 | 1,046.5 | 16,690.9 | 104,379,894.8 | 208,348,572.0 | 203,951,245.0 | 20,684,106.1 | 34,139,994.6 | 28,876,514.3 | 159,407,924.0 | 199,262.6 | 46,045,569.2 | 95,245,678.9 | 285,207.0 | 281,405.9 | 914,277.0 | 796,653.0 | 1,359,693.5 | 1,168,026.5 |
 
 </details>
 
@@ -325,4 +326,4 @@ python3 tools/site/build.py .spike/site
 
 ---
 
-*Provenance.* Measured at `8d689d0b3b` on 2026-12-21 12:22 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `d1cb10a2cf6b1c94`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
+*Provenance.* Measured at `84a45d2ce4` on 2026-12-21 14:22 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `cec21d4558c4e731`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
