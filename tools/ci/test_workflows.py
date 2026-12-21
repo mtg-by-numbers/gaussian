@@ -145,6 +145,10 @@ class WorkflowRegressionTests(unittest.TestCase):
         build = job_block(text, "bench-build")
         self.assertIn("buildonce.py ensure", step_run_block(build, "build gx-bench once"))
         self.assertIn("needs.census.outputs.bench == '1'", build)
+        self.assertRegex(build, r"needs: census\n")
+        # the build and the shards share one condition: a pins run with no bench due builds nothing
+        cond = lambda job: re.search(r"(?m)^    if: (.*)$", job).group(1)  # noqa: E731
+        self.assertEqual(cond(build), cond(job_block(text, "bench")))
         bench = job_block(text, "bench")
         self.assertRegex(bench, r"needs: \[census, bench-build\]")
         run = step_run_block(bench, "measure this shard")

@@ -13,7 +13,8 @@
 #   bench-build  self-hosted, no secrets: builds the bench binary once (tools/bench/buildonce.py) into the box cache.
 #   bench   self-hosted, no secrets, a matrix of shards: each runs `tools/bench/run.py --bin <that binary> --only <rows>`
 #           for its share of the baseline's rows (tools/ci/shard.py bench-all: the rows the bench skips are not dealt)
-#           and uploads its run. A full run is far over the 10 minute cap, so no job runs it whole.
+#           and uploads its run. A full run (about 8,400 recorded Callgrind seconds) is split over the report
+#           runners' 5 shards of one 30-minute job each (D-BENCH-DAILY-1221), about 3 minutes each; no job runs it whole.
 #   bench-merge  self-hosted, no secrets: merges the shard runs (tools/bench/merge.py), and when a
 #           count moved, rewrites the baseline (`regress.py --refresh --within-tolerance --from`: rows
 #           within tolerance re-pin; a row over tolerance keeps its old pin, is listed in the pull request body
