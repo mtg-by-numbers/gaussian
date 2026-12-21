@@ -7,7 +7,7 @@
 //! only the events the game kept.
 
 use gx_state::event::{Event, EventKind, Purpose, emit::leave_cause};
-use gx_state::journal::{FullLog, FullLogError, FullMark};
+use gx_state::journal::{FullLog, FullLogError, FullMark, StagedLog};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause};
 
@@ -67,6 +67,8 @@ pub struct Counts {
     tail: u64,
     /// The last row of each kind, so a test can read a field (a cause).
     last: Box<[Option<Event>]>,
+    /// The run's event trace, when the environment asks for one (`trace`).
+    pub(super) trace: super::trace::Trace,
 }
 
 impl Default for Counts {
@@ -86,6 +88,7 @@ impl Default for Counts {
             rows: vec![(0u8, 0u8, 0u16, 0u16); RING].into_boxed_slice(),
             tail: 0,
             last: vec![None; 256].into_boxed_slice(),
+            trace: super::trace::Trace::default(),
         }
     }
 }
@@ -260,8 +263,20 @@ impl Counts {
     }
 }
 
+/// A traced run takes each row's staged payload (a frame's body), for the trace alone.
+impl StagedLog for Counts {
+    fn stage(&mut self, _ev: &Event, words: &[u16]) {
+        self.trace.staged(words);
+    }
+}
+
 impl FullLog for Counts {
+    fn staged(&mut self) -> Option<&mut dyn StagedLog> {
+        if self.trace.on() { Some(self) } else { None }
+    }
+
     fn append(&mut self, ev: &Event) {
+        self.trace.row(ev);
         let k = ev.kind;
         if let Some(c) = self.by_kind.get_mut(usize::from(k)) {
             *c = c.saturating_add(1);
@@ -336,6 +351,7 @@ impl FullLog for Counts {
 
     fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
         self.check(mark)?;
+        self.trace.rollback(self.tail - mark.ring_tail);
         while self.tail > mark.ring_tail {
             self.tail -= 1;
             let (k, extra, _, slot) = self

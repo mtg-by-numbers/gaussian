@@ -91,7 +91,7 @@ impl<G: Layout> Game<G> {
     /// that caused it, 0 for the header (16 "The run loop").
     #[cfg(test)]
     pub(super) fn setup(sc: &Scenario, mutation: Mutation) -> Result<Self, Lined<Refusal>> {
-        Self::setup_with_rng(sc, mutation, None)
+        Self::setup_with_rng(sc, mutation, None, Default::default())
     }
 
     /// Builds the game, optionally enabling the deterministic RNG fallback on
@@ -100,6 +100,7 @@ impl<G: Layout> Game<G> {
         sc: &Scenario,
         mutation: Mutation,
         rng_fallback: Option<u64>,
+        trace: super::trace::Trace,
     ) -> Result<Self, Lined<Refusal>> {
         let mut prog = if sc.defs.iter().any(|d| d.item.oracle.is_some()) {
             Prog::Real(Box::new(oracle::build(&sc.defs, mutation)?))
@@ -118,6 +119,7 @@ impl<G: Layout> Game<G> {
         prog.collect_choosable_names(&sc.setup);
         let first = prog.first_free();
         let mut gm = Self::new(sc, mutation, prog);
+        gm.log.trace = trace;
         gm.cards = first;
         gm.tape.skip_shuffles = mutation == Mutation::ShuffleSkipped;
         if let Some(seed) = rng_fallback {
@@ -173,6 +175,7 @@ impl<G: Layout> Game<G> {
             gm.replace_setup();
         }
         gm.log.clear(); // `events` counts from the first action (16)
+        gm.log.trace.play();
         Ok(gm)
     }
 

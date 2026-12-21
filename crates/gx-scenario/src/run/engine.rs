@@ -45,6 +45,7 @@ mod seatview;
 mod setup;
 mod snapshot;
 mod tape;
+mod trace;
 mod verbs;
 pub mod views;
 
@@ -586,6 +587,7 @@ impl<G: Layout> Game<G> {
         );
         ex.regs.r = regs;
         ex.pc = pc;
+        self.log.trace.call("op", None);
         let r = ex.run::<Full, Counts, G, ScenarioTape>(
             &mut self.g,
             &mut self.d,
@@ -594,6 +596,7 @@ impl<G: Layout> Game<G> {
             &Routine { ops, consts: &[] },
             10_000,
         );
+        self.log.trace.ret(&*self.g, &r.as_ref().map(|_| ()));
         let allocs = armed.disarm();
         if allocs != 0 {
             return Err(refused(format!("exec allocated {allocs} times")));
@@ -603,12 +606,7 @@ impl<G: Layout> Game<G> {
         // under the pending decision: it lands now, as `control::step` lands
         // it after a resolution (CR 800.4a; #423).
         if r.is_ok() {
-            self.control(|g, d, log, env| {
-                let mut cx =
-                    gx_core::control::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
-                gx_core::control::game::settle(&mut cx)?;
-                gx_core::control::priority::after_injected(&mut cx)
-            })?;
+            self.control(trace::settle)?;
         }
         Ok((r.map(|_| ()), regs))
     }
@@ -627,6 +625,8 @@ pub struct CoreEngine {
     game: Option<Either>,
     mutation: Mutation,
     rng_fallback: Option<u64>,
+    /// Where this engine's runs are traced, whatever the environment says (`trace`).
+    trace_dir: Option<std::path::PathBuf>,
 }
 
 enum Either {
@@ -659,18 +659,16 @@ impl CoreEngine {
     /// out, for harnesses without scripted tape records.
     pub fn with_rng_fallback(seed: u64) -> Self {
         Self {
-            game: None,
-            mutation: Mutation::None,
             rng_fallback: Some(seed),
+            ..Self::default()
         }
     }
 
     /// A deliberately wrong engine, for the mutation check ([`Mutation`]).
     pub fn mutant(mutation: Mutation) -> Self {
         Self {
-            game: None,
             mutation,
-            rng_fallback: None,
+            ..Self::default()
         }
     }
 

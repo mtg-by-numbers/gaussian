@@ -79,6 +79,9 @@ pub trait Engine {
     fn label(&self) -> String {
         String::from("real")
     }
+    /// Told how the run ended, once (`pass`, `fail-expectation`, `fail`, `dry`, `not-impl`):
+    /// an engine that records its run writes it down. Nothing by default.
+    fn ended(&mut self, _how: &'static str) {}
 }
 
 /// The engine that runs nothing: every action takes one transition, every fact is unknown.
@@ -494,6 +497,19 @@ pub fn run_traced<E: Engine>(
     pin: &Pin,
     engine: &mut E,
 ) -> (Outcome, Option<Failure>) {
+    let r = run_checked(sc, pin, engine);
+    engine.ended(match &r {
+        (Outcome::Pass, _) => "pass",
+        (Outcome::Fail(_), Some(Failure::Expectation)) => "fail-expectation",
+        (Outcome::Fail(_), _) => "fail",
+        (Outcome::Dry, _) => "dry",
+        (Outcome::NotImpl(_), _) => "not-impl",
+        (Outcome::Invalid(_), _) => return r,
+    });
+    r
+}
+
+fn run_checked<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> (Outcome, Option<Failure>) {
     let problems = check(sc, pin);
     if !problems.is_empty() {
         return (Outcome::Invalid(problems), None);

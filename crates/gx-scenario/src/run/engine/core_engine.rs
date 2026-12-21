@@ -7,6 +7,13 @@ use super::*;
 use gx_state::event::verify::PatchRefs;
 
 impl CoreEngine {
+    /// This engine, with every run's event trace written under `dir` (`gx_log::trace`;
+    /// the layout is `GX_TRACE_DIR`'s).
+    pub fn tracing(mut self, dir: impl Into<std::path::PathBuf>) -> Self {
+        self.trace_dir = Some(dir.into());
+        self
+    }
+
     fn check_counts(&mut self) {
         if let Some(Err(c)) = each!(self, g => Some(g.g.ce_counts()), None) {
             panic!("ce_clock and ce_watch disagree with the records: recount {c:?}");
@@ -25,12 +32,13 @@ impl Engine for CoreEngine {
         gx_state::mutant::with(self.mutation.switch(), || {
             self.game = None;
             let seed = self.rng_fallback;
+            let t = trace::Trace::open(sc, self.mutation, self.trace_dir.as_deref());
             self.game = Some(if sc.seats as usize <= n2::N {
-                Either::N2(Game::setup_with_rng(sc, self.mutation, seed)?)
+                Either::N2(Game::setup_with_rng(sc, self.mutation, seed, t)?)
             } else if sc.seats as usize <= n4::N {
-                Either::N4(Game::setup_with_rng(sc, self.mutation, seed)?)
+                Either::N4(Game::setup_with_rng(sc, self.mutation, seed, t)?)
             } else {
-                Either::N8(Game::setup_with_rng(sc, self.mutation, seed)?)
+                Either::N8(Game::setup_with_rng(sc, self.mutation, seed, t)?)
             });
             Ok(())
         })
@@ -44,6 +52,7 @@ impl Engine for CoreEngine {
     fn apply(&mut self, action: &Action) -> Result<u32, Refusal> {
         gx_state::mutant::with(self.mutation.switch(), || {
             each!(self, g => g.rebind_commanders(), ());
+            each!(self, g => g.log.trace.action(action), ());
             let r = if action.verb != Verb::Op {
                 each!(self, g => g.decide(action), Err(refused("no game")))
             } else {
@@ -80,6 +89,9 @@ impl Engine for CoreEngine {
             Mutation::None => String::from("real"),
             m => format!("{m}"),
         }
+    }
+    fn ended(&mut self, how: &'static str) {
+        each!(self, g => g.log.trace.end(how), ());
     }
     fn open_decision(&mut self) -> Option<String> {
         gx_state::mutant::with(self.mutation.switch(), || {

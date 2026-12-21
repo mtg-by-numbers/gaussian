@@ -32,6 +32,7 @@ rust_library(
         "//crates/gx-bench:gx_bench",
         "//crates/gx-compile:gx_compile",
         "//crates/gx-front:gx_front",
+        "//crates/gx-log:gx_log",
         "//crates/gx-oracle:gx_oracle",
     ],
     visibility = ["//visibility:public"],
@@ -387,6 +388,7 @@ gx_tests(
         "//crates/gx-prog:gx_prog",
         "//crates/gx-front:gx_front",
         "//crates/gx-compile:gx_compile",
+        "//crates/gx-log:gx_log",
         "//crates/gx-oracle:gx_oracle",
     ],
 )

@@ -37,7 +37,11 @@ impl<G: Layout> Game<G> {
         self.tape.deal = self.dealing && self.g.regions().turn_plan.turn_no == 0;
         let r = {
             let mut env = Env::new(&mut self.tape, &self.prog, &mut *self.walk);
-            f(&mut self.g, &mut self.d, &mut self.log, &mut env)
+            self.log.trace.enter();
+            let r = f(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            let failed = r.as_ref().err();
+            super::trace::exit(&mut *self.g, &mut *self.d, &mut self.log, &mut env, failed);
+            r
         };
         self.tape.deal = false;
         let allocs = armed.disarm();
@@ -149,11 +153,7 @@ impl<G: Layout> Game<G> {
                     )
                 }
             })
-            .and_then(|()| {
-                self.control(|g, d, log, env| {
-                    ctl::step::<Full, Counts, G, ScenarioTape>(g, d, log, env)
-                })
-            });
+            .and_then(|()| self.control(super::trace::step));
         self.tape.deal_next = None;
         dealt.map_err(at(0))?;
         for (h, card) in handles {
@@ -516,8 +516,7 @@ impl<G: Layout> Game<G> {
                 Ok(())
             })?;
         }
-        let o = self
-            .control(|g, d, log, env| ctl::step::<Full, Counts, G, ScenarioTape>(g, d, log, env))?;
+        let o = self.control(super::trace::step)?;
         // CR 104.4a broken: the state-based check this step ran may have ended the game.
         self.draw_mutation();
         match o {
@@ -660,8 +659,7 @@ impl<G: Layout> Game<G> {
             let posing = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env)
                 .frame(dec.frame)
                 .map(|f| f.kind);
-            match ctl::apply::<Full, Counts, G, ScenarioTape>(g, d, log, env, dec.tag, index as u16)
-            {
+            match super::trace::apply(g, d, log, env, (dec.tag, index as u16)) {
                 Err(StepError::NoGame)
                     if (depth == 1 && posing == Some(FrameKind::Replace))
                         || (depth == 2 && posing == Some(FrameKind::Choose)) =>

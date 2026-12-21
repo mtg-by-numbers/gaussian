@@ -166,8 +166,11 @@ impl<G: Layout> Game<G> {
     /// The real departure: `control::game::leave`.
     fn leave(&mut self, mask: u8) -> Result<(), Refusal> {
         self.control(|g, d, log, env| {
+            log.trace.call("leave", Some(("mask", u64::from(mask))));
             let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
-            ctl::game::leave(&mut cx, mask).map(|_| ())
+            let r = ctl::game::leave(&mut cx, mask);
+            log.trace.ret(&*g, &r);
+            r.map(|_| ())
         })
     }
 
