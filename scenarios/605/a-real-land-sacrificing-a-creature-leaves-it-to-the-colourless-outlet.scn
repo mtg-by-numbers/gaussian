@@ -1,0 +1,38 @@
+# Mana abilities are activated in any order while paying (CR 601.2g, 605.3a),
+# and a permanent is sacrificed once (CR 118.3). p1 has a land whose {T} makes
+# {C}, or two black with a creature sacrificed, artifacts that sacrifice a
+# creature for two colourless or for one of any colour, and one plain creature.
+# The land, read first, used to take it (#6403, seed 9963): the land's {C} and
+# the first artifact's two pay {3}; the land's two black pay {B}{B}; the
+# creature goes once, so {2}{B} is out of reach.
+scenario a-real-land-sacrificing-a-creature-leaves-it-to-the-colourless-outlet
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana sacrifice oracle
+def "Stand-in Spire" oracle 1861e642-21d5-4232-89f3-b5557f2946c1
+def "Stand-in Plinth" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Censer" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Keeper" oracle 06b7987d-c876-4369-9c2d-ce1d35a01097
+def "Stand-in Sentry" oracle 3b7b166b-4329-4194-a9a7-f1fec7a92cec
+def "Stand-in Quake" oracle 5a46ad2a-35b1-4dd5-b7c3-fec36b7c67ab
+def "Stand-in Drain" oracle 2013a774-e6ab-4f2d-a84f-fd277a637d7e
+
+[setup]
+card p1 battlefield "Stand-in Spire" as @spire
+card p1 battlefield "Stand-in Plinth" as @plinth
+card p1 battlefield "Stand-in Censer" as @censer
+card p1 battlefield "Stand-in Keeper" as @keeper
+card p1 hand "Stand-in Sentry" as @sentry
+card p1 hand "Stand-in Quake" as @quake
+card p1 hand "Stand-in Drain" as @drain
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @sentry
+castable @quake
+not-castable @drain

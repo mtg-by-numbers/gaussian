@@ -1,0 +1,34 @@
+# Mana abilities go in any order while paying (CR 601.2g, 605.3a); a permanent
+# is sacrificed once (CR 118.3). Two outlets (two colourless; any colour), a
+# green or blue tapper and a plain creature: split, they pay {3}{B} (#6403).
+scenario a-real-pair-of-outlets-split-the-creatures-a-cast-needs
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana sacrifice oracle
+def "Stand-in Plinth" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Censer" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Sprite" oracle 013e4281-4e3e-47c2-ac9a-f570668bcb16
+def "Stand-in Lancer" oracle 2f8b2bca-991c-4dee-829b-c1cc7deaadfb
+def "Stand-in Steed" oracle 05075332-6856-4147-a22d-3a5bd1e96b7b
+def "Stand-in Sting" oracle 06d77149-52b6-4d2c-bfb9-1c25f6b1b0bb
+def "Stand-in Gloam" oracle f3f01fe8-0a2c-4afa-94d2-268d27c0d252
+
+[setup]
+card p1 battlefield "Stand-in Plinth" as @plinth
+card p1 battlefield "Stand-in Censer" as @censer
+card p1 battlefield "Stand-in Sprite" as @sprite
+card p1 battlefield "Stand-in Lancer" as @lancer
+card p1 hand "Stand-in Steed" as @steed
+card p1 hand "Stand-in Sting" as @sting
+card p1 hand "Stand-in Gloam" as @gloam
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @steed
+castable @sting
+not-castable @gloam

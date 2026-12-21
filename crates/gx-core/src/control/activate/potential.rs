@@ -22,7 +22,7 @@ pub(crate) use cells::potential_cells_only;
 pub(in crate::control::activate) use cells::{MultiTrack, plain_word};
 pub(crate) use coupled::{drop_takers, keeps_unit, tap_exclusive};
 pub(crate) use energy::spend;
-use legs::Budget;
+use legs::{Alt, Budget};
 pub(crate) use legs::{SkipSlots, claimed_pools, has_tap_pool, shares, takes_hand, to_come};
 pub(crate) use met::{Met, try_potential_met};
 pub(crate) use one_pay::{pays_again, pays_for_life, pays_for_taps};
@@ -621,7 +621,7 @@ pub(crate) struct Extra {
     life: u32,
     energy: u32,
     only: Option<(gx_prog::spell::Pips, u128)>,
-    alt: Option<(u16, bool)>,
+    alt: Option<Alt>,
 }
 
 impl From<(u32, u32)> for Extra {

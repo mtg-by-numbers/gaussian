@@ -303,9 +303,11 @@ const BOARDS: u64 = 48;
 /// make its own mana instead (#6528); 8825, an escape whose graveyard is a card short until a mana
 /// ability's own sacrifice puts one there (#6546); 3269, a convoke spell beside a mana ability that
 /// taps a creature counted for its own graveyard-exiling mana, and 9048, a mana ability tapping two
-/// creatures, one of them counted for its own mana (#6529).
+/// creatures, one of them counted for its own mana (#6529); 2241, two outlets splitting the
+/// creatures, and 9963, a land's sacrifice leg leaving its creature to an outlet (#6403).
 const SHAPES: &[u64] = &[
-    3837, 1768, 6020, 7479, 5263, 8136, 9636, 2700, 5283, 5578, 6640, 8825, 3269, 9048, 789,
+    3837, 1768, 6020, 7479, 5263, 8136, 9636, 2700, 5283, 5578, 6640, 8825, 3269, 9048, 789, 2241,
+    9963,
 ];
 
 /// Every disagreement the boards of seeds `1..=BOARDS` and [`SHAPES`] show on main, with its

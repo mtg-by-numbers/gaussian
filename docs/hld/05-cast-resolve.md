@@ -406,6 +406,13 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   other, or a helper whose mana shape the pairing does not trade; CR 605.3a,
   118.3, #6405). The exact-potential prefilters of the cast and activation
   listings leave such a total to that test.
+  A sacrifice leg takes what the legs read before it left (#6403). Where a
+  `{T}` leg is one of two that want one permanent (between legs without `{T}`
+  one may starve, #6653), the walk is contested (`legs::order`, `Met::sacs`)
+  and that permanent is walked again: kept to its own ability, given to the
+  legs, or passed to the next leg, its own mana made first. Two outlets of different yields share what both may take as
+  pairs, the second's units for the first's (`legs::trade::swap`; CR 601.2g,
+  605.3a, 701.21a: tapped for its own mana, it is still sacrificed after).
   A forage leg (`spell_legs::FORAGE`, CR 701.61a) counts
   as the legs it stands for: three graveyard cards, claimed beside every other
   graveyard exile, else one Food sacrificed (`potential::legs::yard`, #6529).

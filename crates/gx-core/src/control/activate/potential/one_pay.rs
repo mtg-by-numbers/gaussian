@@ -9,7 +9,10 @@
 //! picks by slot order and unit shape (`legs::convert`). Here each permanent a
 //! leg looked at chooses the other way in turn, a walk each, and the payment
 //! is asked of each supply ([`pays_for_taps`]): every supply is a payment the
-//! rules allow, so this lists only what may be paid (#6405, #6588).
+//! rules allow, so this lists only what may be paid (#6405, #6588). So too
+//! when a sacrifice leg, which takes from what the legs read before it left,
+//! met a permanent taken or wanted otherwise (`Met::sacs`, CR 118.3, 701.21a):
+//! each such permanent is also passed by the first sacrifice leg to meet it (#6403).
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
@@ -19,7 +22,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::act_sets;
 use gx_view::derive::Buffer;
 
-use super::{Extra, Met, SkipSlots, try_potential_into_without_life};
+use super::{Alt, Extra, Met, SkipSlots, try_potential_into_without_life};
 use crate::control::activate::bar::Lost;
 use crate::control::activate::bits;
 use crate::control::{Ctx, GameStore, StepError};
@@ -83,11 +86,13 @@ pub(crate) fn pays_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 /// Whether `seat` pays `t` under `admit` with a walk where one permanent a
 /// mana ability's leg looked at in `met`'s walk chooses otherwise, under the
 /// caller's `skip`, `lost` and `outer` and with `energy` spent (module doc):
-/// first its own mana is left out and any tap leg may take it, then no other
-/// source's tap leg takes it and it makes its own (CR 605.3a, 118.3, 601.2g).
-/// Nothing when `met`'s walk claimed for no ability with a tap leg, or when
-/// "tapped for mana" triggers added mana (that walk reads the sources again,
-/// CR 106.12a; [`Met::alts`]).
+/// first its own mana is left out and any leg may take it, then no other
+/// source's leg taps or sacrifices it and it makes its own (CR 605.3a, 118.3,
+/// 601.2g); one a sacrifice leg contested is also passed, its mana made, by
+/// the first sacrifice leg to meet it. Nothing when `met`'s walk
+/// claimed for no ability with a tap leg and no sacrifice leg contested it,
+/// or when "tapped for mana" triggers added mana (that walk reads the sources
+/// again, CR 106.12a; [`Met::alts`]).
 #[cold]
 #[inline(never)]
 pub(crate) fn pays_for_taps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, S>(
@@ -106,32 +111,31 @@ where
     let Some(seen) = met.alts() else {
         return Ok(false);
     };
+    // Engine point (CR 601.2g, 118.3): what a sacrifice leg took first stays its.
+    let sacs = met.sacs() && !gx_state::mutant::on("sac-alt-never-walked");
     let mut tried = 0;
     for c in bits(seen) {
-        if skip.skipped(c) || !act_sets::has_mana(&cx.d.view(), usize::from(c)) {
+        let mana = act_sets::has_mana(&cx.d.view(), usize::from(c));
+        if skip.skipped(c) || !(mana || sacs) {
             continue;
         }
         // Engine point (CR 605.3a): the permanent a tap leg may take also
         // makes its own mana.
         let keeps = gx_state::mutant::LIVE && gx_state::mutant::on("tap-alt-fodder-keeps-mana");
         let own = Also(skip, if keeps { u16::MAX } else { c });
-        // A helper whose units the pairing trades (`legs::reads`) is its to take.
-        let paired = super::legs::reads(cx, seat, c)?;
-        if (!paired
-            && pays_with(
-                cx,
-                (seat, own, lost, outer),
-                walk(c, true, energy),
-                (t, admit),
-            )?)
-            || pays_with(
-                cx,
-                (seat, skip, lost, outer),
-                walk(c, false, energy),
-                (t, admit),
-            )?
-        {
-            return Ok(true);
+        // A helper whose units the pairing trades (`legs::reads`) is its to
+        // take, unless a sacrifice leg contested the walk.
+        let paired = !mana || (!sacs && super::legs::reads(cx, seat, c)?);
+        let (keep, pass) = (if mana { Alt::Keep(c) } else { Alt::Pass(c) }, mana && sacs);
+        let walks = [
+            (!paired, own, Alt::Fodder(c)),
+            (true, Also(skip, u16::MAX), keep),
+        ];
+        let pass = (pass, Also(skip, u16::MAX), Alt::Pass(c));
+        for (on, s, alt) in walks.into_iter().chain([pass]) {
+            if on && pays_with(cx, (seat, s, lost, outer), walk(alt, energy), (t, admit))? {
+                return Ok(true);
+            }
         }
         tried += 1;
         if tried == TRIED {
@@ -154,12 +158,13 @@ fn pays_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, S: 
     Ok(mana::pays(&s, t, admit))
 }
 
-/// The walk where `c` chooses otherwise (`Budget::alt`), with `energy` spent.
-fn walk(c: u16, fodder: bool, energy: u32) -> Extra {
+/// The walk where one permanent chooses otherwise (`Budget::alt`), with
+/// `energy` spent.
+fn walk(alt: Alt, energy: u32) -> Extra {
     Extra {
         life: 0,
         energy,
         only: None,
-        alt: Some((c, fodder)),
+        alt: Some(alt),
     }
 }

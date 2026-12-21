@@ -53,6 +53,8 @@ pub(crate) struct Met {
     starved: bool,
     /// Whether some ability with a tap leg was claimed for ([`Self::taps_again`]).
     taps: bool,
+    /// The permanents a sacrifice leg contested the walk over ([`Self::sacs`]).
+    sacs: Option<[u32; SLOT_WORDS]>,
     /// Whether some life-cost mana ability got less than its life covers
     /// because another took the life first (CR 119.4): a payment the supply
     /// does not cover may be covered by a walk for that payment alone
@@ -80,6 +82,7 @@ impl Met {
             triggers: true,
             starved: true,
             taps: true,
+            sacs: None,
             life_short: false,
             cond: true,
             always: true,
@@ -90,7 +93,7 @@ impl Met {
     #[inline]
     pub(crate) fn note_plain(&mut self) {
         (self.triggers, self.starved, self.life_short) = (false, false, false);
-        self.taps = false;
+        (self.taps, self.sacs) = (false, None);
         (self.cond, self.always, self.fields) = (false, false, 0);
         self.seen = None;
     }
@@ -104,7 +107,7 @@ impl Met {
     ) {
         let Some(m) = met else { return };
         (m.triggers, m.starved) = (triggers.is_some(), budget.starved());
-        m.taps = budget.tap_leg();
+        (m.taps, m.sacs) = (budget.tap_leg(), budget.contested());
         m.life_short = budget.life.short;
         m.seen = budget.seen();
         // What the trigger walk's own legs looked at is read too.
@@ -153,14 +156,25 @@ impl Met {
         self.life_short || self.taps_again()
     }
     /// Whether some leg looked at something to pay with, an ability with a
-    /// tap leg was claimed for, and no mana trigger added mana: a tap leg may
-    /// choose otherwise ([`super::pays_for_taps`]).
+    /// tap leg was claimed for or a sacrifice leg contested ([`Self::sacs`]),
+    /// and no mana trigger added mana: a tap or sacrifice leg may choose
+    /// otherwise ([`super::pays_for_taps`]).
     pub(crate) const fn taps_again(&self) -> bool {
-        self.taps && !self.triggers && self.seen.is_some()
+        (self.taps || self.sacs.is_some()) && !self.triggers && self.seen.is_some()
     }
-    /// The slots a leg looked at, when [`Self::taps_again`].
+    /// Whether a sacrifice leg met a permanent taken or wanted otherwise (`legs::order`).
+    pub(crate) const fn sacs(&self) -> bool {
+        self.sacs.is_some()
+    }
+    /// The slots a leg looked at when a tap leg was claimed for, else those a
+    /// sacrifice leg contested, when [`Self::taps_again`].
     pub(crate) fn alts(&self) -> Option<&[u32; SLOT_WORDS]> {
-        self.seen.as_ref().filter(|_| self.taps_again())
+        let set = self
+            .seen
+            .as_ref()
+            .filter(|_| self.taps)
+            .or(self.sacs.as_ref());
+        set.filter(|_| self.taps_again())
     }
     fn looked(&self, set: &[u32; SLOT_WORDS]) -> bool {
         self.seen

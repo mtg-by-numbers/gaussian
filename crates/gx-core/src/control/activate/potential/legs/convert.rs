@@ -216,22 +216,42 @@ fn split<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok((n + 1 == k).then_some(free))
 }
 
+/// The permanent that chooses otherwise in a walk for one payment (`one_pay`,
+/// CR 605.3a, 118.3): it makes no mana of its own and any leg may take it
+/// (`Fodder`); no leg but its own takes it (`Keep`); or the first sacrifice leg
+/// to meet it leaves it to the next (`Pass`; its own mana made).
+#[derive(Clone, Copy)]
+pub(in super::super) enum Alt {
+    Fodder(u16),
+    Keep(u16),
+    Pass(u16),
+}
+
 impl Budget<'_> {
-    /// The walk where `alt`'s permanent chooses otherwise (`one_pay`, CR
-    /// 605.3a): `(slot, true)` makes no mana of its own and any tap leg may
-    /// take it; `(slot, false)` is taken by no tap leg but its own.
-    pub(in super::super) fn alt(mut self, alt: Option<(u16, bool)>) -> Self {
-        if alt.is_some() {
-            self.pools = Some(Pools {
-                alt,
-                ..Pools::EMPTY
-            });
-        }
+    /// The walk where `alt`'s permanent chooses otherwise ([`Alt`]).
+    pub(in super::super) fn alt(mut self, alt: Option<Alt>) -> Self {
+        let (alt, pass) = match alt {
+            None => return self,
+            Some(Alt::Fodder(c)) => (Some((c, true)), None),
+            Some(Alt::Keep(c)) => (Some((c, false)), None),
+            Some(Alt::Pass(c)) => (None, Some((c, u16::MAX))),
+        };
+        self.pools = Some(Pools {
+            alt,
+            pass,
+            ..Pools::EMPTY
+        });
         self
     }
     /// Whether the walk claimed for some ability with a tap leg.
     pub(in super::super) const fn tap_leg(&self) -> bool {
         self.tap_leg
+    }
+    /// Whether a sacrifice leg of the walk met a permanent taken or wanted
+    /// otherwise (`order`).
+    pub(in super::super) fn contested(&self) -> Option<[u32; SLOT_WORDS]> {
+        let p = self.pools.as_ref()?;
+        p.contest.iter().any(|&w| w != 0).then_some(p.contest)
     }
     /// [`Budget::claim`] of up to `cap` activations of `ab`, an ability of
     /// `who` without `{T}` (`emit_pools`), noting it starved when its tap leg

@@ -178,6 +178,66 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             give(cx, seat, (lost, &y), budget, (s, &mut done))?;
         }
     }
+    swap(cx, seat, lost, budget, (&p, s))
+}
+
+/// Two outlets of different yields, no leg's fodder: each permanent the first
+/// took (`strike`) that the second may take is a pair, the second's units for
+/// the first's (CR 601.2g, 605.3a, 118.3: sacrificed once, to either). Only
+/// the first such pair of outlets.
+#[cold]
+fn swap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    lost: Option<&Lost>,
+    budget: &mut Budget<'_>,
+    (p, s): (&Pools, &mut Supply),
+) -> Result<(), StepError> {
+    let mut outs = bits(&p.trade[0]);
+    let Some(a) = outs
+        .next()
+        .filter(|&a| !bit(&p.sac, a) && bits(&p.trade[0]).nth(1).is_some())
+    else {
+        return Ok(());
+    };
+    // Engine point (CR 601.2g, 605.3a): the outlet the walk read first keeps
+    // every permanent it took.
+    let (Some(ya), false) = (
+        outlet_yield(cx, seat, lost, budget, a)?,
+        gx_state::mutant::on("outlet-swap-never-paired"),
+    ) else {
+        return Ok(());
+    };
+    // A forfeit is a cell word or one flexible unit (`Coupled::push_pair`).
+    if ya.word >> 24 != 0 && unit::count(ya.word) != 1 {
+        return Ok(());
+    }
+    for b in outs.filter(|&b| !bit(&p.sac, b)) {
+        let Some(yb) = outlet_yield(cx, seat, lost, budget, b)?.filter(|y| y.word != ya.word)
+        else {
+            continue;
+        };
+        let mut took = [0u32; SLOT_WORDS];
+        let (wa, skip) = ((seat, a, false, budget.outer_reserved, None), budget.skip);
+        costs::each_unordered(cx, &ya.leg, wa, |c| {
+            let free = !skip.is_some_and(|k| k.skipped(c))
+                && !lost.is_some_and(|x| bar::lost_bit(x, 0, c) || bar::lost_bit(x, 1, c));
+            // What `a` passed went to a later leg (`order`), not to it.
+            let mine = c != a && c != b && p.pass != Some((c, a));
+            if mine && free && bit(&p.trade[3], c) && bit(&p.sac, c) {
+                set_bit(&mut took, c);
+            }
+            true
+        });
+        let (mut n, wb) = (0usize, (seat, b, false, budget.outer_reserved, None));
+        costs::each_unordered(cx, &yb.leg, wb, |c| {
+            n += usize::from(bit(&took, c));
+            true
+        });
+        // As many pairs as fit (`COUPLED`).
+        let _ = (0..n).all(|_| s.coupled.push_pair([yb.word, 0], 0, ya.word));
+        break;
+    }
     Ok(())
 }
 

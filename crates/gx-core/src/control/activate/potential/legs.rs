@@ -21,10 +21,11 @@ use gx_view::derive::{Buffer, ViewId};
 
 mod convert;
 mod kinds;
+mod order;
 mod trade;
 mod yard;
 
-pub(super) use convert::reads;
+pub(super) use convert::{Alt, reads};
 use kinds::{bit, clear_bit, has_tap_leg, set_bit, take_same};
 pub(super) use kinds::{
     has_pool_leg, has_pool_or_ctr, is_free_leg, is_hand_leg, is_per_ab_leg, is_pool_leg,
@@ -383,7 +384,8 @@ impl<'a> Budget<'a> {
             trade::own(p, slot);
         }
         if !commit {
-            self.pools.get_or_insert(Pools::EMPTY).seen = trial.seen;
+            let p = self.pools.get_or_insert(Pools::EMPTY);
+            (p.seen, p.pass, p.contest) = (trial.seen, trial.pass, trial.contest);
         }
         Ok(reps)
     }
@@ -401,7 +403,7 @@ fn claim_multi<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let mut t = *p;
         for l in ab.costs.iter().filter(|l| is_pool_leg(l.kind)) {
             if claim_leg(cx, who, (ab, l, skip, lost), (1, true, false), &mut t)? == 0 {
-                p.seen = t.seen;
+                (p.seen, p.pass, p.contest) = (t.seen, t.pass, t.contest);
                 return Ok(n);
             }
         }
@@ -456,6 +458,13 @@ struct Pools {
     trade: [[u32; SLOT_WORDS]; 4],
     /// The permanent that chooses otherwise ([`Budget::alt`]).
     alt: Option<(u16, bool)>,
+    /// The permanent the first sacrifice leg to meet it leaves, and that
+    /// leg's slot once one met it (`order`).
+    pass: Option<(u16, u16)>,
+    /// The permanents a sacrifice leg met taken or wanted otherwise, or whose
+    /// leg sacrificed its source (`order`).
+    contest: [u32; SLOT_WORDS],
+    tapper: [u32; SLOT_WORDS],
 }
 impl Pools {
     const EMPTY: Self = Self {
@@ -470,30 +479,10 @@ impl Pools {
         by: [(0, 0); SACKERS],
         trade: [[0; SLOT_WORDS]; 4],
         alt: None,
+        pass: None,
+        contest: [0; SLOT_WORDS],
+        tapper: [0; SLOT_WORDS],
     };
-    fn excluded(&self, lost: Option<&Lost>, skip: Skip<'_>, kind: u8, slot: u16, c: u16) -> bool {
-        // A permanent whose own mana `one_pay` leaves out is skipped as a source only.
-        let skipped = skip.is_some_and(|s| s.skipped(c) && self.alt != Some((c, true)));
-        match kind {
-            leg::SACRIFICE | leg::SACRIFICE_OTHER => {
-                bit(&self.sac, c)
-                    || skipped
-                    || lost.is_some_and(|l| bar::lost_bit(l, 0, c) || bar::lost_bit(l, 1, c))
-                    || (bit(&self.sac, slot) && bit(&self.sac_sources, c))
-            }
-            leg::TAP_UNTAPPED => {
-                bit(&self.tapped, c)
-                    || skipped
-                    || lost.is_some_and(|l| bar::lost_bit(l, 1, c))
-                    || (self.alt == Some((c, false)) && c != slot)
-            }
-            spell_legs::EXILE_FROM_GRAVEYARD => {
-                bit(&self.yard, c) || skipped || lost.is_some_and(|l| bar::lost_bit(l, 0, c))
-            }
-            k if is_hand_leg(k) => bit(&self.hand, c) || skipped,
-            _ => false,
-        }
-    }
     fn mark(&mut self, kind: u8, cand: u16, source: u16) {
         match kind {
             leg::SACRIFICE | leg::SACRIFICE_OTHER => {
@@ -716,7 +705,7 @@ fn claim_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut safe = 0u16;
     costs::each_unordered(cx, l, who, |cand| {
         set_bit(&mut pools.seen, cand);
-        if !pools.excluded(lost, skip, l.kind, slot, cand) {
+        if pools.meets(lost, skip, (l.kind, slot, ab.tap), cand) {
             set_bit(&mut cands, cand);
             total = total.saturating_add(1);
             if dry_tap && !bit(&mana_bits, cand) {
@@ -757,17 +746,19 @@ fn claim_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let reps = total.checked_div(l.n).unwrap_or(0).min(cap);
     if keep {
         let rem = reps.saturating_mul(l.n);
-        mark_taken(cx, (l.kind, slot), (cands, rem, total), pools)?;
+        mark_taken(cx, (l.kind, slot, ab.tap), (cands, rem, total), pools)?;
     }
     Ok(reps)
 }
 
 /// Marks `rem` of `cands` (`total` of them count) taken by `slot`'s leg of
-/// `kind`. A sacrifice takes the permanents [`spared`] names last, and notes
-/// the taker of each coupled one in [`Pools::by`].
+/// `kind`. A sacrifice takes the permanents [`spared`] names last, notes the
+/// taker of each coupled one in [`Pools::by`], and, for an ability with `{T}`
+/// (`tap`), contests the walk when it takes one whose cost-free mana ability
+/// sacrifices it (`order`; an outlet's are traded, `trade`).
 fn mark_taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (kind, slot): (u8, u16),
+    (kind, slot, tap): (u8, u16, bool),
     (mut cands, rem, total): ([u32; SLOT_WORDS], u16, u16),
     pools: &mut Pools,
 ) -> Result<(), StepError> {
@@ -776,18 +767,24 @@ fn mark_taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(());
     }
     let [coupled, own] = trade::spared(cx, &mut cands)?;
-    let (v, mut left) = (cx.d.view(), rem);
+    let (v, mut left, start) = (cx.d.view(), rem, pools.sac);
     for (k, set) in [cands, coupled, own].iter().enumerate() {
         let (n, before) = (bits(set).count() as u16, pools.sac);
         let take = left.min(n);
         convert::mark_claimed(&v, (kind, slot, take >= n), set, take, pools);
         left -= take;
-        let taken = bits(set).filter(|&c| k == 1 && !bit(&before, c) && bit(&pools.sac, c));
+        if k == 0 || (k == 2 && !tap) {
+            continue;
+        }
+        let taken = bits(set).filter(|&c| !bit(&before, c) && bit(&pools.sac, c));
         for c in taken {
-            if let Some(e) = pools.by.iter_mut().find(|e| **e == (0, 0)) {
+            if k == 2 {
+                set_bit(&mut pools.contest, c);
+            } else if let Some(e) = pools.by.iter_mut().find(|e| **e == (0, 0)) {
                 *e = (c, slot);
             }
         }
     }
+    pools.tapped_took(tap, &start, slot);
     Ok(())
 }
