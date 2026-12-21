@@ -166,7 +166,7 @@ fn players_hand(objects: &Value) -> bool {
 
 /// A `Move` destination that is a plain arrival under the ability
 /// controller's control: `(tapped)`, or `None` for any other shape.
-fn plain_arrival(dest: &Value) -> Option<bool> {
+pub(super) fn plain_arrival(dest: &Value) -> Option<bool> {
     arrival_under(dest, |ctl| kind(ctl) == Some("AbilityController"))
 }
 
@@ -471,6 +471,10 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     }
     // "That land's controller attaches this to a land of their choice."
     if let Some(r) = super::sb_host::pair(ins, at) {
+        return Some(r);
+    }
+    // "A card exiled with this": one pick of the linked set (CR 607.2a).
+    if let Some(r) = super::linked_pick::pair(ins, at) {
         return Some(r);
     }
     if create_and_attach(ins, at) {

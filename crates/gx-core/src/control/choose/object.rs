@@ -75,17 +75,19 @@ fn own_zone<G: EmitStore>(g: &mut G, at: usize, seat: u8) -> Option<u8> {
 /// Whether the choice whose kind byte is `ckind` is among the cards a set
 /// register holds ([`super::kind::SET_ZONE`]): its candidates are those cards
 /// wherever they lie in a graveyard (CR 608.2c, 400.3), not only in the
-/// chooser's own.
+/// chooser's own, or in exile (the cards exiled with a source, CR 607.2a).
 fn among_graveyards(ckind: u8) -> bool {
     // Wrong on purpose under a mutant: only the chooser's own graveyard.
     ckind & super::kind::SET_ZONE == super::kind::SET_ZONE
         && !gx_state::mutant::on("choose-among-own-graveyard")
 }
 
-/// Marks the cards of every graveyard as asked, beside `ask` (CR 400.3).
+/// Marks the cards of every graveyard and of exile as asked, beside `ask`
+/// (CR 400.3, 607.2a).
 fn add_graveyards<G: EmitStore>(g: &mut G, ask: &mut [u64]) {
-    for s in 0..g.regions().n {
-        let more = asked(g, false, zone::graveyard(s));
+    let n = g.regions().n;
+    for z in (0..n).map(zone::graveyard).chain([zone::exile(n)]) {
+        let more = asked(g, false, z);
         ask.iter_mut().zip(more).for_each(|(w, m)| *w |= m);
     }
 }
@@ -122,10 +124,9 @@ pub(crate) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8,
     if among_graveyards(byte(g, at + CKIND)) {
         let n = g.regions().n;
         return marked
-            && g.regions()
-                .slots
-                .get(i)
-                .is_some_and(|sl| (0..n).any(|s| sl.zone == zone::graveyard(s)));
+            && g.regions().slots.get(i).is_some_and(|sl| {
+                sl.zone == zone::exile(n) || (0..n).any(|s| sl.zone == zone::graveyard(s))
+            });
     }
     if let Some(own) = own_zone(g, at, seat) {
         return marked && g.regions().slots.get(i).is_some_and(|sl| sl.zone == own);

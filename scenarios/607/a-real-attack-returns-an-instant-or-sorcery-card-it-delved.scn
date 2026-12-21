@@ -1,0 +1,67 @@
+# A real creature with delve (Oracle id a3f3a5b5-b931-4961-828c-501a33e5a0a0): when it attacks,
+# its controller may return an instant or sorcery card exiled with it to its owner's hand.
+# The cards delve exiled to pay for it are linked to the permanent (CR 607.2q, 702.66a). The
+# return is one pick list over the linked instant and sorcery cards with a done, and no yes
+# or no before it (CR 608.2d); the creature cards it exiled are not offered.
+scenario a-real-attack-returns-an-instant-or-sorcery-card-it-delved
+cites 607.2q
+source cr-rule 607.2q
+seats 2
+format duel
+tag linked exile delve choose resolve oracle
+def "Delve Whale" oracle a3f3a5b5-b931-4961-828c-501a33e5a0a0
+def "Cut Stand-in" oracle c0ce7d5a-68fd-41f3-b5ba-a1a178cee9ec
+def "Mill Then Take" oracle e597d8a1-3bbc-4001-b642-f4421447970f
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Delve Whale" as @whale
+card p1 graveyard "Cut Stand-in" as @instant
+card p1 graveyard "Mill Then Take" as @sorcery
+card p1 graveyard "Plain Cub" as @cub1
+card p1 graveyard "Plain Cub" as @cub2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @whale
+p1 delve
+p1 choose @instant
+p1 choose @sorcery
+p1 choose @cub1
+p1 choose @cub2
+p1 pass
+p2 pass
+
+[expect]
+zone @whale battlefield
+zone @instant exile
+zone @cub1 exile
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @whale p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @instant
+offered choose @sorcery
+offered choose done
+not-offered choose @cub1
+not-offered choose @cub2
+
+[actions]
+p1 choose @sorcery
+
+[expect]
+zone @sorcery hand
+zone @instant exile
+zone @cub1 exile

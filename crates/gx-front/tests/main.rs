@@ -205,6 +205,7 @@ files! {
     lanes_order = "lanes_order.rs",
     last_turn_casts = "last_turn_casts.rs",
     leaves_graveyard_trigger = "leaves_graveyard_trigger.rs",
+    linked_pick = "linked_pick.rs",
     live_one_object = "live_one_object.rs",
     live_targets = "live_targets.rs",
     locate = "locate.rs",

@@ -1,0 +1,107 @@
+# Four seats. A real land (Oracle id e05f1a43-16ce-4e88-b0ad-2202efb25516): one ability exiles
+# a target creature its controller owns, and a later ability returns a creature card exiled
+# with this land to the battlefield and every other card exiled with it to its owner's hand.
+# The two abilities are linked (CR 607.1, 607.2a): the return reads only the cards this land
+# exiled. This land exiles two creatures and a second copy of it exiles a third. The return
+# is one pick list over this land's two cards (CR 608.2d); the card the other copy exiled is
+# not offered and stays in exile (CR 406.6). A wrong engine that reads every card in exile
+# as linked offers the third card too.
+scenario a-real-pick-among-cards-exiled-with-this-offers-only-its-own
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile choose resolve oracle multiplayer
+def "Linked Farm" oracle e05f1a43-16ce-4e88-b0ad-2202efb25516
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Linked Farm" as @farm
+card p1 battlefield "Linked Farm" as @other
+card p1 battlefield "Plain Cub" as @first
+card p1 battlefield "Plain Cub" as @second
+card p1 battlefield "Plain Cub" as @third
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {5}
+turn p1 main1
+priority p1
+
+# This land exiles the first creature.
+[actions]
+p1 activate @farm ability 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first exile
+
+# Untapped again, it exiles the second.
+[actions]
+p1 op UNTAP @farm
+p1 activate @farm ability 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @second exile
+
+# The other copy exiles the third: linked to that object, not to this one.
+[actions]
+p1 activate @other ability 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @third
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @third exile
+
+# The return: one pick list of this land's two cards, and no other.
+[actions]
+p1 op UNTAP @farm
+p1 activate @farm ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @first
+offered choose @second
+not-offered choose @third
+
+[actions]
+p1 choose @second
+
+[expect]
+zone @second battlefield
+controller @second p1
+zone @first hand
+zone @third exile
+zone @farm graveyard
