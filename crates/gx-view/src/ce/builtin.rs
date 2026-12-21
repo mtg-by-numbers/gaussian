@@ -140,3 +140,9 @@ pub const BUILTIN_RIOT_HASTE_ROUTINE: u16 = 0xFFFB;
 /// Built-in layer-1a routine of a permanent that entered as a copy (CR 614.1c, 707.2): one
 /// `Op::Copy` part, the copiable values in the record's registers. Nothing else reaches `0xFFFA`.
 pub const BUILTIN_ENTRY_COPY_ROUTINE: u16 = 0xFFFA;
+
+/// Routine ids the shadow agent's program (`gx-server`'s `shadow::prog`) answers above the
+/// card program for observed keywords staged until end of turn: `0xFF00..0xFF11` grant one
+/// keyword bit each and `0xFF20..0xFF33` remove one. No compiled or scenario routine reaches
+/// `0xFF00..0xFF40`; the shadow probes the card program and stages none if one does.
+pub const SHADOW_KEYWORD_ROUTINES: core::ops::Range<u16> = 0xFF00..0xFF40;
