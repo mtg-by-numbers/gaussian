@@ -229,3 +229,45 @@ fn patch_pool_free_mask_scans_1_based_ids() {
     );
     assert_eq!(armed.disarm(), 0);
 }
+
+#[test]
+fn store_alloc_slot_all_layouts_match_oracle() {
+    // n2 (S = 320), n4 (S = 640), n8 (S = 1280) with holes at word boundaries.
+    macro_rules! check_layout {
+        ($m:ident) => {{
+            let mut st = Box::new(gx_state::store::$m::Store::EMPTY);
+            let armed = gx_alloc::check::arm();
+            let s = gx_state::store::$m::S;
+            let mut rng = Xoshiro256::from_seed(0xA110_C000 + s as u64);
+            for step in 0..300usize {
+                let hi = usize::from(st.header.slot_high);
+                let expected = (0..s.min(hi + 1))
+                    .find(|&i| zone::bit(&st.free, i))
+                    .map(|i| i as u16);
+                assert_eq!(
+                    st.alloc_slot(),
+                    expected,
+                    "layout={} step={step}",
+                    stringify!($m)
+                );
+                if step % 3 == 0 && hi > 0 {
+                    // Cease a random live slot to open a hole below slot_high.
+                    let pick = (rng.next_u64() as usize) % hi;
+                    let z = st.slots[pick].zone;
+                    if z != zone::NONE {
+                        st.zone_move(pick as u16, z, zone::NONE, Pos::Top, zone::Cause::Cease)
+                            .unwrap();
+                    }
+                } else if let Some(slot) = expected {
+                    st.create(slot, 1, 0, 0, zone::library(0), Pos::Bottom)
+                        .unwrap();
+                }
+            }
+            assert_eq!(armed.disarm(), 0);
+        }};
+    }
+
+    check_layout!(n2);
+    check_layout!(n4);
+    check_layout!(n8);
+}

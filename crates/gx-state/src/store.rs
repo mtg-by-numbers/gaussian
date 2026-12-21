@@ -510,7 +510,8 @@ macro_rules! layout {
                 pub fn alloc_slot(&self) -> Option<u16> {
                     // The lowest free slot is at most the high-water mark (01).
                     let hi = usize::from(self.header.slot_high);
-                    (0..S.min(hi + 1)).find(|&i| zone::bit(&self.free, i)).map(|i| i as u16)
+                    crate::free_scan::first_set_from(&self.free, 0, S.min(hi + 1))
+                        .map(|i| i as u16)
                 }
 
                 /// The regions a zone fold works on (zone.rs).
@@ -529,6 +530,7 @@ macro_rules! layout {
                         counter_spill: &mut self.counter_spill,
                         counter_free: &mut self.counter_free,
                         locked: self.locked.as_flattened_mut(),
+                        locked_free: &self.locked_free,
                     }
                 }
 

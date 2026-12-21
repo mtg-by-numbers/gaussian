@@ -400,6 +400,88 @@ pub fn remove(order: &mut [u16], zones: &mut [ZoneHeader], h: usize, p: usize) -
     slot
 }
 
+/// Moves the entry at index `pf` of segment `hf` to index `pt` (clamped to
+/// the destination's length after removal) of segment `ht`, in one shift over
+/// the span between the two positions and one pass over the headers between
+/// `hf` and `ht`. Bit-for-bit identical to [`remove`] followed by [`insert`]
+/// when `hf` and `ht` are valid headers and `pf < zones[hf].len`. Returns the
+/// moved slot, or `END` if `hf`, `ht`, or `pf` is out of range (and then
+/// nothing moves).
+pub fn relocate(
+    order: &mut [u16],
+    zones: &mut [ZoneHeader],
+    hf: usize,
+    pf: usize,
+    ht: usize,
+    pt: usize,
+) -> u16 {
+    let (Some(&zf), Some(&zt)) = (zones.get(hf), zones.get(ht)) else {
+        return END;
+    };
+    if pf >= zf.len as usize {
+        return END;
+    }
+    let at_from = zf.start as usize + pf;
+    let Some(&slot) = order.get(at_from) else {
+        return END;
+    };
+    let at_to = if hf == ht {
+        zf.start as usize + pt.min(zf.len as usize - 1)
+    } else if hf < ht {
+        let Some(start_after) = (zt.start as usize).checked_sub(1) else {
+            return END;
+        };
+        start_after + pt.min(zt.len as usize)
+    } else {
+        zt.start as usize + pt.min(zt.len as usize)
+    };
+    if at_to >= order.len() {
+        return END;
+    }
+    if at_from < at_to {
+        order.copy_within(at_from + 1..at_to + 1, at_from);
+        if let Some(o) = order.get_mut(at_to) {
+            *o = slot;
+        }
+    } else if at_to < at_from {
+        order.copy_within(at_to..at_from, at_to + 1);
+        if let Some(o) = order.get_mut(at_to) {
+            *o = slot;
+        }
+    }
+    shift_headers(zones, hf, ht);
+    slot
+}
+
+/// Updates the zone headers in `hf..=ht` (or `ht..=hf`) for [`relocate`].
+#[inline]
+fn shift_headers(zones: &mut [ZoneHeader], hf: usize, ht: usize) {
+    if hf < ht {
+        if let Some(mid) = zones.get_mut(hf..=ht)
+            && let Some((first, rest)) = mid.split_first_mut()
+        {
+            first.len -= 1;
+            for z in rest.iter_mut() {
+                z.start -= 1;
+            }
+            if let Some(last) = rest.last_mut() {
+                last.len += 1;
+            }
+        }
+    } else if hf > ht
+        && let Some(mid) = zones.get_mut(ht..=hf)
+        && let Some((first, rest)) = mid.split_first_mut()
+    {
+        first.len += 1;
+        for z in rest.iter_mut() {
+            z.start += 1;
+        }
+        if let Some(last) = rest.last_mut() {
+            last.len -= 1;
+        }
+    }
+}
+
 /// The index of `slot` within segment `h`.
 pub fn position(order: &[u16], zones: &[ZoneHeader], h: usize, slot: u16) -> Option<usize> {
     let zh = zones.get(h)?;

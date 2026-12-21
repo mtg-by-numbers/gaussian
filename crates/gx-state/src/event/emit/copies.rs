@@ -125,9 +125,7 @@ impl<B: MarkOps> Regions<'_, B> {
             None => None,
         };
         self.copy_lki_save(&lki, o.base, ev.batch)?;
-        let r = self
-            .parts()
-            .move_slot(si as u16, zone::NONE, stack, Pos::Top)?;
+        let r = self.apply_plan(&plan)?;
         self.copy_runs(si, targets, choices, o.image.as_ref());
         if let Some((from, at, n, has_lki)) = group_run {
             for i in 0..n {

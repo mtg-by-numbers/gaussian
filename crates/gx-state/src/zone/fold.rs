@@ -5,11 +5,14 @@
 use super::{
     Cause, DREW_EMPTY, END, FREE_CELL, FREE_SLOT, MoveError, NONE, Pos, ZoneHeader, ZoneKind, bit,
     hand, header_of, insert, kind, known_after_widened, library, next_incarnation, position,
-    remove, repositions, segment, set_bit, stack, status,
+    relocate, remove, repositions, segment, set_bit, stack, status,
 };
 use crate::event::emit::ce_scope;
 use crate::store::ObjRef;
 use crate::store::d01_store_identity_zones::{CounterCell, Seat, SeatFacts, Slot};
+
+/// Mask of the 16 locked-set bits in `locked_free[0]`.
+const LOCKED_MASK: u32 = (1u32 << ce_scope::SETS) - 1;
 
 /// The store regions a zone fold reads and writes, borrowed from one store.
 pub struct Parts<'a> {
@@ -40,6 +43,8 @@ pub struct Parts<'a> {
     pub counter_free: &'a mut [u32],
     /// The 16 locked sets, each S/32 words, flattened.
     pub locked: &'a mut [u32],
+    /// The locked-set free mask (set = free): 16 sets.
+    pub locked_free: &'a [u32; crate::store::mask_words(16)],
 }
 
 /// The slot as the new object after a move from `from` to `to` (D20, 01's
@@ -172,36 +177,60 @@ impl Parts<'_> {
         }
         // Segments: unlink from the source, link into the destination; a
         // same-zone move repositions in an ordered zone (01 "Algorithms").
+        let mut from_seg = None;
+        let mut to_seg = None;
         if from != to || repositions(from, self.n) {
             if let Some(h) = hf {
                 // The slot's zone byte names this segment (verify), so it is found.
                 let p = position(self.order, self.zones, h, slot).ok_or(MoveError::NotInZone)?;
-                remove(self.order, self.zones, h, p);
+                from_seg = Some((h, p));
             }
             if let Some(h) = ht {
-                let len = self.zones.get(h).map_or(0, |z| z.len as usize);
+                let len = self
+                    .zones
+                    .get(h)
+                    .map_or(0, |z| z.len as usize)
+                    .saturating_sub(usize::from(from == to));
                 let p = match pos {
                     Pos::Top => 0,
                     Pos::Bottom => len,
                     Pos::FromTop(k) => (k as usize).min(len),
                 };
-                insert(self.order, self.zones, h, p, slot);
+                to_seg = Some((h, p));
             }
+        }
+        self.apply_move(slot, from, to, from_seg, to_seg)
+    }
+
+    /// Executes a move whose validation and segment positions `(from_seg,
+    /// to_seg)` are already known (used by [`Self::move_slot`] and `emit`'s
+    /// planned folds so `position()` runs once).
+    pub(crate) fn apply_move(
+        &mut self,
+        slot: u16,
+        from: u8,
+        to: u8,
+        from_seg: Option<(usize, usize)>,
+        to_seg: Option<(usize, usize)>,
+    ) -> Result<ObjRef, MoveError> {
+        let si = slot as usize;
+        match (from_seg, to_seg) {
+            (Some((hf, pf)), Some((ht, pt))) => {
+                relocate(self.order, self.zones, hf, pf, ht, pt);
+            }
+            (Some((hf, pf)), None) => {
+                remove(self.order, self.zones, hf, pf);
+            }
+            (None, Some((ht, pt))) => {
+                insert(self.order, self.zones, ht, pt, slot);
+            }
+            (None, None) => {}
         }
         let Some(&old) = self.slots.get(si) else {
             return Err(MoveError::BadSlot);
         };
         self.free_counter_spill(old.spill);
-        let words = self.locked.len() / ce_scope::SETS as usize;
-        if words > 0 {
-            for set in self
-                .locked
-                .chunks_exact_mut(words)
-                .take(ce_scope::SETS as usize)
-            {
-                set_bit(set, si, false);
-            }
-        }
+        self.clear_live_locked(si);
         let (fk, tk) = (kind(from, self.n), kind(to, self.n));
         let mut s = if to == NONE {
             FREE_SLOT
@@ -239,6 +268,28 @@ impl Parts<'_> {
             slot,
             incarnation: s.incarnation,
         })
+    }
+
+    /// Clears slot `si`'s bit in every live locked set, skipping the scan
+    /// altogether when all 16 sets are free.
+    #[inline]
+    fn clear_live_locked(&mut self, si: usize) {
+        let [free0, ..] = *self.locked_free;
+        let mut live = !free0 & LOCKED_MASK;
+        if live == 0 {
+            return;
+        }
+        let words = self.locked.len() / ce_scope::SETS as usize;
+        if words == 0 {
+            return;
+        }
+        while live != 0 {
+            let s = live.trailing_zeros() as usize;
+            live &= live - 1;
+            if let Some(set) = self.locked.get_mut(s * words..(s + 1) * words) {
+                set_bit(set, si, false);
+            }
+        }
     }
 
     /// Frees a chain of counter spill cells starting at `cell` (CR 122.2).

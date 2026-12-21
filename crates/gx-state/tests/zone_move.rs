@@ -313,6 +313,7 @@ fn zone_move_frees_spill_cells_and_locked_bits() {
     zone::set_bit(&mut st.counter_free, 2, false);
     zone::set_bit(&mut st.counter_free, 5, false);
     st.slots[33].spill = 2;
+    zone::set_bit(&mut st.locked_free, 3, false);
     zone::set_bit(&mut st.locked[3], 33, true);
     zone::set_bit(&mut st.locked[3], 34, true);
     st.zone_move(33, BF, EXILE, Pos::Top, Cause::Exile).unwrap();
@@ -356,4 +357,171 @@ fn many_moves_keep_segments_tiled() {
     assert_eq!(big.resolve(a), Some(1023));
     assert_eq!(big.zone_slots(zone::hand(7)), &[1023]);
     assert_eq!(armed.disarm(), 0);
+}
+
+/// `zone::relocate` is bit-for-bit identical to `zone::remove` followed by
+/// `zone::insert` across every zone ordering (`hf < ht`, `hf > ht`,
+/// `hf == ht`), empty/singleton zones, boundary indices, and 2,000 random
+/// moves.
+#[test]
+fn relocate_matches_remove_then_insert_exhaustively() {
+    // Helper: build tiled `order` and `zones` from zone lengths.
+    let make = |lens: &[u16]| -> (Vec<u16>, Vec<zone::ZoneHeader>) {
+        let total: usize = lens.iter().map(|&l| usize::from(l)).sum();
+        let mut order = vec![zone::END; total + 8];
+        let mut zones = Vec::with_capacity(lens.len());
+        let mut at = 0u16;
+        for &len in lens {
+            zones.push(zone::ZoneHeader { start: at, len });
+            for k in 0..len {
+                order[(at + k) as usize] = 100 + at + k;
+            }
+            at += len;
+        }
+        (order, zones)
+    };
+
+    // Systematic shapes: empty zones, singletons, multi-element zones, gaps.
+    let shapes: &[&[u16]] = &[
+        &[1],
+        &[4],
+        &[1, 0, 1],
+        &[2, 0, 0, 3],
+        &[0, 1, 0, 2, 0],
+        &[3, 1, 0, 2, 4, 0, 1],
+    ];
+    for &shape in shapes {
+        let (base_order, base_zones) = make(shape);
+        for hf in 0..shape.len() {
+            for pf in 0..usize::from(shape[hf]) {
+                for ht in 0..shape.len() {
+                    let max_pt = usize::from(shape[ht]) + 2;
+                    for pt in 0..=max_pt {
+                        let (mut o1, mut z1) = (base_order.clone(), base_zones.clone());
+                        let (mut o2, mut z2) = (base_order.clone(), base_zones.clone());
+
+                        let r1 = zone::relocate(&mut o1, &mut z1, hf, pf, ht, pt);
+                        let removed = zone::remove(&mut o2, &mut z2, hf, pf);
+                        zone::insert(&mut o2, &mut z2, ht, pt, removed);
+
+                        assert_eq!(r1, removed, "shape={shape:?} hf={hf} pf={pf} ht={ht} pt={pt}");
+                        assert_eq!(o1, o2, "order shape={shape:?} hf={hf} pf={pf} ht={ht} pt={pt}");
+                        assert_eq!(z1, z2, "zones shape={shape:?} hf={hf} pf={pf} ht={ht} pt={pt}");
+                    }
+                }
+            }
+        }
+    }
+
+    // Out-of-range inputs return END and leave state untouched.
+    let (base_order, base_zones) = make(&[2, 0, 3]);
+    for &(hf, pf, ht, pt) in &[(3, 0, 0, 0), (0, 0, 3, 0), (1, 0, 0, 0), (0, 2, 2, 0)] {
+        let (mut o, mut z) = (base_order.clone(), base_zones.clone());
+        assert_eq!(zone::relocate(&mut o, &mut z, hf, pf, ht, pt), zone::END);
+        assert_eq!(o, base_order);
+        assert_eq!(z, base_zones);
+    }
+
+    // 2,000 seeded random moves across all 45 n4 zones (zero allocations).
+    let armed = gx_alloc::check::arm();
+    let mut o1 = [zone::END; n4::S];
+    let mut z1 = [zone::ZoneHeader::ZERO; n4::ZONES];
+    let mut at = 0u16;
+    let mut x: u32 = 0x5EED_1234;
+    for (h, zh) in z1.iter_mut().enumerate() {
+        x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let len = if h % 3 == 0 {
+            0
+        } else {
+            ((x >> 16) % 12) as u16
+        };
+        *zh = zone::ZoneHeader { start: at, len };
+        for k in 0..len {
+            o1[(at + k) as usize] = at + k;
+        }
+        at += len;
+    }
+    let mut o2 = o1;
+    let mut z2 = z1;
+    for step in 0..2_000usize {
+        x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let hf = (x as usize) % n4::ZONES;
+        let len_f = z1[hf].len as usize;
+        if len_f == 0 {
+            continue;
+        }
+        x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let pf = (x as usize) % len_f;
+        let ht = ((x >> 16) as usize) % n4::ZONES;
+        let pt = ((x >> 8) as usize) % (z1[ht].len as usize + 3);
+
+        let r1 = zone::relocate(&mut o1, &mut z1, hf, pf, ht, pt);
+        let r2 = zone::remove(&mut o2, &mut z2, hf, pf);
+        zone::insert(&mut o2, &mut z2, ht, pt, r2);
+        assert_eq!(r1, r2, "step {step}");
+        assert_eq!(o1, o2, "order step {step}");
+        assert_eq!(z1, z2, "zones step {step}");
+    }
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// `!locked_free` gating clears every live locked set on move (including
+/// boundary sets 0 and 15) and restores them bit-for-bit on rollback.
+#[test]
+fn locked_free_gate_clears_and_rolls_back_live_sets() {
+    use gx_state::event::emit::{emit, open_mark, rollback};
+    use gx_state::event::{Event, EventKind as K};
+    use gx_state::journal::Undo;
+
+    let mut g = Box::new(Store::EMPTY);
+    let mut d = Box::new(n4::Derived::ZERO);
+
+    let obj = g.create(42, 7, 0, 0, BF, Pos::Bottom).unwrap();
+    g.create(43, 8, 0, 0, BF, Pos::Bottom).unwrap();
+
+    // Activate locked sets 0, 5, and 15 (edges + middle), leaving others free.
+    for &set in &[0usize, 5, 15] {
+        zone::set_bit(&mut g.locked_free, set, false);
+        zone::set_bit(&mut g.locked[set], 42, true);
+        zone::set_bit(&mut g.locked[set], 43, true);
+    }
+
+    let snap = *g;
+    let h = open_mark::<Undo, (), _>(&mut *g, &()).unwrap();
+    let ev = Event {
+        kind: K::ZoneMove as u8,
+        cause: Cause::Exile as u8,
+        a: obj.to_u32(),
+        b: 0,
+        ..Event::ZERO
+    }
+    .with_c(zone::pack_dest(EXILE, Pos::Top));
+    let moved = emit::<Undo, (), _>(&mut *g, &mut *d, &mut (), &ev, &[]).unwrap();
+    assert_eq!(moved.slot, 42);
+
+    // Slot 42 cleared in every live set; slot 43 preserved.
+    for &set in &[0usize, 5, 15] {
+        assert!(!zone::bit(&g.locked[set], 42), "set {set} cleared");
+        assert!(zone::bit(&g.locked[set], 43), "set {set} kept 43");
+    }
+
+    // Rollback restores exact store state including all live locked sets and order.
+    let mut keeps = [Event::ZERO; 4];
+    let n = rollback::<Undo, (), _>(&mut *g, &mut *d, &mut (), h, &mut keeps, &[]).unwrap();
+    assert_eq!(n, 0);
+    assert!(*g == snap, "rollback must restore store bit-for-bit");
+
+    // Also verify a move with zero live locked sets works and leaves locked untouched.
+    for &set in &[0usize, 5, 15] {
+        g.locked[set].fill(0);
+        zone::set_bit(&mut g.locked_free, set, true);
+    }
+    let h2 = open_mark::<Undo, (), _>(&mut *g, &()).unwrap();
+    let snap2 = *g;
+    let _ = emit::<Undo, (), _>(&mut *g, &mut *d, &mut (), &ev, &[]).unwrap();
+    assert_eq!(g.zone_slots(EXILE), &[42]);
+    let _ = rollback::<Undo, (), _>(&mut *g, &mut *d, &mut (), h2, &mut keeps, &[]).unwrap();
+    assert_eq!(g.zone_slots(BF), snap2.zone_slots(BF));
+    assert_eq!(g.zone_slots(EXILE), snap2.zone_slots(EXILE));
+    assert_eq!(g.slots[42], snap2.slots[42]);
 }
