@@ -161,7 +161,7 @@ class Only(unittest.TestCase):
         self.assertEqual(lines, ["//crates/gx-core/..."])
 
 
-BENCH_PLAN_LIMIT = 320
+BENCH_PLAN_LIMIT = 1500  # estimated wall seconds of a shard: 25 of the job's 30 minutes
 
 
 class Bench(unittest.TestCase):
@@ -200,11 +200,39 @@ class Bench(unittest.TestCase):
         self.assertEqual([r for r in every if r not in cost], [], "add these to shard-cost.json bench (see its about)")
 
     def test_no_bench_shard_plans_more_than_the_limit(self):
-        """Each bench-all shard of 80 plans at most BENCH_PLAN_LIMIT recorded seconds. The job spends 540 s
-        in all and a loaded runner's fixed time (build) was seen up to 232 s, so 320 s of rows is the most."""
+        """At the default count each bench-all shard's estimated wall (recorded seconds times BENCH_WALL_FACTOR, the
+        parallel rows of a shard measured at 0.103) is at most BENCH_PLAN_LIMIT. The job has 30 minutes
+        (D-BENCH-DAILY-1221), the inner deadline 26, and the plan leaves the rest as margin. A shard also holds
+        no less than its heaviest row: the dealing is heaviest first to the lightest shard."""
         cost = shard.load_cost()["bench"]
-        planned = [sum(cost[r] for r in shard.bench_all_rows(j, 80)) for j in range(1, 81)]
+        b = shard.bench_default_shards()
+        planned = [shard.BENCH_WALL_FACTOR * sum(cost[r] for r in shard.bench_all_rows(j, b)) for j in range(1, b + 1)]
         self.assertLessEqual(max(planned), BENCH_PLAN_LIMIT, planned)
+
+    def test_skipped_rows_are_not_dealt_and_no_shard_is_empty(self):
+        """16 shards of 80 held only skipped @8 rows and paid a build for nothing. Now the rows the baseline marks
+        `waiting` ride in shard 1 (free) and every shard has a measurable row."""
+        import regress
+        with open(regress.BASELINE) as fh:
+            doc = json.load(fh)
+        skipped = set(shard.skipped_rows(doc))
+        self.assertTrue(skipped)
+        b = shard.bench_default_shards()
+        for j in range(1, b + 1):
+            mine = shard.bench_all_rows(j, b)
+            self.assertTrue([r for r in mine if r not in skipped], j)
+            if j > 1:
+                self.assertFalse(skipped & set(mine), j)
+        self.assertTrue(skipped <= set(shard.bench_all_rows(1, b)))
+
+    def test_default_shard_count_follows_the_recorded_cost(self):
+        import regress
+        with open(regress.BASELINE) as fh:
+            rows, _ = shard.bench_all_plan(json.load(fh), regress.load_gate_rows(regress.GATE_ROWS))
+        cost = shard.load_cost()["bench"]
+        total = sum(cost[r] for r in rows)
+        want = max(shard.BENCH_SHARDS_MIN, -(-int(total * shard.BENCH_WALL_FACTOR) // shard.BENCH_PLAN_WALL))
+        self.assertEqual(shard.bench_default_shards(), want)
 
     def test_cli_missing_cost_exits_1(self):
         real = shard.load_cost
@@ -285,10 +313,11 @@ class Bench(unittest.TestCase):
 
 
 class BenchMatrix(unittest.TestCase):
-    def test_default_is_48(self):
+    def test_default_follows_the_recorded_cost(self):
+        n = shard.bench_default_shards()
         for v in (None, "", "  ", "x", "4.5"):
             m = json.loads(shard.bench_matrix(v))
-            self.assertEqual((len(m), m[0], m[-1]), (48, "1/48", "48/48"), v)
+            self.assertEqual((len(m), m[0], m[-1]), (n, f"1/{n}", f"{n}/{n}"), v)
 
     def test_variable_sets_the_count_within_bounds(self):
         self.assertEqual(json.loads(shard.bench_matrix("3")), ["1/3", "2/3", "3/3"])
@@ -298,7 +327,7 @@ class BenchMatrix(unittest.TestCase):
     def test_cli(self):
         p = subprocess.run([sys.executable, os.path.join(HERE, "shard.py"), "bench-matrix"], capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertEqual(len(json.loads(p.stdout)), 48)
+        self.assertEqual(len(json.loads(p.stdout)), shard.bench_default_shards())
         p = subprocess.run([sys.executable, os.path.join(HERE, "shard.py"), "bench-matrix", "2"], capture_output=True, text=True)
         self.assertEqual(json.loads(p.stdout), ["1/2", "2/2"])
 

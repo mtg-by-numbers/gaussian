@@ -88,7 +88,7 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertNotRegex(job, r'shard: \["1/')
         run = step_run_block(job, "measure this shard")
         self.assertIn("--no-cache-sim", run)
-        self.assertIn("timeout-minutes: 10", job)
+        self.assertIn("timeout-minutes: 30", job)
         census = job_block(text, "census")
         self.assertIn("vars.GX_PINS_BENCH_SHARDS", census)
         self.assertIn("shard.py bench-matrix", census)
@@ -127,9 +127,40 @@ class WorkflowRegressionTests(unittest.TestCase):
         job = job_block(text, "bench-merge")
         self.assertIn("--held-json held.json", step_run_block(job, "rewrite the baseline and the pages"))
         self.assertIn("name: bench-held", job)
+        build = job_block(text, "bench-build")
+        self.assertIn("tools/static/mutant_points.py --release-binary", build)
+        self.assertNotIn("mutant_points", job_block(text, "bench"))
+
+    def test_pins_only_the_bench_build_and_shard_jobs_run_30_minutes(self):
+        """D-BENCH-DAILY-1221: the once-a-day bench is the one exception to the 10-minute job rule."""
+        text = PINS_YML.read_text(encoding="utf-8")
+        for name in ("bench-build", "bench"):
+            self.assertIn("timeout-minutes: 30", job_block(text, name))
+        for name in ("census", "bench-merge", "coverage", "stream", "m1-floors", "deck-cost-build", "parity"):
+            self.assertRegex(job_block(text, name), r"timeout-minutes: 10\b", name)
+
+    def test_pins_bench_builds_once_and_shards_only_measure(self):
+        """One `bench-build` job builds gx-bench; no shard runs cargo (155-232 s of each of 80 shards before)."""
+        text = PINS_YML.read_text(encoding="utf-8")
+        build = job_block(text, "bench-build")
+        self.assertIn("buildonce.py ensure", step_run_block(build, "build gx-bench once"))
+        self.assertIn("needs.census.outputs.bench == '1'", build)
+        self.assertRegex(build, r"needs: census\n")
+        # the build and the shards share one condition: a pins run with no bench due builds nothing
+        cond = lambda job: re.search(r"(?m)^    if: (.*)$", job).group(1)  # noqa: E731
+        self.assertEqual(cond(build), cond(job_block(text, "bench")))
         bench = job_block(text, "bench")
-        self.assertIn("tools/static/mutant_points.py --release-binary target/release/gx-bench", bench)
-        self.assertIn("strategy.job-index == 0", bench)
+        self.assertRegex(bench, r"needs: \[census, bench-build\]")
+        run = step_run_block(bench, "measure this shard")
+        self.assertIn("run.py --bin", run)
+        self.assertNotIn("cargo build", run)
+        self.assertNotIn("--no-build", run)  # --bin implies it
+        self.assertLess(run.index("buildonce.py ensure"), run.index("run.py --bin"))
+        # the inner deadlines end before the 30-minute job is killed and each ends in a verdict line
+        for step in (step_run_block(build, "build gx-bench once"), run):
+            self.assertRegex(step, r"timeout --signal=TERM --kill-after=20 (1[0-7]\d\d)\b")
+            self.assertIn("gate: TIMEOUT", step)
+            self.assertIn("gate: FAIL", step)
 
     def test_pins_coverage_skip_is_decided_by_coverage_skip_py(self):
         # #1575: the decision (push vs schedule backstop) lives in tools/ci/coverage_skip.py, tested there.

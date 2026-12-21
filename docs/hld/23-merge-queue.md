@@ -143,7 +143,11 @@ the shards of a group are disjoint and cover it.
 | `test` | `bazel test`, sharded by crate | changed crates and their dependents |
 | `bench` | the gated rows in `tools/bench/gate-rows.json`, `Ir` only (on main: a hand run with `bench=true`) | not run |
 
-Every job has `timeout-minutes: 10` and an inner deadline of 9 that prints a verdict. A
+Every job has `timeout-minutes: 10` and an inner deadline of 9 that prints a verdict. The one
+exception is the pins bench's build and shard jobs (`bench-build`, `bench`): `timeout-minutes: 30`, inner
+deadlines of 25 and 26 that print `gate: TIMEOUT` or `gate: FAIL` (owner 12-21, D-BENCH-DAILY-1221: the bench
+runs on its own, off the pull request path, and a failure stops the pipeline, so a shard may take 30 minutes rather than be split under 10; `tools/static/workflows.py` `EXCEPTIONS` names exactly
+these two jobs). A
 group is split (more shards) when its 95th-percentile time passes 6 minutes. The `pr`
 check does not run the bench. Its `benched` step (`tools/ci/benched.py`) reports a pull
 request that touches a benchmarked path; it fails nothing, and no label is needed.
@@ -156,8 +160,9 @@ gated row moved under 0.1% (the pins bot's baseline measured at `f4317bf799` aga
 and since neither row was gated the bot re-pinned both at the new level. Now no pull request is measured or held (opsd's live key `bench.gaussian.per_pr` switches
 the old rule back on). At 00:00, 08:00 and 16:00 UTC opsd dispatches `pins.yml`; GitHub's schedule is
 not used, because it fired a fraction of its slots (#3019; 23 of about 130 in the week of the 12-19
-audit) while opsd's backstop dispatch has kept time. The run measures every row in shards under the
-10-minute cap and re-pins once (the bot's pull request); `tools/bench/due.py` never makes a push run
+audit) while opsd's backstop dispatch has kept time. The run builds `gx-bench` once (`bench-build`, `tools/bench/buildonce.py`: the shards take the binary from a
+per-key cache on the box and measure at once), measures every row in shards (the rows the bench skips are not
+dealt; one shard per report runner, 5 by default, each about 3 minutes (its rows run in parallel; `BENCH_WALL_FACTOR` and `BENCH_PLAN_WALL` in `tools/ci/shard.py` keep a shard's estimate within 25 of its 30 minutes)) and re-pins once (the bot's pull request); `tools/bench/due.py` never makes a push run
 measure (`PUSH_BENCH`). The gated rows are the engine rows plus, since 12-21, the whole-game and
 Commander table rows (`real_cmdr_whole@4`, `cmdr_mix@4`, `cmdr_tokens@4`), the search-tree rows and
 the Commander search-sim rows, at the default 2.0% tolerance: Callgrind counts repeat exactly at one
@@ -332,7 +337,7 @@ they sit beside the lead decisions D1 to D24, which they never override.
 | L3 | **Batch size 8, wait 2 minutes, one batch tested at a time.** Batches are cumulative and in queue order (`serial` mode). | Size 10 gains under 10% at the expected red rate and makes a split one round longer. Speculative batches need a second suite's worth of runners (L9). |
 | L4 | **Entry is explicit.** `tools/ci/queue.sh add` posts the queue command and the label `queue` on a non-draft pull request to main whose `pr` check is green. A pull request touching a protected path also needs the label `owner-ok`. Removing `queue` takes it out. | Queueing every green pull request would land work that waits on an owner decision. |
 | L5 | **Intersection has three grades** ([below](#intersecting-pull-requests)). Textual: never in one batch. Shared file: fixed in the file's shape, so it stops conflicting. Shared crate: allowed in a batch, measured per batch. | Keeping every crate-sharing pair apart would leave batches of one: most engine changes reach `gx-core`. |
-| L6 | **The gate is groups, one job each.** `static`, `lint`, `test` and `bench`; `static` and `lint` run their steps in parallel lanes (one lint lane per Cargo target directory), and `test` and `bench` take a shard count, a repository variable, with crates and gated rows dealt heaviest first to the lightest shard by recorded cost (`tools/ci/shard.py`, `tools/ci/shard-cost.json`). A group is split when its 95th-percentile time passes 6 minutes. Every job has `timeout-minutes: 10` and an inner deadline of 9 that prints a verdict. | One job cannot stay under ten minutes as the suite grows. Raising a timeout is never the fix. |
+| L6 | **The gate is groups, one job each.** `static`, `lint`, `test` and `bench`; `static` and `lint` run their steps in parallel lanes (one lint lane per Cargo target directory), and `test` and `bench` take a shard count, a repository variable, with crates and gated rows dealt heaviest first to the lightest shard by recorded cost (`tools/ci/shard.py`, `tools/ci/shard-cost.json`). A group is split when its 95th-percentile time passes 6 minutes. Every job has `timeout-minutes: 10` and an inner deadline of 9 that prints a verdict (the pins bench jobs: 30, D-BENCH-DAILY-1221). | One job cannot stay under ten minutes as the suite grows. Raising a timeout is never the fix. |
 | L7 | **One verdict.** A last job posts the status (`pr` on a pull request, `gate` and `pr` on a batch): `success` only when every group ran and passed, `failure` on any failed check. A group may be skipped only by a rule that prints its reason. | An aggregate that accepts a skipped job as green lets an untested batch merge. |
 | L8 | **A timeout is not a red test.** A job that timed out or lost its runner is re-run once, alone; the status stays pending meanwhile. A failed check is never re-run. The queue's own whole-batch retry is off. | Retrying whole batches doubles the cost of every real failure. Not retrying sends a lost runner into a split that ejects the batch's last member unheard. |
 | L9 | **Two runner pools, named by repository variables.** `GX_BATCH_RUNS_ON` and `GX_PR_RUNS_ON` hold the label lists the batch jobs and the `pr` jobs run on; changing a pool is a settings change, never a pull request. A low-priority runner on a shared machine serves `pr` only. Each runner states its core budget, `GX_JOBS`, and every build obeys it. | One pool let draft and stacked pull requests hold the queue's runners, and let a starved runner time out batches. |

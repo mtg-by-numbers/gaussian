@@ -6,7 +6,7 @@ other gate step reads these files. With PyYAML present the files are parsed;
 without it, a plain one-line value holding ": " is rejected, which is the
 mistake that broke the report job once (a `run:` line with a colon in it).
 
-Owner rule (11-30): no single test execution runs more than 10 minutes. So every
+Owner rule (11-30): no single test execution runs more than 10 minutes (one exception, EXCEPTIONS: the pins bench jobs, 30; D-BENCH-DAILY-1221). So every
 job of every workflow has `timeout-minutes`, a literal integer from 1 to 10. A job
 that needs longer is split into jobs; a cap is never raised. Without PyYAML a small
 indentation-based reader finds each job under the top-level `jobs:` key.
@@ -21,18 +21,23 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PLAIN = re.compile(r"^\s*(?:- )?[A-Za-z_][\w-]*:\s+(?![|>'\"\[{&*!])(.*)$")
 MAX_CAP = 10
+# The one named exception to the 10-minute rule (owner 12-21, D-BENCH-DAILY-1221): the pins bench runs once a day,
+# off the pull request path, and a failure stops the pipeline, so its build job and its shard jobs may run 30
+# minutes. (workflow file, job) -> cap. Nothing else is raised.
+EXCEPTIONS = {("pins.yml", "bench-build"): 30, ("pins.yml", "bench"): 30}
 KEY = re.compile(r"^(\s*)([A-Za-z_][\w-]*):(?:\s+(.*?))?\s*$")
 WHY = "every job is capped at 10 (split the job, never raise the cap)"
 
 
 def cap_problem(path, job, value):
-    """The problem with one job's cap (None when it is a literal 1..10)."""
+    """The problem with one job's cap (None when it is a literal 1..10, or 1..30 for a job in EXCEPTIONS)."""
+    top = EXCEPTIONS.get((os.path.basename(path), job), MAX_CAP)
     if isinstance(value, str) and re.fullmatch(r"\d+", value.strip()):
         value = int(value)
-    if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MAX_CAP:
+    if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= top:
         return None
     what = "missing" if value is None else str(value)
-    return f"{path}: job {job}: timeout-minutes is {what}; {WHY}"
+    return f"{path}: job {job}: timeout-minutes is {what}; {WHY if top == MAX_CAP else f'this job is capped at {top} (D-BENCH-DAILY-1221)'}"
 
 
 def caps_from_text(text):

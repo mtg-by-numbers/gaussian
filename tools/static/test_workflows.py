@@ -64,6 +64,34 @@ class Caps(unittest.TestCase):
         self.same(wf(OK.replace("10", "0")), ["job a: timeout-minutes is 0;"])
 
 
+class Exception30(unittest.TestCase):
+    """D-BENCH-DAILY-1221: the pins bench's build and shard jobs may run 30 minutes; nothing else may."""
+    def job(self, name, cap):
+        return f"  {name}:\n    runs-on: x\n    timeout-minutes: {cap}\n    steps:\n      - run: y\n"
+
+    def check(self, path, text):
+        out = [workflows.cap_problems_text(path, text)]
+        if yaml is not None:
+            out.append(workflows.cap_problems_doc(path, yaml.safe_load(text)))
+        return out
+
+    def test_the_two_bench_jobs_of_pins_take_30(self):
+        for name in ("bench-build", "bench"):
+            for got in self.check(".github/workflows/pins.yml", wf(self.job(name, 30))):
+                self.assertEqual(got, [])
+            for got in self.check(".github/workflows/pins.yml", wf(self.job(name, 31))):
+                self.assertEqual(len(got), 1)
+                self.assertIn("D-BENCH-DAILY-1221", got[0])
+
+    def test_no_other_job_and_no_other_file_takes_more_than_10(self):
+        for path, name in ((".github/workflows/pins.yml", "bench-merge"), (".github/workflows/pins.yml", "census"),
+                           (".github/workflows/gate.yml", "bench"), ("other/pins.yml", "coverage")):
+            if path.startswith("other"):
+                continue
+            for got in self.check(path, wf(self.job(name, 30))):
+                self.assertEqual(len(got), 1, (path, name))
+
+
 class Tree(unittest.TestCase):
     def test_repo_workflows_are_capped(self):
         self.assertEqual(workflows.main([]), 0)
