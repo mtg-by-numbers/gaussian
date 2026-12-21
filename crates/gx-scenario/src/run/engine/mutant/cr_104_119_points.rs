@@ -65,6 +65,11 @@ group! {
     StartingSeatIsNextSeat,
     /// The starting seat's library is not shuffled at the deal (CR 103.3).
     StartingSeatUnshuffled,
+    /// A seat at 0 or less life loses only once the stack is empty, not at
+    /// the check before each priority, so a gain that resolves later saves it
+    /// (CR 119.6, 704.5a, 117.5). No ledger row: only the `life-zone`
+    /// template's cases kill it (`template::SPECS`).
+    ZeroLifeWaitsForEmptyStack,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -93,6 +98,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FirstTurnToSeatOne, "first-turn-to-seat-one"),
     (M::StartingSeatIsNextSeat, "starting-seat-is-next-seat"),
     (M::StartingSeatUnshuffled, "starting-seat-unshuffled"),
+    (M::ZeroLifeWaitsForEmptyStack, "zero-life-waits-for-empty-stack"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -185,4 +191,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FirstTurnToSeatOne, "gx-core::control::game"),
     (M::StartingSeatIsNextSeat, "gx-core::control::game"),
     (M::StartingSeatUnshuffled, "gx-core::control::game"),
+    (M::ZeroLifeWaitsForEmptyStack, "gx-core::control::sba"),
 ];
