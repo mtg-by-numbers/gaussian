@@ -639,21 +639,9 @@ impl Tree {
 }
 
 /// The integer square root: the largest `r` with `r * r <= x`.
+#[inline]
 pub const fn isqrt(x: u64) -> u64 {
-    if x < 2 {
-        return x;
-    }
-    // Newton from above: 2^ceil(bits / 2) is at least the root.
-    let mut r = 1u128 << (32 - x.leading_zeros() / 2);
-    let x = x as u128;
-    loop {
-        let next = (r + x / r) / 2;
-        if next >= r {
-            break;
-        }
-        r = next;
-    }
-    r as u64
+    x.isqrt()
 }
 
 #[cfg(test)]
@@ -710,10 +698,38 @@ mod tests {
 
     #[test]
     fn isqrt_is_the_floor_root() {
+        let ref_u128 = |x: u64| -> u64 {
+            if x < 2 {
+                return x;
+            }
+            let mut r = 1u128 << (32 - x.leading_zeros() / 2);
+            let x128 = u128::from(x);
+            loop {
+                let next = (r + x128 / r) / 2;
+                if next >= r {
+                    break;
+                }
+                r = next;
+            }
+            r as u64
+        };
         for x in 0..20_000u64 {
             let r = isqrt(x);
             assert!(r * r <= x && (r + 1) * (r + 1) > x, "{x}: {r}");
+            assert_eq!(r, ref_u128(x), "mismatch at {x}");
+        }
+        for shift in 0..64u32 {
+            let base = 1u64 << shift;
+            for x in [base.saturating_sub(1), base, base.saturating_add(1)] {
+                assert_eq!(isqrt(x), ref_u128(x), "power-of-two mismatch at {x}");
+            }
+        }
+        for avail in [1u64, 2, 7, 64, 1024, 65_535, u64::from(u32::MAX)] {
+            let x = avail << 16;
+            assert_eq!(isqrt(x), ref_u128(x), "avail mismatch at {avail}");
         }
         assert_eq!(isqrt(u64::from(u32::MAX) << 16), 16_777_215);
+        assert_eq!(isqrt(u64::MAX - 1), ref_u128(u64::MAX - 1));
+        assert_eq!(isqrt(u64::MAX), ref_u128(u64::MAX));
     }
 }

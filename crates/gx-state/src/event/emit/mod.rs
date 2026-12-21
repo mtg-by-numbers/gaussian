@@ -56,6 +56,7 @@ mod phase;
 pub mod pile;
 mod random;
 mod regions;
+pub use regions::RegionsRef;
 mod resolves;
 mod save;
 mod seats;
@@ -273,6 +274,8 @@ pub trait EmitStore {
     const SLOTS: usize;
     /// The regions `emit` works on.
     fn regions(&mut self) -> Regions<'_, Self::Marks>;
+    /// Read-only view of the store regions (no mutation, no mark buffer).
+    fn regions_ref(&self) -> RegionsRef<'_>;
     /// True when `ev` (`ZoneMove`) targets a slot carrying a pile.
     fn is_pile_leave(&mut self, ev: &Event) -> bool {
         pile::is_pile_leave(self.regions().slots, ev)

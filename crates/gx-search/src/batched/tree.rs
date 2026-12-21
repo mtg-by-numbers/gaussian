@@ -338,14 +338,86 @@ fn log2_q16(x: u32) -> i64 {
 }
 
 fn puct(e: &VlEdge, s: usize, (ps, m): (i128, usize), (cp, vp): (u32, i64)) -> i128 {
-    let ne = i128::from(e.visits.saturating_add(e.vl_visits));
+    let ne_u32 = e.visits.saturating_add(e.vl_visits);
     let num = i128::from(e.value_sum[s]) - i128::from(e.vl_visits) * i128::from(vp);
-    let q = if ne > 0 { num / ne } else { 0 };
-    let p = if ps > 0 {
-        i128::from(e.prior_q16) * ONE / ps
+    let q = if ne_u32 == 0 {
+        0
+    } else if let Ok(n64) = i64::try_from(num) {
+        i128::from(n64 / i64::from(ne_u32))
     } else {
-        ONE / m.max(1) as i128
+        num / i128::from(ne_u32)
     };
-    let rt = i128::from(isqrt(u64::from(e.avail.max(1)) << 16));
-    q + i128::from(cp) * p * rt / ((1 + ne) * ONE * 256)
+    let p: u64 = if ps > 0 {
+        if let Ok(ps64) = u64::try_from(ps) {
+            (u64::from(e.prior_q16) * (ONE_Q16 as u64)) / ps64
+        } else {
+            (i128::from(e.prior_q16) * ONE / ps) as u64
+        }
+    } else {
+        (ONE_Q16 as u64) / m.max(1) as u64
+    };
+    let rt = isqrt(u64::from(e.avail.max(1)) << 16);
+    // Non-negative `cp * p * rt / ((1 + ne) * 2^24) == ((cp * p * rt) >> 24) / (1 + ne)`.
+    let shifted = (u128::from(cp) * u128::from(p) * u128::from(rt)) >> 24;
+    let denom = u64::from(ne_u32) + 1;
+    let u = if let Ok(s64) = u64::try_from(shifted) {
+        i128::from(s64 / denom)
+    } else {
+        (shifted / u128::from(denom)) as i128
+    };
+    q + u
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn puct_ref(e: &VlEdge, s: usize, (ps, m): (i128, usize), (cp, vp): (u32, i64)) -> i128 {
+        let ne = i128::from(e.visits.saturating_add(e.vl_visits));
+        let num = i128::from(e.value_sum[s]) - i128::from(e.vl_visits) * i128::from(vp);
+        let q = if ne > 0 { num / ne } else { 0 };
+        let p = if ps > 0 {
+            i128::from(e.prior_q16) * ONE / ps
+        } else {
+            ONE / m.max(1) as i128
+        };
+        let rt = i128::from(isqrt(u64::from(e.avail.max(1)) << 16));
+        q + i128::from(cp) * p * rt / ((1 + ne) * ONE * 256)
+    }
+
+    #[test]
+    fn puct_u64_fast_path_matches_i128_reference() {
+        let cases = [
+            (0u32, 0u32, 0u32, 0u16, 0i64, 0i128, 3usize, 81_920u32),
+            (1, 0, 1, 32_768, 40_000, 65_536, 2, 81_920),
+            (12, 3, 64, 10_000, 500_000, 65_536, 8, 81_920),
+            (0, 4, 16, 65_535, 0, 65_535, 1, 131_072),
+            (1_000, 7, 100_000, 1, -25_000_000, 1_000_000, 40, u32::MAX),
+            (
+                u32::MAX / 2,
+                8,
+                u32::MAX,
+                65_535,
+                i64::MAX / 2,
+                65_535,
+                1,
+                u32::MAX,
+            ),
+        ];
+        for (visits, vl_visits, avail, prior_q16, val, ps, m, cp) in cases {
+            let e = VlEdge {
+                code: 1,
+                prior_q16,
+                child: None,
+                visits,
+                vl_visits,
+                avail,
+                value_sum: [val, 0, 0, 0],
+            };
+            assert_eq!(
+                puct(&e, 0, (ps, m), (cp, ONE_Q16)),
+                puct_ref(&e, 0, (ps, m), (cp, ONE_Q16))
+            );
+        }
+    }
 }

@@ -12,7 +12,7 @@ use gx_core::legal::{Sink, class, code};
 use gx_prog::filter::{Clause, Filter, patch, sig};
 use gx_prog::spell::{Ability, Leg, Spell, Timing, leg};
 use gx_state::event::{
-    DerivedRegions, EmitDerived, EmitStore, Event, EventKind as K, Regions, emit,
+    DerivedRegions, EmitDerived, EmitStore, Event, EventKind as K, Regions, RegionsRef, emit,
 };
 use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::scratch::n4::Scratch;
@@ -64,6 +64,9 @@ impl EmitStore for Store {
     fn regions(&mut self) -> Regions<'_, Self::Marks> {
         self.borrows += 1;
         self.inner.regions()
+    }
+    fn regions_ref(&self) -> RegionsRef<'_> {
+        self.inner.regions_ref()
     }
 }
 

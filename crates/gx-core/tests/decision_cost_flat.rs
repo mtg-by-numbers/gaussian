@@ -19,7 +19,7 @@ use gx_prog::filter::Filter as PFilter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Bop;
 use gx_prog::spell::{Spell, Target, Timing};
-use gx_state::event::{DerivedRegions, EmitDerived, EmitStore, Event, Regions, emit};
+use gx_state::event::{DerivedRegions, EmitDerived, EmitStore, Event, Regions, RegionsRef, emit};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -88,6 +88,9 @@ impl EmitStore for Store {
     const SLOTS: usize = n4::S;
     fn regions(&mut self) -> Regions<'_, Self::Marks> {
         self.inner.regions()
+    }
+    fn regions_ref(&self) -> RegionsRef<'_> {
+        self.inner.regions_ref()
     }
 }
 

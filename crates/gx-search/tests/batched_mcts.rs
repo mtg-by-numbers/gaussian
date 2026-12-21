@@ -465,3 +465,155 @@ fn single_tree_gumbel_b8_model_batched_end_to_end() {
         cfg.sims
     );
 }
+
+#[test]
+fn board_from_ref_and_run_model_batched_match_reference_eval() {
+    use gx_encode::rows::{ROWS_2, Rows2};
+    use gx_encode::view::{Board, Pending as ViewPending, SeatView};
+    use gx_encode::{Out as EncOut, SeatEncoder};
+    use gx_infer::fixed::softmax_q16;
+    use gx_infer::model::{Heads, LOGIT_SHIFT, Obs, Out as ModelOut, Scratch as InferScratch};
+
+    let book = Book::new();
+    let (mut g, d, dec, codes) = make_pos(&book, 73);
+
+    // 1. Board::from_ref produces the exact same SeatView encoding as Board::new.
+    let (mut cells_ref, mut rows_ref) = (vec![0i32; ROWS_2.cells()], vec![0u16; ROWS_2.blocks.len()]);
+    let (mut cells_mut, mut rows_mut) = (vec![0i32; ROWS_2.cells()], vec![0u16; ROWS_2.blocks.len()]);
+    let (mut opts_ref, mut opts_mut) = (
+        vec![0i32; ROWS_2.option_cells(codes.len())],
+        vec![0i32; ROWS_2.option_cells(codes.len())],
+    );
+    let pend = ViewPending::of(&dec, &codes);
+    {
+        let view_ref = SeatView::new(
+            Board::from_ref(&*g, Some(gx_view::derive::Buffer::view(&*d))),
+            dec.answerer,
+        );
+        let mut eo = EncOut {
+            cells: &mut cells_ref,
+            rows: &mut rows_ref,
+        };
+        Rows2.encode(&view_ref, &mut eo).unwrap();
+        let o_ref = Rows2.encode_options(&view_ref, &pend, &mut opts_ref).unwrap();
+
+        let view_mut = SeatView::new(
+            Board::new(&mut *g, Some(gx_view::derive::Buffer::view(&*d))),
+            dec.answerer,
+        );
+        let mut eo_m = EncOut {
+            cells: &mut cells_mut,
+            rows: &mut rows_mut,
+        };
+        Rows2.encode(&view_mut, &mut eo_m).unwrap();
+        let o_mut = Rows2.encode_options(&view_mut, &pend, &mut opts_mut).unwrap();
+        assert_eq!(o_ref, o_mut);
+    }
+    assert_eq!(cells_ref, cells_mut);
+    assert_eq!(rows_ref, rows_mut);
+    assert_eq!(opts_ref, opts_mut);
+
+    // 2. run_model_batched (reused scratch + Board::from_ref) is bit-exact with single-leaf eval.
+    let root = Root::new(&g, &d, &book, dec, &codes);
+    let bytes = gx_infer::mlp::test_net(19, 4, None);
+    let reg = gx_encode::Registry::builtin();
+    let model = gx_infer::load(
+        &bytes,
+        &reg,
+        &gx_infer::Archs::for_level(gx_simd::Level::detect()),
+    )
+    .expect("load mlp");
+    let info = model.info();
+    let val_head = info.head("value").unwrap_or(0);
+    let pol_head = info.head("policy");
+    let want_all = match pol_head {
+        Some(p) => Heads(Heads::one(val_head).0 | Heads::one(p).0),
+        None => Heads::one(val_head),
+    };
+    let val_off = info.offset(val_head);
+    let val_len = usize::from(info.heads[val_head].len);
+    let pol_off = pol_head.map(|p| info.offset(p));
+    let out_cells = info.out_cells();
+
+    for (gumbel_root, vl_batch) in [(false, 1), (false, 4), (true, 8)] {
+        let cfg = BatchedConfig {
+            sims: 20,
+            worlds: 3,
+            vl_batch,
+            gumbel_root,
+            seed: 909,
+            ..BatchedConfig::default()
+        };
+        let batched = BatchedSearch::from_root(&root, None, cfg).run_model_batched(
+            &book,
+            model.as_ref(),
+            None,
+        );
+        let mut infer_sc = InferScratch::new(info);
+        let reference = BatchedSearch::from_root(&root, None, cfg).run_sync(
+            &book,
+            |st: &St, dv: &Dv, d0: &Decision, leg: &[u32]| {
+                let board = Board::from_ref(st, Some(gx_view::derive::Buffer::view(dv)));
+                let n_seats = board.seats().min(SEATS);
+                let view = SeatView::new(board, d0.answerer);
+                let mut cells = vec![0i32; ROWS_2.cells()];
+                let mut rows = vec![0u16; ROWS_2.blocks.len()];
+                let mut options = vec![0i32; ROWS_2.option_cells(leg.len())];
+                let mut eo = EncOut {
+                    cells: &mut cells,
+                    rows: &mut rows,
+                };
+                let _ = Rows2.encode(&view, &mut eo);
+                let n_opts = Rows2
+                    .encode_options(&view, &ViewPending::of(d0, leg), &mut options)
+                    .unwrap_or(0);
+                let obs = Obs {
+                    cells: &cells,
+                    rows: &rows,
+                    options: &options,
+                    n: n_opts as u16,
+                };
+                let mut buf = vec![0i32; out_cells];
+                let ok = model
+                    .eval(
+                        &obs,
+                        want_all,
+                        &mut infer_sc,
+                        &mut ModelOut { cells: &mut buf },
+                    )
+                    .is_ok();
+                let mut values = vec![0i64; SEATS];
+                let mut priors_q16 = vec![0u16; leg.len()];
+                if ok && n_seats > 0 {
+                    for rel in 0..n_seats.min(val_len) {
+                        let abs = (usize::from(d0.answerer) + rel) % n_seats;
+                        if abs < SEATS {
+                            values[abs] = i64::from(buf[val_off + rel]);
+                        }
+                    }
+                    if let Some(po) = pol_off
+                        && !leg.is_empty()
+                        && n_opts == leg.len()
+                    {
+                        let mut shares = vec![0i32; leg.len()];
+                        if softmax_q16(&buf[po..po + leg.len()], LOGIT_SHIFT, &mut shares).is_ok() {
+                            for (dst, &sh) in priors_q16.iter_mut().zip(&shares) {
+                                *dst = sh.clamp(1, i32::from(u16::MAX)) as u16;
+                            }
+                        }
+                    }
+                }
+                if priors_q16.iter().all(|&p| p == 0) && !priors_q16.is_empty() {
+                    let u = (ONE_Q16 / priors_q16.len() as i64).clamp(1, i64::from(u16::MAX))
+                        as u16;
+                    priors_q16.fill(u);
+                }
+                (priors_q16, values)
+            },
+        );
+        assert_eq!(
+            batched, reference,
+            "run_model_batched diverged from single-leaf reference (gumbel={gumbel_root}, vl_batch={vl_batch})"
+        );
+    }
+}

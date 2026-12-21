@@ -25,7 +25,9 @@
 
 gx_alloc::install!();
 
-use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, Regions, SourceFlag, emit};
+use gx_state::event::{
+    EmitError, EmitStore, Event, EventKind as K, Regions, RegionsRef, SourceFlag, emit,
+};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark, NoJournal, StagedLog};
 use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256, is_permutation};
 use gx_state::store::{n4, n8};
@@ -105,6 +107,12 @@ impl EmitStore for CustomIndexStore {
 
     fn regions(&mut self) -> Regions<'_, Self::Marks> {
         let mut r = self.inner.regions();
+        r.index = &self.index;
+        r
+    }
+
+    fn regions_ref(&self) -> RegionsRef<'_> {
+        let mut r = self.inner.regions_ref();
         r.index = &self.index;
         r
     }
