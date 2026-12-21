@@ -215,6 +215,37 @@ impl<'w> Pre<'w> {
     }
 }
 
+/// Event kinds [`scan`] inspects (`ZoneMove`, `CastCommitted`, `LinkSet`, `DamageDealt`).
+const TALLY_KINDS: u128 =
+    K::ZoneMove.mask() | K::CastCommitted.mask() | K::LinkSet.mask() | K::DamageDealt.mask();
+
+/// Whether `rows` holds any event kind [`scan`] reads.
+#[inline]
+pub(super) fn may_tally(rows: &[Event]) -> bool {
+    rows.iter()
+        .take(MAX_ROWS)
+        .any(|e| kind_of(e.kind).is_some_and(|k| TALLY_KINDS & k.mask() != 0))
+}
+
+/// Scans into a stack-local [`Pre`] and passes `pre.any().then_some(&pre)` to `f`.
+/// Out of line so batches rejected by [`may_tally`] never reserve or zero [`Pre`].
+#[inline(never)]
+pub(super) fn with_scan<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &[Event],
+    f: impl FnOnce(&mut G, &mut G::Derived, &mut PullCx<'_>, Option<&Pre<'_>>) -> Result<(), ActError>,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    let (mut watch_died, mut arrived) = (None, None);
+    let mut pre = Pre::none(&mut watch_died, &mut arrived);
+    scan(g, d, pcx, rows, &mut pre)?;
+    f(g, d, pcx, pre.any().then_some(&pre))
+}
+
 /// Phase 2's look at `rows` against the pre-batch state, into `pre` (from [`Pre::none`]).
 pub(super) fn scan<G: EmitStore + Source>(
     g: &mut G,

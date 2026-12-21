@@ -39,13 +39,13 @@ pub(super) fn quiet<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     rows: &[Event],
     batch: u16,
-    (pay, pre): (Pay<'_>, &Pre<'_>),
+    (pay, pre): (Pay<'_>, Option<&Pre<'_>>),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
 {
     if let [ev] = rows
-        && !pre.any()
+        && pre.is_none()
         && !g.regions().mb.is_open()
     {
         let mut row = Event { batch, ..*ev };
@@ -57,8 +57,10 @@ where
         return take_batch(g, batch);
     }
     let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
-    let res = emit_rows::<J, L, G>(g, d, log, rows, batch, pay)
-        .and_then(|()| tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre));
+    let res = emit_rows::<J, L, G>(g, d, log, rows, batch, pay).and_then(|()| match pre {
+        Some(pre) => tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre),
+        None => Ok(()),
+    });
     if let Err(err) = res {
         undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
         return Err(err);
