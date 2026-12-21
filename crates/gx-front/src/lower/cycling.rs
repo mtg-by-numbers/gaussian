@@ -64,7 +64,8 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     Some(scoped(x))
 }
 
-/// The zone of the scope: a hand, or its owner's graveyard (CR 113.6b).
+/// The zone of the scope: a hand, its owner's graveyard, the command zone, or
+/// exile for a trigger (CR 113.6b).
 fn zone(x: &Value) -> Result<ScopeZone, Refusal> {
     match field(x, "zones").arr().unwrap_or(&[]) {
         [z] => match z.str() {
@@ -76,6 +77,8 @@ fn zone(x: &Value) -> Result<ScopeZone, Refusal> {
             {
                 Ok(ScopeZone::Command)
             }
+            // CR 113.6b, 702.62: a trigger that works while its card is exiled.
+            Some("Exile") if kind(field(x, "ability")) == Some("Triggered") => Ok(ScopeZone::Exile),
             Some(other) => Err(shape(&format!("scoped {}", other.to_ascii_lowercase()))),
             None => Err(shape("scoped zone")),
         },

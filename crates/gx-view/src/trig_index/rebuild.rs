@@ -26,13 +26,18 @@ const COMMAND: u8 = 4;
 /// alone (CR 113.6b, 903.6): a permanent lists none of these.
 const COMMAND_ALONE: u8 = 5;
 
-/// Where a source sits for listing: the battlefield, an owner's graveyard or
-/// the command zone.
+/// `Program::trigger_zone` of a trigger that works from exile (CR 113.6b): a
+/// suspend card's only, so `Program::has_suspend` gates the walk.
+const EXILE: u8 = 6;
+
+/// Where a source sits for listing: the battlefield, an owner's graveyard,
+/// the command zone or exile.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Where {
     Battlefield,
     Graveyard,
     Command,
+    Exile,
 }
 
 impl Where {
@@ -48,6 +53,7 @@ impl Where {
             }
             Self::Graveyard => code == GRAVEYARD,
             Self::Command => code == COMMAND || code == COMMAND_ALONE,
+            Self::Exile => code == EXILE,
         }
     }
 }
@@ -63,6 +69,8 @@ struct Build<'b> {
     yard: bool,
     /// `Program::has_command_triggers`, read once per build.
     command: bool,
+    /// `Program::has_suspend`, read once per build: exile may list (CR 113.6b).
+    exile: bool,
     /// Engine point (CR 113.6b): a command-zone trigger is listed from a graveyard too.
     anywhere: bool,
 }
@@ -280,6 +288,27 @@ fn add_command_rows(
     add_program_triggers(b, prog, (slot.ctl_base, Where::Command), at, src, si)
 }
 
+/// A card in exile lists the triggers that work there (CR 113.6b), its printed
+/// face's: only while some card has suspend ([`EXILE`]).
+#[inline]
+fn add_exile_rows(
+    b: &mut Build<'_>,
+    prog: &dyn Program,
+    (slot, si): (&gx_state::store::d01_store_identity_zones::Slot, usize),
+    exile: u8,
+) -> Result<(), DeriveError> {
+    if !b.exile || slot.zone != exile || slot.status & status::FACE_DOWN != 0 {
+        return Ok(());
+    }
+    let src = ObjRef {
+        slot: si as u16,
+        incarnation: slot.incarnation,
+    }
+    .to_u32();
+    let at = (slot.card, slot.face);
+    add_program_triggers(b, prog, (slot.ctl_base, Where::Exile), at, src, si)
+}
+
 /// Engine point (CR 903.6): a permanent lists a trigger of the command zone or
 /// the battlefield once for each zone it works in, the second row not batch-keyed.
 fn list_again(
@@ -323,7 +352,7 @@ fn add_program_triggers(
     // owner's graveyard or the command zone when it says so; each zone lists
     // only its own, and a permanent also those of the command zone or the
     // battlefield (CR 903.6).
-    let zones = b.yard || b.command;
+    let zones = b.yard || b.command || b.exile;
     let level = prog
         .has_class_levels()
         .then(|| gx_state::event::emit::class_level(ctl_base));
@@ -567,10 +596,10 @@ fn reset(buf: &mut [u8], lay: &Layout, s: usize, hi: usize) {
 }
 
 /// Whether a slot in zone `z` can never contribute a trigger row under the
-/// program's `yard` / `anywhere` flags.
+/// program's `yard` / `exiled` / `anywhere` flags.
 #[inline(always)]
-fn skip_zone(z: u8, bf: u8, exile: u8, yard: bool, anywhere: bool) -> bool {
-    z == zone::NONE || (!anywhere && (z == exile || (z < bf && (!yard || z % 3 != 2))))
+fn skip_zone(z: u8, (bf, exile): (u8, u8), (yard, exiled): (bool, bool), anywhere: bool) -> bool {
+    z == zone::NONE || (!anywhere && ((z == exile && !exiled) || (z < bf && (!yard || z % 3 != 2))))
 }
 
 #[inline(always)]
@@ -585,6 +614,7 @@ fn new_build<'b>(buf: &'b mut [u8], lay: Layout, prog: &dyn Program) -> Build<'b
         state: 0,
         yard: prog.has_graveyard_triggers(),
         command,
+        exile: prog.has_suspend(),
         anywhere: command && gx_state::mutant::on("command-zone-trigger-listed-everywhere"),
     }
 }
@@ -603,7 +633,7 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
     let copies = crate::chars::copies(r.parts.ce_orders);
     let (bf, exile) = (zone::battlefield(facts.n), zone::exile(facts.n));
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
-        if skip_zone(slot.zone, bf, exile, b.yard, b.anywhere) {
+        if skip_zone(slot.zone, (bf, exile), (b.yard, b.exile), b.anywhere) {
             continue;
         }
         // CR 702.26b: a phased-out permanent has no abilities at all, printed
@@ -614,6 +644,7 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
             add_stack_rows(&mut b, prog, facts.n, (ch, copies), (slot, si))?;
             add_yard_rows(&mut b, prog, facts.n, (slot, si))?;
             add_command_rows(&mut b, prog, facts.n, (slot, si))?;
+            add_exile_rows(&mut b, prog, (slot, si), exile)?;
             continue;
         }
         let src = ObjRef {

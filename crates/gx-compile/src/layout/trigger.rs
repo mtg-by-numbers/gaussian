@@ -335,6 +335,10 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u
             TriggerEvent::Damage(x) => crate::dmgtrig::this_bits(x),
             TriggerEvent::CountersPut { counter, .. } => counters::this_bits(*counter, nth),
             TriggerEvent::LastCounterRemoved { .. } => counters::last_bits(nth),
+            // Checked by `event_parts`, which refuses a kind with no code.
+            TriggerEvent::CountersRemoved { counter, each, .. } => {
+                counters::removal_bits(*counter, *each, nth).unwrap_or(0)
+            }
             _ => 0,
         }
 }
@@ -437,14 +441,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
             },
             objects,
         ),
-        // CR 603.2, 122.1, 702.63a: the same inert carrier; `counters::LAST`
-        // marks the removal of the last time counter.
-        T::LastCounterRemoved { objects, counter } => {
-            if *counter != gx_ir::effect::Counter::Time {
-                return Err("engine:last counter kind".into());
-            }
-            (On::Enter, seat::ANY, objects)
-        }
+        // CR 603.2, 122.1, 122.6: the same inert carrier with a removal mark.
+        T::LastCounterRemoved { .. } | T::CountersRemoved { .. } => counters::removed_parts(ev)?,
         // CR 717.2a: the level itself is the row's `trigger_min` (see
         // `class::compile_class`, which checks it).
         T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),

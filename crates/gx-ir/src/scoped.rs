@@ -30,6 +30,10 @@ pub enum ScopeZone {
     /// ability that says it works only there, for a commander its owner has
     /// there. Appended (D-LABEL).
     Command,
+    // SIGN: gx-d99c #2898 PR 2 (D-LABEL append)
+    /// Exile (CR 113.6b): a triggered ability that says it works while its
+    /// card is exiled, as a suspended card's do (CR 702.62).
+    Exile,
 }
 
 /// An ability that works from a zone other than the battlefield.

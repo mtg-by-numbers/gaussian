@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant::eng_counter_putter`: the engine point for
-//! the player who puts counters (CR 122.6, 122.6a). A variant is a one-line
+//! the player who puts or removes counters (CR 122.6, 122.6a, 603.2c). A variant is a one-line
 //! wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine` turns the
 //! `POINTS` name on for each engine call (docs/hld/16-scenarios.md, "Engine
 //! points"). Compiled in a debug build only.
@@ -18,6 +18,15 @@ group! {
     RemoveOpNamesNoRemover,
     /// A cost's counter row names no payer (CR 602.2b, 122.6 broken).
     CostNamesNoPayer,
+    /// A removal no player made (damage, a state-based action) is heard as
+    /// the active player's (CR 122.6, 120.3c broken).
+    NoRemoverIsActiveSeat,
+    /// A compiled "you remove counters" row reads the controller of the
+    /// object that held them, not the remover (CR 122.6 broken).
+    RemoverIsHolder,
+    /// A removal of several counters is one occurrence for a row that hears
+    /// each counter (CR 603.2c broken).
+    RemovalOneOccurrence,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +35,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PutterIsRecipientController, "counter-putter-is-recipient-controller"),
     (M::RemoveOpNamesNoRemover, "remove-counters-op-names-no-remover"),
     (M::CostNamesNoPayer, "counter-cost-names-no-payer"),
+    (M::NoRemoverIsActiveSeat, "removal-by-no-player-is-the-active-seat"),
+    (M::RemoverIsHolder, "removal-by-the-holder"),
+    (M::RemovalOneOccurrence, "removed-counters-one-occurrence"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -54,6 +66,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["122.6", "602.2b"],
         &["a-trigger-on-you-remove-counters-hears-the-remover"],
     ),
+    (
+        M::NoRemoverIsActiveSeat,
+        &["122.6", "120.3c"],
+        &["a-compiled-you-remove-counters-trigger-hears-only-its-remover"],
+    ),
+    (
+        M::RemoverIsHolder,
+        &["122.6"],
+        &["a-compiled-you-remove-counters-trigger-hears-only-its-remover"],
+    ),
+    (
+        M::RemovalOneOccurrence,
+        &["122.6"],
+        &["each-counter-removed-at-once-is-an-occurrence"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -62,4 +89,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PutterIsRecipientController, "gx-core::replace::filters"),
     (M::RemoveOpNamesNoRemover, "gx-core::exec::seat_ops"),
     (M::CostNamesNoPayer, "gx-core::control::activate::costs::counters"),
+    (M::NoRemoverIsActiveSeat, "gx-core::trigger::last_removed"),
+    (M::RemoverIsHolder, "gx-core::trigger::program"),
+    (M::RemovalOneOccurrence, "gx-core::trigger::last_removed"),
 ];

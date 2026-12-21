@@ -570,7 +570,8 @@ fn came_from(
 }
 
 /// The seat row `t` relates its subject to: the subject's controller `ctl_of`,
-/// except for the seat a counters row staged (CR 122.6, 122.6a) and the owner of
+/// except for the seat a counters row staged (CR 122.6, 122.6a; a removal no
+/// player made is none) and the owner of
 /// a graveyard a card leaves (CR 404.1, 108.3), whoever moved it. Engine point:
 /// the mover's seat is read instead.
 fn subject_seat<G: EmitStore + Source + ?Sized>(
@@ -583,6 +584,15 @@ fn subject_seat<G: EmitStore + Source + ?Sized>(
     let ev = at.ev;
     match ev.event_kind() {
         Some(K::AddCounters) if ev.a != 0 && ev.seat() != SEAT_NONE => event_seat(g, ev),
+        // CR 122.6, 602.2b: the player who removed them, or none.
+        Some(K::RemoveCounters) if ev.a != 0 => {
+            // Engine point: the subject's controller removed them.
+            if gx_state::mutant::LIVE && gx_state::mutant::on("removal-by-the-holder") {
+                ctl_of
+            } else {
+                super::last_removed::remover(g, ev)
+            }
+        }
         Some(K::ZoneMove) if t.on == On::CreatesToken => created::creator(ev, ctl_of, ctl),
         Some(K::ZoneMove | K::CastCommitted) if t.on == gx_prog::spell::On::LeaveGraveyard => {
             if gx_state::mutant::on("leaves-graveyard-reads-mover") {

@@ -39,6 +39,7 @@ where
                 || (s.zone == st && stack_source(prog, s))
                 || (s.zone < bf && s.zone % 3 == 2 && yard_source(prog, s))
                 || (s.zone == zone::command(f.n) && command_source(prog, s))
+                || (s.zone == zone::exile(f.n) && exile_source(prog, s))
         })
     });
     // Defer `read` (layout validation) until the index is actually usable.
@@ -73,6 +74,21 @@ pub(super) fn command_source(
         && (0..gx_prog::spell::MAX_TRIGGERS)
             .map_while(|k| prog.trigger(s.card, s.face, k).map(|_| k))
             .any(|k| prog.trigger_zone(s.card, s.face, k) >= 4)
+}
+
+/// Whether exile slot `s` may list a trigger that works there (CR 113.6b,
+/// 702.62): a face-up card newly exiled is a new source.
+#[cold]
+#[inline(never)]
+pub(super) fn exile_source(
+    prog: &dyn Program,
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+) -> bool {
+    prog.has_suspend()
+        && s.status & gx_state::zone::status::FACE_DOWN == 0
+        && (0..gx_prog::spell::MAX_TRIGGERS)
+            .map_while(|k| prog.trigger(s.card, s.face, k).map(|_| k))
+            .any(|k| prog.trigger_zone(s.card, s.face, k) == 6)
 }
 
 /// Whether stack slot `s` may list a row of its own (CR 113.6c, 603.10e): a

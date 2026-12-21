@@ -112,3 +112,83 @@ fn a_last_removal_of_another_kind_refuses() {
         Some("engine:last counter kind".to_owned())
     );
 }
+
+fn removed(counter: Option<Counter>, by: Option<PlayerSet>, each: bool) -> TriggerEvent {
+    TriggerEvent::CountersRemoved {
+        objects: Filter::SameObject(ObjRef::Source),
+        counter,
+        by,
+        each,
+    }
+}
+
+/// The mode code a removal row's `this` byte carries (`counters::MODE`).
+fn mode(this: u8) -> u8 {
+    layout::counters::MODE
+        .iter()
+        .enumerate()
+        .fold(0, |c, (i, b)| c | u8::from(this & b != 0) << i)
+}
+
+/// CR 122.6, 603.2c: "whenever you remove a time counter" is the removal
+/// carrier, the "you" seat, and the mode of time counters each heard (2).
+#[test]
+fn a_removal_by_you_carries_its_mode_and_seat() {
+    let you = Some(PlayerSet::One(PlayerRef::You));
+    let row = row_of(removed(Some(Counter::Time), you, true)).expect("the trigger compiles");
+    assert_eq!(row.on, On::Enter);
+    assert_eq!(row.seat, seat::YOU);
+    let both = layout::counters::THIS | layout::counters::LAST;
+    assert_eq!(row.this & both, both);
+    assert_eq!(mode(row.this), 2);
+    // "One or more" of any kind, by anyone or no one, is the last mode (7).
+    let row = row_of(removed(None, None, false)).expect("the trigger compiles");
+    assert_eq!((row.seat, mode(row.this)), (seat::ANY, 7));
+    let row = row_of(removed(Some(Counter::PlusOne), None, true)).expect("compiles");
+    assert_eq!(mode(row.this), 4);
+}
+
+/// A kind with no mode, each counter of any kind, or a remover other than
+/// "you" (a removal no player made would pass it) refuses.
+#[test]
+fn a_removal_the_row_cannot_carry_refuses() {
+    let kind = Some("engine:counters removed kind".to_owned());
+    assert_eq!(row_of(removed(Some(Counter::Lore), None, false)).err(), kind);
+    assert_eq!(row_of(removed(None, None, true)).err(), kind);
+    let opp = Some(PlayerSet::Opponents(PlayerRef::You));
+    assert_eq!(
+        row_of(removed(Some(Counter::Time), opp, false)).err(),
+        Some("engine:counters removed by".to_owned())
+    );
+}
+
+/// CR 113.6b, 702.62a: an exile-scoped trigger compiles only on a card with
+/// suspend, whose presence gates the engine's listing of exile.
+#[test]
+fn an_exile_trigger_needs_suspend() {
+    use gx_ir::ability::Ability;
+    use gx_ir::scoped::{ScopeZone, Scoped};
+    let scoped = Ability::Scoped(Box::new(Scoped {
+        zone: ScopeZone::Exile,
+        cycling: false,
+        ability: Ability::Triggered {
+            event: removed(Some(Counter::Time), None, true),
+            body: draw_one(),
+        },
+        reinforce: false,
+    }));
+    let mut card = gx_ir::card::Card {
+        abilities: vec![scoped],
+        ..Default::default()
+    };
+    assert_eq!(
+        gx_compile::cycling::exile_ok(&card).err(),
+        Some("engine:exile trigger without suspend".to_owned())
+    );
+    card.abilities
+        .push(Ability::Keyword(gx_ir::keyword::Keyword::Suspend(
+            2,
+            Default::default(),
+        )));
+    assert_eq!(gx_compile::cycling::exile_ok(&card), Ok(()));
+}

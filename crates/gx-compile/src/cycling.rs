@@ -51,6 +51,10 @@ pub const COMMAND_OR_BATTLEFIELD: u8 = 4;
 /// (CR 113.6b, 903.6): a permanent lists none of these.
 pub const COMMAND_ALONE: u8 = 5;
 
+/// `TriggerRow.zone` of a trigger its card works from exile (CR 113.6b): only
+/// a suspend card's ([`exile_ok`]), so `Program::has_suspend` gates the listing.
+pub const EXILE: u8 = 6;
+
 /// The bit of `AbilityRow.zone` that adds the command zone to a hand ability
 /// (CR 702.49d, commander ninjutsu): the ability works from a hand or from
 /// the command zone, for a commander its owner has there.
@@ -113,8 +117,10 @@ pub fn row(
         ScopeZone::Graveyard => HAND,
         // CR 113.6b, 903.6: the command zone alone, for a commander its owner has there.
         ScopeZone::Command => COMMAND,
-        // Only a triggered ability is scoped to both zones ([`yard_triggers`]).
-        ScopeZone::CommandOrBattlefield => return Err("engine:scoped ability".into()),
+        // Only a triggered ability is scoped to both zones or to exile ([`yard_triggers`]).
+        ScopeZone::CommandOrBattlefield | ScopeZone::Exile => {
+            return Err("engine:scoped ability".into());
+        }
     };
     row.abilities.push(a);
     let tok = one.tokens.abilities.into_iter().next().unwrap_or_default();
@@ -183,6 +189,7 @@ pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
             ScopeZone::Graveyard => GRAVEYARD,
             ScopeZone::CommandOrBattlefield => COMMAND_OR_BATTLEFIELD,
             ScopeZone::Command => COMMAND_ALONE,
+            ScopeZone::Exile => EXILE,
             ScopeZone::Hand | ScopeZone::HandOrCommand => 0,
         },
         _ => 0,
@@ -204,6 +211,17 @@ pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
         }
     }
     Some((plain, flags))
+}
+
+/// An exile-scoped trigger (CR 113.6b) compiles only on a card with suspend
+/// (CR 702.62a): the engine lists exiled sources while some card has suspend.
+pub fn exile_ok(c: &Card) -> Result<(), Refusal> {
+    let exile = |a: &Ability| matches!(a, Ability::Scoped(x) if x.zone == ScopeZone::Exile);
+    let suspend = |a: &Ability| matches!(a, Ability::Keyword(gx_ir::keyword::Keyword::Suspend(..)));
+    if c.abilities.iter().any(exile) && !c.abilities.iter().any(suspend) {
+        return Err("engine:exile trigger without suspend".into());
+    }
+    Ok(())
 }
 
 /// A graveyard ability is activated by the card's owner alone (CR 113.6b,

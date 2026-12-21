@@ -172,8 +172,16 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         };
         return program::subject_ok(g, d, prog, &row, at, ctl);
     }
-    if f & filter::YOUR_SEAT != 0 && event_seat(g, ev) != ctl {
-        return false;
+    if f & filter::YOUR_SEAT != 0 {
+        // CR 122.6: an object's removal row names its remover, or no player.
+        let s = if ev.kind == K::RemoveCounters as u8 && ev.a != 0 {
+            last_removed::remover(g, ev)
+        } else {
+            event_seat(g, ev)
+        };
+        if s != ctl {
+            return false;
+        }
     }
     if f & (filter::CREATURE | filter::YOURS | filter::OTHER | filter::SELF) == 0 {
         return true;
@@ -369,7 +377,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         subject,
                         amount,
                     };
-                    out.push(m)?;
+                    last_removed::push_each(prog, &e, ev, m, out)?;
                     // CR 603.2d: each extra trigger is the same match again.
                     if again {
                         super::again::repeat(g, d, prog, (&e, &at), m, out)?;
@@ -509,7 +517,7 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return EntryMatch::None;
     }
     // CR 122.1a, 702.63a: a counters row's qualifier is the counter kind it hears.
-    if !last_removed::heard(g, ev, e.qualifier) {
+    if !last_removed::heard(g, ev, e.qualifier, || last_removed::every(prog, e)) {
         return EntryMatch::None;
     }
     // CR 603.2c, 608.2f: the counters one instruction puts on one object are

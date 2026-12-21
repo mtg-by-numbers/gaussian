@@ -89,6 +89,16 @@ pub(super) fn minus_counters(bits: u64, n: u32) -> u32 {
     }
 }
 
+/// The -1/-1 counters row of damage dealt as counters (CR 120.3d-e): on
+/// `to`, with its source `src` in `b`; no player puts them (CR 122.6).
+#[inline(always)]
+pub(super) fn minus_row(batch: u16, (to, src): (u32, u32), c: u32) -> Event {
+    Event::new(K::AddCounters, batch)
+        .with_a(to)
+        .with_b(src)
+        .with_c(c)
+}
+
 /// The mark that goes with wither damage dealt as counters. Wrong (CR
 /// 702.80): the damage is marked as well.
 #[inline(always)]
