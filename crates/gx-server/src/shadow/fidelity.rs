@@ -16,7 +16,8 @@ use gx_view::derive::Buffer;
 use crate::sbagent::choice::color_idx;
 use crate::sbagent::msg::{Choose, Observation, PermanentRec, parse_choose, parse_game_start};
 use crate::shadow::stage::{
-    self, StagedState, counter_id, keyword_bit, mana_type, parse_types, seat_idx,
+    self, StagedState, WIRE_KWS, counter_id, counter_keywords, mana_type, parse_types, seat_idx,
+    wire_keyword_bit,
 };
 use crate::shadow::{ShadowCatalog, ShadowConfig, ShadowSession, splitmix64};
 
@@ -177,12 +178,13 @@ fn check_perm(
         put("power", id, s(&pw), s(&i32::from(o.power)));
         put("toughness", id, s(&tg), s(&i32::from(o.toughness)));
     }
-    check_keywords(id, &perm.obj.keywords, o.keywords, put);
+    let ctr = counter_keywords(&perm.counters);
+    check_keywords(id, (&perm.obj.keywords, ctr), o.keywords, put);
 }
 
 /// Keywords: each the wire lists that the staged state lacks, and each evergreen one the
-/// staged state has that the wire does not list.
-fn check_keywords(id: &str, wire: &[String], staged: u64, put: &mut Put<'_>) {
+/// staged state has that the wire neither lists nor grants by a keyword counter (`ctr`).
+fn check_keywords(id: &str, (wire, ctr): (&[String], u64), staged: u64, put: &mut Put<'_>) {
     let mut want = 0u64;
     for k in wire {
         match wire_keyword_bit(k) {
@@ -193,34 +195,12 @@ fn check_keywords(id: &str, wire: &[String], staged: u64, put: &mut Put<'_>) {
     for (b, name) in stage::KWS.split(' ').enumerate().take(48) {
         match (want >> b & 1 != 0, staged >> b & 1 != 0) {
             (true, false) => put("keywords_missing", id, name.into(), String::new()),
-            (false, true) if WIRE_KWS >> b & 1 != 0 => {
+            (false, true) if (WIRE_KWS & !ctr) >> b & 1 != 0 => {
                 put("keywords_extra", id, String::new(), name.into());
             }
             _ => {}
         }
     }
-}
-
-/// The keyword bits the wire's `keywords` list states (flying through protection, the
-/// evergreen ones): a staged keyword past them (affinity, devoid) is not a mismatch.
-const WIRE_KWS: u64 = (1 << 19) - 1;
-
-/// A wire keyword's `chars` bit, folding the qualities the bits do not carry
-/// (`protection_from_red` is protection, `islandwalk` is landwalk).
-fn wire_keyword_bit(k: &str) -> Option<u32> {
-    let n = k.to_ascii_lowercase().replace([' ', '-'], "_");
-    keyword_bit(&n).or_else(|| {
-        let base = if n.starts_with("hexproof_from") {
-            "hexproof_from"
-        } else if n.starts_with("protection") {
-            "protection"
-        } else if n.ends_with("walk") {
-            "landwalk"
-        } else {
-            return None;
-        };
-        keyword_bit(base)
-    })
 }
 
 /// Mismatch counts by field over a replay.
@@ -238,6 +218,10 @@ pub struct Tally {
     pub examples: BTreeMap<&'static str, Vec<String>>,
     /// Keyword mismatches per `field:keyword`.
     pub keywords: BTreeMap<String, u64>,
+    /// Observed keyword changes the stager counted as unstageable.
+    pub unstaged: u64,
+    /// `lossy_reasons` per reason over the replay.
+    pub lossy: BTreeMap<String, u64>,
 }
 
 impl Tally {
@@ -298,6 +282,10 @@ pub fn replay<'l>(
                 });
                 let obs = &req.decision.observation;
                 t.decisions += 1;
+                t.unstaged += u64::from(staged.observed_unstaged);
+                for r in &staged.lossy_reasons {
+                    *t.lossy.entry(r.clone()).or_default() += 1;
+                }
                 t.permanents += obs
                     .players
                     .iter()

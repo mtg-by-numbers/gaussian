@@ -40,7 +40,7 @@ use crate::sbagent::msg::{
     Candidate, Choose, ChosenRec, ObjRec, Observation, PermanentRec, Player, StackRec, WireTarget,
 };
 use crate::shadow::belief::fold_turn_history_events;
-use crate::shadow::observed::stage_observed;
+use crate::shadow::observed::{fold_stub_sizes, stage_observed};
 use crate::shadow::prog::{stack_ability_routine, subtypes_for};
 use crate::shadow::redeal::{BeliefStageStats, PlannedCard, plan_legacy_redeal, plan_seat_redeal};
 use crate::shadow::{ShadowProgram, ShadowSession, build_facts_with_cardlib};
@@ -58,6 +58,9 @@ pub struct StagedState {
     pub v2_to_obj: BTreeMap<String, ObjRef>,
     pub obj_to_v2: BTreeMap<u16, String>,
     pub lossy_reasons: Vec<String>,
+    /// Observed keyword changes no routine can stage (a ward cost or protection quality the
+    /// wire leaves out), counted rather than made lossy.
+    pub observed_unstaged: u32,
     pub belief_stats: BeliefStageStats,
     pub seat: u8,
     pub ordinal: u32,
@@ -94,12 +97,16 @@ struct Stager<'a> {
     prog: ShadowProgram,
     dyn_stubs: bool,
     init_stubs: BTreeSet<u16>,
+    /// Stubs whose base size is known (a token copy of a known card): an observed size
+    /// difference on them is an effect, not part of the stub.
+    known_base: BTreeSet<u16>,
     dyn_pool: Vec<(Option<String>, bool, u16)>,
     extra_keys: BTreeMap<u16, i32>,
     used_keys: BTreeSet<i32>,
     v2_to_obj: BTreeMap<String, ObjRef>,
     obj_to_v2: BTreeMap<u16, String>,
     lossy: Vec<String>,
+    observed_unstaged: u32,
     belief_stats: BeliefStageStats,
     vis: [BTreeMap<u16, u32>; 2],
     hidden_slots: [Vec<u16>; 2],
@@ -132,12 +139,14 @@ impl<'a> Stager<'a> {
             prog: (*sess.prog).clone(),
             dyn_stubs: false,
             init_stubs: BTreeSet::new(),
+            known_base: BTreeSet::new(),
             dyn_pool: Vec::new(),
             extra_keys: BTreeMap::new(),
             used_keys,
             v2_to_obj: BTreeMap::new(),
             obj_to_v2: BTreeMap::new(),
             lossy: Vec::new(),
+            observed_unstaged: 0,
             belief_stats: BeliefStageStats::default(),
             vis: [BTreeMap::new(), BTreeMap::new()],
             hidden_slots: [Vec::new(), Vec::new()],
@@ -281,11 +290,15 @@ impl<'a> Stager<'a> {
         }
         // A token copy of a known card has the card's size: what the wire adds is a pump,
         // staged until end of turn after the base, not baked into the stub.
-        let pt_delta = match (self.token_copy_base(rec), rec.power, rec.toughness) {
-            (Some((bp, bt)), Some(p), Some(t)) => (p - bp, t - bt),
+        let base = self.token_copy_base(rec);
+        let pt_delta = match (base, rec.power, rec.toughness) {
+            (Some((bp, bt)), Some(p), Some(t)) => (p.saturating_sub(bp), t.saturating_sub(bt)),
             _ => pt_delta,
         };
         let slot_id = self.bind_stub(None, rec, pt_delta);
+        if base.is_some() {
+            self.known_base.insert(slot_id);
+        }
         (slot_id, false, slot_id)
     }
     /// The printed size of a token copy of a card the program knows: an embalmed token keeps
@@ -828,6 +841,33 @@ impl<'a> Stager<'a> {
             }
         }
     }
+    /// Stages what the observation states over the staged base ([`super::observed`]): a
+    /// stubbed card's size difference goes into a stub base of its own (keeping its oracle key),
+    /// a known card's into an until-end-of-turn effect.
+    fn stage_observed(&mut self, obs: &Observation) {
+        let (g, d, x) = &mut *self.buf;
+        let folded = fold_stub_sizes(
+            (g, d, x),
+            &mut self.prog,
+            obs,
+            &self.v2_to_obj,
+            &self.known_base,
+        );
+        for (from, to) in folded {
+            self.dyn_stubs = true;
+            let key = self.extra_keys.get(&from).copied().or_else(|| {
+                let i = usize::from(from).checked_sub(1)?;
+                self.sess.oracle_keys.get(i).copied().filter(|&k| k > 0)
+            });
+            if let Some(k) = key {
+                self.extra_keys.insert(to, k);
+            }
+        }
+        let (g, d, x) = &mut *self.buf;
+        let seen = stage_observed((g, d, x), &self.prog, obs, &self.v2_to_obj);
+        self.lossy.extend(seen.lossy);
+        self.observed_unstaged += seen.unstaged;
+    }
     fn build_facts(&self) -> Arc<CardFacts> {
         if !self.dyn_stubs {
             return Arc::clone(&self.sess.facts);
@@ -914,9 +954,7 @@ fn stage_inner(
     stage_turn_history(&mut st.buf.0, sess, &st.prog, req, active);
     st.stage_exile_permits(&req.decision.candidates, prio, turn_no);
     st.buf.1.regions().bump(facet::ALL);
-    let (g, d, x) = &mut *st.buf;
-    let (_, lossy) = stage_observed((g, d, x), &st.prog, obs, &st.v2_to_obj);
-    st.lossy.extend(lossy);
+    st.stage_observed(obs);
 
     let (decision, codes) = if step {
         enter_and_step(&mut st.buf, &st.prog, obs, kind, step_id, active, prio)?
@@ -934,6 +972,7 @@ fn stage_inner(
         v2_to_obj: st.v2_to_obj,
         obj_to_v2: st.obj_to_v2,
         lossy_reasons: st.lossy,
+        observed_unstaged: st.observed_unstaged,
         belief_stats: st.belief_stats,
         seat: sess.own_seat,
         ordinal: req.decision.seat_step as u32,
@@ -1220,6 +1259,38 @@ fn face_from_rec_with_delta(rec: &ObjRec, (dp, dt): (i32, i32)) -> Face {
         mana_value: rec.mana_value.min(255) as u8,
         ..Face::default()
     }
+}
+
+/// The keyword bits the wire's `keywords` list states (flying through protection, the
+/// evergreen ones): a staged keyword past them (affinity, devoid) is not stated either way.
+pub(crate) const WIRE_KWS: u64 = (1 << 19) - 1;
+
+/// The keyword bits of the keyword counters the wire states on a permanent (a flying counter
+/// grants flying, CR 122.1b), whether or not its keyword list repeats them.
+pub(crate) fn counter_keywords(counters: &BTreeMap<String, u32>) -> u64 {
+    let on = counters.iter().filter(|&(_, &n)| n > 0);
+    on.filter_map(|(k, _)| wire_keyword_bit(k))
+        .fold(0, |m, b| m | 1 << b)
+}
+
+/// A wire keyword's `chars` bit, folding the qualities the bits do not carry
+/// (`protection_from_red` is protection, `ward_2` is ward, `islandwalk` is landwalk).
+pub(crate) fn wire_keyword_bit(k: &str) -> Option<u32> {
+    let n = k.to_ascii_lowercase().replace([' ', '-'], "_");
+    keyword_bit(&n).or_else(|| {
+        let base = if n.starts_with("hexproof_from") {
+            "hexproof_from"
+        } else if n.starts_with("protection") {
+            "protection"
+        } else if n.starts_with("ward") {
+            "ward"
+        } else if n.ends_with("walk") {
+            "landwalk"
+        } else {
+            return None;
+        };
+        keyword_bit(base)
+    })
 }
 
 /// The `chars` keyword bit of a wire keyword name (`first strike`, `first_strike`).

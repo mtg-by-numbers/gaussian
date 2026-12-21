@@ -134,13 +134,50 @@ fn write_map(o: &mut Out, key: &str, m: &BTreeMap<String, u64>) {
     o.end_obj();
 }
 
-/// The first routine id of the shadow's keyword grants: routine `KW_GRANT_BASE + b` is one
-/// layer-6 "it gains keyword `b`" part on the record's own object, for an observed keyword the
-/// staged state lacks ([`super::observed`]). The built-in routines sit above the range.
-pub(crate) const KW_GRANT_BASE: u16 = 0xFF00;
+/// The first routine id of the shadow's keyword routines ([`super::observed`]): routine
+/// `KW_GRANT_BASE + b` is one layer-6 "it gains keyword `b`" part on the record's own object,
+/// for an observed keyword the staged state lacks, and `KW_REMOVE_BASE + b` one "it loses
+/// keyword `b`" part, for a keyword the staged state has that the wire leaves out. The range
+/// `0xFF00..0xFF40` is listed with the built-in routines (`gx_view::ce::builtin`).
+pub const KW_GRANT_BASE: u16 = 0xFF00;
 /// The keyword bits a grant routine exists for: flying through wither (`chars::kw` bits 0 to
 /// 16); ward, protection and landwalk need a quality the wire does not give.
-pub(crate) const KW_GRANTS: u16 = 17;
+pub const KW_GRANTS: u16 = 17;
+/// The first routine id of the keyword removals (`KW_REMOVE_BASE + b`).
+pub const KW_REMOVE_BASE: u16 = 0xFF20;
+/// The keyword bits a removal routine exists for: flying through protection (bits 0 to 18),
+/// the ones the wire's keyword list states.
+pub const KW_REMOVES: u16 = 19;
+
+const _: () = {
+    let r = gx_view::ce::SHADOW_KEYWORD_ROUTINES;
+    assert!(r.start == KW_GRANT_BASE && KW_GRANT_BASE + KW_GRANTS <= KW_REMOVE_BASE);
+    assert!(KW_REMOVE_BASE + KW_REMOVES <= r.end);
+};
+
+/// The part of shadow keyword routine `routine`, if it is one.
+fn kw_part(routine: u16) -> Option<Part> {
+    let (op, b) = match routine {
+        r if (KW_GRANT_BASE..KW_GRANT_BASE + KW_GRANTS).contains(&r) => {
+            (Op::AddKeywords, r - KW_GRANT_BASE)
+        }
+        r if (KW_REMOVE_BASE..KW_REMOVE_BASE + KW_REMOVES).contains(&r) => {
+            (Op::RemoveKeywords, r - KW_REMOVE_BASE)
+        }
+        _ => return None,
+    };
+    Some(Part {
+        ext: 0,
+        layer: layer::L6,
+        op,
+        arg: 1u64 << b,
+        p: 0,
+        t: 0,
+        from_regs: false,
+        cda: false,
+        filter: Filter::SELF,
+    })
+}
 
 #[derive(Clone)]
 struct StubRouter {
@@ -148,7 +185,7 @@ struct StubRouter {
     stub_base: u16,
     stubs: Vec<Face>,
     stub_subtypes: Vec<gx_prog::filter::Subtypes>,
-    /// The base program uses no routine id of the grant range.
+    /// The base program has no part in the shadow keyword routine range.
     kw_grants: bool,
 }
 impl core::ops::Deref for StubRouter {
@@ -166,19 +203,9 @@ macro_rules! stub_guards {
 }
 impl StubRouter {
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
-        match routine.checked_sub(KW_GRANT_BASE) {
-            Some(b) if b < KW_GRANTS && self.kw_grants => (i == 0).then_some(Part {
-                ext: 0,
-                layer: layer::L6,
-                op: Op::AddKeywords,
-                arg: 1u64 << b,
-                p: 0,
-                t: 0,
-                from_regs: false,
-                cda: false,
-                filter: Filter::SELF,
-            }),
-            _ => self.base.part(routine, i),
+        match kw_part(routine).filter(|_| self.kw_grants) {
+            Some(p) => (i == 0).then_some(p),
+            None => self.base.part(routine, i),
         }
     }
     fn face(&self, c: u16, f: u8) -> Face {
@@ -212,8 +239,9 @@ pub struct ShadowProgram(StubRouter);
 impl ShadowProgram {
     pub fn new(base: DynProg, stub_base: u16, stubs: Vec<Face>) -> Self {
         let stub_subtypes = vec![[0; gx_prog::filter::SUBTYPE_CELLS]; stubs.len()];
-        let kw_grants =
-            (KW_GRANT_BASE..KW_GRANT_BASE + KW_GRANTS).all(|r| base.part(r, 0).is_none());
+        let kw_grants = gx_view::ce::SHADOW_KEYWORD_ROUTINES
+            .into_iter()
+            .all(|r| (0..=u8::MAX).all(|i| base.part(r, i).is_none()));
         Self(StubRouter {
             base,
             stub_base,
@@ -223,11 +251,18 @@ impl ShadowProgram {
         })
     }
     /// The routine of an until-end-of-turn grant of keyword bit `b`, if the program has it.
-    pub(crate) fn kw_grant_routine(&self, b: u32) -> Option<u16> {
+    pub fn kw_grant_routine(&self, b: u32) -> Option<u16> {
         let b = u16::try_from(b)
             .ok()
             .filter(|&b| b < KW_GRANTS && self.0.kw_grants)?;
         Some(KW_GRANT_BASE + b)
+    }
+    /// The routine of an until-end-of-turn removal of keyword bit `b`, if the program has it.
+    pub fn kw_remove_routine(&self, b: u32) -> Option<u16> {
+        let b = u16::try_from(b)
+            .ok()
+            .filter(|&b| b < KW_REMOVES && self.0.kw_grants)?;
+        Some(KW_REMOVE_BASE + b)
     }
     pub fn stub_base(&self) -> u16 {
         self.0.stub_base

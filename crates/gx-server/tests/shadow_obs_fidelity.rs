@@ -10,10 +10,10 @@ use std::sync::Arc;
 use gx_core::legal::operand::{Action, decode};
 use gx_front::json::parse;
 use gx_prog::subtype_kinds::ty;
-use gx_server::sbagent::msg::{Choose, parse_choose, parse_game_start};
+use gx_server::sbagent::msg::{Choose, StackRec, parse_choose, parse_game_start};
 use gx_server::shadow::fidelity::{Tally, check, replay};
 use gx_server::shadow::{ShadowCatalog, ShadowSession, StagedState, stage};
-use gx_view::ce::part::{Face, Program};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, attach, layer};
 use gx_view::chars;
 use gx_view::derive::Buffer;
 
@@ -57,17 +57,24 @@ fn replay_wire_captures() {
     for (k, n) in &t.keywords {
         println!("{k:<40} {n}");
     }
+    println!("observed_unstaged {}", t.unstaged);
+    for (r, n) in &t.lossy {
+        println!("lossy {r:<36} {n}");
+    }
 }
 
 /// Stand-in cards (the names echo no card): a 1/1 and a 1/3 creature, a 1/1 creature token
-/// by definition, and an artifact.
+/// by definition, an artifact, an Equipment that gives what it equips +2/+2, a 1/1 flyer, and
+/// an Equipment that gives what it equips -5/-5.
 struct Cards;
+const BANNER: [Static; 1] = [Static { routine: 10, parts: 1, zones: 0 }];
+const SHROUD: [Static; 1] = [Static { routine: 11, parts: 1, zones: 0 }];
 impl Program for Cards {
     fn face(&self, c: u16, _: u8) -> Face {
         let (types, power, toughness) = match c {
-            1 | 3 => (ty::CREATURE, 1, 1),
+            1 | 3 | 6 => (ty::CREATURE, 1, 1),
             2 => (ty::CREATURE, 1, 3),
-            4 => (ty::ARTIFACT, 0, 0),
+            4 | 5 | 7 => (ty::ARTIFACT, 0, 0),
             _ => return Face::default(),
         };
         Face {
@@ -75,13 +82,40 @@ impl Program for Cards {
             power,
             toughness,
             mana_value: 1,
+            attach: if c == 5 || c == 7 { attach::EQUIPMENT } else { 0 },
+            keywords: if c == 6 { chars::kw::FLYING } else { 0 },
             ..Face::default()
         }
+    }
+    fn statics(&self, c: u16, _: u8) -> &[Static] {
+        match c {
+            5 => &BANNER,
+            7 => &SHROUD,
+            _ => &[],
+        }
+    }
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        let n = match (routine, i) {
+            (10, 0) => 2,
+            (11, 0) => -5,
+            _ => return None,
+        };
+        Some(Part {
+            ext: 0,
+            layer: layer::L7C,
+            op: Op::ModPt,
+            arg: 0,
+            p: n,
+            t: n,
+            from_regs: false,
+            cda: false,
+            filter: Filter::ATTACHED,
+        })
     }
 }
 
 fn session() -> ShadowSession {
-    let names = ["Hound", "Warden", "Wisp Token", "Charm"];
+    let names = ["Hound", "Warden", "Wisp Token", "Charm", "Banner", "Sentry", "Shroud"];
     let cat = ShadowCatalog::custom(Arc::new(Cards), names.map(str::to_owned).to_vec());
     let gs = parse_game_start(
         &parse(br#"{"game_id":"of","seat":"p0","agent_seed":3,"own_deck":{"deck_id":"d0","name":"A","decklist":[{"name":"Hound","count":20},{"name":"Warden","count":16},{"name":"Charm","count":4}]},"opponent_deck":{"deck_id":"d1","name":"B","decklist":[{"name":"Hound","count":40}]}}"#).unwrap(),
@@ -169,6 +203,12 @@ fn to_next_turn(st: &mut StagedState) {
     chars::pull(&*g, d, &st.prog, x).unwrap();
 }
 
+/// The keywords `chars` gives `id`.
+fn kws(st: &StagedState, id: &str) -> u64 {
+    let ch = chars::get(&st.buf.1.view(), usize::from(st.v2_to_obj[id].slot)).unwrap();
+    chars::keywords(&ch)
+}
+
 /// The live records scoped to `id`, as their registers.
 fn records_on(st: &StagedState, id: &str) -> Vec<[i16; 3]> {
     let (g, obj) = (&st.buf.0, st.v2_to_obj[id].to_u32());
@@ -246,14 +286,108 @@ fn observed_keywords_last_until_end_of_turn() {
     let p0 = [P { id: "a", keywords: r#""deathtouch","haste""#, ..BASE }];
     let req = choose("end", &p0, &[], QUIET);
     let mut st = stage::stage_observation(&sess, &req, 9).unwrap();
-    let kws = |st: &StagedState| {
-        let ch = chars::get(&st.buf.1.view(), usize::from(st.v2_to_obj["a"].slot)).unwrap();
-        chars::keywords(&ch) & (chars::kw::DEATHTOUCH | chars::kw::HASTE)
-    };
-    assert_eq!(kws(&st), chars::kw::DEATHTOUCH | chars::kw::HASTE);
+    let both = chars::kw::DEATHTOUCH | chars::kw::HASTE;
+    assert_eq!(kws(&st, "a") & both, both);
     assert_eq!(check(&st, &req.decision.observation), []);
     to_next_turn(&mut st);
-    assert_eq!(kws(&st), 0);
+    assert_eq!(kws(&st, "a") & both, 0);
+}
+
+/// A permanent the wire gives no size still gets its observed keywords: an artifact observed
+/// indestructible is, until end of turn.
+#[test]
+fn keywords_reach_a_permanent_with_no_size() {
+    let sess = session();
+    let p0 = [P { id: "q", name: "Charm", pt: None, keywords: r#""indestructible""#, ..BASE }];
+    let req = choose("end", &p0, &[], QUIET);
+    let mut st = stage::stage_observation(&sess, &req, 9).unwrap();
+    assert_eq!(kws(&st, "q") & chars::kw::INDESTRUCTIBLE, chars::kw::INDESTRUCTIBLE);
+    assert_eq!(check(&st, &req.decision.observation), []);
+    to_next_turn(&mut st);
+    assert_eq!(kws(&st, "q") & chars::kw::INDESTRUCTIBLE, 0);
+}
+
+/// A printed keyword the wire leaves out (lost this turn) is removed until end of turn, and
+/// the printed one returns after cleanup; one a keyword counter on the wire grants is kept
+/// though the keyword list leaves it out.
+#[test]
+fn lost_keywords_last_until_end_of_turn() {
+    let sess = session();
+    let p0 = [
+        P { id: "f", name: "Sentry", ..BASE },
+        P { id: "g", name: "Sentry", keywords: r#""flying""#, ..BASE },
+        P { id: "c", counters: r#""flying":1"#, ..BASE },
+    ];
+    let req = choose("end", &p0, &[], QUIET);
+    let mut st = stage::stage_observation(&sess, &req, 9).unwrap();
+    assert_eq!(kws(&st, "f") & chars::kw::FLYING, 0);
+    for id in ["g", "c"] {
+        assert_eq!(kws(&st, id) & chars::kw::FLYING, chars::kw::FLYING, "{id}");
+        assert_eq!(records_on(&st, id), Vec::<[i16; 3]>::new(), "{id}");
+    }
+    assert_eq!(check(&st, &req.decision.observation), []);
+    to_next_turn(&mut st);
+    assert_eq!(kws(&st, "f") & chars::kw::FLYING, chars::kw::FLYING);
+}
+
+/// A card the program does not know keeps its observed size as its base: equipped with +2/+2,
+/// a 5/5 stands on a 3/3 base of its own, so it is still 5/5 after cleanup (not 7/7), and an
+/// unequipped object of the same card keeps a 5/5 base.
+#[test]
+fn a_stub_under_an_attachment_keeps_its_observed_size() {
+    let sess = session();
+    let p0 = [
+        P { id: "r", name: "Riddle Beast", pt: Some((5, 5)), ..BASE },
+        P { id: "k", name: "Banner", pt: None, attached: Some("r"), ..BASE },
+        P { id: "n", name: "Riddle Beast", pt: Some((5, 5)), ..BASE },
+        P { id: "h", pt: Some((3, 3)), ..BASE },
+        P { id: "j", name: "Banner", pt: None, attached: Some("h"), ..BASE },
+    ];
+    let req = choose("end", &p0, &[], QUIET);
+    let mut st = stage::stage_observation(&sess, &req, 9).unwrap();
+    for id in ["r", "n", "h"] {
+        assert_eq!(size(&st, id), if id == "h" { (3, 3) } else { (5, 5) }, "{id}");
+        assert_eq!(records_on(&st, id), Vec::<[i16; 3]>::new(), "{id}");
+    }
+    assert_eq!(check(&st, &req.decision.observation), []);
+    to_next_turn(&mut st);
+    for (id, pt) in [("r", (5, 5)), ("n", (5, 5)), ("h", (3, 3))] {
+        assert_eq!(size(&st, id), pt, "{id} after cleanup");
+    }
+}
+
+/// A change past what one record's i16 registers hold takes two: a 1/1 under -5/-5 observed at
+/// 32767/32767 is +32771/+32771 over its staged -4/-4.
+#[test]
+fn a_change_past_the_register_range_takes_two_records() {
+    let sess = session();
+    let p0 = [
+        P { id: "x", pt: Some((32767, 32767)), ..BASE },
+        P { id: "z", name: "Shroud", pt: None, attached: Some("x"), ..BASE },
+    ];
+    let req = choose("end", &p0, &[], QUIET);
+    let st = stage::stage_observation(&sess, &req, 9).unwrap();
+    assert_eq!(size(&st, "x"), (32767, 32767));
+    assert_eq!(records_on(&st, "x"), [[32767, 32767, 0], [4, 4, 0]]);
+    assert_eq!(check(&st, &req.decision.observation), []);
+}
+
+/// The real program uses no routine id of the shadow keyword range, so every grant and
+/// removal routine exists.
+#[test]
+fn the_real_program_has_the_keyword_routines() {
+    let cat = match ShadowCatalog::load_real() {
+        Ok(cat) => cat,
+        Err(e) if std::env::var_os("GX_ORACLE_REQUIRE").is_none() => {
+            return println!("the_real_program_has_the_keyword_routines: SKIP: {e}");
+        }
+        Err(e) => panic!("GX_ORACLE_REQUIRE set but load_real failed: {e}"),
+    };
+    let gs = parse_game_start(&parse(br#"{"game_id":"r","seat":"p0","agent_seed":1,"own_deck":{"deck_id":"d","name":"A","decklist":[]}}"#).unwrap());
+    let prog = &cat.build_session(&gs, 1).prog;
+    assert!((0..17).all(|b| prog.kw_grant_routine(b).is_some()));
+    assert!((0..19).all(|b| prog.kw_remove_routine(b).is_some()));
+    assert_eq!(prog.kw_grant_routine(17), None);
 }
 
 /// The synthetic set: every field the check reads, staged and read back without a mismatch;
@@ -279,7 +413,10 @@ fn staged_state_reads_back_as_the_observation() {
         let mut wrong = obs.clone();
         let (me, a) = (&mut wrong.players[0], 0);
         (me.life, me.hand_count, me.library_count) = (3, 1, 2);
+        let gone = me.graveyard[0].clone();
+        me.exile.push(gone);
         me.graveyard.clear();
+        (me.poison, me.energy) = (1, 2);
         me.mana_pool.insert("G".into(), 1);
         let pa = &mut me.battlefield[a];
         (pa.tapped, pa.damage, pa.attached_to) = (false, 0, Some("b".into()));
@@ -288,11 +425,25 @@ fn staged_state_reads_back_as_the_observation() {
         pa.counters.insert("+1/+1".into(), 2);
         (pa.obj.controller_seat, pa.obj.is_token) = ("p1".into(), true);
         me.battlefield[2].attached_to = None;
+        let pb = &mut me.battlefield[1];
+        pb.obj.keywords = vec!["glimmerstep".into()];
+        pb.obj.colors.push("green".into());
+        pb.obj.types.push("artifact".into());
+        pb.attacking = true;
+        pb.counters.insert("glimmer".into(), 1);
+        let mut zz = me.battlefield[3].clone();
+        zz.obj.object_id = "zz".into();
+        me.battlefield.push(zz);
+        let ps = &mut me.battlefield[3];
+        (ps.obj.face_down, ps.phased_out) = (true, true);
+        wrong.stack.push(StackRec::default());
         let got: std::collections::BTreeSet<_> = check(&st, &wrong).iter().map(|m| m.field).collect();
         let want = [
-            "attached_to", "controller", "counters", "damage", "graveyard_size", "hand_size",
-            "keywords_missing", "library_size", "life", "mana_pool", "power", "tapped", "token",
-            "toughness",
+            "attached_to", "attacking", "battlefield_size", "colours", "controller", "counters",
+            "counters_unmapped", "damage", "energy", "exile_size", "face_down", "graveyard_size",
+            "hand_size", "keywords_extra", "keywords_missing", "keywords_unmapped", "library_size",
+            "life", "mana_pool", "missing", "phased_out", "poison", "power", "stack_size", "tapped",
+            "token", "toughness", "types",
         ];
         assert_eq!(got, want.into_iter().collect(), "{phase}");
     }
