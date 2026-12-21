@@ -3,8 +3,11 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
-use gx_prog::spell::{Ability, leg};
+use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
+use gx_view::derive::{Buffer, Program};
+
+use crate::control::activate::plain;
 
 /// Whether leg kind `k` is a pool-budgeted object-consuming leg.
 #[inline]
@@ -141,4 +144,25 @@ pub(super) fn taken(p: &super::Pools) -> [u32; super::SLOT_WORDS] {
         *o |= s & !own;
     }
     out
+}
+
+/// Takes out of `mask` the abilities of `slot` whose costs are `want`, and
+/// returns them.
+pub(super) fn take_same<D: Buffer + ?Sized>(
+    d: &D,
+    prog: &dyn Program,
+    (slot, at): (u16, Option<(u16, u8)>),
+    want: &[Leg],
+    mask: &mut u64,
+) -> u64 {
+    let (mut same, mut scan) = (0u64, *mask);
+    while scan != 0 {
+        let j = scan.trailing_zeros() as u8;
+        scan &= scan - 1;
+        if plain::ability_in(d, prog, at, slot, j).is_some_and(|(ab, _)| ab.costs == want) {
+            *mask &= !(1u64 << j);
+            same |= 1u64 << j;
+        }
+    }
+    same
 }

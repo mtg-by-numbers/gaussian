@@ -22,7 +22,7 @@
 //! the same with a sacrifice of itself) is paired the same way, by a coupled
 //! entry that forfeits all of them: its units, or the ability's one.
 
-use gx_prog::spell::leg;
+use gx_prog::spell::{Ability, Leg, leg};
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -33,7 +33,7 @@ use super::super::alts::REST;
 use super::super::coupled::tap_free_word;
 use super::super::slot::{self, MultiShape, SlotMana, lost_ab};
 use super::super::{Ctx, GameStore, StepError, mana_mask};
-use super::{Budget, Pools, STARVED, Skip, bit, has_tap_leg, set_bit};
+use super::{Budget, Pools, STARVED, Skip, bit, clear_bit, has_tap_leg, set_bit};
 use crate::control::activate::bar::Lost;
 use crate::control::activate::walk::decode_overflow_slot;
 use crate::control::activate::{SLOT_WORDS, bits, costs, pay, plain, try_ready};
@@ -41,7 +41,8 @@ use crate::mana::coupled::flex_word;
 use crate::mana::{Supply, merge, type_mask};
 
 /// Counts each tap-leg ability `budget` found without a free helper, taking
-/// one counted source's unit out of `s` for its cost.
+/// one counted source's unit out of `s` for its cost. With `freed`, the free
+/// helpers of each paired leg of several are noted there too.
 #[cold]
 pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -49,54 +50,190 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     lost: Option<&Lost>,
     budget: &mut Budget<'_>,
     s: &mut Supply,
+    mut freed: Option<&mut [u32; SLOT_WORDS]>,
 ) -> Result<(), StepError> {
     let (starved, n) = (budget.starved, usize::from(budget.n_starved));
-    for &slot in starved.get(..n.min(STARVED)).unwrap_or(&[]) {
-        let prog = cx.env.derive.prog;
-        let at = plain::face_of(cx.g, &*cx.d, prog, slot);
-        let mut mask = 0u64;
-        let mut want = mana_mask(cx, slot)?;
-        while want != 0 {
-            let i = want.trailing_zeros() as u8;
-            want &= want - 1;
-            if plain::ability_in(&*cx.d, prog, at, slot, i).is_some_and(|(a, _)| has_tap_leg(&a)) {
-                mask |= 1u64 << i;
-            }
-        }
-        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, mask.trailing_zeros() as u8)
-        else {
+    let list = starved.get(..n.min(STARVED)).unwrap_or(&[]);
+    for &slot in list {
+        let Some((ab, mask)) = tap_leg(cx, slot)? else {
             continue;
         };
         let Some(l) = ab.costs.iter().find(|l| l.kind == leg::TAP_UNTAPPED) else {
             continue;
         };
-        if l.n != 1 || !budget.can_tap_self(slot) {
+        if !budget.can_tap_self(slot) {
             continue;
         }
-        let (pools, skip) = (budget.pools.unwrap_or(Pools::EMPTY), budget.skip);
-        let who: costs::Who = (
-            seat,
-            slot,
-            costs::removes_self(&ab),
-            budget.outer_reserved,
-            ab.tap.then_some(slot),
-        );
-        let mut cands = [0u32; SLOT_WORDS];
-        costs::each_unordered(cx, l, who, |c| {
-            let starved_c = starved
-                .get(..n.min(STARVED))
-                .is_some_and(|v| v.contains(&c));
-            if !starved_c
-                && !pools.excluded(lost, skip, l.kind, slot, c)
-                && let Some(w) = cands.get_mut(usize::from(c) / 32)
-            {
-                *w |= 1 << (c % 32);
-            }
-            true
-        });
-        pair(cx, seat, (slot, mask), (&cands, lost), budget, s)?;
+        let (pools, mut cands) = helpers(cx, seat, (slot, &ab, l), (lost, list), budget);
+        let free = match l.n {
+            1 => [0; SLOT_WORDS],
+            k => match split(
+                cx,
+                seat,
+                (slot, k),
+                (lost, budget.skip),
+                (&pools, &mut cands),
+            )? {
+                Some(free) => free,
+                None => continue,
+            },
+        };
+        if pair(cx, seat, (slot, mask, l.n), (&cands, lost), budget, s)? {
+            mark_free(budget, &free, freed.as_deref_mut());
+        }
     }
     Ok(())
+}
+
+/// The first mana ability of `slot` with a tap leg, and the mask of all of
+/// them.
+fn tap_leg<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'e, J, L, G, C>,
+    slot: u16,
+) -> Result<Option<(Ability<'e>, u64)>, StepError> {
+    let prog = cx.env.derive.prog;
+    let at = plain::face_of(cx.g, &*cx.d, prog, slot);
+    let (mut mask, mut want) = (0u64, mana_mask(cx, slot)?);
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        if plain::ability_in(&*cx.d, prog, at, slot, i).is_some_and(|(a, _)| has_tap_leg(&a)) {
+            mask |= 1u64 << i;
+        }
+    }
+    let ab = plain::ability_in(&*cx.d, prog, at, slot, mask.trailing_zeros() as u8);
+    Ok(ab.map(|(a, _)| (a, mask)))
+}
+
+/// The walk's pools as the pairing reads them, and the candidates of `slot`'s
+/// tap leg `l` they leave: none another starved ability's source (`list`),
+/// but for a leg of several the source itself. A source only its own `{T}`
+/// mana ability tapped is a candidate: `pair` trades that mana away (CR
+/// 605.3a).
+fn helpers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, ab, l): (u16, &Ability<'_>, &Leg),
+    (lost, list): (Option<&Lost>, &[u16]),
+    budget: &Budget<'_>,
+) -> (Pools, [u32; SLOT_WORDS]) {
+    let (mut pools, skip) = (budget.pools.unwrap_or(Pools::EMPTY), budget.skip);
+    if !(gx_state::mutant::LIVE && gx_state::mutant::on("tap-pair-skips-own-tapped")) {
+        for (t, o) in pools.tapped.iter_mut().zip(&pools.own_tap) {
+            *t &= !o;
+        }
+    }
+    let who: costs::Who = (
+        seat,
+        slot,
+        costs::removes_self(ab),
+        budget.outer_reserved,
+        ab.tap.then_some(slot),
+    );
+    let mut cands = [0u32; SLOT_WORDS];
+    costs::each_unordered(cx, l, who, |c| {
+        let starved_c = list.contains(&c) && (l.n == 1 || c != slot);
+        if !starved_c
+            && !pools.excluded(lost, skip, l.kind, slot, c)
+            && let Some(w) = cands.get_mut(usize::from(c) / 32)
+        {
+            *w |= 1 << (c % 32);
+        }
+        true
+    });
+    (pools, cands)
+}
+
+/// Taps the free helpers `free` of a paired leg, noting them in `freed`.
+fn mark_free(
+    budget: &mut Budget<'_>,
+    free: &[u32; SLOT_WORDS],
+    freed: Option<&mut [u32; SLOT_WORDS]>,
+) {
+    let p = budget.pools.get_or_insert(Pools::EMPTY);
+    for (t, f) in p.tapped.iter_mut().zip(free) {
+        *t |= f;
+    }
+    if let Some(x) = freed {
+        for (w, f) in x.iter_mut().zip(free) {
+            *w |= f;
+        }
+    }
+}
+
+/// The pairing for `claimed_pools` (convoke and improvise candidates, CR
+/// 605.3a, 702.51a): of what it marks, only the free helpers of a paired leg
+/// of several are kept as taken. A source paired, or tapped for its own
+/// ability, stays as the walk left it: convoke merges its tap with its own
+/// mana (`merge_slot_tap_pay`), which the pairing already traded.
+pub(super) fn take_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    budget: &mut Budget<'_>,
+    s: &mut Supply,
+) -> Result<(), StepError> {
+    let (before, mut freed) = (budget.pools, [0u32; SLOT_WORDS]);
+    run(cx, seat, None, budget, s, Some(&mut freed))?;
+    budget.pools = before;
+    if freed != [0; SLOT_WORDS] {
+        let p = budget.pools.get_or_insert(Pools::EMPTY);
+        for (t, f) in p.tapped.iter_mut().zip(&freed) {
+            *t |= f;
+        }
+    }
+    Ok(())
+}
+
+/// For a leg tapping `k` (two or more) permanents, takes the free helpers out
+/// of `cands`, leaving the counted sources (`is_counted_tap_source`), and
+/// returns them; `None` unless exactly one counted source is wanted beside
+/// them: a leg of two counted sources gives up two units for one. The
+/// source itself, when its ability has no `{T}`, may be one of the free
+/// helpers, never a counted one.
+fn split<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, k): (u16, u16),
+    (lost, skip): (Option<&Lost>, Skip<'_>),
+    (pools, cands): (&Pools, &mut [u32; SLOT_WORDS]),
+) -> Result<Option<[u32; SLOT_WORDS]>, StepError> {
+    let (mut free, mut n, raw) = ([0u32; SLOT_WORDS], 0u16, *cands);
+    for c in bits(&raw) {
+        let counted = act_sets::has_mana(&cx.d.view(), usize::from(c))
+            && is_counted_tap_source(cx, seat, c, (lost, skip), pools)?;
+        if counted && c != slot {
+            continue;
+        }
+        if let (Some(w), Some(f)) = (
+            cands.get_mut(usize::from(c) / 32),
+            free.get_mut(usize::from(c) / 32),
+        ) {
+            *w &= !(1 << (c % 32));
+            *f |= u32::from(!counted) << (c % 32);
+            n += u16::from(!counted);
+        }
+    }
+    Ok((n + 1 == k).then_some(free))
+}
+
+impl Budget<'_> {
+    /// [`Budget::claim`] of up to `cap` activations of `ab`, an ability of
+    /// `who` without `{T}` (`emit_pools`), noting it starved when its tap leg
+    /// found no free helper, as `tap_fits` does for one with `{T}`.
+    pub(super) fn claim_pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        who: (u8, u16),
+        (ab, lost): (&Ability<'_>, Option<&Lost>),
+        cap: u16,
+    ) -> Result<u16, StepError> {
+        let reps = self.claim(cx, who, (ab, lost), (cap, true))?;
+        let off = gx_state::mutant::LIVE && gx_state::mutant::on("tapless-tap-leg-never-paired");
+        if reps == 0 && cap != 0 && has_tap_leg(ab) && !off {
+            self.note_starved(who.1);
+        }
+        Ok(reps)
+    }
 }
 
 /// Taps one helper of `cands` for the ability `mask` of `slot`. The one-unit
@@ -107,11 +244,11 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (slot, mask): (u16, u64),
+    (slot, mask, k): (u16, u64, u16),
     (cands, lost): (&[u32; SLOT_WORDS], Option<&Lost>),
     budget: &mut Budget<'_>,
     s: &mut Supply,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     // The word `slot`'s cost-free `{T}` put in the supply: the pairing forfeits it.
     let plain = match free_side(cx, seat, (slot, mask), lost)? {
         _ if gx_state::mutant::on("tap-pair-keeps-plain-unit") => None,
@@ -137,8 +274,18 @@ fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             budget.converting = false;
             r?;
             let Some(other) = only_unit(&made) else {
-                return Ok(());
+                return Ok(false);
             };
+            // Engine point (CR 605.3a, 601.2h): a helper only its own `{T}`
+            // tapped, or one of a leg of several, keeps its mana beside the cost's.
+            let only_own_tap = budget.pools.is_some_and(|p| bit(&p.own_tap, c));
+            if (only_own_tap || k > 1)
+                && gx_state::mutant::LIVE
+                && gx_state::mutant::on("tap-cost-helper-counted-twice")
+            {
+                put_back(s, other);
+                return Ok(true);
+            }
             let bonus = super::trade::bonus(cx, seat, lost, budget, c)?;
             match put(
                 s,
@@ -147,13 +294,17 @@ fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 &mut cx.env.mana_approx,
             ) {
                 None => continue,
-                Some(true) => set_bit(&mut budget.pools.get_or_insert(Pools::EMPTY).tapped, c),
-                Some(false) => {}
+                Some(true) => {
+                    let p = budget.pools.get_or_insert(Pools::EMPTY);
+                    set_bit(&mut p.tapped, c);
+                    clear_bit(&mut p.own_tap, c);
+                    return Ok(true);
+                }
+                Some(false) => return Ok(false),
             }
-            return Ok(());
         }
     }
-    Ok(())
+    Ok(false)
 }
 
 /// The word `slot`'s ready cost-free `{T}` mana abilities (all but those of

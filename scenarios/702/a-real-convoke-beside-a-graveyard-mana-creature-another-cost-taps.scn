@@ -1,0 +1,43 @@
+# A mana ability is activated before convoke taps creatures to pay (CR
+# 601.2g-h, 702.51a), and one {T} pays one ability (CR 605.3a), so a creature
+# is spent once: by its own mana ability, by another source's cost that taps
+# it, or by convoke. p1 controls a real red creature that taps and exiles a
+# graveyard card for {R} (Oracle id f35aa497-bd0f-4642-8713-820b9f014da5),
+# with a real basic land card (Oracle id 05d24b0c-904a-46b6-b42a-96a4d91a0dd4)
+# in the graveyard for it; a real artifact that taps itself and another
+# untapped creature for one mana of any colour (Oracle id
+# 61822bbe-0407-4425-b8d7-0263a8c521ec); and a real white and black creature
+# with no mana ability (Oracle id 71a7f695-06b9-461d-9646-ffb975b375fc). The
+# artifact taps the red creature for {G} and the white one convokes for {W},
+# so a real {X}{G}{W} convoke creature (Oracle id
+# 6970f285-dc2b-437b-b099-ca1d3ef106ab) is castable with X 0 (#6529, seed
+# 3269). The board makes two mana at most, so a real {2}{W} convoke creature
+# (Oracle id 886382dc-5284-4b84-ad8c-8d8463d42fa0) is not castable.
+scenario a-real-convoke-beside-a-graveyard-mana-creature-another-cost-taps
+cites 702.51a 605.3a
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast keyword convoke mana graveyard tap oracle
+def "Grey Flat" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Ash Digger" oracle f35aa497-bd0f-4642-8713-820b9f014da5
+def "Stand-in Idol" oracle 61822bbe-0407-4425-b8d7-0263a8c521ec
+def "Stand-in Cleric" oracle 71a7f695-06b9-461d-9646-ffb975b375fc
+def "Stand-in Giant" oracle 6970f285-dc2b-437b-b099-ca1d3ef106ab
+def "Stand-in Spirit" oracle 886382dc-5284-4b84-ad8c-8d8463d42fa0
+
+[setup]
+card p1 graveyard "Grey Flat" as @flat
+card p1 battlefield "Ash Digger" as @digger
+card p1 battlefield "Stand-in Idol" as @idol
+card p1 battlefield "Stand-in Cleric" as @cleric
+card p1 hand "Stand-in Giant" as @giant
+card p1 hand "Stand-in Spirit" as @spirit
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @giant
+not-castable @spirit

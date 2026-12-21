@@ -1,0 +1,38 @@
+# One {T} pays one ability (CR 605.3a), and a cost that taps untapped
+# creatures may tap the source itself when its ability has no {T}. p1 controls a real Elf whose mana ability taps two untapped Elves
+# for one mana of any colour (Oracle id 667c5676-7a18-4fa9-b965-b26797538e23)
+# and a real Elf that taps for {G} (Oracle id
+# 68954295-54e3-4303-a6bc-fc4547a4e3a3). The first Elf taps itself and the
+# second for {B}, so a real {B} instant (Oracle id
+# 08ae9f91-48c8-4721-a82d-063defc1b727) is castable (#6529, seed 9048). The
+# second Elf's {G} or that {B}, never both: a real {1}{B} sorcery (Oracle id
+# 1be478ee-87f3-4265-94d7-08521703c888) is not castable. Two Elves the first
+# one's ability taps do not also convoke (CR 702.51a): a real {1}{W} convoke
+# instant (Oracle id d7fa5c42-7cd5-42e7-a42e-724c1a3df96a) is not castable.
+scenario a-real-creature-tapping-two-creatures-may-tap-a-mana-creature
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast keyword convoke mana tap oracle
+def "Stand-in Ranger" oracle 667c5676-7a18-4fa9-b965-b26797538e23
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Haze" oracle 08ae9f91-48c8-4721-a82d-063defc1b727
+def "Stand-in Wither" oracle 1be478ee-87f3-4265-94d7-08521703c888
+def "Stand-in Lift" oracle d7fa5c42-7cd5-42e7-a42e-724c1a3df96a
+
+[setup]
+card p1 battlefield "Stand-in Ranger" as @ranger
+card p1 battlefield "Stand-in Elf" as @elf
+card p1 hand "Stand-in Haze" as @haze
+card p1 hand "Stand-in Wither" as @wither
+card p1 hand "Stand-in Lift" as @lift
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @haze
+not-castable @wither
+not-castable @lift
