@@ -147,8 +147,14 @@ fn ask(cards: &[usize], told: &[usize], at: At, spell: Spell, c: &mut Count) -> 
         if !ok {
             wrong.push(format!("{here}: judge {got:?}, by hand {want}"));
         }
-        if got == Answer::Yes && ok && !played(cards, at, (spell, cost), &plan, &q) {
-            wrong.push(format!("{here}: no payment: {:?} own {:?}", plan.steps(), plan.own));
+        if got == Answer::Yes && ok {
+            let mut thin = plan;
+            thin.thin(&q);
+            for p in [&plan, &thin] {
+                if !played(cards, at, (spell, cost), p, &q) {
+                    wrong.push(format!("{here}: no payment: {:?} own {:?}", p.steps(), p.own));
+                }
+            }
         }
     }
     wrong
