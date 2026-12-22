@@ -49,6 +49,9 @@ pub const COLLECT_NONE: u8 = 0xFF;
 /// High bit of `collect` (set by `COLLECT_NEXT` when its operand carries it):
 /// skip replacement-added extra tokens (`CREATE_EXTRA`, CR 614.1a).
 pub const COLLECT_NO_EXTRA: u8 = 0x80;
+/// `COLLECT` byte bit 6: a replacement-added extra token (`CREATE_EXTRA`, CR
+/// 614.1a) is collected into the register after the named one.
+pub const COLLECT_SPLIT_EXTRA: u8 = 0x40;
 
 /// Byte offsets inside a set tail (04-frame-resolve-sets.toml).
 pub mod tail {
@@ -222,8 +225,11 @@ impl<B: MarkOps> Regions<'_, B> {
         if raw == COLLECT_NONE {
             return false;
         }
-        let reg = raw & !COLLECT_NO_EXTRA;
-        let no_extra = raw & COLLECT_NO_EXTRA != 0;
+        let extra = ev.event_kind() == Some(K::ZoneMove)
+            && ev.cause == Cause::Create as u8
+            && ev.flags() & CREATE_EXTRA == CREATE_EXTRA;
+        let split = raw & COLLECT_SPLIT_EXTRA != 0 && extra;
+        let reg = (raw & !(COLLECT_NO_EXTRA | COLLECT_SPLIT_EXTRA)) + u8::from(split);
         let batch = self
             .frames
             .get(t + tail::BATCH..t + tail::BATCH + 4)
@@ -233,9 +239,7 @@ impl<B: MarkOps> Regions<'_, B> {
             && batch == Some(u32::from(ev.batch))
             && !(ev.event_kind() == Some(K::ZoneMove)
                 && ((ev.cause == Cause::Destroy as u8 && ev.flags() & NO_COLLECT != 0)
-                    || (no_extra
-                        && ev.cause == Cause::Create as u8
-                        && ev.flags() & CREATE_EXTRA == CREATE_EXTRA)))
+                    || (raw & COLLECT_NO_EXTRA != 0 && extra)))
     }
 
     /// Slots `w` names: their count.
