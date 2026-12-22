@@ -1,0 +1,49 @@
+# CR 115.7d, 115.7f: new targets chosen for a spell on the stack (Oracle id
+# 74a7d880-5a49-412b-af4d-0b4cdb8453ee) keep the division it was cast with. A
+# divided damage spell (Oracle id 5acc8b39-3c3e-4012-8cfd-ac3c2c4ca982) dealing
+# 2 and 1 has both targets kept: no division is asked and the shares stand.
+scenario new-targets-for-a-divided-spell-keep-its-division
+cites 115.7f
+source cr-rule 115.7f
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle 74a7d880-5a49-412b-af4d-0b4cdb8453ee
+def "Card B" oracle 5acc8b39-3c3e-4012-8cfd-ac3c2c4ca982
+
+[setup]
+card p1 hand "Card B" as @bolt
+card p2 hand "Card A" as @rd
+mana p1 {R}{R}{R}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt target p2 target p3 target done divide 2 1
+p1 pass
+p2 cast @rd target @bolt
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+p2 choose target p2
+p2 choose target p3
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p3 39

@@ -1,0 +1,57 @@
+# CR 115.7f, 707.10c: a division is fixed as the spell is cast. A divided
+# damage spell (Oracle id 5acc8b39-3c3e-4012-8cfd-ac3c2c4ca982) dealing 2 to
+# one seat and 1 to another is copied (Oracle id
+# a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca) with both targets kept: the copy asks
+# for no division and deals the same 2 and 1.
+scenario a-copy-of-a-divided-spell-keeps-the-division-it-was-cast-with
+cites 115.7f
+source cr-rule 115.7f
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle 5acc8b39-3c3e-4012-8cfd-ac3c2c4ca982
+def "Card B" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 hand "Card A" as @bolt
+card p1 hand "Card B" as @echo
+mana p1 {R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt target p2 target p3 target done divide 2 1
+p1 cast @echo target @bolt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 choose target p3
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p3 39
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p3 38

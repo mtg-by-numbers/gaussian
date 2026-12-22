@@ -19,6 +19,12 @@ group! {
     /// listed is the target the copy has, so there is nothing to choose
     /// (CR 707.10c broken).
     SoleTargetAsked,
+    /// The choice of new targets asks a place that was left unchosen as the
+    /// spell was cast, so the number of targets grows (CR 115.7d broken).
+    NewTargetsAddOne,
+    /// The choice of new targets asks for the division again (CR 115.7f
+    /// broken).
+    NewTargetsDivideAgain,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +32,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopyTargetMustChange, "copy-target-must-change"),
     (M::CopyKeptTargetMayRepeat, "copy-kept-target-may-repeat"),
     (M::SoleTargetAsked, "copy-target-always-asked"),
+    (M::NewTargetsAddOne, "new-targets-adds-one"),
+    (M::NewTargetsDivideAgain, "new-targets-divides-again"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -49,6 +57,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["707.10c"],
         &["a-copy-with-one-legal-target-is-not-asked-for-a-new-one"],
     ),
+    (
+        M::NewTargetsAddOne,
+        &["707.10c"],
+        &["a-copy-of-a-spell-with-one-of-two-targets-gains-no-second-one"],
+    ),
+    (
+        M::NewTargetsDivideAgain,
+        &["115.7f"],
+        &[
+            "a-copy-of-a-divided-spell-keeps-the-division-it-was-cast-with",
+            "new-targets-for-a-divided-spell-keep-its-division",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -56,4 +77,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyTargetMustChange, "gx-core::control::cast::resolving"),
     (M::CopyKeptTargetMayRepeat, "gx-core::control::cast::resolving"),
     (M::SoleTargetAsked, "gx-core::control::cast::resolving"),
+    (M::NewTargetsAddOne, "gx-core::control::cast::modes"),
+    (M::NewTargetsDivideAgain, "gx-core::control::cast::modes"),
 ];
