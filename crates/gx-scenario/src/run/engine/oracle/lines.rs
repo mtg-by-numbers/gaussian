@@ -174,9 +174,11 @@ pub(super) fn printed_lines(
             continue;
         }
         let (lines, special) = match a {
-            Ability::ColourIndicator(_) | Ability::CanBeCommander | Ability::DeckCopies(_) => {
-                continue;
-            }
+            // Prototype is an inset of the frame (CR 719.2), not a line of text.
+            Ability::ColourIndicator(_)
+            | Ability::CanBeCommander
+            | Ability::DeckCopies(_)
+            | Ability::Prototype { .. } => continue,
             Ability::Keyword(_) if skip > 0 => {
                 skip -= 1;
                 if let Some(last) = out.last_mut()
@@ -245,7 +247,9 @@ fn next_group(skip: &mut usize, groups: &mut core::slice::Iter<'_, usize>) {
 /// its enters trigger (CR 702.58a), and a permanent's gift with its enters
 /// trigger (CR 702.174b); also a keyword that follows the row of its own
 /// effect: kicker's casting option (CR 702.33a), cumulative upkeep's and
-/// prowess's trigger (CR 702.24a, 702.108a).
+/// prowess's trigger (CR 702.24a, 702.108a). Fading and vanishing are their
+/// entry counters and triggers ([`counts_down`]), and "cast or copy" one
+/// trigger for each event ([`cast_or_copy`]).
 fn companion(prev: &gx_front::ir::ability::Ability, a: &gx_front::ir::ability::Ability) -> bool {
     use gx_front::ir::ability::{Ability, Step, TriggerEvent};
     use gx_front::ir::effect::Effect;
@@ -253,6 +257,9 @@ fn companion(prev: &gx_front::ir::ability::Ability, a: &gx_front::ir::ability::A
     use gx_front::ir::flow::Cond;
     use gx_front::ir::keyword::Keyword;
     let me = |f: &Filter| matches!(f, Filter::SameObject(ObjRef::Source));
+    if counts_down(prev, a) || cast_or_copy(prev, a) {
+        return true;
+    }
     match (prev, a) {
         (
             Ability::Triggered {
@@ -291,6 +298,75 @@ fn companion(prev: &gx_front::ir::ability::Ability, a: &gx_front::ir::ability::A
         }
         _ => false,
     }
+}
+
+/// Whether `a` follows `prev` inside fading (CR 702.32a) or vanishing (CR
+/// 702.63a-b): the entry counters, the upkeep trigger that takes one off, and
+/// vanishing's trigger on the last.
+fn counts_down(prev: &gx_front::ir::ability::Ability, a: &gx_front::ir::ability::Ability) -> bool {
+    use gx_front::ir::ability::{Ability, Step, TriggerEvent};
+    use gx_front::ir::effect::{Counter, Effect};
+    use gx_front::ir::filter::ObjRef;
+    let takes = |a: &Ability| -> Option<Counter> {
+        let Ability::Triggered {
+            event: TriggerEvent::Step {
+                step: Step::Upkeep, ..
+            },
+            body,
+        } = a
+        else {
+            return None;
+        };
+        let effects = match body.effects.as_slice() {
+            [Effect::If { then, .. }] => then.as_slice(),
+            [Effect::Intervening(_), rest @ ..] => rest,
+            _ => return None,
+        };
+        match effects {
+            [Effect::RemoveCounters(_, c @ Counter::Time, _)] => Some(*c),
+            [Effect::RemoveCounters(_, c @ Counter::Plain(i), _)] => {
+                (gx_front::ir::effect::PLAIN_COUNTERS.get(usize::from(*i)) == Some(&"Fade"))
+                    .then_some(*c)
+            }
+            _ => None,
+        }
+    };
+    match (prev, a) {
+        (Ability::Enter(e), _) => takes(a).is_some_and(|c| e.counters.iter().any(|x| x.0 == c)),
+        (
+            _,
+            Ability::Triggered {
+                event: TriggerEvent::LastCounterRemoved { counter, objects },
+                ..
+            },
+        ) => {
+            takes(prev) == Some(*counter)
+                && matches!(
+                    objects,
+                    gx_front::ir::filter::Filter::SameObject(ObjRef::Source)
+                )
+        }
+        _ => false,
+    }
+}
+
+/// Whether `prev` and `a` are the two triggers of "you cast or copy" (CR
+/// 601.2i, 707.10): one body, on a cast and on a copy.
+fn cast_or_copy(prev: &gx_front::ir::ability::Ability, a: &gx_front::ir::ability::Ability) -> bool {
+    use gx_front::ir::ability::{Ability, TriggerEvent};
+    matches!(
+        (prev, a),
+        (
+            Ability::Triggered {
+                event: TriggerEvent::Cast { .. },
+                body: b0,
+            },
+            Ability::Triggered {
+                event: TriggerEvent::Copies { .. },
+                body: b1,
+            },
+        ) if b0 == b1
+    )
 }
 
 /// The ability indices a leveler's level bars print before (CR 702.87a, 711.1,

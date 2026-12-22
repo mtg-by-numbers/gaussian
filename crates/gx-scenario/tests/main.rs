@@ -133,6 +133,7 @@ files! {
     vizier_pick_lists = "vizier_pick_lists.rs",
     vizier_picks = "vizier_picks.rs",
     vizier_pool = "vizier_pool.rs",
+    vizier_printed_lines = "vizier_printed_lines.rs",
     vizier_producing = "vizier_producing.rs",
     vizier_refusals = "vizier_refusals.rs",
     vizier_rng = "vizier_rng.rs",
