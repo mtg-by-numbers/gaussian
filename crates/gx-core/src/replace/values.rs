@@ -65,6 +65,16 @@ pub(super) fn redirected<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, to: u8) -
     }
 }
 
+/// What a redirect makes of `ev`: no card is drawn when the drawn card moves
+/// elsewhere instead (CR 121.1, 903.9b); any other move is the same event.
+pub(super) fn redirect_result(ev: &Event) -> u8 {
+    if ev.event_kind() == Some(K::Draw) {
+        super::result::INSTEAD
+    } else {
+        super::result::MODIFIED
+    }
+}
+
 /// The zone number of exec zone code `code` for the moved object's owner.
 pub(super) fn redirect_zone<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, code: u16) -> Option<u8> {
     let si = slot_of(g, ev.a)?;
