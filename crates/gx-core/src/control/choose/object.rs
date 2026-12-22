@@ -113,13 +113,19 @@ pub(crate) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8,
             });
     }
     // A mixed choice (`CHOOSE_OBJS`) offers the marked permanents of every
-    // controller (CR 701.34a).
+    // controller (CR 701.34a); a sacrifice payment only the payer's own (CR
+    // 701.21a).
     if super::mixed::is(g, at) {
+        // Engine point (CR 701.21a): wrong, a payer sacrifices a permanent
+        // another player controls.
+        let own_only =
+            super::mixed::is_pay(g, at) && !gx_state::mutant::on("payment-picks-taken-permanent");
         let r = g.regions();
         return marked
             && r.slots.get(i).is_some_and(|sl| {
                 sl.zone == zone::battlefield(r.n) && sl.status & status::PHASED_OUT == 0
-            });
+            })
+            && (!own_only || chars::get(v, i).is_some_and(|e| e.controller() == seat));
     }
     if among_graveyards(byte(g, at + CKIND)) {
         let n = g.regions().n;
