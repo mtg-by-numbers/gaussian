@@ -671,7 +671,9 @@ pub(super) fn recruit(a: &Value) -> Result<Vec<Effect>, Refusal> {
 }
 
 /// "Endure N" (CR 701.63a): the permanent's controller puts N +1/+1 counters on
-/// it or creates an N/N white Spirit creature token, their choice. Endure 0
+/// it or creates an N/N white Spirit creature token, their choice: the controller
+/// as the ability resolves, or its last one if it left (CR 608.2h), who need not be
+/// the ability's. Endure 0
 /// does nothing (CR 701.63b). The token's size is a printed number, so an
 /// amount that is not a constant (an X, a count) refuses `shape:endure amount`;
 /// only "you" endures.
@@ -717,12 +719,18 @@ pub(super) fn endure(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
         name: None,
         back: None,
     };
+    // Mutant: the ability's controller decides and gets the token.
+    let who = if crate::toggle::on("endure-ability-controller") {
+        PlayerRef::You
+    } else {
+        PlayerRef::ControllerOf(obj)
+    };
     let token = vec![Effect::CreateTokens(Box::new(CreateTokens {
         count: Num::Fixed(1),
-        who: PlayerRef::You,
+        who,
         face,
     }))];
-    let choice = Effect::ChooseOne(Box::new([counters, token.clone()]));
+    let choice = Effect::MayByElse(who, Box::new([counters, token.clone()]));
     // The counters cannot be put on a permanent that has left the battlefield,
     // so the choice is not offered and the token is made (CR 701.63a, 608.2d).
     // Mutant: the choice is asked whether or not the permanent is there.

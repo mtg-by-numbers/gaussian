@@ -1,0 +1,58 @@
+# Four seats. CR 701.63a, 608.2h: the creature that endures 2 as it enters (Oracle id
+# eae480fe-d9fe-4dbe-8b78-b65f398b0af3) was taken by p2 (Oracle id
+# 634d6357-af76-4e25-8c63-81522bc726f5) and then destroyed, both with its trigger on
+# the stack. No counter can be put, so nothing is asked, and the player who last
+# controlled it, p2, creates the Spirit.
+scenario a-real-endure-of-a-taken-creature-that-died-gives-its-last-controller-the-token
+cites 701.63a 608.2h
+source cr-rule 701.63a
+seats 4
+format commander
+tag keyword trigger choice control oracle multiplayer
+def "Card A" oracle eae480fe-d9fe-4dbe-8b78-b65f398b0af3
+def "Card B" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+def "Card C" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Card A" as @endurer
+card p2 hand "Card B" as @take
+card p3 hand "Card C" as @kill
+mana p3 {1}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{W}{B}{G}
+mana p2 {4}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @endurer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @take target @endurer
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 cast @kill target @endurer
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @endurer graveyard
+count p2 battlefield 1
+count p1 battlefield 0

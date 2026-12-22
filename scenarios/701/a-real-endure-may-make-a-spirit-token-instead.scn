@@ -35,7 +35,7 @@ p4 pass
 decision p1 choose
 
 [actions]
-p1 choose 1
+p1 choose no
 
 [expect]
 counter @endurer +1/+1 0
