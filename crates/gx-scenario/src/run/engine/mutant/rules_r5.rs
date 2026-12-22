@@ -44,6 +44,9 @@ group! {
     /// offered with the damage's own replacements, before the damage effect
     /// has been chosen (CR 616.1g).
     ContainedLossOffered,
+    /// A replacement of the move contained in a destruction is offered beside
+    /// the ones that replace the destruction (CR 616.1g).
+    ContainedMoveOffered,
     /// A layer's dependency waits are decided once, before its first
     /// application, and never reevaluated (CR 613.8c).
     DependencyWaitsOnce,
@@ -75,6 +78,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CantEnterFromAnyZone, "cant-enter-from-any-zone"),
     (M::PreventAmountWhole, "prevent-amount-whole"),
     (M::ContainedLossOffered, "contained-loss-offered"),
+    (M::ContainedMoveOffered, "contained-move-offered"),
     (M::DependencyWaitsOnce, "dependency-waits-once"),
     (M::DependencyComparesOwnSubtypes, "dependency-compares-own-subtypes"),
     (M::LinkedFirstOnly, "linked-first-only"),
@@ -159,6 +163,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-loss-replacement-waits-for-the-damage-replacement"],
     ),
     (
+        M::ContainedMoveOffered,
+        &["616.1g"],
+        &[
+            "a-real-regeneration-shield-goes-before-an-exile-that-replaces-the-death",
+            "a-real-regeneration-shield-goes-before-the-exile-when-damage-is-lethal",
+            "a-real-umbra-goes-before-the-exile-and-the-aura-is-exiled",
+        ],
+    ),
+    (
         M::DependencyWaitsOnce,
         &["613.8c"],
         &["a-dependency-is-reevaluated-after-each-application"],
@@ -201,6 +214,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CantEnterFromAnyZone, "gx-core::replace::qual"),
     (M::PreventAmountWhole, "gx-core::replace"),
     (M::ContainedLossOffered, "gx-core::replace"),
+    (M::ContainedMoveOffered, "gx-core::replace::qual"),
     (M::DependencyWaitsOnce, "gx-view::chars::dep"),
     (M::DependencyComparesOwnSubtypes, "gx-view::chars::dep"),
     (M::LinkedFirstOnly, "gx-core::exec::linked"),

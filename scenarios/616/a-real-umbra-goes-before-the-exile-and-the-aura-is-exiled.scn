@@ -1,0 +1,46 @@
+# Four seats. Umbra armor replaces the destruction of the enchanted creature
+# (CR 702.89a); a real enchantment that exiles whatever would be put into a
+# graveyard (Oracle id 087f9ad7-e74f-40e2-8102-1ed2925d0418) replaces the move
+# contained in it, so it waits (CR 616.1g). The creature stays with no choice
+# asked when a real spell (Oracle id 938b4e2c-88d9-4637-bc00-e228920c9a78)
+# destroys it. The Aura (Oracle id 2b143ef1-afbb-499c-9189-1009105b406b) is destroyed
+# instead, nothing replaces that destruction, and its own move is exiled.
+scenario a-real-umbra-goes-before-the-exile-and-the-aura-is-exiled
+cites 616.1g 702.89a
+source cr-rule 616.1g
+seats 4
+format commander
+tag replace zone exile aura oracle
+def "Card A" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Card B" oracle 2b143ef1-afbb-499c-9189-1009105b406b
+def "Card D" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @void
+card p1 hand "Card D" as @kill
+card p2 battlefield "Card C" as @cub
+card p2 battlefield "Card B" attached @cub as @aura
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @kill target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @cub battlefield
+live @cub
+untapped @cub
+stale @aura
+count p2 exile 1
+count p2 graveyard 0

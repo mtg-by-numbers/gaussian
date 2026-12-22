@@ -1,5 +1,5 @@
 # Four seats: p4 is at 0 life and p2's creature has lethal damage under two
-# replacements, so the state-based batch that holds p4's SeatLeaves waits
+# replacements of its destruction, so the state-based batch that holds p4's SeatLeaves waits
 # on p2's choice. p4 concedes while it waits. The batch's SeatLeaves for p4
 # is dropped (it already left), so p4 leaves once, its departure tail runs
 # once, and the game goes on (704.5a, 800.4a, 104.3a).
@@ -14,8 +14,8 @@ def "Filler Bear" creature 2/2
 [setup]
 card p3 battlefield "Filler Bear" controller p4 as @lent
 card p2 battlefield "Stub Destroy To Exile" as @destroy
-card p2 battlefield "Stub Die To Exile" as @die
 card p2 battlefield "Filler Bear" as @bear damage 2
+regen @bear
 life p4 0
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
@@ -35,7 +35,7 @@ lost p4
 decision p2 choose
 
 [actions]
-p2 choose @die
+p2 choose @destroy
 
 [expect]
 zone @bear exile
