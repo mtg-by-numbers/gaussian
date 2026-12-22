@@ -14,6 +14,8 @@
 //!   convoke action, and the one-option questions of other topics (a target, a permanent, an
 //!   announced number, a "may") are the player's to answer: they are only counted, in one line
 //!   before the summary;
+//! - every listed play some answers complete is completed under automatic payment too (`UNDONE`,
+//!   #6735): the payer never spends what the play's own cost still needs;
 //! - every path that completes an action is in an order the rules allow (`order.rs`, #6397): a
 //!   listed or unlisted action that only paths in a forbidden order complete is `ILLEGAL`, never
 //!   a pass nor an `UNDER` (the window accepted an order it must refuse);
@@ -139,7 +141,8 @@ pub struct Finding {
     /// `UNDER` (not listed, some answers complete it once begun), `ILLEGAL` (listed or not,
     /// only answers in an order the rules forbid complete it, `order.rs`) or `ONEOPT` (listed; under
     /// automatic payment its first completing path poses a mana question whose one option is a
-    /// free mana ability, #6499).
+    /// free mana ability, #6499) or `UNDONE` (listed and completed by some answers, but by none
+    /// under automatic payment, #6735).
     pub kind: &'static str,
     /// The action's card, by Oracle id.
     pub card: &'static str,
@@ -227,7 +230,7 @@ pub fn check(
             .copied()?;
         Some((card, (class_of(c), ab, mode)))
     };
-    let mut out = vec![];
+    let (mut out, mut paid) = (vec![], vec![]);
     let plain = live.list(&d);
     let trace = super::TRACE.load(std::sync::atomic::Ordering::Relaxed);
     if trace {
@@ -244,7 +247,10 @@ pub fn check(
         let mut left = budget;
         let v = search(&live, &mut work, &d, &mut vec![i as u16], &mut left);
         let (kind, error) = match v {
-            Verdict::Completed => continue,
+            Verdict::Completed => {
+                paid.push((card, what));
+                continue;
+            }
             Verdict::OverLimit => {
                 b.listed_over += 1;
                 continue;
@@ -265,7 +271,9 @@ pub fn check(
         let acts = plain
             .iter()
             .enumerate()
-            .filter_map(|(i, &c)| Some((i, what(&live, c)?)));
+            .filter_map(|(i, &c)| Some((i, what(&live, c)?)))
+            // One no answers were found for without the option says nothing here.
+            .filter(|(_, w)| paid.contains(w));
         auto_ones(ctx, acts, budget, (b, &mut out));
     }
     // Up to here every answer came from a posed list; from here the tool begins unlisted actions.
@@ -291,7 +299,8 @@ pub fn check(
 /// with automatic payment, `work` a copy (#6499): a mana question it poses whose one option is a
 /// free mana ability (`Arena::free_mana`) is a `ONEOPT` finding (the payer takes such a source
 /// itself, #6454); a lone costly one and the other topics are the player's to answer and are
-/// counted in `b.context` only.
+/// counted in `b.context` only. A play no answers complete there is an `UNDONE` finding: the
+/// caller leaves out those no answers complete without the option (CR 601.2g, 601.2h, #6735).
 pub fn auto_ones<A: Arena>(
     (auto, work, d): (&mut A, &mut A, &Decision),
     acts: impl Iterator<Item = (usize, (&'static str, (u8, u8, u8)))>,
@@ -300,7 +309,16 @@ pub fn auto_ones<A: Arena>(
 ) {
     for (i, (card, what)) in acts {
         let mut left = budget;
-        for (k, t, first, free) in search_ones(auto, work, d, &mut vec![i as u16], &mut left).1 {
+        let (v, ones) = search_ones(auto, work, d, &mut vec![i as u16], &mut left);
+        if matches!(v, Verdict::Failed) {
+            out.push(Finding {
+                kind: "UNDONE",
+                card,
+                what,
+                error: String::new(),
+            });
+        }
+        for (k, t, first, free) in ones {
             if t == Topic::Mana && free {
                 let error = format!("{k:?}/{t:?} {}", if first { "first" } else { "later" });
                 out.push(Finding {
@@ -583,7 +601,7 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
         ctx.join(" ")
     );
     println!(
-        "offers --boards: boards={} skipped={} listed={} over_limit={} unlisted={} activations={} over_limit={} findings={} fail={} error={} under={} illegal={} oneopt={} oneopt_first={}",
+        "offers --boards: boards={} skipped={} listed={} over_limit={} unlisted={} activations={} over_limit={} findings={} fail={} error={} under={} illegal={} oneopt={} oneopt_first={} undone={}",
         b.played,
         b.skipped,
         b.listed,
@@ -600,6 +618,7 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
         b.found
             .iter()
             .filter(|(_, f)| f.kind == "ONEOPT" && f.error.ends_with("first"))
-            .count()
+            .count(),
+        n("UNDONE")
     );
 }

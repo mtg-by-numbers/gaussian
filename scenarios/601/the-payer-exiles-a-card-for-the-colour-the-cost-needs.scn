@@ -1,0 +1,38 @@
+# Under automatic payment, p1 casts a real {1}{G} creature (Oracle id
+# 4aab6794-506f-413c-91e0-d886e0019dce) with a real artifact for {C} (Oracle id
+# c97361b5-af16-4a7b-af85-a429dbaf4ad2) and a real creature with one mana ability
+# a colour, each {T} and the exile of a card from p1's graveyard (Oracle id
+# 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93). The one card goes for {G}, the colour the
+# cost still needs, and not for the first colour of the list (CR 601.2g, 605.3a). White mana would leave the cast unpaid and undone (#6735).
+scenario the-payer-exiles-a-card-for-the-colour-the-cost-needs
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Pebble" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Stand-in Molter" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Stand-in Sprout" oracle 4aab6794-506f-413c-91e0-d886e0019dce
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Pebble" as @pebble
+card p1 battlefield "Stand-in Molter" as @molter
+card p1 graveyard "Filler Card" as @husk
+card p1 hand "Stand-in Sprout" as @sprout
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @sprout
+
+[actions]
+p1 cast @sprout
+
+[expect]
+tapped @pebble
+tapped @molter
+zone @husk exile
+zone @sprout stack

@@ -357,6 +357,28 @@ fn the_seeded_boards_list_what_they_can_pay() {
     );
 }
 
+/// Boards of the tap-cost card set (`offers --boards --taps`, #6735): seeds whose activation or cast
+/// automatic payment undid by spending what a tap cost still needed, or by giving up what another
+/// source had to tap (CR 601.2g, 601.2h, 602.2b).
+const TAP_SEEDS: &[u64] = &[19, 31, 85, 107, 366, 618, 1169];
+
+/// On each of them every listed play some answers complete is completed under automatic payment.
+#[test]
+fn automatic_payment_leaves_what_a_tap_cost_needs() {
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => {
+            return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    let mut b = Boards::default();
+    boards::run(&pool, &offers::taps::TAPS, TAP_SEEDS.iter().copied(), 300, &mut b);
+    assert!(b.played >= TAP_SEEDS.len() as u64 * 3 / 4, "{} boards played", b.played);
+    let found: Vec<_> = b.found.iter().filter(|(_, f)| f.kind != "ONEOPT").collect();
+    assert!(found.is_empty(), "replay: offers --boards --taps --first SEED --seeds 1 --trace: {found:?}");
+}
+
 /// Boards no seed draws, each holding a shape an issue named, checked like the seeded ones: a
 /// finding on any fails (#6473; Oracle ids). No seed can draw them: the corpus's cost changers are
 /// cards in hand, and a seeded board holds one permanent at most beside its mana sources.
