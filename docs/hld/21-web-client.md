@@ -202,13 +202,15 @@ card-facts base `/api`), `src/main.ts` (loads the theme), `PlayVsBot.svelte` (re
 server's operator provides them) with its unit test `SiteFooter.svelte.test.ts`, and
 `Transcript.scroll.test.ts`, whose paused-log test waits for the live follow scroll to
 settle before it pauses (#659: the queued scroll to the tail otherwise lands after the
-cursor row was scrolled into view). Under 720 px the stylesheet makes the game table
+cursor row was scrolled into view). Up to 900 px the stylesheet makes the game table
 one column (the hand in a full-width band under the identity bay and the action cluster,
-the rail below the board) and the hand scrolls sideways inside that band: the cards sit
+the rail below the board, the stack first and then the prompt; to 720 px the phase names go too) and the hand scrolls sideways inside that band: the cards sit
 side by side at their own width, the band snaps card to card, each card's controls stay
 on the card, and the page never scrolls sideways. It hides the Protocol setting, since
-the server serves Native only, and Undo (with its key), since an answer is final. The overlay's `e2e/gaussian.spec.ts` drives a real `gx-web` through the lobby and a game
-and takes the screenshots, at 1280x720 and 390x844; the narrow run holds the hand to
+the server serves Native only, and Undo (with its key), since an answer is final. A table opens in the four-player layout unless the browser holds a saved one
+(`src/main.ts`). The overlay's `e2e/gaussian.spec.ts` drives a real `gx-web` through the lobby and a game
+and takes the screenshots, at 1280x720 and 390x844, and measures the table at 1920, 1280, 820 and
+390 px in both themes (nothing runs off the side, no button under 24 px, no cut phase name, text at 4.5 to 1); the narrow run holds the hand to
 eight cards and checks the last card's controls. It runs against a `gx-web` with the card
 release, not `--demo`, which serves one table and no lobby.
 

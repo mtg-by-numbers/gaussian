@@ -24,10 +24,11 @@
   --ink: #e4e8ec;
   --ink-inst: #d3d9de;
   --ink-dim: #9aa3ad;
-  --ink-faint: #6d7680;
+  --ink-faint: #8a939d;
   /* you and the primary action: the site's accent; a legal choice: its
      decision amber; attack and damage: a red that reads on both grounds */
   --gilt: #5ec4bc;
+  --gx-on-accent: #0b1a19;
   --verdigris: #e0a640;
   --ember: #ef6a55;
   --shadow-lift: 0 12px 32px rgb(0 0 0 / 0.55);
@@ -48,8 +49,9 @@
     --ink: #1c2128;
     --ink-inst: #2a3038;
     --ink-dim: #5d6570;
-    --ink-faint: #7d848d;
+    --ink-faint: #646b74;
     --gilt: #0b6e69;
+    --gx-on-accent: #ffffff;
     --verdigris: #9a5f00;
     --ember: #c2412f;
     --shadow-lift: 0 10px 26px rgb(28 33 40 / 0.22);
@@ -70,8 +72,9 @@
   --ink: #1c2128;
   --ink-inst: #2a3038;
   --ink-dim: #5d6570;
-  --ink-faint: #7d848d;
+  --ink-faint: #646b74;
   --gilt: #0b6e69;
+  --gx-on-accent: #ffffff;
   --verdigris: #9a5f00;
   --ember: #c2412f;
   --shadow-lift: 0 10px 26px rgb(28 33 40 / 0.22);
@@ -81,7 +84,8 @@
 
 /* The client paints its prompt dock and its stack tiles on fixed dark grounds
    (it has no light theme of its own), so in the light theme those two keep the
-   dark tokens: a dark card on the light table, readable in both. */
+   dark tokens, and state their text colour again: an inherited one was worked
+   out from the light tokens above them. */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme='dark']) :is(.prompt-dock, .stack-tile) {
     --felt: #111417;
@@ -95,10 +99,12 @@
     --ink: #e4e8ec;
     --ink-inst: #d3d9de;
     --ink-dim: #9aa3ad;
-    --ink-faint: #6d7680;
+    --ink-faint: #8a939d;
     --gilt: #5ec4bc;
+    --gx-on-accent: #0b1a19;
     --verdigris: #e0a640;
     --ember: #ef6a55;
+    color: var(--ink-inst);
     color-scheme: dark;
   }
 }
@@ -114,10 +120,12 @@
   --ink: #e4e8ec;
   --ink-inst: #d3d9de;
   --ink-dim: #9aa3ad;
-  --ink-faint: #6d7680;
+  --ink-faint: #8a939d;
   --gilt: #5ec4bc;
+  --gx-on-accent: #0b1a19;
   --verdigris: #e0a640;
   --ember: #ef6a55;
+  color: var(--ink-inst);
   color-scheme: dark;
 }
 
@@ -225,13 +233,73 @@ textarea:disabled {
   display: none !important;
 }
 
-/* the game table at phone width (under 720 px): one column. The board takes
-   the first screen, hand and play controls inside it; the rail (the prompt
-   dock, the stack, the seats, the log) follows below at full width and the page
-   scrolls down to it, never sideways. The client's own table is a two-column
+/* the game table from laptop width down: every phase name whole, so the strip
+   gives the track the turn's owner note, the layout's name and some padding */
+@media (max-width: 1500px) {
+  main.table .centre-strip {
+    gap: 0.4rem;
+    padding-inline: 0.5rem;
+  }
+  main.table .centre-strip .turn small {
+    display: none;
+  }
+  main.table .phase-track :is(.cell, .cell.inert) {
+    padding-inline: 1px;
+    font-size: 0.6875rem;
+    letter-spacing: -0.01em;
+  }
+  main.table .centre-strip :is(.tab, .contextual .tab) {
+    min-width: 0;
+    padding-inline: 0.45rem;
+  }
+  main.table .centre-strip .mode-chip {
+    width: auto;
+    padding-inline: 0.45rem;
+  }
+  main.table .centre-strip .pills {
+    gap: 0.25rem;
+  }
+  main.table .centre-strip .pill {
+    padding-inline: 0.45rem;
+  }
+  main.table [data-layout-pill] {
+    font-size: 0;
+  }
+  main.table [data-layout-pill]::after {
+    content: 'Layout';
+    font-size: var(--t-12);
+  }
+}
+
+/* text on an accent fill: the client writes one near-black there, made for its
+   own gold; on this theme's teal it is the light theme's paper instead (from
+   2.65 to over 4.5 to 1), and the current phase keeps the full accent on another
+   player's turn too */
+main.table :is(.go:not(.waiting), .seg button.on, .done) {
+  color: var(--gx-on-accent) !important;
+}
+main.table .phase-track {
+  --now: var(--gilt) !important;
+}
+main.table .blank__types {
+  color: var(--ink-inst);
+}
+
+/* every button of the table is at least 24 px on both sides */
+main.table button,
+main.table .phase-track button.cell {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+/* the game table at tablet and phone width (to 900 px): one column. The board
+   takes the first two thirds of the screen, hand and play controls inside it,
+   and the rail follows at full width: the stack first, in sight below the board,
+   then the prompt dock, the seats and the log. The page scrolls down to them,
+   never sideways. The client's own table is a two-column
    grid at a fixed viewport height; its rules are scoped, so these override with
    !important and cover its rail-left, rail-hidden and partner variants. */
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   main.table {
     display: flex !important;
     flex-direction: column;
@@ -241,7 +309,7 @@ textarea:disabled {
   }
   main.table > .board {
     flex: 0 0 auto;
-    height: 100svh;
+    height: 68svh;
     min-height: 32rem;
     width: 100%;
   }
@@ -259,7 +327,55 @@ textarea:disabled {
   }
   main.table > .rail {
     order: 1;
-    min-height: 70svh;
+    min-height: 32svh;
+  }
+  /* The rail's own wrappers are flattened so its parts can be put in order. */
+  main.table > .rail :is(.rail-main, .rail-inner) {
+    display: contents;
+  }
+  main.table > .rail .history-frame {
+    order: -2;
+    flex: 0 0 auto;
+    min-height: 3.5rem;
+  }
+  main.table > .rail > .prompt-dock {
+    order: -1;
+    max-height: none;
+    margin-bottom: 0 !important;
+  }
+  main.table > .rail :is(.history-frame, .logbar, section.seats, section.focus, section.pending) {
+    padding: var(--sp-2) var(--sp-3);
+    border-bottom: 1px solid var(--edge-inst);
+  }
+  main.table > .rail > .transcript {
+    flex: 0 0 auto;
+    height: 40svh;
+  }
+  main.table > .rail > .transcript.hidden {
+    display: none;
+  }
+  /* The two phases nobody can stop in give their room to the other ten. */
+  main.table .phase-track .cell.inert {
+    display: none;
+  }
+  /* The opponents' headers: the name before the counts, which the seats list
+     of the rail repeats. */
+  main.table .seat-header {
+    gap: 0.3rem;
+    padding-inline: 0.4rem;
+  }
+  main.table .seat-header > :first-child:not(.name),
+  main.table .seat-header .life small {
+    display: none;
+  }
+  main.table .seat-header .name {
+    flex: 0 0 auto;
+    max-width: 60%;
+    font-size: var(--t-12);
+  }
+  main.table .seat-header .counts {
+    gap: 0.4em;
+    font-size: 0.6875rem;
   }
   main.table > .partner {
     order: 2;
@@ -336,5 +452,19 @@ textarea:disabled {
   main.table .handfan .payment-shortcut {
     left: auto !important;
     right: 1px !important;
+  }
+}
+
+/* phone width: no room for the twelve phases beside the controls, nor for the
+   counts beside three opponents' names */
+@media (max-width: 720px) {
+  main.table .centre-strip .track,
+  main.table .seat-header .counts {
+    display: none;
+  }
+  main.table .centre-strip {
+    justify-content: space-between;
+    padding-inline: 0.35rem;
+    gap: 0.25rem;
   }
 }

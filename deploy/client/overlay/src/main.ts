@@ -5,6 +5,9 @@ import { mount } from 'svelte';
 import './app.css';
 import './gaussian.css';
 import App from './App.svelte';
+import { LEGACY_LAYOUT_KEY } from './lib/layoutprofile';
+import { LAYOUTS_KEY } from './lib/layoutlibrary';
+import { layoutStore } from './lib/layouts.svelte';
 import { initSeatContext } from './lib/seat';
 
 function pinTheme(): void {
@@ -19,6 +22,18 @@ function pinTheme(): void {
   if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
 }
 pinTheme();
+
+// Every table here has four seats, so a browser that never saved a layout opens
+// with the client's four-player one, not its two-player default.
+function openingLayout(): void {
+  try {
+    if (localStorage.getItem(LAYOUTS_KEY) !== null || localStorage.getItem(LEGACY_LAYOUT_KEY) !== null) return;
+  } catch {
+    /* storage may be off: nothing is saved there either */
+  }
+  layoutStore.applyPreset('cmd4');
+}
+openingLayout();
 
 // This server takes no answer back, so the client's Undo key (Ctrl or Cmd+Z)
 // would only be refused: it stops here, before the client's own document

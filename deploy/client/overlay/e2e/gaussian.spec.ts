@@ -239,3 +239,59 @@ for (const vp of VIEWPORTS) {
     expect(errors).toEqual([]);
   });
 }
+
+// The table's measured facts (#5059): at each width and in each theme nothing runs
+// off the side, no button is under 24 px, names are whole, the action cluster is off
+// the hand, and text on an accent fill or in the stack reads at 4.5 to 1.
+test('the table fits and reads at four widths', async ({ page }) => {
+  test.skip(BASE === '', 'GX_WEB_URL names no running gx-web');
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${BASE}/`);
+  await page.getByTestId('human-deck').waitFor();
+  await page.getByRole('button', { name: 'Start game' }).click();
+  await page.waitForURL(/\/t\/[^/?]+\?seat=0/);
+  await page.locator('main.table .hand-slot').waitFor();
+  // Four seats open in the four-player layout.
+  await expect.soft(page.locator('[data-layout-pill]')).not.toHaveAttribute('title', /Duel/);
+  await expect.soft(page.locator('[data-layout-pill]')).not.toContainText('Duel');
+  for (const [width, height] of [[1920, 1080], [1280, 720], [820, 1180], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      await page.waitForTimeout(400);
+      const got = await page.evaluate(() => {
+        const seen = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+        const all = (q: string) => [...document.querySelectorAll<HTMLElement>(q)].filter(seen);
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        const lum = (c: string) => {
+          ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+        // A probe takes the theme's colours where the client draws the part.
+        const probe = (cls: string, fill: string) => {
+          const e = document.createElement('div'); e.className = cls; e.style.background = `var(${fill})`;
+          document.querySelector('main.table')!.append(e);
+          const s = getComputedStyle(e); const k = ratio(s.color, s.backgroundColor); e.remove(); return k;
+        };
+        const cut = all('main.table .phase-track .label').filter((l) => l.scrollWidth > l.clientWidth + 1 || l.getBoundingClientRect().width > l.parentElement!.getBoundingClientRect().width + 1);
+        const hand = all('.hand-slot')[0].getBoundingClientRect(), act = all('[data-action-cluster]')[0].getBoundingClientRect();
+        return {
+          sideways: document.documentElement.scrollWidth - innerWidth,
+          small: all('main.table button').filter((b) => { const r = b.getBoundingClientRect(); return r.width < 23.9 || r.height < 23.9; }).map((b) => b.className),
+          off: all('main.table button').filter((b) => !b.closest('.handtrack') && b.getBoundingClientRect().right > innerWidth + 1).map((b) => b.innerText),
+          cut: cut.map((l) => l.innerText),
+          names: all('.seat-header .name').length,
+          covered: act.left < hand.right - 1 && act.right > hand.left + 1 && act.top < hand.bottom - 1 && act.bottom > hand.top + 1,
+          stack: probe('stack-tile', '--instrument'), pass: probe('go', '--gilt'),
+        };
+      });
+      const at = `${width} ${theme}`;
+      expect.soft({ at, ...got, stack: 0, pass: 0 }).toEqual({ at, sideways: 0, small: [], off: [], cut: [], names: 3, covered: false, stack: 0, pass: 0 });
+      expect.soft(got.stack, `${at}: stack text`).toBeGreaterThanOrEqual(4.5);
+      expect.soft(got.pass, `${at}: text on the accent`).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});
