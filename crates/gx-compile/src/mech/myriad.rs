@@ -12,13 +12,14 @@
 //!    (`CREATE_TOKEN_COPY_TAPPED` of the source, its last known values when it
 //!    left, CR 608.2h) so they enter together, collected into `s0` (`COLLECT_NEXT`).
 //! 3. Each token, in creation order, `ENTER_ATTACKING` its seat (never
-//!    declared, so no attack trigger, CR 508.4). Then, when any token was made,
+//!    declared, so no attack trigger, CR 508.4) and `RESELECT`s among that
+//!    player and their planeswalkers (one defender: no question, CR 101.3).
+//!    Then, when any token was made,
 //!    one `DELAY` of `MYRIAD_EXILE` at the next end of combat step, once, holds
 //!    all of them (`s0`): one delayed triggered ability exiles the tokens
 //!    together (CR 702.116a, 603.7a).
 //!
-//! Attacking a planeswalker the opponent controls is not offered: the token
-//! attacks the player. Design: [10 combat](../../../../docs/hld/10-combat.md).
+//! Design: [10 combat](../../../../docs/hld/10-combat.md).
 
 use crate::filter::Refusal;
 use crate::layout::{Row, TriggerRow};
@@ -51,6 +52,19 @@ fn pop(l: &mut Vec<String>) {
     l.push("MUL r7, r2, #16".into());
     l.push("SUB r7, r6, r7".into());
     l.push("LOAD r6, r2".into());
+}
+
+/// The token in `r5` attacks the player in register `seat`, or a planeswalker
+/// they control (CR 702.116a, 508.4): `RESELECT` offers those, and asks nothing
+/// when the player has none.
+fn attack(l: &mut Vec<String>, seat: &str) {
+    l.push(format!("ENTER_ATTACKING r5, {seat}"));
+    // Scoped wrong compile (CR 702.116a): the planeswalkers are not offered.
+    if crate::toggle::on("myriad-walker-not-offered") {
+        return;
+    }
+    l.push(format!("ADD r2, {seat}, #1"));
+    l.push("RESELECT r5, r2".into());
 }
 
 /// Scoped wrong-compile helper (CR 702.116a, 702.141a, 111.4): notes the first
@@ -158,11 +172,12 @@ fn text() -> String {
     l.push("LOAD r4, r3".into());
     l.push("SUB r4, r4, #1".into());
     // Scoped wrong compile (CR 702.116a): every token attacks the defending player.
-    if crate::toggle::on("myriad-tokens-attack-defender") {
-        l.push("ENTER_ATTACKING r5, r0".into());
+    let seat = if crate::toggle::on("myriad-tokens-attack-defender") {
+        "r0"
     } else {
-        l.push("ENTER_ATTACKING r5, r7".into());
-    }
+        "r7"
+    };
+    attack(&mut l, seat);
     // Scoped wrong compile (CR 702.116a, 603.7a): a delayed exile per token.
     let each = crate::toggle::on("myriad-exile-per-token");
     // Scoped wrong compile (CR 702.116a): the tokens are never exiled.
