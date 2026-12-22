@@ -13,10 +13,15 @@
 //! else one pass over the live rows; the layer walk and a filter context reach
 //! it only for an entry or a filter that reads the choice.
 
-use crate::ce::part::{Op, Part};
+use crate::ce::BUILTIN_ENTRY_COPY_ROUTINE;
+use crate::ce::part::{Op, Part, layer};
 use crate::derive::Facts;
 use crate::repl_index::unearth::{has_live_links, live_links};
+use gx_state::event::emit::ce_scope;
+use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
+use gx_state::store::d06_layers::CeRecord;
 
 /// `LinkSet` link id on an entering permanent holding its chosen creature
 /// type; must equal `gx_core::chosen::CHOSEN_TYPE_LINK` (CR 614.1c, 205.3m).
@@ -83,15 +88,80 @@ pub fn size_index(facts: &Facts<'_>, obj: u32) -> Option<u8> {
     (v < SIZE_COUNT).then_some(v as u8)
 }
 
-/// The marks of the object `obj` (an `ObjRef::to_u32`; CR 607.2): one pass
-/// over the live link rows for both links.
-pub fn marks(facts: &Facts<'_>, obj: u32) -> Marks {
-    marks_in(facts.links, facts.links_free, obj)
+/// The store slices a choice and the copy effect that unlinks it are read
+/// from, for a caller that holds the regions as well as one with a [`Facts`].
+#[derive(Clone, Copy)]
+pub struct Choices<'a> {
+    pub links: &'a [LinkedAbilityRecord],
+    pub links_free: &'a [u32],
+    pub ce: &'a [CeRecord],
+    pub ce_free: &'a [u32],
+    pub locked: &'a [u32],
+    pub slots: &'a [Slot],
 }
 
-/// [`marks`] read from the links pool slices, for a caller that holds the
-/// regions rather than a [`Facts`].
-pub fn marks_in(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32) -> Marks {
+impl<'a> From<&Facts<'a>> for Choices<'a> {
+    fn from(f: &Facts<'a>) -> Self {
+        Self {
+            links: f.links,
+            links_free: f.links_free,
+            ce: f.ce,
+            ce_free: f.ce_free,
+            locked: f.locked,
+            slots: f.slots,
+        }
+    }
+}
+
+impl Choices<'_> {
+    /// The choice the abilities `obj` has now are linked to (CR 607.2): its
+    /// marks, none while a copy effect gives it another card's abilities
+    /// ([`Choices::unlinked`]). One pass over the live link rows, and one over
+    /// the live `ce` records for an object that chose.
+    pub fn marks(&self, obj: u32) -> Marks {
+        let m = marks_in(self.links, self.links_free, obj);
+        if m != Marks::EMPTY && self.unlinked(obj) {
+            return Marks::EMPTY;
+        }
+        m
+    }
+
+    /// Whether a copy effect newer than the one `obj` entered with, if any, gives
+    /// it its abilities: they are linked to nothing it had before, a copy of the
+    /// same card too, so no choice was made for them (CR 607.5, 607.5a, 613.2a).
+    /// A merged permanent keeps its choice (CR 731.2a).
+    pub fn unlinked(&self, obj: u32) -> bool {
+        // Wrong engine: the choice is read whatever ability it was made for.
+        if gx_state::mutant::on("chosen-read-through-a-copy") {
+            return false;
+        }
+        let si = usize::from(ObjRef::from_u32(obj).slot);
+        if self.slots.get(si).is_none_or(|s| s.pile != 0) {
+            return false;
+        }
+        let stride = self.locked.len() / ce_scope::SETS as usize;
+        let mut newest: Option<&CeRecord> = None;
+        for r in live_links(self.ce_free, self.ce.len()).filter_map(|k| self.ce.get(k)) {
+            let scoped = r.scope == obj
+                || ce_scope::set(r.scope).is_some_and(|n| {
+                    let set = self.locked.get(n * stride..(n + 1) * stride);
+                    crate::derive::has(set.unwrap_or(&[]), si)
+                });
+            if r.layer == layer::L1A && scoped && newest.is_none_or(|n| r.ts >= n.ts) {
+                newest = Some(r);
+            }
+        }
+        newest.is_some_and(|r| r.routine != BUILTIN_ENTRY_COPY_ROUTINE)
+    }
+}
+
+/// The marks of the object `obj` (an `ObjRef::to_u32`; CR 607.2, 607.5a).
+pub fn marks(facts: &Facts<'_>, obj: u32) -> Marks {
+    Choices::from(facts).marks(obj)
+}
+
+/// The marks the links pool holds for `obj`, whatever abilities it has now.
+fn marks_in(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32) -> Marks {
     if !has_live_links(links_free, links.len()) {
         return Marks::EMPTY;
     }
@@ -144,17 +214,12 @@ pub fn colour_of(facts: &Facts<'_>, src: u32) -> Option<u8> {
 }
 
 /// `p` with an [`Op::AddChosenType`] or chosen-colour ([`Part::CHOSEN_COLOUR`])
-/// part resolved from `src`'s marks in `(links, links_free)`: `None` when the
+/// part resolved from `src`'s marks in `from`: `None` when the
 /// source chose none, so the part changes nothing (CR 105.3, 607.2d, 613.1d,
 /// 613.1e). Any other part is returned as it is.
-pub fn part_of_in(
-    links: &[LinkedAbilityRecord],
-    links_free: &[u32],
-    src: u32,
-    p: &Part,
-) -> Option<Part> {
+pub fn part_of_in(from: &Choices<'_>, src: u32, p: &Part) -> Option<Part> {
     if p.op == Op::AddChosenType {
-        let id = Some(marks_in(links, links_free, src).ty).filter(|&t| t != 0)?;
+        let id = Some(from.marks(src).ty).filter(|&t| t != 0)?;
         return Some(Part {
             op: Op::AddSubtypes,
             arg: u64::from(id),
@@ -168,7 +233,7 @@ pub fn part_of_in(
         let col = if gx_state::mutant::on("static-chosen-colour-always-white") {
             0
         } else {
-            marks_in(links, links_free, src).col?
+            from.marks(src).col?
         };
         let op = if p.op == Op::SetColors && gx_state::mutant::on("static-chosen-colour-adds") {
             Op::AddColors
@@ -189,7 +254,7 @@ pub fn part_of_in(
 /// part changes nothing (CR 105.3, 607.2d, 613.1d, 613.1e). Any other part is
 /// returned as it is.
 pub fn part_of(facts: &Facts<'_>, src: u32, p: &Part) -> Option<Part> {
-    part_of_in(facts.links, facts.links_free, src, p)
+    part_of_in(&Choices::from(facts), src, p)
 }
 
 /// Resolves `p` from `src`'s entry choice (CR 607.2d, 613.1d-f): handles

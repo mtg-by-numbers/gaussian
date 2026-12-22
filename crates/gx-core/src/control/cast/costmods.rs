@@ -102,16 +102,13 @@ fn scale_of(
 
 /// CR 607.2: "of the chosen type" reads what the source (slot, incarnation) chose as it entered.
 fn chosen_of(
-    (links, free): (
-        &[gx_state::store::d05_cast_resolve::LinkedAbilityRecord],
-        &[u32],
-    ),
+    from: &gx_view::chars::chosen::Choices<'_>,
     m: &gx_prog::costmod::CostMod,
     (slot, incarnation): (u16, u16),
 ) -> Marks {
     if m.filter.reads_chosen() && !gx_state::mutant::on("second-linked-reader-unread") {
         let obj = ObjRef { slot, incarnation };
-        crate::chosen::marks_in(links, free, obj.to_u32())
+        crate::chosen::marks_of(from, obj.to_u32())
     } else {
         Marks::EMPTY
     }
@@ -260,7 +257,7 @@ impl Active {
                         meta: face | (at as u8) << 4,
                         ctl,
                         scale,
-                        chosen: chosen_of((r.links, r.links_free), m, (si, s.incarnation)),
+                        chosen: chosen_of(&crate::chosen::choices(&r), m, (si, s.incarnation)),
                     };
                     a.n += 1;
                     a.subtypes |= m.filter.reads_subtypes();

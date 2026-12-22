@@ -7,7 +7,6 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_view::derive::Buffer;
 
 use super::super::{Ctx, GameStore};
 use crate::mana;
@@ -68,12 +67,13 @@ pub(in crate::control::activate) fn chosen_ty<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
 ) -> u16 {
-    let prog = cx.env.derive.prog;
-    if crate::chosen::copied_over(cx.g, prog, &cx.d.view(), usize::from(slot)) {
+    let colour = crate::chosen::chosen_colour(cx.g, usize::from(slot)).unwrap_or(unit::NO_TYPE);
+    let word = u16::from(colour) | u16::from(chosen_rank(cx, slot)) << 4;
+    // CR 607.5a: a choice made for other abilities than the permanent has now.
+    if word != u16::from(unit::NO_TYPE) && crate::chosen::unlinked(cx.g, usize::from(slot)) {
         return u16::from(unit::NO_TYPE);
     }
-    let colour = crate::chosen::chosen_colour(cx.g, usize::from(slot)).unwrap_or(unit::NO_TYPE);
-    u16::from(colour) | u16::from(chosen_rank(cx, slot)) << 4
+    word
 }
 
 /// The rank of the creature type the permanent in `slot` chose

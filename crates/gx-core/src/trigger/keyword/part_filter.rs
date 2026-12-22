@@ -65,10 +65,7 @@ pub(super) fn passes_part_filter(
     // CR 607.2: the static's own choice, read only for an atom that asks for
     // it.
     if f.reads_chosen() {
-        crate::chosen::set_cx(
-            &mut fcx,
-            crate::chosen::marks_in(rd.links, rd.links_free, ce_e.src),
-        );
+        crate::chosen::set_cx(&mut fcx, crate::chosen::marks_of(&rd.choices, ce_e.src));
     }
     pf::test(f, &cand, &fcx)
 }
