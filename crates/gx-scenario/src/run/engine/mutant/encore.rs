@@ -29,14 +29,19 @@ group! {
     /// The source's hybrid and Phyrexian symbols are not read (wrong, CR
     /// 107.4e).
     SourceCostFlexUnread,
+    /// A token a replacement adds gets no haste, no requirement and no
+    /// sacrifice (wrong, CR 702.141a, 614.6).
+    AddedTokenLeftOut,
 }
 
 const ATTACKS: &str = "a-real-encore-card-makes-a-hasty-token-for-each-opponent-that-must-attack-it";
 const DOUBLED: &str =
     "encore-with-a-token-doubler-sends-each-extra-copy-at-its-original-opponent";
-const EXTRA: &str = "encore-with-an-extra-token-replacement-keeps-the-extra-token-out-of-the-copies";
+const EXTRA: &str =
+    "encore-with-an-extra-token-replacement-gives-the-added-token-haste-and-sacrifices-it";
 const SAME_NAME: &str =
-    "encore-keeps-an-extra-token-sharing-the-copies-name-out-of-the-batch";
+    "encore-asks-an-opponent-for-an-added-token-sharing-the-copies-name";
+const SNACK: &str = "encore-with-an-added-noncreature-token-asks-nothing-and-sacrifices-it";
 const SAC: &str = "a-real-encore-card-activated-after-combat-makes-tokens-that-are-sacrificed";
 const GRANT: &str = "a-real-static-grants-encore-at-each-cards-own-mana-cost";
 const SHORT: &str = "a-real-granted-encore-one-mana-short-is-not-offered";
@@ -61,6 +66,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.141a", "111.4", "614.1a", "616.1"],
         &[SAME_NAME],
     ),
+    (M::AddedTokenLeftOut, &["702.141a", "614.6"], &[EXTRA, SNACK]),
     (M::GrantedCostFree, &["602.2b"], &[SHORT]),
     (M::GrantedCostFree, &["702.141a"], &[GRANT]),
     (M::GrantingStaticFromYard, &["113.6"], &[ENDS]),
@@ -75,6 +81,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExtrasAreCopies, "gx-compile::mech::encore"),
     (M::CopiesByName, "gx-compile::mech::encore"),
     (M::GrantedCostFree, "gx-compile::mech::encore"),
+    (M::AddedTokenLeftOut, "gx-compile::mech::encore"),
     (M::GrantingStaticFromYard, "gx-compile::layout::abilities"),
     (M::SourceCostFlexUnread, "gx-core::control::activate::source_cost"),
 ];
@@ -91,5 +98,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::GrantedCostFree => Some("granted-encore-cost-free"),
         M::GrantingStaticFromYard => Some("granting-static-works-from-yard"),
         M::SourceCostFlexUnread => None,
+        M::AddedTokenLeftOut => Some("encore-added-token-left-out"),
     }
 }
