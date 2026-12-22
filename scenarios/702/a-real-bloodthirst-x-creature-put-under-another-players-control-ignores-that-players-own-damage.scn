@@ -1,0 +1,35 @@
+# The other way round: only p2, who will control the creature, was dealt damage
+# this turn. Card A (Oracle id 3bc9649c-4350-4c6a-8441-dc76a5f833af) comes
+# from p1's graveyard under p2's control, and no opponent of p2 was dealt any:
+# no counters (CR 702.54b, 614.12), though p2 is an opponent of its owner.
+scenario a-real-bloodthirst-x-creature-put-under-another-players-control-ignores-that-players-own-damage
+cites 702.54b
+source cr-rule 702.54b
+seats 2
+format duel
+tag keyword counter damage entry control oracle
+def "Card A" oracle 3bc9649c-4350-4c6a-8441-dc76a5f833af
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle a044474a-cd72-4e9d-bd8d-a08f2de9cdc0
+
+[setup]
+card p1 graveyard "Card A" as @it
+card p1 battlefield "Card B" as @hitter
+card p2 hand "Card C" as @raise
+mana p2 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 op DEAL_DAMAGE @hitter p2 3
+p2 cast @raise target @it
+p2 pass
+p1 pass
+
+[expect]
+zone @it battlefield
+controller @it p2
+counter @it +1/+1 0
+stats @it 3 3

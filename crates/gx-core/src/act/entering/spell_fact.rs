@@ -55,11 +55,7 @@ pub(super) fn read<G: EmitStore + ?Sized>(
             Some(n.saturating_mul(c.value as u16))
         }
         counted::OPP_DAMAGE => {
-            let ctl = if created {
-                super::create_owner(ev)
-            } else {
-                g.regions().slots.get(si).map_or(0, |s| s.controller())
-            };
+            let ctl = super::own::counted_ctl(g, si, ev);
             Some(opp_damage(g, ctl))
         }
         _ => None,

@@ -1,0 +1,46 @@
+# The controls. p2 casts Card A (Oracle id
+# 865812c2-1838-4015-bf0d-990af76f7000), which enters with a +1/+1 counter
+# for each other creature its controller has: p2 has one and p1 has two, so one
+# counter; it does not count itself (CR 614.1c, 614.12). Then p2 makes a token
+# copy of it (Card C, Oracle id 76b709ae-5765-4b7a-99c9-89eade7c8cb8): p2
+# now has two others, so the token has two.
+scenario a-real-counted-entry-counts-its-casters-other-creatures-and-its-copy-token-counts-again
+cites 614.1c
+source cr-rule 614.12
+seats 2
+format duel
+tag counter entry token cast copy oracle
+def "Card A" oracle 865812c2-1838-4015-bf0d-990af76f7000
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 76b709ae-5765-4b7a-99c9-89eade7c8cb8
+
+[setup]
+card p2 hand "Card A" as @it
+card p1 battlefield "Card B" as @one
+card p1 battlefield "Card B" as @two
+card p2 battlefield "Card B" as @mine
+card p2 hand "Card C" as @copy
+mana p2 {W}{4}{U}{U}{1}
+await @token "Card A"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @it
+p2 pass
+p1 pass
+
+[expect]
+zone @it battlefield
+counter @it +1/+1 1
+
+[actions]
+p2 cast @copy target @it
+p2 pass
+p1 pass
+
+[expect]
+tokens p2 1 creature
+counter @token +1/+1 2

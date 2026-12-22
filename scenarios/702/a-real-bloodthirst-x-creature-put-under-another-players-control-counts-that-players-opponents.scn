@@ -1,0 +1,41 @@
+# Bloodthirst X counts the damage dealt this turn to "your" opponents: those of
+# the player who controls the creature as it enters (CR 702.54b, 614.12). In
+# p2's turn p2 deals 2 damage to p1 (Card B, Oracle id
+# a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d), then puts Card A (Oracle id
+# 3bc9649c-4350-4c6a-8441-dc76a5f833af, a 3/3) from p1's graveyard onto the
+# battlefield under p2's control (Card C, Oracle id
+# a044474a-cd72-4e9d-bd8d-a08f2de9cdc0). p1 is p2's opponent: two counters.
+# p2 was dealt no damage, so its owner's opponents would give none.
+scenario a-real-bloodthirst-x-creature-put-under-another-players-control-counts-that-players-opponents
+cites 702.54b
+source cr-rule 702.54b
+seats 2
+format duel
+tag keyword counter damage entry control oracle
+def "Card A" oracle 3bc9649c-4350-4c6a-8441-dc76a5f833af
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card C" oracle a044474a-cd72-4e9d-bd8d-a08f2de9cdc0
+
+[setup]
+card p1 graveyard "Card A" as @it
+card p2 hand "Card B" as @burn
+card p2 hand "Card C" as @raise
+mana p2 {R}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @burn target p1
+p2 pass
+p1 pass
+p2 cast @raise target @it
+p2 pass
+p1 pass
+
+[expect]
+zone @it battlefield
+controller @it p2
+counter @it +1/+1 2
+stats @it 5 5

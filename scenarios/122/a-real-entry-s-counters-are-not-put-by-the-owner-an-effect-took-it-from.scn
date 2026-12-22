@@ -1,0 +1,37 @@
+# The other way round (CR 122.6a): p1 owns Card A (Oracle id
+# 865812c2-1838-4015-bf0d-990af76f7000) and controls Card D (Oracle id
+# b0ed9fbe-324d-467a-a326-c6f85a4c688a), which triggers when p1 puts a +1/+1
+# counter on a creature. p2 puts Card A from p1's graveyard onto the battlefield
+# under p2's control (Card C, Oracle id
+# a044474a-cd72-4e9d-bd8d-a08f2de9cdc0): p2 puts its counter, so p1's
+# creature does not trigger.
+scenario a-real-entry-s-counters-are-not-put-by-the-owner-an-effect-took-it-from
+cites 122.6a
+source cr-rule 122.6a
+seats 2
+format duel
+tag entry counter trigger control oracle
+def "Card A" oracle 865812c2-1838-4015-bf0d-990af76f7000
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle a044474a-cd72-4e9d-bd8d-a08f2de9cdc0
+def "Card D" oracle b0ed9fbe-324d-467a-a326-c6f85a4c688a
+
+[setup]
+card p1 graveyard "Card A" as @it
+card p2 battlefield "Card B" as @one
+card p1 battlefield "Card D" as @watch
+card p2 hand "Card C" as @raise
+mana p2 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @raise target @it
+p2 pass
+p1 pass
+
+[expect]
+counter @it +1/+1 1
+stack 0

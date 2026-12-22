@@ -1,0 +1,44 @@
+# Counters a permanent enters with are put by the player who controls it as it
+# enters (CR 122.6a). p2 puts Card A (Oracle id
+# 865812c2-1838-4015-bf0d-990af76f7000) from p1's graveyard onto the
+# battlefield under p2's control (Card C, Oracle id
+# a044474a-cd72-4e9d-bd8d-a08f2de9cdc0); it enters with one +1/+1 counter for
+# p2's other creature. Card D (Oracle id
+# 068b370f-a358-4244-8050-6c81680c55c7) hears p2 put it: one supply counter.
+scenario a-real-entry-s-counters-are-put-by-the-player-an-effect-gives-it-to
+cites 122.6a
+source cr-rule 122.6a
+seats 2
+format duel
+tag entry counter trigger control oracle
+def "Card A" oracle 865812c2-1838-4015-bf0d-990af76f7000
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle a044474a-cd72-4e9d-bd8d-a08f2de9cdc0
+def "Card D" oracle 068b370f-a358-4244-8050-6c81680c55c7
+
+[setup]
+card p1 graveyard "Card A" as @it
+card p2 battlefield "Card B" as @one
+card p2 battlefield "Card D" as @watch
+card p2 hand "Card C" as @raise
+mana p2 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @raise target @it
+p2 pass
+p1 pass
+
+[expect]
+counter @it +1/+1 1
+stack 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+counter @watch supply 1
