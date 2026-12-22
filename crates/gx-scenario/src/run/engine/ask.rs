@@ -86,7 +86,7 @@ impl<G: Layout> Game<G> {
     /// What the open option or yes/no decision `dec` asks, read from the
     /// suspended `Resolve` frame ([`asked_options`]).
     pub(super) fn options_of(&mut self, dec: &ctl::Decision) -> Options {
-        use gx_prog::op::{Instr, Opcode};
+        use gx_prog::op::Instr;
         let r = self.g.regions();
         let multi = ctl::frame_at(r.frames, r.control.used, dec.frame).is_some_and(|f| {
             gx_core::control::choose::option::is_multi(r.frames, usize::from(f.at))

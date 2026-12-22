@@ -99,7 +99,6 @@ impl Driver<'_> {
                     .position(|w| w.handles.contains(&h))
                     .map(|i| players.len() + i)
             }
-            _ => return Ok(false),
         };
         let at = at.ok_or_else(|| Refusal::illegal("not a defender the engine offers"))?;
         let at = i64::try_from(at).map_err(|_| Refusal::fault("a defender's number"))?;

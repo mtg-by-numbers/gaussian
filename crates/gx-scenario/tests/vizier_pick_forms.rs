@@ -169,15 +169,13 @@ fn naming_the_card_looked_at_says_yes() {
     if !have_release() {
         return;
     }
-    let state = format!(
-        "mana A = {{ white: 1 }};\n{}{}",
-        card("source", PEEK, 'A', "battlefield")
-            .replace("zone = battlefield;", "zone = battlefield; tapped = true;"),
-        format!(
-            "zone A.library bottom_to_top {{\ncard oracle \"{LAND}\" as $lower;\n\
-             card oracle \"{BEAR}\" as $top;\n}}\n"
-        ),
+    let library = format!(
+        "zone A.library bottom_to_top {{\ncard oracle \"{LAND}\" as $lower;\n\
+         card oracle \"{BEAR}\" as $top;\n}}\n"
     );
+    let source = card("source", PEEK, 'A', "battlefield")
+        .replace("zone = battlefield;", "zone = battlefield; tapped = true;");
+    let state = format!("mana A = {{ white: 1 }};\n{source}{library}");
     let ask = "A activate $source ability printed 1;\n";
     legal(
         &state,
