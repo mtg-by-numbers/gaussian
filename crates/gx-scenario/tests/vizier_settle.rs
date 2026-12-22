@@ -558,3 +558,59 @@ fn held_spell_stays_on_stack_while_another_is_countered_unless_paid() {
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["stack.objects = [$s1, $s2]", "B.life = 20"]);
 }
+
+/// A creature whose printed ability 1 gives it the creature type of choice.
+const SHIFTER: &str = "0f9c4b56-7ad7-4262-8079-3eee5f0cdd3b";
+/// A flying creature with the same ability as printed ability 2.
+const FLIER: &str = "5c679c43-5990-4dcf-a36e-865c17bdea32";
+
+/// A 2/2 creature with riot.
+const RIOTER: &str = "1003304f-af01-4235-af82-6ef901bd00bf";
+
+/// The same with a number as the next answer, asked by the held creature
+/// spell as it enters (CR 117.4, 405.5, 702.136a).
+#[test]
+fn a_number_after_a_non_hold_cast_resolves_the_held_spell_that_asks_it() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ red: 2, green: 1 }};\n\
+         card oracle \"{RIOTER}\" as $rioter {{ owner = A; zone = A.hand; }}\n\
+         card oracle \"{JAB}\" as $spell {{ owner = A; zone = A.hand; }}"
+    );
+    let (code, out) = run(
+        &state,
+        "A cast $rioter hold;\nA cast $spell targeting B;\nA choose for $rioter choice 0 = 1;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &["$rioter.zone = battlefield", "$rioter.power = 3", "B.life = 18", "stack.objects = []"],
+    );
+}
+
+/// CR 117.4, 405.5, 608.2d: the choice that follows a cast without `hold`
+/// answers the ability held under it, so the passing goes on until that
+/// ability asks; after a cast with `hold` nothing asks.
+#[test]
+fn a_word_after_a_non_hold_cast_resolves_the_held_ability_that_asks_it() {
+    if !have_release() {
+        return;
+    }
+    for (id, line) in [(SHIFTER, 1), (FLIER, 2)] {
+        let state = format!(
+            "mana A = {{ colorless: 1, red: 1 }};\n\
+             card oracle \"{id}\" as $subject {{ owner = A; controller = A; zone = battlefield; }}\n\
+             card oracle \"{JAB}\" as $spell {{ owner = A; zone = A.hand; }}"
+        );
+        let ask = "A choose for $subject choice 0 = Elf;";
+        let cast = format!("A activate $subject ability printed {line} hold;\nA cast $spell targeting B");
+        let (code, out) = run(&state, &format!("{cast};\n{ask}"));
+        assert_eq!(code, Code::Legal, "{out}");
+        has(&out, &["$subject.subtypes = [\"Elf\"]", "B.life = 18", "stack.objects = []"]);
+
+        let (code, out) = run(&state, &format!("{cast} hold;\n{ask}"));
+        assert_eq!(code, Code::Illegal, "{out}");
+    }
+}

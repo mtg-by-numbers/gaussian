@@ -171,7 +171,7 @@ impl Driver<'_> {
     }
 
     /// Whether the case's next action answers a choice the stack has yet to
-    /// pose: a `choose` at a priority decision with objects on the stack and
+    /// pose: a `choose` of any form (object, word, number, division) at a priority decision with objects on the stack and
     /// no decision open (a trigger that asks when it resolves, CR 608.2d), so
     /// the stack settles one object at a time until the choice is open.
     pub(super) fn choice_awaited(
@@ -195,6 +195,18 @@ impl Driver<'_> {
                 by,
                 picks: PickList::Targets(ts),
             }) => (*by, ts.as_slice()),
+            // A word, a number or a division names nothing already settled
+            // (CR 117.4, 608.2d).
+            Some(
+                Act::ChooseWord { .. } | Act::ChooseWords { .. } | Act::ChooseDivision { .. },
+            ) => return Ok(self.pending_choice()?.is_none() && self.at_priority()?),
+            // A number may name the regeneration shield the engine already
+            // used ([`Driver::regen_shield_number`]).
+            Some(Act::ChooseNumber { .. }) => {
+                return Ok(self.pending_choice()?.is_none()
+                    && self.at_priority()?
+                    && !self.shield_used_since_snapshot());
+            }
             _ => return Ok(false),
         };
         if self.pending_choice()?.is_some() || !self.at_priority()? {
