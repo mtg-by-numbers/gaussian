@@ -66,3 +66,11 @@ not-offered block @b3 @heavy
 
 [actions]
 p1 block @b3 @light
+
+[expect]
+blocking @b1
+blocking @b2
+blocking @b3
+blocked @heavy
+blocked @light
+attacking @charger

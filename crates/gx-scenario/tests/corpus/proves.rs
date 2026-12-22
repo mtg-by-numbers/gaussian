@@ -18,26 +18,10 @@ use Gap::{NoLastCheck, NotPass};
 
 /// The known gaps: the path under `scenarios/`, the gap and its issue. Repair
 /// the scenario and delete its line; never add one.
-#[rustfmt::skip]
-const KNOWN: &[(&str, Gap, u32)] = &[
-    ("101/each-player-chooses-in-turn-order-from-the-active-seat-not-the-first-seat.scn", NoLastCheck, 6691),
-    ("106/mana-barred-from-spells-pays-an-ability-beside-mana-of-a-chosen-type.scn", NoLastCheck, 6691),
-    ("508/a-real-planeswalker-makes-the-targets-creatures-attack-it-next-turn.scn", NoLastCheck, 6691),
-    ("509/a-block-restriction-reads-the-attackers-power.scn", NoLastCheck, 6691),
-    ("509/a-static-forbids-only-the-blockers-it-names.scn", NoLastCheck, 6691),
-    ("509/a-static-over-every-controllers-creatures-forbids-blockers.scn", NoLastCheck, 6691),
-    ("509/an-aura-forbids-blockers-of-the-creature-it-enchants.scn", NoLastCheck, 6691),
-    ("509/cant-be-blocked-by-more-than-one.scn", NoLastCheck, 6691),
-    ("509/cant-be-blocked-by-small-creatures.scn", NoLastCheck, 6691),
-    ("602/a-real-graveyard-ability-needs-your-commander-on-the-battlefield.scn", NoLastCheck, 6691),
-    ("607/a-choice-on-the-front-face-is-read-by-the-back-face.scn", NoLastCheck, 6691),
-    ("607/a-copy-of-a-chosen-ability-has-no-choice-to-read.scn", NoLastCheck, 6691),
-    ("702/protection-and-a-prevention-shield-are-ordered-by-the-controller.scn", NotPass, 3482),
-    ("702/protection-from-the-chosen-type.scn", NoLastCheck, 6691),
-];
+const KNOWN: &[(&str, Gap, u32)] = &[];
 
 /// The most lines [`KNOWN`] may have: lower it with each line deleted.
-const MOST: usize = 14;
+const MOST: usize = 0;
 
 /// Whether the run stopped for want of the card data: a clean checkout has none, and the
 /// gate sets `GX_ORACLE_REQUIRE`, which turns this into a failed run.

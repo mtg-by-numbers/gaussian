@@ -10,6 +10,9 @@ group! {
     /// none of its picks, and an "any number" copy walks its unchosen entries and offers
     /// `DONE` past the picks it holds (CR 707.10c).
     CopyRunPicksUnread,
+    /// New targets for a copy stop at its eighth pick: the ninth pick is never asked
+    /// again and keeps the original's target (CR 707.10c, 601.2c; #6691).
+    CopyRunPicksStopAtEight,
     /// A copy's pick whose target is no longer legal may change to the last target a later
     /// pick could move to, so that pick (or the last of the chain it starts) is posed with
     /// no answer (CR 707.10c, 115.3; #6491).
@@ -37,6 +40,7 @@ group! {
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CopyRunPicksUnread, "copy-run-picks-unread"),
+    (M::CopyRunPicksStopAtEight, "copy-run-picks-stop-at-eight"),
     (M::CopyPickStrandsLater, "copy-pick-strands-later"),
     (M::PlacesNeedEveryTarget, "copy-places-need-every-target"),
     (M::PlaceStrandsLater, "copy-place-strands-later"),
@@ -57,6 +61,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-copy-of-an-x-target-spell-takes-new-targets-past-eight",
             "a-real-copy-of-a-modal-x-target-spell-takes-new-targets-past-its-mode-places",
         ],
+    ),
+    (
+        M::CopyRunPicksStopAtEight,
+        &["707.10c"],
+        &["a-real-copy-of-an-x-target-spell-takes-new-targets-past-eight"],
     ),
     (
         M::CopyPickStrandsLater,
@@ -100,6 +109,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CopyRunPicksUnread, "gx-core::control::cast::run"),
+    (M::CopyRunPicksStopAtEight, "gx-core::control::cast::run"),
     (M::CopyPickStrandsLater, "gx-core::control::cast::run"),
     (
         M::PlacesNeedEveryTarget,
