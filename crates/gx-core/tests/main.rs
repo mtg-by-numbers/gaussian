@@ -111,6 +111,7 @@ files! {
     condition_after_move_hand = "condition_after_move_hand.rs",
     conditional_mana_potential = "conditional_mana_potential.rs",
     control_frames = "control_frames.rs",
+    control_loss_printed = "control_loss_printed.rs",
     control_view_stall = "control_view_stall.rs",
     convoke = "convoke.rs",
     convoke_beside_mana = "convoke_beside_mana.rs",

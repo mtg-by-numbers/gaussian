@@ -15,6 +15,8 @@
 //! All three forms write byte-identical regions without touching unused bucket
 //! space (preserving `gx-state::fork` compatibility byte for byte).
 
+mod twins;
+
 use gx_prog::spell::MAX_TRIGGERS;
 use gx_state::event::EventKind;
 use gx_state::store::ObjRef;
@@ -171,7 +173,7 @@ fn add_trigger(
     if prog.trigger_batch(t.effect.routine) {
         e.flags |= flags::BATCH;
     }
-    b.add(&e, zq, Some(si))
+    twins::add_row(b, t, &e, zq, Some(si))
 }
 
 /// Adds one entry for each routine of `slot`'s granted chain (06 "Granted
@@ -397,44 +399,7 @@ fn add_program_triggers(
         }
         add_trigger(b, prog, &t, src, si)?;
         list_again(b, (&t, code, at_zone), src, si)?;
-        // CR 603.10c: "whenever this becomes unattached" also fires on
-        // battlefield unattaching (`Unattach`) and host-change `Attach`.
-        // Engine point (CR 603.10c): wrong, only leaving the battlefield is heard.
-        if t.on == gx_prog::spell::On::Unattached
-            && !gx_state::mutant::on("unattach-heard-only-on-leave")
-        {
-            let e = program_entry(&t, src).0;
-            b.add(
-                &TrigEntry {
-                    kind: EventKind::Unattach as u8,
-                    ..e
-                },
-                0,
-                Some(si),
-            )?;
-            b.add(
-                &TrigEntry {
-                    kind: EventKind::Attach as u8,
-                    ..e
-                },
-                0,
-                Some(si),
-            )?;
-        }
-        // CR 601.2a, 601.2i: a card cast from a graveyard leaves it as the cast
-        // is committed (a cast that is undone commits nothing); `gx-core`'s
-        // subject test keeps only a cast from a graveyard.
-        if t.on == gx_prog::spell::On::LeaveGraveyard {
-            let e = program_entry(&t, src).0;
-            b.add(
-                &TrigEntry {
-                    kind: EventKind::CastCommitted as u8,
-                    ..e
-                },
-                0,
-                Some(si),
-            )?;
-        }
+        twins::add(b, &t, &program_entry(&t, src).0, si)?;
     }
     Ok(())
 }
@@ -495,7 +460,7 @@ fn add_delayed(
                 e.ability = ABILITY_RECORD | (rec.routine & !ABILITY_RECORD);
                 e.flags |= f;
                 e.row = row as u16;
-                b.add(&e, zq, None)?;
+                twins::add_row(b, &t, &e, zq, None)?;
                 continue;
             }
             // CR 603.10a, 603.10c: a leaves trigger of its own source and a

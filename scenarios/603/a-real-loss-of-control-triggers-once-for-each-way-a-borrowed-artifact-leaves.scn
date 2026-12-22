@@ -1,0 +1,97 @@
+# Three copies of a real creature (Oracle id d8857977) borrow an opponent's
+# artifact each, with a trigger for when their controller loses control of it.
+# One artifact is exiled and one returned to its owner's hand: each has no
+# controller there (CR 109.4), so each sets off its own trigger (CR 603.10d).
+# The third goes back as the effect ends in the cleanup step: its trigger taps
+# it, and it triggers once (CR 603.7b, 514.3a).
+scenario a-real-loss-of-control-triggers-once-for-each-way-a-borrowed-artifact-leaves
+cites 603.10d
+source cr-rule 603.10d
+seats 2
+format duel
+tag trigger control oracle
+def "Borrower" oracle d8857977-c8a5-4703-9aaa-331b17c7a713
+def "Relic" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+
+[setup]
+card p1 battlefield "Borrower" as @b1
+card p1 battlefield "Borrower" as @b2
+card p1 battlefield "Borrower" as @b3
+card p2 battlefield "Relic" as @r1
+card p2 battlefield "Relic" as @r2
+card p2 battlefield "Relic" as @r3
+mana p1 {U}{U}{U}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @b1
+p1 choose target @r1
+p1 pass
+p2 pass
+p1 activate @b2
+p1 choose target @r2
+p1 pass
+p2 pass
+p1 activate @b3
+p1 choose target @r3
+p1 pass
+p2 pass
+
+[expect]
+controller @r1 p1
+controller @r2 p1
+controller @r3 p1
+events TriggerPend 0
+
+[actions]
+p1 op MOVE @r1 exile
+
+[expect]
+zone @r1 exile
+events TriggerPend 1
+
+[actions]
+p1 op MOVE @r2 hand
+
+[expect]
+zone @r2 hand
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+untapped @r3
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+controller @r3 p2
+events TriggerPend 3
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tapped @r3
+events TriggerPend 3

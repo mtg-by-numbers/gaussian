@@ -32,6 +32,9 @@ group! {
     PreventedHearsDamage,
     /// Control-loss trigger reads new controller instead of prior (CR 603.10d).
     ControlChangeReadsNewController,
+    /// A "when you lose control of" row hears a change of controller only, never the
+    /// object leaving the battlefield, where it has no controller (CR 109.4, 603.10d).
+    ControlLossHearsOnlyChanges,
     /// Rebound gives its delayed trigger to active seat, not controller (CR 603.7f).
     ReboundDelayedControllerActive,
     /// Dash/blitz/warp gives its delayed trigger to active seat, not controller (CR 603.7g).
@@ -51,6 +54,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::ControlChangeReadsNewController,
         "control-change-reads-new-controller",
+    ),
+    (
+        M::ControlLossHearsOnlyChanges,
+        "control-loss-hears-only-changes",
     ),
     (
         M::ReboundDelayedControllerActive,
@@ -127,6 +134,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-control-change-trigger-looks-back-to-the-prior-controller"],
     ),
     (
+        M::ControlLossHearsOnlyChanges,
+        &["603.10d"],
+        &[
+            "a-real-borrowed-creature-that-dies-sets-off-the-loss-of-control",
+            "a-real-loss-of-control-triggers-once-for-each-way-a-borrowed-artifact-leaves",
+        ],
+    ),
+    (
         M::ReboundDelayedControllerActive,
         &["603.7f"],
         &["a-real-rebound-instant-gives-its-delayed-trigger-to-its-controller"],
@@ -149,6 +164,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PhasesInHearsPhaseOut, "gx-view::trig_index"),
     (M::PreventedHearsDamage, "gx-view::trig_index"),
     (M::ControlChangeReadsNewController, "gx-core::trigger"),
+    (M::ControlLossHearsOnlyChanges, "gx-view::trig_index::rebuild"),
     (
         M::ReboundDelayedControllerActive,
         "gx-core::trigger::rebound",
