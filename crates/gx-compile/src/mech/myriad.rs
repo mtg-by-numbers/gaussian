@@ -75,12 +75,18 @@ fn attack(l: &mut Vec<String>, seat: &str) {
     l.push("RESELECT r5, r2".into());
 }
 
-/// The added tokens in `s1` (CR 614.1a, 614.6, 702.116a): each creature
-/// attacks one of the seats listed in `r1`, chosen by the controller when there
-/// are several (CR 508.4), and every token joins `s0` to be exiled with the
-/// copies. `creature` is the offset of the creature filter in the row's words.
-/// `r3` is the seat mask and `r0` how many seats it holds.
-fn added(l: &mut Vec<String>, creature: usize) {
+/// The added tokens in `s1` (CR 614.1a, 614.6, 702.116a, 702.141a): each gets
+/// the ops `every` pushes; for each creature one of the seats listed in `r1`,
+/// chosen by the controller when there are several, goes in `r7` for the ops
+/// `of_seat` pushes; every token joins `s0`, to leave with the copies.
+/// `creature` is the offset of the creature filter in the row's words. `r3` is
+/// the seat mask and `r0` how many seats it holds.
+pub(crate) fn added(
+    l: &mut Vec<String>,
+    creature: usize,
+    every: impl Fn(&mut Vec<String>),
+    of_seat: impl Fn(&mut Vec<String>),
+) {
     let done = l.len();
     l.push(String::new());
     l.push("LOAD r3, #0".into());
@@ -101,6 +107,7 @@ fn added(l: &mut Vec<String>, creature: usize) {
     l[seats] = format!("JUMP_IF_NOT r6, #{}", l.len());
     let head = l.len();
     l.push(String::new());
+    every(l);
     l.push(format!("TEST r2, #{creature}, r5"));
     let skip = l.len();
     l.push(String::new());
@@ -125,7 +132,7 @@ fn added(l: &mut Vec<String>, creature: usize) {
         l.push("SUB r7, r7, r2".into());
     }
     l[one] = format!("JUMP #{}", l.len());
-    attack(l, "r7");
+    of_seat(l);
     l[skip] = format!("JUMP_IF_NOT r2, #{}", l.len());
     l.push("SET_ADD s0, r5, #0".into());
     l.push(format!("NEXT #{head}"));
@@ -172,10 +179,10 @@ pub(crate) fn collect_copies(extras: bool, by_name: bool) -> String {
 
 /// Pushes the `COLLECT_NEXT` of the token batch; `true` when the copies and
 /// the added tokens go into registers of their own.
-fn collect(l: &mut Vec<String>, extras: bool, by_name: bool) -> bool {
-    // Scoped wrong compile (CR 702.116a, 614.6): an added token neither
-    // attacks nor is exiled.
-    let split = !extras && !by_name && !crate::toggle::on("myriad-added-token-left-out");
+pub(crate) fn collect(l: &mut Vec<String>, extras: bool, by_name: bool, left_out: bool) -> bool {
+    // `left_out` is a scoped wrong compile (CR 614.6): the added token gets
+    // nothing the effect says of its tokens.
+    let split = !extras && !by_name && !left_out;
     l.push(if split {
         format!("COLLECT_NEXT #{COLLECT_SPLIT_EXTRA}")
     } else {
@@ -217,7 +224,8 @@ fn text(creature: usize) -> String {
     let by_name = !extras && crate::toggle::on("myriad-copies-by-name");
     let set = if by_name { "s1" } else { "s0" };
     let held_set = if by_name { S1 } else { 0 };
-    let split = collect(&mut l, extras, by_name);
+    let left_out = crate::toggle::on("myriad-added-token-left-out");
+    let split = collect(&mut l, extras, by_name, left_out);
     l.push("BATCH_OPEN".into());
     l.push("LOAD r6, r1".into());
     l.push("LOAD r4, #0".into());
@@ -268,7 +276,7 @@ fn text(creature: usize) -> String {
     l.push(format!("NEXT #{head}"));
     l[head] = format!("FOR_EACH_IN r5, {set}, #{}", l.len());
     if split {
-        added(&mut l, creature);
+        added(&mut l, creature, |_| {}, |l| attack(l, "r7"));
     }
     if !each && !stay {
         // No token, no delayed trigger: `r1` lists the seats that got one.
@@ -279,22 +287,28 @@ fn text(creature: usize) -> String {
     l.join("\n")
 }
 
+/// Appends the creature filter to a row's constant words; its offset.
+pub(crate) fn push_creature(words: &mut Vec<u32>) -> Result<usize, Refusal> {
+    let f = compile_x(
+        &Filter::Type(CardType::Creature),
+        Site::Routine,
+        &Subtypes::default(),
+    )?;
+    let at = words.len();
+    words.resize(at + f.words(), 0);
+    if let Some(w) = words.get_mut(at..) {
+        f.encode(w);
+    }
+    Ok(at)
+}
+
 /// The trigger row of one myriad instance (CR 702.116a): printed on a card
 /// ([`keyword`]) or granted to it (CR 113.10, `layout::granted`).
 pub(crate) fn trigger_row() -> Result<TriggerRow, Refusal> {
     let pf = gx_prog::filter::Filter::ANY;
     let mut words = vec![0u32; pf.words()];
     pf.encode(&mut words);
-    let is_creature = compile_x(
-        &Filter::Type(CardType::Creature),
-        Site::Routine,
-        &Subtypes::default(),
-    )?;
-    let creature = words.len();
-    words.resize(creature + is_creature.words(), 0);
-    if let Some(w) = words.get_mut(creature..) {
-        is_creature.encode(w);
-    }
+    let creature = push_creature(&mut words)?;
     Ok(TriggerRow {
         on: On::Attacks,
         seat: seat::ANY,
