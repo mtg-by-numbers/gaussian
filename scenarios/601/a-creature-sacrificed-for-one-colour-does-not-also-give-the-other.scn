@@ -1,0 +1,49 @@
+# p1 casts a real {R}{W} creature (Oracle id 6db09a0a-6c8e-4829-9b55-00745f0587b5) with a
+# creature sacrificed for one mana of any colour (Oracle id
+# 24472823-d33c-4d96-add1-233116f6f4f7), a basic land that adds {R}, and two creatures that
+# tap a creature for mana only artifacts may use (Oracle id
+# 7af1d7f9-058a-4ccb-96b7-fc391b615c09). White pays with the basic land. After red the
+# creature is gone and cannot be sacrificed again for {W} (CR 118.3, 701.21a), so red is
+# not listed (CR 601.2g, 605.3a; #6408).
+scenario a-creature-sacrificed-for-one-colour-does-not-also-give-the-other
+cites 601.2g 605.3a 118.3 701.21a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 24472823-d33c-4d96-add1-233116f6f4f7
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card C" oracle 7af1d7f9-058a-4ccb-96b7-fc391b615c09
+def "Card D" oracle 6db09a0a-6c8e-4829-9b55-00745f0587b5
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @land
+card p1 battlefield "Card C" as @maker
+card p1 battlefield "Card C" as @helper
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @source 0
+not-offered activate @source 3
+not-offered activate @source 4
+
+[actions]
+p1 activate @source ability 0
+p1 activate @land ability 0
+p1 choose done
+
+[expect]
+zone @source graveyard
+zone @spell stack

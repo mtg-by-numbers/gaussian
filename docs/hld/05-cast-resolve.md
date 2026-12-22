@@ -471,8 +471,11 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   source's tap cost with a permanent before the total is known, so an ability it
   does not pay after is asked again with each permanent choosing the other way
   (`tap_cost::pairing`, `one_pay::pays_for_taps`; #6881): one way that pays lists
-  it. That second look only adds to the list, and only runs where a tap cost could
-  take another permanent. A source with one
+  it. When none does, the bound of the next item on what tap costs may add decides:
+  what may still pay stays listed, though nothing on the board may finish it (#6408);
+  a source its ability took away adds nothing to that bound (CR 701.21a). That second
+  look only adds to the list, and only runs where a tap cost could take another
+  permanent. A source with one
   ability, an ability with a mana cost, and a window whose pool
   already pays are not tested (`activate::sacrifice`,
   `crates/gx-core/tests/mana_window_exact.rs`). An ability whose cost taps
@@ -503,8 +506,10 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   #6906). A permanent that makes mana and pays a cost counts once there while each
   cost is only `{T}` and taps, for one mana, and at most 6 such permanents and 64
   choices of uses are
-  involved; else it counts twice, so the bound is never too low. In doubt the
-  ability is listed. Still listed though they may end in a rollback: one the bound
+  involved; else it counts twice, so the bound is never too low for tap costs. It
+  takes all other mana from the ordinary walk, so its "no" is not certain where that
+  walk is short for life, for a sacrifice, or for a card the payment itself puts into
+  the graveyard. In doubt the ability is listed. Still listed though they may end in a rollback: one the bound
   allows and the board does not, a mana ability of another kind that taps the
   permanent such a cost needs, and, for an activation whose own cost taps
   permanents, one

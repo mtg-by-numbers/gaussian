@@ -35,6 +35,12 @@ group! {
     /// whose own `{T}` is still to be paid, and lists a colour nothing pays after (wrong,
     /// CR 118.3, 602.2b).
     ReservedSourceTapsAgain,
+    /// The window's test takes a supply that counts a cost of two taps short as proof, and
+    /// drops a colour of a source that taps nothing else (wrong, CR 118.3, 605.3a).
+    ShortWalkUnsaid,
+    /// The window's test takes a source sacrificed for its mana as tapped only, counts
+    /// that mana again, and lists a colour nothing can pay after (wrong, CR 701.21a).
+    GoneSourceOnlyTapped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -48,6 +54,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MissedTapsUnsaid, "pay-window-missed-taps-unsaid"),
     (M::FirstPairingOnly, "pay-window-first-pairing-only"),
     (M::ReservedSourceTapsAgain, "pay-window-reserved-source-taps-again"),
+    (M::ShortWalkUnsaid, "pay-window-short-walk-unsaid"),
+    (M::GoneSourceOnlyTapped, "pay-window-gone-source-only-tapped"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -108,6 +116,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "only-the-colour-that-pays-is-listed-while-the-spare-creature-is-the-ability-s-own-source",
         ],
     ),
+    (
+        M::ShortWalkUnsaid,
+        &["605.3a", "118.3"],
+        &["a-land-s-colour-is-listed-while-two-creatures-that-make-mana-can-be-tapped-for-the-other"],
+    ),
+    (
+        M::GoneSourceOnlyTapped,
+        &["701.21a", "118.3"],
+        &["a-creature-sacrificed-for-one-colour-does-not-also-give-the-other"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -121,4 +139,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MissedTapsUnsaid, "gx-core::control::activate::tap_cost::another"),
     (M::FirstPairingOnly, "gx-core::control::activate::sacrifice"),
     (M::ReservedSourceTapsAgain, "gx-core::control::activate::tap_cost::more"),
+    (M::ShortWalkUnsaid, "gx-core::control::activate::tap_cost::pairing"),
+    (M::GoneSourceOnlyTapped, "gx-core::control::activate::tap_cost::pairing"),
 ];
