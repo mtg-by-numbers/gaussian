@@ -44,6 +44,9 @@ use gx_view::sba_cand::follow_seen;
 use super::{Ctx, GameStore, StepError};
 use crate::act::echo;
 
+mod hideaway;
+pub(crate) use hideaway::hides;
+
 /// Rows gathered per walk; a longer list is finished by the next walk.
 const ROWS: usize = 32;
 
@@ -192,6 +195,7 @@ fn emit_change_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<(), StepError> {
     for ev in changes {
         cx.emit_with(ev, &[])?;
+        hideaway::new_controller_looks(cx, ev.a, ev.seat())?;
         if echo_face(cx, ev.a) {
             echo::regain(cx, ev.a, ev.seat(), b)?;
         }
