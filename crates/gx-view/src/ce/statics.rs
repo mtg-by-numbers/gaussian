@@ -101,10 +101,19 @@ fn may_function(
         && statics.is_none_or(|w| slot.pile != 0 || part::CardMasks::has(w, slot.card))
 }
 
+/// The statics of face `face` of `card`: none for a face-down profile, the copiable values of a
+/// face-down object, which have no text (CR 708.2a, 707.2).
+pub(super) fn statics_of(prog: &dyn Program, card: u16, face: u8) -> &[part::Static] {
+    if face & copy_val::PROFILE != 0 {
+        &[]
+    } else {
+        prog.statics(card, face)
+    }
+}
+
 /// The card and face whose statics the object in slot `si` has (CR 707.2, 611.3a): the copiable
-/// values of the entry copy record that scopes it, else its own card and up face. A face-down
-/// copy has none of either (708.2a: `add` skips it first), and a face-down profile names no
-/// card. Cost: one scan of the records, which the callers that hold `ce`'s header bit
+/// values of the entry copy record that scopes it, else its own card and up face. A copy of a
+/// face-down object names a face-down profile, which has none ([`statics_of`]). Cost: one scan of the records, which the callers that hold `ce`'s header bit
 /// (`copies`) skip when it is clear.
 #[inline]
 pub(crate) fn source_face(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, si: usize) -> (u16, u8) {
@@ -130,8 +139,8 @@ pub(crate) fn entry_face(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, e: &CeE
 }
 
 /// The copy value of the newest live copy record (a layer-1a part: an entry copy's, or a
-/// resolved spell's "becomes a copy", CR 707.2, 613.2a) whose scope holds slot `si`, if any and
-/// if it names a card face (a face-down profile does not).
+/// resolved spell's "becomes a copy", CR 707.2, 613.2a) whose scope holds slot `si`, if any. It
+/// may name a face-down profile.
 #[inline(never)]
 fn entry_copy(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, si: usize) -> Option<u32> {
     // Wrong engine (debug builds only): the copy's statics are the printed card's (CR 707.2).
@@ -172,7 +181,14 @@ fn entry_copy(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, si: usize) -> Opti
         }
     }
     let (_, v) = best?;
-    (copy_val::face(v) & copy_val::PROFILE == 0).then_some(v)
+    // Wrong engine (debug builds only): a copy of a face-down object keeps the printed card's
+    // statics (CR 708.2a).
+    if copy_val::face(v) & copy_val::PROFILE != 0
+        && gx_state::mutant::on("face-down-copy-keeps-printed-statics")
+    {
+        return None;
+    }
+    Some(v)
 }
 
 /// Whether record `r`'s first part is a layer-1a copy.
@@ -423,7 +439,7 @@ fn add_face_statics(
     (has_copy, conds, monarch): (bool, bool, bool),
     (effect, effects): (&mut usize, usize),
 ) -> Result<(), DeriveError> {
-    let statics = prog.statics(card, face);
+    let statics = statics_of(prog, card, face);
     if statics.is_empty() {
         return Ok(());
     }

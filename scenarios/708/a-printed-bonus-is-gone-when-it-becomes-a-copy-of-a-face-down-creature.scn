@@ -1,0 +1,39 @@
+# CR 707.2, 708.2a: a creature that becomes a copy of a face-down creature has no text, so its own
+# printed bonus for other creatures stops while it is the copy: the bear is 2/2, not 3/3.
+scenario a-printed-bonus-is-gone-when-it-becomes-a-copy-of-a-face-down-creature
+cites 708.2a
+source cr-rule 708.2a
+seats 2
+format duel
+tag oracle copy layers
+def "Hidden Bird" oracle 000d5588-5a4c-434e-988d-396632ade42c
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Captain" oracle 2cc439e8-d112-44e6-bc5a-6e99333c519a
+def "Mirror Rite" oracle 026b7221-0caf-4c8b-8c1b-e7de836797b7
+
+[setup]
+card p1 battlefield "Hidden Bird" as @hidden face-down
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Captain" as @captain
+card p1 hand "Mirror Rite" as @rite
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+mana p1 {U}{U}{2}
+turn p1 main1
+priority p1
+
+[expect]
+power @bear 3
+
+[actions]
+p1 cast @rite
+p1 choose 1
+p1 choose 1
+p1 choose target @hidden
+p1 pass
+p2 pass
+
+[expect]
+power @bear 2
+power @captain 2
+power @hidden 2

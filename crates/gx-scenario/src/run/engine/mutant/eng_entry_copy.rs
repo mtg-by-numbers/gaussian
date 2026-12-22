@@ -42,6 +42,9 @@ group! {
     /// a resolved spell made a copy keeps its own printed ones, so the ability the copied card
     /// grants to tokens is lost (wrong, CR 707.2, 613.1f).
     SpellCopyKeepsPrintedStatics,
+    /// A creature that becomes a copy of a face-down creature keeps the static abilities of its
+    /// own printed card, a counted size among them (wrong, CR 707.2, 708.2a).
+    FaceDownCopyKeepsStatics,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -57,6 +60,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopyHasNoHaste, "entry-copy-has-no-haste"),
     (M::CopyLastsForGood, "entry-copy-lasts-for-good"),
     (M::SpellCopyKeepsPrintedStatics, "copy-statics-entry-record-only"),
+    (
+        M::FaceDownCopyKeepsStatics,
+        "face-down-copy-keeps-printed-statics",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -74,10 +81,20 @@ const SPELL_COPY: &str = "a-spell-made-copy-has-the-copied-static-ability-that-g
 const SPELL_COPY_ENDS: &str = "a-spell-made-copy-that-ends-no-longer-has-the-copied-static-ability";
 const COPIED: &str = "a-permanent-that-enters-as-a-copy-has-the-entry-and-trigger-of-the-copied-card";
 
+const FD_SIZE: &str =
+    "a-counted-size-is-gone-when-it-becomes-a-copy-of-a-face-down-creature";
+const FD_BONUS: &str = "a-printed-bonus-is-gone-when-it-becomes-a-copy-of-a-face-down-creature";
+const FD_TOKEN: &str = "a-copy-of-a-face-down-token-has-no-counted-size";
+
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::LateCopyRecord, &["614.12"], &[COPIED]),
+    (
+        M::FaceDownCopyKeepsStatics,
+        &["708.2a"],
+        &[FD_SIZE, FD_BONUS, FD_TOKEN],
+    ),
     (M::PumpedCopy, &["707.5"], &[COPIED]),
     (M::PrintedEntryKept, &["614.12"], &[COPIED]),
     (M::CopyAsksOnce, &["707.5"], &[ASKED_AGAIN]),
