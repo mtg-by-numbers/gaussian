@@ -505,6 +505,15 @@ pub(super) fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     super::splice::Ops(cx).targets_legal(o, spell, (by, colours))
 }
 
+/// Whether the cast frame at `at` chooses new targets for a spell already on
+/// the stack or for a copy (CR 115.7, 707.10c).
+fn renewing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> bool {
+    cx.read(at + super::FLAGS, 1) as u8 & super::resolving::flag::NEW_TARGETS != 0
+}
+
 /// The stage after the targets (CR 601.2d): the shares when the spell divides and has a
 /// chosen target (at a place, or a pick of the run word it divides over), else the check.
 fn after_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -514,7 +523,11 @@ fn after_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     spell: &Spell<'_>,
 ) -> Result<Flow, StepError> {
     let prog = cx.env.derive.prog;
+    // CR 115.7f, 707.10c: the division was made as the spell was cast, so new
+    // targets ask no share.
+    let divides = !renewing(cx, f.at as usize) || gx_state::mutant::on("new-targets-divides-again");
     if spell.divide > 0
+        && divides
         && let Some(first) = super::divide::next(cx.g, (prog, cx.env.has_casting), spell, o, 0)
     {
         cx.set(f.at as usize + CURSOR, 1, first as u64)?;
@@ -610,6 +623,17 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     };
     if next != i {
         cx.set(at + CURSOR, 1, next as u64)?;
+    }
+    // CR 115.7d, 707.10c: new targets replace the ones the spell has; a place
+    // left unchosen as it was cast stays so, and the number is not raised.
+    if renewing(cx, at)
+        && targets_of(cx.g, o, next + 1)
+            .get(next)
+            .is_some_and(|&v| v == crate::exec::UNCHOSEN)
+        && !gx_state::mutant::on("new-targets-adds-one")
+    {
+        cx.set(at + CURSOR, 1, next as u64 + 1)?;
+        return Ok(Flow::Continue);
     }
     // CR 707.10c: a copy's target with nothing to choose is left as it is.
     if super::resolving::nothing_to_choose(cx, f, o)? {
