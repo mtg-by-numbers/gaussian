@@ -51,7 +51,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::RadAbilityStaysOnStack,
-        &["122.1i", "608.2n"],
+        &["122.1i"],
         &["rad-ability-leaves-the-stack-once-it-resolves"],
     ),
 ];

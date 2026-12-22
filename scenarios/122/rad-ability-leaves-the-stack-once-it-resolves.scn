@@ -2,8 +2,8 @@
 # further round of passes does not resolve it again: one mill, one life lost
 # and one counter removed (CR 122.1i).
 scenario rad-ability-leaves-the-stack-once-it-resolves
-cites 122.1i 608.2n
-source cr-rule 608.2n
+cites 122.1i
+source cr-rule 122.1i
 seats 4
 format duel
 tag counters mill
