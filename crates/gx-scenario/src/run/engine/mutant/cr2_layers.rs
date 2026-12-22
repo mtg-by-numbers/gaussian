@@ -77,7 +77,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ColourAddReplaces, &["105.3"]),
     (M::TypeAddDropped, &["205.1b", "613.1", "208.3a"]),
     (M::EffectsFirst, &["613.7a", "613.7b"]),
-    (M::NoncreatureKeepsSize, &["208.3"]),
     (M::FaceSizeDropped, &["208.1"]),
     (M::NoSizeIsOne, &["208.5"]),
     (
@@ -97,6 +96,16 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // It rewrites a stand-in's printed face, which a real card has not.
+    (
+        M::NoncreatureKeepsSize,
+        &["208.3"],
+        &[
+            "a-noncreature-has-no-size-until-it-is-a-creature",
+            "a-vehicle-without-a-crew-is-no-creature",
+            "reduce-by-power-counts-no-noncreature",
+        ],
+    ),
     (
         M::CountSkipsYards,
         &["613.4c"],

@@ -22,6 +22,9 @@ group! {
     /// A noncreature artifact has the power and toughness it prints
     /// (CR 301.7a).
     NoncreatureArtifactHasSize,
+    /// An effect reads the power of a permanent that is no creature now
+    /// (CR 208.3, 608.2h).
+    NoncreatureSizeRead,
     /// A permanent that becomes a creature has a 0/0 printed size, not the
     /// one it prints (CR 301.7b).
     VehicleSizeZero,
@@ -85,6 +88,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EquipmentFalls, "illegal-equipment-to-graveyard"),
     (M::AttachedNeedsAttachKind, "attached-needs-attach-kind"),
     (M::NoncreatureArtifactHasSize, "noncreature-artifact-has-size"),
+    (M::NoncreatureSizeRead, "noncreature-size-read"),
     (M::VehicleSizeZero, "vehicle-size-zero"),
     (M::PutTransformedIgnoresLayout, "put-transformed-any-layout"),
     (M::SpellBackFaceLeavesItsZone, "spell-back-face-leaves-its-zone"),
@@ -133,6 +137,15 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // Scoped: the other citers of 208.3 read the size in a filter or on the board.
+    (
+        M::NoncreatureSizeRead,
+        &["208.3"],
+        &[
+            "a-real-station-counts-no-power-of-a-permanent-that-is-no-creature-now",
+            "a-real-creature-that-is-no-creature-now-deals-no-damage-by-its-power",
+        ],
+    ),
     // 301.5c has two halves; this one is the Equipment on a non-creature.
     (
         M::EquipmentFalls,
@@ -216,6 +229,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachedNeedsAttachKind, "gx-view::chars"),
     (M::AttachedNeedsAttachKind, "gx-compile::filter"),
     (M::NoncreatureArtifactHasSize, "gx-view::chars"),
+    (M::NoncreatureSizeRead, "gx-view::chars"),
     (M::VehicleSizeZero, "gx-view::chars"),
     (M::PutTransformedIgnoresLayout, "gx-core::exec"),
     (M::SpellBackFaceLeavesItsZone, "gx-core::exec"),

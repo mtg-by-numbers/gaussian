@@ -617,8 +617,8 @@ impl Exec<'_> {
                 // Engine point: a departed object's controller is not read (CR 701.44c).
                 prop::CONTROLLER if gx_state::mutant::on("lki-controller-unread") => None,
                 prop::CONTROLLER => Some(u32::from(e.controller())),
-                prop::POWER => Some(e.power as i32 as u32),
-                prop::TOUGHNESS => Some(e.toughness as i32 as u32),
+                prop::POWER => Some(gx_view::chars::size_of(&e, false) as i32 as u32),
+                prop::TOUGHNESS => Some(gx_view::chars::size_of(&e, true) as i32 as u32),
                 prop::MANA_VALUE => Some(u32::from(e.mana_value)),
                 prop::COLOR_COUNT => Some(colour_count::of(&e)),
                 _ => None,
@@ -660,8 +660,8 @@ impl Exec<'_> {
                 Some(e) => Some(u32::from(e.controller())),
                 None => g.regions().slots.get(si).map(|s| u32::from(s.controller())),
             },
-            prop::POWER => e.map(|e| e.power as i32 as u32),
-            prop::TOUGHNESS => e.map(|e| e.toughness as i32 as u32),
+            prop::POWER => e.map(|e| gx_view::chars::size_of(&e, false) as i32 as u32),
+            prop::TOUGHNESS => e.map(|e| gx_view::chars::size_of(&e, true) as i32 as u32),
             prop::MANA_VALUE => e.map(|e| u32::from(e.mana_value)),
             // CR 105.2, 202.2: how many colours it is now.
             prop::COLOR_COUNT => e.map(|e| colour_count::of(&e)),

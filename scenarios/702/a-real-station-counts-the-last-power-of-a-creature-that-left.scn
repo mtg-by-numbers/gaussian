@@ -1,0 +1,43 @@
+# Four seats. CR 702.184a, 608.2h: as the noncreature case, but the tapped second copy
+# (Oracle id dfe8f77a-cc26-438b-92ae-2ca7a91f813b) is destroyed in response (Oracle id
+# 938b4e2c-88d9-4637-bc00-e228920c9a78) while it is a creature. It is gone, so its
+# power as it last existed on the battlefield counts: six counters.
+scenario a-real-station-counts-the-last-power-of-a-creature-that-left
+cites 702.184a 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag keyword activate counters oracle multiplayer
+def "Card A" oracle dfe8f77a-cc26-438b-92ae-2ca7a91f813b
+def "Card B" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Card A" as @first
+card p1 battlefield "Card A" as @second counter charge 3
+card p2 hand "Card B" as @kill
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @first
+p1 choose @second
+p1 pass
+p2 cast @kill target @second
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @second graveyard
+counter @first charge 6
