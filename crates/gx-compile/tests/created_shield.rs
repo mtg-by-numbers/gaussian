@@ -473,9 +473,11 @@ fn prevent_next_from_chosen_source_compiles_for_all_recipient_shapes() {
         t0.contains("CHOOSE_OBJS")
             && row.abilities[0].words.contains(&gx_prog::op::choose_objs::pack(1, 1, gx_prog::op::choose_objs::SOURCE))
     );
-    assert!(t0.contains("SHIELD ctx.controller, r") && t0.contains(", #129"));
+    // The chosen source's colours ride above the form (CR 615.9): red 8, black
+    // or red 12, in the high byte.
+    assert!(t0.contains("SHIELD ctx.controller, r") && t0.contains(", #2177"));
     assert!(t1.contains("GET r") && t1.contains(", #129") && row.abilities[0].created.is_empty());
-    assert!(t2.contains("SHIELD #0, r") && t2.contains(", #130"));
+    assert!(t2.contains("SHIELD #0, r") && t2.contains(", #3202"));
 
     let mut sp = spell(vec![eff(
         Filter::Type(CardType::Artifact),
@@ -485,7 +487,7 @@ fn prevent_next_from_chosen_source_compiles_for_all_recipient_shapes() {
         b.targets = vec![creature_target()];
     }
     let ts = dis(&layout::compile(&sp, &st).unwrap().ops);
-    assert!(ts.contains("SHIELD r0, r") && ts.contains(", #129"));
+    assert!(ts.contains("SHIELD r0, r") && ts.contains(", #8321"));
 
     let mana = Card {
         types: vec![CardType::Artifact],

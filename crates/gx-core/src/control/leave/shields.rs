@@ -84,7 +84,8 @@ pub fn shield_ends<G: GameStore>(
             let ends = match ends {
                 Ends::Leavers(m) => {
                     let any_recip = sh.flags & shield_flag::BODY == 0
-                        && sh.source_filter == gx_view::repl_index::filter::SHIELD_SOURCE_ANY;
+                        && gx_view::repl_index::filter::shield_code(sh.source_filter)
+                            == gx_view::repl_index::filter::SHIELD_SOURCE_ANY;
                     let seat = (!any_recip && sh.recipient < crate::exec::SEAT_LIMIT)
                         .then_some(sh.recipient as u8);
                     let owner = (!any_recip)

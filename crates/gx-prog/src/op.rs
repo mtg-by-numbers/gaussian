@@ -74,3 +74,17 @@ pub const SHIELD_REDIRECT_YOU: u16 = 0x91;
 pub const SHIELD_ONCE_SOURCE_YOU: u16 = 0x92;
 /// `SHIELD` form: `SHIELD_ONCE_SOURCE_ANY` that redirects to the controller (CR 614.9).
 pub const SHIELD_ONCE_SOURCE_ANY_YOU: u16 = 0x93;
+/// A chosen-source `SHIELD` form carries, from this bit up, the properties of
+/// the source the shield rechecks as damage would be dealt (CR 615.9,
+/// 609.7b): the bits below; none set means no property. A source with any one
+/// of them passes. The row keeps them in its source filter at the same bit.
+pub const SHIELD_PROPS_SHIFT: u32 = 8;
+/// Property bits 0 to 4: the colours, in WUBRG order (CR 105.2).
+pub const SHIELD_PROP_COLOURS: u8 = 0x1F;
+/// Property: an artifact.
+pub const SHIELD_PROP_ARTIFACT: u8 = 0x20;
+/// Property: a land.
+pub const SHIELD_PROP_LAND: u8 = 0x40;
+/// Form only: the colour the creating permanent chose as it entered, which
+/// `SHIELD` turns into its colour bit (CR 607.2); never in a row.
+pub const SHIELD_PROP_CHOSEN: u8 = 0x80;

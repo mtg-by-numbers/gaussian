@@ -329,7 +329,7 @@ pub const DIE: u16 = 1 << 1;
 pub const ENTER: u16 = 1;
 
 /// WUBRG offset from [`filter::COLOUR_W`] (CR 105.1).
-const fn colour_index(c: Colour) -> u16 {
+pub(crate) const fn colour_index(c: Colour) -> u16 {
     match c {
         Colour::W => 0,
         Colour::U => 1,

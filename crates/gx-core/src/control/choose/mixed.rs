@@ -211,7 +211,7 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
     let shields = r.shields.iter().enumerate().filter_map(|(k, sh)| {
         let once = sh.flags & gx_state::event::emit::shield_flag::ONCE != 0;
         let named = matches!(
-            sh.source_filter,
+            gx_view::repl_index::filter::shield_code(sh.source_filter),
             gx_view::repl_index::filter::SHIELD_SOURCE
                 | gx_view::repl_index::filter::SHIELD_SOURCE_ANY
         );

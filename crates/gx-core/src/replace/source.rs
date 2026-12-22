@@ -1,6 +1,7 @@
 //! `gx-core::replace::source`: reads of a damage source for a replacement's
 //! source clause (CR 109.2c, 205.3, 615.2).
 
+use gx_prog::op;
 use gx_state::event::EmitStore;
 use gx_state::zone;
 use gx_view::chars;
@@ -147,4 +148,38 @@ pub(super) fn quality<G: EmitStore + ?Sized>(
         return Some(true);
     }
     Some(source_chars(g, ch, obj).is_some_and(|e| test(&e)))
+}
+
+/// The land bit of `chars::types` (CR 305).
+const LAND: u16 = 1 << 8;
+
+/// Whether damage source `src` is the one the chosen-source shield row
+/// `shield` names (CR 615.6, 400.7) and still has a property the row asks for
+/// (CR 615.9, 609.7b): else nothing is prevented and the shield is not used.
+pub(super) fn chosen<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    shield: u16,
+    src: u32,
+) -> bool {
+    if shield == gx_view::repl_index::NIL {
+        return false;
+    }
+    let row = g.regions().shields.get(usize::from(shield)).copied();
+    let Some(sh) = row.filter(|sh| sh.source != 0 && sh.source == src) else {
+        return false;
+    };
+    let props = (sh.source_filter >> op::SHIELD_PROPS_SHIFT) as u8;
+    // Wrong engine (debug builds only): the source's properties are not
+    // rechecked as the damage would be dealt.
+    if props == 0 || gx_state::mutant::on("chosen-source-shield-keeps-no-properties") {
+        return true;
+    }
+    source_chars(g, ch, src).is_some_and(|e| {
+        let types = chars::types(&e);
+        chars::colours(&e) & props & op::SHIELD_PROP_COLOURS != 0
+            || (props & op::SHIELD_PROP_ARTIFACT != 0
+                && types & crate::control::combat::ty::ARTIFACT != 0)
+            || (props & op::SHIELD_PROP_LAND != 0 && types & LAND != 0)
+    })
 }

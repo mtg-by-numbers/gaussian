@@ -336,11 +336,7 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
         {
             return true;
         }
-        return e.shield != gx_view::repl_index::NIL
-            && g.regions()
-                .shields
-                .get(usize::from(e.shield))
-                .is_some_and(|sh| sh.source != 0 && sh.source == src);
+        return source_mod::chosen(g, ch, e.shield, src);
     }
     // The source clause of a created prevention (CR 615.2): every creature
     // but the one subtype its routine names.
