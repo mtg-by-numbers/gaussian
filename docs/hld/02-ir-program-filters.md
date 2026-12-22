@@ -755,10 +755,11 @@ counters) and again, with the new seat, in the batch of each `ControlChange`
 (`control::follow`; it clears `ECHO_ASKED` when set). A trigger
 row's `cond::ECHO` holds while the source is a phased-in battlefield permanent
 of the trigger's controller whose `ECHO_SEAT` names that seat and has
-`ECHO_ASKED` clear. Putting such a trigger on the stack designates `ECHO_ASKED` in the same batch
-(`control::trigger`), so the question is asked once per gain whether the
-trigger resolves, is countered or never resolves; a departed source writes
-nothing. Nothing clears the facts: they go with their object (400.7; neither is carried). No
+`ECHO_ASKED` clear. As a seat's upkeep step begins, after the trigger rows
+have read the step's event, `echo::upkeep` designates `ECHO_ASKED` on each of
+that seat's permanents with the mark, so the question is asked once per gain
+whether or not the echo triggered (a permanent with no abilities then triggers
+nothing later either, CR 702.30a) and whatever becomes of the trigger. Nothing clears the facts: they go with their object (400.7; neither is carried). No
 event kind, opcode or reserve byte; the resolution-time test of 603.4 is the
 existing `GET CONTROLLER` against `ctx.controller`.
 

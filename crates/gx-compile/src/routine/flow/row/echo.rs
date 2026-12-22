@@ -2,8 +2,8 @@
 //! echo's intervening "if" (CR 702.30a, 603.4).
 //!
 //! When the upkeep begins the trigger row tests `cond::ECHO` (the engine's
-//! "echo due" mark, `gx-core::act::echo`; [`row`]); putting the trigger
-//! records that the question was asked. On resolution the mark is no longer
+//! "echo due" mark, `gx-core::act::echo`; [`row`]); the upkeep that has begun
+//! then records that the question was asked. On resolution the mark is no longer
 //! "due", so the routine re-tests what can still change: the source is the
 //! same object, on the battlefield, under this ability's controller
 //! ([`test`]: `GET rD, ctx.self, #CONTROLLER`, `EQ rD, rD, you`). A source

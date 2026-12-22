@@ -131,8 +131,8 @@ group! {
     /// An echo trigger's "echo is due" test is dropped: every upkeep of the
     /// controller triggers it (CR 702.30a, 603.4).
     EchoDueIgnored,
-    /// Putting an echo trigger does not record that the question was asked:
-    /// a countered trigger leaves the echo due at the next upkeep (CR 702.30a).
+    /// No upkeep records that the echo question was asked: a countered trigger,
+    /// or one that never triggered, leaves the echo due later (CR 702.30a).
     EchoAskedNotRecorded,
 }
 
@@ -374,8 +374,8 @@ impl M {
         }
     }
 
-    /// Clears the asked fact of every slot, as if putting the echo trigger
-    /// recorded nothing (CR 702.30a broken).
+    /// Clears the asked fact of every slot, as if the upkeep step recorded
+    /// nothing (CR 702.30a broken).
     fn unask_echo<G: Layout>(g: &mut Game<G>) {
         for w in g.g.regions().facts.iter_mut() {
             *w = gx_state::facts::put(*w, gx_state::facts::ECHO_ASKED, 0);
