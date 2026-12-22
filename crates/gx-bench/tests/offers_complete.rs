@@ -446,6 +446,23 @@ fn a_cast_window_lists_a_tap_of_another_only_where_the_cast_can_be_finished() {
     assert!(kept > 0, "no window lists such a source");
 }
 
+/// A cast that is undone completes nothing, though it resets the loop detection's counters
+/// (CR 733.4): seed 416's `{G}{U}` spell beside a `{G}`/`{U}` land and one source that taps two
+/// creatures for a colour, whose white cannot pay for it (CR 601.2g, 601.2h).
+#[test]
+fn an_undone_cast_is_no_completion() {
+    let Ok(pool) = gx_bench::real_cmdr::link::Pool::load() else {
+        return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+    };
+    let (_, windows) =
+        offers::windows::of_board(&pool, &offers::corpus::CORPUS, 416, 300).expect("a board");
+    let (white, green) = (0x2000_2800, 0x2000_2804);
+    let first = |(p, w): &&(u32, offers::windows::Window)| *p == 0x3000_2e00 && w.path.is_empty();
+    let (_, w) = windows.iter().find(first).expect("the cast's first window");
+    assert!(w.done.contains(&green), "{:x?}", w.done);
+    assert!(!w.done.contains(&white), "{:x?}", w.done);
+}
+
 /// Boards no seed draws, each holding a shape an issue named, checked like the seeded ones: a
 /// finding on any fails (#6473; Oracle ids). No seed can draw them: the corpus's cost changers are
 /// cards in hand, and a seeded board holds one permanent at most beside its mana sources.

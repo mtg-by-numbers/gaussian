@@ -22,6 +22,9 @@ group! {
     /// A walk that leaves out a source's conversion says nothing of it, so the window's
     /// test drops a colour that would pay for the conversion (wrong, CR 601.2g).
     LeftOutUnsaid,
+    /// The window's test takes a supply that never taps a mana source for a cost of two
+    /// taps as the whole of it, and drops a colour that can pay (wrong, CR 118.3).
+    MissedTapsUnsaid,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,6 +34,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HelperTapsTwice, "pay-window-helper-taps-twice"),
     (M::TappedHelperIsGone, "pay-window-tapped-helper-is-gone"),
     (M::LeftOutUnsaid, "coupled-left-out-unsaid"),
+    (M::MissedTapsUnsaid, "pay-window-missed-taps-unsaid"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -62,6 +66,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "605.3a"],
         &["a-colour-that-pays-for-another-source-s-mana-ability-is-listed"],
     ),
+    (
+        M::MissedTapsUnsaid,
+        &["118.3", "605.3a"],
+        &["a-colour-is-listed-while-two-creatures-that-make-mana-can-be-tapped-for-the-rest"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -71,4 +80,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HelperTapsTwice, "gx-core::control::activate::tap_cost::another"),
     (M::TappedHelperIsGone, "gx-core::control::activate::tap_cost::another"),
     (M::LeftOutUnsaid, "gx-core::control::activate::potential::coupled"),
+    (M::MissedTapsUnsaid, "gx-core::control::activate::tap_cost::another"),
 ];

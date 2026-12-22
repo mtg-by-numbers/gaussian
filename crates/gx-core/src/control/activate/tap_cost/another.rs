@@ -13,14 +13,15 @@
 //!
 //! [`judge`] calls an ability dead only when no set pays, whichever way each other
 //! source chooses ([`pays_for_taps`]). Past its walks, or when a walk built its supply
-//! short, it says neither, and the caller answers as for any `{T}` ability.
+//! short, it says neither, and the caller answers as for any `{T}` ability; where any walk
+//! may be short ([`walks_short`]) it calls each live.
 
 use gx_state::event::mana as unit;
 use gx_view::act_sets;
 use gx_view::derive::Buffer;
 
 use super::super::potential::{chosen_ty, each, life_cost, merge_all, pays_for_taps};
-use super::super::{Met, SkipSlots, bar::Lost, plain, try_potential_into_without_life};
+use super::super::{Met, SkipSlots, bar::Lost, plain, try_potential_into_without_life, walk};
 use super::*;
 use crate::mana::{self, Supply};
 
@@ -156,6 +157,10 @@ impl TapCost {
         if k < n {
             return Ok((0, group));
         }
+        // "Live", not neither: the caller's own test trusts the same walks.
+        if walks_short(cx, seat, slot)? {
+            return Ok((group, 0));
+        }
         if n > TAP_SET_MAX || sets(k, n) > SETS_MAX || group.count_ones() as usize > PEERS {
             return Ok((0, 0));
         }
@@ -219,6 +224,37 @@ impl TapCost {
         }
         Ok((live, open | dead))
     }
+}
+
+/// Whether a walk can count the mana of `seat` short once `slot` is tapped: another source
+/// has a cost that taps two or more, which a walk lets take only permanents that make no
+/// mana (`potential::legs::convert`; #6408). "It does not pay" is then no proof.
+fn walks_short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> Result<bool, StepError> {
+    // Engine point (CR 601.2g, 605.3a): a short walk hides a colour that can pay.
+    if gx_state::mutant::on("pay-window-missed-taps-unsaid") {
+        return Ok(false);
+    }
+    let (prog, mut short) = (cx.env.derive.prog, false);
+    walk(cx, seat, true, true, |cx, s, mut want| {
+        let at = plain::face_of(cx.g, &*cx.d, prog, s);
+        while want != 0 && s != slot {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            short |= plain::ability_in(&*cx.d, prog, at, s, i).is_some_and(|(ab, _)| {
+                let two = ab
+                    .costs
+                    .iter()
+                    .any(|l| l.kind == leg::TAP_UNTAPPED && l.n > 1);
+                ab.mana && two
+            });
+        }
+        Ok(!short)
+    })?;
+    Ok(short)
 }
 
 /// What the abilities `group` of `slot` add, one entry each.

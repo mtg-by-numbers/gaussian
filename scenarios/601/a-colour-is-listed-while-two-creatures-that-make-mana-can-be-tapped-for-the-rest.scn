@@ -1,0 +1,58 @@
+# p1 casts a real {G}{W} creature (Oracle id a35c2e20-eb90-4132-b65f-be1fcb569819). Two
+# copies of a real creature add one mana of any colour for {T} and a tap of an untapped
+# creature (Oracle id 5e2736e6-b812-43a4-bd79-6f6095344fe1); a third adds one of any
+# colour for the tap of two untapped creatures of its type (Oracle id
+# 667c5676-7a18-4fa9-b965-b26797538e23), as are two that add {B} and {C} for {T} (Oracle
+# ids 3a48541a-240b-4406-945c-1d0d032eca25 and 2fcc69ff-8ab5-4e14-afe3-db892049a872);
+# one has no mana ability (Oracle id ec49dfcf-d16d-4621-af4b-4a6f09043221). p1 adds blue
+# first, with the third source tapped for it. The second copy can still tap the last
+# creature for white, and the third source, whose cost has no {T}, then taps the {B} and
+# {C} creatures for green (CR 118.3, 605.3a). So the second copy's white and
+# green are listed (CR 601.2g; #6734).
+scenario a-colour-is-listed-while-two-creatures-that-make-mana-can-be-tapped-for-the-rest
+cites 601.2g 605.3a 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 667c5676-7a18-4fa9-b965-b26797538e23
+def "Card B" oracle a35c2e20-eb90-4132-b65f-be1fcb569819
+def "Card C" oracle 5e2736e6-b812-43a4-bd79-6f6095344fe1
+def "Card D" oracle 3a48541a-240b-4406-945c-1d0d032eca25
+def "Card E" oracle 2fcc69ff-8ab5-4e14-afe3-db892049a872
+def "Card F" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card C" as @c1
+card p1 battlefield "Card C" as @c2
+card p1 battlefield "Card D" as @d
+card p1 battlefield "Card E" as @e
+card p1 battlefield "Card F" as @f
+card p1 hand "Card B" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @c1 ability 1
+p1 choose @a
+
+[expect]
+decision p1 choose
+offered activate @c2 0
+offered activate @c2 4
+
+[actions]
+p1 activate @c2 ability 0
+p1 choose @f
+p1 activate @a ability 4
+p1 choose @d
+p1 choose @e
+
+[expect]
+tapped @d
+tapped @e
+zone @spell stack

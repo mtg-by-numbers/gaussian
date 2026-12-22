@@ -10,6 +10,8 @@
 //! creature you control: add {G}" beside a creature `HELP`, and the hand holds `SPELL`, whose
 //! cost is {G}. The cast is payable (tap `HELP` for the cost, then `SRC` for {G}).
 
+use core::mem::offset_of;
+
 use gx_core::control::cast::autopay;
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::step::id::MAIN1;
@@ -25,6 +27,7 @@ use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
+use gx_state::store::d04_control_stack::FrameGame;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::features::Features;
@@ -576,7 +579,16 @@ impl Arena for Hand {
             .is_some_and(|a| autopay::mechanical_admit(&a, u128::MAX) != 0)
     }
     fn same(&self, other: &Self) -> bool {
-        *self.g == *other.g
+        // The loop detection's counters (CR 733.4), which an undone cast resets, are no part of
+        // the position: `forced`, `ring_n`, `ring_at` and `ring` of the bottom frame.
+        let mut o = other.g.clone();
+        for r in [
+            offset_of!(FrameGame, forced)..offset_of!(FrameGame, reserve),
+            offset_of!(FrameGame, ring)..FrameGame::SIZE,
+        ] {
+            o.frames[r.clone()].copy_from_slice(&self.g.frames[r]);
+        }
+        *self.g == *o
     }
     fn card(&self, slot: u16) -> u16 {
         self.g.slots[usize::from(slot)].card
