@@ -9,11 +9,17 @@ group! {
     SetAdds,
     /// The chosen type is loaded where the part does not read it (wrong, CR 608.2d).
     RegisterSwapped,
+    /// The register that holds the chosen type is taken again for the object or the set the effect
+    /// is on, so another value is read as the type (wrong, CR 608.2d).
+    RegisterReused,
     /// "Until end of turn" lasts with no end (wrong, CR 514.2, 611.2a).
     NeverEnds,
 }
 
 const REPLACES: &str = "a-real-becomes-the-creature-type-chosen-replaces-the-printed-types";
+const HOST: &str = "a-real-aura-makes-its-creature-the-creature-type-chosen";
+const EACH: &str = "a-real-type-choice-reaches-each-creature-its-player-controls";
+const LAST_HOST: &str = "a-type-choice-of-an-aura-that-left-reaches-its-last-host";
 const CLEANUP: &str = "a-real-becomes-the-creature-type-chosen-ends-in-cleanup";
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -22,12 +28,14 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SetAdds, &["205.3m"], &[REPLACES]),
     (M::RegisterSwapped, &["205.3m"], &[REPLACES]),
+    (M::RegisterReused, &["205.3m", "608.2h"], &[HOST, EACH, LAST_HOST]),
     (M::NeverEnds, &["205.3m"], &[CLEANUP]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
     (M::SetAdds, "gx-compile::effects"),
     (M::RegisterSwapped, "gx-compile::effects"),
+    (M::RegisterReused, "gx-compile::routine"),
     (M::NeverEnds, "gx-compile::effects"),
 ];
 
@@ -36,6 +44,7 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::SetAdds => "chosen-type-set-adds",
         M::RegisterSwapped => "chosen-type-register-swapped",
+        M::RegisterReused => "chosen-type-register-reused",
         M::NeverEnds => "chosen-type-indefinite",
     }
 }

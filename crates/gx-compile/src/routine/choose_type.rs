@@ -14,6 +14,7 @@
 
 use super::Text;
 use crate::filter::Refusal;
+use gx_ir::effect::Effect;
 
 /// Emits the choice (module docs).
 pub(super) fn line(t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -35,4 +36,18 @@ pub(crate) fn reg(t: &Text<'_>) -> Option<u8> {
             .parse()
             .ok()
     })
+}
+
+/// The register of [`reg`] while an effect of the body sets a creature type from it: the effect
+/// reads it after it finds its object or set, so no register taken for those may be this one
+/// (CR 608.2d). `None` for a body that only filters by the type, which the resolving object keeps.
+pub(super) fn kept(t: &Text<'_>) -> Option<u8> {
+    // Wrong compile (CR 608.2d): the choice is given up, and the next register taken writes over it.
+    if crate::toggle::on("chosen-type-register-reused") {
+        return None;
+    }
+    let sets =
+        |e: &&Effect| matches!(e, Effect::Continuous(x) if crate::effects::sets_chosen_type(x));
+    let r = reg(t)?;
+    crate::walk::all(t.effects).iter().any(sets).then_some(r)
 }
