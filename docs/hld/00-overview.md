@@ -130,6 +130,7 @@ not listed here does not exist.
 | | `trigger` | observe: events to triggered abilities, delayed triggers | `index` |
 | | `mana` | mana pool, payment, restrictions | `op`, `check` |
 | | `cost` | cost totals and payment order (CR 601.2f to h, 118) | `op`, `check` |
+| | `judge` | whether a total can still be paid when an object has two uses, and a plan that pays it: a pure function over a question ([05](05-cast-resolve.md#the-judge)) | `check` |
 | | `target` | target legality and rechecks (CR 115, 608.2b) | `check` |
 | | `legal` | the legal list at a decision | `decision` |
 | | `verify` | full recompute and compare (planned feature; not built) | `check` |

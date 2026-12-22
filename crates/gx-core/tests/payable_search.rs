@@ -1,7 +1,7 @@
 //! A generated search over small boards of invented cards (#6704): the priority listing offers a
 //! spell exactly when some order of mana abilities pays for it (CR 601.2g, 601.2h, 605.3a, 118.3).
 //!
-//! The answer comes from a player that knows nothing of the engine ([`reach`]): from the board it
+//! The answer comes from a player that knows nothing of the engine ([`reach_from`]): from the board it
 //! activates every mana ability it can, in every order, and keeps each position it meets. The
 //! listing is then asked about every pool met, and about one pip more, with the permanents in
 //! every slot order and with flexible sources off and on. Both directions count: a spell that can
@@ -19,6 +19,8 @@ use gx_compile::layout::types as ty;
 
 #[path = "payable_search/engine.rs"]
 mod engine;
+#[path = "payable_search/judge.rs"]
+mod judge;
 #[path = "payable_search/known.rs"]
 mod known;
 
@@ -147,9 +149,13 @@ fn activate(cards: &[usize], at: At, p: usize, a: &Act) -> Vec<At> {
     }
 }
 
-/// Every position some order of activations reaches from the untouched board (CR 605.3a).
-fn reach(cards: &[usize]) -> BTreeSet<At> {
-    let start = At { tapped: 0, gone: 0, hand: HAND, yard: YARD, life: LIFE, pool: [0; 4] };
+/// The untouched board.
+fn start() -> At {
+    At { tapped: 0, gone: 0, hand: HAND, yard: YARD, life: LIFE, pool: [0; 4] }
+}
+
+/// Every position some order of activations reaches from `start` (CR 605.3a).
+fn reach_from(cards: &[usize], start: At) -> BTreeSet<At> {
     let (mut seen, mut open) = (BTreeSet::from([start]), vec![start]);
     while let Some(at) = open.pop() {
         for (p, &c) in cards.iter().enumerate() {
@@ -169,12 +175,17 @@ type Pips = (u8, u8, u8, u8);
 /// The pools the spell can be paid from: each with the generic pips convoke adds, and for the
 /// sacrifice only where a creature is left (tapped or not, CR 701.21a) after the mana (CR 601.2h).
 fn pools(cards: &[usize], mode: Mode) -> BTreeSet<(Pool, u8)> {
+    pools_from(cards, start(), mode)
+}
+
+/// [`pools`] from the position `start` on.
+fn pools_from(cards: &[usize], start: At, mode: Mode) -> BTreeSet<(Pool, u8)> {
     let left = |at: &At, no: u8| {
         let live = |&q: &usize| CARDS[cards[q]].types & ty::CREATURE != 0 && no & 1 << q == 0;
         debug_assert!(no & at.gone == at.gone);
         (0..cards.len()).filter(live).count() as u8
     };
-    let all = reach(cards);
+    let all = reach_from(cards, start);
     let way = |at: &At| match mode {
         Mode::Plain => Some((at.pool, 0)),
         Mode::Convoke => Some((at.pool, left(at, at.gone | at.tapped))),

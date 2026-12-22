@@ -910,6 +910,58 @@ signature, name, power and toughness), with no count limit: copies and tokens
 of one card make the same supply for a leg's filter by type, subtype, colour or
 power, so a board of many like creatures costs a few walks.
 
+#### The judge
+
+Built, with no caller yet: every listing and window still answers as described above. The walk
+gives each object one use before it knows the total, and second tries repair the boards where
+that was the wrong one. `gx-core::judge` answers for such a board in one place: with these
+objects, this pool and this life, can this total with the play's own object costs still be paid?
+
+**The question** (`judge::Question`) is plain data; the judge reads no store. It holds the pool,
+the life, the locked total with its `admit` mask, the mana abilities, what the play's own cost
+takes, and three sets of objects: tapped, gone, in the graveyard. So its three callers ask the
+same thing:
+
+- the listing asks it of the position;
+- the mana window asks it of the position after one more answer: what that answer used is in the
+  sets, its mana is in the pool;
+- automatic payment takes the first step of the plan that comes with a yes (`Plan::steps`).
+
+A cost that is one whole or another (a choice of costs, a mode) is one question each.
+
+**The answer** is yes with a plan, no, or unknown. A window hides an answer only on a no;
+automatic payment steps only on a yes; on unknown the caller does what it does without the
+judge. These are never a no:
+
+- the caller left out something that could help (`Question::more`): today a mana ability that
+  costs mana, and a "tapped for mana" trigger. What the caller leaves out can only help, so a yes
+  stands. What could also hurt, a replacement of the mana, is not asked at all;
+- only a card the payment itself puts into the graveyard could pay a graveyard cost
+  (`Question::fed`);
+- the search asked for `BUDGET` payments (256) or visited 16 times as many nodes;
+- the question does not fit the fixed arrays, or its mana the supply's.
+
+**The search.** Each object is given at most one tap (its own `{T}`, a part of another source's
+cost, a part of the play's, or convoke and improvise) and at most one way to leave (its own
+sacrifice, another source's cost, the play's), CR 118.3. Three things keep it small and right:
+
+- *A bound from above.* Before each object, the most mana every ability could still add, objects
+  without their uses counted for everything at once. When even that does not pay, the branch is
+  cut. The bound is never too low.
+- *An order at the end* (`judge::order`). An object leaves after everything else it is used for,
+  and what is tapped to pay the total does not leave for mana before it (CR 601.2g, 601.2h). An
+  activation never takes what another one needs but by such a leaving, so the plan is found by
+  making any activation that can be made next; if some are left, they form a circle.
+- *The exact matcher at the end.* `mana::pays` decides over the pool and the mana made, so
+  restricted mana, snow and mana of any colour are matched as everywhere.
+
+Delve takes the cards in the graveyard that no cost took, and what a mana ability sacrificed or
+discarded before (CR 702.66a, 601.2h).
+
+**Checked** against a player that makes every activation in every order: `payable_search/judge.rs`
+on the invented cards, from every position the player reaches, and `tests/judge.rs` on dealt
+questions with the shapes those cards leave out. Each plan is played out as well.
+
 #### Activation cost parts
 
 An activated ability's cost parts
