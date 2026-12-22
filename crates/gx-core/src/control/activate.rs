@@ -118,7 +118,7 @@ pub(crate) use sacrifice::{
     try_first_life, try_first_sacrificing, try_list_paying_for, try_list_paying_for_tap_pay,
     try_lists,
 };
-pub(crate) use tap_cost::TapCost;
+pub(crate) use tap_cost::{TapCost, needs as needs_source};
 pub(crate) use tapping::try_first_tapping;
 use walk::walk;
 pub(crate) use walk::{controlled, each, mana_mask, try_controlled};

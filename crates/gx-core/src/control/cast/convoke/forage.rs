@@ -59,7 +59,7 @@ fn test<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx,
         tp,
         ((seat, admit), want),
-        (skip, &activate::Bar::NONE),
+        (skip, None, &activate::Bar::NONE),
         &mut s,
     )?;
     let mut t = *total;

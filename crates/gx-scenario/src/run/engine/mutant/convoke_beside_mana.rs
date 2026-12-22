@@ -18,6 +18,9 @@ group! {
     /// Only the walk's own choice of what a sacrifice leg takes is counted, so
     /// a candidate it took never taps to pay.
     KeptSupplyUnchecked,
+    /// A source being given up still counts as there for another creature's mana ability
+    /// to tap, so that creature's convoke unit is left out (wrong, CR 601.2g, 702.51a; #6952).
+    ManaBySourceLeftOut,
 }
 
 pub const POINTS: &[(M, &str)] = &[
@@ -25,6 +28,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SacrificedVictimAlsoTaps, "tap-pay-beside-sacrificed-victim"),
     (M::UntappedManaEitherOr, "tap-pay-either-or-untapped-mana"),
     (M::KeptSupplyUnchecked, "tap-pay-kept-supply-unchecked"),
+    (M::ManaBySourceLeftOut, "tap-pay-mana-by-source-left-out"),
 ];
 pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -51,10 +55,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-sacrificed-for-mana-does-not-also-convoke",
         ],
     ),
+    (
+        M::ManaBySourceLeftOut,
+        &["702.51a", "601.2g"],
+        &["a-creature-is-sacrificed-for-mana-while-the-one-that-could-tap-it-convokes"],
+    ),
 ];
 pub const HOMES: &[(M, &str)] = &[
     (M::OwnSacrificeAlsoTaps, "gx-core::control::activate::potential::coupled::exclusive"),
     (M::SacrificedVictimAlsoTaps, "gx-core::control::activate::potential::legs::kinds"),
     (M::UntappedManaEitherOr, "gx-core::control::activate::potential::coupled::exclusive"),
     (M::KeptSupplyUnchecked, "gx-core::control::cast::convoke::kept"),
+    (M::ManaBySourceLeftOut, "gx-core::control::cast::convoke::kept"),
 ];

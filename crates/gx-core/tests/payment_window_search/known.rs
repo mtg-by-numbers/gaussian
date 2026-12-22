@@ -193,11 +193,6 @@ pub const TAPS: &[(u32, &str, &str)] = &[
          Sacrifice BEACON HAVEN WISP WITCH 0300*1",
     ),
     (
-        6952,
-        "HIDDEN source",
-        "Convoke BEACON WISP NOVICE BEACON+B 2011*2",
-    ),
-    (
         6406,
         "HIDDEN source",
         "Delve BEACON LOOM WISP BEACON 0031*1, Delve PEAT WISP WISP LOOM+B 1042*4",

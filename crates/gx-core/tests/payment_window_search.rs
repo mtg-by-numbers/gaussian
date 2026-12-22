@@ -733,6 +733,31 @@ fn three_sources_offer_what_pays() {
     hold(&found, known::THREE);
 }
 
+/// CR 601.2g, 605.3a, 702.51a (#6952): a source given up for mana is listed while a creature
+/// whose mana ability could tap only it convokes for the rest.
+#[test]
+fn a_source_given_up_is_listed_while_the_creature_that_could_tap_it_convokes() {
+    let boards: [(&[&str], _); 4] = [
+        (&["WISP", "BEACON"], (0, 0, 1, 1)),
+        (&["WISP", "WISP", "BEACON"], (0, 0, 2, 1)),
+        (&["BEACON", "WISP", "NOVICE", "BEACON"], (1, 0, 1, 1)),
+        // Nothing to mistake: the other creature makes no mana.
+        (&["WISP", "HUSK"], (0, 0, 1, 1)),
+    ];
+    for (cards, cost) in boards {
+        let at: Vec<_> = cards.iter().map(|c| at(c)).collect();
+        let found = walk(&at, &STARTS[0], Mode::Convoke, cost).found;
+        let hidden: Vec<_> = found.iter().filter(|f| f.kind == "HIDDEN").collect();
+        assert!(hidden.is_empty(), "{cards:?}: {hidden:?}");
+    }
+    // A creature the source's own cost taps does not convoke beside it.
+    let taken = ["SPIRE", "BEACON", "WISP", "BEACON"].map(at);
+    let found = walk(&taken, &STARTS[0], Mode::Convoke, (0, 0, 1, 3)).found;
+    let after = "help, WISP@2, done";
+    let dead = |f: &&Finding| f.path == after && f.question == "tapping-source";
+    assert_eq!(found.iter().find(dead), None);
+}
+
 /// The larger search, which holds nothing: prints each finding, the smallest board first. Set
 /// `GX_WINDOW_N`, `GX_WINDOW_SEED` and `GX_WINDOW_CARDS` (cards on a board).
 #[test]
