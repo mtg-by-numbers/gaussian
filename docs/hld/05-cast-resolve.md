@@ -706,7 +706,9 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   source cannot tap: CR 601.2g, 601.2h, 118.3); the leg takes such a source
   last (`coupled::spare_kind`, #6401). In the window, a generic cost of
   more than two units paid from the pool leaves the one or two units the total
-  still needs (`activate::filter`, CR 601.2g).
+  still needs (`activate::filter`, CR 601.2g). The choice is among the units that
+  cost admits, restricted ones too; restricted mana it does not admit stays in the
+  pool and changes nothing (CR 106.6; #6921).
   An ability of that shape whose cost also discards a card, sacrifices another
   permanent or exiles a graveyard card (`potential::coupled::pooled`; "{B},
   {T}, discard a card: add {B}{B}{B}", "{B}, {T}, sacrifice a creature: add
@@ -1284,8 +1286,7 @@ answering the window with those abilities in slot order, less the
   for abilities of artifacts pays an artifact's filter with no one-option
   question. The filter's payers are floated before it, so its own
   payment (the pool, which pays by the same matching) spends exactly them. A
-  restricted unit in the pool, a cost past two units or sixteen candidates, or a
-  surplus whose spent unit the matching picks wrongly for the rest gives no
+  cost past two units or sixteen candidates, or a surplus whose spent unit the matching picks wrongly for the rest gives no
   step: the window is posed as without the option, and the cast stays payable
   by hand. A board with no coupled entry runs one potential walk and nothing
   more. A filter that no set of floats can help is left out by one question on

@@ -1,0 +1,35 @@
+# The same payment as in
+# mana-the-rest-needs-stays-when-restricted-mana-is-in-the-pool without the restricted
+# {U}: the {1} takes the {R}, and {G} and {G} pay the spell (CR 601.2g, 605.3a).
+scenario mana-the-rest-needs-stays-when-no-restricted-mana-is-in-the-pool
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card C" oracle 1436dd81-496e-42a5-b210-fb5b9cdf073f
+def "Card D" oracle da587161-da7e-48ae-8af6-7f02ee71afd8
+
+[setup]
+card p1 battlefield "Card A" as @green
+card p1 battlefield "Card B" as @red
+card p1 battlefield "Card C" as @filter
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+p1 activate @green ability 0
+p1 activate @red ability 0
+p1 activate @filter ability 0
+
+[expect]
+zone @spell stack
