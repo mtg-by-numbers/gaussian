@@ -1,0 +1,31 @@
+# CR 614.1a, 614.6, 111.1: the added token is made by the effect whose creation
+# is replaced, so what the effect says of its tokens holds for it too. Card A
+# (Oracle id 6f83da19-fd89-44ec-88f3-0c3fddfbd1b2) makes a tapped artifact token
+# as it enters; Card B (Oracle id 9070c98b-fd01-4eeb-a4ec-fc464946c7c0) adds a
+# token of another kind.
+scenario a-real-added-token-of-another-kind-enters-tapped-like-the-tokens-the-effect-makes
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace token oracle
+def "Card A" oracle 6f83da19-fd89-44ec-88f3-0c3fddfbd1b2
+def "Card B" oracle 9070c98b-fd01-4eeb-a4ec-fc464946c7c0
+
+[setup]
+card p1 battlefield "Card B" as @adder
+card p1 hand "Card A" as @maker
+await @added "Thopter"
+mana p1 {9}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @maker
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+tapped @added

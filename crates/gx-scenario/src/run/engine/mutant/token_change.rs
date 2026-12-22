@@ -38,6 +38,15 @@ group! {
     /// A doubler cloning an extra token drops its extra-token mark so copy-only
     /// readers treat the doubled extra as a copy (wrong, CR 614.1a, 616.1).
     RepeatDropsExtra,
+    /// An added token enters untapped although the effect makes its tokens
+    /// tapped (wrong, CR 614.6).
+    AddedUntapped,
+    /// Another replacement's "enters tapped" is carried to an added token it
+    /// does not meet (wrong, CR 614.12).
+    AddedTakesReplacedTapped,
+    /// An "enters tapped" replacement that met the tokens does not meet the
+    /// added one (wrong, CR 614.12).
+    AddedNotMetByTapping,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -53,6 +62,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MaySwapsOneRow, "token-may-swaps-one-row"),
     (M::MayFacesNotUsed, "token-may-faces-not-used"),
     (M::RepeatDropsExtra, "token-repeat-drops-extra"),
+    (M::AddedUntapped, "added-token-untapped"),
+    (M::AddedTakesReplacedTapped, "added-token-takes-replaced-tapped"),
+    (M::AddedNotMetByTapping, "added-token-not-met-by-tapping"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -129,6 +141,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.1a", "616.1", "702.116a"],
         &["a-myriad-extra-token-doubled-in-the-same-event-is-still-not-a-copy"],
     ),
+    (
+        M::AddedUntapped,
+        &["614.1a"],
+        &[
+            "a-real-added-token-of-another-kind-enters-tapped-like-the-tokens-the-effect-makes",
+            "a-real-added-token-attacks-and-is-tapped-like-the-tokens-the-effect-makes",
+        ],
+    ),
+    (
+        M::AddedTakesReplacedTapped,
+        &["614.1a"],
+        &["a-real-added-token-is-not-tapped-by-a-replacement-that-taps-only-the-others"],
+    ),
+    (
+        M::AddedNotMetByTapping,
+        &["614.1a"],
+        &["a-real-added-creature-token-is-tapped-by-the-replacement-that-taps-the-others"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -144,4 +174,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MaySwapsOneRow, "gx-core::replace"),
     (M::MayFacesNotUsed, "gx-core::replace"),
     (M::RepeatDropsExtra, "gx-core::replace"),
+    (M::AddedUntapped, "gx-core::replace"),
+    (M::AddedTakesReplacedTapped, "gx-core::replace"),
+    (M::AddedNotMetByTapping, "gx-core::replace"),
 ];
