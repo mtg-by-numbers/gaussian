@@ -10,11 +10,17 @@
 //! to 12 (the activated ability holds no pile, CR 731), and `PopStack` and
 //! `CopyStack` count it with the rest (CR 608.2h, 113.7a).
 //!
+//! With cause bit [`source_lki_cause::HOST`] it is the object the ability's source is, or
+//! last was, attached to (CR 301.5, 303.4, 608.2h). Its row goes where a second row of
+//! the ability goes: `pile` of an activated ability, `cast_x` of a triggered one with no
+//! subject row. [`HOST_ROW`] in `pile` says that the second row is the host's
+//! ([`ability_host_row`]).
+//!
 //! All validation and journal saves happen before the first store write.
 
 use super::lki::lki_ref;
 use super::*;
-use crate::event::push_ability::LKI_MASK;
+use crate::event::push_ability::{ACTIVATED, LKI_MASK};
 
 /// `SourceLki.cause` bits.
 pub mod source_lki_cause {
@@ -24,6 +30,41 @@ pub mod source_lki_cause {
     /// The image is of the object the activated ability's cost named (its
     /// choice word 0), held in `pile` instead of `cast_flags`.
     pub const PAID: u8 = 2;
+    /// The image is of the object the ability's source is or last was attached to.
+    pub const HOST: u8 = 4;
+}
+
+/// `Slot.pile` bit of a stack ability whose second `Lki` row is its source's host's
+/// (CR 608.2h), not the paid object's (`pile`) or the event subject's (`cast_x`).
+pub const HOST_ROW: u16 = 0x2000;
+
+/// The object the source of stack ability `s` is attached to, or was as it left
+/// (its held row's `attached`; CR 301.5, 303.4, 608.2h); 0 for none.
+#[must_use]
+pub fn ability_source_host(slots: &[Slot], lki: &[Lki], s: &Slot) -> u32 {
+    let src = ObjRef::from_u32(s.stack_source);
+    if let Some(x) = crate::store::resolve(slots, src).and_then(|i| slots.get(usize::from(i))) {
+        return x.attached;
+    }
+    usize::from(s.cast_flags & LKI_MASK)
+        .checked_sub(1)
+        .and_then(|row| lki.get(row))
+        .filter(|l| l.old == s.stack_source)
+        .map_or(0, |l| l.attached)
+}
+
+/// The `Lki` row stack ability `s` holds of its source's host, if it holds one
+/// ([`HOST_ROW`]; CR 608.2h).
+#[must_use]
+pub fn ability_host_row(s: &Slot) -> Option<usize> {
+    if s.stack_source == 0 || s.pile & HOST_ROW == 0 {
+        return None;
+    }
+    let held = match s.cast_flags & ACTIVATED {
+        0 => s.cast_x,
+        _ => s.pile & LKI_MASK,
+    };
+    usize::from(held).checked_sub(1)
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -39,11 +80,12 @@ impl<B: MarkOps> Regions<'_, B> {
         let bad = EmitError::BadOperand(K::SourceLki);
         let si = self.live(ev.b)?;
         let paid = ev.cause & source_lki_cause::PAID != 0;
+        let host = ev.cause & source_lki_cause::HOST != 0;
         let slot = self
             .slots
             .get(si)
             .filter(|s| s.zone == zone::stack(self.n) && s.stack_source != 0)
-            .filter(|s| !paid || s.cast_flags & crate::event::push_ability::ACTIVATED != 0)
+            .filter(|s| !paid || (!host && s.cast_flags & ACTIVATED != 0))
             .copied()
             .ok_or(bad)?;
         let words = payload.get(ev.a as usize..).ok_or(bad)?;
@@ -54,8 +96,16 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             None
         };
-        let held = if paid { slot.pile } else { slot.cast_flags };
-        let named = if paid {
+        // A triggered ability's second row goes in `cast_x`, its subject's place.
+        let sub = host && slot.cast_flags & ACTIVATED == 0;
+        let held = match (sub, paid || host) {
+            (true, _) => slot.cast_x | slot.pile & LKI_MASK,
+            (_, true) => slot.pile,
+            _ => slot.cast_flags,
+        };
+        let named = if host {
+            ability_source_host(self.slots, self.lki, &slot)
+        } else if paid {
             // Choice word 0 is the object the cost named (`power_x`).
             crate::event::stack_word::run(slot.choice_at)
                 .and_then(|(first, _)| self.choices.get(first).copied())
@@ -89,17 +139,26 @@ impl<B: MarkOps> Regions<'_, B> {
             ev.batch,
         )?;
         self.lki_save(row, fresh, ev.batch)?;
-        let at = if paid {
-            slot_at::PILE
+        if host || paid {
+            self.save_slot(si, slot_at::PILE, 2, ev.batch)?;
         } else {
-            slot_at::CAST_FLAGS
-        };
-        self.save_slot(si, at, 2, ev.batch)?;
+            self.save_slot(si, slot_at::CAST_FLAGS, 2, ev.batch)?;
+        }
+        if sub {
+            self.save_slot(si, slot_at::CAST_X, 2, ev.batch)?;
+        }
         // Then write.
         self.lki_hold(row, fresh, &img, 1, facts, &mut spills);
         if let Some(x) = self.slots.get_mut(si) {
-            let f = if paid { &mut x.pile } else { &mut x.cast_flags };
+            let f = match (sub, paid || host) {
+                (true, _) => &mut x.cast_x,
+                (_, true) => &mut x.pile,
+                _ => &mut x.cast_flags,
+            };
             *f = (*f & !LKI_MASK) | (lki_ref(row as u16) & LKI_MASK);
+            if host {
+                x.pile |= HOST_ROW;
+            }
         }
         Ok((ObjRef::NONE, Touched::default()))
     }

@@ -389,7 +389,7 @@ pub use group::{
 };
 pub use group_lki::group_lki_cause;
 pub(super) use restore::restore;
-pub use source_lki::source_lki_cause;
+pub use source_lki::{HOST_ROW, ability_host_row, ability_source_host, source_lki_cause};
 pub(in crate::event::emit) use spill::Spills;
 pub use spill::{
     MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS, SpellImage, chain_head, combat_blocked_by,

@@ -6,8 +6,10 @@ use gx_state::store::{ObjRef, resolve};
 
 /// The object `source` is attached to now or, once it left the battlefield, the
 /// one it was last attached to (CR 608.2h), with its creature types (CR 205.3m,
-/// 702.73a); [`HostRef::EMPTY`] when `f` does not read it, or the host is gone
-/// or phased out. Test-only wrong engine: the source itself, not its host.
+/// 702.73a): as they are now, or as the host last had them when it left the battlefield
+/// while the ability waited ([`departed_host`](crate::act::lki::departed_host); CR 608.2h).
+/// [`HostRef::EMPTY`] when `f` does not read it, or the host is phased out. Test-only wrong
+/// engines: the source itself, not its host; a host that left shares nothing.
 pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
@@ -29,10 +31,14 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
             },
         }
     };
-    let Some(si) = resolve(g.regions().slots, ObjRef::from_u32(host)) else {
-        return HostRef::EMPTY;
+    let live = resolve(g.regions().slots, ObjRef::from_u32(host))
+        .and_then(|si| gx_view::chars::get(v, usize::from(si)));
+    let held = match live {
+        Some(e) => Some((host, e)),
+        None if gx_state::mutant::on("departed-host-types-unread") => None,
+        None => crate::act::lki::departed_host(g),
     };
-    let Some(e) = gx_view::chars::get(v, usize::from(si)) else {
+    let Some((host, e)) = held else {
         return HostRef::EMPTY;
     };
     let all = e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0;

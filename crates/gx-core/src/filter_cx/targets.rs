@@ -135,8 +135,10 @@ fn fill_hosts<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, f: &Filter, fx:
 
 /// Fills `fx.names` with the name ids of the targets in `fx.targets`, for a
 /// filter that compares names (CR 201.2a), and `fx.sigs` with their low signature
-/// words, for one that compares colours or card types (CR 105.2, 205.2a): an
-/// object that is gone, or a player, leaves 0, which matches nothing.
+/// words, for one that compares colours or card types (CR 105.2, 205.2a). A target the
+/// resolving object moved is read as it last existed (CR 608.2h), from the row its frame
+/// holds; a player, or an object gone with no row, leaves 0, which matches nothing.
+/// Test-only wrong engine: a target that left has no name, colour or card type.
 fn fill_names<G: gx_state::event::EmitStore + ?Sized, D: gx_view::derive::Buffer + ?Sized>(
     g: &mut G,
     d: &D,
@@ -152,10 +154,13 @@ fn fill_names<G: gx_state::event::EmitStore + ?Sized, D: gx_view::derive::Buffer
     }
     for (i, &t) in fx.targets.iter().enumerate() {
         let (mut name, mut sig) = (0, 0);
-        if t >= SEAT_LIMIT
-            && let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(t))
-            && let Some(e) = gx_view::chars::get(&d.view(), usize::from(si))
-        {
+        let e = match gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(t)) {
+            _ if t < SEAT_LIMIT => None,
+            Some(si) => gx_view::chars::get(&d.view(), usize::from(si)),
+            None if gx_state::mutant::on("departed-target-shares-nothing") => None,
+            None => crate::act::lki::held_lki(g, None, t),
+        };
+        if let Some(e) = e {
             (name, sig) = (e.name, u128::from_le_bytes(e.signature) as u32);
         }
         if names && let Some(n) = fx.names.get_mut(i) {

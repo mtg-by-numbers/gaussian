@@ -6,7 +6,7 @@
 //! Design: [08 "LKI"](../../../../docs/hld/08-triggers.md) and
 //! [04 "Data"](../../../../docs/hld/04-control-stack.md).
 
-use gx_state::event::emit::{NO_LKI, RESOLVE_KIND, RESOLVE_OBJ, frame};
+use gx_state::event::emit::{NO_LKI, RESOLVE_KIND, RESOLVE_OBJ, ability_host_row, frame};
 use gx_state::event::{EmitStore, push_ability, stack_word};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
@@ -427,7 +427,7 @@ fn resolving_subject_row<G: EmitStore + ?Sized>(g: &mut G) -> Option<Lki> {
     let top = resolving_stack_slot(g)?;
     let r = g.regions();
     let s = r.slots.get(top)?;
-    if s.stack_source == 0 {
+    if s.stack_source == 0 || ability_host_row(s).is_some() {
         return None;
     }
     let held = if s.cast_flags & ACTIVATED != 0 {
@@ -440,6 +440,17 @@ fn resolving_subject_row<G: EmitStore + ?Sized>(g: &mut G) -> Option<Lki> {
         return None;
     }
     r.lki.get(row).copied()
+}
+
+/// The last known characteristics of the object the resolving ability's source was
+/// attached to, with that object, once it left the battlefield while the ability waited
+/// (CR 301.5, 303.4, 608.2h): the ability's own row of it (`SourceLki`, cause `HOST`).
+pub(crate) fn departed_host<G: EmitStore + ?Sized>(g: &mut G) -> Option<(u32, ChEntry)> {
+    let top = resolving_stack_slot(g)?;
+    let r = g.regions();
+    let row = ability_host_row(r.slots.get(top)?)?;
+    let l = r.lki.get(row).filter(|_| !lki_is_free(r.lki_free, row))?;
+    Some((l.old, chars::from_bytes(&l.chars_copy)))
 }
 
 /// The host word `host` when it resolves and is phased in now (CR 400.7,

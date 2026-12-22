@@ -1726,6 +1726,13 @@ two compares and never a scan of the table.
 | an activated ability's cost-tapped object | `pile` bits 0 to 12, row + 1 | when it leaves the battlefield while the ability waits (`SourceLki` cause bit 1; owner decision 12-15) | built: `act::lki`, `pop_stack` releases; `CopyStack` takes one more |
 | a spell | none | a spell's source is the spell | none |
 
+**The host of an ability's source** (CR 301.5, 303.4, 608.2h; built, #6750) takes the
+ability's second row when it leaves the battlefield while the ability waits (`SourceLki`
+cause bit 2): `pile` of an activated ability, `cast_x` of a triggered one, with `pile`
+bit 13 (`HOST_ROW`) set. It is not held when that place already has a paid object's or a
+subject's row, nor for an activated ability with a choice word, whose cost may name an
+object. `filter_cx::host` reads it; `pop_stack` and `CopyStack` count it with the rest.
+
 **Holder capture** (new). When a battlefield object leaves while an ability object names
 it as `stack_source` or as its event subject and holds no row for it, phase 2 copies its
 pre-batch `chars` and the `ZoneMove` fold gives that object a reference. Only ability

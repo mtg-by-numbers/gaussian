@@ -1,0 +1,49 @@
+# CR 608.2h, 205.3m, 704.5m: the real aura (Oracle id
+# c2fb8d4c-b973-42a0-9e9c-7abd5cc2c22e) triggers at its controller's upkeep. With the
+# trigger on the stack that creature is destroyed, and the aura follows it
+# as a state-based action, so it was attached to nothing as it left. As the trigger
+# resolves, the cards looked at are compared with the creature types the enchanted
+# creature had as it left: the Elf among them may be put onto the battlefield.
+scenario a-real-upkeep-trigger-of-an-aura-reads-the-types-of-a-host-that-died
+cites 608.2h 205.3m 704.5m
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger attach subtype oracle multiplayer
+def "Card A" oracle c2fb8d4c-b973-42a0-9e9c-7abd5cc2c22e
+def "Card B" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Card C" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+
+[setup]
+card p1 battlefield "Card B" as @host
+card p1 battlefield "Card A" attached @host as @aura
+card p1 library "Card C" as @goblin
+card p1 library "Card B" as @elf
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end number 2
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 op DESTROY @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @elf
+not-offered choose @goblin
+
+[actions]
+p1 choose @elf
+
+[expect]
+zone @aura graveyard
+zone @host graveyard
+zone @elf battlefield
+zone @goblin library
