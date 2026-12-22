@@ -1,13 +1,18 @@
 //! `gx-compile::routine::players::together`: "each player searches their
-//! library for a card, puts it onto the battlefield, then shuffles" (CR 101.4,
-//! 701.23): every seat makes its choice in turn order, then the cards are put
-//! at once and every library is shuffled. In "each player may search", each
-//! seat answers and searches before the next is asked, and only a seat that
-//! said yes shuffles.
+//! library for a card, puts it onto the battlefield or into their hand, then
+//! shuffles" (CR 101.4, 608.2e, 701.23): every seat makes its choice in turn
+//! order, then the cards are revealed (when the text says so) and moved at once
+//! and every library is shuffled. In "each player may search", each seat
+//! answers and searches before the next is asked, and only a seat that said yes
+//! shuffles.
 //!
 //! | IR body | Ops |
 //! |---|---|
 //! | `Search`, `Put { Selected(0), Battlefield }`, `Shuffle` of the bound seat | `SET_OP s0, s0, #0`; `SET_OP sP, sP, #0`; `FOR_EACH_SEAT r, #seats, #e`, the search, `SET_OP sP, s0, #2`, `NEXT`; `BATCH_OPEN`; `FOR_EACH_IN o, sP, #e2`; `PUT_ONTO_BATTLEFIELD o, ctx.controller, #(tapped \| owner)`; `NEXT`; `BATCH_CLOSE`; `SHUFFLE` of each seat |
+//!
+//! A body that puts into the hand has `MOVE_SET sP, #1, #0` for the battlefield
+//! put, after a batch of `REVEAL o` over `sP` when the cards are revealed
+//! (CR 701.20a).
 //!
 //! A "may" body (`MayBy` the bound seat over those steps) adds `CHOOSE_MAY r, rs`
 //! and a jump past the search. The seats that said yes are the bits of `rM`,
@@ -21,10 +26,11 @@
 //! own library, so each card is put under its owner, the seat that found it.
 //! Any other body keeps `players::line`'s loop.
 
+use super::super::library::look::{each_in, reveal_mask};
 use super::super::{Compiled, Text, each_seat, line as effect, sacrifice};
 use super::bind;
 use crate::filter::Refusal;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::players::{ForEach, Seats};
@@ -33,30 +39,38 @@ use gx_prog::filter::{prop, seats};
 /// `PUT_ONTO_BATTLEFIELD`'s owner-control flag bit (`gx-core::exec::library::put_flag::OWNER`, CR 110.2a).
 const PUT_OWNER: u8 = 32;
 
-/// What [`shape`] found: whether the put is tapped, and the search; `may` when
-/// each seat is asked first (CR 608.2d).
+/// Where the body puts what each seat found.
+#[derive(Clone, Copy)]
+enum Into {
+    Battlefield { tapped: bool },
+    Hand { revealed: bool },
+}
+
+/// What [`shape`] found: the search and where its cards go; `may` when each
+/// seat is asked first (CR 608.2d).
 struct Found<'a> {
     search: &'a Effect,
-    tapped: bool,
+    into: Into,
     may: bool,
     shuffles: bool,
 }
 
 /// Whether the body of `x` is one search of the bound seat's own library, the
-/// put of what it found onto the battlefield, and any shuffles of that seat,
-/// with or without that seat's "may" around them.
+/// put of what it found onto the battlefield or into its hand (revealed first
+/// or not), and any shuffles of that seat, with or without that seat's "may"
+/// around them.
 fn shape(x: &ForEach) -> Option<Found<'_>> {
     let me = PlayerRef::Bound(x.binding);
     let (may, body) = match &x.body[..] {
         [Effect::MayBy(who, steps)] if *who == me => (true, &steps[..]),
         body => (false, body),
     };
-    let [
-        found @ Effect::Library(search),
-        Effect::Library(put),
-        rest @ ..,
-    ] = body
-    else {
+    let [found @ Effect::Library(search), rest @ ..] = body else {
+        return None;
+    };
+    let revealed = matches!(rest.first(), Some(Effect::Library(l))
+        if matches!(**l, Library::RevealFound(0)));
+    let [Effect::Library(put), rest @ ..] = rest.get(usize::from(revealed)..)? else {
         return None;
     };
     let searched = match &**search {
@@ -74,22 +88,27 @@ fn shape(x: &ForEach) -> Option<Found<'_>> {
         } => *searcher == me && *owner == me,
         _ => false,
     };
-    let Library::Put {
-        from: Chosen::Selected(0),
-        to: Dest::Battlefield,
-        tapped,
-        controller,
-    } = &**put
-    else {
-        return None;
+    let into = match &**put {
+        Library::Put {
+            from: Chosen::Selected(0),
+            to: Dest::Battlefield,
+            tapped,
+            controller,
+        } if *controller == me && !revealed => Into::Battlefield { tapped: *tapped },
+        Library::Put {
+            from: Chosen::Selected(0),
+            to: Dest::Zone(Destination::Hand),
+            ..
+        } => Into::Hand { revealed },
+        _ => return None,
     };
     let shuffles = rest.iter().all(|e| {
         matches!(e, Effect::Library(l)
             if matches!(&**l, Library::Shuffle(PlayerSet::One(p)) if *p == me))
     });
-    (searched && *controller == me && shuffles).then_some(Found {
+    (searched && shuffles).then_some(Found {
         search: found,
-        tapped: *tapped,
+        into,
         may,
         shuffles: !rest.is_empty(),
     })
@@ -130,7 +149,10 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         None
     };
     choose(x, &found, (code, picks), yes, c, t)?;
-    put(&found, picks, c, t)?;
+    match found.into {
+        Into::Battlefield { tapped } => put(tapped, picks, c, t)?,
+        Into::Hand { revealed } => to_hand(revealed, picks, c, t)?,
+    }
     match yes {
         _ if !found.shuffles => {}
         Some(mask) => shuffle_yes(code, mask, c, t)?,
@@ -198,10 +220,10 @@ fn choose(
 
 /// Puts the cards of the set `picks` onto the battlefield at once, each under
 /// its owner.
-fn put(found: &Found<'_>, picks: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+fn put(tapped: bool, picks: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let mark = t.next;
     let o = t.reg()?;
-    let flags = u8::from(found.tapped) | PUT_OWNER;
+    let flags = u8::from(tapped) | PUT_OWNER;
     t.lines.push("BATCH_OPEN".into());
     let at = t.pc();
     t.lines.push(String::new());
@@ -212,6 +234,20 @@ fn put(found: &Found<'_>, picks: u8, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     let out = t.pc();
     t.lines.push("BATCH_CLOSE".into());
     t.lines[at] = format!("FOR_EACH_IN r{o}, s{picks}, #{out}");
+    t.found_live = false;
+    t.release(mark, c);
+    Ok(())
+}
+
+/// Reveals the cards of the set `picks` at once when `revealed`, then moves
+/// them to their owners' hands at once (CR 701.20a, 608.2e).
+fn to_hand(revealed: bool, picks: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let mark = t.next;
+    if revealed {
+        let o = t.reg()?;
+        each_in(picks, o, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
+    }
+    t.lines.push(format!("MOVE_SET s{picks}, #1, #0"));
     t.found_live = false;
     t.release(mark, c);
     Ok(())
