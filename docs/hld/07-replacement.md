@@ -584,12 +584,13 @@ checks a `DamageDealt` row before its probe: a live damaged permanent whose
 `chars` protection byte names one of its live source's colours loses the row
 (result `PREVENTED`). It prevents all of the damage, so its place among
 plain replacement entries (616.1) cannot change the outcome, and those are
-not probed. A prevention shield that still serves the row is different (CR
-615.7: a shield is used up only when applied): the row is probed and the
-shield entries are the candidates of the 616.1 choice, asked of the damaged
-object's controller. Applying one uses it and protection then prevents the
-rest; declining one is protection first and leaves the shield whole (no
-split amount). Damage that can't be prevented (CR 615.12) is skipped by it. Cost: one `chars` byte per damage row probe, and the
+not probed. A prevention that does something when applied is different: a
+shield is used up (CR 615.7), a static prevention removes or puts counters or
+has another rider (615.5). The row is probed and those entries are the
+candidates of the 616.1 choice, asked of the damaged object's controller.
+Applying one does its work and protection then prevents what is left;
+declining one is protection first, so nothing of it happens (no split amount).
+A plain prevention is not asked about: either order leaves the same game. Damage that can't be prevented (CR 615.12) is skipped by it. Cost: one `chars` byte per damage row probe, and the
 source's colours only when that byte is set. A departed source's last known
 colours are not read.
 

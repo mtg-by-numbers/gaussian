@@ -6,13 +6,15 @@
 //! from one of the source's colours is prevented before any index entry
 //! is probed. It prevents all of it, so its order against a plain
 //! replacement effect cannot change the result, and those entries are not
-//! probed. A prevention shield on the same permanent is different (CR 615.7:
-//! a shield is used up only when applied): protection and the shield are
-//! both prevention effects, so the affected object's controller chooses the
-//! order (CR 615.1, 616.1). [`shield_cands`] keeps the shields that still
-//! serve the row as the choice's candidates: applying one uses it (then
-//! protection prevents the rest); declining one is protection first, and the
-//! shield stays whole. "Can't be prevented" (CR 615.12) is left whole.
+//! probed. A prevention that does something when it applies is different:
+//! a shield is used up only when applied (CR 615.7), and a static
+//! prevention may move counters or do something else with the damage it
+//! prevents (CR 615.5). Protection and it are both prevention effects, so
+//! the affected object's controller chooses the order (CR 615.1, 616.1).
+//! [`rivals`] keeps those entries that still serve the row as the choice's
+//! candidates: applying one does its work (protection prevents what is
+//! left); declining one is protection first, and nothing of it happens.
+//! "Can't be prevented" (CR 615.12) is left whole.
 //!
 //! Cost: one `chars` read of the damaged permanent per `DamageDealt` row
 //! probe (a byte compare: zero protection costs nothing more); the
@@ -21,6 +23,7 @@
 
 use gx_prog::filter::FilterCx;
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::store::{self, ObjRef};
 use gx_view::ce::part::Program;
 use gx_view::chars;
@@ -93,22 +96,37 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
     }
 }
 
-/// The shield entries of `cand` (a probe of a row protection prevents): the
-/// only candidates that order against protection (CR 616.1, 615.7).
-pub(super) fn shield_cands(idx: &ReplIndex<'_>, cand: &Bits) -> Bits {
+/// Whether applying entry `e` to damage that protection prevents anyway still
+/// changes the game, so its order against protection is a choice (CR 616.1): a
+/// shield, or a static prevention with something that follows it (CR 615.5). A
+/// plain prevention does not: either order leaves no damage and nothing else.
+pub(crate) fn matters(e: &ReplEntry) -> bool {
+    let id = e.routine;
+    // Engine point (CR 616.1, 702.16e): only a shield is ordered against protection.
+    let follows = !gx_state::mutant::on("protection-orders-shields-only")
+        && (super::counters::is_rider(id)
+            || super::then::is_then(id)
+            || super::then_from::is_from(id));
+    e.shield != repl_index::NIL || follows
+}
+
+/// The entries of `cand` (a probe of a row protection prevents) whose order
+/// against protection [`matters`]: the only candidates of the choice.
+pub(super) fn rivals(idx: &ReplIndex<'_>, cand: &Bits) -> Bits {
     let mut out = repl_index::EMPTY;
     let mut m = *cand;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
-        if idx.entry(i).shield != repl_index::NIL {
+        if matters(&idx.entry(i)) {
             repl_index::insert(&mut out, i);
         }
     }
     out
 }
 
-/// Whether protection prevents row `at` of `rows`, so a shield candidate of it
-/// is a choice (apply it, or decline it for protection first; CR 616.1).
+/// Whether protection prevents row `at` of `rows`, so a candidate of it that
+/// [`matters`] is a choice (apply it, or decline it for protection first;
+/// CR 616.1).
 pub(crate) fn contests<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
