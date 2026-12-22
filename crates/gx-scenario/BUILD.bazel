@@ -210,6 +210,7 @@ gx_tests(
         "vizier_splice",
         "vizier_state",
         "vizier_tokens",
+        "vizier_turn_up",
     ],
     census_data = [
         "activate_index",
@@ -297,6 +298,7 @@ gx_tests(
         "vizier_splice",
         "vizier_state",
         "vizier_tokens",
+        "vizier_turn_up",
     ],
     # One run of every wrong engine over the corpus: a target of its own.
     # Each of the four slow census files gets a target of its own (23 to 28 s of test time each on a

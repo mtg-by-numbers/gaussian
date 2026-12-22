@@ -12,7 +12,9 @@ impl<G: Layout> Game<G> {
     /// What keyword special action printed line `n` (from 0) of `handle` names
     /// in its current zone and state (CR 116.2b, 116.2f, 116.2h, 116.2k): a
     /// face-down-cast keyword is `TurnUp` on a face-down permanent on the
-    /// battlefield and `FaceDown` otherwise.
+    /// battlefield and `FaceDown` otherwise. Line 1 of a face-down permanent
+    /// with no ability of its own is turning it up, whatever its card (CR
+    /// 708.2a, 116.2b, 701.40b).
     pub(super) fn printed_special(&mut self, handle: &str, n: usize) -> Option<super::Special> {
         let slot = self.slot_of(handle).ok()? as usize;
         let (card, down, bf) = {
@@ -24,6 +26,9 @@ impl<G: Layout> Game<G> {
                 s.zone == zone::battlefield(r.n),
             )
         };
+        if down && bf && n == 0 && self.textless(slot) {
+            return Some(super::Special::TurnUp);
+        }
         let (card, face) = if down {
             (card, 0)
         } else {
@@ -45,6 +50,17 @@ impl<G: Layout> Game<G> {
             super::Special::FaceDown if down && bf => Some(super::Special::TurnUp),
             other => Some(other),
         }
+    }
+
+    /// Whether the object in `slot` has no activated ability and nothing
+    /// attached that might give it one we do not compile (CR 113.10a).
+    fn textless(&mut self, slot: usize) -> bool {
+        let at = self.ability_face(slot);
+        let v = gx_view::derive::Buffer::view(&*self.d);
+        gx_view::act_sets::ability_at(&self.prog, &v, at, slot, 0).is_none()
+            && gx_state::event::emit::attached_to(self.g.regions().slots, slot)
+                .next()
+                .is_none()
     }
 
     pub(super) fn fill_object_extras(

@@ -143,5 +143,6 @@ files! {
     vizier_splice = "vizier_splice.rs",
     vizier_state = "vizier_state.rs",
     vizier_tokens = "vizier_tokens.rs",
+    vizier_turn_up = "vizier_turn_up.rs",
     word_claims = "word_claims.rs",
 }
