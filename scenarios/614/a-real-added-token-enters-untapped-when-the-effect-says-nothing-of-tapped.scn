@@ -1,0 +1,28 @@
+# CR 614.1a, 111.1: control. Card A (Oracle id
+# 5b2364d7-a811-4595-a1b4-224c70555ffa) makes tokens and says nothing of tapped;
+# the token Card B (Oracle id f15b3b76-d38a-48db-bb44-3296183c8641) adds enters
+# untapped.
+scenario a-real-added-token-enters-untapped-when-the-effect-says-nothing-of-tapped
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace token oracle
+def "Card A" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+def "Card B" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+
+[setup]
+card p1 battlefield "Card B" as @adder
+card p1 hand "Card A" as @maker
+await @added "Squirrel"
+mana p1 {1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @maker
+p1 pass
+p2 pass
+
+[expect]
+untapped @added

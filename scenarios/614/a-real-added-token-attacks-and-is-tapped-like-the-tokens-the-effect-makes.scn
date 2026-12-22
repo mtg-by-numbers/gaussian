@@ -1,0 +1,33 @@
+# CR 614.1a, 111.1, 508.4: Card A (Oracle id
+# 9180f77f-c288-4a24-a35d-a16270b3d737) creates a token tapped and attacking as
+# it attacks; Card B (Oracle id f15b3b76-d38a-48db-bb44-3296183c8641) adds as
+# many tokens of another kind, which are tapped and attacking too.
+scenario a-real-added-token-attacks-and-is-tapped-like-the-tokens-the-effect-makes
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace token oracle
+def "Card A" oracle 9180f77f-c288-4a24-a35d-a16270b3d737
+def "Card B" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+
+[setup]
+card p1 battlefield "Card A" as @maker
+card p1 battlefield "Card B" as @adder
+await @added "Squirrel"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @maker p2
+p1 attack done
+p1 pass
+p2 pass
+
+[expect]
+attacking @added
+tapped @added

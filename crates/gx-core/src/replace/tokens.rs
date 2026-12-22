@@ -5,7 +5,7 @@
 //! wrong board.
 
 use super::{ReplEntry, ReplError, Rows, affected_ok, controller_of, result, slot_of};
-use gx_state::event::emit::{CREATE_EXTRA, CREATE_PATCH, CREATE_TOKEN};
+use gx_state::event::emit::{CREATE_EXTRA, CREATE_PATCH, CREATE_TOKEN, enter_face};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::free_scan;
 use gx_state::zone::Cause;
@@ -70,9 +70,10 @@ pub(super) fn repeat<G: EmitStore + ?Sized>(
 /// After a [`routine::REPEAT`] token rider (`TOKEN_PLUS` or `TOKEN_SWAP`)
 /// applied to creation row `at` (CR 614.1a, 111.1): "plus an additional token"
 /// stages one token of the rider's face for the replacement's controller as a
-/// child of the row, in a slot of its own, part of the same modified event (it
-/// is made by the replacement, so it enters neither tapped nor attacking); "that
-/// many ... instead" gives the row that face, its count, slot and flags kept.
+/// child of the row, in a slot of its own, part of the same modified event, so
+/// it enters tapped when the row does (CR 614.6; the attack of the effect that
+/// makes the row collects it with the others, 508.4); "that many ... instead"
+/// gives the row that face, its count, slot and flags kept.
 pub(super) fn rider<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
@@ -118,6 +119,21 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
     } else {
         1
     };
+    // Engine point (CR 614.6, wrong): the added token is never tapped.
+    // The event's flag is read as the effect's own word only while no
+    // replacement has tapped the row: another's "enters tapped" may not meet
+    // the added token (CR 614.6, 614.12).
+    let tapping = tapping(idx, rows.applied_of(at));
+    let replaced = tapping != EMPTY
+        // Engine point (CR 614.6, wrong): a replacement's "enters tapped" is
+        // read as the effect's.
+        && !gx_state::mutant::on("added-token-takes-replaced-tapped");
+    // Engine point (CR 614.6, wrong): the added token is never tapped.
+    let tapped = if replaced || gx_state::mutant::on("added-token-untapped") {
+        0
+    } else {
+        ev.flags() & enter_face::CREATE_TAPPED
+    };
     for _ in 0..many {
         let slot = fresh_slot(g, rows, ev)?.a & 0xFFFF;
         let make = Event::zone_move(
@@ -127,10 +143,36 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
             Cause::Create,
         )
         .with_b(u32::from(token) | u32::from(seat) << 24)
-        .with_flags(CREATE_EXTRA);
+        .with_flags(CREATE_EXTRA | tapped);
         rows.insert_child(at, make)?;
+        // Each of those meets the added token itself, a new object (CR
+        // 614.12): what taps the row may or may not tap it.
+        // Engine point (CR 614.12, wrong): what met the row does not meet the
+        // added token.
+        if gx_state::mutant::on("added-token-not-met-by-tapping") {
+            continue;
+        }
+        let mut open = rows.applied_of(at + 1);
+        open.iter_mut()
+            .zip(tapping.iter())
+            .for_each(|(w, t)| *w &= !*t);
+        rows.set_applied(at + 1, open)?;
     }
     Ok(())
+}
+
+/// The "enters tapped" replacements among the entries `applied`.
+fn tapping(idx: &ReplIndex<'_>, mut applied: Bits) -> Bits {
+    let mut out = EMPTY;
+    while let Some(j) = repl_index::first(&applied) {
+        repl_index::remove(&mut applied, j);
+        let r = idx.entry(j).routine;
+        if routine::form(r) == routine::ZONE_REPL && routine::arg(r) == super::zone_redirect::TAPPED
+        {
+            repl_index::insert(&mut out, j);
+        }
+    }
+    out
 }
 
 /// The other optional swap faces of entry `e`'s source: one replacement
