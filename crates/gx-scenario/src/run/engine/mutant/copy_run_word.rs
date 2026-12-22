@@ -29,6 +29,9 @@ group! {
     /// whose first target took the second's object may not leave the second unchanged,
     /// though an unchanged target may stay even when illegal (CR 707.10c; #6522).
     AnotherTargetReadsAsWord,
+    /// A copy with a place that has no legal object takes no new targets at all, though
+    /// another place could be changed (CR 707.10c, 115.7d; #6781).
+    GoneTargetBlocksTheRest,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -39,6 +42,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PlaceStrandsLater, "copy-place-strands-later"),
     (M::FilterPlaceKeepsRepeat, "copy-filter-place-keeps-repeat"),
     (M::AnotherTargetReadsAsWord, "copy-another-target-reads-as-word"),
+    (M::GoneTargetBlocksTheRest, "copy-gone-target-blocks-the-rest"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -82,6 +86,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["707.10c"],
         &["a-real-copys-another-target-may-keep-the-creature-the-first-target-took"],
     ),
+    (
+        M::GoneTargetBlocksTheRest,
+        &["707.10c"],
+        &[
+            "a-copy-with-a-gone-first-target-may-still-change-the-second",
+            "a-copy-with-a-gone-second-target-may-still-change-the-first",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -98,4 +110,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::AnotherTargetReadsAsWord,
         "gx-core::control::cast::candidates::feasible::joint",
     ),
+    (M::GoneTargetBlocksTheRest, "gx-core::control::cast::modes"),
 ];

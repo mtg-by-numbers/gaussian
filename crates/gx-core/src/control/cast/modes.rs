@@ -414,7 +414,9 @@ fn copy_skip(t: &gx_prog::spell::Target, i: usize, (p, k, alt): (bool, bool, u8)
 }
 
 /// [`feasible`] for stack object `o`, a copy that already has its modes
-/// (CR 707.10: it keeps them): only those modes' targets are to be chosen.
+/// (CR 707.10: it keeps them): only those modes' targets are to be chosen. A
+/// place with no legal object keeps its target and does not stop another place
+/// from being changed (CR 707.10c, 115.7d).
 pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     prog: &dyn Program,
@@ -436,7 +438,7 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             if !copy_skip(t, i, flags, up_to)
                 && first_candidate(cx, t, o.slot, (seat, 0))?.is_none()
             {
-                return Ok(false);
+                return rest_may_change(cx, spell, up_to, 0..spell.targets.len(), (o.slot, seat));
             }
         }
         return copy_distinct_ok(
@@ -453,10 +455,11 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         return Ok(false);
     }
     // An unwritten word reads as one mode past any (`pick::Ranges::new`).
-    let mut word = match mode_of(cx.g, o) {
+    let chosen = match mode_of(cx.g, o) {
         0 => 1 << 31,
         w => w,
     };
+    let mut word = chosen;
     while word != 0 {
         if !feasible_mode(
             cx,
@@ -467,11 +470,59 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             word.trailing_zeros(),
             promised,
         )? {
-            return Ok(false);
+            return modes_may_change(cx, prog, spell, chosen, (o.slot, seat));
         }
         word &= word - 1;
     }
     Ok(true)
+}
+
+/// Whether a copy with a place of `range` that has no legal object may still
+/// be given new targets: another place has one (CR 707.10c, 115.7d). A range
+/// whose places must differ (CR 115.3) is left as it is.
+fn rest_may_change<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    up_to: u16,
+    range: core::ops::Range<usize>,
+    (slot, seat): (u16, u8),
+) -> Result<bool, StepError> {
+    // Engine point (CR 707.10c): a place with no legal object leaves the copy
+    // with no new targets at all.
+    if upto::has_required_distinct_in(up_to, range.clone())
+        || gx_state::mutant::on("copy-gone-target-blocks-the-rest")
+    {
+        return Ok(false);
+    }
+    for t in spell.targets.get(range).unwrap_or(&[]) {
+        if first_candidate(cx, t, slot, (seat, 0))?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// [`rest_may_change`] over the chosen modes of a modal copy.
+fn modes_may_change<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prog: &dyn Program,
+    spell: &Spell<'_>,
+    mut word: u32,
+    at: (u16, u8),
+) -> Result<bool, StepError> {
+    let up_to = prog.up_to_targets(spell.routine);
+    while word != 0 {
+        let r = target_range(
+            prog.mode_targets(spell.routine),
+            spell.targets.len().min(8),
+            word.trailing_zeros(),
+        );
+        if rest_may_change(cx, spell, up_to, r, at)? {
+            return Ok(true);
+        }
+        word &= word - 1;
+    }
+    Ok(false)
 }
 
 /// 601.2e: every target stack object `o` has chosen is still legal (CR
