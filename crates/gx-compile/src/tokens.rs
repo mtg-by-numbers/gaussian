@@ -140,7 +140,13 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
     if !f.abilities.contains(&Ability::Keyword(Keyword::Devoid)) {
         row.colours = colours(f);
     }
-    row.enter.tapped |= tapped;
+    // CR 707.2, 110.5: "tapped" belongs to the making effect, not to the face.
+    // Scoped wrong compile: it is the face's own entry, which a copy copies.
+    if crate::toggle::on("token-tapped-on-face") {
+        row.enter.tapped |= tapped;
+    } else {
+        row.enter.made_tapped = tapped;
+    }
     Ok(Face {
         key: f.clone(),
         tapped,

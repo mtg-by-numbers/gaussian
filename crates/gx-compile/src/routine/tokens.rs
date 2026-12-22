@@ -125,9 +125,9 @@ pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Resu
 }
 
 /// "Create N tokens tapped" (CR 111.1, 614.1d): the same `CREATE_TOKEN` ops
-/// as [`line`]. The token face the placeholder names carries the entry
-/// (`crate::tokens::body` marks its row tapped), so the token is put onto the
-/// battlefield tapped by a replacement as it enters, with no `Tap` event.
+/// as [`line`]. The token face the placeholder names is marked "made tapped"
+/// (`crate::tokens::body`), so `CREATE_TOKEN` puts the token onto the
+/// battlefield tapped, with no `Tap` event; a copy of it is not (CR 707.2).
 pub(super) fn line_tapped(
     k: &CreateTokens,
     c: &mut Compiled,

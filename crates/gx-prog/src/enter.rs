@@ -200,6 +200,11 @@ pub struct Entry {
     /// prepare spell (`gx_core::exec::prepare`'s rows), so there is no moment
     /// in which it is not. Every flag bit is taken, so it is a field of its own.
     pub prepared: bool,
+    /// A token face whose making effect says "tapped" (CR 111.3, 614.1d):
+    /// `CREATE_TOKEN` puts it onto the battlefield tapped. Not one of the
+    /// face's own entry modifiers, so a copy of the token does not have it:
+    /// tapped is a status, not a copiable value (CR 707.2, 110.5).
+    pub made_tapped: bool,
     /// It may enter as a copy (CR 614.1c, 707.2): a [`cond::COUNT`] row whose filter names the
     /// permanents it may copy and whose `value` is 1 when it enters tapped (CR 614.1d); else
     /// [`cond::NONE`]. Every flag bit is taken, so it is a field of its own.
@@ -234,6 +239,7 @@ impl Entry {
         reveal: Cond::NONE,
         except: 0,
         prepared: false,
+        made_tapped: false,
         copy: Cond::NONE,
         bound: bound::NONE,
     };
@@ -253,6 +259,7 @@ impl Entry {
             || self.amplify != 0
             || self.tribute != 0
             || self.prepared
+            || self.made_tapped
             || self.bound != bound::NONE
             || self.copy.kind != cond::NONE
     }

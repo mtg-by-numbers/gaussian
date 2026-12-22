@@ -48,7 +48,8 @@ fn sorcery(effects: Vec<Effect>) -> Card {
     }
 }
 
-/// CR 614.1d: a tapped creation's token face enters tapped.
+/// CR 111.3, 110.5b: a tapped creation's token face is marked made tapped; the face
+/// itself has no "enters tapped", which a copy of the token would copy (CR 707.2).
 #[test]
 fn a_tapped_creation_makes_a_tapped_face() {
     let card = sorcery(vec![Effect::CreateTokensTapped(make(13))]);
@@ -57,7 +58,8 @@ fn a_tapped_creation_makes_a_tapped_face() {
         panic!("one face, got {}", faces.spell.len());
     };
     assert!(face.tapped);
-    assert_eq!(face.row.enter.entry().flags & flags::TAPPED, flags::TAPPED);
+    assert!(face.row.enter.entry().made_tapped);
+    assert_eq!(face.row.enter.entry().flags & flags::TAPPED, 0);
     layout::compile(&card, &Subtypes::default()).expect("the whole card compiles");
 }
 
@@ -74,11 +76,8 @@ fn a_tapped_and_an_untapped_creation_are_two_faces() {
     };
     assert_eq!(plain.key, tapped.key);
     assert!(!plain.tapped && tapped.tapped);
-    assert_eq!(plain.row.enter.entry().flags & flags::TAPPED, 0);
-    assert_eq!(
-        tapped.row.enter.entry().flags & flags::TAPPED,
-        flags::TAPPED
-    );
+    assert!(!plain.row.enter.entry().made_tapped);
+    assert!(tapped.row.enter.entry().made_tapped);
 }
 
 /// A count of 0 makes no token and no face, tapped or not.

@@ -137,6 +137,9 @@ group! {
     /// "Two mana of different colours" adds the first colour picked for every
     /// unit, so a colour repeats (wrong, CR 106.1).
     DifferentColoursMayRepeat,
+    /// A token made tapped keeps "enters tapped" on its face, so a copy of
+    /// it enters tapped (wrong, CR 707.2, 110.5).
+    TokenTappedOnFace,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -195,6 +198,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::SacrificeThisSkipped,
         &["701.21a"],
         &["a-real-card-sacrifices-itself-at-the-end-step"],
+    ),
+    (
+        M::TokenTappedOnFace,
+        &["110.5b"],
+        &["a-real-copy-of-a-token-made-tapped-enters-untapped"],
     ),
     (
         M::AttachedLkiNamesSource,
@@ -389,6 +397,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AdditionalCombatDropped, "gx-compile::routine::m1p_combat"),
     (M::FightFirstFightsItself, "gx-compile::routine::m1p_fight"),
     (M::SacrificeThisSkipped, "gx-compile::routine::sacrifice"),
+    (M::TokenTappedOnFace, "gx-compile::tokens"),
     (M::AttachedLkiNamesSource, "gx-compile::routine::guards"),
     (M::AttachInstrToSource, "gx-compile::routine::attach"),
     (M::CountersDoubledByOne, "gx-compile::routine::counters_on"),
@@ -444,6 +453,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::AdditionalCombatDropped => "additional-combat-dropped",
         M::FightFirstFightsItself => "fight-first-fights-itself",
         M::SacrificeThisSkipped => "sacrifice-this-skipped",
+        M::TokenTappedOnFace => "token-tapped-on-face",
         M::AttachedLkiNamesSource => "attached-lki-names-source",
         M::AttachInstrToSource => "attach-to-source",
         M::CountersDoubledByOne => "counters-doubled-by-one",

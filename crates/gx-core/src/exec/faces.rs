@@ -112,12 +112,15 @@ impl Exec<'_> {
                 if !self.open {
                     self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
                 }
+                // CR 111.3, 614.1d: the making effect's "tapped"; the event
+                // carries it, so a copy of the token does not (707.2).
+                let tapped = self.work.derive.prog.entry(card, 0).made_tapped;
                 self.create_token::<J, L, G>(
                     g,
                     d,
                     log,
                     dst,
-                    (copy_val::pack(card, 0, 0), seat, false, size),
+                    (copy_val::pack(card, 0, 0), seat, tapped, size),
                     pc,
                 )
             }

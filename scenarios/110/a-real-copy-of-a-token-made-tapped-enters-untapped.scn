@@ -1,0 +1,47 @@
+# CR 110.5b, 110.5, 707.2, 111.3: tapped is a status, not a copiable value, and the
+# words that put a token onto the battlefield tapped belong to the effect that
+# made it. p1 makes a tapped artifact token with Card A (Oracle id
+# 6b78e417-44f8-4ab6-9d3c-e71704fc648e) and casts Card B (Oracle id
+# 6c85271c-c711-49b0-a72e-9e576c33714d) as a copy of it, then a second one as a
+# copy of that copy. Both enter untapped and pay for Card C (Oracle id
+# e842a4e5-ea0b-43ae-9ed8-93e30f4e7b8a).
+scenario a-real-copy-of-a-token-made-tapped-enters-untapped
+cites 110.5b
+source cr-rule 110.5b
+seats 2
+format duel
+tag copy token oracle
+def "Card A" oracle 6b78e417-44f8-4ab6-9d3c-e71704fc648e
+def "Card B" oracle 6c85271c-c711-49b0-a72e-9e576c33714d
+def "Card C" oracle e842a4e5-ea0b-43ae-9ed8-93e30f4e7b8a
+
+[setup]
+card p1 battlefield "Card A" as @maker
+card p1 hand "Card B" as @copy
+card p1 hand "Card B" as @copy2
+card p1 hand "Card C" as @sword
+mana p1 {9}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @maker ability 1
+p1 pass
+p2 pass
+p1 cast @copy
+p1 pass
+p2 pass
+p1 choose 21
+
+[expect]
+untapped @copy
+castable @sword
+
+[actions]
+p1 cast @copy2
+p1 pass
+p2 pass
+p1 choose @copy
+
+[expect]
+untapped @copy2
