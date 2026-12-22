@@ -1,0 +1,43 @@
+# A creature with protection from black and a static ability that prevents damage
+# dealt to it and removes a +1/+1 counter blocks a black creature. Both prevent
+# the damage, so its controller chooses which applies first (CR 616.1, 702.16e,
+# 615.1a). Its own first: the damage is prevented and a counter goes (CR 615.5).
+scenario protection-and-its-own-prevention-put-its-own-first
+cites 616.1 702.16e 615.5
+source cr-rule 616.1
+seats 2
+format duel
+tag replace damage keyword oracle
+def "Card A" oracle 9bb8c54b-1228-4b7c-8651-52cb5b0f6e72
+def "Card B" oracle 3ce2f3ad-23b3-40fe-bb31-25dbe9d1150d
+
+[setup]
+card p1 battlefield "Card A" as @c counter +1/+1 2
+card p2 battlefield "Card B" as @h
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 attack @h p1
+p2 pass
+p1 pass
+p1 block @c @h
+p2 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c
+
+[expect]
+counter @c +1/+1 1
+damage @c 0
+zone @c battlefield
