@@ -491,8 +491,9 @@ where
 /// battlefield), counted before the batch is written, so the entering object
 /// itself is never one of them; with `c.cmp` of `counted::MAX_POWER` the
 /// greatest power among them, 0 for none (CR 208.1). The
-/// controller is the one the object enters under: the resolving spell's from
-/// the stack, the creator of a `Cause::Create` token. Saturates at `u16::MAX`.
+/// controller is the one the object enters under (`own::counted_ctl`): the
+/// resolving spell's from the stack, the creator of a `Cause::Create` token,
+/// the seat an effect names, else the owner. Saturates at `u16::MAX`.
 #[cold]
 #[inline(never)]
 pub(super) fn counted_amount<G: EmitStore + Source + ?Sized>(
@@ -509,11 +510,7 @@ where
         return Ok(n);
     }
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-    let controller = if ev.cause == Cause::Create as u8 {
-        create_owner(ev)
-    } else {
-        g.regions().slots.get(si).map_or(0, |s| s.controller())
-    };
+    let controller = own::counted_ctl(g, si, ev);
     let cx = FilterCx {
         controller,
         ..FilterCx::EMPTY

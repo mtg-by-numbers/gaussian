@@ -1,0 +1,37 @@
+# Card A (Oracle id 865812c2-1838-4015-bf0d-990af76f7000) enters with a +1/+1
+# counter for each other creature "you" control: the player who controls it as
+# it enters (CR 614.1c, 614.12). p2 puts it from p1's graveyard onto the
+# battlefield under p2's control (Card C, Oracle id
+# a044474a-cd72-4e9d-bd8d-a08f2de9cdc0). p2 has two creatures and p1 has
+# one: two counters.
+scenario a-real-counted-entry-under-another-players-control-counts-that-players-creatures
+cites 614.1c
+source cr-rule 614.12
+seats 2
+format duel
+tag counter entry control oracle
+def "Card A" oracle 865812c2-1838-4015-bf0d-990af76f7000
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle a044474a-cd72-4e9d-bd8d-a08f2de9cdc0
+
+[setup]
+card p1 graveyard "Card A" as @it
+card p1 battlefield "Card B" as @theirs
+card p2 battlefield "Card B" as @one
+card p2 battlefield "Card B" as @two
+card p2 hand "Card C" as @raise
+mana p2 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @raise target @it
+p2 pass
+p1 pass
+
+[expect]
+zone @it battlefield
+controller @it p2
+counter @it +1/+1 2

@@ -18,6 +18,12 @@ group! {
     /// A bloodthirst X entry reads the most damage one opponent took, not the
     /// total over the opponents (wrong, CR 702.54b).
     BloodthirstXTakesOne,
+    /// The amount of a counted entry reads "you" as the controller of the
+    /// card before it moves (wrong, CR 109.5, 614.12).
+    CountedEntryReadsSlotController,
+    /// A permanent an effect puts onto the battlefield under a player's
+    /// control has its entry counters put by its owner (wrong, CR 122.6a).
+    EntrySeatNotNamed,
     /// An entry that reads "for each creature that convoked it" counts every
     /// tapped permanent its controller has (wrong, CR 702.51c).
     ConvokedReadsEveryTapped,
@@ -37,6 +43,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EnterPair1IfIgnored, "enter-pair1-if-ignored"),
     (M::EnterCountedMaxIsCount, "enter-counted-max-is-count"),
     (M::BloodthirstXTakesOne, "bloodthirst-x-takes-one"),
+    (M::CountedEntryReadsSlotController, "counted-entry-reads-slot-controller"),
+    (M::EntrySeatNotNamed, "entry-seat-not-named"),
     (M::ConvokedReadsEveryTapped, "convoked-reads-every-tapped"),
     (M::ConvokedSetMatchesEveryTapped, "convoked-set-matches-every-tapped"),
     (M::ConvokedNotCarriedOnEntry, "convoked-not-carried-on-entry"),
@@ -66,6 +74,25 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["702.54b"],
     &["a-real-bloodthirst-x-creature-enters-with-the-total-damage-to-the-opponents"],
 ), (
+    M::CountedEntryReadsSlotController,
+    &["702.54b"],
+    &[
+        "a-real-bloodthirst-x-creature-put-under-another-players-control-counts-that-players-opponents",
+        "a-real-bloodthirst-x-creature-put-under-another-players-control-ignores-that-players-own-damage",
+        "a-real-bloodthirst-x-creature-put-under-another-players-control-adds-up-all-its-opponents",
+    ],
+), (
+    M::CountedEntryReadsSlotController,
+    &["614.1c"],
+    &["a-real-counted-entry-under-another-players-control-counts-that-players-creatures"],
+), (
+    M::EntrySeatNotNamed,
+    &["122.6a"],
+    &[
+        "a-real-entry-s-counters-are-put-by-the-player-an-effect-gives-it-to",
+        "a-real-entry-s-counters-are-not-put-by-the-owner-an-effect-took-it-from",
+    ],
+), (
     M::ConvokedReadsEveryTapped,
     &["702.51c"],
     &["a-real-creature-enters-with-counters-for-each-creature-that-convoked-it"],
@@ -94,6 +121,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnterPair1IfIgnored, "gx-core::act::entering::own::apply_own"),
     (M::EnterCountedMaxIsCount, "gx-core::act::entering::counted_amount"),
     (M::BloodthirstXTakesOne, "gx-core::act::entering::spell_fact::opp_damage"),
+    (M::CountedEntryReadsSlotController, "gx-core::act::entering::own::counted_ctl"),
+    (M::EntrySeatNotNamed, "gx-core::act::entering::own::entry_seat"),
     (M::ConvokedReadsEveryTapped, "gx-core::act::entering::spell_fact::tapped_of"),
     (M::ConvokedSetMatchesEveryTapped, "gx-core::control::cast::convoke::assign::convoked_by"),
     (M::ConvokedNotCarriedOnEntry, "gx-core::control::cast::cost_link::carry_convoked"),

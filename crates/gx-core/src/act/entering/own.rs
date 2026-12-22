@@ -38,8 +38,8 @@ pub(crate) fn create_patch(ev: &Event) -> u8 {
 }
 
 /// The seat that puts the counters an entry stages (CR 122.6, 122.6a): the
-/// controller the object enters under, read from its slot before the move
-/// folds — the resolving spell's controller from the stack, the creator for a
+/// controller the object enters under ([`entering_ctl`]) — the seat an effect
+/// names, the resolving spell's controller from the stack, the creator for a
 /// `Cause::Create` token, else the card's owner (CR 110.2a, 608.3, 707.2).
 #[inline]
 pub(super) fn entry_seat<G: EmitStore + ?Sized>(
@@ -53,10 +53,16 @@ pub(super) fn entry_seat<G: EmitStore + ?Sized>(
         return prog.entry_counter_seat(ctl, ctl);
     }
     let r = g.regions();
-    let (ctl, owner) = r.slots.get(si).map_or((0, 0), |s| {
-        let stack = s.zone == zone::stack(r.n);
-        (if stack { s.controller() } else { s.owner() }, s.owner())
-    });
+    let (stack, owner) = r
+        .slots
+        .get(si)
+        .map_or((false, 0), |s| (s.zone == zone::stack(r.n), s.owner()));
+    // Engine point: wrong, the seat an effect names is not read.
+    let ctl = if !stack && gx_state::mutant::on("entry-seat-not-named") {
+        owner
+    } else {
+        entering_ctl(g, (si, ev)).0
+    };
     prog.entry_counter_seat(ctl, owner)
 }
 
@@ -252,6 +258,19 @@ fn entering_ctl<G: EmitStore + ?Sized>(g: &mut G, (si, ev): (usize, &Event)) -> 
         }
     };
     (ctl, if create { 0 } else { ev.a })
+}
+
+/// The player "you" names in the amount of a counted entry (CR 614.12, 109.5):
+/// the controller the object will have, not the one its slot names before the
+/// move (in a graveyard, its owner).
+pub(super) fn counted_ctl<G: EmitStore + ?Sized>(g: &mut G, si: usize, ev: &Event) -> u8 {
+    // Engine point: wrong, the slot's controller before the move.
+    if gx_state::mutant::on("counted-entry-reads-slot-controller")
+        && ev.cause != Cause::Create as u8
+    {
+        return g.regions().slots.get(si).map_or(0, |s| s.controller());
+    }
+    entering_ctl(g, (si, ev)).0
 }
 
 /// Whether every test of `conds` holds for the object in slot `si` moved by
