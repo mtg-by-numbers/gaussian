@@ -49,6 +49,12 @@ pub(super) fn castable_card<
     face: u8,
     memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
+    // Another copy in hand of a face that cannot be paid for is no more castable:
+    // nothing is asked for it. Once a leg looked at the hand, or in a program with
+    // other ways to cast a face, each copy is asked about.
+    if !CASTING && at.1 && !memo.legs_looked() && memo.get_paid(at.0, face) == Some(false) {
+        return Ok(false);
+    }
     let was = memo.ask_for(cx, seat, slot, face)?;
     let ok = card_test::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, at, face, memo);
     memo.asked_for(cx, was);
