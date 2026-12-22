@@ -189,8 +189,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if ability && !triggered && cx.env.derive.prog.has_class_levels() {
                 apply_class_level(cx, si, (source, f.at))?;
             }
-            // CR 603.4: a routine its false intervening "if" left solves
-            // nothing. Engine point `case-solve-ignores-if`: wrong, it does.
+            // CR 603.4: a false "if" solves nothing (`case-solve-ignores-if`).
             if ability
                 && triggered
                 && cx.env.derive.prog.has_cases()
