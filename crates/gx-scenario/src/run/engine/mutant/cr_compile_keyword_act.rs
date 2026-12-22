@@ -40,6 +40,9 @@ group! {
     /// Every seat reveals and may bottom in a clash, not only the controller
     /// and the opponent they chose (wrong, CR 701.30b).
     ClashEveryPlayer,
+    /// A player who reveals no card in a clash counts as one who revealed a
+    /// card of mana value 0 (wrong, CR 701.30d).
+    ClashNoCardIsZero,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -109,6 +112,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.30b"],
         &["a-real-clash-is-with-one-chosen-opponent-and-the-win-runs-its-step"],
     ),
+    (
+        M::ClashNoCardIsZero,
+        &["701.30d"],
+        &[
+            "a-real-clash-is-won-by-a-revealed-land-when-the-opponent-has-no-library",
+            "a-real-clash-counts-only-the-cards-revealed-in-it",
+        ],
+    ),
 ];
 
 /// The module each wrong compile or engine point breaks.
@@ -131,6 +142,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AirbendFirstTargetOnly, "gx-compile::routine::keyword_act"),
     (M::FightNotAnAct, "gx-core::exec::damage::fight"),
     (M::ClashEveryPlayer, "gx-compile::routine::clash"),
+    (M::ClashNoCardIsZero, "gx-compile::routine::clash"),
 ];
 
 /// The `gx_state::mutant::on` names the engine points turn on.
@@ -158,5 +170,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::AirbendOnlyExiles => Some("airbend-only-exiles"),
         M::AirbendFirstTargetOnly => Some("airbend-first-target-only"),
         M::ClashEveryPlayer => Some("clash-every-player"),
+        M::ClashNoCardIsZero => Some("clash-no-card-is-zero"),
     }
 }
