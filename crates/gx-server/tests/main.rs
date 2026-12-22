@@ -58,6 +58,7 @@ files! {
     shadow_obs_fidelity = "shadow_obs_fidelity.rs",
     shadow_prog = "shadow_prog.rs",
     shadow_search = "shadow_search.rs",
+    shadow_shields = "shadow_shields.rs",
     shadow_stage = "shadow_stage.rs",
     soak = "soak.rs",
     spellbench_combat = "spellbench_combat.rs",

@@ -409,6 +409,7 @@ impl ShadowCatalog {
             belief_redeal: cfg.belief_redeal,
             engine_known_cards: start.engine_profile.known_cards,
             belief: BeliefState::new(own_seat, catalog_decks),
+            shields: Vec::new(),
         }
     }
     fn compile_names(
@@ -726,6 +727,8 @@ pub struct ShadowSession {
     pub belief_redeal: bool,
     pub engine_known_cards: bool,
     pub belief: BeliefState,
+    /// The shields our own colour choices made this turn, which the wire does not list.
+    pub(super) shields: Vec<super::shields::ChosenShield>,
 }
 
 impl ShadowSession {

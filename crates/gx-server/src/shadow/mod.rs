@@ -13,6 +13,7 @@ mod observed;
 pub mod prog;
 pub mod redeal;
 pub mod search;
+mod shields;
 pub mod stage;
 
 pub use belief::{BeliefState, parse_deck_catalog_json};
@@ -343,12 +344,17 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
             return self.fallback(req, "no_session");
         };
         if req.decision.context.kind == "choice" {
-            if let Some(cid) = self.decider.decide_choice(sess, req, dec_seed) {
+            let cid = if let Some(cid) = self.decider.decide_choice(sess, req, dec_seed) {
                 self.stats.mapped_ok += 1;
                 self.stats.choice_eval_ok += 1;
-                return cid;
+                cid
+            } else {
+                self.fallback(req, &format!("choice:{kind}"))
+            };
+            if let Some(sess) = self.session.as_mut() {
+                shields::note(sess, req, cid);
             }
-            return self.fallback(req, &format!("choice:{kind}"));
+            return cid;
         }
         if self.decider.determinizations() > 1 {
             let cid = match self
