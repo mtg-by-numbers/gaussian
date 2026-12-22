@@ -197,9 +197,9 @@ impl Driver<'_> {
             }) => (*by, ts.as_slice()),
             // A word, a number or a division names nothing already settled
             // (CR 117.4, 608.2d).
-            Some(
-                Act::ChooseWord { .. } | Act::ChooseWords { .. } | Act::ChooseDivision { .. },
-            ) => return Ok(self.pending_choice()?.is_none() && self.at_priority()?),
+            Some(Act::ChooseWord { .. } | Act::ChooseWords { .. } | Act::ChooseDivision { .. }) => {
+                return Ok(self.pending_choice()?.is_none() && self.at_priority()?);
+            }
             // A number may name the regeneration shield the engine already
             // used ([`Driver::regen_shield_number`]).
             Some(Act::ChooseNumber { .. }) => {

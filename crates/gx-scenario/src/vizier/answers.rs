@@ -97,9 +97,7 @@ impl Driver<'_> {
     /// had two or more, so no question was asked (CR 616.1). Taken when the
     /// number is 1 to `n`, the chooser controls the permanent, and not twice.
     pub(super) fn regen_shield_number(&mut self, by: usize, n: i64) -> Result<bool, Refusal> {
-        if !self.at_priority()?
-            || !self.shield_used_since_snapshot()
-        {
+        if !self.at_priority()? || !self.shield_used_since_snapshot() {
             return Ok(false);
         }
         let now = self.eng.regen_shields().unwrap_or_default();
