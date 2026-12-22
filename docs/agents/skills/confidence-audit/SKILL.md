@@ -54,7 +54,7 @@ For each source write five things: what it proves, what it cannot prove, the num
 |---|---|---|
 | CR ledger and scenarios | `GX_RUN_THREADS=4 target/debug/gx-ledger --out $D/ledger.tsv > $D/ledger.out 2> $D/ledger.err` | the summary line gives ids by status (follows, partial, not-impl, n/a, deferred) and how `follows` was earned. In the TSV (`cr status home mechanism pass fail dry four_seat cert scenarios credit`) a `follows` row with `credit` `-` is a kill at a production site, the strong kind. Count `ledger.err` lines `passes, but no mutation` and `passes, but only a mutant row shared`: citations that prove nothing |
 | Engine points | `grep -rhoE 'mutant::on\(\s*"[^"]+"' crates/<c>/src \| sort -u \| wc -l` per core crate | a plain `mutant::on\("` regex misses most points |
-| Wrong-engine reach | `docs/reports/mutant-reach.tsv` (`tools/coverage/mutant_reach.py`) | columns 2 to 4: reach real cards, invented cards only, unused |
+| Wrong-engine reach | `python3 tools/coverage/mutant_reach.py` (no tracked copy) | columns 2 to 4: reach real cards, invented cards only, unused |
 | Red-first history | `docs/hld/spec/strength.json` `rows[]` | count `kind` and `verdict`; sum `red`, `absent`, `vacuous`, `unrevertable`. Its tier: `grep -n red-first tools/gate.sh` |
 | Card templates | `target/release/gx-template --all --out $D/template-fail` | one line each: `NAME: X of Y supported passed, Z unsupported, M misfits, F findings`. A finding is a possible engine bug, a misfit a template fault |
 | Effect-family pairs | `target/release/gx-template --gaps --top 40` (reads `$GX_DECKS_DIR/precons`) | stderr: pairs held by a compiled card, crossed by a scenario, by a template, uncovered; the table ranks pairs by precon slots |

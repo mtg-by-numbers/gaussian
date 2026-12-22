@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mutant reach census: which wrong engines can a real-card scenario kill.
 
-    python3 tools/coverage/mutant_reach.py [--root DIR] [--write | --check]
+    python3 tools/coverage/mutant_reach.py [--root DIR]
 
 Every mutation acts on a scenario's `Game`, so all of them reach DSL cards. A
 mutation reaches real cards (an `oracle` def, `run/engine/oracle/`) unless its
@@ -12,11 +12,11 @@ gx-core) acts below the card table, so it reaches both. Sites are found by name
 (`M::V`, `Mutation::V`) outside the group's `ALL`/`SCOPED`/`POINTS`/`HOMES`
 tables. A variant with no site is `unused`.
 
-The tracked census is `docs/reports/mutant-reach.tsv`: one row per group
+The census goes to stdout, made from the tree each time: one row per group
 (one line per group file, each mutant listed under real, dsl-only or unused;
 every mutant reaches DSL cards), then `#summary` and `#dsl-only-rules`: the
-rule ids whose every killer is DSL-only. `--write`
-regenerates it; `--check` fails when it is stale. Measured at main 86bb5ea73.
+rule ids whose every killer is DSL-only. No copy is tracked: a tracked one drifted
+343 lines behind the registry it described (#6674).
 """
 import argparse
 import re
@@ -24,7 +24,6 @@ import sys
 from pathlib import Path
 
 ENG = "crates/gx-scenario/src/run/engine"
-OUT = "docs/reports/mutant-reach.tsv"
 GROUP = re.compile(r"\bgroup!\s*\{\s*(\w+)\s*;(.*?)\n\}", re.S)
 VARIANT = re.compile(r"^\s{4}(\w+),\s*$", re.M)
 ROW = re.compile(r"^\s*\(\s*M::(\w+)\s*,", re.M)
@@ -115,21 +114,8 @@ def render(rows):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
-    ap.add_argument("--write", action="store_true")
-    ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
-    text = render(census(a.root))
-    path = Path(a.root) / OUT
-    if a.write:
-        path.write_text(text)
-        print(f"mutant-reach: wrote {OUT}")
-    elif a.check:
-        if not path.exists() or path.read_text() != text:
-            print(f"mutant-reach: {OUT} is stale; run tools/coverage/mutant_reach.py --write")
-            return 1
-        print("mutant-reach: ok")
-    else:
-        sys.stdout.write(text)
+    sys.stdout.write(render(census(a.root)))
     return 0
 
 
