@@ -1,0 +1,44 @@
+# The same with the commander of a later seat alone on top: only its owner is
+# asked, after the seats before it have drawn (CR 903.9b, 121.2c).
+scenario a-later-seats-commander-drawn-by-one-effect-is-offered
+cites 903.9b
+source cr-rule 903.9b
+seats 4
+format commander
+tag commander multiplayer apnap
+def "Card A" creature 2/2
+def "Card B" creature 2/2
+def "Filler Card" creature 1/1
+def "Fate Sketch" sorcery cost {0} does "FOR_EACH_SEAT r0, #0, #7; DRAW r0, #1; NEXT #0; RET"
+
+[setup]
+commander p1 "Card B" library as @b
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card"
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 8
+card p3 hand "Fate Sketch" as @s
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @s
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+count p4 hand 1
+count p2 hand 0
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @b command
+count p1 hand 0
+count p2 hand 1
+count p3 hand 1

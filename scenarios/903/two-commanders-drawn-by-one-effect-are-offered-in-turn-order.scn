@@ -1,0 +1,51 @@
+# One effect makes each player draw: the seats draw in turn order from the
+# active seat (CR 121.2c, 101.4), so its owner is asked first and the later
+# owner next, each about its own commander (CR 903.9b).
+scenario two-commanders-drawn-by-one-effect-are-offered-in-turn-order
+cites 903.9b
+source cr-rule 903.9b
+seats 4
+format commander
+tag commander multiplayer apnap
+def "Card A" creature 2/2
+def "Card B" creature 2/2
+def "Filler Card" creature 1/1
+def "Fate Sketch" sorcery cost {0} does "FOR_EACH_SEAT r0, #0, #7; DRAW r0, #1; NEXT #0; RET"
+
+[setup]
+commander p1 "Card B" library as @b
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+commander p3 "Card A" library as @a
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 8
+card p3 hand "Fate Sketch" as @s
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @s
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @a
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 32769
+
+[expect]
+zone @a command
+zone @b hand
+count p3 hand 0
+count p1 hand 1
+count p2 hand 1
+count p4 hand 1
