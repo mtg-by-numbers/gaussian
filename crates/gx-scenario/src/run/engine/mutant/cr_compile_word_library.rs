@@ -17,7 +17,7 @@ group! {
     LibrarySetNoOrder,
     /// Permanents put into one library position by one effect move one by one
     /// and no owner arranges them (wrong, CR 401.4).
-    LibraryOwnersNoOrder,
+    LibraryOwnersUnasked,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenario.
@@ -40,7 +40,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-hand-put-on-the-bottom-together-is-ordered-by-its-owner"],
     ),
     (
-        M::LibraryOwnersNoOrder,
+        M::LibraryOwnersUnasked,
         &["401.4"],
         &[
             "two-targeted-lands-put-on-top-together-are-ordered-by-their-owner",
@@ -56,7 +56,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::word_library",
     ),
     (M::LibrarySetNoOrder, "gx-compile::routine::put_from_hand"),
-    (M::LibraryOwnersNoOrder, "gx-compile::routine::word_library"),
+    (M::LibraryOwnersUnasked, "gx-compile::routine::word_library"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -64,6 +64,6 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::TargetWordLibraryNoOrder => "target-word-library-no-order",
         M::LibrarySetNoOrder => "library-set-no-order",
-        M::LibraryOwnersNoOrder => "library-owners-no-order",
+        M::LibraryOwnersUnasked => "library-owners-unasked",
     }
 }

@@ -139,7 +139,7 @@ pub(super) fn together(
         || t.batched
         || t.this_way.read()
         || (0..3).any(|i| sacrifice::names_set(t, i))
-        || crate::toggle::on("library-owners-no-order")
+        || crate::toggle::on("library-owners-unasked")
     {
         return None;
     }
