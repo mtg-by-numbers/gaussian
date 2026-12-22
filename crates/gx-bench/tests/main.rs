@@ -86,6 +86,7 @@ files! {
     real_mana_by_name = "real_mana_by_name.rs",
     real_mana_by_power = "real_mana_by_power.rs",
     real_mana_more = "real_mana_more.rs",
+    real_mana_parts = "real_mana_parts.rs",
     real_mech = "real_mech.rs",
     real_modal = "real_modal.rs",
     real_modes_departed = "real_modes_departed.rs",

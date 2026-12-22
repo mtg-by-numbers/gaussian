@@ -128,6 +128,7 @@ mod family;
 pub mod host_ref;
 pub mod needs;
 pub mod operand;
+pub mod parts;
 mod subs;
 mod worn;
 mod zone;
