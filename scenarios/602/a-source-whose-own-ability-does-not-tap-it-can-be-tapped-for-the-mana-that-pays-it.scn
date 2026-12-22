@@ -1,0 +1,45 @@
+# The same board as in
+# a-source-that-taps-for-its-own-ability-is-not-tapped-for-the-mana-that-pays-it, but the
+# ability's cost is {R} alone (Oracle id ab71c8ba-c7ac-4ad2-a6db-29d903bbca78). Its source
+# is an untapped creature nothing keeps back (CR 602.2b, 118.3), so after another colour of
+# the first creature the land taps it for {R}, and every colour is listed (CR 601.2g,
+# 605.3a).
+scenario a-source-whose-own-ability-does-not-tap-it-can-be-tapped-for-the-mana-that-pays-it
+cites 602.2b 118.3 601.2g 605.3a
+source cr-rule 602.2b
+seats 2
+format duel
+tag mana oracle
+def "Card A" oracle ab71c8ba-c7ac-4ad2-a6db-29d903bbca78
+def "Card B" oracle 5e2736e6-b812-43a4-bd79-6f6095344fe1
+def "Card C" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Card D" oracle 152e7e91-4eda-4e72-a9fb-bd5cb2e68239
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @maker
+card p1 battlefield "Card C" as @helper
+card p1 battlefield "Card D" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @source ability 0
+
+[expect]
+decision p1 choose
+offered activate @maker 3
+offered activate @maker 0
+offered activate @maker 4
+
+[actions]
+p1 activate @maker ability 4
+p1 choose @helper
+p1 activate @land ability 4
+p1 choose @source
+
+[expect]
+tapped @source
+decision p1 priority

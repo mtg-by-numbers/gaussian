@@ -1,0 +1,52 @@
+# p1 activates a real creature's ability whose cost is {R} and {T} (Oracle id
+# 1f085c2d-bd1b-4889-882f-367e0e970f44). One real creature adds one mana of any colour for
+# {T} and a tap of an untapped creature (Oracle id 5e2736e6-b812-43a4-bd79-6f6095344fe1), a
+# real land does so too, or adds {C} (Oracle id 152e7e91-4eda-4e72-a9fb-bd5cb2e68239), and a
+# vanilla creature can be tapped for either (Oracle id ec49dfcf-d16d-4621-af4b-4a6f09043221).
+# Red from the first pays. After another colour of it, only the ability's own source is
+# left untapped, and its {T} is part of the cost (CR 602.2b, 118.3): the land has no
+# creature to tap for {R}, so only red is listed (CR 601.2g, 605.3a).
+scenario a-source-that-taps-for-its-own-ability-is-not-tapped-for-the-mana-that-pays-it
+cites 602.2b 118.3 601.2g 605.3a
+source cr-rule 602.2b
+seats 2
+format duel
+tag mana oracle
+def "Card A" oracle 1f085c2d-bd1b-4889-882f-367e0e970f44
+def "Card B" oracle 5e2736e6-b812-43a4-bd79-6f6095344fe1
+def "Card C" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Card D" oracle 152e7e91-4eda-4e72-a9fb-bd5cb2e68239
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @maker
+card p1 battlefield "Card C" as @helper
+card p1 battlefield "Card D" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @source ability 0
+p1 choose @helper
+
+[expect]
+decision p1 choose
+offered activate @maker 3
+not-offered activate @maker 0
+not-offered activate @maker 4
+
+[actions]
+p1 activate @maker ability 3
+p1 choose @helper
+
+[expect]
+tapped @maker
+tapped @helper
+
+[actions]
+p1 choose done
+
+[expect]
+tapped @source

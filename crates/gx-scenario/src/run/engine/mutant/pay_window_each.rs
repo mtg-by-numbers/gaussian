@@ -31,6 +31,10 @@ group! {
     /// The window's test takes the walk's one pairing of a tap cost and a permanent for
     /// the only one, and drops a colour another pairing pays after (wrong, CR 601.2g).
     FirstPairingOnly,
+    /// The window's test lets another cost tap the source of the ability being activated,
+    /// whose own `{T}` is still to be paid, and lists a colour nothing pays after (wrong,
+    /// CR 118.3, 602.2b).
+    ReservedSourceTapsAgain,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -43,6 +47,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OnlyTapSources, "pay-window-only-tap-sources"),
     (M::MissedTapsUnsaid, "pay-window-missed-taps-unsaid"),
     (M::FirstPairingOnly, "pay-window-first-pairing-only"),
+    (M::ReservedSourceTapsAgain, "pay-window-reserved-source-taps-again"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -95,6 +100,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-colour-bought-with-mana-is-listed-while-another-source-can-tap-the-creature-the-cost-does-not-need",
         ],
     ),
+    (
+        M::ReservedSourceTapsAgain,
+        &["602.2b", "118.3"],
+        &[
+            "a-source-that-taps-for-its-own-ability-is-not-tapped-for-the-mana-that-pays-it",
+            "only-the-colour-that-pays-is-listed-while-the-spare-creature-is-the-ability-s-own-source",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -107,4 +120,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OnlyTapSources, "gx-core::control::activate::tap_cost::another"),
     (M::MissedTapsUnsaid, "gx-core::control::activate::tap_cost::another"),
     (M::FirstPairingOnly, "gx-core::control::activate::sacrifice"),
+    (M::ReservedSourceTapsAgain, "gx-core::control::activate::tap_cost::more"),
 ];

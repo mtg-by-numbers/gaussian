@@ -498,9 +498,11 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   supply. A walk lets few tap costs take a permanent that makes mana (#6408), so its
   supply can be short and is no proof: an ability is left out only when the total
   also stays unpaid with every use of a tap cost the untapped permanents allow
-  added to the mana of the sources without one (`tap_cost::more`). A permanent that
-  makes mana and pays a cost counts once there while each cost is only `{T}` and
-  taps, for one mana, and at most 6 such permanents and 64 choices of uses are
+  added to the mana of the sources without one (`tap_cost::more`). The source of an
+  ability whose own cost has `{T}` is none of these permanents (CR 602.2b, 118.3;
+  #6906). A permanent that makes mana and pays a cost counts once there while each
+  cost is only `{T}` and taps, for one mana, and at most 6 such permanents and 64
+  choices of uses are
   involved; else it counts twice, so the bound is never too low. In doubt the
   ability is listed. Still listed though they may end in a rollback: one the bound
   allows and the board does not, a mana ability of another kind that taps the
