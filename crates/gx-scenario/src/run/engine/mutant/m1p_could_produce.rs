@@ -33,7 +33,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CouldTwinDropped,
         &["106.7"],
-        &["a-could-produce-source-with-no-type-to-produce-offers-the-ability-that-adds-none"],
+        &[
+            "a-could-produce-source-with-no-type-to-produce-offers-the-ability-that-adds-none",
+            "two-could-produce-lands-alone-offer-the-ability-that-adds-none",
+        ],
     ),
 ];
 

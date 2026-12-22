@@ -466,6 +466,9 @@ impl On {
                 | Self::DayNightChanges
                 // CR 603.10d: control-loss triggers look back to the prior controller.
                 | Self::ControlChange
+                // CR 615.13: not a look-back of the rules. The match reads the shield that was
+                // used, and a use can free its row, so it is made before the batch is written.
+                | Self::DamagePrevented
         )
     }
 
@@ -484,6 +487,7 @@ impl On {
                     | Self::PhasesOut
                     | Self::DayNightChanges
                     | Self::ControlChange
+                    | Self::DamagePrevented
             )
     }
 }

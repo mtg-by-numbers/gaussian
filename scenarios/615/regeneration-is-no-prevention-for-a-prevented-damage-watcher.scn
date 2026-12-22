@@ -1,0 +1,32 @@
+# A regeneration shield replaces a destruction (CR 701.19a, 614.8). It prevents
+# no damage, so a "whenever damage is prevented" watcher does not trigger when it
+# is used (CR 615.13).
+scenario regeneration-is-no-prevention-for-a-prevented-damage-watcher
+cites 615.13 701.19a
+source cr-rule 615.13
+seats 2
+format duel
+tag replace damage trigger
+def "Ward Chime" enchantment triggered damage-prevented "GAIN_LIFE ctx.controller, #1; RET"
+def "Mire Thrasher" creature 2/2 activated {0} "REGENERATE ctx.self, #0; RET"
+
+[setup]
+card p1 battlefield "Ward Chime"
+card p1 battlefield "Mire Thrasher" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bear
+p1 pass
+p2 pass
+p2 op DESTROY @bear
+
+[expect]
+zone @bear battlefield
+tapped @bear
+events ShieldUse 1
+events TriggerPend 0
+count p1 stack 0

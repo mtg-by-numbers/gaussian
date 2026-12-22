@@ -47,11 +47,11 @@ use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::ZoneClass;
 
 mod build;
-pub use build::may_hear;
 pub(crate) use build::refresh;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use build::{form_counts, reset_form_counts};
+pub use build::{may_hear, shield_prevents};
 
 mod bits;
 mod codec;

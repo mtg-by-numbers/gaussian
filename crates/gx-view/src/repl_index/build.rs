@@ -434,6 +434,17 @@ fn shield_def_of(
     Some(shield_def(sh.source_filter))
 }
 
+/// Whether the live shield row `sh` prevents damage (CR 615.1a), rather than
+/// redirects it (CR 614.9), regenerates (CR 701.19a) or replaces another event.
+pub fn shield_prevents(prog: &dyn Program, sh: &gx_state::store::d07_replacement::Shield) -> bool {
+    shield_def_of(prog, sh).is_some_and(|def| {
+        matches!(
+            routine::form(def.routine),
+            routine::SHIELD | routine::SHIELD_GAIN
+        )
+    })
+}
+
 /// Adds the live shield rows in row order (CR 615.7), then writes the kind
 /// mask, the zone-move classes and the kept counts.
 fn finish(

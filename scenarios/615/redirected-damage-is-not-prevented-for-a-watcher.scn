@@ -1,0 +1,34 @@
+# An effect deals the next 2 damage to a player to the permanent instead: the
+# damage is dealt, to another recipient, and none is prevented (CR 614.9). A
+# "whenever damage is prevented" watcher does not trigger (CR 615.13).
+scenario redirected-damage-is-not-prevented-for-a-watcher
+cites 615.13 614.9
+source cr-rule 615.13
+seats 2
+format duel
+tag replace damage trigger
+def "Ward Chime" enchantment triggered damage-prevented "GAIN_LIFE ctx.controller, #1; RET"
+def "Sun Guardian" creature 1/5 activated {0} "SHIELD ctx.controller, #2, #144; RET"
+def "Ash Urn" artifact
+
+[setup]
+card p1 battlefield "Ward Chime"
+card p1 battlefield "Sun Guardian" as @guard
+card p2 battlefield "Ash Urn" as @urn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @guard
+p1 pass
+p2 pass
+p2 op DEAL_DAMAGE @urn p1 3
+
+[expect]
+damage @guard 2
+life p1 19
+events ShieldUse 1
+events TriggerPend 0
+count p1 stack 0
