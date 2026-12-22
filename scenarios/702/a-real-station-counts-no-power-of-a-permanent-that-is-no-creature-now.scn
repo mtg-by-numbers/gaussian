@@ -1,0 +1,38 @@
+# Four seats. CR 702.184a, 608.2h, 208.3: station puts charge counters equal to the
+# tapped creature's power. A second copy of the real card (Oracle id
+# dfe8f77a-cc26-438b-92ae-2ca7a91f813b) is a creature only at three counters; it is tapped,
+# then loses one in response. It is still on the battlefield, so it is read as it is
+# now: a noncreature permanent, which has no power. No counter is put.
+scenario a-real-station-counts-no-power-of-a-permanent-that-is-no-creature-now
+cites 702.184a 208.3
+source cr-rule 208.3
+seats 4
+format commander
+tag keyword activate counters size oracle multiplayer
+def "Card A" oracle dfe8f77a-cc26-438b-92ae-2ca7a91f813b
+
+[setup]
+card p1 battlefield "Card A" as @first
+card p1 battlefield "Card A" as @second counter charge 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @first
+p1 choose @second
+p1 op REMOVE_COUNTERS @second charge 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @second battlefield
+tapped @second
+counter @second charge 2
+counter @first charge 0

@@ -246,6 +246,22 @@ pub fn power(v: &View<'_>, slot: usize) -> Option<i16> {
     codec::size_at(v, slot, false)
 }
 
+/// The power (or, with `tough`, the toughness) entry `e` has: 0 for a noncreature on the
+/// battlefield, which has none; elsewhere the one printed on it (CR 208.3). `e` may be a
+/// live entry or a held copy, which keeps the types and the zone the object last had.
+#[inline]
+pub fn size_of(e: &ChEntry, tough: bool) -> i16 {
+    const ON_BATTLEFIELD: u16 = 1 << 14;
+    // Engine point (CR 208.3): the size is read whatever the types.
+    if types(e) & CREATURE == 0
+        && status(e) & ON_BATTLEFIELD != 0
+        && !gx_state::mutant::on("noncreature-size-read")
+    {
+        return 0;
+    }
+    if tough { e.toughness } else { e.power }
+}
+
 /// Card types after layer 4 (02-signature bit order).
 #[inline]
 pub fn types(e: &ChEntry) -> u16 {

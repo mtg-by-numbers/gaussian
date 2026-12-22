@@ -1,0 +1,51 @@
+# Four seats. CR 208.3, 608.2h: a real creature (Oracle id
+# 3cbd4c8e-fe3f-4a7c-90a5-7bc656d7bb10) deals damage equal to its power. With the
+# ability on the stack a real Aura (Oracle id 0ab43fc3-53ec-4686-873d-8dbeee2634f4) that
+# takes every card type but enchantment moves onto it. It is still there and no
+# creature, so it has no power and deals nothing. Without the Aura it deals one.
+scenario a-real-creature-that-is-no-creature-now-deals-no-damage-by-its-power
+cites 208.3 608.2h
+source cr-rule 208.3
+seats 4
+format commander
+tag activate damage size oracle multiplayer
+def "Card A" oracle 3cbd4c8e-fe3f-4a7c-90a5-7bc656d7bb10
+def "Card B" oracle 0ab43fc3-53ec-4686-873d-8dbeee2634f4
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @hit
+card p1 battlefield "Card A" as @plain
+card p1 battlefield "Card C" as @host
+card p1 battlefield "Card B" attached @host as @aura
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @plain target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+
+[actions]
+p1 activate @hit target p2
+p1 op ATTACH_TO @aura @hit
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @hit battlefield
+attached @aura @hit
+life p2 39

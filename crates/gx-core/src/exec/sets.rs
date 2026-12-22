@@ -712,8 +712,8 @@ impl Exec<'_> {
         let e = gx_view::chars::from_bytes(&l.chars_copy);
         match p {
             prop::CONTROLLER => Some(u32::from(l.controller())),
-            prop::POWER => Some(e.power as i32 as u32),
-            prop::TOUGHNESS => Some(e.toughness as i32 as u32),
+            prop::POWER => Some(gx_view::chars::size_of(&e, false) as i32 as u32),
+            prop::TOUGHNESS => Some(gx_view::chars::size_of(&e, true) as i32 as u32),
             prop::MANA_VALUE => Some(u32::from(e.mana_value)),
             prop::COLOR_COUNT => Some(super::each::colour_count::of(&e)),
             // CR 608.2h: a card type of the member as it last existed.
