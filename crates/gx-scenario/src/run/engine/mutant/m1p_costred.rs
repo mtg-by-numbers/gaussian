@@ -235,6 +235,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-spell-whose-every-mode-costs-more-is-listed-only-if-one-can-be-paid"],
     ),
     (
+        M::SpreeListedUnpayable,
+        &["702.172"],
+        &["a-real-spree-spell-is-not-castable-when-no-mode-can-be-paid"],
+    ),
+    (
         M::ModeListingNoTax,
         &["903.8"],
         &["a-commander-with-costly-modes-is-not-listed-when-the-tax-cannot-be-paid"],
