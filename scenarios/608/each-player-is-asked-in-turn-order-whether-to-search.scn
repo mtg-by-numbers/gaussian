@@ -2,8 +2,9 @@
 # whose enter trigger offers every player a land search into their own hand.
 # Each player decides for themselves (608.2d), in turn order from the active
 # player (101.4), and not the controller for all: p1 casts it, and the question
-# goes to p1, then p2, p3 and p4 in turn. p1 and p3 say yes and take their own
-# land; p2 and p4 say no and keep their hands.
+# goes to p1, then p2, p3 and p4 in turn. p1 and p3 say yes and choose their own
+# land; p2 and p4 say no and keep their hands. The chosen lands go to the hands
+# together, after p4 has decided (101.4, 608.2e).
 scenario each-player-is-asked-in-turn-order-whether-to-search
 cites 608.2d 101.4
 source cr-rule 608.2d
@@ -54,7 +55,7 @@ offered choose @land1
 p1 choose @land1
 
 [expect]
-zone @land1 hand
+zone @land1 library
 decision p2 choose
 
 [actions]
@@ -68,16 +69,19 @@ p3 choose yes
 p3 choose @land3
 
 [expect]
-zone @land3 hand
+zone @land3 library
 decision p4 choose
 
 [actions]
 p4 choose no
 
 [expect]
+zone @land1 hand
+zone @land3 hand
 zone @land2 library
 zone @land4 library
 count p2 hand 0
 count p4 hand 0
 count p3 hand 1
+events Shuffle 2
 decision p1 priority main1

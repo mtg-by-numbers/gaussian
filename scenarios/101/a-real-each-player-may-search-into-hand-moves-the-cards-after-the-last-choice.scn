@@ -1,0 +1,64 @@
+# Four seats. A real permanent (Oracle id 78c1d6fe-38e4-40c4-9252-87ff272247ad)
+# lets each player search for a card into their hand. p1 and p2 search and p3 is
+# deciding when p2 leaves the game: p2's pick leaves with it (CR 800.4a). The
+# other picks move together once p4 has decided (CR 101.4, 608.2e), and only p1
+# and p4 shuffle.
+scenario a-real-each-player-may-search-into-hand-moves-the-cards-after-the-last-choice
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag turn-order search decision oracle
+def "Stand-in Seeker" oracle 78c1d6fe-38e4-40c4-9252-87ff272247ad
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+tape shuffle p1 4 3 2 1
+tape shuffle p4 4 3 2 1
+card p1 battlefield "Stand-in Seeker" as @e damage 9
+card p1 library "Stand-in Plains" as @m1
+card p2 library "Stand-in Plains" as @m2
+card p3 library "Stand-in Plains" as @m3
+card p4 library "Stand-in Plains" as @m4
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @m1
+
+[expect]
+decision p2 choose
+zone @m1 library
+
+[actions]
+p2 choose yes
+p2 choose @m2
+
+[expect]
+decision p3 choose
+zone @m1 library
+zone @m2 library
+events Shuffle 0
+
+[actions]
+p2 concede
+p3 choose no
+p4 choose yes
+p4 choose @m4
+
+[expect]
+zone @m1 hand
+zone @m4 hand
+zone @m3 library
+count p2 hand 0
+count p2 library 0
+events Shuffle 2
