@@ -30,8 +30,8 @@
 use gx_prog::filter::{Filter, FilterCx, atom, blocked_by};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{
-    NO_LKI, Regions, combat_at, combat_blocked_by, combat_header_flag, combat_role,
-    lki_row_blocking, protector_of,
+    COMBAT_SNAP_STOPS_BLOCKING, NO_LKI, Regions, combat_at, combat_blocked_by, combat_header_flag,
+    combat_role, lki_row_blocking, protector_of,
 };
 use gx_state::event::push_ability::LKI_MASK;
 use gx_state::journal::{FullLog, Journal};
@@ -491,6 +491,16 @@ fn leaves_as(types: u16, controller: u8, flags: u8, active: u8, def: u8, status:
     }
 }
 
+/// CR 506.4d: whether an attacked row of an object that blocked is no creature
+/// any more, so it stops being a blocking creature and stays attacked.
+fn stops_blocking(types: u16, flags: u8, status: u16) -> bool {
+    flags & combat_role::MASK == combat_role::ATTACKED
+        && status & status::BLOCKING != 0
+        && types & ty::CREATURE == 0
+        // Engine point (CR 506.4d): wrong, it goes on blocking.
+        && !gx_state::mutant::on("attacked-blocker-keeps-blocking")
+}
+
 /// The seat blocker row `b` defends: the seat its first blocked attacker
 /// attacks, or the controller of the permanent it attacks (CR 509.1a).
 /// `None` when the row blocks nothing or the target is gone. The first
@@ -526,7 +536,8 @@ fn defended<G: EmitStore>(
 /// phased out, stopped being a creature (or a planeswalker or battle when
 /// attacked), is an attacker no longer controlled by the active seat, or a
 /// blocker no longer controlled by the seat it defends (a control change
-/// between two defending seats included). `chars` must be fresh. Returns
+/// between two defending seats included), and a `CombatSnap` row for an
+/// attacked permanent that only stops blocking. `chars` must be fresh. Returns
 /// the rows written; costs one compare when the table is empty.
 pub fn removals<G: EmitStore>(
     g: &mut G,
@@ -566,9 +577,21 @@ pub fn removals<G: EmitStore>(
                         && !foreign_blocker_blocks()
                         && defended(g, v, i, &mut first).is_some_and(|d| d != ctl))
             });
-        if gone && let Some(slot) = out.get_mut(k) {
-            *slot = gx_state::event::Event::new(gx_state::event::EventKind::RemoveFromCombat, 0)
-                .with_a(c.obj);
+        let row = if gone {
+            Some(gx_state::event::Event::new(
+                gx_state::event::EventKind::RemoveFromCombat,
+                0,
+            ))
+        } else {
+            chars::get(v, usize::from(o.slot))
+                .filter(|e| stops_blocking(chars::types(e), c.flags, s.status))
+                .map(|_| {
+                    gx_state::event::Event::new(gx_state::event::EventKind::CombatSnap, 0)
+                        .with_flags(COMBAT_SNAP_STOPS_BLOCKING)
+                })
+        };
+        if let (Some(row), Some(slot)) = (row, out.get_mut(k)) {
+            *slot = row.with_a(c.obj);
             k += 1;
         }
     }

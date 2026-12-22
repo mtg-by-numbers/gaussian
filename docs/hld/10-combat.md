@@ -270,6 +270,10 @@ being a creature, or an attacked planeswalker or battle that stopped being one,
 gets a `RemoveFromCombat` in the same `act` (506.4, 506.4d, 506.4e). A
 combatant's `PhaseOut` gets one directly; its `ZoneMove` or `ControlChange`
 needs none, since that event's fold clears its combatant row and status bits.
+An attacked planeswalker or battle that also blocks and stops being a creature
+stays attacked (506.4d): instead of a removal it gets a `CombatSnap` with flag
+`STOPS_BLOCKING`, which clears its block pairs and `BLOCKING` status, so the
+attackers it blocked stay blocked and assign it no damage (509.1h, 510.1c).
 Outside combat the check costs one compare.
 
 The check runs after the batch's replacement, look-back and after-write phases,

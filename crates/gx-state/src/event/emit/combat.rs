@@ -54,6 +54,12 @@ pub mod header_flag {
     pub const FIRST_STEP: u8 = 4;
 }
 
+/// `CombatSnap` flag (CR 506.4d): `a` is an attacked planeswalker or battle
+/// that also blocked and is no creature now. Its block pairs and `BLOCKING`
+/// status go; its `ATTACKED` row stays, and the attackers it blocked stay
+/// blocked (CR 509.1h). Nothing is snapshotted.
+pub const STOPS_BLOCKING: u8 = 1;
+
 /// A row's role: the low two bits of its `flags` (10-combatant.toml).
 pub mod role {
     /// No role (a free row).
@@ -564,6 +570,9 @@ impl<B: MarkOps> Regions<'_, B> {
     /// the `fs_snap` bit of `a`'s combatant row (none with `a` 0) and the
     /// header's first-step flag. A stale or row-less `a` changes nothing.
     pub(super) fn fold_combat_snap(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        if ev.flags() & STOPS_BLOCKING != 0 {
+            return self.fold_stop_blocking(ev);
+        }
         let row = if ev.a == 0 {
             None
         } else {
@@ -584,6 +593,40 @@ impl<B: MarkOps> Regions<'_, B> {
             *f |= header_flag::FIRST_STEP;
         }
         Ok((ObjRef::NONE, Touched::default()))
+    }
+
+    /// `CombatSnap` with [`STOPS_BLOCKING`].
+    fn fold_stop_blocking(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::CombatSnap;
+        let si = self.live(ev.a)?;
+        let row = self.row_of(si).ok_or(EmitError::BadOperand(k))?;
+        let flags = self.combatants.get(row).map_or(0, |c| c.flags);
+        if flags & role::MASK != role::ATTACKED || self.status_of(si) & status::BLOCKING == 0 {
+            return Err(EmitError::BadOperand(k));
+        }
+        for i in 0..self.n_pairs() {
+            if self
+                .block_pairs
+                .get(i)
+                .is_some_and(|p| usize::from(p.blocker) == row)
+            {
+                self.save_pair(i, ev.batch)?;
+                if let Some(p) = self.block_pairs.get_mut(i) {
+                    p.blocker = NO_ROW;
+                }
+            }
+        }
+        self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+        self.set_status(si, 0, status::BLOCKING);
+        let seat = self.controller_of(si);
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(si as u16),
+                seats: if seat < self.n { 1 << seat } else { 0 },
+                ..Touched::default()
+            },
+        ))
     }
 
     /// A combat phase begins (`StepBegin` of [`BEGIN_COMBAT`], CR 507.1,

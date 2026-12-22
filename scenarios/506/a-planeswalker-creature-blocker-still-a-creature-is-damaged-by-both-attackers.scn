@@ -1,0 +1,38 @@
+# CR 506.4d: the control for the case where the creature type goes. A permanent that is still
+# a blocking creature is dealt combat damage by the attacker it blocked, and by the creature that
+# attacks it.
+scenario a-planeswalker-creature-blocker-still-a-creature-is-damaged-by-both-attackers
+cites 506.4d
+source cr-rule 510.1c
+seats 2
+format duel
+tag combat type layer
+def "Field Hound" creature 2/2
+def "Brush Bear" creature 2/2
+def "Stone Seer" planeswalker creature 2/9
+
+[setup]
+card p1 battlefield "Field Hound" as @atk
+card p1 battlefield "Brush Bear" as @second
+card p2 battlefield "Stone Seer" as @seer counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @atk @seer
+p1 attack @second p2
+p1 pass
+p2 pass
+p2 block @seer @second
+
+[expect]
+blocking @seer
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+loyalty @seer 1
