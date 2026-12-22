@@ -22,8 +22,8 @@
 //! question. The answer is two bits of the frame's `addl` word past the kick
 //! flags ([`ASKED`], [`MANA`]): stage `TOTAL` adds the pips for the mana
 //! ([`pips`]), stage `COSTS` pays the leg for the sacrifice ([`of_slot`]). The
-//! listing ([`listed`]) offers the card when the sacrifice can be paid, else
-//! prices it with the mana added.
+//! listing ([`listed`]) offers the card when the sacrifice can be paid with
+//! the mana it leaves, else prices it with the mana added ([`tap_ok`]).
 //!
 //! Cost: a program with no casting record never reaches this module; a face
 //! with none pays one record scan.
@@ -32,7 +32,7 @@
 
 use gx_prog::casting::{Casting, flag};
 use gx_prog::spell::{Leg, Pips, Spell, leg};
-use gx_state::event::EmitStore;
+use gx_state::event::{EmitStore, mana::CELLS};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -40,7 +40,7 @@ use gx_view::derive::Program;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, abandon, ask, blight_leg, costs, kick};
-use crate::control::activate::SLOT_WORDS;
+use crate::control::activate::{Met, SLOT_WORDS, pays_for_taps, try_potential_into_without_life};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// A bit of the frame's `addl` word past the kick flags (`kick::MASK`): the
@@ -216,8 +216,8 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// The listing's required additional cost for `(card, face)` in `slot`
 /// (CR 601.2b, 118.3, 118.8): `false` when `seat` cannot pay it; sets `*tap`
-/// when a required [`leg::TAP_UNTAPPED`] or [`leg::SACRIFICE`] leg still needs
-/// [`tap_ok`]'s check against the mana it leaves; for a
+/// when a required [`leg::TAP_UNTAPPED`] or [`leg::SACRIFICE`] leg, or a cost
+/// choice's sacrifice, still needs [`tap_ok`]'s check against the mana it leaves; for a
 /// cost choice whose leg cannot be paid, `own` takes `spell` with the choice's
 /// mana added, the cast's only way.
 #[inline]
@@ -260,15 +260,25 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         });
     if let Some(c) = choice {
         let o = slot_obj(cx, slot);
-        if !leg_payable(cx, o, seat, &c.alt)? {
-            let mut s = *spell;
-            for (a, p) in s.additional.iter_mut().zip(c.pips) {
-                *a = a.saturating_add(p);
-            }
-            *own = Some(s);
+        if leg_payable(cx, o, seat, &c.alt)? {
+            // The wrong engine (point `cost-choice-sacrifice-unreserved`) counts
+            // the creature sacrificed as mana too.
+            *tap |= c.alt.kind == leg::SACRIFICE
+                && !gx_state::mutant::on("cost-choice-sacrifice-unreserved");
+        } else {
+            *own = Some(with_mana(spell, &c));
         }
     }
     Ok(true)
+}
+
+/// `spell` with the mana of its cost choice `c` in its total (CR 601.2f, 118.8).
+fn with_mana<'p>(spell: &Spell<'p>, c: &Casting) -> Spell<'p> {
+    let mut s = *spell;
+    for (a, p) in s.additional.iter_mut().zip(c.pips) {
+        *a = a.saturating_add(p);
+    }
+    s
 }
 
 fn slot_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -400,7 +410,9 @@ pub(super) fn check_tap<
 /// Whether a required additional [`leg::TAP_UNTAPPED`] leg on `(card, face)`
 /// leaves `spell`'s mana cost payable once `l.n` untapped candidates are tapped
 /// together (CR 601.2b, 601.2g, 601.2h); for a [`leg::SACRIFICE`] leg, once
-/// `l.n` candidates are kept for it ([`kept`]).
+/// `l.n` candidates are kept for it ([`kept`]). A cost choice whose sacrifice
+/// leaves too little mana is still paid with its own mana, no permanent kept
+/// (CR 601.2b, 118.10: one creature is the sacrifice or the mana, not both).
 #[cold]
 #[inline(never)]
 fn tap_ok<
@@ -417,13 +429,47 @@ fn tap_ok<
     spell: &Spell<'_>,
     flags: (bool, bool),
 ) -> Result<bool, StepError> {
-    let (slot, card, face) = id;
+    let (_, card, face) = id;
     let prog = cx.env.derive.prog;
-    let Some(l) = of_face(prog, card, face, 0)
-        .filter(|l| matches!(l.kind, leg::TAP_UNTAPPED | leg::SACRIFICE))
-    else {
+    let part = |addl| {
+        of_face(prog, card, face, addl)
+            .filter(|l| matches!(l.kind, leg::TAP_UNTAPPED | leg::SACRIFICE))
+    };
+    if let Some(l) = part(0) {
+        return leg_leaves_mana::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (flags, l));
+    }
+    let recs = prog.casting(card, face);
+    let (Some(l), Some(c)) = (part(ASKED), recs.iter().find(|c| c.choice())) else {
         return Ok(true);
     };
+    if leg_leaves_mana::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (flags, l))? {
+        return Ok(true);
+    }
+    // The wrong engine (point `cost-choice-sacrifice-way-only`) prices no other way.
+    if gx_state::mutant::on("cost-choice-sacrifice-way-only") {
+        return Ok(false);
+    }
+    let paid = with_mana(spell, c);
+    pays_without::<_, _, _, _, MODS, FLEX>(cx, seat, id, &paid, flags, ([None; 4], None))
+}
+
+/// [`tap_ok`] for the leg `l` alone.
+fn leg_leaves_mana<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    id: (u16, u16, u8),
+    spell: &Spell<'_>,
+    (flags, l): ((bool, bool), Leg),
+) -> Result<bool, StepError> {
+    let (slot, card, face) = id;
+    let prog = cx.env.derive.prog;
     let sac = l.kind == leg::SACRIFICE;
     if !sac && prog.casting(card, face).iter().any(Casting::tap_pay) {
         return Ok(true);
@@ -496,8 +542,17 @@ fn kept<'a>(slots: impl Iterator<Item = &'a u16>) -> Lost {
     out
 }
 
+/// Supplies [`pays_without`] asks after its first walk: two for each of the
+/// eight permanents `activate::pays_for_taps` tries.
+const AGAIN: usize = 16;
+
 /// Whether `spell`'s mana cost stays payable from `seat`'s potential without
-/// `skip`, and with the mana abilities `lost` bars left out.
+/// `skip`, and with the mana abilities `lost` bars left out: first by the walk
+/// for every payment, then by the walks where one permanent a mana ability's
+/// tap leg looked at chooses otherwise (CR 601.2g, 605.3a), as the listing's own
+/// test asks them (`Listing::pays_held`). Each keeps `skip` and `lost`, so what
+/// the cost takes is no walk's mana (CR 118.10); a kept permanent may be tapped
+/// for a leg and sacrificed after (CR 701.21a).
 fn pays_without<
     J: Journal,
     L: FullLog + ?Sized,
@@ -513,12 +568,67 @@ fn pays_without<
     (command, printed_cost): (bool, bool),
     (skip, lost): ([Option<u16>; 4], Option<Lost>),
 ) -> Result<bool, StepError> {
-    let (slot, card, face) = id;
     let mut m = super::Listing::<MODS, FLEX>::new();
-    let s = m
-        .full
-        .insert(crate::mana::Supply::of([0; gx_state::event::mana::CELLS]));
-    super::super::activate::try_potential_into_without(cx, seat, (skip, lost.as_ref()), s)?;
+    let (mut s, mut met) = (crate::mana::Supply::of([0; CELLS]), Met::new());
+    let walk = (&mut s, Some(&mut met), None);
+    try_potential_into_without_life(cx, seat, (skip, lost.as_ref(), None), (0, 0), walk)?;
+    m.full = Some(s);
+    if priced(cx, &mut m, seat, id, spell, (command, printed_cost))? {
+        return Ok(true);
+    }
+    // Convoke, improvise and delve count their units beside the first walk only
+    // (`convoke::units_slow`), so in another one a permanent could be both.
+    let recs = cx.env.derive.prog.casting(id.1, id.2);
+    // The wrong engine (point `cast-cost-leg-asks-one-walk`) asks no other walk.
+    if !met.taps_again()
+        || recs.iter().any(|c| c.tap_pay() || c.delve())
+        || gx_state::mutant::on("cast-cost-leg-asks-one-walk")
+    {
+        return Ok(false);
+    }
+    // The wrong engine (point `cast-cost-leg-again-unkept`) lets the other
+    // walks sacrifice what the cost takes.
+    let lost = lost.filter(|_| !gx_state::mutant::on("cast-cost-leg-again-unkept"));
+    let (mut again, mut n) = ([s; AGAIN], 0usize);
+    pays_for_taps(
+        cx,
+        (seat, skip, lost.as_ref(), None),
+        (0, 0),
+        &met,
+        &mut |s| {
+            if let Some(x) = again.get_mut(n) {
+                *x = *s;
+                n += 1;
+            }
+            false
+        },
+    )?;
+    for s in again.iter().take(n) {
+        m.full = Some(*s);
+        if priced(cx, &mut m, seat, id, spell, (command, printed_cost))? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether the supply `m` holds pays `spell`'s total (CR 601.2f).
+fn priced<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    m: &mut super::Listing<MODS, FLEX>,
+    seat: u8,
+    id: (u16, u16, u8),
+    spell: &Spell<'_>,
+    (command, printed_cost): (bool, bool),
+) -> Result<bool, StepError> {
+    let (slot, card, face) = id;
     if MODS {
         let a = m.active.insert(super::costmods::Active::NONE);
         super::costmods::Active::collect(cx, seat, a)?;
@@ -527,7 +637,7 @@ fn pays_without<
             face_down: None,
             printed_cost,
         };
-        return super::costmods::pays(cx, &mut m, seat, id, spell, opt);
+        return super::costmods::pays(cx, m, seat, id, spell, opt);
     }
     let red = super::origin::listed_reduction(cx, seat, slot, (card, face))?;
     if FLEX

@@ -57,5 +57,5 @@ pub const THREES: &[(&str, &str)] = &[
 pub const LARGER: &[(&str, &str, u32)] = &[
     ("Convoke", "not listed", 6612),
     ("Plain", "not listed", 5092),
-    ("Sacrifice", "not listed", 3900),
+    ("Sacrifice", "not listed", 3756),
 ];

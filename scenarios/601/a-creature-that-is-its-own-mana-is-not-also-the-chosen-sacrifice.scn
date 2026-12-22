@@ -1,0 +1,53 @@
+# A real spell has an additional cost with a choice: sacrifice a creature or pay
+# more mana. Each way is paid in full (CR 601.2h), and one payment covers one cost
+# (CR 118.10). The only creature makes mana by sacrificing itself: used for the
+# mana it is not there to sacrifice, and kept for the sacrifice it makes no mana,
+# so with one land beside it neither way can be paid. With a second land the lands
+# pay the mana and the creature is the sacrifice.
+scenario a-creature-that-is-its-own-mana-is-not-also-the-chosen-sacrifice
+cites 601.2h
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Card A" oracle e05c6c80-a91a-45e0-b991-0014fd5a6472
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle e83b2790-3cec-429c-a65d-6f4c7d025d37
+
+[setup]
+card p1 battlefield "Card A" as @pet
+card p1 battlefield "Card B" as @land
+card p1 hand "Card B" as @second
+card p1 hand "Card C" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 play @second
+
+[expect]
+castable @spell
+
+[actions]
+p1 activate @land
+p1 activate @second
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered choose @pet
+
+[actions]
+p1 choose @pet
+
+[expect]
+zone @spell stack
+zone @pet graveyard
+pool p1 0

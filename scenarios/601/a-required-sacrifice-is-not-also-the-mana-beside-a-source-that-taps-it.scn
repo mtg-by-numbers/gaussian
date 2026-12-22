@@ -1,0 +1,58 @@
+# One payment covers one cost (CR 118.10) and each cost is paid in full (CR 601.2h).
+# A real spell costs one black mana and the sacrifice of a creature. The only
+# creature's own mana may not be spent on spells. One artifact sacrifices a creature
+# for mana of any colour; another taps itself and a creature for colourless mana. The
+# creature may be tapped and then sacrificed for the spell, but that makes no black
+# mana, and sacrificed for the black mana it is not there for the spell: the spell is
+# not castable. With a second creature one is the mana and the other the sacrifice.
+scenario a-required-sacrifice-is-not-also-the-mana-beside-a-source-that-taps-it
+cites 601.2h
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Card A" oracle 215fd0b4-5817-4335-a0ed-1694e44bde41
+def "Card B" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Card C" oracle 365548fb-5acc-4a8a-b20b-26d28b7d029f
+def "Card D" oracle 7346c266-19d8-4432-acf5-f00aff074ad5
+
+[setup]
+card p1 battlefield "Card A" as @one
+card p1 battlefield "Card B" as @altar
+card p1 battlefield "Card D" as @tapper
+card p1 hand "Card A" as @two
+card p1 hand "Card C" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @two p1 0
+
+[expect]
+castable @spell
+
+[actions]
+p1 activate @altar ability 2
+p1 choose @one
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered choose @two
+not-offered choose @one
+
+[actions]
+p1 choose @two
+
+[expect]
+zone @spell stack
+zone @one graveyard
+zone @two graveyard
+pool p1 0

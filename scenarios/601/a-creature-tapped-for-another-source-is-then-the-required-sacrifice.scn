@@ -1,0 +1,50 @@
+# Mana abilities come before the costs are paid (CR 601.2g, 601.2h), and a tapped
+# creature can be sacrificed (CR 701.21a). A real spell sacrifices a creature as an
+# additional cost. The first creature's own mana may not be spent on spells; the
+# second taps itself and another untapped creature for one mana. The second taps
+# both for the spell's mana, and either is then the sacrifice: the spell is castable
+# and is paid to the end.
+scenario a-creature-tapped-for-another-source-is-then-the-required-sacrifice
+cites 601.2h
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Card A" oracle 215fd0b4-5817-4335-a0ed-1694e44bde41
+def "Card B" oracle e2f98813-4f39-4135-b05b-407e9eb797f6
+def "Card C" oracle 365548fb-5acc-4a8a-b20b-26d28b7d029f
+
+[setup]
+card p1 battlefield "Card A" as @helper
+card p1 battlefield "Card B" as @source
+card p1 hand "Card C" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 activate @source ability 2
+p1 choose @helper
+p1 cast @spell
+
+[expect]
+tapped @helper
+tapped @source
+decision p1 choose
+offered choose @helper
+offered choose @source
+
+[actions]
+p1 choose @helper
+
+[expect]
+zone @spell stack
+zone @helper graveyard
+zone @source battlefield
+pool p1 0
