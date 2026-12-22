@@ -444,6 +444,27 @@ impl Hand {
         f(&mut Ctx::new(&mut self.g, &mut self.d, &mut log, &mut env))
     }
 
+    /// The mana abilities seat 1's sources print, as `code:shape` (`--windows`): `t` for `{T}`,
+    /// `c` for a mana cost, then the kind of each other cost.
+    pub fn mana_shapes(&self) -> Vec<String> {
+        let mut out = vec![];
+        for &s in self.g.zone_slots(zone::battlefield(4)) {
+            let card = self.card(s);
+            for (i, a) in (0..ABILITIES).map_while(|i| Some((i, self.book.ability(card, 0, i)?))) {
+                if a.mana {
+                    let code = legal::code(class::MANA, u32::from(s) << 8 | u32::from(i));
+                    let legs: String = a.costs.iter().map(|l| format!("/{}", l.kind)).collect();
+                    let (t, c) = (
+                        if a.tap { "t" } else { "" },
+                        if a.cost == [0; 8] { "" } else { "c" },
+                    );
+                    out.push(format!("{code:x}:{t}{c}{legs}"));
+                }
+            }
+        }
+        out
+    }
+
     /// Begins ability `i` of the object in `slot` for `seat` with the listing's mana test left
     /// out (#6350): the begin's checks (control, zone, timing, restrictions, `{T}`, the cost
     /// parts that are not mana) run over a copy of the position with a pool flooded as

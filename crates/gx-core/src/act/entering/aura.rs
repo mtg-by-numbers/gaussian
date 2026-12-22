@@ -5,7 +5,7 @@
 //! An Aura spell enters attached to its target (CR 608.3c: the resolution
 //! stages an `Attach` row beside the move). Any other move of an Aura card
 //! onto the battlefield carries no `Attach` row; when no permanent on the
-//! battlefield is a legal object for its enchant ability (the attach
+//! battlefield and no player is legal for its enchant ability (the attach
 //! legality of `gx_view::sba_cand::attach::host_fits`: its enchant
 //! restriction, "you control", protection), the Aura remains in its current
 //! zone, or, from the stack, is put into its owner's graveyard instead
@@ -19,7 +19,8 @@
 //! (`control::replace::entry`), offering every permanent [`fits`] accepts,
 //! of any controller. The choice does not target: shroud and hexproof do not
 //! stop it, protection does (CR 702.16c). The answer becomes the row's host.
-//! Enchant player is not lowered, so every Aura enchants a permanent.
+//! An Aura that enchants a player is offered every player still in the game
+//! that [`seat_fits`] accepts, by the same choice (CR 303.4f, 702.5d).
 //!
 //! Cost: [`is_entry`] is one face read per move onto the battlefield; the
 //! legality walk ([`outcome`]) runs only for a batch that holds an Aura
@@ -73,6 +74,20 @@ pub(super) fn host_row<G: EmitStore + ?Sized>(g: &mut G, batch: u16, ev: &Event)
 /// (CR 303.4f).
 pub(crate) fn host_pending(ev: &Event) -> bool {
     kind_of(ev.kind) == Some(K::Attach) && ev.b == HOST_PENDING
+}
+
+/// Whether seat `seat`, still in the game by the mask `live`, is a legal player
+/// for the Aura `e` (its controller set as for [`fits`]) to enchant (CR 303.4f,
+/// 702.5d). Engine point `aura-host-permanents-only`: wrong, no player is.
+pub(crate) fn seat_fits(
+    prog: &dyn Program,
+    live: u8,
+    e: &gx_state::store::d06_layers::ChEntry,
+    seat: u8,
+) -> bool {
+    live & 1u8.checked_shl(u32::from(seat)).unwrap_or(0) != 0
+        && gx_view::sba_cand::attach::player_host_fits(prog, e, seat)
+        && !gx_state::mutant::on("aura-host-permanents-only")
 }
 
 /// Whether the permanent in slot `h` is a legal object for the Aura `e`
@@ -270,7 +285,19 @@ where
     let bf = zone::battlefield(r.n);
     let any_host = zone::segment(r.order, r.zones, r.index, bf)
         .iter()
-        .any(|&h| fits(&r, &v, pcx.prog, (si, &e), usize::from(h)));
+        .any(|&h| fits(&r, &v, pcx.prog, (si, &e), usize::from(h)))
+        || {
+            let left = r
+                .header
+                .seat_fields
+                .get(core::mem::offset_of!(
+                    store::d13_multiplayer::SeatHeader,
+                    left
+                ))
+                .copied()
+                .unwrap_or(0);
+            (0..r.n as u8).any(|s| seat_fits(pcx.prog, !left, &e, s))
+        };
     // The wrong engine lets the Aura enter with nothing to enchant.
     if any_host {
         // CR 303.4f: its controller-to-be chooses the host as it enters. The

@@ -2,7 +2,7 @@
 # graveyard while they are separated. A real sorcery (Oracle id b2ae0968-28ed-4ebb-a4e8-69ff6e6a6f1d)
 # has its controller separate the creature cards in their graveyard into two piles; an opponent
 # chooses a pile, which is exiled, and the other pile returns to the battlefield under the
-# controller's control. Four seats: p1 picks p3, splits four cards two and two, p3 takes the
+# controller's control. Four seats: p1 splits four cards two and two, picks p3 (CR 608.2c), p3 takes the
 # pile p1 picked: those two are exiled and only the other two return, never a card of both.
 scenario a-graveyard-card-is-in-exactly-one-pile-exiled-or-returned
 cites 700.3a 700.3c
@@ -36,16 +36,6 @@ p4 pass
 
 [expect]
 decision p1 choose
-offered choose p2
-offered choose p3
-offered choose p4
-not-offered choose p1
-
-[actions]
-p1 choose p3
-
-[expect]
-decision p1 choose
 offered choose @g1
 offered choose @g2
 offered choose @g3
@@ -58,6 +48,16 @@ zone @g4 graveyard
 p1 choose @g1
 p1 choose @g2
 p1 choose done
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p3
 
 [expect]
 decision p3 choose

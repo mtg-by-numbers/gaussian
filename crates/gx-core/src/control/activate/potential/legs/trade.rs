@@ -195,7 +195,7 @@ fn split<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let free = c != who.1
             && !bit(done, c)
             && !skip.is_some_and(|k| k.skipped(c))
-            && !lost.is_some_and(|x| bar::lost_bit(x, 0, c) || bar::lost_bit(x, 1, c));
+            && !super::kept_on(lost, skip, c);
         if free && (bit(&p.own_sac, c) || bit(&p.trade[2], c)) && !bit(&p.tapped, c) {
             set_bit(&mut out[0], c);
         } else if free && bit(&p.trade[1], c) && !bit(&p.sac, c) {
@@ -271,7 +271,7 @@ fn give<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             || bit(&before.own_sac, c)
             || bit(&before.trade[2], c)
             || budget.skip.is_some_and(|k| k.skipped(c))
-            || lost.is_some_and(|x| bar::lost_bit(x, 0, c) || bar::lost_bit(x, 1, c))
+            || super::kept_on(lost, budget.skip, c)
             || own_only(cx, seat, c, lost, &before)?.is_none_or(|[sh, _]| !sh)
         {
             continue;

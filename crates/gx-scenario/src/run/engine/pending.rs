@@ -52,6 +52,12 @@ pub enum Options {
     Amount,
     /// An amount to pay, `0` paying nothing (CR 118.12, 107.14).
     Payment,
+    /// Which player or planeswalker a creature attacks (CR 508.4).
+    Defender,
+    /// Yes or no: take the first pile (CR 700.3).
+    Pile,
+    /// Yes or no: act on the card just looked at (CR 608.2d).
+    TopCard,
 }
 
 /// A priority-decision action probed before settling the stack.
@@ -385,7 +391,8 @@ impl<G: Layout> Game<G> {
             })
         };
         let splice = self.splice_picks(&dec);
-        let options = (ckind == Some(ckind::OPTION)).then(|| self.options_of(&dec));
+        let options = (ckind == Some(ckind::OPTION) || ckind == Some(ckind::FLOW))
+            .then(|| self.options_of(&dec));
         let decline = self.commander_decline(&dec, &choices);
         Ok(Some(PendingChoice {
             decline,

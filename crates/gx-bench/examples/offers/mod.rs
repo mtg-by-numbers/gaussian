@@ -24,6 +24,7 @@ pub mod monitors;
 pub mod order;
 pub mod taps;
 pub mod under;
+pub mod windows;
 
 use std::collections::BTreeSet;
 
@@ -767,6 +768,11 @@ fn boards_cli(
     } else {
         &corpus::CORPUS
     };
+    if has("--windows") {
+        let seeds = first..first + get("--seeds", 64);
+        windows::run(&pool, cards, seeds, budget);
+        return std::process::ExitCode::SUCCESS;
+    }
     boards::run(
         &pool,
         cards,

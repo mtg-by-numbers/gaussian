@@ -1,0 +1,54 @@
+# p1 casts a real {G} creature (Oracle id 68954295-54e3-4303-a6bc-fc4547a4e3a3).
+# A real land adds {C} for {T}, or one mana of any colour for {T} and a tap of an
+# untapped creature (Oracle id 152e7e91-4eda-4e72-a9fb-bd5cb2e68239); a real
+# artifact creature adds one mana of any colour for {T} and a tap of an untapped
+# permanent (Oracle id 0a356d04-2e86-435b-9766-27b93b468a61); a vanilla creature
+# (Oracle id ec49dfcf-d16d-4621-af4b-4a6f09043221) has no mana ability. Whatever
+# the artifact creature taps, the land is tapped or has no untapped creature left
+# (CR 118.3), and the same the other way round: a colour the spell does not need is
+# a dead end. The land's {C} is none, for it taps nothing else and the artifact
+# creature can still tap the vanilla one for {G} (CR 601.2g, 605.3a, 118.10; #6734).
+scenario a-source-that-taps-what-another-has-to-tap-lists-only-the-colour-that-can-pay
+cites 601.2g 605.3a 118.3 118.10
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Oasis" oracle 152e7e91-4eda-4e72-a9fb-bd5cb2e68239
+def "Stand-in Pollinator" oracle 0a356d04-2e86-435b-9766-27b93b468a61
+def "Stand-in Bear" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in Sprout" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 battlefield "Stand-in Oasis" as @oasis
+card p1 battlefield "Stand-in Pollinator" as @pollinator
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Sprout" as @sprout
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @sprout
+
+[actions]
+p1 cast @sprout
+
+[expect]
+decision p1 choose
+offered activate @oasis 0
+offered activate @oasis 5
+not-offered activate @oasis 1
+offered activate @pollinator 4
+not-offered activate @pollinator 0
+not-offered activate @pollinator 3
+
+[actions]
+p1 activate @oasis ability 0
+p1 activate @pollinator ability 4
+p1 choose @bear
+
+[expect]
+tapped @bear
+zone @sprout stack

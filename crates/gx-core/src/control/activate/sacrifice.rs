@@ -29,7 +29,8 @@ use gx_state::rng::ChanceSource;
 
 use super::{
     Afford, Bar, Ctx, GameStore, StepError, ability_of, mana_mask, operand, pay, plain,
-    potential::{SlotPot, chosen_ty, free, life_cost, merge_all},
+    potential::{SlotPot, chosen_ty, free, life_cost, manatrig, merge_all},
+    tap_cost::another,
     try_potential_into_without_life, try_ready, try_ready_in, walk,
 };
 use crate::legal::{Sink, class, code};
@@ -204,6 +205,8 @@ struct Lister<'a> {
     total: &'a crate::cost::WidePips,
     /// The pool pays `total` now: nothing is a dead end, nothing is tested.
     pooled: bool,
+    /// The seat's "tapped for mana" triggers ([`manatrig::adds_on_tap`]), read once.
+    heard: Option<bool>,
     af: Afford,
     cache: SacCache,
     memo: plain::Memo,
@@ -221,6 +224,7 @@ impl<'a> Lister<'a> {
             bar,
             total,
             pooled: mana::plan(&mana::pool(cx.g, seat), total, admit).is_some(),
+            heard: None,
             af: Afford::new(),
             cache: SacCache::new(admit, tap_pay),
             memo: plain::Memo::new(),
@@ -249,7 +253,8 @@ impl<'a> Lister<'a> {
         // `listed`: ready and unbarred, less the sacrificing ones that fail
         // the test. `shared`: the listed cost-free `{T}` ones, which give up
         // each other. `sacs`: the listed ones that tap and sacrifice.
-        let (mut listed, mut shared, mut sacs) = (0u64, 0u64, 0u64);
+        // `helped`: the listed cost-free `{T}` ones that tap another permanent.
+        let (mut listed, mut shared, mut sacs, mut helped) = (0u64, 0u64, 0u64, 0u64);
         let mut left = want;
         while left != 0 {
             let i = left.trailing_zeros() as u8;
@@ -274,6 +279,7 @@ impl<'a> Lister<'a> {
                         listed |= bit;
                         if ab.tap && (free(&ab) || super::potential::coupled::shaped(&ab)) {
                             shared |= bit;
+                            helped |= u64::from(another::taps_another(&ab)) << i;
                         }
                     } else if self.pooled || self.keeps(cx, seat, slot, &ab)? {
                         listed |= bit;
@@ -290,7 +296,16 @@ impl<'a> Lister<'a> {
                 shared |= bit;
             }
         }
-        if self.pooled || shared == 0 || (shared | sacs).count_ones() < 2 {
+        let many = (shared | sacs).count_ones() >= 2;
+        // A tap of another permanent gives that permanent's mana up too, so such an
+        // ability is tested as a sacrificing one is, also when it is the only one.
+        if helped != 0 && !self.pooled {
+            let (live, dead) = self.helped(cx, seat, slot, (at, helped))?;
+            listed &= !dead;
+            shared &= !(live | dead);
+            sacs |= live;
+        }
+        if self.pooled || shared == 0 || !many {
             return Ok(listed);
         }
         // Two or more abilities on one `{T}`: tapping for one gives the
@@ -313,6 +328,40 @@ impl<'a> Lister<'a> {
             listed &= !(shared & !keep);
         }
         Ok(listed)
+    }
+
+    /// Of the abilities `mask` of `slot`, whose cost taps another permanent, those the
+    /// total stays payable after and those it does not ([`another::judge`]). None is
+    /// judged for a spell that takes more than mana (convoke, improvise, delve), nor
+    /// beside a trigger that adds mana for a tap (CR 106.12a).
+    #[cold]
+    #[inline(never)]
+    fn helped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        slot: u16,
+        (at, mask): (Option<(u16, u8)>, u64),
+    ) -> Result<(u64, u64), StepError> {
+        let heard = match self.heard {
+            Some(h) => h,
+            None => *self.heard.insert(manatrig::adds_on_tap(cx, seat)?),
+        };
+        // Engine point (CR 601.2g, 118.10): the tapped permanent's mana, or the cost it
+        // would pay for another source, is counted as still there.
+        if heard
+            || self.cache.tap_pay.is_some()
+            || gx_state::mutant::on("pay-window-helper-still-free")
+        {
+            return Ok((0, 0));
+        }
+        another::judge(
+            cx,
+            seat,
+            (slot, at, mask),
+            self.bar,
+            (self.total, self.cache.admit),
+        )
     }
 
     fn keeps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -415,7 +464,7 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let prog = cx.env.derive.prog;
     if want == bit
         && ability_of(cx.g, &*cx.d, prog, slot, i)
-            .is_some_and(|ab| !super::costs::sacrifices_self(&ab))
+            .is_some_and(|ab| !super::costs::sacrifices_self(&ab) && !another::taps_another(&ab))
     {
         return Ok(true);
     }

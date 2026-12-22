@@ -7,8 +7,8 @@
 //! | Step | Ops | CR |
 //! |---|---|---|
 //! | the objects | three free set registers `sA`, `sB`, `sS`, cleared; the set's objects `SET_ADD`ed to `sA`, then copied to `sB` | 700.3 |
-//! | the chooser | a player operand (`Some`) or one of the opponents picked by the controller ([`piles::opponent`](super::piles::opponent): `CHOOSE_SEAT`; none left ends the routine) | 700.3, 800.4a |
 //! | the split | `CHOOSE_HAND sA, #0, rK` in the `PILE` mode by the controller: any number of the objects, none to all, replace `sA`; `SET_OP sB, sA, #3` leaves the rest, so each object is in exactly one pile | 700.3a, 700.3d |
+//! | the chooser | a player operand (`Some`) or one of the opponents picked by the controller with the piles made ([`piles::opponent`](super::piles::opponent): `CHOOSE_SEAT`; none left ends the routine) | 608.2c, 608.2d, 700.3, 800.4a |
 //! | the pick | `CHOOSE_MAY` by the chooser: yes takes `sA`, no takes `sB` (swapped through `sS`) | 700.3 |
 //! | the piles | `chosen` to `sA` then `other` to `sB`: `MOVE_SET` (destroy, exile) or a battlefield loop under the controller | 701.8a, 406.1, 400.6 |
 //!
@@ -35,6 +35,22 @@ pub(super) fn of(x: &SeparateSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         format!("SET_ADD s{a}, {o}, #0")
     })?;
     t.lines.push(format!("SET_OP s{b}, s{a}, #1"));
+    let k = t.reg()?;
+    let split = |c: &mut Compiled, t: &mut Text<'_>| {
+        // CR 700.3, 700.3d: the controller picks any number of the objects, none to all.
+        emit_choose_hand_word(k, "ctx.controller", 0, u8::MAX, choose_hand::PILE, c, t);
+        t.lines.push(format!("CHOOSE_HAND r{a}, #0, r{k}"));
+        // CR 700.3a: the other pile is what the pick left out; the wrong compile keeps every object.
+        if !crate::toggle::on("pile-set-overlap") {
+            t.lines.push(format!("SET_OP s{b}, s{a}, #3"));
+        }
+    };
+    // CR 608.2c, 608.2d: one of the opponents is named with the piles made; the wrong compile
+    // names them first.
+    let late = !crate::toggle::on("piles-name-chooser-first");
+    if late {
+        split(c, t);
+    }
     let (who, none) = match x.chooser {
         Some(p) if !crate::toggle::on("pile-set-you-choose") => (player(&p, t)?, None),
         Some(_) => ("ctx.controller".to_owned(), None),
@@ -50,13 +66,8 @@ pub(super) fn of(x: &SeparateSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<
             (who, Some((mask, none)))
         }
     };
-    // CR 700.3, 700.3d: the controller picks any number of the objects, none to all.
-    let k = t.reg()?;
-    emit_choose_hand_word(k, "ctx.controller", 0, u8::MAX, choose_hand::PILE, c, t);
-    t.lines.push(format!("CHOOSE_HAND r{a}, #0, r{k}"));
-    // CR 700.3a: the other pile is what the pick left out; the wrong compile keeps every object.
-    if !crate::toggle::on("pile-set-overlap") {
-        t.lines.push(format!("SET_OP s{b}, s{a}, #3"));
+    if !late {
+        split(c, t);
     }
     // CR 700.3: the chooser takes a pile; yes is the controller's picks (`sA`).
     t.lines.push(format!("CHOOSE_MAY r{k}, {who}"));

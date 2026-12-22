@@ -6,7 +6,7 @@
 //! | the reveal | per seat in `FOR_EACH_SEAT` order, only the controller and the opponent: `TAKE_TOP`, `REVEAL` to every seat, `GET` of the mana value | 701.30a, 701.30c |
 //! | the choice | per seat in the same order (the active player first, CR 101.4), the same two seats: `CHOOSE_MAY` by that seat, yes adds its card to one set | 701.30c |
 //! | the move | one `MOVE_SET` of the set to the bottom of its owners' libraries | 701.30c |
-//! | the win | `LT` of the opponent's value against the controller's; the effects of the node run only when it holds, so a tie runs none | 701.30d |
+//! | the win | `LT` of the opponent's value against the controller's, each kept as the mana value plus 1 and 0 for a player who revealed no card; the effects of the node run only when it holds, so a tie runs none | 701.30d |
 //!
 //! The same steps as the scenario crate's hand-written routine
 //! (`gx-scenario::run::engine::program::cr2_keywords::clash`). Refused by
@@ -45,7 +45,10 @@ pub(super) fn line(win: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result
     let none = opponent(t, (theirs, mine, mv, card, opp));
     let base = t.pc();
     let mut v: Vec<String> = Vec::new();
-    // The reveal: the caster's value in `mine`, the opponent's in `theirs`.
+    // The reveal: the caster's value in `mine`, the opponent's in `theirs`,
+    // each plus 1, so that 0 is a player who revealed no card (CR 701.30d).
+    // Mutant: no card counts as a card of mana value 0.
+    let shown = u8::from(!crate::toggle::on("clash-no-card-is-zero"));
     let both = |v: &mut Vec<String>, to: &str| {
         // Mutant: every seat clashes, not the two alone (CR 701.30b).
         if crate::toggle::on("clash-every-player") {
@@ -69,9 +72,9 @@ pub(super) fn line(win: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result
     v.push(format!("GET r{mv}, r{card}, #3"));
     v.push(format!("EQ r{card}, r{seat}, ctx.controller"));
     v.push(format!("JUMP_IF r{card}, @m1"));
-    v.push(format!("LOAD r{theirs}, r{mv}"));
+    v.push(format!("ADD r{theirs}, r{mv}, #{shown}"));
     v.push("JUMP @n1".into());
-    v.push(format!(":m1 LOAD r{mine}, r{mv}"));
+    v.push(format!(":m1 ADD r{mine}, r{mv}, #{shown}"));
     v.push(":n1 NEXT @i1".into());
     v.push(":e1 NEXT @h1".into());
     // The choice, in turn order from the active player.

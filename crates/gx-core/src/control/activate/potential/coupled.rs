@@ -133,8 +133,8 @@ pub(super) fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 /// sources, less `skip` and what `lost` bars). A source with one ready
 /// cost-free mana ability of one constant word and no cost leg is pushed
 /// with that word to forfeit (the walks merged it into the cells); one with
-/// any other ready cost-free side is left to the walk that counted it; one
-/// past `mana::COUPLED` entries is left out and counted in `env.mana_approx`.
+/// any other ready cost-free side is left to the walk that counted it; that
+/// one, and one past `mana::COUPLED` entries, are counted in `env.mana_approx`.
 /// `seen` is what [`end`] returned: slots outside it are not read. A
 /// [`pooled`] ability's legs claim from `budget`, after the walk's own legs.
 pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, S: SkipSlots>(
@@ -186,6 +186,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let src = (chosen, snow);
         let Some((words, taken)) = live_yield(cx, (seat, slot), src, &ab0, (&mut cmask, gone))
         else {
+            left_out(cx);
             continue;
         };
         let self_sac = costs::removes_self(&ab0);
@@ -198,6 +199,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else if let Some(w) = *free_tap.get_or_insert(free_word(cx, seat, slot, frees, snow)?) {
             w
         } else {
+            left_out(cx);
             continue;
         };
         let Some(fw) = tap_word(tap, (ab0.tap, self_sac, fw)) else {
@@ -217,6 +219,18 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     cx.env.mana_approx = cx.env.mana_approx.saturating_add(held.push(&mut s.coupled));
     Ok(())
+}
+
+/// Notes that the supply is short of a conversion the seat can make: a refusal read off
+/// this supply would take a legal payment from it (CR 601.2g, 605.3a).
+#[cold]
+fn left_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) {
+    // Engine point (CR 601.2g, 605.3a): the short supply is taken for the whole of it.
+    if !gx_state::mutant::on("coupled-left-out-unsaid") {
+        cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
+    }
 }
 
 /// How many times `ab` (of `slot`) may be activated, and the counters each

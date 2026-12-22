@@ -349,8 +349,9 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             && super::potential::pays_for_taps(
                 cx,
                 (seat, [reserved, None], lost.as_ref(), outer),
-                (&t, admit, energy),
+                (0, energy),
                 met,
+                &mut |s| mana::pays(s, &t, admit),
             )?);
     // A permanent the cost leg takes is no mana for it too (CR 601.2h, 118.3):
     // asked only of a yes, and walked only where the mana could take a
@@ -394,8 +395,9 @@ fn pays_held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && super::potential::pays_for_taps(
                 cx,
                 (seat, [reserved, None], lost, outer),
-                (t, admit, energy),
+                (0, energy),
                 met,
+                &mut |s| mana::pays(s, t, admit),
             )?);
     match ok.then(|| costs::kept_leg(ab)).flatten() {
         Some(l) => kept::pays(

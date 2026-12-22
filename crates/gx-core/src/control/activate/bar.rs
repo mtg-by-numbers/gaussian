@@ -156,6 +156,16 @@ impl Bar {
         self.outer_reserved
     }
 
+    /// Whether a mana ability paying for this frame may not tap the permanent in `slot`
+    /// as its cost: the frame's own cost still has to tap it (CR 118.3, 601.2g, 602.2b),
+    /// or it is the source that cost gives up, which the pick refuses for every leg
+    /// (`costs::outer`), so the window counts it as refused too.
+    pub(super) fn holds_untapped(&self, slot: u16) -> bool {
+        self.reserved == Some(slot)
+            || self.outer_reserved == Some(slot)
+            || self.lost.as_ref().is_some_and(|l| lost_bit(l, 1, slot))
+    }
+
     /// Whether ability `ab` of the permanent in `slot` is barred.
     pub(super) fn bars(&self, slot: u16, ab: &Ability<'_>) -> bool {
         self.reserved == Some(slot) || self.lost.as_ref().is_some_and(|l| lost_bars(l, slot, ab))

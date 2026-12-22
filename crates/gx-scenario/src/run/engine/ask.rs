@@ -24,6 +24,16 @@ impl CoreEngine {
         }
     }
 
+    /// The slot of the source of the stack ability in `slot` (CR 113.7).
+    pub fn ability_source(&mut self, slot: usize) -> Option<usize> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.ability_source(slot),
+            Some(Either::N4(g)) => g.ability_source(slot),
+            Some(Either::N8(g)) => g.ability_source(slot),
+            None => None,
+        }
+    }
+
     /// Kept `ShieldUse` events since the first action; `None` before a setup.
     pub fn shield_uses(&self) -> Option<u32> {
         let k = gx_state::event::EventKind::ShieldUse as u8;
@@ -73,13 +83,10 @@ impl<G: Layout> Game<G> {
         u8::try_from(seat).ok()
     }
 
-    /// What the open option decision `dec` numbers, read from the suspended
-    /// `Resolve` frame: a `CHOOSE_VALUE` whose answer the next instruction
-    /// branches on (`EQ`, `JUMP_IF`) picks one of the printed lists, one
-    /// that does not is an amount, and no `CHOOSE_VALUE` at all is a
-    /// payment's own ask.
+    /// What the open option or yes/no decision `dec` asks, read from the
+    /// suspended `Resolve` frame ([`asked_options`]).
     pub(super) fn options_of(&mut self, dec: &ctl::Decision) -> Options {
-        use gx_prog::op::{Instr, Opcode};
+        use gx_prog::op::Instr;
         let r = self.g.regions();
         let multi = ctl::frame_at(r.frames, r.control.used, dec.frame).is_some_and(|f| {
             gx_core::control::choose::option::is_multi(r.frames, usize::from(f.at))
@@ -94,19 +101,36 @@ impl<G: Layout> Game<G> {
                 .get(usize::from(gx_state::store::resolve(r.slots, o)?))?;
             let ops = ctl::resolve::effect_of(&self.prog, slot)?.ops;
             let pc = usize::from(res.pc);
-            let op = |i: usize| {
-                ops.get(i)
-                    .and_then(|w| Instr::decode(*w).ok())
-                    .map(|i| i.op)
-            };
-            (op(pc.checked_sub(1)?) == Some(Opcode::ChooseValue)).then(|| op(pc))
+            // The two instructions up to `pc` and the two from it.
+            Some(
+                [2, 1, 0]
+                    .map(|back| pc.checked_sub(back))
+                    .map(|i| {
+                        i.and_then(|i| ops.get(i))
+                            .and_then(|w| Instr::decode(*w).ok())
+                            .map(|i| i.op)
+                    })
+                    .into_iter()
+                    .chain([pc + 1].map(|i| {
+                        ops.get(i)
+                            .and_then(|w| Instr::decode(*w).ok())
+                            .map(|i| i.op)
+                    }))
+                    .collect::<Vec<_>>(),
+            )
         });
-        match asked {
-            // Three lists and more are compared one by one; two branch at once.
-            Some(Some(Opcode::Eq | Opcode::JumpIf)) => Options::OneOf,
-            Some(_) => Options::Amount,
-            None => Options::Payment,
-        }
+        asked.map_or(Options::Amount, |ops| asked_options(&ops))
+    }
+
+    /// The slot of the source of the stack ability in `slot` (CR 113.7).
+    fn ability_source(&mut self, slot: usize) -> Option<usize> {
+        let r = self.g.regions();
+        let none = gx_state::store::ObjRef::NONE;
+        let obj = gx_state::store::ObjRef {
+            slot: u16::try_from(slot).ok()?,
+            ..none
+        };
+        super::snapshot::source_slot(r.slots, obj)
     }
 
     fn regen_shields(&mut self) -> Vec<ShieldGroup> {
@@ -132,5 +156,28 @@ impl<G: Layout> Game<G> {
             }
         }
         out
+    }
+}
+
+/// What a `Resolve` frame's ask numbers, from the instructions around its
+/// `pc`: two before it, the one at it and the one after.
+fn asked_options(ops: &[Option<gx_prog::op::Opcode>]) -> Options {
+    use gx_prog::op::Opcode as O;
+    let &[two, one, at, after] = ops else {
+        return Options::Amount;
+    };
+    let near = |op| one == Some(op) || at == Some(op);
+    match (one, at) {
+        // Three lists and more are compared one by one; two branch at once.
+        (Some(O::ChooseValue), Some(O::Eq | O::JumpIf)) => Options::OneOf,
+        (Some(O::ChooseMay), Some(O::JumpIf))
+            if two == Some(O::SetOp) && after == Some(O::SetOp) =>
+        {
+            Options::Pile
+        }
+        (Some(O::ChooseMay), Some(O::JumpIfNot)) if after == Some(O::TakeTop) => Options::TopCard,
+        _ if near(O::Reselect) => Options::Defender,
+        _ if near(O::PayCost) => Options::Payment,
+        _ => Options::Amount,
     }
 }

@@ -148,7 +148,7 @@ mod delivery;
 pub use cands::pick_shape;
 pub(crate) use cands::picked_slot;
 use cands::{answers, any_left, framed, open, open_marked, open_one};
-pub use chosen::asks_host;
+pub use chosen::{asks_copy, asks_host};
 pub use delivery::deliver;
 use delivery::deliver_all;
 

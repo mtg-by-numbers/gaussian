@@ -295,6 +295,10 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   the next to the following number and `false` ends the set; an amount is taken as written, and
   `cancel decision` at an amount to pay pays 0; a colour set still open at the case's end is
   answered only when another answer would leave the same state (CR 105.3, 608.2d, 118.12);
+- where the suite words an answer unlike the engine's question it is translated: the defender of a
+  creature put onto the battlefield attacking is given by name (CR 508.4); "learn" is two booleans,
+  the first for a card from outside the game, which is never on offer (CR 701.48a); `false` takes the
+  first pile (CR 700.3); naming the card looked at says yes to acting on it (CR 608.2d);
 - an attack names one defender for each attacker (`[$a -> $walker, $b] at B`; an attacker without `->` attacks the `at` target); the defending players are each attacked player once, a planeswalker's controller standing for it (CR 508.1b, 508.5);
 - an attack first passes on to the actor's declaration and, without `hold`, runs combat past its
   end-of-combat step into the postcombat main phase with no blockers declared; a block passes on to
@@ -368,7 +372,7 @@ of `gx_oracle::vizier::obs::Obs`, so none can be left out.
 | turn number, active player, phase and step, priority holder | the turn plan and the pending decision | `upcoming` lists the queued extra turns, then the fixture's declared turns while one is queued (CR 500.7) |
 | controlled since | the `sick` status | the turn number when sick, 0 when not, -1 off the battlefield |
 | library identity epochs | the event log's per-seat `Shuffle` counts (CR 701.24a) | kept shuffles since the first action; other zones' epochs, cleanup iteration, passed players and teams remain 0 or empty |
-| mana pool units | the seat's pool cells | unrestricted WUBRG/colourless (including snow) printed; restricted or rider mana refuses the case |
+| mana pool units | the seat's pool cells | unrestricted WUBRG/colourless (including snow) printed; restricted or rider mana refuses the case; a unit's source is named when the case activated it (in a payment by hand too) or a triggered ability that resolved added it, and left out otherwise (CR 106.4) |
 | the match result | the seats that left and `SbaChecked` / `SeatLeaves` | `concession`, `empty_library` and `life_total` (with `draw` when every seat left); any other ending refuses the case |
 
 </details>

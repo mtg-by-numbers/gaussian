@@ -53,6 +53,20 @@ pub(crate) fn in_play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(for_mana_rows(cx, None)?.1 != 0)
 }
 
+/// Whether a "tapped for mana" trigger of `seat` is in play (CR 106.12a): what a
+/// tap adds is then more than its ability says.
+pub(in crate::control::activate) fn adds_on_tap<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    Ok(for_mana_rows(cx, Some(seat))?.1 != 0)
+}
+
 /// The rows of `seat` (of every seat for `None`) the potential counts, as one fixed array and its length
 /// (`trig_index`'s `Tap` bucket, the program rows carrying
 /// [`gx_prog::spell::this::FOR_MANA`]).
