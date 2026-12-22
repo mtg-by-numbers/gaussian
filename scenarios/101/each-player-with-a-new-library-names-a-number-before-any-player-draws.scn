@@ -1,0 +1,58 @@
+# Three seats. A real sorcery (Oracle id f9b02a7c-c122-4282-90e2-81fcfa663193)
+# shuffles every hand and graveyard into the libraries and exiles ten cards of
+# its controller's library; then each player draws up to seven cards. All three
+# name their numbers in turn order, the caster first, before anyone draws (CR
+# 101.4, 608.2e).
+scenario each-player-with-a-new-library-names-a-number-before-any-player-draws
+cites 101.4
+source cr-rule 101.4
+seats 3
+format duel
+tag draw library decision oracle multiplayer
+def "Card A" oracle f9b02a7c-c122-4282-90e2-81fcfa663193
+
+[setup]
+card p1 hand "Card A" as @spell
+mana p1 {2}{U}{U}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+turn p1 main1
+priority p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 7
+
+[expect]
+decision p2 choose
+count p1 hand 0
+
+[actions]
+p2 choose 0
+
+[expect]
+decision p3 choose
+count p1 hand 0
+
+[actions]
+p3 choose 4
+
+[expect]
+decision p1 priority main1
+count p1 hand 7
+count p1 library 3
+count p2 hand 0
+count p3 hand 4
+events Draw 11

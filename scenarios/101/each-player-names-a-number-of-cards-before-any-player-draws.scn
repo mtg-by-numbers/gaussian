@@ -1,0 +1,50 @@
+# Three seats. A real creature (Oracle id 8ccb3bca-73da-450d-a9d0-61d3e2bd05a5)
+# lets each other player draw up to three cards as it enters. The choices are
+# made in turn order and then the action is processed (CR 101.4, 608.2e), so p2
+# has drawn nothing when p3 is asked. Then the draws are made, p2's first (CR
+# 121.2c).
+scenario each-player-names-a-number-of-cards-before-any-player-draws
+cites 101.4
+source cr-rule 101.4
+seats 3
+format duel
+tag draw decision oracle multiplayer
+def "Card A" oracle 8ccb3bca-73da-450d-a9d0-61d3e2bd05a5
+
+[setup]
+card p1 hand "Card A" as @it
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @it
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 2
+
+[expect]
+decision p3 choose
+count p2 hand 0
+
+[actions]
+p3 choose 3
+
+[expect]
+decision p1 priority main1
+count p1 hand 0
+count p2 hand 2
+count p3 hand 3
+events Draw 5
