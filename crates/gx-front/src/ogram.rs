@@ -694,6 +694,11 @@ impl FaceRec {
         } else {
             (raw_readings, raw_status)
         };
+        let status = if status == "unique" && lost_turn_limit(&v, face_index, &card) {
+            LOST_TURN_LIMIT.to_owned()
+        } else {
+            status
+        };
         Self {
             oracle_id,
             face_index,
@@ -706,6 +711,66 @@ impl FaceRec {
             name: s(&v, &["name"]),
             meld: meld_names(&v),
         }
+    }
+}
+
+/// The status of a face whose own words limit a once-each-turn permission to
+/// its controller's turns while the parse has no such limit (CR 601.3), so it
+/// is refused as `Status::lost-turn-limit`. The parser's gap is
+/// vishvananda/oracle-grammar#76: drop this with the release that closes it.
+pub const LOST_TURN_LIMIT: &str = "lost-turn-limit";
+
+/// Whether the face of line `v`, parsed as `card`, is [`LOST_TURN_LIMIT`].
+fn lost_turn_limit(v: &Value, face_index: i64, card: &Value) -> bool {
+    let limited = face_rules_text(v, face_index).is_some_and(|t| {
+        t.to_ascii_lowercase()
+            .contains("once during each of your turns")
+    });
+    limited
+        && card
+            .get("abilities")
+            .and_then(Value::arr)
+            .is_some_and(|abs| {
+                abs.iter()
+                    .any(|a| any_turn_permission(a) && !names_active_player(a))
+            })
+}
+
+/// The source's words for face `face_index` of line `v`.
+fn face_rules_text(v: &Value, face_index: i64) -> Option<&str> {
+    let source = v.get("source")?;
+    let face = usize::try_from(face_index)
+        .ok()
+        .and_then(|i| source.get("card_faces")?.arr()?.get(i));
+    face.and_then(|f| f.get("oracle_text"))
+        .or_else(|| source.get("oracle_text"))?
+        .str()
+}
+
+/// Whether a node under `v` is a once-each-turn `PlayPermission` whose
+/// `during` is null.
+fn any_turn_permission(v: &Value) -> bool {
+    let here = v
+        .get("PlayPermission")
+        .and_then(|p| p.get("terms"))
+        .is_some_and(|t| {
+            t.get("limit").and_then(|l| l.get("EachTurn")).is_some()
+                && matches!(t.get("during"), None | Some(Value::Null))
+        });
+    here || match v {
+        Value::Arr(xs) => xs.iter().any(any_turn_permission),
+        Value::Obj(kv) => kv.iter().any(|(_, x)| any_turn_permission(x)),
+        _ => false,
+    }
+}
+
+/// Whether a node under `v` asks whose turn it is (`PlayerIsActive`).
+fn names_active_player(v: &Value) -> bool {
+    match v {
+        Value::Str(s) => s == "PlayerIsActive",
+        Value::Arr(xs) => xs.iter().any(names_active_player),
+        Value::Obj(kv) => kv.iter().any(|(_, x)| names_active_player(x)),
+        _ => false,
     }
 }
 
@@ -726,7 +791,28 @@ fn same_cards(v: &Value) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::in_pool;
+    use super::{FaceRec, LOST_TURN_LIMIT, in_pool};
+    use crate::json::parse;
+
+    /// One face line: `words` over a once-each-turn permission, `during` and
+    /// `condition` as given.
+    fn status(words: &str, during: &str, condition: &str) -> String {
+        let line = format!(
+            r#"{{"status":"unique","source":{{"oracle_text":"{words}"}},"readings":[{{"card":{{"abilities":[{{"condition":{condition},"changes":[{{"PlayPermission":{{"terms":{{"limit":{{"EachTurn":1}},"during":{during}}}}}}}]}}]}}}}]}}"#
+        );
+        FaceRec::of(parse(line.as_bytes()).expect("a line")).status
+    }
+
+    #[test]
+    fn a_lost_turn_limit_is_its_own_status() {
+        let yours = "Once during each of your turns, x.";
+        let you = r#"{"kind":"One"}"#;
+        assert_eq!(status(yours, "null", "null"), LOST_TURN_LIMIT);
+        assert_eq!(status(yours, you, "null"), "unique");
+        let active = r#"{"kind":"PlayerIsActive"}"#;
+        assert_eq!(status(yours, "null", active), "unique");
+        assert_eq!(status("Once each turn, x.", "null", "null"), "unique");
+    }
 
     #[test]
     fn in_pool_accepts_any_tracked_format_status() {

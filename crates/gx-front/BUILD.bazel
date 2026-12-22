@@ -103,6 +103,7 @@ gx_tests(
         "look_arrange",
         "look_read",
         "look_taken_read",
+        "lost_turn_limit",
         "misread",
         "move_target_cost",
         "once_each_turn",
