@@ -1,0 +1,45 @@
+# A real sorcery (Oracle id 02f35851-c1be-4162-a6f8-7897325555a7) draws a card,
+# then clashes with an opponent, and on a win goes back to its owner's hand.
+# The opponent has no card in their library, so the caster's is the only card
+# revealed. It is a real basic land (Oracle id
+# 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d, mana value 0). No other card was
+# revealed in that clash, so its mana value is higher than all of them and the
+# caster wins (CR 701.30d); a library with no card does not reveal a card of
+# mana value 0 (CR 701.30a).
+scenario a-real-clash-is-won-by-a-revealed-land-when-the-opponent-has-no-library
+cites 701.30d
+source cr-rule 701.30d
+seats 2
+format duel
+tag keyword decision oracle
+def "Card A" oracle 02f35851-c1be-4162-a6f8-7897325555a7
+def "Card B" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 library "Filler Card" as @drawn
+card p1 library "Card B" as @land
+card p1 library "Filler Card" x 3
+mana p1 {1}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p1 choose p2
+
+[expect]
+decision p1 choose
+zone @drawn hand
+known @land p2
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 priority
+zone @spell hand
+library p1 @land
+count p2 library 0

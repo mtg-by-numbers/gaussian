@@ -1,0 +1,54 @@
+# Three seats. The controller of two real creatures (Oracle id
+# c95e75fb-2bf2-431c-b7ca-d84236bffe5c) has no card in their library. Each
+# creature clashes as it enters, and on a win gets a +1/+1 counter. The first
+# clash is with p2, who reveals a real basic land (Oracle id
+# 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d, mana value 0); the second is with p3,
+# whose library is empty too. A player wins a clash only with a card they
+# revealed (CR 701.30d), so neither creature gets a counter.
+scenario a-real-clash-is-not-won-by-a-player-who-revealed-no-card
+cites 701.30d
+source cr-rule 701.30d
+seats 3
+format commander
+tag keyword multiplayer decision oracle
+def "Card A" oracle c95e75fb-2bf2-431c-b7ca-d84236bffe5c
+def "Card B" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Card A" as @first
+card p1 hand "Card A" as @second
+card p2 library "Card B" as @land
+card p2 library "Filler Card" x 3
+mana p1 {2}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose p2
+
+[expect]
+decision p2 choose
+known @land p1
+
+[actions]
+p2 choose no
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose p3
+
+[expect]
+decision p1 priority
+counter @first +1/+1 0
+counter @second +1/+1 0

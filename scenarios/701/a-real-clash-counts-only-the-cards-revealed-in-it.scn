@@ -1,0 +1,47 @@
+# Three seats. A real creature (Oracle id c95e75fb-2bf2-431c-b7ca-d84236bffe5c)
+# clashes as it enters, and on a win gets a +1/+1 counter. Its controller picks
+# p2, who has no card in their library. The controller reveals a real basic land
+# (Oracle id 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d, mana value 0). The third
+# player has a card of mana value 2 on top, but takes no part (CR 701.30b), so
+# the land is the only card revealed and wins the clash (CR 701.30d).
+scenario a-real-clash-counts-only-the-cards-revealed-in-it
+cites 701.30d 701.30b
+source cr-rule 701.30d
+seats 3
+format commander
+tag keyword multiplayer decision oracle
+def "Card A" oracle c95e75fb-2bf2-431c-b7ca-d84236bffe5c
+def "Card B" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Card C" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Card A" as @it
+card p1 library "Card B" as @land
+card p1 library "Filler Card" x 3
+card p3 library "Card C" as @other
+card p3 library "Filler Card" x 3
+mana p1 {1}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @it
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose p2
+
+[expect]
+decision p1 choose
+known @land p2
+not-known @other p1
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 priority
+counter @it +1/+1 1

@@ -163,8 +163,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ClashCasterDecides, &["701.30c"]),
     (M::ClashControllerFirst, &["701.30c"]),
     (M::ClashMovesEarly, &["701.30c"]),
-    (M::ClashWinsTies, &["701.30d"]),
-    (M::ClashWinIgnored, &["701.30d"]),
     (M::ProliferateOnlyOneKind, &["701.34"]),
     (M::ProliferateUnchosenToo, &["701.34", "701.34a"]),
     (M::BolsterWrongCreature, &["701.39", "701.39a"]),
@@ -191,6 +189,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ClashOpponentNotChosen,
         &["701.30b"],
         &["a-clash-is-with-one-opponent-the-caster-chooses"],
+    ),
+    (
+        M::ClashWinsTies,
+        &["701.30d"],
+        &["a-clash-is-won-only-by-a-higher-mana-value-than-the-opponent"],
+    ),
+    (
+        M::ClashWinIgnored,
+        &["701.30d"],
+        &["a-clash-is-won-only-by-a-higher-mana-value-than-the-opponent"],
     ),
     // The hook drops a DSL program's hand abilities only, not a real card's.
     (

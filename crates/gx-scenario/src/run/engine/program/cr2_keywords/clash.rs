@@ -104,7 +104,7 @@ fn lines(m: Option<M>) -> Vec<String> {
     if m != Some(M::ClashEveryone) {
         opponent(&mut v, m);
     }
-    // 1. Reveal, and compare mana values.
+    // 1. Reveal, and compare mana values, each kept plus 1: 0 is no card.
     v.push("LOAD r3, #0".into());
     v.push("LOAD r4, #0".into());
     v.push(":h1 FOR_EACH_SEAT r0, #0, @x1".into());
@@ -117,9 +117,10 @@ fn lines(m: Option<M>) -> Vec<String> {
     v.push("GET r2, r1, #3".into());
     v.push("EQ r6, r0, ctx.controller".into());
     v.push("JUMP_IF r6, @m1".into());
+    v.push("ADD r2, r2, #1".into());
     v.push("MAX r3, r3, r2".into());
     v.push("JUMP @n1".into());
-    v.push(":m1 LOAD r4, r2".into());
+    v.push(":m1 ADD r4, r2, #1".into());
     v.push(":n1 NEXT @i1".into());
     v.push(":e1 NEXT @h1".into());
     v.push(":x1".into());
