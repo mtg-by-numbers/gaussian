@@ -5,7 +5,8 @@
 //! library" reads the word as the `ObjSet::Union` of its targets. The cards go
 //! in at the same time, so their owner arranges them and does not reveal the
 //! order; one `MOVE` of each, in target order, would leave it to the order the
-//! targets were chosen in.
+//! targets were chosen in. An "up to N" word of up to six targets arrives as a
+//! batch of one `Move` per target and is read back as their union.
 //!
 //! | Routine | Op text |
 //! |---|---|
@@ -25,6 +26,7 @@
 
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
+use gx_ir::flow::Cond;
 
 use super::{Compiled, Text, dest, put_from_hand, sacrifice};
 use crate::filter::Refusal;
@@ -47,7 +49,8 @@ fn word_of(s: &ObjSet) -> Option<Vec<u8>> {
     (out.len() > 1).then_some(out)
 }
 
-/// [`line`] for effect `e`, when it is a `Move`.
+/// [`line`] for effect `e`, when it is a `Move`, or the batch of one `Move`
+/// per target that the front end makes of an "up to N" word (CR 608.2f).
 pub(super) fn effect(
     e: &Effect,
     c: &mut Compiled,
@@ -55,8 +58,38 @@ pub(super) fn effect(
 ) -> Option<Result<(), Refusal>> {
     match e {
         Effect::Move(s, d) => line(s, *d, c, t),
+        Effect::If {
+            cond,
+            then,
+            otherwise,
+        } if otherwise.is_empty() && is_batch(cond) => {
+            let (s, d) = batch_of_moves(then)?;
+            line(&s, d, c, t)
+        }
         _ => None,
     }
+}
+
+/// Whether `c` is the sentinel condition of a simultaneous batch.
+fn is_batch(c: &Cond) -> bool {
+    matches!(c, Cond::OnEvent(c) if matches!(&**c, Cond::All(v) if v.is_empty()))
+}
+
+/// The one set and destination of `arms`, when each moves a set of its own to
+/// the same place.
+fn batch_of_moves(arms: &[Effect]) -> Option<(ObjSet, Destination)> {
+    let mut sets = Vec::with_capacity(arms.len());
+    let mut to = None;
+    for a in arms {
+        let Effect::Move(s, d) = a else {
+            return None;
+        };
+        if to.replace(*d).is_some_and(|was| was != *d) {
+            return None;
+        }
+        sets.push(s.clone());
+    }
+    Some((ObjSet::Union(sets), to?))
 }
 
 /// `Move(s, d)` of a word of your own cards to the top or bottom of their
