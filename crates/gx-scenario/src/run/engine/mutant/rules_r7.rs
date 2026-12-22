@@ -37,6 +37,10 @@ group! {
     /// what it enchants, though a legal object exists: it enters unattached
     /// (CR 303.4f).
     AuraHostNotChosen,
+    /// An Aura put onto the battlefield without being cast looks for a
+    /// permanent only: one that enchants a player finds nothing to enchant and
+    /// stays where it is (CR 303.4f, 702.5d).
+    AuraHostPermanentsOnly,
     /// An object that enters as a copy of an Aura poses no choice of what it
     /// enchants, though a legal object exists: it enters unattached
     /// (CR 303.4f, 707.5).
@@ -80,6 +84,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::StaticRegenerationIgnored, "static-regeneration-ignored"),
     (M::AuraHostNotChosen, "aura-host-not-chosen"),
+    (M::AuraHostPermanentsOnly, "aura-host-permanents-only"),
     (M::AuraCopyHostNotChosen, "aura-copy-host-not-chosen"),
     (M::TokenCopyHostNotChosen, "token-copy-host-not-chosen"),
     (
@@ -148,10 +153,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-static-regeneration-replaces-every-destruction"],
     ),
     (
+        M::AuraHostPermanentsOnly,
+        &["303.4f"],
+        &[
+            "a-real-aura-put-onto-the-battlefield-enchants-the-opponent-chosen",
+            "a-real-aura-put-onto-the-battlefield-enchants-its-own-controller",
+        ],
+    ),
+    (
         M::AuraHostNotChosen,
         &["303.4f"],
         &[
             "an-aura-put-onto-the-battlefield-chooses-what-it-enchants",
+            "a-real-aura-that-enchants-a-creature-is-offered-no-player",
             "an-aura-put-onto-the-battlefield-with-nothing-to-enchant-stays-where-it-is",
         ],
     ),
@@ -216,6 +230,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::StaticRegenerationIgnored, "gx-core::replace::regen"),
     (M::AuraHostNotChosen, "gx-core::act::entering::aura"),
+    (M::AuraHostPermanentsOnly, "gx-core::act::entering::aura"),
     (M::AuraCopyHostNotChosen, "gx-core::act::entering::aura"),
     (M::TokenCopyHostNotChosen, "gx-core::act::entering::aura"),
     (M::TokenCopyHostNotChosen, "gx-core::control::choose"),
@@ -232,6 +247,7 @@ pub const HOMES: &[(M, &str)] = &[
     // The point stages no host row, so no host choice is posed (the rule
     // row's home, CR 303.4f).
     (M::AuraHostNotChosen, "gx-core::control::choose"),
+    (M::AuraHostPermanentsOnly, "gx-core::control::choose"),
     (
         M::PutAttachedNonAttachmentAttaches,
         "gx-core::exec::library::put_attached",

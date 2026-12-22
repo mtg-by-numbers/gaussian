@@ -165,11 +165,9 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if list_copy(cx, at, sink) {
         return;
     }
-    // CR 303.4f: an Aura's host is one of the permanents it could enchant.
+    // CR 303.4f: an Aura's host is one of the players or permanents it could enchant.
     if let Some((g, host)) = host_of(cx, at) {
-        let _ = super::super::replace::hosts(cx, g, host, |h| {
-            sink.push(code(class::CHOOSE, OBJECT_BASE + h as u32))
-        });
+        let _ = super::super::replace::hosts(cx, g, host, |h| sink.push(code(class::CHOOSE, h)));
         return;
     }
     if k == kind::COLOUR {
@@ -279,6 +277,18 @@ pub fn asks_host<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         && (host_of(cx, usize::from(f.at)).is_some() || copy_of(cx, usize::from(f.at)).is_some())
 }
 
+/// Whether the `Choose` frame `f` asks which permanent a permanent may enter as
+/// a copy of (CR 614.1c, 707.2), where answer 0 is none; for an Aura's host
+/// (CR 303.4f) answer 0 is the first seat. Read-only: nothing in the engine calls it.
+#[cold]
+#[inline(never)]
+pub fn asks_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    f.kind == FrameKind::Choose && copy_of(cx, usize::from(f.at)).is_some()
+}
+
 /// Answers frame `f` with `action`: `CHOOSE | id` for a legal subtype id or
 /// colour index records `id` in the pick set and counts the pick; anything
 /// else (including `DONE`) is out of range.
@@ -319,11 +329,9 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return cx.set(at + PICKED, 1, 1);
     }
     if let Some((g, host)) = host_of(cx, at) {
-        let want = arg_of(action).checked_sub(OBJECT_BASE).map(|h| h as usize);
+        let want = arg_of(action);
         let mut legal = false;
-        if class_of(action) == class::CHOOSE
-            && let Some(want) = want
-        {
+        if class_of(action) == class::CHOOSE {
             let _ = super::super::replace::hosts(cx, g, host, |h| {
                 legal |= h == want;
                 !legal
@@ -332,7 +340,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         if !legal {
             return Err(StepError::OutOfRange);
         }
-        cx.set(at + SET, 4, u64::from(arg_of(action) - OBJECT_BASE))?;
+        cx.set(at + SET, 4, u64::from(want))?;
         return cx.set(at + PICKED, 1, 1);
     }
     let link = mark_link(byte(cx.g, at + super::CKIND) & 0x0f);

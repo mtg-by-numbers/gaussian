@@ -15,6 +15,7 @@ use super::{
     under_mark,
 };
 use crate::act::entering::chapter::READ_AHEAD_LINK;
+use crate::legal::operand::{OBJECT_BASE, Ref};
 use crate::replace::{self as repl, Rows};
 
 mod copy;
@@ -391,7 +392,15 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let o = Off::at(G::SLOTS);
     let at = f.at as usize + o.rows() + 16 * row + 8;
     if link == crate::act::entering::aura::HOST_TAG {
-        // CR 303.4f: the answer is the host's slot; the row names it live.
+        // CR 303.4f: the answer is a target operand; the row names the player,
+        // or the permanent live.
+        let value = match crate::legal::operand::target(u32::from(value)) {
+            Ref::Seat(s) => {
+                let host = gx_state::event::emit::player_host(s).to_u32();
+                return cx.set(at, 4, u64::from(host));
+            }
+            Ref::Object(slot) => slot,
+        };
         let r = cx.g.regions();
         let inc = r.slots.get(usize::from(value)).map(|s| s.incarnation);
         let Some(incarnation) = inc else {
@@ -709,7 +718,8 @@ pub(in crate::control) fn host_choice<
 
 /// Runs `each` on every legal host of the Aura whose pending host row is
 /// staged at `row` of `f`, for `seat`, the player it enters under (CR 303.4f),
-/// in battlefield order, until `each` answers false; returns how many it saw,
+/// as a target operand (`legal::operand::target`): players in seat order, then
+/// permanents in battlefield order, until `each` answers false; returns how many it saw,
 /// or `None` when the Aura or its view is gone. The Aura is the object the row
 /// names, its controller set to `seat`; any controller's permanent may be
 /// chosen.
@@ -717,9 +727,10 @@ pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (row, seat): (usize, u8),
-    mut each: impl FnMut(usize) -> bool,
+    mut each: impl FnMut(u32) -> bool,
 ) -> Option<usize> {
     let o = Off::at(G::SLOTS);
+    let live = cx.live_mask();
     let si = usize::from(gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot);
     // An object that enters as a copy is the copied card's Aura (CR 707.5).
     let copied = copied_value(cx, f, row);
@@ -735,11 +746,18 @@ pub(in crate::control) fn hosts<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let r = cx.g.regions();
     let bf = gx_state::zone::battlefield(r.n);
     let mut n = 0;
-    for &h in gx_state::zone::segment(r.order, r.zones, r.index, bf) {
-        let h = usize::from(h);
-        if crate::act::entering::aura::fits(&r, &v, prog, (si, &e), h) {
+    for s in 0..r.n as u8 {
+        if crate::act::entering::aura::seat_fits(prog, live, &e, s) {
             n += 1;
-            if !each(h) {
+            if !each(u32::from(s)) {
+                return Some(n);
+            }
+        }
+    }
+    for &h in gx_state::zone::segment(r.order, r.zones, r.index, bf) {
+        if crate::act::entering::aura::fits(&r, &v, prog, (si, &e), usize::from(h)) {
+            n += 1;
+            if !each(OBJECT_BASE + u32::from(h)) {
                 break;
             }
         }
