@@ -10,6 +10,7 @@ use gx_blob::StoreCodec;
 use gx_core::control::{DecisionKind, Outcome, Topic, game::Options};
 use gx_encode::facts::CardFacts;
 use gx_policy::Policies;
+use gx_policy::watch::Counts;
 use gx_prog::card::DeckFacts;
 use gx_state::journal::{Full, NoJournal};
 use gx_state::store::n4::Store;
@@ -23,6 +24,7 @@ use super::runfile;
 use super::search::Search;
 use super::seat;
 use super::trace::{Trace, quiet, reapply, take_panic};
+use super::watched::Eye;
 
 /// The turn cap per game (`gx-bench --decks`' default).
 pub const TURNS: u32 = 240;
@@ -181,6 +183,8 @@ pub struct Played {
     pub stalls: u32,
     /// Allocations in the play loop outside a signed-off scope.
     pub allocs: u32,
+    /// Undone and repeated actions, and decisions with no answer.
+    pub watched: Counts,
 }
 
 impl Played {
@@ -196,6 +200,7 @@ impl Played {
             commander_casts: 0,
             stalls: 0,
             allocs: 0,
+            watched: Counts::default(),
         }
     }
 
@@ -251,6 +256,7 @@ struct Drive {
     seed: u64,
     /// Each search seat's memory.
     mem: [seat::Memory; 4],
+    eye: Eye,
 }
 
 fn drive(
@@ -291,6 +297,7 @@ fn drive(
         }
         let seat_at = usize::from(d.answerer) % 4;
         live::posed(&d, w.stats.turns, w.store().turn_plan.cursor);
+        let at = st.eye.look(w, &d);
         let r = match st.setup.search[seat_at] {
             // A search allocates its worlds: its seat's steps are not armed.
             Some(s) => {
@@ -313,6 +320,7 @@ fn drive(
             }
         };
         live::applied(&d);
+        st.eye.answered(at, &d, w.stats.chosen);
         x.answered(w, &d);
         if let Some(t) = x.trace.as_deref_mut() {
             t.answered(w.stats.chosen);
@@ -464,6 +472,7 @@ impl Table {
             setup: *setup,
             seed,
             mem: Default::default(),
+            eye: Eye::new(),
         };
         let caught = if x.trace.is_some() {
             quiet(true);
@@ -535,6 +544,7 @@ impl Table {
             commander_casts: w.cmdr.commander_casts,
             stalls: w.cmdr.stalls,
             allocs: st.allocs,
+            watched: st.eye.counts(),
         };
         (played, Some(w.real.book))
     }
