@@ -41,6 +41,9 @@ group! {
     /// The window's test takes a source sacrificed for its mana as tapped only, counts
     /// that mana again, and lists a colour nothing can pay after (wrong, CR 701.21a).
     GoneSourceOnlyTapped,
+    /// The window's test takes a source tapped for its mana as gone, and drops a colour
+    /// the rest pays after by sacrificing that source (wrong, CR 118.3, 701.21a).
+    TappedSourceIsGone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -56,6 +59,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReservedSourceTapsAgain, "pay-window-reserved-source-taps-again"),
     (M::ShortWalkUnsaid, "pay-window-short-walk-unsaid"),
     (M::GoneSourceOnlyTapped, "pay-window-gone-source-only-tapped"),
+    (M::TappedSourceIsGone, "pay-window-tapped-source-is-gone"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -126,6 +130,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.21a", "118.3"],
         &["a-creature-sacrificed-for-one-colour-does-not-also-give-the-other"],
     ),
+    (
+        M::TappedSourceIsGone,
+        &["118.3", "701.21a"],
+        &["a-colour-is-listed-while-its-tapped-source-can-still-be-sacrificed-for-mana"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -141,4 +150,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReservedSourceTapsAgain, "gx-core::control::activate::tap_cost::more"),
     (M::ShortWalkUnsaid, "gx-core::control::activate::tap_cost::pairing"),
     (M::GoneSourceOnlyTapped, "gx-core::control::activate::tap_cost::pairing"),
+    (M::TappedSourceIsGone, "gx-core::control::activate::tap_cost::pairing"),
 ];

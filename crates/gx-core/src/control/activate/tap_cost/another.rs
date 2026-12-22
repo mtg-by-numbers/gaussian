@@ -39,13 +39,16 @@ pub(in crate::control::activate) fn taps_another(ab: &Ability<'_>) -> bool {
         && !costs::removes_self(ab)
 }
 
-/// The permanents tapped as a walk begins, and the slot it skips.
+/// The permanents tapped as a walk begins, and the slots it skips.
 #[derive(Clone, Copy)]
-struct Tapped<'a>(Option<u16>, &'a [u32; SLOT_WORDS]);
+pub(super) struct Tapped<'a>(
+    pub(super) [Option<u16>; 2],
+    pub(super) &'a [u32; SLOT_WORDS],
+);
 
 impl SkipSlots for Tapped<'_> {
     fn skipped(&self, slot: u16) -> bool {
-        self.0 == Some(slot)
+        self.0.skipped(slot)
     }
     fn tapped(&self, slot: u16) -> bool {
         // Engine point (CR 118.3, 701.21a): what a cost tapped is no longer there to give up.
@@ -249,7 +252,7 @@ impl TapCost {
                 let (tapped, lost) = after(own, set, bar);
                 let who = (
                     seat,
-                    Tapped(bar.reserved(), &tapped),
+                    Tapped([bar.reserved(), None], &tapped),
                     Some(&lost),
                     bar.outer_reserved(),
                 );
@@ -377,7 +380,7 @@ fn supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let (tapped, lost) = after(own, set, bar);
     let how = (
-        Tapped(bar.reserved(), &tapped),
+        Tapped([bar.reserved(), None], &tapped),
         Some(&lost),
         bar.outer_reserved(),
     );

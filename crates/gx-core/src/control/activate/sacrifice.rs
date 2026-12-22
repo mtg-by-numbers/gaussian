@@ -55,6 +55,9 @@ struct Lister<'a> {
     /// Abilities of the source being read that the first supply does not pay after, where
     /// a tap cost could take another permanent.
     retry: u64,
+    /// Whether some cost can take a permanent that is tapped ([`pairing::takes_tapped`]),
+    /// read once, when an ability with `{T}` fails.
+    taken: Option<bool>,
     af: Afford,
     cache: SacCache,
     memo: plain::Memo,
@@ -74,6 +77,7 @@ impl<'a> Lister<'a> {
             pooled: mana::plan(&mana::pool(cx.g, seat), total, admit).is_some(),
             heard: None,
             retry: 0,
+            taken: None,
             af: Afford::new(),
             cache: SacCache::new(admit, tap_pay),
             memo: plain::Memo::new(),
@@ -229,10 +233,26 @@ impl<'a> Lister<'a> {
         (i, ab): (u8, &gx_prog::spell::Ability<'_>),
     ) -> Result<bool, StepError> {
         let ok = (self.cache).keeps_payable(cx, seat, slot, self.bar, ab, self.total)?;
-        if !ok && self.cache.met.alts().is_some() {
+        if !ok && (self.cache.met.alts().is_some() || self.left(cx, seat, ab)?) {
             self.retry |= 1u64 << i;
         }
         Ok(ok)
+    }
+
+    /// Whether `ab` leaves its source tapped where another cost can still take it.
+    fn left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        ab: &gx_prog::spell::Ability<'_>,
+    ) -> Result<bool, StepError> {
+        if super::costs::removes_self(ab) {
+            return Ok(false);
+        }
+        match self.taken {
+            Some(t) => Ok(t),
+            None => Ok(*self.taken.insert(pairing::takes_tapped(cx, seat)?)),
+        }
     }
 
     /// Those of [`Self::retry`], abilities of `slot`, that another pairing of a tap cost

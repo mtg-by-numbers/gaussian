@@ -1,0 +1,56 @@
+# p1 casts a real {1}{B}{G} creature (Oracle id 04683bd7-b100-4fc8-8165-316c5508c255).
+# A real creature adds one mana of any colour for {T} (Oracle id
+# 73a9122c-60d2-4fdc-bc7b-3576bcbca241), a real land adds {C} for {T}, or {B}{B} for {T}
+# and a sacrificed creature (Oracle id 1861e642-21d5-4232-89f3-b5557f2946c1), and a
+# basic land adds {G}. Black pays with {G} and {C}. Green, white, blue and red pay
+# too: the tapped creature is still a permanent p1 controls, so it can be sacrificed
+# for {B}{B} (CR 118.3, 701.21a), and all five colours are listed (CR 601.2g, 605.3a).
+scenario a-colour-is-listed-while-its-tapped-source-can-still-be-sacrificed-for-mana
+cites 601.2g 605.3a 118.3 701.21a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 73a9122c-60d2-4fdc-bc7b-3576bcbca241
+def "Card B" oracle 1861e642-21d5-4232-89f3-b5557f2946c1
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 04683bd7-b100-4fc8-8165-316c5508c255
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @altar
+card p1 battlefield "Card C" as @land
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @source 2
+offered activate @source 4
+offered activate @source 0
+offered activate @source 1
+offered activate @source 3
+
+[actions]
+p1 activate @source ability 4
+
+[expect]
+tapped @source
+
+[actions]
+p1 activate @altar ability 1
+p1 choose @source
+p1 choose done
+
+[expect]
+zone @source graveyard
+zone @spell stack
