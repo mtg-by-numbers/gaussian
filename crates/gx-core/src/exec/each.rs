@@ -461,6 +461,7 @@ impl Exec<'_> {
         }
         let s = usize::try_from(v).ok().filter(|&s| s < seats(g));
         Some(match *p {
+            prop::SEAT_BIT => s.map(|i| 1 << i),
             prop::LIFE => s.and_then(|i| g.regions().seats.get(i).map(|x| x.life as u32)),
             prop::MONARCH => Self::monarch_of(g, v),
             prop::ATTACKED_THIS_TURN => {

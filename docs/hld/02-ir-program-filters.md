@@ -487,7 +487,8 @@ program). The ops built on it, in `gx-core::exec::each`:
   visited in turn order from `ctx.active` (101.4).
 - `COUNT dst, filter` counts the matches (107.3a); `GET dst, obj, prop`
   reads `gx_prog::filter::prop` (power, toughness, mana value, layer-2
-  controller, owner); a gone object leaves `dst` dead (608.2b).
+  controller, owner; `SEAT_BIT`, a seat's own bit of a mask); a gone object leaves
+  `dst` dead (608.2b).
 
 The compiler wraps an object or player loop in `BATCH_OPEN` and
 `BATCH_CLOSE` so its events happen at once (608.2c, D4), except draws and
