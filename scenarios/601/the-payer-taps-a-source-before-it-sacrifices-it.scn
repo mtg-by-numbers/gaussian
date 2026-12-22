@@ -1,0 +1,33 @@
+# Under automatic payment, p1 casts a real {1}{G} creature (Oracle id
+# 4aab6794-506f-413c-91e0-d886e0019dce) with one real artifact that adds {G} for
+# {T} and {G} for its own sacrifice (Oracle id
+# 3b9bcf88-7304-48c5-bd46-3e37a93967a5). Both units pay the cost, and the tap comes
+# first, for a sacrificed permanent can no longer be tapped (CR 601.2g, 118.3,
+# 605.3a). Sacrificed first, it leaves the cast unpaid and undone (#6735).
+scenario the-payer-taps-a-source-before-it-sacrifices-it
+cites 601.2g 605.3a 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Horn" oracle 3b9bcf88-7304-48c5-bd46-3e37a93967a5
+def "Stand-in Sprout" oracle 4aab6794-506f-413c-91e0-d886e0019dce
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Horn" as @horn
+card p1 hand "Stand-in Sprout" as @sprout
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @sprout
+
+[actions]
+p1 cast @sprout
+
+[expect]
+zone @horn graveyard
+zone @sprout stack

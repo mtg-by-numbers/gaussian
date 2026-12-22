@@ -21,6 +21,7 @@ mod lists;
 #[path = "../monitors.rs"]
 pub mod monitors;
 pub mod order;
+pub mod taps;
 pub mod under;
 
 use std::collections::BTreeSet;
@@ -757,14 +758,19 @@ fn boards_cli(
         return std::process::ExitCode::SUCCESS;
     }
     let first = get("--first", 1);
+    let cards = if has("--taps") {
+        &taps::TAPS
+    } else {
+        &corpus::CORPUS
+    };
     boards::run(
         &pool,
-        &corpus::CORPUS,
+        cards,
         first..first + get("--seeds", 64),
         budget,
         &mut b,
     );
-    boards::print(&pool, &corpus::CORPUS, &b, has("--min").then_some(budget));
+    boards::print(&pool, cards, &b, has("--min").then_some(budget));
     b.monitors.print("offers --boards");
     std::process::ExitCode::from(u8::from(has("--strict") && !b.found.is_empty()))
 }

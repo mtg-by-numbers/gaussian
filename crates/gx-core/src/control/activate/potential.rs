@@ -24,7 +24,9 @@ pub(in crate::control::activate) use cells::{MultiTrack, plain_word};
 pub(crate) use coupled::{drop_takers, keeps_unit, tap_exclusive};
 pub(crate) use energy::spend;
 use legs::Budget;
-pub(crate) use legs::{SkipSlots, claimed_pools, has_tap_pool, shares, takes_hand, to_come};
+pub(crate) use legs::{
+    SkipSlots, claimed_pools, has_pool_leg_source, has_tap_pool, shares, takes_hand, to_come,
+};
 pub(crate) use met::{Met, try_potential_met};
 pub(crate) use one_pay::{pays_again, pays_for_life, pays_for_taps};
 pub(crate) use slot::{MultiShape, SlotMana, life_cost, slot_mana, unmerge_unit};

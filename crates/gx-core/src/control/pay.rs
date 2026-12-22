@@ -65,14 +65,20 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     seat: u8,
 ) -> Result<Flow, StepError> {
-    let bar = bar(cx, f)?;
+    let mut bar = bar(cx, f)?;
     cx.pull(ViewId::SbaCand)?;
     // 05 "Automatic payment": the option's rule pays when it can.
     let auto = autopay::autopay_on(cx.g);
     if auto {
+        bar.beside = super::cast::convoke::tap_pay_face(cx, f)?.is_some();
         let t = cx.read_plan(f.at as usize);
         let admit = super::admit::admit(cx, f)?;
-        match autopay::try_next_except(cx, seat, &t, bar, admit)? {
+        let taps = if f.kind == FrameKind::Activate {
+            activate::TapCost::of_frame(cx, f, seat)?
+        } else {
+            None
+        };
+        match autopay::try_next_except(cx, seat, &t, bar, admit, taps.as_ref())? {
             autopay::Auto::Pay => {
                 return cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue);
             }

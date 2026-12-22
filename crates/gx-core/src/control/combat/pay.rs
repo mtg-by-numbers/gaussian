@@ -107,7 +107,7 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if auto {
         let t = load_plan(cx, f, lay);
         let admit = combat_tax(cx);
-        match autopay::try_next_except(cx, seat, &t, activate::Bar::NONE, admit)? {
+        match autopay::try_next_except(cx, seat, &t, activate::Bar::NONE, admit, None)? {
             autopay::Auto::Pay => return cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue),
             autopay::Auto::Activate(slot, i) => {
                 return activate::begin_auto(cx, seat, slot, i).map(|()| Flow::Continue);

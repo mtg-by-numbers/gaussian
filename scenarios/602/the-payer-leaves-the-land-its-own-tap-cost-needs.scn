@@ -1,0 +1,41 @@
+# Under automatic payment, p1 activates a real land's ability of {1}, {T} and a
+# tap of an untapped land of its subtype (Oracle id
+# 35922a30-6b84-44dd-a2f0-306554a1ae90). p1 has one other land of that subtype,
+# a real one that taps for {B} or {R} (Oracle id
+# d38476e9-2e47-4c0c-8129-483c0bd09ec0), and a real artifact that taps for {C}
+# (Oracle id c97361b5-af16-4a7b-af85-a429dbaf4ad2). The mana is made before the
+# cost is paid (CR 601.2g, 601.2h, 602.2b), so the land must stay untapped for
+# the tap cost: the payer takes the {1} from the artifact, though the land is the
+# lower slot, and the activation stands (#6735).
+scenario the-payer-leaves-the-land-its-own-tap-cost-needs
+cites 602.2b 601.2g
+source cr-rule 602.2b
+seats 2
+format duel
+tag mana oracle
+def "Stand-in Commons" oracle 35922a30-6b84-44dd-a2f0-306554a1ae90
+def "Stand-in Postern" oracle d38476e9-2e47-4c0c-8129-483c0bd09ec0
+def "Stand-in Pebble" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Commons" as @commons
+card p1 battlefield "Stand-in Postern" as @postern
+card p1 battlefield "Stand-in Pebble" as @pebble
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @commons 6
+
+[actions]
+p1 activate @commons ability 6
+
+[expect]
+decision p1 choose
+stack 1
+tapped @pebble
+tapped @commons
+untapped @postern

@@ -424,6 +424,18 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(l.source(cx, seat, slot, want)? & bit != 0)
 }
 
+/// Whether the pool, what `ab` of the permanent in `slot` adds and every other
+/// source `bar` leaves pay `total` ([`SacCache::keeps_payable`], once).
+pub(super) fn try_keeps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bar: &Bar,
+    (slot, ab): (u16, &gx_prog::spell::Ability<'_>),
+    (total, admit): (&crate::cost::WidePips, u128),
+) -> Result<bool, StepError> {
+    SacCache::new(admit, None).keeps_payable(cx, seat, slot, bar, ab, total)
+}
+
 /// Automatic payment's last resort, once the mechanical sources cannot pay
 /// alone (a player keeps the artifact when lands suffice): a self-sacrificing
 /// mana ability with constant `ADD_MANA` ops only (the op check of
@@ -653,7 +665,11 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 merge_all(cx, &mut b.cells, &ab, seat, Some(slot), src);
                 let ok = mana::pays(b, total, admit);
                 b.cells = kept;
-                ok
+                // `base` holds the source's own `{T}`, which goes with it: made
+                // first, or not at all (CR 601.2g, #6735).
+                ok && (bar.beside
+                    || gx_state::mutant::on("autopay-sacrifices-before-the-tap")
+                    || cache.keeps_payable(cx, seat, slot, &bar, &ab, total)?)
             };
             if pays {
                 closes = Some((slot, i));

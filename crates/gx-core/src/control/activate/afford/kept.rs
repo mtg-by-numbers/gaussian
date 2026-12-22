@@ -64,7 +64,7 @@ pub(super) fn uncontested(
 
 /// Most potential walks one set search may take; a search that would take more
 /// leaves the answer given before.
-const SETS_MAX: usize = 64;
+pub(in super::super) const SETS_MAX: usize = 64;
 
 /// Whether `pays` still holds once `l`'s picks are kept for it, for an ability
 /// the potential less `barred` pays (CR 601.2h, 118.3); `units` is the number of
@@ -145,7 +145,7 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 
 /// How many sets of `need` there are among `k` candidates, counted up to past
 /// [`SETS_MAX`].
-fn sets(k: usize, need: usize) -> usize {
+pub(in super::super) fn sets(k: usize, need: usize) -> usize {
     let mut c = 1usize;
     for i in 0..need {
         c = c.saturating_mul(k - i) / (i + 1);

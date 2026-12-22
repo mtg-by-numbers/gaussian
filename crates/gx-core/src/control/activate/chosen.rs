@@ -10,7 +10,8 @@
 //! source can still add) pays the locked total:
 //!
 //! 1. The ability is the lowest slot and index that is ready, adds constant
-//!    mana and has one chosen leg of the kinds above, for one object.
+//!    mana, has one chosen leg of the kinds above, for one object, and leaves
+//!    the total payable once both are spent.
 //! 2. Its object is the lowest-slot one among those that are no source the
 //!    payment may still use, then the lowest among the mechanical sources,
 //!    then the source (the ability's own or another) that leaves the potential
@@ -314,25 +315,29 @@ fn try_first_chosen_body<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                 pick = Some((p.slot, vi));
                 return Ok(false);
             }
-            if p.live {
-                // The object is a source: the total must stay payable without it.
-                let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-                try_potential_into_without_life(
-                    cx,
-                    seat,
-                    (
-                        [Some(p.slot), bar.reserved()],
-                        bar.lost.as_ref(),
-                        bar.outer_reserved(),
-                    ),
-                    (0, 0),
-                    (&mut s, None, None),
-                )?;
-                let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-                merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);
-                if !mana::pays(&s, total, admit) {
-                    continue;
-                }
+            // Without the object the total must stay payable: an ability of a type
+            // it needs nothing of is not the one to spend it on (CR 601.2g, #6735).
+            // The source's `{T}` is spent then too; a live object is judged with it,
+            // as [`auto_pay`] picks it.
+            let after = bar.tapped(slot, ab.tap && !p.live);
+            let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
+            try_potential_into_without_life(
+                cx,
+                seat,
+                (
+                    [Some(p.slot), bar.reserved()],
+                    after.lost.as_ref(),
+                    bar.outer_reserved(),
+                ),
+                (0, 0),
+                (&mut s, None, None),
+            )?;
+            let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
+            merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);
+            // Engine point (CR 601.2g): wrong, the first type is as good as any.
+            let any = bar.beside || gx_state::mutant::on("autopay-spends-an-object-for-any-type");
+            if !mana::pays(&s, total, admit) && (p.live || !any) {
+                continue;
             }
             pick = Some((slot, i));
             return Ok(false);
