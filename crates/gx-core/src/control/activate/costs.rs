@@ -70,6 +70,7 @@ mod power_x;
 mod random;
 pub(super) mod reduce;
 mod requires;
+mod sacrifice_all;
 mod tap;
 mod untap;
 mod yard;
@@ -257,9 +258,9 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             spell_legs::TAP_HOST if !taphost::payable(cx, slot) => return false,
             spell_legs::TAP_HOST => {}
             leg::DISCARD_RANDOM => has_random = true,
-            spell_legs::EXERT_SELF => {}
+            spell_legs::EXERT_SELF | spell_legs::SACRIFICE_ALL => {}
             // CR 118.3, 701.9a: an empty hand pays it, so it is always payable.
-            spell_legs::DISCARD_HAND if !discard_hand::payable(cx, seat) => return false,
+            _ if sacrifice_all::short(cx, l, who) => return false,
             // CR 107.14, 118.3: every energy leg together, summed.
             spell_legs::PAY_ENERGY if !energy::payable(cx, seat, ab.costs) => return false,
             spell_legs::DISCARD_HAND
@@ -397,6 +398,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         leg::DISCARD_RANDOM => return random::pay(cx, f, seat, (ab, l), nx),
         // CR 701.9a, 118.3: the whole hand, one batch, no decision.
         spell_legs::DISCARD_HAND => return discard_hand::pay(cx, f, seat, nx),
+        spell_legs::SACRIFICE_ALL => return sacrifice_all::pay(cx, f, (ab, l), nx),
         // CR 107.14, 118.3: energy counters leave the payer.
         spell_legs::PAY_ENERGY => return energy::pay(cx, f, seat, l.n, nx),
         // CR 107.6: the source untaps.

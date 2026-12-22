@@ -264,6 +264,10 @@ pub const MANA_COST_OF_SOURCE: u8 = 63;
 /// of theirs this turn, their turn. With [`OPP_POISON`] in `n` it tests their
 /// poison counters instead.
 pub const REQUIRES_OPPONENT: u8 = 64;
+/// Sacrifice every permanent the activator controls that passes the filter,
+/// all at once (CR 602.2b, 701.21a): nothing is chosen, so no `Choose`
+/// decision, and none at all pays it. `n` unused.
+pub const SACRIFICE_ALL: u8 = 65;
 /// With [`REQUIRES_OPPONENT`]: the opponent has at least `n & 0xFF` poison
 /// counters (CR 122.1f). The bit is `REQUIRES_CONTROL`'s max-speed mode, which
 /// no opponent leg carries; the filter is unused.

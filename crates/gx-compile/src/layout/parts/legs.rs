@@ -154,6 +154,19 @@ fn sacrifice_x_leg(set: &ObjSet, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     }
 }
 
+/// A sacrifice of a whole set: one `SACRIFICE_ALL` leg with no count (CR
+/// 602.2b, 701.21a); "all other" stays refused.
+fn sacrifice_all_leg(set: &ObjSet, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    match sacrifice_leg(set, 1, st)? {
+        l if l.kind == spell::leg::SACRIFICE => Ok(spell::Leg {
+            kind: gx_prog::spell_legs::SACRIFICE_ALL,
+            n: 0,
+            ..l
+        }),
+        _ => Err("engine:cost sacrifice all".into()),
+    }
+}
+
 /// A sacrifice cost's set as a leg (CR 602.2b, 701.5a): "another" drops the
 /// source as a candidate, and a set that is anything but the activator's own
 /// battlefield permanents is not compiled.
@@ -216,7 +229,10 @@ pub(crate) fn self_leaving_last(legs: &mut [spell::Leg]) {
     legs.sort_by_key(|l| {
         matches!(
             l.kind,
-            spell::leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE
+            spell::leg::SACRIFICE_SELF
+                | spell_legs::SACRIFICE_ALL
+                | spell_legs::MOVE_SELF
+                | spell_legs::MOVE_SELF_EXILE
         )
     });
 }
@@ -285,6 +301,7 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         },
         CostPart::Sacrifice { set, count } => sacrifice_leg(set, u16::from(*count), st)?,
         CostPart::SacrificeX { set } => sacrifice_x_leg(set, st)?,
+        CostPart::SacrificeAll { set } => sacrifice_all_leg(set, st)?,
         CostPart::Discard {
             count,
             filter: f,
@@ -519,7 +536,9 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::Untap => "engine:cost part untap",
         CostPart::Exert => "engine:cost part exert",
         CostPart::TapHost => "engine:cost part tap host",
-        CostPart::Sacrifice { .. } | CostPart::SacrificeX { .. } => "engine:cost part sacrifice",
+        CostPart::Sacrifice { .. }
+        | CostPart::SacrificeX { .. }
+        | CostPart::SacrificeAll { .. } => "engine:cost part sacrifice",
         CostPart::Discard { .. } | CostPart::DiscardX { .. } => "engine:cost part discard",
         CostPart::ExileX { .. } => "engine:cost part move",
         CostPart::DiscardHand => "engine:cost part discard hand",
