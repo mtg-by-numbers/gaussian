@@ -343,6 +343,8 @@ struct Driver<'a> {
     /// Forced single-recipient combat damage assignments snapshotted for the
     /// current combat damage step (CR 510.1b-d, 702.22j-k).
     forced_assigns: Option<assign::ForcedStep>,
+    /// Assignments read before the engine asked for their attacker.
+    held_assigns: Vec<assign::HeldAssign>,
     /// Unspent initial-state `mana` per seat (non-expiring across step ends).
     sticky_mana: Vec<[u32; 6]>,
     /// What each seat's mana abilities added, newest last (`source`).
@@ -428,6 +430,7 @@ impl<'a> Driver<'a> {
             resume_to: None,
             at: 0,
             forced_assigns: None,
+            held_assigns: Vec::new(),
             sticky_mana,
             made: vec![Vec::new(); n],
             salt,
