@@ -30,6 +30,9 @@ group! {
     /// A "damage is prevented" row hears every damage dealt, so unprevented
     /// damage triggers it (CR 615.13).
     PreventedHearsDamage,
+    /// A "damage is prevented" row triggers once for each source one prevention
+    /// effect stops at once, not once (CR 615.13).
+    PreventedTriggersPerSource,
     /// Control-loss trigger reads new controller instead of prior (CR 603.10d).
     ControlChangeReadsNewController,
     /// A "when you lose control of" row hears a change of controller only, never the
@@ -51,6 +54,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PhasesInLooksBack, "phases-in-looks-back"),
     (M::PhasesInHearsPhaseOut, "phases-in-hears-phase-out"),
     (M::PreventedHearsDamage, "prevented-hears-damage"),
+    (
+        M::PreventedTriggersPerSource,
+        "prevented-triggers-per-source",
+    ),
     (
         M::ControlChangeReadsNewController,
         "control-change-reads-new-controller",
@@ -129,6 +136,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-shield-preventing-two-sources-damage-triggers-a-watcher-twice"],
     ),
     (
+        M::PreventedTriggersPerSource,
+        &["615.13"],
+        &["one-prevention-of-simultaneous-damage-triggers-once"],
+    ),
+    (
         M::ControlChangeReadsNewController,
         &["603.10d"],
         &["a-real-control-change-trigger-looks-back-to-the-prior-controller"],
@@ -163,6 +175,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PhasesInLooksBack, "gx-view::trig_index"),
     (M::PhasesInHearsPhaseOut, "gx-view::trig_index"),
     (M::PreventedHearsDamage, "gx-view::trig_index"),
+    (M::PreventedTriggersPerSource, "gx-core::trigger::dmgtrig"),
     (M::ControlChangeReadsNewController, "gx-core::trigger"),
     (M::ControlLossHearsOnlyChanges, "gx-view::trig_index::rebuild"),
     (

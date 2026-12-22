@@ -293,7 +293,9 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     let amount = match kind_of(ev.kind) {
         // CR 603.2c, 120.3a: a seat's summed damage losses, folded in `observe`.
         Some(K::LoseLife) if x.amount != 0 => u32::from(x.amount),
-        Some(K::GainLife | K::LoseLife) => ev.b,
+        // CR 615.13: all the damage one prevention effect prevented, folded in `observe`.
+        Some(K::ShieldUse) if x.amount != 0 => u32::from(x.amount),
+        Some(K::GainLife | K::LoseLife | K::ShieldUse) => ev.b,
         Some(K::DamageDealt) => ev.c(),
         // CR 603.2c, 608.2h: the sum of the batch's placements on this object.
         Some(K::AddCounters) if x.amount != 0 => u32::from(x.amount),
