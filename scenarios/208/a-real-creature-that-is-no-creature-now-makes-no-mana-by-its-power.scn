@@ -1,0 +1,67 @@
+# CR 208.3, 605.3a, 601.2h: Card A (Oracle id
+# 225f53ef-da42-47a0-b773-d2aad3338c72) and Card D (Oracle id
+# 6ccf72ee-a86a-4b13-9e76-e308d0d28523) each make mana equal to their own power.
+# p1 has Card A and p2 has Card D, each with a real Aura (Oracle id
+# 0ab43fc3-53ec-4686-873d-8dbeee2634f4) that makes it a permanent that is no
+# creature. It has no power now, so its ability makes no mana, and with no other
+# source neither player can pay for a real spell (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0). p3 and p4 are the controls: the same
+# two creatures without the Aura, and the spell can be cast.
+scenario a-real-creature-that-is-no-creature-now-makes-no-mana-by-its-power
+cites 208.3
+source cr-rule 208.3
+seats 4
+format commander
+tag mana types oracle
+def "Card A" oracle 225f53ef-da42-47a0-b773-d2aad3338c72
+def "Card B" oracle 0ab43fc3-53ec-4686-873d-8dbeee2634f4
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 6ccf72ee-a86a-4b13-9e76-e308d0d28523
+
+[setup]
+card p1 battlefield "Card A" as @first
+card p1 battlefield "Card B" attached @first
+card p2 battlefield "Card D" as @second
+card p2 battlefield "Card B" attached @second
+card p3 battlefield "Card A" as @third
+card p4 battlefield "Card D" as @fourth
+card p1 hand "Card C" as @spell1
+card p2 hand "Card C" as @spell2
+card p3 hand "Card C" as @spell3
+card p4 hand "Card C" as @spell4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell1
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority
+not-castable @spell2
+
+[actions]
+p2 pass-to p3 main1
+
+[expect]
+decision p3 priority
+castable @spell3
+
+[actions]
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p4 main1
+
+[expect]
+decision p4 priority
+castable @spell4

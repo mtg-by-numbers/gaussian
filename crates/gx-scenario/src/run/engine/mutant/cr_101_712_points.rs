@@ -25,6 +25,9 @@ group! {
     /// An effect reads the power of a permanent that is no creature now
     /// (CR 208.3, 608.2h).
     NoncreatureSizeRead,
+    /// The mana a permanent could make by its own power is counted from the
+    /// size it had as a creature (CR 208.3, 605.3a broken in the listing).
+    ManaPotentialKeepsPower,
     /// A permanent that becomes a creature has a 0/0 printed size, not the
     /// one it prints (CR 301.7b).
     VehicleSizeZero,
@@ -89,6 +92,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AttachedNeedsAttachKind, "attached-needs-attach-kind"),
     (M::NoncreatureArtifactHasSize, "noncreature-artifact-has-size"),
     (M::NoncreatureSizeRead, "noncreature-size-read"),
+    (M::ManaPotentialKeepsPower, "mana-potential-keeps-power"),
     (M::VehicleSizeZero, "vehicle-size-zero"),
     (M::PutTransformedIgnoresLayout, "put-transformed-any-layout"),
     (M::SpellBackFaceLeavesItsZone, "spell-back-face-leaves-its-zone"),
@@ -145,6 +149,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-station-counts-no-power-of-a-permanent-that-is-no-creature-now",
             "a-real-creature-that-is-no-creature-now-deals-no-damage-by-its-power",
         ],
+    ),
+    (
+        M::ManaPotentialKeepsPower,
+        &["208.3"],
+        &["a-real-creature-that-is-no-creature-now-makes-no-mana-by-its-power"],
     ),
     // 301.5c has two halves; this one is the Equipment on a non-creature.
     (
@@ -230,6 +239,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachedNeedsAttachKind, "gx-compile::filter"),
     (M::NoncreatureArtifactHasSize, "gx-view::chars"),
     (M::NoncreatureSizeRead, "gx-view::chars"),
+    (M::ManaPotentialKeepsPower, "gx-core::control::activate::potential"),
     (M::VehicleSizeZero, "gx-view::chars"),
     (M::PutTransformedIgnoresLayout, "gx-core::exec"),
     (M::SpellBackFaceLeavesItsZone, "gx-core::exec"),
