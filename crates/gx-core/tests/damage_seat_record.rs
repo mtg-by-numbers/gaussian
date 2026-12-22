@@ -203,6 +203,30 @@ fn a_second_recipient_accumulates_in_one_row() {
     assert_eq!(t.rows(), vec![(0, src.to_u32(), 0b11)], "one row");
 }
 
+/// CR 510.2: one source's damage to two seats in one batch is one event, and the record
+/// names both. Each row once read the mask before the batch, so the last one won.
+#[test]
+fn two_recipients_in_one_batch_are_both_recorded() {
+    let mut t = Game::new();
+    let src = t.bf(FIGHTER, 0).to_u32();
+    t.act(&[exec::damage(src, 1, 2, true), exec::damage(src, 0, 1, true)]);
+    assert_eq!((t.g.seats[1].life, t.g.seats[0].life), (18, 19));
+    assert_eq!(t.rows(), vec![(0, src, 0b11)]);
+}
+
+/// #6576: the record takes no row of the batch's replacement staging (384 rows): 192
+/// sources deal damage to one seat at once, two rows each and no more.
+#[test]
+fn a_large_attack_needs_two_staged_rows_for_each_source() {
+    let mut t = Game::new();
+    let rows: Vec<Event> = (0..192)
+        .map(|_| exec::damage(t.bf(FIGHTER, 0).to_u32(), 1, 1, true))
+        .collect();
+    t.act(&rows);
+    assert_eq!(t.g.seats[1].life, 20 - 192, "every one is dealt");
+    assert_eq!(t.rows().len(), 192, "every one is recorded");
+}
+
 /// Only combat damage writes the record: a row with `flags` bit 0 clear is
 /// still dealt (CR 120.3a, 120.4b) but names no turn's combat, and a
 /// zero-amount combat row is not dealt at all (CR 120.8).

@@ -482,8 +482,8 @@ fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize, before: &[Even
 
 /// The most results one damage row stages (CR 120.3): counters, a
 /// deathtouch flag, lost loyalty on a creature planeswalker, lifelink's
-/// life gain, the per-turn combat-damage seat record (D-M1S-1), and the
-/// per-turn damage-pair record (`link::DAMAGE_PAIR`).
+/// life gain, and the per-turn records of damage of any kind
+/// (`link::DAMAGE_SEAT_ANY`, `link::DAMAGE_PAIR`).
 pub const MAX_RESULTS: usize = 6;
 
 /// Card-type bit of a battle (02-signature `types` bit 1).

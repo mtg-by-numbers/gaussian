@@ -68,6 +68,30 @@ fn has_layer6(d: &impl Buffer) -> bool {
     chars::has_layer6(&d.view())
 }
 
+/// The combat-damage record of the damage row `ev` just written (CR 510.2, 120.3a;
+/// D-M1S-1): the row is what was really dealt, so it adds its seat to the mask in
+/// its source's one per-turn link row ([`link::DAMAGE_SEAT`]). `None` for a row that
+/// is not combat damage to a seat. Nothing replaces or prevents a record, so it is
+/// written with the batch and takes no row of the staging, where it was a third of
+/// what a large attack needs (#6576); read after the rows before it, so one source's
+/// damage to two seats at once keeps both.
+#[inline]
+pub(super) fn seat_record<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Option<Event> {
+    if ev.b >= crate::exec::SEAT_LIMIT || ev.c() == 0 || ev.flags() & DEALT_COMBAT == 0 {
+        return None;
+    }
+    // Engine point (CR 510.2, 120.3a): the record is never written.
+    if gx_state::mutant::on("combat-seat-never-recorded") {
+        return None;
+    }
+    let mask = crate::marks::damage_seats(g, ev.a) | 1u16 << (ev.b & 15);
+    Some(
+        Event::new(K::LinkSet, ev.batch)
+            .with_a(ev.a)
+            .with_b(u32::from(link::DAMAGE_SEAT) | u32::from(mask) << 16),
+    )
+}
+
 /// Results of a `DamageDealt` row whose recipient is a seat (CR 120.3a,
 /// 120.3b, 120.3f, 120.3g, 800.4a).
 #[inline(always)]
@@ -124,17 +148,6 @@ where
             k += 1;
         }
     };
-    // The combat-damage record (CR 510.2, 120.3a; D-M1S-1): this row is what
-    // was really dealt, so its settlement writes the seat mask in one per-turn
-    // link row. `LinkSet` allocates the row or rewrites the same (owner, link),
-    // so a second recipient accumulates into the one row.
-    if n != 0 && ev.flags() & DEALT_COMBAT != 0 {
-        let seat = 1u16 << (to & 15);
-        let mask = crate::marks::damage_seats(g, src) | seat;
-        put(Event::new(K::LinkSet, ev.batch)
-            .with_a(src)
-            .with_b(u32::from(link::DAMAGE_SEAT) | u32::from(mask) << 16));
-    }
     // Damage of any kind (CR 120.3a): the twin row of a permanent source,
     // written only where some filter reads it (`Program::has_damage_pairs`).
     if n != 0

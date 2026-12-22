@@ -46,6 +46,7 @@ where
 {
     if let [ev] = rows
         && pre.is_none()
+        && ev.kind != K::DamageDealt as u8
         && !g.regions().mb.is_open()
     {
         let mut row = Event { batch, ..*ev };
@@ -113,6 +114,12 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
         emit::<J, L, G>(g, d, log, &row, pay.words)
             .map_err(|err| ActError::Emit { row: i as u16, err })?;
+        if row.kind == K::DamageDealt as u8
+            && let Some(rec) = super::toxic::seat_record(g, &row)
+        {
+            emit::<J, L, G>(g, d, log, &rec, pay.words)
+                .map_err(|err| ActError::Emit { row: i as u16, err })?;
+        }
         for &(at, _) in due.iter().take(waiting).filter(|w| w.1 == i) {
             if let Some(m) = rows.get(at).and_then(shuffle::read) {
                 shuffle::settle::<J, L, G>(
