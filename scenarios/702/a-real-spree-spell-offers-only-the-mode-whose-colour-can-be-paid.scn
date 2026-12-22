@@ -1,0 +1,38 @@
+# Card A (Oracle id ad3e705f-da57-4eff-84d7-2072522de988) costs {B}; its
+# modes cost {2} and {B}{B} more (CR 702.172a). The pool is {B}{R}{R}: the spell is
+# castable for its first mode, and the second, whose colour is missing though
+# the amount is not, is not offered (CR 601.2h).
+scenario a-real-spree-spell-offers-only-the-mode-whose-colour-can-be-paid
+cites 702.172
+source cr-rule 702.172a
+seats 2
+format duel
+tag cast modes cost oracle
+def "Card A" oracle ad3e705f-da57-4eff-84d7-2072522de988
+
+[setup]
+card p1 hand "Card A" as @it
+mana p1 {B}{R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+castable @it
+
+[actions]
+p1 cast @it
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1
+
+[actions]
+p1 choose 0
+p1 choose done
+
+[expect]
+mode @it 0
+pool p1 0

@@ -422,6 +422,10 @@ impl Program for OracleBook {
         fn cda(&self, card: u16, face: u8) -> &[Cda];
         fn cost_ability(&self, routine: u16) -> Option<Ability<'_>>;
         fn has_casting(&self) -> bool;
+        fn has_mode_costs(&self) -> bool;
+        fn has_counter_limits(&self) -> bool;
+        fn counter_limit(&self, card: u16, face: u8) -> Option<(u8, u16)>;
+        fn granted_static(&self, routine: u16) -> Option<gx_view::ce::part::GrantedStatic<'_>>;
         fn has_when_attacked(&self) -> bool;
         fn has_suspend(&self) -> bool;
         fn suspend(&self, card: u16) -> Option<(u8, Pips)>;

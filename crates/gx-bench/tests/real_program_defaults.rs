@@ -225,3 +225,33 @@ fn the_wrapper_writes_no_method_that_skips_realbook() {
     }
     assert!(seen > 5 && OWN.iter().all(|o| named.iter().any(|n| n == o.0)));
 }
+
+/// The defaulted methods the wrapper leaves at the default, each with why that is right.
+const WRAPPER_KEPT: &[(&str, &str)] = &[
+    ("rare", "reads the wrapper's own methods, so a wrong engine that changes one is seen"),
+    ("rare_scan", "as `rare`"),
+    ("entry_bound", "derived from `entry`, which the wrapper forwards"),
+    ("has_flash_for", "derived from `has_player_rules`, which the wrapper forwards and which is true whenever RealBook's own answer is"),
+    ("has_start_engines", "derived from `has_static_conds`, which the wrapper forwards"),
+    ("has_yard_grants", "derived from `has_repl_defs`, which the wrapper forwards"),
+];
+
+/// A method the wrapper leaves out answers its default in every scenario with a real card,
+/// whatever RealBook says: `has_mode_costs` was false there, so a spree spell was listed with
+/// no mode to pay for (CR 702.172a) though a real game does not list it.
+#[test]
+fn every_default_is_in_the_wrapper_or_listed() {
+    let wrapper = code(WRAPPER);
+    let body = block(&wrapper, "impl Program for OracleBook");
+    let mut over: Vec<String> = methods(body).into_iter().map(|m| m.0).collect();
+    over.extend(methods(block(body, "fwd!")).into_iter().map(|m| m.0));
+    let def = defaulted();
+    let missing: Vec<&String> = def
+        .iter()
+        .filter(|m| !over.contains(m) && !WRAPPER_KEPT.iter().any(|k| k.0 == **m))
+        .collect();
+    assert!(missing.is_empty(), "Program methods the scenario runner's wrapper neither writes nor lists in WRAPPER_KEPT: {missing:?}");
+    for (name, _) in WRAPPER_KEPT {
+        assert!(def.iter().any(|d| d == name) && !over.iter().any(|o| o == name), "WRAPPER_KEPT `{name}` is stale: drop the line");
+    }
+}

@@ -1,0 +1,44 @@
+# The control: one more mana than the printed cost needs, and one mode of each
+# spree spell can be paid (CR 702.172a). Card A (Oracle id
+# d262f3e1-b5bc-4dab-86c2-cd89c2419e54) needs {R}{R} and {1}; Card B
+# (Oracle id b23dc81d-01bb-4bf0-9932-5d32a6b22cf7) needs {R} and {2}. The
+# pool is {1}{R}{R}. Card A takes one mode, spends the whole pool, and deals its
+# damage to Card C (not an outlaw).
+scenario a-real-spree-spell-is-castable-when-one-mode-can-be-paid
+cites 702.172
+source cr-rule 702.172a
+seats 2
+format duel
+tag cast modes cost oracle
+def "Card A" oracle d262f3e1-b5bc-4dab-86c2-cd89c2419e54
+def "Card B" oracle b23dc81d-01bb-4bf0-9932-5d32a6b22cf7
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @first
+card p1 hand "Card B" as @second
+card p2 battlefield "Card C" as @target
+mana p1 {1}{R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+castable @first
+castable @second
+
+[actions]
+p1 cast @first
+p1 choose 1
+
+[expect]
+not-offered mode 0
+offered mode done
+
+[actions]
+p1 choose done
+
+[expect]
+mode @first 1
+pool p1 0

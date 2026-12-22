@@ -80,7 +80,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SpreeModeCostUnpaid,
         &["702.172"],
-        &["a-real-spree-spell-adds-the-cost-of-each-chosen-mode"],
+        &[
+            "a-real-spree-spell-adds-the-cost-of-each-chosen-mode",
+            "a-real-spree-spell-is-castable-when-one-mode-can-be-paid",
+            "a-real-spree-spell-offers-only-the-mode-whose-colour-can-be-paid",
+            "a-real-spree-spell-is-castable-when-a-reduction-pays-for-the-mode",
+        ],
     ),
     (
         M::GiftToNextSeat,

@@ -1,0 +1,40 @@
+# Card B (Oracle id 013ca531-1ff7-4efc-a280-4bc3ab574072) makes its
+# controller's instants and sorceries cost {1} less. The reduction is taken from
+# the total, the chosen mode's cost in it (CR 601.2f, 702.172a), so {R}{R} pays for
+# Card A (Oracle id d262f3e1-b5bc-4dab-86c2-cd89c2419e54: {R}{R}, each mode
+# {1} more) with one mode. Both modes would cost {R}{R}{1}: the second is not
+# offered after the first.
+scenario a-real-spree-spell-is-castable-when-a-reduction-pays-for-the-mode
+cites 702.172
+source cr-rule 702.172a
+seats 2
+format duel
+tag cast modes cost oracle
+def "Card A" oracle d262f3e1-b5bc-4dab-86c2-cd89c2419e54
+def "Card B" oracle 013ca531-1ff7-4efc-a280-4bc3ab574072
+
+[setup]
+card p1 hand "Card A" as @it
+card p1 battlefield "Card B" as @less
+mana p1 {R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+castable @it
+
+[actions]
+p1 cast @it
+p1 choose 0
+
+[expect]
+not-offered mode 1
+
+[actions]
+p1 choose done
+
+[expect]
+mode @it 0
+pool p1 0
