@@ -460,13 +460,13 @@ fn a_new_incarnation_is_not_replaced() {
     assert_eq!(w.zone(back), zone::graveyard(0));
 }
 
-/// CR 616.1: the exile row and a regeneration shield replace the same
-/// destruction. Which applies first is the affected object's controller's
-/// choice; returns where the creature ended, whether the regeneration shield
-/// was used up, and the options each choice offered.
-fn regen_vs_exile(pick: u16) -> (u8, bool, Vec<u16>) {
+/// CR 616.1g, 614.8: a regeneration shield replaces the destruction, the exile
+/// row only the move to the graveyard contained in it, so the row waits: nobody
+/// is asked, the shield saves the creature and is used up. The next destruction
+/// meets no shield, and the exile row applies.
+#[test]
+fn regeneration_goes_before_the_exile_row() {
     let mut w = W::new(6);
-    w.pick = pick;
     let unit = w.create(0);
     w.add_body(unit, R_EXILE);
     let regen = w.add_shield(Shield {
@@ -478,27 +478,14 @@ fn regen_vs_exile(pick: u16) -> (u8, bool, Vec<u16>) {
     });
     w.em(damage(unit, 3));
     w.next_check();
-    (w.zone(unit), w.shield_free(regen), w.offered.clone())
-}
+    assert!(w.offered.is_empty(), "no choice");
+    assert_eq!(w.zone(unit), zone::battlefield(n4::N), "regenerated");
+    assert!(w.shield_free(regen), "the regeneration shield was used");
 
-/// CR 616.1: the engine offers both replacements, and the creature's
-/// controller chooses. Regeneration first saves the creature, so the exile row
-/// never sees a death; the exile row first exiles it, and the regeneration
-/// shield (it replaces a destruction that no longer happens) is not used.
-#[test]
-fn the_controller_chooses_between_exile_and_regeneration() {
-    let (zone_a, regen_used_a, offered) = regen_vs_exile(0);
-    assert_eq!(offered, [2], "both replacements are offered");
-    assert_eq!(zone_a, zone::exile(n4::N), "exile chosen first");
-    assert!(!regen_used_a, "the regeneration shield is kept");
-
-    let (zone_b, regen_used_b, _) = regen_vs_exile(1);
-    assert_eq!(
-        zone_b,
-        zone::battlefield(n4::N),
-        "regeneration chosen first"
-    );
-    assert!(regen_used_b, "the regeneration shield was used");
+    w.em(damage(unit, 3));
+    w.next_check();
+    assert!(w.offered.is_empty(), "no choice");
+    assert_eq!(w.zone(unit), zone::exile(n4::N), "no shield is left");
 }
 
 fn combat_hit(src: ObjRef, to: ObjRef, n: u32, combat: bool) -> Event {

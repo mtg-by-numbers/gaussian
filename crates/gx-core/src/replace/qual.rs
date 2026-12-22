@@ -1,7 +1,7 @@
 //! `gx-core::replace::qual`: the qualifier row test of the probe (07
 //! "Algorithms": `qual_test`; CR 614.4, 615.1).
 
-use super::{filter, slot_of, unpack_dest, you_of};
+use super::{Bits, EMPTY, ReplIndex, filter, repl_index, slot_of, unpack_dest, you_of};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone;
@@ -81,6 +81,43 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
         return r;
     }
     qual::test(e.qualifier, ev.cause, fk, tk)
+}
+
+/// The candidates `cand` of `ev` that may be chosen now: all of them, but for a
+/// destruction ([`destruction_first`]).
+#[inline(always)]
+pub(super) fn settled(idx: &ReplIndex<'_>, kind: K, ev: &Event, cand: Bits) -> Bits {
+    if kind == K::ZoneMove && ev.cause == zone::Cause::Destroy as u8 {
+        return destruction_first(idx, cand);
+    }
+    cand
+}
+
+/// The candidates `cand` of a destruction that may be chosen now. The row is
+/// two events in one: the destruction, and the move to the graveyard contained
+/// in it (CR 701.8a). An effect on the move can't be chosen while one on the
+/// destruction ([`qual::DESTROYED`]: regeneration, umbra armor, a shield
+/// counter) is still to be (CR 616.1g, 614.8). "Can't" effects never wait
+/// (CR 614.17c).
+fn destruction_first(idx: &ReplIndex<'_>, cand: Bits) -> Bits {
+    let (mut now, mut outer) = (EMPTY, false);
+    let mut m = cand;
+    while let Some(i) = repl_index::first(&m) {
+        repl_index::remove(&mut m, i);
+        let e = idx.entry(i);
+        let destroys = e.qualifier == qual::DESTROYED;
+        outer |= destroys;
+        if destroys || e.class() == repl_index::class::CANT {
+            repl_index::insert(&mut now, i);
+        }
+    }
+    // Engine point (CR 616.1g): the effects on the move are offered beside
+    // those on the destruction.
+    if outer && !gx_state::mutant::on("contained-move-offered") {
+        now
+    } else {
+        cand
+    }
 }
 
 /// A "can't enter" row that names the zone the card comes from (CR 614.17d):

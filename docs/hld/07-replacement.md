@@ -691,11 +691,12 @@ tested commanders). **Slots** costs O(sources + S/64) and never O(S);
 ### Failure modes
 
 <details>
-<summary>Full numbers: failure modes, 8 rows</summary>
+<summary>Full numbers: failure modes, 9 rows</summary>
 
 | Case | CR | Handling |
 |---|---|---|
 | Two replacements each want to apply first | 616.1 | decider chooses; one application per probe |
+| One replaces a destruction, one the move contained in it | 616.1g, 614.8 | the first; the second waits until no effect on the destruction is left (`qual::destruction_first`) |
 | Replacement source leaves during the event | 614.4 | entries are fixed at the probe; a later probe sees the refreshed index |
 | A replacement would apply to its own output | 614.5 | `applied` inherited by modified and instead events |
 | "Can't" and a replacement on the same event | 614.17c | class can't wins; only the inline self-replacement already ran |

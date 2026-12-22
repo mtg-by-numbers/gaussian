@@ -354,11 +354,12 @@ fn move_set_destroy_original_member_umbra_aura_still_counts() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// CR 702.89a, 616.1, 614.1a: choosing Umbra Armor over a graveyard-to-exile
-/// replacement keeps the creature, exiles the replacement-destroyed Aura, and
-/// preserves `NO_COLLECT` across the redirect so only the plain creature counts.
+/// CR 702.89a, 616.1g, 614.1a: Umbra Armor replaces the destruction, so a
+/// graveyard-to-exile replacement of the move contained in it waits and nobody is
+/// asked. The creature stays, the replacement-destroyed Aura is exiled, and that
+/// move preserves `NO_COLLECT` across the redirect so only the plain creature counts.
 #[test]
-fn move_set_destroy_umbra_armor_and_die_to_exile_choice() {
+fn move_set_destroy_umbra_armor_goes_before_die_to_exile() {
     let mut w = World::new(CREATURE);
     let armed = gx_alloc::check::arm();
     let plain = w.put_bf(300, BEAR, 1);
@@ -368,7 +369,7 @@ fn move_set_destroy_umbra_armor_and_die_to_exile_choice() {
     let _rip = w.put_bf(303, stub::DIE_TO_EXILE, 2);
     let d = w.until_cast();
     let (_, gained, choices) = w.cast_and_resolve(d);
-    assert_eq!(choices, 1);
+    assert_eq!(choices, 0);
     assert_eq!(w.zone_of(plain), zone::exile(4));
     assert_eq!(w.zone_of(shielded), zone::battlefield(4));
     assert_eq!(w.zone_of(aura), zone::exile(4));
