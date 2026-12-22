@@ -6,6 +6,8 @@
 //!   said before mana abilities may be used.
 //! - **paid** (CR 601.2g, 601.2h): every part of the total cost, mana or not, is paid after the
 //!   chance to use mana abilities. So no mana ability is offered once a part is paid.
+//! - **given** (CR 702.51b, 702.126b, 702.66b): convoke, improvise and delve pay for mana, so
+//!   they are paid in between ([`Row::given`]).
 //! - **chance** (CR 601.2g, 605.3a): that chance comes exactly when the total cost has mana in
 //!   it, whatever is in the pool.
 //!
@@ -29,18 +31,13 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_state::{journal::Undo, rng::Xoshiro256, scratch::n4::Scratch, store::n4};
 use gx_view::ce::part::{Face, Program};
 
-/// The rows that are wrong today, with the issue that fixes each. It may only shrink. 0: no
-/// issue yet; docs/hld/05-cast-resolve.md, "Payment order (601.2h)", keeps the window open after
-/// a tap or an exile made in it, though CR 601.2g puts every mana ability before every payment.
+/// The rows that are wrong today, with the issue that fixes each. It may only shrink.
 const KNOWN: &[(&str, u32)] = &[
     ("paid: conspire's tap", 6786),
     ("paid: a required tap", 6786),
     ("paid: an alternative tap", 6786),
     ("paid: a flashback tap", 6786),
     ("paid: a spliced card's tap", 6786),
-    ("paid: convoke's tap", 0),
-    ("paid: improvise's tap", 0),
-    ("paid: delve's exile", 0),
     ("chance: a cast with no mana in its cost", 6785),
     ("chance: an activation the pool pays", 6785),
 ];
@@ -51,6 +48,7 @@ const VOLE: u16 = 3; // green creature 2/2, no ability
 const PLATE: u16 = 4; // artifact, no ability
 const TOOL: u16 = 5; // artifact with the row's ability, `Row::cost` and `Row::costs`
 const RIDER: u16 = 6; // sorcery with splice onto a sorcery: `Row::splice`
+const PIT: u16 = 7; // enchantment: "`Row::given`: Add {C}"
 
 const C: [u32; 1] = [mana::word(mana::key(0, 5, mana::GENERIC), 1)];
 
@@ -81,6 +79,7 @@ const fn of(kind: u8, n: u16, types: u16) -> Leg {
 const TAP: Leg = of(leg::TAP_UNTAPPED, 1, ty::CREATURE);
 const TAP_TWO: Leg = of(leg::TAP_UNTAPPED, 2, ty::CREATURE);
 const SAC: Leg = of(leg::SACRIFICE, 1, ty::CREATURE);
+const SAC_ARTIFACT: Leg = of(leg::SACRIFICE, 1, ty::ARTIFACT);
 const EXILE_YARD: Leg = plain(spell_legs::EXILE_FROM_GRAVEYARD, 1);
 
 const fn rec(flags: u32, pips: Pips, alt: Leg) -> Casting {
@@ -132,6 +131,15 @@ struct Row {
     yard: bool,
     pool: u8,
     res: Res,
+    /// Convoke, improvise and delve pay for mana of the total (CR 702.51b, 702.126b, 702.66b), so
+    /// their taps and exiles are made in the mana window, one source beside the others. A mana
+    /// ability used after such a tap gives what it gives used before it, and before it is the
+    /// order of CR 601.2g; so one may still be offered. That holds only while it leaves alone what
+    /// the payment was already given: used first, it would have taken the object, and the tap or
+    /// the exile could not have followed (CR 601.2h, 118.3). `Some` is the cost of a second source
+    /// that could take it: used after the tap, it must find only objects not given yet. A tap that
+    /// pays a cost of its own (conspire, an alternative cost) is no such payment.
+    given: Option<Leg>,
     /// A question of CR 601.2b says whether the cost is paid at all.
     announced: bool,
 }
@@ -148,6 +156,7 @@ const ROW: Row = Row {
     yard: false,
     pool: 0,
     res: Res::Objects,
+    given: None,
     announced: false,
 };
 const ACT: Row = Row {
@@ -191,20 +200,23 @@ const PAID: &[Row] = &[
     said("paid: an alternative sacrifice", "601.2b, 601.2g, 601.2h", &[rec(flag::ALTERNATIVE, generic(1), SAC)]),
     Row { yard: true, ..cast("paid: a flashback tap", &[rec(flag::FLASHBACK, generic(1), TAP)]) },
     Row { splice: Some(TAP), ..cast("paid: a spliced card's tap", &[]) },
-    // CR 702.51b, 702.126b, 702.66b: they apply once the total is known, as it is paid.
+    // CR 702.51b, 702.126b, 702.66b: these three pay for mana of the total, see `Row::given`.
     Row {
         cost: generic(2),
         rule: "601.2g, 601.2h, 702.51b",
+        given: Some(SAC),
         ..cast("paid: convoke's tap", &[tap_pay([1, 1, 1, 1, 1, 0, 0, 1], ty::CREATURE)])
     },
     Row {
         cost: generic(2),
         rule: "601.2g, 601.2h, 702.126b",
+        given: Some(SAC_ARTIFACT),
         ..cast("paid: improvise's tap", &[tap_pay(generic(1), ty::ARTIFACT)])
     },
     Row {
         cost: generic(2),
         rule: "601.2g, 601.2h, 702.66b",
+        given: Some(EXILE_YARD),
         ..cast("paid: delve's exile", &[rec(flag::DELVE, [0; 8], plain(0, 0))])
     },
     Row { pool: 1, cost: generic(2), res: Res::Mana, ..act("paid: an ability's mana", &[]) },
@@ -248,6 +260,7 @@ struct Book {
     add: [Op; 2],
     row: Row,
     splice: [Casting; 1],
+    given: [Leg; 1],
 }
 
 impl Book {
@@ -260,6 +273,7 @@ impl Book {
             add,
             row,
             splice: [splice],
+            given: [row.given.unwrap_or(plain(0, 0))],
         }
     }
     fn spell_of(&self, card: u16) -> Option<Spell<'_>> {
@@ -282,6 +296,10 @@ impl Book {
                 (a.tap, a.mana) = (true, mana_bit(false, true, false, false));
                 (a.effect.ops, a.effect.consts) = (&self.add, &C);
             }
+            PIT => {
+                (a.costs, a.mana) = (&self.given, mana_bit(false, true, false, false));
+                (a.effect.ops, a.effect.consts) = (&self.add, &C);
+            }
             TOOL if self.row.activated => {
                 (a.tap, a.cost, a.costs) = (self.row.tap, self.row.cost, self.row.costs);
                 (a.effect.ops, a.effect.regs) = (&self.add[1..], 1);
@@ -299,6 +317,7 @@ impl Program for Book {
             VOLE => (f.types, f.colours, f.power, f.toughness) = (ty::CREATURE, 1 << 4, 2, 2),
             PLATE | TOOL => f.types = ty::ARTIFACT,
             MIRE => f.types = ty::LAND,
+            PIT => f.types = ty::ENCHANTMENT,
             _ => f.types = ty::SORCERY,
         }
         f.name = u32::from(card);
@@ -349,6 +368,9 @@ struct Seen {
     after: bool,
     /// The question of CR 601.2b came before any mana ability was offered.
     said: bool,
+    /// What the second source of [`Row::given`] could take after the payment was given an object:
+    /// only objects not given.
+    spares: Option<bool>,
     /// The decisions and the answers, for the failure's text.
     trace: Vec<String>,
 }
@@ -413,6 +435,14 @@ impl World {
             let si = self.put(310 + k as u32, card, z);
             self.held.push((si, z));
         }
+        if row.given.is_some() {
+            self.put(330, PIT, bf);
+            // One more object of each kind, so the second source has one to take.
+            for (id, card, z) in [(331, PLATE, bf), (332, VOLE, yard)] {
+                let si = self.put(id, card, z);
+                self.held.push((si, z));
+            }
+        }
         if row.activated {
             let si = self.put(320, TOOL, bf);
             self.held.push((si, bf));
@@ -431,11 +461,14 @@ impl World {
         match self.book.row.res {
             Res::Mana => units < *peak,
             Res::Life => self.g.seats[0].life < life0,
-            Res::Objects => self.held.iter().any(|&(si, z)| {
-                let s = &self.g.slots[si];
-                s.zone != z || s.status & status::TAPPED != 0
-            }),
+            Res::Objects => self.held.iter().any(|&h| !self.left(h)),
         }
+    }
+
+    /// Whether a held object is untapped where it was placed.
+    fn left(&self, (si, z): (usize, u8)) -> bool {
+        let s = &self.g.slots[si];
+        s.zone == z && s.status & status::TAPPED == 0
     }
 
     fn pool(&mut self) -> u32 {
@@ -493,7 +526,7 @@ impl World {
         let i = i.unwrap_or_else(|| panic!("{name}: the play is not offered: {codes:x?}"));
         let start = (self.pool(), self.g.seats[0].life);
         let (mut peak, mut seen) = (start.0, Seen::default());
-        let mut picked = None;
+        let (mut picked, mut pit) = (None, false);
         let mut d = self.apply(&d0, i);
         for _ in 0..40 {
             if d.kind == DecisionKind::Priority {
@@ -504,6 +537,17 @@ impl World {
             let paid = self.paid(start, &mut peak);
             let find = |f: &dyn Fn(u32) -> bool| codes.iter().position(|&c| f(c));
             let done = find(&|c| c == code(class::DONE, 0));
+            let is_pit = |c| {
+                let slot = usize::from(activate::split(arg_of(c)).0);
+                class_of(c) == class::MANA && self.g.slots[slot].card == PIT
+            };
+            if std::mem::take(&mut pit) {
+                let ok = |&c: &u32| {
+                    let left = self.held.iter().filter(|&&h| self.left(h));
+                    left.map(|h| code(class::CHOOSE, OBJECT_BASE + h.0 as u32)).any(|o| o == c)
+                };
+                seen.spares = Some(!codes.is_empty() && codes.iter().all(ok));
+            }
             let i = if d.topic == Topic::Mana {
                 if codes.iter().any(|&c| class_of(c) == class::MANA) {
                     seen.before |= !paid;
@@ -511,7 +555,13 @@ impl World {
                 }
                 // Convoke, improvise or delve first, then the pool, then a land.
                 let open = find(&|c| class_of(c) == class::CHOOSE).filter(|_| !paid);
-                open.or(done).unwrap_or(0)
+                if paid && seen.spares.is_none() && self.book.row.given.is_some() {
+                    let at = find(&is_pit);
+                    pit = at.is_some();
+                    at.or(done).unwrap_or(0)
+                } else {
+                    open.or(done).unwrap_or(0)
+                }
             } else if picked == Some(d.frame) && done.is_some() {
                 done.unwrap()
             } else {
@@ -569,7 +619,13 @@ fn every_kind_of_cost_is_paid_after_the_mana_abilities() {
     for &row in PAID {
         let s = World::new(row).play();
         let mut bad = Vec::new();
-        if s.after {
+        if row.given.is_some() {
+            match s.spares {
+                Some(true) => {}
+                Some(false) => bad.push("a mana ability may take what the payment was given"),
+                None => bad.push("the second source is not offered, so the row tests nothing"),
+            }
+        } else if s.after {
             bad.push("a mana ability is offered after the cost is paid");
         }
         if !s.before && !s.after {
