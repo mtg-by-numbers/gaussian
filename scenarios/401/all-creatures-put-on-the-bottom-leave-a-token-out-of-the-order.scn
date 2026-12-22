@@ -1,0 +1,45 @@
+# Two seats. p1 makes tokens with a real instant (Oracle id
+# 5b2364d7-a811-4595-a1b4-224c70555ffa) and then a real spell (Oracle id
+# dcaaddee-00b1-495c-9161-40c91c900aac) puts all creatures on the bottom of
+# their owners' libraries. p1 owns one creature card (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0) and the tokens. A token ceases to exist
+# (CR 111.7), so p1 has one card there and is not asked to arrange anything
+# (CR 401.4).
+scenario all-creatures-put-on-the-bottom-leave-a-token-out-of-the-order
+cites 401.4 111.7
+source cr-rule 401.4
+seats 2
+format duel
+tag library oracle token
+def "Card A" oracle dcaaddee-00b1-495c-9161-40c91c900aac
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 hand "Card C" as @m
+card p1 battlefield "Card B" as @c
+mana p1 {4}{W}{W}{W}
+card p1 library "Filler Card" as @top1
+card p2 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+tokens p1 2 creature
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+tokens p1 0 creature
+library p1 @top1 @c

@@ -53,7 +53,7 @@ use gx_prog::op::{choose_hand, choose_objs};
 const CHOOSE_N_MAX: u8 = 31;
 /// `SEARCH`'s counts word for picking exactly one card from `s1`: `max = 1`
 /// (bits 0-7), `min = 1` (bits 8-14), `SEARCH_LOOK` (bit 15).
-const PICK_ONE_FROM_LOOK: u32 = 1 | (1 << 8) | 0x8000;
+pub(super) const PICK_ONE_FROM_LOOK: u32 = 1 | (1 << 8) | 0x8000;
 
 /// The `MOVE_SET` zone and cause operands of `d` (gx-core `exec::codes`), and
 /// whether `n > 1` requires the owner's library-order loop (CR 401.4).
