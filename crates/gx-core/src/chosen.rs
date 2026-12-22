@@ -182,6 +182,47 @@ fn mark(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32, link: u16) 
         .map(|rec| rec.value)
 }
 
+/// Whether a copy effect has given the permanent in `slot` other abilities
+/// than it chose with as it entered: a colour or type its abilities name is
+/// then undefined (CR 607.5a). Caller pulled `ViewId::Chars` into `v`.
+pub(crate) fn copied_over<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    v: &gx_view::derive::View<'_>,
+    slot: usize,
+) -> bool {
+    // Wrong engine (point `chosen-read-through-a-copy`): the choice is read.
+    !gx_state::mutant::on("chosen-read-through-a-copy")
+        && gx_view::chars::copies(v.ce_orders)
+        && other_values(g, prog, v, slot)
+}
+
+/// The body of [`copied_over`], reached only with a copy effect.
+fn other_values<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    v: &gx_view::derive::View<'_>,
+    slot: usize,
+) -> bool {
+    let r = g.regions();
+    let Some(s) = r.slots.get(slot) else {
+        return false;
+    };
+    let obj = ObjRef {
+        slot: slot as u16,
+        incarnation: s.incarnation,
+    }
+    .to_u32();
+    gx_view::chars::copied_over(
+        prog,
+        v.ce_orders,
+        (r.ce, r.ce_free),
+        (s, obj),
+        v.chars,
+        slot,
+    )
+}
+
 /// The creature type the permanent in `slot` had chosen as it entered
 /// (a subtype id; CR 614.1c, 614.12, 205.3m), or `None` when it chose none.
 pub fn chosen_type<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u16> {
