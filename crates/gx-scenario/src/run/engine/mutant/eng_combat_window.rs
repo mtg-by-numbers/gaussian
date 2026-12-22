@@ -1,5 +1,6 @@
 // group: EngCombatWindow + HOMES + SCOPED + POINTS
-//! Wrong engines for combat timing windows (CR 506.8, 506.8a-506.8e, 506.8g).
+//! Wrong engines for combat timing windows (CR 506.8, 506.8a-506.8e, 506.8g)
+//! and the turn bound beside them (CR 601.3).
 
 group! {
     EngCombatWindow;
@@ -29,6 +30,9 @@ group! {
     BecomeBlockedUnannounced,
     /// "After blockers" opens in a combat phase whose declare blockers step is skipped (CR 506.8f).
     AfterBlkSkipped,
+    /// A bound on the caster's first turns refuses the cast in other players'
+    /// turns too (CR 109.5).
+    TurnBoundBindsOtherTurns,
 }
 
 /// Engine point names.
@@ -46,6 +50,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BecomeBlockedUnmarked, "become-blocked-unmarked"),
     (M::BecomeBlockedUnannounced, "become-blocked-unannounced"),
     (M::AfterBlkSkipped, "after-blockers-opens-when-skipped"),
+    (M::TurnBoundBindsOtherTurns, "turn-bound-binds-other-turns"),
 ];
 
 /// No rule-wide mutants.
@@ -75,6 +80,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ]),
     (M::AfterBlkSkipped, &["506.8f"], &["after-blockers-closes-when-the-declare-blockers-step-is-skipped"]),
     (M::BecomeBlockedUnannounced, &["509.3c"], &["an-attacker-made-blocked-by-a-spell-becomes-blocked"]),
+    (M::TurnBoundBindsOtherTurns, &["101.2"], &["a-real-spell-barred-in-its-casters-first-turns-is-cast-in-an-opponents-turn"]),
 ];
 
 /// Module each engine point breaks.
@@ -92,4 +98,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BecomeBlockedUnmarked, "gx-state::event::emit::combat"),
     (M::BecomeBlockedUnannounced, "gx-core::exec::enter_blocking"),
     (M::AfterBlkSkipped, "gx-core::control::cast::turn_bound"),
+    (M::TurnBoundBindsOtherTurns, "gx-core::control::cast::turn_bound"),
 ];

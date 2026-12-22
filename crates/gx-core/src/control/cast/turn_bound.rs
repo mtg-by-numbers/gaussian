@@ -1,5 +1,5 @@
-//! The cast restrictions "only from the caster's `n`-th turn on" (CR 601.3,
-//! 117.1a) and "only during the declare attackers step and only if you've been
+//! The cast restrictions "not during the caster's own turns before their
+//! `n`-th" (CR 601.3, 117.1a, 109.5) and "only during the declare attackers step and only if you've been
 //! attacked this step" (CR 601.3, 508.1), as a face's casting records name
 //! them, read by `castable_card` in the parent module.
 
@@ -14,7 +14,7 @@ use super::super::{Ctx, GameStore, StepError};
 use super::Listing;
 use crate::control::step::{self, id};
 
-/// The first turn this face may be cast from (the largest turn bound among its
+/// The first of the caster's own turns this face may be cast in (the largest turn bound among its
 /// casting records, 0 for none), whether one holds the cast to the step in
 /// which the caster was attacked, and any combat timing window code (CR 506.8).
 /// Cold: only a program with a casting record reaches it.
@@ -113,8 +113,8 @@ fn attacked_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
 
 /// Whether `seat` may cast the card in `slot` now, by the face's cast
 /// restrictions (CR 601.3, 117.1a, 508.1): true for a face with none, else
-/// only once the seat's own turns begun reach the bound, and only in the step
-/// in which the seat was attacked if a record asks for it.
+/// in another seat's turn or once the seat's own turns begun reach the bound,
+/// and only in the step in which the seat was attacked if a record asks for it.
 pub(super) fn allows<J, L, G, C>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -140,7 +140,11 @@ where
     {
         return Ok(false);
     }
-    if n == 0 {
+    // CR 109.5: the turns the bound names are the caster's own. Engine point:
+    // wrong, it holds in every other seat's turn too.
+    if n == 0
+        || (step::active(cx.g) != seat && !gx_state::mutant::on("turn-bound-binds-other-turns"))
+    {
         return Ok(true);
     }
     Ok(cx
