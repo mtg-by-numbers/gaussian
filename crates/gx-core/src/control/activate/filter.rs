@@ -27,9 +27,10 @@
 //!
 //! Run only when the mechanical rule cannot pay and no life or sacrifice
 //! source can, and only on a supply that holds a coupled entry, so a board
-//! without such a source runs one potential and nothing more. A restricted
-//! unit in the pool that may not pay an ability's cost, a limit past [`DEPTH`] units of cost or [`CANDS`] sources
-//! gives no step: the window is posed as without the option.
+//! without such a source runs one potential and nothing more. A limit past
+//! [`DEPTH`] units of cost or [`CANDS`] sources gives no step: the window is
+//! posed as without the option. A restricted unit in the pool pays a cost that
+//! admits it like any other, and stays in the pool else (CR 106.6; #6921).
 
 use gx_prog::spell::{Ability, GENERIC, Pips, SNOW, leg};
 use gx_prog::spell_legs;
@@ -507,8 +508,8 @@ impl After {
 /// The units the cost of filter `ab` takes from `pool` (own units admitted by
 /// `admit`) so that the state after it pays the locked total, or `None` when
 /// no way does (CR 601.2g, 605.3a): what [`mana::plan`] takes when that
-/// works, else, for a cost of one or two generic units over unrestricted
-/// mana, the first way (cells in order, the coloured part as planned) that
+/// works, else, for a cost of one or two generic units over the
+/// mana the cost admits, the first way (cells in order, the coloured part as planned) that
 /// does, so the units spent are the ones the total needs least; for a larger
 /// generic cost that leaves one or two units, the first way to choose the
 /// units it leaves ([`keep_way`]).
@@ -528,12 +529,10 @@ fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Some(base));
     }
     let g = usize::from(ab.cost.get(GENERIC).copied().unwrap_or(0));
-    if g == 0
-        || ab.cost.get(SNOW).copied().unwrap_or(0) != 0
-        || pool
-            .iter()
-            .any(|&c| unit::count(c) > 0 && unit::class(unit::key_of(c)) != 0)
-    {
+    // Engine point (wrong): any restricted unit in the pool ends the choice.
+    let ends = gx_state::mutant::on("filter-choice-ends-on-restricted-mana")
+        && (pool.iter()).any(|&c| unit::count(c) > 0 && unit::class(unit::key_of(c)) != 0);
+    if g == 0 || ab.cost.get(SNOW).copied().unwrap_or(0) != 0 || ends {
         return Ok(None);
     }
     let mut colour: Pips = ab.cost;
@@ -541,8 +540,15 @@ fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(fixed) = mana::plan(pool, &colour, admit) else {
         return Ok(None);
     };
+    // Restricted mana pays this cost only where the cost admits it (CR 106.6). Engine
+    // point (wrong): it never does.
+    let plain = gx_state::mutant::on("filter-choice-skips-restricted-mana");
+    let may = |c: &&u32| {
+        let key = unit::key_of(**c);
+        mana::admits(admit, key) && !(plain && unit::class(key) != 0)
+    };
     let left = |i: usize, t: &[u16; unit::CELLS]| {
-        let have = pool.get(i).map_or(0, |&c| unit::count(c));
+        let have = pool.get(i).filter(may).map_or(0, |&c| unit::count(c));
         have.saturating_sub(t.get(i).copied().unwrap_or(0))
     };
     if g > DEPTH {

@@ -1,0 +1,42 @@
+# p1 casts a real {G}{G} spell (Oracle id da587161-da7e-48ae-8af6-7f02ee71afd8)
+# with {G} and {R} from basic lands and {U} that pays artifact spells and abilities of
+# artifacts only (Oracle id a06a35a9-a23e-4a0a-90bc-84e7a52d2cef). A real artifact adds
+# one mana of any colour for {2} and {T} (Oracle id
+# eb228a6c-bceb-45c3-a258-3f209682e1c6). The {U} may pay its cost (CR 106.6), and with the
+# {R} it does: {G} is left, the artifact adds the other {G}, and the spell is paid
+# (CR 601.2g, 605.3a). {G} with either of them would leave the spell unpaid.
+scenario restricted-mana-pays-an-artifact-s-cost-beside-mana-the-rest-does-not-need
+cites 601.2g 605.3a 106.6
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card C" oracle eb228a6c-bceb-45c3-a258-3f209682e1c6
+def "Card D" oracle a06a35a9-a23e-4a0a-90bc-84e7a52d2cef
+def "Card E" oracle da587161-da7e-48ae-8af6-7f02ee71afd8
+
+[setup]
+card p1 battlefield "Card A" as @green
+card p1 battlefield "Card B" as @red
+card p1 battlefield "Card C" as @filter
+card p1 battlefield "Card D" as @other
+card p1 hand "Card E" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+p1 activate @green ability 0
+p1 activate @other ability 0
+p1 activate @red ability 0
+p1 activate @filter ability 4
+
+[expect]
+zone @spell stack
