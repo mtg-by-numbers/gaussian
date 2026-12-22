@@ -335,6 +335,7 @@ pub const SPECS: &[Spec] = &[
             Mutation::CycleRowHearsAnyDiscard,
             Mutation::OwnDiscardRowOnBattlefield,
             Mutation::DiscardHearsAnyCause,
+            Mutation::OwnDiscardHeardFromGraveyardOnly,
         ],
     },
 ];

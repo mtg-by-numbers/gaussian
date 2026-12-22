@@ -6,7 +6,8 @@
 //! total. At seat 1's first main-phase priority decision both directions are checked:
 //!
 //! - every listed cast and activation completes through the frames a player answers (`search`):
-//!   `FAIL` when no answers do, `ERROR` when one is an engine error;
+//!   `FAIL` when no answers do, `ERROR` when one is an engine error, `STALL` when one fills a
+//!   capacity, whether or not another path completes it (#6666);
 //! - every listed play, run again under automatic payment (`Options::autopay`, a second world of
 //!   the same board), poses no mana question whose one legal option is a free mana ability, `{T}`
 //!   and no other cost (`ONEOPT`, #6499): the payer takes such a source itself (rule 1 of
@@ -15,7 +16,8 @@
 //!   announced number, a "may") are the player's to answer: they are only counted, in one line
 //!   before the summary;
 //! - every listed play some answers complete is completed under automatic payment too (`UNDONE`,
-//!   #6735): the payer never spends what the play's own cost still needs;
+//!   #6735): the payer never spends what the play's own cost still needs. An engine error there
+//!   is `ERROR` or `STALL` as above;
 //! - every path that completes an action is in an order the rules allow (`order.rs`, #6397): a
 //!   listed or unlisted action that only paths in a forbidden order complete is `ILLEGAL`, never
 //!   a pass nor an `UNDER` (the window accepted an order it must refuse);
@@ -46,7 +48,7 @@ use gx_state::zone;
 mod reducers;
 
 use super::hand::Hand;
-use super::{Arena, Verdict, search, search_from, search_ones};
+use super::{Arena, Verdict, search_from, search_ones};
 
 /// The fixed card set the boards are drawn from, by role (Oracle ids; see `corpus.rs`).
 pub struct Corpus {
@@ -140,6 +142,7 @@ pub fn board(seed: u64, c: &Corpus) -> Board {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
     /// `FAIL` (listed, no answers complete it), `ERROR` (listed, an answer is an engine error),
+    /// `STALL` (listed, an answer on some path fills a capacity, #6666),
     /// `UNDER` (not listed, some answers complete it once begun), `ILLEGAL` (listed or not,
     /// only answers in an order the rules forbid complete it, `order.rs`) or `ONEOPT` (listed; under
     /// automatic payment its first completing path poses a mana question whose one option is a
@@ -250,7 +253,15 @@ pub fn check(
             eprintln!("listed {c:#010x}:");
         }
         let mut left = budget;
-        let v = search(&live, &mut work, &d, &mut vec![i as u16], &mut left);
+        let (v, _, stall) = search_ones(&live, &mut work, &d, &mut vec![i as u16], &mut left);
+        if let Some(error) = stall {
+            out.push(Finding {
+                kind: "STALL",
+                card,
+                what,
+                error,
+            });
+        }
         let (kind, error) = match v {
             Verdict::Completed => {
                 paid.push((card, what));
@@ -261,6 +272,8 @@ pub fn check(
                 continue;
             }
             Verdict::Failed => ("FAIL", String::new()),
+            // Counted above.
+            Verdict::Error(e) if e.starts_with("Stall") => continue,
             Verdict::Error(e) => ("ERROR", e),
             Verdict::Illegal(e) => ("ILLEGAL", e),
         };
@@ -314,7 +327,19 @@ pub fn auto_ones<A: Arena>(
 ) {
     for (i, (card, what)) in acts {
         let mut left = budget;
-        let (v, ones) = search_ones(auto, work, d, &mut vec![i as u16], &mut left);
+        let (v, ones, stall) = search_ones(auto, work, d, &mut vec![i as u16], &mut left);
+        let error = match &v {
+            Verdict::Error(e) if !e.starts_with("Stall") => Some(("ERROR", e.clone())),
+            _ => None,
+        };
+        for (kind, e) in stall.map(|e| ("STALL", e)).into_iter().chain(error) {
+            out.push(Finding {
+                kind,
+                card,
+                what,
+                error: format!("autopay {e}"),
+            });
+        }
         if matches!(v, Verdict::Failed) {
             out.push(Finding {
                 kind: "UNDONE",
@@ -610,7 +635,7 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
         ctx.join(" ")
     );
     println!(
-        "offers --boards: boards={} skipped={} listed={} over_limit={} unlisted={} activations={} over_limit={} findings={} fail={} error={} under={} illegal={} oneopt={} oneopt_first={} undone={}",
+        "offers --boards: boards={} skipped={} listed={} over_limit={} unlisted={} activations={} over_limit={} findings={} fail={} error={} stall={} under={} illegal={} oneopt={} oneopt_first={} undone={}",
         b.played,
         b.skipped,
         b.listed,
@@ -621,6 +646,7 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
         b.found.len(),
         n("FAIL"),
         n("ERROR"),
+        n("STALL"),
         n("UNDER"),
         n("ILLEGAL"),
         n("ONEOPT"),

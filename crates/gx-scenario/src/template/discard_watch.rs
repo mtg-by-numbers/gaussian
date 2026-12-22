@@ -6,13 +6,15 @@
 //! cycled. A card that hears itself: "when you cycle this card", "when you discard this
 //! card". Each is played over every pair of seats and four ways a card reaches a graveyard:
 //! cycled, discarded by a real spell's effect, discarded to pay a real permanent's cost, and
-//! milled. The rules, paraphrased: a discard moves a card from its owner's hand to their
+//! milled; a card that hears itself is also cycled under a real permanent's replacement
+//! effect that exiles it instead. The rules, paraphrased: a discard moves a card from its owner's hand to their
 //! graveyard, and an ability that hears a discard triggers once for each card, for the
 //! players it names relative to its controller (CR 701.9a, 603.2); cycling discards the card
 //! as a cost, so a cycled card is also a discarded card and is heard once (CR 702.29a,
 //! 702.29d); "cycle" hears only a card discarded to pay a cycling cost (CR 702.29c); a card
-//! that hears its own discard triggers from the graveyard it is put in, under its owner's
-//! control (CR 702.29c, 113.6b); a card milled is put into a graveyard from a library and is
+//! that hears its own discard triggers from the zone the discard put it in, its owner's
+//! graveyard or, under a replacement effect, exile, under its owner's control (CR 702.29c,
+//! 701.9c, 113.6b); a card milled is put into a graveyard from a library and is
 //! not discarded (CR 701.17a). Every expected fact comes from the printed record and these
 //! rules, never from the engine.
 
@@ -30,6 +32,8 @@ const CYCLER: &str = "07237694-b5d5-4c92-a429-55e343b8dd1c";
 const OUTLET: &str = "5dfbcdb4-d2ad-477d-b37d-db4725410b27";
 /// A real sorcery whose target player discards two cards.
 const SPELL: &str = "ad44cf74-b717-48fb-9fa2-77512024d76a";
+/// A real enchantment: a card or token that would be put into a graveyard is exiled instead.
+const EXILER: &str = "087f9ad7-e74f-40e2-8102-1ed2925d0418";
 /// The mana of [`CYCLER`]'s cycling cost.
 const CYCLE_MANA: &str = "{2}";
 
@@ -89,10 +93,13 @@ pub enum Way {
     Cost,
     /// Put there from a library: no discard.
     Milled,
+    /// Discarded while a replacement effect exiles it instead (a card that hears itself
+    /// only): cycled when it has cycling, else to pay the cost of a permanent's ability.
+    Exiled,
 }
 
 impl Way {
-    pub const ALL: [Way; 4] = [Way::Cycled, Way::Spell, Way::Cost, Way::Milled];
+    pub const ALL: [Way; 5] = [Way::Cycled, Way::Spell, Way::Cost, Way::Milled, Way::Exiled];
 
     fn word(self) -> &'static str {
         match self {
@@ -100,15 +107,32 @@ impl Way {
             Way::Spell => "spell",
             Way::Cost => "cost",
             Way::Milled => "milled",
+            Way::Exiled => "exiled",
         }
+    }
+
+    /// Whether the card, with cycling or without, is discarded to pay a cycling cost.
+    pub fn cycles(self, cycling: bool) -> bool {
+        self == Way::Cycled || (self == Way::Exiled && cycling)
+    }
+
+    /// Whether the card is discarded to pay the cost of the outlet's ability.
+    fn outlet(self, cycling: bool) -> bool {
+        self == Way::Cost || (self == Way::Exiled && !cycling)
+    }
+
+    /// The seat that controls the exiling permanent of [`Way::Exiled`]: it moves round the
+    /// table with the owner's seat `c` and the turn's seat `t`, and is the owner's once in four.
+    fn exiler(self, c: usize, t: usize) -> Option<usize> {
+        (self == Way::Exiled).then_some((c + t) % 4 + 1)
     }
 }
 
 impl Heard {
     /// Whether the trigger triggers when seat `d` loses a card `way`, its controller (for its
-    /// own card, its owner) at seat `c`.
+    /// own card, its owner) at seat `c`. A card with a trigger on its own cycling has cycling.
     pub fn fires(&self, c: usize, d: usize, way: Way) -> bool {
-        way != Way::Milled && self.who.hears(c, d) && (!self.cycled || way == Way::Cycled)
+        way != Way::Milled && self.who.hears(c, d) && (!self.cycled || way.cycles(true))
     }
 
     fn cites(&self) -> &'static str {
@@ -404,13 +428,17 @@ fn setup_of(s: &Subject, p: &Play, spell_mana: &str) -> Option<(Vec<String>, Str
     if !h.own {
         field.push(format!("card p{c} battlefield \"Subject\" as @sub"));
     }
-    if way == Way::Cost {
+    let cycling = !h.own || s.cycling.is_some();
+    if way.outlet(cycling) {
         field.push(format!("card p{d} battlefield \"Outlet\" as @outlet"));
+    }
+    if let Some(e) = way.exiler(c, t) {
+        field.push(format!("card p{e} battlefield \"Exiler\""));
     }
     // The hand of the seat that loses the card: the card and one other, in slot order.
     let gone = if h.own {
         "\"Subject\" as @sub"
-    } else if way == Way::Cycled {
+    } else if way.cycles(true) {
         "\"Cycler\" as @gone"
     } else {
         "\"Filler Card\" as @gone"
@@ -426,7 +454,7 @@ fn setup_of(s: &Subject, p: &Play, spell_mana: &str) -> Option<(Vec<String>, Str
         Way::Milled => {}
         // The spell takes every card of the hand: the one card.
         Way::Spell => hand.push(format!("card p{d} hand {gone}")),
-        Way::Cycled | Way::Cost => {
+        Way::Cycled | Way::Cost | Way::Exiled => {
             hand.push(format!("card p{d} hand {gone}"));
             hand.push(format!("card p{d} hand \"Filler Card\" as @kept"));
         }
@@ -437,51 +465,43 @@ fn setup_of(s: &Subject, p: &Play, spell_mana: &str) -> Option<(Vec<String>, Str
     }
     let mut setup = field;
     setup.extend(hand);
-    match way {
-        Way::Cycled => {
-            let m = match &s.cycling {
-                Some(syms) if h.own => expand::mana(syms, 0)?,
-                _ => CYCLE_MANA.to_string(),
-            };
-            setup.push(format!("mana p{d} {m}"));
-        }
-        Way::Spell => {
-            setup.push(format!("card p{t} hand \"Spell\" as @spell"));
-            setup.push(format!("mana p{t} {spell_mana}"));
-        }
-        Way::Cost | Way::Milled => {}
+    if way.cycles(cycling) {
+        let m = match &s.cycling {
+            Some(syms) if h.own => expand::mana(syms, 0)?,
+            _ => CYCLE_MANA.to_string(),
+        };
+        setup.push(format!("mana p{d} {m}"));
+    }
+    if way == Way::Spell {
+        setup.push(format!("card p{t} hand \"Spell\" as @spell"));
+        setup.push(format!("mana p{t} {spell_mana}"));
     }
     Some((setup, libs))
 }
 
 /// The actions that make the card go, how many objects of the seat that loses it they put
 /// on the stack, and the seat with priority once the trigger, if any, is on the stack.
-fn event_of(p: &Play, lost: &str) -> (String, usize, usize) {
+fn event_of(p: &Play, lost: &str, cycling: bool) -> (String, usize, usize) {
     let Play { d, t, way, .. } = *p;
-    match way {
-        Way::Cycled => (
-            format!("{}p{d} activate {lost} discard {lost}", pass_until(t, d)),
-            1,
-            d,
-        ),
-        Way::Cost => (
-            format!("{}p{d} activate @outlet discard {lost}", pass_until(t, d)),
-            1,
-            d,
-        ),
-        Way::Spell => (
-            format!("p{t} cast @spell target p{d}\n{}", pass_round(t)),
-            0,
-            t,
-        ),
-        Way::Milled => (format!("p{t} op MILL p{d} 1\np{t} pass"), 0, t % 4 + 1),
+    if way.cycles(cycling) {
+        let act = format!("{}p{d} activate {lost} discard {lost}", pass_until(t, d));
+        return (act, 1, d);
     }
+    if way.outlet(cycling) {
+        let act = format!("{}p{d} activate @outlet discard {lost}", pass_until(t, d));
+        return (act, 1, d);
+    }
+    if way == Way::Spell {
+        let act = format!("p{t} cast @spell target p{d}\n{}", pass_round(t));
+        return (act, 0, t);
+    }
+    (format!("p{t} op MILL p{d} 1\np{t} pass"), 0, t % 4 + 1)
 }
 
 /// The facts once the stack is empty: each life total, the controller's permanents, the
 /// subject's power when the trigger changes it.
-fn facts_of(h: &Heard, p: &Play, base: i64, fires: bool) -> Vec<String> {
-    let Play { c, d, way, .. } = *p;
+fn facts_of(h: &Heard, p: &Play, base: i64, (fires, outlet): (bool, bool)) -> Vec<String> {
+    let Play { c, d, t, way, .. } = *p;
     let mut life = [20i64; 4];
     let (mut tokens, mut power) = (0, base);
     if fires {
@@ -496,7 +516,10 @@ fn facts_of(h: &Heard, p: &Play, base: i64, fires: bool) -> Vec<String> {
     let mut facts: Vec<String> = (1..=4)
         .map(|p| format!("life p{p} {}", life[p - 1]))
         .collect();
-    let mine = i64::from(!h.own) + i64::from(way == Way::Cost && c == d) + tokens;
+    let mine = i64::from(!h.own)
+        + i64::from(outlet && c == d)
+        + i64::from(way.exiler(c, t) == Some(c))
+        + tokens;
     facts.push(format!("count p{c} battlefield {mine}"));
     if matches!(h.out, Out::Power(_)) {
         facts.push(format!("power @sub {power}"));
@@ -508,17 +531,24 @@ fn facts_of(h: &Heard, p: &Play, base: i64, fires: bool) -> Vec<String> {
 /// The holes of one case, or `None` when the subject cannot be played that way.
 pub fn play(s: &Subject, base: i64, p: &Play, spell_mana: &str) -> Option<Bindings> {
     let (h, Play { c, d, t, way, .. }) = (&s.heard, *p);
-    if h.own && (c != d || (way == Way::Cycled && s.cycling.is_none())) {
+    let cycling = !h.own || s.cycling.is_some();
+    if h.own && (c != d || (way == Way::Cycled && !cycling)) {
+        return None;
+    }
+    // A watcher's discard under a replacement effect is a tracked scenario (CR 701.9c).
+    if way == Way::Exiled && !h.own {
         return None;
     }
     let fires = h.fires(c, d, way);
     let (setup, libs) = setup_of(s, p, spell_mana)?;
     let lost = if h.own { "@sub" } else { "@gone" };
     // The event, then what is on the stack of the trigger's controller before anything resolves.
-    let (act, own_stack, holder) = event_of(p, lost);
+    let (act, own_stack, holder) = event_of(p, lost, cycling);
     let stack = usize::from(fires) + if c == d { own_stack } else { 0 };
     let mut body = format!("[actions]\n{act}\n\n[expect]\ncount p{c} stack {stack}\n");
-    if way != Way::Milled || h.own {
+    if way == Way::Exiled {
+        body.push_str(&format!("zone {lost} exile\ncount p{d} graveyard 0\n"));
+    } else if way != Way::Milled || h.own {
         body.push_str(&format!("zone {lost} graveyard\n"));
     } else {
         body.push_str(&format!("count p{d} graveyard 1\n"));
@@ -534,7 +564,7 @@ pub fn play(s: &Subject, base: i64, p: &Play, spell_mana: &str) -> Option<Bindin
     } else {
         format!("p{holder} pass-to p{t} empty")
     };
-    let facts = facts_of(h, p, base, fires);
+    let facts = facts_of(h, p, base, (fires, way.outlet(cycling)));
     body.push_str(&format!(
         "\n[actions]\n{rest}\n\n[expect]\n{}",
         facts.join("\n")
@@ -614,8 +644,9 @@ pub fn expand_discard_watch(corpus: &Corpus) -> Expansion {
         corpus.by_id(CYCLER),
         corpus.by_id(OUTLET),
         corpus.by_id(SPELL),
+        corpus.by_id(EXILER),
     );
-    let (Some(cy), Some(ou), Some(sp)) = fixed else {
+    let (Some(cy), Some(ou), Some(sp), Some(ex)) = fixed else {
         return Expansion::default();
     };
     let Some(spell_mana) = expand::mana(&sp.cost, 0) else {
@@ -625,6 +656,7 @@ pub fn expand_discard_watch(corpus: &Corpus) -> Expansion {
         ("cycler", cy.oracle_id.clone()),
         ("outlet", ou.oracle_id.clone()),
         ("spell", sp.oracle_id.clone()),
+        ("exiler", ex.oracle_id.clone()),
     ]);
     let want = (corpus.faces.iter()).filter(|f| subject(f).is_some());
     let p = expand::pick(

@@ -57,8 +57,9 @@ enum Where {
 }
 
 impl Where {
-    /// Whether a trigger of `Program::trigger_zone` `code` lists from here.
-    fn lists(self, code: u8) -> bool {
+    /// Whether a trigger of `Program::trigger_zone` `code` lists from here;
+    /// `own` when it hears its own card's discard ([`own_discard`]).
+    fn lists(self, code: u8, own: bool) -> bool {
         match self {
             // Engine point (CR 113.6b): a command-zone-alone trigger is listed from the battlefield.
             Self::Battlefield => {
@@ -69,9 +70,25 @@ impl Where {
             }
             Self::Graveyard => code == GRAVEYARD,
             Self::Command => code == COMMAND || code == COMMAND_ALONE,
-            Self::Exile => code == EXILE,
+            // Engine point (CR 702.29c, 701.9c): a card that hears its own discard
+            // is listed from a graveyard only, so one a replacement exiles is deaf.
+            Self::Exile => {
+                code == EXILE
+                    || (own
+                        && code == GRAVEYARD
+                        && !gx_state::mutant::on("own-discard-heard-from-graveyard-only"))
+            }
         }
     }
+}
+
+/// Whether `t` hears its own card's discard, "when you cycle this card", "when
+/// you discard this card" (CR 702.29c, 701.9a): it works where the discard put
+/// the card, its owner's graveyard or, under a replacement effect, exile (CR
+/// 701.9c, 113.6b).
+pub(super) fn own_discard(t: &gx_prog::spell::Trigger<'_>) -> bool {
+    use gx_prog::spell::{On, this};
+    t.on == On::Discard && t.this & this::RELATION_MASK == this::SOURCE
 }
 
 struct Build<'b> {
@@ -85,7 +102,8 @@ struct Build<'b> {
     yard: bool,
     /// `Program::has_command_triggers`, read once per build.
     command: bool,
-    /// `Program::has_suspend`, read once per build: exile may list (CR 113.6b).
+    /// `Program::has_suspend` or `Program::has_graveyard_triggers` (an
+    /// [`own_discard`] row), read once per build: exile may list (CR 113.6b).
     exile: bool,
     /// Engine point (CR 113.6b): a command-zone trigger is listed from a graveyard too.
     anywhere: bool,
@@ -305,7 +323,8 @@ fn add_command_rows(
 }
 
 /// A card in exile lists the triggers that work there (CR 113.6b), its printed
-/// face's: only while some card has suspend ([`EXILE`]).
+/// face's: only while some card has suspend ([`EXILE`]) or a graveyard trigger,
+/// which one on its own discard is ([`own_discard`]).
 #[inline]
 fn add_exile_rows(
     b: &mut Build<'_>,
@@ -384,7 +403,7 @@ fn add_program_triggers(
             continue;
         }
         let code = prog.trigger_zone(card, face, k);
-        if zones && !at_zone.lists(code) && !(code >= COMMAND && b.anywhere) {
+        if zones && !at_zone.lists(code, own_discard(&t)) && !(code >= COMMAND && b.anywhere) {
             continue;
         }
         if level.is_some_and(|l| class_gate_shut(l, prog.trigger_min_level(card, face, k)))
@@ -749,7 +768,7 @@ fn new_build<'b>(buf: &'b mut [u8], lay: Layout, prog: &dyn Program) -> Build<'b
         state: 0,
         yard: prog.has_graveyard_triggers(),
         command,
-        exile: prog.has_suspend(),
+        exile: prog.has_suspend() || prog.has_graveyard_triggers(),
         anywhere: command && gx_state::mutant::on("command-zone-trigger-listed-everywhere"),
     }
 }

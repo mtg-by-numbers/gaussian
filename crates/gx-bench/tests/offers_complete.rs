@@ -725,7 +725,7 @@ fn a_question_posed_with_one_option_is_reported_with_its_kind() {
         let (live, mut work) = (mk(), mk());
         let mut left = 100;
         let prio = at(DecisionKind::Priority, Topic::Plain, 0);
-        let (v, ones) = offers::search_ones(&live, &mut work, &prio, &mut vec![0], &mut left);
+        let (v, ones, _) = offers::search_ones(&live, &mut work, &prio, &mut vec![0], &mut left);
         assert_eq!(v, Verdict::Completed);
         assert_eq!(ones, vec![(DecisionKind::Choose, then, false, false)], "the first question has two options, so it is no first window");
     }
@@ -742,7 +742,7 @@ fn board_d_under_automatic_payment_poses_no_one_option_mana_question() {
     let (mut work, _) = Hand::wright(true);
     let cast = live.list(&d).iter().position(|&c| class_of(c) == class::CAST).expect("listed");
     let mut left = 300;
-    let (v, ones) = offers::search_ones(&live, &mut work, &d, &mut vec![cast as u16], &mut left);
+    let (v, ones, _) = offers::search_ones(&live, &mut work, &d, &mut vec![cast as u16], &mut left);
     assert_eq!(v, Verdict::Completed);
     assert_eq!(ones, vec![]);
 }
@@ -799,5 +799,59 @@ fn a_lone_free_mana_ability_is_a_finding_a_costly_one_is_context() {
         assert_eq!(out.len(), findings, "{lone:#x}");
         assert!(out.iter().all(|f| f.kind == "ONEOPT" && f.error == "Choose/Mana first"));
         assert_eq!(b.context.get("Choose/Mana costly").copied().unwrap_or(0), costly, "{lone:#x}");
+    }
+}
+
+/// A toy cast whose first answer of two fills a capacity and whose second completes; with
+/// `finishes` false the second is another engine error.
+struct Stalls {
+    trail: Vec<u32>,
+    finishes: bool,
+}
+
+impl Arena for Stalls {
+    fn restore(&mut self, from: &Self) {
+        self.trail.clone_from(&from.trail);
+    }
+    fn list(&mut self, d: &Decision) -> Vec<u32> {
+        if d.kind == DecisionKind::Priority { vec![CAST] } else { vec![TAP, SAC] }
+    }
+    fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
+        let c = self.list(d)[usize::from(i)];
+        self.trail.push(c);
+        match c {
+            TAP => Err("Stall(toy)".into()),
+            SAC if !self.finishes => Err("Invalid".into()),
+            CAST => Ok(Outcome::Decision(at(DecisionKind::Choose, Topic::Mana, 8))),
+            _ => Ok(Outcome::Decision(at(DecisionKind::Priority, Topic::Plain, 0))),
+        }
+    }
+    fn free_mana(&self, _: u32) -> bool {
+        false
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.trail == other.trail
+    }
+    fn card(&self, _: u16) -> u16 {
+        0
+    }
+    fn board(&self) -> String {
+        format!("{:x?}", self.trail)
+    }
+}
+
+/// #6666: under automatic payment a capacity stall on a path walked is a `STALL` finding, when
+/// another path completes the play and when none does.
+#[test]
+fn a_capacity_stall_under_automatic_payment_is_a_finding() {
+    for (finishes, want) in [(true, vec!["STALL"]), (false, vec!["STALL"])] {
+        let mk = || Stalls { trail: vec![], finishes };
+        let (mut auto, mut work) = (mk(), mk());
+        let d = at(DecisionKind::Priority, Topic::Plain, 0);
+        let (mut b, mut out) = (Boards::default(), vec![]);
+        let acts = [(0usize, ("card", (48u8, 0u8, 0u8)))].into_iter();
+        boards::auto_ones((&mut auto, &mut work, &d), acts, 100, (&mut b, &mut out));
+        let kinds: Vec<_> = out.iter().map(|f| f.kind).collect();
+        assert_eq!(kinds, want, "finishes {finishes}");
     }
 }

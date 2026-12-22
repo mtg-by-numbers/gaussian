@@ -183,26 +183,30 @@ struct Ones {
     /// The topic of each decision above the one being walked.
     topics: Vec<Topic>,
     first: Option<Vec<One>>,
+    /// The first capacity stall an answer on any path walked ran into (#6666).
+    stall: Option<String>,
 }
 
 /// [`search`], and with it the decisions the first completing path poses with exactly one
 /// legal option (#6499; not `ABANDON` alone, a dead end), each kind and topic once. Run on a
 /// game with automatic payment, a `Mana` one among them is a question the engine should have
 /// answered itself (#6454); the other topics are the player's to answer.
+/// With them the first capacity stall any path walked ran into, whether or not another path
+/// completes: a stall is never a legal end of a play (#6666).
 pub fn search_ones<A: Arena>(
     live: &A,
     work: &mut A,
     d0: &Decision,
     path: &mut Vec<u16>,
     left: &mut u32,
-) -> (Verdict, Vec<One>) {
+) -> (Verdict, Vec<One>, Option<String>) {
     let mut codes = vec![u32::MAX; path.len()];
     let mut ones = Ones::default();
     let v = walk((live, live, work), d0, (path, &mut codes, &mut ones), left);
     let mut found = ones.first.unwrap_or_default();
     found.sort_by_key(|&(k, t, f, p)| (k as u8, t as u8, f, p));
     found.dedup();
-    (v, found)
+    (v, found, ones.stall)
 }
 
 /// Whether `--trace` prints each node `search_from` visits.
@@ -247,7 +251,13 @@ fn walk<A: Arena>(
         match work.answer(&d, i) {
             Ok(Outcome::Decision(n)) => d = n,
             Ok(_) => return order::finish(start, work, d0, path, codes),
-            Err(e) => return Verdict::Error(e),
+            Err(e) => {
+                // `StepError::Stall`, a full capacity: kept when another path completes.
+                if e.starts_with("Stall") {
+                    ones.stall.get_or_insert_with(|| e.clone());
+                }
+                return Verdict::Error(e);
+            }
         }
     }
     let trace = TRACE.load(std::sync::atomic::Ordering::Relaxed);

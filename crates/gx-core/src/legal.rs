@@ -670,6 +670,7 @@ pub(crate) fn try_enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     kind: DecisionKind,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
+    let before = cfg!(debug_assertions).then(|| crate::control::control_generation(cx.d));
     match posing.kind {
         FrameKind::Game => game::enumerate(cx, posing, kind, sink),
         FrameKind::Priority => priority::enumerate(cx, posing, kind, sink)?,
@@ -688,6 +689,12 @@ pub(crate) fn try_enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
         _ => {}
     }
+    // A listing writes nothing: the posed tag is this generation (04 apply).
+    debug_assert_eq!(
+        before,
+        Some(crate::control::control_generation(cx.d)),
+        "a listing wrote: {kind:?}"
+    );
     Ok(())
 }
 

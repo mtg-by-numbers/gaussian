@@ -22,6 +22,9 @@ group! {
     /// A discard hears only a move to a graveyard: a card a replacement
     /// effect sends to exile instead is no longer a discard (CR 701.9c).
     DiscardReplacedNotHeard,
+    /// A card that hears its own cycling is listed from a graveyard only:
+    /// one a replacement effect exiles instead never triggers (CR 702.29c).
+    OwnDiscardHeardFromGraveyardOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,6 +34,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GraveyardArrivalNotASource, "graveyard-arrival-not-a-source"),
     (M::CycledDiscardTriggersTwice, "cycled-discard-triggers-twice"),
     (M::DiscardReplacedNotHeard, "discard-replaced-not-heard"),
+    (
+        M::OwnDiscardHeardFromGraveyardOnly,
+        "own-discard-heard-from-graveyard-only",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -64,6 +71,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.9c"],
         &["a-discarded-card-replaced-to-exile-still-triggers-the-discard-watcher"],
     ),
+    (
+        M::OwnDiscardHeardFromGraveyardOnly,
+        &["702.29c"],
+        &[
+            "a-cycled-card-a-replacement-exiles-still-triggers-its-own-cycle-ability",
+            "a-real-cycled-card-a-replacement-exiles-still-triggers-its-own-cycle-ability",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -73,4 +88,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GraveyardArrivalNotASource, "gx-view::trig_index"),
     (M::CycledDiscardTriggersTwice, "gx-core::trigger"),
     (M::DiscardReplacedNotHeard, "gx-view::trig_index"),
+    (M::OwnDiscardHeardFromGraveyardOnly, "gx-view::trig_index"),
 ];
