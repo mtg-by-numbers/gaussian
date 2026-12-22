@@ -1,0 +1,67 @@
+# Four seats. p2's instant (Oracle id 45f1e957-09f0-4d46-8e32-238f26060a87) takes two modes: a
+# player discards a card, and an artifact is destroyed. The only artifact is returned to hand, then
+# p1 copies the spell with an ability that lets the copy take new targets. The artifact target has
+# no legal object and stays; the player may still be changed (CR 707.10c, 115.7d). p1 moves it from
+# p3 to p4, and p4 discards.
+scenario a-copy-of-a-two-mode-spell-with-a-gone-target-may-still-change-the-other
+cites 707.10c
+source cr-rule 707.10c
+seats 4
+format commander
+def "Card A" oracle 45f1e957-09f0-4d46-8e32-238f26060a87
+def "Card B" oracle fb98f6b7-5986-4c5d-98fc-e5c4106f48bf
+def "Card D" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Card E" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Card B" as @mage counter level 2
+card p3 battlefield "Card D" as @golem
+card p2 hand "Card A" as @twin
+card p3 hand "Card E" as @bounce
+card p4 hand "Filler Card" as @spare
+mana p1 {U}{U}
+mana p2 {1}{B}{R}
+mana p3 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @twin mode 1 mode 2 target p3 target @golem
+p2 pass
+p3 cast @bounce target @golem
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @golem hand
+zone @twin stack
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @mage ability 1 target @twin
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p4
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @spare graveyard
+zone @twin stack

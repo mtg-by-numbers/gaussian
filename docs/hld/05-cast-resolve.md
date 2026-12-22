@@ -1130,8 +1130,10 @@ are always offered.
   legal" counts the range, so a mode with none is never countered for another
   mode's targets.
 - **Copies.** The copy has the original's choice run, hence its mode; its new
-  targets (707.10c) start at the range's first and a copy whose range cannot be
-  completed keeps the copied ones.
+  targets (707.10c) start at the range's first. A target with no legal object
+  keeps the copied one and the others may still be changed (707.10c, 115.7d;
+  `cast::modes::feasible_copy`, modal or not); where the places must differ
+  (115.3) and cannot all be filled, the copy keeps every copied one.
 - **Routine.** `MODE rM` once, then for each mode `m`: past the first,
   `DIV rM, rM, #2`; then `DIV rT, rM, #2`, `MUL rT, rT, #2`, `NE rT, rM, rT`
   (bit `m` of the word: the op set has no bitwise `AND`), `JUMP_IF_NOT rT,

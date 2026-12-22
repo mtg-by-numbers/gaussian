@@ -1,0 +1,55 @@
+# Four seats. The control of a-copy-with-a-gone-first-target-may-still-change-the-second: both
+# targets of p2's instant (Oracle id 5e642112-9592-475f-ba03-d71544270cfa) stay. p1 copies it,
+# keeps the creature and moves the player target from p3 to p4 (CR 707.10c).
+scenario a-copy-with-both-targets-present-may-change-one-of-them
+cites 707.10c
+source cr-rule 707.10c
+seats 4
+format commander
+def "Card A" oracle 5e642112-9592-475f-ba03-d71544270cfa
+def "Card B" oracle fb98f6b7-5986-4c5d-98fc-e5c4106f48bf
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card B" as @mage counter level 2
+card p3 battlefield "Card D" as @bear
+card p2 hand "Card A" as @twin
+mana p1 {U}{U}
+mana p2 {2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @twin target @bear target p3
+p2 pass
+p3 pass
+p4 pass
+p1 activate @mage ability 1 target @twin
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @bear
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p4
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p4 38
+life p3 40
