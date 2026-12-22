@@ -33,6 +33,9 @@ group! {
     /// A "damage is prevented" row triggers once for each source one prevention
     /// effect stops at once, not once (CR 615.13).
     PreventedTriggersPerSource,
+    /// A "damage is prevented" row hears the use of every shield, one that
+    /// regenerates or redirects too (CR 615.13, 614.9, 701.19a).
+    PreventedHearsEveryShield,
     /// Control-loss trigger reads new controller instead of prior (CR 603.10d).
     ControlChangeReadsNewController,
     /// A "when you lose control of" row hears a change of controller only, never the
@@ -58,6 +61,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::PreventedTriggersPerSource,
         "prevented-triggers-per-source",
     ),
+    (M::PreventedHearsEveryShield, "prevented-hears-every-shield"),
     (
         M::ControlChangeReadsNewController,
         "control-change-reads-new-controller",
@@ -138,7 +142,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PreventedTriggersPerSource,
         &["615.13"],
-        &["one-prevention-of-simultaneous-damage-triggers-once"],
+        &[
+            "one-prevention-of-simultaneous-damage-triggers-once",
+            "a-shield-used-up-by-simultaneous-damage-triggers-a-watcher-once",
+        ],
+    ),
+    (
+        M::PreventedHearsEveryShield,
+        &["615.13"],
+        &[
+            "regeneration-is-no-prevention-for-a-prevented-damage-watcher",
+            "redirected-damage-is-not-prevented-for-a-watcher",
+        ],
     ),
     (
         M::ControlChangeReadsNewController,
@@ -176,6 +191,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PhasesInHearsPhaseOut, "gx-view::trig_index"),
     (M::PreventedHearsDamage, "gx-view::trig_index"),
     (M::PreventedTriggersPerSource, "gx-core::trigger::dmgtrig"),
+    (M::PreventedHearsEveryShield, "gx-core::trigger::dmgtrig"),
     (M::ControlChangeReadsNewController, "gx-core::trigger"),
     (M::ControlLossHearsOnlyChanges, "gx-view::trig_index::rebuild"),
     (
