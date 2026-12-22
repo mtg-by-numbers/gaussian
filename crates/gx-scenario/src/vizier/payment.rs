@@ -327,6 +327,11 @@ impl Driver<'_> {
         for a in self.case.actions.get(at + 1..).unwrap_or(&[]) {
             match a {
                 Act::Checkpoint | Act::AssertReplay => continue,
+                // Answered as the cast is begun; it pays nothing.
+                Act::Payment {
+                    kind: Payment::Splice(_),
+                    ..
+                } => continue,
                 Act::Payment { by: p, kind } if *p == by => {
                     match kind {
                         Payment::Activate { .. } => act = true,
@@ -423,6 +428,7 @@ impl Driver<'_> {
 
     pub(super) fn payment(&mut self, at: usize, by: usize, kind: &Payment) -> Result<(), Refusal> {
         match kind {
+            Payment::Splice(_) => self.spliced_at(at),
             Payment::Spend(colour) => self.pay_spend(by, colour),
             Payment::SpendFrom(colour, src) => {
                 let _ = self.handle(src)?;

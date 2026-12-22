@@ -285,6 +285,10 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   binds `$spell` as a secondary alias for the cast card without replacing its canonical alias, and
   `activate ... creating $alias` binds `$alias` to the stacked activation with `hold` or to the
   created token on resolution;
+- `payment splice $card` is read ahead: the engine asks what to splice as the cast begins, so
+  each named card is revealed then, in the case's order, which is also the order their texts are
+  added in (CR 702.47a-b), wherever among the targets the case writes the step (CR 601.2b). A
+  card the engine does not offer is illegal;
 - a question with one outcome is not left to the case: a sole opponent to choose is chosen
   (CR 701.30b, 700.3), a splice the case does not name is declined (CR 702.47a), and a "may" whose
   `yes` and `no` leave the same state is answered (CR 608.2d); the case may name the sole opponent
@@ -388,7 +392,7 @@ or state. The kinds below are found before a game is built.
 | Kind | What it is |
 |---|---|
 | `action:choose-value` | an answer that is a number, an ordinal list, a word or yes/no |
-| `action:payment-*` | payment sub-forms not driven (`activate`, `spend-from`, `spend-for`, `assist`, `special`, `splice`, `spend-choice`) |
+| `action:payment-*` | payment sub-forms not driven (`activate`, `spend-from`, `spend-for`, `assist`, `special`, `spend-choice`) |
 | `action:producing` | the colour a mana ability makes |
 | `action:assign-form` | an `assign` form other than `combat_damage from $src = [...]` |
 | `action:choosing-choice` | a numbered choice inside a cast |

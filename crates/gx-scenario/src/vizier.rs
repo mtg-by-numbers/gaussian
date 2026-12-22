@@ -29,6 +29,7 @@ mod skew;
 mod sole;
 mod source;
 mod special;
+mod splice;
 mod turns;
 mod types;
 mod units;
@@ -326,6 +327,8 @@ struct Driver<'a> {
     auto_declined: bool,
     /// A `begin_cast` left the engine's own payment off until the cast ends.
     begun: bool,
+    /// The `payment splice` actions the begun cast took.
+    spliced: Vec<usize>,
     /// A `false` already read at a three-way option list: the fixture's second
     /// boolean picks between untap and decline (CR 608.2d).
     option_false: bool,
@@ -419,6 +422,7 @@ impl<'a> Driver<'a> {
             pay: None,
             auto_declined: false,
             begun: false,
+            spliced: Vec::new(),
             option_false: false,
             mana_floor: None,
             resume_to: None,

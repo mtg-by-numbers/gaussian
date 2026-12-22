@@ -21,7 +21,7 @@ use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::Printed;
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::{Act, Target};
+use gx_oracle::vizier::case::{Payment, Act, Target};
 
 /// The most passes one fixture action may drive.
 pub(super) const PASSES: usize = 256;
@@ -371,7 +371,16 @@ impl Driver<'_> {
                 hold,
             } => self.assign(*by, source, shares, *hold),
         };
+        // A splice pays nothing: the begun cast stays open.
+        let spliced = matches!(
+            a,
+            Act::Payment {
+                kind: Payment::Splice(_),
+                ..
+            }
+        );
         if self.begun
+            && !spliced
             && matches!(
                 a,
                 Act::Pass(_) | Act::Payment { .. } | Act::Cancel(_) | Act::Concede(_)

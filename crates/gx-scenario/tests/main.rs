@@ -138,6 +138,7 @@ files! {
     vizier_rng = "vizier_rng.rs",
     vizier_settle = "vizier_settle.rs",
     vizier_sole = "vizier_sole.rs",
+    vizier_splice = "vizier_splice.rs",
     vizier_special = "vizier_special.rs",
     vizier_state = "vizier_state.rs",
     vizier_tokens = "vizier_tokens.rs",
