@@ -179,11 +179,7 @@ impl Driver<'_> {
         if let Some(h) = self.held_assigns.first() {
             return Err(Refusal::unsupported("action:assign-order", &h.source));
         }
-        if hold {
-            Ok(())
-        } else {
-            self.finish_combat()
-        }
+        if hold { Ok(()) } else { self.finish_combat() }
     }
 
     fn next_is_assign(&self) -> bool {
