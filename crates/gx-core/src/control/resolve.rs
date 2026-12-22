@@ -189,7 +189,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if ability && !triggered && cx.env.derive.prog.has_class_levels() {
                 apply_class_level(cx, si, (source, f.at))?;
             }
-            if ability && triggered && cx.env.derive.prog.has_cases() {
+            // CR 603.4: a routine its false intervening "if" left solves
+            // nothing. Engine point `case-solve-ignores-if`: wrong, it does.
+            if ability
+                && triggered
+                && cx.env.derive.prog.has_cases()
+                && (!levels::left_by_if(rt.ops, last)
+                    || gx_state::mutant::on("case-solve-ignores-if"))
+            {
                 apply_case_solve(cx, si, source)?;
             }
             let n = cast::modes::count(cx.g, prog, &spell, o, !ability && cx.env.has_casting);

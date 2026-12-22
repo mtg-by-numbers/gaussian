@@ -1,0 +1,36 @@
+# Control: nothing answers the to-solve ability, so its condition still holds
+# as it resolves and the Case is solved (CR 720.3a, 603.4).
+scenario a-case-is-solved-when-its-condition-holds-on-resolution
+cites 720.3a 603.4
+source cr-rule 603.4
+seats 2
+format duel
+def "Card A" oracle 33b31fb0-71ce-408a-a256-2a5a3b085cb6
+def "Card B" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card A" as @case
+card p1 battlefield "Card B" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card B" as @c
+card p1 battlefield "Card C" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+not-offered activate @case
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+offered activate @case

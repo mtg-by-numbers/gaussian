@@ -1,6 +1,20 @@
 //! Class level bars and Case solve checks at resolution (CR 717.2, 719).
 
 use super::*;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg, Instr, Opcode};
+
+/// Whether the `RET` at `last`, where a routine ended, is the one its
+/// intervening "if" leaves by when false (CR 603.4; `JUMP_IF rD, #next`,
+/// `RET`, next:): the op before it jumps over it.
+pub(super) fn left_by_if(ops: &[Op], last: u16) -> bool {
+    let before = last.checked_sub(1).and_then(|p| ops.get(usize::from(p)));
+    before
+        .and_then(|&op| Instr::decode(op).ok())
+        .is_some_and(|i| {
+            i.op == Opcode::JumpIf && matches!(i.args[1], Arg::Imm(t) if t == last + 1)
+        })
+}
 
 /// CR 717.2a, 717.2b: if the resolving activated ability is a Class level bar
 /// (`up_to >= 2`) and its source permanent is still phased in on the
