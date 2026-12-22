@@ -9,6 +9,8 @@
 //! any may be tapped for mana, as long as enough are left. Automatic payment asks
 //! it of a whole plan ([`TapCost::spare`]) or of one step ([`TapCost::leaves`]).
 
+pub(super) mod another;
+
 use gx_prog::spell::{Ability, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;

@@ -35,6 +35,10 @@ impl<S: SkipSlots> SkipSlots for Also<S> {
     fn skipped(&self, slot: u16) -> bool {
         self.0.skipped(slot) || self.1 == slot
     }
+    #[inline]
+    fn tapped(&self, slot: u16) -> bool {
+        self.0.tapped(slot)
+    }
 }
 
 /// Permanents [`pays_for_taps`] tries, each both ways; past them none.
@@ -60,7 +64,9 @@ pub(crate) fn pays_for_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         only,
         alt: None,
     };
-    pays_with(cx, (seat, skip, None, None), extra, (t, admit))
+    pays_by(cx, (seat, skip, None, None), extra, &mut |s| {
+        mana::pays(s, t, admit)
+    })
 }
 
 /// [`pays_for_life`] when `met`'s walk was short of life, else
@@ -76,13 +82,15 @@ pub(crate) fn pays_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 ) -> Result<bool, StepError> {
     Ok(
         (met.life_short && pays_for_life(cx, (seat, skip), t, admit)?)
-            || pays_for_taps(cx, (seat, skip, None, None), (t, admit, 0), met)?,
+            || pays_for_taps(cx, (seat, skip, None, None), (0, 0), met, &mut |s| {
+                mana::pays(s, t, admit)
+            })?,
     )
 }
 
-/// Whether `seat` pays `t` under `admit` with a walk where one permanent a
+/// Whether `pays` holds of a walk of `seat` where one permanent a
 /// mana ability's leg looked at in `met`'s walk chooses otherwise, under the
-/// caller's `skip`, `lost` and `outer` and with `energy` spent (module doc):
+/// caller's `skip`, `lost` and `outer` and with `(life, energy)` spent (module doc):
 /// first its own mana is left out and any tap leg may take it, then no other
 /// source's tap leg takes it and it makes its own (CR 605.3a, 118.3, 601.2g).
 /// Nothing when `met`'s walk claimed for no ability with a tap leg, or when
@@ -93,8 +101,9 @@ pub(crate) fn pays_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 pub(crate) fn pays_for_taps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, S>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, skip, lost, outer): (u8, S, Option<&Lost>, Option<u16>),
-    (t, admit, energy): (&gx_prog::spell::Pips, u128, u32),
+    spent: (u32, u32),
     met: &Met,
+    pays: &mut impl FnMut(&Supply) -> bool,
 ) -> Result<bool, StepError>
 where
     S: SkipSlots,
@@ -108,7 +117,7 @@ where
     };
     let mut tried = 0;
     for c in bits(seen) {
-        if skip.skipped(c) || !act_sets::has_mana(&cx.d.view(), usize::from(c)) {
+        if skip.skipped(c) || skip.tapped(c) || !act_sets::has_mana(&cx.d.view(), usize::from(c)) {
             continue;
         }
         // Engine point (CR 605.3a): the permanent a tap leg may take also
@@ -117,19 +126,8 @@ where
         let own = Also(skip, if keeps { u16::MAX } else { c });
         // A helper whose units the pairing trades (`legs::reads`) is its to take.
         let paired = super::legs::reads(cx, seat, c)?;
-        if (!paired
-            && pays_with(
-                cx,
-                (seat, own, lost, outer),
-                walk(c, true, energy),
-                (t, admit),
-            )?)
-            || pays_with(
-                cx,
-                (seat, skip, lost, outer),
-                walk(c, false, energy),
-                (t, admit),
-            )?
+        if (!paired && pays_by(cx, (seat, own, lost, outer), walk(c, true, spent), pays)?)
+            || pays_by(cx, (seat, skip, lost, outer), walk(c, false, spent), pays)?
         {
             return Ok(true);
         }
@@ -141,23 +139,23 @@ where
     Ok(false)
 }
 
-/// Whether the supply of a walk from `extra` under `skip`, `lost` and `outer`
-/// pays `t` under `admit`.
-fn pays_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, S: SkipSlots>(
+/// Whether `pays` holds of the supply of a walk from `extra` under `skip`, `lost`
+/// and `outer`.
+fn pays_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, S: SkipSlots>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, skip, lost, outer): (u8, S, Option<&Lost>, Option<u16>),
     extra: Extra,
-    (t, admit): (&gx_prog::spell::Pips, u128),
+    pays: &mut impl FnMut(&Supply) -> bool,
 ) -> Result<bool, StepError> {
     let mut s = Supply::of([0; unit::CELLS]);
     try_potential_into_without_life(cx, seat, (skip, lost, outer), extra, (&mut s, None, None))?;
-    Ok(mana::pays(&s, t, admit))
+    Ok(pays(&s))
 }
 
-/// The walk where `c` chooses otherwise (`Budget::alt`), with `energy` spent.
-fn walk(c: u16, fodder: bool, energy: u32) -> Extra {
+/// The walk where `c` chooses otherwise (`Budget::alt`), with `(life, energy)` spent.
+fn walk(c: u16, fodder: bool, (life, energy): (u32, u32)) -> Extra {
     Extra {
-        life: 0,
+        life,
         energy,
         only: None,
         alt: Some((c, fodder)),
