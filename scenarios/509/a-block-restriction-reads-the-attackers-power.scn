@@ -42,4 +42,10 @@ offered block @peer @otter
 not-offered block @big @otter
 
 [actions]
+p1 block @peer @otter
 p1 block done
+
+[expect]
+blocking @peer
+blocked @otter
+out-of-combat @big

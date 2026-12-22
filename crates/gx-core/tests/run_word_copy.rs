@@ -80,6 +80,8 @@ struct Book {
     places: usize,
     /// The places are mode 0 of "choose one" (the other mode targets nothing).
     modal: bool,
+    /// "Up to X target creatures": X bounds the picks and sets no minimum.
+    up_to: bool,
 }
 
 impl Book {
@@ -102,6 +104,13 @@ impl Book {
             any,
             places: 0,
             modal: false,
+            up_to: false,
+        }
+    }
+    fn up_to_x() -> Self {
+        Self {
+            up_to: true,
+            ..Self::new(false)
         }
     }
     fn places(modal: bool, n: usize) -> Self {
@@ -185,7 +194,11 @@ impl Program for Book {
         }
     }
     fn target_counts(&self, r: u16) -> u16 {
-        if r == ROUTINE && !self.any { EXACT_X } else { 0 }
+        match (r == ROUTINE && !self.any, self.up_to) {
+            (true, false) => EXACT_X,
+            (true, true) => 0b1,
+            (false, _) => 0,
+        }
     }
     /// The word's place is entry 0; its picks start at entry 1.
     fn run_word(&self, r: u16) -> u8 {
@@ -501,6 +514,61 @@ fn x_past_the_run_ceiling_is_a_counted_stall() {
         "{r:?}"
     );
     assert_eq!(w.stalls, 1);
+}
+
+/// CR 601.2c (#6670): "up to X" with X one past the run's room is cast with fewer
+/// targets: two of two candidates, or two of many and `DONE`. No stall.
+#[test]
+fn an_up_to_x_run_past_its_room_takes_fewer_targets() {
+    let past = stack_word::MAX_RUN as u32;
+    let mut w = World::new(Book::up_to_x());
+    let b = w.bears(2);
+    let p = cast_x(&mut w, past, &b);
+    assert_eq!((p.kind, w.stalls), (DecisionKind::Priority, 0));
+    assert_eq!(slots(&w.top_run()[1..3]), b);
+    let mut w = World::new(Book::up_to_x());
+    let b = w.bears(33);
+    let d = cast_x(&mut w, past, &b[..2]);
+    let done = w.index(&d, |c| class_of(c) == class::DONE).expect("may stop");
+    assert_eq!(w.next(&d, done).kind, DecisionKind::Priority);
+    assert_eq!(w.stalls, 0);
+}
+
+/// CR 601.2c, 115.1d: an "any number" run with more candidates than its room, ended by
+/// `DONE`, is the caster's choice, not a full run: no stall.
+#[test]
+fn done_ends_an_any_number_run_with_more_candidates_than_room() {
+    let mut w = World::new(Book::new(true));
+    let b = w.bears(33);
+    let (p, i) = w.priority(40, SPELL);
+    let mut d = w.next(&p, i);
+    let i = w.pick(&d, b[0]);
+    d = w.next(&d, i);
+    let done = w.index(&d, |c| class_of(c) == class::DONE).expect("may stop");
+    assert_eq!(w.next(&d, done).kind, DecisionKind::Priority);
+    assert_eq!(w.stalls, 0);
+}
+
+/// CR 601.2c, D6: an "up to X" run past its room that is filled with a candidate left
+/// is a counted stall, not a word cut short; with exactly its room it ends.
+#[test]
+fn an_up_to_x_run_filled_past_its_room_is_a_counted_stall() {
+    let room = stack_word::MAX_RUN - 1;
+    for (bears, stalls) in [(room, 0), (room + 2, 1)] {
+        let mut w = World::new(Book::up_to_x());
+        let b = w.bears(bears as u32);
+        let (d, i) = w.priority(40, SPELL);
+        let dx = w.next(&d, i);
+        let ix = w.index(&dx, |c| arg_of(c) == stack_word::MAX_RUN as u32);
+        let mut t = w.next(&dx, ix.expect("X past the ceiling offered"));
+        for &s in &b[..room - 1] {
+            let i = w.pick(&t, s);
+            t = w.next(&t, i);
+        }
+        let i = w.pick(&t, b[room - 1]);
+        let r = w.try_apply(&t, i);
+        assert_eq!(w.stalls, stalls, "{bears} candidates: {r:?}");
+    }
 }
 
 /// Picks every listed creature of an "any number" run until it ends or stalls.

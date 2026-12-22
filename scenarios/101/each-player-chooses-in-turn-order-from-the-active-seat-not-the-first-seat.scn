@@ -46,3 +46,13 @@ decision p3 choose
 [actions]
 p3 choose @c1
 p1 choose @e1
+
+[expect]
+zone @w1 battlefield
+zone @a1 battlefield
+zone @spell graveyard
+zone @b2 battlefield
+zone @c1 battlefield
+zone @c2 graveyard
+zone @e1 battlefield
+zone @e2 graveyard

@@ -1,0 +1,58 @@
+# Two such creatures are dealt combat damage at once by black attackers: each
+# controller chooses for their own creature, in turn order from the active
+# player (CR 616.1, 101.4), though the attacker on the later seat was declared
+# first, and each answer stands alone.
+scenario two-creatures-hit-together-choose-in-turn-order
+cites 616.1 101.4 702.16e
+source cr-rule 616.1
+seats 3
+format commander
+tag replace damage keyword oracle
+def "Card A" oracle 9bb8c54b-1228-4b7c-8651-52cb5b0f6e72
+def "Card B" oracle 3ce2f3ad-23b3-40fe-bb31-25dbe9d1150d
+
+[setup]
+card p2 battlefield "Card A" as @c counter +1/+1 2
+card p3 battlefield "Card A" as @d counter +1/+1 2
+card p1 battlefield "Card B" as @h
+card p1 battlefield "Card B" as @i
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 attack @h p3
+p1 attack @i p2
+p1 pass
+p2 pass
+p3 pass
+p2 block @c @i
+p3 block @d @h
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @c
+
+[expect]
+decision p3 choose
+
+[actions]
+# 32769: the decline bit with entry 1, the static ability of p3's creature.
+p3 choose 32769
+
+[expect]
+counter @c +1/+1 1
+counter @d +1/+1 2

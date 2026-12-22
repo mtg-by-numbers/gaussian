@@ -124,17 +124,43 @@ fn enumerate_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             return Ok(());
         }
     }
-    let idx = repl_index::read(&*cx.d).map_err(crate::control::derive_error)?;
     let mut m = cand;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
-        if idx.entry(i).flags() & flags::OPTIONAL != 0
+        let e = repl_index::read(&*cx.d)
+            .map_err(crate::control::derive_error)?
+            .entry(i);
+        if (e.flags() & flags::OPTIONAL != 0 || against_protection(cx, f, &e)?)
             && !sink.push(code(class::CHOOSE, u32::from(DECLINE | i as u16)))
         {
             return Ok(());
         }
     }
     Ok(())
+}
+
+/// Whether static prevention `e` of the open frame `f` is ordered against the
+/// protection of the permanent its row damages (CR 616.1, 702.16e): it can
+/// then be declined, which is protection first. A shield is the shielded
+/// listing's ([`classify_candidate`]).
+#[cold]
+#[inline(never)]
+fn against_protection<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    e: &gx_state::store::d07_replacement::ReplEntry,
+) -> Result<bool, StepError> {
+    if e.shield != repl_index::NIL || !repl::protection::matters(e) {
+        return Ok(false);
+    }
+    let mut rows = repl::take_rows(&mut cx.env.derive.work)
+        .map_err(|e| super::step_error(act::ActError::Replace(e), f))?;
+    let out = load(cx, f, &mut rows).map(|(_, at)| {
+        let dv: &G::Derived = &*cx.d;
+        repl::protection::contests(&mut *cx.g, cx.env.derive.prog, &dv.view(), rows.rows(), at)
+    });
+    cx.env.derive.work.put_repl(rows.into_buf());
+    out
 }
 
 /// Shield-aware listing: contested finite shields with `1 <= max_a <= 255` omit
@@ -222,9 +248,9 @@ fn classify_candidate<G: EmitStore + gx_view::derive::Source + ?Sized>(
 ) -> (Option<(u8, u8)>, bool) {
     let e = idx.entry(i);
     let is_shield = e.shield != repl_index::NIL && at < rows.n;
-    // CR 616.1, 702.16e: protection prevents the row, so a shield on it is
-    // applied or declined (protection first), never split.
-    if is_shield && repl::protection::contests(g, prog, ch, rows.rows(), at) {
+    // CR 616.1, 702.16e: protection prevents the row, so another prevention of
+    // it is applied or declined (protection first), never split.
+    if repl::protection::matters(&e) && repl::protection::contests(g, prog, ch, rows.rows(), at) {
         return (None, true);
     }
     let sc = is_shield
@@ -310,7 +336,10 @@ pub(super) fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         .map_err(|e| act::ActError::Replace(ReplError::Derive(e)))?
         .entry(i);
     if e.shield == repl_index::NIL {
-        if chosen.amount != 0 || (decline && e.flags() & flags::OPTIONAL == 0) {
+        let refused = decline
+            && e.flags() & flags::OPTIONAL == 0
+            && !against_protection(cx, f, &e).map_err(act::ActError::Frame)?;
+        if chosen.amount != 0 || refused {
             return Err(act::ActError::Replace(ReplError::NotCandidate(
                 chosen.entry,
             )));

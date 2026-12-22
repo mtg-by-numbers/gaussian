@@ -1,0 +1,35 @@
+# The attacker is not black, so protection does not apply: the static ability is
+# the only prevention, nobody chooses, and a counter goes (CR 616.1, 615.5).
+scenario its-own-prevention-alone-is-not-asked-about
+cites 615.5
+source cr-rule 615.5
+seats 2
+format duel
+tag replace damage keyword oracle
+def "Card A" oracle 9bb8c54b-1228-4b7c-8651-52cb5b0f6e72
+def "Card C" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+
+[setup]
+card p1 battlefield "Card A" as @c counter +1/+1 2
+card p2 battlefield "Card C" as @h
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 attack @h p1
+p2 pass
+p1 pass
+p1 block @c @h
+p2 pass
+p1 pass
+
+[expect]
+decision p2 priority
+counter @c +1/+1 1
+damage @c 0

@@ -1,0 +1,35 @@
+# A creature with protection from black also prevents all combat damage dealt to
+# it, with nothing following: either order leaves no damage and nothing else, so
+# nobody is asked (CR 616.1, 702.16e, 615.1a).
+scenario protection-beside-a-plain-prevention-is-not-asked-about
+cites 702.16e
+source cr-rule 702.16e
+seats 2
+format duel
+tag replace damage keyword oracle
+def "Dusk Guard" creature 2/4 protection B replacement prevent-combat-damage-to-self
+def "Night Raider" creature 3/3 colour B
+
+[setup]
+card p1 battlefield "Dusk Guard" as @c
+card p2 battlefield "Night Raider" as @h
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 attack @h p1
+p2 pass
+p1 pass
+p1 block @c @h
+p2 pass
+p1 pass
+
+[expect]
+decision p2 priority
+damage @c 0

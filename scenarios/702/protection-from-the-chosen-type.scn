@@ -104,3 +104,7 @@ not-offered target @warden
 p1 choose target @patient
 p1 pass
 p2 pass
+
+[expect]
+life p1 24
+count p1 stack 0

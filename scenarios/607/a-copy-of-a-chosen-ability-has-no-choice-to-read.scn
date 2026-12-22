@@ -77,3 +77,7 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
+
+[expect]
+life p1 42
+count p1 stack 0

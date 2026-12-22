@@ -213,15 +213,16 @@ enum Prot {
     No,
     /// The row is handled (prevented, or a shield answered): go on.
     Done,
-    /// A shield competes with protection: the 616.1 choice.
+    /// Another prevention competes with protection: the 616.1 choice.
     Ask(Phase1),
 }
 
 #[inline(never)]
-/// CR 702.16e: protection prevents the damage. A prevention shield that still
-/// serves the row orders against it (CR 615.1, 616.1, 615.7): its entries are
-/// the candidates, the damaged object's controller decides, applying one uses
-/// it (protection prevents the rest) and declining one is protection first.
+/// CR 702.16e: protection prevents the damage. A prevention that still serves
+/// the row and whose order matters ([`protection::matters`]) orders against it
+/// (CR 615.1, 615.5, 615.7, 616.1): those entries are the candidates, the
+/// damaged object's controller decides, applying one does its work (protection
+/// prevents what is left) and declining one is protection first.
 fn protected<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     pcx: &PullCx<'_>,
@@ -238,7 +239,7 @@ fn protected<G: EmitStore + Source + ?Sized>(
         return Ok(Prot::No);
     }
     let (ap, rs) = (rows.applied_of(cursor), rows.rows());
-    let cand = protection::shield_cands(idx, &probe(g, pcx.prog, idx, ch, ev, &ap, rs));
+    let cand = protection::rivals(idx, &probe(g, pcx.prog, idx, ch, ev, &ap, rs));
     if repl_index::is_empty(&cand) {
         rows.remove(cursor);
         rows.result |= result::PREVENTED;

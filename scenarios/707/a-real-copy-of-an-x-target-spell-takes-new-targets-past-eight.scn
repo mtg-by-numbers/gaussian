@@ -53,3 +53,67 @@ p2 pass
 [expect]
 decision p1 choose
 offered target @s10
+not-offered choose done
+
+[actions]
+p1 choose target @s10
+p1 choose target @s2
+p1 choose target @s3
+p1 choose target @s4
+p1 choose target @s5
+p1 choose target @s6
+p1 choose target @s7
+p1 choose target @s8
+
+[expect]
+decision p1 choose
+offered target @s9
+offered target @s11
+not-offered target @s10
+not-offered target @s2
+not-offered choose done
+
+[actions]
+p1 choose target @s11
+
+[expect]
+decision p1 priority
+zone @echo graveyard
+zone @surge stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+untapped @s1
+tapped @s2
+tapped @s3
+tapped @s4
+tapped @s5
+tapped @s6
+tapped @s7
+tapped @s8
+untapped @s9
+tapped @s10
+tapped @s11
+zone @surge stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tapped @s1
+tapped @s2
+tapped @s3
+tapped @s4
+tapped @s5
+tapped @s6
+tapped @s7
+tapped @s8
+tapped @s9
+tapped @s10
+tapped @s11
+zone @surge graveyard
+count p1 stack 0

@@ -31,6 +31,12 @@ priority p1
 offered activate @king 0
 
 [actions]
+p1 activate @king ability 0
+
+[expect]
+zone @king exile
+
+[actions]
 p1 pass
 
 [expect]
@@ -39,3 +45,7 @@ not-offered activate @king2 0
 
 [actions]
 p2 pass
+
+[expect]
+monarch p1
+zone @king exile
