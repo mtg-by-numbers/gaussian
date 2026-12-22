@@ -407,6 +407,45 @@ fn a_source_paid_with_a_hand_card_leaves_no_dead_end() {
     assert!(found.is_empty(), "replay: offers --boards --hands --first SEED --seeds 1 --trace: {found:?}");
 }
 
+/// Boards of the tap-cost card set whose cast windows listed colours no continuation pays with, for
+/// sources that tap another permanent as a cost (CR 601.2g, 605.3a, 118.3; #6734).
+const TAP_WINDOWS: &[u64] = &[462, 877, 1091, 1529, 1568, 1876, 1920];
+
+/// On each of them every answer a cast's mana window lists for such a source is one the cast can be
+/// finished with, and some window lists one.
+#[test]
+fn a_cast_window_lists_a_tap_of_another_only_where_the_cast_can_be_finished() {
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => {
+            return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    let taps = format!("t/{}", gx_prog::spell::leg::TAP_UNTAPPED);
+    let (mut boards, mut kept) = (0, 0);
+    for &seed in TAP_WINDOWS {
+        let Some((shapes, windows)) =
+            offers::windows::of_board(&pool, &offers::taps::TAPS, seed, 300)
+        else {
+            continue;
+        };
+        boards += 1;
+        let another = |c: &u32| shapes.contains(&format!("{c:x}:{taps}"));
+        for (play, w) in windows.iter().filter(|(p, _)| class_of(*p) == class::CAST) {
+            let dead: Vec<_> = w.dead.iter().filter(|c| another(c)).collect();
+            assert!(
+                dead.is_empty(),
+                "replay: offers --boards --taps --windows --first {seed} --seeds 1: play {play:x} after {:x?} lists {dead:x?}",
+                w.path
+            );
+            kept += w.done.iter().filter(|c| another(c)).count();
+        }
+    }
+    assert!(boards >= TAP_WINDOWS.len() * 3 / 4, "{boards} boards played");
+    assert!(kept > 0, "no window lists such a source");
+}
+
 /// Boards no seed draws, each holding a shape an issue named, checked like the seeded ones: a
 /// finding on any fails (#6473; Oracle ids). No seed can draw them: the corpus's cost changers are
 /// cards in hand, and a seeded board holds one permanent at most beside its mana sources.
