@@ -55,6 +55,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         // CR 118.6, 734.1: attempting to pay an unpayable cost is illegal.
         return super::abandon(cx, f);
     };
+    super::flex::lock_life(cx, f, o)?;
     let t = as_reduction(cx, f, t)?;
     cx.write_plan(at, t)?;
     // 601.2b, 601.2h: an alternative cost's tap part is stage `COSTS`, with
@@ -148,7 +149,7 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             return Ok(None);
         };
         compulsory(cx, o, spell, &mut b);
-        super::flex::apply_chosen(cx, f, o, &mut b)?;
+        super::flex::apply_chosen(cx, f, o, &mut b);
         if super::flex::reductions_skipped(cx, o) {
             red = [0; 8];
             only = [0; 8];

@@ -186,21 +186,39 @@ pub(super) fn reductions_skipped<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     reductions_off() && !slice(cx.g, cx.env.derive.prog, o.slot).is_empty()
 }
 
-/// Expands the chosen flex pips into `base` and locks `LIFE_AT` at stage
-/// `TOTAL` (CR 601.2f, 118.7e, 118.7f) before increases and reductions apply.
+/// Locks `LIFE_AT` at stage `TOTAL` (CR 601.2f): the life the chosen
+/// symbols cost. A free cast keeps what the frame holds (CR 118.9).
+pub(super) fn lock_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> Result<(), StepError> {
+    let at = f.at as usize;
+    if cx.read(at + FLAGS, 1) as u8 & flag::FREE != 0 {
+        return Ok(());
+    }
+    match apply_chosen(cx, f, o, &mut [0; 8]) {
+        Some(life) => cx.set(at + LIFE_AT, 2, u64::from(life)),
+        None => Ok(()),
+    }
+}
+
+/// Expands the chosen flex pips into `base` (CR 118.7e, 118.7f) before
+/// increases and reductions apply, and returns the life they cost; `None`
+/// with no symbols. It writes nothing: a listing works out the total too.
 pub(super) fn apply_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
     base: &mut Pips,
-) -> Result<(), StepError> {
+) -> Option<u16> {
     let prog = cx.env.derive.prog;
     if !cx.env.flex_pips {
-        return Ok(());
+        return None;
     }
     let flex = slice(cx.g, prog, o.slot);
     if flex.is_empty() {
-        return Ok(());
+        return None;
     }
     let at = f.at as usize;
     let choices = cx.read(at + CHOICES_AT, 2) as u16;
@@ -215,7 +233,7 @@ pub(super) fn apply_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         };
         pip.apply(opt, base, &mut life);
     }
-    cx.set(at + LIFE_AT, 2, u64::from(life))
+    Some(life)
 }
 
 /// Pays the locked Phyrexian life cost at stage `PAY` (CR 601.2h, 118.3,
