@@ -130,7 +130,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::EachUnitSourceUnread, "gx-core::control::activate::sacrifice"),
+    (M::EachUnitSourceUnread, "gx-core::control::activate::sacrifice::cache"),
     (M::HelperStillFree, "gx-core::control::activate::sacrifice"),
     (M::HelperTapsTwice, "gx-core::control::activate::tap_cost::another"),
     (M::TappedHelperIsGone, "gx-core::control::activate::tap_cost::another"),
