@@ -70,6 +70,9 @@ group! {
     /// (CR 119.6, 704.5a, 117.5). No ledger row: only the `life-zone`
     /// template's cases kill it (`template::SPECS`).
     ZeroLifeWaitsForEmptyStack,
+    /// A "can't win" effect stops the win of the last seat left once every
+    /// opponent has left the game (CR 104.2a).
+    CantWinStopsLastSeat,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -99,6 +102,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StartingSeatIsNextSeat, "starting-seat-is-next-seat"),
     (M::StartingSeatUnshuffled, "starting-seat-unshuffled"),
     (M::ZeroLifeWaitsForEmptyStack, "zero-life-waits-for-empty-stack"),
+    (M::CantWinStopsLastSeat, "cant-win-stops-last-seat"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -128,6 +132,17 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CantWinStopsLastSeat,
+        &["104.2a"],
+        &["conceded-opponents-give-the-win-despite-cant-win"],
+    ),
+    // The same with the opponents lost to state-based actions.
+    (
+        M::CantWinStopsLastSeat,
+        &["104.3b"],
+        &["lost-opponents-give-the-win-despite-cant-win"],
+    ),
     // Scoped: its other citer also cites 104.2 and does not prove 104.2b
     // today; a row there would change 104.2b's pass count.
     (
@@ -192,4 +207,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StartingSeatIsNextSeat, "gx-core::control::game"),
     (M::StartingSeatUnshuffled, "gx-core::control::game"),
     (M::ZeroLifeWaitsForEmptyStack, "gx-core::control::sba"),
+    (M::CantWinStopsLastSeat, "gx-core::replace::qual"),
 ];

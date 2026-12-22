@@ -137,6 +137,8 @@ fn from_row(q: u8, from: zone::ZoneKind) -> Option<bool> {
 /// event is a `GameOver` whose winner seat mask (its `b`, the seats that
 /// win; empty for a draw) intersects the seats the entry's affected filter
 /// names, `YOU` the source's controller and `OPPONENT` every other seat.
+/// None hears a win its winners' opponents gave by all leaving (CR 104.2a:
+/// it overrides every effect).
 #[cold]
 #[inline(never)]
 pub(super) fn win_ok<G: EmitStore + ?Sized>(
@@ -165,5 +167,14 @@ pub(super) fn win_ok<G: EmitStore + ?Sized>(
         }
         _ => return false,
     };
-    ev.b & named != 0
+    ev.b & named != 0 && !opponents_left(g, all & !ev.b)
+}
+
+/// Whether every seat of mask `others` has left the game. Engine point
+/// `cant-win-stops-last-seat` (CR 104.2a): wrong, the entry hears that win.
+fn opponents_left<G: EmitStore + ?Sized>(g: &mut G, others: u32) -> bool {
+    !gx_state::mutant::on("cant-win-stops-last-seat")
+        && (0..8u8)
+            .filter(|s| others & (1 << s) != 0)
+            .all(|s| crate::exec::each::left(g, s))
 }
