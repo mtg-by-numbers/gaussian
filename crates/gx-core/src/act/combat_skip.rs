@@ -111,7 +111,7 @@ pub(super) fn cannot_touch_combat<G: EmitStore>(
                 if lib_dirty & (1 << seat) != 0 {
                     return false;
                 }
-                let obj = super::draw_nth(g, ev.seat(), k);
+                let obj = super::draw_nth(g, ev.seat(), k, &[]);
                 if obj == 0 {
                     return false;
                 }

@@ -71,6 +71,7 @@ pub mod unearth;
 pub mod yard_grant;
 pub use bits::{count, first, from_bytes, has, insert, is_empty, remove, to_bytes};
 pub use commander::{COMMANDER_ZQ, commander_def, commander_here};
+pub use commander::{commander_draw_def, commander_drawable};
 pub use counters::{finality_def, shield_damage_def, shield_destroy_def};
 pub use defs::defs;
 pub use unearth::{unearth_def, unearth_here};
@@ -304,6 +305,7 @@ pub mod filter {
     pub const RED_PLANESWALKER_YOU: u16 = 27;
     /// Source's owner drawing while the source is in a graveyard (CR 702.52a).
     pub const GRAVEYARD_OWNER: u16 = 28;
+    pub use super::commander::DRAWN_SELF;
     pub use super::yard_grant::GRANT_GRAVEYARD_LAND;
 
     /// The WUBRG bit a colour source filter names, if `f` is one.

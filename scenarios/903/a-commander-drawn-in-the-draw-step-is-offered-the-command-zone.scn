@@ -1,0 +1,38 @@
+# A draw puts the top library card into the hand (CR 121.1), so the owner of a
+# commander there may put it into the command zone instead (CR 903.9b): seat 2
+# of four is asked in its draw step and takes the offer.
+scenario a-commander-drawn-in-the-draw-step-is-offered-the-command-zone
+cites 903.9b
+source cr-rule 903.9b
+seats 4
+format commander
+tag commander
+def "Card A" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+
+[setup]
+commander p2 "Card A" library as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @t
+
+[expect]
+zone @t command
+count p2 hand 0
+count p2 library 8
+decision p2 priority draw

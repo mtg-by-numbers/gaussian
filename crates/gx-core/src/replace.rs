@@ -455,10 +455,19 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             result::MODIFIED
         }
         routine::REDIRECT => {
-            if let Some(to) = redirect_zone(g, &ev, arg) {
+            let Some(to) = redirect_zone(g, &ev, arg) else {
+                return Ok(result::MODIFIED);
+            };
+            // CR 121.1, 903.9b: the card a draw would put into the hand moves
+            // there instead; no card is drawn.
+            if ev.event_kind() == Some(K::Draw) {
+                let dest = pack_dest(to, Pos::Top);
+                set(rows, Event::zone_move(ev.batch, ev.a, dest, Cause::Effect));
+                result::INSTEAD
+            } else {
                 set(rows, values::redirected(g, &ev, to));
+                result::MODIFIED
             }
-            result::MODIFIED
         }
         routine::EXILE_RIDER | routine::MADNESS => {
             if let Some(to) = redirect_zone(g, &ev, u16::from(crate::exec::zone_code::EXILE)) {

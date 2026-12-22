@@ -1,0 +1,54 @@
+# The owner lets its commander be put into the library (CR 903.9b) and is
+# asked again as it draws that card (CR 903.9b, 121.1).
+scenario a-tucked-commander-then-drawn-is-offered-the-command-zone
+cites 903.9b
+source cr-rule 903.9b
+seats 4
+format commander
+tag commander
+def "Card A" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Card B" oracle dcaaddee-00b1-495c-9161-40c91c900aac
+
+[setup]
+commander p2 "Card A" battlefield as @t
+card p1 hand "Card B" as @s
+mana p1 {3}{W}{W}
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 32768
+
+[expect]
+zone @t library
+decision p1 priority main1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @t
+
+[expect]
+zone @t command
+count p2 hand 0

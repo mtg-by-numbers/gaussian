@@ -12,7 +12,7 @@ use super::{
     apply_entry, narrow, owner_of, probe, protection, result, rider, shield_answer_ok,
 };
 use crate::act::shuffle::ShuffleSource;
-use gx_state::event::{EmitStore, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_view::derive::{Buffer, Source, View};
 use gx_view::repl_index::{self, Bits, ReplIndex, flags};
 
@@ -98,6 +98,7 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
                 Prot::Ask(p) => return Ok(Pass::Choose(p)),
             }
         }
+        let ev = name_draw(g, rows, cursor, ev);
         let (ap, rs) = (rows.applied_of(cursor), rows.rows());
         let cand = probe(g, pcx.prog, &idx, &ch, &ev, &ap, rs);
         if let Some(c) = chosen.take() {
@@ -162,6 +163,33 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
         }));
     }
     Ok(Pass::Done)
+}
+
+/// The row `ev` at `cursor`, a `Draw` naming the card it would take, so the
+/// entry of that card hears it (CR 121.1, 903.9b). Only a commander's card is
+/// written, or a name already there put right; every other row is unchanged.
+fn name_draw<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    cursor: usize,
+    ev: Event,
+) -> Event {
+    if ev.kind != K::Draw as u8 {
+        return ev;
+    }
+    let card = crate::act::resolved(g, rows.rows(), cursor, ev.batch).a;
+    let commander = card != 0
+        && crate::replace::slot_of(g, card)
+            .and_then(|si| g.regions().slots.get(si))
+            .is_some_and(|s| gx_state::event::emit::commander::index_of(s.cmdr).is_some());
+    if card == ev.a || !(commander || ev.a != 0) {
+        return ev;
+    }
+    let named = Event { a: card, ..ev };
+    if let Some(r) = rows.ev.get_mut(cursor) {
+        *r = named;
+    }
+    named
 }
 
 /// What protection did to the row at the cursor.

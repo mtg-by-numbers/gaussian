@@ -50,7 +50,7 @@ where
     {
         let mut row = Event { batch, ..*ev };
         if kind_of(row.kind) == Some(K::Draw) {
-            row.a = draw_nth(g, row.seat(), 0);
+            row.a = draw_nth(g, row.seat(), 0, &[]);
         }
         emit::<J, L, G>(g, d, log, &row, pay.words)
             .map_err(|err| ActError::Emit { row: 0, err })?;
@@ -109,7 +109,7 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         // the batch's earlier draws took the k cards above it.
         let mut row = Event { batch, ..*ev };
         if kind_of(row.kind) == Some(K::Draw) {
-            row.a = draw_nth(g, row.seat(), 0);
+            row.a = draw_nth(g, row.seat(), 0, &[]);
         }
         emit::<J, L, G>(g, d, log, &row, pay.words)
             .map_err(|err| ActError::Emit { row: i as u16, err })?;
