@@ -39,8 +39,8 @@
 //! A copy's places of one word take the same rule (`cast::resolving::place_must_keep`).
 //!
 //! An "X target" word's X past the run's room, or an "up to X" or "any number" run full
-//! with a candidate left, is a counted capacity stall (D6; `Capacity::Pool`, as the `StackWord` fold names a run over
-//! [`MAX_RUN`]), never a shorter run.
+//! with a candidate left, is a counted capacity stall (D6; `Capacity::Pool`, as the
+//! `StackWord` fold names a run over [`MAX_RUN`]), never a shorter run.
 
 use gx_prog::filter::needs;
 use gx_prog::spell::{Spell, Target};
@@ -156,11 +156,7 @@ fn of_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if past && counts >> (8 + place) & 1 != 0 {
         return Err(full(start + x));
     }
-    let x = if bounded {
-        x.min(room(start))
-    } else {
-        room(start)
-    };
+    let x = room(start).min(if bounded { x } else { usize::MAX });
     Ok(Some(Run {
         place,
         start,
@@ -502,9 +498,9 @@ pub(crate) fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 }
 
 /// Refuses an open run whose maximum is past the room ("any number", a number read from
-/// the game, or an "up to X" word's X) that is full with a legal candidate left (D6; CR 601.2c, 115.1d): the
-/// run holds no further pick, a counted stall rather than a word cut short. `ability`: `o`
-/// is an activated or triggered ability.
+/// the game, or an "up to X" word's X) that is full with a legal candidate left (D6; CR
+/// 601.2c, 115.1d): the run holds no further pick, a counted stall rather than a word cut
+/// short. `ability`: `o` is an activated or triggered ability.
 pub(crate) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (o, spell, ability): (ObjRef, &Spell<'_>, bool),
