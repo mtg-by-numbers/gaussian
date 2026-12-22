@@ -39,6 +39,9 @@ group! {
     /// A spell with split second does not bind its own controller
     /// (CR 702.61a).
     SplitSecondSparesController,
+    /// A player who gains control of a permanent with hideaway may not look
+    /// at the card it exiled (CR 702.75a).
+    HideawayNewControllerBlind,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -59,6 +62,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HideawayExilesFaceUp, "hideaway-exiles-face-up"),
     (M::CyclingNeedsEmptyStack, "cycling-needs-empty-stack"),
     (M::SplitSecondSparesController, "split-second-spares-controller"),
+    (M::HideawayNewControllerBlind, "hideaway-new-controller-blind"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -158,6 +162,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.61"],
         &["a-real-split-second-spell-also-binds-its-own-controller"],
     ),
+    (
+        M::HideawayNewControllerBlind,
+        &["702.75a"],
+        &[
+            "the-new-controller-may-look-at-the-hideaway-card",
+            "a-card-hidden-after-the-control-change-is-shown-to-the-new-controller",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -175,4 +187,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HideawayExilesFaceUp, "gx-core::exec"),
     (M::CyclingNeedsEmptyStack, "gx-core::control::activate"),
     (M::SplitSecondSparesController, "gx-core::control::priority"),
+    (M::HideawayNewControllerBlind, "gx-core::control::follow"),
 ];

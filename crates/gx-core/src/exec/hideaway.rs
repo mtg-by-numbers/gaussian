@@ -90,18 +90,22 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         match at.ins.op {
-            Opcode::Hideaway => self.hideaway::<G>(g, at),
+            Opcode::Hideaway => self.hideaway::<G>(g, d, at),
             Opcode::Hidden => self.hidden::<G>(g, d, at),
             other => Err(ExecError::Unsupported(other)),
         }
     }
 
     /// `HIDEAWAY set, #link` (CR 702.75a, 607.2a, 406.3a).
-    fn hideaway<G: EmitStore + ?Sized>(
+    fn hideaway<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
+        d: &mut G::Derived,
         at: &At<'_, '_>,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
         let (ins, pc) = (at.ins, at.pc);
         let op = ins.op;
         let [a, b, _] = ins.args;
@@ -118,6 +122,7 @@ impl Exec<'_> {
             .copied()
             .unwrap_or(0);
         let source_live = live(g, source).is_some();
+        let also = self.later_viewer(g, d, source, pc, op)?;
         let (t, reg) = self.set_reg(g, a, pc, op)?;
         let n = g.regions().n;
         let exile = zone::exile(n);
@@ -150,6 +155,14 @@ impl Exec<'_> {
                     pc,
                 )?;
             }
+            if let Some(seat) = also {
+                self.stage(
+                    Event::new(K::LookAt, 0)
+                        .with_a(after.to_u32())
+                        .with_b(1 << seat),
+                    pc,
+                )?;
+            }
             if source_live {
                 let tag = crate::trigger::link::tag(after.to_u32());
                 // CR 607.2a: every card the ability exiles stays linked, one
@@ -170,6 +183,48 @@ impl Exec<'_> {
             }
         }
         Ok(())
+    }
+
+    /// CR 702.75a: the player who now controls `source` when that is not the
+    /// player who looks and hides the card: the permanent changed hands while
+    /// its hideaway ability waited to resolve.
+    fn later_viewer<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        source: u32,
+        pc: u16,
+        op: Opcode,
+    ) -> Result<Option<u8>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let Some(si) = live(g, source) else {
+            return Ok(None);
+        };
+        let ctl = self
+            .ctx
+            .slots
+            .get(Ctx::Controller as usize)
+            .copied()
+            .unwrap_or(0);
+        let looked = Self::seat(g, ctl, pc, op)?;
+        let Some(now) = g.regions().slots.get(si).map(|s| s.controller()) else {
+            return Ok(None);
+        };
+        if now == looked {
+            return Ok(None);
+        }
+        self.work
+            .derive
+            .pull(&*g, d, gx_view::derive::ViewId::Chars)
+            .map_err(super::super::derive_err(pc))?;
+        let prog = self.work.derive.prog;
+        Ok(g.regions()
+            .slots
+            .get(si)
+            .is_some_and(|s| crate::control::follow::hides(prog, s, &d.view(), si))
+            .then_some(now))
     }
 
     /// Whether `seat` can play a land now: its own turn with a land play left

@@ -1,0 +1,46 @@
+# CR 702.75a: the permanent changes hands with its hideaway trigger still on the stack. The card is
+# exiled afterwards, and the player who then controls the permanent may look at it.
+scenario a-card-hidden-after-the-control-change-is-shown-to-the-new-controller
+cites 702.75a
+source cr-rule 702.75a
+seats 2
+format duel
+def "CardA" oracle 277aafa6-4270-4d24-a888-cf9e8e635d4b
+def "CardB" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+def "CardC" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "CardA" as @w
+card p2 hand "CardB" as @m
+card p1 library "CardC" as @top
+tape pick 3 0
+tape pick 2 0
+mana p1 {1}{U}
+mana p2 {4}{R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p1 pass
+p2 cast @m target @w
+p2 pass
+p1 pass
+
+[expect]
+controller @w p2
+
+[actions]
+p1 pass
+p2 pass
+p1 choose @top
+
+[expect]
+zone @top exile
+face-down @top
+known-to @top p1
+known-to @top p2
