@@ -336,7 +336,8 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             Some(Announce::X) => {
                 // CR 601.2b, 601.2c, 734: only an X that leaves every target
                 // spec and X-reading cost leg a legal candidate; the rest would be reversed.
-                let hi = x_max(cx, f, seat, &spell, o)?;
+                let most = x_max(cx, f, seat, &spell, o)?;
+                let hi = super::count::held_to_room(cx, &spell, most);
                 if !x::needs(cx, &spell, o.slot, alt)
                     || gx_state::mutant::on("announce-x-unfiltered")
                 {

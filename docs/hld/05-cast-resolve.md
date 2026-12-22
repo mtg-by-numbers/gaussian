@@ -1860,8 +1860,10 @@ stored as a counted run in the targets pool and read at resolution by a set op:
    pick (`cast::run::Run::keep`): the number of targets is the one chosen, so no pick is
    open and an unchosen entry stays unchosen. Each pick lists its legal candidates, the
    target it has among them while legal, else `DONE` keeps it; a pick whose one answer
-   is keeping is not asked. X past the run's room is offered and is a counted capacity
-   stall once announced, as is an "any number" run that is full with a candidate left.
+   is keeping is not asked. An "X target" word's X past the run's room is offered and is a
+   counted capacity stall once announced. An "up to X" word's X past the room is cast, its
+   run cut to the room (CR 601.2c, #6670); it, like an "any number" run, stalls only when
+   the run is full with a candidate left (`DONE` before that ends it).
    No pick is left with no answer (#6491): a pick an earlier one displaced (it took the
    target the pick holds) must change, since one object is named once for its word (CR
    115.3). Every pick has the word's spec, so the later picks can all be answered while

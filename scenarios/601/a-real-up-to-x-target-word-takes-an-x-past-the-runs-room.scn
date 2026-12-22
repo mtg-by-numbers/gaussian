@@ -1,0 +1,62 @@
+# Four seats. A real sorcery (Oracle id 1b704798-0c69-4c18-ac7e-42933ce90028) destroys "up to
+# X target artifacts and/or enchantments" and makes twice X tokens. Two artifacts are on the
+# battlefield and {X}{X}{G} is paid from 65 mana, so X is offered up to 32, past the targets
+# the engine can hold, and no further. "Up to X" lets the caster choose two (CR 601.2c): the
+# cast goes on with them, and resolving makes 64 tokens, twice the announced X.
+scenario a-real-up-to-x-target-word-takes-an-x-past-the-runs-room
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag target x oracle
+def "Card A" oracle 1b704798-0c69-4c18-ac7e-42933ce90028
+def "Card B" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 hand "Card A" as @spell
+card p2 battlefield "Card B" as @a
+card p3 battlefield "Card B" as @b
+mana p1 {64}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered mode 32
+not-offered mode 33
+
+[actions]
+p1 choose 32
+
+[expect]
+decision p1 choose
+offered target @a
+offered target @b
+offered choose done
+
+[actions]
+p1 choose target @a
+p1 choose target @b
+
+[expect]
+decision p1 priority
+zone @spell stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @a graveyard
+zone @b graveyard
+count p1 battlefield 64
