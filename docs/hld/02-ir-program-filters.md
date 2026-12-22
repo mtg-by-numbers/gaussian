@@ -1333,7 +1333,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `NAME_SHARES` | 0x24 | `dst` | `obj` | `obj` | `CHARS_NAME` | none | [201](../rules/200-213-parts-of-a-card.md) | [201](../rules/200-213-parts-of-a-card.md) |
 | `NAME_DIFFERS` | 0x25 | `dst` | `obj` | `obj` | `CHARS_NAME` | none | [201](../rules/200-213-parts-of-a-card.md) | [201](../rules/200-213-parts-of-a-card.md) |
 | `NAMES_DISTINCT` | 0x26 | `dst` | `filter` | - | `ZONE`, `ORDER`, `CHARS_NAME` | none | [201](../rules/200-213-parts-of-a-card.md) | [201](../rules/200-213-parts-of-a-card.md) |
-| `BASE_PT` | 0x27 | `dst` | `obj` | `index` power or toughness | `CHARS_BASE` | none | [208](../rules/200-213-parts-of-a-card.md) | [208](../rules/200-213-parts-of-a-card.md) |
+| `BASE_PT` | 0x27 | `dst` | `obj` | `index` power or toughness | `CHARS_BASE`, `CHARS_PT` | none | [208](../rules/200-213-parts-of-a-card.md) | [208](../rules/200-213-parts-of-a-card.md) |
 | `WAS_SORCERY_TIMING` | 0x28 | `dst` | `obj` | - | `STACK`, `HISTORY` | none | [307](../rules/300-310-card-types.md) | [307](../rules/300-310-card-types.md) |
 | `TARGET_COUNT` | 0x29 | `dst` | `obj` stack object | - | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |
 | `TARGETS_ANY` | 0x2A | `dst` | `obj` stack object | `filter` | `STACK` | none | [115](../rules/115-targets.md) | [115](../rules/115-targets.md) |

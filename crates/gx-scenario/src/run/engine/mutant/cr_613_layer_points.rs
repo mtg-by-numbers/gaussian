@@ -51,6 +51,9 @@ group! {
     /// changed what its objects are and before layer 7 has set their final
     /// power and toughness, not after every other effect (CR 613.11).
     RulesAppliedEarly,
+    /// A check of base power or toughness reads the printed size, not the one an
+    /// effect set it to (CR 208.4b, 613.4b).
+    BaseSizePrinted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -69,6 +72,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PtDependencyIgnored, "pt-dependency-ignored"),
     (M::LoopNewestFirst, "loop-newest-first"),
     (M::RulesAppliedEarly, "rules-applied-early"),
+    (M::BaseSizePrinted, "base-size-printed"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -137,6 +141,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["613.8b"],
         &["a-type-loop-falls-back-to-timestamp-order"],
     ),
+    (
+        M::BaseSizePrinted,
+        &["208.4b"],
+        &["a-base-power-check-sees-a-set-base-power"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -155,4 +164,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PtDependencyIgnored, "gx-view::chars"),
     (M::LoopNewestFirst, "gx-view::chars"),
     (M::RulesAppliedEarly, "gx-view::ce"),
+    (M::BaseSizePrinted, "gx-core::exec::query"),
 ];

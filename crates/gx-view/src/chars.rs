@@ -177,7 +177,7 @@ pub use subtype::{
     fill_printed, fill_worn, fill_worn_walk, filter_subtypes, has_subtype, is_basic_land_set,
     keeps_abilities, of as subtypes,
 };
-pub use trace::{L6Step, face_up, has_layer6, layer6_trace};
+pub use trace::{L6Step, base_size, face_up, has_layer6, layer6_trace};
 
 // ---------------------------------------------------------------- read
 
@@ -361,10 +361,9 @@ struct Walk<'w, 'f> {
     /// Whether a member of R may have a keyword counter (CR 122.1b): until a
     /// pass over R finds none (`keyword_counters`).
     keyword_cells: bool,
-    /// The layer-6 trace ([`layer6_trace`]): the slot whose membership each
-    /// applied layer-6 entry reports, and where it reports it. `None` on
-    /// every refresh path.
-    visit: Option<(usize, &'w mut dyn FnMut(L6Step))>,
+    /// What a trace reads off the walk ([`layer6_trace`], [`base_size`]).
+    /// `None` on every refresh path.
+    visit: Option<trace::Visit<'w>>,
 }
 
 impl Walk<'_, '_> {
@@ -437,7 +436,7 @@ impl Walk<'_, '_> {
         // One branch per entry, not per member: the trace reports a layer-6
         // entry once, with the member set the walk fixed for it (613.6).
         if e.layer == layer::L6
-            && let Some((target, visit)) = self.visit.as_mut()
+            && let Some(trace::Visit::Layer6(target, visit)) = self.visit.as_mut()
         {
             visit(L6Step::new(&p, derive::has(mem, *target), e.ts));
         }
@@ -598,11 +597,14 @@ pub(super) fn walk_layers<'a>(
     stride: usize,
     r_words: usize,
     _rlist: &[u16],
-    visit: Option<(usize, &'a mut dyn FnMut(L6Step))>,
+    visit: Option<trace::Visit<'a>>,
 ) -> Result<(), DeriveError> {
     // No `ce` entries: only layer 6's keyword counters and layer 7c's P/T
     // counters can apply, without zeroing `Walk.fixed` or a member buffer.
     if n_entries == 0 {
+        if let Some(trace::Visit::Base(target, out)) = visit {
+            trace::note_base(r.work.walk, target, out);
+        }
         let set = r.work.sets.get(..r_words).unwrap_or(&[]);
         keyword_counters_pass(r.facts, r.work.walk, set, 0, u32::MAX);
         counter_pt_pass(r.facts, r.work.walk, set);
@@ -737,6 +739,11 @@ fn walk_entries(
         }
         if l == layer::L6 {
             w.keyword_counters(kw_from, u32::MAX);
+        }
+        if l == layer::L7B
+            && let Some(trace::Visit::Base(target, out)) = w.visit.as_mut()
+        {
+            trace::note_base(w.walk, *target, out);
         }
         if l == layer::L7C {
             w.counter_pt();

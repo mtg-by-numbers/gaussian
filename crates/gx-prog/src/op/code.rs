@@ -376,7 +376,7 @@ ops! {
     NameShares = 0x24 "NAME_SHARES" Query [Dst Obj Obj] reads [] chars [CHARS_NAME] emits [];
     NameDiffers = 0x25 "NAME_DIFFERS" Query [Dst Obj Obj] reads [] chars [CHARS_NAME] emits [];
     NamesDistinct = 0x26 "NAMES_DISTINCT" Query [Dst Filter None] reads [ZONE ORDER] chars [CHARS_NAME] emits [];
-    BasePt = 0x27 "BASE_PT" Query [Dst Obj Index] reads [CHARS_BASE] chars [] emits [];
+    BasePt = 0x27 "BASE_PT" Query [Dst Obj Index] reads [CHARS_BASE] chars [CHARS_PT] emits [];
     WasSorceryTiming = 0x28 "WAS_SORCERY_TIMING" Query [Dst Obj None] reads [STACK HISTORY] chars [] emits [];
     TargetCount = 0x29 "TARGET_COUNT" Query [Dst Obj None] reads [STACK] chars [] emits [];
     TargetsAny = 0x2A "TARGETS_ANY" Query [Dst Obj Filter] reads [STACK] chars [] emits [];
