@@ -1,0 +1,46 @@
+# Each card of a draw of several is drawn alone (CR 121.2), so the owner of a
+# commander second from the top is asked at that draw (CR 903.9b); the draws
+# before and after it go to the hand, and the one sent home is not drawn.
+scenario a-commander-among-several-drawn-cards-is-offered-the-command-zone
+def "Filler Card" creature 1/1
+cites 903.9b
+source cr-rule 903.9b
+seats 4
+format commander
+tag commander
+def "Card A" creature 2/2
+def "Fate Sketch" sorcery cost {0} does "DRAW ctx.controller, #3; RET"
+
+[setup]
+card p2 library "Filler Card" as @first
+commander p2 "Card A" library as @t
+card p2 library "Filler Card" as @third
+card p2 library "Filler Card" x 6
+card p2 hand "Fate Sketch" as @s
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+count p2 hand 1
+
+[actions]
+p2 choose @t
+
+[expect]
+zone @t command
+zone @first hand
+zone @third hand
+count p2 hand 2
+count p2 library 6
+decision p2 priority main1

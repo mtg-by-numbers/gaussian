@@ -1,0 +1,36 @@
+# Control: the owner declines the offer (CR 903.9b), so the commander is drawn
+# as any card is (CR 121.1).
+scenario a-commander-owner-may-draw-its-commander
+cites 903.9b
+source cr-rule 903.9b
+seats 4
+format commander
+tag commander
+def "Card A" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+
+[setup]
+commander p2 "Card A" library as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 32769
+
+[expect]
+zone @t hand
+count p2 hand 1
+decision p2 priority draw

@@ -90,6 +90,7 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
                 .is_some_and(|i| i.is_creature() && i.controller() != you)
         }
         filter::GRAVEYARD_OWNER => dredge_ok(g, e, ev, staged),
+        filter::DRAWN_SELF => ev.event_kind() == Some(K::Draw) && ev.a == e.source,
         _ => return None,
     })
 }

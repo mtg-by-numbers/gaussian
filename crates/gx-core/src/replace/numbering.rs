@@ -90,6 +90,13 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
             }
             i += 1;
         }
+        // Its draw entry, while it is in a library (CR 121.1).
+        if commanders && repl_index::commander_drawable(slot, f.n) {
+            if idx.entry(i) != repl_index::entry_of(&repl_index::commander_draw_def(), src, NIL) {
+                return false;
+            }
+            i += 1;
+        }
         // An unearthed permanent's 702.84a rules entry follows.
         if repl_index::unearth_here(&f, slot, si) {
             if idx.entry(i) != repl_index::entry_of(&repl_index::unearth_def(), src, NIL) {

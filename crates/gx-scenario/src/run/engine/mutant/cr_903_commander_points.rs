@@ -25,6 +25,9 @@ group! {
     /// The 903.9b entry hears a commander's move to a library, not to a hand
     /// (CR 903.9b).
     CommanderEntryLibraryOnly,
+    /// A commander's draw meets no 903.9b entry: it is drawn with no offer
+    /// (CR 903.9b, 121.1).
+    CommanderDrawUnheard,
     /// An owner's commanders tally their damage in one cell (CR 903.10a).
     CommanderDamageSummed,
     /// A multiplayer or Brawl game's first mulligan counts toward the
@@ -45,6 +48,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CommanderStartsInHand, "commander-starts-in-hand"),
     (M::CommanderLifeTwenty, "commander-life-twenty"),
     (M::CommanderEntryLibraryOnly, "commander-entry-library-only"),
+    (M::CommanderDrawUnheard, "commander-draw-unheard"),
     (M::CommanderDamageSummed, "commander-damage-summed"),
     (M::FirstMulliganCounted, "first-mulligan-counted"),
     (M::BrawlDamageLoses, "brawl-damage-loses"),
@@ -95,5 +99,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CommanderEntryLibraryOnly,
         &["903.9b"],
         &["commander-bounced-goes-to-command-zone"],
+    ),
+    (
+        M::CommanderDrawUnheard,
+        &["903.9b"],
+        &[
+            "a-commander-drawn-in-the-draw-step-is-offered-the-command-zone",
+            "a-commander-among-several-drawn-cards-is-offered-the-command-zone",
+        ],
     ),
 ];

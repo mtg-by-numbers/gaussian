@@ -1,5 +1,7 @@
 //! The CR 903.9b rules entries of `repl_index` (13 "903.9b return"): one
-//! per commander outside the command zone. No entry, and no cost beyond one
+//! per commander outside the command zone, and a second while it is in its
+//! owner's library, since a draw is a `Draw` row and no `ZoneMove`
+//! (CR 121.1). No entry, and no cost beyond one
 //! test per rebuild ([`game_has`]), in a game without commanders.
 
 use super::{Build, NIL, ReplDef, class, entry_of, filter, flags, qual, routine};
@@ -36,6 +38,35 @@ pub const fn commander_def() -> ReplDef {
     }
 }
 
+/// Affected filter [`commander_draw_def`] names: the `Draw` whose card (the
+/// row's `a`, named by phase 1) is the source.
+pub const DRAWN_SELF: u16 = 30;
+
+/// The bit of [`ReplIndex::zq`](super::ReplIndex::zq) past every zone class
+/// that says some entry is a [`commander_draw_def`]: a `Draw` row need not
+/// name its card when it is clear.
+pub const HEARS_DRAWN_SELF: u16 = 1 << 15;
+
+/// The 903.9b entry of one commander's draw (CR 121.1, 903.9b): the draw of
+/// the commander itself may put it into the command zone instead.
+pub const fn commander_draw_def() -> ReplDef {
+    ReplDef {
+        kind: EventKind::Draw,
+        zq: 0,
+        affected: DRAWN_SELF,
+        ..commander_def()
+    }
+}
+
+/// Whether the commander of [`commander_here`] is in a library, where a draw
+/// can reach it (CR 121.1).
+pub fn commander_drawable(
+    slot: &gx_state::store::d01_store_identity_zones::Slot,
+    n: usize,
+) -> bool {
+    commander_here(slot, n) && slot.zone == zone::library(usize::from(slot.owner()))
+}
+
 /// Whether `slot` is a commander outside the command zone (CR 903.9b): a
 /// card with the owner's commander marker; a token or a copy never has one
 /// (13 "Commander marker", D20).
@@ -51,6 +82,7 @@ pub(super) fn add(
     b: &mut Build<'_>,
     slot: &gx_state::store::d01_store_identity_zones::Slot,
     si: usize,
+    n: usize,
 ) -> Result<(), DeriveError> {
     let src = ObjRef {
         slot: si as u16,
@@ -63,7 +95,13 @@ pub(super) fn add(
     if gx_state::mutant::on("commander-entry-library-only") {
         zq &= !(1 << ZoneClass::LeaveHand as u16 | 1 << ZoneClass::ToHand as u16);
     }
-    b.add(&entry_of(&def, src, NIL), zq, Some(si))
+    b.add(&entry_of(&def, src, NIL), zq, Some(si))?;
+    // Engine point (CR 121.1, 903.9b): wrong, a draw meets no commander entry.
+    if commander_drawable(slot, n) && !gx_state::mutant::on("commander-draw-unheard") {
+        b.add(&entry_of(&commander_draw_def(), src, NIL), 0, Some(si))?;
+        b.zq |= HEARS_DRAWN_SELF;
+    }
+    Ok(())
 }
 
 /// Whether the game can hold a commander (CR 903.3): its format row names

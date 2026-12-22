@@ -443,29 +443,41 @@ pub(crate) fn resolved<G: EmitStore + ?Sized>(
     let mut row = Event { batch, ..ev };
     if kind_of(ev.kind) == Some(K::Draw) {
         let seat = ev.seat();
-        let k = rows
-            .get(..i)
-            .unwrap_or(&[])
+        let before = rows.get(..i).unwrap_or(&[]);
+        let k = before
             .iter()
             .filter(|e| kind_of(e.kind) == Some(K::Draw) && e.seat() == seat)
             .count();
-        row.a = draw_nth(g, seat, k);
+        row.a = draw_nth(g, seat, k, before);
     }
     row
 }
 
-/// The `k`-th card from the top of `seat`'s library now, or 0 (empty).
-fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize) -> u32 {
+/// The `k`-th card from the top of `seat`'s library now that no row of
+/// `before` moves away first (a mill, or a commander sent to the command zone
+/// instead of drawn, CR 903.9b), or 0 (empty).
+fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize, before: &[Event]) -> u32 {
     let r = g.regions();
-    let lib = zone::library(seat as usize);
-    zone::drawn(zone::segment(r.order, r.zones, r.index, lib), k)
-        .and_then(|slot| {
-            r.slots.get(slot as usize).map(|s| ObjRef {
-                slot,
-                incarnation: s.incarnation,
+    let lib = zone::segment(r.order, r.zones, r.index, zone::library(seat as usize));
+    let moved = |o: u32| {
+        before
+            .iter()
+            .any(|e| kind_of(e.kind) == Some(K::ZoneMove) && e.a == o)
+    };
+    (0..)
+        .map_while(|j| zone::drawn(lib, j))
+        .filter_map(|slot| {
+            r.slots.get(slot as usize).map(|s| {
+                ObjRef {
+                    slot,
+                    incarnation: s.incarnation,
+                }
+                .to_u32()
             })
         })
-        .map_or(0, ObjRef::to_u32)
+        .filter(|&o| !moved(o))
+        .nth(k)
+        .unwrap_or(0)
 }
 
 /// The most results one damage row stages (CR 120.3): counters, a

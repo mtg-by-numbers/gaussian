@@ -398,7 +398,7 @@ fn add_slot(
     }
     counters::add(b, facts, slot, si)?;
     if commanders && commander_here(slot, facts.n) {
-        commander::add(b, slot, si)?;
+        commander::add(b, slot, si, facts.n)?;
     }
     if unearth::unearth_here(facts, slot, si) {
         unearth::add(b, slot, si)?;
