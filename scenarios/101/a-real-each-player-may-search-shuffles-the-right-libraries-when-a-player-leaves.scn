@@ -52,3 +52,6 @@ zone @m1 battlefield
 zone @m4 battlefield
 zone @m3 library
 events Shuffle 2
+# p2 took its pick with it when it left (CR 800.4a).
+count p2 battlefield 0
+count p2 library 0
