@@ -98,7 +98,7 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
                 Prot::Ask(p) => return Ok(Pass::Choose(p)),
             }
         }
-        let ev = name_draw(g, rows, cursor, ev);
+        let ev = name_draw(g, &idx, rows, cursor, ev);
         let (ap, rs) = (rows.applied_of(cursor), rows.rows());
         let cand = probe(g, pcx.prog, &idx, &ch, &ev, &ap, rs);
         if let Some(c) = chosen.take() {
@@ -167,16 +167,31 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
 
 /// The row `ev` at `cursor`, a `Draw` naming the card it would take, so the
 /// entry of that card hears it (CR 121.1, 903.9b). Only a commander's card is
-/// written, or a name already there put right; every other row is unchanged.
+/// written, or a name already there put right; every other row is unchanged,
+/// at the cost of one test when no commander is in a library.
+#[inline(always)]
 fn name_draw<G: EmitStore + ?Sized>(
+    g: &mut G,
+    idx: &ReplIndex<'_>,
+    rows: &mut Rows<'_>,
+    cursor: usize,
+    ev: Event,
+) -> Event {
+    let heard = idx.zq() & repl_index::commander::HEARS_DRAWN_SELF != 0;
+    if ev.kind != K::Draw as u8 || (ev.a == 0 && !heard) {
+        return ev;
+    }
+    named_draw(g, rows, cursor, ev)
+}
+
+/// The body of [`name_draw`], for a row some entry may hear by its card.
+#[inline(never)]
+fn named_draw<G: EmitStore + ?Sized>(
     g: &mut G,
     rows: &mut Rows<'_>,
     cursor: usize,
     ev: Event,
 ) -> Event {
-    if ev.kind != K::Draw as u8 {
-        return ev;
-    }
     let card = crate::act::resolved(g, rows.rows(), cursor, ev.batch).a;
     let commander = card != 0
         && crate::replace::slot_of(g, card)

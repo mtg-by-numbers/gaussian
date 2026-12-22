@@ -42,6 +42,11 @@ pub const fn commander_def() -> ReplDef {
 /// row's `a`, named by phase 1) is the source.
 pub const DRAWN_SELF: u16 = 30;
 
+/// The bit of [`ReplIndex::zq`](super::ReplIndex::zq) past every zone class
+/// that says some entry is a [`commander_draw_def`]: a `Draw` row need not
+/// name its card when it is clear.
+pub const HEARS_DRAWN_SELF: u16 = 1 << 15;
+
 /// The 903.9b entry of one commander's draw (CR 121.1, 903.9b): the draw of
 /// the commander itself may put it into the command zone instead.
 pub const fn commander_draw_def() -> ReplDef {
@@ -94,6 +99,7 @@ pub(super) fn add(
     // Engine point (CR 121.1, 903.9b): wrong, a draw meets no commander entry.
     if commander_drawable(slot, n) && !gx_state::mutant::on("commander-draw-unheard") {
         b.add(&entry_of(&commander_draw_def(), src, NIL), 0, Some(si))?;
+        b.zq |= HEARS_DRAWN_SELF;
     }
     Ok(())
 }
