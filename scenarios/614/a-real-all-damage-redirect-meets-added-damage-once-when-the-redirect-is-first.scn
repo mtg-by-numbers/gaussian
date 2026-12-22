@@ -1,0 +1,47 @@
+# CR 614.5, 614.9: a spell sends all the damage that would be dealt to its target this
+# turn to its caster. An effect of the attacking side adds 2 to damage dealt to an
+# opponent or an opponent's permanent. The player takes the redirect first: 3 go to the
+# caster, and the caster is an opponent of the source's controller, so the added 2 apply
+# there, once: 5.
+scenario a-real-all-damage-redirect-meets-added-damage-once-when-the-redirect-is-first
+cites 614.5 614.9
+source cr-rule 614.5
+seats 2
+format duel
+tag replace damage oracle
+def "Red Spell" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card Adder" oracle 8c3495bf-02e7-4ad9-949d-92eb3d2b662a
+def "Card Redirect" oracle e02164ba-34f8-4a5f-a05b-dd3ef3f8ceae
+def "Card Target" oracle 575d08b2-3150-47d2-8f83-e8bb1f184c0f
+
+[setup]
+card p2 hand "Card Redirect" as @sh
+card p2 battlefield "Card Target" as @target
+card p1 battlefield "Card Adder" as @more
+card p1 hand "Red Spell" as @bolt
+mana p1 {R}
+mana p2 {2}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt target @target
+p1 pass
+p2 cast @sh target @target
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+# Entry 1 of the offer is the redirect.
+p2 choose 1
+
+[expect]
+life p2 15
+damage @target 0
