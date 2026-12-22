@@ -45,6 +45,21 @@ fn patch_chain(patches: &[Patch], mut patch: u8) -> ([Link; MAX_PATCH_DEPTH], us
     (chain, len)
 }
 
+/// Whether the object in `slot` is a token that only has a double-faced card's
+/// copiable values (CR 707.8a, 712.9): its patch chain holds
+/// [`gx_prog::copy::SINGLE_FACED`]. A card is never marked, whatever it copies.
+pub fn single_faced_token(patches: &[Patch], slot: &Slot) -> bool {
+    if slot.status & status::TOKEN == 0 {
+        return false;
+    }
+    let (chain, len) = patch_chain(patches, copy_val::patch(slot.base));
+    let marked = chain
+        .iter()
+        .take(len)
+        .any(|&(t, _)| t == gx_prog::copy::SINGLE_FACED);
+    marked && !gx_state::mutant::on("single-faced-token-copy-turns")
+}
+
 /// A patch's size, when it has one, replaces the face's power and toughness.
 fn set_size(f: &mut Face, size: Option<(i16, i16)>) {
     if let Some((p, t)) = size {

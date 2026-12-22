@@ -1,0 +1,68 @@
+# CR 701.27c, 707.8a: a token is double-faced only when what it copies is double-faced. The copied permanent is a
+# single-faced card with a double-faced permanent's copiable values, so the token cannot transform.
+scenario a-token-copy-of-a-copy-of-a-double-faced-permanent-is-single-faced
+cites 701.27c
+source cr-rule 701.27c
+seats 2
+format duel
+def "CardA" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "CardB" oracle 9b5cf592-8385-4115-b27a-98f42bdf6329
+def "CardC" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 battlefield "CardB" as @gar
+card p1 hand "CardA" as @clone
+card p1 hand "CardC" as @echo
+card p1 hand "CardC" as @again
+await-copy @tok @gar
+await-copy @tok2 @tok
+mana p1 {U}{U}{U}{U}{U}{U}{C}{C}{C}{30}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @clone
+p1 pass
+p2 pass
+p1 choose @gar
+p1 cast @echo target @clone
+p1 pass
+p2 pass
+
+[expect]
+zone @tok battlefield
+power @tok 2
+
+[actions]
+p1 activate @tok
+p1 pass
+p2 pass
+
+[expect]
+power @tok 2
+toughness @tok 2
+not-keyword @tok flying
+
+# A copy of that token is single-faced too.
+[actions]
+p1 cast @again target @tok
+p1 pass
+p2 pass
+p1 activate @tok2
+p1 pass
+p2 pass
+
+[expect]
+power @tok2 2
+not-keyword @tok2 flying
+
+# The copied permanent's original is a double-faced card and does transform.
+[actions]
+p1 activate @gar
+p1 pass
+p2 pass
+
+[expect]
+power @gar 4

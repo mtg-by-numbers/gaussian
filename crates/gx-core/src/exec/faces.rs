@@ -7,6 +7,7 @@
 //! tokens or faces never enters this module.
 
 use crate::trigger::repl_reflex::card_operand;
+use gx_prog::copy::SINGLE_FACED;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::emit::patch::{PatchBody, patch_body_to_words};
 use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face};
@@ -15,7 +16,7 @@ use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, copy_val};
+use gx_view::ce::part::{Face, copy_val, layout};
 use gx_view::derive::{Buffer, Source};
 
 pub(crate) mod door;
@@ -237,21 +238,38 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         }
-        let v = if template != 0 {
+        let mut v = v;
+        for template in [template, self.single_face_mark(g, src, card)] {
+            if template == 0 {
+                continue;
+            }
             let body = PatchBody {
                 parent: copy_val::patch(v),
                 template,
                 size: None,
             };
             let patch = self.stage_patch(g, &body, pc)?;
-            copy_val::pack(card, face, patch)
-        } else {
-            v
-        };
+            v = copy_val::pack(card, face, patch);
+        }
         if !self.open {
             self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
         }
         self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped, None), pc)
+    }
+
+    /// [`SINGLE_FACED`] when object `src`, whose copiable values are of card
+    /// `card`, is represented by a single-faced card and `card` is
+    /// double-faced (CR 707.8a), else `0`. The card in `src`'s slot is the
+    /// one that represents it, also once it has left the battlefield.
+    fn single_face_mark<G: EmitStore + ?Sized>(&self, g: &mut G, src: u32, card: u16) -> u16 {
+        let prog = self.work.derive.prog;
+        let double = |c| matches!(prog.layout(c), layout::TRANSFORMING | layout::MODAL);
+        let slot = usize::from(ObjRef::from_u32(src).slot);
+        let own = g.regions().slots.get(slot).map(|s| s.card);
+        match own {
+            Some(own) if double(card) && !double(own) => SINGLE_FACED,
+            _ => 0,
+        }
     }
 
     /// Reuses an identical staged `PatchAdd` in this batch, or (nothing staged
@@ -286,7 +304,6 @@ impl Exec<'_> {
             }
         }
         if self.staged == 0
-            && body.size.is_some()
             && let Some(id) = live_patch(g, body)
         {
             return Ok(id);
@@ -690,7 +707,13 @@ impl Exec<'_> {
 #[inline(never)]
 fn live_patch<G: EmitStore + ?Sized>(g: &mut G, body: &PatchBody) -> Option<u8> {
     let (parent, template) = (body.parent, body.template);
-    let (p, t) = body.size?;
+    // A mark has no size and is reused like a sized patch: one row serves every
+    // single-faced token of a chain.
+    let (flags, p, t) = match body.size {
+        Some((p, t)) => (1, p, t),
+        None if template == SINGLE_FACED => (0, 0, 0),
+        None => return None,
+    };
     let r = g.regions();
     r.patches
         .iter()
@@ -700,7 +723,7 @@ fn live_patch<G: EmitStore + ?Sized>(g: &mut G, body: &PatchBody) -> Option<u8> 
                 .get(i / 32)
                 .is_some_and(|w| w & (1 << (i % 32)) == 0)
                 && row.refs < 128
-                && (row.parent, row.template, row.flags) == (parent, template, 1)
+                && (row.parent, row.template, row.flags) == (parent, template, flags)
                 && (row.power, row.toughness) == (p, t)
         })
         .and_then(|(i, _)| u8::try_from(i + 1).ok())

@@ -111,7 +111,7 @@ pub mod party;
 pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
 pub use copy::{
     ability_face, copied_over, copies, face_of, face_of_patched, printed_face, rewrites_abilities,
-    values_patched,
+    single_faced_token, values_patched,
 };
 pub(crate) use dep::{
     reads_colours as dep_reads_colours, reads_keywords as dep_reads_keywords,
