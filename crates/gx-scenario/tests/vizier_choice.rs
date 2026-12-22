@@ -24,6 +24,9 @@ const FILLER: &str = "17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24";
 /// A permanent with an activated surveil 1.
 const SURVEILER: &str = "58321467-41d6-4419-bcb2-cd3e60f677b3";
 
+/// An instant (cost `{2}{R}`) that deals 2 damage to any target, with rebound.
+const ECHO: &str = "056c3b7d-b603-40b8-8404-18c2eb7e7129";
+
 /// A Vehicle with crew 2 (printed ability 2).
 const CART: &str = "73da9297-4c7c-4388-820f-1189b5aa0b98";
 /// A 1-power creature; two crew it.
@@ -183,6 +186,42 @@ fn surveil_source_sentinel_keeps_the_card_on_top() {
     );
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["A.library.objects = [$bottom, $top]", "$top.zone = A.library"]);
+}
+
+/// Casts the rebound spell at B, plays on to the trigger at A's next upkeep and
+/// runs `then` as it resolves.
+fn rebound(then: &str) -> (Code, String) {
+    run(
+        &format!(
+            "mana A = {{ red: 1, colorless: 2 }};\n\
+             card oracle \"{ECHO}\" as $echo {{ owner = A; zone = hand; }}\n\
+             card oracle \"{FILLER}\" as $draw {{ owner = B; zone = library; }}"
+        ),
+        &format!(
+            "A cast $echo targeting B;\nA attack [] at B;\nB attack [] at A;\n\
+             B pass priority;\nA pass priority;\nB pass priority;\nA pass priority;\n\
+             A pass priority;\nB pass priority;\n{then}"
+        ),
+    )
+}
+
+/// The rebound card is the source of its trigger and the one card on the pick
+/// list: naming it casts it, and only an empty answer declines
+/// (CR 608.2d, 702.88a).
+#[test]
+fn a_source_on_its_own_pick_list_is_a_pick() {
+    if !have_release() {
+        return;
+    }
+    let (code, out) = rebound(
+        "A choose for $echo choice 0 = $echo;\nA choose for $echo choice 0 = B;\n\
+         A pass priority;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$echo.zone = A.graveyard", "B.life = 16"]);
+    let (code, out) = rebound("A choose for $echo choice 0 = [];");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$echo.zone = exile", "B.life = 18"]);
 }
 
 #[test]

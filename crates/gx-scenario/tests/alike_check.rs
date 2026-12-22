@@ -7,9 +7,10 @@ gx_alloc::install!();
 use gx_scenario::ledger::{self, alike};
 use gx_scenario::run;
 
-/// One run of every wrong engine over the corpus (about the cost of `gx-ledger`).
+/// One run of every wrong engine over the corpus (about the cost of `gx-ledger`), a
+/// Bazel shard of its own for its four threads (`BUILD.bazel`, `shard_cpus`).
 #[test]
-fn no_wrong_engine_is_an_unlisted_copy_of_another() {
+fn no_wrong_engine_is_an_unlisted_copy_of_another_shard_a() {
     let root = ledger::root().expect("repo root");
     let inputs = ledger::inputs(&root).expect("ledger inputs");
     let results = run::run_real_par(&root, &inputs.pin);

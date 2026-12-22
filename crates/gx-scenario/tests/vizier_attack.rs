@@ -12,6 +12,8 @@ use gx_scenario::vizier::answer;
 
 /// A vanilla 2/2 green creature.
 const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
+/// A 1/3 creature with menace.
+const MENACE: &str = "84557d9d-ee22-46c9-8f4a-62a440fb302f";
 /// A planeswalker.
 const WALKER: &str = "de08f5d4-8868-4d0f-8c0e-d0d3a2105581";
 
@@ -135,4 +137,52 @@ fn a_band_without_banding_is_illegal() {
     let st = bands(&[(BEAR, "a"), (BEAR, "b")]);
     let (code, out) = once(&st, "A attack [$a, $b] at B band [$a, $b] hold;");
     assert_eq!(code, Code::Illegal, "{out}");
+}
+
+/// An attacker with menace, a plain one, and three creatures that may block,
+/// `$b1` to `$b3` in ascending slots.
+fn menace_board() -> String {
+    [
+        card(MENACE, "horns", "A", ""),
+        card(BEAR, "plain", "A", ""),
+        card(BEAR, "b1", "B", ""),
+        card(BEAR, "b2", "B", ""),
+        card(BEAR, "b3", "B", ""),
+    ]
+    .concat()
+}
+
+/// A declaration of blocks is one action checked as a whole, so neither its
+/// written order nor the blockers' slots make it illegal: the two blockers of
+/// the creature with menace have the third one between them
+/// (CR 509.1a, 509.1b, 702.111b).
+#[test]
+fn menace_blockers_apart_in_slot_order_are_legal_in_every_written_order() {
+    if !have_release() {
+        return;
+    }
+    let [x, y, z] = ["$b1 -> $horns", "$b2 -> $plain", "$b3 -> $horns"];
+    let mut seen: Option<String> = None;
+    for p in [[x, y, z], [x, z, y], [y, x, z], [y, z, x], [z, x, y], [z, y, x]] {
+        let act = format!("A attack [$horns, $plain] at B hold;\nB block [{}];", p.join(", "));
+        let (code, out) = run(&menace_board(), &act);
+        assert_eq!(code, Code::Legal, "{act}\n{out}");
+        has(&out, &["B.life = 20"]);
+        // Every order is the same declaration.
+        assert_eq!(seen.get_or_insert_with(|| out.clone()), &out, "{act}");
+    }
+}
+
+/// Grouping the pairs hides no fault: one blocker for the creature with menace
+/// is illegal, alone or beside a legal block (CR 509.1b, 702.111b).
+#[test]
+fn one_blocker_for_a_menace_attacker_stays_illegal() {
+    if !have_release() {
+        return;
+    }
+    for pairs in ["$b2 -> $horns", "$b1 -> $horns, $b2 -> $plain", "$b1 -> $plain, $b2 -> $horns"] {
+        let act = format!("A attack [$horns, $plain] at B hold;\nB block [{pairs}];");
+        let (code, out) = once(&menace_board(), &act);
+        assert_eq!(code, Code::Illegal, "{pairs}\n{out}");
+    }
 }

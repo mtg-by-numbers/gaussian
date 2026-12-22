@@ -15,6 +15,18 @@ impl Driver<'_> {
         }
     }
 
+    /// The pairs in the order the engine takes them: ascending blocker slot,
+    /// then every pair on one attacker together. A declaration is one action
+    /// (CR 509.1a), but once a creature blocks an attacker with menace the
+    /// engine offers only blocks that complete it (CR 509.1b, 702.111b).
+    fn block_order<'p>(&mut self, pairs: &'p [(String, String)]) -> Vec<&'p (String, String)> {
+        let mut order: Vec<_> = pairs.iter().collect();
+        order.sort_by_key(|(b, _)| self.slot_of(b));
+        let attackers: Vec<&str> = order.iter().map(|(_, at)| at.as_str()).collect();
+        order.sort_by_key(|(_, at)| attackers.iter().position(|a| a == at));
+        order
+    }
+
     pub(super) fn attack(
         &mut self,
         idx: usize,
@@ -132,9 +144,7 @@ impl Driver<'_> {
         pairs: &[(String, String)],
     ) -> Result<(), Refusal> {
         if self.pass_until(by, "blockers")? {
-            let mut order: Vec<&(String, String)> = pairs.iter().collect();
-            order.sort_by_key(|(b, _)| self.slot_of(b));
-            for (b, at) in order {
+            for (b, at) in self.block_order(pairs) {
                 let args = vec![self.handle(b)?, self.handle(at)?];
                 self.apply(by, Verb::Block, args)?;
             }
