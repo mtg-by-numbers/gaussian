@@ -1,0 +1,76 @@
+# CR 701.21a, 118.3: a player can sacrifice only a permanent they control, and a
+# cost that can't be paid is not paid. p1's Card A (Oracle id
+# fef502af-6e79-4c55-a86a-b45adb3fc64a) gets its third counter and its state
+# trigger waits; p2 takes it with Card G (Oracle id
+# 1dae6f39-2cbd-485c-b190-017a26401fd4). As the trigger resolves p1 sacrifices
+# nothing and nothing is destroyed. It triggers again for p2, who controls it
+# and pays.
+scenario a-real-required-payment-does-not-sacrifice-a-source-another-player-took
+cites 701.21a
+source cr-rule 701.21a
+seats 2
+format duel
+tag trigger control oracle
+def "Card A" oracle fef502af-6e79-4c55-a86a-b45adb3fc64a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card E" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Card F" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+def "Card G" oracle 1dae6f39-2cbd-485c-b190-017a26401fd4
+def "Card H" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @it counter plague 2
+card p1 battlefield "Card B" as @bear
+card p1 battlefield "Card C" as @swamp
+card p1 battlefield "Card D" as @forest
+card p1 battlefield "Card E" as @wastes
+card p2 battlefield "Card F" as @orrery
+card p2 battlefield "Card H" as @m1
+card p2 battlefield "Card H" as @m2
+card p2 battlefield "Card H" as @m3
+card p2 battlefield "Card H" as @m4
+card p2 battlefield "Card H" as @m5
+card p2 hand "Card G" as @take
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @swamp
+p1 activate @forest
+p1 activate @wastes
+p1 activate @it
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 activate @m1
+p2 activate @m2
+p2 activate @m3
+p2 activate @m4
+p2 activate @m5
+p2 cast @take
+p2 pass
+p1 pass
+p2 choose target @it
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @it battlefield
+controller @it p2
+zone @bear battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @it graveyard
+zone @bear graveyard
+zone @take graveyard

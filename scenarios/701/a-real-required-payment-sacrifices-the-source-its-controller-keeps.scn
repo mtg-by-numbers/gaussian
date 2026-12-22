@@ -1,0 +1,41 @@
+# CR 701.21a: control of the source-taken board. p1 keeps its Card A (Oracle id
+# fef502af-6e79-4c55-a86a-b45adb3fc64a) as its state trigger resolves, so p1
+# sacrifices it and every nonland permanent is destroyed.
+scenario a-real-required-payment-sacrifices-the-source-its-controller-keeps
+cites 701.21a
+source cr-rule 701.21a
+seats 2
+format duel
+tag trigger control oracle
+def "Card A" oracle fef502af-6e79-4c55-a86a-b45adb3fc64a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card E" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+card p1 battlefield "Card A" as @it counter plague 2
+card p1 battlefield "Card B" as @bear
+card p1 battlefield "Card C" as @swamp
+card p1 battlefield "Card D" as @forest
+card p1 battlefield "Card E" as @wastes
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @swamp
+p1 activate @forest
+p1 activate @wastes
+p1 activate @it
+p1 pass
+p2 pass
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+zone @it graveyard
+zone @bear graveyard
+zone @swamp battlefield

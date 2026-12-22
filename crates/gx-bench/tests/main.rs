@@ -96,6 +96,7 @@ files! {
     real_role_pile = "real_role_pile.rs",
     real_rule = "real_rule.rs",
     real_sac_mana = "real_sac_mana.rs",
+    real_sac_payment_taken = "real_sac_payment_taken.rs",
     real_saga = "real_saga.rs",
     real_split = "real_split.rs",
     real_split_mechs = "real_split_mechs.rs",
