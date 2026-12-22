@@ -34,7 +34,8 @@
 //! finding's board cut down one card at a time while the finding stays; `--board "BATTLEFIELD;
 //! HAND;GRAVEYARD;LIFE"` (Oracle ids) checks one board (`--hands`: without the opening seven), `--trace` prints every node searched.
 //! `offers --boards-corpus` prints each linkable card's roles and payment shapes, the list
-//! `corpus.rs` was cut from.
+//! `corpus.rs` was cut from. `--listed` and `--listed-diff` compare what two heads list
+//! (`listed.rs`).
 
 use std::collections::BTreeMap;
 
@@ -44,6 +45,8 @@ use gx_core::control::{Decision, Outcome, Topic};
 use gx_core::legal::{class, class_of, operand};
 use gx_state::zone;
 
+#[path = "listed.rs"]
+pub mod listed;
 #[path = "reducers.rs"]
 mod reducers;
 
@@ -177,6 +180,8 @@ pub struct Boards {
     /// Decisions posed with one option under automatic payment that are not `ONEOPT` findings
     /// (topics other than `Mana`), by kind and topic: context only.
     pub context: BTreeMap<String, u64>,
+    /// What each board lists, to compare two heads (`listed.rs`, #6350).
+    pub plays: listed::Listed,
     /// Every finding, with its seed.
     pub found: Vec<(u64, Finding)>,
     /// The seed of the board being checked.
@@ -244,6 +249,10 @@ pub fn check(
     if trace {
         eprintln!("board: {}; listed {plain:x?}", live.board());
     }
+    let named = |&c| what(&live, c).map(|(id, (k, a, m))| format!("{id}:{k}.{a}.{m}"));
+    let mut plays: Vec<String> = plain.iter().filter_map(named).collect();
+    plays.sort_unstable();
+    b.plays.insert(b.seed, plays);
     for (i, &c) in plain.iter().enumerate() {
         let Some((card, what)) = what(&live, c) else {
             continue;
@@ -627,6 +636,9 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
                 _ => format!(" error={}", f.error),
             }
         );
+    }
+    if listed::SHOW.load(std::sync::atomic::Ordering::Relaxed) {
+        print!("{}", listed::lines(&b.plays));
     }
     let n = |k| b.found.iter().filter(|(_, f)| f.kind == k).count();
     let ctx: Vec<String> = b.context.iter().map(|(k, v)| format!("{k}={v}")).collect();

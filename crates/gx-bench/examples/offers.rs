@@ -5,11 +5,13 @@
 //! direction, a payable action that is not listed (#5170). See `offers/under.rs`.
 //! `offers --boards [--first S] [--seeds N] [--min] [--strict] [--taps|--herd|--hands] [--windows]`, `offers --board "BF;HAND;GY;LIFE"`
 //! and `offers --boards-corpus [--per K]`: both directions on seeded boards. See `offers/boards.rs`.
+//! `offers --boards --listed` and `offers --listed-diff BASE HEAD`: what two heads list. See
+//! `offers/listed.rs`.
 
 #[path = "offers/mod.rs"]
 mod offers;
 
 fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    offers::cli(&args)
+    offers::boards::listed::cli(&args).unwrap_or_else(|| offers::cli(&args))
 }

@@ -855,3 +855,44 @@ fn a_capacity_stall_under_automatic_payment_is_a_finding() {
         assert_eq!(kinds, want, "finishes {finishes}");
     }
 }
+
+/// A play one head lists and another does not is named, though no finding changes (#6350): the
+/// loss that reaches no `UNDER` (a play the check cannot begin, or one over its budget) is seen.
+#[test]
+fn a_play_that_stops_being_listed_is_named() {
+    use offers::boards::listed::{diff, lines, parse};
+    let base = parse("noise\nLISTED seed=1 a:1.0.0 b:2.0.0 b:2.0.0\nLISTED seed=2 a:1.0.0\n");
+    assert_eq!(parse(&lines(&base)), base);
+    let same = diff(&base, &base);
+    assert_eq!(same, (vec!["offers --listed-diff: 0 of 2 boards differ".to_owned()], false));
+    let (out, lost) = diff(&base, &parse("LISTED seed=1 a:1.0.0 b:2.0.0 c:1.0.0\n"));
+    assert!(lost);
+    assert_eq!(
+        out,
+        [
+            "LOST seed=1 b:2.0.0",
+            "GAINED seed=1 c:1.0.0",
+            "SKIPPED seed=2 played only by base",
+            "offers --listed-diff: 2 of 2 boards differ",
+        ]
+    );
+    assert!(!diff(&parse("LISTED seed=1\n"), &parse("LISTED seed=1 a:1.0.0\n")).1);
+    assert!(diff(&parse(""), &parse("")).1, "two empty outputs compare nothing");
+}
+
+/// The boards record what they list, one line for each board played.
+#[test]
+fn the_seeded_boards_record_what_they_list() {
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => {
+            return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    let mut b = Boards::default();
+    boards::run(&pool, &offers::corpus::CORPUS, 1..=4, 300, &mut b);
+    assert_eq!(b.plays.len() as u64, b.played);
+    assert_eq!(b.plays.values().map(|p| p.len() as u64).sum::<u64>(), b.listed);
+    assert!(b.listed > 0);
+}
