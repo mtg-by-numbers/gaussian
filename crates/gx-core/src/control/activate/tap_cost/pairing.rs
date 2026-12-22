@@ -12,13 +12,39 @@
 //! can be paid. Where they too fail, a walk may still have counted a tap cost short: then
 //! the bound of [`More`] decides, from above, so in doubt the ability stays listed.
 
-use super::super::potential::{life_cost, pays_for_taps};
-use super::super::{Met, plain, try_potential_into_without_life};
-use super::another::{PEERS, after, made_by, strike};
+use super::super::potential::{life_cost, pays_for_taps, takes_untapped};
+use super::super::{Met, plain, try_potential_into_without_life, walk};
+use super::another::{PEERS, Tapped, after, made_by, strike};
 use super::more::More;
 use super::*;
 use crate::mana::Supply;
 use gx_state::event::mana as unit;
+
+/// Whether some mana ability of `seat` has a cost a tapped permanent can pay: it takes
+/// another by no tap, or gives up its own source without `{T}` (CR 118.3, 701.21a).
+#[cold]
+#[inline(never)]
+pub(in crate::control::activate) fn takes_tapped<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    let (prog, mut found) = (cx.env.derive.prog, false);
+    walk(cx, seat, true, true, |cx, slot, want| {
+        let at = plain::face_of(cx.g, &*cx.d, prog, slot);
+        found |= (0..64u8).filter(|i| want >> i & 1 != 0).any(|i| {
+            plain::ability_in(&*cx.d, prog, at, slot, i).is_some_and(|(ab, _)| {
+                ab.mana && (takes_untapped(&ab) || (!ab.tap && costs::removes_self(&ab)))
+            })
+        });
+        Ok(!found)
+    })?;
+    Ok(found)
+}
 
 /// Of the abilities `open` of the permanent in `slot` (its face `at`), which all give the
 /// source up, those `total` stays payable after when some tap cost of another source takes
@@ -38,8 +64,6 @@ pub(in crate::control::activate) fn again<
     (total, admit): (&WidePips, u128),
 ) -> Result<u64, StepError> {
     let (prog, mut live) = (cx.env.derive.prog, 0u64);
-    let skip = [Some(slot), bar.reserved()];
-    let who = (seat, skip, bar.lost.as_ref(), bar.outer_reserved());
     while open != 0 {
         // The abilities that pay the same life share their walks (CR 119.4), if all of them
         // leave the source tapped or all of them take it away (CR 701.21a).
@@ -57,23 +81,29 @@ pub(in crate::control::activate) fn again<
         }
         let Some((life, gone)) = same else { break };
         open &= !group;
+        // What `{T}` alone gives up is tapped and still there: another cost can sacrifice
+        // it (CR 118.3, 701.21a). Engine point (wrong): it is gone.
+        let stays = !gone && !gx_state::mutant::on("pay-window-tapped-source-is-gone");
+        let (tapped, mut lost) = after(Some(slot), [None; TAP_SET_MAX], bar);
+        let gone = gone && !gx_state::mutant::on("pay-window-gone-source-only-tapped");
+        if let Some(w) = lost.get_mut(usize::from(slot) / 32) {
+            *w |= u32::from(gone) << (slot % 32);
+        }
+        let skip = Tapped([bar.reserved(), (!stays).then_some(slot)], &tapped);
+        let how = (skip, Some(&lost), bar.outer_reserved());
         let (mut s, mut met) = (Supply::of([0; unit::CELLS]), Met::new());
-        let how = (skip, who.2, who.3);
         try_potential_into_without_life(cx, seat, how, (life, 0), (&mut s, Some(&mut met), None))?;
         let (made, m) = made_by(cx, seat, (slot, at, group), true)?;
         let (made, mut rest) = (made.get(..m).unwrap_or(&[]), group);
-        pays_for_taps(cx, who, (life, 0), &met, &mut |s| {
-            strike(made, &mut rest, s, (total, admit))
-        })?;
+        if !strike(made, &mut rest, &s, (total, admit)) {
+            pays_for_taps(cx, (seat, how.0, how.1, how.2), (life, 0), &met, &mut |s| {
+                strike(made, &mut rest, s, (total, admit))
+            })?;
+        }
         if rest != 0 && !gx_state::mutant::on("pay-window-short-walk-unsaid") {
             // A walk can count a tap cost short, and no pairing then shows it: what the
             // costs may add at most says what stays open (`more`).
             let more = More::of(cx, seat, bar)?;
-            let (tapped, mut lost) = after(Some(slot), [None; TAP_SET_MAX], bar);
-            let gone = gone && !gx_state::mutant::on("pay-window-gone-source-only-tapped");
-            if let Some(w) = lost.get_mut(usize::from(slot) / 32) {
-                *w |= u32::from(gone) << (slot % 32);
-            }
             rest &= !more.may_pay(cx, (seat, life, bar), (&tapped, &lost), (&s, rest), |s| {
                 (made.iter().filter(|a| a.pays(s, total, admit))).fold(0, |m, a| m | a.bit)
             })?;

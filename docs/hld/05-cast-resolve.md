@@ -475,8 +475,10 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   what may still pay stays listed, though nothing on the board may finish it (#6408);
   a source its ability took away adds nothing to that bound (CR 701.21a). That second
   look only adds to the list, and only runs where a tap cost could take another
-  permanent. A source with one
-  ability, an ability with a mana cost, and a window whose pool
+  permanent, or where some mana ability can take a permanent that is already tapped:
+  a source tapped for its mana is still on the battlefield, so another cost can
+  sacrifice it (CR 118.3, 701.21a), and the second look counts it as tapped, not
+  gone (#6923). A source with one ability, an ability with a mana cost, and a window whose pool
   already pays are not tested (`activate::sacrifice`,
   `crates/gx-core/tests/mana_window_exact.rs`). An ability whose cost taps
   another permanent has the stricter test of the next item. The cast and activation
