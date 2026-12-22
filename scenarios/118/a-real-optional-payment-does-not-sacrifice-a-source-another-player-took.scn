@@ -1,12 +1,12 @@
-# CR 701.21a, 118.3: a player can sacrifice only a permanent they control, and a
+# CR 118.3, 701.21a: a player can sacrifice only a permanent they control, and a
 # cost that can't be paid is not paid. p1's Card A (Oracle id
 # 9331cfd7-a818-45ed-9e4a-4d3c381052e0) triggers; p2 takes it with Card E
 # (Oracle id adf41d29-403d-4936-9689-3148d103e700) while the trigger waits. p1
 # is not asked to sacrifice it, so the trigger leaves the stack above Card B
 # (Oracle id 05e9b55e-6329-48ec-b7d7-24c6b9692244) and the target stays.
 scenario a-real-optional-payment-does-not-sacrifice-a-source-another-player-took
-cites 701.21a
-source cr-rule 701.21a
+cites 118.3
+source cr-rule 118.3
 seats 2
 format duel
 tag trigger control oracle

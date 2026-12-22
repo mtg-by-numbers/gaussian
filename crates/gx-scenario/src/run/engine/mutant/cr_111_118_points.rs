@@ -128,7 +128,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PaymentSacrificesTaken,
-        &["701.21a"],
+        &["701.21a", "118.3"],
         &[
             "a-real-required-payment-does-not-sacrifice-a-source-another-player-took",
             "a-real-optional-payment-does-not-sacrifice-a-source-another-player-took",
