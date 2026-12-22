@@ -1,0 +1,36 @@
+# The Aura of Oracle id bbb2ac2e is destroyed with its ability on the stack: the
+# ability does not need its source (CR 113.7a), and it finds the creature the
+# Aura was last attached to (CR 608.2h). The type is still chosen and set.
+scenario a-type-choice-of-an-aura-that-left-reaches-its-last-host
+cites 608.2h 113.7a
+source cr-rule 608.2h
+seats 2
+format duel
+tag layers choose subtype lki oracle
+def "Type Mask" oracle bbb2ac2e-de5c-441a-9707-5ced64df43a6
+def "Goblin Host" oracle ee969637-a20e-4163-97c0-9fd5cb17b741
+
+[setup]
+card p1 battlefield "Goblin Host" as @host
+card p1 battlefield "Type Mask" attached @host as @mask
+mana p1 {1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mask
+p1 op DESTROY @mask
+
+[expect]
+zone @mask graveyard
+
+[actions]
+p1 pass
+p2 pass
+p1 choose Elf
+
+[expect]
+subtype @host Elf
+not-subtype @host Goblin

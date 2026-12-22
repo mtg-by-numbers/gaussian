@@ -227,6 +227,9 @@ impl Text<'_> {
         let held = [&self.made, &self.picked, &self.exiled, &self.returned];
         floor = held.into_iter().flatten().fold(floor, |f, &r| f.max(r + 1));
         floor = floor.max(super::pay::live_floor(self));
+        if let Some(r) = super::choose_type::kept(self) {
+            floor = floor.max(r + 1);
+        }
         floor
     }
 

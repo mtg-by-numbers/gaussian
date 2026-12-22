@@ -1,0 +1,36 @@
+# A real creature (Oracle id 7108f2a2) has an ability that makes each creature
+# its controller controls the creature type chosen as it resolves (CR 608.2d,
+# 611.2c). The set is found after the choice, and each creature in it gets the
+# chosen type in place of its own (CR 613.1d); an opponent's creature does not.
+scenario a-real-type-choice-reaches-each-creature-its-player-controls
+cites 205.3m
+source cr-rule 205.3m
+seats 2
+format duel
+tag layers choose subtype oracle
+def "Type Caster" oracle 7108f2a2-1541-4bbf-aeb8-2a892a6dc337
+def "Goblin Host" oracle ee969637-a20e-4163-97c0-9fd5cb17b741
+
+[setup]
+card p1 battlefield "Type Caster" as @caster
+card p1 battlefield "Goblin Host" as @mine
+card p2 battlefield "Goblin Host" as @theirs
+mana p1 {2}{U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @caster ability 1
+p1 pass
+p2 pass
+p1 choose Elf
+
+[expect]
+subtype @caster Elf
+not-subtype @caster Illusion
+subtype @mine Elf
+not-subtype @mine Goblin
+subtype @theirs Goblin
+not-subtype @theirs Elf

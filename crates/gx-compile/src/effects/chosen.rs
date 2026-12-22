@@ -13,7 +13,7 @@ use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
 
 /// Whether `x` sets the creature types to the chosen one.
-pub(super) fn reads(x: &Continuous) -> bool {
+pub(crate) fn reads(x: &Continuous) -> bool {
     x.changes
         .iter()
         .any(|c| matches!(c, Change::Cda(x) if x.change == CdaChange::SetChosenType && !x.cda))

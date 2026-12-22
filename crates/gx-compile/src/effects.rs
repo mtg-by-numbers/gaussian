@@ -34,6 +34,7 @@
 
 mod block;
 mod chosen;
+pub(crate) use chosen::reads as sets_chosen_type;
 mod dynamic;
 mod grant;
 mod merge;
