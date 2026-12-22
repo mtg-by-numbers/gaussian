@@ -35,6 +35,8 @@ group! {
     DayNightHearsTheFirst,
     /// The check turns a daybound permanent with its back face up and a nightbound one with its front face up, not the reverse (CR 702.145c, 702.145f).
     BoundTurnsTheWrongFace,
+    /// A daybound card at night takes its back face only after its front face's entry and the grants that match it (CR 616.1d).
+    DayboundTurnsAfterEntry,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -53,6 +55,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NightboundAloneMakesDay, "nightbound-alone-makes-day"),
     (M::DayNightHearsTheFirst, "day-night-hears-the-first"),
     (M::BoundTurnsTheWrongFace, "bound-turns-the-wrong-face"),
+    (M::DayboundTurnsAfterEntry, "daybound-turns-after-entry"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -161,6 +164,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.145f"],
         &["a-copy-of-a-nightbound-permanent-is-not-turned-back-and-forth-at-day"],
     ),
+    (
+        M::DayboundTurnsAfterEntry,
+        &["616.1d"],
+        &["daybound-enters-transformed-before-counter-replacements"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -179,4 +187,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NightboundAloneMakesDay, "gx-core::control::daynight"),
     (M::DayNightHearsTheFirst, "gx-core::trigger::program"),
     (M::BoundTurnsTheWrongFace, "gx-core::control::daynight"),
+    (M::DayboundTurnsAfterEntry, "gx-core::act::entering::bound"),
 ];
