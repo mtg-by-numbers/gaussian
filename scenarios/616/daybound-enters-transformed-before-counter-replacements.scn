@@ -1,0 +1,53 @@
+# CR 616.1d, 702.145b: at night a daybound card enters with its back face up, and
+# that is applied before the other entry replacements. Those are then matched
+# against the permanent as it would exist (CR 616.1f, 614.12): the Card A that
+# chose the front face's type no longer applies, so the 4/4 back face gets one
+# counter, not two.
+scenario daybound-enters-transformed-before-counter-replacements
+cites 616.1d
+source cr-rule 616.1d
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 1f91297a-ec2b-4ea8-9198-aa1daac20ff8
+def "Card B" oracle 8669f2e1-3e98-4fa5-ba4f-a0860b92c609
+
+[setup]
+day-night night
+card p1 hand "Card A" as @mim2
+card p1 hand "Card A" as @mim
+card p1 hand "Card B" as @w
+mana p1 {9}{R}{R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mim
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Human
+p1 cast @mim2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Werewolf
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+back-face-up @w
+power @w 5
+toughness @w 5
+subtype @w Werewolf
+not-subtype @w Human

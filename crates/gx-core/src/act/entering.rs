@@ -594,10 +594,8 @@ where
     let mut choosing = false;
     let mut i = 0;
     while i < rows.n {
-        let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
-        let Some((si, own_entry)) =
-            own::entering_move(g, pcx.prog, rows.rows(), &ev, has_entries, has_grants)
-        else {
+        let entry = bound::entering(g, pcx.prog, rows, i, (has_entries, has_grants))?;
+        let Some((ev, si, own_entry)) = entry else {
             i += 1;
             continue;
         };
