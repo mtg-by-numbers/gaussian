@@ -5,7 +5,7 @@
 use super::slot_of;
 use gx_state::event::emit::pile::with_orig_dest;
 use gx_state::event::{EmitStore, Event, EventKind as K};
-use gx_state::zone::{self, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 /// The amount field of a row: damage, life, counters.
 pub(super) fn amount(ev: &Event) -> u32 {
@@ -46,7 +46,12 @@ pub(super) fn with_amount(ev: &Event, n: u32) -> Event {
 /// sent to the command zone keeps the destination it had, for the components
 /// that are not commanders (CR 903.9b, 903.9c).
 pub(super) fn redirected<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, to: u8) -> Event {
-    let out = ev.with_c(pack_dest(to, Pos::Top));
+    let dest = pack_dest(to, Pos::Top);
+    // CR 121.1, 903.9b: the card a draw would put into the hand.
+    if ev.event_kind() == Some(K::Draw) {
+        return Event::zone_move(ev.batch, ev.a, dest, Cause::Effect);
+    }
+    let out = ev.with_c(dest);
     let pile = slot_of(g, ev.a)
         .and_then(|si| g.regions().slots.get(si).map(|s| s.pile != 0))
         .unwrap_or(false);
