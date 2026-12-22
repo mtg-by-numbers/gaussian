@@ -290,16 +290,14 @@ gx_tests(
     # Each of the four slow census files gets a target of its own (23 to 28 s of test time each on a
     # busy machine; they filled one 85 s bundle together with the corpus run), and the corpus file's
     # first mutation shard (29 s) and its corpus run (42 s) one each.
-    # `alike_check` runs its wrong engines on two threads of its own (cpu:2).
-    heavy = ["alike_check"],
     solo = [
         "cite_homes",
         "real",
         "template",
     ],
-    shards = {"corpus": ["0", "a"]},
-    # The corpus run proves every scenario on every wrong engine: four threads of its own.
-    shard_cpus = {"corpus_a": 4},
+    shards = {"alike_check": ["a"], "corpus": ["0", "a"]},
+    # Both run every wrong engine over the corpus: four threads of their own each.
+    shard_cpus = {"alike_check_a": 4, "corpus_a": 4},
     oracle = ORACLE,
     data = {
         "activate_index": LEDGER_DATA,
