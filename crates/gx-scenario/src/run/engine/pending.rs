@@ -33,9 +33,25 @@ pub struct PendingChoice {
     pub exert: bool,
     /// Whether the decision is a spell's optional splice picks (CR 702.47a).
     pub splice: bool,
+    /// What an `OPTION` decision's numbers stand for; `None` for another kind.
+    pub options: Option<Options>,
     /// The code that declines the open replacement, when it is a commander's
     /// move to its owner's hand or library that the owner may decline (CR 903.9b).
     pub decline: Option<u32>,
+}
+
+/// What the numbers of an option decision stand for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Options {
+    /// Printed options or colours, one of them (CR 608.2d, 700.2).
+    OneOf,
+    /// Printed options or colours, one or more of them, one at a time
+    /// (CR 105.3, 608.2d).
+    SomeOf,
+    /// An amount the instruction takes as it is (CR 107.1b).
+    Amount,
+    /// An amount to pay, `0` paying nothing (CR 118.12, 107.14).
+    Payment,
 }
 
 /// A priority-decision action probed before settling the stack.
@@ -369,11 +385,13 @@ impl<G: Layout> Game<G> {
             })
         };
         let splice = self.splice_picks(&dec);
+        let options = (ckind == Some(ckind::OPTION)).then(|| self.options_of(&dec));
         let decline = self.commander_decline(&dec, &choices);
         Ok(Some(PendingChoice {
             decline,
             splice,
             exert,
+            options,
             topic,
             required,
             ckind,

@@ -3,6 +3,7 @@
 //! question is about (CR 702.116a), and the regeneration shields standing on
 //! each permanent (CR 701.19a, 616.1).
 
+use super::pending::Options;
 use super::snapshot::{resolve_dest, resolve_obj};
 use super::{CoreEngine, Either, Game, Layout};
 use gx_core::control as ctl;
@@ -70,6 +71,42 @@ impl<G: Layout> Game<G> {
         let at = usize::from(res.at) + offset_of!(FrameResolve, regs) + 4 * usize::from(reg);
         let seat = u32::from_le_bytes(r.frames.get(at..at + 4)?.try_into().ok()?);
         u8::try_from(seat).ok()
+    }
+
+    /// What the open option decision `dec` numbers, read from the suspended
+    /// `Resolve` frame: a `CHOOSE_VALUE` whose answer the next instruction
+    /// branches on (`EQ`, `JUMP_IF`) picks one of the printed lists, one
+    /// that does not is an amount, and no `CHOOSE_VALUE` at all is a
+    /// payment's own ask.
+    pub(super) fn options_of(&mut self, dec: &ctl::Decision) -> Options {
+        use gx_prog::op::{Instr, Opcode};
+        let r = self.g.regions();
+        let multi = ctl::frame_at(r.frames, r.control.used, dec.frame).is_some_and(|f| {
+            gx_core::control::choose::option::is_multi(r.frames, usize::from(f.at))
+        });
+        if multi {
+            return Options::SomeOf;
+        }
+        let asked = resolve_dest(r.frames, r.control.used, dec.frame).and_then(|res| {
+            let o = resolve_obj(r.frames, res)?;
+            let slot = r
+                .slots
+                .get(usize::from(gx_state::store::resolve(r.slots, o)?))?;
+            let ops = ctl::resolve::effect_of(&self.prog, slot)?.ops;
+            let pc = usize::from(res.pc);
+            let op = |i: usize| {
+                ops.get(i)
+                    .and_then(|w| Instr::decode(*w).ok())
+                    .map(|i| i.op)
+            };
+            (op(pc.checked_sub(1)?) == Some(Opcode::ChooseValue)).then(|| op(pc))
+        });
+        match asked {
+            // Three lists and more are compared one by one; two branch at once.
+            Some(Some(Opcode::Eq | Opcode::JumpIf)) => Options::OneOf,
+            Some(_) => Options::Amount,
+            None => Options::Payment,
+        }
     }
 
     fn regen_shields(&mut self) -> Vec<ShieldGroup> {

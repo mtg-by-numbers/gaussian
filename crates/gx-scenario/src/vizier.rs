@@ -18,6 +18,7 @@ mod combat;
 mod division;
 mod drive;
 mod library;
+mod moot;
 mod observe;
 mod pay_pick;
 mod payment;

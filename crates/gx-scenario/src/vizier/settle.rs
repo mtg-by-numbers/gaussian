@@ -12,6 +12,7 @@ impl Driver<'_> {
     /// of a case whose last non-directive action was a settling action without
     /// `hold`.
     pub(super) fn settle_end(&mut self) -> Result<(), Refusal> {
+        self.answer_moot_colours()?;
         let last = self
             .case
             .actions
