@@ -91,8 +91,7 @@ where
     let rd = WardRead {
         slots: r.slots,
         spill: r.counter_spill,
-        links: r.links,
-        links_free: r.links_free,
+        choices: crate::chosen::choices(&r),
         ce_recs: r.ce,
         locked: r.locked,
         v: &v,

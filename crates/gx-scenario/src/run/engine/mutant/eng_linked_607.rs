@@ -56,7 +56,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ChosenReadThroughACopy,
         &["607.5a"],
-        &["a-copied-mana-ability-reads-no-colour-chosen-for-another-ability"],
+        &[
+            "a-copied-mana-ability-reads-no-colour-chosen-for-another-ability",
+            "a-copied-static-reads-no-type-chosen-for-another-ability",
+            "a-copied-anchored-ability-reads-no-word-chosen-for-another-ability",
+            "a-copy-of-the-same-card-reads-no-type-chosen-before-it-became-the-copy",
+        ],
     ),
 ];
 

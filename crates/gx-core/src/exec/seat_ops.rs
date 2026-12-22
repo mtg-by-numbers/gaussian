@@ -222,7 +222,7 @@ impl Exec<'_> {
         let colour = if mana::ty(mana::key_of(w)) == mana::CHOSEN {
             // `ctx.source` is the object reference of the ability's source
             // (CR 113.7), whose mark the colour comes from.
-            self.source_choices(g, d, pc)?.col
+            crate::chosen::marks(g, self.ctx_of(Ctx::Source)).col
         } else {
             None
         };
@@ -230,7 +230,7 @@ impl Exec<'_> {
         // takes the rank of the creature type the source chose; none adds
         // nothing (CR 106.5).
         let rank = if mana::of_type(mana::attr(mana::key_of(w))) {
-            let ty = self.source_choices(g, d, pc)?.ty;
+            let ty = crate::chosen::marks(g, self.ctx_of(Ctx::Source)).ty;
             let rank = self.work.derive.prog.creature_rank(ty);
             // A chosen type the program gave no rank (more named types than
             // ranks) is a capacity stall, never mana lost without a word.
@@ -247,32 +247,6 @@ impl Exec<'_> {
         let w = crate::mana::with_snow(w, self.source_is_snow(g, d, pc)?);
         self.stage(Event::new(K::AddMana, 0).with_seat(s).with_c(w), pc)?;
         Ok(())
-    }
-
-    /// The colour and type `ctx.source`'s abilities name (CR 607.2): none
-    /// while a copy effect gives it other abilities than it chose with (CR
-    /// 607.5a).
-    fn source_choices<G: EmitStore + Source>(
-        &mut self,
-        g: &mut G,
-        d: &mut G::Derived,
-        pc: u16,
-    ) -> Result<crate::chosen::Marks, ExecError>
-    where
-        G::Derived: Buffer,
-    {
-        let src = self.ctx_of(Ctx::Source);
-        self.work
-            .derive
-            .pull(&*g, d, gx_view::derive::ViewId::Chars)
-            .map_err(super::derive_err(pc))?;
-        let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(src));
-        if si.is_some_and(|si| {
-            crate::chosen::copied_over(g, self.work.derive.prog, &d.view(), usize::from(si))
-        }) {
-            return Ok(crate::chosen::Marks::default());
-        }
-        Ok(crate::chosen::marks(g, src))
     }
 
     /// Whether `ctx.source` carries the Snow supertype in layered `chars` or

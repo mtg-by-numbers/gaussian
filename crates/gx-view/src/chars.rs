@@ -110,7 +110,7 @@ pub mod devotion;
 pub mod party;
 pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
 pub use copy::{
-    ability_face, copied_over, copies, face_of, face_of_patched, marked_single_faced, printed_face,
+    ability_face, copies, face_of, face_of_patched, marked_single_faced, printed_face,
     rewrites_abilities, single_faced_token, values_patched,
 };
 pub(crate) use dep::{

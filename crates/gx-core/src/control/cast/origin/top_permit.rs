@@ -294,7 +294,7 @@ fn passes<G: EmitStore + ?Sized>(
     };
     if rule.filter.reads_chosen() {
         let r = g.regions();
-        let chosen = crate::chosen::marks_in(r.links, r.links_free, src.obj.to_u32());
+        let chosen = crate::chosen::marks_of(&crate::chosen::choices(&r), src.obj.to_u32());
         crate::chosen::set_cx(&mut fx, chosen);
         if fx.chosen_type != 0 && !prog.is_creature_subtype(fx.chosen_type) {
             for cell in &mut cand.subtypes {

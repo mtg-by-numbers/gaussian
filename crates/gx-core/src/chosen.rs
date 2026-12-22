@@ -21,8 +21,10 @@
 //! in O(1) when no link row is live, else one pass over the live rows.
 
 use gx_state::event::EmitStore;
+use gx_state::event::emit::Regions;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
+use gx_view::chars::chosen::Choices;
 
 /// `LinkSet` link id on an entering permanent holding its chosen creature
 /// type (a subtype id; CR 614.1c, 205.3m), from the engine mark registry.
@@ -182,47 +184,6 @@ fn mark(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32, link: u16) 
         .map(|rec| rec.value)
 }
 
-/// Whether a copy effect has given the permanent in `slot` other abilities
-/// than it chose with as it entered: a colour or type its abilities name is
-/// then undefined (CR 607.5a). Caller pulled `ViewId::Chars` into `v`.
-pub(crate) fn copied_over<G: EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn gx_view::derive::Program,
-    v: &gx_view::derive::View<'_>,
-    slot: usize,
-) -> bool {
-    // Wrong engine (point `chosen-read-through-a-copy`): the choice is read.
-    !gx_state::mutant::on("chosen-read-through-a-copy")
-        && gx_view::chars::copies(v.ce_orders)
-        && other_values(g, prog, v, slot)
-}
-
-/// The body of [`copied_over`], reached only with a copy effect.
-fn other_values<G: EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn gx_view::derive::Program,
-    v: &gx_view::derive::View<'_>,
-    slot: usize,
-) -> bool {
-    let r = g.regions();
-    let Some(s) = r.slots.get(slot) else {
-        return false;
-    };
-    let obj = ObjRef {
-        slot: slot as u16,
-        incarnation: s.incarnation,
-    }
-    .to_u32();
-    gx_view::chars::copied_over(
-        prog,
-        v.ce_orders,
-        (r.ce, r.ce_free),
-        (s, obj),
-        v.chars,
-        slot,
-    )
-}
-
 /// The creature type the permanent in `slot` had chosen as it entered
 /// (a subtype id; CR 614.1c, 614.12, 205.3m), or `None` when it chose none.
 pub fn chosen_type<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u16> {
@@ -250,6 +211,12 @@ pub fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> 
     let r = g.regions();
     let v = mark(r.links, r.links_free, obj, CHOSEN_WORD_LINK)?;
     u8::try_from(v).ok().filter(|&i| i < WORD_COUNT)
+}
+
+/// Whether the choice of the permanent in `slot` was made for none of the
+/// abilities it has now ([`Choices::unlinked`], CR 607.5a).
+pub(crate) fn unlinked<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> bool {
+    obj_of(g, slot).is_some_and(|obj| choices(&g.regions()).unlinked(obj))
 }
 
 /// Whether the permanent in `slot` entered with unleash of its own (CR 702.98a) and has a
@@ -297,13 +264,33 @@ pub(crate) fn read_ahead_of(
 /// creature type it chose (0 for none) and the colour it chose (`None` for
 /// none). One pass over the live rows, and none when no row is live.
 pub fn marks<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Marks {
-    let r = g.regions();
-    marks_in(r.links, r.links_free, obj)
+    marks_of(&choices(&g.regions()), obj)
 }
 
-/// [`marks`] read from the links pool slices, for a caller that borrowed the
-/// regions already (a static's scope filter, a prospective entry).
-pub fn marks_in(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32) -> Marks {
+/// The slices of `r` a choice is read from.
+pub fn choices<'a, B: ?Sized>(r: &'a Regions<'_, B>) -> Choices<'a> {
+    Choices {
+        links: r.links,
+        links_free: r.links_free,
+        ce: r.ce,
+        ce_free: r.ce_free,
+        locked: r.locked,
+        slots: r.slots,
+    }
+}
+
+/// [`marks`] for a caller that borrowed the regions already (a static's scope
+/// filter, a prospective entry): none while a copy effect gives `obj` abilities
+/// its choice was not made for (CR 607.5a).
+pub fn marks_of(from: &Choices<'_>, obj: u32) -> Marks {
+    let m = marks_in(from.links, from.links_free, obj);
+    if m != Marks::EMPTY && from.unlinked(obj) {
+        return Marks::EMPTY;
+    }
+    m
+}
+
+fn marks_in(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32) -> Marks {
     let ty = mark(links, links_free, obj, CHOSEN_TYPE_LINK)
         .filter(|&v| v < MARK_NONE && v != 0)
         .unwrap_or_else(|| another_objects_type(links, links_free));
