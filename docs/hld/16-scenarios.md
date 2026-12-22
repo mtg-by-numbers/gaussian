@@ -589,6 +589,14 @@ list of the files that were that way when the check came in. The corpus test
 file that is no longer only ops (stale) and a listed file that has a reason. The
 list only shrinks: convert a file to a cast or an activation, then delete its line.
 
+#### Scenarios that prove less than they say
+
+The corpus test (`tests/corpus/proves.rs`) fails a scenario that does not pass on the
+real engine (`not-impl` included: the run stopped early) and one with no `[expect]` fact
+after its last action, which could then do anything. The gaps known when the check came
+in are listed in the test with their issues; the list only shrinks, and a listed gap
+that no longer happens fails until its line is deleted.
+
 #### AST (`dsl`)
 
 `Scenario { name, cites, source, vizier, seats, format, start, budget,
