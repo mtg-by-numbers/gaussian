@@ -51,3 +51,7 @@ pool p1 1
 
 [actions]
 p1 cast @gob
+
+[expect]
+zone @gob stack
+pool p1 0

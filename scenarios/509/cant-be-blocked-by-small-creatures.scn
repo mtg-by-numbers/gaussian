@@ -46,4 +46,10 @@ offered block @big @otter
 offered block @pumped @otter
 
 [actions]
+p1 block @pumped @otter
 p1 block done
+
+[expect]
+blocking @pumped
+blocked @otter
+out-of-combat @small

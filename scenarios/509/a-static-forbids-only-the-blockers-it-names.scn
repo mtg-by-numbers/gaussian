@@ -43,4 +43,9 @@ not-offered block @wall @jugg
 offered block @wall @bear
 
 [actions]
-p1 block done
+p1 block @wall @bear
+
+[expect]
+blocking @wall
+blocked @bear
+attacking @jugg
