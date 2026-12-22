@@ -1,0 +1,48 @@
+# The spell being cast has left the hand (CR 601.2a), so the one card still
+# there may be discarded for mana in the payment window (CR 601.2g, 605.3a): one
+# creature gives itself up for {B}, which pays the other's {B}, {T} and discard
+# for {B}{B}{B}. The window lists the first creature, not only the way out that
+# undoes the cast (#6751).
+scenario a-cast-window-lets-the-last-hand-card-pay-for-mana
+cites 601.2g 601.2a 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cost mana oracle
+def "Card A" oracle e05c6c80-a91a-45e0-b991-0014fd5a6472
+def "Card B" oracle 85573cba-07ae-4421-a167-a8569f85c0f7
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card D" oracle 3212e47a-5492-4c50-9d4a-6ea562f1a6e1
+
+[setup]
+card p1 battlefield "Card A" as @one
+card p1 battlefield "Card B" as @two
+card p1 hand "Card C" as @last
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @one 0
+
+[actions]
+p1 activate @one ability 0
+p1 activate @two ability 0
+p1 choose @last
+
+[expect]
+zone @spell stack
+zone @last graveyard
+zone @one graveyard
+tapped @two
+pool p1 1
+decision p1 priority

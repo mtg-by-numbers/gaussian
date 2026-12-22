@@ -28,8 +28,36 @@ use super::{
 /// pays nothing for them. In a program with records, a face without any
 /// ([`records`]) takes that same lean path, so only a face with records pays
 /// for their tests (#2523).
+///
+/// What the mana is for is this cast while it is tested ([`Listing::ask_for`]): its
+/// card, still in the hand, and the hand cards its cost takes pay for no mana
+/// ability (CR 601.2a, 601.2h).
 #[inline(always)]
 pub(super) fn castable_card<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+    const CASTING: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    at: (u16, bool),
+    face: u8,
+    memo: &mut Listing<MODS, FLEX>,
+) -> Result<bool, StepError> {
+    let was = memo.ask_for(cx, seat, slot, face)?;
+    let ok = card_test::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, at, face, memo);
+    memo.asked_for(cx, was);
+    ok
+}
+
+/// [`castable_card`]'s test, against the potential `memo` holds now.
+#[inline(always)]
+fn card_test<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,

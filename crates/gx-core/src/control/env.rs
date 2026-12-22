@@ -93,6 +93,13 @@ pub struct Env<'a, C> {
     /// Scratch, sticky: a forage leg of a walk took graveyard cards; the delve
     /// and convoke test clears it and reads it (`cast::convoke::forage`).
     pub forage_took: bool,
+    /// What a potential walk's hand legs make mana for, while a listing asks
+    /// about a cast or an activation that has not begun
+    /// (`activate::potential::legs::held`, CR 601.2a, 601.2h); else the frame
+    /// stack says.
+    pub(in crate::control) hand_for: super::activate::HandFor,
+    /// The hand cards kept while [`hand_for`](Self::hand_for) is `Kept`.
+    pub(in crate::control) hand_kept: Option<super::activate::held::Held>,
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
     pub restricted_mana: bool,
@@ -210,6 +217,8 @@ macro_rules! core_scratch {
                     listing_memo: (0, 0, 0),
                     forage_off: false,
                     forage_took: false,
+                    hand_for: $crate::control::activate::HandFor::Frame,
+                    hand_kept: None,
                     restricted_mana: prog.has_restricted_mana(),
                     reads_hand_stack: prog.has_hand_stack_reads(),
                     target_totals: prog.has_target_totals(),

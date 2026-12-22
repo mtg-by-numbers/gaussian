@@ -107,6 +107,9 @@ pub(super) fn castable<
     spell.additional = [0; 8];
     let profile = prog.face_down_profile(card);
     let saved = memo.save_paid();
+    let Ok(asked) = memo.ask_for(cx, seat, slot, 0) else {
+        return false;
+    };
     let ok = if MODS {
         costmods::pays(
             cx,
@@ -123,6 +126,7 @@ pub(super) fn castable<
         .unwrap_or(false)
     } else {
         if !memo.has_pot() && memo.fill_pot(cx, seat).is_err() {
+            memo.asked_for(cx, asked);
             memo.restore_paid(saved);
             return false;
         }
@@ -130,6 +134,7 @@ pub(super) fn castable<
         let red: Pips = [0; 8];
         memo.pays(&locked_total(&spell, &red), admit)
     };
+    memo.asked_for(cx, asked);
     memo.restore_paid(saved);
     ok
 }

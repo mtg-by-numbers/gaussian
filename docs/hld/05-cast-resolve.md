@@ -776,8 +776,8 @@ them when a leg looked at one,
 `Listing::hold`, `Listing::reserve`, CR 601.2a, 702.138a, #6400, #6426; the
 re-walk for life, `pays_for_life`, leaves them out too),
 discarding or exiling cards from your hand (`leg::DISCARD`,
-`spell_legs::EXILE_FROM_HAND`; every candidate card but one, which stands for
-the spell cast from the hand, CR 601.2a, #6242), removing counters from itself (`leg::REMOVE_COUNTERS_SELF`), once-per-turn/ever
+`spell_legs::EXILE_FROM_HAND`; every candidate card but those that what the
+mana is for needs, "Hand cards kept back" below), removing counters from itself (`leg::REMOVE_COUNTERS_SELF`), once-per-turn/ever
 limits, an "activate only if" restriction (read with a spell cast from the
 graveyard already on the stack: a walk that read one, `Met::cond`, is walked
 again with the card put there under an undo mark, `Listing::hold`, CR 601.2a,
@@ -793,6 +793,26 @@ Variable life and other chosen-object costs (a random or whole-hand discard,
 battlefield exile) stay out of the potential. So a
 payable cast that needs one may go unlisted; nothing is ever paid wrongly,
 because payment runs the real abilities one decision at a time.
+
+**Hand cards kept back.** One function says which hand cards a mana ability's
+cost may not take, for every walk (`legs::held::reserved`, CR 601.2a, 601.2g-h,
+602.2b, 118.3, 118.10; #6751, #6655, #6755). It asks what the mana is for:
+
+- the cast a listing tests (`Env::hand_for`, set by `Listing::ask_for`, or
+  `Env::hand_kept` by `Listing::with_leg`): the card itself while it is still in the hand, and as many
+  of the cards that can pay the spell's own discard or exile as that cost takes;
+- the activation or special action a listing tests (`afford::pays_with_admit`,
+  `special::affordable`): its own card when it is worked from the hand, and the
+  same count for its cost;
+- else the payment open on the frame stack, below any mana ability's frame: a
+  spell on the stack has left the hand, so only its cost still counts;
+- else nothing: a cost an effect asks for, an attack or a block cost.
+
+A listing still shares one walk that keeps nothing. A test whose kept cards a leg
+of that walk looked at is walked again with them kept (`held::differs`); every
+other test reads the shared walk. Two sources that want the same hand card are
+given it in slot order, so a payable play may go unlisted when only the later one
+pays; `offers --boards --hands` counts these.
 
 The omission is reported, never a stall. A walk that has no room for a source,
 or counts it narrower than it is, bumps `env.mana_approx`

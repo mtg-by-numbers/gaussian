@@ -423,11 +423,20 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         let plain = self
             .plain
             .get_or_insert_with(super::super::activate::PlainMemo::new);
-        self.exact = super::super::activate::try_potential_met(cx, seat, s, met, Some(plain))?;
+        // The listing's own walk is for every card: what one cast keeps is
+        // left out of the walk that stands in for it.
+        let asked =
+            core::mem::replace(&mut cx.env.hand_for, super::super::activate::HandFor::Frame);
+        let exact = super::super::activate::try_potential_met(cx, seat, s, met, Some(plain));
+        cx.env.hand_for = asked;
+        self.exact = exact?;
         if self.yard.is_some() {
-            self.hold_back(cx, seat)?;
+            self.hold_back(cx, seat)
+        } else if self.legs_looked() {
+            self.hold_hand(cx, seat)
+        } else {
+            Ok(())
         }
-        Ok(())
     }
 
     /// Whether `seat` may cast face `face` of `card`, a sorcery-timed spell

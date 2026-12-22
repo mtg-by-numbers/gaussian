@@ -731,6 +731,16 @@ fn count_pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(f.at as usize + PART, 1, u64::from(moved))
 }
 
+/// The activator and the source slot of the `Activate` frame `f`.
+pub(super) fn payer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> (u8, u16) {
+    let at = f.at as usize;
+    let src = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
+    (cx.read(at + SEAT, 1) as u8, src.slot)
+}
+
 /// The frame's activator, source slot, whether the source is sacrificed as "this"
 /// (no candidate for another leg), and the source an enclosing activation keeps.
 pub(super) fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

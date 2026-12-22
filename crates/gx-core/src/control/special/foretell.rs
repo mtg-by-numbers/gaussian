@@ -119,7 +119,7 @@ pub(super) fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if !ok || cx.env.derive.prog.foretell_cost(card).is_none() {
         return Ok(false);
     }
-    affordable(cx, seat, TWO, pot)
+    affordable(cx, seat, (slot, TWO), pot)
 }
 
 /// Foretells the card in `slot` for `seat`: pays {2} and exiles it face down

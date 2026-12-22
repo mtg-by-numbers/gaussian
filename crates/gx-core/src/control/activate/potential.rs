@@ -24,6 +24,7 @@ pub(in crate::control::activate) use cells::{MultiTrack, plain_word};
 pub(crate) use coupled::{drop_takers, keeps_unit, tap_exclusive};
 pub(crate) use energy::spend;
 use legs::Budget;
+pub(in crate::control) use legs::held::{self, HandFor};
 pub(crate) use legs::{
     SkipSlots, claimed_pools, has_pool_leg_source, has_tap_pool, shares, takes_hand, to_come,
 };

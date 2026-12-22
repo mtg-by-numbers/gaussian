@@ -17,6 +17,7 @@
 pub mod boards;
 pub mod corpus;
 pub mod hand;
+pub mod hands;
 mod lists;
 #[path = "../monitors.rs"]
 pub mod monitors;
@@ -746,6 +747,7 @@ fn boards_cli(
             .get(3)
             .and_then(|l| l.trim().parse().ok())
             .unwrap_or(20);
+        b.bare = has("--hands");
         monitors::start();
         match boards::check(&pool, &[ids(0), ids(1), ids(2)], life, budget, &mut b) {
             Some(found) => found
@@ -760,6 +762,8 @@ fn boards_cli(
     let first = get("--first", 1);
     let cards = if has("--taps") {
         &taps::TAPS
+    } else if has("--hands") {
+        &hands::HANDS
     } else {
         &corpus::CORPUS
     };

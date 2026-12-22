@@ -25,7 +25,7 @@ use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
-use gx_state::store::n4;
+use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program};
@@ -290,18 +290,19 @@ impl Hand {
         put: &[(u16, u8)],
         life: u32,
     ) -> Option<(Self, Decision)> {
-        Self::main_with(book, deck, put, life, false)
+        Self::main_with(book, deck, put, life, (false, false))
     }
 
-    /// [`Hand::main`] with automatic payment on or off (`Options::autopay`, #6499).
+    /// [`Hand::main`] with automatic payment on or off (`Options::autopay`, #6499), and `bare`:
+    /// seat 1 holds only the hand cards of `put`, not its opening seven (#6751).
     pub fn main_with(
         book: Box<dyn Program>,
         deck: u16,
         put: &[(u16, u8)],
         life: u32,
-        autopay: bool,
+        flags: (bool, bool),
     ) -> Option<(Self, Decision)> {
-        let (mut h, mut d) = Self::build(book, deck, put, life, autopay);
+        let (mut h, mut d) = Self::build(book, deck, put, life, flags);
         while h.g.regions().turn_plan.cursor != MAIN1 {
             let pass = (h.list(&d).iter()).position(|&c| class_of(c) == class::PASS)?;
             let Outcome::Decision(n) = h.answer(&d, pass as u16).ok()? else {
@@ -346,7 +347,7 @@ impl Hand {
         let put: Vec<(u16, u8)> = (board.iter().map(|&c| (c, zone::battlefield(4))))
             .chain(hand.iter().map(|&c| (c, zone::hand(1))))
             .collect();
-        Self::build(Box::new(book), FILLER, &put, 20, autopay)
+        Self::build(Box::new(book), FILLER, &put, 20, (autopay, false))
     }
 
     /// The game of `program`, every deck of `deck`, with each card of `put` created in its zone.
@@ -355,7 +356,7 @@ impl Hand {
         deck: u16,
         put: &[(u16, u8)],
         life: u32,
-        autopay: bool,
+        (autopay, mut bare): (bool, bool),
     ) -> (Self, Decision) {
         let mut h = Self {
             g: Box::new(St::EMPTY),
@@ -400,7 +401,28 @@ impl Hand {
                 panic!("{o:?}")
             };
             if d.kind == DecisionKind::Priority {
-                return (h, d);
+                if !core::mem::take(&mut bare) {
+                    return (h, d);
+                }
+                // The opening seven go under the library, and the decision is posed again.
+                let mut log = ();
+                let mut cx =
+                    Ctx::<NoJournal, (), St, StoreRng>::new(&mut h.g, &mut h.d, &mut log, &mut env);
+                for _ in 0..7 {
+                    let held = (0..cx.g.slots.len() as u16).find(|&i| {
+                        let s = &cx.g.slots[usize::from(i)];
+                        s.zone == zone::hand(1) && s.card == deck
+                    });
+                    let slot = held.unwrap();
+                    let incarnation = cx.g.slots[usize::from(slot)].incarnation;
+                    let o = ObjRef { slot, incarnation };
+                    let to = pack_dest(zone::library(1), Pos::Bottom);
+                    let ev = Event::zone_move(0, o.to_u32(), to, Cause::Effect);
+                    cx.emit_with(&ev, &[]).unwrap();
+                }
+                o = step::<NoJournal, (), St, StoreRng>(&mut h.g, &mut h.d, &mut (), &mut env)
+                    .unwrap();
+                continue;
             }
             o = apply::<NoJournal, (), St, StoreRng>(
                 &mut h.g,

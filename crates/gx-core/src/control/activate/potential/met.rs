@@ -190,7 +190,12 @@ impl Met {
     pub(crate) fn alts(&self) -> Option<&[u32; SLOT_WORDS]> {
         self.seen.as_ref().filter(|_| self.taps_again())
     }
-    fn looked(&self, set: &[u32; SLOT_WORDS]) -> bool {
+    /// Whether some leg looked at anything to pay with.
+    #[inline]
+    pub(crate) fn looked_any(&self) -> bool {
+        self.seen.is_some()
+    }
+    pub(super) fn looked(&self, set: &[u32; SLOT_WORDS]) -> bool {
         self.seen
             .as_ref()
             .is_some_and(|s| s.iter().zip(set).any(|(a, b)| a & b != 0))

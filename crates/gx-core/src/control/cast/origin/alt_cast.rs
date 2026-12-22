@@ -115,7 +115,10 @@ pub(in crate::control::cast) fn alt_castable<
     spell.x = 0;
     // CR 118.3, 118.8, 118.9d: `printed_testable_for` enforces required additional
     // costs and prices any unpayable cost-choice mana surcharge into `spell`.
-    if !printed_testable_for(cx, seat, (slot, card, face), &spell, memo, (false, 1))? {
+    let paid = memo.with_leg(cx, (seat, slot, face), &rec.alt, |cx, memo| {
+        printed_testable_for(cx, seat, (slot, card, face), &spell, memo, (false, 1))
+    })?;
+    if !paid {
         return Ok(false);
     }
     if rec.alt.kind == 0 {

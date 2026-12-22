@@ -89,5 +89,7 @@ pub(super) fn castable<
     if costs::count(cx, o, seat, &DISCARD_CARD)? < 1 {
         return Ok(false);
     }
-    printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
+    memo.with_leg(cx, (seat, slot, 0), &DISCARD_CARD, |cx, memo| {
+        printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
+    })
 }
