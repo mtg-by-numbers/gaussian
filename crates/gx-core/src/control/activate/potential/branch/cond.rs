@@ -342,7 +342,11 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let si = usize::from(source_read(ops, me?, at)?);
             cx.pull(ViewId::Chars).ok()?;
             let e = chars::get(&cx.d.view(), si)?;
-            Some(e.power as i32 as u32)
+            // Engine point (CR 208.3): wrong, the size kept for a permanent that is no creature.
+            if gx_state::mutant::on("mana-potential-keeps-power") {
+                return Some(e.power as i32 as u32);
+            }
+            Some(chars::size_of(&e, false) as i32 as u32)
         }
         _ => None,
     }

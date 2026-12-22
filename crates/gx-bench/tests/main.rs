@@ -80,6 +80,7 @@ files! {
     real_kicked_target = "real_kicked_target.rs",
     real_library = "real_library.rs",
     real_mana = "real_mana.rs",
+    real_mana_by_power = "real_mana_by_power.rs",
     real_mana_more = "real_mana_more.rs",
     real_mech = "real_mech.rs",
     real_modal = "real_modal.rs",
