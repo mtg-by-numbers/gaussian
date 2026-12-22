@@ -58,7 +58,7 @@ impl SkipSlots for Tapped<'_> {
 /// resolves (`potential::each`).
 #[derive(Clone, Copy)]
 pub(super) struct Made {
-    bit: u64,
+    pub(super) bit: u64,
     each: Option<(u16, u8, u8)>,
     cells: [u32; unit::CELLS],
     /// Its mana cost and the classes of the units that may pay it, when they are asked
@@ -68,7 +68,7 @@ pub(super) struct Made {
 
 impl Made {
     /// Whether `s` with this mana pays `total`; true when `s` has no room for it.
-    fn pays(&self, s: &Supply, total: &WidePips, admit: u128) -> bool {
+    pub(super) fn pays(&self, s: &Supply, total: &WidePips, admit: u128) -> bool {
         if let Some((cost, own)) = &self.cost {
             let picked = |(key, mask, n)| mana::coupled::flex_word(key, mask, n);
             let word = (self.each).map_or(0, |e| picked(e) | mana::coupled::INDEPENDENT);
@@ -342,7 +342,7 @@ pub(super) fn made_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 
 /// The slots tapped once an ability has tapped `set` and, by its `{T}`, `own`, and
 /// `bar`'s [`Lost`] set with them.
-fn after(
+pub(super) fn after(
     own: Option<u16>,
     set: [Option<u16>; TAP_SET_MAX],
     bar: &Bar,
