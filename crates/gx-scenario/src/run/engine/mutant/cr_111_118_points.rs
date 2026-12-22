@@ -57,6 +57,9 @@ group! {
     /// The way a hybrid or Phyrexian symbol is paid is read as the other one
     /// the controller was offered (CR 118.13 broken).
     PipChoiceFlipped,
+    /// A resolving payment sacrifices its source although another player
+    /// controls it (CR 701.21a, 118.3).
+    PaymentSacrificesTaken,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -78,6 +81,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AltCostCompulsory, "alt-cost-compulsory"),
     (M::AltCostIsManaValue, "alt-cost-is-mana-value"),
     (M::PipChoiceFlipped, "pip-choice-flipped"),
+    (
+        M::PaymentSacrificesTaken,
+        "payment-sacrifices-taken-source",
+    ),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -119,6 +126,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.13"],
         &["a-hybrid-or-phyrexian-symbol-can-be-paid-in-more-than-one-way"],
     ),
+    (
+        M::PaymentSacrificesTaken,
+        &["701.21a"],
+        &[
+            "a-real-required-payment-does-not-sacrifice-a-source-another-player-took",
+            "a-real-optional-payment-does-not-sacrifice-a-source-another-player-took",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks (the rule-map Home column).
@@ -140,4 +155,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AltCostCompulsory, "gx-core::control::cast"),
     (M::AltCostIsManaValue, "gx-view::chars"),
     (M::PipChoiceFlipped, "gx-core::control::activate"),
+    (M::PaymentSacrificesTaken, "gx-core::control::activate"),
 ];
