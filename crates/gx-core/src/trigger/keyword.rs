@@ -34,7 +34,7 @@ use gx_state::zone::{self, status};
 use gx_view::ce::part::{Op as CeOp, Part, Rel, copy_val, face_down, layer, static_cond};
 use gx_view::ce::{self, NO_RECORD};
 use gx_view::chars::{self, kw};
-use gx_view::derive::{Buffer, Program, Source, ViewId, Work};
+use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::TrigError;
 use crate::control::{Ctx, GameStore, StepError};
@@ -572,49 +572,6 @@ pub(crate) fn strip_set(rd: &WardRead<'_>) -> ([u16; 16], usize) {
     (stripped, ns)
 }
 
-/// The ward triggers one target's walk produced: `(controller, code, obj)` in
-/// `fire[..*n]`, `obj` the warded permanent, each trigger's source (CR 113.7).
-struct Fired<'a> {
-    fire: &'a mut [(u8, u16, u32); super::layer6::SOURCES],
-    n: &'a mut usize,
-    obj: u32,
-}
-
-/// Appends every live ward trigger for targeted opponent permanent `si` (`e`
-/// its `chars` entry, already verified to have `kw::WARD`) from the layer-6
-/// steps of the real `chars` walk (CR 613.1f, 613.6, 613.8a, 702.21a): the
-/// trace holds the characteristics the walk had when each entry applied, so
-/// no replay of the entries is needed and a full list is a counted stall
-/// (#1577, #1578).
-#[cold]
-#[inline(never)]
-fn collect_ward_triggers<G, D, P, W>(
-    g: &G,
-    d: &mut D,
-    p: &P,
-    w: &mut W,
-    si: usize,
-    e: &ChEntry,
-    out: Fired<'_>,
-) -> Result<(), StepError>
-where
-    G: Source + ?Sized,
-    D: Buffer + ?Sized,
-    P: Program,
-    W: Work + ?Sized,
-{
-    let (wards, n) = super::layer6::ward_codes(g, d, p, w, si, e)?;
-    let ctl = e.controller();
-    for &ab in wards.get(..n).unwrap_or(&[]) {
-        let Some(dst) = out.fire.get_mut(*out.n) else {
-            return Err(super::step_error(TrigError::Full));
-        };
-        *dst = (ctl, ab, out.obj);
-        *out.n += 1;
-    }
-    Ok(())
-}
-
 /// CR 702.21a, 603.2f: when stack object `stack_obj` controlled by `caster`
 /// becomes cast/activated/placed with targets, pends one Ward trigger for each
 /// distinct opponent-controlled permanent with `kw::WARD` among its targets.
@@ -659,8 +616,6 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(());
     }
     cx.pull(ViewId::Chars)?;
-    let mut fire = [(0u8, 0u16, 0u32); super::layer6::SOURCES];
-    let mut nf = 0usize;
     // The targets whose final entry has ward and is an opponent's: the trace
     // runs for those alone (one full walk each, #1577).
     let mut slots = [(0usize, 0u32); stack_word::MAX_RUN];
@@ -690,45 +645,49 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             }
         }
     }
+    let mut batch = None;
     for &(si, obj) in slots.get(..ns).unwrap_or(&[]) {
-        let e = {
-            let v = cx.d.view();
-            chars::get(&v, si)
-        };
-        let Some(e) = e else {
+        let Some(e) = chars::get(&cx.d.view(), si) else {
             continue;
         };
-        collect_ward_triggers(
-            &*cx.g,
-            cx.d,
-            &cx.env.derive.prog,
-            &mut cx.env.derive.work,
-            si,
-            &e,
-            Fired {
-                fire: &mut fire,
-                n: &mut nf,
-                obj,
-            },
+        // The layer-6 steps of the real `chars` walk (CR 613.1f, 613.6, 613.8a):
+        // the trace holds the characteristics the walk had when each entry
+        // applied, so no replay of the entries is needed (#1577, #1578). One
+        // target's codes are pended before the next target is read: a list
+        // shared by all of them was full at the seventeenth warded target.
+        let (prog, work) = (&cx.env.derive.prog, &mut cx.env.derive.work);
+        let (wards, n) = super::layer6::ward_codes(&*cx.g, cx.d, prog, work, si, &e)?;
+        pend_wards(
+            cx,
+            &mut batch,
+            (e.controller(), obj),
+            wards.get(..n).unwrap_or(&[]),
+            stack_obj,
         )?;
     }
-    if nf == 0 {
-        return Ok(());
-    }
-    pend_wards(cx, fire.get(..nf).unwrap_or(&[]), stack_obj)
+    Ok(())
 }
 
-/// Pends ward triggers `fire` in one batch (CR 113.7, 702.21a): each one's
-/// source is its warded permanent, and targeting stack object `stack_obj`,
-/// which the trigger counters, rides as its subject (`ctx.event_a`).
+/// Pends the ward triggers `codes` of warded permanent `obj`, controlled by
+/// `ctl`, in the one batch of its spell or ability (`batch`, taken at the first;
+/// CR 113.7, 702.21a): each one's source is the warded permanent, and targeting
+/// stack object `stack_obj`, which the trigger counters, rides as its subject
+/// (`ctx.event_a`).
+#[cold]
+#[inline(never)]
 fn pend_wards<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    fire: &[(u8, u16, u32)],
+    batch: &mut Option<u16>,
+    (ctl, obj): (u8, u32),
+    codes: &[u16],
     stack_obj: ObjRef,
 ) -> Result<(), StepError> {
-    let (batch, sobj) = (cx.batch()?, stack_obj.to_u32());
-    for &(ctl, ab, obj) in fire {
-        pend::<J, L, G>(cx.g, cx.d, cx.log, ctl, (obj, sobj), ab, batch)
+    for &ab in codes {
+        let b = match *batch {
+            Some(b) => b,
+            None => *batch.insert(cx.batch()?),
+        };
+        pend::<J, L, G>(cx.g, cx.d, cx.log, ctl, (obj, stack_obj.to_u32()), ab, b)
             .map_err(super::step_error)?;
     }
     Ok(())
