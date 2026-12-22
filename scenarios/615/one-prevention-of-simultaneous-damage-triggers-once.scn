@@ -1,0 +1,54 @@
+# One prevention effect applied to damage from three sources dealt at once is one
+# application, so a "whenever damage is prevented" watcher triggers once and
+# reads the total prevented (CR 615.13). p2's three 1/1s attack p1, whose spell
+# prevents all combat damage: one trigger, p1 gains 3.
+scenario one-prevention-of-simultaneous-damage-triggers-once
+cites 615.13
+source cr-rule 615.13
+seats 2
+format duel
+tag replace damage trigger
+def "Ash Fog" instant cost {0} does "SHIELD #0, #65535, #0; RET" replacement-routine damage prevent all affected=any combat
+def "Ward Chime" enchantment triggered damage-prevented "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Ash Walker" creature 1/1
+
+[setup]
+card p1 battlefield "Ward Chime"
+card p1 hand "Ash Fog" as @fog
+card p2 battlefield "Ash Walker" as @a
+card p2 battlefield "Ash Walker" as @b
+card p2 battlefield "Ash Walker" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @a p1
+p2 attack @b p1
+p2 attack @c p1
+p2 pass
+p1 pass
+p2 pass
+p1 cast @fog
+p1 pass
+p2 pass
+
+[expect]
+life p1 20
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass-to p2 main2
+
+[expect]
+life p1 23

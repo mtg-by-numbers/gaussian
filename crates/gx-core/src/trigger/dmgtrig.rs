@@ -467,6 +467,9 @@ pub(super) fn fold_loss(
     rows: &[Event],
     (e, ri): (&TrigEntry, usize),
 ) -> bool {
+    if rows.get(ri).is_some_and(|r| r.kind == K::ShieldUse as u8) {
+        return fold_prevented(idx, m, rows, (e, ri));
+    }
     let Some(ev) = rows.get(ri).filter(|ev| damage_loss(rows, ev)) else {
         return false;
     };
@@ -481,6 +484,45 @@ pub(super) fn fold_loss(
         };
         if first.seat() != ev.seat()
             || !damage_loss(rows, first)
+            || !super::group::same_ability(&idx.entry(usize::from(x.entry)), e)
+        {
+            continue;
+        }
+        let base = if x.amount != 0 {
+            u32::from(x.amount)
+        } else {
+            first.b
+        };
+        x.amount = u16::try_from(base.saturating_add(ev.b)).unwrap_or(u16::MAX);
+        found = true;
+    }
+    found
+}
+
+/// CR 615.13: a "damage is prevented" ability triggers once each time one
+/// prevention effect is applied to damage events of one batch, whatever the
+/// number of its sources. A `ShieldUse` row of a shield (`c`) already matched
+/// by the same ability adds its amount (`b`) to that match and returns `true`.
+#[cold]
+#[inline(never)]
+fn fold_prevented(
+    idx: &gx_view::trig_index::TrigIndex<'_>,
+    m: &mut Matches,
+    rows: &[Event],
+    (e, ri): (&TrigEntry, usize),
+) -> bool {
+    // Engine point (CR 615.13): each source's damage triggers on its own.
+    if gx_state::mutant::on("prevented-triggers-per-source") {
+        return false;
+    }
+    let Some(ev) = rows.get(ri) else { return false };
+    let mut found = false;
+    for x in m.as_mut_slice() {
+        let Some(first) = rows.get(usize::from(x.row)) else {
+            continue;
+        };
+        if first.kind != ev.kind
+            || first.c() != ev.c()
             || !super::group::same_ability(&idx.entry(usize::from(x.entry)), e)
         {
             continue;
