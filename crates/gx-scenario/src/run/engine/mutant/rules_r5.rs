@@ -63,6 +63,9 @@ group! {
     /// (Rules chunk r13.) "Equipped creature" as a prevention's recipient
     /// passes every object (CR 615.10).
     HostReadsAnyObject,
+    /// A shield against a chosen source with certain properties does not
+    /// recheck them as the damage would be dealt (CR 615.9).
+    ChosenShieldKeepsNoProperties,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -84,6 +87,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LinkedFirstOnly, "linked-first-only"),
     (M::SourceQualityIgnored, "source-quality-ignored"),
     (M::HostReadsAnyObject, "prevention-host-any"),
+    (
+        M::ChosenShieldKeepsNoProperties,
+        "chosen-source-shield-keeps-no-properties",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -199,6 +206,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["615.10"],
         &["a-real-prevention-for-the-equipped-creature-spares-other-creatures"],
     ),
+    (
+        M::ChosenShieldKeepsNoProperties,
+        &["615.9"],
+        &[
+            "a-chosen-source-colour-shield-rechecks-the-colour",
+            "a-chosen-colour-shield-rechecks-the-chosen-colour",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -220,4 +235,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LinkedFirstOnly, "gx-core::exec::linked"),
     (M::SourceQualityIgnored, "gx-core::replace::source"),
     (M::HostReadsAnyObject, "gx-core::replace::damage_amount"),
+    (M::ChosenShieldKeepsNoProperties, "gx-core::replace::source"),
 ];

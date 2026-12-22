@@ -4,6 +4,7 @@
 use gx_prog::op::{self as pop, Ctx, Instr, Opcode};
 use gx_state::event::emit::{SHIELD_WORDS, shield_flag, shield_to_words};
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::Shield;
 use gx_view::derive::Source;
 use gx_view::repl_index::{filter, permanent};
@@ -28,7 +29,7 @@ pub(super) fn redirect_rider(form: u16) -> Option<u16> {
 /// Whether `form` stages a chosen-source `ONCE` shield row.
 pub(super) fn once_source(form: u16) -> bool {
     matches!(
-        form,
+        form & 0xFF,
         pop::SHIELD_ONCE_SOURCE
             | pop::SHIELD_ONCE_SOURCE_ANY
             | pop::SHIELD_ONCE_SOURCE_YOU
@@ -48,7 +49,10 @@ impl Exec<'_> {
         pc: u16,
     ) -> Result<(), ExecError> {
         let (op, [a, b, c]) = (Opcode::Shield, ins.args);
-        let form = Self::imm(c);
+        let (form, props) = (
+            Self::imm(c) & 0xFF,
+            (Self::imm(c) >> pop::SHIELD_PROPS_SHIFT) as u8,
+        );
         let any_recip = matches!(
             form,
             pop::SHIELD_ONCE_SOURCE_ANY | pop::SHIELD_ONCE_SOURCE_ANY_YOU
@@ -83,12 +87,31 @@ impl Exec<'_> {
                 filter::SHIELD_SOURCE_ANY
             } else {
                 filter::SHIELD_SOURCE
-            },
+            } | u16::from(self.row_props(g, props)) << pop::SHIELD_PROPS_SHIFT,
             rider: redirect_rider(form).unwrap_or(0),
             bits_controller: ctl,
             flags: shield_flag::ONCE,
         };
         self.stage_shield(&*g, &sh, pc)
+    }
+
+    /// The source properties a chosen-source row keeps (CR 615.9): `props`
+    /// of the `SHIELD` form, with the creator's chosen colour as its colour
+    /// bit (CR 607.2).
+    fn row_props<G: EmitStore + ?Sized>(&self, g: &mut G, props: u8) -> u8 {
+        let kept = props & !pop::SHIELD_PROP_CHOSEN;
+        if props & pop::SHIELD_PROP_CHOSEN == 0 {
+            return kept;
+        }
+        let source = self
+            .ctx
+            .slots
+            .get(Ctx::Source as usize)
+            .copied()
+            .unwrap_or(0);
+        let slot = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source));
+        let chosen = slot.and_then(|si| crate::chosen::chosen_colour(g, usize::from(si)));
+        chosen.map_or(kept, |c| kept | 1 << c)
     }
 
     /// Stages `ShieldAdd` into the lowest free row not yet claimed in this batch.

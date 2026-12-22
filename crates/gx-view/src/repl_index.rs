@@ -308,6 +308,13 @@ pub mod filter {
     pub use super::commander::DRAWN_SELF;
     pub use super::yard_grant::GRANT_GRAVEYARD_LAND;
 
+    /// The code of a plain shield row's source filter `f`, without the source
+    /// properties a chosen-source row keeps above it (CR 615.9;
+    /// `gx_prog::op::SHIELD_PROPS_SHIFT`). A program code is left whole.
+    pub const fn shield_code(f: u16) -> u16 {
+        if f & 0x8000 == 0 { f & 0xFF } else { f }
+    }
+
     /// The WUBRG bit a colour source filter names, if `f` is one.
     pub const fn colour_bit(f: u16) -> Option<u8> {
         if f >= COLOUR_W && f <= COLOUR_G {
@@ -718,7 +725,7 @@ pub const DAMAGE_KIND: EventKind = EventKind::DamageDealt;
 /// object or a seat (CR 615.7); [`routine::SHIELD`] prevents up to the row's
 /// remaining amount. `SHIELD_SOURCE` / `SHIELD_SOURCE_ANY` key on `Shield::source`.
 fn shield_def(source_filter: u16) -> ReplDef {
-    let (affected, source) = match source_filter {
+    let (affected, source) = match filter::shield_code(source_filter) {
         filter::SHIELD_SOURCE => (filter::SELF, filter::SHIELD_SOURCE),
         filter::SHIELD_SOURCE_ANY => (filter::ANY, filter::SHIELD_SOURCE),
         _ => (filter::SELF, filter::ANY),

@@ -1,0 +1,54 @@
+# CR 615.9, 609.7b: a shield against a chosen red source checks the colour again when the source would
+# deal damage. The attacker is colourless by then, so its damage is dealt and life is 18.
+scenario a-chosen-source-colour-shield-rechecks-the-colour
+cites 615.9
+source cr-rule 615.9
+seats 2
+format duel
+def "CardA" oracle df2738fe-9cd1-4347-8808-105fcfde1190
+def "CardB" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "CardC" oracle 52d4dc8a-2799-4b4e-9c20-f14bb75c2279
+def "CardD" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "CardE" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "CardA" as @ring
+card p2 battlefield "CardB" as @imp
+card p2 hand "CardC" as @fade
+card p1 battlefield "CardD" as @l1
+card p2 battlefield "CardE" as @l2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @imp p1
+p2 pass
+p1 activate @ring
+p1 activate @l1
+p1 pass
+p2 pass
+p1 choose @imp
+
+[expect]
+life p1 20
+
+[actions]
+p2 cast @fade target @imp pay @l2
+p2 pass
+p1 pass
+
+[expect]
+zone @fade graveyard
+life p1 20
+
+[actions]
+p2 pass-to p2 main2
+
+[expect]
+life p1 18
+zone @imp battlefield

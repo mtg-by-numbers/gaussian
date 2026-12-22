@@ -17,12 +17,13 @@ use super::{
 };
 use crate::filter::Refusal;
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::shield::{CreatedShield, RedirectTo};
 use gx_ir::value::Value;
 use gx_prog::op::{
     SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY, SHIELD_ONCE_SOURCE_ANY_YOU, SHIELD_ONCE_SOURCE_YOU,
-    SHIELD_PLAIN, SHIELD_REDIRECT_THIS, SHIELD_REDIRECT_YOU, choose_objs,
+    SHIELD_PLAIN, SHIELD_PROP_ARTIFACT, SHIELD_PROP_CHOSEN, SHIELD_PROP_LAND, SHIELD_PROPS_SHIFT,
+    SHIELD_REDIRECT_THIS, SHIELD_REDIRECT_YOU, choose_objs,
 };
 
 /// `remaining` of a shield that prevents all of an amount (07-shield.toml).
@@ -112,6 +113,7 @@ pub(super) fn prevent_next_from_chosen_source(
     if sacrifice::free_set(t, "prevent next from chosen source")? != 0 {
         return Err("engine:prevent next from chosen source beside a set register".into());
     }
+    let props = u16::from(source_props(sources)?) << SHIELD_PROPS_SHIFT;
     let f = filter_ref_regs(c, sources, t)?;
     let k = t.reg()?;
     let mask = t.reg()?;
@@ -126,6 +128,7 @@ pub(super) fn prevent_next_from_chosen_source(
         Some(RedirectTo::Controller) => (SHIELD_ONCE_SOURCE_YOU, SHIELD_ONCE_SOURCE_ANY_YOU),
         Some(_) => return Err("engine:redirect from a chosen source to this".into()),
     };
+    let (fixed, any) = (fixed | props, any | props);
     let op = |rec: &str| format!("SHIELD {rec}, r{o}, #{fixed}");
     match to {
         None => {
@@ -144,6 +147,23 @@ pub(super) fn prevent_next_from_chosen_source(
         *l = format!("FOR_EACH_IN r{o}, s0, #{end}");
     }
     Ok(())
+}
+
+/// The properties of a chosen source the shield rechecks as it would deal
+/// damage (CR 615.9, 609.7b), as `SHIELD`'s property bits: any one of them
+/// passes, and none set means `sources` asks for nothing.
+fn source_props(sources: &Filter) -> Result<u8, Refusal> {
+    Ok(match sources {
+        Filter::Any => 0,
+        Filter::Colour(c) => 1 << crate::replace::colour_index(*c),
+        Filter::Type(CardType::Artifact) => SHIELD_PROP_ARTIFACT,
+        Filter::Type(CardType::Land) => SHIELD_PROP_LAND,
+        Filter::ChosenColour => SHIELD_PROP_CHOSEN,
+        Filter::AnyOf(parts) => parts
+            .iter()
+            .try_fold(0, |bits, p| source_props(p).map(|b| bits | b))?,
+        _ => return Err("engine:prevent next from chosen source filter".into()),
+    })
 }
 
 /// Compiles `Effect::RedirectNext` (CR 614.9, 615.7): its shield, whose rows
