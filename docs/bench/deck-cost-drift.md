@@ -32,14 +32,22 @@ a body line `Accepted cost: <rule id>`: it still counts in the drift and is list
 owner's, in `docs/hld/spec/widecheck-reference.json`: the commit the bench's drift reference names.
 
 <!-- deck-cost-drift:begin (generated) -->
-Measured at `84a45d2ce4` on 2026-12-21: the chained drift since the reference `8d689d0b3b` is **+0.036%** over 6 merges (2 measured, 0 not measured and left out). Each merge's figure is its exact instruction ratio over the games whose play is the same (`tools/bench/drift.py`).
+Measured at `66187f0d9a` on 2026-12-22: the chained drift since the reference `8d689d0b3b` is **-7.745%** over 37 merges (20 measured, 0 not measured and left out). Each merge's figure is its exact instruction ratio over the games whose play is the same (`tools/bench/drift.py`).
 
 <details>
 <summary>The 10 merges that cost most since the reference</summary>
 
 | merge | cost | accepted rule cost |
 |---|--:|---|
+| #6748 | +0.513% |  |
+| #6677 | +0.049% |  |
+| #6790 | +0.036% |  |
 | #6676 | +0.036% |  |
+| #6689 | +0.020% |  |
+| #6784 | +0.011% |  |
+| #6702 | +0.004% |  |
+| #6700 | +0.002% |  |
+| #6695 | +0.000% |  |
 
 </details>
 <!-- deck-cost-drift:end -->
