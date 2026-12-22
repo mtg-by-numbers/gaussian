@@ -19,6 +19,9 @@ group! {
     /// the cards exiled with this offers a card another source exiled (wrong,
     /// CR 607.2a).
     LinkedSetEveryExiled,
+    /// A permanent a copy effect gave other abilities adds mana of the colour
+    /// chosen for the abilities it had as it entered (wrong, CR 607.5a).
+    ChosenReadThroughACopy,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +29,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ChoiceBorrowedFromAnother, "choice-borrowed-from-another"),
     (M::BackFaceReadsNoChoice, "back-face-reads-no-choice"),
     (M::LinkedSetEveryExiled, "linked-set-every-exiled"),
+    (M::ChosenReadThroughACopy, "chosen-read-through-a-copy"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -49,6 +53,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["607.2a"],
         &["a-real-pick-among-cards-exiled-with-this-offers-only-its-own"],
     ),
+    (
+        M::ChosenReadThroughACopy,
+        &["607.5a"],
+        &["a-copied-mana-ability-reads-no-colour-chosen-for-another-ability"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -56,4 +65,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChoiceBorrowedFromAnother, "gx-core::chosen"),
     (M::BackFaceReadsNoChoice, "gx-core::target"),
     (M::LinkedSetEveryExiled, "gx-core::exec::linked"),
+    (M::ChosenReadThroughACopy, "gx-core::chosen"),
 ];

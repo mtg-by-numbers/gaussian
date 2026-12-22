@@ -1,0 +1,90 @@
+# CR 607.5a: a permanent chose a colour as it entered for one ability, then
+# becomes a copy of a creature whose mana ability reads the colour chosen as
+# that creature entered. No choice was made for the copied pair, so the copied
+# ability adds nothing. After the copy effect ends at end of turn the choice is
+# read again.
+scenario a-copied-mana-ability-reads-no-colour-chosen-for-another-ability
+cites 607.5a
+source cr-rule 607.5a
+seats 2
+format duel
+tag trigger
+def "CardA" oracle 3b4b6af2-f929-4082-a5ae-61a4e074bf14
+def "CardB" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "CardC" oracle e2975a88-5a5a-462a-90b9-d8c00150b6d3
+def "CardD" oracle c915f815-77d7-4e08-b178-82b29a58bb03
+def "CardE" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "CardF" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+def "CardG" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "CardH" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 hand "CardA" as @h
+card p1 hand "CardB" as @m
+card p1 battlefield "CardC" as @pil
+card p1 hand "CardD" as @f
+card p1 hand "CardF" as @bs
+card p1 hand "CardG" as @rs
+card p1 hand "CardH" as @gs
+card p1 hand "CardH" as @gs2
+card p1 battlefield "CardE" as @i1
+card p1 battlefield "CardE" as @i2
+mana p1 {G}{G}{G}{G}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p1 choose 0
+p1 cast @m
+p1 pass
+p2 pass
+p1 choose @h
+p1 choose 1
+[expect]
+chosen-colour @m U
+count p1 stack 0
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p1 pass-to p1 main1
+[expect]
+count p1 stack 0
+[actions]
+p1 cast @f target @m target @pil pay @i1 pay @i2
+p1 pass
+p2 pass
+[expect]
+chosen-colour @m U
+pool p1 0
+[actions]
+p1 activate @pil
+p1 cast @gs target @pil
+p1 pass
+p2 pass
+[expect]
+pool p1 0
+[actions]
+p1 activate @m ability 1
+[expect]
+pool p1 0
+
+# The copy effect has ended: the ability that chose is the one that reads.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p1 pass-to p1 main1
+p1 activate @m
+
+[expect]
+pool p1 1

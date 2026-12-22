@@ -20,6 +20,7 @@ use gx_prog::copy::flag as copy_flag;
 use gx_prog::filter::{OBJECT_SUBTYPE_CELLS, object_subtypes};
 use gx_state::event::emit::patch::PATCH_SIZE;
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::status;
 
@@ -485,6 +486,51 @@ pub fn rewrites_abilities(ce_orders: &[u8]) -> bool {
     crate::ce::special(ce_orders) & (special::COPY | special::REMOVE_ALL) != 0
 }
 
+/// Whether a copy effect gives the object `obj` in slot `si` other copiable
+/// values than it entered with (CR 613.2a, 707.2): a choice made as it
+/// entered is then linked to none of its abilities (CR 607.5a). False with no
+/// copy effect. `ce` is the record pool and its free mask, `chars` is
+/// `derived`'s current `chars` region.
+pub fn copied_over(
+    prog: &dyn Program,
+    ce_orders: &[u8],
+    ce: (&[CeRecord], &[u32]),
+    (slot, obj): (&Slot, u32),
+    chars: &[u8],
+    si: usize,
+) -> bool {
+    copies(ce_orders) && copy_value(chars, si) != entered_value(prog, ce, slot, obj)
+}
+
+/// The copy value `obj` entered with: that of its entry copy record (CR 614.12,
+/// 707.5), else its own card's (layer 0).
+fn entered_value(
+    prog: &dyn Program,
+    (ce, ce_free): (&[CeRecord], &[u32]),
+    slot: &Slot,
+    obj: u32,
+) -> u32 {
+    let free = |k: usize| ce_free.get(k / 32).is_none_or(|w| w >> (k % 32) & 1 != 0);
+    ce.iter()
+        .enumerate()
+        .find(|&(k, r)| {
+            !free(k) && r.scope == obj && r.routine == crate::ce::BUILTIN_ENTRY_COPY_ROUTINE
+        })
+        .map_or_else(
+            || layer0(prog, slot).1,
+            |(_, r)| copy_val::from_regs(r.regs),
+        )
+}
+
+/// The copy value `chars` holds for slot `si`.
+fn copy_value(chars: &[u8], si: usize) -> u32 {
+    let at = ChEntry::SIZE * si + core::mem::offset_of!(ChEntry, copy);
+    chars
+        .get(at..at + 4)
+        .and_then(|b| <[u8; 4]>::try_from(b).ok())
+        .map_or(0, u32::from_le_bytes)
+}
+
 /// The card and face whose activated and triggered abilities the object in
 /// slot `si` has: none face down (CR 708.2a); the copiable values `chars`
 /// computed, when a copy effect exists (`copies`, CR 707.2, 613.2a; a
@@ -502,11 +548,7 @@ pub fn ability_face(
         return (slot.status & status::FACE_DOWN == 0 && slot.face & copy_val::PROFILE == 0)
             .then(|| (slot.card, printed_face(prog, slot.card, slot.face)));
     }
-    let at = ChEntry::SIZE * si + core::mem::offset_of!(ChEntry, copy);
-    let v = chars
-        .get(at..at + 4)
-        .and_then(|b| <[u8; 4]>::try_from(b).ok())
-        .map_or(0, u32::from_le_bytes);
+    let v = copy_value(chars, si);
     let face = copy_val::face(v);
     (face & copy_val::PROFILE == 0).then(|| {
         let card = copy_val::card(v);
