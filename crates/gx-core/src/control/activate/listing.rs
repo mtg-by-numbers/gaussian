@@ -53,6 +53,54 @@ pub(in crate::control) fn try_list_with<
     sink: &mut Sink,
     af: &mut Afford,
 ) -> Result<(), StepError> {
+    // Asked only where the seat has an ability to list, and as a rule the first word
+    // of the bitmap answers it.
+    if cls == crate::legal::class::ACTIVATE {
+        let r = cx.g.regions();
+        if gx_state::free_scan::first_set_from(r.free, 0, r.slots.len()).is_none()
+            // Engine point: listed with no slot for the ability's object.
+            && !gx_state::mutant::on("activation-listed-in-a-full-store")
+        {
+            return no_slot(cx, seat, af);
+        }
+    }
+    try_list_acts(cx, seat, cls, sink, af)
+}
+
+/// An activated ability becomes an object on the stack (CR 602.2a), which needs a
+/// slot of the store; a mana ability does not (605.3b). With none free the list
+/// leaves every activation out, so that answering one cannot end the game (05 "Dead
+/// ends"), and each listing that leaves one out is counted
+/// ([`limit`](gx_state::mutant::limit)), as `R-CAP-1a` too.
+#[cold]
+#[inline(never)]
+fn no_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    af: &mut Afford,
+) -> Result<(), StepError> {
+    use crate::control::monitor::Id;
+    use gx_state::mutant::{limit, monitor};
+    let mut any = Sink::nth(0);
+    try_list_acts(cx, seat, crate::legal::class::ACTIVATE, &mut any, af)?;
+    if any.count() > 0 {
+        limit::hit(limit::Limit::ObjectSlot);
+        if monitor::armed() & Id::Approx.bit() != 0 {
+            monitor::note(Id::Approx as u8, 2, 1);
+        }
+    }
+    Ok(())
+}
+
+/// [`try_list_with`] whatever slots are free.
+#[inline]
+fn try_list_acts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cls: u8,
+    sink: &mut Sink,
+    af: &mut Afford,
+) -> Result<(), StepError> {
     // Abilities worked from a hand (CR 702.29) and abilities any player may
     // activate (CR 602.2): merged with the battlefield's by slot, so the list
     // stays in canonical order.
