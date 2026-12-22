@@ -149,6 +149,28 @@ pub(crate) fn counted_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     cond::counted_word(cx, ops, consts, seat, me, at)
 }
 
+/// The type of the mana the `ADD_MANA` at `at` of `ab` makes when its amount is
+/// counted from the board and is not none (CR 106.4, 106.12a): what a "tapped
+/// for mana" trigger hears of it. `None` in an ability with a jump, whose arm
+/// may not run.
+#[cold]
+#[inline(never)]
+pub(super) fn counted_type<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+    seat: u8,
+    slot: u16,
+    at: usize,
+) -> Option<u8> {
+    let ops = ab.effect.ops;
+    if ops.iter().any(is_branch_op) || gx_state::mutant::on("counted-tap-heard-by-none") {
+        return None;
+    }
+    let w = cond::counted_word(cx, ops, ab.effect.consts, seat, Some(slot), at)?;
+    let some = (w >> 16) & 0xff != 0 || gx_state::mutant::on("counted-tap-of-none-heard");
+    some.then(|| unit::ty(unit::key_of(w)))
+}
+
 /// Whether paying `ab` (tapping sources or changing counters on its source)
 /// cannot change what its board count reads (CR 605.3b, 608.2h).
 pub(super) fn steady_count(ab: &Ability<'_>) -> bool {

@@ -1,0 +1,40 @@
+# CR 605.4a, 603.2c: one tap triggers Card A (Oracle id
+# 7777fab1-df3f-467f-b9e2-46dd2bd2166e) once, whatever the amount. Card B (Oracle id
+# 0a79237e-0811-4a8a-bd4d-db3ca91bff22) has two charge counters: three mana, so a
+# spell of three is castable and a spell of four is not.
+scenario a-real-counted-source-gets-one-extra-mana-however-much-it-makes
+cites 605.4a 601.2g
+source cr-rule 605.4a
+seats 2
+format duel
+tag mana trigger cast counter oracle
+def "Card A" oracle 7777fab1-df3f-467f-b9e2-46dd2bd2166e
+def "Card B" oracle 0a79237e-0811-4a8a-bd4d-db3ca91bff22
+def "Spell Three" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+def "Spell Four" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+
+[setup]
+card p1 battlefield "Card A" as @extra
+card p1 battlefield "Card B" as @source counter charge 2
+card p1 hand "Spell Three" as @three
+card p1 hand "Spell Four" as @four
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @three
+not-castable @four
+
+[actions]
+p1 cast @three pay @source
+# the trigger on the cast (CR 603.3b) first, then the spell
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @three battlefield
+pool p1 0
