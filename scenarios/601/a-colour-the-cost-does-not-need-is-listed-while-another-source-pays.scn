@@ -1,0 +1,50 @@
+# Two copies of a real creature that adds one mana of any colour for the tap of two
+# untapped creatures of its type, with no {T} of its own (Oracle id
+# 667c5676-7a18-4fa9-b965-b26797538e23), stand beside a real artifact that adds one
+# mana of any colour for {T} (Oracle id a2529491-7389-4cfa-92d2-145eda779603). p1
+# casts a real {G} creature (Oracle id 67a52a74-9474-4f4e-8785-6ff54078a8ca). White
+# from the creatures is no dead end, for the artifact still adds the green (CR 601.2g,
+# 605.3a): every colour is listed. The control of two-creatures-whose-tap-is-the-
+# whole-cost-list-only-the-colour-that-can-pay.
+scenario a-colour-the-cost-does-not-need-is-listed-while-another-source-pays
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 667c5676-7a18-4fa9-b965-b26797538e23
+def "Card B" oracle 67a52a74-9474-4f4e-8785-6ff54078a8ca
+def "Card C" oracle a2529491-7389-4cfa-92d2-145eda779603
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card A" as @b
+card p1 battlefield "Card C" as @ingot
+card p1 hand "Card B" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @a 0
+offered activate @a 1
+offered activate @a 2
+offered activate @a 3
+offered activate @a 4
+
+[actions]
+p1 activate @a ability 0
+p1 choose @a
+p1 choose @b
+p1 activate @ingot ability 4
+
+[expect]
+zone @spell stack

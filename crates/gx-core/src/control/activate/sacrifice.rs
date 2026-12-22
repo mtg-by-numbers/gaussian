@@ -253,7 +253,7 @@ impl<'a> Lister<'a> {
         // `listed`: ready and unbarred, less the sacrificing ones that fail
         // the test. `shared`: the listed cost-free `{T}` ones, which give up
         // each other. `sacs`: the listed ones that tap and sacrifice.
-        // `helped`: the listed cost-free `{T}` ones that tap another permanent.
+        // `helped`: the listed ones whose cost taps other permanents, `{T}` or not.
         let (mut listed, mut shared, mut sacs, mut helped) = (0u64, 0u64, 0u64, 0u64);
         let mut left = want;
         while left != 0 {
@@ -277,10 +277,11 @@ impl<'a> Lister<'a> {
                     }
                     if !super::costs::sacrifices_self(&ab) {
                         listed |= bit;
-                        if ab.tap && (free(&ab) || super::potential::coupled::shaped(&ab)) {
+                        let shape = free(&ab) || super::potential::coupled::shaped(&ab);
+                        if ab.tap && shape {
                             shared |= bit;
-                            helped |= u64::from(another::taps_another(&ab)) << i;
                         }
+                        helped |= u64::from(shape && another::taps_another(&ab)) << i;
                     } else if self.pooled || self.keeps(cx, seat, slot, &ab)? {
                         listed |= bit;
                         if ab.tap {
@@ -302,8 +303,9 @@ impl<'a> Lister<'a> {
         if helped != 0 && !self.pooled {
             let (live, dead) = self.helped(cx, seat, slot, (at, helped))?;
             listed &= !dead;
+            // One with no `{T}` gives up none of the source's other abilities.
+            sacs |= live & shared;
             shared &= !(live | dead);
-            sacs |= live;
         }
         if self.pooled || shared == 0 || !many {
             return Ok(listed);

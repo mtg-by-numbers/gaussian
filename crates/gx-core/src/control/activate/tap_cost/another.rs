@@ -1,11 +1,12 @@
-//! `gx-core::control::activate::tap_cost::another`: a `{T}` mana ability whose cost
-//! taps another permanent, in a payment window (CR 601.2g, 605.3a, 118.3, 118.10).
+//! `gx-core::control::activate::tap_cost::another`: a mana ability whose cost taps
+//! other permanents, in a payment window (CR 601.2g, 605.3a, 118.3, 118.10).
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "A tap
 //! gives up the source's other abilities".
 //!
-//! Activating it spends two permanents or more: the source's `{T}` and the ones the
-//! cost taps, which then make no mana and pay no other source's cost. The total stays
+//! Activating it spends the permanents the cost taps, and the source when the cost has
+//! `{T}`: they make no mana then and pay no other source's cost. With no `{T}` the source
+//! may be one of those, and it can be activated again. The total stays
 //! payable when, for some set of permanents that can pay the cost, the pool, what the
 //! ability adds and the potential of the seat with that set tapped pay it. The seat
 //! picks the set after it activates the ability, so one is enough. What is tapped can
@@ -13,8 +14,9 @@
 //!
 //! [`judge`] calls an ability dead only when no set pays, whichever way each other
 //! source chooses ([`pays_for_taps`]). Past its walks, or when a walk built its supply
-//! short, it says neither, and the caller answers as for any `{T}` ability; where any walk
-//! may be short ([`walks_short`]) it calls each live.
+//! short, it says neither ([`unsure`]). The walk lets few tap costs take
+//! a permanent that makes mana itself, so dead also asks that the total stays unpaid with
+//! every use of a tap cost the untapped permanents still allow ([`More`]).
 
 use gx_state::event::mana as unit;
 use gx_view::act_sets;
@@ -22,12 +24,16 @@ use gx_view::derive::Buffer;
 
 use super::super::potential::{chosen_ty, each, life_cost, merge_all, pays_for_taps};
 use super::super::{Met, SkipSlots, bar::Lost, plain, try_potential_into_without_life, walk};
+use super::more::More;
 use super::*;
 use crate::mana::{self, Supply};
 
-/// Whether `ab` is a `{T}` ability that also taps another permanent and stays.
+/// Whether the cost of `ab` taps other permanents than by its own `{T}` and `ab` stays.
 pub(in crate::control::activate) fn taps_another(ab: &Ability<'_>) -> bool {
-    ab.tap && ab.costs.iter().any(|l| l.kind == leg::TAP_UNTAPPED) && !costs::removes_self(ab)
+    // Engine point (CR 601.2g, 605.3a): a cost with no `{T}` is not tested.
+    (ab.tap || !gx_state::mutant::on("pay-window-only-tap-sources"))
+        && ab.costs.iter().any(|l| l.kind == leg::TAP_UNTAPPED)
+        && !costs::removes_self(ab)
 }
 
 /// The permanents tapped as a walk begins, and the slot it skips.
@@ -72,6 +78,16 @@ impl Made {
     }
 }
 
+/// Takes from `open` the abilities `s` pays for; true when none is left.
+fn strike(made: &[Made], open: &mut u64, s: &Supply, (total, admit): (&WidePips, u128)) -> bool {
+    for a in made {
+        if *open & a.bit != 0 && a.pays(s, total, admit) {
+            *open &= !a.bit;
+        }
+    }
+    *open == 0
+}
+
 /// Abilities of one cost judged together, and the most walks for them where another
 /// tap cost can choose otherwise.
 const PEERS: usize = 8;
@@ -107,13 +123,14 @@ pub(in crate::control::activate) fn judge<
             let i = left.trailing_zeros() as u8;
             left &= left - 1;
             let peer = plain::ability_in(&*cx.d, prog, at, slot, i);
-            group |= u64::from(peer.is_some_and(|(b, _)| b.costs == ab.costs)) << i;
+            let same = |b: &Ability<'_>| b.costs == ab.costs && b.tap == ab.tap;
+            group |= u64::from(peer.is_some_and(|(b, _)| same(&b))) << i;
         }
         mask &= !group;
         let Some(taps) = TapCost::of(cx, (seat, slot), &ab)? else {
             continue;
         };
-        let how = (total, admit, life_cost(&ab));
+        let how = (total, admit, life_cost(&ab), ab.tap);
         let (live, dead) = taps.judge(cx, seat, (slot, at, group), bar, how)?;
         out = (out.0 | live, out.1 | dead);
     }
@@ -147,35 +164,34 @@ impl TapCost {
         seat: u8,
         (slot, at, group): (u16, Option<(u16, u8)>, u64),
         bar: &Bar,
-        (total, admit, life): (&WidePips, u128, u32),
+        (total, admit, life, own): (&WidePips, u128, u32, bool),
     ) -> Result<(u64, u64), StepError> {
+        let own = own.then_some(slot);
         let n = self.n as usize;
         let Some((held, k)) = self.helpers(cx, bar) else {
-            return Ok((0, 0));
+            return unsure(cx, seat, own, (0, group));
         };
         // Nothing left to tap: the cost cannot be paid (CR 118.3).
         if k < n {
             return Ok((0, group));
         }
-        // "Live", not neither: the caller's own test trusts the same walks.
-        if walks_short(cx, seat, slot)? {
-            return Ok((group, 0));
-        }
         if n > TAP_SET_MAX || sets(k, n) > SETS_MAX || group.count_ones() as usize > PEERS {
-            return Ok((0, 0));
+            return unsure(cx, seat, own, (0, group));
         }
         let held = held.get(..k).unwrap_or(&[]);
         let (made, m) = made_by(cx, seat, (slot, at, group));
         let made = made.get(..m).unwrap_or(&[]);
         let (approx, mut open, mut dead) = (cx.env.mana_approx, group, 0u64);
-        let strike = |open: &mut u64, s: &Supply| {
-            for a in made {
-                if *open & a.bit != 0 && a.pays(s, total, admit) {
-                    *open &= !a.bit;
-                }
-            }
-            *open == 0
+        // Those some set may pay for once the uses its walk may have missed are added.
+        let (more, mut doubt) = (More::of(cx, seat, bar)?, 0u64);
+        let bound = |cx: &mut Ctx<'_, '_, J, L, G, C>, open: u64, set, s: &Supply| {
+            let (tapped, lost) = after(own, set, bar);
+            let who = (seat, life, bar);
+            more.may_pay(cx, who, (&tapped, &lost), (s, open), |s| {
+                (made.iter().filter(|a| a.pays(s, total, admit))).fold(0, |m, a| m | a.bit)
+            })
         };
+        let strike = |open: &mut u64, s: &Supply| strike(made, open, s, (total, admit));
         let (mut turn, mut again) = (0usize, false);
         some_set(held, None, n, &mut |set| {
             // The first set pays for most: only when it does not, ask what no set can
@@ -184,10 +200,11 @@ impl TapCost {
                 let mut s = Supply::of([0; unit::CELLS]);
                 let mut met = Met::new();
                 let none = [None; TAP_SET_MAX];
-                supply(cx, seat, (slot, none, life), bar, (&mut s, &mut met))?;
+                supply(cx, seat, (own, none, life), bar, (&mut s, &mut met))?;
                 if met.alts().is_none() {
                     dead = open;
                     strike(&mut dead, &s);
+                    dead &= !bound(cx, dead, none, &s)?;
                     open &= !dead;
                 }
             }
@@ -196,19 +213,23 @@ impl TapCost {
                 return Ok(true);
             }
             let (mut s, mut met) = (Supply::of([0; unit::CELLS]), Met::new());
-            supply(cx, seat, (slot, set, life), bar, (&mut s, &mut met))?;
+            supply(cx, seat, (own, set, life), bar, (&mut s, &mut met))?;
             again |= met.alts().is_some();
-            Ok::<_, StepError>(strike(&mut open, &s))
+            let all = strike(&mut open, &s);
+            if !all {
+                doubt |= bound(cx, open, set, &s)?;
+            }
+            Ok::<_, StepError>(all)
         })?;
         if open != 0 && again {
             // The walk pairs a tap cost with a helper before it knows the total.
             if turn * OTHERWISE > WALKS {
-                return Ok((group & !open & !dead, 0));
+                return unsure(cx, seat, own, (group & !open & !dead, open | dead));
             }
             some_set(held, None, n, &mut |set| {
                 let (mut s, mut met) = (Supply::of([0; unit::CELLS]), Met::new());
-                supply(cx, seat, (slot, set, life), bar, (&mut s, &mut met))?;
-                let (tapped, lost) = after(slot, set, bar);
+                supply(cx, seat, (own, set, life), bar, (&mut s, &mut met))?;
+                let (tapped, lost) = after(own, set, bar);
                 let who = (
                     seat,
                     Tapped(bar.reserved(), &tapped),
@@ -220,28 +241,32 @@ impl TapCost {
         }
         let live = group & !open & !dead;
         if cx.env.mana_approx != approx {
-            return Ok((live, 0));
+            return unsure(cx, seat, own, (live, open | dead));
         }
-        Ok((live, open | dead))
+        // Engine point (CR 601.2g, 605.3a): a short supply is taken for the whole of it.
+        if gx_state::mutant::on("pay-window-missed-taps-unsaid") {
+            doubt = 0;
+        }
+        // In doubt it is live, not neither: the caller's own test trusts the same walks.
+        Ok((live | (open & doubt), dead | (open & !doubt)))
     }
 }
 
-/// Whether a walk can count the mana of `seat` short once `slot` is tapped: another source
-/// has a cost that taps two or more, which a walk lets take only permanents that make no
-/// mana (`potential::legs::convert`; #6408). "It does not pay" is then no proof.
-fn walks_short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// What [`judge`] says where it did not decide `rest`: that the total stays payable after
+/// `live`, and after `rest` too where a walk may be short, since the caller's own test trusts
+/// the same walks. A walk may be short beside a source, `own` left out, whose cost taps two
+/// or more: it lets such a cost take only permanents that make no mana
+/// (`potential::legs::convert`; #6408).
+fn unsure<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    slot: u16,
-) -> Result<bool, StepError> {
-    // Engine point (CR 601.2g, 605.3a): a short walk hides a colour that can pay.
-    if gx_state::mutant::on("pay-window-missed-taps-unsaid") {
-        return Ok(false);
-    }
+    own: Option<u16>,
+    (live, rest): (u64, u64),
+) -> Result<(u64, u64), StepError> {
     let (prog, mut short) = (cx.env.derive.prog, false);
     walk(cx, seat, true, true, |cx, s, mut want| {
         let at = plain::face_of(cx.g, &*cx.d, prog, s);
-        while want != 0 && s != slot {
+        while want != 0 && own != Some(s) {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
             short |= plain::ability_in(&*cx.d, prog, at, s, i).is_some_and(|(ab, _)| {
@@ -254,7 +279,7 @@ fn walks_short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         Ok(!short)
     })?;
-    Ok(short)
+    Ok((if short { live | rest } else { live }, 0))
 }
 
 /// What the abilities `group` of `slot` add, one entry each.
@@ -288,9 +313,13 @@ fn made_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (out, m)
 }
 
-/// The slots tapped once `slot`'s ability has tapped `set`, and `bar`'s [`Lost`] set
-/// with them.
-fn after(slot: u16, set: [Option<u16>; TAP_SET_MAX], bar: &Bar) -> ([u32; SLOT_WORDS], Lost) {
+/// The slots tapped once an ability has tapped `set` and, by its `{T}`, `own`, and
+/// `bar`'s [`Lost`] set with them.
+fn after(
+    own: Option<u16>,
+    set: [Option<u16>; TAP_SET_MAX],
+    bar: &Bar,
+) -> ([u32; SLOT_WORDS], Lost) {
     let mut tapped = [0u32; SLOT_WORDS];
     let mut lost = bar.lost.unwrap_or([0; 2 * SLOT_WORDS]);
     // Engine point (CR 118.3, 118.10): what the cost taps can still pay another cost.
@@ -299,7 +328,7 @@ fn after(slot: u16, set: [Option<u16>; TAP_SET_MAX], bar: &Bar) -> ([u32; SLOT_W
     } else {
         set
     };
-    for c in set.into_iter().flatten().chain([slot]) {
+    for c in set.into_iter().flatten().chain(own) {
         let (w, b) = (usize::from(c) / 32, 1u32 << (c % 32));
         if let Some(t) = tapped.get_mut(w) {
             *t |= b;
@@ -311,15 +340,15 @@ fn after(slot: u16, set: [Option<u16>; TAP_SET_MAX], bar: &Bar) -> ([u32; SLOT_W
     (tapped, lost)
 }
 
-/// The seat's potential once `slot`'s ability has tapped `set` and paid `life`.
+/// The seat's potential once an ability has tapped `set` and `own` and paid `life`.
 fn supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (slot, set, life): (u16, [Option<u16>; TAP_SET_MAX], u32),
+    (own, set, life): (Option<u16>, [Option<u16>; TAP_SET_MAX], u32),
     bar: &Bar,
     (s, met): (&mut Supply, &mut Met),
 ) -> Result<(), StepError> {
-    let (tapped, lost) = after(slot, set, bar);
+    let (tapped, lost) = after(own, set, bar);
     let how = (
         Tapped(bar.reserved(), &tapped),
         Some(&lost),

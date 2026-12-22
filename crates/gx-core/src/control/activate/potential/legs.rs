@@ -29,7 +29,7 @@ pub(super) use kinds::{
     has_pool_leg, has_pool_or_ctr, is_free_leg, is_hand_leg, is_per_ab_leg, is_pool_leg,
     uncacheable_leg,
 };
-pub(crate) use kinds::{shares, takes_hand};
+pub(crate) use kinds::{shares, takes_hand, takes_untapped};
 pub(crate) use yard::to_come;
 
 use super::alts::Alts;

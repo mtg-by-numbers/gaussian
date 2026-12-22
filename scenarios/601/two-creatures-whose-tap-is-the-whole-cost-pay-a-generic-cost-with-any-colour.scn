@@ -1,0 +1,44 @@
+# Two copies of a real creature that adds one mana of any colour for the tap of two
+# untapped creatures of its type, with no {T} of its own (Oracle id
+# 667c5676-7a18-4fa9-b965-b26797538e23), are the only mana of p1, who casts a real {1}
+# artifact (Oracle id bdeb440d-a714-40e8-9038-f651e6ae45fb). Any colour pays a generic
+# cost (CR 107.4b), so every colour is listed (CR 601.2g, 605.3a).
+scenario two-creatures-whose-tap-is-the-whole-cost-pay-a-generic-cost-with-any-colour
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 667c5676-7a18-4fa9-b965-b26797538e23
+def "Card B" oracle bdeb440d-a714-40e8-9038-f651e6ae45fb
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card A" as @b
+card p1 hand "Card B" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @a 0
+offered activate @a 1
+offered activate @a 2
+offered activate @a 3
+offered activate @a 4
+
+[actions]
+p1 activate @a ability 0
+p1 choose @a
+p1 choose @b
+
+[expect]
+zone @spell stack
