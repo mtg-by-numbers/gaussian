@@ -60,6 +60,9 @@ group! {
     /// A resolving payment sacrifices its source although another player
     /// controls it (CR 701.21a, 118.3).
     PaymentSacrificesTaken,
+    /// An "unless they sacrifice it" payment offers a permanent another
+    /// player controls (CR 701.21a, 118.12).
+    PaymentPicksTaken,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -85,6 +88,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::PaymentSacrificesTaken,
         "payment-sacrifices-taken-source",
     ),
+    (M::PaymentPicksTaken, "payment-picks-taken-permanent"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -134,6 +138,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-optional-payment-does-not-sacrifice-a-source-another-player-took",
         ],
     ),
+    (
+        M::PaymentPicksTaken,
+        &["118.12"],
+        &["a-real-payment-does-not-sacrifice-an-artifact-another-player-has-taken"],
+    ),
 ];
 
 /// The module each engine point breaks (the rule-map Home column).
@@ -156,4 +165,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AltCostIsManaValue, "gx-view::chars"),
     (M::PipChoiceFlipped, "gx-core::control::activate"),
     (M::PaymentSacrificesTaken, "gx-core::control::activate"),
+    (M::PaymentPicksTaken, "gx-core::control::choose::object"),
 ];

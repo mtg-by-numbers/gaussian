@@ -102,6 +102,13 @@ pub(super) fn is<G: EmitStore>(g: &mut G, at: usize) -> bool {
     byte(g, at + CKIND) & MIXED != 0
 }
 
+/// Whether the mixed frame at `at` is a fixed-object sacrifice payment: its
+/// third tail byte is [`PAY_UNLESS_FLAG`] or [`PAY_MAY_FLAG`].
+pub(super) fn is_pay<G: EmitStore>(g: &mut G, at: usize) -> bool {
+    let t = tail(g, at);
+    is(g, at) && matches!(byte(g, t + 2), PAY_UNLESS_FLAG | PAY_MAY_FLAG)
+}
+
 /// Whether the mixed frame at `at` is a source-of-damage choice: its third
 /// tail byte is [`SOURCE_FLAG`], set by [`begin_source`].
 pub(super) fn is_source<G: EmitStore>(g: &mut G, at: usize) -> bool {

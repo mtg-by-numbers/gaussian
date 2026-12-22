@@ -1,0 +1,51 @@
+# CR 701.21a, 118.12: a player can't sacrifice what they don't control. p1's Card
+# A (Oracle id f08ae501-8b96-40ee-aa7b-c25293ddfa88) enchants p2's artifact and
+# triggers in p2's upkeep; p1 takes the artifact with Card B (Oracle id
+# 52d8e70b-7e94-4e17-811f-70afe39ff9bd) before it resolves.
+scenario a-real-payment-does-not-sacrifice-an-artifact-another-player-has-taken
+cites 118.12
+source cr-rule 118.12
+seats 2
+format duel
+tag trigger oracle
+def "Card A" oracle f08ae501-8b96-40ee-aa7b-c25293ddfa88
+def "Card B" oracle 52d8e70b-7e94-4e17-811f-70afe39ff9bd
+def "Card C" oracle 9070c98b-fd01-4eeb-a4ec-fc464946c7c0
+def "Card D" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p2 battlefield "Card C" as @widget
+card p1 battlefield "Card A" attached @widget as @aura
+card p1 battlefield "Card B" as @thief
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p1 battlefield "Card D" as @i1
+card p1 battlefield "Card D" as @i2
+card p1 battlefield "Card D" as @i3
+card p1 battlefield "Card D" as @i4
+turn p1 end number 1
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p2 pass
+p1 activate @thief ability 1 target @widget pay @i1 pay @i2 pay @i3 pay @i4
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 7
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+zone @widget battlefield
+count p1 stack 0
+life p2 18
