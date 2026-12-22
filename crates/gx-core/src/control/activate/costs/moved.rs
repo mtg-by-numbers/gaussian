@@ -73,16 +73,27 @@ const fn sacrifice_event(batch: u16, obj: u32) -> Event {
     )
 }
 
-/// Whether the source in `slot` may be sacrificed as "this": a
-/// `class::CANT` replacement that drops the sacrifice makes the cost
-/// unpayable (CR 614.17b, 614.17c). A view that cannot be pulled proves no
-/// prohibition.
+/// Whether `seat` may sacrifice the source in `slot` as "this": only its
+/// controller may (CR 701.21a, 118.3; a resolving payment whose source another
+/// seat has taken), and a `class::CANT` replacement that drops the sacrifice
+/// makes the cost unpayable (CR 614.17b, 614.17c). A view that cannot be
+/// pulled proves no prohibition.
 pub(super) fn sacrifice_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     slot: u16,
 ) -> bool {
-    !(cx.pull(ViewId::Chars).is_ok()
-        && super::tap::cant_event(cx, usize::from(slot), EventKind::ZoneMove, sacrifice_event)
+    if cx.pull(ViewId::Chars).is_err() {
+        return true;
+    }
+    let taken = gx_view::chars::get(&cx.d.view(), usize::from(slot))
+        .is_some_and(|c| c.controller() != seat);
+    // Engine point (CR 701.21a): wrong, a payment sacrifices a source another
+    // seat controls.
+    if taken && !gx_state::mutant::on("payment-sacrifices-taken-source") {
+        return false;
+    }
+    !(super::tap::cant_event(cx, usize::from(slot), EventKind::ZoneMove, sacrifice_event)
         && !gx_state::mutant::on("cant-sacrifice-cost-payable"))
 }
 

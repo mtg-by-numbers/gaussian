@@ -1,0 +1,39 @@
+# CR 605.4a, 601.2g: the same for a land and an Aura. Card B (Oracle id
+# 7c427c3d-ecd8-45ef-bebd-8f10f4a311db) adds one green mana for each creature its
+# controller has, here one, and Card A (Oracle id
+# 706ae742-1807-44b7-a4fa-f2e26f61519a) on it adds one more: a spell of two is
+# castable and paid, a spell of three is not castable.
+scenario a-real-land-that-counts-creatures-gets-the-mana-of-its-aura
+cites 605.4a 601.2g
+source cr-rule 605.4a
+seats 2
+format duel
+tag mana trigger cast aura oracle
+def "Card A" oracle 706ae742-1807-44b7-a4fa-f2e26f61519a
+def "Card B" oracle 7c427c3d-ecd8-45ef-bebd-8f10f4a311db
+def "Spell Two" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Spell Three" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+
+[setup]
+card p1 battlefield "Card B" as @source
+card p1 battlefield "Card A" as @extra attached @source
+card p1 battlefield "Spell Two" as @mine
+card p1 hand "Spell Two" as @two
+card p1 hand "Spell Three" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @two
+not-castable @three
+
+[actions]
+p1 cast @two pay @source
+p1 pass
+p2 pass
+
+[expect]
+zone @two battlefield
+pool p1 0

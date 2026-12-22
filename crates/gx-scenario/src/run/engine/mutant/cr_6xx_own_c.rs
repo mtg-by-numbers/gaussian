@@ -28,6 +28,12 @@ group! {
     /// The mana potential leaves out the mana a "tapped for mana" trigger adds as a
     /// choice of type (wrong, CR 106.12a, 601.2g).
     ForManaChoiceUncounted,
+    /// The mana potential leaves out what a "tapped for mana" trigger adds for a
+    /// source whose own amount is counted (wrong, CR 605.4a, 601.2g).
+    CountedTapHeardByNone,
+    /// The mana potential lets a "tapped for mana" trigger hear a counted amount
+    /// of none (wrong, CR 605.4a, 106.12a).
+    CountedTapOfNoneHeard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -39,6 +45,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ForManaBonusToController, "for-mana-bonus-to-controller"),
     (M::ForManaChoiceFirst, "for-mana-choice-first"),
     (M::ForManaChoiceUncounted, "for-mana-choice-uncounted"),
+    (M::CountedTapHeardByNone, "counted-tap-heard-by-none"),
+    (M::CountedTapOfNoneHeard, "counted-tap-of-none-heard"),
 ];
 
 /// No point is rule-wide: each is claim-scoped to its scenario.
@@ -88,6 +96,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-aura-adds-two-mana-in-any-combination-one-choice-each",
         ],
     ),
+    (
+        M::CountedTapHeardByNone,
+        &["605.4a"],
+        &[
+            "a-real-counted-source-with-an-extra-mana-trigger-pays-for-a-spell",
+            "a-real-counted-source-gets-one-extra-mana-however-much-it-makes",
+            "a-real-land-that-counts-creatures-gets-the-mana-of-its-aura",
+        ],
+    ),
+    (
+        M::CountedTapOfNoneHeard,
+        &["605.4a"],
+        &["a-real-counted-source-that-makes-no-mana-triggers-no-extra-mana"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -99,4 +121,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ForManaBonusToController, "gx-core::control::activate::mana_trigger"),
     (M::ForManaChoiceFirst, "gx-core::control::activate::mana_trigger"),
     (M::ForManaChoiceUncounted, "gx-core::control::activate::potential"),
+    (M::CountedTapHeardByNone, "gx-core::control::activate::potential"),
+    (M::CountedTapOfNoneHeard, "gx-core::control::activate::potential"),
 ];
