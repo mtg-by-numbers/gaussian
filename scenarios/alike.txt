@@ -24,6 +24,7 @@ CaseSolveSkipped SolvedDesignationDropped CaseSolveSkipped: solve trigger resolv
 CastPassesPriority ResolvePassesPriority CastPassesPriority: seat passes priority at once after a cast; ResolvePassesPriority: seat passes priority again after a resolution
 CastSpellNotANewSource OwnCastStackRowUnlisted CastSpellNotANewSource: new spell is not a trigger source; OwnCastStackRowUnlisted: spell lists no own cast row
 CastTargetsDropped CastTargetsNegated CastTargetsDropped: cast trigger drops its target test; CastTargetsNegated: cast trigger target test inverted
+ChangeTargetsLost ChangeTargetsOwnSpell ChangeTargetsLost: the compiled spell drops its change of targets; ChangeTargetsOwnSpell: the change is made to the spell itself, whose only target can only be kept, so nothing is asked
 ChildrenStartUnapplied LoadedRunsLoseAppliedSets ChildrenStartUnapplied: new child rows start with an empty applied set; LoadedRunsLoseAppliedSets: the runs a choice suspended load with empty applied sets
 ClashCasterDecides ClashControllerFirst ClashCasterDecides: caster chooses for every seat; ClashControllerFirst: each seat chooses, caster first
 ClashEveryone ClashOpponentNotChosen ClashEveryone: every player clashes, none chosen; ClashOpponentNotChosen: the clash is with the first other seat, not the caster's pick
