@@ -258,12 +258,14 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             spell_legs::TAP_HOST if !taphost::payable(cx, slot) => return false,
             spell_legs::TAP_HOST => {}
             leg::DISCARD_RANDOM => has_random = true,
-            spell_legs::EXERT_SELF | spell_legs::SACRIFICE_ALL => {}
-            // CR 118.3, 701.9a: an empty hand pays it, so it is always payable.
+            spell_legs::EXERT_SELF => {}
+            // CR 614.17b: a whole set one permanent of which can't be sacrificed.
             _ if sacrifice_all::short(cx, l, who) => return false,
             // CR 107.14, 118.3: every energy leg together, summed.
             spell_legs::PAY_ENERGY if !energy::payable(cx, seat, ab.costs) => return false,
+            // CR 118.3, 701.9a: an empty hand or set pays the leg.
             spell_legs::DISCARD_HAND
+            | spell_legs::SACRIFICE_ALL
             | spell_legs::TAP_UNTAPPED_X
             | spell_legs::SACRIFICE_X
             | spell_legs::PAY_ENERGY
