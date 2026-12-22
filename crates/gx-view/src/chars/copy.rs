@@ -499,7 +499,12 @@ pub fn copied_over(
     chars: &[u8],
     si: usize,
 ) -> bool {
-    copies(ce_orders) && copy_value(chars, si) != entered_value(prog, ce, slot, obj)
+    // A merged permanent is not looked at: its values are its top card's (CR 731.2a), and the
+    // choice stays with it. The faces of one card share their choice, so only the card counts.
+    copies(ce_orders)
+        && slot.pile == 0
+        && copy_val::card(copy_value(chars, si))
+            != copy_val::card(entered_value(prog, ce, slot, obj))
 }
 
 /// The copy value `obj` entered with: that of its entry copy record (CR 614.12,
