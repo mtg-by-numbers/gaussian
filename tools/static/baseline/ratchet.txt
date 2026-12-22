@@ -33,7 +33,6 @@ fn-complexity	gx-core	crates/gx-core/src/act/tally.rs	write
 fn-complexity	gx-core	crates/gx-core/src/control/activate.rs	run
 fn-complexity	gx-core	crates/gx-core/src/control/activate/costs.rs	payable_without
 fn-complexity	gx-core	crates/gx-core/src/control/activate/costs/loyalty.rs	clear_turn_marks_slow
-fn-complexity	gx-core	crates/gx-core/src/control/activate/potential.rs	try_potential_into_without_life
 fn-complexity	gx-core	crates/gx-core/src/control/activate/potential/slot.rs	slot_mana
 fn-complexity	gx-core	crates/gx-core/src/control/activate/potential/slot.rs	source_tracked_with_want
 fn-complexity	gx-core	crates/gx-core/src/control/activate/sacrifice.rs	Lister::source
@@ -122,7 +121,6 @@ fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/verbs.rs	Game::pairs
 fn-complexity	gx-scenario	crates/gx-scenario/src/vizier.rs	scenario
 fn-complexity	gx-scenario	crates/gx-scenario/src/vizier/assign.rs	Driver::plan_assign
 fn-complexity	gx-scenario	crates/gx-scenario/src/vizier/cast.rs	Driver::step_cast
-fn-complexity	gx-search	crates/gx-search/src/determinise/deal.rs	Redeal::write_units
 fn-complexity	gx-search	crates/gx-search/src/eval/signals.rs	read
 fn-complexity	gx-search	crates/gx-search/src/tree/select.rs	Searcher::run
 fn-complexity	gx-state	crates/gx-state/src/event.rs	check_catalogue
@@ -135,12 +133,10 @@ fn-complexity	gx-state	crates/gx-state/src/event/emit/triggers/group.rs	Regions:
 fn-complexity	gx-state	crates/gx-state/src/event/emit/triggers/put.rs	Regions::fold_trigger_put
 fn-complexity	gx-state	crates/gx-state/src/event/verify.rs	check_patches
 fn-complexity	gx-state	crates/gx-state/src/journal/rollback.rs	MarkBuffer::copy_keeps
-fn-complexity	gx-state	crates/gx-state/src/zone/fold.rs	Parts::move_slot
 fn-complexity	gx-train	crates/gx-train/src/attn/fit.rs	evaluate_with_work
 fn-complexity	gx-train	crates/gx-train/src/attn/model/stages.rs	attention_heads
 fn-complexity	gx-view	crates/gx-view/src/ce/delta.rs	control_reached
 fn-complexity	gx-view	crates/gx-view/src/ce/quiet.rs	quiet
-fn-complexity	gx-view	crates/gx-view/src/ce/statics.rs	add
 fn-complexity	gx-view	crates/gx-view/src/chars.rs	Walk::apply_entry
 fn-complexity	gx-view	crates/gx-view/src/chars.rs	refresh
 fn-complexity	gx-view	crates/gx-view/src/chars/count.rs	each
@@ -151,7 +147,6 @@ fn-complexity	gx-view	crates/gx-view/src/chars/dep/types.rs	provides
 fn-complexity	gx-view	crates/gx-view/src/chars/scope.rs	Cx::program_filter
 fn-complexity	gx-view	crates/gx-view/src/chars/seed.rs	counted_reach
 fn-complexity	gx-view	crates/gx-view/src/chars/subtype.rs	apply
-fn-complexity	gx-view	crates/gx-view/src/sba_cand.rs	obj_bits
 fn-complexity	gx-view	crates/gx-view/src/sba_cand.rs	refresh_objects
 fn-complexity	gx-view	crates/gx-view/src/sba_cand/seat.rs	seat_masks
 fn-complexity	gx-view	crates/gx-view/src/trig_index.rs	event_entry
@@ -265,7 +260,6 @@ fn-nesting	gx-compile	crates/gx-compile/src/filter/clause.rs	simplify
 fn-nesting	gx-compile	crates/gx-compile/src/layout/abilities.rs	abilities
 fn-nesting	gx-compile	crates/gx-compile/src/routine/dest.rs	flush_after_batch
 fn-nesting	gx-compile	crates/gx-compile/src/routine/guards.rs	split_clauses
-fn-nesting	gx-core	crates/gx-core/src/control/activate/potential.rs	try_potential_into_without_life
 fn-nesting	gx-core	crates/gx-core/src/control/activate/potential/slot.rs	slot_mana
 fn-nesting	gx-core	crates/gx-core/src/control/activate/potential/slot.rs	source_tracked_with_want
 fn-nesting	gx-core	crates/gx-core/src/control/activate/sacrifice.rs	Lister::source
