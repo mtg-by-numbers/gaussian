@@ -6,11 +6,13 @@
 gx_alloc::install!();
 
 use gx_bench::real::RealBook;
+use gx_bench::real::case::compile_with_gates;
 use gx_compile::case::{CaseBar, CaseRows, compile_case};
 use gx_compile::filter::Subtypes;
 use gx_front::ir::card::Layout;
 use gx_front::lower::{self, CaseMarks, Lowered};
 use gx_front::ogram;
+use gx_prog::op::{Arg, Instr, Opcode};
 use gx_view::ce::part::case_gate;
 use gx_view::derive::Program;
 
@@ -66,6 +68,51 @@ fn a_lowered_case_reaches_the_real_program() {
     };
     let (_, want) = compile_case(&l.card, bar, &Subtypes::default()).expect("compiles");
     assert_serves(l, &want);
+}
+
+/// CR 603.4, 720.3a: `gx-core` tells that a to-solve routine was left by its
+/// false intervening "if" by the routine's shape (`JUMP_IF rD, #next`, `RET`,
+/// next:, then `RET`s alone). Every Case that compiles must have that shape.
+#[test]
+fn every_to_solve_routine_leaves_a_false_if_by_the_jumped_ret() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("real_case: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let all = lower::cached(&rel).expect("the release lowers");
+    let st = Subtypes::default();
+    let (mut cards, mut bad) = (0usize, Vec::new());
+    for l in all.iter().filter(|l| l.case.is_some()) {
+        let Ok((_, Some(want))) = compile_with_gates(l, &st) else {
+            continue;
+        };
+        cards += 1;
+        let book = RealBook::of(&[l]).expect("a compiled Case enters the program");
+        let i = want.solve_trigger.expect("a to-solve trigger");
+        let ops = book.trigger(1, 0, i).expect("its row").effect.ops;
+        let ins: Vec<Instr> = ops
+            .iter()
+            .map(|&op| Instr::decode(op).expect("decodes"))
+            .collect();
+        let ret = ins.iter().position(|x| x.op == Opcode::Ret);
+        let ok = ret.is_some_and(|p| {
+            p > 0
+                && ins[p - 1].op == Opcode::JumpIf
+                && matches!(ins[p - 1].args[1], Arg::Imm(t) if usize::from(t) == p + 1)
+                && ins.len() > p + 1
+                && ins[p..].iter().all(|x| x.op == Opcode::Ret)
+        });
+        if !ok {
+            bad.push((
+                l.oracle_id.clone(),
+                ins.iter().map(|x| x.op).collect::<Vec<_>>(),
+            ));
+        }
+    }
+    println!("real_case: to-solve routines={cards}");
+    assert!(cards > 0, "no Case compiles");
+    assert!(bad.is_empty(), "other shapes: {bad:?}");
 }
 
 #[test]

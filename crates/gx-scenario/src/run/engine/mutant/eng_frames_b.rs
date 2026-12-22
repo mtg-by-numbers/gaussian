@@ -15,6 +15,9 @@ group! {
     ClassUnbarredLapses,
     /// A resolving "to solve" trigger solves nothing (CR 720.3a).
     CaseSolveSkipped,
+    /// A "to solve" trigger whose condition is false as it resolves solves the
+    /// Case anyway (CR 603.4, 720.3a).
+    CaseSolveIgnoresIf,
     /// The solve event is emitted but the Case keeps no solved designation
     /// (CR 720.3b).
     SolvedDesignationDropped,
@@ -30,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ClassBarGainsNoLevel, "class-bar-gains-no-level"),
     (M::ClassUnbarredLapses, "class-unbarred-lapses"),
     (M::CaseSolveSkipped, "case-solve-skipped"),
+    (M::CaseSolveIgnoresIf, "case-solve-ignores-if"),
     (M::SolvedDesignationDropped, "solved-designation-dropped"),
     (
         M::SolvedGateIgnoresDesignation,
@@ -44,6 +48,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 const CLASS: &str = "an-unbarred-ability-works-after-the-class-gains-a-level";
 const SOLVES: &str = "a-case-with-an-empty-hand-solves-at-the-end-step-and-its-solved-ability-works";
 const UNSOLVED: &str = "an-unsolved-case-does-not-use-its-solved-ability";
+const FAILS: &str = "a-case-is-not-solved-when-its-condition-fails-on-resolution";
 const STAYS: &str = "a-solved-case-stays-solved-when-its-condition-no-longer-holds";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
@@ -52,6 +57,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ClassBarGainsNoLevel, &["717.2c"], &[CLASS]),
     (M::ClassUnbarredLapses, &["717.3"], &[CLASS]),
     (M::CaseSolveSkipped, &["720.3", "720.3a"], &[SOLVES]),
+    (M::CaseSolveIgnoresIf, &["720.3a"], &[FAILS]),
     (M::SolvedDesignationDropped, &["720.3b"], &[SOLVES, STAYS]),
     (M::SolvedGateIgnoresDesignation, &["720.3c"], &[UNSOLVED]),
     (M::PlayerRuleIgnoresLayerSix, &["613.10"], &["a-player-rule-reads-what-the-layers-made"]),
@@ -62,6 +68,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ClassBarGainsNoLevel, "gx-core::control::resolve::levels"),
     (M::ClassUnbarredLapses, "gx-core::control::player_rules"),
     (M::CaseSolveSkipped, "gx-core::control::resolve::levels"),
+    (M::CaseSolveIgnoresIf, "gx-core::control::resolve"),
     (M::SolvedDesignationDropped, "gx-state::event::emit::faces"),
     (M::SolvedGateIgnoresDesignation, "gx-view::trig_index::rebuild"),
     (M::PlayerRuleIgnoresLayerSix, "gx-core::control::player_rules"),
