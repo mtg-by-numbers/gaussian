@@ -1,0 +1,56 @@
+# p1 activates a real creature's ability whose cost is {B} and {T} (Oracle id
+# 22f1a4a4-c423-4d1c-8775-0ed604a9fa51). A real creature taps two untapped creatures of its
+# type for one mana of any colour (Oracle id 667c5676-7a18-4fa9-b965-b26797538e23) and p1 has
+# three of that type besides the ability's source: itself and Oracle ids
+# 5c367b7d-3cb4-45db-b836-dad953efce15 and 3ecaefc8-ead2-47a3-a7ea-b030faab65a7. A creature
+# land adds {G} (Oracle id e996cd67-739c-40f4-b276-0042acf26c71). After two are tapped for
+# another colour, one is left beside the source, whose {T} is part of the cost (CR 602.2b,
+# 118.3), so nothing makes {B}: only black is listed (CR 601.2g, 605.3a).
+scenario only-the-colour-that-pays-is-listed-while-the-spare-creature-is-the-ability-s-own-source
+cites 602.2b 118.3 601.2g 605.3a
+source cr-rule 602.2b
+seats 2
+format duel
+tag mana oracle
+def "Card A" oracle 22f1a4a4-c423-4d1c-8775-0ed604a9fa51
+def "Card B" oracle 667c5676-7a18-4fa9-b965-b26797538e23
+def "Card C" oracle 5c367b7d-3cb4-45db-b836-dad953efce15
+def "Card D" oracle 3ecaefc8-ead2-47a3-a7ea-b030faab65a7
+def "Card E" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Card F" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @pair
+card p1 battlefield "Card C" as @helper
+card p1 battlefield "Card D" as @other
+card p1 battlefield "Card E" as @land
+card p2 graveyard "Card F" as @dead
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @source ability 1
+p1 choose @dead
+
+[expect]
+decision p1 choose
+offered activate @pair 2
+not-offered activate @pair 0
+not-offered activate @pair 1
+not-offered activate @pair 3
+not-offered activate @pair 4
+
+[actions]
+p1 activate @pair ability 2
+p1 choose @pair
+p1 choose @helper
+p1 choose done
+
+[expect]
+tapped @source
+tapped @pair
+tapped @helper
+decision p1 priority

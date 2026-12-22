@@ -44,6 +44,7 @@ fn more(b: &[Kind]) -> More {
         unread: false,
         mixed: false,
         rough: false,
+        out: [0; SLOT_WORDS],
         walks: Cell::new(64),
     };
     for (i, &k) in b.iter().enumerate() {

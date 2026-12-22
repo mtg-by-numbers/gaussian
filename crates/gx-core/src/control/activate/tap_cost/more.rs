@@ -42,6 +42,19 @@ const fn of_word(w: u32) -> (u16, u8) {
     (bare, 1 << unit::ty(k))
 }
 
+/// The set of `slot`.
+fn slot_set(slot: Option<u16>) -> [u32; SLOT_WORDS] {
+    let mut out = [0; SLOT_WORDS];
+    // Engine point (CR 118.3): another cost can tap it first.
+    if let Some(c) = slot
+        && !gx_state::mutant::on("pay-window-reserved-source-taps-again")
+        && let Some(w) = out.get_mut(usize::from(c) / 32)
+    {
+        *w |= 1 << (c % 32);
+    }
+    out
+}
+
 /// A unit that can be what either can: of two keys, one no restriction narrows.
 const fn either(a: (u16, u8), b: (u16, u8)) -> (u16, u8) {
     match (a.1, b.1) {
@@ -97,6 +110,9 @@ pub(super) struct More {
     /// One has a feature [`More::bound`] does not tell apart: mana or another part in its
     /// cost, or more than one unit. Each use then counts by itself.
     rough: bool,
+    /// Permanents no cost here can tap: the source of the ability being activated, when
+    /// its own `{T}` is still to be paid (CR 118.3, 602.2b).
+    out: [u32; SLOT_WORDS],
     /// Walks left to tell which mana creatures the costs tap.
     walks: Cell<u32>,
 }
@@ -135,6 +151,7 @@ impl More {
             unread: false,
             mixed: false,
             rough: false,
+            out: slot_set(bar.reserved()),
             walks: Cell::new(64),
         };
         walk(cx, seat, true, true, |cx, slot, want| {
@@ -203,7 +220,10 @@ impl More {
 
     /// Adds a cost: those of one set of candidates share its permanents, so they are one,
     /// of the most units.
-    fn add(&mut self, cands: [u32; SLOT_WORDS], n: u32, (units, made): Made, own: Option<u16>) {
+    fn add(&mut self, mut cands: [u32; SLOT_WORDS], n: u32, (units, made): Made, own: Option<u16>) {
+        for (c, o) in cands.iter_mut().zip(&self.out) {
+            *c &= !o;
+        }
         let same = |e: &&mut Use| e.cands == cands && e.n == n && e.own == own;
         if let Some(e) = self.uses.iter_mut().take(self.n).find(same) {
             (e.units, e.made) = (e.units.max(units), either(e.made, made));
