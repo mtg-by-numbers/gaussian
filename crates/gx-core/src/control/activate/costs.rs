@@ -563,14 +563,32 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         kw::list(cx, f, &l, seat, sink);
         return Ok(());
     }
+    let dead = dead_picks(cx, f, ab)?;
     each(cx, &l, seat, |si| {
-        sink.push(code(class::CHOOSE, u32::from(si) + SLOT_BASE))
+        dead.is_some_and(|d| super::SkipSlots::skipped(&d, si))
+            || sink.push(code(class::CHOOSE, u32::from(si) + SLOT_BASE))
     });
     // CR 608.2d, 701.4a: "you may behold" is one pick list, `DONE` declines.
     if declinable(cx, f, &l) {
         sink.push(code(class::DONE, 0));
     }
     Ok(())
+}
+
+/// The candidates the cost decision of `f` does not list, since no payment is left after
+/// them ([`super::tap_cost::pick`]; CR 601.2g, 118.3).
+pub(super) fn dead_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+) -> Result<Option<[u32; super::SLOT_WORDS]>, StepError> {
+    match chosen_leg(cx, f, ab) {
+        Some((l, part)) if l.kind == leg::TAP_UNTAPPED => {
+            let done = picked(cx, f, &l, part);
+            super::tap_cost::pick::dead(cx, f, ab, done)
+        }
+        _ => Ok(None),
+    }
 }
 
 /// Whether leg `l`'s decision may be declined (`flag::DECLINE`, `exec::pay`).

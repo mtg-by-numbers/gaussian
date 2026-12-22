@@ -12,6 +12,7 @@
 pub(super) mod another;
 mod more;
 pub(super) mod pairing;
+pub(super) mod pick;
 
 use gx_prog::spell::{Ability, leg};
 use gx_state::journal::{FullLog, Journal};

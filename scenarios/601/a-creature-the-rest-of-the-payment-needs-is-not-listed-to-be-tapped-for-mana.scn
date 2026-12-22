@@ -1,0 +1,54 @@
+# p1 casts a real {5}{G} creature (Oracle id 03ad624e-71f6-4f72-8ce0-7700e83458d9) with
+# four basic lands and two real creatures that each add one mana of any colour for {T}
+# and the tap of another untapped creature (Oracle id
+# 5e2736e6-b812-43a4-bd79-6f6095344fe1), beside two creatures with no mana ability
+# (Oracle id 0994d596-0b15-4156-8e94-5b566dcad6cd). All six sources must pay. Tapped for
+# the first one's cost, the second one makes no mana (CR 118.3) and five mana are left,
+# so only the two others are listed (CR 601.2g, 605.3a; #6734).
+scenario a-creature-the-rest-of-the-payment-needs-is-not-listed-to-be-tapped-for-mana
+cites 601.2g 605.3a 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card B" oracle 5e2736e6-b812-43a4-bd79-6f6095344fe1
+def "Card C" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card D" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+
+[setup]
+card p1 battlefield "Card A" as @land1
+card p1 battlefield "Card A" as @land2
+card p1 battlefield "Card A" as @land3
+card p1 battlefield "Card A" as @land4
+card p1 battlefield "Card B" as @first
+card p1 battlefield "Card B" as @second
+card p1 battlefield "Card C" as @bear1
+card p1 battlefield "Card C" as @bear2
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @first ability 4
+
+[expect]
+decision p1 choose
+offered choose @bear1
+offered choose @bear2
+not-offered choose @second
+
+[actions]
+p1 choose @bear1
+p1 activate @second ability 4
+p1 choose @bear2
+p1 activate @land1 ability 0
+p1 activate @land2 ability 0
+p1 activate @land3 ability 0
+p1 activate @land4 ability 0
+
+[expect]
+zone @spell stack
