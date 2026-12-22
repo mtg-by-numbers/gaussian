@@ -107,6 +107,26 @@ fn source_only(sel: &Value) -> bool {
         && kind(args(field(s, "objects"))) == Some("Source"))
 }
 
+/// A `Sacrifice` cost part: of the announced X (CR 107.3a), of every permanent
+/// of a set when no number is written over one ("sacrifice all lands you
+/// control", CR 602.2b), else of a count.
+fn sacrifice_part(a: &Value) -> Result<CostPart, Refusal> {
+    let (objects, choose) = (field(a, "objects"), field(a, "choose"));
+    let set = set(objects)?;
+    Ok(
+        if choose.get("Exactly").and_then(kind) == Some("AnnouncedX") {
+            CostPart::SacrificeX { set }
+        } else if choose.is_null() && kind(objects) == Some("Zone") {
+            CostPart::SacrificeAll { set }
+        } else {
+            CostPart::Sacrifice {
+                set,
+                count: count_one(choose)?,
+            }
+        },
+    )
+}
+
 /// Whether `a` is the `PlayerAction` cost part "reveal your hand" (CR 118.3,
 /// 118.9, 601.2b, 701.16a): the ability controller performs a single `Reveal`
 /// effect on every card in their hand.
@@ -253,15 +273,7 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
         // CR 107.3a, 602.2b: "sacrifice X permanents" takes the announced X.
         // CR 701.43a: "exert this creature", the source alone.
         "Exert" if kind(a) == Some("Source") => CostPart::Exert,
-        "Sacrifice" if field(a, "choose").get("Exactly").and_then(kind) == Some("AnnouncedX") => {
-            CostPart::SacrificeX {
-                set: set(field(a, "objects"))?,
-            }
-        }
-        "Sacrifice" => CostPart::Sacrifice {
-            set: set(field(a, "objects"))?,
-            count: count_one(field(a, "choose"))?,
-        },
+        "Sacrifice" => sacrifice_part(a)?,
         "Discard" => CostPart::Discard {
             count: match number(field(a, "count"))? {
                 gx_ir::value::Value::Fixed(n) => u8::try_from(n).map_err(|_| shape("discard"))?,

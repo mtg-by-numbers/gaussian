@@ -1,0 +1,40 @@
+# A real land's ability that sacrifices every land its controller controls, itself
+# included (CR 602.2b, 601.2h): there is nothing to choose, so activating it asks
+# no question, and all three lands are in the graveyard before it resolves.
+scenario a-real-cost-that-sacrifices-all-your-lands-takes-every-one-without-a-question
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+format commander
+tag activate cost land
+def "Card A" oracle f002be6a-e459-49c4-b765-062e30107439
+def "Card B" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card C" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card C" as @c
+card p2 battlefield "Card B" as @theirs
+mana p1 {2}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 1
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @c graveyard
+zone @theirs battlefield
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 1

@@ -21,7 +21,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::CollectEvidence(_) => {}
             // CR 118.3: counters on the source name no target.
             CostPart::PutCountersOnSource { .. } => {}
-            CostPart::Sacrifice { set, .. } | CostPart::SacrificeX { set } => obj_set(set, seen),
+            CostPart::Sacrifice { set, .. } | CostPart::SacrificeX { set } | CostPart::SacrificeAll { set } => obj_set(set, seen),
             CostPart::Discard { filter: f, .. }
             | CostPart::DiscardX { filter: f }
             | CostPart::RemoveCountersFrom { filter: f, .. } => filter(f, seen),

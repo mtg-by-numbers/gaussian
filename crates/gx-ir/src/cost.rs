@@ -329,6 +329,13 @@ pub enum CostPart {
     /// Pay the mana cost of the object (CR 118.6, 202.1, 602.1a); an object
     /// with no mana cost makes the cost unpayable (CR 118.6).
     ManaCostOf(ObjRef),
+    // SIGN: gx-d99c #6859 (a sacrifice of a whole set), appended
+    /// Sacrifice every object of the set (CR 602.2b, 701.21a): nothing is
+    /// chosen, and an empty set pays it.
+    SacrificeAll {
+        /// The objects, all of them.
+        set: ObjSet,
+    },
 }
 
 /// A cost: its parts in printed order.

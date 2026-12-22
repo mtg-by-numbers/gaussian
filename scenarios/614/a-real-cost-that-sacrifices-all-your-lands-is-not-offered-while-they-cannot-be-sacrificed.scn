@@ -1,0 +1,38 @@
+# Nobody can choose to pay a cost that includes an event that can't happen (CR
+# 614.17b). A real land's ability sacrifices every land its controller controls;
+# while permanents can't be sacrificed it is not offered, and once the effect is
+# gone it takes them all.
+scenario a-real-cost-that-sacrifices-all-your-lands-is-not-offered-while-they-cannot-be-sacrificed
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format commander
+tag activate cost land replace
+def "Card A" oracle f002be6a-e459-49c4-b765-062e30107439
+def "Card B" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p2 battlefield "Stub Cant Sacrifice" as @guard
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+mana p1 {2}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @a 1
+
+[actions]
+p1 op EXILE @guard
+
+[expect]
+offered activate @a 1
+
+[actions]
+p1 activate @a ability 1
+
+[expect]
+zone @a graveyard
+zone @b graveyard

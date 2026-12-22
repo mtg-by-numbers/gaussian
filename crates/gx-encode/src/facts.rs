@@ -677,7 +677,8 @@ fn one_ability(ab: &Ability<'_>, routine_eff: u32) -> AbilityFacts {
             leg::SACRIFICE_SELF
             | leg::SACRIFICE
             | leg::SACRIFICE_OTHER
-            | leg::SACRIFICE_OTHER_POWER => out.effects |= ability_effect::SAC_COST,
+            | leg::SACRIFICE_OTHER_POWER
+            | gx_prog::spell_legs::SACRIFICE_ALL => out.effects |= ability_effect::SAC_COST,
             leg::LIFE | leg::LIFE_IDENTITY => out.effects |= ability_effect::LIFE_COST,
             leg::X_MANA => out.effects |= ability_effect::X_COST,
             _ => {}

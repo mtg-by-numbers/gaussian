@@ -122,7 +122,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CantSacrificeCostPayable,
         &["614.17b"],
-        &["a-sacrifice-cost-cannot-use-a-permanent-that-cant-be-sacrificed"],
+        &[
+            "a-sacrifice-cost-cannot-use-a-permanent-that-cant-be-sacrificed",
+            "a-real-cost-that-sacrifices-all-your-lands-is-not-offered-while-they-cannot-be-sacrificed",
+        ],
     ),
     (
         M::CantDiscardCostPayable,
