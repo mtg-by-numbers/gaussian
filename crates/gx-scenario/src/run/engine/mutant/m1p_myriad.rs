@@ -22,8 +22,8 @@ group! {
     /// a token doubler adds attack another seat (wrong, CR 702.116a, 614.1a).
     MyriadPairsByPosition,
     /// A token a replacement adds in the batch, which is not a copy, is read as
-    /// one: it attacks a seat and is exiled with the copies (wrong, CR 702.116a,
-    /// 614.1a, 111.1).
+    /// one: it takes a seat by its place in the batch and nobody is asked
+    /// (wrong, CR 702.116a, 508.4).
     MyriadExtrasAreCopies,
     /// Myriad separates copies from extra tokens by name, so a non-copy extra
     /// token sharing the source's name is read as a copy (wrong, CR 702.116a,
@@ -32,6 +32,9 @@ group! {
     /// A token attacks its player and nobody is offered that player's
     /// planeswalkers (wrong, CR 702.116a, 508.4).
     MyriadWalkerNotOffered,
+    /// A token a replacement adds neither attacks nor is exiled (wrong, CR
+    /// 702.116a, 614.6).
+    MyriadAddedTokenLeftOut,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -68,12 +71,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MyriadExtrasAreCopies,
         &["702.116a", "614.1a"],
-        &["a-myriad-extra-token-is-not-a-copy-and-does-not-attack-or-leave"],
+        &["a-myriad-extra-token-is-not-a-copy-and-attacks-and-leaves-with-the-copies"],
     ),
     (
         M::MyriadCopiesByName,
         &["702.116a", "111.4", "614.1a"],
         &["a-myriad-extra-token-sharing-the-sources-name-is-not-a-copy"],
+    ),
+    (
+        M::MyriadAddedTokenLeftOut,
+        &["702.116a", "614.6"],
+        &[
+            "a-myriad-extra-token-is-not-a-copy-and-attacks-and-leaves-with-the-copies",
+            "a-myriad-added-noncreature-token-is-exiled-with-the-copies-and-is-not-asked-about",
+        ],
     ),
     (
         M::MyriadWalkerNotOffered,
@@ -92,6 +103,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MyriadExtrasAreCopies, "gx-compile::mech::myriad"),
     (M::MyriadCopiesByName, "gx-compile::mech::myriad"),
     (M::MyriadWalkerNotOffered, "gx-compile::mech::myriad"),
+    (M::MyriadAddedTokenLeftOut, "gx-compile::mech::myriad"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -105,5 +117,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::MyriadExtrasAreCopies => "myriad-extras-are-copies",
         M::MyriadCopiesByName => "myriad-copies-by-name",
         M::MyriadWalkerNotOffered => "myriad-walker-not-offered",
+        M::MyriadAddedTokenLeftOut => "myriad-added-token-left-out",
     }
 }

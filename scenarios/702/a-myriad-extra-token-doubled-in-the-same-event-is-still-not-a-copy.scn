@@ -6,10 +6,10 @@
 # 84dc94b2-95fb-4d53-aaa2-191cb645639f) doubles tokens created. p1 accepts for
 # p3 and p4 and applies the extra-token replacement before the doubler: six
 # Soldier tokens enter (four copies and two extra Soldiers sharing the source's
-# name). Only the four copies enter attacking (two at p3, two at p4) and are
-# exiled at end of combat; both extra Soldiers stay.
+# name). The copies attack two at p3 and two at p4; p1 chooses p3 for each
+# extra Soldier (CR 508.4), and all six are exiled at end of combat.
 scenario a-myriad-extra-token-doubled-in-the-same-event-is-still-not-a-copy
-cites 702.116a 111.4 614.1a 616.1
+cites 702.116a 508.4 111.4 614.1a 616.1
 source cr-rule 702.116a
 seats 4
 format commander
@@ -88,6 +88,18 @@ decision p1 choose
 p1 choose @lender
 
 [expect]
+decision p1 choose
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p3
+
+[expect]
 tokens p1 12 creature
 life p2 40
 life p3 40
@@ -98,7 +110,7 @@ p1 pass-to p1 end-combat
 
 [expect]
 life p2 39
-life p3 38
+life p3 36
 life p4 38
 tokens p1 12 creature
 
@@ -106,5 +118,5 @@ tokens p1 12 creature
 p1 pass-to p1 main2
 
 [expect]
-tokens p1 8 creature
+tokens p1 6 creature
 zone @sol battlefield

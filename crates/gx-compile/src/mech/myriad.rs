@@ -10,10 +10,14 @@
 //!    (digit `seat + 1`), so every choice is made before anything is created.
 //! 2. One `BATCH_OPEN` makes the token copies tapped
 //!    (`CREATE_TOKEN_COPY_TAPPED` of the source, its last known values when it
-//!    left, CR 608.2h) so they enter together, collected into `s0` (`COLLECT_NEXT`).
+//!    left, CR 608.2h) so they enter together, collected into `s0`; the tokens
+//!    a replacement adds to them (CR 614.1a, 614.6) into `s1` (`COLLECT_NEXT`).
 //! 3. Each token, in creation order, `ENTER_ATTACKING` its seat (never
 //!    declared, so no attack trigger, CR 508.4) and `RESELECT`s among that
 //!    player and their planeswalkers (one defender: no question, CR 101.3).
+//!    An added token is made by the same effect: a creature among them attacks
+//!    an opponent a token was made for, its controller's choice when there is
+//!    more than one (`CHOOSE_SEAT`, CR 508.4), and each joins `s0`.
 //!    Then, when any token was made,
 //!    one `DELAY` of `MYRIAD_EXILE` at the next end of combat step, once, holds
 //!    all of them (`s0`): one delayed triggered ability exiles the tokens
@@ -21,9 +25,10 @@
 //!
 //! Design: [10 combat](../../../../docs/hld/10-combat.md).
 
-use crate::filter::Refusal;
+use crate::filter::{Refusal, Site, Subtypes, compile_x};
 use crate::layout::{Row, TriggerRow};
 use crate::routine;
+use gx_ir::filter::{CardType, Filter};
 use gx_prog::filter::{prop, seats};
 use gx_prog::spell::{MAX_TRIGGERS, On, seat, this};
 
@@ -42,6 +47,9 @@ pub const S1: u16 = 1 << 12;
 /// skip replacement-added extra tokens (`CREATE_EXTRA`, CR 614.1a) when
 /// collecting the creation batch into `s0`.
 pub(crate) const COLLECT_NO_EXTRA: u16 = 0x80;
+/// `COLLECT_NEXT` operand bit 6 (`gx_state::event::emit::COLLECT_SPLIT_EXTRA`):
+/// the copies into `s0`, the extra tokens into `s1`.
+const COLLECT_SPLIT_EXTRA: u16 = 0x40;
 /// The delayed record's key: a `StepBegin` of the end of combat step, once
 /// (bit 7, CR 603.7b).
 pub const KEY: u16 = STEP_BEGIN | 1 << 7 | END_COMBAT << 8;
@@ -65,6 +73,64 @@ fn attack(l: &mut Vec<String>, seat: &str) {
     }
     l.push(format!("ADD r2, {seat}, #1"));
     l.push("RESELECT r5, r2".into());
+}
+
+/// The added tokens in `s1` (CR 614.1a, 614.6, 702.116a): each creature
+/// attacks one of the seats listed in `r1`, chosen by the controller when there
+/// are several (CR 508.4), and every token joins `s0` to be exiled with the
+/// copies. `creature` is the offset of the creature filter in the row's words.
+/// `r3` is the seat mask and `r0` how many seats it holds.
+fn added(l: &mut Vec<String>, creature: usize) {
+    let done = l.len();
+    l.push(String::new());
+    l.push("LOAD r3, #0".into());
+    l.push("LOAD r0, #0".into());
+    l.push("LOAD r6, r1".into());
+    let seats = l.len();
+    l.push(String::new());
+    pop(l);
+    l.push("LOAD r4, #1".into());
+    let power = l.len();
+    l.push("SUB r7, r7, #1".into());
+    l.push(format!("JUMP_IF_NOT r7, #{}", power + 4));
+    l.push("ADD r4, r4, r4".into());
+    l.push(format!("JUMP #{power}"));
+    l.push("ADD r3, r3, r4".into());
+    l.push("ADD r0, r0, #1".into());
+    l.push(format!("JUMP #{seats}"));
+    l[seats] = format!("JUMP_IF_NOT r6, #{}", l.len());
+    let head = l.len();
+    l.push(String::new());
+    l.push(format!("TEST r2, #{creature}, r5"));
+    let skip = l.len();
+    l.push(String::new());
+    l.push("EQ r2, r0, #1".into());
+    let several = l.len();
+    l.push(String::new());
+    l.push("LOAD r6, r1".into());
+    pop(l);
+    l.push("SUB r7, r7, #1".into());
+    let one = l.len();
+    l.push(String::new());
+    l[several] = format!("JUMP_IF_NOT r2, #{}", l.len());
+    // `who` packs the chooser, at least one and at most one.
+    l.push("LOAD r2, #256".into());
+    l.push("MUL r2, r2, #257".into());
+    l.push("ADD r2, r2, ctx.controller".into());
+    l.push("CHOOSE_SEAT r4, r3, r2".into());
+    // The picked mask 2^s becomes the seat s: 7 less the seats whose bit is above it.
+    l.push("LOAD r7, #7".into());
+    for k in 1..8 {
+        l.push(format!("LT r2, r4, #{}", 1u32 << k));
+        l.push("SUB r7, r7, r2".into());
+    }
+    l[one] = format!("JUMP #{}", l.len());
+    attack(l, "r7");
+    l[skip] = format!("JUMP_IF_NOT r2, #{}", l.len());
+    l.push("SET_ADD s0, r5, #0".into());
+    l.push(format!("NEXT #{head}"));
+    l[head] = format!("FOR_EACH_IN r5, s1, #{}", l.len());
+    l[done] = format!("JUMP_IF_NOT r1, #{}", l.len());
 }
 
 /// Scoped wrong-compile helper (CR 702.116a, 702.141a, 111.4): notes the first
@@ -104,8 +170,22 @@ pub(crate) fn collect_copies(extras: bool, by_name: bool) -> String {
     }
 }
 
+/// Pushes the `COLLECT_NEXT` of the token batch; `true` when the copies and
+/// the added tokens go into registers of their own.
+fn collect(l: &mut Vec<String>, extras: bool, by_name: bool) -> bool {
+    // Scoped wrong compile (CR 702.116a, 614.6): an added token neither
+    // attacks nor is exiled.
+    let split = !extras && !by_name && !crate::toggle::on("myriad-added-token-left-out");
+    l.push(if split {
+        format!("COLLECT_NEXT #{COLLECT_SPLIT_EXTRA}")
+    } else {
+        collect_copies(extras, by_name)
+    });
+    split
+}
+
 /// The ops of one instance.
-fn text() -> String {
+fn text(creature: usize) -> String {
     let mut l: Vec<String> = vec![
         "NE r2, ctx.event_n, #0".into(),
         "JUMP_IF r2, #4".into(),
@@ -137,7 +217,7 @@ fn text() -> String {
     let by_name = !extras && crate::toggle::on("myriad-copies-by-name");
     let set = if by_name { "s1" } else { "s0" };
     let held_set = if by_name { S1 } else { 0 };
-    l.push(collect_copies(extras, by_name));
+    let split = collect(&mut l, extras, by_name);
     l.push("BATCH_OPEN".into());
     l.push("LOAD r6, r1".into());
     l.push("LOAD r4, #0".into());
@@ -187,6 +267,9 @@ fn text() -> String {
     }
     l.push(format!("NEXT #{head}"));
     l[head] = format!("FOR_EACH_IN r5, {set}, #{}", l.len());
+    if split {
+        added(&mut l, creature);
+    }
     if !each && !stay {
         // No token, no delayed trigger: `r1` lists the seats that got one.
         l.push(format!("JUMP_IF_NOT r1, #{}", l.len() + 2));
@@ -202,22 +285,26 @@ pub(crate) fn trigger_row() -> Result<TriggerRow, Refusal> {
     let pf = gx_prog::filter::Filter::ANY;
     let mut words = vec![0u32; pf.words()];
     pf.encode(&mut words);
+    let is_creature = compile_x(
+        &Filter::Type(CardType::Creature),
+        Site::Routine,
+        &Subtypes::default(),
+    )?;
+    let creature = words.len();
+    words.resize(creature + is_creature.words(), 0);
+    if let Some(w) = words.get_mut(creature..) {
+        is_creature.encode(w);
+    }
     Ok(TriggerRow {
         on: On::Attacks,
         seat: seat::ANY,
         this: this::SOURCE,
         filter: gx_prog::filter::Filter::ANY,
-        ops: routine::assemble_text(&text())?,
+        ops: routine::assemble_text(&text(creature))?,
         words,
-        // 1 set register (`s0`, high nibble), or 2 when `myriad-copies-by-name`
-        // filters into `s1`; 8 scalar registers.
-        regs: (if !crate::toggle::on("myriad-extras-are-copies")
-            && crate::toggle::on("myriad-copies-by-name")
-        {
-            2 << 4
-        } else {
-            1 << 4
-        }) | 8,
+        // 2 set registers (high nibble): `s0` the copies, `s1` the added
+        // tokens; 8 scalar registers.
+        regs: 2 << 4 | 8,
         ..TriggerRow::default()
     })
 }

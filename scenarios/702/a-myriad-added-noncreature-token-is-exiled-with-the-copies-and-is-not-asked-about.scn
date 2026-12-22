@@ -1,0 +1,65 @@
+# CR 702.116a, 508.4, 614.6: a real creature with myriad (Oracle id
+# 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd) attacks p2 in a four-seat game while a
+# real creature (Oracle id 188da0ad-8524-4fb2-915e-1876dc9df89f) adds a Food
+# token to the tokens its controller creates. p1 accepts for p3 and p4. A token
+# that is not a creature attacks nothing, so p1 is asked nothing about it, and
+# it is exiled at end of combat with the copies made by the same effect.
+scenario a-myriad-added-noncreature-token-is-exiled-with-the-copies-and-is-not-asked-about
+cites 702.116a 508.4 614.6
+source cr-rule 702.116a
+seats 4
+format commander
+tag combat keyword trigger oracle multiplayer token replace
+def "Void Wing" oracle 18ae6be7-cfb6-42e3-a04e-99e9c1471ecd
+def "Stand-in Snack Lender" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
+
+[setup]
+card p1 battlefield "Void Wing" as @wing
+card p1 battlefield "Stand-in Snack Lender" as @lender sick
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+
+[actions]
+p1 attack @wing p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+count p1 battlefield 5
+tokens p1 2 creature
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 37
+life p3 37
+life p4 37
+count p1 battlefield 2

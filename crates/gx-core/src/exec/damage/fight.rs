@@ -172,16 +172,26 @@ impl Exec<'_> {
             Opcode::CollectNext => {
                 // The batch `act` takes next is the header's `batch_next`.
                 // Bit 7 (`COLLECT_NO_EXTRA`) tells the set sweep to skip
-                // replacement-added extra tokens (`CREATE_EXTRA`, CR 614.1a).
+                // replacement-added extra tokens (`CREATE_EXTRA`, CR 614.1a);
+                // bit 6 (`COLLECT_SPLIT_EXTRA`) collects them into the next one.
                 self.need_flush(pc)?;
                 let raw = Self::imm(a);
                 let flag = u16::from(gx_state::event::emit::COLLECT_NO_EXTRA);
-                if raw & !(flag | 0x7F) != 0 {
+                let split = u16::from(gx_state::event::emit::COLLECT_SPLIT_EXTRA);
+                if raw & !(flag | split | 0x3F) != 0 {
                     return Err(ExecError::Operand { pc, op });
                 }
-                let (t, reg) = self.set_reg(g, Arg::Imm(raw & !flag), pc, op)?;
+                let index = raw & !(flag | split);
+                let (mut t, reg) = self.set_reg(g, Arg::Imm(index), pc, op)?;
                 for w in (0..t.len).step_by(8) {
                     Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
+                }
+                if raw & split != 0 {
+                    let (next, reg) = self.set_reg(g, Arg::Imm(index + 1), pc, op)?;
+                    for w in (0..next.len).step_by(8) {
+                        Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
+                    }
+                    t = next;
                 }
                 let batch = u64::from(g.regions().header.batch_next);
                 let sh = 8 * set_tail::COLLECT;

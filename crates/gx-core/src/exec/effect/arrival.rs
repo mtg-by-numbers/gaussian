@@ -76,7 +76,7 @@ impl Exec<'_> {
         if batch != Some(u32::from(r.header.batch_next)) {
             return false;
         }
-        let reg = usize::from(collect & 0x7F);
+        let reg = usize::from(collect & 0x3F);
         let prog = self.work.derive.prog;
         let mut rid = None;
         let mut i = usize::from(self.pc);
