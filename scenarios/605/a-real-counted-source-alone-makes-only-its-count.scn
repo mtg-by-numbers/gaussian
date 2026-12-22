@@ -1,0 +1,25 @@
+# The control for the extra mana (CR 605.4a): Card B (Oracle id
+# 0a79237e-0811-4a8a-bd4d-db3ca91bff22) with two charge counters and no trigger
+# beside it makes two mana (CR 605.3b).
+scenario a-real-counted-source-alone-makes-only-its-count
+cites 605.3b
+source cr-rule 605.3b
+seats 2
+format duel
+tag mana trigger cast counter oracle
+def "Card B" oracle 0a79237e-0811-4a8a-bd4d-db3ca91bff22
+def "Spell Two" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Spell Three" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+
+[setup]
+card p1 battlefield "Card B" as @source counter charge 2
+card p1 hand "Spell Two" as @two
+card p1 hand "Spell Three" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @two
+not-castable @three

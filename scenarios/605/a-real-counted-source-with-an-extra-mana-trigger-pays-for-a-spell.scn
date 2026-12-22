@@ -1,0 +1,43 @@
+# CR 605.4a, 601.2g: a triggered mana ability resolves at once, also while a cost
+# is being paid. Card B (Oracle id 0a79237e-0811-4a8a-bd4d-db3ca91bff22) adds one
+# mana for each charge counter on it, and Card A (Oracle id
+# 7777fab1-df3f-467f-b9e2-46dd2bd2166e) adds one more each time a permanent is tapped
+# for colourless mana. With one counter that is two mana: a spell of two is
+# castable and paid, a spell of three is not castable.
+scenario a-real-counted-source-with-an-extra-mana-trigger-pays-for-a-spell
+cites 605.4a 601.2g
+source cr-rule 605.4a
+seats 2
+format duel
+tag mana trigger cast counter oracle
+def "Card A" oracle 7777fab1-df3f-467f-b9e2-46dd2bd2166e
+def "Card B" oracle 0a79237e-0811-4a8a-bd4d-db3ca91bff22
+def "Spell Two" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Spell Three" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+
+[setup]
+card p1 battlefield "Card A" as @extra
+card p1 battlefield "Card B" as @source counter charge 1
+card p1 hand "Spell Two" as @two
+card p1 hand "Spell Three" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @two
+not-castable @three
+
+[actions]
+p1 cast @two pay @source
+# the trigger on the cast (CR 603.3b) first, then the spell
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @two battlefield
+tapped @source
+pool p1 0

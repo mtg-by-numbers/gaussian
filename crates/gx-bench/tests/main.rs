@@ -62,6 +62,7 @@ files! {
     real_commander = "real_commander.rs",
     real_copyex = "real_copyex.rs",
     real_costred = "real_costred.rs",
+    real_counted_tap_extra = "real_counted_tap_extra.rs",
     real_cycling = "real_cycling.rs",
     real_decayed_taken = "real_decayed_taken.rs",
     real_defaults_audit = "real_defaults_audit.rs",

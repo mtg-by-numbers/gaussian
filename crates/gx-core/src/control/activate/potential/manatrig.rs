@@ -9,6 +9,7 @@
 //! for it (CR 601.2g). Gated on `Program::has_mana_trigger`, so a game with
 //! no such card pays one test.
 
+use super::branch::counted_type;
 use super::slot::lost_ab;
 use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, each, free, mana_mask, try_ready, yield_of,
@@ -338,9 +339,14 @@ pub(super) fn bonus<
             }
             budget.commit_single(cx, (seat, slot), (&ab, life, pooled, self_sac), lost)?;
             let mut made = 0u16;
-            for &op in ab.effect.ops {
+            for (pc, &op) in ab.effect.ops.iter().enumerate() {
                 if let Some(w) = yield_of(op, ab.effect.consts) {
                     made |= 1 << unit::ty(unit::key_of(w));
+                } else if op.is(gx_prog::op::Opcode::AddMana)
+                    && let Some(ty) = counted_type(cx, &ab, seat, slot, pc)
+                {
+                    // CR 106.12a: a counted amount is mana made as well.
+                    made |= 1 << ty;
                 }
             }
             let Some(src) = cx.g.regions().slots.get(usize::from(slot)).map(|s| ObjRef {

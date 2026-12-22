@@ -1,0 +1,43 @@
+# CR 106.12a: a permanent is tapped for mana only if mana is made. Card B (Oracle
+# id 0a79237e-0811-4a8a-bd4d-db3ca91bff22) has no charge counter, so it makes none
+# and Card A (Oracle id 7777fab1-df3f-467f-b9e2-46dd2bd2166e) adds none. Card C (Oracle
+# id d2343af0-468b-42bc-8a0c-347c10f7e2f3) makes one, and Card A adds one more
+# (CR 605.4a): a spell of two is castable, a spell of three is not.
+scenario a-real-counted-source-that-makes-no-mana-triggers-no-extra-mana
+cites 605.4a
+source cr-rule 605.4a
+seats 2
+format duel
+tag mana trigger cast counter oracle
+def "Card A" oracle 7777fab1-df3f-467f-b9e2-46dd2bd2166e
+def "Card B" oracle 0a79237e-0811-4a8a-bd4d-db3ca91bff22
+def "Card C" oracle d2343af0-468b-42bc-8a0c-347c10f7e2f3
+def "Spell Two" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Spell Three" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+
+[setup]
+card p1 battlefield "Card A" as @extra
+card p1 battlefield "Card B" as @source
+card p1 battlefield "Card C" as @other
+card p1 hand "Spell Two" as @two
+card p1 hand "Spell Three" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @two
+not-castable @three
+
+[actions]
+p1 activate @source
+
+[expect]
+pool p1 0
+
+[actions]
+p1 activate @other
+
+[expect]
+pool p1 2
