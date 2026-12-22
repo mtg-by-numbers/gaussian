@@ -1,0 +1,51 @@
+# The same cast as in
+# a-creature-the-rest-of-the-payment-needs-is-not-listed-to-be-tapped-for-mana with a
+# fifth basic land: one of the two creatures and the lands pay {5}{G}, so the other one
+# may be tapped too and all three creatures are listed (CR 118.3, 601.2g, 605.3a).
+scenario every-creature-is-listed-to-be-tapped-for-mana-while-the-lands-pay-the-rest
+cites 601.2g 605.3a 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card B" oracle 5e2736e6-b812-43a4-bd79-6f6095344fe1
+def "Card C" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card D" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+
+[setup]
+card p1 battlefield "Card A" as @land1
+card p1 battlefield "Card A" as @land2
+card p1 battlefield "Card A" as @land3
+card p1 battlefield "Card A" as @land4
+card p1 battlefield "Card A" as @land5
+card p1 battlefield "Card B" as @first
+card p1 battlefield "Card B" as @second
+card p1 battlefield "Card C" as @bear1
+card p1 battlefield "Card C" as @bear2
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @first ability 4
+
+[expect]
+decision p1 choose
+offered choose @bear1
+offered choose @bear2
+offered choose @second
+
+[actions]
+p1 choose @second
+p1 activate @land1 ability 0
+p1 activate @land2 ability 0
+p1 activate @land3 ability 0
+p1 activate @land4 ability 0
+p1 activate @land5 ability 0
+
+[expect]
+zone @spell stack

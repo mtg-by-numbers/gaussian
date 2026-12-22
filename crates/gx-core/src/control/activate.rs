@@ -475,7 +475,15 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let no_stack = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::NO_STACK != 0;
         return abandon(cx, f, no_stack).map(|_| ());
     }
-    xcost::at_costs(cx, f, &ab, move |cx, ab| costs::resume(cx, f, ab, action))
+    xcost::at_costs(cx, f, &ab, move |cx, ab| {
+        // An object the decision does not list is refused.
+        let slot = crate::legal::arg_of(action).checked_sub(costs::SLOT_BASE);
+        let dead = costs::dead_picks(cx, f, ab)?;
+        if dead.is_some_and(|d| slot.is_some_and(|s| SkipSlots::skipped(&d, s as u16))) {
+            return Err(StepError::OutOfRange);
+        }
+        costs::resume(cx, f, ab, action)
+    })
 }
 
 /// Starts activating ability `i` of the permanent in `slot` for `seat`

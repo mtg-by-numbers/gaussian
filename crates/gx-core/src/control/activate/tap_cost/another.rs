@@ -67,6 +67,13 @@ pub(super) struct Made {
 }
 
 impl Made {
+    const NONE: Self = Self {
+        bit: 0,
+        each: None,
+        cells: [0; unit::CELLS],
+        cost: None,
+    };
+
     /// Whether `s` with this mana pays `total`; true when `s` has no room for it.
     pub(super) fn pays(&self, s: &Supply, total: &WidePips, admit: u128) -> bool {
         if let Some((cost, own)) = &self.cost {
@@ -307,14 +314,7 @@ pub(super) fn made_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     (slot, at, mut group): (u16, Option<(u16, u8)>, u64),
     priced: bool,
 ) -> Result<([Made; PEERS], usize), StepError> {
-    let none = Made {
-        bit: 0,
-        each: None,
-        cells: [0; unit::CELLS],
-        cost: None,
-    };
-    let (mut out, mut m, prog) = ([none; PEERS], 0usize, cx.env.derive.prog);
-    let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
+    let (mut out, mut m, prog) = ([Made::NONE; PEERS], 0usize, cx.env.derive.prog);
     while group != 0 {
         let i = group.trailing_zeros() as u8;
         group &= group - 1;
@@ -323,21 +323,33 @@ pub(super) fn made_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         else {
             break;
         };
-        e.bit = 1u64 << i;
-        match each::shape(&ab, src.1) {
-            Some(x) => e.each = Some((x.key, x.mask, x.n)),
-            None => merge_all(cx, &mut e.cells, &ab, seat, Some(slot), src),
-        }
-        if priced && ab.cost != [0; 8] {
-            e.cost = Some((ab.cost, coupled::own_cost_admit(cx, slot)?));
-        }
-        // CR 605.1b: a "sacrifice" mana trigger's units come with it.
-        if priced && costs::sacrifices_self(&ab) {
-            manatrig::sacrifice_units(cx, seat, slot, &mut e.cells)?;
-        }
+        *e = made_of(cx, (seat, slot), (1u64 << i, &ab), priced)?;
         m += 1;
     }
     Ok((out, m))
+}
+
+/// What `ab` of `slot` adds, under `bit`, with its mana cost when `priced`.
+pub(super) fn made_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    (bit, ab): (u64, &Ability<'_>),
+    priced: bool,
+) -> Result<Made, StepError> {
+    let mut e = Made { bit, ..Made::NONE };
+    let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
+    match each::shape(ab, src.1) {
+        Some(x) => e.each = Some((x.key, x.mask, x.n)),
+        None => merge_all(cx, &mut e.cells, ab, seat, Some(slot), src),
+    }
+    if priced && ab.cost != [0; 8] {
+        e.cost = Some((ab.cost, coupled::own_cost_admit(cx, slot)?));
+    }
+    // CR 605.1b: a "sacrifice" mana trigger's units come with it.
+    if priced && costs::sacrifices_self(ab) {
+        manatrig::sacrifice_units(cx, seat, slot, &mut e.cells)?;
+    }
+    Ok(e)
 }
 
 /// The slots tapped once an ability has tapped `set` and, by its `{T}`, `own`, and
@@ -368,7 +380,7 @@ pub(super) fn after(
 }
 
 /// The seat's potential once an ability has tapped `set` and `own` and paid `life`.
-fn supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (own, set, life): (Option<u16>, [Option<u16>; TAP_SET_MAX], u32),
