@@ -4,17 +4,20 @@
 
 gx_alloc::install!();
 
-use gx_compile::layout::types::{CREATURE, LAND};
+use gx_compile::layout::types::{ARTIFACT, CREATURE, LAND};
+use gx_prog::casting::{Casting, flag as casting_flag};
 use gx_core::control::cast;
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::step::id;
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
-use gx_core::legal::{class, code};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, control_generation, step,
+};
+use gx_core::legal::{self, Sink, class, code};
 use gx_prog::costmod::{CostMod, flag as cm_flag};
-use gx_prog::filter::Filter;
+use gx_prog::filter::{self as pf, Filter};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
-use gx_prog::spell::{Ability, FlexPip, Spell, Timing};
+use gx_prog::spell::{Ability, FlexPip, Leg, Spell, Timing, leg};
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -45,6 +48,21 @@ const RED_W: u16 = 30;
 /// Static cost reducer: your spells cost `{2}` less (CR 118.7e).
 const RED_2: u16 = 31;
 
+/// Artifact: "Sacrifice a creature: Add {G}".
+const OUTLET: u16 = 32;
+
+const SAC_CREATURE: [Leg; 1] = [{
+    let mut f = Filter::ANY;
+    let m = (CREATURE as u128) << pf::sig::TYPES;
+    let c = &mut f.clauses[0];
+    (c.mask, c.want, c.patch, f.n) = (m, m, pf::patch::NONE, 1);
+    Leg {
+        kind: leg::SACRIFICE,
+        n: 1,
+        filter: f,
+    }
+}];
+
 const DECK: [u16; 30] = [FILL; 30];
 
 const KW: [u32; 1] = [mana::word(mana::key(0, 0, mana::GENERIC), 1)];
@@ -74,7 +92,16 @@ struct Book {
     ret: [Instr; 2],
     add: [Instr; 3],
     has_mods: bool,
+    /// The `{W/U}` creature has convoke.
+    convoke: bool,
 }
+
+const CONVOKE: [Casting; 1] = [Casting {
+    flags: casting_flag::TAP_PAY,
+    pips: [1, 1, 1, 1, 1, 0, 0, 1],
+    per_types: CREATURE,
+    ..Casting::NONE
+}];
 
 impl Book {
     fn new(has_mods: bool) -> Self {
@@ -82,7 +109,12 @@ impl Book {
         assemble("RET", &mut ret).unwrap();
         let mut add = [Instr::ZERO; 3];
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
-        Self { ret, add, has_mods }
+        Self {
+            ret,
+            add,
+            has_mods,
+            convoke: false,
+        }
     }
 
     fn mana_ab(&self, card: u16) -> Option<Ability<'_>> {
@@ -90,12 +122,13 @@ impl Book {
             PLAINS => (&KW, 300),
             ISLAND => (&KU, 301),
             FOREST => (&KG, 302),
+            OUTLET => (&KG, 303),
             _ => return None,
         };
         Some(Ability {
             any_player: false,
             cost: [0; 8],
-            tap: true,
+            tap: card != OUTLET,
             mana: true,
             effect: Spell {
                 ops: &self.add,
@@ -105,7 +138,7 @@ impl Book {
                 timing: Timing::Instant,
                 ..Spell::EMPTY
             },
-            costs: &[],
+            costs: if card == OUTLET { &SAC_CREATURE } else { &[] },
             identity: 0,
             zone: 0,
         })
@@ -167,6 +200,11 @@ impl Program for Book {
                 name: 23,
                 ..Face::default()
             },
+            OUTLET => Face {
+                types: ARTIFACT,
+                name: u32::from(card),
+                ..Face::default()
+            },
             RED_W | RED_2 => Face {
                 types: CREATURE,
                 power: 1,
@@ -184,6 +222,18 @@ impl Program for Book {
 
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
+    }
+
+    fn has_casting(&self) -> bool {
+        self.convoke
+    }
+
+    fn casting(&self, card: u16, _: u8) -> &[Casting] {
+        if self.convoke && card == HYBRID_WU {
+            &CONVOKE
+        } else {
+            &[]
+        }
     }
 
     fn has_flex_pips(&self) -> bool {
@@ -243,6 +293,7 @@ impl Program for Book {
             300 => self.mana_ab(PLAINS),
             301 => self.mana_ab(ISLAND),
             302 => self.mana_ab(FOREST),
+            303 => self.mana_ab(OUTLET),
             _ => None,
         }
     }
@@ -598,4 +649,42 @@ fn phyrexian_life_payment_blocked_when_the_seat_cannot_lose_life() {
         assert_eq!(w.g.seats[usize::from(seat)].life, 40);
         assert_eq!(armed.disarm(), 0);
     }
+}
+
+/// CR 601.2b, 601.2f: listing a decision is a read. At a convoke spell's
+/// hybrid announcement it emits nothing, so the posed tag still answers. The
+/// outlet claims a convoke candidate, so the listing works out the total to
+/// choose the supply.
+#[test]
+fn listing_a_convoke_hybrid_announcement_writes_nothing() {
+    let mut w = World::new(91, false);
+    w.book.convoke = true;
+    let armed = gx_alloc::check::arm();
+    let up = w.drive_to(|_, d| d.kind == DecisionKind::Priority);
+    let seat = up.seat;
+    let card = w.put(HYBRID_WU, seat, zone::hand(usize::from(seat)));
+    w.put(PLAINS, seat, zone::battlefield(4));
+    w.put(OUTLET, seat, zone::battlefield(4));
+    w.put(PHY_G, seat, zone::battlefield(4));
+    let main1 = w.drive_to(|g, d| {
+        d.kind == DecisionKind::Priority && g.turn_plan.cursor == id::MAIN1 && d.seat == seat
+    });
+    let choose = w.take(main1, code(class::CAST, cast::operand(card.slot, 0, 0)));
+    assert_eq!(choose.kind, DecisionKind::Choose);
+    let before = control_generation(&mut *w.d);
+    let mut out = [0u32; 4];
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &w.book, &mut *w.x);
+        let mut log = ();
+        let mut cx = Ctx::<J, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut log, &mut env);
+        let posing = cx.frame(choose.frame).expect("a posing frame");
+        let mut sink = Sink::all(&mut out);
+        legal::enumerate(&mut cx, posing, choose.kind, &mut sink);
+        assert_eq!(sink.count(), 1);
+    }
+    assert_eq!(control_generation(&mut *w.d), before);
+    let next = w.take(choose, code(class::CHOOSE, 0));
+    assert_eq!(next.kind, DecisionKind::Priority);
+    assert_eq!(armed.disarm(), 0);
 }
