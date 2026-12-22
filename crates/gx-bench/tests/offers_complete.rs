@@ -310,13 +310,13 @@ const SHAPES: &[u64] = &[
 
 /// Every disagreement the boards of seeds `1..=BOARDS` and [`SHAPES`] show on main, with its
 /// issue: (seed, kind, the action's card by Oracle id, issue). The fix of an issue deletes its
-/// lines. Those of #6735 are what its fix left: sources that give objects up, where automatic
+/// lines. Those of #6746 are what the fix of #6735 left: sources that give objects up, where automatic
 /// payment takes the wrong one first (CR 601.2g) and the play is undone.
 #[rustfmt::skip]
 const KNOWN: &[(u64, &str, &str, u32)] = &[
-    (5263, "UNDONE", "9c44e556-4c7a-48bf-a108-c584f69c2cfa", 6735),
-    (6640, "UNDONE", "1ea4f882-6872-4d9e-9532-5ba2bf848d00", 6735),
-    (6640, "UNDONE", "0068f8c1-d1a2-4f7b-b39f-963acb2c023b", 6735),
+    (5263, "UNDONE", "9c44e556-4c7a-48bf-a108-c584f69c2cfa", 6746),
+    (6640, "UNDONE", "1ea4f882-6872-4d9e-9532-5ba2bf848d00", 6746),
+    (6640, "UNDONE", "0068f8c1-d1a2-4f7b-b39f-963acb2c023b", 6746),
 ];
 
 /// One payment model for listing and paying (#6239; CR 117.1a, 601.2f to 601.2h, 602.2b, 605.3a):
