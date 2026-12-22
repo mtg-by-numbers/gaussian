@@ -6,7 +6,7 @@ use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::{CastInfo, CastPending as CP};
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::{Payment, Act, CastChoice as CC, Target};
+use gx_oracle::vizier::case::{Act, CastChoice as CC, Payment, Target};
 use gx_prog::spell::{FlexPip, GENERIC, Pips};
 use gx_view::ce::part::layout as L;
 

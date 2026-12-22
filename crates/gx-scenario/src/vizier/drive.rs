@@ -21,7 +21,7 @@ use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::Printed;
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::{Payment, Act, Target};
+use gx_oracle::vizier::case::{Act, Payment, Target};
 
 /// The most passes one fixture action may drive.
 pub(super) const PASSES: usize = 256;
