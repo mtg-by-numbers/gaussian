@@ -9,7 +9,7 @@
 //! | the objects | three free set registers `sA`, `sB`, `sS`, cleared; the set's objects `SET_ADD`ed to `sA`, then copied to `sB` | 700.3 |
 //! | the split | `CHOOSE_HAND sA, #0, rK` in the `PILE` mode by the controller: any number of the objects, none to all, replace `sA`; `SET_OP sB, sA, #3` leaves the rest, so each object is in exactly one pile | 700.3a, 700.3d |
 //! | the chooser | a player operand (`Some`) or one of the opponents picked by the controller with the piles made ([`piles::opponent`](super::piles::opponent): `CHOOSE_SEAT`; none left ends the routine) | 608.2c, 608.2d, 700.3, 800.4a |
-//! | the pick | `CHOOSE_MAY` by the chooser: yes takes `sA`, no takes `sB` (swapped through `sS`) | 700.3 |
+//! | the pick | a choice of two options by the chooser, or a yes or no by the controller ([`piles::pick`](super::piles::pick)): 1 takes `sA`, 0 takes `sB` (swapped through `sS`) | 700.3, 800.4g |
 //! | the piles | `chosen` to `sA` then `other` to `sB`: `MOVE_SET` (destroy, exile) or a battlefield loop under the controller | 701.8a, 406.1, 400.6 |
 //!
 //! No object moves while the piles are made (CR 700.3c); a pile is a set register, never an
@@ -18,7 +18,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::piles::{Opponent, opponent};
+use super::piles::{Opponent, opponent, pick};
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text, each_obj, emit_choose_hand_word, player, sacrifice};
 use gx_ir::library::{PileFate, SeparateSet};
@@ -69,8 +69,8 @@ pub(super) fn of(x: &SeparateSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     if !late {
         split(c, t);
     }
-    // CR 700.3: the chooser takes a pile; yes is the controller's picks (`sA`).
-    t.lines.push(format!("CHOOSE_MAY r{k}, {who}"));
+    // CR 700.3: the chooser takes a pile; option 1 is the controller's picks (`sA`).
+    t.lines.push(pick(k, &who));
     let keep = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("SET_OP s{spare}, s{a}, #1"));

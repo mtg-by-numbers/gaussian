@@ -1,0 +1,50 @@
+# Three seats. A real sorcery (Oracle id b2ae0968-28ed-4ebb-a4e8-69ff6e6a6f1d)
+# has its controller separate the creature cards in their graveyard into two
+# piles; the pile of an opponent's choice is exiled and the other returns. The
+# controller puts no card into the first pile, so it is empty (CR 700.3d), and
+# names p2, who leaves before choosing. p3 is the one opponent left and makes
+# the choice (CR 800.4g): p3 takes the empty pile, and both cards return.
+scenario a-graveyard-pile-choice-passes-to-the-last-opponent-when-the-chooser-leaves
+cites 800.4g
+source cr-rule 800.4g
+seats 3
+format duel
+tag multiplayer leave choice pile graveyard oracle
+def "Card A" oracle b2ae0968-28ed-4ebb-a4e8-69ff6e6a6f1d
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 graveyard "Card B" as @one
+card p1 graveyard "Card B" as @two
+mana p1 {4}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p1 choose done
+p1 choose p2
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+decision p3 choose
+zone @one graveyard
+zone @two graveyard
+
+[actions]
+p3 choose yes
+
+[expect]
+zone @one battlefield
+zone @two battlefield
+decision p1 priority main1
