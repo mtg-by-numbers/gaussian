@@ -144,6 +144,47 @@ pub fn divide_at<G: EmitStore>(g: &mut G, at: u16) -> Option<(ObjRef, usize)> {
     }
 }
 
+/// The object the decision posed by the frame at byte `at` is asked for: the
+/// spell being cast (CR 601.2), the source of the ability being activated
+/// (602.2) or of the cost being paid (118.12), the triggered ability being put
+/// on the stack (603.3c, 603.3d), or the object that is resolving (608.2), read
+/// from the nearest such frame at or below `at`. `None` for a decision no
+/// object asks (priority, combat, a state-based choice, the order of
+/// triggers). Read-only: one header read per frame walked; a session calls it
+/// once per decision line it writes.
+pub fn asker<G: EmitStore>(g: &mut G, at: u16) -> Option<ObjRef> {
+    use super::super::{resolve, trigger::targets};
+    let r = g.regions();
+    let used = r.control.used;
+    let mut f = super::super::frame_at(r.frames, used, at)?;
+    loop {
+        let off = match f.kind {
+            FrameKind::Cast | FrameKind::Activate => OBJ,
+            FrameKind::Resolve => resolve::OBJ,
+            FrameKind::TriggerOrder => {
+                if f.pc < targets::MODE_PC {
+                    return None;
+                }
+                // The trigger being put on the stack is the top object (603.3b).
+                let slot =
+                    *gx_state::zone::segment(r.order, r.zones, r.index, gx_state::zone::stack(r.n))
+                        .first()?;
+                let incarnation = r.slots.get(usize::from(slot))?.incarnation;
+                return Some(ObjRef { slot, incarnation });
+            }
+            FrameKind::Choose | FrameKind::Replace => {
+                // A frame below starts at a lower byte: the walk ends.
+                f = super::super::frame_at(r.frames, used, f.below).filter(|b| b.at < f.at)?;
+                continue;
+            }
+            _ => return None,
+        };
+        let i = usize::from(f.at) + off;
+        let b: [u8; 4] = r.frames.get(i..i + 4)?.try_into().ok()?;
+        return Some(ObjRef::from_u32(u32::from_le_bytes(b))).filter(|o| o.to_u32() != 0);
+    }
+}
+
 /// Full 16-bit-generic locked cost plan for the `Cast` or `Activate` frame at `at`.
 pub fn asked_plan<G: EmitStore>(g: &mut G, at: u16) -> Option<crate::cost::WidePips> {
     let r = g.regions();

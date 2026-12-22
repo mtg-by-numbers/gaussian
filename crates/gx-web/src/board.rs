@@ -88,6 +88,9 @@ pub struct Obj {
     pub tg: Vec<Target>,
     /// A commander, wherever it is (CR 903.3; the session's `cmdr`).
     pub cmdr: bool,
+    /// The seat an attacker attacks, or that defends the planeswalker or
+    /// battle it attacks (CR 508.1b, 310.9; the session's `atk`).
+    pub atk: Option<u8>,
     /// An attacker's blockers' slots (CR 509.1; the session's `blk`).
     pub blk: Vec<u16>,
     /// The attacker is blocked (CR 509.1h; the session's `blkd`), also
@@ -140,6 +143,7 @@ impl Obj {
                 .filter_map(target)
                 .collect(),
             cmdr: i("cmdr").is_some_and(|c| c != 0),
+            atk: i("atk").and_then(|s| u8::try_from(s).ok()),
             blk: ints(v, "blk")
                 .into_iter()
                 .filter_map(|b| u16::try_from(b).ok())
@@ -412,6 +416,9 @@ fn card_view_as(w: &mut W, n: &Names<'_>, o: &Obj, id: i64) {
 /// element.
 fn card_rest(w: &mut W, n: &Names<'_>, o: &Obj) {
     w.bool("attacking", o.st & status::ATTACKING != 0);
+    if let Some(s) = o.atk {
+        w.int("attacking_player", i64::from(s));
+    }
     if !o.blk.is_empty() {
         w.arr_at("blocked_by");
         for b in &o.blk {

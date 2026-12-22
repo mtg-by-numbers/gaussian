@@ -1,7 +1,7 @@
 //! A view's stack and combat facts (CR 113.7, 509.1, 509.1h, 602.2, 603.3):
 //! a triggered ability on the stack says `"trig":1`, an ability lists its
-//! source's slot while the source is in a zone, an attacker lists its
-//! blockers `"blk"` and stays blocked `"blkd"` after they leave. Hand-built
+//! source's slot while the source is in a zone, an attacker says
+//! the seat it attacks `"atk"` (CR 508.1b, 310.9), lists its blockers `"blk"` and stays blocked `"blkd"` after they leave. Hand-built
 //! store and program, no card data.
 
 gx_alloc::install!();
@@ -10,7 +10,7 @@ use gx_server::json::Out;
 use gx_server::session::{Dv, N, Scratch, St};
 use gx_server::view::{Defs, For, write_view_with};
 use gx_state::event::push_ability::ACTIVATED_FLAG;
-use gx_state::event::{Event, EventKind as K, emit};
+use gx_state::event::{Event, EventKind as K, designation, emit};
 use gx_state::journal::NoJournal;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Program};
@@ -20,10 +20,18 @@ use gx_view::sba_cand::ty;
 
 struct Prog;
 
+/// A planeswalker's and a battle's card ids; every other card is a creature.
+const WALKER: u16 = 8;
+const SIEGE_CARD: u16 = 9;
+
 impl Program for Prog {
     fn face(&self, card: u16, _: u8) -> Face {
         Face {
-            types: ty::CREATURE,
+            types: match card {
+                WALKER => ty::PLANESWALKER,
+                SIEGE_CARD => ty::BATTLE,
+                _ => ty::CREATURE,
+            },
             power: 2,
             toughness: 2,
             name: u32::from(card),
@@ -51,10 +59,14 @@ impl Game {
 
     /// A creature of `seat` in `slot` on the battlefield.
     fn put(&mut self, slot: u16, seat: u32) {
+        self.put_card(slot, seat, 7);
+    }
+
+    fn put_card(&mut self, slot: u16, seat: u32, card: u16) {
         let to = pack_dest(zone::battlefield(N), Pos::Bottom);
         self.em(
             Event::zone_move(0, u32::from(slot), to, Cause::Create)
-                .with_b(7 | seat << 24),
+                .with_b(u32::from(card) | seat << 24),
         );
     }
 
@@ -174,4 +186,43 @@ fn an_attacker_lists_its_blockers_and_stays_blocked() {
     t.em(Event::new(K::RemoveFromCombat, 1).with_a(b2));
     let o = obj_of(&t.view(0), 10);
     assert!(!o.contains("\"blk\"") && o.contains("\"blkd\":1"), "{o}");
+}
+
+/// CR 508.1b, 506.2: at four seats each attacker says whom it attacks: a
+/// player, or the controller of the planeswalker it attacks. Every seat is
+/// told the same; a creature that does not attack says nothing.
+#[test]
+fn an_attacker_says_the_seat_it_attacks() {
+    let mut t = Game::new();
+    for s in [10, 11, 12, 13] {
+        t.put(s, 0);
+    }
+    t.put_card(20, 3, WALKER);
+    let (a, b, c, walker) = (t.obj(10), t.obj(11), t.obj(12), t.obj(20));
+    t.em(Event::new(K::DeclareAttacker, 1).with_a(a).with_b(1));
+    t.em(Event::new(K::DeclareAttacker, 1).with_a(b).with_b(2));
+    t.em(Event::new(K::DeclareAttacker, 1).with_a(c).with_b(walker));
+    for seat in 0..4 {
+        let line = t.view(seat);
+        assert!(obj_of(&line, 10).contains("\"atk\":1"), "{line}");
+        assert!(obj_of(&line, 11).contains("\"atk\":2"), "{line}");
+        assert!(obj_of(&line, 12).contains("\"atk\":3"), "{line}");
+        assert!(!obj_of(&line, 13).contains("\"atk\""), "{line}");
+    }
+    t.em(Event::new(K::RemoveFromCombat, 1).with_a(a));
+    let line = t.view(0);
+    assert!(!obj_of(&line, 10).contains("\"atk\""), "removed from combat: {line}");
+}
+
+/// CR 310.9d: a battle's protector defends it, not its controller.
+#[test]
+fn an_attacker_of_a_battle_names_its_protector() {
+    let mut t = Game::new();
+    t.put(10, 0);
+    t.put_card(20, 1, SIEGE_CARD);
+    let (a, battle) = (t.obj(10), t.obj(20));
+    t.em(Event::new(K::Designate, 0).with_a(battle).with_c(u32::from(designation::PROTECTOR) | 3 << 8));
+    t.em(Event::new(K::DeclareAttacker, 1).with_a(a).with_b(battle));
+    let line = t.view(3);
+    assert!(obj_of(&line, 10).contains("\"atk\":2"), "{line}");
 }

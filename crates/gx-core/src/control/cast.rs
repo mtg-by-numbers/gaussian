@@ -886,5 +886,5 @@ pub use super::pay::ABANDON;
 mod asked;
 mod castable;
 use asked::ask;
-pub use asked::{Asked, asked, asked_admit, asked_plan, divide_at};
+pub use asked::{Asked, asked, asked_admit, asked_plan, asker, divide_at};
 use castable::{castable_card, one_listing};

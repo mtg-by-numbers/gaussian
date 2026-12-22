@@ -48,6 +48,7 @@ use super::{Ctx, GameStore, StepError};
 
 /// The seat the attacker in a slot attacks, as the filter atom reads it
 /// (CR 508.1b; `gx_prog::filter::defender`).
+pub use defended::defended_of;
 pub(crate) use defended::defender_code;
 
 pub mod assign;
@@ -518,7 +519,7 @@ fn defended<G: EmitStore>(
             t.get(b).copied().filter(|&a| a != defended::NONE)?
         }
     };
-    defended::defended_of(g, v, attacker)
+    defended_of(g, v, attacker)
 }
 
 /// The combat check at the end of an `act` batch (10 "Combat check", CR

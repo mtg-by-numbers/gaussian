@@ -1,6 +1,6 @@
 // Modified for gaussian (deploy/client/overlay): loads gaussian's theme after the
 // client's own stylesheet, and pins light or dark when asked (?theme=light|dark,
-// remembered); otherwise the theme follows the system.
+// remembered); otherwise the theme follows the system. Undo's key is dropped.
 import { mount } from 'svelte';
 import './app.css';
 import './gaussian.css';
@@ -19,6 +19,19 @@ function pinTheme(): void {
   if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
 }
 pinTheme();
+
+// This server takes no answer back, so the client's Undo key (Ctrl or Cmd+Z)
+// would only be refused: it stops here, before the client's own document
+// listener, except in a text field, where it is the browser's undo.
+addEventListener(
+  'keydown',
+  (e) => {
+    const t = e.target;
+    const typing = t instanceof HTMLElement && (t.isContentEditable || t.matches('input, textarea, select'));
+    if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !typing) e.stopImmediatePropagation();
+  },
+  { capture: true },
+);
 
 // The seat identity (?seat=N&token=…) is read once, before the app mounts,
 // and kept for the session. The pathname lets a bare match

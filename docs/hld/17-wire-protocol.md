@@ -136,7 +136,10 @@ next `decision`; `over` ends the game and `replay` answers `export`.
 the two declarations. `topic` names which choice a `choose` is (`plain`,
 `mana`, `target`, `announce`, `hand`, `permanent`, `yes_no`,
 `replacement`, `state_based`). A cast frame's announcement adds `ask`: `x`,
-`mode` or `share` (CR 601.2b, 601.2d). The mana window (CR 601.2g) adds
+`mode` or `share` (CR 601.2b, 601.2d). `source` is the object that asks: the spell being cast, the
+source of the ability being activated, the trigger being put on the stack or the object that is
+resolving, when the seat may know it or it is on the battlefield or the stack; a decision no object
+asks has none (`gx_core::control::cast::asker`). The mana window (CR 601.2g) adds
 `pay`: `obj` (the spell), `cost` (the locked total of 601.2f) and `owed` (what
 the pool cannot pay, `gx-core::mana::owed`), both in pip-vector order (W, U,
 B, R, G, C, snow, generic).
@@ -187,7 +190,8 @@ present: `ctr` (counter kind and count pairs, CR 122; public), `att` (the
 slot it is attached to, CR 701.3; public), `tg` (a stack object's targets,
 seats or objects, CR 601.2c), `trig` and `src` (an ability on the stack: `trig` is 1 for a
 triggered ability, CR 603.3, absent for an activated one, CR 602.2; `src` is the slot of its source
-while that is in a zone, CR 113.7, and absent for an inherent trigger or a source that left), `blk`
+while that is in a zone, CR 113.7, and absent for an inherent trigger or a source that left), `atk` (the
+seat an attacker attacks, or that defends the planeswalker or battle it attacks, CR 508.1b, 310.9), `blk`
 (an attacker's live blockers' slots in pair order, CR 509.1) and `blkd` (1 while the attacker is
 blocked, CR 509.1h; it stays set after the blockers leave), and, only for a battlefield object the seat
 knows or one that is face down (its face-down characteristics are public,
@@ -457,20 +461,20 @@ a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-sha
 | `POST /api/table`, `POST /api/concede` (token) | not in the client: a new game with an optional deck; a concession | `table::read_deck` and `format::deck::check`; `Session::concede` | added (17 "Commander at the table") |
 | `GET .../matches/1/view?seq&seat&token` | `View`: `viewer`, `visibility`, `turn`, `step`, `phase`, `active`, `priority`, `over`, `winner`, `players` (`PlayerView`), `stack` (`StackView`), `pending`, `decision` | the `view` member: seat rows give life and counts, zones give hand (own only), battlefield by controller, graveyards, exile and command by owner, stack | mapped; a `seq` below the current position is the seat's own view as of that event, rebuilt from the game record (a fed table of the seat, reading its lines only, so a card learned later stays hidden, CR 400.2; no `decision`), outside the hub's lock and one rebuild at a time per server; `seq` below 1 or past the current position is `409 unsupported`, a rebuild that does not reach the event is `500 diverged`; a server whose program cannot be shared keeps no history (`409`) |
 | `PlayerView` Commander fields | `command`, `commanders` (roster), `commander_casts`, `cmd_damage` (by commander object id); `lost_to` added | seat rows `cmdrs`, `cmd_casts`, `cmd_dmg`; objects' `cmdr` (17 "Commander at the table") | mapped |
-| `CardView` | `id`, `name`, `types`, `mana_cost`, `printing.name`, `tapped`, `power`, `toughness`, `printed_pt`, `damage`, `attacking`, `blocked_by`, `blocked`, `counters`, `keywords`, `attached_to`, `controller`, `owner`, `summon_sick`, `face_down` | object `o`, `card` (when visible), `own`, `ctl`, `st` bits, `dmg`, `ctr`, `att`, `blk`, `blkd`, `pt`, `kw`; `defs` give name, type bits, printed power and toughness, cost | mapped; counters keyed `P1P1`, `M1M1`, `LOYALTY`, a keyword counter by its keyword |
+| `CardView` | `id`, `name`, `types`, `mana_cost`, `printing.name`, `tapped`, `power`, `toughness`, `printed_pt`, `damage`, `attacking`, `attacking_player`, `blocked_by`, `blocked`, `counters`, `keywords`, `attached_to`, `controller`, `owner`, `summon_sick`, `face_down` | object `o`, `card` (when visible), `own`, `ctl`, `st` bits, `dmg`, `ctr`, `att`, `atk`, `blk`, `blkd`, `pt`, `kw`; `defs` give name, type bits, printed power and toughness, cost | mapped; counters keyed `P1P1`, `M1M1`, `LOYALTY`, a keyword counter by its keyword |
 | `StackView.kind`, `source` | `trigger` for a triggered ability, else `ability` or `spell`; `source` the source's id | `trig`, `src` | mapped; mode labels stay `Mode n` until the card text is a source (#647) |
 | `StackView.targets` | `TargetView`: `obj` or `player`, `is_player` | `tg` | mapped |
 | object ids | stable per object | slot reused after an object leaves (CR 400.7): `id = moves of the slot * 65536 + slot + 1` | mapped |
 | `GET .../events?since&seat&token` | `EventBody[]` from `since` | the adapter's event list | mapped |
 | `GET .../pending?seat&token` | `Decision` or 409 | the posed decision of seat 0 | mapped |
-| `Decision` | `seq`, `player`, `kind`, `prompt`, `min`, `max`, `options` (`index`, `kind`, `label`, `obj`, `player`, `attacker`, `ability`) | options with stable ids (17 "An option"): `pass`, `keep`, `mulligan`, `play_land`, `turn_face_up`, `suspend`, `foretell`, `plot`, `cast`, `activate` (as `ability`), `mana`, `attack` (as `attacker`, `player` = target seat), `block` (`attacker` from the combat's `attack` events in row order), `choose` (as `player` or `obj` for a target, else `choose`), `order`, `done` | mapped; kinds `priority`, `mulligan`, `attackers`, `blockers`, `target`, `choose`, `modes`, `trigger_order`, `starting_player` |
+| `Decision` | `seq`, `player`, `kind`, `prompt`, `source`, `min`, `max`, `options` (`index`, `kind`, `label`, `obj`, `player`, `attacker`, `ability`) | options with stable ids (17 "An option"): `pass`, `keep`, `mulligan`, `play_land`, `turn_face_up`, `suspend`, `foretell`, `plot`, `cast`, `activate` (as `ability`), `mana`, `attack` (as `attacker`, `player` = target seat), `block` (`attacker` from the combat's `attack` events in row order), `choose` (as `player` or `obj` for a target, else `choose`), `order`, `done` | mapped; kinds `priority`, `mulligan`, `attackers`, `blockers`, `target`, `choose`, `modes`, `trigger_order`, `starting_player` |
 | `Decision.mana_payment` | `ManaPaymentWindow`: `card`, `cost` and `owed` (`generic`, `mana`), `pool` | `pay` and the seat row's `pool` | mapped; options `mana` (by source) and `done` (`Pay`) |
 | X, modes and kicker | `choose` with options `x` (`label` `X = n`, `amount`), `kick` (`Do not pay`, `Pay kicker {cost}`, `amount` for multikicker); `modes` with options `mode` | `ask` `x`, `mode` or `kick` (`cost`, optional `multi`), options `choose` `n` | mapped |
 | Yes or no | `choose` with options `no` (`No`) and `yes` (`Yes`) | `topic` `yes_no` (a "you may" or whether to pay, CR 608.2d, 118.12), options `choose` `n` 0 (no) and 1 (yes) | mapped |
 | `POST .../matches/1/intent` (Bearer token) | `Intent`: `seq`, `player`, `choices` (option indexes) | indexes to option ids, one transaction (`Session::answer_chain`, D16): a declaration's ids, then `done` while the engine still poses the declaration; a `trigger_order`'s permutation, one row per decision while the engine still asks; every other kind takes one index | mapped; `payment` and `announce` are not read: a manual payment is the window's own options |
 | `GET /api/tables`, `/api/tables/<t>/matches` | `TableInfo[]`, `MatchInfo[]` | the one table and its one match | mapped |
 | `GET /api/capabilities` | `events`, `engine`, `manual_mana`, `paired_bots` | no draft events, no paired bot; `manual_mana` is true for a `--no-autopay` table | mapped |
-| `rewind`, `POST .../undo` | in-place rewind | none: answers are final in a session | 409, gap |
+| `rewind`, `POST .../undo` | in-place rewind | none: answers are final in a session | 409, gap; the overlay hides the page's Undo ([21](21-web-client.md) "The client") |
 | `overflow`, `table_halted`, `table_state`, `widget` | lobby and recovery frames | none needed: frames are kept and resent from the stream's cursor | not sent |
 | spectator overview (`mode` `overview`, unseated view) | a whole-table view | a spectator would need its own seat view; the per-seat redaction exists, an unseated view does not | refused (401), the client lives without it |
 | play-vs-bot lobby (`POST /api/games`) | a game from deck lists or a bot tier | one person and three bots at a four-seat Commander table; the server deals the bots' decks | mapped ([21](21-web-client.md) "Lobby API") |

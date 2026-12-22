@@ -207,7 +207,7 @@ one column (the hand in a full-width band under the identity bay and the action 
 the rail below the board) and the hand scrolls sideways inside that band: the cards sit
 side by side at their own width, the band snaps card to card, each card's controls stay
 on the card, and the page never scrolls sideways. It hides the Protocol setting, since
-the server serves Native only. The overlay's `e2e/gaussian.spec.ts` drives a real `gx-web` through the lobby and a game
+the server serves Native only, and Undo (with its key), since an answer is final. The overlay's `e2e/gaussian.spec.ts` drives a real `gx-web` through the lobby and a game
 and takes the screenshots, at 1280x720 and 390x844; the narrow run holds the hand to
 eight cards and checks the last card's controls. It runs against a `gx-web` with the card
 release, not `--demo`, which serves one table and no lobby.

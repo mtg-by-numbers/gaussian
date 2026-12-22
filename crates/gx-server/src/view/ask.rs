@@ -11,12 +11,34 @@ use gx_view::derive::View as DView;
 
 use gx_state::event::EmitStore;
 use gx_state::store::d04_control_stack::FrameChoose;
+use gx_state::store::resolve;
+use gx_state::zone;
 use gx_view::seat_view;
 
 use super::{For, obj_of, obj_ref, object};
 use crate::json::Out;
 use crate::posed::Posed;
 use crate::session::N;
+
+/// Writes `"source"`, the object the decision is asked for
+/// (`gx_core::control::cast::asker`: the spell or ability being announced or
+/// resolving), when the seat may know which object that is: its identity is
+/// known to it, or it is on the battlefield or the stack, where every object
+/// is listed. Absent for a decision no object asks. Cost: one header read per
+/// frame walked.
+fn write_source(o: &mut Out, f: &mut For<'_>, p: &Posed) {
+    let Some(src) = gx_core::control::cast::asker(f.g, p.decision.frame) else {
+        return;
+    };
+    let Some(slot) = resolve(EmitStore::regions(f.g).slots, src).map(usize::from) else {
+        return;
+    };
+    let at = EmitStore::regions(f.g).slots.get(slot).map(|s| s.zone);
+    let listed = at.is_some_and(|z| z == zone::battlefield(N) || z == zone::stack(N));
+    if listed || super::visible(f.g, slot, f.seat) {
+        obj_ref(o, f, "source", src.to_u32());
+    }
+}
 
 /// Writes `"picked"`, the objects an open APNAP round has chosen so far, as
 /// the deciding seat sees them (CR 101.4b: a player knows the choices made
@@ -139,6 +161,7 @@ pub fn write_ask(
         o.str("offer", "commander");
         obj_ref(o, f, "obj", obj_of(u32::from(slot)));
     }
+    write_source(o, f, p);
     write_picked(o, f, p);
     write_operand(o, f, p);
     write_bounds(o, f, p);

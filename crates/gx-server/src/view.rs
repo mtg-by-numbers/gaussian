@@ -238,7 +238,7 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
         seat_row(o, f, s);
     }
     o.end_arr();
-    let cb = combat::read(&mut *f.g);
+    let cb = combat::read(&mut *f.g, ch);
     o.arr_at("zones");
     let n = N;
     let mut zs: Vec<u8> = Vec::with_capacity(n + 4);
@@ -293,7 +293,7 @@ fn board_facts(
     f: &mut For<'_>,
     slot: usize,
     ch: Option<&DView<'_>>,
-    cb: &[combat::Blocks],
+    cb: &[combat::Attack],
 ) {
     let vis = visible(f.g, slot, f.seat);
     let bf = zone::battlefield(N);

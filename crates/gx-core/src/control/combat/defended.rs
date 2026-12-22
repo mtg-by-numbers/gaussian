@@ -45,7 +45,7 @@ pub(super) fn first_scan(pairs: &[BlockPair], b: usize) -> Option<u16> {
 /// The seat a blocker of combatant row `attacker` defends: the seat it
 /// attacks, the controller of the permanent it attacks, or a battle's
 /// protector (CR 509.1a, 310.9). `None` when its target is gone.
-pub(super) fn defended_of<G: EmitStore + ?Sized>(
+pub fn defended_of<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     attacker: u16,

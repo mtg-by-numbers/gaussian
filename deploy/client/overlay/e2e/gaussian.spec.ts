@@ -172,6 +172,8 @@ for (const vp of VIEWPORTS) {
       expect(r!.y).toBeGreaterThanOrEqual(b!.y + b!.height - 1);
       expect(r!.width).toBeGreaterThanOrEqual(vp.width - 2);
     }
+    // Undo is not offered: an answer is final on this server.
+    await expect(page.locator('[data-cluster-undo], [data-undo]').filter({ visible: true })).toHaveCount(0);
     // The play options hold no Protocol setting at any width.
     const opts = page.locator('.rail-options__button').first();
     if (await opts.isVisible().catch(() => false)) {

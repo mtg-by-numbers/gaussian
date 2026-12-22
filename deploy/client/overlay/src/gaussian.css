@@ -189,6 +189,13 @@ textarea:disabled {
   display: none !important;
 }
 
+/* answers are final here (POST .../undo answers 409), so Undo is not offered:
+   the action cluster's and the strip's button; src/main.ts drops its key */
+[data-cluster-undo],
+.hot-tab:has(> [data-undo]) {
+  display: none !important;
+}
+
 /* the lobby at phone width: the feed rail goes under the play panel instead of
    taking the width beside it (the table's own layout at phone width is the
    reference client's; see docs/hld/21-web-client.md, "The client") */
