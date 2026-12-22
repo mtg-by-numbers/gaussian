@@ -24,6 +24,16 @@ impl CoreEngine {
         }
     }
 
+    /// The slot of the source of the stack ability in `slot` (CR 113.7).
+    pub fn ability_source(&mut self, slot: usize) -> Option<usize> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.ability_source(slot),
+            Some(Either::N4(g)) => g.ability_source(slot),
+            Some(Either::N8(g)) => g.ability_source(slot),
+            None => None,
+        }
+    }
+
     /// Kept `ShieldUse` events since the first action; `None` before a setup.
     pub fn shield_uses(&self) -> Option<u32> {
         let k = gx_state::event::EventKind::ShieldUse as u8;
@@ -107,6 +117,17 @@ impl<G: Layout> Game<G> {
             Some(_) => Options::Amount,
             None => Options::Payment,
         }
+    }
+
+    /// The slot of the source of the stack ability in `slot` (CR 113.7).
+    fn ability_source(&mut self, slot: usize) -> Option<usize> {
+        let r = self.g.regions();
+        let none = gx_state::store::ObjRef::NONE;
+        let obj = gx_state::store::ObjRef {
+            slot: u16::try_from(slot).ok()?,
+            ..none
+        };
+        super::snapshot::source_slot(r.slots, obj)
     }
 
     fn regen_shields(&mut self) -> Vec<ShieldGroup> {

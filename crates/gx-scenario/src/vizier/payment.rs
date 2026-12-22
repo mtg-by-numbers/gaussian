@@ -499,6 +499,7 @@ impl Driver<'_> {
             true,
         )?;
         self.sync_sticky_mana(step)?;
+        self.made_by(by, src, &before_act)?;
         let added = diff(&self.pool_of(by)?, &before_act);
         if let Some(t) = self.pay.as_mut() {
             t.produced.iter_mut().zip(added).for_each(|(p, a)| *p += a);

@@ -612,6 +612,11 @@ impl<'a> Driver<'a> {
     fn apply(&mut self, by: usize, verb: Verb, args: Vec<Arg>) -> Result<(), Refusal> {
         self.eng.rebind_handles();
         let before_step = self.eng.turn_step();
+        // A pass or an answer can finish an ability that adds mana.
+        let resolving = match verb {
+            Verb::Pass | Verb::Choose => self.resolving()?,
+            _ => None,
+        };
         let a = Action {
             seat: seat(by),
             verb,
@@ -621,7 +626,8 @@ impl<'a> Driver<'a> {
             RunRefusal::NotImpl(m) => Refusal::unsupported("engine:not-impl", m),
             RunRefusal::Refused(m) => Refusal::illegal(m),
         })?;
-        self.sync_sticky_mana(before_step)
+        self.sync_sticky_mana(before_step)?;
+        self.made_resolving(resolving)
     }
 }
 
