@@ -1,0 +1,225 @@
+//! The engine's half of `payable_search`: the invented cards as a card program, and the question
+//! put to the priority listing.
+
+use gx_compile::layout::types as ty;
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, game, step};
+use gx_core::legal::{self, class, class_of};
+use gx_prog::casting::{Casting, flag};
+use gx_prog::filter::{self as pf, Filter};
+use gx_prog::op::{assemble, d02_ir_program_filters::Op};
+use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg, mana_bit};
+use gx_prog::spell_legs::EXILE_FROM_GRAVEYARD;
+use gx_state::event::{Event, mana};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_state::{journal::Undo, rng::Xoshiro256, scratch::n4::Scratch, store::n4};
+use gx_view::ce::part::{Face, Program, features::Features};
+
+use super::{Act, CARDS, Cost, Mode, Pool};
+
+/// The spell asked about, and a card with nothing on it. Card `i` of [`CARDS`] is `FIRST + i`.
+const SPELL: u16 = 1;
+const FILL: u16 = 2;
+const FIRST: u16 = 3;
+
+/// A leg of `kind` taking `n` objects of the card types `types` (0: any).
+const fn of(kind: u8, n: u16, types: u16) -> Leg {
+    let mut f = Filter::ANY;
+    if types != 0 {
+        let m = (types as u128) << pf::sig::TYPES;
+        let c = &mut f.clauses[0];
+        (c.mask, c.want, c.patch, f.n) = (m, m, pf::patch::NONE, 1);
+    }
+    Leg { kind, n, filter: f }
+}
+static SELF: [Leg; 1] = [of(leg::SACRIFICE_SELF, 1, 0)];
+static SAC_CREATURE: [Leg; 1] = [of(leg::SACRIFICE, 1, ty::CREATURE)];
+static SAC_ARTIFACT: [Leg; 1] = [of(leg::SACRIFICE, 1, ty::ARTIFACT)];
+static TAP_CREATURE: [Leg; 1] = [of(leg::TAP_UNTAPPED, 1, ty::CREATURE)];
+static DISCARD: [Leg; 1] = [of(leg::DISCARD, 1, 0)];
+static YARD: [Leg; 1] = [of(EXILE_FROM_GRAVEYARD, 1, 0)];
+static LIFE: [Leg; 1] = [of(leg::LIFE, 2, 0)];
+
+fn legs(cost: Cost) -> &'static [Leg] {
+    match cost {
+        Cost::None => &[],
+        Cost::Itself => &SELF,
+        Cost::Sacrifice(t) if t == ty::CREATURE => &SAC_CREATURE,
+        Cost::Sacrifice(_) => &SAC_ARTIFACT,
+        Cost::TapCreature => &TAP_CREATURE,
+        Cost::Discard => &DISCARD,
+        Cost::ExileFromYard => &YARD,
+        Cost::TwoLife => &LIFE,
+    }
+}
+
+/// The colour index of each place of a [`Pool`]: black, red, green, colourless.
+const COLOUR: [u8; 4] = [2, 3, 4, 5];
+
+/// The invented cards and the spell, for one question.
+struct Book {
+    ops: [Op; 2],
+    /// `made[card][ability]`: the mana word the ability adds.
+    made: Vec<Vec<[u32; 1]>>,
+    cost: Pips,
+    casting: Option<Casting>,
+    flex: bool,
+}
+
+impl Book {
+    fn new((b, r, g, n): (u8, u8, u8, u8), mode: Mode, flex: bool) -> Self {
+        let mut ops = [Op::ZERO; 2];
+        assemble("ADD_MANA ctx.controller, k0\nRET", &mut ops).unwrap();
+        let word = |a: &Act| {
+            let at = a.made.iter().position(|&n| n > 0).unwrap();
+            [mana::word(mana::key(0, COLOUR[at], mana::GENERIC), a.made[at])]
+        };
+        let made = CARDS.iter().map(|c| c.acts.iter().map(word).collect()).collect();
+        let mut cost = [0; 8];
+        (cost[2], cost[3], cost[4], cost[GENERIC]) = (b, r, g, n);
+        let casting = match mode {
+            Mode::Plain => None,
+            Mode::Convoke => Some(Casting {
+                flags: flag::TAP_PAY,
+                pips: [1, 1, 1, 1, 1, 0, 0, 1],
+                per_types: ty::CREATURE,
+                ..Casting::NONE
+            }),
+            Mode::Sacrifice => Some(Casting {
+                flags: flag::ADDITIONAL,
+                alt: SAC_CREATURE[0],
+                ..Casting::NONE
+            }),
+        };
+        Self { ops, made, cost, casting, flex }
+    }
+}
+
+impl Program for Book {
+    fn face(&self, c: u16, _: u8) -> Face {
+        let mut f = Face::default();
+        if let Some(card) = c.checked_sub(FIRST).and_then(|i| CARDS.get(usize::from(i))) {
+            f.types = card.types;
+            if card.types & ty::CREATURE != 0 {
+                (f.power, f.toughness) = (1, 1);
+            }
+        }
+        f.name = u32::from(c);
+        f
+    }
+    fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
+        let mut s = (c == SPELL).then_some(Spell::EMPTY)?;
+        (s.cost, s.ops, s.regs, s.routine) = (self.cost, &self.ops[1..], 1, SPELL);
+        Some(s)
+    }
+    fn has_casting(&self) -> bool {
+        self.casting.is_some()
+    }
+    fn casting(&self, c: u16, face: u8) -> &[Casting] {
+        if c == SPELL && face == 0 { self.casting.as_slice() } else { &[] }
+    }
+    fn ability(&self, c: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+        let at = usize::from(c.checked_sub(FIRST)?);
+        let act = CARDS.get(at)?.acts.get(usize::from(i))?;
+        let mut a = Ability::default();
+        (a.tap, a.mana, a.costs) =
+            (act.tap, mana_bit(false, true, false, false), legs(act.cost));
+        (a.effect.ops, a.effect.consts) = (&self.ops, &self.made[at][usize::from(i)]);
+        a.effect.routine = 100 + 4 * c + u16::from(i);
+        Some(a)
+    }
+    fn features(&self) -> Features {
+        Features { flex_mana: self.flex, ..Features::NONE }
+    }
+}
+
+type St = n4::Store;
+type Cx<'a, 'b> = Ctx<'a, 'b, Undo, (), St, StoreRng>;
+
+/// A game at its first priority, copied for each question.
+pub struct Table {
+    store: Box<St>,
+    derived: Box<n4::Derived>,
+    asked: Decision,
+}
+
+impl Table {
+    /// Four seats at `life`, each with a hand and a library of cards that do nothing.
+    pub fn new(life: u32) -> Self {
+        let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(n4::Derived::ZERO));
+        let x = &mut *Box::new(Scratch::ZERO);
+        let book = Book::new((0, 0, 0, 0), Mode::Plain, false);
+        let decks = [&[FILL; 20][..]; 4];
+        g.set_rng(&Xoshiro256::from_seed(5));
+        let (mut src, mut log) = (StoreRng, ());
+        let mut env = Env::new(&mut src, &book, x);
+        {
+            let mut cx = Cx::new(&mut *g, &mut *d, &mut log, &mut env);
+            let setup = game::Setup { decks: &decks, life, format: 0 };
+            game::start(&mut cx, &setup).unwrap();
+        }
+        let mut o = step::<Undo, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env).unwrap();
+        let asked = loop {
+            let Outcome::Decision(dec) = o else { panic!("{o:?}") };
+            if dec.kind == DecisionKind::Priority {
+                break dec;
+            }
+            o = apply::<Undo, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env, dec.tag, 0)
+                .unwrap();
+        };
+        Self { store: g, derived: d, asked }
+    }
+
+    /// Whether the seat with priority is offered the spell at `cost`, with `cards` (places in
+    /// [`CARDS`]) on its battlefield in slot order, the spell and `hand` other cards in its hand
+    /// and `yard` cards in its graveyard.
+    pub fn listed(
+        &self,
+        cards: &[usize],
+        cost: (u8, u8, u8, u8),
+        (mode, flex): (Mode, bool),
+        (hand, yard): (u8, u8),
+    ) -> bool {
+        let (mut g, mut d) = (self.store.clone(), self.derived.clone());
+        let x = &mut *Box::new(Scratch::ZERO);
+        let book = Book::new(cost, mode, flex);
+        let (mut src, mut log) = (StoreRng, ());
+        let mut env = Env::new(&mut src, &book, x);
+        let mut cx = Cx::new(&mut *g, &mut *d, &mut log, &mut env);
+        let (seat, s) = (self.asked.seat, usize::from(self.asked.seat));
+        // The dealt hand leaves; the board's own cards arrive, owned by the seat.
+        let dealt: Vec<u32> = (0..cx.g.slots.len())
+            .filter(|&i| cx.g.slots[i].zone == zone::hand(s))
+            .map(|i| u32::from(cx.g.slots[i].incarnation) << 16 | i as u32)
+            .collect();
+        for o in dealt {
+            let (b, to) = (cx.batch().unwrap(), pack_dest(zone::exile(4), Pos::Top));
+            cx.emit_with(&Event::zone_move(b, o, to, Cause::Exile), &[]).unwrap();
+        }
+        let bf = cards.iter().map(|&c| (zone::battlefield(4), FIRST + c as u16));
+        let held = (0..hand).map(|_| (zone::hand(s), FILL));
+        let gone = (0..yard).map(|_| (zone::graveyard(s), FILL));
+        let spell = [(zone::hand(s), SPELL)];
+        for (k, (z, card)) in bf.chain(spell).chain(held).chain(gone).enumerate() {
+            let (b, to) = (cx.batch().unwrap(), pack_dest(z, Pos::Bottom));
+            let ev = Event::zone_move(b, 300 + k as u32, to, Cause::Create).with_b(card.into());
+            let sl = &mut cx.g.slots[cx.emit_with(&ev, &[]).unwrap().slot as usize];
+            sl.set_owner(seat);
+            if z == zone::battlefield(4) {
+                sl.set_controller(seat);
+                sl.status &= !(status::SICK | status::TAPPED | status::TOKEN);
+            }
+        }
+        let armed = gx_alloc::check::arm();
+        let (f, k) = (cx.frame(self.asked.frame).unwrap(), self.asked.kind);
+        let count = legal::fill(&mut cx, f, k);
+        let hit =
+            (0..count).any(|i| class_of(legal::nth(&mut cx, f, k, i).unwrap()) == class::CAST);
+        assert_eq!(armed.disarm(), 0);
+        hit
+    }
+}
+
+/// The mana of a [`Pool`], for the reader of a failure.
+pub fn total(p: Pool) -> u8 {
+    p.iter().sum()
+}

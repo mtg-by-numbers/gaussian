@@ -1,22 +1,21 @@
 # Four seats. A real red 1/1 card with encore {3}{R} (Oracle id
 # 7d9fc9e7-d80b-49c3-871c-ed25b3059ae8) is activated from p1's graveyard while
-# a real creature (Oracle id 2acb15bd-6c89-4ff3-ab32-beac67e9c88a) adds a 1/1
-# Frog token to the tokens its controller creates (CR 614.1a, 111.1). Four
-# tokens are made: three copies, one for each opponent, and the Frog, which is
-# not a copy (CR 702.141a). Only a copy is paired with an opponent, given haste
-# and the requirement, and sacrificed at the end step; the Frog stays.
-scenario encore-with-an-extra-token-replacement-keeps-the-extra-token-out-of-the-copies
-cites 702.141a 614.1a
+# a real creature (Oracle id 188da0ad-8524-4fb2-915e-1876dc9df89f) adds a Food
+# token to the tokens its controller creates (CR 614.1a, 614.6). The Food is no
+# creature: p1 is asked nothing about it, and it is sacrificed at the next end
+# step with the three copies made by the same effect (CR 702.141a).
+scenario encore-with-an-added-noncreature-token-asks-nothing-and-sacrifices-it
+cites 702.141a 614.6
 source cr-rule 702.141a
 seats 4
 format commander
 tag combat keyword oracle multiplayer token
 def "Stand-in Raider" oracle 7d9fc9e7-d80b-49c3-871c-ed25b3059ae8
-def "Stand-in Frog Lender" oracle 2acb15bd-6c89-4ff3-ab32-beac67e9c88a
+def "Stand-in Snack Lender" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
 
 [setup]
 card p1 graveyard "Stand-in Raider" as @enc
-card p1 battlefield "Stand-in Frog Lender" as @lender sick
+card p1 battlefield "Stand-in Snack Lender" as @lender sick
 await-copy @a @enc
 await-copy @b @enc
 await-copy @c @enc
@@ -36,8 +35,10 @@ p3 pass
 p4 pass
 
 [expect]
+decision p1 priority main1
 zone @enc exile
-tokens p1 4 creature
+tokens p1 3 creature
+count p1 battlefield 5
 
 [actions]
 p1 pass-to p1 begin-combat
@@ -75,7 +76,7 @@ decision p1 priority attackers
 p1 pass-to p1 end
 
 [expect]
-tokens p1 4 creature
+tokens p1 3 creature
 
 [actions]
 p1 pass
@@ -84,5 +85,5 @@ p3 pass
 p4 pass
 
 [expect]
-tokens p1 1 creature
+count p1 battlefield 1
 decision p1 trigger-order

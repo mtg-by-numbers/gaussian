@@ -8,13 +8,14 @@
 //! set once the question was asked. `Designate` of the seat is written when a
 //! permanent whose face carries the entry flag [`gx_prog::enter::flags::ECHO`]
 //! enters and again, with the new seat, when its control changes ([`regain`],
-//! which also clears the asked fact). When the echo trigger is put on the
-//! stack `Designate` of the asked fact follows ([`ask`]), so the question is
-//! asked once per gain whether the trigger resolves, is countered or never
-//! resolves. Nothing clears the facts: they go with their object (CR 400.7;
-//! neither is carried).
+//! which also clears the asked fact). As the controller's upkeep begins,
+//! `Designate` of the asked fact follows ([`upkeep`], [`ask`]), so the question is asked
+//! once per gain: whether or not the permanent's echo triggered then, and
+//! whatever becomes of the trigger. Nothing clears the facts: they go with
+//! their object (CR 400.7; neither is carried).
 //!
-//! Cost: one flag test per entering permanent and per control change; the
+//! Cost: one flag test per entering permanent and per control change; one
+//! facts-word load per permanent at an upkeep, when some face has an entry; the
 //! condition is one facts-word load.
 
 use gx_prog::enter::flags;
@@ -75,9 +76,9 @@ pub fn due<G: EmitStore + ?Sized>(g: &mut G, obj: u32, ctl: u8) -> bool {
     on && mark_of(g, usize::from(si)).is_some_and(|(v, asked)| v == ctl + 1 && !asked)
 }
 
-/// Records that the echo question was asked for `obj` (its trigger was put,
-/// CR 702.30a): `Designate` of the asked fact; the seat stays. Nothing is
-/// written for a source that has left (CR 400.7) or has no mark.
+/// Records that the echo question was asked for `obj` (CR 702.30a):
+/// `Designate` of the asked fact; the seat stays. Nothing is written for a
+/// source that has left (CR 400.7) or has no mark.
 pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     obj: u32,
@@ -92,6 +93,41 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let ev = designate(K::Designate, obj, facts::id::ECHO_ASKED, 0, batch);
     cx.emit_with(&ev, &[])?;
     Ok(())
+}
+
+/// Ends the gain of each of `seat`'s marked permanents as its upkeep begins
+/// (CR 702.30a): [`ask`] of each, whether or not the permanent's
+/// echo triggered. One that had no abilities then, or was phased out, has not
+/// come under `seat`'s control since this upkeep either. The trigger rows have
+/// already read the mark, on the step's own event.
+pub fn upkeep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    if !cx.env.derive.prog.has_entries() {
+        return Ok(());
+    }
+    let mut at = 0;
+    loop {
+        let r = cx.g.regions();
+        let seg = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+        let Some(&si) = seg.get(at) else {
+            return Ok(());
+        };
+        at += 1;
+        let Some(incarnation) = r.slots.get(usize::from(si)).map(|s| s.incarnation) else {
+            continue;
+        };
+        if mark_of(cx.g, usize::from(si)) != Some((seat + 1, false)) {
+            continue;
+        }
+        let obj = ObjRef {
+            slot: si,
+            incarnation,
+        };
+        let b = cx.batch()?;
+        ask(cx, obj.to_u32(), b)?;
+    }
 }
 
 /// A permanent that came under `seat`'s control is due for its echo again

@@ -5,11 +5,12 @@
 # 5917216f-5b42-41fa-8976-401bdbeb782e) replaces tokens with 4/4 white Angel
 # tokens (CR 614.1a, 616.1, 111.4). p1 applies the extra-token replacement
 # first so the swap turns all four tokens into 4/4 Angel tokens sharing one
-# name ("Angel Token"): only the three encore tokens are paired with opponents,
-# given haste and the attack requirement, and sacrificed at the next end step;
-# the fourth extra Angel does not attack and stays.
-scenario encore-keeps-an-extra-token-sharing-the-copies-name-out-of-the-batch
-cites 702.141a 111.4 614.1a 616.1
+# name ("Angel Token"). The three copies are paired with the opponents; the
+# added Angel is not a copy, is made by the same effect (CR 614.6), so it gains
+# haste, must attack the opponent p1 chooses for it, here p2, and is sacrificed
+# with the others at the next end step.
+scenario encore-asks-an-opponent-for-an-added-token-sharing-the-copies-name
+cites 702.141a 111.4 614.1a 614.6 616.1
 source cr-rule 702.141a
 seats 4
 format commander
@@ -48,6 +49,12 @@ decision p1 choose
 p1 choose @lender
 
 [expect]
+decision p1 choose
+
+[actions]
+p1 choose p2
+
+[expect]
 zone @enc exile
 tokens p1 4 creature
 
@@ -81,13 +88,20 @@ offered attack @c p4
 p1 attack @c p4
 
 [expect]
+done-not-offered
+offered attack @extra p2
+
+[actions]
+p1 attack @extra p2
+
+[expect]
 decision p1 priority attackers
 
 [actions]
 p1 pass-to p1 end
 
 [expect]
-life p2 36
+life p2 32
 life p3 36
 life p4 36
 tokens p1 4 creature
@@ -99,5 +113,4 @@ p3 pass
 p4 pass
 
 [expect]
-tokens p1 1 creature
-zone @extra battlefield
+tokens p1 0 creature

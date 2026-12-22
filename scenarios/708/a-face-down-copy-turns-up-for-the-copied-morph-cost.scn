@@ -1,0 +1,42 @@
+# A face-down creature that becomes a copy of a morph creature is turned face up for the
+# copied morph cost ({G}), not its own, and is then the copy (CR 708.10).
+scenario a-face-down-copy-turns-up-for-the-copied-morph-cost
+cites 708.10
+source cr-rule 708.10
+seats 2
+format duel
+tag oracle copy layers
+def "Card A" oracle 3db0207d-d80b-4915-b157-6a3e5b3a154e
+def "Card B" oracle e09b24a0-675b-4c64-ac44-74ddf109598a
+def "Mirror Rite" oracle 026b7221-0caf-4c8b-8c1b-e7de836797b7
+
+[setup]
+card p1 battlefield "Card A" as @d face-down
+card p1 hand "Mirror Rite" as @w
+card p2 battlefield "Card B" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {U}{U}{2}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 choose 1
+p1 choose 1
+p1 choose target @l
+p1 pass
+p2 pass
+
+[expect]
+face-down @d
+stats @d 2 2
+playable @d up
+
+[actions]
+p1 play @d up
+
+[expect]
+face-up @d
+stats @d 4 1
+has-keyword @d trample
