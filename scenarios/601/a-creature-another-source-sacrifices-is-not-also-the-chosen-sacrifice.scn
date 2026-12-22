@@ -1,0 +1,55 @@
+# The same choice of costs, a creature sacrificed or more mana, beside an artifact
+# that sacrifices a creature for mana. The only creature is what the artifact takes
+# or what the spell takes, never both (CR 601.2h, 118.10), so with one land the
+# spell cannot be cast. With a second creature one is the mana and one the cost.
+scenario a-creature-another-source-sacrifices-is-not-also-the-chosen-sacrifice
+cites 601.2h
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Card A" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Card D" oracle 000d5588-5a4c-434e-988d-396632ade42c
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle e83b2790-3cec-429c-a65d-6f4c7d025d37
+
+[setup]
+card p1 battlefield "Card A" as @outlet
+card p1 battlefield "Card D" as @one
+card p1 battlefield "Card B" as @land
+card p1 hand "Card D" as @two
+card p1 hand "Card C" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @two p1 0
+
+[expect]
+castable @spell
+
+[actions]
+p1 activate @outlet
+p1 choose @one
+p1 activate @land
+p1 cast @spell mode 0
+
+[expect]
+decision p1 choose
+offered choose @two
+not-offered choose @one
+
+[actions]
+p1 choose @two
+
+[expect]
+zone @spell stack
+zone @two graveyard
+pool p1 1

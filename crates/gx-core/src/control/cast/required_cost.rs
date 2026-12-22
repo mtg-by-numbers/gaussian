@@ -22,8 +22,8 @@
 //! question. The answer is two bits of the frame's `addl` word past the kick
 //! flags ([`ASKED`], [`MANA`]): stage `TOTAL` adds the pips for the mana
 //! ([`pips`]), stage `COSTS` pays the leg for the sacrifice ([`of_slot`]). The
-//! listing ([`listed`]) offers the card when the sacrifice can be paid, else
-//! prices it with the mana added.
+//! listing ([`listed`]) offers the card when the sacrifice can be paid with
+//! the mana it leaves, else prices it with the mana added ([`tap_ok`]).
 //!
 //! Cost: a program with no casting record never reaches this module; a face
 //! with none pays one record scan.
@@ -216,8 +216,8 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// The listing's required additional cost for `(card, face)` in `slot`
 /// (CR 601.2b, 118.3, 118.8): `false` when `seat` cannot pay it; sets `*tap`
-/// when a required [`leg::TAP_UNTAPPED`] or [`leg::SACRIFICE`] leg still needs
-/// [`tap_ok`]'s check against the mana it leaves; for a
+/// when a required [`leg::TAP_UNTAPPED`] or [`leg::SACRIFICE`] leg, or a cost
+/// choice's sacrifice, still needs [`tap_ok`]'s check against the mana it leaves; for a
 /// cost choice whose leg cannot be paid, `own` takes `spell` with the choice's
 /// mana added, the cast's only way.
 #[inline]
@@ -260,15 +260,25 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         });
     if let Some(c) = choice {
         let o = slot_obj(cx, slot);
-        if !leg_payable(cx, o, seat, &c.alt)? {
-            let mut s = *spell;
-            for (a, p) in s.additional.iter_mut().zip(c.pips) {
-                *a = a.saturating_add(p);
-            }
-            *own = Some(s);
+        if leg_payable(cx, o, seat, &c.alt)? {
+            // The wrong engine (point `cost-choice-sacrifice-unreserved`) counts
+            // the creature sacrificed as mana too.
+            *tap |= c.alt.kind == leg::SACRIFICE
+                && !gx_state::mutant::on("cost-choice-sacrifice-unreserved");
+        } else {
+            *own = Some(with_mana(spell, &c));
         }
     }
     Ok(true)
+}
+
+/// `spell` with the mana of its cost choice `c` in its total (CR 601.2f, 118.8).
+fn with_mana<'p>(spell: &Spell<'p>, c: &Casting) -> Spell<'p> {
+    let mut s = *spell;
+    for (a, p) in s.additional.iter_mut().zip(c.pips) {
+        *a = a.saturating_add(p);
+    }
+    s
 }
 
 fn slot_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -400,7 +410,9 @@ pub(super) fn check_tap<
 /// Whether a required additional [`leg::TAP_UNTAPPED`] leg on `(card, face)`
 /// leaves `spell`'s mana cost payable once `l.n` untapped candidates are tapped
 /// together (CR 601.2b, 601.2g, 601.2h); for a [`leg::SACRIFICE`] leg, once
-/// `l.n` candidates are kept for it ([`kept`]).
+/// `l.n` candidates are kept for it ([`kept`]). A cost choice whose sacrifice
+/// leaves too little mana is still paid with its own mana, no permanent kept
+/// (CR 601.2b, 118.10: one creature is the sacrifice or the mana, not both).
 #[cold]
 #[inline(never)]
 fn tap_ok<
@@ -417,13 +429,47 @@ fn tap_ok<
     spell: &Spell<'_>,
     flags: (bool, bool),
 ) -> Result<bool, StepError> {
-    let (slot, card, face) = id;
+    let (_, card, face) = id;
     let prog = cx.env.derive.prog;
-    let Some(l) = of_face(prog, card, face, 0)
-        .filter(|l| matches!(l.kind, leg::TAP_UNTAPPED | leg::SACRIFICE))
-    else {
+    let part = |addl| {
+        of_face(prog, card, face, addl)
+            .filter(|l| matches!(l.kind, leg::TAP_UNTAPPED | leg::SACRIFICE))
+    };
+    if let Some(l) = part(0) {
+        return leg_leaves_mana::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (flags, l));
+    }
+    let recs = prog.casting(card, face);
+    let (Some(l), Some(c)) = (part(ASKED), recs.iter().find(|c| c.choice())) else {
         return Ok(true);
     };
+    if leg_leaves_mana::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (flags, l))? {
+        return Ok(true);
+    }
+    // The wrong engine (point `cost-choice-sacrifice-way-only`) prices no other way.
+    if gx_state::mutant::on("cost-choice-sacrifice-way-only") {
+        return Ok(false);
+    }
+    let paid = with_mana(spell, c);
+    pays_without::<_, _, _, _, MODS, FLEX>(cx, seat, id, &paid, flags, ([None; 4], None))
+}
+
+/// [`tap_ok`] for the leg `l` alone.
+fn leg_leaves_mana<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    id: (u16, u16, u8),
+    spell: &Spell<'_>,
+    (flags, l): ((bool, bool), Leg),
+) -> Result<bool, StepError> {
+    let (slot, card, face) = id;
+    let prog = cx.env.derive.prog;
     let sac = l.kind == leg::SACRIFICE;
     if !sac && prog.casting(card, face).iter().any(Casting::tap_pay) {
         return Ok(true);
