@@ -10,6 +10,11 @@ fn skip_untap_id_is_the_engine_one() {
         gx_compile::routine::untap_next::OBJ_SKIP_UNTAP,
         gx_core::control::combat::require::OBJ_SKIP_UNTAP
     );
+    // "Your next untap step" (CR 109.5).
+    assert_eq!(
+        gx_compile::routine::untap_next::OBJ_SKIP_YOUR_UNTAP,
+        gx_core::control::combat::require::OBJ_SKIP_YOUR_UNTAP
+    );
 }
 
 /// The compile writes renown's designation (CR 702.112b) with the engine's id.
@@ -60,4 +65,27 @@ fn connived_id_is_the_engine_one() {
         gx_compile::routine::keyword_act::OBJ_CONNIVED,
         gx_core::control::combat::require::OBJ_CONNIVED
     );
+}
+
+/// Every `DESIGNATE` id that takes an object means one thing: the ids are
+/// written in two crates, and a repeat would run the wrong designation.
+#[test]
+fn object_designation_ids_are_distinct() {
+    use gx_core::control::combat::require as r;
+    let ids = [
+        r::OBJ_SUSPECT,
+        r::OBJ_EXERT,
+        r::OBJ_MONSTROUS,
+        r::OBJ_RENOWNED,
+        r::OBJ_SKIP_UNTAP,
+        r::OBJ_PREPARED,
+        r::OBJ_CONNIVED,
+        r::OBJ_CREWED,
+        r::OBJ_SADDLED,
+        r::OBJ_SKIP_YOUR_UNTAP,
+        gx_prog::enter::DESIGNATE_EXPLORED,
+        gx_prog::enter::DESIGNATE_AMASSED,
+    ];
+    let set: std::collections::BTreeSet<u8> = ids.into_iter().collect();
+    assert_eq!(set.len(), ids.len(), "{ids:?}");
 }

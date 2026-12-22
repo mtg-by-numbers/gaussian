@@ -3,7 +3,8 @@
 //!
 //! Permanents the active seat controls untap simultaneously (one event batch).
 //! A locked permanent holds a `LinkSet` record with link [`EXERT_LINK`] whose
-//! `value` stores the bitmask of exerting seats (bits `0..8`, CR 701.43a) and
+//! `value` stores the bitmask of the seats whose next untap step skips it (bits
+//! `0..8`: exerted, CR 701.43a, or "your next untap step", CR 109.5) and
 //! [`SKIP_UNTAP_BIT`] (bit 8) for a controller-following "doesn't untap during
 //! its controller's next untap step" lock (CR 502.3, 611.2a). During active
 //! seat `a`'s untap step, any permanent with bit `a` set, or with

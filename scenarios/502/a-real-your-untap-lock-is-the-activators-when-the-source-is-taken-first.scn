@@ -1,0 +1,50 @@
+# CR 109.5, 502.3: "your" is the player who activated the ability, not the player
+# who controls its source as it resolves. p1 activates a creature (Oracle id
+# 7085d5c6-da96-465e-90cf-8469fcacb474) and p2 takes it in response, for good
+# (Oracle id 20c20c86-4435-49e0-bbf3-b51c49c2eadd). It untaps in p2's untap
+# step; p1's own creature does not.
+scenario a-real-your-untap-lock-is-the-activators-when-the-source-is-taken-first
+cites 502.3
+source cr-rule 502.3
+seats 2
+format duel
+tag untap turn control oracle
+def "Card A" oracle 7085d5c6-da96-465e-90cf-8469fcacb474
+def "Card B" oracle 20c20c86-4435-49e0-bbf3-b51c49c2eadd
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @taken
+card p2 battlefield "Card B" as @thief
+card p1 battlefield "Card C" tapped as @idle
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @taken target p2
+p1 pass
+p2 activate @thief target @taken
+p2 pass
+p1 pass
+
+[expect]
+controller @taken p2
+life p2 20
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+tapped @taken
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+controller @taken p2
+untapped @taken
+tapped @idle

@@ -8,7 +8,7 @@
 
 gx_alloc::install!();
 
-use gx_core::control::combat::require::{EXERT_LINK, OBJ_EXERT, OBJ_SKIP_UNTAP, SKIP_UNTAP_BIT};
+use gx_core::control::combat::require::{EXERT_LINK, OBJ_EXERT, OBJ_SKIP_UNTAP, OBJ_SKIP_YOUR_UNTAP, SKIP_UNTAP_BIT};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::exec::{Context, Exec, Routine, Work};
@@ -245,6 +245,19 @@ impl W {
         );
     }
 
+    /// The object in `slot` now.
+    fn now(&mut self, slot: u16) -> ObjRef {
+        let incarnation = self.g.regions().slots[usize::from(slot)].incarnation;
+        ObjRef { slot, incarnation }
+    }
+
+    fn lock_your_untap(&mut self, o: ObjRef, seat: u8) {
+        self.run(
+            &format!("DESIGNATE r0, #{OBJ_SKIP_YOUR_UNTAP}, #{seat}\nRET"),
+            &[o.to_u32()],
+        );
+    }
+
     fn exert(&mut self, o: ObjRef, seat: u8) {
         self.run(
             &format!("DESIGNATE r0, #{OBJ_EXERT}, #{seat}\nRET"),
@@ -466,4 +479,85 @@ fn skip_untap_edges_and_untapped_consumption() {
     w.tap(live);
     let _ = w.next_turn_priority(d, b);
     assert!(!w.tapped(live), "consumed lock does not carry to a later untap");
+}
+
+/// CR 109.5, 502.3, 701.43a: one permanent exerted by B and locked by C for
+/// "your next untap step": each bit holds in its own player's step only, and
+/// using one up leaves the other. The lock is no exert: no `Act` row.
+#[test]
+fn two_players_locks_hold_and_clear_each_in_its_own_step() {
+    let mut w = W::new();
+    let d = w.first_priority();
+    let (b, c) = ((d.seat + 1) % 4, (d.seat + 2) % 4);
+    let acts = |w: &W| w.log.rows.iter().filter(|r| r.0 == K::Act as u8).count();
+
+    let x = w.tapped_bear(b);
+    w.exert(x, b);
+    let before = acts(&w);
+    w.lock_your_untap(x, c);
+    assert_eq!(acts(&w), before, "a lock is not an exert");
+    assert_eq!(w.exert_mask(x), Some(1 << b | 1 << c));
+    // The other way round: locked by B, exerted by C, who takes it.
+    let y = w.tapped_bear(b);
+    w.lock_your_untap(y, b);
+    w.exert(y, c);
+    w.steal(0, y, c);
+
+    let d = w.next_turn_priority(d, b);
+    assert!(w.tapped(x), "B's exert holds in B's step");
+    assert_eq!(w.exert_mask(x), Some(1 << c), "C's lock is left");
+    assert_eq!(w.exert_mask(y), Some(1 << c), "B's lock is used up");
+
+    let d = w.next_turn_priority(d, c);
+    assert_eq!(w.exert_mask(x), None, "C's lock is used up under B's control");
+    assert!(w.tapped(y), "C's exert holds in C's step");
+    assert_eq!(w.exert_mask(y), None);
+
+    let d = w.next_turn_priority(d, b);
+    assert!(!w.tapped(x));
+    let _ = w.next_turn_priority(d, c);
+    assert!(!w.tapped(y));
+}
+
+/// "Your next untap step" (CR 109.5, 502.3) of a permanent that is not there:
+/// one that left is a new object with no lock (400.7), and one phased out in
+/// that step under another player's control comes back without it (702.26f).
+/// One phased out under the locked player's control phases in first (502.1),
+/// so the lock still holds it. A phased-out one cannot be locked (702.26b).
+#[test]
+fn a_your_untap_lock_ends_with_its_object_or_its_step() {
+    let mut w = W::new();
+    let d = w.first_priority();
+    let (b, c) = ((d.seat + 1) % 4, (d.seat + 2) % 4);
+
+    let gone = w.tapped_bear(b);
+    w.lock_your_untap(gone, b);
+    // It goes to B's hand and comes back, tapped: a new object.
+    w.run("MOVE r0, #1, #0\nRET", &[gone.to_u32()]);
+    let held = w.now(gone.slot);
+    w.run("MOVE r0, #2, #0\nRET", &[held.to_u32()]);
+    let back = w.now(gone.slot);
+    assert_ne!(back.incarnation, gone.incarnation);
+    w.tap(back);
+    let away = w.tapped_bear(c);
+    w.lock_your_untap(away, b);
+    w.run("PHASE_OUT r0\nRET", &[away.to_u32()]);
+    let own = w.tapped_bear(b);
+    w.lock_your_untap(own, b);
+    w.run("PHASE_OUT r0\nRET", &[own.to_u32()]);
+    let out = w.tapped_bear(b);
+    w.run("PHASE_OUT r0\nRET", &[out.to_u32()]);
+    w.lock_your_untap(out, b);
+    assert_eq!(w.exert_mask(out), None, "702.26b");
+
+    let d = w.next_turn_priority(d, b);
+    assert_eq!(w.exert_mask(gone), None, "400.7");
+    assert!(!w.tapped(back), "400.7: a new object has no lock");
+    assert_eq!(w.exert_mask(away), None, "702.26f: B's step is over");
+    assert!(w.tapped(own), "502.1, 502.3: phased in, then not untapped");
+    assert_eq!(w.exert_mask(own), None);
+    assert!(!w.tapped(out));
+
+    let _ = w.next_turn_priority(d, c);
+    assert!(!w.tapped(away), "phased in with no lock");
 }

@@ -1,0 +1,57 @@
+# CR 502.3, 611.2a: "its controller's next untap step" goes on following the
+# creature. p1's creature (Oracle id 5810c1e2-5a36-4a87-be4e-890ba1627b46)
+# attacks and its trigger resolves; p2 takes it for good (Oracle id
+# 20c20c86-4435-49e0-bbf3-b51c49c2eadd). It stays tapped in p2's untap step.
+scenario a-real-its-controllers-untap-lock-still-follows-the-creature
+cites 502.3
+source cr-rule 502.3
+seats 2
+format duel
+tag untap turn control oracle
+def "Card A" oracle 5810c1e2-5a36-4a87-be4e-890ba1627b46
+def "Card B" oracle 20c20c86-4435-49e0-bbf3-b51c49c2eadd
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @taken
+card p2 battlefield "Card B" as @thief
+card p2 battlefield "Card C" as @one
+card p2 battlefield "Card C" as @two
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @taken p2
+p1 pass
+p2 pass
+p1 pass
+p2 activate @thief target @taken
+p2 pass
+p1 pass
+
+[expect]
+controller @taken p2
+tapped @taken
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @taken
+untapped @thief
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @taken

@@ -24,7 +24,8 @@
 //!
 //! An object operand for `DESIGNATE`/`UNDESIGNATE` names an object
 //! designation: `OBJ_EXERT` the exerted bitmask (701.43a), `OBJ_SKIP_UNTAP`
-//! the controller-following next-untap lock (502.3, 611.2a), `OBJ_MONSTROUS`
+//! the controller-following next-untap lock (502.3, 611.2a), `OBJ_SKIP_YOUR_UNTAP`
+//! the same lock for the untap step of the seat in `value` (109.5), `OBJ_MONSTROUS`
 //! the monstrous flag of the object's facts word (701.37b, D-ARCH1), or, for
 //! `UNDESIGNATE`, `OBJ_SUSPECT` the end of suspect (701.60a), and
 //! `OBJ_RENOWNED` the renowned flag likewise (702.112b). Any other id
@@ -52,8 +53,14 @@ use super::super::{Exec, ExecError, SEAT_LIMIT, each, live, live_existing};
 use super::At;
 use crate::control::combat::require::{
     EXERT_LINK, OBJ_CONNIVED, OBJ_CREWED, OBJ_EXERT, OBJ_MONSTROUS, OBJ_PREPARED, OBJ_RENOWNED,
-    OBJ_SADDLED, OBJ_SKIP_UNTAP, OBJ_SUSPECT, RING_TEMPT_ACT, RING_TEMPT_STEP, SKIP_UNTAP_BIT,
+    OBJ_SADDLED, OBJ_SKIP_UNTAP, OBJ_SKIP_YOUR_UNTAP, OBJ_SUSPECT, RING_TEMPT_ACT, RING_TEMPT_STEP,
+    SKIP_UNTAP_BIT,
 };
+
+/// Whether `DESIGNATE obj, id` is a next-untap lock (CR 502.3, 109.5).
+const fn is_untap_lock(id: u8) -> bool {
+    matches!(id, OBJ_SKIP_UNTAP | OBJ_SKIP_YOUR_UNTAP)
+}
 
 /// The `Act` cause a `DESIGNATE obj, id, seat` stages, for the ids that name one.
 fn obj_act_cause(id: u8) -> Option<u8> {
@@ -130,8 +137,8 @@ impl Exec<'_> {
                     if op == Opcode::Designate && id as u8 == OBJ_EXERT {
                         return self.exert(g, x, v, pc);
                     }
-                    if op == Opcode::Designate && id as u8 == OBJ_SKIP_UNTAP {
-                        return self.skip_next_untap(g, x, pc);
+                    if op == Opcode::Designate && is_untap_lock(id as u8) {
+                        return self.skip_next_untap(g, x, (id as u8, v), pc);
                     }
                     if id as u8 == OBJ_PREPARED {
                         return self.prepare(g, d, x, op == Opcode::Designate, pc);
@@ -700,13 +707,22 @@ impl Exec<'_> {
     /// `DESIGNATE obj, OBJ_SKIP_UNTAP, #0` (CR 502.3, 611.2a): marks a live,
     /// phased-in battlefield permanent so it does not untap during its current
     /// controller's next untap step, stored as [`SKIP_UNTAP_BIT`] in
-    /// [`EXERT_LINK`].
+    /// [`EXERT_LINK`]. With `id` `OBJ_SKIP_YOUR_UNTAP` (CR 109.5) the untap
+    /// step is seat `value`'s, whoever controls the permanent: the seat's own bit,
+    /// with no exert event. A permanent that is gone or phased out is not
+    /// marked (CR 400.7, 702.26b).
     fn skip_next_untap<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         obj: u32,
+        (id, value): (u8, u32),
         pc: u16,
     ) -> Result<(), ExecError> {
+        let seat = if id == OBJ_SKIP_YOUR_UNTAP {
+            Some(Self::seat(g, value, pc, Opcode::Designate)?)
+        } else {
+            None
+        };
         let Some(si) = live_existing(g, obj) else {
             return Ok(());
         };
@@ -729,7 +745,15 @@ impl Exec<'_> {
         };
         // Engine point (CR 502.3, 611.2a): pin the permanent's controller at
         // resolution time instead of following controller changes.
-        let bit = if gx_state::mutant::on("skip-untap-pins-controller") {
+        let bit = if let Some(s) = seat {
+            // Engine point (CR 109.5): wrong, "your" is the player who controls
+            // the permanent as the ability resolves.
+            1u16 << if gx_state::mutant::on("your-untap-reads-controller") {
+                usize::from(base_ctl)
+            } else {
+                usize::from(s)
+            }
+        } else if gx_state::mutant::on("skip-untap-pins-controller") {
             1u16 << base_ctl
         } else {
             SKIP_UNTAP_BIT
