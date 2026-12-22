@@ -1,0 +1,49 @@
+# CR 707.2, 708.2a: a token made as a copy of a face-down creature has its copiable values, and a
+# creature that becomes a copy of that token takes those: it is 2/2 with no counting ability, though
+# four creatures are there.
+scenario a-copy-of-a-face-down-token-has-no-counted-size
+cites 708.2a
+source cr-rule 708.2a
+seats 2
+format duel
+tag oracle copy layers
+def "Hidden Bird" oracle 000d5588-5a4c-434e-988d-396632ade42c
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Crowd" oracle 8aaa2217-012e-4e34-ba44-4986d7ee9ece
+def "Mirror Rite" oracle 026b7221-0caf-4c8b-8c1b-e7de836797b7
+def "Echo" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 battlefield "Hidden Bird" as @hidden face-down
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Crowd" as @crowd
+card p1 hand "Echo" as @echo
+card p1 hand "Mirror Rite" as @rite
+await-copy @tok @hidden
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+mana p1 {U}{U}{U}{U}{3}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @echo target @hidden
+p1 pass
+p2 pass
+
+[expect]
+zone @tok battlefield
+power @crowd 4
+
+[actions]
+p1 cast @rite
+p1 choose 1
+p1 choose 1
+p1 choose target @tok
+p1 pass
+p2 pass
+
+[expect]
+colourless @crowd
+power @crowd 2
+toughness @crowd 2
