@@ -52,15 +52,15 @@ use gx_state::zone;
 use gx_view::derive::Buffer;
 
 use super::super::super::activate::{
-    Afford, Met, PlainMemo, SLOT_WORDS, SkipSlots, bits, pays_again, potential_cells_only,
-    try_potential_into_without_life,
+    Afford, HandFor, Met, PlainMemo, SLOT_WORDS, SkipSlots, bits, held, pays_again,
+    potential_cells_only, try_potential_into_without_life,
 };
 use super::super::super::{Ctx, GameStore, StepError, commander};
 use super::super::{Listing, SlotWalk, castable_card, faces, on_stack, operand};
 use super::Shared;
 use crate::legal::{Held, Sink, class, code};
 use crate::mana;
-use gx_prog::spell::Pips;
+use gx_prog::spell::{Leg, Pips};
 
 /// After the priority listing's casts (`priority::enumerate_with_afford`):
 /// when some activation condition was read (`Env::cond_read`, sticky, so it
@@ -441,7 +441,129 @@ fn has(s: &[u32; SLOT_WORDS], slot: u16) -> bool {
         .is_some_and(|w| w & (1 << (slot % 32)) != 0)
 }
 
+/// What [`Listing::ask_for`] gives back to [`Listing::asked_for`]: what the
+/// mana was for before, and whether a walk without held cards stood in then.
+pub(in crate::control::cast) type Asked = (HandFor, bool);
+
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
+    /// The cast of the card in `slot` as `face` is what the mana is for until
+    /// [`Self::asked_for`] (`activate::held`, CR 601.2a, 601.2h): the listing's
+    /// walk stands aside for one that keeps the hand cards it needs, when a leg
+    /// looked at one. A walk made while it is tested does the same.
+    #[inline(always)]
+    pub(in crate::control::cast) fn ask_for<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        slot: u16,
+        face: u8,
+    ) -> Result<Asked, StepError> {
+        let was = core::mem::replace(&mut cx.env.hand_for, HandFor::Cast { slot, face });
+        let stands = self.shared.is_some();
+        if self.legs_looked()
+            && let Err(e) = self.hold_hand(cx, seat)
+        {
+            self.asked_for(cx, (was, stands));
+            return Err(e);
+        }
+        Ok((was, stands))
+    }
+
+    /// Whether a leg of the listing's own full walk looked at anything.
+    #[inline(always)]
+    pub(in crate::control::cast) fn legs_looked(&self) -> bool {
+        self.met.as_ref().is_some_and(Met::looked_any)
+    }
+
+    /// Ends [`Self::ask_for`].
+    #[inline(always)]
+    pub(in crate::control::cast) fn asked_for<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (was, stands): Asked,
+    ) {
+        cx.env.hand_for = was;
+        if !stands && self.shared.is_some() {
+            self.release();
+            self.clear_paid();
+        }
+    }
+
+    /// `test` with the cost leg `l` of the way the card is cast paid too, past
+    /// its face's own additional cost (retrace, jump-start, a flashback or
+    /// alternative cost): the hand cards it takes pay for no mana (CR 601.2h,
+    /// 118.3). A walk that stood in for the listing's is walked again.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::control::cast) fn with_leg<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (seat, slot, face): (u8, u16, u8),
+        l: &Leg,
+        test: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>, &mut Self) -> Result<bool, StepError>,
+    ) -> Result<bool, StepError> {
+        if !held::wants_hand(l.kind) {
+            return test(cx, self);
+        }
+        let h = held::cast_with(cx, seat, (slot, face), Some(*l))?;
+        let (outer, yard) = (self.shared.take(), self.yard);
+        let from = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
+        let ok = held::keeping(cx, (slot, h), |cx| {
+            if outer.is_some() && yard.is_some() {
+                self.walk_moved(cx, seat, None)
+            } else if from == Some(zone::graveyard(usize::from(seat))) {
+                // Its test holds the card itself back too ([`Self::hold`]).
+                Ok(())
+            } else {
+                self.hold_hand(cx, seat)
+            }
+            .and_then(|()| test(cx, self))
+        });
+        self.release();
+        (self.shared, self.yard) = (outer, yard);
+        self.clear_paid();
+        ok
+    }
+
+    /// Puts a walk that keeps the hand cards the cast asked about needs in place
+    /// of the listing's own full one, when a leg of that looked at one. A pay
+    /// answer kept for a copy belongs to the walk it was read from.
+    #[inline(never)]
+    pub(in crate::control::cast) fn hold_hand<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) -> Result<(), StepError> {
+        let Some(m) = self.met.as_ref() else {
+            return Ok(());
+        };
+        if self.shared.is_some() || self.cells.is_some() || !held::differs(cx, seat, m)? {
+            return Ok(());
+        }
+        self.clear_paid();
+        self.walk_without(cx, seat, [None::<u16>, None])
+    }
+
     /// Notes that the next [`Self::hold`] of `slot` holds back `n` of the
     /// graveyard cards `among` too, which the cast's own cost exiles (CR
     /// 702.138a, 601.2h). [`Self::release`] ends it.
@@ -529,7 +651,10 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             return Ok(false);
         }
         self.yard = Some(YardHold { slot, esc: None });
-        self.walk_moved(cx, seat, None)?;
+        let was = core::mem::replace(&mut cx.env.hand_for, HandFor::Cast { slot, face: 0 });
+        let walked = self.walk_moved(cx, seat, None);
+        cx.env.hand_for = was;
+        walked?;
         Ok(self.shared.is_some())
     }
 
@@ -562,10 +687,11 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             .esc
             .as_ref()
             .map(|(n, among)| choose(slot, (*n, among), Some(m)));
+        // Hand cards the cast's own cost takes are kept too (`activate::held`).
         let took = match &esc {
             None => m.took_slot(slot),
             Some(skip) => m.took(skip),
-        };
+        } || held::differs(cx, seat, m)?;
         // The wrong engine (point `yard-cast-card-pays-mana`) lets a mana
         // ability's cost exile the very card being cast.
         if !took || gx_state::mutant::on("yard-cast-card-pays-mana") {

@@ -59,6 +59,7 @@ use gx_view::ce::part::layout;
 use gx_view::chars;
 
 use super::{FLAGS, Listing, SlotWalk, costmods, flag, locked_total, operand};
+use crate::control::activate::HandFor;
 use crate::control::player_rules::Sources;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
@@ -456,7 +457,10 @@ fn flashback_castable<
         return Ok(false);
     }
     spell.cost = record.cost(spell.cost);
-    if !printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost, 0)? {
+    let paid = memo.with_leg(cx, (seat, slot, 0), &record.alt, |cx, memo| {
+        printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost, 0)
+    })?;
+    if !paid {
         return Ok(false);
     }
     if record.alt.kind == 0 {
@@ -541,13 +545,27 @@ pub(super) fn printed_testable_for<
     branch: (bool, u8),
 ) -> Result<bool, StepError> {
     let here = cx.g.regions().slots.get(usize::from(at.0)).map(|s| s.zone);
+    // What the mana is for, unless the way it is cast already said so.
+    let known = cx.env.hand_for.is_of(at.0);
     if here != Some(zone::graveyard(usize::from(seat))) {
-        return testable_here(cx, seat, at, spell, memo, branch);
+        if known {
+            return testable_here(cx, seat, at, spell, memo, branch);
+        }
+        let asked = memo.ask_for(cx, seat, at.0, at.2)?;
+        let ok = testable_here(cx, seat, at, spell, memo, branch);
+        memo.asked_for(cx, asked);
+        return ok;
+    }
+    let was = cx.env.hand_for;
+    if !known {
+        let (slot, _, face) = at;
+        cx.env.hand_for = HandFor::Cast { slot, face };
     }
     let ok = memo
         .hold(cx, seat, at.0)
         .and_then(|()| testable_here(cx, seat, at, spell, memo, branch));
     memo.release();
+    cx.env.hand_for = was;
     ok
 }
 

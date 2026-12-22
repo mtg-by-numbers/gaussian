@@ -125,4 +125,5 @@ pub const CORPUS: Corpus = Corpus {
         "725880b2-1675-414f-b61b-cf6533797dbf", "e233cb5b-7237-4271-8157-9179cc897b6c", "01317d6c-8c11-40e1-8f7b-d36050973ada", "013ca531-1ff7-4efc-a280-4bc3ab574072",
         "10d13ff6-c4d0-4753-8939-a8a90f0e92bb", "256cea34-4691-4367-a789-17d15460f664",
     ],
+    bare: false,
 };

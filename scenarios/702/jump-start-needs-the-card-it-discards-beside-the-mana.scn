@@ -1,0 +1,26 @@
+# Jump-start discards a card as an additional cost. For {1}{U} an island gives
+# the {U} and a creature discards a card for {B}, so the one card in the hand
+# cannot pay both (CR 702.133a, 118.3, 118.10; #6755).
+scenario jump-start-needs-the-card-it-discards-beside-the-mana
+cites 702.133a 118.3 118.10
+source cr-rule 702.133a
+seats 2
+format duel
+tag cost mana oracle
+def "Card A" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card B" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card D" oracle fd51dce2-8e8a-4686-910e-1bbc2825d190
+
+[setup]
+card p1 battlefield "Card A" as @maker
+card p1 battlefield "Card B" as @land
+card p1 hand "Card C" as @only
+card p1 graveyard "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @spell jump-start

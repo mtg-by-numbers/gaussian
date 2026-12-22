@@ -3,11 +3,9 @@
 //! 302.6, 406.2, 702.51a, 702.66a).
 //!
 //! A leg that discards or exiles cards from the hand ([`is_hand_leg`]) counts
-//! every candidate card but one: a spell cast from the hand has left it before
-//! its costs are paid (CR 601.2a, 601.2g-h), and one potential serves every
-//! cast and activation of a listing, so the card it keeps back stands for that
-//! spell. An activation, or a cast from another zone, is undercounted by that
-//! card; never overcounted.
+//! every candidate card but those that what the mana is for needs: the card
+//! being cast while it is still in the hand, and the cards its cost takes
+//! ([`held::reserved`], CR 601.2a, 601.2g-h, 602.2b).
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
@@ -20,6 +18,7 @@ use gx_view::act_sets;
 use gx_view::derive::{Buffer, ViewId};
 
 mod convert;
+pub(in crate::control) mod held;
 mod kinds;
 mod trade;
 mod yard;
@@ -35,6 +34,7 @@ pub(crate) use yard::to_come;
 
 use super::alts::Alts;
 use super::energy::EnergyBudget;
+use super::met::Met;
 use super::slot::{LifeBudget, emit_pool_unit, life_cost};
 use super::{Ctx, GameStore, StepError, chosen_ty};
 use crate::control::activate::bar::{self, Lost};
@@ -717,12 +717,15 @@ fn claim_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // A dry run asks only how often the leg can be paid, so `cap * l.n` is
     // enough. For `TAP_UNTAPPED`, non-mana candidates are never struck off
     // below, so `need` of them ends a dry run early too.
-    // A hand leg keeps one card back (below), so it needs one more.
-    let need = cap
-        .saturating_mul(l.n)
-        .saturating_add(u16::from(is_hand_leg(l.kind)));
+    let need = cap.saturating_mul(l.n);
+    // CR 601.2a, 601.2h: the hand cards what the mana is for needs.
+    let hold = held::reserved(cx, seat, l.kind)?;
     let dry_tap = !keep && l.kind == leg::TAP_UNTAPPED;
-    let enough = if keep || dry_tap { u16::MAX } else { need };
+    let enough = if keep || dry_tap {
+        u16::MAX
+    } else {
+        held::enough(&hold, need)
+    };
     let mana_bits = if dry_tap {
         convert::all_mana_bits(&cx.d.view(), cx.g.regions().n)
     } else {
@@ -731,7 +734,7 @@ fn claim_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut safe = 0u16;
     costs::each_unordered(cx, l, who, |cand| {
         set_bit(&mut pools.seen, cand);
-        if !pools.excluded(lost, skip, l.kind, slot, cand) {
+        if !pools.excluded(lost, skip, l.kind, slot, cand) && !held::holds(&hold, cand) {
             set_bit(&mut cands, cand);
             total = total.saturating_add(1);
             if dry_tap && !bit(&mana_bits, cand) {
@@ -764,15 +767,11 @@ fn claim_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
     }
-    // CR 601.2a, 601.2g: one candidate card stays in the hand for the spell
-    // being cast (module doc).
-    if is_hand_leg(l.kind) {
-        total = total.saturating_sub(1);
-    }
+    total = held::left(l.kind, total, hold.as_ref(), (&cands, &pools.hand));
     let reps = total.checked_div(l.n).unwrap_or(0).min(cap);
     if keep {
         let rem = reps.saturating_mul(l.n);
-        mark_taken(cx, (l.kind, slot), (cands, rem, total), pools)?;
+        held::mark(cx, &hold, (l.kind, slot), (cands, rem, total), pools)?;
     }
     Ok(reps)
 }

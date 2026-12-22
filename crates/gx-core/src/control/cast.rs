@@ -98,6 +98,7 @@ pub use faces::{arg as operand, split};
 pub use list_help::list;
 pub(in crate::control) use list_help::{list_with_afford, relist_moved};
 pub(crate) use origin::inactive_alt_mask;
+pub(super) use required_cost::additional_leg;
 pub use targets::{targets_of, targets_run};
 use timing::{header_byte, main_phase, stack_empty};
 mod begin;
@@ -468,6 +469,14 @@ fn castable_in<
 /// Card types that are never cast (02 type bits): conspiracy, land, phenomenon,
 /// plane, scheme, vanguard (CR 305.9, 311.2, 312.2, 313.2, 314.2, 315.3).
 pub(crate) const UNCASTABLE: u16 = 1 << 2 | 1 << 8 | 1 << 9 | 1 << 10 | 1 << 12 | 1 << 14;
+
+/// The spell of the `Cast` frame `f` and its caster.
+pub(super) fn frame_spell_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> (ObjRef, u8) {
+    (obj(cx, f), cx.read(f.at as usize + SEAT, 1) as u8)
+}
 
 fn obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

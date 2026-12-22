@@ -1,0 +1,46 @@
+# A spell of {3}{B} that may be cast for 4 life instead, at 3 life: only its
+# mana cost can be paid, by three lands and the last hand card discarded for
+# {B}. The payment stands; the cast does not take the life it cannot pay and
+# undo itself (CR 118.9, 601.2b, 601.2g; #6751).
+scenario the-printed-cost-is-paid-with-the-last-hand-card
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cost mana oracle
+def "Card A" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card B" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card D" oracle 324824cb-f938-401c-b9b5-d8908b431ef0
+
+[setup]
+life p1 3
+card p1 battlefield "Card A" as @maker
+card p1 battlefield "Card B" as @l1
+card p1 battlefield "Card B" as @l2
+card p1 battlefield "Card B" as @l3
+card p1 hand "Card C" as @last
+card p1 hand "Card D" as @spell
+card p2 battlefield "Card C" as @aim
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+p1 choose target @aim
+p1 activate @maker ability 0
+p1 choose @last
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+p1 activate @l3 ability 0
+
+[expect]
+zone @spell stack
+zone @last graveyard
+life p1 3
+decision p1 priority

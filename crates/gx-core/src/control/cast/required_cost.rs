@@ -78,6 +78,18 @@ pub(super) fn of_slot<G: EmitStore>(
     })
 }
 
+/// The leg of the required additional cost of face `face` of the card in
+/// `slot`, for a listing (CR 601.2b, 601.2h): a choice of costs has none yet.
+pub(in crate::control) fn additional_leg<G: EmitStore>(
+    prog: &dyn Program,
+    g: &mut G,
+    slot: u16,
+    face: u8,
+) -> Option<Leg> {
+    let (card, _) = card_of(g, slot)?;
+    of_face(prog, card, face, 0)
+}
+
 fn card_of<G: EmitStore>(g: &mut G, slot: u16) -> Option<(u16, u8)> {
     g.regions()
         .slots

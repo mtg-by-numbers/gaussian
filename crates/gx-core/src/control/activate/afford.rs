@@ -19,7 +19,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{
-    Ctx, GameStore, Met, StepError, costs, try_potential_into_without_life, try_potential_met,
+    Ctx, GameStore, Met, StepError, costs, held, try_potential_into_without_life, try_potential_met,
 };
 use crate::mana::{self, Supply};
 use gx_state::zone::{self, status};
@@ -325,6 +325,18 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // ability to pay (CR 118.10, 107.14): its supply is walked without it.
     let energy = super::potential::spend(ab).1;
     let barred = (reserved, lost.as_ref(), outer, energy);
+    // CR 602.2b, 601.2h: its own hand card, and those its cost takes, pay for
+    // no mana.
+    let hold = if met.looked_any() {
+        held::for_ability(cx, seat, slot, ab)?.filter(|h| h.read_by(met))
+    } else {
+        None
+    };
+    if let Some(h) = hold {
+        return held::keeping(cx, (slot, Some(h)), |cx| {
+            pays_held(cx, (seat, slot, ab), (&t, admit), barred, met)
+        });
+    }
     let ok = (!unpaid
         && pays_less(
             cx,
@@ -352,6 +364,47 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             barred,
             (met, among),
             &|s: &Supply| mana::pays(s, &t, admit),
+        ),
+        _ => Ok(ok),
+    }
+}
+
+/// [`pays_with_admit`]'s answer while `Env::hand_kept` keeps hand cards the full
+/// walk looked at: the walk less `barred` that keeps them, asked with the
+/// permanents a cost leg takes kept too ([`kept`]).
+#[cold]
+#[inline(never)]
+fn pays_held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, ab): (u8, u16, &Ability<'_>),
+    (t, admit): (&gx_prog::spell::Pips, u128),
+    barred: kept::Barred<'_>,
+    met: &Met,
+) -> Result<bool, StepError> {
+    let (reserved, lost, outer, energy) = barred;
+    let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
+    let without = ([reserved, None], lost, outer);
+    try_potential_into_without_life(cx, seat, without, (0, energy), (&mut s, None, None))?;
+    let ok = mana::pays(&s, t, admit)
+        || (met.life_short
+            && reserved.is_none()
+            && lost.is_none()
+            && super::potential::pays_for_life(cx, (seat, [None::<u16>, None]), t, admit)?)
+        || (met.taps_again()
+            && super::potential::pays_for_taps(
+                cx,
+                (seat, [reserved, None], lost, outer),
+                (t, admit, energy),
+                met,
+            )?);
+    match ok.then(|| costs::kept_leg(ab)).flatten() {
+        Some(l) => kept::pays(
+            cx,
+            (seat, slot, ab),
+            (l, t.iter().map(|&p| usize::from(p)).sum()),
+            barred,
+            (met, None),
+            &|s: &Supply| mana::pays(s, t, admit),
         ),
         _ => Ok(ok),
     }

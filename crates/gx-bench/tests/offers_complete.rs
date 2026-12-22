@@ -384,6 +384,29 @@ fn automatic_payment_leaves_what_a_tap_cost_needs() {
     assert!(found.is_empty(), "replay: offers --boards --taps --first SEED --seeds 1 --trace: {found:?}");
 }
 
+/// Boards of the hand-cost card set (`offers --boards --hands`, #6751, #6755): on the first three
+/// seeds a listed cast could not be completed, its only way out the abandon (a mana window one hand
+/// card short, or one card counted for the mana and the cost); on the rest a payable cast or
+/// activation was not listed (CR 601.2a, 601.2g, 601.2h, 602.2b, 118.3).
+const HAND_SEEDS: &[u64] = &[341, 635, 916, 102, 112, 145, 149];
+
+/// On each of them every listed play completes and every payable one is listed.
+#[test]
+fn a_source_paid_with_a_hand_card_leaves_no_dead_end() {
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => {
+            return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    let mut b = Boards::default();
+    boards::run(&pool, &offers::hands::HANDS, HAND_SEEDS.iter().copied(), 300, &mut b);
+    assert!(b.played >= HAND_SEEDS.len() as u64 * 3 / 4, "{} boards played", b.played);
+    let found: Vec<_> = b.found.iter().filter(|(_, f)| f.kind != "ONEOPT").collect();
+    assert!(found.is_empty(), "replay: offers --boards --hands --first SEED --seeds 1 --trace: {found:?}");
+}
+
 /// Boards no seed draws, each holding a shape an issue named, checked like the seeded ones: a
 /// finding on any fails (#6473; Oracle ids). No seed can draw them: the corpus's cost changers are
 /// cards in hand, and a seeded board holds one permanent at most beside its mana sources.

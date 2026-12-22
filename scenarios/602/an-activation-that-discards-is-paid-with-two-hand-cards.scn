@@ -1,0 +1,46 @@
+# An ability of {1}{B}, {T} and a discard, with one land and two hand cards: one
+# is discarded for {B}, the other for the cost (CR 602.2b, 601.2g, 601.2h).
+scenario an-activation-that-discards-is-paid-with-two-hand-cards
+cites 602.2b 601.2g
+source cr-rule 602.2b
+seats 2
+format duel
+tag cost mana oracle
+def "Card A" oracle 16f75a65-d067-4f79-81b9-833c373cf4d2
+def "Card B" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card A" as @actor
+card p1 battlefield "Card B" as @maker
+card p1 battlefield "Card C" as @land
+card p1 hand "Card D" as @h0
+card p1 hand "Card D" as @h1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @actor 0
+
+[actions]
+p1 activate @actor ability 0
+p1 activate @maker ability 0
+p1 choose @h0
+p1 activate @land ability 0
+p1 choose done
+
+[expect]
+decision p1 choose
+offered choose @h1
+
+[actions]
+p1 choose @h1
+
+[expect]
+zone @h0 graveyard
+zone @h1 graveyard
+tapped @actor
+count p1 stack 1

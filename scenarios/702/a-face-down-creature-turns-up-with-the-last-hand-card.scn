@@ -1,0 +1,26 @@
+# Turning a permanent face up takes no hand card: a morph cost of {1}{B} is paid
+# with a land and the only card in the hand discarded for {B} (CR 116.2b,
+# 702.37e; #6751).
+scenario a-face-down-creature-turns-up-with-the-last-hand-card
+cites 702.37e 605.3a
+source cr-rule 702.37e
+seats 2
+format duel
+tag cost mana oracle
+def "Card A" oracle 7f46839f-175d-4292-8057-c3e0da206075
+def "Card B" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card A" as @hidden face-down
+card p1 battlefield "Card B" as @maker
+card p1 battlefield "Card C" as @land
+card p1 hand "Card D" as @last
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @hidden up

@@ -101,6 +101,7 @@ pub(crate) use mana_trigger::{paying_mana_ability, top_activate_flags};
 pub(in crate::control) use plain::Memo as PlainMemo;
 pub use potential::plain_ability_word;
 pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield};
+pub(in crate::control) use potential::{HandFor, held};
 pub(crate) use potential::{
     Met, SkipSlots, SlotMana, buckets, claimed_pools, counted_yield, drop_takers, fold_end,
     keeps_unit, one_unit, pays_again, potential_cells_only, slot_mana, tap_exclusive, to_come,

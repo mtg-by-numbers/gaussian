@@ -40,4 +40,5 @@ pub const TAPS: Corpus = Corpus {
     escapes: &[],
     yard_mana: &[],
     reducers: &[],
+    bare: false,
 };

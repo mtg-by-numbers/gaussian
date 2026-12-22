@@ -1,0 +1,22 @@
+# A spell of {B} alone in the hand beside a creature that discards a card for
+# {B}: it is on the stack before a mana ability is activated, so nothing is left
+# to discard (CR 601.2a, 118.3).
+scenario a-spell-does-not-discard-itself-for-its-own-mana
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cost mana oracle
+def "Card A" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card D" oracle 9ac77cfd-7d78-4c8a-bffc-17649a852114
+
+[setup]
+card p1 battlefield "Card A" as @maker
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell

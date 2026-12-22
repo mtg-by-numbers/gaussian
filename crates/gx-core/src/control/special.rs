@@ -350,7 +350,7 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    cost: Pips,
+    (slot, cost): (u16, Pips),
     pot: &mut Option<Supply>,
 ) -> Result<bool, StepError> {
     let admit = super::admit::cost_only(cx);
@@ -366,7 +366,30 @@ fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             s
         }
     };
-    Ok(mana::pays(s, &cost, admit))
+    if !mana::pays(s, &cost, admit) {
+        return Ok(false);
+    }
+    pays_from_hand(cx, seat, (slot, cost, admit))
+}
+
+/// Whether `cost` is still payable while the card in `slot` stays in `seat`'s
+/// hand: no mana ability's cost takes the card a special action works from
+/// there (CR 116.2, 601.2h, 118.3; `activate::held`). True at once for any
+/// other object.
+fn pays_from_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, cost, admit): (u16, Pips, u128),
+) -> Result<bool, StepError> {
+    let ab = ability_for(cost, COST_KEY, &[], false);
+    let Some(h) = activate::held::for_ability(cx, seat, slot, &ab)? else {
+        return Ok(true);
+    };
+    let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
+    activate::held::keeping(cx, (slot, Some(h)), |cx| {
+        activate::try_potential_into(cx, seat, &mut s)
+    })?;
+    Ok(mana::pays(&s, &cost, admit))
 }
 
 /// [`affordable`] for a turn-up: a cost with hybrid or Phyrexian symbols
@@ -391,7 +414,7 @@ fn affordable_legs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     pot: &mut Option<Supply>,
 ) -> Result<bool, StepError> {
     if legs.is_empty() {
-        return affordable(cx, seat, cost, pot);
+        return affordable(cx, seat, (slot, cost), pot);
     }
     let ab = ability_for(cost, COST_KEY, legs, false);
     activate::cost_only::ready_flex(cx, seat, slot, &ab)

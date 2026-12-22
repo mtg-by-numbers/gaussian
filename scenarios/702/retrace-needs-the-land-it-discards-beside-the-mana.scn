@@ -1,0 +1,24 @@
+# Retrace discards a land card as an additional cost. A creature that discards a
+# card for {B} is the only mana, so the one land in the hand cannot pay both and
+# the graveyard card of {B} may not be cast (CR 702.81a, 118.3, 118.10; #6755).
+scenario retrace-needs-the-land-it-discards-beside-the-mana
+cites 702.81a 118.3 118.10
+source cr-rule 702.81a
+seats 2
+format duel
+tag cost mana oracle
+def "Card A" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card B" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card D" oracle a21c85f3-482b-47e5-9321-0ca21e110bd8
+
+[setup]
+card p1 battlefield "Card A" as @maker
+card p1 hand "Card B" as @land
+card p1 graveyard "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @spell retrace

@@ -30,7 +30,7 @@
 //!
 //! A board whose cards no longer link (a repin) is skipped, never a finding. `--min` prints each
 //! finding's board cut down one card at a time while the finding stays; `--board "BATTLEFIELD;
-//! HAND;GRAVEYARD;LIFE"` (Oracle ids) checks one board, `--trace` prints every node searched.
+//! HAND;GRAVEYARD;LIFE"` (Oracle ids) checks one board (`--hands`: without the opening seven), `--trace` prints every node searched.
 //! `offers --boards-corpus` prints each linkable card's roles and payment shapes, the list
 //! `corpus.rs` was cut from.
 
@@ -63,6 +63,8 @@ pub struct Corpus {
     /// Permanents with a cost modifier row (a reducer or increaser), one or two of them on the
     /// battlefield of one board in sixteen (`reducers.rs`, #6525).
     pub reducers: &'static [&'static str],
+    /// Whether seat 1 holds only the board's hand cards, without its opening seven (`hands.rs`).
+    pub bare: bool,
 }
 
 /// The deck of both seats: one basic land (seat 1 holds seven, to discard or exile for a cost).
@@ -176,6 +178,8 @@ pub struct Boards {
     pub found: Vec<(u64, Finding)>,
     /// The seed of the board being checked.
     pub seed: u64,
+    /// The boards' [`Corpus::bare`].
+    pub bare: bool,
     /// What the rules monitors saw broken on the boards and their copies (`monitors.rs`).
     pub monitors: super::monitors::Monitors,
 }
@@ -188,6 +192,7 @@ pub fn run(
     budget: u32,
     b: &mut Boards,
 ) {
+    b.bare = c.bare;
     for seed in seeds {
         let (zones, life) = board(seed, c);
         super::monitors::start();
@@ -212,10 +217,10 @@ pub fn check(
     budget: u32,
     b: &mut Boards,
 ) -> Option<Vec<Finding>> {
-    let mut three = start(pool, zones, life, false, 3)?.into_iter();
+    let mut three = start(pool, zones, life, (false, b.bare), 3)?.into_iter();
     let ((mut live, d), (mut work, _), (mut aux, _)) =
         (three.next()?, three.next()?, three.next()?);
-    let mut two = start(pool, zones, life, true, 2)?.into_iter();
+    let mut two = start(pool, zones, life, (true, b.bare), 2)?.into_iter();
     let (mut auto, mut auto_work) = (two.next()?, two.next()?.0);
     let ids = distinct(zones);
     // The action's card and (class, face or ability, mode), the slot left out.
@@ -407,7 +412,11 @@ fn distinct(zones: &[Vec<&'static str>; 3]) -> Vec<&'static str> {
 pub fn minimize(pool: &Pool, seed: u64, c: &Corpus, f: &Finding, budget: u32) -> Board {
     let (mut zones, mut life) = board(seed, c);
     let has = |z: &[Vec<&'static str>; 3], life: u32| {
-        check(pool, z, life, budget, &mut Boards::default()).is_some_and(|v| {
+        let mut b = Boards {
+            bare: c.bare,
+            ..Boards::default()
+        };
+        check(pool, z, life, budget, &mut b).is_some_and(|v| {
             v.iter()
                 .any(|g| g.kind == f.kind && g.card == f.card && g.what == f.what)
         })
@@ -435,7 +444,7 @@ fn start(
     pool: &Pool,
     zones: &[Vec<&'static str>; 3],
     life: u32,
-    autopay: bool,
+    flags: (bool, bool),
     n: usize,
 ) -> Option<Vec<(Hand, Decision)>> {
     let ids = distinct(zones);
@@ -450,7 +459,7 @@ fn start(
         let put: Vec<(u16, u8)> = (0..3)
             .flat_map(|k| zones[k].iter().map(move |&c| (id(c), at[k])))
             .collect();
-        Hand::main_with(Box::new(l.book), id(BASIC), &put, life, autopay)
+        Hand::main_with(Box::new(l.book), id(BASIC), &put, life, flags)
     };
     (0..n).map(|_| one()).collect()
 }
