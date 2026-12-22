@@ -34,6 +34,9 @@ group! {
     RecruitReadsTheDraw,
     /// Endure's counter branch puts no counter (wrong, CR 701.63a).
     EndureNoCounters,
+    /// Endure asks the ability's controller, who also gets the token, though another
+    /// player controls the permanent (wrong, CR 701.63a).
+    EndureAbilityController,
     /// Forage sacrifices any permanent you control, not a Food (wrong,
     /// CR 701.61a).
     ForageSacrificesAny,
@@ -65,6 +68,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::RecruitNoToken => Some("recruit-no-token"),
         M::EndureCountersOnly => Some("endure-counters-only"),
         M::EndureNoCounters => Some("endure-no-counters"),
+        M::EndureAbilityController => Some("endure-ability-controller"),
         M::EndureAsksWhenGone => Some("endure-asks-when-gone"),
         M::RecruitReadsTheDraw => Some("recruit-reads-the-draw"),
         M::ForageSacrificesAny => Some("forage-sacrifices-any"),
@@ -141,6 +145,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-endure-may-put-its-counters-on-the-creature"],
     ),
     (
+        M::EndureAbilityController,
+        &["701.63a"],
+        &[
+            "a-real-endure-asks-the-player-who-took-the-creature-and-gives-them-the-token",
+            "a-real-endure-lets-the-player-who-took-the-creature-put-the-counters",
+            "a-real-endure-of-a-taken-creature-that-died-gives-its-last-controller-the-token",
+        ],
+    ),
+    (
         M::EndureAsksWhenGone,
         &["701.63a"],
         &["a-real-endure-with-the-creature-gone-makes-the-token-and-asks-nothing"],
@@ -203,6 +216,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RecruitNoToken, "gx-front::lower::keyword_act"),
     (M::EndureCountersOnly, "gx-front::lower::keyword_act"),
     (M::EndureNoCounters, "gx-front::lower::keyword_act"),
+    (M::EndureAbilityController, "gx-front::lower::keyword_act"),
     (M::EndureAsksWhenGone, "gx-front::lower::keyword_act"),
     (M::ForageSacrificesAny, "gx-front::lower::keyword_act"),
     (M::ForageExilesTwo, "gx-front::lower::keyword_act"),

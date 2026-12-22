@@ -1,0 +1,54 @@
+# Four seats. CR 701.63a: the controller of the permanent that endures decides. The
+# real creature that endures 2 as it enters (Oracle id
+# eae480fe-d9fe-4dbe-8b78-b65f398b0af3) is taken by another player with its trigger on
+# the stack (Oracle id 634d6357-af76-4e25-8c63-81522bc726f5): p2 puts the two counters
+# on it, and nobody makes a token.
+scenario a-real-endure-lets-the-player-who-took-the-creature-put-the-counters
+cites 701.63a
+source cr-rule 701.63a
+seats 4
+format commander
+tag keyword trigger choice control oracle multiplayer
+def "Card A" oracle eae480fe-d9fe-4dbe-8b78-b65f398b0af3
+def "Card B" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+
+[setup]
+card p1 hand "Card A" as @endurer
+card p2 hand "Card B" as @take
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{W}{B}{G}
+mana p2 {4}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @endurer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @take target @endurer
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+decision p1 priority
+counter @endurer +1/+1 2
+count p2 battlefield 1
+count p1 battlefield 0
