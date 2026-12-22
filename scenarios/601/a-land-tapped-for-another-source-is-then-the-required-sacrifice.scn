@@ -1,0 +1,48 @@
+# Mana abilities come first, then the total cost (CR 601.2g, 601.2h), and a tapped
+# permanent can be sacrificed. An artifact taps itself and a land for {R}. The only
+# land makes mana this {R} spell may not use, and the spell costs the sacrifice of a
+# land: the artifact taps the land and the land is then the sacrifice.
+scenario a-land-tapped-for-another-source-is-then-the-required-sacrifice
+cites 601.2h
+source cr-rule 601.2h
+seats 4
+format duel
+tag cast mana cost
+def "Stand-in Sluice" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost tap 1 "land"
+def "Stand-in Grove" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} spend-only-subtype-any "Dragon"
+def "Ruin Rite" sorcery cost {R} additional-sacrifice "land" 1 target permanent does "DESTROY r0; RET"
+def "Old Mill" land
+
+[setup]
+card p1 battlefield "Stand-in Grove" as @grove
+card p1 battlefield "Stand-in Sluice" as @sluice
+card p1 hand "Ruin Rite" as @rite
+card p2 battlefield "Old Mill" as @mill
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @rite
+
+[actions]
+p1 activate @sluice ability 0
+p1 choose @grove
+p1 cast @rite target @mill
+
+[expect]
+tapped @grove
+decision p1 choose
+offered choose @grove
+
+[actions]
+p1 choose @grove
+
+[expect]
+zone @rite stack
+zone @grove graveyard
+zone @sluice battlefield
+pool p1 0
