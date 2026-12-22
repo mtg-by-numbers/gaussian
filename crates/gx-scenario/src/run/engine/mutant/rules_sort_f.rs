@@ -19,6 +19,9 @@ group! {
     /// The hybrid symbols of a resolution payment are not announced, so each
     /// is paid with its first option unasked (wrong, CR 118.13b).
     PayHybridUnasked,
+    /// A target already illegal as new targets are chosen is judged with the
+    /// new ones, so keeping it undoes every choice (wrong, CR 115.7d).
+    NewTargetsRejectStale,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +30,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RetargetJudgedAgainstOldSet, "retarget-judged-against-old-set"),
     (M::SpecialActionHybridUnasked, "special-action-hybrid-unasked"),
     (M::PayHybridUnasked, "pay-hybrid-unasked"),
+    (M::NewTargetsRejectStale, "new-targets-reject-stale"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -58,6 +62,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "extort-asks-which-half-is-paid-once-it-is-accepted",
         ],
     ),
+    (
+        M::NewTargetsRejectStale,
+        &["115.7d"],
+        &["new-targets-change-one-and-leave-an-illegal-other"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -66,4 +75,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RetargetJudgedAgainstOldSet, "gx-core::control::cast"),
     (M::SpecialActionHybridUnasked, "gx-core::control::special"),
     (M::PayHybridUnasked, "gx-core::exec::pay"),
+    (M::NewTargetsRejectStale, "gx-core::control::cast::resolving"),
 ];

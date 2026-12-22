@@ -30,6 +30,11 @@ pub mod flag {
     /// A copy's new targets (CR 707.10c): the frame starts at 601.2c and
     /// ends after 601.2e with no payment and no `CastCommitted` (707.10).
     pub const NEW_TARGETS: u8 = 32;
+    /// In a [`NEW_TARGETS`] frame of a spell that is not a copy: a target was
+    /// already illegal as the frame opened, so the player may keep it (CR
+    /// 115.7d) and 601.2e is not asked of the whole. The bit is
+    /// [`COMMITTED`]'s, which such a frame never reaches.
+    pub const STALE_TARGET: u8 = COMMITTED;
     /// The gift was asked (CR 601.2b): the answer is on the stack object's
     /// facts word (D-ARCH1), never asked again.
     pub const GIFT_ASKED: u8 = 64;
@@ -254,11 +259,15 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     // A copy keeps its modes (CR 707.10), so only those modes' targets are
     // new ones (CR 700.2c), from the first of them.
     let mut start = 0;
+    let mut stale = false;
     if let Some(spell) = &spell {
         if !super::modes::feasible_copy(cx, prog, spell, copy, seat)? {
             return Ok(());
         }
         start = super::modes::range_with(cx.g, prog, spell, copy, cx.env.has_casting).start();
+        // Engine point (CR 115.7d): an old illegal target is judged as a new one.
+        stale = !super::modes::targets_legal(cx, copy, spell)?
+            && !gx_state::mutant::on("new-targets-reject-stale");
     }
     // The frame names the copy's face, which the copy already shows.
     let face =
@@ -268,7 +277,7 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             .map_or(0, |s| s.face);
     // The flag goes into the frame with its push (F24).
     let mut r = begin::prepare(cx, seat, super::faces::arg(copy.slot, face, 0))?;
-    r.flags = flag::NEW_TARGETS;
+    r.flags = flag::NEW_TARGETS | if stale { flag::STALE_TARGET } else { 0 };
     begin::open(cx, r)?;
     // The frame is open with its mark: a refusal of either write below
     // takes both back (D6; the rollback removes the frame, cast.rs).
@@ -299,24 +308,29 @@ fn new_targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx.set_pc(top.at, pc)
 }
 
-/// Whether the frame at `at` is a copy's new targets (CR 707.10c), not the
-/// change of a spell's target (CR 115.7a: only to another legal target, and a
-/// target that cannot change stays as it is): the stack object `o` is a copy.
-pub(super) fn copys_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether the frame at `at` chooses new targets (CR 115.7, 707.10c): for a
+/// copy, or for a spell already on the stack. Either may leave a target as it
+/// is (115.7d; 115.7a-c leave one that is not changed).
+pub(super) fn renews_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
-    o: ObjRef,
 ) -> bool {
     cx.read(at + FLAGS, 1) as u8 & flag::NEW_TARGETS != 0
-        && cx
-            .g
-            .regions()
-            .slots
-            .get(usize::from(o.slot))
-            .is_some_and(|s| s.status & gx_state::zone::status::COPY != 0)
 }
 
-/// CR 707.10c, 115.7d: the answer that leaves target `i` of the copy `o` as
+/// Whether the frame at `at` is a copy's new targets (CR 707.10c): the stack
+/// object `o` is a copy.
+fn copys_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> bool {
+    cx.g.regions()
+        .slots
+        .get(usize::from(o.slot))
+        .is_some_and(|s| s.status & gx_state::zone::status::COPY != 0)
+}
+
+/// CR 707.10c, 115.7d: the answer that leaves target `i` of the spell `o` as
 /// it is, when the frame at `at` chooses new targets for it and it has one
 /// there: the seat or the slot + 16 its stored target names. The player may
 /// leave a target unchanged even if it is illegal, so the answer is offered
@@ -327,7 +341,7 @@ pub(super) fn kept_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     o: ObjRef,
     i: usize,
 ) -> Option<u32> {
-    if !copys_new_targets(cx, at, o) || gx_state::mutant::on("copy-target-must-change") {
+    if !renews_targets(cx, at) || gx_state::mutant::on("copy-target-must-change") {
         return None;
     }
     let v = *super::targets_of(cx.g, o, i + 1).get(i)?;
@@ -498,8 +512,8 @@ pub(super) fn keep_by_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let i = cx.read(at + super::CURSOR, 1) as usize;
     if action != super::candidates::upto::DONE
         || f.pc != stage::TARGETS
-        || !copys_new_targets(cx, at, o)
-        || !done_keeps(cx, at, o, i)
+        || !renews_targets(cx, at)
+        || !done_keeps(cx, at, o, i)?
     {
         return Ok(false);
     }
@@ -507,16 +521,34 @@ pub(super) fn keep_by_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     Ok(true)
 }
 
-/// CR 707.10c: `DONE` answers target `i` of the copy `o` as keeping the target
-/// it has, when the frame at `at` chooses new targets, the target is not
-/// legal (so not listed) and `DONE` is not an "up to" answer.
+/// CR 707.10c, 115.7d: `DONE` answers target `i` of `o` as keeping the target
+/// it has, and the next place is asked, when the frame at `at` chooses new
+/// targets and the target is not listed: it is not legal. At an "up to" place
+/// `DONE` otherwise leaves the rest of the word as it is.
 pub(super) fn done_keeps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
     o: ObjRef,
     i: usize,
-) -> bool {
-    kept_answer(cx, at, o, i).is_some() && !keeps_by_done_taken(cx, o.slot, i)
+) -> Result<bool, StepError> {
+    let Some(kept) = kept_answer(cx, at, o, i) else {
+        return Ok(false);
+    };
+    if !keeps_by_done_taken(cx, o.slot, i) {
+        return Ok(true);
+    }
+    let prog = cx.env.derive.prog;
+    let spec = super::spell_of(cx.g, prog, o.slot).and_then(|s| s.targets.get(i).copied());
+    let Some(spec) = spec else {
+        return Ok(false);
+    };
+    let by = super::controller(cx.g, o);
+    let mut legal = false;
+    super::candidates::candidates(cx, &spec, o.slot, (by, 0), |c| {
+        legal |= c == kept;
+        true
+    })?;
+    Ok(!legal)
 }
 
 /// CR 707.10c: whether the copy `o`'s target at the frame's cursor has
@@ -531,7 +563,7 @@ pub(super) fn nothing_to_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     o: ObjRef,
 ) -> Result<bool, StepError> {
     let at = f.at as usize;
-    if !copys_new_targets(cx, at, o) || gx_state::mutant::on("copy-target-always-asked") {
+    if !renews_targets(cx, at) || gx_state::mutant::on("copy-target-always-asked") {
         return Ok(false);
     }
     let i = cx.read(at + super::CURSOR, 1) as usize;
@@ -544,7 +576,7 @@ pub(super) fn nothing_to_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let n = sink.count();
     Ok(n == 1
         && (codes[0] == crate::legal::code(crate::legal::class::CHOOSE, kept)
-            || codes[0] == super::candidates::upto::DONE && done_keeps(cx, at, o, i)))
+            || codes[0] == super::candidates::upto::DONE && done_keeps(cx, at, o, i)?))
 }
 
 /// Stage 4 (CR 601.2e) of a `Cast` frame over `o`: a copy's new targets end
@@ -558,7 +590,8 @@ pub(super) fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     spell: &gx_prog::spell::Spell<'_>,
 ) -> Result<Option<Flow>, StepError> {
     let at = f.at as usize;
-    if copys_new_targets(cx, at, o) {
+    let stale = renews_targets(cx, at) && cx.read(at + FLAGS, 1) as u8 & flag::STALE_TARGET != 0;
+    if stale || renews_targets(cx, at) && copys_new_targets(cx, o) {
         return new_targets_chosen(cx, f).map(Some);
     }
     if !super::modes::targets_legal(cx, o, spell)? {

@@ -783,9 +783,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         // A view-pool stall reaches `step` counted, never a 0-option list (D5).
         let lookahead = spell.modes == 0
             && (!cx.env.has_casting || announce::lookahead(cx.g, prog, &spell, o, i));
-        // Decided once per listing: only a copy's new targets (CR 707.10c)
+        // Decided once per listing: only new targets (CR 115.7, 707.10c)
         // may keep a target; every other cast lists as it always did.
-        if resolving::copys_new_targets(cx, f.at as usize, o) {
+        if resolving::renews_targets(cx, f.at as usize) {
             resolving::list_keeping(cx, f.at as usize, (o, i), (specs, lookahead, by), sink)?;
         } else {
             listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
