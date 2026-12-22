@@ -63,7 +63,11 @@ fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
             for e in crate::walk::all(&body.effects) {
                 let types: Vec<Mana> = match e {
                     Effect::AddMana(v) => v.iter().map(|(m, _)| *m).collect(),
-                    Effect::AddManaChoice { colours, .. } if choices || colours.len() < 5 => {
+                    // CR 903.4: "any color" and "any combination of colors" print no symbol.
+                    Effect::AddManaChoice { colours, .. }
+                    | Effect::AddManaCountedEach { colours, .. }
+                        if choices || colours.len() < 5 =>
+                    {
                         colours.clone()
                     }
                     // A restricted production still prints its symbol (CR
@@ -73,7 +77,6 @@ fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
                     Effect::AddManaRider(x) => x.mana.iter().map(|(m, _)| *m).collect(),
                     Effect::AddManaWhenSpent(x) => spent_types(x, choices),
                     Effect::AddManaCounted { mana, .. } => vec![*mana],
-                    Effect::AddManaCountedEach { colours, .. } => colours.clone(),
                     // Prints no symbol (CR 903.4): any colour, as a choice of every colour.
                     Effect::AddManaDifferent(_) | Effect::AddManaDifferentMore(_) if choices => {
                         vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G]

@@ -45,6 +45,10 @@ pub(super) fn parts_colours(parts: &[CostPart]) -> u8 {
         .iter()
         .filter_map(|p| match p {
             CostPart::Mana(m) => Some(cost_colours(m)),
+            // CR 903.4: the symbols of every cost in a choice of costs.
+            CostPart::OneOf(costs) => {
+                Some(costs.iter().fold(0, |id, c| id | parts_colours(&c.parts)))
+            }
             _ => None,
         })
         .fold(0, |a, b| a | b)
