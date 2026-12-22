@@ -10,6 +10,7 @@
 //! it of a whole plan ([`TapCost::spare`]) or of one step ([`TapCost::leaves`]).
 
 pub(super) mod another;
+mod more;
 
 use gx_prog::spell::{Ability, leg};
 use gx_state::journal::{FullLog, Journal};

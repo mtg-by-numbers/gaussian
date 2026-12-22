@@ -18,6 +18,7 @@ pub mod boards;
 pub mod corpus;
 pub mod hand;
 pub mod hands;
+pub mod herd;
 mod lists;
 #[path = "../monitors.rs"]
 pub mod monitors;
@@ -763,6 +764,8 @@ fn boards_cli(
     let first = get("--first", 1);
     let cards = if has("--taps") {
         &taps::TAPS
+    } else if has("--herd") {
+        &herd::HERD
     } else if has("--hands") {
         &hands::HANDS
     } else {

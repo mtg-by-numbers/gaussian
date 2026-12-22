@@ -22,6 +22,9 @@ group! {
     /// A walk that leaves out a source's conversion says nothing of it, so the window's
     /// test drops a colour that would pay for the conversion (wrong, CR 601.2g).
     LeftOutUnsaid,
+    /// The window's test skips a source whose tap cost has no `{T}`, so it lists a
+    /// colour nothing can finish the payment after (wrong, CR 601.2g, 605.3a).
+    OnlyTapSources,
     /// The window's test takes a supply that never taps a mana source for a cost of two
     /// taps as the whole of it, and drops a colour that can pay (wrong, CR 118.3).
     MissedTapsUnsaid,
@@ -34,6 +37,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HelperTapsTwice, "pay-window-helper-taps-twice"),
     (M::TappedHelperIsGone, "pay-window-tapped-helper-is-gone"),
     (M::LeftOutUnsaid, "coupled-left-out-unsaid"),
+    (M::OnlyTapSources, "pay-window-only-tap-sources"),
     (M::MissedTapsUnsaid, "pay-window-missed-taps-unsaid"),
 ];
 
@@ -67,6 +71,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-colour-that-pays-for-another-source-s-mana-ability-is-listed"],
     ),
     (
+        M::OnlyTapSources,
+        &["601.2g", "605.3a"],
+        &[
+            "two-creatures-whose-tap-is-the-whole-cost-list-only-the-colour-that-can-pay",
+            "two-creatures-whose-tap-is-the-whole-cost-list-only-the-half-chosen-of-a-hybrid-cost",
+        ],
+    ),
+    (
         M::MissedTapsUnsaid,
         &["118.3", "605.3a"],
         &["a-colour-is-listed-while-two-creatures-that-make-mana-can-be-tapped-for-the-rest"],
@@ -80,5 +92,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HelperTapsTwice, "gx-core::control::activate::tap_cost::another"),
     (M::TappedHelperIsGone, "gx-core::control::activate::tap_cost::another"),
     (M::LeftOutUnsaid, "gx-core::control::activate::potential::coupled"),
+    (M::OnlyTapSources, "gx-core::control::activate::tap_cost::another"),
     (M::MissedTapsUnsaid, "gx-core::control::activate::tap_cost::another"),
 ];

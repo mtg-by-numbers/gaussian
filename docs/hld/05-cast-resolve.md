@@ -474,10 +474,11 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   another permanent has the stricter test of the next item. The cast and activation
   window, the attack and block cost window and the answer path read the one
   listing, so an answer naming an unlisted ability is refused.
-- **A cost that taps another permanent gives that permanent up too.** A `{T}`
-  mana ability with a `leg::TAP_UNTAPPED` spends its source and the permanents
-  the cost taps: they make no `{T}` mana and pay no other source's tap cost
-  (CR 118.3, 118.10). While the pool cannot pay, the window lists it only when
+- **A cost that taps another permanent gives that permanent up too.** A
+  mana ability with a `leg::TAP_UNTAPPED` spends the permanents the cost taps,
+  and its source when the cost has `{T}` (#6793: with none, the source may be one
+  of them, and it can be activated again): they make no `{T}` mana and pay no
+  other source's tap cost (CR 118.3, 118.10). While the pool cannot pay, the window lists it only when
   some set of permanents that can pay the cost, none of them needed by the
   frame's own cost, leaves the total payable: the pool, what the ability adds
   and the potential of the seat with that set tapped (`tap_cost::another`;
@@ -489,11 +490,17 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   one is not. The test says nothing, and the item above decides, for a spell
   with convoke, improvise or delve, beside a "tapped for mana" trigger (CR
   106.12a), past 64 sets or 128 walks, and when a walk had no room for its
-  supply. Beside another source whose cost taps two or more it is listed: a walk
-  lets such a cost take only permanents that make no mana (#6408), so its supply
-  can be short and is no proof. Still listed though they may end in a rollback: an ability with such
-  a cost and no `{T}`, a mana ability of another kind that taps the permanent
-  such a cost needs, and, for an activation whose own cost taps permanents, one
+  supply. A walk lets few tap costs take a permanent that makes mana (#6408), so its
+  supply can be short and is no proof: an ability is left out only when the total
+  also stays unpaid with every use of a tap cost the untapped permanents allow
+  added to the mana of the sources without one (`tap_cost::more`). A permanent that
+  makes mana and pays a cost counts once there while each cost is only `{T}` and
+  taps, for one mana, and at most 6 such permanents and 64 choices of uses are
+  involved; else it counts twice, so the bound is never too low. In doubt the
+  ability is listed. Still listed though they may end in a rollback: one the bound
+  allows and the board does not, a mana ability of another kind that taps the
+  permanent such a cost needs, and, for an activation whose own cost taps
+  permanents, one
   that leaves it too few of several.
 - **The potential less an activation's own sources is read off the full one
   where both walks take the same steps.** An exact full potential that pays

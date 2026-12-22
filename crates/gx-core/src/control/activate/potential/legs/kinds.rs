@@ -61,6 +61,12 @@ pub(crate) fn shares(ab: &Ability<'_>) -> bool {
         .iter()
         .any(|l| is_pool_leg(l.kind) || l.kind == leg::LIFE || l.kind == spell_legs::PAY_ENERGY)
 }
+/// Whether the cost of `ab` takes another object but by tapping it (CR 118.10).
+pub(crate) fn takes_untapped(ab: &Ability<'_>) -> bool {
+    ab.costs
+        .iter()
+        .any(|l| is_pool_leg(l.kind) && l.kind != leg::TAP_UNTAPPED)
+}
 /// Whether `ab` carries any pool-budgeted cost leg.
 #[inline]
 pub(in crate::control::activate::potential) fn has_pool_leg(ab: &Ability<'_>) -> bool {
