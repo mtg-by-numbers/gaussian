@@ -23,14 +23,18 @@
 //! `ABANDON` too), or a source whose mana the potential undercounts (a
 //! "tapped for mana" trigger, CR 106.12a), and in neither does the test know
 //! better than the seat.
+//!
+//! The potential gives each tap cost of a source one permanent before it knows the
+//! total. Where it could give another, an ability it does not pay after is asked again
+//! with each of them ([`pairing::again`]): that only adds to the list.
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{
-    Afford, Bar, Ctx, GameStore, StepError, ability_of, mana_mask, operand, pay, plain,
+    Afford, Bar, Ctx, GameStore, Met, StepError, ability_of, mana_mask, operand, pay, plain,
     potential::{SlotPot, chosen_ty, free, life_cost, manatrig, merge_all},
-    tap_cost::another,
+    tap_cost::{another, pairing},
     try_potential_into_without_life, try_ready, try_ready_in, walk,
 };
 use crate::legal::{Sink, class, code};
@@ -43,6 +47,9 @@ struct SacCache {
     pot: SlotPot,
     built: bool,
     cached: Option<(u16, u32, Supply)>,
+    /// What the walk of `cached` met; nothing when it was read off `pot`, whose sources
+    /// then have no cost another permanent pays.
+    met: Met,
     admit: u128,
     tap_pay: Option<crate::control::cast::convoke::TapPay>,
 }
@@ -53,6 +60,7 @@ impl SacCache {
             pot: SlotPot::empty(),
             built: false,
             cached: None,
+            met: Met::new(),
             admit,
             tap_pay,
         }
@@ -83,7 +91,7 @@ impl SacCache {
                     bar.outer_reserved(),
                 ),
                 (extra_life, 0),
-                (&mut sup, None, None),
+                (&mut sup, Some(&mut self.met), None),
             )?;
             self.cached = Some((slot, extra_life, sup));
             return Ok(sup);
@@ -105,7 +113,7 @@ impl SacCache {
                         bar.outer_reserved(),
                     ),
                     (0, 0),
-                    (&mut s, None, None),
+                    (&mut s, Some(&mut self.met), None),
                 )?;
                 s
             }
@@ -207,6 +215,9 @@ struct Lister<'a> {
     pooled: bool,
     /// The seat's "tapped for mana" triggers ([`manatrig::adds_on_tap`]), read once.
     heard: Option<bool>,
+    /// Abilities of the source being read that the first supply does not pay after, where
+    /// a tap cost could take another permanent.
+    retry: u64,
     af: Afford,
     cache: SacCache,
     memo: plain::Memo,
@@ -225,6 +236,7 @@ impl<'a> Lister<'a> {
             total,
             pooled: mana::plan(&mana::pool(cx.g, seat), total, admit).is_some(),
             heard: None,
+            retry: 0,
             af: Afford::new(),
             cache: SacCache::new(admit, tap_pay),
             memo: plain::Memo::new(),
@@ -282,11 +294,9 @@ impl<'a> Lister<'a> {
                             shared |= bit;
                         }
                         helped |= u64::from(shape && another::taps_another(&ab)) << i;
-                    } else if self.pooled || self.keeps(cx, seat, slot, &ab)? {
+                    } else if self.pooled || self.keeps(cx, seat, slot, (i, &ab))? {
                         listed |= bit;
-                        if ab.tap {
-                            sacs |= bit;
-                        }
+                        sacs |= u64::from(ab.tap) << i;
                     }
                     continue;
                 }
@@ -296,6 +306,10 @@ impl<'a> Lister<'a> {
                 listed |= bit;
                 shared |= bit;
             }
+        }
+        if self.retry != 0 {
+            // Not in `sacs`: what it finds only adds to the list.
+            listed |= self.again(cx, seat, slot, at)?;
         }
         let many = (shared | sacs).count_ones() >= 2;
         // A tap of another permanent gives that permanent's mana up too, so such an
@@ -320,15 +334,19 @@ impl<'a> Lister<'a> {
             let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
                 break;
             };
-            if self.keeps(cx, seat, slot, &ab)? {
+            if self.keeps(cx, seat, slot, (i, &ab))? {
                 keep |= bit;
             }
         }
         // None keeps `total` payable, and no sacrificing one does: all are
         // listed, as for a source the test does not reach.
         if keep != 0 || sacs != 0 {
+            if self.retry != 0 {
+                keep |= self.again(cx, seat, slot, at)?;
+            }
             listed &= !(shared & !keep);
         }
+        self.retry = 0;
         Ok(listed)
     }
 
@@ -371,10 +389,32 @@ impl<'a> Lister<'a> {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         slot: u16,
-        ab: &gx_prog::spell::Ability<'_>,
+        (i, ab): (u8, &gx_prog::spell::Ability<'_>),
     ) -> Result<bool, StepError> {
-        self.cache
-            .keeps_payable(cx, seat, slot, self.bar, ab, self.total)
+        let ok = (self.cache).keeps_payable(cx, seat, slot, self.bar, ab, self.total)?;
+        if !ok && self.cache.met.alts().is_some() {
+            self.retry |= 1u64 << i;
+        }
+        Ok(ok)
+    }
+
+    /// Those of [`Self::retry`], abilities of `slot`, that another pairing of a tap cost
+    /// and a permanent pays after ([`pairing::again`]).
+    #[cold]
+    fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        slot: u16,
+        at: Option<(u16, u8)>,
+    ) -> Result<u64, StepError> {
+        let open = core::mem::take(&mut self.retry);
+        // Engine point (CR 601.2g, 605.3a): the walk's own pairing is taken for the only one.
+        if gx_state::mutant::on("pay-window-first-pairing-only") {
+            return Ok(0);
+        }
+        let how = (self.total, self.cache.admit);
+        pairing::again(cx, seat, (slot, at, open), self.bar, how)
     }
 }
 

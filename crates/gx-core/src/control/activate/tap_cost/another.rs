@@ -18,11 +18,14 @@
 //! a permanent that makes mana itself, so dead also asks that the total stays unpaid with
 //! every use of a tap cost the untapped permanents still allow ([`More`]).
 
+use gx_prog::spell::Pips;
 use gx_state::event::mana as unit;
 use gx_view::act_sets;
 use gx_view::derive::Buffer;
 
-use super::super::potential::{chosen_ty, each, life_cost, merge_all, pays_for_taps};
+use super::super::potential::{
+    chosen_ty, coupled, each, life_cost, manatrig, merge_all, pays_for_taps,
+};
 use super::super::{Met, SkipSlots, bar::Lost, plain, try_potential_into_without_life, walk};
 use super::more::More;
 use super::*;
@@ -54,15 +57,24 @@ impl SkipSlots for Tapped<'_> {
 /// What one ability adds: constant cells, or units each of a type picked as it
 /// resolves (`potential::each`).
 #[derive(Clone, Copy)]
-struct Made {
+pub(super) struct Made {
     bit: u64,
     each: Option<(u16, u8, u8)>,
     cells: [u32; unit::CELLS],
+    /// Its mana cost and the classes of the units that may pay it, when they are asked
+    /// for: what it adds pays no part of that cost (CR 601.2g).
+    cost: Option<(Pips, u128)>,
 }
 
 impl Made {
     /// Whether `s` with this mana pays `total`; true when `s` has no room for it.
     fn pays(&self, s: &Supply, total: &WidePips, admit: u128) -> bool {
+        if let Some((cost, own)) = &self.cost {
+            let picked = |(key, mask, n)| mana::coupled::flex_word(key, mask, n);
+            let word = (self.each).map_or(0, |e| picked(e) | mana::coupled::INDEPENDENT);
+            let a = (cost, &self.cells, [word, 0]);
+            return mana::coupled::pays_after_words(s, a, total, (admit, *own));
+        }
         let mut s = *s;
         for &w in self.cells.iter().filter(|&&w| unit::count(w) != 0) {
             mana::merge(&mut s.cells, w);
@@ -79,7 +91,12 @@ impl Made {
 }
 
 /// Takes from `open` the abilities `s` pays for; true when none is left.
-fn strike(made: &[Made], open: &mut u64, s: &Supply, (total, admit): (&WidePips, u128)) -> bool {
+pub(super) fn strike(
+    made: &[Made],
+    open: &mut u64,
+    s: &Supply,
+    (total, admit): (&WidePips, u128),
+) -> bool {
     for a in made {
         if *open & a.bit != 0 && a.pays(s, total, admit) {
             *open &= !a.bit;
@@ -90,7 +107,7 @@ fn strike(made: &[Made], open: &mut u64, s: &Supply, (total, admit): (&WidePips,
 
 /// Abilities of one cost judged together, and the most walks for them where another
 /// tap cost can choose otherwise.
-const PEERS: usize = 8;
+pub(super) const PEERS: usize = 8;
 const WALKS: usize = 128;
 /// The walks [`pays_for_taps`] can take for one set.
 const OTHERWISE: usize = 17;
@@ -179,7 +196,7 @@ impl TapCost {
             return unsure(cx, seat, own, (0, group));
         }
         let held = held.get(..k).unwrap_or(&[]);
-        let (made, m) = made_by(cx, seat, (slot, at, group));
+        let (made, m) = made_by(cx, seat, (slot, at, group), false)?;
         let made = made.get(..m).unwrap_or(&[]);
         let (approx, mut open, mut dead) = (cx.env.mana_approx, group, 0u64);
         // Those some set may pay for once the uses its walk may have missed are added.
@@ -282,16 +299,19 @@ fn unsure<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok((if short { live | rest } else { live }, 0))
 }
 
-/// What the abilities `group` of `slot` add, one entry each.
-fn made_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// What the abilities `group` of `slot` add, one entry each, with their mana cost when
+/// `priced`.
+pub(super) fn made_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, at, mut group): (u16, Option<(u16, u8)>, u64),
-) -> ([Made; PEERS], usize) {
+    priced: bool,
+) -> Result<([Made; PEERS], usize), StepError> {
     let none = Made {
         bit: 0,
         each: None,
         cells: [0; unit::CELLS],
+        cost: None,
     };
     let (mut out, mut m, prog) = ([none; PEERS], 0usize, cx.env.derive.prog);
     let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
@@ -308,9 +328,16 @@ fn made_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             Some(x) => e.each = Some((x.key, x.mask, x.n)),
             None => merge_all(cx, &mut e.cells, &ab, seat, Some(slot), src),
         }
+        if priced && ab.cost != [0; 8] {
+            e.cost = Some((ab.cost, coupled::own_cost_admit(cx, slot)?));
+        }
+        // CR 605.1b: a "sacrifice" mana trigger's units come with it.
+        if priced && costs::sacrifices_self(&ab) {
+            manatrig::sacrifice_units(cx, seat, slot, &mut e.cells)?;
+        }
         m += 1;
     }
-    (out, m)
+    Ok((out, m))
 }
 
 /// The slots tapped once an ability has tapped `set` and, by its `{T}`, `own`, and

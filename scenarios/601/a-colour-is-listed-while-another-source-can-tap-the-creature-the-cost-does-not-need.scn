@@ -1,0 +1,46 @@
+# p1 casts a real {1}{R}{R} creature with a real source of {B} or {R} (two {T} mana
+# abilities), a creature that adds {R}, one that adds {G}, and one that adds one mana of
+# any colour for {T} and a tap of another untapped creature. Black pays the generic part:
+# the {R} creature makes the first red, and the last source taps the green creature for
+# the second (CR 118.3, 605.3a). So black is listed beside red (CR 601.2g; #6881).
+scenario a-colour-is-listed-while-another-source-can-tap-the-creature-the-cost-does-not-need
+cites 601.2g 605.3a 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 389a9d46-d3fb-47f0-91cd-f6d487636916
+def "Card B" oracle 1ce6ae30-33c3-4f05-9286-69b0871b1c2d
+def "Card C" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Card D" oracle 5e2736e6-b812-43a4-bd79-6f6095344fe1
+
+[setup]
+card p1 battlefield "Card A" as @r
+card p1 battlefield "Card B" as @br
+card p1 battlefield "Card C" as @g
+card p1 battlefield "Card D" as @any
+card p1 hand "Card A" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @br 1
+offered activate @br 0
+
+[actions]
+p1 activate @br ability 0
+p1 activate @r
+p1 activate @any ability 3
+p1 choose @g
+
+[expect]
+tapped @r
+tapped @g
+tapped @any
+zone @spell stack

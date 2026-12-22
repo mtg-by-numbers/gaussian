@@ -28,6 +28,9 @@ group! {
     /// The window's test takes a supply that never taps a mana source for a cost of two
     /// taps as the whole of it, and drops a colour that can pay (wrong, CR 118.3).
     MissedTapsUnsaid,
+    /// The window's test takes the walk's one pairing of a tap cost and a permanent for
+    /// the only one, and drops a colour another pairing pays after (wrong, CR 601.2g).
+    FirstPairingOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -39,6 +42,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LeftOutUnsaid, "coupled-left-out-unsaid"),
     (M::OnlyTapSources, "pay-window-only-tap-sources"),
     (M::MissedTapsUnsaid, "pay-window-missed-taps-unsaid"),
+    (M::FirstPairingOnly, "pay-window-first-pairing-only"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -83,6 +87,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.3", "605.3a"],
         &["a-colour-is-listed-while-two-creatures-that-make-mana-can-be-tapped-for-the-rest"],
     ),
+    (
+        M::FirstPairingOnly,
+        &["601.2g", "605.3a"],
+        &[
+            "a-colour-is-listed-while-another-source-can-tap-the-creature-the-cost-does-not-need",
+            "a-colour-bought-with-mana-is-listed-while-another-source-can-tap-the-creature-the-cost-does-not-need",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -94,4 +106,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LeftOutUnsaid, "gx-core::control::activate::potential::coupled"),
     (M::OnlyTapSources, "gx-core::control::activate::tap_cost::another"),
     (M::MissedTapsUnsaid, "gx-core::control::activate::tap_cost::another"),
+    (M::FirstPairingOnly, "gx-core::control::activate::sacrifice"),
 ];
