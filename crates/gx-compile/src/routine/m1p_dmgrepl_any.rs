@@ -2,7 +2,8 @@
 //! replacements (CR 614.1a, 615.1; issue 2726), tried after every fixed code of
 //! [`m1p_dmgrepl`](super::dmgrepl) refused: the sources and recipients name rows
 //! of the card's compiled replacement filters (`ProgFilters`). The objects and
-//! the players are two rows at most (one recipient meets one, CR 614.5); "any
+//! the players of one effect are one row ([`one_row`]): damage redirected from a
+//! player to a permanent meets the same entry again (CR 614.5). "Any
 //! object" with the players restricted is the permanent filter, which no seat
 //! passes. A source that has left is tested from its last-known characteristics
 //! (CR 113.7a, 608.2h, 609.7), which hold no counters, tapped, combat or
@@ -200,7 +201,25 @@ pub(crate) fn left_source(f: &Filter) -> Result<(), Refusal> {
     if bad { Err(LEFT.into()) } else { Ok(()) }
 }
 
-/// The affected codes of the recipients: the objects' row, then the players' row.
+/// The single code of an object code and a player code, when both fit it.
+fn one_row(rows: &[u16]) -> Option<u16> {
+    let [object, player] = *rows else { return None };
+    // Wrong compile (scenario mutant `ReplRecipientsSplit`): the two halves are
+    // two entries, each with its own place in the applied set.
+    if crate::toggle::on("repl-recipients-split") {
+        return None;
+    }
+    let program = object & filter::PROGRAM != 0;
+    let k = object & !filter::PROGRAM;
+    if k >= 0x200 || object & filter::PLAYER_BIT != 0 {
+        return None;
+    }
+    let player = player.checked_sub(filter::PLAYER_YOU).filter(|p| *p < 4)?;
+    Some(filter::UNION_BASE | (player << 10) | (u16::from(program) << 9) | k)
+}
+
+/// The affected codes of the recipients: one code for both kinds, else the
+/// objects' row or the players' row.
 fn recipients(
     objects: Option<&Filter>,
     players: Option<&PlayerSet>,
@@ -230,6 +249,9 @@ fn recipients(
     }
     if rows.is_empty() {
         return Err("engine:damage recipients none".into());
+    }
+    if let Some(one) = one_row(&rows) {
+        return Ok(vec![one]);
     }
     Ok(rows)
 }

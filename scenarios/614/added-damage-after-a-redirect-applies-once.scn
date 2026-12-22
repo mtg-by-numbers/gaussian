@@ -1,0 +1,38 @@
+# CR 614.5, 616.1f: the other order. The Aura redirects first; the adding effect
+# then applies to the damage to the creature, once: 3 + 2 = 5.
+scenario added-damage-after-a-redirect-applies-once
+cites 614.5
+source cr-rule 614.5
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card B" oracle f90fe86c-5cca-483b-93c2-6e856fa01c88
+def "Card C" oracle 8c3495bf-02e7-4ad9-949d-92eb3d2b662a
+def "Card D" oracle 2c5c8250-1860-42a1-a335-071f54830d37
+
+[setup]
+card p1 hand "Card A" as @bolt
+card p1 battlefield "Card C" as @more
+card p2 battlefield "Card B" as @anvil
+card p2 battlefield "Card D" as @aura attached @anvil
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @aura
+
+[expect]
+life p2 20
+damage @anvil 5

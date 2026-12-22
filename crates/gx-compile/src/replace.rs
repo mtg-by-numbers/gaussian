@@ -135,6 +135,9 @@ pub mod filter {
     pub const PLAYER_OPPONENT: u16 = 0xC001;
     /// Any player.
     pub const PLAYER_ANY: u16 = 0xC002;
+    /// Base code of an object-and-player recipient pair (the view's
+    /// `program::UNION_BASE`; CR 614.5).
+    pub const UNION_BASE: u16 = 0xD000;
     /// A creature an opponent controls, token or not, as the affected object.
     pub const OPPONENT_CREATURE: u16 = 21;
     /// A permanent the source's controller controls, never the player.

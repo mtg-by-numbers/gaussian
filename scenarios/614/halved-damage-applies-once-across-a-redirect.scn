@@ -1,0 +1,39 @@
+# CR 614.5: a halving effect that names a player and that player's permanents is
+# one effect: after it applied to damage to p2 it may not apply again to the same
+# damage redirected to p2's creature. 3 is halved to 1 once, never to 0.
+scenario halved-damage-applies-once-across-a-redirect
+cites 614.5
+source cr-rule 614.5
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card B" oracle f90fe86c-5cca-483b-93c2-6e856fa01c88
+def "Card C" oracle 66f9f325-5e8e-4ebf-b5b3-c6410d80f2c5
+def "Card D" oracle 2c5c8250-1860-42a1-a335-071f54830d37
+
+[setup]
+card p1 hand "Card A" as @bolt
+card p2 battlefield "Card C" as @more
+card p2 battlefield "Card B" as @anvil
+card p2 battlefield "Card D" as @aura attached @anvil
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @more
+
+[expect]
+life p2 20
+damage @anvil 1
