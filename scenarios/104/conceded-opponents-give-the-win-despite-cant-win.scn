@@ -1,0 +1,25 @@
+# A player whose opponents have all left the game wins at once, whatever would
+# stop it from winning (CR 104.2a, 104.3a).
+scenario conceded-opponents-give-the-win-despite-cant-win
+cites 104.2a 104.3a
+source cr-rule 104.2a
+seats 4
+format commander
+def "Card A" oracle 7282f643-191b-41be-9f6f-82360c915d6d
+[setup]
+card p1 battlefield "Card A" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+p3 concede
+p4 concede
+
+[expect]
+events GameOver 1
+winner p1

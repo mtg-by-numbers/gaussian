@@ -1,0 +1,33 @@
+# Control: a win by an effect (CR 104.2b) is still stopped while opponents
+# remain (CR 101.2), here after one of them has left.
+scenario an-effect-win-is-still-stopped-by-cant-win
+cites 104.2b
+source cr-rule 104.2b
+seats 4
+format commander
+def "Card A" oracle 7282f643-191b-41be-9f6f-82360c915d6d
+[setup]
+card p1 battlefield "Card A" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+p1 op WIN_GAME p1
+
+[expect]
+events GameOver 0
+alive p3
+decision p1 priority main1
+
+# With the permanent gone the same effect wins.
+[actions]
+p1 op MOVE @w graveyard
+p1 op WIN_GAME p1
+
+[expect]
+winner p1

@@ -1,0 +1,28 @@
+# The same when the opponents lose to state-based actions, the last three at
+# once (CR 104.2a, 104.3b), although one of them controls a permanent saying
+# its opponents can't win.
+scenario lost-opponents-give-the-win-despite-cant-win
+cites 104.3b
+source cr-rule 104.3b
+seats 4
+format duel
+engine-only "the losses are life set by ops: the state-based check that follows is the path under test, and a spell would add only its cast"
+def "Dawn Warden" creature 3/3 static cant-win-opponents
+
+[setup]
+card p2 battlefield "Dawn Warden"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_LIFE p2 0
+p1 op SET_LIFE p3 0
+p1 op SET_LIFE p4 0
+
+[expect]
+decision none
+winner p1
