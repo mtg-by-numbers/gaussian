@@ -4,9 +4,9 @@ Line coverage shows which lines of the engine the scenario corpus and sample gam
 Lines that neither scenarios nor games ever touch mark untested branches, dead code or missing scenarios.
 The history lives in [`coverage.json`](hld/spec/coverage.json), one row per measured commit; the design is [coverage](hld/25-coverage.md).
 
-Latest row: commit `410eb55`, 2026-12-22 12:17; 481 rows of history since `fb1eb43`.
+Latest row: commit `264e1b3`, 2026-12-22 12:34; 482 rows of history since `fb1eb43`.
 
-<div class="stats"><a class="stat" href="#how-it-is-measured"><span class="stat-q">Engine lines covered</span><span class="stat-v">107,003</span><span class="stat-u">of 127,061 (84.2%) in 4 core crates</span><span class="stat-c">+37 since <code>6787940</code></span></a><a class="stat" href="#how-it-is-measured"><span class="stat-q">Ever covered</span><span class="stat-v">198,193</span><span class="stat-u">lines executed on any commit</span><span class="stat-c">+79 since <code>6787940</code></span></a><a class="stat" href="#biggest-uncovered-areas"><span class="stat-q">Lost coverage</span><span class="stat-v">12,438</span><span class="stat-u">previously covered lines now missed</span><span class="stat-c">vs <code>6787940</code></span></a><a class="stat" href="#inputs"><span class="stat-q">Crates measured</span><span class="stat-v">18</span><span class="stat-u">185,755 of 283,997 lines (65.4%)</span><span class="stat-c">2 of 2 inputs ran</span></a></div>
+<div class="stats"><a class="stat" href="#how-it-is-measured"><span class="stat-q">Engine lines covered</span><span class="stat-v">107,296</span><span class="stat-u">of 127,355 (84.2%) in 4 core crates</span><span class="stat-c">+293 since <code>410eb55</code></span></a><a class="stat" href="#how-it-is-measured"><span class="stat-q">Ever covered</span><span class="stat-v">198,501</span><span class="stat-u">lines executed on any commit</span><span class="stat-c">+308 since <code>410eb55</code></span></a><a class="stat" href="#biggest-uncovered-areas"><span class="stat-q">Lost coverage</span><span class="stat-v">12,438</span><span class="stat-u">previously covered lines now missed</span><span class="stat-c">vs <code>410eb55</code></span></a><a class="stat" href="#inputs"><span class="stat-q">Crates measured</span><span class="stat-v">18</span><span class="stat-u">186,063 of 284,305 lines (65.4%)</span><span class="stat-c">2 of 2 inputs ran</span></a></div>
 
 ![Line coverage by crate and input](img/coverage-by-crate.svg)
 
@@ -41,8 +41,8 @@ Each measurement builds the instrumented binaries once and runs the corpus input
 
 | Input | Status | Lines covered | What it runs |
 |---|---|---|---|
-| `scenarios` | `ok` | 183,221 of 283,829 (64.6%) | `gx-ledger --run-only` over the scenario corpus (`scenarios/**/*.scn`) |
-| `games` | `ok` | 61,065 of 236,203 (25.9%) | `gx-bench --random-game` over fixed seeded four-seat games (skips when the face release is absent) |
+| `scenarios` | `ok` | 183,529 of 284,137 (64.6%) | `gx-ledger --run-only` over the scenario corpus (`scenarios/**/*.scn`) |
+| `games` | `ok` | 61,091 of 236,511 (25.8%) | `gx-bench --random-game` over fixed seeded four-seat games (skips when the face release is absent) |
 
 ## How it is measured
 
