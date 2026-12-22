@@ -162,7 +162,7 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     // CR 607.2: the ability's source's own choice, read only for an atom that
     // asks for it.
     if f.reads_chosen() {
-        crate::chosen::fill_cx(cx.g, &mut fx);
+        crate::chosen::fill_ability(cx.g, &mut fx, q);
     }
     // CR 107.3a, 601.2b: X is announced before targets are chosen, and kept
     // on the stack object `q` through resolution (608.2b).

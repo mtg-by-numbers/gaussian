@@ -253,13 +253,17 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         ..FilterCx::default()
     };
     crate::filter_cx::fill_names(cx.g, &cx.d.view(), prog, f, &mut fcx, 0);
+    let dest = cx.read(at as usize + DEST, 2) as u16;
     // CR 607.2: the ability's source's own choice, read only for an atom that
     // asks for it.
     if f.reads_chosen() {
-        crate::chosen::fill_cx(cx.g, &mut fcx);
+        let q = match cx.frame(dest).filter(|d| d.kind == FrameKind::Resolve) {
+            Some(d) => cx.read(usize::from(d.at) + super::super::resolve::OBJ, 4) as u32,
+            None => 0,
+        };
+        crate::chosen::fill_ability(cx.g, &mut fcx, q);
     }
     // CR 608.2h: the values the routine computed before the choice.
-    let dest = cx.read(at as usize + DEST, 2) as u16;
     crate::filter_cx::regs::fill_frame(cx, &mut fcx, f, dest);
     let mut ask = asked(cx.g, sources, field);
     // CR 608.2c, 400.3: a choice among the cards a set register holds reads

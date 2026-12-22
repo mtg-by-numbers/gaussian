@@ -8,19 +8,22 @@ gx_alloc::install!();
 
 use gx_core::control::activate;
 use gx_core::control::game::{self, Setup};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, Topic, apply, step,
+};
 use gx_core::legal::{self, class, class_of};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, Spell, Timing, leg, mana_bit};
 use gx_state::event::{EmitStore, Event, EventKind, mana, push_ability};
-use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
+use gx_state::journal::{Capacity, FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
+use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::{Face, Part, Program, Static, layer};
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -550,6 +553,102 @@ fn an_illegal_activation_rolls_back_to_its_mark() {
     assert!(!tapped(&w, lens), "the tap cost was not paid");
     assert_eq!(open_marks(&mut w), 0, "the activation's mark closed");
     assert_eq!(armed.disarm(), 0);
+}
+
+/// Gives `lens` a type it chose as it entered, and a copy effect that gives it
+/// its abilities now, so the choice is unlinked (CR 607.5a).
+fn unlink(w: &mut World, lens: ObjRef) {
+    w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let ev = Event::new(EventKind::LinkSet, b)
+            .with_a(lens.to_u32())
+            .with_b(u32::from(gx_core::marks::link::CHOSEN_TYPE) | 1 << 16);
+        cx.emit_with(&ev, &[]).unwrap();
+    });
+    w.g.ce[0] = CeRecord {
+        src: lens.to_u32(),
+        scope: lens.to_u32(),
+        layer: layer::L1A,
+        routine: 0x7000,
+        ..CeRecord::ZERO
+    };
+    w.g.ce_free[0] &= !1;
+}
+
+/// How many live link rows say an ability was made with no choice.
+fn unlinked_marks(w: &World) -> usize {
+    gx_core::marks::used_rows(&w.g.links_free, w.g.links.len())
+        .filter(|&i| w.g.links[i].link == gx_core::marks::link::MADE_UNLINKED)
+        .count()
+}
+
+/// The mark on an ability made with no choice (CR 607.5a) is written with the
+/// ability and undone with it: an activation that completes leaves one, on the
+/// stack object, and one rolled back to its mark (CR 602.2, 734.1) leaves none.
+/// A source that is no copy writes none.
+#[test]
+fn the_mark_of_an_ability_with_no_choice_is_undone_with_it() {
+    for (copy, legal, want) in [(true, true, 1), (true, false, 0), (false, true, 0)] {
+        let (mut w, lenses) = world_with(LENS);
+        let d = first_priority(&mut w);
+        let seat = d.seat as usize;
+        let lens = lenses[seat];
+        unlink(&mut w, lens);
+        if !copy {
+            w.g.ce_free[0] |= 1;
+        }
+        let used = gx_core::marks::used_rows(&w.g.links_free, w.g.links.len()).count();
+        begin_lens(&mut w, &d, lens, |w| {
+            if !legal {
+                w.g.seats[seat].mana_pool = [0; 64];
+            }
+        });
+        assert_eq!(w.stack_len(), usize::from(legal), "copy {copy}");
+        assert_eq!(unlinked_marks(&w), want, "copy {copy}, legal {legal}");
+        let now = gx_core::marks::used_rows(&w.g.links_free, w.g.links.len()).count();
+        assert_eq!(now, used + want, "no other row is left");
+        if want == 1 {
+            let top = *w.g.zone_slots(zone::stack(4)).first().expect("the ability");
+            let rec =
+                w.g.links
+                    .iter()
+                    .find(|r| r.link == gx_core::marks::link::MADE_UNLINKED);
+            assert_eq!(ObjRef::from_u32(rec.expect("the mark").owner).slot, top);
+        }
+    }
+}
+
+/// A links pool with no free row does not lose that mark without a word: the
+/// activation stops at a counted stall that names the pool.
+#[test]
+fn a_full_links_pool_stalls_an_ability_with_no_choice() {
+    let (mut w, lenses) = world_with(LENS);
+    let d = first_priority(&mut w);
+    let lens = lenses[d.seat as usize];
+    unlink(&mut w, lens);
+    for i in 1..w.g.links.len() {
+        let mut row = w.g.links[0];
+        row.link = 0x100 + i as u16;
+        w.g.links[i] = row;
+    }
+    w.g.links_free.fill(0);
+    let seat = d.seat;
+    w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let ev = Event::new(EventKind::AddMana, b)
+            .with_seat(seat)
+            .with_c(RED);
+        cx.emit_with(&ev, &[]).unwrap();
+        cx.answer(d.frame, 0).unwrap();
+        activate::begin(cx, seat, lens.slot, 0).unwrap();
+    });
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &w.book, &mut *w.x);
+    let r = step::<J, NoLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env);
+    let Err(StepError::Stall(c)) = r else {
+        panic!("not a stall: {r:?}");
+    };
+    assert_eq!(c.what, Capacity::Links);
 }
 
 /// The same activation with nothing changed pays `{R}` and `{T}` and puts an

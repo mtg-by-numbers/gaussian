@@ -71,6 +71,11 @@ pub mod link {
     /// controller chose for it as it entered (0 first; CR 208.2b, 614.12a);
     /// `gx_view::chars` reads it as the permanent's base power and toughness.
     pub const CHOSEN_SIZE: u16 = 0x7F49;
+    /// Id on an ability on the stack made while a copy effect had unlinked its
+    /// source's entry choice (CR 607.5a): no choice was made for it, whatever
+    /// its source is or where it is as it resolves (CR 113.7a). `value` is 1.
+    /// An object-lifetime mark (CR 400.7).
+    pub const MADE_UNLINKED: u16 = 0x7F4E;
     /// Retired, never reused: the Ring's tempt count (CR 701.54c) is the seat
     /// fact `ring_level` (`gx_state::facts`, D-ARCH1).
     pub const RING_LEVEL: u16 = 0x7F54;
@@ -380,6 +385,7 @@ pub mod link {
         (CHOSEN_COLOUR, "CHOSEN_COLOUR"),
         (CHOSEN_WORD, "CHOSEN_WORD"),
         (CHOSEN_SIZE, "CHOSEN_SIZE"),
+        (MADE_UNLINKED, "MADE_UNLINKED"),
         (RING_LEVEL, "RING_LEVEL (retired)"),
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
         (CAST_THIS_TURN, "CAST_THIS_TURN"),

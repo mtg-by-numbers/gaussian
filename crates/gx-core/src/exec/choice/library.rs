@@ -94,7 +94,7 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if let Some(n) = pair {
         pair_marks(cx, (f, last), (frame, seat), n).map_err(|_| exec_error(e, last))?;
     } else if let Some((filter, x)) = filter {
-        let fcx = filter_cx(cx, &filter, (source, ctl, x));
+        let fcx = filter_cx(cx, &filter, (source, ctl, x), f);
         crate::control::choose::library::begin(cx, frame, seat, &filter, &fcx, within)?;
     } else {
         crate::control::choose::library::begin_top(cx, frame, seat, mask)?;
@@ -119,7 +119,7 @@ fn pair_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let row = |cx: &mut Ctx<'_, '_, J, L, G, C>, k: usize| {
         let (filter, source, ctl, x) = posed_filter_nth(cx, f, last, Opcode::Search, (k, &mut 0))
             .ok_or(StepError::Exec(last))?;
-        let fcx = filter_cx(cx, &filter, (source, ctl, x));
+        let fcx = filter_cx(cx, &filter, (source, ctl, x), f);
         Ok::<_, StepError>((filter, fcx))
     };
     if shared {
@@ -142,6 +142,7 @@ fn filter_cx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     filter: &pf::Filter,
     (source, ctl, x): (u32, u8, i16),
+    f: FrameRef,
 ) -> FilterCx {
     let mut fcx = FilterCx {
         controller: ctl,
@@ -168,7 +169,8 @@ fn filter_cx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 607.2: the ability's source's own choice, read only for an atom
     // that asks for it.
     if filter.reads_chosen() {
-        crate::chosen::fill_cx(cx.g, &mut fcx);
+        let q = cx.read(usize::from(f.at) + crate::control::resolve::OBJ, 4) as u32;
+        crate::chosen::fill_ability(cx.g, &mut fcx, q);
     }
     fcx
 }

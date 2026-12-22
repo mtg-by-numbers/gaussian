@@ -116,7 +116,7 @@ pub(crate) fn fits<B: ?Sized>(
         incarnation: hs.incarnation,
     };
     let chosen = if chars::protection(&he) & chars::PROTECTION_CHOSEN != 0 {
-        chars::chosen::marks_in(r.links, r.links_free, host.to_u32())
+        crate::chosen::choices(r).marks(host.to_u32())
     } else {
         chars::chosen::Marks::EMPTY
     };

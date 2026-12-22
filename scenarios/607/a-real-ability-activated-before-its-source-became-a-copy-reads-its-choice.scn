@@ -1,0 +1,50 @@
+# CR 607.2d, 113.7a: an ability on the stack was linked to the choice of
+# Goblin when it was activated. Its source becomes a copy of another permanent
+# in response, which changes nothing for the ability: a Goblin card is offered.
+scenario a-real-ability-activated-before-its-source-became-a-copy-reads-its-choice
+cites 607.2d
+source cr-rule 607.2d
+seats 2
+format duel
+tag copy choice oracle
+def "Card A" oracle 51d6d164-6e5f-4be3-8f09-433e0b8d4c6b
+def "Card B" oracle 2b4973cc-83b0-4986-a19e-b4252706527e
+def "Card C" oracle cc6e6e16-da2b-4fc0-91ad-b76f0a101306
+def "Card D" oracle 50608184-90d3-43d2-a221-deb186c78323
+
+[setup]
+card p1 battlefield "Card A" as @shape
+card p1 hand "Card B" as @herald
+card p1 hand "Card C" as @forge
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}
+card p1 library "Card D" as @one
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @herald
+p1 pass
+p2 pass
+p1 choose Goblin
+p1 activate @herald ability 0
+p1 cast @forge mode 1 target @shape
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+offered choose @one
+
+[actions]
+p1 choose @one
+
+[expect]
+zone @one hand
+count p1 stack 0

@@ -494,7 +494,13 @@ impl<'a> Granters<'a> {
         // when no face on the battlefield names a chosen type.
         for cell in out.list.iter_mut().take(out.n) {
             if cell.grants.iter().any(Grant::reads_chosen_type) {
-                cell.chosen = crate::chosen::chosen_type(g, usize::from(cell.slot)).unwrap_or(0);
+                let si = usize::from(cell.slot);
+                let own = crate::chosen::chosen_type(g, si).unwrap_or(0);
+                cell.chosen = if own != 0 && crate::chosen::unlinked(g, si) {
+                    0
+                } else {
+                    own
+                };
             }
         }
         out.read_own_amounts(g, d)?;

@@ -416,6 +416,16 @@ impl Exec<'_> {
             .with_b(orig.obj.to_u32())
             .with_seat(seat);
         self.stage(orig.held(ev), pc)?;
+        // CR 707.10, 607.5a: a copy of an ability made with no choice has none.
+        if crate::chosen::is_made_unlinked(&crate::chosen::choices(&g.regions()), orig.obj.to_u32())
+        {
+            // On the stack the copy is a new object of its slot (CR 400.7).
+            let new = ObjRef {
+                incarnation: zone::next_incarnation(o.incarnation),
+                ..o
+            };
+            self.stage(crate::chosen::unlinked_row(new.to_u32(), 0), pc)?;
+        }
         if to {
             self.stage_copy_target(g, routine, (c, o, orig.obj), pc)?;
         }

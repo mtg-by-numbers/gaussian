@@ -67,7 +67,7 @@ use levels::{apply_case_solve, apply_class_level};
 pub use tail::has_tail;
 use tail::init_tail;
 
-pub(super) const OBJ: usize = offset_of!(FrameResolve, obj);
+pub(crate) const OBJ: usize = offset_of!(FrameResolve, obj);
 pub(super) const CTL: usize = offset_of!(FrameResolve, ctl);
 const FLAGS: usize = offset_of!(FrameResolve, flags);
 const REGS: usize = offset_of!(FrameResolve, regs);
