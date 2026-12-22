@@ -34,16 +34,6 @@ p4 pass
 
 [expect]
 decision p1 choose
-offered choose p2
-offered choose p3
-offered choose p4
-not-offered choose p1
-
-[actions]
-p1 choose p3
-
-[expect]
-decision p1 choose
 offered choose @c1
 offered choose @c2
 offered choose @c3
@@ -57,6 +47,16 @@ zone @c5 library
 p1 choose @c1
 p1 choose @c2
 p1 choose done
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p3
 
 [expect]
 decision p3 choose

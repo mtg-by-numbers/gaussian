@@ -7,7 +7,7 @@
 //! | Step | Ops | CR |
 //! |---|---|---|
 //! | the cards | `TAKE_TOP s1, ctx.controller, #n`, a `REVEAL` of each to every seat | 701.20a, 700.3c |
-//! | the separator | `CHOOSE_SEAT` by the controller among the other seats (the mask `255 - 2^controller`), the picked mask turned to its seat by seven `LT`/`SUB` steps; no opponent left ends the routine | 700.3, 800.4a |
+//! | the opponent | `CHOOSE_SEAT` by the controller among the other seats (the mask `255 - 2^controller`), the picked mask turned to its seat by seven `LT`/`SUB` steps; no opponent left ends the routine. It is asked where the card first names the opponent: before the split when the opponent separates, after it when the opponent chooses the pile (`RevealPilesChosen`) | 608.2c, 608.2d, 700.3, 800.4a |
 //! | the split | `SEARCH` of any number of `s1`'s cards by the separator (the look-choice bit) into `s0`; `SET_OP s1, s0, #3`: `s0` is one pile, `s1` the other, either may be empty | 700.3a, 700.3d |
 //! | the pick | `CHOOSE_MAY` by the controller: yes takes `s0`, no takes `s1` (the two are swapped through a free set register) | 700.3 |
 //! | the piles | the pile taken `MOVE_SET` to the hand; the other ordered onto the bottom one card at a time by the controller (`m1p_look::order_rest`, rest `BottomChosen`) or `MOVE_SET` to the graveyard (rest `Graveyard`) | 401.4, 400.6 |
@@ -88,6 +88,21 @@ fn line(
     let r = t.reg()?;
     t.lines.push(format!("TAKE_TOP s1, ctx.controller, #{n}"));
     each_in(1, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
+    let any = filter_ref(c, &Filter::Any, t.st)?;
+    let split = |separator: &str, t: &mut Text<'_>| {
+        t.lines.push(format!("LOAD r{r}, #{}", 255 | LOOK));
+        t.lines.push(format!("SEARCH r{r}, {any}, {separator}"));
+        // CR 700.3a: the rest is what the separator left out; the wrong compile keeps every card.
+        if !crate::toggle::on("piles-overlap") {
+            t.lines.push("SET_OP s1, s0, #3".into());
+        }
+    };
+    // CR 608.2c, 608.2d: an opponent who chooses a pile is named with the piles made; the
+    // wrong compile names them first.
+    let late = roles == Roles::OpponentChooses && !crate::toggle::on("piles-name-chooser-first");
+    if late {
+        split("ctx.controller", t);
+    }
     let Opponent {
         mask,
         tmp,
@@ -96,12 +111,8 @@ fn line(
     } = opponent(t)?;
     // CR 700.3: the separator is an opponent; the wrong compile separates it yourself.
     let (separator, chooser) = actors(roles, seat);
-    let any = filter_ref(c, &Filter::Any, t.st)?;
-    t.lines.push(format!("LOAD r{tmp}, #{}", 255 | LOOK));
-    t.lines.push(format!("SEARCH r{tmp}, {any}, {separator}"));
-    // CR 700.3a: the rest is what the separator left out; the wrong compile keeps every card.
-    if !crate::toggle::on("piles-overlap") {
-        t.lines.push("SET_OP s1, s0, #3".into());
+    if !late {
+        split(&separator, t);
     }
     // CR 700.3: the chooser takes a pile; yes is the separator's picks (`s0`).
     let spare = sacrifice::free_set(t, "piles")?;

@@ -1,0 +1,60 @@
+# Three seats. A real sorcery (Oracle id b2ae0968-28ed-4ebb-a4e8-69ff6e6a6f1d)
+# has its controller separate the creature cards in their graveyard into two
+# piles, then the pile of an opponent's choice is exiled and the other returns.
+# The piles are made by the first instruction and the opponent is part of the
+# second (CR 608.2c, 608.2d), so the controller names the opponent with the
+# piles known.
+scenario the-opponent-who-chooses-a-graveyard-pile-is-named-after-the-piles-are-made
+cites 700.3
+source cr-rule 700.3
+seats 3
+format commander
+tag spell graveyard pile decision oracle multiplayer
+def "Card A" oracle b2ae0968-28ed-4ebb-a4e8-69ff6e6a6f1d
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 graveyard "Card B" as @one
+card p1 graveyard "Card B" as @two
+mana p1 {4}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose @one
+offered choose @two
+offered choose done
+
+[actions]
+p1 choose @one
+p1 choose done
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+not-offered choose p1
+zone @one graveyard
+zone @two graveyard
+
+[actions]
+p1 choose p2
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose no
+
+[expect]
+zone @one battlefield
+zone @two exile
+decision p1 priority main1
