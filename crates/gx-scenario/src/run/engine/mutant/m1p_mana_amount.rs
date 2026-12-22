@@ -24,6 +24,10 @@ group! {
     /// 605.3b, 608.2c). Engine point `mana-amount-own-counter-ignored` in
     /// `gx-core::control::activate::potential::branch::cond`.
     OwnCounterSkippedByPotential,
+    /// The mana potential counts "permanents named this" without the source's
+    /// name, so it finds none and a spell only that mana pays is not offered
+    /// (wrong, CR 201.5, 601.2g).
+    OwnNameUnreadByPotential,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -37,6 +41,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::OwnCounterSkippedByPotential,
         "mana-amount-own-counter-ignored",
     ),
+    (M::OwnNameUnreadByPotential, "mana-count-own-name-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -63,6 +68,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3b"],
         &["a-source-that-adds-a-counter-first-reads-the-new-count"],
     ),
+    (
+        M::OwnNameUnreadByPotential,
+        &["601.2g"],
+        &["a-real-source-that-counts-permanents-by-name-lists-the-spell-only-it-can-pay-for"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -77,6 +87,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::OwnCounterSkippedByPotential,
+        "gx-core::control::activate::potential::branch::cond",
+    ),
+    (
+        M::OwnNameUnreadByPotential,
         "gx-core::control::activate::potential::branch::cond",
     ),
 ];
