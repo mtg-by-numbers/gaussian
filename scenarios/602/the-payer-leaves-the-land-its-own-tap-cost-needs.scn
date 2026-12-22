@@ -8,7 +8,7 @@
 # the tap cost: the payer takes the {1} from the artifact, though the land is the
 # lower slot, and the activation stands (#6735).
 scenario the-payer-leaves-the-land-its-own-tap-cost-needs
-cites 602.2b 601.2g 601.2h
+cites 602.2b 601.2g
 source cr-rule 602.2b
 seats 2
 format duel

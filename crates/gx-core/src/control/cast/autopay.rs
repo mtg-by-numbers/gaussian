@@ -55,6 +55,9 @@
 //!    the rule's; else the window is posed as without the option, but
 //! 6. never with one entry only, a source of rule 1's shape: it is taken ([`lone`]).
 //!
+//! While an activation's cost has a tap leg to pay after the mana, the plan and
+//! every step leave the leg enough permanents ([`tap_cost`]).
+//!
 //! The rule reads only the store, so the same state gives the same plan. After a
 //! tap that moved nothing else the rest of the plan is followed, not searched for
 //! again (`kept`).
@@ -66,9 +69,11 @@ use super::*;
 use crate::control::activate::{self as act_, Bar, SLOT_WORDS};
 use crate::cost::{PipCost, WidePips};
 
+mod bounded;
 pub(crate) mod kept;
 pub(crate) mod lone;
 pub mod plan;
+mod tap_cost;
 mod tap_last;
 
 /// Per-game options chosen at setup and kept in the store (the seat
@@ -510,11 +515,14 @@ fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     pips: &WidePips,
     cells: [u32; unit::CELLS],
-    reserved: Option<u16>,
+    (reserved, out): (Option<u16>, Option<&[u32; SLOT_WORDS]>),
     admit: u128,
 ) -> Result<(Option<Auto>, [u32; SLOT_WORDS]), StepError> {
     let prog = cx.env.derive.prog;
-    let mine = act_::try_controlled(cx, seat, true)?;
+    let mut mine = act_::try_controlled(cx, seat, true)?;
+    for (w, &o) in mine.iter_mut().zip(out.into_iter().flatten()) {
+        *w &= !o;
+    }
     let mut s = mana::Supply::of(cells);
     let mut at = FlexAt {
         slot: [0; mana::FLEX],
@@ -593,34 +601,51 @@ pub fn next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     bar: Bar,
     admit: u128,
 ) -> Auto {
-    try_next_except(cx, seat, pips, bar, admit).unwrap_or(Auto::Ask)
+    try_next_except(cx, seat, pips, bar, admit, None).unwrap_or(Auto::Ask)
 }
 
-/// Fallible [`next_except`]: propagates view-pool capacity stalls (D5).
+/// Fallible [`next_except`]: propagates view-pool capacity stalls (D5). `taps`
+/// is the tap leg the activation has yet to pay (CR 601.2h).
 pub(crate) fn try_next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     pips: &impl PipCost,
     bar: Bar,
     admit: u128,
+    taps: Option<&act_::TapCost>,
 ) -> Result<Auto, StepError> {
     let pips = pips.wide();
-    match mechanical_step(cx, seat, &pips, bar.reserved(), admit)? {
+    if let Some(t) = taps {
+        return tap_cost::step(cx, seat, &pips, (bar, admit), t);
+    }
+    let first = mechanical_step(cx, seat, &pips, bar.reserved(), admit)?;
+    costly_step(cx, seat, &pips, (bar, admit), first)
+}
+
+/// Rules 3 to 5 of the module doc, when the mechanical step `first` asks.
+fn costly_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    pips: &WidePips,
+    (bar, admit): (Bar, u128),
+    first: Auto,
+) -> Result<Auto, StepError> {
+    match first {
         // After free mechanical sources cannot pay alone, try life-cost mana
         // sources (CR 118.3, 119.4) before sacrificing a permanent.
         Auto::Ask => {
-            if let Some((s, i)) = act_::try_first_life(cx, seat, bar, &pips, admit)? {
+            if let Some((s, i)) = act_::try_first_life(cx, seat, bar, pips, admit)? {
                 return Ok(Auto::Activate(s, i));
             }
-            if let Some((s, i)) = act_::try_first_sacrificing(cx, seat, bar, &pips, admit)? {
+            if let Some((s, i)) = act_::try_first_sacrificing(cx, seat, bar, pips, admit)? {
                 return Ok(Auto::Activate(s, i));
             }
             // Then a source that costs mana (filter) or gives up a chosen object,
             // sharing one full potential walk.
-            if let Some((s, i)) = act_::try_first_filter_or_chosen(cx, seat, bar, &pips, admit)? {
+            if let Some((s, i)) = act_::try_first_filter_or_chosen(cx, seat, bar, pips, admit)? {
                 return Ok(Auto::Activate(s, i));
             }
-            tap_last::step(cx, seat, &pips, bar, admit)
+            tap_last::step(cx, seat, pips, bar, admit)
         }
         a => Ok(a),
     }
@@ -665,37 +690,41 @@ fn canonical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if plan::best_admit(cells, pips, slice, admit, out).is_none() {
         return Ok(None);
     }
-    let Some((idx, cand)) = slice
-        .iter()
-        .enumerate()
-        .filter(|&(i, _)| out.get(i).copied().unwrap_or(false))
-        .min_by_key(|&(_, c)| c.key)
-    else {
+    let Some((idx, ty, step)) = first_of(cells, pips, (slice, out), admit) else {
         return Ok(None);
-    };
-    let (ty, abil) = match cand.yield_ {
-        plan::Yield::Fixed { abil, .. } => (unit::NO_TYPE, abil),
-        plan::Yield::Flex { .. } => {
-            let mut assigned = [unit::NO_TYPE; plan::MAX_CANDS];
-            let Some(types) = assigned.get_mut(..n) else {
-                return Ok(None);
-            };
-            if !plan::assign_admit(cells, pips, slice, out, admit, types) {
-                return Ok(None);
-            }
-            let Some(ty) = types.get(idx).copied() else {
-                return Ok(None);
-            };
-            let Some(a) = cand.ability_for(ty) else {
-                return Ok(None);
-            };
-            (ty, a)
-        }
     };
     if steady {
         kept::keep(cx, asked, cells, (slice, out), (idx, ty));
     }
-    Ok(Some(Auto::Activate(cand.key as u16, abil)))
+    Ok(Some(step))
+}
+
+/// The step that taps the lowest-slot source of the chosen set `out` of `slice`,
+/// with its index and the type a flexible one is assigned.
+fn first_of(
+    cells: &[u32; unit::CELLS],
+    pips: &Pips,
+    (slice, out): (&[plan::Cand], &[bool]),
+    admit: u128,
+) -> Option<(usize, u8, Auto)> {
+    let (idx, cand) = slice
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| out.get(i).copied().unwrap_or(false))
+        .min_by_key(|&(_, c)| c.key)?;
+    let (ty, abil) = match cand.yield_ {
+        plan::Yield::Fixed { abil, .. } => (unit::NO_TYPE, abil),
+        plan::Yield::Flex { .. } => {
+            let mut assigned = [unit::NO_TYPE; plan::MAX_CANDS];
+            let types = assigned.get_mut(..slice.len())?;
+            if !plan::assign_admit(cells, pips, slice, out, admit, types) {
+                return None;
+            }
+            let ty = types.get(idx).copied()?;
+            (ty, cand.ability_for(ty)?)
+        }
+    };
+    Some((idx, ty, Auto::Activate(cand.key as u16, abil)))
 }
 
 /// The mechanical part of [`try_next_except`] (rules 1 to 3 of the module doc).
@@ -706,7 +735,7 @@ fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     reserved: Option<u16>,
     admit: u128,
 ) -> Result<Auto, StepError> {
-    let mut cells = mana::pool(cx.g, seat);
+    let cells = mana::pool(cx.g, seat);
     if mana::plan(&cells, pips, admit).is_some() {
         return Ok(Auto::Pay);
     }
@@ -717,40 +746,5 @@ fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     {
         return Ok(a);
     }
-    // A program with no flexible source never builds the supply.
-    let mut taken = [0u32; SLOT_WORDS];
-    if cx.env.derive.prog.features().flex_mana {
-        let (a, flex) = flex_step(cx, seat, pips, cells, reserved, admit)?;
-        if let Some(a) = a {
-            return Ok(a);
-        }
-        taken = flex;
-    }
-    if let Some(r) = reserved
-        && let Some(w) = taken.get_mut(usize::from(r) / 32)
-    {
-        *w |= 1 << (r % 32);
-    }
-    let prog = cx.env.derive.prog;
-    let mine = act_::try_controlled(cx, seat, true)?;
-    let mut low: Option<(u16, u8)> = None;
-    let sources: u32 = mine.iter().map(|w| w.count_ones()).sum();
-    for _ in 0..sources {
-        let want = short_colour(&cells, pips, admit);
-        let want_snow = want.is_none() && short_snow(&cells, pips, admit);
-        let Some((slot, i)) = pick(cx, seat, &mine, &taken, want, want_snow, admit)? else {
-            return Ok(Auto::Ask);
-        };
-        if let Some(w) = taken.get_mut(usize::from(slot) / 32) {
-            *w |= 1 << (slot % 32);
-        }
-        if low.is_none_or(|(s, _)| slot < s) {
-            low = Some((slot, i));
-        }
-        add_yield((cx.g, &*cx.d), prog, slot, i, &mut cells);
-        if mana::plan(&cells, pips, admit).is_some() {
-            return Ok(low.map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i)));
-        }
-    }
-    Ok(Auto::Ask)
+    bounded::step(cx, seat, pips, cells, (reserved, None), admit)
 }

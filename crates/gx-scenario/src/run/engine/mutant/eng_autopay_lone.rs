@@ -4,7 +4,8 @@
 //! (CR 601.2g, 605.3a; #6508), and for its rule 3, which takes a life or
 //! sacrificing source only when the rest cannot pay without one (#6520), and
 //! pays no life when a sacrifice the payment needs anyway covers it (#6533),
-//! nor sacrifices a source of its own beside it (#6541). A variant is a one-line wrong branch in
+//! nor sacrifices a source of its own beside it (#6541), and for the plan that
+//! leaves an activation's own tap cost its permanents (#6735). A variant is a one-line wrong branch in
 //! `gx-core` behind `gx_state::mutant::on("name")`; `CoreEngine` turns the
 //! `POINTS` name on for each engine call (docs/hld/16-scenarios.md, "Engine
 //! points"). Compiled in a debug build only.
@@ -30,6 +31,18 @@ group! {
     /// total without it and without life (wrong, CR 605.3a, 601.2g: the
     /// sacrifice is then needless; #6541).
     SacrificeBesideNeededSacrifice,
+    /// Automatic payment taps for mana a permanent the activation's own tap cost
+    /// still needs, so the activation is undone (wrong, CR 602.2b, 601.2h).
+    AutopayTapsWhatTheCostNeeds,
+    /// Automatic payment plans the rest of a total from the source whose ability
+    /// taps another permanent, or from what it taps (wrong, CR 601.2g, 118.10).
+    AutopayPlansFromTheTappingSource,
+    /// Automatic payment gives an object up for the first type its source makes,
+    /// needed or not (wrong, CR 601.2g: the cast is undone).
+    AutopaySpendsAnObjectForAnyType,
+    /// Automatic payment sacrifices a source the total still needs tapped, for its
+    /// own `{T}` or another source's cost (wrong, CR 601.2g, 118.3).
+    AutopaySacrificesBeforeTheTap,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -44,6 +57,13 @@ pub const POINTS: &[(M, &str)] = &[
         M::SacrificeBesideNeededSacrifice,
         "autopay-sacrifices-beside-a-needed-sacrifice",
     ),
+    (
+        M::AutopayTapsWhatTheCostNeeds,
+        "autopay-taps-what-the-tap-cost-needs",
+    ),
+    (M::AutopayPlansFromTheTappingSource, "autopay-plans-from-the-tapping-source"),
+    (M::AutopaySpendsAnObjectForAnyType, "autopay-spends-an-object-for-any-type"),
+    (M::AutopaySacrificesBeforeTheTap, "autopay-sacrifices-before-the-tap"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -75,6 +95,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3a", "601.2g"],
         &["the-payer-sacrifices-no-source-beside-a-sacrifice-the-payment-needs"],
     ),
+    (
+        M::AutopayTapsWhatTheCostNeeds,
+        &["602.2b", "601.2g"],
+        &["the-payer-leaves-the-land-its-own-tap-cost-needs"],
+    ),
+    (M::AutopayPlansFromTheTappingSource, &["601.2g", "118.10"], &["the-payer-plans-the-rest-without-the-source-that-taps-another"]),
+    (M::AutopaySpendsAnObjectForAnyType, &["601.2g", "605.3a"], &["the-payer-exiles-a-card-for-the-colour-the-cost-needs"]),
+    (M::AutopaySacrificesBeforeTheTap, &["601.2g", "118.3"], &["the-payer-taps-a-source-before-it-sacrifices-it", "the-payer-sacrifices-no-creature-another-source-has-to-tap"]),
 ];
 
 /// The module each engine point breaks.
@@ -95,4 +123,11 @@ pub const HOMES: &[(M, &str)] = &[
         M::SacrificeBesideNeededSacrifice,
         "gx-core::control::activate::sacrifice",
     ),
+    (
+        M::AutopayTapsWhatTheCostNeeds,
+        "gx-core::control::activate::tap_cost",
+    ),
+    (M::AutopayPlansFromTheTappingSource, "gx-core::control::cast::autopay::tap_last"),
+    (M::AutopaySpendsAnObjectForAnyType, "gx-core::control::activate::chosen"),
+    (M::AutopaySacrificesBeforeTheTap, "gx-core::control::activate::sacrifice"),
 ];

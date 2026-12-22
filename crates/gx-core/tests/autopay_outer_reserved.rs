@@ -41,6 +41,9 @@ const ALPHA_TAPPER: u16 = 9; // Creature: "{T}, Tap an untapped SUB_ALPHA creatu
 const BETA_TAPPER: u16 = 10; // Creature: "{T}, Tap an untapped SUB_BETA creature you control: Add {R}"
 const BETA_HELPER: u16 = 11; // Vanilla SUB_BETA creature
 const GREEN_SAC_PINGER: u16 = 12; // Creature: "{T}: Add {G}" & "{R}, Sacrifice this creature: Deal 2 damage to target player"
+const GUARD: u16 = 13; // Creature: "{R}, {T}, Tap an untapped SUB_ALPHA creature you control: Deal 2 damage to target player"
+const RED_ALPHA: u16 = 14; // SUB_ALPHA creature: "{T}: Add {R}"
+const RED_DORK: u16 = 15; // Creature: "{T}: Add {R}"
 
 const fn w(t: u8) -> u32 {
     mana::word(mana::key(0, t, mana::GENERIC), 1)
@@ -125,7 +128,8 @@ impl Book {
             (SAC_PINGER | SAC_ALPHA, 0) => self.ping_act(r, false, &LEGS[0..1]),
             (TAP_PINGER | TAP_ALPHA, 0) => self.ping_act(r, true, &[]),
             (TAP_DORK, 0) => self.mana(r, &ADD_R, &LEGS[1..2]),
-            (RED_LAND, 0) => self.mana(r, &ADD_R, &[]),
+            (GUARD, 0) => self.ping_act(r, true, &LEGS[2..3]),
+            (RED_LAND | RED_ALPHA | RED_DORK, 0) => self.mana(r, &ADD_R, &[]),
             (ALPHA_TAPPER, 0) => self.mana(r, &ADD_R, &LEGS[2..3]),
             (BETA_TAPPER, 0) => self.mana(r, &ADD_R, &LEGS[3..4]),
             (GREEN_SAC_PINGER, 0) => self.mana(r, &ADD_G, &[]),
@@ -141,7 +145,7 @@ impl Program for Book {
         f.types = match c {
             RED_LAND => ty::LAND,
             SAC_PINGER | TAP_PINGER | TAP_DORK | HELPER | SAC_ALPHA | TAP_ALPHA | ALPHA_TAPPER
-            | BETA_TAPPER | BETA_HELPER | GREEN_SAC_PINGER => ty::CREATURE,
+            | BETA_TAPPER | BETA_HELPER | GREEN_SAC_PINGER | GUARD | RED_ALPHA | RED_DORK => ty::CREATURE,
             _ => return f,
         };
         (f.power, f.toughness, f.name) = (1, 1, u32::from(c));
@@ -150,7 +154,7 @@ impl Program for Book {
 
     fn subtypes(&self, c: u16, _: u8) -> Subtypes {
         match c {
-            SAC_ALPHA | TAP_ALPHA => [SUB_ALPHA, 0, 0, 0],
+            SAC_ALPHA | TAP_ALPHA | RED_ALPHA => [SUB_ALPHA, 0, 0, 0],
             BETA_HELPER => [SUB_BETA, 0, 0, 0],
             _ => [0; 4],
         }
@@ -420,4 +424,25 @@ fn sac_self_mana_dork_cannot_be_converted_by_tap_dork() {
         "starved tap-other dork must not convert outer_reserved mana source"
     );
     assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 601.2g, 601.2h, 602.2b (#6735): the payer leaves the one permanent the
+/// activation's own tap leg can take, whichever of the two sources comes first.
+#[test]
+fn the_payer_leaves_what_the_tap_leg_needs_in_either_order() {
+    for cards in [[GUARD, RED_ALPHA, RED_DORK], [GUARD, RED_DORK, RED_ALPHA]] {
+        let (mut w, dec, base) = World::new(&cards);
+        let alpha = base + if cards[1] == RED_ALPHA { 1 } else { 2 };
+        let armed = gx_alloc::check::arm();
+        let pick = w.activate_ping(dec, base, 0);
+        assert_eq!(pick.kind, DecisionKind::Choose, "{cards:?}: undone");
+        let (codes, n) = w.legal_codes(pick);
+        assert_eq!((n, codes[0]), (1, code(class::CHOOSE, u32::from(alpha) + 16)));
+        let Outcome::Decision(done) = w.apply_idx(pick, 0) else {
+            panic!("expected Priority after the tap");
+        };
+        assert_eq!(armed.disarm(), 0);
+        assert_eq!(done.kind, DecisionKind::Priority);
+        assert_eq!(w.g.zones[usize::from(zone::stack(4))].len, 1);
+    }
 }

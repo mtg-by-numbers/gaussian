@@ -27,7 +27,7 @@ use gx_view::act_sets;
 use gx_view::derive::{Buffer, ViewId};
 
 pub(super) mod fed;
-mod kept;
+pub(super) mod kept;
 mod less;
 
 /// One listing's cached potential: stack only, filled in place on first use so

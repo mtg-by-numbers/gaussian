@@ -24,6 +24,9 @@ pub struct Bar {
     pub(super) reserved: Option<u16>,
     pub(super) outer_reserved: Option<u16>,
     pub(super) lost: Option<Lost>,
+    /// The frame takes more than mana (convoke, improvise, delve): a potential
+    /// short of the total does not say it cannot be paid (CR 702.51a, 702.66a).
+    pub(crate) beside: bool,
 }
 
 /// The sources an activation's cost legs need, as two slot sets back to back:
@@ -62,6 +65,7 @@ impl Bar {
         reserved: None,
         outer_reserved: None,
         lost: None,
+        beside: false,
     };
 
     /// Only the slot `reserved` is barred.
@@ -70,6 +74,7 @@ impl Bar {
             reserved,
             outer_reserved: reserved,
             lost: None,
+            beside: false,
         }
     }
 
@@ -85,6 +90,7 @@ impl Bar {
             reserved: None,
             outer_reserved: None,
             lost: Some(lost),
+            beside: false,
         }
     }
 
@@ -97,6 +103,26 @@ impl Bar {
             *w |= set.get(i % SLOT_WORDS).copied().unwrap_or(0);
         }
         self
+    }
+
+    /// This bar once the `{T}` of the permanent in `slot` is spent, if `tap`:
+    /// another cost can still give the permanent up (CR 601.2g).
+    pub(super) fn tapped(mut self, slot: u16, tap: bool) -> Self {
+        let lost = self.lost.get_or_insert([0; 2 * SLOT_WORDS]);
+        if let Some(w) = lost.get_mut(SLOT_WORDS + usize::from(slot) / 32) {
+            *w |= u32::from(tap) << (slot % 32);
+        }
+        self
+    }
+
+    /// This bar with the permanents in `set` in place of those it keeps untapped
+    /// for a tap leg: which candidates such a leg keeps is the caller's to try
+    /// (`tap_cost`, CR 601.2g, 601.2h).
+    pub(super) fn only_keeping(mut self, set: &[u32; SLOT_WORDS]) -> Self {
+        if let Some(l) = self.lost.as_mut() {
+            l.split_at_mut(SLOT_WORDS).1.fill(0);
+        }
+        self.keeping(set)
     }
 
     /// The potential of `seat` under this bar [`Self::keeping`] `set`, less the
@@ -177,6 +203,7 @@ pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         reserved: ab.tap.then_some(src),
         outer_reserved: (ab.tap || costs::removes_self(&ab)).then_some(src),
         lost: super::xcost::at_costs(cx, f, &ab, move |cx, ab| costs::lost(cx, seat, src, ab))?,
+        beside: false,
     })
 }
 

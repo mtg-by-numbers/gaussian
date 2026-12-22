@@ -1257,6 +1257,25 @@ answering the window with those abilities in slot order, less the
   source the total needs ends the payment in a rollback (the pick list is not
   narrowed to payable ones; left to #4440). A graveyard exile is the rule above,
   not this one.
+- **What the payment still has to tap or give up is left for it.** The mana comes
+  before the costs (CR 601.2g, 601.2h), so a source may be needed twice: for its
+  mana, and as the permanent a cost taps. While an activation's own cost has a
+  `leg::TAP_UNTAPPED` to pay (`activate::tap_cost`), the plan is the best, by the
+  same three keys, of the subsets that leave the leg enough untapped candidates
+  (`autopay::plan::sparing`): the plan is the old one whenever that one does. A
+  source that no such plan stands behind (the fallback below, a life, a
+  sacrificing, a filter or a tap-other source) is activated only when some set of
+  candidates as large as the leg can be kept and the total still be paid. In the
+  same way a tap-other source's own leg is spared by the plan for the rest of the
+  total, which never uses that source's `{T}`. A sacrificing source is not taken
+  while its own `{T}`, or its tap for another source's cost, is still needed, and
+  an object is given up for an ability only when the total stays payable after it
+  (so for a type the cost needs). These last two tests are not asked where convoke,
+  improvise or delve may pay the rest (`Bar::beside`), since the potential counts
+  mana only. When no step is left the window is posed: the
+  payer should not end a payable cast or activation in a rollback (#6735). `offers
+  --boards` counts the boards where it still does (`UNDONE`); the ones left hold
+  sources that give objects up, or convoke or delve.
 - **A window of one free source is never posed.** When no step above gives one
   and the window the rule would pose lists one entry only, a mana ability of the
   mechanical shape (`{T}` and no other cost, any restriction class), the rule
