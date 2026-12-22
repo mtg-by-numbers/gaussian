@@ -567,12 +567,19 @@ fn stub<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 122.1i: the rad ability's rows are the store's (a mill and its
     // payoff), not a stub's, so they are staged and acted here (a batch that
-    // waits on a replacement choice holds them whole, as a step's does).
+    // waits on a replacement choice holds them whole, as a step's does). It
+    // then leaves the stack (608.2n). Engine point
+    // `rad-ability-stays-on-stack`: wrong, the frame pops and leaves it there.
     if super::rad::is_rad(cx.g, o) {
         let n = super::rad::rows(cx, o)?;
         return match super::step::propose(cx, f.at, n)? {
             super::step::Proposed::Suspended => mark(cx, f, flag::PROPOSED),
-            super::step::Proposed::Done(_) => done(cx),
+            super::step::Proposed::Done(_) => {
+                if gx_state::mutant::on("rad-ability-stays-on-stack") {
+                    return done(cx);
+                }
+                finish(cx, f, o, 0, false)
+            }
         };
     }
     let r = crate::trigger::resolve::<J, L, G>(cx.g, cx.d, cx.log, &mut cx.env.derive, o)

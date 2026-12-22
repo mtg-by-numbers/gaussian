@@ -1,0 +1,46 @@
+# The rad ability leaves the stack as it finishes resolving (CR 608.2n), so a
+# further round of passes does not resolve it again: one mill, one life lost
+# and one counter removed (CR 122.1i).
+scenario rad-ability-leaves-the-stack-once-it-resolves
+cites 122.1i 608.2n
+source cr-rule 608.2n
+seats 4
+format duel
+tag counters mill
+def "Field Hound" creature 2/2
+def "Filler Land" land
+
+[setup]
+rad p1 2
+card p1 library "Field Hound"
+card p1 library "Filler Land"
+card p1 library "Field Hound"
+card p1 library "Filler Land" x 3
+card p2 library "Filler Land" x 5
+card p3 library "Filler Land" x 5
+card p4 library "Filler Land" x 5
+turn p4 end
+priority p4
+
+[actions]
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 2
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 2
+count p1 library 3
+rad p1 1
+life p1 19
