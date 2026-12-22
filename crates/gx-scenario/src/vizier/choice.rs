@@ -159,7 +159,10 @@ impl Driver<'_> {
         let Some(p) = self.pending_choice()? else {
             return Ok(false);
         };
-        if !(p.done && is_pick_list(&p)) {
+        // A source that is itself on the list (rebound, CR 702.88a) is a pick.
+        let slot = self.eng.handle_slot(handle);
+        let listed = p.choices.iter().any(|&c| slot == Some(c as usize));
+        if listed || !(p.done && is_pick_list(&p)) {
             return Ok(false);
         }
         match self.eng.is_decision_source(handle) {
