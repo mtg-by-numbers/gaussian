@@ -217,7 +217,7 @@ pub struct SeatRow {
     pub life: i64,
     /// Hand, library and graveyard counts.
     pub counts: [i64; 3],
-    /// The mana pool (W, U, B, R, G, C first).
+    /// The mana pool: units of each type (W, U, B, R, G, C), or empty.
     pub pool: Vec<i64>,
     /// Its commanders' card ids (CR 903.3), empty outside Commander.
     pub cmdrs: Vec<u16>,
@@ -281,7 +281,7 @@ fn seat_row(v: &Value) -> SeatRow {
     SeatRow {
         life: i("life"),
         counts: [i("hand"), i("library"), i("graveyard")],
-        pool: ints(v, "pool"),
+        pool: pool_units(&ints(v, "pool")),
         cmdrs: ints(v, "cmdrs")
             .into_iter()
             .filter_map(|c| u16::try_from(c).ok())
@@ -289,6 +289,20 @@ fn seat_row(v: &Value) -> SeatRow {
         casts: ints(v, "cmd_casts"),
         cmd_dmg: ints(v, "cmd_dmg"),
     }
+}
+
+/// The units of each mana type (W, U, B, R, G, C; CR 106.1) in a seat row's
+/// pool. The session writes the pool's cells, each a unit key with its count
+/// (`gx_state::event::emit::mana`), so mana of one type may fill several.
+fn pool_units(cells: &[i64]) -> Vec<i64> {
+    use gx_state::event::emit::mana;
+    let mut out = vec![0i64; if cells.is_empty() { 0 } else { mana::TYPES }];
+    for c in cells.iter().filter_map(|&c| u32::try_from(c).ok()) {
+        if let Some(n) = out.get_mut(usize::from(mana::ty(mana::key_of(c)))) {
+            *n += i64::from(mana::count(c));
+        }
+    }
+    out
 }
 
 fn zone(v: &Value) -> (String, Option<u8>, Vec<Obj>) {

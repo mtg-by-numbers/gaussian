@@ -172,7 +172,7 @@ An option is its stable `id` plus a structured description: what it does
 
 `view` holds `seat`, `active`, `priority`, `left`, `turn`, `step` (04's base
 step list), one row per seat (`life`, and counts of `hand`, `library`,
-`graveyard`, plus `pool` when not empty), and `zones`: the seat's own hand,
+`graveyard`, plus `pool`, its cells of a unit key and a count, when not empty), and `zones`: the seat's own hand,
 every graveyard, the battlefield, the stack, exile and the command zone, each
 object written as an option's `src` is. No library and no other seat's hand
 is listed; their counts are in the seat rows.
