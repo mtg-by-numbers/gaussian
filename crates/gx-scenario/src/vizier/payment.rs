@@ -516,6 +516,30 @@ impl Driver<'_> {
         res
     }
 
+    /// A `begin_cast` whose cast is already paid and on the stack leaves
+    /// `auto` nothing to pay (CR 601.2h-i): nothing is passed on the way.
+    fn cast_already_paid(
+        &mut self,
+        kind: &Payment,
+        tr: Option<&PayTracker>,
+    ) -> Result<bool, Refusal> {
+        Ok(*kind == Payment::Auto
+            && tr.is_none()
+            && self.begun
+            && self.pay_none()?
+            && self.at_priority()?
+            && self.stack_count()? > 0)
+    }
+
+    /// After a commit, a cost leg with one possible object, such as revealing
+    /// the card itself, is paid with the rest (CR 602.2b, 601.2h).
+    fn close_sole_legs(&mut self, by: usize, kind: &Payment) -> Result<(), Refusal> {
+        if *kind == Payment::Commit && self.cost_stage_pending()? {
+            self.close_cost_stage(by, true)?;
+        }
+        Ok(())
+    }
+
     fn pay_finish_inner(
         &mut self,
         at: usize,
@@ -526,15 +550,7 @@ impl Driver<'_> {
         if tr.is_some_and(|t| t.seat != by) {
             return Err(Refusal::illegal("wrong player for payment"));
         }
-        // A `begin_cast` whose cast is already paid and on the stack leaves
-        // `auto` nothing to pay (CR 601.2h-i): pass nothing on the way.
-        if *kind == Payment::Auto
-            && tr.is_none()
-            && self.begun
-            && self.pay_none()?
-            && self.at_priority()?
-            && self.stack_count()? > 0
-        {
+        if self.cast_already_paid(kind, tr)? {
             return Ok(());
         }
         self.ask_payment(by, kind, tr.map(|t| (t.explicit, t.produced)))?;
@@ -603,11 +619,7 @@ impl Driver<'_> {
             }
             _ => return Err(Refusal::illegal("no payment decision pending")),
         }
-        // A cost leg with one possible object, such as revealing the card
-        // itself, is paid with the rest (CR 602.2b, 601.2h).
-        if *kind == Payment::Commit && self.cost_stage_pending()? {
-            self.close_cost_stage(by, true)?;
-        }
+        self.close_sole_legs(by, kind)?;
         res_to.map_or(Ok(()), |b| self.resolve(Some(at), b))
     }
 
