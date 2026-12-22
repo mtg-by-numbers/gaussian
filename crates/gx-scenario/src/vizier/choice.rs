@@ -643,7 +643,9 @@ impl Driver<'_> {
                 {
                     return Ok(());
                 }
-                if targets.is_empty() && self.close_target_stage(by)? {
+                if targets.is_empty()
+                    && (self.close_target_stage(by)? || self.keep_copy_target(by)?)
+                {
                     return Ok(());
                 }
                 if self.answer_state_based(by, targets.len())? {

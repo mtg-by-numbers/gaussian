@@ -526,6 +526,17 @@ impl Driver<'_> {
         if tr.is_some_and(|t| t.seat != by) {
             return Err(Refusal::illegal("wrong player for payment"));
         }
+        // A `begin_cast` whose cast is already paid and on the stack leaves
+        // `auto` nothing to pay (CR 601.2h-i): pass nothing on the way.
+        if *kind == Payment::Auto
+            && tr.is_none()
+            && self.begun
+            && self.pay_none()?
+            && self.at_priority()?
+            && self.stack_count()? > 0
+        {
+            return Ok(());
+        }
         self.ask_payment(by, kind, tr.map(|t| (t.explicit, t.produced)))?;
         let res_to = tr.and_then(|t| t.res_to);
         let explicit = tr.map_or([0; 6], |t| t.explicit);
@@ -591,6 +602,11 @@ impl Driver<'_> {
                 return Ok(());
             }
             _ => return Err(Refusal::illegal("no payment decision pending")),
+        }
+        // A cost leg with one possible object, such as revealing the card
+        // itself, is paid with the rest (CR 602.2b, 601.2h).
+        if *kind == Payment::Commit && self.cost_stage_pending()? {
+            self.close_cost_stage(by, true)?;
         }
         res_to.map_or(Ok(()), |b| self.resolve(Some(at), b))
     }

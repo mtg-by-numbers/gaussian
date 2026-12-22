@@ -284,6 +284,12 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   binds `$spell` as a secondary alias for the cast card without replacing its canonical alias, and
   `activate ... creating $alias` binds `$alias` to the stacked activation with `hold` or to the
   created token on resolution;
+- a question with one outcome is not left to the case: a sole opponent to choose is chosen
+  (CR 701.30b, 700.3), a splice the case does not name is declined (CR 702.47a), and a "may" whose
+  `yes` and `no` leave the same state is answered (CR 608.2d); the case may name the sole opponent
+  asked for tribute (CR 702.104a), an empty list at a copy's new target keeps the one it has
+  (CR 707.10c), `payment auto` after a `begin_cast` already paid does nothing, and a payment by
+  hand takes a remaining cost leg that has one possible object (CR 601.2h);
 - an attack names one defender for each attacker (`[$a -> $walker, $b] at B`; an attacker without `->` attacks the `at` target); the defending players are each attacked player once, a planeswalker's controller standing for it (CR 508.1b, 508.5);
 - an attack first passes on to the actor's declaration and, without `hold`, runs combat past its
   end-of-combat step into the postcombat main phase with no blockers declared; a block passes on to
