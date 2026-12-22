@@ -509,11 +509,39 @@ impl Driver<'_> {
 
     fn pay_finish(&mut self, at: usize, by: usize, kind: &Payment) -> Result<(), Refusal> {
         let tr = self.pay.take();
-        let res = self.pay_finish_inner(at, by, kind, tr.as_ref());
+        let res = if self.cast_already_paid(kind, tr.as_ref())? {
+            Ok(())
+        } else {
+            self.pay_finish_inner(at, by, kind, tr.as_ref())
+        };
         if tr.is_some_and(|t| t.paused_autopay) {
             self.eng.set_autopay(true);
         }
         res
+    }
+
+    /// A `begin_cast` whose cast is already paid and on the stack leaves
+    /// `auto` nothing to pay (CR 601.2h-i): nothing is passed on the way.
+    fn cast_already_paid(
+        &mut self,
+        kind: &Payment,
+        tr: Option<&PayTracker>,
+    ) -> Result<bool, Refusal> {
+        Ok(*kind == Payment::Auto
+            && tr.is_none()
+            && self.begun
+            && self.pay_none()?
+            && self.at_priority()?
+            && self.stack_count()? > 0)
+    }
+
+    /// After a commit, a cost leg with one possible object, such as revealing
+    /// the card itself, is paid with the rest (CR 602.2b, 601.2h).
+    fn close_sole_legs(&mut self, by: usize, kind: &Payment) -> Result<(), Refusal> {
+        if *kind == Payment::Commit && self.cost_stage_pending()? {
+            self.close_cost_stage(by, true)?;
+        }
+        Ok(())
     }
 
     fn pay_finish_inner(
@@ -592,6 +620,7 @@ impl Driver<'_> {
             }
             _ => return Err(Refusal::illegal("no payment decision pending")),
         }
+        self.close_sole_legs(by, kind)?;
         res_to.map_or(Ok(()), |b| self.resolve(Some(at), b))
     }
 

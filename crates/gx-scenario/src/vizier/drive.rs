@@ -300,6 +300,7 @@ impl Driver<'_> {
             self.snapshot_shields();
         }
         self.answer_unscripted_before(a)?;
+        self.answer_sole(a)?;
         Ok(resume)
     }
 
@@ -387,7 +388,7 @@ impl Driver<'_> {
     /// `choose for $x choice 0 = $v` (CR 101.3, 608.2d, 701.25a, 702.35a).
     pub(super) fn choose_one(&mut self, by: usize, value: &Target) -> Result<(), Refusal> {
         let one = std::slice::from_ref(value);
-        if self.already_auto_chosen(by, one)? {
+        if self.already_auto_chosen(by, one)? || self.sole_opponent_named(by, value)? {
             return Ok(());
         }
         if self.answer_opponent(by, value)? {

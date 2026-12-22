@@ -31,6 +31,8 @@ pub struct PendingChoice {
     pub seat: Option<u8>,
     /// Whether the decision is an attacker's optional exert (CR 508.1g, 701.43d).
     pub exert: bool,
+    /// Whether the decision is a spell's optional splice picks (CR 702.47a).
+    pub splice: bool,
     /// The code that declines the open replacement, when it is a commander's
     /// move to its owner's hand or library that the owner may decline (CR 903.9b).
     pub decline: Option<u32>,
@@ -55,6 +57,11 @@ pub mod ckind {
     pub const WORD: u8 = gx_core::control::choose::kind::WORD;
     /// An option list (`ChooseOne`, CR 700.2a, 608.2d).
     pub const OPTION: u8 = gx_core::control::choose::kind::OPTION;
+    /// A pick of objects, or of a player among them (an opponent to clash
+    /// with, CR 701.30b).
+    pub const OBJECT: u8 = gx_core::control::choose::kind::OBJECT;
+    /// A "you may" posed while an instruction resolves (CR 608.2d).
+    pub const FLOW: u8 = gx_core::control::choose::kind::FLOW;
 }
 
 impl CoreEngine {
@@ -97,6 +104,17 @@ impl CoreEngine {
 }
 
 impl CoreEngine {
+    /// The `CHOOSE` argument that keeps the one target of the copy on top of
+    /// the stack; `None` when the top is no copy with exactly one target.
+    pub fn copy_kept_target(&mut self) -> Option<u32> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.copy_kept_target(),
+            Some(Either::N4(g)) => g.copy_kept_target(),
+            Some(Either::N8(g)) => g.copy_kept_target(),
+            None => None,
+        }
+    }
+
     /// Whether `handle` is the source of the pending `Choose` decision (the
     /// ability or spell that poses it); `None` before a setup.
     pub fn is_decision_source(&mut self, handle: &str) -> Option<Result<bool, Refusal>> {
@@ -350,9 +368,11 @@ impl<G: Layout> Game<G> {
                 f.kind == FrameKind::DeclareAttackers && f.pc == ctl::combat::attack::pc::EXERT
             })
         };
+        let splice = self.splice_picks(&dec);
         let decline = self.commander_decline(&dec, &choices);
         Ok(Some(PendingChoice {
             decline,
+            splice,
             exert,
             topic,
             required,
@@ -362,6 +382,34 @@ impl<G: Layout> Game<G> {
             mode,
             seat,
         }))
+    }
+
+    /// Whether `dec` is a cast's splice picks: a `Choose` of hand cards that
+    /// delivers to a `Cast` frame (CR 702.47a, 601.2b).
+    fn splice_picks(&mut self, dec: &ctl::Decision) -> bool {
+        use gx_state::store::d04_control_stack::FrameChoose;
+        let r = self.g.regions();
+        let Some(f) = ctl::frame_at(r.frames, r.control.used, dec.frame)
+            .filter(|f| f.kind == FrameKind::Choose)
+        else {
+            return false;
+        };
+        let at = usize::from(f.at);
+        let ck = r.frames.get(at + core::mem::offset_of!(FrameChoose, ckind));
+        let dest = at + core::mem::offset_of!(FrameChoose, dest);
+        let Some(&[lo, hi]) = r.frames.get(dest..dest + 2) else {
+            return false;
+        };
+        ck == Some(&gx_core::control::choose::kind::HAND)
+            && ctl::frame_at(r.frames, r.control.used, u16::from_le_bytes([lo, hi]))
+                .is_some_and(|d| d.kind == FrameKind::Cast)
+    }
+
+    fn copy_kept_target(&mut self) -> Option<u32> {
+        use gx_state::zone;
+        let r = self.g.regions();
+        let &top = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?;
+        super::snapshot::copy_kept_target(r.slots, r.targets, top)
     }
 
     /// The decline code of an open replacement whose only entry is a commander's

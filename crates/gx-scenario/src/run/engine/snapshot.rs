@@ -572,6 +572,26 @@ fn sole_object_target(slots: &[StoreSlot], targets: &[ObjRef], obj: ObjRef) -> O
     sole
 }
 
+/// The answer that keeps the one target of the copy on top of the stack (the
+/// seat, or the slot past the operand base), when the top is a copy with
+/// exactly one target (CR 707.10c).
+pub(super) fn copy_kept_target(slots: &[StoreSlot], targets: &[ObjRef], top: u16) -> Option<u32> {
+    use gx_state::event::stack_word;
+    let s = slots.get(usize::from(top))?;
+    let (first, n) = stack_word::run(s.targets_at)?;
+    let &[t] = targets.get(first..first + n)? else {
+        return None;
+    };
+    let raw = t.to_u32();
+    if s.status & gx_state::zone::status::COPY == 0 || raw == stack_word::UNCHOSEN {
+        return None;
+    }
+    if raw < gx_core::exec::SEAT_LIMIT {
+        return Some(raw);
+    }
+    Some(gx_core::legal::operand::OBJECT_BASE + u32::from(t.slot))
+}
+
 /// The sole live slot in `s0` of `res`'s set tail (cascade, discover, explore,
 /// madness, rebound, suspend, siege), when `s0` holds exactly one live object.
 fn sole_set0_slot(
