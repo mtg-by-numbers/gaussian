@@ -468,11 +468,31 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   them all as before: the window is stuck and offers abandon, or the
   potential undercounts what the tap adds (a mana trigger, CR 106.12a), and
   the rule must never take away the only way to pay. A source with one
-  ability, an ability that costs more than `{T}` and fixed life, and a window whose pool
+  ability, an ability with a mana cost, and a window whose pool
   already pays are not tested (`activate::sacrifice`,
-  `crates/gx-core/tests/mana_window_exact.rs`). The cast and activation
+  `crates/gx-core/tests/mana_window_exact.rs`). An ability whose cost taps
+  another permanent has the stricter test of the next item. The cast and activation
   window, the attack and block cost window and the answer path read the one
   listing, so an answer naming an unlisted ability is refused.
+- **A cost that taps another permanent gives that permanent up too.** A `{T}`
+  mana ability with a `leg::TAP_UNTAPPED` spends its source and the permanents
+  the cost taps: they make no `{T}` mana and pay no other source's tap cost
+  (CR 118.3, 118.10). While the pool cannot pay, the window lists it only when
+  some set of permanents that can pay the cost, none of them needed by the
+  frame's own cost, leaves the total payable: the pool, what the ability adds
+  and the potential of the seat with that set tapped (`tap_cost::another`;
+  #6734). One set is enough, since the seat picks it after it activates the
+  ability. What is tapped can still be sacrificed for mana, a cost that asks
+  for no untapped permanent (701.21a, `SkipSlots::tapped`). When each set
+  fails, whichever way the other sources choose (`one_pay::pays_for_taps`), the
+  ability is not listed, also when it is its source's only one: as a sacrificing
+  one is not. The test says nothing, and the item above decides, for a spell
+  with convoke, improvise or delve, beside a "tapped for mana" trigger (CR
+  106.12a), past 64 sets or 128 walks, and when a walk had no room for its
+  supply. Still listed though they may end in a rollback: an ability with such
+  a cost and no `{T}`, a mana ability of another kind that taps the permanent
+  such a cost needs, and, for an activation whose own cost taps permanents, one
+  that leaves it too few of several.
 - **The potential less an activation's own sources is read off the full one
   where both walks take the same steps.** An exact full potential that pays
   answers for every permanent left out that is no mana source and that no cost
@@ -604,7 +624,9 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   summoning-sick, or free-mana-capable source would not be pushed anyway), and
   only then walk the sources once more;
   a source with a ready cost-free mana ability is counted by it alone (its one
-  `{T}`), and the cells-only walk hands such a board to the full one. When the
+  `{T}`; where that side is more than one constant word, `env.mana_approx` counts
+  the conversion left out, and no answer is refused on that supply), and the
+  cells-only walk hands such a board to the full one. When the
   plain supply does not pay, `mana::pays` tries each number of activations of
   each entry and each way to pay their costs from the cells and flexible units,
   then the matching on what is left plus the yields: a land that pays the

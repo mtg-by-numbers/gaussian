@@ -1,32 +1,74 @@
 // group: PayWindowEach + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::pay_window_each`: the wrong engine of the
 //! payment window's test of a source that gives itself up and adds units each
-//! of a colour picked as it resolves (CR 605.3a, 601.2g; #6240).
+//! of a colour picked as it resolves (CR 605.3a, 601.2g; #6240), and those of
+//! its test of a source whose cost taps another permanent (CR 118.3; #6734).
 
 group! {
     PayWindowEach;
     /// The window's test reads no units from such a source, so it is not
     /// offered though the listing counted it (wrong, CR 605.3a).
     EachUnitSourceUnread,
+    /// The window's test counts the permanent a source's cost taps as untapped
+    /// still, so it lists a colour the rest cannot be paid after (wrong, CR
+    /// 118.10, 601.2g).
+    HelperStillFree,
+    /// The window's test bars the source it taps and forgets the permanent its cost
+    /// taps, which then pays another source's cost too (wrong, CR 118.3).
+    HelperTapsTwice,
+    /// The window's test takes a permanent tapped for one mana cost as gone, so it
+    /// drops an answer that sacrifices it afterwards (wrong, CR 118.3, 701.21a).
+    TappedHelperIsGone,
+    /// A walk that leaves out a source's conversion says nothing of it, so the window's
+    /// test drops a colour that would pay for the conversion (wrong, CR 601.2g).
+    LeftOutUnsaid,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(
-    M::EachUnitSourceUnread,
-    "pay-window-each-unit-source-unread",
-)];
+pub const POINTS: &[(M, &str)] = &[
+    (M::EachUnitSourceUnread, "pay-window-each-unit-source-unread"),
+    (M::HelperStillFree, "pay-window-helper-still-free"),
+    (M::HelperTapsTwice, "pay-window-helper-taps-twice"),
+    (M::TappedHelperIsGone, "pay-window-tapped-helper-is-gone"),
+    (M::LeftOutUnsaid, "coupled-left-out-unsaid"),
+];
 
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped: CR ids and the scenario stems each must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::EachUnitSourceUnread,
-    &["605.3a"],
-    &["a-sacrificed-source-of-two-mana-of-any-colours-is-offered-once-its-cost-is-in-the-pool"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EachUnitSourceUnread,
+        &["605.3a"],
+        &["a-sacrificed-source-of-two-mana-of-any-colours-is-offered-once-its-cost-is-in-the-pool"],
+    ),
+    (
+        M::HelperStillFree,
+        &["118.10", "601.2g"],
+        &["a-source-that-taps-what-another-has-to-tap-lists-only-the-colour-that-can-pay"],
+    ),
+    (
+        M::HelperTapsTwice,
+        &["118.3"],
+        &["two-sources-that-tap-another-list-only-the-colours-that-can-pay"],
+    ),
+    (
+        M::TappedHelperIsGone,
+        &["118.3", "701.21a"],
+        &["a-creature-tapped-for-a-mana-cost-can-still-be-sacrificed-for-mana"],
+    ),
+    (
+        M::LeftOutUnsaid,
+        &["601.2g", "605.3a"],
+        &["a-colour-that-pays-for-another-source-s-mana-ability-is-listed"],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(
-    M::EachUnitSourceUnread,
-    "gx-core::control::activate::sacrifice",
-)];
+pub const HOMES: &[(M, &str)] = &[
+    (M::EachUnitSourceUnread, "gx-core::control::activate::sacrifice"),
+    (M::HelperStillFree, "gx-core::control::activate::sacrifice"),
+    (M::HelperTapsTwice, "gx-core::control::activate::tap_cost::another"),
+    (M::TappedHelperIsGone, "gx-core::control::activate::tap_cost::another"),
+    (M::LeftOutUnsaid, "gx-core::control::activate::potential::coupled"),
+];

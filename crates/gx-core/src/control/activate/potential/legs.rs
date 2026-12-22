@@ -50,6 +50,12 @@ use crate::mana::Supply;
 pub(crate) trait SkipSlots: Copy {
     /// Whether `slot` is left out of the walk.
     fn skipped(&self, slot: u16) -> bool;
+    /// Whether `slot` is tapped already as the walk begins: barred from every tap
+    /// (the second half of a [`Lost`] set), it can still be sacrificed (CR 701.21a).
+    #[inline]
+    fn tapped(&self, _slot: u16) -> bool {
+        false
+    }
 }
 
 impl SkipSlots for [Option<u16>; 2] {
@@ -79,18 +85,34 @@ impl SkipSlots for [u32; SLOT_WORDS] {
 /// Object-safe view of [`SkipSlots`] carried by [`Budget`].
 pub(super) trait SkipCheck {
     fn skipped(&self, slot: u16) -> bool;
+    fn tapped(&self, slot: u16) -> bool;
 }
 impl SkipCheck for Option<u16> {
     fn skipped(&self, slot: u16) -> bool {
         *self == Some(slot)
+    }
+    fn tapped(&self, _slot: u16) -> bool {
+        false
     }
 }
 impl<T: SkipSlots> SkipCheck for T {
     fn skipped(&self, slot: u16) -> bool {
         SkipSlots::skipped(self, slot)
     }
+    fn tapped(&self, slot: u16) -> bool {
+        SkipSlots::tapped(self, slot)
+    }
 }
 type Skip<'a> = Option<&'a dyn SkipCheck>;
+
+/// Whether `lost` keeps `c` from being sacrificed as a cost: a permanent it holds in
+/// either half, but one only kept from tapping because it is tapped already
+/// ([`SkipSlots::tapped`]) can still go.
+fn kept_on(lost: Option<&Lost>, skip: Skip<'_>, c: u16) -> bool {
+    lost.is_some_and(|l| {
+        bar::lost_bit(l, 0, c) || (bar::lost_bit(l, 1, c) && !skip.is_some_and(|s| s.tapped(c)))
+    })
+}
 
 /// Per-walk budget combining life and lazily initialized consumption pools
 /// (plain-land walks stay `None` and never zero the slot bitsets).
@@ -478,7 +500,7 @@ impl Pools {
             leg::SACRIFICE | leg::SACRIFICE_OTHER => {
                 bit(&self.sac, c)
                     || skipped
-                    || lost.is_some_and(|l| bar::lost_bit(l, 0, c) || bar::lost_bit(l, 1, c))
+                    || kept_on(lost, skip, c)
                     || (bit(&self.sac, slot) && bit(&self.sac_sources, c))
             }
             leg::TAP_UNTAPPED => {
