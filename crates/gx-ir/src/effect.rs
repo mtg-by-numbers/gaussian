@@ -749,4 +749,7 @@ pub enum Effect {
     // SIGN: #6318 (D-LABEL append)
     /// [`Effect::AddManaDifferent`] whose units carry a spending restriction (CR 106.1, 106.6): `mana` is 2 or 3 units of `Mana::Any`, one each, and the uses are as in an `AddManaMore`.
     AddManaDifferentMore(Box<crate::mana::ManaMore>),
+    // #6821 (appended)
+    /// The objects of the set don't untap during the next untap step of the controller of the spell or ability, whoever controls them then (CR 109.5, 502.3, 611.2a): that one step, once.
+    SkipYourNextUntap(ObjSet),
 }

@@ -1,0 +1,56 @@
+# CR 502.3, 109.5: the control: p2 takes p1's creature (Oracle id
+# 7085d5c6-da96-465e-90cf-8469fcacb474) for good (Oracle id
+# 20c20c86-4435-49e0-bbf3-b51c49c2eadd) and activates it in p2's own turn. It
+# stays tapped in p2's next untap step, while p2's other creature untaps, and
+# untaps in the one after.
+scenario a-real-your-untap-lock-holds-for-the-activator-who-keeps-the-creature
+cites 502.3
+source cr-rule 502.3
+seats 2
+format duel
+tag untap turn control oracle
+def "Card A" oracle 7085d5c6-da96-465e-90cf-8469fcacb474
+def "Card B" oracle 20c20c86-4435-49e0-bbf3-b51c49c2eadd
+
+[setup]
+card p1 battlefield "Card A" as @taken
+card p2 battlefield "Card B" as @thief
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @thief target @taken
+p2 pass
+p1 pass
+
+[expect]
+controller @taken p2
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @taken target p1
+p2 pass
+p1 pass
+p2 activate @thief target @thief
+p2 pass
+p1 pass
+p2 pass-to p1 upkeep
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @taken
+untapped @thief
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @taken

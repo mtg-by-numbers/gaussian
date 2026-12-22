@@ -73,6 +73,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::EachSeatFromSeatZero, &["701.55d"], &["a-villainous-choice-is-faced-in-apnap-order"]),
     (M::EachSeatFromSeatZero, &["121.2c"], &["several-seats-draw-in-turn-order-from-the-active-seat"]),
     (M::ExertNeverClears, &["701.43a"], &["an-exerted-creature-does-not-untap-next-turn"]),
+    // The same bits hold a "your next untap step" lock.
+    (M::ExertNeverClears, &["502.3"], &["a-real-your-untap-lock-is-used-up-while-another-player-has-the-creature"]),
     (M::CloakHasNoWard, &["701.58a"], &["cloak-puts-the-top-card-face-down-with-ward"]),
     (M::HealRemovesOneMore, &["701.69a"], &["healing-some-damage-removes-only-that-much-marked-damage"]),
     (M::HealOverhealRemovesNothing, &["701.69a"], &["healing-more-than-is-marked-removes-all-marked-damage"]),

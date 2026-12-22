@@ -76,11 +76,15 @@ pub const OBJ_CONNIVED: u8 = 19;
 pub const OBJ_CREWED: u8 = 20;
 /// `DESIGNATE obj, OBJ_SADDLED`: the saddled designation (CR 702.171b).
 pub const OBJ_SADDLED: u8 = 21;
+/// `DESIGNATE obj, OBJ_SKIP_YOUR_UNTAP, seat`: `obj` does not untap during
+/// `seat`'s next untap step, whoever controls it then (CR 109.5, 502.3); not an exert.
+pub const OBJ_SKIP_YOUR_UNTAP: u8 = 24;
 /// Bit in [`EXERT_LINK`]'s value marking a controller-following next-untap
 /// lock (CR 502.3, 611.2a), disjoint from the eight exerting-seat bits `0..8`.
 pub const SKIP_UNTAP_BIT: u16 = 1 << 8;
 /// `LinkSet` link id on a permanent holding the bitmask of seats whose next
-/// untap step skips untapping it (bits `0..8`, CR 701.43a) and
+/// untap step skips untapping it (bits `0..8`: exerted, CR 701.43a, or locked by
+/// [`OBJ_SKIP_YOUR_UNTAP`], so no reader may take a bit as "was exerted") and
 /// [`SKIP_UNTAP_BIT`] for its current controller's next untap step
 /// (CR 502.3, 611.2a), from the engine mark registry.
 pub use crate::marks::link::EXERT as EXERT_LINK;

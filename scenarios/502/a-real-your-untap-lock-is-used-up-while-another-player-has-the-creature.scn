@@ -1,0 +1,70 @@
+# CR 502.3, 109.5, 611.2a: the lock is on one untap step. p2 takes p1's creature
+# (Oracle id 7085d5c6-da96-465e-90cf-8469fcacb474) until end of turn (Oracle id
+# 9d08af23-9f4a-4097-9abc-3b17475ab744) and activates it. p2's next untap step
+# passes while p1 has the creature. p2 then takes it for good (Oracle id
+# 20c20c86-4435-49e0-bbf3-b51c49c2eadd), tapped: it untaps in p2's untap step.
+scenario a-real-your-untap-lock-is-used-up-while-another-player-has-the-creature
+cites 502.3
+source cr-rule 502.3
+seats 2
+format duel
+tag untap turn control oracle
+def "Card A" oracle 7085d5c6-da96-465e-90cf-8469fcacb474
+def "Card B" oracle 9d08af23-9f4a-4097-9abc-3b17475ab744
+def "Card C" oracle 20c20c86-4435-49e0-bbf3-b51c49c2eadd
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @taken
+card p2 hand "Card B" as @steal
+mana p2 {2}{R}
+card p2 battlefield "Card C" tapped as @thief
+card p1 battlefield "Card D" tapped as @idle
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @steal target @taken
+p2 pass
+p1 pass
+p2 activate @taken target p1
+p2 pass
+p1 pass
+p2 pass-to p1 upkeep
+
+[expect]
+untapped @taken
+tapped @thief
+
+[actions]
+p1 op TAP @taken
+p1 op TAP @idle
+p1 pass-to p2 upkeep
+
+[expect]
+controller @taken p1
+tapped @taken
+tapped @idle
+untapped @thief
+
+[actions]
+p2 activate @thief target @taken
+p2 pass
+p1 pass
+
+[expect]
+controller @taken p2
+tapped @taken
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @taken

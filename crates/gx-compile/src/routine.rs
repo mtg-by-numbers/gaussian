@@ -485,7 +485,8 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         }
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
-        Effect::SkipNextUntap(s) => untap_next::line(s, t)?,
+        Effect::SkipNextUntap(s) => untap_next::line(s, false, t)?,
+        Effect::SkipYourNextUntap(s) => untap_next::line(s, true, t)?,
         Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
         Effect::GameRule(r) => turn_rule::game_line(r, t)?,
         Effect::BecomeRenowned(s) => renowned::line(s, t)?,

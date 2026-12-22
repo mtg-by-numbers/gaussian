@@ -1,0 +1,45 @@
+# CR 502.3, 109.5: "your next untap step" of an activated ability is the untap
+# step of the player who activated it. p2 takes p1's creature (Oracle id
+# 7085d5c6-da96-465e-90cf-8469fcacb474) until end of turn with a real spell
+# (Oracle id 9d08af23-9f4a-4097-9abc-3b17475ab744) and activates it. It goes
+# back to p1 and untaps in p1's untap step; p2's own creature does not.
+scenario a-real-your-untap-lock-spares-the-owner-who-gets-the-creature-back
+cites 502.3
+source cr-rule 502.3
+seats 2
+format duel
+tag untap turn control oracle
+def "Card A" oracle 7085d5c6-da96-465e-90cf-8469fcacb474
+def "Card B" oracle 9d08af23-9f4a-4097-9abc-3b17475ab744
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @taken
+card p2 hand "Card B" as @steal
+card p2 battlefield "Card C" tapped as @idle
+mana p2 {2}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @steal target @taken
+p2 pass
+p1 pass
+p2 activate @taken target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 18
+tapped @taken
+controller @taken p2
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+controller @taken p1
+untapped @taken
+tapped @idle

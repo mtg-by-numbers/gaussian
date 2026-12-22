@@ -4,7 +4,8 @@
 //! | `CreateContinuousEffect` | Lowers to |
 //! |---|---|
 //! | `duration: DuringControllersNextUntapStep`, one change `Rule(UntapStep { Skip, One(ControllerOf(Affected)) })`, source `Source` | `Effect::SkipNextUntap(set)` |
-//! | the same over a `Union` of objects ("those creatures") | one `SkipNextUntap` per arm, in one batch (CR 608.2f) |
+//! | `duration: DuringNextUntapStep(AbilityController)`, one change `Rule(UntapStep { Skip, One(AbilityController) })`, on the source ("your next untap step") | `Effect::SkipYourNextUntap(One(Source))`: the step of the ability's controller, whoever controls the source then (CR 109.5) |
+//! | the first over a `Union` of objects ("those creatures") | one `SkipNextUntap` per arm, in one batch (CR 608.2f) |
 //!
 //! The effect names the object's controller as it resolves (CR 608.2h): that
 //! seat's next untap step skips untapping the object, once. Its evaluation is
@@ -28,8 +29,8 @@ use gx_ir::rule::Rule;
 const NEXT_UNTAP: &str = "DuringControllersNextUntapStep";
 
 /// Whether `a` is `duration: DuringNextUntapStep(AbilityController)` on the
-/// source itself (`One(Source)`): the source's controller is the ability's
-/// controller (CR 502.3, 608.2h).
+/// source itself (`One(Source)`): the untap step of the ability's controller
+/// (CR 109.5, 502.3), who need not control the source then.
 fn during_your_next_untap(a: &Value) -> bool {
     let your_step = a
         .get("duration")
@@ -109,7 +110,7 @@ fn skip_next(a: &Value, set: ObjSet) -> Result<Effect, Refusal> {
         if set != ObjSet::One(ObjRef::Source) || !skip_your_untap(c) {
             return Err(shape("untap next changes"));
         }
-        return Ok(Effect::SkipNextUntap(set));
+        return Ok(Effect::SkipYourNextUntap(set));
     }
     match super::rule::change(c) {
         Some(Ok(Change::Rule(r))) if *r == Rule::CantUntap => {}

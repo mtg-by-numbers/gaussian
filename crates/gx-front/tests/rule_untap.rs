@@ -70,7 +70,7 @@ fn the_family_registers_the_untap_step_kinds() {
 
 /// CR 502.3, 611.2a: "this doesn't untap during your next untap step"
 /// (`DuringNextUntapStep(AbilityController)` on `One(Source)`) lowers to
-/// `Effect::SkipNextUntap(One(Source))`; another subject or player refuses.
+/// `Effect::SkipYourNextUntap(One(Source))` (CR 109.5); another subject or player refuses.
 #[test]
 fn source_skip_during_your_next_untap_step_lowers() {
     use gx_front::ir::effect::Effect;
@@ -91,7 +91,7 @@ fn source_skip_during_your_next_untap_step_lowers() {
 
     assert_eq!(
         make(src, you, you),
-        Ok(vec![Effect::SkipNextUntap(ObjSet::One(ObjRef::Source))])
+        Ok(vec![Effect::SkipYourNextUntap(ObjSet::One(ObjRef::Source))])
     );
     assert_eq!(
         make(tgt, you, you),

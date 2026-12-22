@@ -76,6 +76,9 @@ group! {
     /// A real card's "doesn't untap during its controller's next untap step"
     /// marks nothing: the object untaps as usual (wrong, CR 502.3).
     UntapNextUnmarked,
+    /// A real card's "your next untap step" is read as "its controller's": the
+    /// lock follows the creature (wrong, CR 109.5, 502.3).
+    YourUntapItsControllers,
     /// A real card's "tapped this way" count names nothing: the tap fills no
     /// set (wrong, CR 608.2c).
     TappedThisWayEmpty,
@@ -356,7 +359,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UntapNextUnmarked,
         &["502.3"],
-        &["a-real-spell-keeps-its-targets-tapped-through-one-untap-step"],
+        &[
+            "a-real-spell-keeps-its-targets-tapped-through-one-untap-step",
+            "a-real-your-untap-lock-holds-for-the-activator-who-keeps-the-creature",
+        ],
+    ),
+    (
+        M::YourUntapItsControllers,
+        &["502.3"],
+        &[
+            "a-real-your-untap-lock-spares-the-owner-who-gets-the-creature-back",
+            "a-real-your-untap-lock-is-the-activators-when-the-source-is-taken-first",
+            "a-real-your-untap-lock-holds-when-the-activator-takes-the-creature-again",
+        ],
     ),
     (
         M::TappedThisWayEmpty,
@@ -630,6 +645,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PlayerAttacksAnyPlayer, "gx-front::lower::lanes::m1p_raid"),
     (M::RaidConditionDropped, "gx-compile::routine::m1p_raid"),
     (M::UntapNextUnmarked, "gx-compile::routine::untap_next"),
+    (M::YourUntapItsControllers, "gx-compile::routine::untap_next"),
     (M::TappedThisWayEmpty, "gx-compile::routine::each_obj"),
     (M::TargetPlayerRelationDropped, "gx-compile::routine::guards"),
     (M::EventPlayerRelationDropped, "gx-compile::routine::guards"),
@@ -708,6 +724,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PlayerAttacksAnyPlayer => "player-attacks-any-player",
         M::RaidConditionDropped => "raid-condition-dropped",
         M::UntapNextUnmarked => "untap-next-unmarked",
+        M::YourUntapItsControllers => "your-untap-its-controllers",
         M::TappedThisWayEmpty => "tapped-this-way-empty",
         M::TargetPlayerRelationDropped => "target-player-relation-dropped",
         M::EventPlayerRelationDropped => "event-player-relation-dropped",
