@@ -499,9 +499,9 @@ impl Exec<'_> {
 
     /// `GET` of `PIPS` (CR 700.5): the mana symbols of the colours in `mask`
     /// (WUBRG bits 0 to 4) in the mana cost of the permanent `v` names, as its
-    /// copiable values give it (CR 707.2): a hybrid or Phyrexian symbol counts
-    /// once for each of its colours in the mask (CR 700.5a), a generic or
-    /// colourless symbol never, and a face-down permanent, a token with no cost
+    /// copiable values give it (CR 707.2): a symbol counts once when it is
+    /// of any colour in the mask, hybrid or not, a generic or colourless
+    /// symbol never, and a face-down permanent, a token with no cost
     /// or a departed object counts none (CR 708.2).
     fn pips_of<G: EmitStore + Source + ?Sized>(
         &mut self,
