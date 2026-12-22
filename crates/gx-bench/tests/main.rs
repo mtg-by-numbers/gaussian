@@ -101,6 +101,7 @@ files! {
     real_static_conds = "real_static_conds.rs",
     real_statics = "real_statics.rs",
     real_token_back = "real_token_back.rs",
+    real_token_copy_tapped = "real_token_copy_tapped.rs",
     real_tokens = "real_tokens.rs",
     real_trigger_mana = "real_trigger_mana.rs",
     real_trigger_restricted_mana = "real_trigger_restricted_mana.rs",

@@ -50,6 +50,9 @@ const MAX_GRANTS: usize = 2;
 pub struct Rows {
     /// It enters tapped (CR 614.1d).
     pub tapped: bool,
+    /// A token face the effect that makes it creates tapped
+    /// ([`gx_prog::enter::Entry::made_tapped`], CR 111.3, 707.2).
+    pub made_tapped: bool,
     /// It enters tapped when both hold (CR 614.1c, 614.12).
     pub tapped_if: Option<[Cond; 2]>,
     /// A reveal land's test that a card can be revealed (CR 614.1c, 614.12,
@@ -143,6 +146,7 @@ impl Rows {
             devour: pick_counters(self.choose).0,  // CR 702.82a
             amplify: pick_counters(self.choose).1, // CR 702.38a
             tribute: pick_counters(self.choose).2, // CR 702.104a
+            made_tapped: self.made_tapped,         // CR 111.3, 707.2
             prepared: self.prepared,               // CR 723.3a
             bound: self.bound,                     // CR 702.145a
             copy: self.copy.unwrap_or(Cond::NONE),

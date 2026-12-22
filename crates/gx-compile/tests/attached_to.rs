@@ -457,7 +457,7 @@ fn create_tokens_attached_and_put_attached_compile() {
         ..Card::default()
     };
     let rows = tokens::rows(&card(mk(Value::X, T(0), true)), &st).unwrap();
-    assert!(rows.spell.len() == 1 && rows.spell[0].tapped && rows.spell[0].row.enter.tapped);
+    assert!(rows.spell.len() == 1 && rows.spell[0].tapped && rows.spell[0].row.enter.made_tapped);
     assert!(
         tokens::rows(&card(mk(Value::Fixed(0), Source, false)), &st)
             .unwrap()

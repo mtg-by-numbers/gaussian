@@ -1,0 +1,31 @@
+# CR 110.5b, 110.5, 707.2: tapped is a status, not a copiable value. p1's Card A (Oracle
+# id 6ad8011d-3471-4369-9d68-b264cc027487) is tapped; Card B (Oracle id
+# 6c85271c-c711-49b0-a72e-9e576c33714d) enters as a copy of it untapped and pays
+# for Card C (Oracle id e842a4e5-ea0b-43ae-9ed8-93e30f4e7b8a).
+scenario a-real-copy-of-a-card-on-the-battlefield-tapped-enters-untapped
+cites 110.5b
+source cr-rule 110.5b
+seats 2
+format duel
+tag copy oracle
+def "Card A" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Card B" oracle 6c85271c-c711-49b0-a72e-9e576c33714d
+def "Card C" oracle e842a4e5-ea0b-43ae-9ed8-93e30f4e7b8a
+
+[setup]
+card p1 battlefield "Card A" as @ring tapped
+card p1 hand "Card B" as @copy
+card p1 hand "Card C" as @sword
+mana p1 {3}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copy
+p1 pass
+p2 pass
+p1 choose @ring
+
+[expect]
+untapped @copy
+castable @sword
