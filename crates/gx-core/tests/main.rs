@@ -230,6 +230,7 @@ files! {
     identity_life = "identity_life.rs",
     impulse = "impulse.rs",
     investigate_sequential = "investigate_sequential.rs",
+    judge = "judge.rs",
     keyword_combat = "keyword_combat.rs",
     keyword_instances = "keyword_instances.rs",
     kicked_target = "kicked_target.rs",

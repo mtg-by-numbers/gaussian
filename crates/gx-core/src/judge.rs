@@ -1,0 +1,229 @@
+//! `gx-core::judge`: whether a total can still be paid when an object has two uses (CR 601.2g,
+//! 601.2h, 602.2b, 605.3a, 118.3), and a way to pay it.
+//!
+//! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md), "The judge".
+//!
+//! One pure function over a [`Question`]: it reads no store and writes nothing but the caller's
+//! [`Plan`]. Its three callers differ only in what they put in the question: the listing gives a
+//! position; the mana window the position after one more answer (that object in
+//! [`Question::tapped`] or [`Question::gone`], its mana in [`Question::pool`]); automatic payment
+//! takes the first step of the plan.
+//!
+//! Each object is tapped at most once and leaves at most once: for its own ability, for another
+//! source's cost, or for the play's own cost. The search gives each object its two uses, cuts a
+//! branch when a bound from above no longer pays, checks that the uses can be put in an order (an
+//! object leaves after everything else it is used for), and asks [`crate::mana::pays`] at the end. What the question leaves out ([`Question::more`]) and a
+//! search past [`BUDGET`] turn a no into [`Answer::Unknown`], never the other way.
+
+use gx_prog::spell::Pips;
+use gx_state::event::mana;
+
+mod order;
+mod search;
+
+/// Objects a question may name.
+pub const OBJS: usize = 32;
+/// Mana abilities a question may name.
+pub const USES: usize = 48;
+/// The most parts of one mana ability's cost that take other objects.
+pub const TAKES: usize = 2;
+/// The most parts of the play's own cost that take objects.
+pub const OWN: usize = 4;
+/// Payments one search asks the matcher about before it gives up.
+pub const BUDGET: u16 = 256;
+/// Steps a plan may hold.
+pub const STEPS: usize = USES + 2 * OBJS;
+
+/// What a cost does to an object it takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum How {
+    /// Taps it (CR 701.26a).
+    #[default]
+    Tap,
+    /// Moves it into the graveyard: a sacrifice, a discard (CR 701.21a, 701.9a).
+    Leave,
+    /// Moves it away, but not there: an exile from the hand (CR 406.2).
+    Exile,
+    /// Moves a graveyard card away (CR 406.2). A card the payment itself puts there counts for
+    /// it too, which the search does not follow ([`Question::fed`]).
+    Yard,
+}
+
+/// `n` of the objects `from` (a bit each), taken by one part of a cost: for [`How::Yard`] of
+/// those in the graveyard, else of those that are not.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Take {
+    pub from: u32,
+    pub n: u8,
+    pub how: How,
+}
+
+/// The mana one activation adds: up to two mana words, and `n` units of `key` that can each be
+/// any type in `mask` (CR 106.1).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Yield {
+    pub words: [u32; 2],
+    pub key: u16,
+    pub mask: u8,
+    pub n: u8,
+    /// Units that pay a generic pip and nothing else, and are no mana (CR 702.126a).
+    pub generic: u8,
+}
+
+/// A mana ability of an object, or a way to help pay with it. Those of one object stand together
+/// in [`Question::uses`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Use {
+    /// The object whose ability it is.
+    pub obj: u8,
+    /// The caller's name for it (an ability index); the judge does not read it.
+    pub tag: u8,
+    /// Its cost has `{T}`.
+    pub tap: bool,
+    /// Its cost moves its own source away.
+    pub leaves: bool,
+    /// It is made while the total is paid, after every mana ability: a tap for convoke or
+    /// improvise (CR 702.51a, 702.126a, 601.2h). Its object cannot leave for mana before.
+    pub late: bool,
+    /// The life it costs.
+    pub life: u16,
+    /// How often it can be activated: 1 for an ability limited to once, more for counters to
+    /// remove. Two abilities that share one limit are no question for the judge.
+    pub most: u8,
+    /// What its cost takes besides its source (`n` 0: nothing).
+    pub takes: [Take; TAKES],
+    pub add: Yield,
+}
+
+/// What is asked: a position and a play.
+#[derive(Clone, Copy, Debug)]
+pub struct Question<'a> {
+    /// The mana in the pool.
+    pub pool: [u32; mana::CELLS],
+    /// The life the seat can pay, less what the play itself costs (0 when it can pay none).
+    pub life: u32,
+    /// The locked total (CR 601.2f), and the restricted mana it admits (CR 106.6).
+    pub total: Pips,
+    pub admit: u128,
+    /// The mana abilities the seat can activate, those of one object together.
+    pub uses: &'a [Use],
+    /// What the play's own cost takes, a source its `{T}` taps or its cost sacrifices included.
+    pub own: &'a [Take],
+    /// The objects that cannot be tapped (any more), and those that are gone.
+    pub tapped: u32,
+    pub gone: u32,
+    /// The objects that are cards in the graveyard (what a mana ability put there before among
+    /// them; none of their abilities work), and those that pay one generic pip each if
+    /// they are there when the total is paid (delve, CR 702.66a): the cards there, and what a
+    /// cost can put there.
+    pub yard: u32,
+    pub delve: u32,
+    /// Whether the payment itself can put a card into the graveyard that a [`How::Yard`] take
+    /// could take.
+    pub fed: bool,
+    /// Whether the question leaves out something that could only help to pay (a mana ability that
+    /// costs mana, a "tapped for mana" trigger). What could also hurt is no question
+    /// for the judge: the caller does not ask.
+    pub more: bool,
+}
+
+/// Why a question has no answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// [`Question::more`], and nothing in the question pays.
+    More,
+    /// Only cards the payment itself puts into the graveyard could pay ([`Question::fed`], and
+    /// for delve those the play's own cost puts there).
+    Fed,
+    /// The search spent [`BUDGET`].
+    Budget,
+    /// Too many objects, abilities or kinds of mana for the fixed arrays.
+    Room,
+}
+
+/// The judge's answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    /// The total can be paid, by the [`Plan`].
+    Yes,
+    /// No order of the abilities in the question pays the total.
+    No,
+    Unknown(Why),
+}
+
+/// `times` activations of ability `by` ([`Question::uses`]), in a row, and the objects each part
+/// of its cost takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Step {
+    pub by: u8,
+    pub times: u8,
+    pub took: [u32; TAKES],
+}
+
+/// A way to pay, in an order the rules allow: the steps, then the play's own costs.
+#[derive(Clone, Copy, Debug)]
+pub struct Plan {
+    steps: [Step; STEPS],
+    len: u8,
+    /// The objects each part of the play's own cost takes.
+    pub own: [u32; OWN],
+    /// Payments the matcher was asked about.
+    pub leaves: u16,
+}
+
+impl Plan {
+    /// Nothing planned.
+    pub const NONE: Self = Self {
+        steps: [Step {
+            by: 0,
+            times: 0,
+            took: [0; TAKES],
+        }; STEPS],
+        len: 0,
+        own: [0; OWN],
+        leaves: 0,
+    };
+
+    /// The steps, first to last.
+    pub fn steps(&self) -> &[Step] {
+        self.steps.get(..usize::from(self.len)).unwrap_or(&[])
+    }
+
+    fn push(&mut self, s: Step) -> bool {
+        let slot = self.steps.get_mut(usize::from(self.len));
+        self.len += u8::from(slot.is_some());
+        slot.map(|t| *t = s).is_some()
+    }
+}
+
+/// Ability `i` of `q`; one that does nothing past the end.
+fn use_of(q: &Question<'_>, i: u8) -> Use {
+    q.uses.get(usize::from(i)).copied().unwrap_or_default()
+}
+
+/// Whether `q` can be paid, and into `plan` how (CR 601.2g, 601.2h, 605.3a). `plan` is only
+/// meaningful after a yes, but for [`Plan::leaves`].
+pub fn judge(q: &Question<'_>, plan: &mut Plan) -> Answer {
+    (plan.len, plan.own, plan.leaves) = (0, [0; OWN], 0);
+    let fits = |u: &Use| usize::from(u.obj) < OBJS;
+    if q.uses.len() > USES || q.own.len() > OWN || !q.uses.iter().all(fits) {
+        return Answer::Unknown(Why::Room);
+    }
+    let a = search::run(q, false, plan);
+    if a != Answer::No {
+        return a;
+    }
+    if q.more {
+        return Answer::Unknown(Why::More);
+    }
+    // A no stands when even a graveyard with a card for every cost does not pay.
+    let yard = |t: &Take| t.n > 0 && t.how == How::Yard;
+    let asks = q.own.iter().any(yard) || q.uses.iter().any(|u| u.takes.iter().any(yard));
+    if !(asks && q.fed) && (q.delve == 0 || q.own.is_empty()) {
+        return a;
+    }
+    match search::run(q, true, plan) {
+        Answer::Yes => Answer::Unknown(Why::Fed),
+        a => a,
+    }
+}
