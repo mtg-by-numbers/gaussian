@@ -137,7 +137,7 @@ fn reg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && let Some(f) = fold_at(ops, pc)
         {
             if r == f.acc {
-                return fold_value(cx, consts, seat, &f);
+                return fold_value(cx, consts, who, &f);
             }
             if r == f.obj || r == f.val {
                 return None;
@@ -238,11 +238,11 @@ pub(super) fn fold_end(ops: &[Op], head: usize) -> Option<usize> {
 fn fold_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     consts: &[u32],
-    seat: u8,
+    who: (u8, Option<u16>),
     f: &Fold,
 ) -> Option<u32> {
     let mut acc = 0u32;
-    scan(cx, consts, seat, f.filter, |e| {
+    scan(cx, consts, who, f.filter, |e| {
         let v = match f.prop {
             pf::prop::POWER => e.power as i32 as u32,
             pf::prop::TOUGHNESS => e.toughness as i32 as u32,
@@ -299,7 +299,7 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Arg::Imm(k) = ins.args[1] else {
                 return None;
             };
-            count_matches(cx, consts, seat, usize::from(k))
+            count_matches(cx, consts, (seat, me), usize::from(k))
         }
         Opcode::Add
         | Opcode::Sub
@@ -464,24 +464,24 @@ fn arith(op: Opcode, x: u32, y: u32) -> u32 {
 fn count_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     consts: &[u32],
-    seat: u8,
+    who: (u8, Option<u16>),
     k: usize,
 ) -> Option<u32> {
     let mut n = 0u32;
-    scan(cx, consts, seat, k, |_| n = n.saturating_add(1))?;
+    scan(cx, consts, who, k, |_| n = n.saturating_add(1))?;
     Some(n)
 }
 
 /// Calls `each` on the `chars` entry of every object the filter at
-/// `consts[k..]` matches for `seat`; `None` when the filter cannot be answered
-/// from `chars` and the seat alone. The order is not the slots': both callers
+/// `consts[k..]` matches for `who`, a seat and its ability's source slot;
+/// `None` when the filter cannot be answered from `chars` and those two. The order is not the slots': both callers
 /// fold with an operation that commutes (a count, a sum, a greatest). Every
 /// listing asks this for each conditional source, so a filter over the
 /// battlefield walks the battlefield, not every card of every library.
 fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     consts: &[u32],
-    seat: u8,
+    (seat, me): (u8, Option<u16>),
     k: usize,
     mut each: impl FnMut(&ChEntry),
 ) -> Option<()> {
@@ -496,10 +496,16 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let v = cx.d.view();
     // CR 109.5: `COUNT` and `FOR_EACH_OBJ` run for the ability's controller,
     // the seat the scan is building the supply for.
-    let cx_f = FilterCx {
+    let mut cx_f = FilterCx {
         controller: seat,
         ..FilterCx::default()
     };
+    // CR 201.5: "permanents named this" counts by the source's own name,
+    // which a walk with no source cannot answer. Engine point: wrong, the
+    // name is not read, so no object has it.
+    if f.reads_source_name() && !gx_state::mutant::on("mana-count-own-name-unread") {
+        cx_f.source_name = chars::get(&v, usize::from(me?))?.name;
+    }
     let r = cx.g.regions();
     let mut visit = |si: usize, s: &Slot| {
         if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {

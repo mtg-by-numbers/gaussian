@@ -1,0 +1,24 @@
+# CR 605.3b, 109.5: control. p2's copies of Card A (Oracle id
+# 769c45ae-5d49-4815-944e-98790ad4efb0) are not permanents p1 controls, so p1's
+# one adds one mana, too little for Card B (Oracle id
+# a382165d-d715-4836-b1ce-9e5d8dc56fb4).
+scenario a-real-source-that-counts-permanents-by-name-counts-no-opponents
+cites 605.3b
+source cr-rule 605.3b
+seats 2
+format duel
+tag mana cast oracle
+def "Card A" oracle 769c45ae-5d49-4815-944e-98790ad4efb0
+def "Card B" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p2 battlefield "Card A" as @o1
+card p2 battlefield "Card A" as @o2
+card p2 battlefield "Card A" as @o3
+card p1 hand "Card B" as @spell
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell
