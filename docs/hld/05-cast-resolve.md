@@ -489,7 +489,9 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   one is not. The test says nothing, and the item above decides, for a spell
   with convoke, improvise or delve, beside a "tapped for mana" trigger (CR
   106.12a), past 64 sets or 128 walks, and when a walk had no room for its
-  supply. Still listed though they may end in a rollback: an ability with such
+  supply. Beside another source whose cost taps two or more it is listed: a walk
+  lets such a cost take only permanents that make no mana (#6408), so its supply
+  can be short and is no proof. Still listed though they may end in a rollback: an ability with such
   a cost and no `{T}`, a mana ability of another kind that taps the permanent
   such a cost needs, and, for an activation whose own cost taps permanents, one
   that leaves it too few of several.
