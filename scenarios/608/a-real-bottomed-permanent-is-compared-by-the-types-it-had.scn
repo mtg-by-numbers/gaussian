@@ -1,0 +1,46 @@
+# CR 608.2h, 205.2a: the real sorcery (Oracle id
+# afad2e76-4b53-4884-8f96-ba68b0808990) puts its target, a creature, on the bottom of
+# its owner's library, then reveals cards until one shares a card type with it. The
+# target left the battlefield for a hidden zone, so its card types are read as it last
+# had them: the reveal stops at the creature card, past the land on top.
+scenario a-real-bottomed-permanent-is-compared-by-the-types-it-had
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag cast library oracle multiplayer
+def "Card A" oracle afad2e76-4b53-4884-8f96-ba68b0808990
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 battlefield "Card B" as @target
+card p1 library "Card C" as @land
+card p1 library "Card B" as @found
+card p1 library "Card C" as @below
+card p1 library "Card B" as @last
+mana p1 {2}{R}{R}
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @target
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @target library
+zone @found battlefield
+zone @land library
+zone @below library
+zone @last library

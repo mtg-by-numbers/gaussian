@@ -14,7 +14,9 @@
 
 gx_alloc::install!();
 
-use gx_state::event::emit::{TRIG_LKI_WORDS, bytes_to_words, lki_row_facts, lki_to_bytes};
+use gx_state::event::emit::{
+    TRIG_LKI_WORDS, ability_host_row, bytes_to_words, lki_row_facts, lki_to_bytes, source_lki_cause,
+};
 use gx_state::event::push_ability::ACTIVATED_FLAG;
 use gx_state::event::{EmitError, Event, EventKind as K, emit, next_batch, open_mark, rollback};
 use gx_state::facts::{self as reg, lki_spill_kind, to_words};
@@ -383,12 +385,23 @@ fn ability_bare(g: &mut St, d: &mut Dv, src: ObjRef) -> ObjRef {
 
 /// `SourceLki` of `departed`'s image on `ab`, cause bit 1 (the named object).
 fn paid_lki(g: &mut St, d: &mut Dv, ab: ObjRef, departed: ObjRef) -> Result<ObjRef, EmitError> {
+    lki_as(g, d, ab, departed, source_lki_cause::PAID)
+}
+
+/// `SourceLki` of `departed`'s image on `ab` with cause `cause`.
+fn lki_as(
+    g: &mut St,
+    d: &mut Dv,
+    ab: ObjRef,
+    departed: ObjRef,
+    cause: u8,
+) -> Result<ObjRef, EmitError> {
     let p = image(g, departed, 7);
     let batch = next_batch(&mut *g).unwrap();
     let ev = Event::new(K::SourceLki, batch)
         .with_a(0)
         .with_b(ab.to_u32())
-        .with_cause(2);
+        .with_cause(cause);
     em(g, d, ev, &p)
 }
 
@@ -447,4 +460,37 @@ fn ab_copy(g: &St, slot: u16) -> u32 {
         incarnation: g.slots[usize::from(slot)].incarnation,
     }
     .to_u32()
+}
+
+/// (g) CR 608.2h, 303.4: the object an ability's source was attached to, once it has left,
+/// takes the ability's second row, marked as the host's: in `pile` of an activated ability
+/// and in `cast_x` of a triggered one. An object that is not the host is refused, a second
+/// image writes nothing, and the last `PopStack` frees the row.
+#[test]
+fn the_host_of_the_source_is_held_and_released() {
+    for activated in [true, false] {
+        let (mut g, mut d) = game();
+        let [src, host, other] = [101, 102, 103].map(|c| permanent(&mut g, c));
+        g.slots[usize::from(src.slot)].attached = host.to_u32();
+        let ab = ability_bare(&mut g, &mut d, src);
+        let si = usize::from(ab.slot);
+        if !activated {
+            g.slots[si].cast_flags = 0;
+        }
+        let mut put = |g: &mut St, o| lki_as(g, &mut d, ab, o, source_lki_cause::HOST);
+        assert!(matches!(put(&mut g, other), Err(EmitError::BadOperand(_))));
+        assert_eq!(ability_host_row(&g.slots[si]), None);
+        put(&mut g, host).expect("the host's row");
+        put(&mut g, host).expect("a second image writes nothing");
+        assert_eq!(rows(&g).0[0], 1, "one holder");
+        let s = g.slots[si];
+        assert_eq!(ability_host_row(&s), Some(0));
+        assert_eq!(s.cast_x, u16::from(!activated), "row + 1 on a triggered ability");
+        let batch = next_batch(&mut *g).unwrap();
+        let pop = Event::new(K::PopStack, batch)
+            .with_a(ab.to_u32())
+            .with_cause(Cause::Resolve as u8);
+        em(&mut g, &mut d, pop, &[]).expect("pop");
+        assert_eq!(rows(&g).1, 0, "the last pop frees the row");
+    }
 }

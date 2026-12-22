@@ -1,0 +1,45 @@
+# CR 608.2h, 205.2a: the real counterspell (Oracle id
+# 16de96d0-a58e-42a7-9a13-45358542a246) counters a creature spell, then lets its
+# controller cast a spell that shares a card type with it for free. The countered spell
+# has left the stack, so its card types are read as it last had them there: the creature
+# card in hand may be cast, the sorcery card may not.
+scenario a-real-counterspell-lets-a-spell-that-shares-a-type-with-the-countered-one-be-cast
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag cast counter oracle multiplayer
+def "Card A" oracle 16de96d0-a58e-42a7-9a13-45358542a246
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 hand "Card A" as @counter
+card p1 hand "Card B" as @creature
+card p1 hand "Card C" as @sorcery
+card p2 hand "Card B" as @spell
+mana p1 {4}{U}{U}
+mana p2 {G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @spell
+p2 pass
+p3 pass
+p4 pass
+p1 cast @counter target @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell graveyard
+decision p1 choose
+offered choose @creature
+not-offered choose @sorcery

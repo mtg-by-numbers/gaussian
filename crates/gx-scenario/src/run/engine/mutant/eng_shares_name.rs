@@ -15,6 +15,9 @@ group! {
     /// filter for "shares a colour / a card type with" matches no object (wrong,
     /// CR 105.2, 205.2a).
     SharesSigUnread,
+    /// A target the resolving object has moved has no name, colours or card types, not
+    /// the ones it had as it left, so nothing shares one with it (wrong, CR 608.2h).
+    DepartedTargetUnread,
     /// The filter's host is the ability's source itself, which is gone once it was
     /// sacrificed, so no creature takes "enchanted creature or one that shares a
     /// type with it" (wrong, CR 608.2h, 303.4).
@@ -22,6 +25,9 @@ group! {
     /// The host's creature types are not read, so only the host itself is taken
     /// (wrong, CR 205.3m).
     HostTypesUnread,
+    /// A host that has left the battlefield has no creature types, not the ones it had as
+    /// it left, so nothing shares one with it (wrong, CR 608.2h).
+    DepartedHostUnread,
     /// An object with every creature type carries none to share (wrong, CR 702.73a).
     ChangelingTypesUnread,
     /// The creature types of the object a trigger's event is about are not read, so
@@ -50,8 +56,10 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::SharesNameUnread, "shares-name-unread"),
     (M::SharesSigUnread, "shares-sig-unread"),
+    (M::DepartedTargetUnread, "departed-target-shares-nothing"),
     (M::HostRefNamesSource, "host-ref-names-source"),
     (M::HostTypesUnread, "host-types-unread"),
+    (M::DepartedHostUnread, "departed-host-types-unread"),
     (M::ChangelingTypesUnread, "changeling-types-unread"),
     (M::EventTypesUnread, "event-ref-types-unread"),
     (M::EventHeldUnread, "event-ref-held-unread"),
@@ -79,6 +87,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-destroy-takes-each-enchantment-that-shares-a-colour-with-the-target"],
     ),
     (
+        M::DepartedTargetUnread,
+        &["608.2h"],
+        &[
+            "a-real-counterspell-lets-a-spell-that-shares-a-type-with-the-countered-one-be-cast",
+            "a-real-bottomed-permanent-is-compared-by-the-types-it-had",
+        ],
+    ),
+    (
         M::HostRefNamesSource,
         &["205.3m", "608.2h"],
         &["a-real-sacrificed-aura-pumps-each-creature-sharing-a-type-with-its-host"],
@@ -87,6 +103,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::HostTypesUnread,
         &["205.3m", "608.2h"],
         &["a-real-sacrificed-aura-pumps-each-creature-sharing-a-type-with-its-host"],
+    ),
+    (
+        M::DepartedHostUnread,
+        &["608.2h"],
+        &[
+            "a-real-sacrificed-aura-pumps-by-the-types-of-a-host-that-was-destroyed",
+            "a-real-sacrificed-aura-pumps-by-the-types-of-a-host-returned-to-hand",
+            "a-real-upkeep-trigger-of-an-aura-reads-the-types-of-a-host-that-died",
+        ],
     ),
     (
         M::ChangelingTypesUnread,
@@ -134,8 +159,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::SharesNameUnread, "gx-core::filter_cx::targets::fill_names"),
     (M::SharesSigUnread, "gx-core::filter_cx::targets::fill_names"),
+    (M::DepartedTargetUnread, "gx-core::filter_cx::targets::fill_names"),
     (M::HostRefNamesSource, "gx-core::filter_cx::host::fill"),
     (M::HostTypesUnread, "gx-core::filter_cx::host::fill"),
+    (M::DepartedHostUnread, "gx-core::filter_cx::host::fill"),
     (M::ChangelingTypesUnread, "gx-view::chars::subtype::creature_types_of"),
     (M::EventTypesUnread, "gx-core::filter_cx::event_ref::fill"),
     (M::EventHeldUnread, "gx-core::filter_cx::event_ref::fill"),

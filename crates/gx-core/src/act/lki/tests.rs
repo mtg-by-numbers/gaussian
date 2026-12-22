@@ -76,7 +76,7 @@ fn record_for_many_abilities_one_source_share_an_image() {
     let (slots, stack) = stack_of();
     let mut st = StackStage::NEW;
     let res = record_for(
-        (&slots, &[], 4),
+        (&slots, &[], &[], 4),
         &stack,
         SRC.to_u32(),
         PendingImage::ZERO,
@@ -105,7 +105,7 @@ fn record_for_past_source_capacity_stalls() {
     let mut res = Ok(());
     for i in 0..ROWS {
         res = record_for(
-            (&slots, &[], 4),
+            (&slots, &[], &[], 4),
             &stack,
             100 + i as u32,
             PendingImage::ZERO,

@@ -1,0 +1,48 @@
+# CR 608.2h, 205.3m, 113.7a: the real aura (Oracle id
+# 0b5f94be-7e56-44ee-9af2-d664d9f91193) is sacrificed for its ability, and the
+# creature it enchanted is destroyed before the ability resolves. The ability has no
+# target, so it resolves, and reads the creature types that creature had as it left
+# the battlefield: an Elf elsewhere and a changeling (every creature type, CR 702.73a)
+# share one and get +1/+1; a Goblin does not.
+# Four seats: the host and the aura on the first, an Elf on the second, a
+# Goblin on the third, a changeling on the fourth.
+scenario a-real-sacrificed-aura-pumps-by-the-types-of-a-host-that-was-destroyed
+cites 608.2h 205.3m 113.7a
+source cr-rule 608.2h
+seats 4
+format commander
+tag activate attach subtype oracle multiplayer
+def "Card A" oracle 0b5f94be-7e56-44ee-9af2-d664d9f91193
+def "Card B" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Card C" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+def "Card D" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+
+[setup]
+card p1 battlefield "Card B" as @host
+card p1 battlefield "Card A" attached @host as @aura
+card p2 battlefield "Card B" as @elf
+card p3 battlefield "Card C" as @goblin
+card p4 battlefield "Card D" as @kin
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @aura
+p1 op DESTROY @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @aura graveyard
+zone @host graveyard
+power @elf 2
+toughness @elf 2
+power @goblin 2
+toughness @goblin 2
+power @kin 3

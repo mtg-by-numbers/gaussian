@@ -91,7 +91,8 @@ pub(crate) fn departed_seat<G: EmitStore + ?Sized>(g: &mut G, si: Option<usize>)
     use gx_state::event::push_ability::ACTIVATED;
 
     let s = g.regions().slots.get(si?)?;
-    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 {
+    let host_row = gx_state::event::emit::ability_host_row(s).is_some();
+    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 || host_row {
         return None;
     }
     let row = usize::from(s.cast_x.checked_sub(1)?);
