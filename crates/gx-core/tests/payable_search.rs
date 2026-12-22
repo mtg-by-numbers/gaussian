@@ -256,17 +256,23 @@ fn search(boards: &[Vec<usize>]) -> (Wrong, u64) {
     let (mut wrong, mut asked) = (Wrong::new(), 0);
     for cards in boards {
         for mode in [Mode::Plain, Mode::Convoke, Mode::Sacrifice] {
-            asked += board(&table, cards, mode, &mut wrong);
+            asked += board(&table, (cards, cards), mode, &mut wrong);
         }
     }
     (wrong, asked)
 }
 
-/// Asks about one board; the number of questions put.
-fn board(table: &engine::Table, cards: &[usize], mode: Mode, wrong: &mut Wrong) -> u64 {
-    let (ways, orders, mut asked) = (pools(cards, mode), orders(cards), 0);
+/// Asks the listing about `cards` and the player about `told`, the same board but in the test of
+/// the search itself; the number of questions put.
+fn board(
+    table: &engine::Table,
+    (cards, told): (&[usize], &[usize]),
+    mode: Mode,
+    wrong: &mut Wrong,
+) -> u64 {
+    let (ways, orders, mut asked) = (pools(told, mode), orders(cards), 0);
     let names: Vec<_> = cards.iter().map(|&c| CARDS[c].name).collect();
-    for cost in costs(cards, mode) {
+    for cost in costs(told, mode) {
         let want = payable(&ways, cost);
         for flex in [false, true] {
             for order in &orders {
@@ -324,19 +330,19 @@ fn three_sources_are_listed_as_they_pay() {
     hold(&wrong, known::THREES);
 }
 
-/// The known lists hold no spell that is listed and cannot be paid, so here is an engine that lists
-/// one, and the search finds it: it keeps no creature back for the spell's own sacrifice, so the
-/// one creature is that and the mana too (CR 601.2h, 118.3, 118.10).
+/// The known lists hold no spell that is listed and cannot be paid, so here the player is told of
+/// one creature fewer than the board has: the search reports what the listing then offers and the
+/// player cannot pay, one creature being the mana or the spell's own sacrifice (CR 601.2h, 118.3).
 #[test]
 fn a_spell_listed_and_not_payable_is_found() {
-    if !gx_state::mutant::LIVE {
-        return;
-    }
     let at = |n: &str| CARDS.iter().position(|c| c.name == n).unwrap();
-    let ask = || rows(&search(&[vec![at("PLINTH"), at("HUSK")]]).0);
-    assert_eq!(ask(), BTreeMap::new());
-    let wrong = gx_state::mutant::with(Some("cast-sacrifice-leg-unreserved"), ask);
-    assert_eq!(wrong["Sacrifice PLINTH HUSK"], "!0001*4 !0002*4");
+    let (outlet, creature) = (at("PLINTH"), at("HUSK"));
+    let (cards, told) = ([outlet, creature, creature], [outlet, creature]);
+    let (table, mut wrong) = (engine::Table::new(LIFE.into()), Wrong::new());
+    board(&table, (&cards, &cards), Mode::Sacrifice, &mut wrong);
+    assert_eq!(rows(&wrong), BTreeMap::new());
+    board(&table, (&cards, &told), Mode::Sacrifice, &mut wrong);
+    assert_eq!(rows(&wrong)["Sacrifice PLINTH HUSK HUSK"], "!0001*6 !0002*6");
 }
 
 /// The larger search: boards of three and four cards, its wrong answers held to their number by
