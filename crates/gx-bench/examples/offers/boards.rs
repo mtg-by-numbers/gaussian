@@ -440,7 +440,7 @@ pub fn minimize(pool: &Pool, seed: u64, c: &Corpus, f: &Finding, budget: u32) ->
 }
 
 /// Three copies of the board's game at its main-phase decision; `None` when it does not link.
-fn start(
+pub(super) fn start(
     pool: &Pool,
     zones: &[Vec<&'static str>; 3],
     life: u32,
