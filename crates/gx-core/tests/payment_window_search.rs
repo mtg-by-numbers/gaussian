@@ -723,7 +723,8 @@ fn a_source_that_taps_others_offers_what_pays() {
     hold(&found, known::TAPS);
 }
 
-/// The same: any three sources, and the smallest board met whose payment never ends (#6763).
+/// The same: any three sources, and the smallest board met whose payment never ended (#6763):
+/// nothing pays it, and no run of answers left it.
 #[test]
 fn three_sources_offer_what_pays() {
     let (mut found, asked) = search(300, 3, &[&[], &[], &[]]);

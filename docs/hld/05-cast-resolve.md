@@ -1370,7 +1370,11 @@ answering the window with those abilities in slot order, less the
   filter's cost; a source whose mana the payment itself does not admit is
   floated only into a filter whose cost admits it (CR 106.6, 605.1a), so a pair
   for abilities of artifacts pays an artifact's filter with no one-option
-  question. The filter's payers are floated before it, so its own
+  question. A filter that no `{T}` and no limit stops is used only while the
+  pool then covers more of the total (its typed pips first, then all of it), or
+  the rest needs fewer uses of it: else it would turn a unit into its like, or
+  two filters a unit back and forth, until the undo mark is full (CR 601.2g,
+  605.3a, #6666). The filter's payers are floated before it, so its own
   payment (the pool, which pays by the same matching) spends exactly them. A
   cost past two units or sixteen candidates, or a surplus whose spent unit the matching picks wrongly for the rest gives no
   step: the window is posed as without the option, and the cast stays payable
