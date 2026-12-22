@@ -514,6 +514,16 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   permanent such a cost needs, and, for an activation whose own cost taps
   permanents, one
   that leaves it too few of several.
+- **The question which permanent to tap keeps to the same rule.** While a mana
+  ability activated in a cast's or an activation's mana window pays its cost, a
+  permanent is listed only when some set the cost can still take holds it and leaves
+  the total payable, by the test and the bound of the item above
+  (`tap_cost::pick`; CR 601.2g, 118.3; #6734). For a cost of two taps each question
+  asks it again of what is left to pick, and an answer the question does not list is
+  refused. All permanents are listed when none passes, past 64 sets, with convoke,
+  improvise or delve, beside a "tapped for mana" trigger, when a mana ability of the
+  seat costs life or gives up a card or permanent, and outside a payment. Automatic
+  payment asks no such question and picks by its own rule.
 - **The potential less an activation's own sources is read off the full one
   where both walks take the same steps.** An exact full potential that pays
   answers for every permanent left out that is no mana source and that no cost
