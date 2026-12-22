@@ -27,6 +27,9 @@ group! {
     /// Casting a card face down with disguise uses the plain profile instead
     /// of the disguise profile, so it gets no ward {2} (CR 702.168b).
     DisguiseCastPlainProfile,
+    /// A face-down permanent that became a copy turns up for its printed
+    /// card's morph cost, not the copied one (CR 708.10).
+    FaceDownCopyTurnsUpAsPrinted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -41,6 +44,10 @@ pub const POINTS: &[(M, &str)] = &[
         "megamorph-mana-way-adds-counter",
     ),
     (M::DisguiseCastPlainProfile, "disguise-cast-plain-profile"),
+    (
+        M::FaceDownCopyTurnsUpAsPrinted,
+        "face-down-copy-turns-up-as-printed",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -92,6 +99,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.168b"],
         &["a-disguised-creature-has-ward-two"],
     ),
+    (
+        M::FaceDownCopyTurnsUpAsPrinted,
+        &["708.10"],
+        &[
+            "a-face-down-copy-turns-up-for-the-copied-morph-cost",
+            "a-face-down-copy-of-a-megamorph-creature-turns-up-for-its-cost-with-a-counter",
+            "a-face-down-creature-without-morph-copying-a-morph-creature-turns-up-for-that-cost",
+            "a-face-down-morph-creature-copying-a-creature-without-morph-has-no-morph-turn-up",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -106,4 +123,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::special::cost_ability",
     ),
     (M::DisguiseCastPlainProfile, "gx-core::control::cast::propose"),
+    (
+        M::FaceDownCopyTurnsUpAsPrinted,
+        "gx-core::control::special::turn_up_card",
+    ),
 ];
