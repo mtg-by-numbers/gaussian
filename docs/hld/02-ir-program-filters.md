@@ -1121,6 +1121,10 @@ fold(Shuffle of a library, new position p holding the card from order[p]):   // 
       bit(t.set[i], slot at p) = old bit(t.set[i], slot at order[p])
 ```
 
+`COLLECT_NEXT` takes two flags in its operand, read by the sweep for the tokens a replacement adds to a
+creation (`CREATE_EXTRA`, CR 614.1a): `COLLECT_NO_EXTRA` leaves them out, and `COLLECT_SPLIT_EXTRA`
+collects them into the register after the named one.
+
 <details>
 <summary>Full numbers: set registers, 7 rows</summary>
 
@@ -1414,7 +1418,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `UNEARTH` | 0x87 | `obj` | - | - | `LINK`, `DELAYED` | `LinkSet`, `DelayedAdd` | [702](../rules/702-a-zone-permissions.md) | new |
 | `SHIELD` | 0x88 | `val` recipient (0 = none) | `val` remaining (or chosen source ObjRef for `0x81`/`0x82`) | `index` form (`0x00..=0x7F` body row def index; `0x80` plain prevention row; `0x81` `ONCE` chosen-source row for recipient `a`; `0x82` `ONCE` chosen-source row for any recipient) | `SHIELDS`, `INCARNATION` | `ShieldAdd` | [614](../rules/614-616-replacement-prevention.md) | new |
 | `DEAL_DAMAGE_EXCESS` | 0x89 | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [120](../rules/120-damage.md) | new |
-| `COLLECT_NEXT` | 0x8A | `set` | - | - | - | `FrameSet` | [701](../rules/701-moving-cards.md) | new |
+| `COLLECT_NEXT` | 0x8A | `set` (flags: `0x80` leave added tokens out, `0x40` split them into the next set) | - | - | - | `FrameSet` | [701](../rules/701-moving-cards.md) | new |
 | `FIGHT_EACH` | 0x8B | `set` fighters | `set` others | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `FrameSet`, `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [701](../rules/701-moving-cards.md) | new |
 | `HIDEAWAY` | 0x8C | `set` picked cards | `index` link id | - | `ZONE` | `ZoneMove`, `TurnFaceDown`, `LinkSet` | [702](../rules/702-a-triggered.md) | new |
 | `HIDDEN` | 0x8D | `index` link id | - | - | `LINK`, `ZONE`, `CONTROL`, `SEAT_STATUS`, `TURN` | `ZoneMove` | [702](../rules/702-a-triggered.md) | new |
