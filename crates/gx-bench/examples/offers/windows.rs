@@ -24,6 +24,8 @@ const WALKED: usize = 80;
 /// One mana window: the answers' codes that lead to it, and what it lists by what came of it.
 pub struct Window {
     pub path: Vec<u32>,
+    /// A question an activated mana ability asks, not a window (CR 605.3b).
+    pub question: bool,
     /// Some continuation completes the play.
     pub done: Vec<u32>,
     /// None does, or the engine undoes the answer and asks the same window again.
@@ -52,7 +54,8 @@ pub fn of_play(
     budget: u32,
 ) -> Vec<Window> {
     let (mut out, mut queue, mut at) = (vec![], vec![(vec![i], vec![])], 0);
-    while at < queue.len() && at < WALKED && out.len() < WINDOWS {
+    let mut windows = 0;
+    while at < queue.len() && at < WALKED && windows < WINDOWS {
         let (path, codes): (Vec<u16>, Vec<u32>) = queue[at].clone();
         at += 1;
         work.restore(live);
@@ -72,9 +75,11 @@ pub fn of_play(
         }
         let list = work.list(&d);
         let mana = d.topic == Topic::Mana;
+        let question = !mana && codes.iter().any(|&c| class_of(c) == class::MANA);
         here.restore(work);
         let mut w = Window {
             path: codes.clone(),
+            question,
             done: vec![],
             dead: vec![],
             open: vec![],
@@ -103,7 +108,8 @@ pub fn of_play(
                 queue.push((next, codes));
             }
         }
-        if mana {
+        windows += usize::from(mana);
+        if mana || question {
             out.push(w);
         }
     }
@@ -150,8 +156,9 @@ pub fn run(pool: &Pool, c: &Corpus, seeds: impl IntoIterator<Item = u64>, budget
             for (n, v) in n.iter_mut().zip([&w.done, &w.dead, &w.open]) {
                 *n += v.len() as u64;
             }
+            let kind = if w.question { "QUESTION" } else { "WINDOW" };
             println!(
-                "WINDOW {seed} {play:x} [{}] done={} dead={} open={}",
+                "{kind} {seed} {play:x} [{}] done={} dead={} open={}",
                 hex(&w.path),
                 hex(&w.done),
                 hex(&w.dead),
