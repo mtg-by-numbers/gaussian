@@ -1,0 +1,36 @@
+# Two lands that each make any type a land their controller controls could
+# produce, and no other land there: neither can define a type (CR 106.7). The
+# ability may still be activated and adds nothing. The engine lists that as an
+# ability of its own (index 6); the six that add a type are not offered.
+scenario two-could-produce-lands-alone-offer-the-ability-that-adds-none
+cites 106.7
+source cr-rule 106.7
+seats 4
+format duel
+tag mana oracle
+def "Mirror Pool" oracle 67f43ac6-2a58-4b53-b5d7-0330e2a252e2
+def "Stand-in R" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Mirror Pool" as @pool
+card p1 battlefield "Mirror Pool" as @twin
+card p2 battlefield "Stand-in R"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @pool 6
+not-offered activate @pool 0
+not-offered activate @pool 5
+
+[actions]
+p1 activate @pool ability 6
+
+[expect]
+tapped @pool
+pool p1 0
+count p1 stack 0
