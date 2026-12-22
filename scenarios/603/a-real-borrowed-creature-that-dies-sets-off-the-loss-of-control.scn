@@ -1,0 +1,65 @@
+# A real instant (Oracle id adf41d29) takes control of a creature until end of
+# turn and makes a delayed trigger for when its controller loses control of it.
+# An object in a graveyard has no controller (CR 109.4), so control is lost as
+# the creature dies, and the trigger looks back at who controlled it (CR
+# 603.10d). It goes on the stack and does nothing (CR 603.7c, 400.7). Another
+# creature dying triggers nothing, and the record triggers once (CR 603.7b).
+scenario a-real-borrowed-creature-that-dies-sets-off-the-loss-of-control
+cites 603.10d
+source cr-rule 603.10d
+seats 2
+format duel
+tag trigger control oracle
+def "Borrow" oracle adf41d29-403d-4936-9689-3148d103e700
+def "Three Damage" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Small One" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 hand "Borrow" as @borrow
+card p1 hand "Three Damage" as @damage
+card p1 battlefield "Small One" as @mine
+card p2 battlefield "Small One" as @theirs
+card p2 battlefield "Small One" as @other
+mana p1 {U}{R}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @borrow
+p1 choose target @theirs
+p1 pass
+p2 pass
+p1 op DESTROY @mine
+p1 op DESTROY @other
+
+[expect]
+controller @theirs p1
+events TriggerPend 0
+
+[actions]
+p1 cast @damage
+p1 choose target @theirs
+p1 pass
+p2 pass
+
+[expect]
+zone @theirs graveyard
+events TriggerPend 1
+count p1 stack 1
+decision p1 priority main2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+zone @theirs graveyard
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+events TriggerPend 1
