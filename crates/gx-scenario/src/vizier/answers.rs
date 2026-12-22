@@ -85,15 +85,19 @@ impl Driver<'_> {
         };
     }
 
+    /// Whether a regeneration shield was used since the last snapshot and no
+    /// number of the case has named it.
+    pub(super) fn shield_used_since_snapshot(&mut self) -> bool {
+        !self.auto_choice.shields.used
+            && self.eng.shield_uses().unwrap_or(0) > self.auto_choice.shields.uses
+    }
+
     /// A number at priority naming one of a permanent's `n` regeneration shields: the
     /// engine used one when the action just made regenerated a permanent that
     /// had two or more, so no question was asked (CR 616.1). Taken when the
     /// number is 1 to `n`, the chooser controls the permanent, and not twice.
     pub(super) fn regen_shield_number(&mut self, by: usize, n: i64) -> Result<bool, Refusal> {
-        if self.auto_choice.shields.used
-            || !self.at_priority()?
-            || self.eng.shield_uses().unwrap_or(0) <= self.auto_choice.shields.uses
-        {
+        if !self.at_priority()? || !self.shield_used_since_snapshot() {
             return Ok(false);
         }
         let now = self.eng.regen_shields().unwrap_or_default();
