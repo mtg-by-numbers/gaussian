@@ -8,6 +8,7 @@
 
 use crate::trigger::repl_reflex::card_operand;
 use gx_prog::copy::SINGLE_FACED;
+use gx_prog::filter;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::emit::patch::{PatchBody, patch_body_to_words};
 use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face};
@@ -239,7 +240,7 @@ impl Exec<'_> {
             return Ok(());
         }
         let mut v = v;
-        for template in [template, self.single_face_mark(g, src, card)] {
+        for template in [template, self.single_face_mark(g, src, v)] {
             if template == 0 {
                 continue;
             }
@@ -257,19 +258,42 @@ impl Exec<'_> {
         self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped, None), pc)
     }
 
-    /// [`SINGLE_FACED`] when object `src`, whose copiable values are of card
-    /// `card`, is represented by a single-faced card and `card` is
-    /// double-faced (CR 707.8a), else `0`. The card in `src`'s slot is the
-    /// one that represents it, also once it has left the battlefield.
-    fn single_face_mark<G: EmitStore + ?Sized>(&self, g: &mut G, src: u32, card: u16) -> u16 {
+    /// [`SINGLE_FACED`] when object `src`, with copiable values `v` of a
+    /// double-faced card, is represented by a single-faced card (CR 707.8a),
+    /// else `0`; also `0` when `v` has the mark already, which the token takes
+    /// with its chain.
+    fn single_face_mark<G: EmitStore + ?Sized>(&self, g: &mut G, src: u32, v: u32) -> u16 {
         let prog = self.work.derive.prog;
         let double = |c| matches!(prog.layout(c), layout::TRANSFORMING | layout::MODAL);
-        let slot = usize::from(ObjRef::from_u32(src).slot);
-        let own = g.regions().slots.get(slot).map(|s| s.card);
-        match own {
-            Some(own) if double(card) && !double(own) => SINGLE_FACED,
+        if !double(copy_val::card(v))
+            || gx_view::chars::marked_single_faced(g.regions().patches, copy_val::patch(v))
+        {
+            return 0;
+        }
+        match self.representing_card(g, src) {
+            Some(c) if !double(c) => SINGLE_FACED,
             _ => 0,
         }
+    }
+
+    /// The card that represents, or represented, object `src`. While its slot
+    /// stands for `src` that is the slot's card. Once `src` is gone, a card
+    /// is still in its slot; a token's slot is freed when it ceases to exist
+    /// and `alloc_slot` hands out the lowest free one again, and its held LKI
+    /// does not say which card it was: `None`.
+    fn representing_card<G: EmitStore + ?Sized>(&self, g: &mut G, src: u32) -> Option<u16> {
+        let o = ObjRef::from_u32(src);
+        let si = usize::from(o.slot);
+        if live(g, src).is_none() {
+            let e = crate::act::held_lki(g, self.group, src)?;
+            if gx_view::chars::status(&e) >> filter::status::TOKEN & 1 != 0 {
+                return None;
+            }
+        }
+        let s = *g.regions().slots.get(si)?;
+        let made = status::TOKEN | status::COPY;
+        (s.zone != zone::NONE && (s.incarnation == o.incarnation || s.status & made == 0))
+            .then_some(s.card)
     }
 
     /// Reuses an identical staged `PatchAdd` in this batch, or (nothing staged
