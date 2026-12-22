@@ -308,6 +308,7 @@ impl Driver<'_> {
         self.at = at;
         let resume = self.prepare_act(a)?;
         let res = match a {
+            _ if self.answer_form(a)? => Ok(()),
             Act::Pass(p) => {
                 let before = self.pass_snapshot()?;
                 self.apply(*p, Verb::Pass, Vec::new())

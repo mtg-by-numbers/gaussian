@@ -129,6 +129,7 @@ files! {
     vizier_numbers = "vizier_numbers.rs",
     vizier_observe = "vizier_observe.rs",
     vizier_payment = "vizier_payment.rs",
+    vizier_pick_forms = "vizier_pick_forms.rs",
     vizier_pick_lists = "vizier_pick_lists.rs",
     vizier_picks = "vizier_picks.rs",
     vizier_pool = "vizier_pool.rs",

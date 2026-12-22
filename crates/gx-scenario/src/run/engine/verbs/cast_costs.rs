@@ -367,7 +367,10 @@ impl<G: Layout> Game<G> {
                     matches!(lk, leg::SACRIFICE | spell_legs::BEHOLD | leg::TAP_UNTAPPED)
                 }
                 "discard" => lk == leg::DISCARD,
-                "exile" => lk == spell_legs::EXILE_FROM_GRAVEYARD,
+                "exile" => matches!(
+                    lk,
+                    spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::EXILE_GY_X
+                ),
                 _ => false,
             };
             if !ok {
