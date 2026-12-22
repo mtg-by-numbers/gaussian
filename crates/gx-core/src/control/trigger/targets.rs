@@ -27,7 +27,7 @@
 
 use gx_prog::spell::Spell;
 use gx_prog::spell::Trigger;
-use gx_state::event::emit::MODE_TAG;
+use gx_state::event::emit::{MODE_TAG, ability_tag_word};
 use gx_state::event::{
     EmitError, Event, EventKind as K, commit_guard, guard, stack_word, undo_guard,
 };
@@ -153,19 +153,48 @@ pub(crate) fn mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 }
 
 /// The mode memory's link id and the mode bits already chosen for `source`,
-/// `None` for a trigger with no memory (`Program::mode_history`).
+/// `None` for a trigger with no memory (`Program::mode_history`). A source
+/// that has left holds no new mark, so the modes its waiting triggers chose
+/// are read off the stack as well ([`stacked_modes`]).
 fn chosen_modes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     t: &Spell<'_>,
     source: u32,
 ) -> Option<(u16, u16)> {
     let id = crate::marks::modes_link(cx.env.derive.prog.mode_history(t.routine))?;
-    Some((id, crate::marks::link_value(cx.g, source, id)))
+    let mut bits = crate::marks::link_value(cx.g, source, id);
+    let r = cx.g.regions();
+    // Engine point (CR 603.10a, 700.2b): wrong, a departed source's waiting
+    // triggers forget each other's modes.
+    if gx_state::store::resolve(r.slots, ObjRef::from_u32(source)).is_none()
+        && !gx_state::mutant::on("departed-source-modes-forgotten")
+    {
+        bits |= stacked_modes(&r, t.routine, source);
+    }
+    Some((id, bits))
+}
+
+/// The mode bits of the abilities of `source` with routine `routine` on the
+/// stack (CR 603.3c, 700.2b). Triggers of an object that has left all wait
+/// together, so each is still there while the next one's mode is chosen; they
+/// are triggers of the same object, which looks back (603.10a).
+fn stacked_modes<B>(r: &gx_state::event::emit::Regions<'_, B>, routine: u16, source: u32) -> u16 {
+    zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
+        .iter()
+        .map(|&x| usize::from(x))
+        .filter(|&x| {
+            r.slots
+                .get(x)
+                .is_some_and(|s| s.stack_source == source && s.stack_ability == routine)
+        })
+        .filter_map(|x| ability_tag_word(r.slots, r.choices, x, MODE_TAG))
+        .fold(0, |bits, w| bits | (w & !MODE_TAG) as u16)
 }
 
 /// Marks mode `m` chosen on `source` when the trigger remembers its modes
 /// (CR 700.2b): one `LinkSet` of the mode bits so far. A source gone from its
-/// zone is a new object hereafter (CR 400.7): nothing is marked.
+/// zone can hold no mark (CR 400.7): the mode word of the stack ability is its
+/// record ([`stacked_modes`]).
 pub(crate) fn mark_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     t: &Spell<'_>,
