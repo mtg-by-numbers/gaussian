@@ -1,0 +1,54 @@
+# Three seats. The same real creature (Oracle id
+# 8ccb3bca-73da-450d-a9d0-61d3e2bd05a5), and p2 has a real card with dredge 3
+# (Oracle id 64446130-46d0-4129-a718-ed6a04218100) in the graveyard. p2 names
+# two; p3 is asked for a number next (CR 101.4, 608.2e), and only then, as p2
+# draws, is p2 asked whether to replace the first draw.
+scenario each-player-names-a-number-of-cards-before-a-draw-is-replaced
+cites 101.4
+source cr-rule 101.4
+seats 3
+format duel
+tag draw replacement decision oracle multiplayer
+def "Card A" oracle 8ccb3bca-73da-450d-a9d0-61d3e2bd05a5
+def "Card B" oracle 64446130-46d0-4129-a718-ed6a04218100
+
+[setup]
+card p1 hand "Card A" as @it
+card p2 graveyard "Card B" as @back
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @it
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p2 choose 2
+
+[expect]
+decision p3 choose
+zone @back graveyard
+
+[actions]
+p3 choose 1
+
+[expect]
+decision p2 choose
+count p3 hand 0
+
+[actions]
+p2 choose @back
+
+[expect]
+zone @back hand
+count p2 hand 2
+count p2 graveyard 3
+count p3 hand 1
+decision p1 priority main1

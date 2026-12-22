@@ -11,7 +11,8 @@
 //! asked (`OPTION_LIVE`, CR 800.4g would pass the choice on, but no answer could change the draw)
 //! and delivers no answer, so `rD` stays 0 and the `DRAW` of a departed seat does nothing
 //! (CR 800.4a). An answer of 0 draws nothing: no `Draw` event is made.
-//! Refused: a count that is not a fixed number from 1 to `OPTION_MAX - 1`, and
+//! For each player, every seat is asked before any seat draws (CR 608.2e,
+//! [`players::draws`](super::players)). Refused: a count that is not a fixed number from 1 to `OPTION_MAX - 1`, and
 //! a position inside a union batch (the choice would split it).
 
 use gx_ir::filter::PlayerRef;
@@ -27,6 +28,20 @@ pub(super) fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    let seat = value::player(player, t)?;
+    let d = ask(&seat, n, c, t)?;
+    draw(&seat, n, d, t);
+    Ok(())
+}
+
+/// Asks the player `seat` for a number of cards from 0 to `n`, into the
+/// register returned.
+pub(super) fn ask(
+    seat: &str,
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<u8, Refusal> {
     let Value::Fixed(n) = *n else {
         return Err("engine:draw up to a computed number".into());
     };
@@ -38,14 +53,13 @@ pub(super) fn line(
         return Err("engine:draw up to inside a batch".into());
     }
     c.library = true;
-    let seat = value::player(player, t)?;
     let d = t.reg()?;
     // Wrong compile (`mutant::draw_up_to`): the controller is asked, not the
     // player who draws.
     let asked = if crate::toggle::on("draw-up-to-asks-the-controller") {
         "ctx.controller"
     } else {
-        &seat
+        seat
     };
     if crate::toggle::on("split-found-choice-skipped") {
         // Wrong compile (rule-wide `MayForced`, CR 608.2d): never asked, so the
@@ -57,11 +71,16 @@ pub(super) fn line(
             (gx_prog::op::OPTION_BASE + answers) | gx_prog::op::OPTION_LIVE
         ));
     }
+    Ok(d)
+}
+
+/// The draw of the number in register `d` by the player `seat`.
+pub(super) fn draw(seat: &str, n: &Value, d: u8, t: &mut Text<'_>) {
     // Wrong compile (`mutant::draw_up_to`): the answer is ignored, all N are drawn.
-    if crate::toggle::on("draw-up-to-draws-all") {
-        t.lines.push(format!("DRAW {seat}, #{}", answers - 1));
-    } else {
-        t.lines.push(format!("DRAW {seat}, r{d}"));
+    match n {
+        Value::Fixed(n) if crate::toggle::on("draw-up-to-draws-all") => {
+            t.lines.push(format!("DRAW {seat}, #{n}"));
+        }
+        _ => t.lines.push(format!("DRAW {seat}, r{d}")),
     }
-    Ok(())
 }

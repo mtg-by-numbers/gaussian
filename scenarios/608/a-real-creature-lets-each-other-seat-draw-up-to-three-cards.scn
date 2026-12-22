@@ -3,7 +3,8 @@
 # cards. Each of the three others is asked once, with the answers 0 to 3 (CR
 # 121.2, 608.2d), in turn order and never the controller: the second seat takes
 # two, the third none, the fourth three. The controller is never asked and draws
-# nothing, and a choice of none is no draw at all.
+# nothing, and a choice of none is no draw at all. The three numbers are named
+# before anyone draws (CR 101.4, 608.2e).
 scenario a-real-creature-lets-each-other-seat-draw-up-to-three-cards
 cites 608.2d
 source cr-rule 608.2d
@@ -51,13 +52,14 @@ p2 choose 2
 
 [expect]
 decision p3 choose
-count p2 hand 2
+count p2 hand 0
 
 [actions]
 p3 choose 0
 
 [expect]
 decision p4 choose
+count p2 hand 0
 count p3 hand 0
 
 [actions]

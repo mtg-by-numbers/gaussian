@@ -1,7 +1,8 @@
 # Four seats. The third seat has conceded. A real creature (Oracle id
 # 8ccb3bca-73da-450d-a9d0-61d3e2bd05a5) lets each player but its controller
 # draw up to three cards as it enters: the second seat is asked, then the
-# fourth, and the departed seat is never asked (CR 800.4a, 121.2).
+# fourth, and the departed seat is never asked (CR 800.4a, 121.2). Both name
+# their numbers before either draws (CR 101.4, 608.2e).
 scenario a-departed-seat-is-not-asked-how-many-cards-to-draw
 cites 608.2d
 source cr-rule 608.2d
@@ -46,11 +47,12 @@ p2 choose 1
 
 [expect]
 decision p4 choose
-count p2 hand 1
+count p2 hand 0
 
 [actions]
 p4 choose 3
 
 [expect]
+count p2 hand 1
 count p4 hand 3
 events Draw 4
