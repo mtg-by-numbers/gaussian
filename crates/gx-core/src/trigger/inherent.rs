@@ -60,8 +60,9 @@ pub use crate::marks::routine::RING_DAMAGE_LOSE3;
 pub use crate::marks::routine::RING_BLOCKED_SAC;
 
 /// Delayed end-of-combat sacrifice trigger created by [`RING_BLOCKED_SAC`]
-/// (CR 701.54c). `stack_source` carries the blocker's exact `ObjRef`. From the
-/// engine mark registry.
+/// (CR 701.54c). `stack_source` carries the blocker's exact `ObjRef`. Whoever
+/// controls the blocker then sacrifices it, so no control test applies. From
+/// the engine mark registry.
 pub use crate::marks::routine::RING_EOC_SAC;
 
 /// Delayed end-step exile trigger created by `UNEARTH` (CR 702.84a, 603.7).
@@ -70,9 +71,10 @@ pub use crate::marks::routine::RING_EOC_SAC;
 pub use crate::marks::routine::UNEARTH_EXILE;
 
 /// Delayed end-step triggers of dash, blitz and warp (CR 702.109a, 702.152a,
-/// 702.185a), written by `control::cast::origin::rider`. From the engine mark
-/// registry.
-pub use crate::marks::routine::{BLITZ_SAC, DASH_RETURN, SPEED_UP, WARP_EXILE};
+/// 702.185a), written by `control::cast::origin::rider`, and decayed's delayed
+/// end-of-combat sacrifice (CR 702.147a), written by `resolving`. From the
+/// engine mark registry.
+pub use crate::marks::routine::{BLITZ_SAC, DASH_RETURN, DECAYED_SAC, SPEED_UP, WARP_EXILE};
 
 /// Whether `ability` is one of this module's inherent ability codes.
 #[inline]
@@ -90,6 +92,7 @@ pub const fn is_inherent(ability: u16) -> bool {
             | UNEARTH_EXILE
             | DASH_RETURN
             | BLITZ_SAC
+            | DECAYED_SAC
             | WARP_EXILE
             | SPEED_UP
             | super::siege::SIEGE_DEFEAT
@@ -556,10 +559,13 @@ pub(super) fn resolve_effect(
         return k;
     }
     if ability == RING_EOC_SAC {
+        // Engine point (CR 701.54c): only the Ring's own controller sacrifices.
+        let own = gx_state::mutant::on("ring-sac-by-its-controller");
         if let Some(si) = gx_state::store::resolve(slots, ObjRef::from_u32(source))
             && let Some(s) = slots.get(usize::from(si))
             && s.zone == zone::battlefield(seats.len())
             && s.status & zone::status::PHASED_OUT == 0
+            && (!own || s.controller() == ctl)
         {
             let gy = zone::graveyard(usize::from(s.owner()));
             put(Event::zone_move(
@@ -571,7 +577,7 @@ pub(super) fn resolve_effect(
         }
         return k;
     }
-    if ability == DASH_RETURN || ability == BLITZ_SAC {
+    if matches!(ability, DASH_RETURN | BLITZ_SAC | DECAYED_SAC) {
         if let Some(e) = rider_move(slots, seats.len(), (source, ability), ctl) {
             put(e);
         }
@@ -652,8 +658,8 @@ fn seat_inherent_effect(
     )
 }
 
-/// The move of dash's return or blitz's sacrifice (CR 702.109a, 702.152a):
-/// the permanent `source` names, still on the battlefield and phased in
+/// The move of dash's return or of blitz's or decayed's sacrifice
+/// (CR 702.109a, 702.152a, 702.147a): the permanent `source` names, still on the battlefield and phased in
 /// (CR 400.7, 702.26b), to its owner's hand or, sacrificed, to its owner's
 /// graveyard; `None` otherwise.
 fn rider_move(
@@ -666,12 +672,17 @@ fn rider_move(
     let s = slots
         .get(usize::from(si))
         .filter(|s| s.zone == zone::battlefield(n) && s.status & zone::status::PHASED_OUT == 0)?;
-    // CR 701.21a, 702.152a: a seat sacrifices only a permanent it controls, so
-    // blitz's trigger does nothing once another seat controls the permanent
-    // (the scoped point `BlitzSacksStolen` skips the test). Dash's return to
-    // its owner's hand needs no control (CR 702.109a).
-    if ability == BLITZ_SAC && s.controller() != ctl && !gx_state::mutant::on("blitz-sacks-stolen")
-    {
+    // CR 701.21a, 702.152a, 702.147a: a seat sacrifices only a permanent it
+    // controls, so blitz's and decayed's triggers do nothing once another seat
+    // controls the permanent (the scoped points `BlitzSacksStolen` and
+    // `SacksStolen` skip the test). Dash's return to its owner's hand needs no
+    // control (CR 702.109a).
+    let sacks_stolen = match ability {
+        BLITZ_SAC => gx_state::mutant::on("blitz-sacks-stolen"),
+        DECAYED_SAC => gx_state::mutant::on("decayed-sacks-stolen"),
+        _ => true,
+    };
+    if s.controller() != ctl && !sacks_stolen {
         return None;
     }
     let owner = usize::from(s.owner());

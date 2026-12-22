@@ -117,12 +117,20 @@ where
             .slots
             .get(si)
             .map(|s| (s.stack_ability, s.stack_source, s.controller()));
-        if let Some((inherent::RING_BLOCKED_SAC | keyword::DECAYED_ATTACK, blocker, ctl)) = special
+        if let Some((
+            cause @ (inherent::RING_BLOCKED_SAC | keyword::DECAYED_ATTACK),
+            blocker,
+            ctl,
+        )) = special
         {
             let rec = Delayed {
                 source: blocker,
                 named: 0,
-                routine: inherent::RING_EOC_SAC,
+                routine: if cause == keyword::DECAYED_ATTACK {
+                    inherent::DECAYED_SAC
+                } else {
+                    inherent::RING_EOC_SAC
+                },
                 subject_filter: 0,
                 named_lki: NO_LKI,
                 expires: u16::MAX,

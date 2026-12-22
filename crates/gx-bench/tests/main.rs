@@ -63,6 +63,7 @@ files! {
     real_copyex = "real_copyex.rs",
     real_costred = "real_costred.rs",
     real_cycling = "real_cycling.rs",
+    real_decayed_taken = "real_decayed_taken.rs",
     real_defaults_audit = "real_defaults_audit.rs",
     real_dies_exile = "real_dies_exile.rs",
     real_discard = "real_discard.rs",
