@@ -183,6 +183,9 @@ group! {
     /// The controller names the opponent who will choose a pile before the piles are made
     /// (wrong, CR 608.2c, 608.2d).
     PilesNameChooserFirst,
+    /// Nobody else is asked for a pile when its chooser has left the game: one is taken
+    /// (wrong, CR 800.4g).
+    PileChoiceLostWithItsChooser,
     /// A real card's chosen pile is treated as one object: one card of it goes to the hand
     /// and the rest of the pile goes with the other pile (wrong, CR 700.3b).
     PileIsOneObject,
@@ -497,6 +500,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::PileChoiceLostWithItsChooser,
+        &["800.4g"],
+        &[
+            "a-pile-choice-passes-to-another-opponent-when-the-chooser-leaves",
+            "a-graveyard-pile-choice-passes-to-the-last-opponent-when-the-chooser-leaves",
+        ],
+    ),
+    (
         M::PileIsOneObject,
         &["700.3b"],
         &["a-chosen-pile-moves-as-its-cards-not-as-one-object"],
@@ -678,6 +689,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PileSetIsOneObject, "gx-compile::routine::pile_set"),
     (M::PilesYouChoose, "gx-compile::routine::piles"),
     (M::PilesNameChooserFirst, "gx-compile::routine::piles"),
+    (M::PileChoiceLostWithItsChooser, "gx-compile::routine::piles"),
     (M::PileIsOneObject, "gx-compile::routine::piles"),
     (M::HeldCreatedEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldSourceCardEmpty, "gx-compile::routine::delayed_trigger"),
@@ -757,6 +769,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PileSetIsOneObject => "pile-set-is-one-object",
         M::PilesYouChoose => "piles-you-choose",
         M::PilesNameChooserFirst => "piles-name-chooser-first",
+        M::PileChoiceLostWithItsChooser => "pile-choice-lost-with-its-chooser",
         M::PileIsOneObject => "pile-is-one-object",
         M::HeldCreatedEmpty => "held-created-empty",
         M::HeldSourceCardEmpty => "held-source-card-empty",

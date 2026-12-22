@@ -9,7 +9,7 @@
 //! | the cards | `TAKE_TOP s1, ctx.controller, #n`, a `REVEAL` of each to every seat | 701.20a, 700.3c |
 //! | the opponent | `CHOOSE_SEAT` by the controller among the other seats (the mask `255 - 2^controller`), the picked mask turned to its seat by seven `LT`/`SUB` steps; no opponent left ends the routine. It is asked where the card first names the opponent: before the split when the opponent separates, after it when the opponent chooses the pile (`RevealPilesChosen`) | 608.2c, 608.2d, 700.3, 800.4a |
 //! | the split | `SEARCH` of any number of `s1`'s cards by the separator (the look-choice bit) into `s0`; `SET_OP s1, s0, #3`: `s0` is one pile, `s1` the other, either may be empty | 700.3a, 700.3d |
-//! | the pick | `CHOOSE_MAY` by the controller: yes takes `s0`, no takes `s1` (the two are swapped through a free set register) | 700.3 |
+//! | the pick | a yes or no by the controller, or a choice of two options by an opponent ([`pick`]): 1 (yes) takes `s0`, 0 takes `s1` (the two are swapped through a free set register) | 700.3, 800.4g |
 //! | the piles | the pile taken `MOVE_SET` to the hand; the other ordered onto the bottom one card at a time by the controller (`m1p_look::order_rest`, rest `BottomChosen`) or `MOVE_SET` to the graveyard (rest `Graveyard`) | 401.4, 400.6 |
 //!
 //! The cards never leave the library while they are separated (CR 700.3c). Refused by name: a
@@ -22,6 +22,7 @@ use crate::filter::Refusal;
 use crate::routine::{Compiled, Text, filter_ref, sacrifice};
 use gx_ir::filter::{Filter, PlayerRef};
 use gx_ir::library::{Library, Rest};
+use gx_prog::op::OPTION_BASE;
 
 /// `MOVE_SET`'s zone operand: the owner's hand.
 const HAND: u16 = 1;
@@ -114,9 +115,9 @@ fn line(
     if !late {
         split(&separator, t);
     }
-    // CR 700.3: the chooser takes a pile; yes is the separator's picks (`s0`).
+    // CR 700.3: the chooser takes a pile; option 1 is the separator's picks (`s0`).
     let spare = sacrifice::free_set(t, "piles")?;
-    t.lines.push(format!("CHOOSE_MAY r{tmp}, {chooser}"));
+    t.lines.push(pick(tmp, &chooser));
     let keep = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("SET_OP s{spare}, s0, #1"));
@@ -145,6 +146,18 @@ fn line(
         *l = format!("JUMP_IF_NOT r{mask}, #{end}");
     }
     Ok(())
+}
+
+/// The choice of a pile by `chooser` into `r{to}`, 1 or 0. The controller's is a yes or no: the
+/// spell leaves the game with them. Another player's is one of two options, which another
+/// player makes when the chooser has left (CR 800.4g); a yes or no would be declined, as a
+/// choice whether to pay is (CR 800.4f).
+pub(super) fn pick(to: u8, chooser: &str) -> String {
+    // The wrong compile (CR 800.4g) poses every chooser a yes or no.
+    if chooser == "ctx.controller" || crate::toggle::on("pile-choice-lost-with-its-chooser") {
+        return format!("CHOOSE_MAY r{to}, {chooser}");
+    }
+    format!("CHOOSE_VALUE r{to}, #{}, {chooser}", OPTION_BASE + 2)
 }
 
 /// The registers of [`opponent`].
