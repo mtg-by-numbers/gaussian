@@ -1,3 +1,4 @@
+// card-data: none (hand-built cards)
 //! Clean-room `gx-server::shadow` anti-clairvoyance (`TestNoLeak`), staging,
 //! stubbed-card resilience and candidate-mapping integration tests.
 

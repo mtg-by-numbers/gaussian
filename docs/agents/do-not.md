@@ -13,7 +13,13 @@ The mistakes that keep coming back, each with the evidence that it happened and 
 ## Landing
 
 6. **Do not squash onto a moving ref.** Fetch once, name the SHA (`S=$(git rev-parse origin/main)`), rebase onto `$S`, and squash against that SHA. A squash against a ref that main advanced under you carries other pull requests' commits or drops yours (seat rule recorded 2026-12-06).
-7. **Do not put two concerns in one pull request, or more than 1,000 production lines.** #2056 was a 1,811-line pull request that passed every per-file check and was too large to review. Production lines leave out tests, scenarios, docs and pins; the hook warns over 600 and refuses over 1,000, and `tools/orch/preflight.sh` shows the count (owner decision 2026-12-19, D-SIZE-1219). Do not pad a slice with tests to reach a line count, and do not split a file only because it passes 750 lines: split it when `tools/static/report.sh hotspots` names it.
+7. **Do not put two concerns in one pull request, or more than 1,000 production lines.** #2056 was a 1,811-line pull request that passed every per-file check and was too large to review. Production lines leave out tests, scenarios, docs and pins; the hook warns over 600 and refuses over 1,000, and `tools/orch/preflight.sh` shows the count (owner decision 2026-12-19, D-SIZE-1219). Do not pad a slice with tests to reach a line count, and do not split a file only because it passes 750 lines: split it when `tools/static/report.sh hotspots` names it. A batch of small fixes, each with its own test, is one concern (rule 14).
+
+14. **Do not test everything for every small change.** On 2026-12-22 each small fix had a speed check on head and base, a local combined run and its own CI run, one fix at a time, and landing was slow. Batch small fixes into one pull request, run only the tests of what changed (rule 2: and of the crates that depend on it), let CI run the rest once, and let the full run on main be the backstop. The size cap of rule 7 still holds for the batch. Measure speed where a gated path changes, once for the batch.
+
+## Checks
+
+15. **Do not ask only whether a listed play finishes; ask whether each answer inside it can.** The listed-play check passed a cast as soon as one path through its payment window completed, while the window offered picks after which no path could pay (#6734: on a board with two sources that each tap another permanent, ten colours offered, two that can pay). A bot found it: 72 of 133 undone actions in games came from such a pick. A check over a choice tries every option the engine offers, at every step, and counts undone actions in real games.
 
 ## Measuring
 

@@ -1,3 +1,4 @@
+// card-data: none (hand-built cards)
 //! The real-card program's link step for emblems (CR 114.1, 114.3): a hand-built
 //! card whose spell creates a token and then an emblem gets a card id past the
 //! cards for each, written over `CREATE_TOKEN`'s argument 1 and

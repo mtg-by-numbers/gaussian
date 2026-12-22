@@ -65,6 +65,7 @@ import ast
 import pathlib
 import re
 import sys
+import tempfile
 import unittest
 
 
@@ -86,10 +87,11 @@ READERS = {
 }
 
 READER_PATTERN = re.compile("|".join(re.escape(m) for m in READERS))
-# The calls that open the pinned release itself. `oracle_pins_test.py` has the same rule, as a
-# Bazel test that no pull request ran: 37 tests were unlisted, so they skipped in CI and passed.
-RELEASE_PATTERN = re.compile(r"default_dir\(|Release::open")
-CARD_DATA_NONE = re.compile(r"^//\s*card-data:\s*none\b[\s:(]*\w")
+# The calls that open the pinned release itself, and `gx-bench`'s `real` module that loads it.
+# This rule ran in `oracle_pins_test.py` too, a Bazel test whose sandbox has no crates tree, so
+# it returned early there and six test files broke it unseen (#6659).
+RELEASE_PATTERN = re.compile(r"default_dir\(|Release::open|\breal::")
+CARD_DATA_NONE = re.compile(r"^//[ \t]*card-data:[ \t]*none\b[ \t:(]*\w")
 CENSUS_DECL = "gx_census("
 # A `tests/<dir>/` that is a helper, not a test: it holds the reader (`Index::open(`) its callers
 # are named for through `READERS`, and no `gx_tests` target is named after it.
@@ -111,10 +113,9 @@ ROOT: pathlib.Path | None = None
 # tools/build/tests.bzl). A crate gets a line here when it gets a BUILD file.
 CRATE_SOURCES_BZL = "tools/build/crate_sources.bzl"
 
-# Crates whose data tests are scheduled for a later brief (part of #479): the
-# same crates as `oracle_pins_test.py`'s PENDING_CARD_DATA_CRATES, whose data
-# tests do not read the release through `@oracle_grammar` yet. Drop each entry
-# as its crate adds `census_data = [...]`; the guard fails if one already has.
+# Crates whose data tests are scheduled for a later brief (part of #479): their
+# data tests do not read the release through `@oracle_grammar` yet. Drop each entry
+# as its crate adds `card_data` or `census_data`; the guard fails if one already has.
 PENDING_CENSUS_CRATES = frozenset({
     "gx-client",
 })
@@ -264,6 +265,20 @@ def read_test_sources(tests_dir: pathlib.Path) -> dict[str, str]:
     return out
 
 
+def release_missing(tests_dir: pathlib.Path, card: set[str], crate: str) -> list[str]:
+    """One line per test file of a crate that opens the release and is not in `card_data`."""
+    missing: list[str] = []
+    if not tests_dir.is_dir():
+        return missing
+    for rs in sorted(tests_dir.rglob("*.rs")):
+        text = rs.read_text(encoding="utf-8")
+        hit = RELEASE_PATTERN.search(strip_line_comments(text))
+        name = test_name_for_path(tests_dir, rs)
+        if hit and name not in card and not CARD_DATA_NONE.match(text):
+            missing.append(f"crates/{crate}: test `{name}` ({hit.group(0)})")
+    return missing
+
+
 class CensusDataTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -318,21 +333,47 @@ class CensusDataTest(unittest.TestCase):
 
     def test_release_readers_are_card_data(self) -> None:
         missing: list[str] = []
+        stale_pending: list[str] = []
         for crate, build_path in crate_builds(self.crates_dir):
             _, card, _ = parse_gx_tests(build_path.read_text(encoding="utf-8"))
-            tests_dir = build_path.parent / "tests"
-            if crate in PENDING_CENSUS_CRATES or not tests_dir.is_dir():
+            if crate in PENDING_CENSUS_CRATES:
+                if card:
+                    stale_pending.append(crate)
                 continue
-            for name, text in read_test_sources(tests_dir).items():
-                hits = RELEASE_PATTERN.findall(strip_line_comments(text))
-                if hits and name not in card and not CARD_DATA_NONE.match(text):
-                    missing.append(f"crates/{crate}: test `{name}` ({hits[0]})")
+            missing += release_missing(build_path.parent / "tests", card, crate)
+        self.assertEqual(
+            stale_pending,
+            [],
+            "remove migrated crates from PENDING_CENSUS_CRATES: " + ", ".join(stale_pending),
+        )
         self.assertEqual(
             missing,
             [],
             "a test that opens the release is named in its crate's `gx_tests(card_data = [...])`, "
-            "or it skips in CI and passes:\n  " + "\n  ".join(missing),
+            "or it skips in CI and passes; one that only builds cards by hand starts with "
+            "`// card-data: none (<reason>)`:\n  " + "\n  ".join(missing),
         )
+
+    def test_the_release_check_fails_on_an_unlisted_file(self) -> None:
+        opens = "use gx_bench::real::RealBook;\n"
+        with tempfile.TemporaryDirectory() as d:
+            tests = pathlib.Path(d)
+            (tests / "plain.rs").write_text("// gx_bench::real::load\nfn f() {}\n")
+            (tests / "opens.rs").write_text(opens)
+            (tests / "hand.rs").write_text("// card-data: none (hand-built cards)\n" + opens)
+            (tests / "bare.rs").write_text("// card-data: none\n" + opens)
+            (tests / "dir").mkdir()
+            (tests / "dir/mod.rs").write_text("//! doc\n")
+            (tests / "dir/more.rs").write_text("fn f() { Release::open(&d); }\n")
+            self.assertEqual(
+                release_missing(tests, set(), "x"),
+                [
+                    "crates/x: test `bare` (real::)",
+                    "crates/x: test `dir` (Release::open)",
+                    "crates/x: test `opens` (real::)",
+                ],
+            )
+            self.assertEqual(release_missing(tests, {"bare", "dir", "opens"}, "x"), [])
 
     def test_lowered_table_readers_are_census_data(self) -> None:
         missing: list[str] = []
