@@ -1,0 +1,59 @@
+# Three seats. A real instant (Oracle id 0aa556a6-66aa-42f1-ba41-0001e10c20a4)
+# has its controller reveal cards and separate them into two piles; then an
+# opponent chooses a pile. The instructions are followed in the order written
+# (CR 608.2c) and each choice is made as its instruction is followed (CR
+# 608.2d), so the controller makes the piles first and only then names the
+# opponent, with the piles known.
+scenario the-opponent-who-chooses-a-pile-is-named-after-the-piles-are-made
+cites 700.3
+source cr-rule 700.3
+seats 3
+format commander
+tag spell library pile decision oracle multiplayer
+def "Card A" oracle 0aa556a6-66aa-42f1-ba41-0001e10c20a4
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 library "Filler Card" as @top
+card p1 library "Filler Card" as @bottom
+mana p1 {2}{U}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose @top
+offered choose @bottom
+offered choose done
+
+[actions]
+p1 choose @top
+p1 choose done
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+not-offered choose p1
+zone @top library
+zone @bottom library
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose yes
+
+[expect]
+zone @top hand
+zone @bottom graveyard
+decision p1 priority main1

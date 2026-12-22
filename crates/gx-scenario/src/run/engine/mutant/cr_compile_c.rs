@@ -180,6 +180,9 @@ group! {
     /// A real card's "an opponent chooses one of those piles" has the card's controller
     /// choose the pile (wrong, CR 700.3).
     PilesYouChoose,
+    /// The controller names the opponent who will choose a pile before the piles are made
+    /// (wrong, CR 608.2c, 608.2d).
+    PilesNameChooserFirst,
     /// A real card's chosen pile is treated as one object: one card of it goes to the hand
     /// and the rest of the pile goes with the other pile (wrong, CR 700.3b).
     PileIsOneObject,
@@ -486,6 +489,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-opponent-chooses-the-pile-the-controller-separated"],
     ),
     (
+        M::PilesNameChooserFirst,
+        &["700.3"],
+        &[
+            "the-opponent-who-chooses-a-pile-is-named-after-the-piles-are-made",
+            "the-opponent-who-chooses-a-graveyard-pile-is-named-after-the-piles-are-made",
+        ],
+    ),
+    (
         M::PileIsOneObject,
         &["700.3b"],
         &["a-chosen-pile-moves-as-its-cards-not-as-one-object"],
@@ -666,6 +677,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PileSetOverlap, "gx-compile::routine::pile_set"),
     (M::PileSetIsOneObject, "gx-compile::routine::pile_set"),
     (M::PilesYouChoose, "gx-compile::routine::piles"),
+    (M::PilesNameChooserFirst, "gx-compile::routine::piles"),
     (M::PileIsOneObject, "gx-compile::routine::piles"),
     (M::HeldCreatedEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldSourceCardEmpty, "gx-compile::routine::delayed_trigger"),
@@ -744,6 +756,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PileSetOverlap => "pile-set-overlap",
         M::PileSetIsOneObject => "pile-set-is-one-object",
         M::PilesYouChoose => "piles-you-choose",
+        M::PilesNameChooserFirst => "piles-name-chooser-first",
         M::PileIsOneObject => "pile-is-one-object",
         M::HeldCreatedEmpty => "held-created-empty",
         M::HeldSourceCardEmpty => "held-source-card-empty",

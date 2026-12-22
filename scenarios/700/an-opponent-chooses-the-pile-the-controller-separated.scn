@@ -2,7 +2,8 @@
 # always the same. A real instant (Oracle id 0aa556a6-66aa-42f1-ba41-0001e10c20a4) has its
 # controller reveal the top five cards and separate them; an opponent chooses a pile; the
 # controller puts that pile into their hand and the other into their graveyard. Four seats: the
-# controller names p3, makes the split alone, and then p3, not the controller, is asked which pile.
+# controller makes the split alone, then names p3 (CR 608.2c), and p3, not the controller, is
+# asked which pile.
 scenario an-opponent-chooses-the-pile-the-controller-separated
 cites 700.3
 source cr-rule 700.3
@@ -35,16 +36,6 @@ p4 pass
 
 [expect]
 decision p1 choose
-offered choose p2
-offered choose p3
-offered choose p4
-not-offered choose p1
-
-[actions]
-p1 choose p3
-
-[expect]
-decision p1 choose
 offered choose @c1
 offered choose @c2
 offered choose @c3
@@ -58,6 +49,16 @@ zone @c5 library
 p1 choose @c1
 p1 choose @c2
 p1 choose done
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p3
 
 [expect]
 decision p3 choose
