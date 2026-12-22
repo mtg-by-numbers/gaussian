@@ -91,6 +91,9 @@ pub(super) fn line(
         super::sacrifice::move_this_way(s, d, c, t)?;
         return super::put_from_hand::order_moved(s, d, c, t);
     }
+    if let Some(done) = super::word_library::together(s, d, c, t) {
+        return done;
+    }
     let op = move_op(d, c)?;
     super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))
 }

@@ -15,6 +15,9 @@ group! {
     /// "that many" reads, stays in the order it was collected in: the owner
     /// is not asked to arrange it (wrong, CR 401.4).
     LibrarySetNoOrder,
+    /// Permanents put into one library position by one effect move one by one
+    /// and no owner arranges them (wrong, CR 401.4).
+    LibraryOwnersNoOrder,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenario.
@@ -36,6 +39,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["401.4"],
         &["a-hand-put-on-the-bottom-together-is-ordered-by-its-owner"],
     ),
+    (
+        M::LibraryOwnersNoOrder,
+        &["401.4"],
+        &[
+            "two-targeted-lands-put-on-top-together-are-ordered-by-their-owner",
+            "all-creatures-put-on-the-bottom-are-ordered-by-each-owner",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -45,6 +56,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::word_library",
     ),
     (M::LibrarySetNoOrder, "gx-compile::routine::put_from_hand"),
+    (M::LibraryOwnersNoOrder, "gx-compile::routine::word_library"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -52,5 +64,6 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::TargetWordLibraryNoOrder => "target-word-library-no-order",
         M::LibrarySetNoOrder => "library-set-no-order",
+        M::LibraryOwnersNoOrder => "library-owners-no-order",
     }
 }

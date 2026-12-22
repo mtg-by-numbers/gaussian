@@ -12,12 +12,12 @@
 //! |---|---|
 //! | the word | `SET_OP s0, s0, #0`; `SET_ADD s0, r<i>, #0` for each target `i` (a dead register adds nothing, CR 608.2b); `MOVE_SET s0, #zone, #0` |
 //! | the order | [`put_from_hand::order_in_library`]'s loop over `s0`, the owner's pick of one card at a time (no choice for 0 or 1 cards) |
+//! | several owners ([`each_owner`]) | the set moved by one `MOVE_SET s0` is held in `s2`; `FOR_EACH_SEAT` puts the seat's own cards that are in a library and are no tokens into `s1`, then the same loop picks from `s1` (401.4) |
 //!
-//! Only a word whose cards share one owner is read this way: the controller's
-//! own cards, or the cards of one target player ("from target player's
-//! graveyard"), so the owner is the one seat the loop names. A word of cards
-//! that may have several owners moves as it did (each owner would arrange
-//! their own, 401.4).
+//! When the cards share one owner (the controller's own, or one target
+//! player's) the loop names that seat. A word of cards that may have several
+//! owners, and a whole set of objects put into one position (`Move` of all
+//! creatures), has each owner arrange their own ([`together`]).
 //! A body that already names `s0` or `s1` moves as it did too. A word of seven
 //! or eight targets is gathered into a set register of its own ([`super::word`]):
 //! [`gathered`] moves that set and copies it into `s0` for the same loop.
@@ -28,8 +28,10 @@ use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 use gx_ir::flow::Cond;
 
-use super::{Compiled, Text, dest, put_from_hand, sacrifice};
+use super::{Compiled, Text, dest, filter_ref, mill_this_way, put_from_hand, sacrifice};
 use crate::filter::Refusal;
+use gx_ir::filter::{Filter, Zone};
+use gx_prog::filter::{prop, seats};
 
 /// The targets of `s`, when it is a word of two or more of them.
 fn word_of(s: &ObjSet) -> Option<Vec<u8>> {
@@ -106,8 +108,127 @@ pub(super) fn line(
     if t.batched || t.this_way.read() || sacrifice::names_set(t, 0) || sacrifice::names_set(t, 1) {
         return None;
     }
-    let owner = common_owner(&word, t)?;
+    let Some(owner) = common_owner(&word, t) else {
+        return together(s, d, c, t);
+    };
     Some(put(&word, zone, owner, c, t))
+}
+
+/// `Move(s, d)` of a set of objects, any owners, to the top or bottom of their
+/// libraries: one `MOVE_SET`, then each owner's order choice. `None` when `s`
+/// is one object or the registers are taken, and the move is compiled as any
+/// other.
+pub(super) fn together(
+    s: &ObjSet,
+    d: Destination,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    let zone = zone_of(d)?;
+    // Permanents, or a word of targets; a whole hand or graveyard is
+    // [`put_from_hand::order_moved`]'s.
+    let several = match s {
+        ObjSet::Union(v) => v
+            .iter()
+            .all(|a| matches!(a, ObjSet::One(ObjRef::Target(_)))),
+        ObjSet::Zone { zone, .. } => *zone == Zone::Battlefield,
+        _ => false,
+    };
+    // Scoped wrong compile (CR 401.4): the objects move one by one, unarranged.
+    if !several
+        || t.batched
+        || t.this_way.read()
+        || (0..3).any(|i| sacrifice::names_set(t, i))
+        || crate::toggle::on("library-owners-no-order")
+    {
+        return None;
+    }
+    let from = t.lines.len();
+    let done = move_and_order(s, zone, c, t);
+    for l in t.lines.iter_mut().skip(from) {
+        *l = l.replace(" s", " s@L");
+    }
+    Some(done)
+}
+
+/// The set registers of [`together`]'s ops are dead when they end, so they are
+/// written `s@L0` to `s@L2`, which no later instruction's look for a taken
+/// register reads; this names them in the finished routine.
+pub(super) fn place(lines: &mut [String]) {
+    for l in lines {
+        if l.contains("s@L") {
+            *l = l.replace("s@L", "s");
+        }
+    }
+}
+
+fn move_and_order(
+    s: &ObjSet,
+    zone: u16,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    c.library = true;
+    t.lines.push("SET_OP s0, s0, #0".into());
+    let mark = t.next;
+    mill_this_way::collect_into(s, 0, c, t)?;
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
+    each_owner(zone, c, t)
+}
+
+/// Each seat arranges its own cards among those `s0` holds (CR 401.4). A token
+/// ceases to exist (CR 111.7) and a card a replacement sent elsewhere is in no
+/// library: neither is arranged.
+fn each_owner(zone: u16, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let arranged = Filter::AllOf(vec![
+        Filter::Zone(Zone::Library),
+        Filter::Not(Box::new(Filter::Token)),
+    ]);
+    let arranged = filter_ref(c, &arranged, t.st)?;
+    let any = filter_ref(c, &Filter::Any, t.st)?;
+    let (seat, card, k, n) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    t.lines.push("SET_OP s2, s0, #1".into());
+    let seats_head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push("SET_OP s1, s1, #0".into());
+    let own_head = t.pc();
+    t.lines.push(String::new());
+    let next_card = own_head + 7;
+    t.lines.push(format!("TEST r{n}, {arranged}, r{card}"));
+    t.lines.push(format!("JUMP_IF_NOT r{n}, #{next_card}"));
+    t.lines.push(format!("GET r{n}, r{card}, #{}", prop::OWNER));
+    t.lines.push(format!("EQ r{n}, r{n}, r{seat}"));
+    t.lines.push(format!("JUMP_IF_NOT r{n}, #{next_card}"));
+    t.lines.push(format!("SET_ADD s1, r{card}, #0"));
+    t.lines.push(format!("NEXT #{own_head}"));
+    let counted = t.pc();
+    t.lines[own_head] = format!("FOR_EACH_IN r{card}, s2, #{counted}");
+    t.lines.push(format!("COUNT_SET r{n}, s1, #0"));
+    t.lines.push(format!("LE r{n}, r{n}, #1"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    t.lines
+        .push(format!("LOAD r{k}, #{}", put_from_hand::PICK_ONE_FROM_LOOK));
+    let pick = t.pc();
+    t.lines.push(format!("SEARCH r{k}, {any}, r{seat}"));
+    t.lines.push("SET_OP s1, s0, #3".into());
+    t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
+    t.lines.push(format!("COUNT_SET r{n}, s1, #0"));
+    t.lines.push(format!("LE r{n}, r{n}, #1"));
+    let to_last = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("JUMP #{pick}"));
+    let last = t.pc();
+    t.lines.push(format!("MOVE_SET s1, #{zone}, #0"));
+    let next_seat = t.pc();
+    t.lines.push(format!("NEXT #{seats_head}"));
+    t.lines[to_last] = format!("JUMP_IF r{n}, #{last}");
+    t.lines[skip] = format!("JUMP_IF r{n}, #{next_seat}");
+    let end = t.pc();
+    t.lines[seats_head] = format!("FOR_EACH_SEAT r{seat}, #{}, #{end}", seats::ALL);
+    Ok(())
 }
 
 /// [`line`] for a word [`super::word`] gathered into set register `s@W<k>@`,

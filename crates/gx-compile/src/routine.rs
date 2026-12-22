@@ -717,6 +717,7 @@ fn compile_at(
     }
     t.lines.push("RET".into());
     word::place(&mut t.lines)?;
+    word_library::place(&mut t.lines);
     let eg = t
         .lines
         .iter()
