@@ -11,12 +11,16 @@ group! {
     /// An "any number of target" run word offers no `DONE`: the caster must take every
     /// candidate (CR 601.2c, 115.1d).
     OpenRunOffersNoDone,
+    /// An "up to X target" run word's X is offered only as far as the run holds, though
+    /// the caster may announce more and choose fewer targets (CR 601.2c).
+    OpenXHeldToRunRoom,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::AnyNumberRunHeldToEight, "any-number-run-held-to-eight"),
     (M::OpenRunOffersNoDone, "open-run-offers-no-done"),
+    (M::OpenXHeldToRunRoom, "open-x-held-to-run-room"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -43,10 +47,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-trigger-puts-counters-on-nine-chosen-creatures",
         ],
     ),
+    (
+        M::OpenXHeldToRunRoom,
+        &["601.2c"],
+        &["a-real-up-to-x-target-word-takes-an-x-past-the-runs-room"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::AnyNumberRunHeldToEight, "gx-core::control::cast::run"),
     (M::OpenRunOffersNoDone, "gx-core::control::cast::run"),
+    (M::OpenXHeldToRunRoom, "gx-core::control::cast::count"),
 ];

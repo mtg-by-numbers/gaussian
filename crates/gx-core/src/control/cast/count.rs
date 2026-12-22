@@ -128,6 +128,23 @@ fn fillable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(have)
 }
 
+/// Engine point (CR 601.2c): an "up to X" word's X is held to the picks its run
+/// holds, as though it needed that many targets. `hi` unchanged otherwise.
+pub(super) fn held_to_room<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    hi: u16,
+) -> u16 {
+    if !gx_state::mutant::on("open-x-held-to-run-room") || !cx.env.run_words {
+        return hi;
+    }
+    let word = usize::from(cx.env.derive.prog.run_word(spell.routine));
+    match word.checked_sub(1) {
+        Some(start) => hi.min(super::run::room(start) as u16),
+        None => hi,
+    }
+}
+
 /// The X of window `w` (64 values from `64 * w`) that the word of `spell`
 /// whose number X sets can still fill: X is at most the word's places and
 /// the legal candidates of its target spec (CR 601.2c). `!0` when no word has
