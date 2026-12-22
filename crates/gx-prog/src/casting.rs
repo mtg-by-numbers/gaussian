@@ -247,8 +247,8 @@ pub struct Casting {
     /// at stage `COSTS` only when that kick was chosen, and never read as an
     /// alternative cost, which needs [`flag::ALTERNATIVE`].
     pub alt: Leg,
-    /// Cast only from the caster's `min_turns`-th turn on (CR 601.3, 117.1a),
-    /// reading the seat's turns-begun count; 0 when there is no turn bound.
+    /// Not cast during the caster's own turns before their `min_turns`-th (CR
+    /// 601.3, 117.1a, 109.5), reading the seat's turns-begun count; 0 when there is no turn bound.
     pub min_turns: u8,
     /// With [`flag::AT_LEAST`], the least count for which the reduction
     /// applies (1 to 255); 0 otherwise.

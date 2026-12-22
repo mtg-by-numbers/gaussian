@@ -1,0 +1,45 @@
+# CR 101.2, 601.3, 109.5, 117.1a: the turns a restriction names are its caster's own.
+# Card A (Oracle id b91b65b3-b35c-460e-a49b-333000a9a519) can't be cast in p1's
+# first three turns; Card C (Oracle id 60d640a4-032b-4279-ac75-8f200ca776fb)
+# lets p1 cast it at instant speed, so it is castable in p2's turn after p1's
+# third.
+scenario a-real-spell-barred-in-its-casters-first-turns-is-cast-in-an-opponents-turn
+cites 101.2
+source cr-rule 101.2
+seats 2
+format duel
+tag cast oracle
+def "Card A" oracle b91b65b3-b35c-460e-a49b-333000a9a519
+def "Card B" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card C" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 battlefield "Card C" as @flash
+card p1 library "Card B" as @l1
+card p1 library "Card B" as @l2
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 11
+turn p2 end number 0
+priority p2
+
+[actions]
+p2 pass-to p1 main1
+p1 play @l1
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 play @l2
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p2 main1
+p2 pass
+
+[expect]
+castable @spell
+decision p1 priority
