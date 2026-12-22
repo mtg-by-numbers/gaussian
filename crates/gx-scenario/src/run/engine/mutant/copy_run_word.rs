@@ -92,6 +92,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-copy-with-a-gone-first-target-may-still-change-the-second",
             "a-copy-with-a-gone-second-target-may-still-change-the-first",
+            "a-copy-of-a-two-mode-spell-with-a-gone-target-may-still-change-the-other",
         ],
     ),
 ];
