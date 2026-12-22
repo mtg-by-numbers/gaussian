@@ -21,14 +21,9 @@ group! {
     /// After the mana is paid, the cast commits without paying its required
     /// additional sacrifice (CR 601.2g, 601.2h).
     CostLegSkippedAfterMana,
-    /// The alternative cost's tap part lists every untapped permanent, one
-    /// that leaves the total unpayable among them, so the cast is abandoned
-    /// when it is picked (CR 601.2g, 601.2h).
-    AltTapIgnoresMana,
-    /// The tap part narrows one pick at a time: a pick that leaves the total
-    /// payable alone is listed though no second pick completes it (CR 601.2g,
-    /// 601.2h).
-    AltTapOnePickAtATime,
+    /// A tap part of the cost (an alternative, conspire, an additional cost)
+    /// is paid before mana abilities may be used (CR 601.2g, 601.2h).
+    TapCostBeforeMana,
     /// The listing counts a creature a required additional sacrifice needs
     /// as mana too, when its mana ability sacrifices it (CR 601.2h, 118.3).
     CastSacrificeLegUnreserved,
@@ -59,8 +54,7 @@ pub const POINTS: &[(M, &str)] = &[
         "origin-additional-cost-unchecked",
     ),
     (M::CostLegSkippedAfterMana, "cost-leg-skipped-after-mana"),
-    (M::AltTapIgnoresMana, "alt-tap-ignores-mana"),
-    (M::AltTapOnePickAtATime, "alt-tap-one-pick-at-a-time"),
+    (M::TapCostBeforeMana, "tap-cost-before-mana"),
     (
         M::CastSacrificeLegUnreserved,
         "cast-sacrifice-leg-unreserved",
@@ -105,14 +99,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-land-tapped-for-mana-is-then-sacrificed-as-a-cost"],
     ),
     (
-        M::AltTapIgnoresMana,
-        &["601.2g"],
-        &["a-tapped-cost-leaves-the-mana-payable"],
-    ),
-    (
-        M::AltTapOnePickAtATime,
+        M::TapCostBeforeMana,
         &["601.2g"],
         &[
+            "a-conspired-spell-taps-its-creatures-after-the-mana-abilities",
+            "a-tapped-cost-leaves-the-mana-payable",
             "two-tapped-costs-leave-the-mana-payable",
             "three-tapped-costs-leave-the-mana-payable",
         ],
@@ -164,8 +155,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::cast::origin",
     ),
     (M::CostLegSkippedAfterMana, "gx-core::control::cast::costs"),
-    (M::AltTapIgnoresMana, "gx-core::control::cast::costs"),
-    (M::AltTapOnePickAtATime, "gx-core::control::cast::costs"),
+    (M::TapCostBeforeMana, "gx-core::control::cast::total"),
     (
         M::CastSacrificeLegUnreserved,
         "gx-core::control::cast::required_cost",

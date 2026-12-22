@@ -3,12 +3,10 @@
 # 601.2g, 601.2h): a cost that cannot be paid cannot be chosen (CR 601.2b).
 # A sorcery whose alternative cost is {R}{R} and tapping two untapped lands is
 # cast by a seat with three lands: one that makes {R}{R} and two that make {R}
-# each. Tapping the double land is payable alone (the two others make {R}{R}),
-# but any partner would leave one {R}: no second pick completes it, and the
-# cast would be abandoned every time it was tried. So the double land is not
-# offered for the first tap; the two single lands are tapped for the cost, and
-# the double land then pays the mana. The printed cost is out of reach, so the
-# alternative is taken without a question (CR 601.2f).
+# each. Nothing is tapped for the cost before mana abilities may be used: the
+# double land makes {R}{R} first, and the two single lands, the last two the
+# cost can take, are then tapped for it. The printed cost is out of reach, so
+# the alternative is taken without a question (CR 601.2f).
 scenario two-tapped-costs-leave-the-mana-payable
 cites 601.2g
 source cr-rule 601.2h
@@ -39,6 +37,16 @@ p1 cast @rite
 
 [expect]
 decision p1 choose
+not-offered choose @ember
+not-offered choose @field
+
+[actions]
+p1 activate @spire
+
+[expect]
+decision p1 choose
+untapped @ember
+untapped @field
 offered choose @ember
 offered choose @field
 not-offered choose @spire
@@ -57,11 +65,5 @@ p1 choose @field
 [expect]
 tapped @ember
 tapped @field
-untapped @spire
-
-[actions]
-p1 activate @spire
-
-[expect]
 tapped @spire
 zone @rite stack

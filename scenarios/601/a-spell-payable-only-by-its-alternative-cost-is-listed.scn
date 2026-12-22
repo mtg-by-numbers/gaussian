@@ -52,6 +52,14 @@ offered choose @hill
 [actions]
 p1 choose @hill
 
+# The mana comes first (CR 601.2g), the tap for the cost after it.
+[expect]
+decision p1 choose
+not-offered choose @mill
+
+[actions]
+p1 activate @field
+
 [expect]
 decision p1 choose
 offered choose @mill
@@ -59,7 +67,6 @@ not-offered choose @field
 
 [actions]
 p1 choose @mill
-p1 activate @field
 
 [expect]
 tapped @mill

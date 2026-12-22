@@ -46,13 +46,15 @@ pub const ABANDON: u32 = 1;
 /// an `Activate` frame with a chosen cost leg, a source it needs as a
 /// candidate (CR 602.2b, 601.2h); for a `Cast` frame, a mana ability that
 /// gives up a permanent the payment tapped for convoke or improvise
-/// (`convoke::spent`, CR 601.2g, 601.2h).
+/// (`convoke::spent`, CR 601.2g, 601.2h), or that takes one the cast's own
+/// tap cost can no longer spare (`cast::tap_leg`).
 pub fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<activate::Bar, StepError> {
     if f.kind != FrameKind::Activate {
-        return Ok(super::cast::convoke::spent::bar(cx, f));
+        let spent = super::cast::convoke::spent::bar(cx, f);
+        return super::cast::tap_leg::barred(cx, f, spent);
     }
     activate::try_frame_bar(cx, f)
 }
@@ -76,7 +78,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let taps = if f.kind == FrameKind::Activate {
             activate::TapCost::of_frame(cx, f, seat)?
         } else {
-            None
+            super::cast::tap_leg::owed(cx, f)?
         };
         match autopay::try_next_except(cx, seat, &t, bar, admit, taps.as_ref())? {
             autopay::Auto::Pay => {

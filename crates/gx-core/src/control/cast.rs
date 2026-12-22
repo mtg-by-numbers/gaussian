@@ -17,7 +17,7 @@
 //! | 6 | mana window: mana abilities, then pay | 601.2g, 605.3a |
 //! | 7 | pay: the pool pays the plan, else rollback | 601.2h |
 //! | 8 | become cast: `CastCommitted`, close the mark, priority to the caster | 601.2i, 117.3c |
-//! | 9 | costs: the alternative cost's tap part, a paid kicker's sacrifice (run after 5, before 6) | 601.2b, 601.2h, 702.33a |
+//! | 9 | costs: the non-mana leg of an alternative, additional, kicker or spliced cost (run after 7, before 8) | 601.2b, 601.2h, 702.33a |
 //!
 //! Stage 6 is the mana window (601.2g): when the caster has a mana ability
 //! (the compile-time bit, 605.1a) it may activate, a `Choose`-class decision
@@ -83,6 +83,7 @@ pub(crate) mod run;
 pub(crate) mod splice;
 mod splice_legs;
 pub(crate) mod suspend;
+pub(super) mod tap_leg;
 mod target_pay;
 mod targets;
 mod timing;
@@ -154,8 +155,8 @@ pub mod stage {
     pub const PAY: u16 = 7;
     /// 601.2i.
     pub const COMMIT: u16 = 8;
-    /// 601.2b, 601.2h: the alternative cost's non-mana parts, between
-    /// `TOTAL` and the mana window.
+    /// 601.2b, 601.2h: the cost's non-mana parts, between `PAY` and
+    /// `COMMIT`: mana abilities come before any part is paid (601.2g).
     pub const COSTS: u16 = 9;
 }
 

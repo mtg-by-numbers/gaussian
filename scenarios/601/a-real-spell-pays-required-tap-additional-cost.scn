@@ -44,10 +44,20 @@ priority p1
 not-castable @edict
 castable @guard
 
-# Casting Watchful Guard offers only the creatures for tapping because tapping
-# any Plains would leave insufficient mana for {2}{W} (CR 601.2g, 601.2h).
+# The mana comes first (CR 601.2g), then the tap (CR 601.2h): the Plains tapped
+# for {2}{W} are no longer untapped permanents the cost can take.
 [actions]
 p1 cast @guard
+
+[expect]
+decision p1 choose
+offered activate @p1
+not-offered choose @w1
+
+[actions]
+p1 activate @p1
+p1 activate @p2
+p1 activate @p3
 
 [expect]
 decision p1 choose
@@ -61,9 +71,6 @@ not-offered choose @p3
 [actions]
 p1 choose @w1
 p1 choose @green
-p1 activate @p1
-p1 activate @p2
-p1 activate @p3
 p1 pass
 p2 pass
 
@@ -87,11 +94,11 @@ castable @edict
 
 [actions]
 p1 cast @edict target @foe
+p1 activate @p1
+p1 choose done
 p1 choose @w1
 p1 choose @w2
 p1 choose @w3
-p1 activate @p1
-p1 choose done
 p1 pass
 p2 pass
 
