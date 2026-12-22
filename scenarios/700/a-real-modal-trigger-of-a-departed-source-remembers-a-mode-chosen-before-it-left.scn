@@ -1,0 +1,52 @@
+# CR 700.2b, 603.10a: a mode chosen while Card A (Oracle id
+# ca16b735-26c7-4d0b-959b-b031f6cb376e) was on the battlefield stays chosen for
+# the triggers it has once Card F (Oracle id
+# d057289d-5e28-43d5-8ff3-4a1bc723477d) destroys it: of the three, two choose the
+# two other modes and the third has none left.
+scenario a-real-modal-trigger-of-a-departed-source-remembers-a-mode-chosen-before-it-left
+cites 700.2b
+source cr-rule 700.2b
+seats 2
+format duel
+tag trigger choose oracle
+def "Card A" oracle ca16b735-26c7-4d0b-959b-b031f6cb376e
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Card D" oracle 60ba93eb-39e6-4af2-9c66-cd38f72daff2
+def "Card E" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Card F" oracle d057289d-5e28-43d5-8ff3-4a1bc723477d
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Card D" as @d
+card p1 battlefield "Card E" as @e damage 1
+card p1 hand "Card F" as @wipe
+mana p1 {W}{W}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 choose 0
+p1 pass
+p2 pass
+p1 cast @wipe
+p1 pass
+p2 pass
+p1 order 0
+p1 choose 1
+p1 order 1
+p1 choose 2
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 2

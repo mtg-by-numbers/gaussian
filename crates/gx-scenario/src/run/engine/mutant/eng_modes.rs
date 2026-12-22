@@ -21,6 +21,9 @@ group! {
     /// An activated ability lists a mode none of whose targets has a legal
     /// candidate (CR 700.2a).
     ActivateModeListedWithoutTarget,
+    /// The waiting triggers of a source that has left forget which modes the
+    /// others chose (CR 700.2b, 603.10a).
+    DepartedSourceModesForgotten,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -30,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ModeIgnoresOwnTargets, "mode-ignores-own-targets"),
     (M::ActivateSkipsModeStage, "activate-skips-mode-stage"),
     (M::ActivateModeListedWithoutTarget, "activate-mode-listed-without-target"),
+    (M::DepartedSourceModesForgotten, "departed-source-modes-forgotten"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -63,6 +67,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["700.2a"],
         &["an-activated-mode-with-no-target-is-not-offered"],
     ),
+    (
+        M::DepartedSourceModesForgotten,
+        &["700.2b"],
+        &[
+            "a-real-modal-trigger-of-a-departed-source-remembers-the-modes-its-waiting-triggers-chose",
+            "a-real-modal-trigger-of-a-departed-source-remembers-a-mode-chosen-before-it-left",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -81,4 +93,5 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::ActivateSkipsModeStage, "gx-core::control::activate"),
     (M::ActivateModeListedWithoutTarget, "gx-core::control::activate"),
+    (M::DepartedSourceModesForgotten, "gx-core::control::trigger::targets"),
 ];
