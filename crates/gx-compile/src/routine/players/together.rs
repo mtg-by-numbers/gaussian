@@ -1,11 +1,19 @@
 //! `gx-compile::routine::players::together`: "each player searches their
 //! library for a card, puts it onto the battlefield, then shuffles" (CR 101.4,
 //! 701.23): every seat makes its choice in turn order, then the cards are put
-//! at once and every library is shuffled.
+//! at once and every library is shuffled. In "each player may search", each
+//! seat answers and searches before the next is asked, and only a seat that
+//! said yes shuffles.
 //!
 //! | IR body | Ops |
 //! |---|---|
 //! | `Search`, `Put { Selected(0), Battlefield }`, `Shuffle` of the bound seat | `SET_OP s0, s0, #0`; `SET_OP sP, sP, #0`; `FOR_EACH_SEAT r, #seats, #e`, the search, `SET_OP sP, s0, #2`, `NEXT`; `BATCH_OPEN`; `FOR_EACH_IN o, sP, #e2`; `PUT_ONTO_BATTLEFIELD o, ctx.controller, #(tapped \| owner)`; `NEXT`; `BATCH_CLOSE`; `SHUFFLE` of each seat |
+//!
+//! A "may" body (`MayBy` the bound seat over those steps) adds `CHOOSE_MAY r, rs`
+//! and a jump past the search. The seats that said yes are the bits of `rM`,
+//! each seat's own bit (`GET rB, rs, #SEAT_BIT`), since a player may leave the
+//! game between its answer and the end (CR 104.3a, 800.4a); a second
+//! `FOR_EACH_SEAT` after the put shuffles the seats whose bit is set.
 //!
 //! `sP` (`s2` to `s5`: `s1` is the look's) is a set register no earlier line names: each seat's pick waits there
 //! while the next seat chooses, in its library (a search suspends the
@@ -20,17 +28,35 @@ use gx_ir::effect::Effect;
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::players::{ForEach, Seats};
-use gx_prog::filter::seats;
+use gx_prog::filter::{prop, seats};
 
 /// `PUT_ONTO_BATTLEFIELD`'s owner-control flag bit (`gx-core::exec::library::put_flag::OWNER`, CR 110.2a).
 const PUT_OWNER: u8 = 32;
 
+/// What [`shape`] found: whether the put is tapped, and the search; `may` when
+/// each seat is asked first (CR 608.2d).
+struct Found<'a> {
+    search: &'a Effect,
+    tapped: bool,
+    may: bool,
+    shuffles: bool,
+}
+
 /// Whether the body of `x` is one search of the bound seat's own library, the
-/// put of what it found onto the battlefield, and any shuffles of that seat;
-/// then whether the put is tapped.
-fn shape(x: &ForEach) -> Option<bool> {
+/// put of what it found onto the battlefield, and any shuffles of that seat,
+/// with or without that seat's "may" around them.
+fn shape(x: &ForEach) -> Option<Found<'_>> {
     let me = PlayerRef::Bound(x.binding);
-    let [Effect::Library(search), Effect::Library(put), rest @ ..] = &x.body[..] else {
+    let (may, body) = match &x.body[..] {
+        [Effect::MayBy(who, steps)] if *who == me => (true, &steps[..]),
+        body => (false, body),
+    };
+    let [
+        found @ Effect::Library(search),
+        Effect::Library(put),
+        rest @ ..,
+    ] = body
+    else {
         return None;
     };
     let searched = match &**search {
@@ -61,7 +87,12 @@ fn shape(x: &ForEach) -> Option<bool> {
         matches!(e, Effect::Library(l)
             if matches!(&**l, Library::Shuffle(PlayerSet::One(p)) if *p == me))
     });
-    (searched && *controller == me && shuffles).then_some(*tapped)
+    (searched && *controller == me && shuffles).then_some(Found {
+        search: found,
+        tapped: *tapped,
+        may,
+        shuffles: !rest.is_empty(),
+    })
 }
 
 /// Compiles `x` as one round of choices and one simultaneous put when its body
@@ -72,9 +103,16 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     if t.batched || crate::toggle::on("each-search-in-turn") {
         return Ok(false);
     }
-    let Some(tapped) = shape(x) else {
+    let Some(found) = shape(x) else {
         return Ok(false);
     };
+    // The wrong compiles of an asked "may" are the plain loop's to write.
+    if found.may
+        && (crate::toggle::on("split-found-choice-skipped")
+            || crate::toggle::on("may-by-controller-decides"))
+    {
+        return Ok(false);
+    }
     let Some(picks) = (2..6).find(|&i| !sacrifice::names_set(t, i)) else {
         return Err("engine:each player searches beside a set register".into());
     };
@@ -83,24 +121,87 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         Seats::Opponents => seats::OPPONENTS,
     };
     let mark = t.next;
+    // The yes answers, one bit for each seat.
+    let yes = if found.may {
+        let mask = t.reg()?;
+        t.lines.push(format!("SUB r{mask}, r{mask}, r{mask}"));
+        Some(mask)
+    } else {
+        None
+    };
+    choose(x, &found, (code, picks), yes, c, t)?;
+    put(&found, picks, c, t)?;
+    match yes {
+        _ if !found.shuffles => {}
+        Some(mask) => shuffle_yes(code, mask, c, t)?,
+        None => {
+            let who = if x.seats == Seats::All {
+                PlayerSet::All
+            } else {
+                PlayerSet::Opponents(PlayerRef::You)
+            };
+            each_seat(&who, true, t, |p| format!("SHUFFLE {p}"))?;
+        }
+    }
+    t.release(mark, c);
+    Ok(true)
+}
+
+/// The loop of choices: each seat in turn order is asked, when it may, and
+/// searches; what it finds joins the set `picks`.
+fn choose(
+    x: &ForEach,
+    found: &Found<'_>,
+    (code, picks): (u16, u8),
+    yes: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let mark = t.next;
     t.lines.push("SET_OP s0, s0, #0".into());
     t.lines.push(format!("SET_OP s{picks}, s{picks}, #0"));
     let s = t.reg()?;
     let body_mark = t.next;
     let head = t.pc();
     t.lines.push(String::new());
+    let skip = match yes {
+        Some(_) => {
+            let d = t.reg()?;
+            t.lines.push(format!("CHOOSE_MAY r{d}, r{s}"));
+            let at = t.pc();
+            t.lines.push(String::new());
+            t.release(body_mark, c);
+            Some((at, d))
+        }
+        None => None,
+    };
     t.bound.push((x.binding, s));
-    let done = effect(&bind(&x.body[0], x.binding, s), c, t);
+    let done = effect(&bind(found.search, x.binding, s), c, t);
     t.bound.pop();
     done?;
     t.release(body_mark, c);
     t.lines.push(format!("SET_OP s{picks}, s0, #2"));
+    if let (Some(mask), Some((at, d))) = (yes, skip) {
+        let bit = t.reg()?;
+        t.lines.push(seat_bit(bit, s));
+        t.lines.push(format!("ADD r{mask}, r{mask}, r{bit}"));
+        t.release(body_mark, c);
+        let past = t.pc();
+        t.lines[at] = format!("JUMP_IF_NOT r{d}, #{past}");
+    }
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     t.lines[head] = format!("FOR_EACH_SEAT r{s}, #{code}, #{end}");
     t.release(mark, c);
+    Ok(())
+}
+
+/// Puts the cards of the set `picks` onto the battlefield at once, each under
+/// its owner.
+fn put(found: &Found<'_>, picks: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let mark = t.next;
     let o = t.reg()?;
-    let flags = u8::from(tapped) | PUT_OWNER;
+    let flags = u8::from(found.tapped) | PUT_OWNER;
     t.lines.push("BATCH_OPEN".into());
     let at = t.pc();
     t.lines.push(String::new());
@@ -113,13 +214,34 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     t.lines[at] = format!("FOR_EACH_IN r{o}, s{picks}, #{out}");
     t.found_live = false;
     t.release(mark, c);
-    if x.body.len() > 2 {
-        let who = if x.seats == Seats::All {
-            PlayerSet::All
-        } else {
-            PlayerSet::Opponents(PlayerRef::You)
-        };
-        each_seat(&who, true, t, |p| format!("SHUFFLE {p}"))?;
-    }
-    Ok(true)
+    Ok(())
+}
+
+/// `GET` of the bit of the seat in `s` into `bit`.
+fn seat_bit(bit: u8, s: u8) -> String {
+    format!("GET r{bit}, r{s}, #{}", prop::SEAT_BIT)
+}
+
+/// Shuffles the library of each seat whose bit of `mask` is set.
+fn shuffle_yes(code: u16, mask: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let mark = t.next;
+    let (s, bit, odd) = (t.reg()?, t.reg()?, t.reg()?);
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(seat_bit(bit, s));
+    // `odd` is the low bit of `mask / bit`.
+    t.lines.push(format!("DIV r{bit}, r{mask}, r{bit}"));
+    t.lines.push(format!("DIV r{odd}, r{bit}, #2"));
+    t.lines.push(format!("ADD r{odd}, r{odd}, r{odd}"));
+    t.lines.push(format!("NE r{odd}, r{bit}, r{odd}"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("SHUFFLE r{s}"));
+    let next = t.pc();
+    t.lines[skip] = format!("JUMP_IF_NOT r{odd}, #{next}");
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    t.lines[head] = format!("FOR_EACH_SEAT r{s}, #{code}, #{end}");
+    t.release(mark, c);
+    Ok(())
 }

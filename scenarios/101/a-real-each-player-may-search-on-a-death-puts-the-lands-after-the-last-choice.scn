@@ -1,0 +1,75 @@
+# Four seats. A real creature (Oracle id fa9677d2-1535-4c57-baa8-c0408e15da47)
+# whose death trigger lets each player search for up to two basic lands, put
+# them onto the battlefield, then shuffle. p1 declines, so its library is not
+# shuffled; p2 takes two lands and p4 one, and none of them is put before the
+# last seat has decided (CR 101.4).
+scenario a-real-each-player-may-search-on-a-death-puts-the-lands-after-the-last-choice
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag turn-order search decision oracle
+def "Stand-in Scout" oracle fa9677d2-1535-4c57-baa8-c0408e15da47
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+tape shuffle p2 4 3 2 1
+tape shuffle p4 4 3 2 1
+card p1 battlefield "Stand-in Scout" as @e damage 1
+card p1 library "Stand-in Plains" as @m1
+card p2 library "Stand-in Plains" as @a
+card p2 library "Stand-in Plains" as @b
+card p3 library "Stand-in Plains" as @m3
+card p4 library "Stand-in Plains" as @m4
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+p2 choose @a
+p2 choose @b
+
+[expect]
+decision p3 choose
+zone @a library
+zone @b library
+events Shuffle 0
+
+[actions]
+p3 choose no
+
+[expect]
+decision p4 choose
+zone @a library
+
+[actions]
+p4 choose yes
+p4 choose @m4
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+zone @m4 battlefield
+zone @m1 library
+zone @m3 library
+untapped @a
+events Shuffle 2

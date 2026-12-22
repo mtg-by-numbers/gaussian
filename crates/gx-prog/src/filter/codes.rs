@@ -118,6 +118,10 @@ pub mod prop {
     /// How many dungeons the seat has completed this game (CR 309.7, 701.49c),
     /// the seat fact `DUNGEONS_DONE`; the operand is a seat.
     pub const DUNGEONS_DONE: u8 = 36;
+    /// The bit `1 << seat` of the seat the operand names, so a routine can
+    /// keep an answer for each seat in a mask that holds whoever leaves the
+    /// game meanwhile (CR 104.3a, 800.4a); the operand is a seat.
+    pub const SEAT_BIT: u8 = 37;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).
@@ -128,7 +132,7 @@ pub mod prop {
     pub const LKI_TYPE: u8 = 0x40;
     /// The properties whose operand is a seat, read by `GET` from the seat's
     /// own fields or the game's header (`gx-core::exec::each`).
-    pub const SEAT_PROPS: [u8; 10] = [
+    pub const SEAT_PROPS: [u8; 11] = [
         LIFE,
         MONARCH,
         ATTACKED_THIS_TURN,
@@ -139,6 +143,7 @@ pub mod prop {
         DAY_NIGHT,
         SPELLS_PREV_MAX,
         DUNGEONS_DONE,
+        SEAT_BIT,
     ];
 }
 

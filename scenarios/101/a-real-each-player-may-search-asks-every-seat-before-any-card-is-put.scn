@@ -1,0 +1,78 @@
+# Four seats. A real sorcery (Oracle id 71362163-2ac3-4f8b-86b9-34fe083e2095)
+# lets each player search for up to X basic lands and put them onto the
+# battlefield tapped, then shuffle. The players decide and choose in turn
+# order and the lands are put together (CR 101.4): while the second seat
+# decides, the first seat's pick is still in its library. p1 and p3 search;
+# p2 and p4 decline, so only two libraries are shuffled.
+scenario a-real-each-player-may-search-asks-every-seat-before-any-card-is-put
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag turn-order search decision oracle
+def "Stand-in Sorcery" oracle 71362163-2ac3-4f8b-86b9-34fe083e2095
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+tape shuffle p1 4 3 2 1
+tape shuffle p3 4 3 2 1
+card p1 hand "Stand-in Sorcery" as @s
+card p1 library "Stand-in Plains" as @m1
+card p2 library "Stand-in Plains" as @m2
+card p3 library "Stand-in Plains" as @m3
+card p4 library "Stand-in Plains" as @m4
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {1}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @m1
+
+[expect]
+decision p2 choose
+zone @m1 library
+events Shuffle 0
+
+[actions]
+p2 choose no
+
+[expect]
+decision p3 choose
+zone @m1 library
+
+[actions]
+p3 choose yes
+p3 choose @m3
+
+[expect]
+decision p4 choose
+zone @m1 library
+zone @m3 library
+
+[actions]
+p4 choose no
+
+[expect]
+zone @m1 battlefield
+zone @m3 battlefield
+zone @m2 library
+zone @m4 library
+tapped @m1
+tapped @m3
+events Shuffle 2
+decision p1 priority main1
