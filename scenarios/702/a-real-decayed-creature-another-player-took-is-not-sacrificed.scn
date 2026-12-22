@@ -1,0 +1,56 @@
+# CR 702.147a, 603.7d, 701.21a: the player whose decayed creature attacked is the
+# one told to sacrifice it, and a player can sacrifice only a permanent they
+# control. p1 attacks with Card A (Oracle id
+# 9fee2572-8864-475c-bade-a64e36ef69c4), its trigger resolves, and p2 takes it with
+# Card B (Oracle id adf41d29-403d-4936-9689-3148d103e700). At end of combat p1
+# sacrifices nothing: Card A stays on the battlefield under p2.
+scenario a-real-decayed-creature-another-player-took-is-not-sacrificed
+cites 702.147a
+source cr-rule 702.147a
+seats 2
+format duel
+tag combat keyword trigger control oracle
+def "Card A" oracle 9fee2572-8864-475c-bade-a64e36ef69c4
+def "Card B" oracle adf41d29-403d-4936-9689-3148d103e700
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p2 hand "Card B" as @take
+card p2 battlefield "Card C" as @i1
+card p2 battlefield "Card C" as @i2
+card p2 battlefield "Card C" as @i3
+card p2 battlefield "Card C" as @i4
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @it p2
+p1 pass
+p2 pass
+
+[expect]
+zone @it battlefield
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 cast @take target @it pay @i1 pay @i2 pay @i3 pay @i4
+p2 pass
+p1 pass
+
+[expect]
+controller @it p2
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @it battlefield
+controller @it p2
+life p2 20

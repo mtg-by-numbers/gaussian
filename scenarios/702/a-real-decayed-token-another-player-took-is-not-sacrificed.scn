@@ -1,0 +1,63 @@
+# CR 702.147a, 701.21a: the same for a token that was made with decayed. Card A
+# (Oracle id 21eea63f-72b2-4155-bfad-f9937a8f8614) makes one as it enters. A turn
+# later p1 attacks with the token, its trigger resolves, and p2 takes it with
+# Card B (Oracle id adf41d29-403d-4936-9689-3148d103e700). At end of combat p1 does
+# not control it and sacrifices nothing.
+scenario a-real-decayed-token-another-player-took-is-not-sacrificed
+cites 702.147a
+source cr-rule 702.147a
+seats 2
+format duel
+tag combat keyword trigger control token oracle
+def "Card A" oracle 21eea63f-72b2-4155-bfad-f9937a8f8614
+def "Card B" oracle adf41d29-403d-4936-9689-3148d103e700
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card A" as @maker
+mana p1 {2}{U}
+card p2 hand "Card B" as @take
+card p2 battlefield "Card C" as @i1
+card p2 battlefield "Card C" as @i2
+card p2 battlefield "Card C" as @i3
+card p2 battlefield "Card C" as @i4
+await @it "Zombie"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @maker
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 pass-to p1 end
+p1 pass-to p2 end
+p2 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @it p2
+p1 pass
+p2 pass
+p1 pass
+p2 cast @take target @it pay @i1 pay @i2 pay @i3 pay @i4
+p2 pass
+p1 pass
+
+[expect]
+controller @it p2
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+tokens p2 1 creature
+tokens p1 0 creature

@@ -566,6 +566,10 @@ pub mod routine {
     /// Decayed's attack trigger (CR 702.147a): `stack_source` is the attacker;
     /// resolving it makes the delayed end-of-combat sacrifice.
     pub const DECAYED_ATTACK: u16 = 0x7F43;
+    /// Decayed's delayed end-of-combat sacrifice (CR 702.147a): the permanent
+    /// the delayed record names is sacrificed if the ability's controller
+    /// controls it (CR 701.21a).
+    pub const DECAYED_SAC: u16 = 0x7F4D;
     /// The delayed end-step exile `UNEARTH` creates (CR 702.84a, 603.7);
     /// CEN-4b's.
     pub const UNEARTH_EXILE: u16 = 0x7F36;
@@ -650,6 +654,7 @@ pub mod routine {
         (FLANKING_DEBUFF, FLANKING_DEBUFF, "FLANKING_DEBUFF"),
         (ENLIST_PUMP, ENLIST_PUMP, "ENLIST_PUMP"),
         (DECAYED_ATTACK, DECAYED_ATTACK, "DECAYED_ATTACK"),
+        (DECAYED_SAC, DECAYED_SAC, "DECAYED_SAC"),
         (UNEARTH_EXILE, UNEARTH_EXILE, "UNEARTH_EXILE"),
         (RAD_MILL, RAD_MILL, "RAD_MILL"),
         (UNTIL_RETURN, UNTIL_RETURN, "UNTIL_RETURN"),
