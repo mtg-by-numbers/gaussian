@@ -123,6 +123,24 @@ fn resolve_source_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     (source, colours, source)
 }
 
+/// Whether the targeting object is the card in `me` judged as the spell it
+/// will be (CR 601.2a, 601.2c): no other `source` is named, and `me` is not
+/// yet on the stack.
+pub(super) fn proposed_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u16,
+    source: u32,
+) -> bool {
+    let r = cx.g.regions();
+    // Engine point `proposed-spell-is-a-card` (debug builds only, CR 702.16b):
+    // wrong, a quality that names spells does not read the card to be cast.
+    source == 0
+        && r.slots
+            .get(usize::from(me))
+            .is_some_and(|s| s.stack_source == 0 && s.zone != zone::stack(r.n))
+        && !gx_state::mutant::on("proposed-spell-is-a-card")
+}
+
 /// Candidate target codes for `spec` in ascending order (seats, then slots),
 /// never the spell or ability itself in slot `me` (CR 115.5; `u16::MAX`
 /// before it is on the stack), for one controlled by `by` whose source is
@@ -208,8 +226,10 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             Some((colours, q, fx, quick)) => (*colours, *q, fx, quick),
             None => {
                 cx.pull(ViewId::Chars)?;
+                let proposed = proposed_spell(cx, me, source);
                 let (src, colours, q) = resolve_source_pulled(cx, me, source);
                 let mut fx = crate::filter_cx::prepare(cx, &spec.filter, by, src, q)?;
+                fx.proposed_spell = proposed;
                 if let Some(t) = chosen {
                     crate::filter_cx::targets::set_targets(cx.g, &*cx.d, &spec.filter, &mut fx, t);
                 }
@@ -271,8 +291,10 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             return Ok(None);
         }
         cx.pull(ViewId::Chars)?;
+        let proposed = proposed_spell(cx, me, source);
         let (source, colours, q) = resolve_source_pulled(cx, me, source);
-        let fx = crate::filter_cx::prepare(cx, &spec.filter, by, source, q)?;
+        let mut fx = crate::filter_cx::prepare(cx, &spec.filter, by, source, q)?;
+        fx.proposed_spell = proposed;
         let quick = target::Quick::new(spec, by, &fx);
         for k in 0..len {
             let slot_inc = {

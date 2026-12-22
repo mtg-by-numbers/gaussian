@@ -30,6 +30,10 @@ group! {
     /// A proposed spell with no legal target is judged legal to cast (wrong,
     /// CR 601.2e).
     CastableTargetsUnchecked,
+    /// The card to be cast is judged as a card, so a protection quality that
+    /// names spells leaves the protected permanent a target (wrong, CR
+    /// 702.16b).
+    ProposedSpellIsACard,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -38,6 +42,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DamageEventPlayerIsSource, "damage-event-player-is-source"),
     (M::SkulkBlockedByLessOnly, "skulk-blocked-by-less-only"),
     (M::CastableTargetsUnchecked, "castable-targets-unchecked"),
+    (M::ProposedSpellIsACard, "proposed-spell-is-a-card"),
 ];
 
 /// No wrong engine is rule-wide: each is claim-scoped to its scenarios.
@@ -91,6 +96,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2e"],
         &["a-spell-with-no-legal-target-is-not-castable"],
     ),
+    (
+        M::ProposedSpellIsACard,
+        &["702.16b"],
+        &["a-protection-from-coloured-spells-leaves-no-target-to-cast-at"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -103,6 +113,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ForMirrodinOnAttack, "gx-front::lower::mech"),
     (M::JobSelectOnAttack, "gx-front::lower::mech"),
     (M::CastableTargetsUnchecked, "gx-core::control::cast"),
+    (M::ProposedSpellIsACard, "gx-core::control::cast"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.

@@ -173,8 +173,10 @@ fn spec_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(m);
     }
     cx.pull(ViewId::Chars)?;
+    let proposed = super::super::proposed_spell(cx, slot, src);
     let (src, colours, q) = super::super::resolve_source_pulled(cx, slot, src);
-    let fx = crate::filter_cx::prepare(cx, &t.filter, seat, src, q)?;
+    let mut fx = crate::filter_cx::prepare(cx, &t.filter, seat, src, q)?;
+    fx.proposed_spell = proposed;
     let layout = cx.layout_seats();
     for si in super::super::ascending(super::super::named_slots(cx, t.zones, layout)) {
         let Some(inc) =

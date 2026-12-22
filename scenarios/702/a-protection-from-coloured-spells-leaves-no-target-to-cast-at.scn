@@ -1,0 +1,27 @@
+# CR 601.2c, 702.16b: a spell that needs a target cannot be cast when nothing
+# is a legal one. The only creature has protection from spells of one or more
+# colours (Oracle id 900ca697-ad38-4b2b-bc74-2ff7eb6ea951), which the black
+# destroy spell (Oracle id 938b4e2c-88d9-4637-bc00-e228920c9a78) will be once
+# it is on the stack, so the cast is not listed.
+scenario a-protection-from-coloured-spells-leaves-no-target-to-cast-at
+cites 702.16b
+source cr-rule 702.16b
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle 900ca697-ad38-4b2b-bc74-2ff7eb6ea951
+def "Card B" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p2 battlefield "Card A" as @e
+card p1 hand "Card B" as @m
+mana p1 {1}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @m

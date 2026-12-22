@@ -332,7 +332,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         // CR 702.16a: protection from a subtype, card type or mana value.
         if prot & chars::PROTECTION_FILTERED != 0
             && let Some(entry) = e
-            && filter_protection_blocks(cx, &entry, lc, (si, q))?
+            && filter_protection_blocks(cx, &entry, lc, (si, q), fx.proposed_spell)?
         {
             return Ok(0);
         }
@@ -604,10 +604,17 @@ fn filter_protection_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     prot: &gx_state::store::d06_layers::ChEntry,
     ctl: u8,
     (slot, q): (usize, u32),
+    proposed_spell: bool,
 ) -> Result<bool, StepError> {
-    let Some((src, obj)) = source_entry(cx, q)? else {
+    let Some((mut src, obj)) = source_entry(cx, q)? else {
         return Ok(false);
     };
+    // CR 601.2a, 702.16b: the card to be cast is a spell once on the stack.
+    if proposed_spell {
+        src.signature = (u128::from_le_bytes(src.signature)
+            | 1 << (filter::sig::STATUS + filter::status::SPELL))
+            .to_le_bytes();
+    }
     let me = cx.g.regions().slots.get(slot).map_or(0, |s| {
         ObjRef {
             slot: slot as u16,
