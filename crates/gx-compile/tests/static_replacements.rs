@@ -255,10 +255,11 @@ fn compile_repl(r: Repl) -> Result<Vec<ReplDef>, String> {
 }
 
 /// CR 614.1a, 609.7: a source filter no fixed code names is a program row, the
-/// objects and the players are two rows (one recipient meets one of them, CR
-/// 614.5) and "another" stays in the source row.
+/// objects and the players of the one effect are one entry, so it applies once
+/// to damage redirected between them (CR 614.5), and "another" stays in the
+/// source row.
 #[test]
-fn a_damage_plus_over_any_source_is_two_rows_over_one_source_row() {
+fn a_damage_plus_over_objects_and_players_is_one_row_holding_both() {
     let rows = compile_repl(Repl::DamagePlus {
         sources: Filter::AllOf(vec![
             Filter::Controller(Relation::You),
@@ -271,8 +272,11 @@ fn a_damage_plus_over_any_source_is_two_rows_over_one_source_row() {
     })
     .expect("compiles");
     let codes: Vec<_> = rows.iter().map(|d| (d.affected, d.source)).collect();
-    let (objects, players) = (filter::PROGRAM | 1, filter::PLAYER_OPPONENT);
-    assert_eq!(codes, [(objects, filter::PROGRAM), (players, filter::PROGRAM)]);
+    // The union code: the player relation's offset from `PLAYER_YOU` in bits 10
+    // and 11, bit 9 for a program row, the objects' row number below it.
+    let players = filter::PLAYER_OPPONENT - filter::PLAYER_YOU;
+    let both = filter::UNION_BASE | players << 10 | 1 << 9 | 1;
+    assert_eq!(codes, [(both, filter::PROGRAM)]);
     assert!(rows.iter().all(|d| d.routine == routine::code(routine::ADD, 1)));
 }
 
