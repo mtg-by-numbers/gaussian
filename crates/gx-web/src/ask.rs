@@ -281,6 +281,10 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
     w.obj();
     w.int("seq", seq).int("player", i64::from(seat));
     w.str("kind", kind).str("prompt", &p.prompt);
+    // Where the client draws its arrows to the legal targets from.
+    if let Some(o) = d.get("source").and_then(Obj::read) {
+        w.int("source", cx.names.id(o.slot));
+    }
     if offer {
         w.str("topic", "commander");
         let o = d.get("obj").and_then(Obj::read);

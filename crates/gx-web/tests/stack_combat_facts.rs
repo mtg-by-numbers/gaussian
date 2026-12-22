@@ -109,3 +109,45 @@ fn an_attacker_lists_blockers_and_stays_blocked() {
     assert!(by(13).get("blocked_by").is_none() && by(13).get("blocked").is_some());
     assert!(by(14).get("blocked_by").is_none() && by(14).get("blocked").is_none());
 }
+
+/// Each attacker names the seat it attacks (CR 508.1b), from which the page
+/// draws its arrow; a creature that does not attack names none.
+#[test]
+fn an_attacker_names_the_seat_it_attacks() {
+    let row = r#"{"seat":0,"active":0,"priority":0,"left":0,"turn":5,"step":6,"seats":[{},{},{},{}],
+        "zones":[{"z":"battlefield","objs":[
+            {"o":10,"own":0,"ctl":0,"st":256,"atk":3},{"o":11,"own":0,"ctl":0,"st":0}]}]}"#;
+    let b = Board::read(&json::parse(row.as_bytes()).unwrap_or_else(|e| panic!("{e:?}")));
+    let defs = BTreeMap::new();
+    let n = Names {
+        defs: &defs,
+        moves: &[0u32; 32],
+    };
+    let text = view(&n, &b, &vec![String::new(); 4], End::default(), None);
+    let v = json::parse(text.as_bytes()).unwrap_or_else(|e| panic!("{e:?}"));
+    let ps = v.get("players").and_then(Value::arr).expect("players");
+    let bf = ps[0].get("battlefield").and_then(Value::arr).expect("bf");
+    let at = |i: usize| bf[i].get("attacking_player").and_then(Value::int);
+    assert_eq!((at(0), at(1)), (Some(3), None), "{text}");
+}
+
+/// CR 106.1, 106.4: the pool the page shows is units by type. The session
+/// writes cells of a key and a count: two black, one restricted black, one
+/// green.
+#[test]
+fn a_mana_pool_is_shown_as_units_of_each_type() {
+    use gx_state::event::emit::mana::{GENERIC, key, word};
+    let cells = [
+        word(key(0, 2, GENERIC), 2),
+        word(key(0, 4, GENERIC), 1),
+        word(key(3, 2, GENERIC), 1),
+    ];
+    let row = format!(
+        r#"{{"seat":0,"active":0,"priority":0,"left":0,"turn":5,"step":3,"zones":[],
+        "seats":[{{"seat":0,"pool":[{},{},{},0,0,0,0,0,0,0,0,0]}},{{}},{{}},{{}}]}}"#,
+        cells[0], cells[1], cells[2]
+    );
+    let b = Board::read(&json::parse(row.as_bytes()).unwrap_or_else(|e| panic!("{e:?}")));
+    assert_eq!(b.seats[0].pool, [0, 0, 3, 0, 1, 0]);
+    assert!(b.seats[1].pool.is_empty());
+}

@@ -122,3 +122,14 @@ fn kicker_reads_its_cost_and_multikicker_its_count() {
         text(opt(&many, 2), "label")
     );
 }
+
+/// The object that asks is the decision's `source`, by the id the board gives
+/// it; a decision no object asks has none.
+#[test]
+fn a_decision_names_the_object_that_asks() {
+    let src = r#", "source": {"o": 20, "own": 0, "ctl": 0, "st": 0}"#;
+    let v = asked(&choose("target", src, "", &[0, 1]));
+    assert_eq!(v.get("source").and_then(Value::int), Some(21));
+    let v = asked(&choose("target", "", "", &[0, 1]));
+    assert!(v.get("source").is_none());
+}

@@ -17,6 +17,7 @@ macro_rules! files {
 }
 
 files! {
+    asker_source = "asker_source.rs",
     bot_mana = "bot_mana.rs",
     chain = "chain.rs",
     choose_bounds = "choose_bounds.rs",
