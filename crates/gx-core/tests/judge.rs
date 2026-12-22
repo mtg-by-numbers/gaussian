@@ -291,7 +291,11 @@ fn search(boards: u64, seed: u64, most: u64) -> (Vec<String>, BTreeMap<String, u
             let (got, want) = (judge(&q, &mut plan), all.iter().any(|a| paid(&q, a)));
             *by.entry(format!("{got:?} {want}")).or_default() += 1;
             let ok = match got {
-                Answer::Yes => want && played(&q, &plan),
+                Answer::Yes => {
+                    let mut thin = plan;
+                    thin.thin(&q);
+                    want && played(&q, &plan) && played(&q, &thin)
+                }
                 Answer::No => !want,
                 Answer::Unknown(w) => w == Why::Budget || (w == Why::Fed && b.delve != 0),
             };

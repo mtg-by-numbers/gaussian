@@ -937,7 +937,8 @@ same thing:
 - the listing asks it of the position;
 - the mana window asks it of the position after one more answer: what that answer used is in the
   sets, its mana is in the pool;
-- automatic payment takes the first step of the plan that comes with a yes (`Plan::steps`).
+- automatic payment takes the first step of the plan that comes with a yes (`Plan::steps`, after
+  `Plan::thin` has left out what the payment does not need).
 
 A cost that is one whole or another (a choice of costs, a mode) is one question each.
 
@@ -955,11 +956,14 @@ judge. These are never a no:
 
 **The search.** Each object is given at most one tap (its own `{T}`, a part of another source's
 cost, a part of the play's, or convoke and improvise) and at most one way to leave (its own
-sacrifice, another source's cost, the play's), CR 118.3. Three things keep it small and right:
+sacrifice, another source's cost, the play's), CR 118.3. Four things keep it small and right:
 
 - *A bound from above.* Before each object, the most mana every ability could still add, objects
   without their uses counted for everything at once. When even that does not pay, the branch is
   cut. The bound is never too low.
+- *Equal objects in one order.* Two objects that can change places in every payment (the same
+  abilities, takers, state) are given their uses in one order. An object given its uses before
+  both, and used by one of them, switches this off: the change would move its use too.
 - *An order at the end* (`judge::order`). An object leaves after everything else it is used for,
   and what is tapped to pay the total does not leave for mana before it (CR 601.2g, 601.2h). An
   activation never takes what another one needs but by such a leaving, so the plan is found by

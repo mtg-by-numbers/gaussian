@@ -11,8 +11,9 @@
 //!
 //! Each object is tapped at most once and leaves at most once: for its own ability, for another
 //! source's cost, or for the play's own cost. The search gives each object its two uses, cuts a
-//! branch when a bound from above no longer pays, checks that the uses can be put in an order (an
-//! object leaves after everything else it is used for), and asks [`crate::mana::pays`] at the end. What the question leaves out ([`Question::more`]) and a
+//! branch when a bound from above no longer pays, tries equal objects in one order, checks that
+//! the uses can be put in an order (an object leaves after everything else it is used for), and
+//! asks [`crate::mana::pays`] at the end. What the question leaves out ([`Question::more`]) and a
 //! search past [`BUDGET`] turn a no into [`Answer::Unknown`], never the other way.
 
 use gx_prog::spell::Pips;
@@ -193,6 +194,28 @@ impl Plan {
         let slot = self.steps.get_mut(usize::from(self.len));
         self.len += u8::from(slot.is_some());
         slot.map(|t| *t = s).is_some()
+    }
+
+    /// Leaves out every step the payment does not need, first those that cost an object or life:
+    /// what is left still pays `q`, in the same order. For a caller that carries the plan out.
+    pub fn thin(&mut self, q: &Question<'_>) {
+        for costly in [true, false] {
+            for i in (0..usize::from(self.len)).rev() {
+                let Some(&s) = self.steps.get(i) else {
+                    continue;
+                };
+                let u = use_of(q, s.by);
+                if costly != (u.leaves || u.life != 0 || s.took != [0; TAKES]) {
+                    continue;
+                }
+                let mut t = *self;
+                t.steps.copy_within(i + 1.., i);
+                t.len -= 1;
+                if search::pays(q, t.steps(), &t.own) {
+                    *self = t;
+                }
+            }
+        }
     }
 }
 

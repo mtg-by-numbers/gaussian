@@ -5,7 +5,7 @@
 use gx_prog::spell::{GENERIC, SNOW};
 use gx_state::event::mana;
 
-use super::{Answer, BUDGET, How, OBJS, OWN, Plan, Question, TAKES, USES, Use, Why, Yield};
+use super::{Answer, BUDGET, How, OBJS, OWN, Plan, Question, Step, TAKES, USES, Use, Why, Yield};
 use crate::mana::{Supply, admits, pays as supply_pays};
 
 /// What an object is tapped for, or leaves for: ability `u` with its own source (`u * 4 + SELF`)
@@ -88,6 +88,8 @@ pub(super) struct Search<'q> {
     /// The objects in the order they are given their uses, `n` of them.
     order: [u8; OBJS],
     n: usize,
+    /// Bit `k`: object `k` of the order is equal to the one before it.
+    like: u32,
     /// The objects not given their uses yet.
     open: u32,
     pub(super) tap: [Pick; OBJS],
@@ -98,6 +100,8 @@ pub(super) struct Search<'q> {
     got: [[u8; TAKES]; USES],
     play: [u8; OWN],
     gain: [Gain; USES],
+    /// Each object's first ability and how many it has.
+    block: [(u8, u8); OBJS],
     /// The mana of the pool.
     pool: Gain,
     leaves: u16,
@@ -135,6 +139,7 @@ pub(super) fn run(q: &Question<'_>, loose: bool, plan: &mut Plan) -> Answer {
         loose,
         order: [0; OBJS],
         n: 0,
+        like: 0,
         open: 0,
         tap: [NONE; OBJS],
         leave: [NONE; OBJS],
@@ -142,13 +147,18 @@ pub(super) fn run(q: &Question<'_>, loose: bool, plan: &mut Plan) -> Answer {
         got: [[0; TAKES]; USES],
         play: [0; OWN],
         gain: [Gain::default(); USES],
+        block: [(0, 0); OBJS],
         pool: Gain::default(),
         leaves: 0,
         nodes: 0,
         stop: None,
     };
-    for (g, u) in s.gain.iter_mut().zip(q.uses) {
+    for (i, (g, u)) in s.gain.iter_mut().zip(q.uses).enumerate() {
         *g = Gain::read(&u.add, q.admit);
+        if let Some((first, n)) = s.block.get_mut(usize::from(u.obj)) {
+            *first = if *n == 0 { i as u8 } else { *first };
+            *n += 1;
+        }
     }
     for w in q.pool {
         let words = [w, 0];
@@ -212,7 +222,8 @@ impl Search<'_> {
         !a.tap && !a.leaves && (0..TAKES).all(|k| self.take(u, k).0 == 0)
     }
 
-    /// Orders the objects that have a use: those with an ability that takes others first.
+    /// Orders the objects that have a use: those with an ability that takes others first, equal
+    /// ones side by side.
     fn arrange(&mut self) {
         let mut used = 0u32;
         let mut takers = 0u32;
@@ -237,11 +248,94 @@ impl Search<'_> {
         }
         self.open = used;
         for set in [used & takers, used & !takers] {
-            for x in bits(set) {
-                put(&mut self.order, self.n, x as u8);
-                self.n += 1;
+            let mut left = set;
+            while left != 0 {
+                let x = left.trailing_zeros() as usize;
+                left &= left - 1;
+                self.place(x, false);
+                let same = bits(left)
+                    .filter(|&y| self.equal(x, y))
+                    .fold(0, |s, y| s | 1 << y);
+                left &= !same;
+                bits(same).for_each(|y| self.place(y, true));
             }
         }
+    }
+    fn place(&mut self, x: usize, like: bool) {
+        self.like |= u32::from(like) << (self.n & 31);
+        put(&mut self.order, self.n, x as u8);
+        self.n += 1;
+    }
+
+    fn block(&self, x: usize) -> (usize, usize) {
+        let (first, n) = at(&self.block, x);
+        (first.into(), n.into())
+    }
+
+    /// Whether `x` and `y` can change places in every payment.
+    fn equal(&self, x: usize, y: usize) -> bool {
+        let both = |s: u32| s >> x & 1 == s >> y & 1;
+        let state = both(self.q.tapped) && both(self.q.yard) && both(self.q.delve);
+        let swap = |s: u32| if both(s) { s } else { s ^ (1 << x | 1 << y) };
+        let ((a, n), (b, m)) = (self.block(x), self.block(y));
+        let theirs = |u: &Use| usize::from(u.obj) == x || usize::from(u.obj) == y;
+        let mirrored = |i: usize| {
+            let (u, v) = (at(self.q.uses, a + i), at(self.q.uses, b + i));
+            let from = u.takes.map(|t| super::Take {
+                from: swap(t.from),
+                ..t
+            });
+            usize::from(u.obj) == x
+                && usize::from(v.obj) == y
+                && v == Use {
+                    obj: v.obj,
+                    tag: v.tag,
+                    takes: from,
+                    ..u
+                }
+        };
+        state
+            && n == m
+            && (0..n).all(mirrored)
+            && self.q.own.iter().all(|t| both(t.from))
+            && self
+                .q
+                .uses
+                .iter()
+                .filter(|u| !theirs(u))
+                .all(|u| u.takes.iter().all(|t| both(t.from)))
+    }
+
+    /// Whether giving object `k` of the order its picks keeps it at or after the equal one before
+    /// it: else the two changed places give the same payment, met earlier. Not asked while an
+    /// object given its uses before both is used by one of the two, which the change would move.
+    fn in_turn(&self, k: usize) -> bool {
+        if k == 0 || self.like >> (k & 31) & 1 == 0 {
+            return true;
+        }
+        let (x, y) = (
+            usize::from(at(&self.order, k - 1)),
+            usize::from(at(&self.order, k)),
+        );
+        let of = |p: Pick| user(p).map(|u| usize::from(at(self.q.uses, u.into()).obj));
+        let names = |p: Pick| of(p).is_some_and(|o| o == x || o == y);
+        let before = self.order.get(..k - 1).unwrap_or(&[]);
+        if before
+            .iter()
+            .map(|&o| usize::from(o))
+            .any(|o| names(self.tap_of(o)) || names(self.leave_of(o)))
+        {
+            return true;
+        }
+        let ((a, _), (b, _)) = (self.block(x), self.block(y));
+        let swap = |p: Pick| match (user(p), of(p)) {
+            (Some(u), Some(o)) if o == x => p - u * 4 + (usize::from(u) - a + b) as u8 * 4,
+            (Some(u), Some(o)) if o == y => p - u * 4 + (usize::from(u) - b + a) as u8 * 4,
+            _ => p,
+        };
+        // Nothing sorts first for leaving and last for tapping, as they are tried.
+        let rank = |tap: Pick, leave: Pick| (leave.wrapping_add(1), tap);
+        rank(swap(self.tap_of(y)), swap(self.leave_of(y))) >= rank(self.tap_of(x), self.leave_of(x))
     }
 
     pub(super) fn tap_of(&self, x: usize) -> Pick {
@@ -349,7 +443,7 @@ impl Search<'_> {
             let mut tap = self.next(x, false, None);
             while let Some(t) = tap {
                 put(&mut self.tap, x, t);
-                if self.agree(t, l) {
+                if self.agree(t, l) && self.in_turn(k) {
                     self.mark(t, true);
                     if self.object(k + 1, plan) {
                         return true;
@@ -541,4 +635,26 @@ fn matched(q: &Question<'_>, s: &Supply, generic: u32) -> bool {
         *g = g.saturating_sub(u8::try_from(generic).unwrap_or(u8::MAX));
     }
     supply_pays(s, &t, q.admit)
+}
+
+/// Whether the pool and `steps` pay `q`'s total, its own costs taking `own`.
+pub(super) fn pays(q: &Question<'_>, steps: &[Step], own: &[u32]) -> bool {
+    let (mut s, mut generic) = (Supply::of(q.pool), 0);
+    let mut there = q.yard & !q.gone & !own.iter().fold(0, |a, b| a | b);
+    for t in steps {
+        let u = super::use_of(q, t.by);
+        generic += u32::from(u.add.generic) * u32::from(t.times);
+        if !fill(&mut s, &u.add, t.times) {
+            return false;
+        }
+        there |= u32::from(u.leaves) << (u.obj & 31);
+        for (part, took) in u.takes.iter().zip(t.took) {
+            match part.how {
+                How::Leave => there |= took,
+                How::Yard => there &= !took,
+                _ => {}
+            }
+        }
+    }
+    matched(q, &s, generic + (there & q.delve).count_ones())
 }
