@@ -47,6 +47,9 @@ group! {
     /// A conditional battlefield replacement skips its condition gate and applies
     /// unconditionally (wrong, CR 615.1, 611.3a).
     ReplCondGateIgnored,
+    /// "An opponent or a permanent an opponent controls" compiles as two entries, so
+    /// damage redirected between them meets the effect twice (wrong, CR 614.5).
+    ReplRecipientsSplit,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -169,6 +172,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["615.1"],
         &["a-real-pilot-prevents-damage-only-while-an-artifact-creature-you-control-attacks"],
     ),
+    (
+        M::ReplRecipientsSplit,
+        &["614.5"],
+        &[
+            "added-damage-applies-once-across-a-redirect",
+            "halved-damage-applies-once-across-a-redirect",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -196,6 +207,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DiesRiderSparesTokens, "gx-compile::replace"),
     (M::ReplCondGateIgnored, "gx-core::replace::program_filter"),
     (M::ReplReflexInEvent, "gx-core::replace::rider"),
+    (
+        M::ReplRecipientsSplit,
+        "gx-compile::routine::m1p_dmgrepl_any",
+    ),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
@@ -205,6 +220,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::ReplAnotherForgotten => Some("repl-another-forgotten"),
         M::DamageEditKindDropped => Some("damage-edit-kind-dropped"),
         M::DiesRiderSparesTokens => Some("dies-rider-spares-tokens"),
+        M::ReplRecipientsSplit => Some("repl-recipients-split"),
         _ => None,
     }
 }

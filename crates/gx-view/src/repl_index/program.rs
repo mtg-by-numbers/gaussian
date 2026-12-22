@@ -13,6 +13,10 @@
 pub const PROGRAM: u16 = 0x8000;
 /// Bit 14, with [`PROGRAM`]: a player-only relation.
 pub const PLAYER_BIT: u16 = 0x4000;
+/// Base code of a damage row whose recipients are objects and players in one
+/// effect ([`union_parts`]): one entry, so it applies once to an event and to
+/// every modified event that replaces it (CR 614.5).
+pub const UNION_BASE: u16 = 0xD000;
 /// Base code of a conditional replacement row (`Program::repl_cond`; CR 614.1, 615.1, 611.3a).
 pub const COND_BASE: u16 = 0xE000;
 /// The source's controller, as a player only (CR 109.5).
@@ -58,5 +62,22 @@ pub const fn cond_row(f: u16) -> Option<u16> {
 /// Whether `f` is a fixed relation under the player bit ([`PLAYER_YOU`] to [`SELF_ACTIVE`]).
 #[inline(always)]
 pub const fn is_player(f: u16) -> bool {
-    f & COND_BASE == PROGRAM | PLAYER_BIT
+    f & 0xF000 == PROGRAM | PLAYER_BIT
+}
+
+/// The player code and the object code of a union code: [`UNION_BASE`], the
+/// player relation's offset from [`PLAYER_YOU`] in bits 10 and 11, the object
+/// code in bits 0 to 9 (bit 9 set: a compiled filter row).
+#[inline]
+pub const fn union_parts(f: u16) -> Option<(u16, u16)> {
+    if f & 0xF000 != UNION_BASE {
+        return None;
+    }
+    let object = f & 0x1FF;
+    let object = if f & 0x200 != 0 {
+        PROGRAM | object
+    } else {
+        object
+    };
+    Some((PLAYER_YOU + ((f >> 10) & 3), object))
 }

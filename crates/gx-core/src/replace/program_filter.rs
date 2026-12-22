@@ -35,6 +35,9 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
     if let Some(k) = program::cond_row(code) {
         return cond_ok(g, prog, ch, e, k, (ev, staged));
     }
+    if let Some(parts) = program::union_parts(code) {
+        return union_ok(g, prog, ch, e, parts, (ev, staged));
+    }
     if program::is_player(code) {
         let you = you_of(g, ch, e);
         // "During your turn" (CR 102.1, 500.1): the controller is the active player.
@@ -74,6 +77,28 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
         Affected::Obj(v) => object_ok(g, prog, ch, (f, &fx), v),
         _ => false,
     }
+}
+
+/// Whether `ev` passes the half of `e`'s union code its recipient is: a player
+/// the player code, anything else the object code (CR 614.5).
+fn union_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    (player, object): (u16, u16),
+    at: (&Event, &[Event]),
+) -> bool {
+    let affected_filter = match affected(at.0) {
+        Affected::Seat(_) => player,
+        _ => object,
+    };
+    let inner = ReplEntry {
+        affected_filter,
+        ..*e
+    };
+    super::zone_redirect::affected_ok(g, prog, ch, &inner, at)
+        .unwrap_or_else(|| super::filters::affected_ok(g, prog, ch, &inner, at))
 }
 
 /// Whether `e`'s conditional replacement row `k` holds now and `ev` passes its
