@@ -15,6 +15,9 @@ group! {
     /// A blocked trigger that an effect staged (a change row) saves no
     /// defending seat (CR 508.5, 509.3c, 603.7c).
     BecomeBlockedSavesNoDefender,
+    /// An attacking creature's activated ability saves no defending seat, so
+    /// it reads none once its source left combat (CR 508.5).
+    ActivationSavesNoDefender,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,6 +29,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::BecomeBlockedSavesNoDefender,
         "become-blocked-saves-no-defender",
+    ),
+    (
+        M::ActivationSavesNoDefender,
+        "activation-saves-no-defender",
     ),
 ];
 
@@ -45,6 +52,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.130a"],
         &["afflict-costs-the-life-once-an-effect-made-it-blocked-and-its-source-is-gone"],
     ),
+    (
+        M::ActivationSavesNoDefender,
+        &["508.5", "508.5a"],
+        &["a-removed-attackers-ability-target-stays-on-its-defending-player"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -54,4 +66,8 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::combat::defended",
     ),
     (M::BecomeBlockedSavesNoDefender, "gx-core::trigger"),
+    (
+        M::ActivationSavesNoDefender,
+        "gx-core::control::activate::stages",
+    ),
 ];
