@@ -83,11 +83,44 @@ pub(super) fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         // trigger-only intervening-"if" recheck.
         .with_flags(gx_state::event::push_ability::ACTIVATED_FLAG);
     let obj = cx.emit_with(&ev, &[])?;
+    save_defender(cx, b, src, obj)?;
     yard_tally(cx, b, seat, src)?;
     activated(cx, b, seat, src)?;
     // CR 702.49b: a hand ability that leaves its card in the hand shows it.
     super::hand::reveal_source(cx, src, ab)?;
     Ok(obj)
+}
+
+/// CR 508.5: an ability activated by an attacking creature keeps its defending
+/// player on the stack object (`REF_SEAT`), for when the creature has left
+/// combat by the time the ability asks.
+fn save_defender<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    batch: u16,
+    src: ObjRef,
+    obj: ObjRef,
+) -> Result<(), StepError> {
+    let attacking =
+        cx.g.regions()
+            .slots
+            .get(usize::from(src.slot))
+            .is_some_and(|s| s.status & gx_state::zone::status::ATTACKING != 0);
+    // Wrong engine (point `activation-saves-no-defender`): nothing is kept.
+    if !attacking || gx_state::mutant::on("activation-saves-no-defender") {
+        return Ok(());
+    }
+    let (o, q) = (src.to_u32(), obj.to_u32());
+    let found = crate::control::combat::defended::get(cx.g, cx.d, &mut cx.env.derive, o, q)
+        .map_err(|_| StepError::Derive)?;
+    let Some(seat) = found else {
+        return Ok(());
+    };
+    let mark = Event::new(K::Designate, batch)
+        .with_a(obj.to_u32())
+        .with_seat(gx_state::event::SEAT_NONE)
+        .with_c(u32::from(gx_state::facts::id::REF_SEAT) | (seat + 1) << 8);
+    cx.emit_with(&mark, &[])?;
+    Ok(())
 }
 
 /// CR 602.2, 500.4: an ability of a card in a graveyard, put on the stack, is

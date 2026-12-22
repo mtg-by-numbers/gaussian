@@ -86,10 +86,9 @@ pub(crate) fn defending_of_source<G: EmitStore + ?Sized>(
 
 /// The defending player of `source` for the stack object `stack_obj` (CR
 /// 506.2, 508.5, 508.7, 113.7a, 800.4a): the live combat row first (so an
-/// attacker that was reselected reads its present defender), else when
-/// `stack_obj` is a compiled `On::Attacks` triggered ability, its saved
-/// defending seat (`counters_1` bits 0 to 15, stored as `seat + 1`) when that
-/// seat is still in the game.
+/// attacker that was reselected reads its present defender), else the seat
+/// `stack_obj` saved ([`saved_attack_defender`]) when that seat is still in
+/// the game.
 pub(crate) fn defending_of_stack<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
@@ -104,18 +103,19 @@ pub(crate) fn defending_of_stack<G: EmitStore + ?Sized>(
     saved_attack_defender(g, prog, stack_obj)
 }
 
-/// The defending seat saved on an `On::Attacks` or `On::BlockersDeclared`
-/// triggered ability's stack object (`counters_1` bits 0 to 15 for an attack,
-/// `REF_SEAT` for a blocked trigger, stored as `seat + 1`; CR 508.5, 113.7a,
-/// 702.130a, 800.4a), or [`gx_prog::filter::NO_DEFENDING`] when `stack_obj` is not one
-/// or that seat has left the game. Engine point:
+/// The defending seat saved on a stack object (CR 508.5, 113.7a, 702.130a,
+/// 800.4a): an activated ability whose source attacked as it was activated
+/// (`REF_SEAT`), or an `On::Attacks` or `On::BlockersDeclared` triggered
+/// ability (`counters_1` bits 0 to 15 for an attack, `REF_SEAT` for a blocked
+/// trigger), stored as `seat + 1`; [`gx_prog::filter::NO_DEFENDING`] when
+/// `stack_obj` holds none or that seat has left the game. Engine point:
 /// `defending-fallback-ignores-on-attacks` omits the trigger-kind check.
 fn saved_attack_defender<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn gx_view::derive::Program,
     stack_obj: u32,
 ) -> u8 {
-    use gx_state::event::push_ability::{ACTIVATED, PROGRAM};
+    use gx_state::event::push_ability::ACTIVATED;
 
     const NONE: u8 = gx_prog::filter::NO_DEFENDING;
     let Some(si) =
@@ -126,28 +126,13 @@ fn saved_attack_defender<G: EmitStore + ?Sized>(
     let Some(s) = g.regions().slots.get(si) else {
         return NONE;
     };
-    if s.stack_source == 0
-        || s.cast_flags & ACTIVATED != 0
-        || s.cast_flags & PROGRAM == 0
-        || s.stack_ability & gx_view::trig_index::ABILITY_RECORD != 0
-    {
+    if s.stack_source == 0 {
         return NONE;
     }
-    let (count, on) = (
-        s.counters_1 & 0xFFFF,
-        prog.trigger_by_routine(s.stack_ability).map(|t| t.on),
-    );
-    // CR 702.130a, 603.7c: a blocked trigger keeps the seat in `REF_SEAT` (its
-    // count rides in `counters_1`); an attack trigger in `counters_1`. Engine
-    // point: every trigger reads `counters_1`, a blocker count as a seat.
-    let by_count = gx_state::mutant::on("defending-fallback-ignores-on-attacks");
-    let saved = match on {
-        Some(gx_prog::spell::On::BlockersDeclared) if !by_count => {
-            crate::trigger::player::ref_seat(g, si).map(|x| x + 1)
-        }
-        Some(gx_prog::spell::On::Attacks) => Some(count),
-        _ if by_count => Some(count),
-        _ => return NONE,
+    let saved = if s.cast_flags & ACTIVATED != 0 {
+        crate::trigger::player::ref_seat(g, si).map(|x| x + 1)
+    } else {
+        saved_by_trigger(g, prog, si)
     };
     let Some(seat) = saved
         .and_then(|x| x.checked_sub(1))
@@ -159,6 +144,36 @@ fn saved_attack_defender<G: EmitStore + ?Sized>(
         seat
     } else {
         NONE
+    }
+}
+
+/// `seat + 1` as the compiled attack or blocked trigger in slot `si` saved it.
+fn saved_by_trigger<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    si: usize,
+) -> Option<u32> {
+    use gx_state::event::push_ability::PROGRAM;
+
+    let s = g.regions().slots.get(si)?;
+    if s.cast_flags & PROGRAM == 0 || s.stack_ability & gx_view::trig_index::ABILITY_RECORD != 0 {
+        return None;
+    }
+    let (count, on) = (
+        s.counters_1 & 0xFFFF,
+        prog.trigger_by_routine(s.stack_ability).map(|t| t.on),
+    );
+    // CR 702.130a, 603.7c: a blocked trigger keeps the seat in `REF_SEAT` (its
+    // count rides in `counters_1`); an attack trigger in `counters_1`. Engine
+    // point: every trigger reads `counters_1`, a blocker count as a seat.
+    let by_count = gx_state::mutant::on("defending-fallback-ignores-on-attacks");
+    match on {
+        Some(gx_prog::spell::On::BlockersDeclared) if !by_count => {
+            crate::trigger::player::ref_seat(g, si).map(|x| x + 1)
+        }
+        Some(gx_prog::spell::On::Attacks) => Some(count),
+        _ if by_count => Some(count),
+        _ => None,
     }
 }
 

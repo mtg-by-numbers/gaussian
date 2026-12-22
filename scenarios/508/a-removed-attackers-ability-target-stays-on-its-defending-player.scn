@@ -1,0 +1,66 @@
+# CR 508.5, 508.5a: an attacking creature (Oracle id de672a4b) activates an
+# ability that targets a creature its defending player controls. It is then
+# regenerated out of combat. As the ability resolves, the defending player is
+# still the one it was attacking, so the target is legal and dies.
+scenario a-removed-attackers-ability-target-stays-on-its-defending-player
+cites 508.5 508.5a
+source cr-rule 508.5
+seats 4
+format commander
+def "CardA" oracle 4ce6c946-7a93-4a8d-a2c9-086cbd036e3c
+def "CardB" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "CardC" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "CardD" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "CardE" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "CardF" oracle de672a4b-07eb-4be8-a03f-23dfbb7ac0fa
+def "CardG" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
+[setup]
+card p1 hand "CardA" as @m
+card p1 hand "CardB" as @k
+card p1 battlefield "CardC" as @g1
+card p1 battlefield "CardC" as @g2
+card p1 battlefield "CardD" as @b1
+card p1 battlefield "CardD" as @b2
+card p1 battlefield "CardD" as @b3
+card p1 battlefield "CardE" as @r1
+card p1 battlefield "CardF" as @h
+card p2 battlefield "CardG" as @y
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @h p2
+p1 activate @r1
+p1 activate @h target @y
+p1 activate @g1
+p1 activate @g2
+p1 cast @m target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @b1
+p1 activate @b2
+p1 activate @b3
+p1 cast @k target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+out-of-combat @h
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+count p1 stack 0
+zone @y graveyard
