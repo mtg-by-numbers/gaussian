@@ -18,7 +18,7 @@ impl<G: Layout> Game<G> {
             let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             Ok(cx
                 .frame(dec.frame)
-                .is_some_and(|f| ctl::choose::asks_host(&mut cx, f)))
+                .is_some_and(|f| ctl::choose::asks_copy(&mut cx, f)))
         })
     }
 }
