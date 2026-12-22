@@ -291,6 +291,10 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   asked for tribute (CR 702.104a), an empty list at a copy's new target keeps the one it has
   (CR 707.10c), `payment auto` after a `begin_cast` already paid does nothing, and a payment by
   hand takes a remaining cost leg that has one possible object (CR 601.2h);
+- colours and printed options are numbered from 1; after each of "one or more" the word `true` leaves
+  the next to the following number and `false` ends the set; an amount is taken as written, and
+  `cancel decision` at an amount to pay pays 0; a colour set still open at the case's end is
+  answered only when another answer would leave the same state (CR 105.3, 608.2d, 118.12);
 - an attack names one defender for each attacker (`[$a -> $walker, $b] at B`; an attacker without `->` attacks the `at` target); the defending players are each attacked player once, a planeswalker's controller standing for it (CR 508.1b, 508.5);
 - an attack first passes on to the actor's declaration and, without `hold`, runs combat past its
   end-of-combat step into the postcombat main phase with no blockers declared; a block passes on to

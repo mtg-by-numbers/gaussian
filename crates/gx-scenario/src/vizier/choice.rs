@@ -9,7 +9,7 @@ use super::answers::plus_one_count;
 use super::drive::word_arg;
 use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
-use crate::run::engine::{GameRead, PendingChoice};
+use crate::run::engine::{GameRead, Options, PendingChoice};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, PickList, Target};
 use std::collections::BTreeMap;
@@ -28,7 +28,12 @@ enum Numbering {
 
 fn numbering(p: &PendingChoice) -> Numbering {
     use crate::run::engine::ckind::{COLOUR, WORD};
-    if p.ckind == Some(COLOUR) || p.topic == "replacement" || (p.topic == "announce" && p.mode) {
+    let listed = matches!(p.options, Some(Options::OneOf | Options::SomeOf));
+    if p.ckind == Some(COLOUR)
+        || listed
+        || p.topic == "replacement"
+        || (p.topic == "announce" && p.mode)
+    {
         Numbering::OneBased
     } else if p.ckind == Some(WORD) && p.choices == [0, 1] {
         Numbering::Counters
@@ -65,7 +70,7 @@ fn is_pick_list(p: &PendingChoice) -> bool {
 
 /// A tap / untap / decline list: the fixture answers it with two booleans.
 fn three_way(p: &PendingChoice) -> bool {
-    p.ckind == Some(crate::run::engine::ckind::OPTION) && p.choices == [0, 1, 2]
+    p.options == Some(Options::OneOf) && p.choices == [0, 1, 2]
 }
 
 /// The engine's answer to a fixture's `true`/`false` at an option list: the
@@ -128,6 +133,16 @@ impl Driver<'_> {
     /// `choose for $x choice 0 = <word>`.
     pub(super) fn choose_word(&mut self, at: usize, by: usize, word: &str) -> Result<(), Refusal> {
         if let Some(p) = self.pending_choice()? {
+            // After each of "one or more" options: `true` leaves the next to
+            // the case's next number, `false` is `DONE` (CR 608.2d).
+            if p.options == Some(Options::SomeOf) {
+                if word.eq_ignore_ascii_case("true") {
+                    return Ok(());
+                }
+                if p.done && word.eq_ignore_ascii_case("false") {
+                    return self.apply(by, Verb::Choose, vec![Arg::Word("done".into())]);
+                }
+            }
             if self.three_way_word(at, by, word, &p)? {
                 return Ok(());
             }
@@ -512,14 +527,16 @@ impl Driver<'_> {
     }
 
     /// `cancel decision`: at a three-way option list the decline arm answers
-    /// it, anywhere else the engine's own cancel applies (CR 608.2d).
+    /// it, at an amount to pay `0` does, and anywhere else the engine's own
+    /// cancel applies (CR 608.2d, 118.12).
     pub(super) fn cancel_or_decline(&mut self, by: usize) -> Result<(), Refusal> {
-        if let Some(p) = self.pending_choice()?
-            && three_way(&p)
-        {
-            return self.apply(by, Verb::Choose, vec![Arg::Int(2)]);
+        match self.pending_choice()? {
+            Some(p) if three_way(&p) => self.apply(by, Verb::Choose, vec![Arg::Int(2)]),
+            Some(p) if p.options == Some(Options::Payment) => {
+                self.apply(by, Verb::Choose, vec![Arg::Int(0)])
+            }
+            _ => self.cancel(by),
         }
-        self.cancel(by)
     }
 }
 
