@@ -189,14 +189,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if ability && !triggered && cx.env.derive.prog.has_class_levels() {
                 apply_class_level(cx, si, (source, f.at))?;
             }
-            // CR 603.4: a false "if" solves nothing (`case-solve-ignores-if`).
-            if ability
-                && triggered
-                && cx.env.derive.prog.has_cases()
-                && (!levels::left_by_if(rt.ops, last)
-                    || gx_state::mutant::on("case-solve-ignores-if"))
-            {
-                apply_case_solve(cx, si, source)?;
+            if ability && triggered && cx.env.derive.prog.has_cases() {
+                apply_case_solve(cx, si, source, (rt.ops, last))?;
             }
             let n = cast::modes::count(cx.g, prog, &spell, o, !ability && cx.env.has_casting);
             splice::end(cx, f, o, (n, spell.targets.len().min(8)))

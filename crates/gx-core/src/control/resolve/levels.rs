@@ -7,7 +7,7 @@ use gx_prog::op::{Arg, Instr, Opcode};
 /// Whether the `RET` at `last`, where a routine ended, is the one its
 /// intervening "if" leaves by when false (CR 603.4; `JUMP_IF rD, #next`,
 /// `RET`, next:): the op before it jumps over it.
-pub(super) fn left_by_if(ops: &[Op], last: u16) -> bool {
+fn left_by_if(ops: &[Op], last: u16) -> bool {
     let before = last.checked_sub(1).and_then(|p| ops.get(usize::from(p)));
     before
         .and_then(|&op| Instr::decode(op).ok())
@@ -61,12 +61,18 @@ pub(super) fn apply_class_level<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 
 /// CR 720.3a, 720.3b: if the resolving triggered ability is a Case "To solve"
 /// trigger and its source permanent is still phased in on the battlefield and
-/// unsolved, marks the source solved via `SetFace{SOLVE, 1}`.
+/// unsolved, marks the source solved via `SetFace{SOLVE, 1}`. `ended` is the
+/// routine and the op it ended at.
 pub(super) fn apply_case_solve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: Option<usize>,
     source: u32,
+    ended: (&[Op], u16),
 ) -> Result<(), StepError> {
+    // CR 603.4: a false "if" solves nothing.
+    if left_by_if(ended.0, ended.1) && !gx_state::mutant::on("case-solve-ignores-if") {
+        return Ok(());
+    }
     let routine = si
         .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.stack_ability))
         .unwrap_or(0);
