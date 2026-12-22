@@ -104,6 +104,7 @@ rust_binary(
 
 # The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).
 gx_tests(
+    bundle_size = 20,
     lib = ":gx_bench",
     card_data = [
         "cards_stage",

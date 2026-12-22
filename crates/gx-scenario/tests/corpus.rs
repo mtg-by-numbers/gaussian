@@ -15,6 +15,8 @@ use gx_scenario::{ledger, run};
 mod engine_only;
 #[path = "corpus/entry_choice.rs"]
 mod entry_choice;
+#[path = "corpus/proves.rs"]
+mod proves;
 #[path = "corpus/scoped.rs"]
 mod scoped;
 #[path = "corpus/spell_entry.rs"]

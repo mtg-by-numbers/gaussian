@@ -44,4 +44,9 @@ not-offered block @small @sliver
 offered block @small @hound
 
 [actions]
-p1 block done
+p1 block @small @hound
+
+[expect]
+blocking @small
+blocked @hound
+attacking @sliver

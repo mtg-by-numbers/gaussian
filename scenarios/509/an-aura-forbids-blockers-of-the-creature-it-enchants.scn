@@ -42,4 +42,9 @@ not-offered block @small @host
 offered block @small @other
 
 [actions]
-p1 block done
+p1 block @small @other
+
+[expect]
+blocking @small
+blocked @other
+attacking @host

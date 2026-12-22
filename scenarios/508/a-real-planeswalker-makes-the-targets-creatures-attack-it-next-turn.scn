@@ -49,3 +49,7 @@ not-offered attack @wall @walk
 
 [actions]
 p3 attack @ox @walk
+
+[expect]
+attacking @ox
+out-of-combat @wall

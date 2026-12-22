@@ -278,7 +278,12 @@ pub(crate) fn of_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if cx.read(at + super::FLAGS, 1) as u8 & super::resolving::flag::NEW_TARGETS != 0
         && !gx_state::mutant::on("copy-run-picks-unread")
     {
-        return Ok(Some(chosen(cx.g, o, run)));
+        let mut run = chosen(cx.g, o, run);
+        // Engine point (CR 707.10c, 601.2c): a copy asks only its first eight picks.
+        if gx_state::mutant::on("copy-run-picks-stop-at-eight") {
+            run.total = run.total.min(run.start + 8);
+        }
+        return Ok(Some(run));
     }
     sized(cx, (o, spell, false), run).map(Some)
 }
