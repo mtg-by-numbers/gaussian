@@ -21,7 +21,7 @@ use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::Printed;
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::{Act, Target};
+use gx_oracle::vizier::case::{Act, Payment, Target};
 
 /// The most passes one fixture action may drive.
 pub(super) const PASSES: usize = 256;
@@ -371,12 +371,7 @@ impl Driver<'_> {
                 hold,
             } => self.assign(*by, source, shares, *hold),
         };
-        if self.begun
-            && matches!(
-                a,
-                Act::Pass(_) | Act::Payment { .. } | Act::Cancel(_) | Act::Concede(_)
-            )
-        {
+        if self.begun && ends_begun_cast(a) {
             self.begun = false;
             self.eng.set_autopay(true);
         }
@@ -660,6 +655,16 @@ impl Driver<'_> {
         Err(Refusal::illegal(format!(
             "no {kind} declaration for that player"
         )))
+    }
+}
+
+/// Whether `a` ends the payment window a `begin_cast` left open. A splice
+/// pays nothing, so the cast stays open (CR 601.2b).
+fn ends_begun_cast(a: &Act) -> bool {
+    match a {
+        Act::Payment { kind, .. } => !matches!(kind, Payment::Splice(_)),
+        Act::Pass(_) | Act::Cancel(_) | Act::Concede(_) => true,
+        _ => false,
     }
 }
 

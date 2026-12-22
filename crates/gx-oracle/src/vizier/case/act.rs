@@ -276,6 +276,7 @@ impl Reader<'_> {
             [Tok::Word(w), ..] if w == "activate_special" => {
                 return Err(Refusal::unsupported("action:payment-special", w.clone()));
             }
+            [Tok::Word(w), Tok::Alias(card)] if w == "splice" => Payment::Splice(card.clone()),
             [Tok::Word(w), ..] if w == "splice" => {
                 return Err(Refusal::unsupported("action:payment-splice", w.clone()));
             }

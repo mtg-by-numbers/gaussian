@@ -51,7 +51,7 @@ fn unsupported_payment_subforms_refuse_by_specific_kind() {
         ("A payment assist B;", "action:payment-assist"),
         ("A payment contribute 2;", "action:payment-assist"),
         ("A payment activate_special;", "action:payment-special"),
-        ("A payment splice $src;", "action:payment-splice"),
+        ("A payment splice B;", "action:payment-splice"),
         ("A payment spend purple;", "action:payment-form"),
         ("A payment unknown;", "action:payment-form"),
         ("A cancel other;", "action:cancel"),

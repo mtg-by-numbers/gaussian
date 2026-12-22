@@ -6,7 +6,7 @@ use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
 use crate::run::engine::{CastInfo, CastPending as CP};
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::{Act, CastChoice as CC, Target};
+use gx_oracle::vizier::case::{Act, CastChoice as CC, Payment, Target};
 use gx_prog::spell::{FlexPip, GENERIC, Pips};
 use gx_view::ce::part::layout as L;
 
@@ -257,6 +257,10 @@ impl Driver<'_> {
                         | Act::ChooseWords { .. }
                         | Act::ChooseDivision { .. }
                         | Act::ChooseOrdered { .. }
+                        | Act::Payment {
+                            kind: Payment::Splice(_),
+                            ..
+                        }
                 )
             })
             .is_some_and(|a| matches!(a, Act::Payment { by: p, .. } if *p == by));
@@ -267,7 +271,8 @@ impl Driver<'_> {
         // `act` turns it back on once a payment, pass or cancel ends the cast.
         self.eng.set_autopay(false);
         self.begun = true;
-        self.apply(by, Verb::Cast, args)
+        self.apply(by, Verb::Cast, args)?;
+        self.answer_splices(at, by)
     }
 
     pub(super) fn cast(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
@@ -334,7 +339,9 @@ impl Driver<'_> {
                 Some(n) => self.hold_unnamed(*by, n)?,
                 None => self.hold_back(skip, (at, *by), (card, face, *x))?,
             };
-            let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
+            let began = self.apply(*by, Verb::Cast, args);
+            let res = began.and_then(|()| {
+                self.answer_splices(at, *by)?;
                 self.step_cast(
                     (at, *by, *x, &h, info, alt, defer_mana),
                     (sp, km, groups, divisions),
@@ -408,6 +415,7 @@ impl Driver<'_> {
             args.extend([Arg::Word((*k).into()), self.handle(o)?]);
         }
         self.apply(by, Verb::Cast, args)?;
+        self.answer_splices(at, by)?;
         if !defer_mana && self.mana_window_for(by)? {
             self.pay_auto(at, by)?;
         }

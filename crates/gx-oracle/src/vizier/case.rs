@@ -71,6 +71,9 @@ pub enum Payment {
         source: String,
         sacrifice: Option<String>,
     },
+    /// `splice $card`: a card revealed to splice onto the spell being cast
+    /// (CR 702.47a).
+    Splice(String),
 }
 
 /// One `choice N = ...` inside a cast's `choosing { ... }` block (CR 601.2b).
