@@ -1,3 +1,4 @@
+// card-data: none (hand-built cards)
 //! Integration tests for `gx-server::shadow::choice_eval`: `choose_target`,
 //! `choose_cost_target`, `select_object`, `finish_*_selection`, and `TestNoLeak`.
 

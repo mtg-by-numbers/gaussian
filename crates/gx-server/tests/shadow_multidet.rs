@@ -1,3 +1,4 @@
+// card-data: none (hand-built cards)
 //! Integration tests for `gx-server::shadow::multidet`: multi-determinization
 //! priority/combat search, wall-clock budget enforcement, and `TestNoLeak`.
 

@@ -1,3 +1,4 @@
+// card-data: none (hand-built cards)
 //! Track B · Slice 2b (`27-decision-api.md` §1/§4): a `Choose` decision over
 //! objects emits remaining `"min"` and `"max"` bounds clamped to open
 //! candidates (CR 609.3) via `gx_core::control::choose::bounds`. Non-pick

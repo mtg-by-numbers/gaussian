@@ -1,3 +1,4 @@
+// card-data: none (hand-built cards)
 //! Integration tests for `gx-server::shadow::search` (`SearchDecider`, anytime `BudgetStop`,
 //! synthetic 2-seat `gxnet/2` loading, stats JSON, and no-leak property).
 
