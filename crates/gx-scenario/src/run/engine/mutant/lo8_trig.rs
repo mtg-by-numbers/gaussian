@@ -35,6 +35,10 @@ group! {
     /// turn", each count the limit apart, so the one ability triggers once for
     /// each event in a turn (wrong, CR 603.2h).
     SharedLimitCountsEachEvent,
+    /// A trigger that holds an event group (its effect reads the object that
+    /// triggered it) does not spend its "only once each turn", so it triggers on
+    /// every event of the turn (wrong, CR 603.2h).
+    GroupedTriggerSpendsNoLimit,
     /// A static or effect that gives its object "this creature can't be
     /// blocked" (a rule about the grantee alone) lowers to no change, so the
     /// grant gives nothing (wrong, CR 613.1f, 113.10, 509.1b).
@@ -65,6 +69,10 @@ pub const POINTS: &[(M, &str)] = &[(M::TapIgnoresTappedState, "tap-ignores-tappe
         "arrival-no-abilities-keeps-enter-modifiers",
     ),
     (M::SharedLimitCountsEachEvent, "shared-limit-counts-each-event"),
+    (
+        M::GroupedTriggerSpendsNoLimit,
+        "grouped-trigger-spends-no-limit",
+    ),
     (
         M::TriggerModeListedWithoutTarget,
         "trigger-mode-listed-without-target",
@@ -119,6 +127,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::SharedLimitCountsEachEvent,
         &["603.2h"],
         &["a-trigger-on-either-of-two-events-once-each-turn-triggers-once-for-both"],
+    ),
+    (
+        M::GroupedTriggerSpendsNoLimit,
+        &["603.2h"],
+        &[
+            "a-cast-trigger-limited-to-once-each-turn-triggers-once-for-each-ability",
+            "a-trigger-on-a-group-of-tokens-limited-to-once-each-turn-triggers-once",
+        ],
     ),
     (
         M::GrantedSelfRuleDropped,
