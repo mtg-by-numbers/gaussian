@@ -29,6 +29,9 @@ group! {
     /// token sharing the source's name is read as a copy (wrong, CR 702.116a,
     /// 111.4, 614.1a).
     MyriadCopiesByName,
+    /// A token attacks its player and nobody is offered that player's
+    /// planeswalkers (wrong, CR 702.116a, 508.4).
+    MyriadWalkerNotOffered,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -72,6 +75,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.116a", "111.4", "614.1a"],
         &["a-myriad-extra-token-sharing-the-sources-name-is-not-a-copy"],
     ),
+    (
+        M::MyriadWalkerNotOffered,
+        &["702.116a", "508.4"],
+        &["a-myriad-token-may-attack-the-opponents-planeswalker"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -83,6 +91,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MyriadPairsByPosition, "gx-compile::mech::myriad"),
     (M::MyriadExtrasAreCopies, "gx-compile::mech::myriad"),
     (M::MyriadCopiesByName, "gx-compile::mech::myriad"),
+    (M::MyriadWalkerNotOffered, "gx-compile::mech::myriad"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -95,5 +104,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::MyriadPairsByPosition => "myriad-pairs-by-position",
         M::MyriadExtrasAreCopies => "myriad-extras-are-copies",
         M::MyriadCopiesByName => "myriad-copies-by-name",
+        M::MyriadWalkerNotOffered => "myriad-walker-not-offered",
     }
 }

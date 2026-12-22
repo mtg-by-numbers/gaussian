@@ -61,9 +61,9 @@ pub(crate) fn target_of<G: EmitStore + ?Sized>(g: &mut G, o: u32) -> Option<u32>
 
 /// The defenders `attacking` may point a creature at (module docs): how many
 /// there are, and the `want`-th of them in list order when it exists; `only`
-/// narrows the list to that seat and the planeswalkers and battles it holds
-/// (CR 508.4: "that player or a planeswalker they control"). Caller pulled
-/// `ViewId::Chars` into `d`.
+/// narrows the list to that seat and the planeswalkers it controls, with no
+/// battle (CR 508.4, 702.116a: "that player or a planeswalker they control").
+/// Caller pulled `ViewId::Chars` into `d`.
 pub(crate) fn defenders<G: EmitStore, D: Buffer>(
     g: &mut G,
     d: &D,
@@ -113,7 +113,7 @@ pub(crate) fn defenders<G: EmitStore, D: Buffer>(
             continue;
         };
         let types = gx_view::chars::types(&e);
-        let seat = if types & ty::BATTLE != 0 {
+        let seat = if types & ty::BATTLE != 0 && only.is_none() {
             protector_of(s.cmdr)
         } else if types & ty::PLANESWALKER != 0 {
             Some(e.controller())
