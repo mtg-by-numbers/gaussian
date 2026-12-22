@@ -467,7 +467,12 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   decision cap. When no such ability of a source passes, the source lists
   them all as before: the window is stuck and offers abandon, or the
   potential undercounts what the tap adds (a mana trigger, CR 106.12a), and
-  the rule must never take away the only way to pay. A source with one
+  the rule must never take away the only way to pay. The potential pairs another
+  source's tap cost with a permanent before the total is known, so an ability it
+  does not pay after is asked again with each permanent choosing the other way
+  (`tap_cost::pairing`, `one_pay::pays_for_taps`; #6881): one way that pays lists
+  it. That second look only adds to the list, and only runs where a tap cost could
+  take another permanent. A source with one
   ability, an ability with a mana cost, and a window whose pool
   already pays are not tested (`activate::sacrifice`,
   `crates/gx-core/tests/mana_window_exact.rs`). An ability whose cost taps
