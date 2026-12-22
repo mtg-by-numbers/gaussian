@@ -509,7 +509,11 @@ impl Driver<'_> {
 
     fn pay_finish(&mut self, at: usize, by: usize, kind: &Payment) -> Result<(), Refusal> {
         let tr = self.pay.take();
-        let res = self.pay_finish_inner(at, by, kind, tr.as_ref());
+        let res = if self.cast_already_paid(kind, tr.as_ref())? {
+            Ok(())
+        } else {
+            self.pay_finish_inner(at, by, kind, tr.as_ref())
+        };
         if tr.is_some_and(|t| t.paused_autopay) {
             self.eng.set_autopay(true);
         }
@@ -549,9 +553,6 @@ impl Driver<'_> {
     ) -> Result<(), Refusal> {
         if tr.is_some_and(|t| t.seat != by) {
             return Err(Refusal::illegal("wrong player for payment"));
-        }
-        if self.cast_already_paid(kind, tr)? {
-            return Ok(());
         }
         self.ask_payment(by, kind, tr.map(|t| (t.explicit, t.produced)))?;
         let res_to = tr.and_then(|t| t.res_to);
