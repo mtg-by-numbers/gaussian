@@ -684,6 +684,9 @@ pub struct FilterCx {
     pub source_ref: host_ref::HostRef,
     /// Colour bits of the [`atom::COMMON_COLOUR`] set (CR 105.1), filled for a filter that reads it.
     pub common_colours: u8,
+    /// The targeting object is a card judged as the spell it will be (CR
+    /// 601.2c), so a protection quality that names spells reads it as one.
+    pub proposed_spell: bool,
 }
 
 #[inline(always)]
