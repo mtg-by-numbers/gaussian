@@ -57,7 +57,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ClassBarGainsNoLevel, &["717.2c"], &[CLASS]),
     (M::ClassUnbarredLapses, &["717.3"], &[CLASS]),
     (M::CaseSolveSkipped, &["720.3", "720.3a"], &[SOLVES]),
-    (M::CaseSolveIgnoresIf, &["720.3a", "603.4"], &[FAILS]),
+    (M::CaseSolveIgnoresIf, &["720.3a"], &[FAILS]),
     (M::SolvedDesignationDropped, &["720.3b"], &[SOLVES, STAYS]),
     (M::SolvedGateIgnoresDesignation, &["720.3c"], &[UNSOLVED]),
     (M::PlayerRuleIgnoresLayerSix, &["613.10"], &["a-player-rule-reads-what-the-layers-made"]),

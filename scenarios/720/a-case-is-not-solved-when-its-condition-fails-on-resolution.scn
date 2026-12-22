@@ -2,8 +2,8 @@
 # condition is tested again as it resolves, and false, the ability does
 # nothing and the Case stays unsolved (CR 603.4).
 scenario a-case-is-not-solved-when-its-condition-fails-on-resolution
-cites 720.3a 603.4
-source cr-rule 603.4
+cites 720.3a
+source cr-rule 720.3a
 seats 2
 format duel
 def "Card A" oracle 33b31fb0-71ce-408a-a256-2a5a3b085cb6
