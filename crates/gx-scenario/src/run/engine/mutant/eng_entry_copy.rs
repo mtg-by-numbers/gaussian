@@ -45,6 +45,9 @@ group! {
     /// A creature that becomes a copy of a face-down creature keeps the static abilities of its
     /// own printed card, a counted size among them (wrong, CR 707.2, 708.2a).
     FaceDownCopyKeepsStatics,
+    /// A token that only has a double-faced card's copiable values turns
+    /// over as if it had the card's two faces (wrong, CR 707.8a, 712.9).
+    SingleFacedTokenTurns,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -64,6 +67,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::FaceDownCopyKeepsStatics,
         "face-down-copy-keeps-printed-statics",
     ),
+    (M::SingleFacedTokenTurns, "single-faced-token-copy-turns"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -85,6 +89,10 @@ const FD_SIZE: &str =
     "a-counted-size-is-gone-when-it-becomes-a-copy-of-a-face-down-creature";
 const FD_BONUS: &str = "a-printed-bonus-is-gone-when-it-becomes-a-copy-of-a-face-down-creature";
 const FD_TOKEN: &str = "a-copy-of-a-face-down-token-has-no-counted-size";
+const FACE_TOKEN: &str =
+    "a-token-copy-of-a-copy-of-a-double-faced-permanent-is-single-faced";
+const FACE_TOKEN_NIGHT: &str =
+    "a-token-copy-of-a-copy-of-a-daybound-permanent-does-not-turn-at-night";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
@@ -105,6 +113,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CopyHasNoHaste, &["707.9a"], &[HASTY]),
     (M::CopyLastsForGood, &["614.1c"], &[TEMPORARY]),
     (M::SpellCopyKeepsPrintedStatics, &["613.1f", "613.1a"], &[SPELL_COPY, SPELL_COPY_ENDS]),
+    (M::SingleFacedTokenTurns, &["701.27c"], &[FACE_TOKEN]),
+    (
+        M::SingleFacedTokenTurns,
+        &["702.145c"],
+        &[FACE_TOKEN_NIGHT],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -120,4 +134,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyHasNoHaste, "gx-core::act::entering::copying"),
     (M::CopyLastsForGood, "gx-core::act::entering::copying"),
     (M::SpellCopyKeepsPrintedStatics, "gx-view::ce::statics"),
+    (M::SingleFacedTokenTurns, "gx-view::chars::copy"),
 ];

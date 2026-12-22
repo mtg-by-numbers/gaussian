@@ -1,0 +1,44 @@
+# CR 702.145c, 707.8a: a token copy of a single-faced card that is copying a daybound permanent has
+# daybound and one face. As night falls the daybound card turns over and the token stays as it is.
+scenario a-token-copy-of-a-copy-of-a-daybound-permanent-does-not-turn-at-night
+cites 702.145c
+source cr-rule 702.145c
+seats 2
+format duel
+def "CardA" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "CardB" oracle 52def237-0374-4ab0-8c01-d0d00aaa324f
+def "CardC" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+day-night day
+card p2 battlefield "CardB" as @m
+card p1 hand "CardA" as @clone
+card p1 hand "CardC" as @echo
+await-copy @tok @m
+mana p1 {U}{U}{U}{U}{C}{C}{C}{9}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @clone
+p1 pass
+p2 pass
+p1 choose @m
+p1 cast @echo target @clone
+p1 pass
+p2 pass
+p1 pass-to p2 upkeep
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+
+[expect]
+day-night night
+back-face-up @m
+front-face-up @tok
+power @tok 4
+power @m 6

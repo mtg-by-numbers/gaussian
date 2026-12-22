@@ -24,6 +24,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d04_control_stack::FramePriority;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::layout;
 use gx_view::chars::{self, ch_flag};
@@ -152,6 +153,15 @@ fn turns(face: u8, keyword: u8) -> bool {
         != gx_state::mutant::on("bound-turns-the-wrong-face")
 }
 
+/// Whether the permanent in `s` has another face to turn to (CR 701.27d,
+/// 712.9): its card is double-faced, it does not show a copied face, and it is
+/// no token made with only that card's copiable values (CR 707.8a).
+fn has_other_face(prog: &dyn Program, patches: &[Patch], s: &Slot) -> bool {
+    s.face <= 1
+        && prog.layout(s.card) == layout::TRANSFORMING
+        && !chars::single_faced_token(patches, s)
+}
+
 /// CR 702.145c, 702.145f: the immediate check, run before the state-based
 /// check of every priority loop. Each face-up, phased-in permanent showing
 /// the face the designation does not call for is turned over, all in one batch
@@ -214,9 +224,8 @@ fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 && !shows(now, k)
                 && !(skip_night && k == kw::NIGHT)
                 && !(skip_day && k == kw::DAY);
-            // A copy of a double-faced card is no such card and has no other
-            // face to turn to (CR 701.27d): it keeps the keyword and stays.
-            if !wrong || s.face > 1 || prog.layout(s.card) != layout::TRANSFORMING {
+            // A permanent with no other face keeps the keyword and stays.
+            if !wrong || !has_other_face(prog, r.patches, s) {
                 continue;
             }
             let Some(dst) = rows.get_mut(n) else {

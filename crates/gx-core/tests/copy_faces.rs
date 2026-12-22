@@ -60,7 +60,16 @@ impl Program for Faces {
             (12, 0) => c(0, 0, SORCERY),
             (13, 0) => Face { colours: RED, mana_value: 3, ..c(2, 3, 1 << 3) },
             (14, 0) => Face { supertypes: LEGENDARY, ..c(0, 0, 1) },
+            (15, 0) => c(2, 2, 1 << 3),
+            (15, 1) => c(4, 2, 1 << 3),
             _ => Face::default(),
+        }
+    }
+    fn layout(&self, card: u16) -> u8 {
+        if card == 15 {
+            gx_view::ce::part::layout::TRANSFORMING
+        } else {
+            gx_view::ce::part::layout::NORMAL
         }
     }
     fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
@@ -744,4 +753,32 @@ fn a_full_patch_pool_is_a_counted_stall() {
     let again = format!("LOAD r7, #3\nCREATE_TOKEN_SIZED #{}, #8, ctx.controller\nRET", copy_ex::pack_sized(1, 7));
     assert!(t.run(&again, &[]).is_ok(), "a size already held reuses its row");
     assert_eq!(t.g.patches[2].refs, 2);
+}
+
+/// CR 707.8a, 701.27c: a token copy of a single-faced card copying a
+/// double-faced one is marked single-faced. A second single-faced card that
+/// copies that token, copied again, hands the mark on: one patch row, not a
+/// chain of two.
+#[test]
+fn a_single_faced_mark_is_not_added_twice() {
+    let mut t = Game::new();
+    t.card_id = 15;
+    let dfc = t.bf(0);
+    t.card_id = 8;
+    let (first, second) = (t.bf(0), t.bf(0));
+    t.source = dfc.to_u32();
+    let ab = Event::new(K::PushAbility, 0).with_a(3).with_b(dfc.to_u32()).with_c(99).with_seat(0);
+    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &ab, &[]).unwrap();
+    let copy = "COPY_VALUE r6, r0\nADD_EFFECT #0, r1, #0\nCREATE_TOKEN_COPY r2, r1, ctx.controller\nRET";
+    let (_, r) = t.run(copy, &[dfc.to_u32(), first.to_u32()]).unwrap();
+    let tok = ObjRef::from_u32(r[2]);
+    let (_, r) = t.run(copy, &[tok.to_u32(), second.to_u32()]).unwrap();
+    let again = ObjRef::from_u32(r[2]);
+    let patch = |t: &Game, o: ObjRef| copy_val::patch(t.g.slots[o.slot as usize].base);
+    assert_eq!(patch(&t, tok), patch(&t, again));
+    assert_eq!(t.g.patches.iter().filter(|p| p.refs != 0).count(), 1);
+    for o in [tok, again] {
+        assert!(chars::single_faced_token(&t.g.patches, &t.g.slots[o.slot as usize]));
+    }
+    assert_eq!(t.g.check_patches(), Ok(()));
 }

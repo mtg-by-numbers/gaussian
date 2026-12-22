@@ -7,6 +7,7 @@ use gx_state::event::emit::face_change;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::{Face, layout};
+use gx_view::chars;
 
 use super::super::{Exec, live};
 use super::SPELL_TYPES;
@@ -63,6 +64,9 @@ impl Exec<'_> {
                     // transforms.
                     || gx_state::mutant::on("face-down-transforms"))
                     && s.pile == 0
+                    // CR 707.8a, 712.9: a token made single-faced has no
+                    // other face.
+                    && !chars::single_faced_token(r.patches, s)
                     && (self.work.derive.prog.layout(s.card) != layout::MELD
                         // Engine point (CR 713.1c): wrong, a meld card transforms.
                         || gx_state::mutant::on("meld-card-transforms"))

@@ -5,6 +5,12 @@ use crate::filter::SUBTYPE_CELLS;
 
 /// Maximum 1-based template id in `CREATE_TOKEN_COPY_EXCEPT`'s 12-bit field.
 pub const MAX_TEMPLATES: u16 = 0x0FFF;
+/// The patch template that marks a single-faced token (CR 707.8a): a token
+/// copy of an object that is not double-faced, whose copiable values are a
+/// double-faced card's. It never transforms or converts, and a copy of it
+/// takes the mark with the patch chain. Past [`MAX_TEMPLATES`], so it names no
+/// exception.
+pub const SINGLE_FACED: u16 = 0xFFFF;
 
 /// Bit flags on [`CopyExcept::flags`].
 pub mod flag {
