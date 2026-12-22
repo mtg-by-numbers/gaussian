@@ -519,11 +519,7 @@ impl<B: MarkOps> Regions<'_, B> {
             ev.batch,
         )?;
         self.free_word::<{ region::PENDING }>(target::PENDING_FREE, row / 32, ev.batch)?;
-        let mark = if p.flags & pflag::STATE != 0 {
-            self.mark_save(p.source, p.ability, true, ev.batch)?
-        } else {
-            None
-        };
+        let (mark, turn) = self.record_marks(&p, ev.batch)?;
         // Write everything.
         for s in plan.slots.iter().take(plan.len) {
             self.lki_hold(s.row, s.fresh, &s.img, s.refs, s.facts, &mut spills);
@@ -544,6 +540,10 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         self.set_bit(region::PENDING, target::PENDING_FREE, row, false);
         self.mark_put(mark, p.source, p.ability, true);
+        // Engine point (CR 603.2h): a trigger that holds an event group does not spend its limit.
+        if !crate::mutant::on("grouped-trigger-spends-no-limit") {
+            self.mark_turn_put(turn, p.source, p.ability);
+        }
         if let Some(x) = self.pending.get_mut(row) {
             *x = p;
         }

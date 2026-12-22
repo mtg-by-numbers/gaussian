@@ -89,6 +89,7 @@ files! {
     store_rng = "store_rng.rs",
     store_worst_cases = "store_worst_cases.rs",
     target_lki = "target_lki.rs",
+    trigger_limit_stamp = "trigger_limit_stamp.rs",
     turn_tallies = "turn_tallies.rs",
     undo_game_end = "undo_game_end.rs",
     undo_record = "undo_record.rs",

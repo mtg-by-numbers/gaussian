@@ -1,0 +1,76 @@
+# A real enchantment (Oracle id 619e0686) copies the tokens that enter under its
+# controller's opponents, a group read as one event, only once each turn (CR
+# 603.2h). Two spells of one turn each make two tokens: the first pair
+# is copied, the second is not, and a pair made in the next turn is.
+scenario a-trigger-on-a-group-of-tokens-limited-to-once-each-turn-triggers-once
+cites 603.2h
+source cr-rule 603.2h
+seats 2
+format duel
+tag trigger token oracle
+def "Token Mirror" oracle 619e0686-e88c-4238-8364-75395e733533
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Two Soldiers" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+
+[setup]
+card p1 battlefield "Token Mirror" as @mirror
+card p2 hand "Two Soldiers" as @one
+card p2 hand "Two Soldiers" as @two
+card p2 hand "Two Soldiers" as @three
+card p2 battlefield "White Land" as @land1
+card p2 battlefield "White Land" as @land2
+mana p2 {W}{W}{2}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @one
+p2 pass
+p1 pass
+
+[expect]
+count p2 battlefield 4
+count p1 stack 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+count p1 battlefield 3
+count p1 stack 1
+
+# The copies set off its other ability, which has no limit.
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+life p2 19
+
+# The second pair of the turn is not copied.
+[actions]
+p2 cast @two
+p2 pass
+p1 pass
+
+[expect]
+count p2 battlefield 6
+count p1 stack 0
+count p1 battlefield 3
+
+# The next turn gives the limit back.
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 activate @land1
+p2 activate @land2
+p2 cast @three
+p2 pass
+p1 pass
+
+[expect]
+count p2 battlefield 8
+count p1 stack 1
