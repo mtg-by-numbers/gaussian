@@ -315,7 +315,9 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   assignment choice (`kind::DAMAGE`, CR 510.1c-d, 702.19b-e, 702.22j-k), validates the division
   (or a uniquely forced single-recipient assignment of that step, including its banding assigner),
   answers every open amount for `$src`, and finishes combat into the postcombat main phase unless
-  `hold`, another `assign`, or another non-priority decision stops it;
+  `hold`, another `assign`, or another non-priority decision stops it. The attackers' damage is
+  assigned together (CR 510.1), so an `assign` for one the engine asks for later is held while
+  `assign` actions follow; one still held when they end is `unsupported action:assign-order`;
 - `cast prepared $x` casts the copy of the prepared permanent's prepare spell (CR 723.3c); a permanent with no copy is an illegal case;
 - an empty pick list (`[]`) declines an open yes/no choice (`Topic::YesNo`);
 - `true` or `false` at an optional replacement that offers a decline (a dredge, CR 702.52a) applies its first entry or declines it;

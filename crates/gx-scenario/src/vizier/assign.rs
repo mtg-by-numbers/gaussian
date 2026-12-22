@@ -38,6 +38,15 @@ impl ForcedStep {
     }
 }
 
+/// An assignment the case wrote before the engine asked for its attacker.
+#[derive(Clone, Debug)]
+pub(super) struct HeldAssign {
+    by: usize,
+    source: String,
+    slot: usize,
+    shares: Vec<(Target, u32)>,
+}
+
 enum DamageStop {
     Open(CombatDivision),
     Forced(ForcedStep),
@@ -47,7 +56,9 @@ impl Driver<'_> {
     /// Advances through combat priority to the engine's `kind::DAMAGE` choice
     /// (or validates a forced single-recipient assignment of that step),
     /// answers every open amount for `source`, and settles combat unless `hold`
-    /// or another `assign` action follows.
+    /// or another `assign` action follows. The attackers' damage is assigned
+    /// together (CR 510.1), so one the engine asks for later is held until
+    /// then, while `assign` actions follow.
     pub(super) fn assign(
         &mut self,
         by: usize,
@@ -92,13 +103,57 @@ impl Driver<'_> {
                 self.validate_forced(by, source, entry, shares)?;
                 return Ok(());
             }
-            return if dv.other_open.contains(&src) {
-                Err(Refusal::unsupported("action:assign-order", source))
-            } else {
-                Err(Refusal::illegal(format!("${source} has no open division")))
-            };
+            return self.hold_assign(&dv, (by, source, src), shares);
         }
-        let (blk, over) = self.plan_assign(&dv, source, shares)?;
+        self.answer_division(&dv, by, source, shares)?;
+        self.answer_held()?;
+        self.settle_after_assign(hold)
+    }
+
+    fn hold_assign(
+        &mut self,
+        dv: &CombatDivision,
+        (by, source, slot): (usize, &str, usize),
+        shares: &[(Target, u32)],
+    ) -> Result<(), Refusal> {
+        if !dv.other_open.contains(&slot) || self.held_assigns.iter().any(|h| h.slot == slot) {
+            return Err(Refusal::illegal(format!("${source} has no open division")));
+        }
+        if !self.next_is_assign() {
+            return Err(Refusal::unsupported("action:assign-order", source));
+        }
+        self.held_assigns.push(HeldAssign {
+            by,
+            source: source.to_owned(),
+            slot,
+            shares: shares.to_vec(),
+        });
+        Ok(())
+    }
+
+    /// Answers each held assignment the engine now asks for.
+    fn answer_held(&mut self) -> Result<(), Refusal> {
+        while let Some(dv) = self.combat_division()? {
+            let asked = dv.attacker_slot;
+            let Some(i) = self.held_assigns.iter().position(|h| h.slot == asked) else {
+                break;
+            };
+            let h = self.held_assigns.remove(i);
+            self.answer_division(&dv, h.by, &h.source, &h.shares)?;
+        }
+        Ok(())
+    }
+
+    /// Answers every amount of the division `dv` the engine is asking.
+    fn answer_division(
+        &mut self,
+        dv: &CombatDivision,
+        by: usize,
+        source: &str,
+        shares: &[(Target, u32)],
+    ) -> Result<(), Refusal> {
+        let src = dv.attacker_slot;
+        let (blk, over) = self.plan_assign(dv, source, shares)?;
         while let Some(cur) = self.combat_division()? {
             if cur.attacker_slot != src {
                 break;
@@ -114,11 +169,17 @@ impl Driver<'_> {
             };
             self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(n))])?;
         }
-        self.settle_after_assign(hold)
+        Ok(())
     }
 
     fn settle_after_assign(&mut self, hold: bool) -> Result<(), Refusal> {
-        if hold || self.next_is_assign() {
+        if self.next_is_assign() {
+            return Ok(());
+        }
+        if let Some(h) = self.held_assigns.first() {
+            return Err(Refusal::unsupported("action:assign-order", &h.source));
+        }
+        if hold {
             Ok(())
         } else {
             self.finish_combat()

@@ -115,6 +115,7 @@ files! {
     vizier_aliases = "vizier_aliases.rs",
     vizier_answers = "vizier_answers.rs",
     vizier_assign = "vizier_assign.rs",
+    vizier_assign_order = "vizier_assign_order.rs",
     vizier_attack = "vizier_attack.rs",
     vizier_aura_land = "vizier_aura_land.rs",
     vizier_autopay_helpers = "vizier_autopay_helpers.rs",
