@@ -5,22 +5,24 @@
 //!
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
 
-use gx_state::event::{EmitStore, next_batch};
+use gx_state::event::{EmitStore, Event, EventKind as K, next_batch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Source};
 
+use super::super::again::times;
 use super::instances::instances;
 use super::{
     DECAYED_ATTACK, ENLIST_PUMP, EXALTED_PUMP, FLANKING_DEBUFF, TrigError, WardRead, pend,
 };
 
-/// CR 702.83a, 702.83b, 506.5: when a single creature `attacker` controlled by
-/// `seat` attacks alone, pends one [`EXALTED_PUMP`] trigger per non-phased-out
+/// CR 702.83a, 702.83b, 506.5: when the one creature that `ev` declares as an
+/// attacker, controlled by `seat`, attacks alone, pends one [`EXALTED_PUMP`] trigger per non-phased-out
 /// permanent `seat` controls with `kw::EXALTED`, once per instance: printed
-/// plus each layer-6 grant and exalted counter that reaches it (CR 113.2c).
+/// plus each layer-6 grant and exalted counter that reaches it (CR 113.2c), and each instance as
+/// often as it triggers (CR 603.2d).
 /// Each trigger's source is its exalted permanent (CR 113.7, 603.3a); the
 /// attacker it pumps rides as the trigger's subject. All share one batch.
 /// Assumes `d` holds fresh `chars`.
@@ -29,7 +31,7 @@ pub fn exalted_attacks_alone<J: Journal, L: FullLog + ?Sized, G: EmitStore + Sou
     d: &mut G::Derived,
     log: &mut L,
     seat: u8,
-    attacker: u32,
+    ev: &Event,
     prog: &dyn gx_view::derive::Program,
 ) -> Result<(), TrigError>
 where
@@ -48,8 +50,8 @@ where
             Some(b) => b,
             None => *batch.insert(next_batch(g)?),
         };
-        for _ in 0..n {
-            pend::<J, L, G>(g, d, log, seat, (obj, attacker), EXALTED_PUMP, b)?;
+        for _ in 0..usize::from(n) * times(g, &*d, prog, obj, ev) {
+            pend::<J, L, G>(g, d, log, seat, (obj, ev.a), EXALTED_PUMP, b)?;
         }
     }
     Ok(())
@@ -129,22 +131,31 @@ pub fn pend_flanking<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 
 /// CR 702.154a: pends one [`ENLIST_PUMP`] trigger controlled by `ctl`, whose
 /// source is `attacker`, the creature with enlist (CR 113.7), and whose one
-/// event-group member is `enlisted`, the creature tapped for it.
-pub fn pend_enlist<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+/// event-group member is `enlisted`, the creature tapped for it; once more for
+/// each additional time it triggers (CR 603.2d).
+pub fn pend_enlist<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
+    prog: &dyn gx_view::derive::Program,
     ctl: u8,
-    attacker: u32,
-    enlisted: u32,
-) -> Result<(), TrigError> {
+    (attacker, enlisted): (u32, u32),
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
     let batch = next_batch(g)?;
-    pend::<J, L, G>(g, d, log, ctl, (attacker, enlisted), ENLIST_PUMP, batch)
+    let ev = Event::new(K::Tap, batch).with_a(enlisted);
+    for _ in 0..times(g, &*d, prog, attacker, &ev) {
+        pend::<J, L, G>(g, d, log, ctl, (attacker, enlisted), ENLIST_PUMP, batch)?;
+    }
+    Ok(())
 }
 
 /// CR 702.147a: "When this creature attacks, sacrifice it at end of combat."
-/// Pends one [`DECAYED_ATTACK`] trigger controlled by `seat` for attacker
-/// `attacker` (its resolution makes the delayed sacrifice). One per attacker,
+/// Pends one [`DECAYED_ATTACK`] trigger controlled by `seat` for the attacker
+/// `ev` declares (its resolution makes the delayed sacrifice), and one more for
+/// each additional time it triggers (CR 603.2d). One per attacker,
 /// whatever its number of instances: a second sacrifice finds nothing left
 /// (CR 113.2c). Assumes `d` holds fresh `chars`.
 pub fn decayed_attacks<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
@@ -152,18 +163,17 @@ pub fn decayed_attacks<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + 
     d: &mut G::Derived,
     log: &mut L,
     seat: u8,
-    attacker: u32,
+    ev: &Event,
+    prog: &dyn gx_view::derive::Program,
 ) -> Result<(), TrigError>
 where
     G::Derived: Buffer,
 {
-    let decayed = gx_state::store::resolve(
-        g.regions().slots,
-        gx_state::store::ObjRef::from_u32(attacker),
-    )
-    .is_some_and(|si| {
-        chars::get(&d.view(), usize::from(si)).is_some_and(|e| chars::has(&e, kw::DECAYED))
-    });
+    let decayed =
+        gx_state::store::resolve(g.regions().slots, gx_state::store::ObjRef::from_u32(ev.a))
+            .is_some_and(|si| {
+                chars::get(&d.view(), usize::from(si)).is_some_and(|e| chars::has(&e, kw::DECAYED))
+            });
     // A mutant forgets the trigger: the attacker is never sacrificed.
     if !decayed && !gx_state::mutant::on("decayed-any-attacker")
         || gx_state::mutant::on("decayed-no-attack-trigger")
@@ -171,7 +181,10 @@ where
         return Ok(());
     }
     let batch = next_batch(g)?;
-    pend::<J, L, G>(g, d, log, seat, (attacker, 0), DECAYED_ATTACK, batch)
+    for _ in 0..times(g, &*d, prog, ev.a, ev) {
+        pend::<J, L, G>(g, d, log, seat, (ev.a, 0), DECAYED_ATTACK, batch)?;
+    }
+    Ok(())
 }
 
 /// Engine point (CR 702.83a): exalted hears every player's lone attacker, not

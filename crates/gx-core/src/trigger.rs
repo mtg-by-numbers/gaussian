@@ -35,6 +35,7 @@ mod again;
 mod attack;
 pub(crate) mod becomes_target;
 mod daynight;
+pub(crate) use again::times;
 pub use attack::observe_batch;
 mod carry;
 mod subject;

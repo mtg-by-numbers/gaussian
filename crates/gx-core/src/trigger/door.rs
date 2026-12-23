@@ -90,13 +90,19 @@ pub(crate) fn pend_row<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 }
 
 /// Pends each half's rows of kind `on` that `want` accepts for the Room `src`
-/// (a controller `ctl`, card `card`).
-fn pend_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+/// (a controller `ctl`, card `card`), each as often as it triggers (CR 603.2d):
+/// its event is the door that opens, also when the Room enters with it open
+/// (709.5h). Expects fresh `chars`.
+fn pend_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + gx_view::derive::Source>(
     (g, d, log): (&mut G, &mut G::Derived, &mut L),
     (prog, card): (&dyn Program, u16),
     (src, ctl, batch): (u32, u8, u16),
     (on, door): (On, Option<u8>),
-) -> Result<(), TrigError> {
+) -> Result<(), TrigError>
+where
+    G::Derived: gx_view::derive::Buffer,
+{
+    let ev = Event::new(K::SetFace, batch).with_a(src);
     for face in 1..=2u8 {
         for k in 0..gx_prog::spell::MAX_TRIGGERS {
             let Some(t) = prog.trigger(card, face, k).filter(|t| t.on == on) else {
@@ -108,7 +114,9 @@ fn pend_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
                 prog.trigger_door(card, face, k) == w
                     || gx_state::mutant::on("room-door-not-the-half")
             }) {
-                pend_row::<J, L, G>((g, d, log), (src, ctl, t.effect.routine), batch)?;
+                for _ in 0..times(g, &*d, prog, src, &ev) {
+                    pend_row::<J, L, G>((g, d, log), (src, ctl, t.effect.routine), batch)?;
+                }
             }
         }
     }

@@ -680,13 +680,18 @@ fn pend_wards<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     codes: &[u16],
     stack_obj: ObjRef,
 ) -> Result<(), StepError> {
+    // CR 603.2d: each ward as often as it triggers.
+    let ev = Event::new(K::Act, 0).with_a(obj);
+    let times = super::again::times(cx.g, &*cx.d, cx.env.derive.prog, obj, &ev);
     for &ab in codes {
         let b = match *batch {
             Some(b) => b,
             None => *batch.insert(cx.batch()?),
         };
-        pend::<J, L, G>(cx.g, cx.d, cx.log, ctl, (obj, stack_obj.to_u32()), ab, b)
-            .map_err(super::step_error)?;
+        for _ in 0..times {
+            pend::<J, L, G>(cx.g, cx.d, cx.log, ctl, (obj, stack_obj.to_u32()), ab, b)
+                .map_err(super::step_error)?;
+        }
     }
     Ok(())
 }

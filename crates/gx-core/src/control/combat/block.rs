@@ -442,7 +442,11 @@ fn pend_flanking_instances<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     blk: u32,
 ) -> Result<(), StepError> {
     let slot = gx_state::store::ObjRef::from_u32(att).slot as usize;
-    for _ in 0..crate::trigger::keyword::flanking_instances(cx, slot)? {
+    let n = usize::from(crate::trigger::keyword::flanking_instances(cx, slot)?);
+    // CR 603.2d: each instance as often as it triggers.
+    let ev = Event::new(K::DeclareBlocker, 0).with_a(blk).with_b(att);
+    let times = crate::trigger::times(cx.g, &*cx.d, cx.env.derive.prog, att, &ev);
+    for _ in 0..n * times {
         crate::trigger::keyword::pend_flanking::<J, L, G>(cx.g, cx.d, cx.log, ctl, att, blk)
             .map_err(crate::trigger::step_error)?;
     }

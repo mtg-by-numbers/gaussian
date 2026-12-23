@@ -381,6 +381,7 @@ gx_tests(
         "becomes_mutant": LEDGER_DATA,
         "misread_mutant": LEDGER_DATA,
         "look_at_mutant": LEDGER_DATA,
+        "keyword_triggers_again": LEDGER_DATA,
         "tap_own_mutant": LEDGER_DATA,
         "template": LEDGER_DATA,
         "template_devotion_cost": LEDGER_DATA,

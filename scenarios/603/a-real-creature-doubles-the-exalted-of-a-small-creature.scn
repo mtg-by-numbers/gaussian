@@ -1,0 +1,37 @@
+# Exalted is a triggered ability of the creature that has it (CR 702.83a). Card B makes triggered abilities of
+# its controller's creatures with power 2 or less trigger an additional time, so the exalted of Card A triggers
+# twice (CR 603.2d) and the lone attacker gets +2/+2.
+scenario a-real-creature-doubles-the-exalted-of-a-small-creature
+cites 603.2d 702.83a
+source cr-rule 603.2d
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 01518a87-6b16-4b7b-805d-b652404c6356
+def "Card B" oracle 245d0ccf-87b6-460a-8b99-9e2079f2d375
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card B" as @l
+card p1 battlefield "Card C" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @b p2
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+[expect]
+power @b 4
+toughness @b 4

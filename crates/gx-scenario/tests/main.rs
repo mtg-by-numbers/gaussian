@@ -64,6 +64,7 @@ files! {
     groups = "groups.rs",
     groups_order = "groups_order.rs",
     indicator_mutant = "indicator_mutant.rs",
+    keyword_triggers_again = "keyword_triggers_again.rs",
     known = "known.rs",
     known_mana = "known_mana.rs",
     known_settle = "known_settle.rs",

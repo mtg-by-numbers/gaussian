@@ -696,7 +696,7 @@ fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = cx.read(at as usize + SEAT, 1) as u8;
     let n = cx.seats();
     let mut k = 0usize;
-    let mut lone_obj = 0u32;
+    let mut lone = Event::ZERO;
     for i in 0..super::n_rows(cx.g) {
         let Some(c) = super::row(cx.g, i) else {
             continue;
@@ -711,7 +711,7 @@ fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .with_seat(seat)
             .with_c(def);
         stage(cx, k, ev)?;
-        lone_obj = c.obj;
+        lone = ev;
         k += 1;
     }
     if k == 0 {
@@ -729,10 +729,11 @@ fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .map_err(crate::trigger::step_error)?;
     }
     for j in 0..attackers {
-        let Some(obj) = cx.env.staged.get(j).map(|e| e.a) else {
+        let Some(ev) = cx.env.staged.get(j).copied() else {
             continue;
         };
-        crate::trigger::keyword::decayed_attacks::<J, L, G>(cx.g, cx.d, cx.log, seat, obj)
+        let prog = cx.env.derive.prog;
+        crate::trigger::keyword::decayed_attacks::<J, L, G>(cx.g, cx.d, cx.log, seat, &ev, prog)
             .map_err(crate::trigger::step_error)?;
     }
     if attackers == 1 || gx_state::mutant::on("exalted-on-two-attackers") {
@@ -741,7 +742,7 @@ fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.d,
             cx.log,
             seat,
-            lone_obj,
+            &lone,
             cx.env.derive.prog,
         )
         .map_err(crate::trigger::step_error)?;
