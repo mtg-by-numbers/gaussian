@@ -972,6 +972,9 @@ kind, a condition that something leaving could change (CR 602.5b), a replacement
 more objects than the arrays hold. An object the payment already tapped to help pay is given up
 for no mana, while its own abilities still work (CR 601.2g, 601.2h).
 
+A mana ability short of cards in the graveyard, or with a cost of another kind it cannot pay yet, is
+noted when a mana ability in the question could still put a card there, or change that (CR 601.2g).
+
 What an activation could switch on is noted too (`question::frees`, `left::OFF`), so a no is
 unknown then. After any activation: a mana ability whose condition fails now (CR 602.5b), a
 permanent with a conditional static ability or prohibition (CR 611.3a), an effect that reads what
