@@ -155,6 +155,16 @@ pub(super) fn instant_only(ab: &Ability<'_>) -> bool {
         && !gx_state::mutant::on("instant-only-pays")
 }
 
+/// Whether `ab` is activated only with priority: as an instant or as a sorcery (CR 602.5e,
+/// 602.5d). Who pays a cost has none (CR 601.2g, 605.3a), also where the stack is empty: for
+/// a special action or a mana ability (CR 116.2h, 605.3b).
+#[inline]
+pub(super) fn needs_priority(ab: &Ability<'_>) -> bool {
+    // Engine point (wrong): the sorcery timing test alone, which an empty stack passes.
+    let sorcery = ab.effect.timing == gx_prog::spell::Timing::Sorcery;
+    instant_only(ab) || sorcery && !gx_state::mutant::on("sorcery-mana-pays-a-cost")
+}
+
 /// Whether `seat` can pay every leg of `ab` from source `slot` now (CR
 /// 602.2b): the life legs together (119.4, 118.3), and for the chosen legs
 /// enough distinct candidates together, the source being no candidate when

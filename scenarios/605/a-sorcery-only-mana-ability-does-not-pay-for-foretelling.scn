@@ -1,0 +1,51 @@
+# An ability activated only as a sorcery needs priority (CR 602.5d). Foretelling a card is a
+# special action (CR 116.2h): the {2} is paid without the stack, but who pays has no priority, and
+# only mana abilities whose own conditions are met can be activated (CR 605.3a). One creature
+# makes {C}{C}{R} for {R} and its return to hand, only as a sorcery (Oracle id
+# eca27964-accc-46cc-8aff-a06183e61e9c); it is not offered during the payment, neither before
+# nor after a land has made the {R} it costs. The lands pay.
+scenario a-sorcery-only-mana-ability-does-not-pay-for-foretelling
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag activate mana oracle
+def "Card A" oracle 99915b5a-5092-4900-8824-6de2aab1b2c1
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card C" oracle eca27964-accc-46cc-8aff-a06183e61e9c
+
+[setup]
+card p1 hand "Card A" as @told
+card p1 battlefield "Card B" as @m1
+card p1 battlefield "Card B" as @m2
+card p1 battlefield "Card B" as @m3
+card p1 battlefield "Card C" as @once
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @told foretell
+
+[expect]
+decision p1 choose
+offered activate @m1 0
+not-offered activate @once 0
+
+[actions]
+p1 activate @m1 ability 0
+
+[expect]
+decision p1 choose
+not-offered activate @once 0
+
+[actions]
+p1 activate @m2 ability 0
+p1 choose done
+
+[expect]
+zone @told exile
+pool p1 0
+decision p1 priority
+offered activate @m3 0

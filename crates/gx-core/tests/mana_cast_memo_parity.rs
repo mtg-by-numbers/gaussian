@@ -392,7 +392,7 @@ fn seat_supply_cache_roundtrips_cells_flex_multi_and_invalidates_on_fork_and_rol
     };
     assert_eq!(forked_pot, want, "forked buffer computes fresh supply");
 
-    // 4. Sorcery-timed mana ability responds to sorcery_now flip.
+    // 4. A sorcery-timed mana ability pays for no cost, in any phase (CR 602.5d, 605.3a).
     let _s4 = create_perm(&mut g, &mut d, &mut x, &book, seat, CARD_MANA_SLOW, 203);
     g.turn_plan.cursor = gx_core::control::step::id::UPKEEP;
     let pot_upkeep = {
@@ -408,7 +408,7 @@ fn seat_supply_cache_roundtrips_cells_flex_multi_and_invalidates_on_fork_and_rol
         potential(&mut cx, seat)
     };
     assert_eq!(pot_main1, potential_fresh(&g, &book, seat));
-    assert_ne!(pot_upkeep, pot_main1, "sorcery mana appears in main1");
+    assert_eq!(pot_upkeep, pot_main1, "sorcery mana pays for no cost");
 
     // 5. Coupled mana source bypasses SeatSupply and stays exact.
     let _s5 = create_perm(&mut g, &mut d, &mut x, &book, seat, FILTER_1_TO_UB, 204);

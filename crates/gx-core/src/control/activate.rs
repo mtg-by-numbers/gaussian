@@ -315,7 +315,7 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     af: &mut Afford,
     at: u8,
 ) -> Result<bool, StepError> {
-    if paying && (!ab.mana || costs::instant_only(ab)) {
+    if paying && (!ab.mana || costs::needs_priority(ab)) {
         return Ok(false);
     }
     if !class::ready(cx, seat, slot, ab.effect.routine) {

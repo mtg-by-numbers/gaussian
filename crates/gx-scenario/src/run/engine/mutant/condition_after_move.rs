@@ -43,12 +43,10 @@ group! {
     /// not tested with its card on the stack, and is listed (wrong, CR 601.2a,
     /// 601.2g, 716.3d).
     ExileCountUnnoted,
-    /// The listing takes the timing test of a mana ability activated only as
-    /// a sorcery to read nothing the move of a card being cast changes, so a
-    /// hand cast whose payment needs that ability while the stack is empty is
-    /// not tested with its card on the stack, and is listed (wrong, CR 601.2a,
-    /// 601.2g, 602.5d).
-    SorceryTimingUnnoted,
+    /// A mana ability activated only as a sorcery counts for a cost, and is offered
+    /// while one is paid, when it is its controller's main phase and the stack is
+    /// empty (wrong, CR 602.5d, 605.3a, 116.2h).
+    SorceryManaPaysACost,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -65,7 +63,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ManaBranchUnnoted, "mana-branch-unnoted"),
     (M::ManaCountUnnoted, "mana-count-unnoted"),
     (M::ExileCountUnnoted, "exile-count-unnoted"),
-    (M::SorceryTimingUnnoted, "sorcery-timing-unnoted"),
+    (M::SorceryManaPaysACost, "sorcery-mana-pays-a-cost"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -86,7 +84,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-hand-cast-is-listed-for-a-mana-branch-with-the-card-on-the-stack",
             "a-real-hand-cast-is-listed-for-a-counted-mana-amount-with-the-card-on-the-stack",
             "a-cast-from-an-adventure-is-listed-for-the-mana-it-has-with-the-card-on-the-stack",
-            "a-hand-cast-is-listed-for-a-sorcery-speed-mana-ability-with-the-card-on-the-stack",
         ],
     ),
     (
@@ -110,9 +107,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-cast-from-an-adventure-is-listed-for-the-mana-it-has-with-the-card-on-the-stack"],
     ),
     (
-        M::SorceryTimingUnnoted,
-        &["601.2g"],
-        &["a-hand-cast-is-listed-for-a-sorcery-speed-mana-ability-with-the-card-on-the-stack"],
+        M::SorceryManaPaysACost,
+        &["601.2g", "602.5d", "605.3a"],
+        &[
+            "a-hand-cast-is-listed-for-a-sorcery-speed-mana-ability-with-the-card-on-the-stack",
+            "a-sorcery-only-mana-ability-does-not-pay-for-foretelling",
+        ],
     ),
 ];
 
@@ -143,7 +143,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::costs::requires",
     ),
     (
-        M::SorceryTimingUnnoted,
-        "gx-core::control::activate::targets",
+        M::SorceryManaPaysACost,
+        "gx-core::control::activate::costs",
     ),
 ];
