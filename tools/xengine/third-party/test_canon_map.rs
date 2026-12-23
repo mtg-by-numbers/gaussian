@@ -1585,6 +1585,16 @@ fn endure_is_asked_as_yes_or_no() {
     assert!(!is_endure("PutCounters", "put a +1/+1 counter on each Plant creature you control?"));
 }
 
+/// "If [condition], you may [do that] instead" (CR 608.2d) is told from an unconditional "you may", from "instead" without
+/// a "may", and from a replacement effect (CR 614.1a).
+#[test]
+fn another_outcome_under_a_condition_is_a_may() {
+    assert!(may_instead("You may move target card to a zone. If that card is green, you may move it to another zone instead."));
+    assert!(!may_instead("You may move target card to a zone. If that card is green, move it to another zone instead."));
+    assert!(!may_instead("If you would draw a card, you may put a counter on this instead."));
+    assert!(!may_instead("If that card is green, you may move it to another zone. Then draw a card."));
+}
+
 /// The X of "you may pay {X}" (CR 107.3, 118.12) is asked as gaussian asks it: the numbers from 0 to the greatest that
 /// can be paid, up to the first that cannot; the answer is the X, no longer always 0.
 #[test]

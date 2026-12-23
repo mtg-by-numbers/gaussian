@@ -1207,6 +1207,13 @@ pub fn is_endure(verb: &str, ask: &str) -> bool {
     verb == "PutCounters" && ask.contains("instead of creating a Spirit token")
 }
 
+/// Whether a card's text offers another outcome under a condition ("If [condition], you may ... instead.", CR 608.2d):
+/// gaussian asks `YES` (the other outcome) / `NO`, partner B which of the two. A replacement effect ("would", CR 614.1a)
+/// is another question.
+pub fn may_instead(text: &str) -> bool {
+    text.split(['.', '\n']).any(|s| s.trim_start().starts_with("If ") && s.contains(", you may ") && s.ends_with(" instead") && !s.contains(" would "))
+}
+
 /// Endure's choice as gaussian asks it (CR 701.63a, #6990): `CHOOSE` `YES` (the counters) / `NO` (the token), purpose 0.
 pub fn decide_endure(sess: &mut Session, seat: u8, at: &At) -> bool {
     sess.decide(seat, kind::CHOOSE, 0, &[OptRec::new(act::YES), OptRec::new(act::NO)], at).unwrap_or(0) == 0

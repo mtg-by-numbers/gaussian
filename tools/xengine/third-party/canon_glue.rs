@@ -3678,6 +3678,11 @@ impl Canon {
                 let is_modal = card.modal.is_some() || card.text.contains('\u{2022}');
                 let paying = self.is_paying(game, p, *source);
                 let text_lo = card.text.to_ascii_lowercase();
+                // "If [condition], you may ... instead" (CR 608.2d): `YES` is the other outcome, partner B's first way.
+                if !paying && !is_modal && *count == 1 && eligible.len() == 2 && may_instead(card.text) {
+                    let yes = matches!(self.may(game, me, 0), Some(Answer::Yes));
+                    return Answer::Modes(vec![eligible[usize::from(!yes)]]);
+                }
                 // Non-modal two-way "unless" resolution asks (CR 118.12: "discard two cards unless you discard...",
                 // "sacrifice this unless you tap...", "loses 3 life unless they sacrifice..."): a single-object
                 // choice by the controller is posed as one `PICK` / `DONE` list (CR 608.2d, 118.12); any other
