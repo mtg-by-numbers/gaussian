@@ -141,10 +141,7 @@ pub(crate) fn to_come<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let (prog, mut n) = (cx.env.derive.prog, 0u16);
     let moves = zone_moves_replaced(cx)?;
     each(cx, seat, true, |cx, slot| {
-        let card = cx.g.regions().slots.get(usize::from(slot));
-        if !card.is_some_and(|s| s.owner() == seat && s.status & status::TOKEN == 0)
-            || (moves && replaced(cx, (seat, slot)))
-        {
+        if !falls(cx, (seat, slot), moves) {
             return Ok(true);
         }
         let (at, mut want) = (
@@ -168,8 +165,27 @@ pub(crate) fn to_come<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(n)
 }
 
+/// Whether the object in `slot` is a card that goes to the graveyard of `seat` when it is given
+/// up: a nontoken one it owns whose move no replacement changes (CR 111.7, 404.2, 614.1a).
+/// `moves` is [`zone_moves_replaced`].
+pub(crate) fn falls<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    moves: bool,
+) -> bool {
+    let card = cx.g.regions().slots.get(usize::from(slot));
+    let ours =
+        card.is_some_and(|s| s.owner() == seat && s.status & (status::TOKEN | status::COPY) == 0);
+    ours && !(moves && replaced(cx, (seat, slot)))
+}
+
 /// Whether some replacement effect replaces a zone move (`repl_index`).
-fn zone_moves_replaced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn zone_moves_replaced<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
     cx.pull(ViewId::Chars)?;

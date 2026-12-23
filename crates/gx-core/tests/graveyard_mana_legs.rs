@@ -15,14 +15,16 @@ use gx_core::control::question;
 use gx_core::judge::{Answer, Plan, Yield, judge};
 use gx_core::legal::{self, class, class_of, code};
 use gx_prog::casting::{Casting, flag};
+use gx_prog::costmod::{self, CostMod};
 use gx_prog::filter::{self as pf, Filter};
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
-use gx_prog::spell::{Ability, GENERIC, Leg, Spell, leg, mana_bit};
+use gx_prog::spell::{Ability, GENERIC, Leg, Spell, Target, leg, mana_bit};
 use gx_prog::spell_legs;
 use gx_state::event::{Event, mana};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_state::{journal::Undo, rng::Xoshiro256, scratch::n4::Scratch, store::n4};
-use gx_view::ce::part::{Face, Program};
+use gx_view::ce::part::{Face, Program, zone_bit};
+use gx_view::repl_index::stub;
 
 const FILL: u16 = 1;
 /// A sorcery with escape: `{R}{R}` and the exile of two other graveyard cards.
@@ -47,10 +49,22 @@ const TRIPLE: u16 = 10;
 const PEAK: u16 = 11;
 /// A sorcery with delve costing `{4}{R}`.
 const DELVER: u16 = 12;
+/// [`SAC`], owned by another seat.
+const SAC_THEIRS: u16 = 13;
+/// A creature: "{T}, exile this: add {R}".
+const EXILED: u16 = 14;
 /// A land: "Add {R}" and "Add {R}", with one limit of once each turn, and [`URN`]'s ability between.
 const ONCE: u16 = 15;
 /// A land: "Add {R}" and "{1}: Add {R}{R}", with one limit of once each turn.
 const ONCE_COSTS: u16 = 16;
+/// A creature: a spell costs {1} more for each creature it targets.
+const TAXER: u16 = 18;
+/// A sorcery with delve costing `{R}` and the sacrifice of a creature, with a target creature.
+const RITE: u16 = 19;
+/// [`RITE`] without delve.
+const DRY: u16 = 20;
+/// [`RITE`] without the sacrifice.
+const FREE: u16 = 21;
 
 const fn leg_of(kind: u8, n: u16, bits: u16) -> Leg {
     let mut f = Filter::ANY;
@@ -62,6 +76,7 @@ const fn leg_of(kind: u8, n: u16, bits: u16) -> Leg {
 }
 const ANY_CARD: [Leg; 1] = [leg_of(spell_legs::EXILE_FROM_GRAVEYARD, 1, 0)];
 const ITSELF: [Leg; 1] = [leg_of(leg::SACRIFICE_SELF, 1, 0)];
+const AWAY: [Leg; 1] = [leg_of(spell_legs::MOVE_SELF_EXILE, 1, 0)];
 const ONCE_A_TURN: [Leg; 1] = [leg_of(leg::ONCE_PER_TURN, 2, 0)];
 const AN_ARTIFACT: [Leg; 1] = [leg_of(leg::TAP_UNTAPPED, 1, ty::ARTIFACT)];
 const FORAGE: [Leg; 1] = [leg_of(spell_legs::FORAGE, 3, ty::ENCHANTMENT)];
@@ -76,6 +91,9 @@ const DELVE: [Casting; 1] = [Casting {
     pips: [0, 0, 0, 0, 0, 0, 0, 1],
     ..Casting::NONE
 }];
+const RITE_COSTS: [Casting; 2] = [DELVE[0], Casting { flags: flag::ADDITIONAL, alt: leg_of(leg::SACRIFICE, 1, ty::CREATURE), ..Casting::NONE }];
+const TAX: [CostMod; 1] = [CostMod { flags: costmod::flag::YOU | costmod::flag::INCREASE | costmod::flag::TARGETING, pips: [0, 0, 0, 0, 0, 0, 0, 1], ..CostMod::NONE }];
+const A_CREATURE: [Target; 1] = [Target::plain(zone_bit::BATTLEFIELD, ty::CREATURE, false)];
 const RED: [u32; 1] = [mana::word(mana::key(0, 3, mana::GENERIC), 1)];
 const TWO_RED: [u32; 1] = [mana::word(mana::key(0, 3, mana::GENERIC), 2)];
 
@@ -85,9 +103,9 @@ impl Program for Book {
         let mut f = Face::default();
         f.types = match c {
             URN | HELPER => ty::ARTIFACT,
-            BODY | SAC | SAC_TOKEN | FORAGER => ty::CREATURE,
+            BODY | SAC | SAC_TOKEN | SAC_THEIRS | EXILED | FORAGER | TAXER => ty::CREATURE,
             FOOD => ty::ENCHANTMENT,
-            ESC | TRIPLE | DELVER => ty::SORCERY,
+            ESC | TRIPLE | DELVER | RITE | DRY | FREE => ty::SORCERY,
             PEAK | ONCE | ONCE_COSTS => ty::LAND,
             _ => return f,
         };
@@ -101,8 +119,20 @@ impl Program for Book {
         match card {
             ESC => &ESCAPE,
             DELVER => &DELVE,
+            RITE => &RITE_COSTS,
+            DRY => &RITE_COSTS[1..],
+            FREE => &DELVE,
             _ => &[],
         }
+    }
+    fn has_hand_stack_reads(&self) -> bool {
+        false
+    }
+    fn has_cost_mods(&self) -> bool {
+        true
+    }
+    fn cost_mods(&self, card: u16, _: u8) -> &[CostMod] {
+        if card == TAXER { &TAX } else { &[] }
     }
     fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
         // The escape card's printed cost no board here pays.
@@ -110,10 +140,12 @@ impl Program for Book {
             ESC => [0, 0, 0, 0, 0, 0, 0, 9],
             TRIPLE => [0, 0, 0, 3, 0, 0, 0, 0],
             DELVER => [0, 0, 0, 1, 0, 0, 0, 4],
+            RITE | DRY | FREE => [0, 0, 0, 1, 0, 0, 0, 0],
             _ => return None,
         };
         let mut s = Spell::EMPTY;
         s.cost = cost;
+        s.targets = if c >= RITE { &A_CREATURE } else { &[] };
         (s.ops, s.regs, s.routine) = (&self.0[1..], 1, c);
         Some(s)
     }
@@ -127,7 +159,8 @@ impl Program for Book {
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         let (costs, made): (&'static [Leg], &'static [u32]) = match (card, i) {
             (URN, 0) => (&ANY_CARD, &RED),
-            (SAC | SAC_TOKEN, 0) => (&ITSELF, &RED),
+            (SAC | SAC_TOKEN | SAC_THEIRS, 0) => (&ITSELF, &RED),
+            (EXILED, 0) => (&AWAY, &RED),
             (HELPER, 0) => (&AN_ARTIFACT, &RED),
             (FORAGER, 0) => (&FORAGE, &TWO_RED),
             (PEAK, 0) => (&[], &RED),
@@ -206,7 +239,7 @@ fn run(bf: &[u16], hand: &[u16], gy: &[u16], until: Until) -> (bool, Option<Paid
             let ev = Event::zone_move(b, 300 + k as u32, bf_z, Cause::Create).with_b(u32::from(card));
             let sl = &mut cx.g.slots[cx.emit_with(&ev, &[]).unwrap().slot as usize];
             sl.set_controller(seat);
-            sl.set_owner(seat);
+            sl.set_owner(if card == SAC_THEIRS { (seat + 1) % 4 } else { seat });
             sl.status &= !(status::SICK | status::TAPPED | status::TOKEN);
             if card == SAC_TOKEN {
                 sl.status |= status::TOKEN;
@@ -354,6 +387,19 @@ fn forage_mana_shares_the_graveyard_with_other_exiles() {
     assert!(!listed(&[FORAGER, PEAK], &[DELVER], &four[..3]));
 }
 
+/// CR 702.66a, 601.2h, 404.2, 614.1a: `{4}{R}` with three cards in the graveyard. The creature that
+/// makes the {R} is the fourth card where its sacrifice puts it into the caster's graveyard: the
+/// judge says yes. It is not where another player owns it, a certain no, nor where a replacement or
+/// its own cost exiles it: never yes, though something else could still put such a card there.
+#[test]
+fn delve_counts_a_card_given_up_for_mana_only_where_it_goes_to_the_graveyard() {
+    let ask = |bf: &[u16]| run(bf, &[DELVER], &[BODY; 4], Until::Window(1)).2.expect("a window");
+    let kept = [ask(&[SAC_THEIRS]), ask(&[SAC, stub::DIE_TO_EXILE]), ask(&[EXILED])];
+    assert_eq!(ask(&[SAC]), Answer::Yes);
+    assert!(kept.iter().all(|&a| a != Answer::Yes), "{kept:?}");
+    assert_eq!(kept[0], Answer::No);
+}
+
 /// CR 702.66a, 601.2g, 601.2h: `{4}{R}` with an empty graveyard. Three creatures give {R} each and
 /// are three cards to exile after that, enough; one of them beside two lands gives four in all.
 #[test]
@@ -375,4 +421,14 @@ fn abilities_with_one_limit_are_used_once() {
     }
     let ask = |gone| run(&[ONCE], &[DELVER], &[BODY; 5], Until::Window(gone)).2.unwrap();
     assert_eq!(ask(2), Answer::No);
+}
+
+/// CR 601.2h, 702.66a: `{R}` with one land, and {1} more for the creature it targets. A spell with
+/// delve whose own cost sacrifices that creature can pay it first and exile the card for the {1}, so
+/// the listing keeps it. Without delve, or without the sacrifice, nothing pays the {1}.
+#[test]
+fn a_delve_spell_that_gives_up_a_card_itself_is_listed() {
+    let with_one_land = [RITE, DRY, FREE].map(|s| listed(&[TAXER, PEAK], &[s], &[]));
+    assert_eq!(with_one_land, [true, false, false]);
+    assert!([DRY, FREE].iter().all(|&s| listed(&[TAXER, PEAK, PEAK], &[s], &[])));
 }

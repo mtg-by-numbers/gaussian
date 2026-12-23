@@ -636,6 +636,15 @@ impl Search<'_> {
         if life > self.q.life {
             return false;
         }
+        // An object goes nowhere for an ability that is not activated; the payment without that
+        // use is asked about too.
+        let idle = |x: usize| {
+            let u = user(self.leave_of(x)).map(usize::from);
+            u.is_some_and(|u| at(&self.reps, u) == 0)
+        };
+        if self.q.delves && (0..OBJS).any(idle) {
+            return false;
+        }
         if self.fees && fees::asked(self) {
             return fees::settle(self, self.q.life - life, plan) && self.write(plan);
         }

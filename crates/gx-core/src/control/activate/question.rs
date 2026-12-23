@@ -271,6 +271,7 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         match l.kind {
             leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {
                 (u.leaves, u.most) = (true, 1);
+                a.strays |= u32::from(l.kind != leg::SACRIFICE_SELF) << (u.obj & 31);
             }
             leg::ONCE_PER_TURN | spell_legs::ONCE_EVER => {
                 (u.most, limit) = (1, shared(costs::once_per_turn_key(l.n, ab.effect.routine)));

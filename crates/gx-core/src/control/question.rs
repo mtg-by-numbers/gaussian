@@ -96,6 +96,8 @@ pub struct Asked {
     pub(super) conditions: (bool, bool),
     /// A mana ability is left out for want of cards in the graveyard.
     pub(super) unfed: bool,
+    /// The objects a mana ability's own cost moves elsewhere than into the graveyard.
+    pub(super) strays: u32,
 }
 
 impl Asked {
@@ -134,6 +136,7 @@ impl Asked {
             spent: 0,
             conditions: (false, false),
             unfed: false,
+            strays: 0,
         }
     }
 
@@ -329,8 +332,9 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The payment of a spell in `slot` that `seat` has not begun to cast, as a question with no
 /// total: the caller puts it in ([`Question::total`]). `tap` is what helps to pay for it, `admit`
-/// the restricted mana it admits. What the cast's own cost takes besides mana is not in it, which
-/// could only hurt: a no stands, a yes may be too good.
+/// the restricted mana it admits. What the cast's own cost takes besides mana is not in it: a yes
+/// may be too good. A no stands, but for a spell with delve whose own cost could put a card into
+/// the graveyard, where delve finds it (CR 601.2h, 702.66a): that is noted.
 pub(super) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -340,8 +344,15 @@ pub(super) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let mut a = Asked::new();
     begin(cx, seat, &mut a)?;
     a.q.admit = admit;
+    let recs = cx.env.derive.prog.casting(tap.0, tap.1);
+    let costs = recs
+        .iter()
+        .any(|c| c.choice() || how(c.alt.kind) == Some(How::Leave));
     cast::question::help(cx, seat, (slot, tap), &mut a)?;
     finish(cx, seat, &mut a)?;
+    if a.q.delves && costs {
+        a.left |= left::LEG;
+    }
     Ok(a)
 }
 
@@ -424,9 +435,39 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if frees(cx, a)? || (goes && a.conditions.1) {
         a.left |= left::OFF;
     }
-    if a.q.delves {
-        a.q.delve |= (made | own) & cards;
+    digs(cx, seat, (made | own) & cards, a)
+}
+
+/// Lets delve exile those of `cards` that go to the graveyard of `seat` when they are given up for
+/// mana or for the spell's own cost (CR 404.2, 601.2h, 702.66a), and notes that others could go
+/// there (CR 614.1a).
+fn digs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cards: u32,
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    if !a.q.delves || cards == 0 {
+        return Ok(());
     }
+    let moves = activate::zone_moves_replaced(cx)?;
+    let (mut falls, mut could) = (0, false);
+    for (i, &slot) in a.slots().iter().enumerate() {
+        let bit = cards & 1u32 << i;
+        let s = cx.g.regions().slots.get(usize::from(slot)).copied();
+        let Some(s) = s.filter(|s| bit != 0 && s.owner() == seat) else {
+            continue;
+        };
+        // Other effects replace a discard than a sacrifice: not looked at.
+        let held = moves && s.zone == zone::hand(usize::from(seat));
+        if a.strays & bit == 0 && !held && activate::falls(cx, (seat, slot), moves) {
+            falls |= bit;
+        } else {
+            could = true;
+        }
+    }
+    a.q.delve |= falls;
+    a.left |= if could { left::LEG } else { 0 };
     Ok(())
 }
 
