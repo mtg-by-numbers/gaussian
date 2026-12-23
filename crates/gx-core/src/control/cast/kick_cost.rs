@@ -2,12 +2,12 @@
 //! permanents (CR 702.33a, 118.3, 601.2h).
 //!
 //! The kicker's record holds the sacrifice (or, for conspire, the tap of
-//! untapped creatures, [`leg::TAP_UNTAPPED`], paid before the mana window) as
+//! untapped creatures, [`leg::TAP_UNTAPPED`]) as
 //! its `alt` leg ([`leg::SACRIFICE`]), beside the mana in `pips`. The kick is offered only
 //! while the caster controls enough permanents that pass the leg's filter
 //! ([`payable`], CR 601.2b: a cost that cannot be paid cannot be chosen); once
-//! the kick is chosen, stage `COSTS` pays the sacrifice ([`leg`] routes it
-//! there from `TOTAL`, `costs` pays it).
+//! the kick is chosen, stage `COSTS` pays it after the mana (`costs::after_pay`
+//! routes it there).
 //!
 //! Cost: a face with no kicker record never reaches this module (`kick`'s
 //! `has_kicker` is false first); a mana-only kicker pays one compare in

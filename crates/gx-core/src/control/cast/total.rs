@@ -50,7 +50,6 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     spell: &Spell<'_>,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
-    let fl = cx.read(at + FLAGS, 1) as u8;
     let Some(t) = locked(cx, f, o, spell, &[0; 8])? else {
         // CR 118.6, 734.1: attempting to pay an unpayable cost is illegal.
         return super::abandon(cx, f);
@@ -58,22 +57,12 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     super::flex::lock_life(cx, f, o)?;
     let t = as_reduction(cx, f, t)?;
     cx.write_plan(at, t)?;
-    // 601.2b, 601.2h: an alternative cost's tap part is stage `COSTS`, with
-    // its picks counted from zero, before the mana window (its taps must not
-    // be spent on mana); every other cast goes to the mana window. A kick
-    // whose cost sacrifices permanents, or a required additional sacrifice or
-    // discard, is paid at `COSTS` after the mana (`costs::after_pay`): the
-    // total is paid in any order (601.2h), and mana abilities are activated
-    // before costs are paid (601.2g), so a land tapped for mana may then be
-    // sacrificed.
-    // CR 702.47a: a spliced card's tap is paid there too.
-    if (fl & flag::ALT != 0 && super::costs::pre_mana_alt(cx.g, cx.env.derive.prog, o.slot))
-        || (fl & flag::ALT == 0 && cx.env.has_casting && super::costs::pre_mana_tap(cx, f, o))
-        || (cx.env.has_casting && super::splice_legs::any(cx.g, cx.env.derive.prog, o, true))
-    {
-        cx.set(at + super::CURSOR, 1, 0)?;
-        super::splice_legs::enter(cx, f, o, true)?;
-        return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
+    // 601.2g, 601.2h: mana abilities come before any part of the total is
+    // paid; the parts that are no mana are paid at `COSTS`, after the mana
+    // (`costs::after_pay`).
+    // The wrong engine (scoped point `TapCostBeforeMana`) taps first.
+    if super::costs::tap_before_mana() && super::costs::first(cx, f, o)? {
+        return Ok(Flow::Continue);
     }
     cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)
 }

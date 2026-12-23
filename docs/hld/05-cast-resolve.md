@@ -74,7 +74,7 @@ asks first, before the kickers, gift, modes and X: one `Choose` of 0 (the
 printed cost) or 1 (the alternative), written as the frame's `flag::ALT` under
 the cast's undo mark. Stage `TOTAL` then locks the record's `pips` through
 `origin::base` (CR 118.9, so every later cost modifier works on the
-replacement), and stage `COSTS` pays the record's `alt` leg: a
+replacement), and stage `COSTS`, after `PAY` (601.2g), pays the record's `alt` leg: a
 `leg::TAP_UNTAPPED` leg offers one `Choose` per pick among the untapped
 permanents the caster controls that pass its filter, emits each `Tap` at once
 in the cast's undo mark (CR 601.2h), and abandons the cast when fewer
@@ -1235,6 +1235,13 @@ from its total (stage 5) to the mana window (stage 9, `control::pay`, the
 cast's stage 6 code), then pays at stage 7; a pool that pays skips it.
 `DONE ABANDON` rolls the activation back to its mark (734.1).
 
+**A tap in the cost comes after the mana (601.2g, 601.2h).** The permanents
+that conspire, an alternative, an additional, a flashback or a spliced cost taps
+are chosen and tapped at stage `COSTS`, after `PAY`. The payer may tap them for
+mana first while enough others stay untapped: `cast::tap_leg` puts the last ones
+the cost can take in the window's `bar`, and gives automatic payment the leg to
+spare permanents for (`TapCost`, as for an activation's tap cost).
+
 **Convoke and improvise actions (702.51a, 702.51b, 702.126a).** A `Cast`
 frame whose spell face carries a `flag::TAP_PAY` casting record
 (`gx-core::control::cast::convoke`) also opens the payment window whenever an
@@ -1814,8 +1821,8 @@ kind.
   at most one per card, written by `gx-compile::mech::splice` through
   `casting::alternative`); a card is offered only while the caster has enough
   permanents or cards for its leg (CR 601.2b). The frame's `part` byte, unused
-  from `COSTS` on, holds the phase (taps before the mana window, every other
-  leg after `PAY`) and the spliced card being paid; each leg is paid by the
+  from `COSTS` on, holds the spliced card being paid (every leg after `PAY`,
+  601.2g); each leg is paid by the
   pick `costs::answer` already makes, the cast's own leg after the spliced
   cards'.
 - **Rollback (CR 734, 601.2e, 601.2h).** `Reveal`, `LinkSet`, `Designate` and

@@ -396,14 +396,13 @@ fn three_tap_alt_cost_is_not_castable_when_all_three_are_only_green_sources() {
 }
 
 /// CR 601.2b, 601.2g, 601.2h: adding a 4th creature that is not a mana source
-/// makes `{G}` + tap 3 untapped creatures payable; after picking two mana
-/// creatures, the 3rd pick offers only the non-mana creature (never the last
-/// green source), and the spell reaches the stack.
+/// makes `{G}` + tap 3 untapped creatures payable: one mana creature makes the
+/// `{G}`, the other three are tapped for the cost, and the spell reaches the stack.
 #[test]
-fn three_tap_alt_cost_with_fourth_non_mana_creature_offers_only_paying_picks() {
+fn three_tap_alt_cost_with_a_fourth_creature_makes_its_mana_first() {
     let mut w = World::new();
     let creatures = w.board(0, &[ELF, ELF, ELF, BEAR]);
-    let (e0, e1, e2, bear) = (creatures[0], creatures[1], creatures[2], creatures[3]);
+    let bear = creatures[3];
     let slot = w.hand(0, 0, TRIO);
     let d = w.until_seat0_main1();
 
@@ -411,35 +410,26 @@ fn three_tap_alt_cost_with_fourth_non_mana_creature_offers_only_paying_picks() {
         .index_of(&d, hand_code(slot))
         .expect("castable with a 4th non-mana creature");
 
-    // Printed cost {5}{G} is unpayable, so the alternative is taken directly
-    // and the first tap pick is posed.
+    // Printed cost {5}{G} is unpayable, so the alternative is taken directly.
+    // Autopay taps one elf for {G} first (CR 601.2g), then the first tap pick
+    // is posed over the three creatures left.
     let armed = gx_alloc::check::arm();
-    let p1 = decision(w.apply(&d, cast_idx));
+    let mut p = decision(w.apply(&d, cast_idx));
     assert_eq!(armed.disarm(), 0);
-    assert_eq!(p1.kind, DecisionKind::Choose);
-    let i0 = w.index_of(&p1, choose_code(e0)).expect("e0 completable");
-    let armed = gx_alloc::check::arm();
-    let p2 = decision(w.apply(&p1, i0));
-    assert_eq!(armed.disarm(), 0);
-    assert_eq!(p2.kind, DecisionKind::Choose);
-    let i1 = w.index_of(&p2, choose_code(e1)).expect("e1 completable");
-    let armed = gx_alloc::check::arm();
-    let p3 = decision(w.apply(&p2, i1));
-    assert_eq!(armed.disarm(), 0);
-    assert_eq!(p3.kind, DecisionKind::Choose);
-    assert!(
-        w.has_code_armed(&p3, choose_code(bear)),
-        "non-mana creature completes a paying set"
-    );
-    assert!(
-        !w.has_code_armed(&p3, choose_code(e2)),
-        "last green source must not be offered for the final tap"
-    );
-    let ib = w.index_of(&p3, choose_code(bear)).expect("bear offered");
-    let armed = gx_alloc::check::arm();
-    let after = decision(w.apply(&p3, ib));
-    assert_eq!(armed.disarm(), 0);
-    // Autopay activates the remaining elf for {G} and commits the spell.
+    let left: Vec<_> = creatures.iter().copied().filter(|&o| {
+        w.g.slots[usize::from(o.slot)].status & gx_state::zone::status::TAPPED == 0
+    }).collect();
+    assert_eq!(left.len(), 3, "one elf made the {{G}}");
+    assert!(left.contains(&bear), "the creature with no mana ability is spared");
+    for (i, &o) in left.iter().enumerate() {
+        assert_eq!(p.kind, DecisionKind::Choose);
+        assert_eq!(p.count as usize, 3 - i, "only untapped creatures");
+        let at = w.index_of(&p, choose_code(o)).expect("an untapped creature");
+        let armed = gx_alloc::check::arm();
+        p = decision(w.apply(&p, at));
+        assert_eq!(armed.disarm(), 0);
+    }
+    let after = p;
     assert_eq!(after.kind, DecisionKind::Priority);
     assert_eq!(w.zone_of(slot), zone::stack(4), "spell cast on stack");
 }

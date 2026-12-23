@@ -1,0 +1,71 @@
+# The creatures conspire taps are tapped with the rest of the cost, after mana
+# abilities may be used (CR 601.2g, 601.2h, 702.78a). A real spell with
+# conspire (Oracle id 1ca875f0-50a7-4332-8643-c2b4bbda18b1) is cast from a full
+# pool beside a real artifact that sacrifices a creature for mana (Oracle id
+# 4d18bcba-a346-445e-a182-6cc30b7e066d) and three real creatures of its colour
+# (Oracle id 4ed27607-21a8-4bc3-997e-6d2242313f6d). All three are untapped while
+# mana abilities may be used. The caster sacrifices one: it is no longer there to
+# be tapped, and the other two are tapped once the caster is done with mana.
+scenario a-conspired-spell-taps-its-creatures-after-the-mana-abilities
+cites 601.2g 601.2h 702.78a
+source cr-rule 601.2g
+seats 2
+format duel
+tag keyword cost mana oracle
+def "Stand-in Tide" oracle 1ca875f0-50a7-4332-8643-c2b4bbda18b1
+def "Stand-in Slab" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Finback" oracle 4ed27607-21a8-4bc3-997e-6d2242313f6d
+
+[setup]
+card p1 hand "Stand-in Tide" as @tide
+card p1 battlefield "Stand-in Slab" as @slab
+card p1 battlefield "Stand-in Finback" as @one
+card p1 battlefield "Stand-in Finback" as @two
+card p1 battlefield "Stand-in Finback" as @three
+mana p1 {U}{U}{U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @tide kick 1 hold-mana
+
+[expect]
+decision p1 choose
+offered activate @slab
+not-offered choose @one
+untapped @one
+untapped @two
+untapped @three
+
+[actions]
+p1 activate @slab sacrifice @one
+
+[expect]
+decision p1 choose
+zone @one graveyard
+untapped @two
+untapped @three
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 choose
+untapped @two
+untapped @three
+offered choose @two
+offered choose @three
+
+[actions]
+p1 choose @two
+p1 choose @three
+
+[expect]
+tapped @two
+tapped @three
+zone @tide stack
+pool p1 3
+events TriggerPend 1
