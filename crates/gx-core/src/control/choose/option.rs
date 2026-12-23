@@ -16,6 +16,9 @@
 //! or `DONE` finishes the choice, and [`deliver_picks`] writes the `1 << i`
 //! bitmask into register `reg`.
 //!
+//! A payment of one or more ([`SOME_FLAG`]) lists `CHOOSE | 1` to
+//! `CHOOSE | n - 1` and `DONE`, which pays nothing.
+//!
 //! A seat that left before answering delivers nothing and the register stays 0
 //! (CR 800.4a).
 //!
@@ -39,6 +42,11 @@ const MULTI_FLAG: u16 = 0x0100;
 /// (`exec::pay::any_amount` with `X_MANA`, CR 107.3f, 608.2d), where option 0
 /// declines and option `x + 1` pays with `X = x`.
 const PAY_X_FLAG: u16 = 0x0200;
+
+/// `filter` bit 10: this `OPTION` frame asks for a payment of one or more
+/// (`exec::pay::any_amount` with `PAY_SOME`, CR 107.14, 118.12): option 0 is
+/// not listed and `DONE`, last, declines.
+const SOME_FLAG: u16 = 0x0400;
 
 /// An option index is an answer, not an object (never redacted as a slot).
 pub(super) const ANSWERS: bool = true;
@@ -145,6 +153,17 @@ pub(crate) fn set_pay_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     )
 }
 
+/// Records the amounts `1..n` in the single-pick `OPTION` frame at `at`, with
+/// `DONE` to decline ([`SOME_FLAG`]).
+pub(crate) fn set_some<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    n: u8,
+) -> Result<(), StepError> {
+    let raw = u16::from(n) | SOME_FLAG;
+    cx.set(usize::from(at) + FILTER, 2, u64::from(raw))
+}
+
 /// Records `n` options in the multi-pick `OPTION` frame at `at`.
 pub(crate) fn set_multi<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -184,6 +203,11 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Result<(), StepError> {
     let at = usize::from(f.at);
     let n = count(cx, at);
+    if raw_filter(cx, at) & SOME_FLAG != 0 {
+        sink.push_range(code(class::CHOOSE, 1), n.saturating_sub(1));
+        sink.push(code(class::DONE, 0));
+        return Ok(());
+    }
     if !multi(cx, at) {
         match paying(cx, at)? {
             None => {
@@ -234,6 +258,16 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 ) -> Result<(), StepError> {
     let at = usize::from(f.at);
     let n = count(cx, at);
+    if raw_filter(cx, at) & SOME_FLAG != 0 {
+        // `DONE` is the pick of 0 that the list does not name.
+        let pick = match (class_of(action), arg_of(action)) {
+            (class::DONE, 0) => 0,
+            (class::CHOOSE, i) if (1..n).contains(&i) => i,
+            _ => return Err(StepError::OutOfRange),
+        };
+        cx.set(at + SET, 4, u64::from(pick))?;
+        return cx.set(at + PICKED, 1, 1);
+    }
     if !multi(cx, at) {
         let i = arg_of(action);
         // An answer the question does not list is refused.

@@ -175,17 +175,19 @@ fn retarget(e: &mut Effect, p: PlayerRef) {
     }
 }
 
-/// "You may pay one or more {E}": the one cost part, `EnergyOneOrMore` (as the
-/// release spells it from g0.22.4) or a player action by the controller whose
-/// body is the pick of an amount of energy to pay (CR 107.14, 118.12). The same
-/// cost as the bare `PayAnyAmount` instruction's. `None` for any other cost.
+/// The two energy costs whose amount the payer picks (CR 107.14, 118.12), each
+/// the one cost part: "one or more {E}" (`EnergyOneOrMore`, no 0) is
+/// `CostPart::PayEnergyOneOrMore`; a player action by the controller whose body
+/// is the pick of any amount of energy (0 too, CR 107.1c) is
+/// `CostPart::PayEnergyAnyAmount`, the cost of the bare `PayAnyAmount`
+/// instruction. `None` for any other cost.
 fn any_energy(c: &Value) -> Option<Result<Cost, Refusal>> {
     let [part] = c.get("parts")?.arr()? else {
         return None;
     };
     if part.str() == Some("EnergyOneOrMore") {
         return Some(Ok(Cost {
-            parts: vec![CostPart::PayEnergyAnyAmount],
+            parts: vec![CostPart::PayEnergyOneOrMore],
         }));
     }
     let act = part.get("PlayerAction")?;

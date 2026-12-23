@@ -17,6 +17,9 @@
 //! and "that much" is `rA`: `Expr::Performed` of the payment, carried to the
 //! trigger's row as `ctx.event_n` (`gx_prog::delayed::AMOUNT`).
 //!
+//! A payment of "one or more" sets [`PAY_SOME`] on the ask: the pick is of
+//! `1..=most`, and declining is an answer of its own that leaves `rN` at 0.
+//!
 //! Refused: another cost part beside it (`engine:pay any amount part`), `{X}`
 //! (`engine:pay X`), a hybrid or Phyrexian symbol (`engine:flex pip in
 //! resolving payment`).
@@ -29,6 +32,9 @@ use gx_ir::pay::Pay;
 
 /// The ask op's any-amount bit: the payer picks how many units to pay.
 pub const PAY_ANY: u16 = 1 << 12;
+/// The ask op's "one or more" bit, beside [`PAY_ANY`] (`gx-core`
+/// `exec::pay::PAY_SOME`, CR 107.14, 118.12): 0 is no amount the payer can name.
+pub const PAY_SOME: u16 = 1 << 11;
 
 /// Whether payment `x` has a part of this kind.
 pub(super) fn is(x: &Pay) -> bool {
@@ -38,6 +44,7 @@ pub(super) fn is(x: &Pay) -> bool {
             CostPart::ManaAnyNumberOfTimes(_)
                 | CostPart::ManaChosenX(_)
                 | CostPart::PayEnergyAnyAmount
+                | CostPart::PayEnergyOneOrMore
         )
     })
 }
@@ -54,7 +61,7 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
             }
         }
         // CR 107.14: one energy a unit, the same pick of a number.
-        [CostPart::PayEnergyAnyAmount] => {}
+        [CostPart::PayEnergyAnyAmount | CostPart::PayEnergyOneOrMore] => {}
         // CR 107.3f, 118.12: `{X}` picked as paid, the pick of a number shifted by one (below).
         [CostPart::ManaChosenX(m)] => {
             if m.x == 0 || !m.flex.is_empty() {
@@ -64,12 +71,16 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
         }
         _ => return Err("engine:pay any amount part".into()),
     }
+    // Test-only wrong compile (`EnergySomeIsAny`): "one or more" asks from 0.
+    let some = x.cost.parts == [CostPart::PayEnergyOneOrMore]
+        && !crate::toggle::on("energy-one-or-more-is-any-amount");
+    let least = if some { PAY_SOME } else { 0 };
     let n = t.reg()?;
     let k = entry_pair(
         x,
         c,
         t,
-        PAY_SCALE | PAY_ANY | u16::from(n) << PAYER_SHIFT,
+        PAY_SCALE | PAY_ANY | least | u16::from(n) << PAYER_SHIFT,
         None,
         |t, k| {
             // Test-only wrong compile (`M1pMana::PayAnyZeroTriggers`): a pick of

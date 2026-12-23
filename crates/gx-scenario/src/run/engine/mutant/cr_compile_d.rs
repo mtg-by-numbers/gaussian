@@ -125,6 +125,9 @@ group! {
     /// A later instruction reads a payment of any amount as 1 when anything
     /// was paid, not as the number paid (wrong, CR 107.14).
     PayAnyPerformedIsFlag,
+    /// A payment of one or more energy compiles as one of any amount, so 0 is
+    /// offered as an amount (wrong, CR 107.14).
+    EnergySomeIsAny,
     /// A delayed trigger over a moved set holds nothing, so the exiled object
     /// never returns at the next end step (wrong, CR 603.7c).
     HeldMovedEmpty,
@@ -361,6 +364,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-payment-of-any-amount-of-energy-deals-that-much"],
     ),
     (
+        M::EnergySomeIsAny,
+        &["107.14"],
+        &["a-real-payment-of-one-or-more-energy-offers-no-zero"],
+    ),
+    (
         M::HeldMovedEmpty,
         &["603.7c"],
         &["a-real-gift-blink-returns-with-a-counter-at-the-next-end-step"],
@@ -428,6 +436,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnergyGainIsOne, "gx-front::lower::keyword_act"),
     (M::EnergyCostPaysNothing, "gx-compile::layout::parts::legs"),
     (M::PayAnyPerformedIsFlag, "gx-compile::routine::pay_any"),
+    (M::EnergySomeIsAny, "gx-compile::routine::pay_any"),
     (M::TakeInitiativeMakesMonarch, "gx-compile::routine::seam"),
     (M::HeldMovedEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldSearchPutEmpty, "gx-compile::routine::delayed_trigger"),
@@ -478,6 +487,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::EnergyGainIsOne => "energy-gain-is-one",
         M::EnergyCostPaysNothing => "energy-cost-pays-nothing",
         M::PayAnyPerformedIsFlag => "pay-any-performed-is-flag",
+        M::EnergySomeIsAny => "energy-one-or-more-is-any-amount",
         M::HeldMovedEmpty => "held-moved-empty",
         M::HeldSearchPutEmpty => "held-search-put-empty",
         M::ZoneReturnNextEndDropped => "zone-return-next-end-dropped",

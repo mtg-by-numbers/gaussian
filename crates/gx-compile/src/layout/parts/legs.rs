@@ -545,7 +545,9 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::RevealHand => "engine:cost part reveal hand",
         CostPart::PayLife(_) => "engine:cost part life",
         CostPart::PayEnergy(_) => "engine:cost part energy",
-        CostPart::PayEnergyAnyAmount => "engine:cost part energy any amount",
+        CostPart::PayEnergyAnyAmount | CostPart::PayEnergyOneOrMore => {
+            "engine:cost part energy any amount"
+        }
         CostPart::RemoveCounters { .. } => "engine:cost part remove counters",
         CostPart::TapUntapped { .. } => "engine:cost part tap untapped",
         CostPart::TapPower { .. } => "engine:cost part tap power",
