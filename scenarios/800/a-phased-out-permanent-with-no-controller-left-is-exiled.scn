@@ -1,0 +1,51 @@
+# Four seats, real cards. p3 borrows p1's creature, which p2 controls by default, until end of
+# turn. It phases out and p2 leaves. As the turn ends the borrowing ends too, and the player
+# who has it by default is gone: it is exiled at once, though it is phased out
+# (CR 800.4c, 702.26n).
+scenario a-phased-out-permanent-with-no-controller-left-is-exiled
+cites 800.4c 702.26n
+source cr-rule 800.4c
+seats 4
+format commander
+tag keyword status control multiplayer leave exile oracle
+def "Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grab" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+
+[setup]
+card p1 battlefield "Cub" controller p2 as @cub
+card p3 hand "Grab" as @g
+mana p3 {R}{R}{R}{R}{R}
+turn p4 main1
+priority p4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 cast @g target @cub
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+controller @cub p3
+
+[actions]
+p4 op PHASE_OUT @cub
+p2 concede
+
+[expect]
+phased-out @cub
+zone @cub battlefield
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+zone @cub exile
+events PhaseIn 0

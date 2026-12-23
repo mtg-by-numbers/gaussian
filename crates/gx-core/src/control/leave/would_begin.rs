@@ -97,7 +97,9 @@ fn end_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: u16,
     seat: u8,
 ) -> Result<bool, StepError> {
-    super::super::phasing::leaver_turn_passed(cx, seat)?;
+    if super::super::phasing::leaver_turn_passed(cx, seat)? {
+        return Ok(true);
+    }
     let (_, ended) = step::end_turn_start(cx, f, seat)?;
     if cx.top().map(|t| t.at) != Some(f) {
         return Ok(true);

@@ -1,0 +1,56 @@
+# Four seats, real cards. p4 takes p1's creature with an Aura and it phases out. p4 leaves
+# during p1's turn, so the control ends after that turn began. An effect phases the creature
+# in in the same turn: p1 has not had it since the turn began, and it cannot attack
+# (CR 302.6).
+scenario a-phased-out-creature-whose-control-ends-in-its-owners-turn-is-new
+cites 302.6
+source cr-rule 302.6
+seats 4
+format commander
+tag keyword status control multiplayer leave attack oracle
+def "Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leash" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+
+[setup]
+card p1 battlefield "Cub" as @cub
+card p1 battlefield "Cub" as @other
+card p4 hand "Leash" as @l
+mana p4 {2}{U}{U}
+turn p4 main1
+priority p4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p4 cast @l target @cub
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+controller @cub p4
+
+[actions]
+p4 op PHASE_OUT @cub
+p4 pass-to p1 main1
+
+[expect]
+phased-out @cub
+
+[actions]
+p4 concede
+p1 op PHASE_IN @cub
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+phased-in @cub
+controller @cub p1
+decision p1 attackers
+offered attack @other p2
+not-offered attack @cub p2

@@ -15,6 +15,14 @@ group! {
     /// An effect phases it in first, and the mark stays: when it phases out again, it
     /// phases in at the next player's untap step (CR 702.26n).
     LeaverWaitNeverEnds,
+    /// Control of what a leaver had taken goes back only as it phases in, so it is new in
+    /// the turn that has begun (CR 302.6, 702.26n).
+    LeaverControlReturnsAtPhaseIn,
+    /// A phased-out permanent that no player in the game controls is not exiled (CR 800.4c).
+    PhasedOutExileWaits,
+    /// A control that ends during a turn returns the permanent as if since the turn began
+    /// (CR 302.6).
+    ReturnedControlIsNeverNew,
 }
 
 /// The name each variant turns on.
@@ -22,6 +30,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PhasedOutControlReverts, "phased-out-control-reverts"),
     (M::LeaverPhasedOutWaits, "leaver-phased-out-waits"),
     (M::LeaverWaitNeverEnds, "leaver-wait-never-ends"),
+    (M::LeaverControlReturnsAtPhaseIn, "leaver-control-returns-at-phase-in"),
+    (M::PhasedOutExileWaits, "phased-out-exile-waits"),
+    (M::ReturnedControlIsNeverNew, "returned-control-is-never-new"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -47,6 +58,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.26n"],
         &["a-permanent-phased-in-early-after-its-controller-left-waits-for-its-owner"],
     ),
+    (M::LeaverControlReturnsAtPhaseIn, &["702.26n"], &["a-phased-out-creature-a-leaver-had-taken-can-attack-in-its-owners-turn"]),
+    (M::PhasedOutExileWaits, &["800.4c"], &["a-phased-out-permanent-with-no-controller-left-is-exiled"]),
+    (M::ReturnedControlIsNeverNew, &["302.6"], &["a-phased-out-creature-whose-control-ends-in-its-owners-turn-is-new"]),
 ];
 
 /// The module each engine point breaks.
@@ -54,4 +68,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PhasedOutControlReverts, "gx-core::control::follow"),
     (M::LeaverPhasedOutWaits, "gx-core::control::phasing"),
     (M::LeaverWaitNeverEnds, "gx-core::exec::status"),
+    (M::LeaverControlReturnsAtPhaseIn, "gx-core::control::follow"),
+    (M::PhasedOutExileWaits, "gx-core::control::follow"),
+    (M::ReturnedControlIsNeverNew, "gx-core::control::follow"),
 ];

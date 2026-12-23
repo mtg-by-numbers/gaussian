@@ -17,7 +17,9 @@
 //! controller has left the game the permanent is exiled instead (CR 800.4c).
 //!
 //! A phased-out permanent keeps its store controller, the one it phased out under
-//! (CR 702.26a, 702.26d): `phasing::untap` reads it.
+//! (CR 702.26a, 702.26d): `phasing::untap` reads it. Two follow layer 2 while they are
+//! out: one whose wait for a departed player is over (CR 702.26n), so that its controller has
+//! had it since the turn began (CR 302.6), and one that must be exiled (CR 800.4c).
 //!
 //! The turn start calls [`sync_as_turn_begins`] once the seat's "until your next
 //! turn" durations have ended (CR 611.2b): the returns it makes happen as the
@@ -126,7 +128,7 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 *dst = Event::new(K::ControlChange, 0)
                     .with_a(obj)
                     .with_seat(seat)
-                    .with_flags(flags);
+                    .with_flags(row_flags(flags));
                 m += 1;
             }
         }
@@ -140,6 +142,16 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if exiles > 0 && exile(cx, exiles)? {
             return Ok(true);
         }
+    }
+}
+
+/// The flags of a `ControlChange` row the sync writes. Engine point (CR 302.6): wrong, a control
+/// that ends during a turn leaves the permanent its controller's since the turn began.
+fn row_flags(flags: u8) -> u8 {
+    if gx_state::mutant::on("returned-control-is-never-new") {
+        gx_state::event::emit::control_flag::AS_TURN_BEGINS
+    } else {
+        flags
     }
 }
 
@@ -258,6 +270,7 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     rows: &mut [(u32, u8); ROWS],
 ) -> (usize, bool) {
     let bf = zone::battlefield(cx.layout_seats());
+    let live = cx.live_mask();
     let view = cx.d.view();
     let r = cx.g.regions();
     let (mut n, mut waits) = (0, false);
@@ -284,6 +297,7 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // reads it. Once it is phased in, this walk gives it its layer-2 controller.
         // Engine point: it goes back to the controller it has with no effect.
         if s.status & zone::status::PHASED_OUT != 0
+            && !follows_while_out(r.facts.get(si).copied().unwrap_or(0), live, ctl)
             && !gx_state::mutant::on("phased-out-control-reverts")
         {
             waits = true;
@@ -296,6 +310,17 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         insert_sorted(rows, &mut n, (obj.to_u32(), ctl));
     }
     (n, waits)
+}
+
+/// Whether a phased-out permanent with facts `w` and layer-2 controller `ctl` follows layer 2
+/// at once: no untap step reads the controller it phased out under any more (CR 702.26n), or
+/// `ctl` is not one of the seats `live`, so it is exiled as the control effect ends (CR 800.4c).
+fn follows_while_out(w: u64, live: u8, ctl: u8) -> bool {
+    use gx_state::facts;
+    // Engine points: wrong, either one waits until it is phased in.
+    (facts::get(w, facts::PHASE_IN_AFTER_LEAVER) != 0
+        && !gx_state::mutant::on("leaver-control-returns-at-phase-in"))
+        || (!super::choose::has(live, ctl) && !gx_state::mutant::on("phased-out-exile-waits"))
 }
 
 /// Keeps up to `ROWS` hits in ascending slot order (matching the

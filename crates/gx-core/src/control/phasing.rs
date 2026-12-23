@@ -346,16 +346,17 @@ fn after_leaver<G: EmitStore + ?Sized>(g: &mut G, slot: u16, on: bool) -> Event 
 
 /// CR 702.26n: the next turn of `seat`, which has left, would have begun. What phased
 /// out under its control phases in during the next untap step, whoever's it is; what
-/// phased out with its host waits for the host (CR 702.26g).
+/// phased out with its host waits for the host (CR 702.26g). `true` when a batch waits in a
+/// `Replace` frame.
 ///
 /// Cost: one walk over the battlefield, only where a departed seat's turn is passed over.
 pub(crate) fn leaver_turn_passed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     // Engine point (CR 702.26n): wrong, it waits for ever, or for its owner.
     if gx_state::mutant::on("leaver-phased-out-waits") {
-        return Ok(());
+        return Ok(false);
     }
     let bf = zone::battlefield(cx.layout_seats());
     let (mut i, mut batch) = (0, None);
@@ -372,7 +373,9 @@ pub(crate) fn leaver_turn_passed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         ev.batch = b;
         cx.emit_with(&ev, &[])?;
     }
-    Ok(())
+    // Its controller gets it before the next turn begins, so it is that player's since then
+    // (CR 302.6).
+    Ok(batch.is_some() && super::follow::sync(cx)?)
 }
 
 /// Whether `slot` is named by a live "until" phase-out delayed record
