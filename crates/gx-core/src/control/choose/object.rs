@@ -199,6 +199,20 @@ fn asked<G: EmitStore>(g: &mut G, sources: bool, field: u8) -> [u64; SLOT_WORDS 
     ask
 }
 
+/// Fills what `fcx` reads of a choice for the ability the resolve frame at `dest`
+/// resolves (CR 607.2), or for its source when `dest` is no such frame.
+fn fill_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    fcx: &mut FilterCx,
+    dest: u16,
+) {
+    let q = match cx.frame(dest).filter(|d| d.kind == FrameKind::Resolve) {
+        Some(d) => cx.read(usize::from(d.at) + super::super::resolve::OBJ, 4) as u32,
+        None => 0,
+    };
+    crate::chosen::fill_ability(cx.g, fcx, q);
+}
+
 /// Marks the candidates of the frame at `at`: the battlefield permanents
 /// that pass `f`, tested against the spell or ability's controller `ctl`
 /// (`ctx.controller`, CR 109.5: "you" is the spell or ability's controller)
@@ -257,11 +271,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // CR 607.2: the ability's source's own choice, read only for an atom that
     // asks for it.
     if f.reads_chosen() {
-        let q = match cx.frame(dest).filter(|d| d.kind == FrameKind::Resolve) {
-            Some(d) => cx.read(usize::from(d.at) + super::super::resolve::OBJ, 4) as u32,
-            None => 0,
-        };
-        crate::chosen::fill_ability(cx.g, &mut fcx, q);
+        fill_chosen(cx, &mut fcx, dest);
     }
     // CR 608.2h: the values the routine computed before the choice.
     crate::filter_cx::regs::fill_frame(cx, &mut fcx, f, dest);
