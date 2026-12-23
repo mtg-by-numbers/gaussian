@@ -108,6 +108,7 @@ files! {
     cost_changes = "cost_changes.rs",
     cost_object_power = "cost_object_power.rs",
     cost_order = "cost_order.rs",
+    cost_target_class = "cost_target_class.rs",
     could_produce = "could_produce.rs",
     count_distinct = "count_distinct.rs",
     counted_statics = "counted_statics.rs",

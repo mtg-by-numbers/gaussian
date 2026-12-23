@@ -25,17 +25,30 @@ use gx_view::derive::Program;
 /// The seats are the values below this: a target past it is an object (`exec::SEAT_LIMIT`).
 const SEAT_LIMIT: u32 = 0x1_0000;
 
+/// Whether a row with these `flags` applies once however many targets pass its filter: one
+/// effect about the spell, not an ability of each object (CR 601.2f, 113.10).
+fn once(flags: u16) -> bool {
+    // Wrong (scenario mutants): an effect about the spell applies for each target that passes;
+    // an ability each target has applies once in all.
+    (flags & flag::ONCE_PER_SPELL != 0 && !gx_state::mutant::on("cost-targets-counted-each"))
+        || gx_state::mutant::on("cost-targets-counted-once")
+}
+
+/// How often each kept row applies for the spell's targets, at its row's place.
+pub(super) type Hits = [u8; MAX_ACTIVE];
+
 /// The [`flag::TARGETING`] modifiers among the kept rows, each at its row's place.
 type Mods<'p> = [Option<&'p CostMod>; MAX_ACTIVE];
 
 impl Active {
-    /// For each kept row, how many distinct object targets of the spell `o` pass
-    /// its filter when the row is a [`flag::TARGETING`] one, else 0.
+    /// For each kept row, how often it applies for the distinct object targets of the
+    /// spell `o` that pass its filter when the row is a [`flag::TARGETING`] one, else 0:
+    /// once for each, or once in all ([`flag::ONCE_PER_SPELL`]).
     pub(super) fn target_hits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         o: ObjRef,
-    ) -> Result<[u8; MAX_ACTIVE], StepError> {
+    ) -> Result<Hits, StepError> {
         let mut hits = [0u8; MAX_ACTIVE];
         let mods = self.targeting(cx.env.derive.prog);
         if mods.iter().all(Option::is_none) {
@@ -49,12 +62,6 @@ impl Active {
                 continue;
             }
             self.hit(cx, ObjRef::from_u32(t), &mods, &mut hits)?;
-        }
-        // Wrong (scenario mutant): the modifier applies once however many targets pass.
-        if gx_state::mutant::on("cost-targets-counted-once") {
-            for h in &mut hits {
-                *h = (*h).min(1);
-            }
         }
         Ok(hits)
     }
@@ -77,7 +84,7 @@ impl Active {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         r: ObjRef,
         mods: &Mods<'_>,
-        hits: &mut [u8; MAX_ACTIVE],
+        hits: &mut Hits,
     ) -> Result<(), StepError> {
         let live = {
             let slots = cx.g.regions().slots;
@@ -103,25 +110,32 @@ impl Active {
             let pass = gx_state::mutant::on("cost-targets-filter-ignored")
                 || pf::test(&m.filter, &cand, &fx);
             if pass {
-                *h = h.saturating_add(1);
+                *h = if once(m.flags) {
+                    1
+                } else {
+                    h.saturating_add(1)
+                };
             }
         }
         Ok(())
     }
 
-    /// What the target `r` would add to the cost by itself (CR 601.2f): what [`Active::apply`]
-    /// adds for one more hit of each row. A row that spares its own source ("other" spells) is
+    /// What the target `r` would add to the cost of a spell whose other targets give `before`
+    /// (CR 601.2f): what [`Active::apply`] adds for the hits that are new, so nothing for a row
+    /// that applies once and has. A row that spares its own source ("other" spells) is
     /// left out, so it may be too little, never too much.
     pub(super) fn added_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         r: ObjRef,
+        before: &Hits,
     ) -> Result<Pips, StepError> {
         let mods = self.targeting(cx.env.derive.prog);
-        let mut hits = [0u8; MAX_ACTIVE];
+        let mut hits = *before;
         self.hit(cx, r, &mods, &mut hits)?;
+        let new = hits.iter().zip(before).map(|(h, b)| h.saturating_sub(*b));
         let mut inc: Pips = [0; 8];
-        for ((n, m), row) in hits.into_iter().zip(mods).zip(&self.rows) {
+        for ((n, m), row) in new.zip(mods).zip(&self.rows) {
             let tax = |m: &&CostMod| {
                 m.grant == 0 && m.flags & (flag::OTHER | flag::INCREASE) == flag::INCREASE
             };

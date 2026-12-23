@@ -1147,7 +1147,10 @@ it has (`flag::TARGETING` with `flag::INCREASE`) is asked of the judge (above):
 `costmods::taxed`. The target decision puts the total with that target's added
 cost to it and leaves the target out on a clear no; a place with no other
 candidate that must be filled lists them all, and the cast is taken back as
-before. The listing leaves out a spell when every candidate of a target it needs
+before. An effect about the spell ("spells that target a creature you control")
+applies once however many targets pass its filter (`flag::ONCE_PER_SPELL`), so a
+further target adds nothing; an ability each object of a set has itself applies
+once for each of them that is a target (113.10). The listing leaves out a spell when every candidate of a target it needs
 is a clear no. What the judge does not know stays offered. Nothing is asked for a
 target without an added cost, nor while some static could make a target cost less.
 Still as before in the listing: a modal spell, a choice between costs (hybrid,

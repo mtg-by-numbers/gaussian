@@ -33,7 +33,8 @@ pub mod flag {
     /// that works it from the command zone is not changed by itself.
     pub const OTHER: u16 = 64;
     /// The filter tests the spell's targets, not the spell: the pips apply once
-    /// for each distinct object target that passes it (CR 115.1, 601.2c, 601.2f).
+    /// for each distinct object target that passes it (CR 115.1, 601.2c, 601.2f),
+    /// or once in all with [`ONCE_PER_SPELL`].
     /// Read where the cost is set, after targets are chosen; a cost listed before
     /// that (no targets yet) is not changed by it.
     pub const TARGETING: u16 = 128;
@@ -41,6 +42,10 @@ pub mod flag {
     /// [`super::CostMod::counted`], the modifier's controller as "you"
     /// (CR 601.2f, 118.7a).
     pub const PER_FILTER: u16 = 256;
+    /// With [`TARGETING`]: one effect about the spell, so the pips apply once
+    /// however many of its targets pass the filter (CR 601.2f). Without it each
+    /// object that passes has an ability of its own (CR 113.10).
+    pub const ONCE_PER_SPELL: u16 = 512;
 }
 
 /// Bits of [`CostMod::grant`]: a tap-pay casting ability granted to matching

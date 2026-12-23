@@ -75,8 +75,8 @@ pub(super) struct Active {
     others: bool,
     /// Whether a target can make a spell cost more, and less ([`taxed::kind`]).
     by_target: u8,
-    /// Per row, the spell's distinct targets passing a `flag::TARGETING` filter (CR 601.2f).
-    hits: [u8; MAX_ACTIVE],
+    /// Per row, how often a `flag::TARGETING` one applies for the spell's targets (CR 601.2f).
+    hits: targeting::Hits,
 }
 
 /// How many times the pips of `m` apply (CR 601.2f), or `None` when they

@@ -12,9 +12,12 @@
 
 use crate::filter::{Refusal, Site, Subtypes};
 use crate::routine::counter;
+use gx_ir::ability::Ability;
+use gx_ir::change::Change;
 use gx_ir::costred::{CostMod, Scale, Who};
 use gx_ir::effect::{Counter, Mana};
-use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use gx_ir::statics::{Scope, StaticAbility};
 use gx_prog::costmod::{self, flag};
 use gx_prog::filter::atom;
 use gx_prog::spell::{GENERIC, Pips};
@@ -45,6 +48,49 @@ const fn lane(m: Mana) -> usize {
 /// Compiles the cost modifier `m` into `rows`.
 pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     row_with(m, st, rows, false)
+}
+
+/// The cost change over spells that target "this" which the static `s` gives each permanent of
+/// a battlefield set (CR 613.1f, 113.10), and the filter of that set; `None` for any other static.
+pub fn granted(s: &StaticAbility) -> Option<(&CostMod, Filter)> {
+    let (
+        Scope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }),
+        None,
+    ) = (&s.scope, &s.cond)
+    else {
+        return None;
+    };
+    let [Change::GrantAbility(a)] = s.changes.as_slice() else {
+        return None;
+    };
+    let Ability::CostMod(m) = &**a else {
+        return None;
+    };
+    let this = matches!(&m.spells, Filter::HasTargetMatching(of) if **of == Filter::SameObject(ObjRef::Source));
+    let all = || Filter::AllOf(vec![Filter::Zone(Zone::Battlefield), filter.clone()]);
+    this.then(|| (&**m, all()))
+}
+
+/// The row of a [`granted`] cost change: on the granting permanent, over the grantees. Each has
+/// the ability itself, so it is not [`flag::ONCE_PER_SPELL`] (CR 113.10, 601.2f).
+pub fn granted_row(
+    (m, grantees): (&CostMod, Filter),
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    let m = CostMod {
+        spells: Filter::HasTargetMatching(Box::new(grantees)),
+        ..m.clone()
+    };
+    row_with(&m, st, rows, false)?;
+    if let Some(r) = rows.mods.last_mut() {
+        r.flags &= !flag::ONCE_PER_SPELL;
+    }
+    Ok(())
 }
 
 /// [`row`] for a modifier its source works from the command zone as well as
@@ -140,8 +186,14 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         (m.spells.clone(), false)
     };
     // CR 115.1, 601.2c, 601.2f: "spells that target <objects>" is the objects' filter, read on
-    // each target of the spell once its targets are chosen (`flag::TARGETING`).
+    // each target of the spell once its targets are chosen (`flag::TARGETING`). The effect is
+    // about the spell: it applies once however many of them pass (`flag::ONCE_PER_SPELL`).
     let (spells, targeting) = targets_filter(spells, command || m.scale != Scale::Fixed);
+    let by_target = if targeting {
+        flag::TARGETING | flag::ONCE_PER_SPELL
+    } else {
+        0
+    };
     let filter =
         crate::filter::compile_with(&spells, Site::SpellCost, st, crate::filter::fills::CHOICE)?;
     // A row is read from the battlefield, where "this spell" is no spell.
@@ -191,7 +243,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         return Err("engine:cost modifier coloured only".into());
     }
     rows.mods.push(costmod::CostMod {
-        flags: who | flags_of(m, command, other) | if targeting { flag::TARGETING } else { 0 },
+        flags: who | flags_of(m, command, other) | by_target,
         per_counter,
         per_type,
         grant,

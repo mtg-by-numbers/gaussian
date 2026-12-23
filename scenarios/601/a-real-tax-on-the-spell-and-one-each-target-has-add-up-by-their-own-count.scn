@@ -1,0 +1,34 @@
+# A real planeswalker (Oracle id df561b38-fe2a-4db9-a9d4-ec25b1c7572a) makes a spell an
+# opponent casts at a creature of its controller cost {2} more, once a spell (CR 601.2f). A
+# real creature beside it (aab55af7-8084-47b6-910f-75a75a6313a4) gives each flying creature of
+# that player an ability of its own with the same text (CR 613.1f, 113.10). A real {U} spell
+# with two targets (e51680d1-3e6c-4d1b-9705-36f73d7328cf), at two fliers, costs {2} once
+# and {2} for each of them: {6}{U}, one of eight mana left.
+scenario a-real-tax-on-the-spell-and-one-each-target-has-add-up-by-their-own-count
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Mentor" oracle df561b38-fe2a-4db9-a9d4-ec25b1c7572a
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Flier" oracle 6bc14f1e-1df8-4e72-b05a-a848faa3b080
+def "Stand-in Duo" oracle e51680d1-3e6c-4d1b-9705-36f73d7328cf
+
+[setup]
+card p1 battlefield "Stand-in Mentor" as @mentor counter loyalty 5
+card p1 battlefield "Stand-in Granter" as @granter
+card p1 battlefield "Stand-in Flier" as @flier
+card p2 hand "Stand-in Duo" as @duo
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+mana p2 {U}{U}{U}{U}{U}{U}{U}{U}
+
+[actions]
+p2 cast @duo target @granter target @flier
+
+[expect]
+zone @duo stack
+pool p2 1

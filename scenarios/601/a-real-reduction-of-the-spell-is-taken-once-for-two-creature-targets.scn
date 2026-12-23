@@ -1,0 +1,32 @@
+# A real creature (Oracle id e233cb5b-7237-4271-8157-9179cc897b6c) has one effect about the
+# spell: what its controller casts at a creature costs {2} less, however many of the targets
+# are creatures (CR 601.2f, 118.7a). A real {4}{R}{R} spell with two target creatures
+# (fc401d42-80fa-4a17-937a-c230e9317543) costs {2}{R}{R}: two of six mana are left.
+scenario a-real-reduction-of-the-spell-is-taken-once-for-two-creature-targets
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Duelist" oracle e233cb5b-7237-4271-8157-9179cc897b6c
+def "Stand-in Flier" oracle 6bc14f1e-1df8-4e72-b05a-a848faa3b080
+def "Stand-in Cub" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Feud" oracle fc401d42-80fa-4a17-937a-c230e9317543
+
+[setup]
+card p1 battlefield "Stand-in Duelist" as @duelist
+card p2 battlefield "Stand-in Flier" as @flier
+card p2 battlefield "Stand-in Cub" as @cub
+card p1 hand "Stand-in Feud" as @feud
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {R}{R}{R}{R}{R}{R}
+
+[actions]
+p1 cast @feud target @flier target @cub
+
+[expect]
+zone @feud stack
+pool p1 2

@@ -419,7 +419,8 @@ fn link_exert(event: &gx_ir::ability::TriggerEvent, row: &mut Row) -> Result<(),
 }
 
 /// A static ability's row; a static that gives its objects an "as it enters"
-/// choice is an entry grant of the face instead (CR 113.10, 614.1c).
+/// choice is an entry grant of the face instead (CR 113.10, 614.1c), and one that gives
+/// them a cost change for spells that target them is a cost row (CR 113.10, 601.2f).
 fn static_row(
     s: &gx_ir::statics::StaticAbility,
     st: &Subtypes,
@@ -428,6 +429,9 @@ fn static_row(
 ) -> Result<(), Refusal> {
     if let Some(r) = crate::enter::choice_grant(s, st, (&mut row.enter, &mut row.combat)) {
         return r;
+    }
+    if let Some(g) = crate::costred::granted(s) {
+        return crate::costred::granted_row(g, st, &mut row.cost_mods);
     }
     if let Some(r) = crate::mech::dredge::grant(s, row) {
         return r;

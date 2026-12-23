@@ -1,0 +1,37 @@
+# Four seats. Two players each control a real planeswalker (Oracle id
+# df561b38-fe2a-4db9-a9d4-ec25b1c7572a) whose one effect makes a spell an opponent casts
+# at a creature of its controller cost {2} more, once a spell (CR 601.2f). A real {2}{R} spell
+# with up to three target creatures (3066802a-35d0-4e07-99e2-b495398d88b6), at two creatures of
+# one of them and one of the other, is changed once by each: {6}{R}, two of nine mana left.
+scenario a-real-tax-on-the-spell-is-paid-once-to-each-of-two-players-who-have-it
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost target oracle multiplayer
+def "Stand-in Mentor" oracle df561b38-fe2a-4db9-a9d4-ec25b1c7572a
+def "Stand-in Flier" oracle 6bc14f1e-1df8-4e72-b05a-a848faa3b080
+def "Stand-in Cub" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Storm" oracle 3066802a-35d0-4e07-99e2-b495398d88b6
+
+[setup]
+card p1 battlefield "Stand-in Mentor" as @m1 counter loyalty 5
+card p1 battlefield "Stand-in Flier" as @flier
+card p1 battlefield "Stand-in Cub" as @cub
+card p3 battlefield "Stand-in Mentor" as @m3 counter loyalty 5
+card p3 battlefield "Stand-in Cub" as @other
+card p2 hand "Stand-in Storm" as @storm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+mana p2 {R}{R}{R}{R}{R}{R}{R}{R}{R}
+
+[actions]
+p2 cast @storm target @flier target @cub target @other
+
+[expect]
+zone @storm stack
+pool p2 2
