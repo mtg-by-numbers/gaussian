@@ -284,7 +284,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   the spell's exact normal mana cost when it has one unique mana breakdown (coloured pips,
   colourless for `{C}`, generic pips and announced `{X}`, excluding hybrid, Phyrexian, snow and
   no-cost faces); a player who declared `mana` in `state` pays from that pool and its battlefield
-  mana sources alone;
+  mana sources alone; the permanents of `state` are set up in the order of their aliases, and of
+  equal sources the payment taps the first (the rules leave the choice to the player, CR 601.2g, 605.3a);
 - a cast or a non-mana activation without `hold` resolves back to its pre-action stack depth (or
   until a non-priority decision stops it; a `choose` that follows with the stack not empty and no
   decision open, whether it names objects, a word, a number or a division, keeps it passing until

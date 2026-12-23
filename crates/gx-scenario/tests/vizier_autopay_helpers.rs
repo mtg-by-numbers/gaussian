@@ -114,6 +114,31 @@ fn convoke_autopays_cast_and_explicit_payment_auto() {
     assert_eq!(run_once(&short, "A cast $convoker;").0, Code::Illegal);
 }
 
+/// Of equal lands an automatic payment taps the first by alias, whichever the
+/// state lists first (CR 601.2g, 605.3a leave the choice to the player).
+#[test]
+fn autopay_taps_equal_lands_in_alias_order() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    for listed in [["one", "two", "three"], ["two", "three", "one"]] {
+        let state = format!(
+            "mana A = {{ green: 0 }};\n{}{}{}{}",
+            card(GREEN_CREATURE, "spell", "A.hand", ""),
+            bf(GREEN_LAND, listed[0]),
+            bf(GREEN_LAND, listed[1]),
+            bf(GREEN_LAND, listed[2]),
+        );
+        for act in ["A cast $spell;", "A cast $spell;\nA payment auto;"] {
+            check(
+                &state,
+                act,
+                &["$spell.zone = battlefield", "$one.tapped = true", "$three.tapped = true", "$two.tapped = false"],
+            );
+        }
+    }
+}
+
 #[test]
 fn improvise_autopays_artifacts_and_preserves_mana_artifacts() {
     if gx_front::ogram::default_dir().is_none() {
