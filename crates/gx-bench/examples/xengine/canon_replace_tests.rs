@@ -1,11 +1,13 @@
 //! The CR 616.1 replacement order as the contract's `REPLACE` decision
-//! (`canon_replace.rs`): two draw replacements of two sources on one seat.
+//! (`canon_replace.rs`): two draw replacements of two sources on one seat, and
+//! protection against a shield.
 
 use gx_bench::transition::n4::{Dv, St};
 use gx_compile::layout::types;
 use gx_core::control::{DecisionKind, Outcome, Topic};
 use gx_oracle::canon::{act, kind, owner_flag, unpack};
 use gx_oracle::trace::{ExceptionClass, Record, parse_line, parse_options_into};
+use gx_prog::filter::{Clause, Filter, MAX_WORDS, sig};
 use gx_prog::format::FormatId;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Spell, Timing};
@@ -284,7 +286,14 @@ fn run_to_first_replacement<F>(s0: &[u16], check: F)
 where
     F: FnOnce(&mut super::super::CanonSession<'_, DrawBook>, gx_core::control::Decision, &[u32]),
 {
-    let book = draw_book();
+    run_book(&draw_book(), s0, check);
+}
+
+/// Plays `book` with seat 0's deck `s0` until the first replacement choice.
+fn run_book<P: Program, F>(book: &P, s0: &[u16], check: F)
+where
+    F: FnOnce(&mut super::super::CanonSession<'_, P>, gx_core::control::Decision, &[u32]),
+{
     let other = [15u16; 24];
     let seat = |file_name, main| SeatDeck {
         file_name,
@@ -306,13 +315,13 @@ where
     );
     g.set_rng(&Xoshiro256::from_seed(42));
     let mut rng = CountingRng::new(42);
-    let o = start_engine(&mut g, &mut d, &mut x, &book, &mut rng, &cfg).expect("start");
+    let o = start_engine(&mut g, &mut d, &mut x, book, &mut rng, &cfg).expect("start");
     let (sg, refs) = snapshot_deal(&mut g, 0, 42, &seats, 40).expect("snapshot");
     let mut sess = test_session(
         &mut g,
         &mut d,
         &mut x,
-        &book,
+        book,
         CanonKind::Fixed,
         false,
         None,
@@ -429,4 +438,120 @@ fn shields_with_the_same_left_are_twins() {
     assert!(!twins(0, 2));
     let none = gx_view::repl_index::NIL;
     assert!(!twins(none, none), "two effects that are no shields");
+}
+
+/// A creature with protection from green, and a green sorcery that shields
+/// each creature for 1 and then deals 3 damage to each.
+const KNIGHT: u16 = 20;
+const QUAKE: u16 = 21;
+
+struct WardBook {
+    ops: Vec<Op>,
+    consts: Vec<u32>,
+}
+
+impl WardBook {
+    fn new() -> WardBook {
+        let mut words = [0u32; MAX_WORDS];
+        let on_battlefield = (1u128 << 2) << sig::ZONE;
+        let lit = u128::from(types::CREATURE) << sig::TYPES | on_battlefield;
+        let mut creature = Filter::ANY;
+        creature.clauses[0] = Clause {
+            mask: lit,
+            want: lit,
+            ..creature.clauses[0]
+        };
+        creature.n = 1;
+        let n = creature.with_reads().encode(&mut words);
+        let mut ops = vec![Op::ZERO; 16];
+        let text = "FOR_EACH_OBJ r0, #0, #3\nSHIELD r0, #1, #128\nNEXT #0\nBATCH_OPEN\n\
+                    FOR_EACH_OBJ r0, #0, #7\nDEAL_DAMAGE ctx.self, r0, #3\nNEXT #4\n\
+                    BATCH_CLOSE\nRET";
+        let used = gx_prog::op::assemble(text, &mut ops).expect("assemble");
+        ops.truncate(used);
+        WardBook {
+            ops,
+            consts: words[..n].to_vec(),
+        }
+    }
+}
+
+impl Program for WardBook {
+    fn face(&self, card: u16, _face: u8) -> Face {
+        let mut f = Face {
+            name: u32::from(card),
+            ..Face::default()
+        };
+        match card {
+            KNIGHT => {
+                (f.types, f.power, f.toughness) = (types::CREATURE, 2, 9);
+                (f.keywords, f.protection) = (gx_view::chars::kw::PROTECTION, 1 << 4);
+            }
+            QUAKE => (f.types, f.colours) = (types::SORCERY, 1 << 4),
+            _ => f.types = types::ARTIFACT,
+        }
+        f
+    }
+
+    fn spell(&self, card: u16, _face: u8) -> Option<Spell<'_>> {
+        let effect = Spell {
+            timing: Timing::Sorcery,
+            routine: card,
+            ..Spell::EMPTY
+        };
+        match card {
+            KNIGHT => Some(Spell {
+                ops: &self.ops[self.ops.len() - 1..],
+                ..effect
+            }),
+            QUAKE => Some(Spell {
+                ops: &self.ops,
+                consts: &self.consts,
+                regs: 2,
+                ..effect
+            }),
+            _ => None,
+        }
+    }
+
+    fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
+        self.spell(routine, 0)
+    }
+}
+
+/// Protection from the damage's source and a shield are two options (CR 616.1,
+/// 702.16e): the damaged permanent stands for protection. Protection first
+/// leaves the shield as it was; the shield first is used up.
+#[test]
+fn protection_is_an_option_beside_a_shield() {
+    let s0: Vec<u16> = (0..24).map(|i| [KNIGHT, QUAKE][i % 2]).collect();
+    for protection in [true, false] {
+        run_book(&WardBook::new(), &s0, |sess, dec, codes| {
+            sess.encode_choose_options(&dec, codes).expect("encode");
+            let cands = sess.cands.clone();
+            assert_eq!(cands.len(), 2);
+            let acts = cands.iter().map(|c| unpack(c.code));
+            assert!(acts.clone().all(|u| u.act == act::REPLACE));
+            let knight = unpack(cands[0].code).b;
+            let is_protection = |c: &&super::super::Cand| unpack(c.code).a == knight;
+            assert_eq!(cands.iter().filter(is_protection).count(), 1);
+            let ch = *cands
+                .iter()
+                .find(|c| is_protection(c) == protection)
+                .expect("option");
+            assert_eq!(super::replace_order::declines(ch.native_code), protection);
+            let left = |g: &mut St| -> u32 {
+                let r = g.regions();
+                r.shields.iter().map(|s| u32::from(s.remaining)).sum()
+            };
+            let before = left(sess.g);
+            let next = if protection {
+                sess.apply_protection(&dec, ch)
+            } else {
+                sess.apply_native(&dec, ch.native_idx)
+            };
+            next.expect("applied");
+            assert_eq!(before - left(sess.g), u32::from(!protection));
+        });
+    }
 }
