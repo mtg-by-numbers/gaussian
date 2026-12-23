@@ -528,17 +528,8 @@ fn emit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     ev: &Event,
 ) -> Result<bool, StepError> {
-    let env = &mut *cx.env;
-    let acted = act::act::<J, L, G>(
-        cx.g,
-        cx.d,
-        cx.log,
-        &mut env.derive,
-        core::slice::from_ref(ev),
-        &[],
-        &[],
-    )
-    .map_err(|e| super::super::replace::step_error(e, f))?;
+    let acted = super::super::step::act_cost(cx, *ev)
+        .map_err(|e| super::super::replace::step_error(e, f))?;
     Ok(match acted {
         act::Acted::Done {
             emitted, result, ..

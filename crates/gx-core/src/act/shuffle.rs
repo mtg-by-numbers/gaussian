@@ -172,6 +172,27 @@ pub(super) fn settle<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     Ok(())
 }
 
+/// A source that leaves every library in its order: only the wrong engine
+/// `cost-shuffle-ignores-the-chance-source` draws from it.
+pub(crate) struct Unshuffled;
+
+impl ChanceSource for Unshuffled {
+    const FLAG: SourceFlag = SourceFlag::Tape;
+    fn chance(
+        &mut self,
+        _purpose: gx_state::event::Purpose,
+        _bound: u32,
+    ) -> Result<u32, gx_state::rng::ChanceError> {
+        Ok(0)
+    }
+    fn shuffle(&mut self, order: &mut [u16]) -> Result<(), gx_state::rng::ChanceError> {
+        for (i, o) in order.iter_mut().enumerate() {
+            *o = i as u16;
+        }
+        Ok(())
+    }
+}
+
 /// [`super::act`] of `events` with `chance` as the source a library-joining
 /// replacement draws its shuffle from.
 pub fn act_via<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, C: ChanceSource>(

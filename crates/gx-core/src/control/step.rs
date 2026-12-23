@@ -389,6 +389,28 @@ pub fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// Emits a cost's one event through `act`, a library-joining replacement's
+/// shuffle drawn from the game's chance source (CR 614.6, 701.24a).
+pub(in crate::control) fn act_cost<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ev: Event,
+) -> Result<Acted, act::ActError> {
+    let env = &mut *cx.env;
+    let rows = [ev];
+    // Engine point (CR 701.24a): wrong, a cost's shuffle takes nothing from the game's chance source.
+    if gx_state::mutant::on("cost-shuffle-ignores-the-chance-source") {
+        let via = (rows.as_slice(), &mut act::shuffle::Unshuffled);
+        return act::shuffle::act_via::<J, L, G, _>(cx.g, cx.d, cx.log, &mut env.derive, via);
+    }
+    let via = (rows.as_slice(), &mut *env.chance);
+    act::shuffle::act_via::<J, L, G, C>(cx.g, cx.d, cx.log, &mut env.derive, via)
+}
+
 /// Proposes one event through [`act::act`].
 pub fn propose_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

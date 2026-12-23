@@ -235,6 +235,7 @@ const HAND: fn() -> u8 = || zone::hand(0);
 
 const CASES: &[Case] = &[
     Case { op: "DESTROY", from: BF, text: "DESTROY r0\nRET", obj: true },
+    Case { op: "DESTROY_NO_REGEN", from: BF, text: "DESTROY_NO_REGEN r0\nRET", obj: true },
     Case { op: "SACRIFICE", from: BF, text: "SACRIFICE r0\nRET", obj: true },
     Case { op: "DISCARD object", from: HAND, text: "DISCARD r0, #0, #0\nRET", obj: true },
     Case { op: "MOVE", from: HAND, text: "MOVE r0, #3, #0\nRET", obj: true },

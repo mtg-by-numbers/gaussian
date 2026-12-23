@@ -1,0 +1,31 @@
+# CR 614.6, 701.24a, 601.2h: Card B (Oracle id e80772e2-8623-4094-81a2-70828b2b151c) goes to the
+# graveyard to pay a cost and is shuffled into its owner's library instead. The order comes
+# from the game's chance source, which turns the library over: its last card is on top.
+scenario a-card-discarded-to-pay-for-an-ability-shuffles-itself-away-from-the-tape
+cites 614.6 701.24a 602.2b
+source cr-rule 614.6
+seats 2
+format duel
+tag replace shuffle cost oracle
+def "Card A" oracle e9441ab3-7a17-4f9b-a873-e5e82f6e9690
+def "Card B" oracle e80772e2-8623-4094-81a2-70828b2b151c
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 hand "Card B" as @big
+tape shuffle p1 10 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 8
+card p1 library "Filler Card" as @last
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @source
+p1 choose @big
+
+[expect]
+count p1 graveyard 0
+count p1 hand 0
+count p1 library 10
+library p1 @last

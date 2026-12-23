@@ -168,7 +168,9 @@ impl Exec<'_> {
             // CR 701.19a: a regeneration shield (`effect`).
             Opcode::Regenerate => self.effect_step(g, routine, ins, pc)?,
             // CR 701.19c: a destroy no regeneration shield replaces.
-            Opcode::DestroyNoRegen => self.destroy_no_regen_step::<J, L, G>(g, d, log, at)?,
+            Opcode::DestroyNoRegen => {
+                self.destroy_no_regen_step::<J, L, G, C>(g, d, log, chance, at)?
+            }
             // CR 601.2, 305.1: exile the top cards, playable for a time (M1P impulse lane).
             Opcode::ImpulseExile => self.m1p_impulse_step::<J, L, G>(g, d, log, at)?,
             // CR 701.20, 401.4: look at the top cards and take some (M1P look lane).
