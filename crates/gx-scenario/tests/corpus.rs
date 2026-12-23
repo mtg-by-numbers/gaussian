@@ -23,6 +23,8 @@ mod entry_choice;
 mod proves;
 #[path = "corpus/real.rs"]
 mod real;
+#[path = "corpus/run_twice.rs"]
+mod run_twice;
 #[path = "corpus/runs.rs"]
 mod runs;
 #[path = "corpus/scoped.rs"]

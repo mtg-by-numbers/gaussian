@@ -920,7 +920,8 @@ nothing in core crates.
 
 - **Determinism.** The same files give the same report byte for byte: inputs are
   read in sorted path order, maps are `BTreeMap`, and nothing reads a clock or a
-  random source.
+  random source. `corpus::run_twice` runs one scenario in twenty twice more and
+  compares the results and the final states' blobs.
 - **One status source.** No rules doc writes a ledger status; the `Reference status`
   column of a rule map is informational evidence about the reference engine only,
   never an input to gaussian's ledger status.
