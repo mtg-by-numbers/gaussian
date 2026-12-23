@@ -1,0 +1,43 @@
+# A sorcery exiled a creature and returns it at the beginning of the next end step. That is a
+# delayed triggered ability waiting to trigger (CR 603.7), and it refers to the card, so the
+# exiled card is a choice of a source of damage (CR 609.7a). A card nothing refers to is not.
+scenario a-real-source-pick-offers-a-card-that-returns-at-the-next-end-step
+cites 609.7a 603.7
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage delayed oracle
+def "Card A" oracle 265204a9-0ce2-4a0a-a9ea-8537cd94b079
+def "Card B" oracle 631f04d6-5693-4414-a378-fd839c3b6f6d
+def "Card C" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Card A" as @picker
+card p1 hand "Card B" as @spell
+card p2 battlefield "Card C" as @exiled
+card p2 exile "Card C" as @other
+mana p1 {2}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 0
+p1 choose target @exiled
+p1 pass
+p2 pass
+
+[expect]
+zone @exiled exile
+
+[actions]
+p1 activate @picker
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @exiled
+not-offered choose @other

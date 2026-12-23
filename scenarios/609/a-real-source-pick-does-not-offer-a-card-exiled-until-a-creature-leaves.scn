@@ -1,0 +1,43 @@
+# A creature exiled a card until it leaves the battlefield. Nothing on the stack and no waiting
+# trigger refers to that card: its return is a one-shot effect right after the creature leaves
+# (CR 610.3). So it is no choice of a source of damage (CR 609.7a); the creature is one.
+scenario a-real-source-pick-does-not-offer-a-card-exiled-until-a-creature-leaves
+cites 609.7a
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage oracle
+def "Card A" oracle 265204a9-0ce2-4a0a-a9ea-8537cd94b079
+def "Card B" oracle 1b799c30-4a43-403d-b822-0555bd513913
+def "Card C" oracle a698c9f5-325a-49f6-8902-eef09f4260c5
+
+[setup]
+card p1 battlefield "Card A" as @picker
+card p1 hand "Card B" as @exiler
+card p2 battlefield "Card C" as @exiled
+mana p1 {2}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @exiler
+p1 pass
+p2 pass
+p1 choose @exiled
+p1 pass
+p2 pass
+
+[expect]
+zone @exiled exile
+
+[actions]
+p1 activate @picker
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @exiler
+not-offered choose @exiled
