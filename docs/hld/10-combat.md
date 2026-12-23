@@ -413,13 +413,17 @@ Attack requirements (`MUST_ATTACK` rule bit and goad, 508.1d), block
 requirements (`BlockRequire`, `BeBlockedRequire`, `LureRequire` through
 `combat::solver`, 509.1c), and per-creature attack/block mana costs
 (`AttackCost`, `BlockCost` through `combat::checks` and `combat::pay`,
-508.1a, 508.1g-508.1j, 509.1d-509.1f) are built. An attack is offered when its
-cost can be paid once the chosen creatures are tapped (508.1f): such a creature
-gives no `{T}` mana and no other cost taps it, but its mana abilities with no
-`{T}` count, and so does a mana ability that sacrifices it (508.1i, 508.1k).
-When that count falls short, a second one leaves the chosen creatures out: an
-ability of theirs that taps others need not be used (605.3a;
-`activate::bar::pays_tapped`).
+508.1a, 508.1g-508.1j, 509.1d-509.1f) are built. An attack is offered when the
+one total for all chosen creatures can be paid once they are tapped (508.1f,
+508.1h): such a creature gives no `{T}` mana and no other cost taps it, but its
+mana abilities with no `{T}` count, and so does a mana ability that sacrifices
+it (508.1i, 508.1k). The payment judge answers that (`combat::afford`): yes
+offers the attack, no leaves it out. It reads the board before the creatures tap,
+so where their tap could turn a mana ability off a yes is not known, and where it
+could turn one on a no is not (602.5b, 611.3a). When the answer is not known, and
+when a replacement effect watches taps (614.1), the mana there could be is counted
+instead (`activate::bar::pays_tapped`): with the chosen creatures, then without
+them, since an ability of theirs that taps others need not be used (605.3a).
 
 Myriad (702.116a, 702.116b) is one `On::Attacks` row per instance
 (`gx-compile::mech::myriad`): the controller's `CHOOSE_MAY` for each opponent

@@ -1,0 +1,61 @@
+# Under a tax of {2} for each attacking creature, two attackers cost {4}, one total
+# (CR 508.1h). One attacker could tap two other creatures for one mana. Another permanent
+# makes one mana for each untapped creature of its kind, three of them, and a land makes
+# the fourth. No ability has to be used, so the attacker's own is left alone and both
+# may attack (CR 508.1i, 508.1j, 605.3a). How much that land makes depends on other lands.
+scenario two-attackers-are-paid-for-by-three-creatures-one-attacker-could-tap
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana oracle
+def "Card A" oracle b1266feb-516e-4b44-b750-7988ca6e6e55
+def "Card B" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+def "Card C" oracle 667c5676-7a18-4fa9-b965-b26797538e23
+def "Card D" oracle 48d9747f-f9eb-4f71-93c9-e5151a7ff3ea
+def "Card E" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card F" oracle 32fbb638-ab14-4e8b-a07a-d4c44e3496f2
+def "Card G" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Card C" as @one
+card p1 battlefield "Card E" as @two
+card p1 battlefield "Card A" as @attacker
+card p1 battlefield "Card G" as @second
+card p1 battlefield "Card D" as @source
+card p1 battlefield "Card F" as @land
+card p2 battlefield "Card B" as @tax
+card p1 library "Card F" x 9
+card p2 library "Card F" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @attacker p2
+
+[expect]
+decision p1 attackers attackers
+offered attack @second p2
+
+[actions]
+p1 attack @second p2
+
+[expect]
+decision p1 choose attackers
+
+[actions]
+p1 activate @land
+p1 activate @source
+p1 choose @one
+p1 activate @source
+p1 choose @two
+p1 activate @source
+p1 choose @source
+
+[expect]
+tapped @one
+tapped @two
+tapped @source
+attacking @attacker
+attacking @second

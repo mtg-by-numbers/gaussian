@@ -46,7 +46,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-activation-is-paid-with-the-last-hand-card",
             "an-activation-that-discards-is-paid-with-two-hand-cards",
             "an-unless-cost-is-paid-with-the-last-hand-card",
-            "an-attack-cost-is-paid-with-the-last-hand-card",
             "a-face-down-creature-turns-up-with-the-last-hand-card",
             "retrace-is-paid-with-a-land-and-another-hand-card",
         ],

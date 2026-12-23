@@ -5,6 +5,7 @@ use gx_compile::layout::types as ty;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, game, step};
 use gx_core::legal;
 use gx_prog::casting::{Casting, flag};
+use gx_prog::combat::{Check, Kind, Scope};
 use gx_prog::filter::{self as pf, Filter};
 use gx_prog::op::{OPTION_BASE, assemble, d02_ir_program_filters::Op};
 use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg, mana_bit};
@@ -22,6 +23,16 @@ const SPELL: u16 = 1;
 const RELIC: u16 = 2;
 const FILL: u16 = 3;
 const FIRST: u16 = 4;
+/// "Creatures can't attack you unless their controller pays {2} for each of them."
+const TOLL: u16 = 99;
+static TOLLS: [Check; 1] = [Check {
+    kind: Kind::AttackCost,
+    scope: Scope::AttackingYou,
+    flags: 0,
+    pips: [0, 0, 0, 0, 0, 0, 0, super::attack::TOLL],
+    who: Filter::ANY,
+    by: Filter::ANY,
+}];
 
 /// A leg of `kind` taking `n` objects of the card types `types` (0: any).
 const fn of(kind: u8, n: u16, types: u16) -> Leg {
@@ -94,6 +105,8 @@ struct Book {
     cost: Pips,
     casting: Option<Casting>,
     flex: bool,
+    /// A [`TOLL`] is about.
+    toll: bool,
 }
 
 impl Book {
@@ -150,13 +163,18 @@ impl Book {
             cost,
             casting,
             flex,
+            toll: false,
         }
     }
 }
 
 impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
-        let types = if c == RELIC { ty::ENCHANTMENT } else { 0 };
+        let types = if matches!(c, RELIC | TOLL) {
+            ty::ENCHANTMENT
+        } else {
+            0
+        };
         let mut f = Face {
             types,
             ..Face::default()
@@ -216,6 +234,12 @@ impl Program for Book {
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
         let r = r.checked_sub(100)?;
         self.ability(r / 4, 0, (r % 4) as u8)
+    }
+    fn has_combat_checks(&self) -> bool {
+        self.toll
+    }
+    fn combat_checks(&self, c: u16, _: u8) -> &[Check] {
+        if c == TOLL { &TOLLS } else { &[] }
     }
     fn features(&self) -> Features {
         Features {
@@ -366,6 +390,38 @@ impl Payment {
         });
         (me.slots, at.asked) = slots;
         (me, at)
+    }
+
+    /// The position in which the seat may attack with `cards`, and the seat after it has a
+    /// [`TOLL`].
+    pub fn attack(cards: &[usize], start: &Start) -> (Self, Spot) {
+        let (mut me, mut at) = Self::new(cards, (0, 0, 0, 0), Mode::Plain, start);
+        me.book.toll = true;
+        let taxed = me.taxed();
+        me.with(&mut at, |cx| {
+            let (b, to) = (
+                cx.batch().unwrap(),
+                pack_dest(zone::battlefield(4), Pos::Bottom),
+            );
+            let ev = Event::zone_move(b, 350, to, Cause::Create)
+                .with_b(u32::from(TOLL) | u32::from(taxed) << 24);
+            let slot = cx.emit_with(&ev, &[]).unwrap().slot;
+            cx.g.slots[usize::from(slot)].set_controller(taxed);
+        });
+        while at.asked.kind != DecisionKind::DeclareAttackers {
+            let pass = me
+                .list(&mut at)
+                .iter()
+                .position(|&c| matches!(legal::operand::decode(c), legal::operand::Action::Pass));
+            assert!(pass.is_some(), "{:?}", at.asked);
+            at = me.answer(&at, pass.unwrap());
+        }
+        (me, at)
+    }
+
+    /// The seat whose attackers pay.
+    pub fn taxed(&self) -> u8 {
+        (self.seat + 1) % 4
     }
 
     fn with<T>(&mut self, at: &mut Spot, f: impl FnOnce(&mut Cx<'_, '_>) -> T) -> T {

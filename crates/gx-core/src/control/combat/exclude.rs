@@ -117,6 +117,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
                 })
             })
             .flatten();
+        let mut payer = super::afford::Payer::new();
         for slot in super::members(&field, from) {
             if owed.is_some_and(|o| slot > o) {
                 break;
@@ -124,7 +125,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
             if !has_slot(excl, slot as u16)
                 && let Some(u) = super::unit(self.0, slot)
                 && attack::candidate(self.0, &u, seat, &mut uc)
-                && !attack::targets(self.0, &scan, &u, sink)?
+                && !attack::targets(self.0, (&scan, &mut payer), &u, sink)?
             {
                 return Ok(false);
             }

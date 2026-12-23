@@ -51,6 +51,7 @@ use super::{Ctx, GameStore, StepError};
 pub use defended::defended_of;
 pub(crate) use defended::defender_code;
 
+mod afford;
 pub mod assign;
 pub mod attack;
 mod attack_count;

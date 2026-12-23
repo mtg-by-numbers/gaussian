@@ -1,0 +1,59 @@
+# The attackers tap before the cost to attack is paid (CR 508.1f, 508.1i), so what can pay
+# is every mana ability used after that. A real enchantment (Oracle id
+# e828b189-0e8f-43b8-b909-4c23e742e028) makes each attack at its controller cost {2}.
+# The attacker has the land's {C} and one mana from a real creature's ability that taps
+# two untapped creatures: that creature and the third one, which need not be able to make
+# mana of its own. So each creature alone may attack (CR 508.1h, 605.3a), and no second one may
+# beside it (CR 508.1h: the cost is one total for all of them).
+scenario an-attack-is-offered-when-one-land-and-two-other-creatures-pay-for-it
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana oracle
+def "Toll" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+def "Pair Tapper" oracle b1266feb-516e-4b44-b750-7988ca6e6e55
+def "Plain Land" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Any Colour" oracle 5f2be3c2-060a-43e1-b63b-9cd3c78ffcb0
+def "Their Land" oracle 766c8a68-9c51-44ea-903c-1f5cb30941d1
+
+[setup]
+card p2 battlefield "Toll" as @toll
+card p1 battlefield "Pair Tapper" as @pair
+card p1 battlefield "Plain Land" as @land
+card p1 battlefield "Any Colour" as @plant
+card p1 battlefield "Their Land" as @elf
+card p1 library "Plain Land" x 5
+card p2 library "Plain Land" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @pair p2
+offered attack @plant p2
+offered attack @elf p2
+
+[actions]
+p1 attack @plant p2
+
+[expect]
+tapped @plant
+decision p1 choose attackers
+offered activate @land 0
+offered activate @pair 0
+
+[actions]
+p1 activate @land
+p1 activate @pair
+p1 choose @pair
+p1 choose @elf
+
+[expect]
+attacking @plant
+tapped @pair
+tapped @elf
+pool p1 0
