@@ -953,6 +953,7 @@ fn stage_inner(
     }
     stage_turn_history(&mut st.buf.0, sess, &st.prog, req, active);
     st.stage_exile_permits(&req.decision.candidates, prio, turn_no);
+    super::shields::restage((&mut st.buf.0, &mut st.buf.1), &st.prog, sess, turn_no);
     st.buf.1.regions().bump(facet::ALL);
     st.stage_observed(obs);
 

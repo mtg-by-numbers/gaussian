@@ -150,11 +150,24 @@ pub fn replay<P: Program>(
 pub struct Pins {
     /// The wire protocol's version.
     pub protocol: i64,
-    /// The engine build: the workspace version.
+    /// The engine build: the workspace version, `+`, and [`build_id`].
     pub engine: String,
     /// A hash of the program: the card release's pin and every card's name
     /// in id order (an id means one card only under one program).
     pub program: String,
+}
+
+/// The build id of a build that was given none.
+pub const UNPINNED: &str = "unpinned";
+
+/// The commit this binary was built from: `GX_BUILD_ID` in the environment of
+/// the build (the image's build argument), or [`UNPINNED`]. Two unpinned builds
+/// look alike; between them only the hash of each entry shows a difference.
+pub const fn build_id() -> &'static str {
+    match option_env!("GX_BUILD_ID") {
+        Some(id) if !id.is_empty() => id,
+        _ => UNPINNED,
+    }
 }
 
 impl Pins {
@@ -171,7 +184,7 @@ impl Pins {
         }
         Self {
             protocol: crate::session::VERSION,
-            engine: env!("CARGO_PKG_VERSION").into(),
+            engine: format!("{}+{}", env!("CARGO_PKG_VERSION"), build_id()),
             program: format!("{h:016x}"),
         }
     }

@@ -1,0 +1,464 @@
+//! The engine's half of `payment_window_search`: the invented cards as a card program, and a game
+//! that stands in a payment, copied for each answer.
+
+use gx_compile::layout::types as ty;
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, game, step};
+use gx_core::legal;
+use gx_prog::casting::{Casting, flag};
+use gx_prog::filter::{self as pf, Filter};
+use gx_prog::op::{OPTION_BASE, assemble, d02_ir_program_filters::Op};
+use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg, mana_bit};
+use gx_prog::spell_legs::EXILE_FROM_GRAVEYARD;
+use gx_state::event::{Event, EventKind, emit::set_decision, mana};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_state::{journal::NoJournal, rng::Xoshiro256, scratch::n4::Scratch, store::n4};
+use gx_view::ce::part::{Face, Program, features::Features};
+
+use super::{Act, CARDS, Cost, Made, Mode, Pool, Start};
+
+/// The spell paid for, the permanent whose ability is paid for ([`Mode::Relic`]), and a card with
+/// nothing on it. Card `i` of [`CARDS`] is `FIRST + i`.
+const SPELL: u16 = 1;
+const RELIC: u16 = 2;
+const FILL: u16 = 3;
+const FIRST: u16 = 4;
+
+/// A leg of `kind` taking `n` objects of the card types `types` (0: any).
+const fn of(kind: u8, n: u16, types: u16) -> Leg {
+    let mut f = Filter::ANY;
+    if types != 0 {
+        let m = (types as u128) << pf::sig::TYPES;
+        let c = &mut f.clauses[0];
+        (c.mask, c.want, c.patch, f.n) = (m, m, pf::patch::NONE, 1);
+    }
+    Leg { kind, n, filter: f }
+}
+static SELF: [Leg; 1] = [of(leg::SACRIFICE_SELF, 1, 0)];
+static SAC_CREATURE: [Leg; 1] = [of(leg::SACRIFICE, 1, ty::CREATURE)];
+static SAC_ARTIFACT: [Leg; 1] = [of(leg::SACRIFICE, 1, ty::ARTIFACT)];
+static TAP_ONE: [Leg; 1] = [of(leg::TAP_UNTAPPED, 1, ty::CREATURE)];
+static TAP_TWO: [Leg; 1] = [of(leg::TAP_UNTAPPED, 2, ty::CREATURE)];
+static DISCARD: [Leg; 1] = [of(leg::DISCARD, 1, 0)];
+static YARD: [Leg; 1] = [of(EXILE_FROM_GRAVEYARD, 1, 0)];
+static LIFE: [Leg; 1] = [of(leg::LIFE, 2, 0)];
+
+fn legs(cost: Cost) -> &'static [Leg] {
+    match cost {
+        Cost::None => &[],
+        Cost::Itself => &SELF,
+        Cost::Sacrifice(t) if t == ty::CREATURE => &SAC_CREATURE,
+        Cost::Sacrifice(_) => &SAC_ARTIFACT,
+        Cost::Tap(1) => &TAP_ONE,
+        Cost::Tap(_) => &TAP_TWO,
+        Cost::Discard => &DISCARD,
+        Cost::Exile => &YARD,
+        Cost::TwoLife => &LIFE,
+    }
+}
+
+/// The colour index of each place of a [`Pool`]: black, red, green, colourless.
+const COLOUR: [u8; 4] = [2, 3, 4, 5];
+/// The restriction class of mana that pays for abilities only (CR 106.6; `control::admit`).
+const BOUND: u8 = 1;
+
+fn word(class: u8, at: usize, n: u8) -> u32 {
+    mana::word(mana::key(class, COLOUR[at], mana::GENERIC), n)
+}
+
+/// `n` units, each of black, red or green as the player picks while the ability resolves.
+fn each(n: u8) -> Vec<Op> {
+    let mut t = String::new();
+    for _ in 0..n {
+        let at = t.lines().count();
+        t += &format!(
+            "CHOOSE_VALUE r0, #{}, ctx.controller\nEQ r1, r0, #0\nJUMP_IF_NOT r1, #{}\n\
+             ADD_MANA ctx.controller, k0\nJUMP #{end}\nEQ r1, r0, #1\nJUMP_IF_NOT r1, #{}\n\
+             ADD_MANA ctx.controller, k1\nJUMP #{end}\nADD_MANA ctx.controller, k2\n",
+            OPTION_BASE + 3,
+            at + 5,
+            at + 9,
+            end = at + 10,
+        );
+    }
+    t += "RET";
+    let mut ops = vec![Op::ZERO; t.lines().count()];
+    assemble(&t, &mut ops).unwrap();
+    ops
+}
+
+/// The invented cards and what is paid for, for one payment.
+struct Book {
+    /// The operations of an ability that adds one kind of mana, and of one with 1 to 3 picks.
+    ops: [Vec<Op>; 3],
+    consts: Vec<Vec<Vec<u32>>>,
+    cost: Pips,
+    casting: Option<Casting>,
+    flex: bool,
+}
+
+impl Book {
+    fn new((b, r, g, n): (u8, u8, u8, u8), mode: Mode, board: &[usize]) -> Self {
+        let mut one = vec![Op::ZERO; 2];
+        assemble("ADD_MANA ctx.controller, k0\nRET", &mut one).unwrap();
+        let made = |a: &Act| match a.made {
+            Made::Any(_) => (0..3).map(|k| word(0, k, 1)).collect(),
+            Made::Of(p) | Made::Bound(p) => {
+                let at = p.iter().position(|&n| n > 0).unwrap();
+                vec![word(
+                    if matches!(a.made, Made::Of(_)) {
+                        0
+                    } else {
+                        BOUND
+                    },
+                    at,
+                    p[at],
+                )]
+            }
+        };
+        let consts = CARDS
+            .iter()
+            .map(|c| c.acts.iter().map(made).collect())
+            .collect();
+        let mut cost = [0; 8];
+        (cost[2], cost[3], cost[4], cost[GENERIC]) = (b, r, g, n);
+        let casting = match mode {
+            Mode::Plain | Mode::Relic => None,
+            Mode::Convoke => Some(Casting {
+                flags: flag::TAP_PAY,
+                pips: [1, 1, 1, 1, 1, 0, 0, 1],
+                per_types: ty::CREATURE,
+                ..Casting::NONE
+            }),
+            Mode::Delve => Some(Casting {
+                flags: flag::DELVE,
+                ..Casting::NONE
+            }),
+            Mode::Sacrifice => Some(Casting {
+                flags: flag::ADDITIONAL,
+                alt: SAC_CREATURE[0],
+                ..Casting::NONE
+            }),
+        };
+        // What the compiler sets: some card has two mana abilities that cost `{T}` alone.
+        let free = |a: &&Act| a.tap && a.pay == 0 && a.cost == Cost::None;
+        let flex = board
+            .iter()
+            .any(|&c| CARDS[c].acts.iter().filter(free).count() > 1);
+        Self {
+            ops: [one, each(1), each(2)],
+            consts,
+            cost,
+            casting,
+            flex,
+        }
+    }
+}
+
+impl Program for Book {
+    fn face(&self, c: u16, _: u8) -> Face {
+        let types = if c == RELIC { ty::ENCHANTMENT } else { 0 };
+        let mut f = Face {
+            types,
+            ..Face::default()
+        };
+        if let Some(card) = c.checked_sub(FIRST).and_then(|i| CARDS.get(usize::from(i))) {
+            f.types = card.types;
+            if card.types & ty::CREATURE != 0 {
+                (f.power, f.toughness) = (1, 1);
+            }
+        }
+        f.name = u32::from(c);
+        f
+    }
+    fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
+        let mut s = (c == SPELL).then_some(Spell::EMPTY)?;
+        (s.cost, s.ops, s.regs, s.routine) = (self.cost, &self.ops[0][1..], 1, SPELL);
+        Some(s)
+    }
+    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
+        self.spell(r, 0)
+    }
+    fn has_casting(&self) -> bool {
+        self.casting.is_some()
+    }
+    fn casting(&self, c: u16, face: u8) -> &[Casting] {
+        if c == SPELL && face == 0 {
+            self.casting.as_slice()
+        } else {
+            &[]
+        }
+    }
+    fn has_restricted_mana(&self) -> bool {
+        true
+    }
+    fn ability(&self, c: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+        let mut a = Ability::default();
+        a.effect.routine = 100 + 4 * c + u16::from(i);
+        if c == RELIC && i == 0 {
+            (a.cost, a.costs) = (self.cost, &TAP_ONE);
+            (a.effect.ops, a.effect.regs) = (&self.ops[0][1..], 1);
+            return Some(a);
+        }
+        let at = usize::from(c.checked_sub(FIRST)?);
+        let act = CARDS.get(at)?.acts.get(usize::from(i))?;
+        (a.tap, a.costs, a.cost[GENERIC]) = (act.tap, legs(act.cost), act.pay);
+        a.mana = mana_bit(false, true, false, false);
+        let picks = if let Made::Any(n) = act.made { n } else { 0 };
+        (a.effect.ops, a.effect.consts) = (
+            &self.ops[usize::from(picks)],
+            &self.consts[at][usize::from(i)],
+        );
+        a.effect.regs = 2;
+        Some(a)
+    }
+    fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
+        let r = r.checked_sub(100)?;
+        self.ability(r / 4, 0, (r % 4) as u8)
+    }
+    fn features(&self) -> Features {
+        Features {
+            flex_mana: self.flex,
+            ..Features::NONE
+        }
+    }
+}
+
+type St = n4::Store;
+type Cx<'a, 'b> = Ctx<'a, 'b, NoJournal, (), St, StoreRng>;
+
+/// A position of the game and the decision it stands at.
+#[derive(Clone)]
+pub struct Spot {
+    g: Box<St>,
+    d: Box<n4::Derived>,
+    pub asked: Decision,
+}
+
+/// What an object of an answer is on the board.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Object {
+    /// The permanent at this place of the board.
+    Permanent(u8),
+    Hand,
+    Yard,
+}
+
+/// What can be read of a position: the permanents tapped and gone, the cards in hand and in the
+/// graveyard, the life, and the pool, unrestricted and for abilities only.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Seen {
+    pub tapped: u8,
+    pub gone: u8,
+    pub hand: u8,
+    pub yard: u8,
+    pub life: u8,
+    pub free: Pool,
+    pub bound: Pool,
+}
+
+/// One payment to play.
+pub struct Payment {
+    book: Book,
+    x: Box<Scratch>,
+    /// The slot of each permanent of the board.
+    slots: Vec<u16>,
+    seat: u8,
+}
+
+fn first(life: u32) -> Spot {
+    let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(n4::Derived::ZERO));
+    let x = &mut *Box::new(Scratch::ZERO);
+    let book = Book::new((0, 0, 0, 0), Mode::Plain, &[]);
+    let decks = [&[FILL; 20][..]; 4];
+    g.set_rng(&Xoshiro256::from_seed(5));
+    let (mut src, mut log) = (StoreRng, ());
+    let mut env = Env::new(&mut src, &book, x);
+    let setup = game::Setup {
+        decks: &decks,
+        life,
+        format: 0,
+    };
+    game::start(&mut Cx::new(&mut *g, &mut *d, &mut log, &mut env), &setup).unwrap();
+    let mut o = step::<NoJournal, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env).unwrap();
+    loop {
+        let Outcome::Decision(asked) = o else {
+            panic!("{o:?}")
+        };
+        if asked.kind == DecisionKind::Priority {
+            return Spot { g, d, asked };
+        }
+        o = apply::<NoJournal, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env, asked.tag, 0)
+            .unwrap();
+    }
+}
+
+thread_local!(static FIRST_PRIORITY: Spot = first(super::LIFE.into()));
+
+impl Payment {
+    /// The position in which the seat with priority has `cards` (places in [`CARDS`]) on its
+    /// battlefield in slot order and may pay `cost`, before it says so.
+    pub fn new(cards: &[usize], cost: (u8, u8, u8, u8), mode: Mode, start: &Start) -> (Self, Spot) {
+        let mut at = FIRST_PRIORITY.with(Clone::clone);
+        let (seat, s) = (at.asked.seat, usize::from(at.asked.seat));
+        let mut me = Self {
+            book: Book::new(cost, mode, cards),
+            x: Box::new(Scratch::ZERO),
+            slots: vec![],
+            seat,
+        };
+        let old = at.asked;
+        let slots = me.with(&mut at, |cx| {
+            // The dealt hand leaves; the board's own cards arrive, owned by the seat.
+            let dealt: Vec<u32> = (0..cx.g.slots.len())
+                .filter(|&i| cx.g.slots[i].zone == zone::hand(s))
+                .map(|i| u32::from(cx.g.slots[i].incarnation) << 16 | i as u32)
+                .collect();
+            for o in dealt {
+                let (b, to) = (cx.batch().unwrap(), pack_dest(zone::exile(4), Pos::Top));
+                cx.emit_with(&Event::zone_move(b, o, to, Cause::Exile), &[])
+                    .unwrap();
+            }
+            let relic = (mode == Mode::Relic).then_some((zone::battlefield(4), RELIC));
+            let spell = (mode != Mode::Relic).then_some((zone::hand(s), SPELL));
+            let bf = cards
+                .iter()
+                .map(|&c| (zone::battlefield(4), FIRST + c as u16));
+            let held = (0..start.hand).map(|_| (zone::hand(s), FILL));
+            let gone = (0..start.yard).map(|_| (zone::graveyard(s), FILL));
+            let mut slots = vec![];
+            for (k, (z, card)) in bf
+                .chain(relic)
+                .chain(spell)
+                .chain(held)
+                .chain(gone)
+                .enumerate()
+            {
+                let (b, to) = (cx.batch().unwrap(), pack_dest(z, Pos::Bottom));
+                let ev = Event::zone_move(b, 300 + k as u32, to, Cause::Create).with_b(card.into());
+                let slot = cx.emit_with(&ev, &[]).unwrap().slot;
+                let sl = &mut cx.g.slots[slot as usize];
+                sl.set_owner(seat);
+                if z == zone::battlefield(4) {
+                    sl.set_controller(seat);
+                    sl.status &= !(status::SICK | status::TAPPED | status::TOKEN);
+                }
+                slots.push(slot);
+            }
+            for (class, pool) in [(0, start.free), (BOUND, start.bound)] {
+                for (k, &n) in pool.iter().enumerate().filter(|&(_, &n)| n > 0) {
+                    let ev = Event::new(EventKind::AddMana, 0).with_seat(seat);
+                    cx.emit_with(&ev.with_c(word(class, k, n)), &[]).unwrap();
+                }
+            }
+            // The decision is posed again, with as many answers as there now are.
+            let f = cx.frame(old.frame).unwrap();
+            let n = legal::fill(cx, f, old.kind) as u16;
+            let (a, b) = set_decision(old.seat, old.answerer, old.kind as u8, 0, old.frame, n);
+            cx.emit_with(
+                &Event::new(EventKind::SetDecision, 0).with_a(a).with_b(b),
+                &[],
+            )
+            .unwrap();
+            slots.truncate(cards.len());
+            (slots, cx.decision().unwrap().unwrap())
+        });
+        (me.slots, at.asked) = slots;
+        (me, at)
+    }
+
+    fn with<T>(&mut self, at: &mut Spot, f: impl FnOnce(&mut Cx<'_, '_>) -> T) -> T {
+        let (mut src, mut log) = (StoreRng, ());
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        f(&mut Cx::new(&mut *at.g, &mut *at.d, &mut log, &mut env))
+    }
+
+    /// The codes of the answers listed at `at`.
+    pub fn list(&mut self, at: &mut Spot) -> Vec<u32> {
+        let (f, k) = (at.asked.frame, at.asked.kind);
+        self.with(at, |cx| {
+            let f = cx.frame(f).unwrap();
+            let n = legal::fill(cx, f, k);
+            (0..n).map(|i| legal::nth(cx, f, k, i).unwrap()).collect()
+        })
+    }
+
+    /// The position after answer `i` at `at`, which stays as it is.
+    pub fn answer(&mut self, at: &Spot, i: usize) -> Spot {
+        let mut to = at.clone();
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        let (g, d, tag) = (&mut *to.g, &mut *to.d, at.asked.tag);
+        let armed = gx_alloc::check::arm();
+        let o = apply::<NoJournal, (), St, StoreRng>(g, d, &mut (), &mut env, tag, i as u16);
+        assert_eq!(armed.disarm(), 0);
+        let Ok(Outcome::Decision(asked)) = o else {
+            panic!(
+                "answer {i} of {asked:?} is refused: {o:?}",
+                asked = at.asked
+            )
+        };
+        to.asked = asked;
+        to
+    }
+
+    pub fn object(&self, at: &Spot, slot: u32) -> Object {
+        if let Some(p) = self.slots.iter().position(|&s| u32::from(s) == slot)
+            && at.g.slots[slot as usize].zone == zone::battlefield(4)
+        {
+            return Object::Permanent(p as u8);
+        }
+        match at.g.slots[slot as usize].zone {
+            z if z == zone::hand(self.seat.into()) => Object::Hand,
+            z if z == zone::graveyard(self.seat.into()) => Object::Yard,
+            z => panic!("slot {slot} is in zone {z}"),
+        }
+    }
+
+    /// The place on the board of the permanent in `slot`.
+    pub fn place(&self, slot: u16) -> Option<u8> {
+        self.slots.iter().position(|&s| s == slot).map(|p| p as u8)
+    }
+
+    /// Whether what is paid for is on the stack.
+    pub fn committed(&self, at: &Spot) -> bool {
+        !at.g.zone_slots(zone::stack(4)).is_empty()
+    }
+
+    pub fn seen(&self, at: &Spot) -> Seen {
+        let s = usize::from(self.seat);
+        let bits = |f: &dyn Fn(usize) -> bool| {
+            (0..self.slots.len())
+                .filter(|&p| f(self.slots[p].into()))
+                .fold(0, |m, p| m | 1 << p)
+        };
+        let here = |i: usize| at.g.slots[i].zone == zone::battlefield(4);
+        let count = |z: u8, not: u16| {
+            at.g.zone_slots(z)
+                .iter()
+                .filter(|&&i| at.g.slots[usize::from(i)].card != not)
+                .count()
+        };
+        let (mut free, mut bound) = ([0; 4], [0; 4]);
+        for c in gx_core::mana::pool(&mut *at.g.clone(), self.seat) {
+            let (n, key) = (mana::count(c), mana::key_of(c));
+            if n > 0 {
+                let k = COLOUR.iter().position(|&t| t == mana::ty(key)).unwrap();
+                let p = if mana::class(key) == BOUND {
+                    &mut bound
+                } else {
+                    &mut free
+                };
+                p[k] += n as u8;
+            }
+        }
+        Seen {
+            tapped: bits(&|i| here(i) && at.g.slots[i].status & status::TAPPED != 0),
+            gone: bits(&|i| !here(i)),
+            hand: count(zone::hand(s), SPELL) as u8,
+            yard: count(zone::graveyard(s), 0) as u8,
+            life: at.g.seats[s].life as u8,
+            free,
+            bound,
+        }
+    }
+}
