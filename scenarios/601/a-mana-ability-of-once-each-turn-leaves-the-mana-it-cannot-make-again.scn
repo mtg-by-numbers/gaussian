@@ -1,0 +1,39 @@
+# {B}{B}{G} is due, with {B} and {G} in the pool. One ability turns {1} into {B}, once each turn. It takes the {G}: it
+# cannot make {B} again this turn (CR 602.5b), and two lands and another artifact still make {G}.
+scenario a-mana-ability-of-once-each-turn-leaves-the-mana-it-cannot-make-again
+cites 601.2g 602.5b 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana
+def "Once Glass" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {B} once-each-turn
+def "Clear Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Clear Pond" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Slow Mill" artifact activated {2}{T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Green Grove" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "The Spell" sorcery cost {B}{B}{G} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Once Glass" as @glass
+card p1 battlefield "Clear Field" as @field
+card p1 battlefield "Clear Pond" as @pond
+card p1 battlefield "Slow Mill" as @mill
+card p1 battlefield "Green Grove" as @grove
+card p1 hand "The Spell" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @grove ability 0
+p1 activate @glass ability 0
+p1 activate @field ability 0
+p1 activate @pond ability 0
+p1 activate @mill ability 0
+
+[expect]
+decision p1 priority
+zone @spell stack

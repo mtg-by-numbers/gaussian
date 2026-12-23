@@ -1,0 +1,39 @@
+# {B}{B}{G}{G} is due. The filter makes {G} of one {B} each time; with one {G} made, a second activation pays with
+# {B}, not with that {G}, which would change nothing. Then the land gives the filter up for {B}{B}.
+scenario a-mana-ability-turns-the-mana-the-spell-does-not-need-until-the-spell-is-paid
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana
+def "Any Filter" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Black Creature" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Red Creature" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost sacrifice 1 "artifact"
+def "Sacrifice Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost sacrifice 1 "artifact"
+def "Black Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "The Spell" sorcery cost {B}{B}{G}{G} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Any Filter" as @filter
+card p1 battlefield "Black Creature" as @elder
+card p1 battlefield "Red Creature" as @kiln
+card p1 battlefield "Sacrifice Land" as @land
+card p1 battlefield "Black Land" as @one
+card p1 hand "The Spell" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @one ability 0
+p1 activate @filter ability 0
+p1 activate @elder ability 0
+p1 activate @filter ability 0
+p1 activate @land ability 0
+p1 choose @filter
+
+[expect]
+decision p1 priority
+zone @spell stack

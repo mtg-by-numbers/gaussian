@@ -48,10 +48,13 @@ use super::{
 use crate::control::cast::autopay::pure_ops_admit;
 use crate::control::{FrameKind, FrameRef};
 use crate::cost::WidePips;
+use crate::judge::Answer;
 use crate::mana::{self, Supply};
 
 mod after;
+mod judged;
 use after::After;
+use judged::{Judged, ends, picked};
 
 /// Most units of one filter's cost the rule floats before it.
 const DEPTH: usize = 2;
@@ -165,6 +168,9 @@ pub(crate) fn try_first_filter_with<
         }
         let mut floated = [(0u16, 0u8); DEPTH];
         if let Some(step) = reach(cx, (&p, &mut kept), f, pool, (&mut floated, 0))? {
+            if step == (slot, i) && cap == mana::coupled::REPEAT && !ends(cx, &mut p, f, &pool)? {
+                continue;
+            }
             return Ok(Some(step));
         }
     }
@@ -413,7 +419,7 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let state = (&pool, own_cost_admit(cx, slot)?);
     let paid = mana::plan(&pool, &ab.cost, state.1).is_some();
     if paid {
-        if way(cx, p, (slot, &ab, cap), state, (&*floated, n))?.is_some() {
+        if way(cx, p, (slot, &ab, cap), state, (&*floated, n), None)?.is_some() {
             return Ok(Some((slot, i)));
         }
         if kept.no.is_none() {
@@ -454,39 +460,51 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The units the cost of filter `ab` takes from `pool` (own units admitted by
 /// `admit`) so that the state after it pays the locked total, or `None` when
-/// no way does (CR 601.2g, 605.3a): what [`mana::plan`] takes when that
-/// works, else, for a cost of one or two generic units over the
-/// mana the cost admits, the first way (cells in order, the coloured part as planned) that
-/// does, so the units spent are the ones the total needs least; for a larger
-/// generic cost that leaves one or two units, the first way to choose the
-/// units it leaves ([`keep_way`]).
+/// no way does (CR 601.2g, 605.3a): the first of [`ways`]. A way `judge` refuses is none.
 fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     p: &Probe<'_>,
     (slot, ab, cap): (u16, &Ability<'_>, u8),
     (pool, admit): (&[u32; unit::CELLS], u128),
     (floated, n): (&[At; DEPTH], usize),
+    judge: Option<&Judged>,
 ) -> Result<Option<[u16; unit::CELLS]>, StepError> {
-    let Some(base) = mana::plan(pool, &ab.cost, admit) else {
+    if mana::plan(pool, &ab.cost, admit).is_none() {
         return Ok(None);
-    };
+    }
     let floated = floated.get(..n).unwrap_or(&[]);
     let after = After::of(cx, p, (slot, ab, cap), floated)?;
-    if after.pays(p, pool, &base) {
-        return Ok(Some(base));
+    let refused = |t: &_| judge.is_some_and(|j| j.steps(t) == Err(Answer::No));
+    Ok(ways(ab, (pool, admit), &|t| {
+        after.pays(p, pool, t) && !refused(t)
+    }))
+}
+
+/// The first way to take the cost of filter `ab` from `pool` that `pays`: what [`mana::plan`]
+/// takes when that does, else, for a cost of one or two generic units over the
+/// mana the cost admits, the first way (cells in order, the coloured part as planned) that
+/// does, so the units spent are the ones the total needs least; for a larger
+/// generic cost that leaves one or two units, the first way to choose the
+/// units it leaves ([`keep_way`]).
+fn ways(
+    ab: &Ability<'_>,
+    (pool, admit): (&[u32; unit::CELLS], u128),
+    pays: &dyn Fn(&[u16; unit::CELLS]) -> bool,
+) -> Option<[u16; unit::CELLS]> {
+    let base = mana::plan(pool, &ab.cost, admit)?;
+    if pays(&base) {
+        return Some(base);
     }
     let g = usize::from(ab.cost.get(GENERIC).copied().unwrap_or(0));
     // Engine point (wrong): any restricted unit in the pool ends the choice.
     let ends = gx_state::mutant::on("filter-choice-ends-on-restricted-mana")
         && (pool.iter()).any(|&c| unit::count(c) > 0 && unit::class(unit::key_of(c)) != 0);
     if g == 0 || ab.cost.get(SNOW).copied().unwrap_or(0) != 0 || ends {
-        return Ok(None);
+        return None;
     }
     let mut colour: Pips = ab.cost;
     colour[GENERIC] = 0;
-    let Some(fixed) = mana::plan(pool, &colour, admit) else {
-        return Ok(None);
-    };
+    let fixed = mana::plan(pool, &colour, admit)?;
     // Restricted mana pays this cost only where the cost admits it (CR 106.6). Engine
     // point (wrong): it never does.
     let plain = gx_state::mutant::on("filter-choice-skips-restricted-mana");
@@ -499,7 +517,7 @@ fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         have.saturating_sub(t.get(i).copied().unwrap_or(0))
     };
     if g > DEPTH {
-        return Ok(keep_way(&|t| after.pays(p, pool, t), fixed, &left, g));
+        return keep_way(pays, fixed, &left, g);
     }
     for i in 0..unit::CELLS {
         let mut one = fixed;
@@ -508,8 +526,8 @@ fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         *x += 1;
         if g == 1 {
-            if after.pays(p, pool, &one) {
-                return Ok(Some(one));
+            if pays(&one) {
+                return Some(one);
             }
             continue;
         }
@@ -519,12 +537,12 @@ fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 continue;
             };
             *y += 1;
-            if after.pays(p, pool, &two) {
-                return Ok(Some(two));
+            if pays(&two) {
+                return Some(two);
             }
         }
     }
-    Ok(None)
+    None
 }
 
 /// [`way`] for a generic cost of `g` units past [`DEPTH`]: every unit the
@@ -610,9 +628,25 @@ pub(super) fn spare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     } else {
         0
     };
-    let none = [(0u16, 0u8); DEPTH];
     let (f, state) = ((slot, ab, cap), (&cells, admit));
-    let mut w = way(cx, &p, f, state, (&none, 0))?;
+    let judge = Judged::of(cx, parent, (slot, ab))?;
+    let take = picked(cx, &mut p, f, state, (parent, judge.as_ref()))?;
+    Ok(Some(take.unwrap_or(base)))
+}
+
+/// The first [`way`] to pay the cost of filter `f` from the pool: one that brings the payment of
+/// frame `parent` nearer, with what helps to pay beside mana if mana alone does not do, else one
+/// that keeps it payable. A way `judge` refuses is none.
+fn spared<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    p: &mut Probe<'_>,
+    f: (u16, &Ability<'_>, u8),
+    state: (&[u32; unit::CELLS], u128),
+    (parent, judge): (FrameRef, Option<&Judged>),
+) -> Result<Option<[u16; unit::CELLS]>, StepError> {
+    let none = [(0u16, 0u8); DEPTH];
+    (p.help, p.nearer) = (None, true);
+    let mut w = way(cx, p, f, state, (&none, 0), judge)?;
     // Mana alone does not pay the rest: a creature or a card may still help
     // (CR 702.51a, 702.66a; #6953). Engine point (wrong): that is not counted.
     if w.is_none()
@@ -620,13 +654,13 @@ pub(super) fn spare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         && !gx_state::mutant::on("filter-choice-forgets-help")
     {
         p.help = Some(parent);
-        w = way(cx, &p, f, state, (&none, 0))?;
+        w = way(cx, p, f, state, (&none, 0), judge)?;
     }
     // Automatic payment counts on the units that bring it nearer; a seat may
     // also activate the filter for no gain, and then keeps what pays.
-    if w.is_none() && cap == mana::coupled::REPEAT {
+    if w.is_none() && f.2 == mana::coupled::REPEAT {
         p.nearer = false;
-        w = way(cx, &p, f, state, (&none, 0))?;
+        w = way(cx, p, f, state, (&none, 0), judge)?;
     }
-    Ok(Some(w.unwrap_or(base)))
+    Ok(w)
 }

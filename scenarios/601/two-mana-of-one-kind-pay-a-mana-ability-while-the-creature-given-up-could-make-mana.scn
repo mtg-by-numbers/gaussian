@@ -1,0 +1,36 @@
+# {2} is due and three mana are there: both red go, the black stays (CR 601.2g, 602.2b).
+scenario two-mana-of-one-kind-pay-a-mana-ability-while-the-creature-given-up-could-make-mana
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana
+def "Big Filter" artifact activated {2}{T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B}
+def "Black Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Red Lands" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R}
+def "Red Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Sacrifice Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost sacrifice 1 "creature"
+def "Two Uses" creature 1/1
+def "Paid Ability" enchantment activated {B}{B}{B} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice 1 "creature"
+
+[setup]
+card p1 battlefield "Big Filter" as @g
+card p1 battlefield "Black Land" as @s
+card p1 battlefield "Red Lands" as @m
+card p1 battlefield "Sacrifice Land" as @e
+card p1 battlefield "Two Uses" as @c
+card p1 battlefield "Paid Ability" as @x
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 activate @s
+p1 activate @m
+p1 activate @g
+
+[expect]
+decision p1 choose
+offered choose done

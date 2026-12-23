@@ -1,0 +1,46 @@
+# {B}{G}{G} is due, with {B} and {G} in the pool and 3 life. One ability turns {1} and 2 life into {G}. It takes the
+# {G}: after the 2 life, the 1 left cannot pay for {B} from the land that costs 2 life (CR 119.4).
+scenario a-mana-ability-that-costs-life-leaves-the-mana-no-life-is-left-to-make
+cites 601.2g 119.4 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana
+def "Tithe Bowl" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G} cost pay life 2
+def "Blood Fen" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost pay life 2
+def "Green Sieve" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Clear Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Grass Calf" creature 1/1 colour G activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "The Spell" sorcery cost {B}{G}{G} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+life p1 3
+card p1 battlefield "Tithe Bowl" as @bowl
+card p1 battlefield "Blood Fen" as @fen
+card p1 battlefield "Green Sieve" as @sieve
+card p1 battlefield "Clear Field" as @field
+card p1 battlefield "Grass Calf" as @calf
+card p1 hand "The Spell" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @calf ability 0
+p1 activate @bowl ability 0
+p1 activate @field ability 0
+p1 activate @sieve ability 0
+
+[expect]
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority
+zone @spell stack
+life p1 1

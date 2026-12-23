@@ -1009,6 +1009,7 @@ its line, and asks a `Partial` unless the last column says "nothing".
 | the colour of one unit (`activate::unit_pick`) | no | nothing |
 | the pips a creature's tap pays (`cast::convoke::split`) | yes, no | nothing; where an effect replaces a tap, what is chosen but not tapped yet could be counted twice: `Partial` then |
 | a listed target, with what it adds to the total (`cast::costmods::taxed`) | no | what the cast's own cost takes besides mana: `Partial` |
+| the mana that a mana ability's own cost takes (`activate::filter::judged`) | yes, no | nothing where the ability's cost takes at most one object: that object, the life and the use are in the question (`question::used`), and a loss of life besides counts for a yes and not for a no. Where it takes more: `Partial`, and the count's units stand. After 32 questions for one pick: not known |
 | an attacker, with its attack cost (`combat::afford`) | yes, no | nothing for a cost of mana alone, the only kind there is: one payable with life has to go into the question. Where a tap could turn off a mana ability in it (CR 602.5b): `Partial` |
 
 **The reader** (`control::question::window`) makes the question of the payment a frame stands in:
@@ -1542,7 +1543,12 @@ answering the window with those abilities in slot order, less the
   605.3a, #6666). The filter's payers are floated before it, so its own
   payment (the pool, which pays by the same matching) spends exactly them. While
   a spell with convoke, improvise or delve is paid, the units its cost takes
-  also leave what those cannot pay (CR 702.51a, 702.66a, #6953). A
+  also leave what those cannot pay (CR 702.51a, 702.66a, #6953). That count can
+  use one permanent twice, for mana and for the play's own cost, so at the mana
+  window the judge is asked about the units too (`filter::judged`, #7122): units
+  after which its plan has fewer activations left go before the count's. A
+  filter without a limit is activated by automatic payment only if that number
+  falls, or stays while the count's own units bring the payment nearer. A
   cost past two units or sixteen candidates, or a surplus whose spent unit the matching picks wrongly for the rest gives no
   step: the window is posed as without the option, and the cast stays payable
   by hand. A board with no coupled entry runs one potential walk and nothing

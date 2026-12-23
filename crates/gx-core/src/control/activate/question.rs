@@ -446,7 +446,7 @@ fn times(u: &Use, a: &Asked) -> u8 {
 
 /// The mana one activation of `ab` adds, and the life it can take besides ([`Use::hurts`]); `None`
 /// when its amount of mana is not a constant, or it does something else that could help to pay.
-fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     ab: &Ability<'_>,

@@ -1,0 +1,35 @@
+# The only creature is the ability's own cost (CR 602.2b), so the outlet makes nothing.
+scenario a-mana-ability-s-cost-leaves-the-mana-an-ability-needs-while-the-creature-it-sacrifices-could-make-mana
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag oracle
+def "Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Mana Filter" oracle 76f335d0-7f71-4b1a-b60d-73de954cbe2c
+def "Sacrifice Ability" oracle 660de988-b6fb-4f36-8006-42af3e7f908d
+def "Plain Creature" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Sacrifice Outlet" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+
+[setup]
+card p1 battlefield "Black Land" as @s
+card p1 battlefield "Red Land" as @m
+card p1 battlefield "Mana Filter" as @g
+card p1 battlefield "Plain Creature" as @c
+card p1 battlefield "Sacrifice Outlet" as @e
+card p1 battlefield "Sacrifice Ability" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 activate @s
+p1 activate @m
+p1 activate @g
+
+[expect]
+decision p1 choose
+offered choose done

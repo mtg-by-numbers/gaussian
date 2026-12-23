@@ -1,0 +1,37 @@
+# {B}{B}{G}{G} is owed under automatic payment, with a creature to tap (CR 602.2b). {B} is in the pool, one land adds
+# {B}{B} for life, and another {C}, or {B}{B} for that same creature. The filter turns any one mana into {G} as often
+# as it is paid. Once a player turned {B} into {G}, automatic payment goes on with the other land and stops: it does
+# not turn {G} into {G} for ever (CR 605.3a).
+scenario automatic-payment-ends-where-a-mana-ability-without-a-limit-could-go-on
+cites 601.2g 602.2b 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag mana activate
+def "Any Filter" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Outlet Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost sacrifice 1 "creature"
+def "Life Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost pay life 2
+def "Plain Creature" creature 1/1
+def "The Relic" artifact activated {B}{B}{G}{G} "GAIN_LIFE ctx.controller, #3; RET" cost tap 1 "creature"
+
+[setup]
+autopay
+card p1 battlefield "Plain Creature" as @c
+card p1 battlefield "Outlet Land" as @o
+card p1 battlefield "Any Filter" as @f
+card p1 battlefield "Life Land" as @l
+card p1 battlefield "The Relic" as @x
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x ability 0
+p1 activate @f ability 0
+
+[expect]
+decision p1 choose
+tapped @l
+tapped @o
