@@ -581,7 +581,10 @@ impl Driver<'_> {
         let ti = self.untargeted_player(h, targets, ti);
         unused_spell_choice(mi < sp.len(), ti < targets.len(), xl.is_some())?;
         if ci < costs.len() {
-            return Err(Refusal::unsupported("action:cast-cost-choice", "cast cost"));
+            // No cost of the spell asked for the object: it cannot pay one (CR 601.2h).
+            return Err(Refusal::illegal(
+                "the named object pays no cost of the spell",
+            ));
         }
         Ok(())
     }

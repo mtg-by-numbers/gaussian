@@ -112,6 +112,54 @@ fn a_token_name_is_used_again() {
     );
 }
 
+/// CR 608.2d, 105.3: a colour named in the activation is the one the case then
+/// answers with.
+#[test]
+fn a_colour_named_ahead_is_the_one_chosen() {
+    legal(
+        "card oracle \"61473d8e-45f1-4753-918d-04918a466031\" as $tomb { owner = A; controller = \
+         A; zone = battlefield; controlled_since = before_current_turn; } card oracle \
+         \"aff20717-265d-4214-a8f5-f520bb243cb5\" as $target { owner = A; controller = A; zone = \
+         battlefield; controlled_since = before_current_turn; } mana A = { colorless: 2 };",
+        "A activate $tomb ability printed 1 choosing { target_group 1 = [$target]; choice 1 = \
+         color blue; } A choose for $tomb choice 0 = 2;",
+        &[
+            "$target.colors = [blue]",
+        ],
+    );
+}
+
+/// CR 118.8, 601.2h: a permanent returned to pay a cost.
+#[test]
+fn a_permanent_returned_pays_the_cost() {
+    legal(
+        "mana A = { colorless: 1, blue: 1 }; card oracle \"0ee28549-5909-4372-8376-34010b7b6654\" \
+         as $subject { owner = A; controller = A; zone = hand; } card oracle \
+         \"b2c6aa39-2d2a-459c-a555-fb48ba993373\" as $borrowed { owner = B; controller = A; zone \
+         = battlefield; tapped = true; } card oracle \"b2c6aa39-2d2a-459c-a555-fb48ba993373\" as \
+         $control { owner = B; controller = B; zone = battlefield; }",
+        "A cast $subject hold choosing { return = [$borrowed]; } A pass priority; B pass \
+         priority;",
+        &[
+            "$subject.zone = battlefield",
+            "$borrowed.zone = B.hand",
+        ],
+    );
+}
+
+/// CR 601.2h: an object that can pay no cost of the spell makes the cast illegal.
+#[test]
+fn an_object_that_pays_no_cost_is_illegal() {
+    illegal(
+        "card oracle \"c4023e1f-26e3-4225-98d0-3d33f6654616\" as $subject { owner = A; zone = \
+         hand; } card oracle \"84122d1e-7657-42fa-8724-c4a3a19729a6\" as $target { owner = B; \
+         controller = B; zone = battlefield; } card oracle \
+         \"7422f43d-0c1e-42cb-864d-1c63f2ec533a\" as $witness { owner = A; zone = graveyard; } \
+         mana A = { black: 2 };",
+        "A cast $subject choosing { target_group 1 = [$target]; sacrifice = $witness; }",
+    );
+}
+
 /// CR 702.146a: a card without disturb is not cast from the graveyard as its back.
 #[test]
 fn a_back_face_without_disturb_is_illegal() {

@@ -54,9 +54,11 @@ fn choosing_choice_and_cast_costs_read_and_refuse() {
     ));
     let (ch, cp) = ("action:choosing-choice", "action:cast-producing");
     let (pa, pc) = ("A activate $a ability printed 1", "A cast $a");
+    // CR 608.2d: the colour the ability asks for later is kept for its answer.
+    let named = parse(&format!("{pa} choosing {{ choice 1 = color blue; }};")).expect("reads");
+    assert!(matches!(&named.actions[0], Act::Activate { colour: Some(c), .. } if c == "blue"));
     let dup = "producing red choosing { choice 1 = mana blue; };";
     for (pre, tail, code, kind) in [
-        (pa, "choosing { choice 1 = color blue; };", Uns, ch),
         (pa, "choosing { choice 0 = true; };", Uns, ch),
         (pc, "choosing { choice 0 = color red; };", Uns, ch),
         (pc, "choosing { choice 0 = mana red; };", Uns, cp),

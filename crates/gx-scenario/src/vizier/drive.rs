@@ -425,12 +425,14 @@ impl Driver<'_> {
             costs,
             producing,
             x,
+            colour,
             hold,
         } = a
         else {
             return Ok(());
         };
         self.reuse_token_alias(source);
+        self.colour_given_later(at, *by, colour.as_deref())?;
         if self.pay_ask_for(*by)? {
             return self.activate_during_pay_ask(at, a);
         }

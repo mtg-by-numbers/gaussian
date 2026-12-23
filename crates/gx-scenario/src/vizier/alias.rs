@@ -5,7 +5,7 @@ use super::Driver;
 use crate::dsl::Zone;
 use crate::run::engine::ObjectRead;
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::{Act, Target};
+use gx_oracle::vizier::case::{Act, COLOURS, Target};
 use std::collections::BTreeMap;
 
 /// Deterministic `created_token_N`, `stack_ability_N` and
@@ -105,6 +105,32 @@ impl Driver<'_> {
         {
             self.order_tokens_by_slot();
         }
+    }
+
+    /// `choice N = color C` in an activation names the colour the ability asks
+    /// for as it resolves (CR 608.2d); the case's next number gives it.
+    pub(super) fn colour_given_later(
+        &self,
+        at: usize,
+        by: usize,
+        colour: Option<&str>,
+    ) -> Result<(), Refusal> {
+        let Some(c) = colour else { return Ok(()) };
+        let given = self
+            .case
+            .actions
+            .get(at + 1..)
+            .unwrap_or(&[])
+            .iter()
+            .find_map(|a| match a {
+                Act::ChooseNumber { by: b, n } if *b == by => Some(*n),
+                _ => None,
+            });
+        let n = COLOURS.iter().position(|k| *k == c).map(|i| i as i64 + 1);
+        if given.is_some() && given == n {
+            return Ok(());
+        }
+        Err(Refusal::unsupported("action:choosing-choice", "choice"))
     }
 }
 
