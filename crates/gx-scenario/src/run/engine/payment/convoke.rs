@@ -1,29 +1,24 @@
-//! `gx-scenario::run::engine::payment::convoke`: CR 702.51a uniqueness check
-//! for unscripted convoke payments in the compliance adapter
+//! `gx-scenario::run::engine::payment::convoke`: the creatures an
+//! unscripted convoke payment taps (CR 702.51a) in the compliance adapter
 //! ([docs/compliance.md](../../../../../docs/compliance.md#driving)).
 
+use super::Pips;
 use super::ordered::ManaSources;
-use super::{Pips, not_impl};
-use crate::run::Refusal;
 use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{class, code};
 use gx_core::mana;
 use gx_prog::spell::GENERIC;
 
-/// Sentinel carried by [`Refusal::NotImpl`] when a convoke cost has two or
-/// more minimal legal sets of creatures and the player did not name them
-/// (CR 702.51a).
-pub const AMBIGUOUS_CONVOKE: &str = "convoke:ambiguous";
-
-/// Plans a convoke tap list only when one minimal legal set of creatures pays
-/// `plan` with `supply` (CR 702.51a); returns `Ok(vec![])` when none pays and
-/// `Err(NotImpl(AMBIGUOUS_CONVOKE))` when two or more minimal sets pay.
-pub(super) fn plan_unique(
+/// Plans a convoke tap list: a minimal legal set of creatures that pays `plan`
+/// with `supply` (CR 702.51a), and of several the one that spares the highest
+/// slots (the adapter sets permanents up by alias, so the first by alias are
+/// tapped). Empty when none pays.
+pub(super) fn plan_first(
     cands: &[(u16, u8, bool)],
     (plan, admit, supply): (&Pips, u128, &mana::Supply),
     sources: Option<&ManaSources>,
     avoid: &[u16],
-) -> Result<Vec<u32>, Refusal> {
+) -> Vec<u32> {
     if !avoid.is_empty() {
         let kept: Vec<_> = cands
             .iter()
@@ -33,12 +28,9 @@ pub(super) fn plan_unique(
         if let Some(res) = resolve(&kept, (plan, admit, supply), sources, (avoid, true)) {
             return res;
         }
-        return resolve(cands, (plan, admit, supply), sources, (&[], false))
-            .unwrap_or(Ok(Vec::new()));
+        return resolve(cands, (plan, admit, supply), sources, (&[], false)).unwrap_or_default();
     }
-    Ok(resolve(cands, (plan, admit, supply), sources, (&[], true))
-        .transpose()?
-        .unwrap_or_default())
+    resolve(cands, (plan, admit, supply), sources, (&[], true)).unwrap_or_default()
 }
 
 fn resolve(
@@ -46,7 +38,7 @@ fn resolve(
     cost: (&Pips, u128, &mana::Supply),
     sources: Option<&ManaSources>,
     base: (&[u16], bool),
-) -> Option<Result<Vec<u32>, Refusal>> {
+) -> Option<Vec<u32>> {
     let can_pay = |subset: &[(u16, u8, bool)]| can_pay_subset(subset, cost, sources, base);
     if !can_pay(active) {
         return None;
@@ -60,17 +52,9 @@ fn resolve(
             min_set = trial;
         }
     }
-    if min_set.iter().any(|&(s, _, _)| {
-        let without: Vec<_> = active.iter().copied().filter(|c| c.0 != s).collect();
-        can_pay(&without)
-    }) {
-        return Some(Err(not_impl(AMBIGUOUS_CONVOKE)));
-    }
     min_set.sort_by_key(|c| c.0);
-    Some(Ok(min_set
-        .into_iter()
-        .map(|(s, _, _)| code(class::CHOOSE, OBJECT_BASE + u32::from(s)))
-        .collect()))
+    let pick = |(s, _, _)| code(class::CHOOSE, OBJECT_BASE + u32::from(s));
+    Some(min_set.into_iter().map(pick).collect())
 }
 
 fn can_pay_subset(
@@ -292,11 +276,11 @@ mod tests {
     }
 
     #[test]
-    fn unique_handles_multicolour_and_dual_use_mana_dorks() {
+    fn first_set_handles_multicolour_and_dual_use_mana_dorks() {
         let mut cells = [0u32; unit::CELLS];
         mana::merge(&mut cells, unit::word(unit::key(0, 0, unit::GENERIC), 1));
         let sup0 = mana::Supply::of(cells);
-        let run = |c, p, s, src| plan_unique(c, (p, 0, s), src, &[]);
+        let run = |c, p, s, src| plan_first(c, (p, 0, s), src, &[]);
         assert_eq!(
             run(
                 &[(10, W | U | GEN, false)],
@@ -304,7 +288,7 @@ mod tests {
                 &sup0,
                 None
             ),
-            Ok(vec![pick(10)])
+            vec![pick(10)]
         );
         let plan = [0, 0, 0, 0, 1, 0, 0, 1];
         let (src, sup) = dorks(&[(2, 1), (3, 1)]);
@@ -315,7 +299,7 @@ mod tests {
                 &sup,
                 Some(&src)
             ),
-            Err(not_impl(AMBIGUOUS_CONVOKE))
+            vec![pick(2)]
         );
         let (src1, sup1) = dorks(&[(3, 1)]);
         assert_eq!(
@@ -325,7 +309,7 @@ mod tests {
                 &sup1,
                 Some(&src1)
             ),
-            Ok(vec![pick(2)])
+            vec![pick(2)]
         );
     }
 }

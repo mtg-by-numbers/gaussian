@@ -76,10 +76,10 @@ fn convoke_autopays_cast_and_explicit_payment_auto() {
         bf(GREEN_CREATURE, "g2"),
         bf(WHITE_CREATURE, "w"),
     );
-    // CR 702.51a: `{w, g1}` and `{w, g2}` are both legal without naming one.
+    // CR 702.51a: `{w, g1}` and `{w, g2}` are both legal; the first by alias is taken.
     let (code, out) = run_once(&mixed, "A cast $convoker;");
-    assert_eq!(code, Code::Unsupported, "{out}");
-    assert!(out.contains("action:payment-convoke-choice"), "{out}");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$g1.tapped = true;\n") && out.contains("$g2.tapped = false;\n"), "{out}");
     check(
         &mixed,
         "A cast $convoker;\nA payment activate $g1;\nA payment auto;",

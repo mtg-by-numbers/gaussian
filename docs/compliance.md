@@ -285,7 +285,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   colourless for `{C}`, generic pips and announced `{X}`, excluding hybrid, Phyrexian, snow and
   no-cost faces); a player who declared `mana` in `state` pays from that pool and its battlefield
   mana sources alone; the permanents of `state` are set up in the order of their aliases, and of
-  equal sources the payment taps the first (the rules leave the choice to the player, CR 601.2g, 605.3a);
+  equal sources the payment taps the first (the rules leave the choice to the player, CR 601.2g, 605.3a),
+  as it does of the creatures that can convoke when the case names none (CR 702.51a);
 - a cast or a non-mana activation without `hold` resolves back to its pre-action stack depth (or
   until a non-priority decision stops it; a `choose` that follows with the stack not empty and no
   decision open, whether it names objects, a word, a number or a division, keeps it passing until
@@ -463,7 +464,6 @@ or state. The kinds below are found before a game is built.
 
 The run adds the kinds only a game shows: `setup:refused` (a card the census does not compile),
 `engine:not-impl`, `action:assign-order`, `action:assign-unasked`,
-`action:payment-convoke-choice` (a convoke cost for which two or more sets of creatures are legal and the case does not name them, CR 702.51a),
 `drive:open-decision`, `drive:no-rest`, `directive:checkpoint-open-op`,
 `fact:mana`, `fact:pending_triggers`, `fact:phased_out`,
 `fact:unnamed-object`, `fact:result.reason`, `rng:sha256-case-id` (the observation, or whether the case is legal, changes with the
