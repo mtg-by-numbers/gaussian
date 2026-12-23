@@ -284,7 +284,9 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   the spell's exact normal mana cost when it has one unique mana breakdown (coloured pips,
   colourless for `{C}`, generic pips and announced `{X}`, excluding hybrid, Phyrexian, snow and
   no-cost faces); a player who declared `mana` in `state` pays from that pool and its battlefield
-  mana sources alone;
+  mana sources alone; the permanents of `state` are set up in the order of their aliases, and of
+  equal sources the payment taps the first (the rules leave the choice to the player, CR 601.2g, 605.3a),
+  as it does of the creatures that can convoke when the case names none (CR 702.51a);
 - a cast or a non-mana activation without `hold` resolves back to its pre-action stack depth (or
   until a non-priority decision stops it; a `choose` that follows with the stack not empty and no
   decision open, whether it names objects, a word, a number or a division, keeps it passing until
@@ -305,7 +307,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   added in (CR 702.47a-b), wherever among the targets the case writes the step (CR 601.2b). A
   card the engine does not offer is illegal;
 - a question with one outcome is not left to the case: a sole opponent to choose is chosen
-  (CR 701.30b, 700.3), a splice the case does not name is declined (CR 702.47a), and a "may" whose
+  (CR 701.30b, 700.3), a splice or an attacker's exert the case does not name is declined
+  (CR 702.47a, 508.1g), and a "may" whose
   `yes` and `no` leave the same state is answered (CR 608.2d); the case may name the sole opponent
   asked for tribute (CR 702.104a), an empty list at a copy's new target keeps the one it has
   (CR 707.10c), `payment auto` after a `begin_cast` already paid does nothing, and a payment by
@@ -333,7 +336,9 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - an object named for a cost the spell does not have, and a back face nothing allows to be cast, are illegal
   (CR 601.2h, 712.8);
 - an attack that first reaches a payment asked of the attacking player stops there when the case pays or
-  cancels it next (CR 118.12), and one the case repeats after cancelling a payment nobody could
+  cancels it next (CR 118.12), and at a choice or trigger order of that player's when the case answers it
+  next (CR 603.3b, 608.2d); the attack step of another player on the way holds no attack, since the case
+  writes none (CR 508.1a, 508.8); an attack the case repeats after cancelling a payment nobody could
   make is declared once, at the repeat;
 - `payment cancel` while an activation still asks for its cost takes the activation back whole
   (CR 602.2b, 734.1), and `cancel decision` at a copy's new target keeps the one it has (CR 707.10c);
@@ -422,7 +427,7 @@ of `gx_oracle::vizier::obs::Obs`, so none can be left out.
 | controlled since | the `sick` status | the turn number when sick, 0 when not, -1 off the battlefield |
 | library identity epochs | the event log's per-seat `Shuffle` counts (CR 701.24a) | kept shuffles since the first action; other zones' epochs, cleanup iteration, passed players and teams remain 0 or empty |
 | mana pool units | the seat's pool cells | unrestricted WUBRG/colourless (including snow) printed; restricted or rider mana refuses the case; a unit's source is named when the case activated it (in a payment by hand too) or a triggered ability that resolved added it, and left out otherwise (CR 106.4) |
-| the match result | the seats that left and `SbaChecked` / `SeatLeaves` | `concession`, `empty_library` and `life_total` (with `draw` when every seat left); any other ending refuses the case |
+| the match result | the seats that left and `SbaChecked` / `SeatLeaves` | `concession`, `empty_library`, `life_total`, and `rule` for any other loss such as poison or commander damage (with `draw` when every seat left); players lost for different reasons, or one for several at once, refuse the case |
 
 </details>
 
@@ -449,6 +454,7 @@ or state. The kinds below are found before a game is built.
 | `state:player` | counters of a kind other than poison, rad and energy (the store holds only those on a player, CR 122.1), tallies, outside-game cards, companions |
 | `action:face` | casting a back face by name on a card that is not an adventure, omen, modal double-faced or prototype card (a split card), or an activation that names a face |
 | `action:attack-band` | a band |
+| `action:exert-order` | exert answers written in another order than the attackers are asked |
 | `action:begin_cast` | a `begin_cast` with anything after the card |
 | `action:variables` | a variable answered with a value that is not a number |
 | `action:take` | a special action |
@@ -458,7 +464,6 @@ or state. The kinds below are found before a game is built.
 
 The run adds the kinds only a game shows: `setup:refused` (a card the census does not compile),
 `engine:not-impl`, `action:assign-order`, `action:assign-unasked`,
-`action:payment-convoke-choice` (a convoke cost for which two or more sets of creatures are legal and the case does not name them, CR 702.51a),
 `drive:open-decision`, `drive:no-rest`, `directive:checkpoint-open-op`,
 `fact:mana`, `fact:pending_triggers`, `fact:phased_out`,
 `fact:unnamed-object`, `fact:result.reason`, `rng:sha256-case-id` (the observation, or whether the case is legal, changes with the

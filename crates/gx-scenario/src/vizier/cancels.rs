@@ -109,6 +109,10 @@ impl Driver<'_> {
     pub(super) fn cancel_or_decline(&mut self, by: usize) -> Result<(), Refusal> {
         match self.pending_choice()? {
             Some(p) if three_way(&p) => self.apply(by, Verb::Choose, vec![Arg::Int(2)]),
+            // "One or more" is declined by name (CR 107.14).
+            Some(p) if p.options == Some(Options::Payment) && p.done => {
+                self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])
+            }
             Some(p) if p.options == Some(Options::Payment) => {
                 self.apply(by, Verb::Choose, vec![Arg::Int(0)])
             }

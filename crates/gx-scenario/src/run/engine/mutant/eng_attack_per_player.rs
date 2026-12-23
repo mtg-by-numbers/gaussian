@@ -26,6 +26,9 @@ group! {
     /// A leader's group holds the attackers of every player, not its own
     /// (CR 603.2c).
     GroupOfEveryPlayer,
+    /// The groups of all attacked players share one group's room of 32, so the last
+    /// attackers of the last player are in no group (CR 508.3b, 603.2c).
+    GroupsShareOneRoom,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -54,6 +57,10 @@ pub const POINTS: &[(M, &str)] = &[
         M::GroupOfEveryPlayer,
         "attack-group-of-every-player",
     ),
+    (
+        M::GroupsShareOneRoom,
+        "attack-groups-share-one-room",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -80,6 +87,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::WalkerOwnLeader, &["508.3b"], &["a-batch-attacking-an-opponent-or-their-planeswalker-triggers-for-each-player"]),
     (M::OpponentsIncludeYou, &["508.3b"], &["a-batch-attacking-an-opponent-or-their-planeswalker-triggers-for-each-player"]),
     (M::GroupOfEveryPlayer, &["508.3b"], &["a-batch-attacking-an-opponent-or-their-planeswalker-triggers-for-each-player"]),
+    (M::GroupsShareOneRoom, &["508.3b"], &["seventeen-attackers-of-each-of-two-players-are-all-in-their-own-group"]),
 ];
 
 /// The module each engine point breaks.
@@ -90,4 +98,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::WalkerOwnLeader, "gx-core::trigger"),
     (M::OpponentsIncludeYou, "gx-core::trigger"),
     (M::GroupOfEveryPlayer, "gx-core::trigger"),
+    (M::GroupsShareOneRoom, "gx-core::trigger::group"),
 ];

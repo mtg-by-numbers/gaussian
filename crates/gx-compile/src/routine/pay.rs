@@ -169,7 +169,7 @@ fn leg(
         // activation's cost takes them (`gx-core` `activate::costs::energy`).
         CostPart::PayEnergy(_) => crate::layout::parts::leg(part, st)?,
         // CR 107.14, 107.1b: one energy a unit; the count scales it (`pay_any`).
-        CostPart::PayEnergyAnyAmount => spell::Leg {
+        CostPart::PayEnergyAnyAmount | CostPart::PayEnergyOneOrMore => spell::Leg {
             kind: gx_prog::spell_legs::PAY_ENERGY,
             n: 1,
             filter: gx_prog::filter::Filter::ANY,

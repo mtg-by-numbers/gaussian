@@ -138,6 +138,8 @@ pub enum Why {
     Fed,
     /// The search spent [`BUDGET`].
     Budget,
+    /// Which of two objects a cost takes first was not tried both ways.
+    Order,
     /// Too many objects, abilities or kinds of mana for the fixed arrays.
     Room,
 }

@@ -1,0 +1,37 @@
+# A real instant gives its controller three energy, then lets them pay any
+# amount: 0 is one of the amounts (CR 107.14, 107.1c), and it deals 0 damage.
+scenario a-real-payment-of-any-amount-of-energy-offers-zero
+cites 107.14 107.1c
+source cr-rule 107.14
+seats 2
+format duel
+tag spell energy cost oracle
+def "Card A" oracle d8dd7e7f-0053-44bb-bac0-1a08843d4c49
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @bolt
+card p2 battlefield "Card B" as @bear
+mana p1 {1}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+offered amount 0..3
+not-offered choose done
+
+[actions]
+p1 choose 0
+
+[expect]
+energy p1 3
+damage @bear 0
+decision p1 priority

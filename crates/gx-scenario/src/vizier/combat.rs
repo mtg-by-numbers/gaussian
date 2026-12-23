@@ -41,7 +41,7 @@ impl Driver<'_> {
         self.forced_assigns = None;
         let mut manual = false;
         let reached = self.pass_until(by, "attackers")?;
-        if reached == Reached::Payment
+        if matches!(reached, Reached::Payment | Reached::Question)
             || (reached == Reached::Declaration
                 && self.auto_declined
                 && self.attack_follows_cancel(idx, by))
@@ -181,6 +181,46 @@ impl Driver<'_> {
                 self.apply(by, verb, vec![Arg::Word("done".into())])
             }
             _ => Ok(()),
+        }
+    }
+}
+
+impl Driver<'_> {
+    /// `seat` is asked `asked` before `by` can declare attackers: where the
+    /// attack stops, or `None` when the question is answered here.
+    pub(super) fn on_the_way_to_attack(
+        &mut self,
+        by: usize,
+        seat: usize,
+        asked: &str,
+    ) -> Result<Option<Reached>, Refusal> {
+        let own = seat == by;
+        let done = || vec![Arg::Word("done".into())];
+        let open = || {
+            let what = format!("{asked} before attackers");
+            Refusal::unsupported("drive:open-decision", what)
+        };
+        match asked {
+            // The attack only led up to the actor's own payment (CR 118.12):
+            // the case answers it next.
+            "choose" if own && self.pay_ask_for(by)? && self.next_pays_or_cancels(self.at, by) => {
+                Ok(Some(Reached::Payment))
+            }
+            // Or to the actor's own choice, a trigger on the way (CR 603.3b,
+            // 608.2d), which the case answers next.
+            "choose" | "trigger-order" if own && self.next_chooses(by) => {
+                Ok(Some(Reached::Question))
+            }
+            // The other side's empty declaration (a block step with no blocks).
+            "blockers" => self.apply(seat, Verb::Block, done()).map(|()| None),
+            // The other player's own attack step, for which the case writes no
+            // attack: nobody attacks (CR 508.1a, 508.8). One that must attack
+            // (CR 508.1d) leaves the question open.
+            "attackers" if !own => self
+                .apply(seat, Verb::Attack, done())
+                .map(|()| None)
+                .map_err(|_| open()),
+            _ => Err(open()),
         }
     }
 }

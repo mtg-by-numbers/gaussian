@@ -175,5 +175,8 @@ fn an_amount_of_energy_is_not_an_option_number() {
                 &[&format!("A.counter[\"energy\"] = {}", held - paid)],
             );
         }
+        // CR 107.14: 0 is not "one or more".
+        let (code, out) = run(&state, "A cast $subject;\nA variables x = 0;");
+        assert_ne!(code, Code::Legal, "{out}");
     }
 }

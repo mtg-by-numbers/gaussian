@@ -297,7 +297,7 @@ fn search(boards: u64, seed: u64, most: u64) -> (Vec<String>, BTreeMap<String, u
                     want && played(&q, &plan) && played(&q, &thin)
                 }
                 Answer::No => !want,
-                Answer::Unknown(w) => w == Why::Budget || (w == Why::Fed && b.delve != 0),
+                Answer::Unknown(w) => matches!(w, Why::Budget | Why::Order) || (w == Why::Fed && b.delve != 0),
             };
             if !ok {
                 wrong.push(format!("judge {got:?}, by hand {want}: {q:?}\n  {:?} {:?}", plan.steps(), plan.own));
@@ -443,6 +443,18 @@ fn what_helps_to_pay_comes_after_the_mana() {
     let exile = Use { takes: costs(0b10, How::Exile), ..outlet };
     assert_eq!(delve(&[exile], 2), Answer::Yes);
     assert_eq!(delve(&[exile], 3), Answer::No);
+}
+
+/// CR 118.3, 601.2h: a cost that taps one creature and sacrifices one, made three times, taps each
+/// before it goes, its own source last.
+#[test]
+fn a_cost_that_taps_and_sacrifices_takes_the_same_creature_for_both() {
+    let from = 0b111;
+    let takes = [Take { from, n: 1, how: How::Tap }, Take { from, n: 1, how: How::Leave }];
+    let altar = [Use { tap: false, most: 9, takes, ..taps(0, B, 2) }];
+    let ask = |n| asked(&altar, &[], [0, 0, n, 0, 0, 0, 0, 0], NO_MORE);
+    assert_eq!(ask(6), Answer::Yes);
+    assert_eq!(ask(7), Answer::No);
 }
 
 /// What does not fit is unknown, never a no.

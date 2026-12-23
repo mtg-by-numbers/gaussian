@@ -76,10 +76,10 @@ fn convoke_autopays_cast_and_explicit_payment_auto() {
         bf(GREEN_CREATURE, "g2"),
         bf(WHITE_CREATURE, "w"),
     );
-    // CR 702.51a: `{w, g1}` and `{w, g2}` are both legal without naming one.
+    // CR 702.51a: `{w, g1}` and `{w, g2}` are both legal; the first by alias is taken.
     let (code, out) = run_once(&mixed, "A cast $convoker;");
-    assert_eq!(code, Code::Unsupported, "{out}");
-    assert!(out.contains("action:payment-convoke-choice"), "{out}");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$g1.tapped = true;\n") && out.contains("$g2.tapped = false;\n"), "{out}");
     check(
         &mixed,
         "A cast $convoker;\nA payment activate $g1;\nA payment auto;",
@@ -112,6 +112,31 @@ fn convoke_autopays_cast_and_explicit_payment_auto() {
         bf(GREEN_CREATURE, "g1"),
     );
     assert_eq!(run_once(&short, "A cast $convoker;").0, Code::Illegal);
+}
+
+/// Of equal lands an automatic payment taps the first by alias, whichever the
+/// state lists first (CR 601.2g, 605.3a leave the choice to the player).
+#[test]
+fn autopay_taps_equal_lands_in_alias_order() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    for listed in [["one", "two", "three"], ["two", "three", "one"]] {
+        let state = format!(
+            "mana A = {{ green: 0 }};\n{}{}{}{}",
+            card(GREEN_CREATURE, "spell", "A.hand", ""),
+            bf(GREEN_LAND, listed[0]),
+            bf(GREEN_LAND, listed[1]),
+            bf(GREEN_LAND, listed[2]),
+        );
+        for act in ["A cast $spell;", "A cast $spell;\nA payment auto;"] {
+            check(
+                &state,
+                act,
+                &["$spell.zone = battlefield", "$one.tapped = true", "$three.tapped = true", "$two.tapped = false"],
+            );
+        }
+    }
 }
 
 #[test]

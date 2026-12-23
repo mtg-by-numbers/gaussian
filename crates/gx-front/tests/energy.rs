@@ -150,8 +150,24 @@ fn getting_n_times_the_energy_is_one_replacement() {
     assert!(gx_front::lower::ability::ability(&get_energy_replacement("AbilityController", plus)).is_err());
 }
 
+/// CR 107.14, 118.12: "one or more" keeps its least amount. On main it was the
+/// payment of any amount.
 #[test]
-fn an_optional_payment_of_one_or_more_energy_by_a_player_action_is_one_pay_of_the_unit() {
+fn a_payment_of_one_or_more_energy_is_not_a_payment_of_any_amount() {
+    use gx_front::ir::cost::Cost;
+    use gx_front::ir::pay::Pay;
+    let op = r#"{"kind":"PayCost","args":{"optional":true,"player":{"kind":"AbilityController"},
+        "cost":{"parts":["EnergyOneOrMore"]}}}"#;
+    let want = Effect::Pay(Box::new(Pay {
+        cost: Cost {
+            parts: vec![CostPart::PayEnergyOneOrMore],
+        },
+    }));
+    assert_eq!(effects_of(&json(op)), Ok(vec![want]));
+}
+
+#[test]
+fn an_optional_payment_of_any_amount_of_energy_by_a_player_action_is_one_pay_of_the_unit() {
     use gx_front::ir::cost::Cost;
     use gx_front::ir::pay::Pay;
     let op = r#"{"kind":"PayCost","args":{"optional":true,"player":{"kind":"AbilityController"},

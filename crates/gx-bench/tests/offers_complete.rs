@@ -325,6 +325,8 @@ const KNOWN: &[(u64, &str, &str, u32)] = &[
 /// gives up an exact answer, so on a board this small it is a fault until shown otherwise.
 #[rustfmt::skip]
 const LIMITS: &[(&str, u64, Limit, u32)] = &[
+    ("corpus", 17, Limit::Floats, 6653),
+    ("corpus", 41, Limit::Floats, 6653),
     ("herd", 3, Limit::Walks, 6653),
     ("herd", 4, Limit::Walks, 6653),
     ("herd", 7, Limit::Walks, 6653),
@@ -352,7 +354,7 @@ fn check_limits(set: &str, b: &Boards) {
 /// pay for in one action is listed (`offers --boards`). A finding not in [`KNOWN`] fails, and so
 /// does a known one that is gone, so the list only shrinks. Skips, saying so, without the release.
 #[test]
-fn the_seeded_boards_list_what_they_can_pay() {
+fn the_seeded_boards_list_what_they_can_pay_shard_a() {
     let pool = match gx_bench::real_cmdr::link::Pool::load() {
         Ok(p) => p,
         Err(gx_bench::real::Missing::Absent) => {

@@ -4,6 +4,7 @@ use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, commit_guard, emit, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal, MarkOps};
 
+use gx_view::ce::part::Program;
 use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 
 use super::shuffle::{self, Pay};
@@ -58,10 +59,11 @@ where
         return take_batch(g, batch);
     }
     let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
-    let res = emit_rows::<J, L, G>(g, d, log, rows, batch, pay).and_then(|()| match pre {
-        Some(pre) => tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre),
-        None => Ok(()),
-    });
+    let res =
+        emit_rows::<J, L, G>(g, d, log, pcx.prog, rows, batch, pay).and_then(|()| match pre {
+            Some(pre) => tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre),
+            None => Ok(()),
+        });
     if let Err(err) = res {
         undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
         return Err(err);
@@ -75,6 +77,7 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
+    prog: &dyn Program,
     rows: &[Event],
     batch: u16,
     pay: Pay<'_>,
@@ -114,11 +117,12 @@ pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
         emit::<J, L, G>(g, d, log, &row, pay.words)
             .map_err(|err| ActError::Emit { row: i as u16, err })?;
-        if row.kind == K::DamageDealt as u8
-            && let Some(rec) = super::toxic::seat_record(g, &row)
-        {
-            emit::<J, L, G>(g, d, log, &rec, pay.words)
-                .map_err(|err| ActError::Emit { row: i as u16, err })?;
+        if row.kind == K::DamageDealt as u8 {
+            for rec in super::toxic::seat_records(g, prog, &row) {
+                let Some(rec) = rec else { continue };
+                emit::<J, L, G>(g, d, log, &rec, pay.words)
+                    .map_err(|err| ActError::Emit { row: i as u16, err })?;
+            }
         }
         for &(at, _) in due.iter().take(waiting).filter(|w| w.1 == i) {
             if let Some(m) = rows.get(at).and_then(shuffle::read) {
@@ -154,7 +158,7 @@ where
         let Some(gone) = out.get(..k).filter(|x| !x.is_empty()) else {
             return Ok(());
         };
-        emit_rows::<J, L, G>(g, d, log, gone, batch, pay)?;
+        emit_rows::<J, L, G>(g, d, log, pcx.prog, gone, batch, pay)?;
         crate::trigger::after_write::<J, L, G>(g, d, log, pcx, (gone, &[]), batch, matches)
             .map_err(ActError::Trigger)?;
     }
@@ -184,7 +188,7 @@ where
     let Some(fell) = out.get(..k).filter(|x| !x.is_empty()) else {
         return Ok(());
     };
-    emit_rows::<J, L, G>(g, d, log, fell, batch, pay)?;
+    emit_rows::<J, L, G>(g, d, log, pcx.prog, fell, batch, pay)?;
     crate::trigger::after_write::<J, L, G>(g, d, log, pcx, (fell, &[]), batch, matches)
         .map_err(ActError::Trigger)
 }

@@ -97,6 +97,7 @@ pub mod pay;
 mod pay_any;
 mod pay_chosen;
 mod pay_object;
+mod pick_together;
 pub(in crate::routine) mod players;
 mod populate;
 pub mod prepared;
@@ -405,7 +406,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         // A mana ability splits per type first ([`mana_choices`]); else chosen on resolution.
         e if mana::is_line(e) => mana::line_of(e, c, t)?,
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
-        Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
+        Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, c, t)?,
         Effect::Continuous(x) => crate::effects::line(x, c, t)?,
         Effect::If { .. }
         | Effect::May(_)
@@ -430,6 +431,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
+        Effect::ChooseCardsTogether(picks) => pick_together::line(picks, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
         e if choose_act::takes(e) => choose_act::line(e, c, t)?,
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,

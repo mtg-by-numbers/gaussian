@@ -1,0 +1,40 @@
+# A real creature gives its controller two energy as it enters, then lets them
+# pay one or more. The amounts are 1 and 2: 0 is not "one or more" (CR 107.14).
+# Declining is an answer of its own; no energy leaves, and the ability that
+# depends on the payment does not follow (CR 118.12, 603.12).
+scenario a-real-payment-of-one-or-more-energy-offers-no-zero
+cites 107.14 118.12
+source cr-rule 107.14
+seats 2
+format duel
+tag trigger energy cost oracle
+def "Card A" oracle 4f63d306-cc14-405c-8424-d8990c670c74
+
+[setup]
+card p1 hand "Card A" as @wyrm
+mana p1 {4}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wyrm
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+energy p1 2
+not-offered amount 0
+offered amount 1..2
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+energy p1 2
+count p1 stack 0
+decision p1 priority

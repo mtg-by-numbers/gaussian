@@ -365,6 +365,9 @@ impl Driver<'_> {
         picks: &PickList,
     ) -> Result<(), Refusal> {
         self.graveyard_order_of(picks)?;
+        if self.answer_exert(at, by, picks)? {
+            return Ok(());
+        }
         self.choose_many(at, by, picks)
     }
 }

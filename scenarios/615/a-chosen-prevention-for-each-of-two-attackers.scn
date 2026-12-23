@@ -1,0 +1,49 @@
+# Two attackers of 5, and two effects that prevent the damage and mill: one mills 10, one
+# 5. The player hit picks one for each attacker (CR 616.1), and each pick mills its own
+# number of cards, one after the other (CR 615.5).
+scenario a-chosen-prevention-for-each-of-two-attackers
+cites 615.5
+source cr-rule 615.5
+seats 2
+format duel
+tag combat
+def "Ward" oracle 2e3ec514-fc9e-4964-a493-2a6cc9e63630
+def "Selfward" oracle 92380c57-0a92-48eb-b562-2be149b5792a
+def "Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Ward" as @w
+card p2 battlefield "Selfward" as @s
+card p1 battlefield "Drake" as @a
+card p1 battlefield "Drake" as @b
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 40
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p2 block done
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @w
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @s
+
+[expect]
+life p2 20
+count p2 graveyard 15
+count p2 library 25

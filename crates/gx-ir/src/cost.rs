@@ -336,6 +336,10 @@ pub enum CostPart {
         /// The objects, all of them.
         set: ObjSet,
     },
+    // SIGN: gx-d99c #6982 (an energy payment that is at least one), appended
+    /// [`PayEnergyAnyAmount`](Self::PayEnergyAnyAmount) of at least one ("pay
+    /// one or more {E}", CR 107.14, 118.12): a payer who pays nothing declines.
+    PayEnergyOneOrMore,
 }
 
 /// A cost: its parts in printed order.

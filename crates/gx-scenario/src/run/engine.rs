@@ -58,7 +58,7 @@ pub use flex::rank_flex_options;
 pub use mutant::Mutation;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};
 pub use oracle::{Printed, Prog, Special};
-pub use payment::{AMBIGUOUS_CONVOKE, PaymentPending};
+pub use payment::PaymentPending;
 pub use pending::{ActionProbe, Options, PendingChoice, ckind, forced};
 pub use program::ScenarioProgram;
 pub use snapshot::{GameRead, ObjectRead, SeatRead};

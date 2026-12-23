@@ -1078,6 +1078,33 @@ fn may_on_one_known_object_is_a_pick_list() {
     assert!(0 < yes && yes < 32, "both answers are drawn: {yes}");
 }
 
+/// Issue #6601 (CR 707.5, 614.12, 733.2): a copy of a copier is asked again, without the permanent it already copied;
+/// another entering object still has it. With none left nothing is asked, and the answer is no.
+#[test]
+fn a_copier_is_not_offered_the_permanent_it_copied_again() {
+    assert_eq!(not_copied_yet(9, &[(1, 'a'), (2, 'b'), (3, 'a')], &[(9, 'a'), (8, 'b')]), vec![(2, 'b')]);
+    assert_eq!(not_copied_yet(9, &[(1, 'a')], &[(9, 'a')]), vec![]);
+    let at = At { turn: 3, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: true };
+    let mut s = Session::new(PolicyName::Random, 0, 7, 2, false);
+    assert_eq!((decide_optional_pick(&mut s, 0, 0, &[], &at), s.k), (None, 0));
+}
+
+/// Issue #6614 (CR 118.12, 608.2d): partner B's words for the payments of the standing games, in both directions. A
+/// consequence of declining makes it `PAY` / `DECLINE`; a gain from paying alone is `YES` / `NO`.
+#[test]
+fn a_payment_is_unless_only_where_declining_costs() {
+    assert_eq!(declining_costs("pay {cost} to create a token that's a copy of {subject}?", "If you don't, you create a token"), Some(true));
+    assert_eq!(declining_costs("pay {cost} so that you don't blight 2?", ""), Some(true));
+    assert_eq!(declining_costs("pay {cost}? {subject} can't be countered", "Declining counters nothing"), Some(true), "a ward");
+    assert_eq!(declining_costs("pay {X}?", "If you do, reveal the top X cards"), Some(false));
+    assert_eq!(declining_costs("pay {cost}?", "When you do, target creature you control deals damage"), Some(false));
+    assert_eq!(declining_costs("pay {2}?", "If you do, put a counter on it"), Some(false), "a bare payment too");
+    assert_eq!(declining_costs("remove a vitality counter from this Aura?", "If you do, you gain 1 life"), Some(false));
+    assert_eq!(declining_costs("remove a counter?", "Otherwise it is destroyed"), None);
+    assert_eq!(declining_costs("pay {cost}, or sacrifice {subject}?", "Echo: it came under your control"), None);
+    assert_eq!(declining_costs("pay {cost} to untap {subject}?", ""), None);
+}
+
 /// Issue #4186 repro 1 (CR 608.2d, 701.21a): permanent with an enters trigger "you may sacrifice another
 /// creature", one other creature in play (plus multi-candidate order and zero candidates). Poses one
 /// `CHOOSE` pick list (`PICK.. ; DONE`, purpose 0), remembers the pick for partner B's follow-up
@@ -1502,15 +1529,6 @@ fn a_payment_for_an_effect_is_a_may() {
     }
 }
 
-/// A payment of no mana that does something when made ("remove a counter? If you do, you gain 1 life") is a `YES` / `NO`.
-#[test]
-fn a_payment_of_no_mana_for_an_effect_is_a_may() {
-    assert!(does_something_then("remove a vitality counter from this Aura?", "If you do, you gain 1 life"));
-    assert!(does_something_then("sacrifice a creature?", "When you do, draw a card"));
-    assert!(!does_something_then("remove a counter?", "Otherwise it is destroyed"));
-    assert!(!does_something_then("pay {2}?", "If you do, draw a card"));
-}
-
 /// A card whose one optional non-mana act (forage, collect evidence, or tapping untapped permanents) is followed by
 /// "When you do," or "If you do," — with no "unless", "if you don't", or "otherwise" — offers a `YES` / `NO`
 /// (CR 608.2d, 603.12, 701.61a, 701.59a); "unless", "if you don't", "otherwise", and mana payments stay `UNLESS`
@@ -1565,6 +1583,32 @@ fn endure_is_asked_as_yes_or_no() {
     assert!(0 < yes && yes < 32, "both answers are drawn: {yes}");
     assert!(is_endure("PutCounters", "put the +1/+1 counters on it instead of creating a Spirit token?"));
     assert!(!is_endure("PutCounters", "put a +1/+1 counter on each Plant creature you control?"));
+}
+
+/// "If [condition], you may [do that] instead" (CR 608.2d) is told from an unconditional "you may", from "instead" without
+/// a "may", and from a replacement effect (CR 614.1a).
+#[test]
+fn another_outcome_under_a_condition_is_a_may() {
+    assert!(may_instead("You may move target card to a zone. If that card is green, you may move it to another zone instead."));
+    assert!(!may_instead("You may move target card to a zone. If that card is green, move it to another zone instead."));
+    assert!(!may_instead("If you would draw a card, you may put a counter on this instead."));
+    assert!(!may_instead("If that card is green, you may move it to another zone. Then draw a card."));
+}
+
+/// The X of "you may pay {X}" (CR 107.3, 118.12) is asked as gaussian asks it: the numbers from 0 to the greatest that
+/// can be paid, up to the first that cannot; the answer is the X, no longer always 0.
+#[test]
+fn the_x_of_a_payment_is_a_number_up_to_what_can_be_paid() {
+    let at = At { turn: 9, step: step::DECLARE_ATTACKERS, active: 1, stack_empty: true };
+    let options = canon::options_hash(&[0, 1, 2, 3].map(|x| pack(act::NUMBER, 0, 0, x, 0)));
+    let mut seen = [0; 4];
+    for seed in 0..32u64 {
+        let mut s = Session::new(PolicyName::Random, 0, seed, 2, false);
+        let x = decide_payment_x(&mut s, 1, |&x| x != 4, 30, &at);
+        assert!(s.lines.starts_with(&format!("D\t0\t0\t1\t{}\t{:016x}\t4\t{options:016x}\t{x}\t", kind::CHOOSE, 0u64)), "{}", s.lines);
+        seen[x as usize] += 1;
+    }
+    assert!(seen.iter().all(|&n| n > 0), "every X is drawn: {seen:?}");
 }
 
 /// Issue #6634 (CR 608.2d, 701.21a): one permanent a player who does not control the resolving item may sacrifice is

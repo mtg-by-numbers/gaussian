@@ -288,7 +288,7 @@ fn pick_respects_the_caps_and_is_the_same_twice() {
 }
 
 #[test]
-fn two_expansions_of_every_template_give_the_same_bytes() {
+fn two_expansions_of_every_template_give_the_same_bytes_shard_a() {
     let names: Vec<&str> = SPECS.iter().map(|s| s.name).collect();
     for want in "block-matrix short-pool sacrifice-cost x-symbols lifelink-once crewed-size flashback-exile untap-lock borrowed-permanent that-player repl-order repl-order-card layer-order layer-order-card pick-bounds damage-assign token-zone token-sac draw-sac tokens-fly life-zone mana-sac haste-grant discard-watch devotion-cost".split(' ') {
         assert!(names.contains(&want), "missing template {want:?} in {names:?}");
@@ -704,7 +704,7 @@ fn every_repl_order_card_case_passes_but_the_known_findings() {
 }
 
 #[test]
-fn each_repl_order_card_wrong_engine_fails_an_expected_fact() {
+fn each_repl_order_card_wrong_engine_fails_an_expected_fact_shard_a() {
     let Some(cases) = repl_card_cases() else { return };
     let spec = SPECS.iter().find(|s| s.name == "repl-order-card").expect("spec");
     let cases: Vec<Case> = cases
@@ -798,7 +798,7 @@ fn every_layer_order_card_case_passes_but_the_known_findings() {
 }
 
 #[test]
-fn each_layer_order_card_wrong_engine_fails_an_expected_fact() {
+fn each_layer_order_card_wrong_engine_fails_an_expected_fact_shard_a() {
     let Some(cases) = layer_card_cases() else { return };
     let spec = SPECS.iter().find(|s| s.name == "layer-order-card").expect("spec");
     let cases: Vec<Case> = cases

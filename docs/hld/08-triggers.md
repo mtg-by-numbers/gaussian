@@ -328,9 +328,10 @@ single-event trigger reads its object without a "one or more" word. A batch
 trigger that never reads its event group (`flags::GROUP`
 clear) fires once per batch without collecting members or allocating pool words.
 A group-reading batch trigger (`flags::GROUP` set) collects distinct matching
-objects in the batch up to `stack_word::MAX_RUN` (32); past 32 distinct objects
-in one batch, members beyond the first 32 (in event order) are dropped rather
-than stalling the wipe.
+objects in the batch, at most `stack_word::MAX_RUN` (32) for one trigger; a larger
+group is a counted stall (`Capacity::Pool`), never a short group (#6998). Each
+leader's group is sized on its own: the attackers of one player take no room from
+those of another (CR 508.3b).
 
 | Step | Where the handle lives | LKI |
 |---|---|---|
@@ -403,7 +404,7 @@ that already has a leader match is a continuation match (`Match.ctl` bit 7, no
 603.2, 510.2, 120.3). A row about the source that reads its group ("those
 creatures", `ObjSet::EventGroup`) also records each later source as a continuation
 member of its recipient's leader (`trigger::dmgtrig::member`; one member for a
-source seen twice, up to 32), and `group::collect_members` gives a leader only the
+source seen twice), and `group::collect_members` gives a leader only the
 continuations of its own recipient: one batch of combat damage to two players is
 two triggers with their own creatures (CR 510.2, 603.2c, 608.2c).
 

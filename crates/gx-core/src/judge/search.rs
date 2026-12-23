@@ -106,6 +106,8 @@ pub(super) struct Search<'q> {
     pool: Gain,
     leaves: u16,
     nodes: u32,
+    /// An order was given up that a choice not tried could have made work.
+    doubt: bool,
     /// The search ended before it was done.
     stop: Option<Why>,
 }
@@ -151,6 +153,7 @@ pub(super) fn run(q: &Question<'_>, loose: bool, plan: &mut Plan) -> Answer {
         pool: Gain::default(),
         leaves: 0,
         nodes: 0,
+        doubt: false,
         stop: None,
     };
     for (i, (g, u)) in s.gain.iter_mut().zip(q.uses).enumerate() {
@@ -179,6 +182,7 @@ pub(super) fn run(q: &Question<'_>, loose: bool, plan: &mut Plan) -> Answer {
     match (hit, s.stop) {
         (true, _) => Answer::Yes,
         (_, Some(w)) => Answer::Unknown(w),
+        _ if s.doubt => Answer::Unknown(Why::Order),
         _ => Answer::No,
     }
 }
@@ -545,6 +549,17 @@ impl Search<'_> {
         bits(self.q.delve & !self.q.gone).filter(there).count() as u32
     }
 
+    /// Whether an ability made more than once taps and gives up objects for one cost: which goes
+    /// with which was tried one way only.
+    fn paired(&self) -> bool {
+        let part = |u: usize, tap: bool| {
+            let mut parts = (0..TAKES).map(|k| self.take(u, k));
+            parts.any(|(n, _, how)| n > 0 && (how == How::Tap) == tap)
+        };
+        let mut uses = self.reps.iter().enumerate();
+        uses.any(|(u, &r)| r > 1 && part(u, true) && part(u, false))
+    }
+
     /// Settles how often each ability from `u` on is activated, then asks whether that pays.
     fn times(&mut self, u: usize, plan: &mut Plan) -> bool {
         if u == self.q.uses.len() {
@@ -577,11 +592,9 @@ impl Search<'_> {
         if self.q.uses.iter().zip(&self.reps).map(life).sum::<u32>() > self.q.life {
             return false;
         }
-        if self.leaves == BUDGET {
-            self.stop = Some(Why::Budget);
+        if !self.ask() {
             return false;
         }
-        self.leaves += 1;
         let (mut s, mut generic) = (Supply::of(self.q.pool), self.dug());
         for (u, &r) in self.q.uses.iter().zip(&self.reps) {
             generic += u32::from(u.add.generic) * u32::from(r);
@@ -590,20 +603,34 @@ impl Search<'_> {
                 return false;
             }
         }
-        matched(self.q, &s, generic) && self.write(plan)
+        plan.len = 0;
+        if !matched(self.q, &s, generic) {
+            return false;
+        }
+        let ok = super::order::steps(self, plan);
+        self.doubt |= !ok && self.paired();
+        ok && self.write(plan)
     }
 
-    /// Writes the payment into `plan`, unless its uses have no order.
-    fn write(&mut self, plan: &mut Plan) -> bool {
-        plan.len = 0;
-        let ok = super::order::steps(self, plan);
+    /// Whether one more payment may be asked about; the search stops when not.
+    pub(super) fn ask(&mut self) -> bool {
+        if self.leaves == BUDGET {
+            self.stop = Some(Why::Budget);
+            return false;
+        }
+        self.leaves += 1;
+        true
+    }
+
+    /// Writes what the play's own cost takes into `plan`.
+    fn write(&self, plan: &mut Plan) -> bool {
         let of = |k: usize| {
             let p = PLAY + k as u8;
             let has = |&x: &usize| self.tap_of(x) == p || self.leave_of(x) == p;
             (0..OBJS).filter(has).fold(0, |s, x| s | 1u32 << x)
         };
         plan.own = core::array::from_fn(of);
-        ok
+        true
     }
 }
 

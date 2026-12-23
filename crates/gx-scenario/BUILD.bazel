@@ -311,15 +311,15 @@ gx_tests(
         "vizier_turn_up",
     ],
     # One run of every wrong engine over the corpus: a target of its own.
-    # Each of the four slow census files gets a target of its own (23 to 28 s of test time each on a
+    # Each of the slow census files gets a target of its own (23 to 28 s of test time each on a
     # busy machine; they filled one 85 s bundle together with the corpus run), and the corpus file's
     # first mutation shard (29 s) and its corpus run (42 s) one each.
     solo = [
         "cite_homes",
         "real",
-        "template",
     ],
-    shards = {"alike_check": ["a"], "corpus": ["0", "a"]},
+    # `template` took 197 s of 300 s on a busy machine: its three slowest checks are a target of their own.
+    shards = {"alike_check": ["a"], "corpus": ["0", "a"], "template": ["a"]},
     # Both run every wrong engine over the corpus: four threads of their own each.
     shard_cpus = {"alike_check_a": 4, "corpus_a": 4},
     oracle = ORACLE,

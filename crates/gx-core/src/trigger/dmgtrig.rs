@@ -120,7 +120,7 @@ pub(super) fn join(
 /// (`group::BATCH_CONT`), when the entry reads its group ([`flags::GROUP`]) and its row
 /// is about the source and grouped by recipient: "those creatures" of the batch.
 /// A source already a member of the same recipient's group is one member (CR 603.2c);
-/// the cap is the group's 32 (`stack_word::MAX_RUN`). The caller has checked `GROUP`.
+/// `group::collect_members` checks the group's size. The caller has checked `GROUP`.
 #[cold]
 #[inline(never)]
 pub(super) fn member(
@@ -140,15 +140,12 @@ pub(super) fn member(
     {
         return Ok(());
     }
-    let (mut n, mut seen) = (0usize, false);
+    let mut seen = false;
     for x in m.as_slice() {
         let there = x.entry == i && rows.get(usize::from(x.row)).is_some_and(|r| r.b == ev.b);
-        if there && x.subject != 0 {
-            n += 1;
-            seen |= x.subject == ev.a;
-        }
+        seen |= there && x.subject != 0 && x.subject == ev.a;
     }
-    if seen || n >= gx_state::event::stack_word::MAX_RUN {
+    if seen {
         return Ok(());
     }
     m.push(Match {
