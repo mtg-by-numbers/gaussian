@@ -141,7 +141,7 @@ pub(super) fn advance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     };
     while let Some(rec) = at(cx.g, prog, o.slot, i) {
         let offer = match pay.as_ref() {
-            Some(p) if rec.multikicker() => p.max_multi(rec.pips) >= 1,
+            Some(p) if rec.multikicker() => p.max_kicks(cx, seat, rec.pips)? >= 1,
             Some(p) => can_pay_single(cx, seat, o, spell, &rec, p)?,
             None => false,
         };
@@ -207,7 +207,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let hi = if announce::kick_dead_end(cx, spell, o, seat, true)? {
         0
     } else if rec.multikicker() {
-        u32::from(p.max_multi(rec.pips))
+        u32::from(p.max_kicks(cx, seat, rec.pips)?)
     } else {
         u32::from(can_pay_single(cx, seat, o, spell, &rec, &p)?)
     };
@@ -244,7 +244,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let pay = Pay::build(cx, f, seat, spell, o)?.ok_or(StepError::OutOfRange)?;
     let prev = cx.read(at_off + ADDL_AT, 2) as u16;
     let next = if rec.multikicker() {
-        let max = u32::from(pay.max_multi(rec.pips));
+        let max = u32::from(pay.max_kicks(cx, seat, rec.pips)?);
         if v > max {
             return Err(StepError::OutOfRange);
         }
@@ -301,7 +301,13 @@ fn can_pay_single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     rec: &Casting,
     p: &Pay,
 ) -> Result<bool, StepError> {
-    Ok(p.pays_extra(rec.pips)
+    // The wrong engine (scoped point `KickerAskedByOneWalk`) looks once.
+    let paid = if gx_state::mutant::on("kicker-asked-by-one-walk") {
+        p.pays_extra(rec.pips)
+    } else {
+        p.pays_total(cx, seat, rec.pips)?
+    };
+    Ok(paid
         && kick_cost::payable(cx, seat, o, rec)?
         && (!rec.entwine() || modes::all_feasible(cx, cx.env.derive.prog, spell, o.slot, seat)?))
 }
@@ -431,6 +437,33 @@ impl Pay {
             *g = g.saturating_sub(self.gen_only);
         }
         mana::pays(&self.cells, &t, self.admit)
+    }
+
+    /// The most times the payer can pay a multikicker's `step` (CR 702.33c, 601.2b):
+    /// what the walk for every payment covers, then one more at a time while a walk
+    /// for that payment alone does ([`Self::pays_total`]).
+    fn max_kicks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        step: Pips,
+    ) -> Result<u8, StepError> {
+        let mut n = self.max_multi(step);
+        // The wrong engine (scoped point `MultikickerAskedByOneWalk`) looks once.
+        if gx_state::mutant::on("multikicker-asked-by-one-walk") {
+            return Ok(n);
+        }
+        let cap = lane_cap(&self.base, &self.additional, &self.prior, &step);
+        while n < cap {
+            let Some(extra) = checked_add_times(&[0; 8], &step, n + 1) else {
+                break;
+            };
+            if !self.pays_total(cx, seat, extra)? {
+                break;
+            }
+            n += 1;
+        }
+        Ok(n)
     }
 
     fn max_multi(&self, step: Pips) -> u8 {

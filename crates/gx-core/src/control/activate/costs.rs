@@ -130,6 +130,21 @@ pub(super) const fn takes_objects(k: u8) -> bool {
     needs_candidates(k)
 }
 
+/// Whether leg kind `k` is no part of what the activator pays: a limit, a test made as
+/// the activation begins, or a change of the total (CR 602.5b, 601.2f).
+pub(super) const fn no_payment(k: u8) -> bool {
+    matches!(
+        k,
+        leg::INSTANT_ONLY
+            | leg::ONCE_PER_TURN
+            | leg::REDUCE_EACH
+            | leg::REDUCE_IF
+            | spell_legs::ONCE_EVER
+            | spell_legs::MAX_PER_TURN
+            | spell_legs::RECORD_PAID
+    ) || requires::never_paid(k)
+}
+
 /// Whether `ab` carries an "activate only as an instant" restriction
 /// (`leg::INSTANT_ONLY`, CR 602.5e), so it cannot be activated while paying
 /// a cost (CR 605.3a).

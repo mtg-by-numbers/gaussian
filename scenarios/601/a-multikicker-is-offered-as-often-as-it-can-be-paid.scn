@@ -1,0 +1,57 @@
+# A real artifact (Oracle id 0a79237e-0811-4a8a-bd4d-db3ca91bff22) of {0} with a {2} multikicker.
+# With {G} floating, two kicks take every source:
+# {B}{B} come from a land each and {R} from a creature (Oracle id
+# 0a356d04-2e86-435b-9766-27b93b468a61) that must tap the artifact that makes no mana here
+# (CR 601.2g, 605.3a). Two are offered, no third, and paid (CR 601.2b, 601.2h).
+scenario a-multikicker-is-offered-as-often-as-it-can-be-paid
+cites 601.2g 601.2h
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast cost mana oracle
+def "Stand-in Cup" oracle 0a79237e-0811-4a8a-bd4d-db3ca91bff22
+def "Stand-in Bug" oracle 0a356d04-2e86-435b-9766-27b93b468a61
+def "Stand-in Sprite" oracle fc5e42b5-4da2-4777-828b-138c0a5d234f
+def "Stand-in Vault" oracle 008f2698-1721-45a3-8353-10f2f400dc8f
+def "Stand-in Jar" oracle 9e7ade56-ab68-42ab-8a6f-bc38957f1563
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Bug" as @bug
+card p1 battlefield "Stand-in Sprite" as @sprite
+card p1 battlefield "Stand-in Vault" as @vault
+card p1 battlefield "Stand-in Jar" as @jar
+card p1 battlefield "Stand-in Swamp" as @swamp
+card p1 hand "Stand-in Cup" as @s
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s hold-mana
+
+# `mode N` is N kicks.
+[expect]
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose ordinals 3
+
+[actions]
+p1 activate @vault
+p1 activate @swamp
+p1 activate @bug ability 3
+p1 choose @jar
+p1 choose done
+
+[expect]
+zone @s stack
+decision p1 priority main1
+pool p1 0
+tapped @jar

@@ -266,6 +266,13 @@ impl World {
             .index(d, code(class::ACTIVATE, operand(at(seat, 0) as u16, 0)))
             .expect("the ability is listed");
         let mut d = decision(self.apply(d, pick));
+        // `{0}` is all this ability costs, so its mana window opens (CR 118.5, 601.2g).
+        if d.kind == DecisionKind::Choose {
+            let done = self
+                .index(&d, code(class::DONE, 0))
+                .expect("the pool pays {0}");
+            d = decision(self.apply(&d, done));
+        }
         let stack = zone::stack(4);
         let si = self
             .g

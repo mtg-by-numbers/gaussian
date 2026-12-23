@@ -20,7 +20,7 @@ use crate::control::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
 
 /// 602.2b, 601.2f: the cost into the plan, then the mana window (601.2g)
-/// for a non-mana ability whose total has mana in it, whatever is in the pool,
+/// for a non-mana ability whose total has mana in it, `{0}` too, whatever is in the pool,
 /// else straight to pay ([`windowed`]). The total is locked here (601.2f): an
 /// activation that costs less per permanent counts them now, once
 /// ([`costs::reduce`], 118.7).
@@ -45,7 +45,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     // CR 605.3a: a mana ability a window let in unpaid pays its cost in a
     // window of its own ([`super::afford::fed`]).
-    let next = if (!ab.mana && windowed(cx, f, seat, cost != [0; 8])?)
+    let next = if (!ab.mana && windowed(cx, f, seat, cost != [0; 8] || zero_mana(ab))?)
         || (ab.mana && super::afford::fed::opens(cx, f, seat, ab)?)
     {
         stage::MANA
@@ -53,6 +53,21 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         stage::PAY
     };
     cx.set_pc(f.at, next).map(|()| Flow::Continue)
+}
+
+/// Whether the cost of `ab`, whose total came to no mana, still has a mana payment, of
+/// `{0}` (CR 118.5, 601.2g, 602.2b): a mana cost a reduction or an X of 0 brought to
+/// it, or an ability of a permanent that has no other cost, so `{0}` is the one it
+/// shows before the colon (CR 602.1a). `{0}` beside other parts looks the same here as
+/// those parts alone, so it is not told apart.
+fn zero_mana(ab: &Ability<'_>) -> bool {
+    // The wrong engine (scoped point `ZeroCostSkipsActivationWindow`) reads the total only.
+    if gx_state::mutant::on("zero-cost-skips-activation-window") {
+        return false;
+    }
+    ab.cost != [0; 8]
+        || xcost::count(ab) > 0
+        || (!ab.tap && ab.zone == 0 && ab.costs.iter().all(|l| costs::no_payment(l.kind)))
 }
 
 /// Whether the non-mana ability in frame `f`, whose total has mana in it when

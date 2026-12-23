@@ -340,7 +340,6 @@ pub const THREE: &[(u32, &str, &str)] = &[
         "DEAD tapping-source",
         "Relic HAVEN KILN BEACON 1000*1, Relic HUSK CHOIR WITCH+r 0201*1",
     ),
-    (6938, "ENDLESS window", "Relic CENSER HUSK SIEVE+r 0020*4"),
     (
         6953,
         "HIDDEN unit",
@@ -355,9 +354,10 @@ pub const THREE: &[(u32, &str, &str)] = &[
     (
         6938,
         "STUCK window",
-        "Relic DOLL PLINTH PLINTH+B 0003*1, Relic HUSK FEN SPIRE 0002*2, \
-         Relic MOSS SPIRE WISP 2011*1, Relic NOVICE BEACON MOSS+B 0300*2, \
-         Relic NOVICE PRISM MOSS 0310*2, Relic PEAT KILN PLINTH+r 1202*1",
+        "Relic CENSER HUSK SIEVE+r 0020*5, Relic DOLL PLINTH PLINTH+B 0003*1, \
+         Relic HUSK FEN SPIRE 0002*2, Relic MOSS SPIRE WISP 2011*1, \
+         Relic NOVICE BEACON MOSS+B 0300*2, Relic NOVICE PRISM MOSS 0310*2, \
+         Relic PEAT KILN PLINTH+r 1202*1",
     ),
     (
         6406,

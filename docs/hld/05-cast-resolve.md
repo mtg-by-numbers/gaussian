@@ -76,7 +76,8 @@ the cast's undo mark. It asks only when both ways can be paid; whether the
 printed cost can is tested as the listing tests it, a walk for this payment alone
 included (`kick::Pay::pays_total`), so a listed cast is never sent to an
 alternative nothing can pay; the mana way of a required cost choice
-(`cast::required_cost`) is tested the same way. Stage `TOTAL` then locks the record's `pips` through
+(`cast::required_cost`), a kicker, each further multikicker and each further mode
+with a cost are tested the same way. Stage `TOTAL` then locks the record's `pips` through
 `origin::base` (CR 118.9, so every later cost modifier works on the
 replacement), and stage `COSTS`, after `PAY` (601.2g), pays the record's `alt` leg: a
 `leg::TAP_UNTAPPED` leg offers one `Choose` per pick among the untapped
@@ -1246,7 +1247,9 @@ from its total (stage 5) to the mana window (stage 9, `control::pay`, the
 cast's stage 6 code), then pays at stage 7, also when the pool already
 pays it (601.2g, 602.2b); one with no mana in its total, and a cast
 that pays no mana cost, go straight to stage 7. A mana cost of `{0}`, printed or
-reduced to it, is paid at the window (118.5). Automatic payment never asks for
+reduced to it, is paid at the window (118.5), for an activation too
+(`stages::zero_mana`); only `{0}` printed beside other parts of an activation's
+cost is not told from those parts alone, and opens none. Automatic payment never asks for
 mana the pool has, so with it on a pool that pays skips an activation's window,
 and so does the pool for a cost-only frame (118.12). Beside a pool that pays,
 an activation that still taps other permanents lists only the mana abilities
@@ -1377,7 +1380,11 @@ answering the window with those abilities in slot order, less the
   filter's cost; a source whose mana the payment itself does not admit is
   floated only into a filter whose cost admits it (CR 106.6, 605.1a), so a pair
   for abilities of artifacts pays an artifact's filter with no one-option
-  question. The filter's payers are floated before it, so its own
+  question. A filter that no `{T}` and no limit stops is used only while the
+  pool then covers more of the total (its typed pips first, then all of it), or
+  the rest needs fewer uses of it: else it would turn a unit into its like, or
+  two filters a unit back and forth, until the undo mark is full (CR 601.2g,
+  605.3a, #6666). The filter's payers are floated before it, so its own
   payment (the pool, which pays by the same matching) spends exactly them. A
   cost past two units or sixteen candidates, or a surplus whose spent unit the matching picks wrongly for the rest gives no
   step: the window is posed as without the option, and the cast stays payable
