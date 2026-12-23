@@ -1,0 +1,145 @@
+# Two players are attacked by seventeen creatures each. A trigger on one or more creatures
+# attacking one of your opponents (Oracle id 9cb741ae-14d6-4a8d-bfad-703abfe3682c) triggers
+# once for each of them (CR 508.3b), and each trigger gives menace to all seventeen of its
+# own creatures: the size of one group takes nothing from the other.
+scenario seventeen-attackers-of-each-of-two-players-are-all-in-their-own-group
+cites 508.3b
+source cr-rule 508.3b
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Stand-in Warmonger" oracle 9cb741ae-14d6-4a8d-bfad-703abfe3682c
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 battlefield "Stand-in Warmonger"
+card p2 battlefield "Ash Bear" as @a1
+card p2 battlefield "Ash Bear" as @a2
+card p2 battlefield "Ash Bear" as @a3
+card p2 battlefield "Ash Bear" as @a4
+card p2 battlefield "Ash Bear" as @a5
+card p2 battlefield "Ash Bear" as @a6
+card p2 battlefield "Ash Bear" as @a7
+card p2 battlefield "Ash Bear" as @a8
+card p2 battlefield "Ash Bear" as @a9
+card p2 battlefield "Ash Bear" as @a10
+card p2 battlefield "Ash Bear" as @a11
+card p2 battlefield "Ash Bear" as @a12
+card p2 battlefield "Ash Bear" as @a13
+card p2 battlefield "Ash Bear" as @a14
+card p2 battlefield "Ash Bear" as @a15
+card p2 battlefield "Ash Bear" as @a16
+card p2 battlefield "Ash Bear" as @a17
+card p2 battlefield "Ash Bear" as @b1
+card p2 battlefield "Ash Bear" as @b2
+card p2 battlefield "Ash Bear" as @b3
+card p2 battlefield "Ash Bear" as @b4
+card p2 battlefield "Ash Bear" as @b5
+card p2 battlefield "Ash Bear" as @b6
+card p2 battlefield "Ash Bear" as @b7
+card p2 battlefield "Ash Bear" as @b8
+card p2 battlefield "Ash Bear" as @b9
+card p2 battlefield "Ash Bear" as @b10
+card p2 battlefield "Ash Bear" as @b11
+card p2 battlefield "Ash Bear" as @b12
+card p2 battlefield "Ash Bear" as @b13
+card p2 battlefield "Ash Bear" as @b14
+card p2 battlefield "Ash Bear" as @b15
+card p2 battlefield "Ash Bear" as @b16
+card p2 battlefield "Ash Bear" as @b17
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a1 p3
+p2 attack @a2 p3
+p2 attack @a3 p3
+p2 attack @a4 p3
+p2 attack @a5 p3
+p2 attack @a6 p3
+p2 attack @a7 p3
+p2 attack @a8 p3
+p2 attack @a9 p3
+p2 attack @a10 p3
+p2 attack @a11 p3
+p2 attack @a12 p3
+p2 attack @a13 p3
+p2 attack @a14 p3
+p2 attack @a15 p3
+p2 attack @a16 p3
+p2 attack @a17 p3
+p2 attack @b1 p4
+p2 attack @b2 p4
+p2 attack @b3 p4
+p2 attack @b4 p4
+p2 attack @b5 p4
+p2 attack @b6 p4
+p2 attack @b7 p4
+p2 attack @b8 p4
+p2 attack @b9 p4
+p2 attack @b10 p4
+p2 attack @b11 p4
+p2 attack @b12 p4
+p2 attack @b13 p4
+p2 attack @b14 p4
+p2 attack @b15 p4
+p2 attack @b16 p4
+p2 attack @b17 p4
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+has-keyword @a1 menace
+has-keyword @a2 menace
+has-keyword @a3 menace
+has-keyword @a4 menace
+has-keyword @a5 menace
+has-keyword @a6 menace
+has-keyword @a7 menace
+has-keyword @a8 menace
+has-keyword @a9 menace
+has-keyword @a10 menace
+has-keyword @a11 menace
+has-keyword @a12 menace
+has-keyword @a13 menace
+has-keyword @a14 menace
+has-keyword @a15 menace
+has-keyword @a16 menace
+has-keyword @a17 menace
+has-keyword @b1 menace
+has-keyword @b2 menace
+has-keyword @b3 menace
+has-keyword @b4 menace
+has-keyword @b5 menace
+has-keyword @b6 menace
+has-keyword @b7 menace
+has-keyword @b8 menace
+has-keyword @b9 menace
+has-keyword @b10 menace
+has-keyword @b11 menace
+has-keyword @b12 menace
+has-keyword @b13 menace
+has-keyword @b14 menace
+has-keyword @b15 menace
+has-keyword @b16 menace
+has-keyword @b17 menace
