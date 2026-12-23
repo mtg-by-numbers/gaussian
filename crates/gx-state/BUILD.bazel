@@ -1,5 +1,6 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
-load("//tools/build:tests.bzl", "gx_tests")
+load("//tools/build:opt.bzl", "TEST_OPT")
+load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 load("//tools/gen:gen.bzl", "gx_gen")
 
 # Records and event kinds from the specs; never committed.
@@ -14,6 +15,7 @@ rust_library(
     srcs = glob(["src/**/*.rs"]),
     compile_data = GEN.compile_data + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     rustc_env = GEN.rustc_env,
+    rustc_flags = TEST_OPT,
     visibility = ["//visibility:public"],
 )
 
@@ -32,4 +34,19 @@ gx_tests(
         "store_worst_cases": ["tests/wipe/mod.rs"],
     },
     lib = ":gx_state",
+)
+
+# Fails when TEST_OPT loses debug assertions or overflow checks (tools/build/opt.bzl).
+rust_library(
+    name = "checks_probe",
+    testonly = True,
+    srcs = ["tests/checks_stay_on/lib.rs"],
+    rustc_flags = TEST_OPT,
+)
+
+gx_unit_test(
+    name = "checks_stay_on",
+    size = "small",
+    crate = ":checks_probe",
+    rustc_flags = TEST_OPT,
 )

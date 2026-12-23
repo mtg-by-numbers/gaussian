@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:opt.bzl", "TEST_OPT")
 load("//tools/build:tests.bzl", "gx_tests")
 load("//tools/gen:gen.bzl", "gx_gen")
 
@@ -16,6 +17,7 @@ rust_library(
     srcs = glob(["src/**/*.rs"]),
     compile_data = GEN.compile_data + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     rustc_env = GEN.rustc_env,
+    rustc_flags = TEST_OPT,
     visibility = ["//visibility:public"],
 )
 

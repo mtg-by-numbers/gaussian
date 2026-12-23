@@ -1,5 +1,6 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
 load("//tools/build:card_data.bzl", "ORACLE")
+load("//tools/build:opt.bzl", "TEST_OPT")
 load("//tools/build:tests.bzl", "gx_tests")
 
 DEPS = [
@@ -24,6 +25,7 @@ rust_library(
     # service seats a hosted search seat (`//crates/gx-server:__pkg__`, SVC-3); the paired harness
     # (`//crates/gx-run:__pkg__`) builds the search arms.
     # Any other crate that names it directly still fails to build.
+    rustc_flags = TEST_OPT,
     visibility = [
         "//crates/gx-search:__pkg__",
         "//crates/gx-bench:__pkg__",

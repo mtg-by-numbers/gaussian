@@ -1,5 +1,6 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
 load("//tools/build:crate_sources.bzl", "CRATE_SRC_FILES")
+load("//tools/build:opt.bzl", "TEST_OPT")
 load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 
 rust_library(
@@ -11,6 +12,7 @@ rust_library(
         "//crates/gx-view:gx_view",
         "//crates/gx-prog:gx_prog",
     ],
+    rustc_flags = TEST_OPT,
     visibility = ["//visibility:public"],
 )
 
