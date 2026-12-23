@@ -11,6 +11,7 @@
 use gx_state::event::emit::NO_REGEN;
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
@@ -23,11 +24,17 @@ impl Exec<'_> {
     /// `DESTROY_NO_REGEN obj` (CR 701.8, 701.19c): `DESTROY obj` whose
     /// destruction no regeneration shield can replace. A dead operand or an
     /// object that is not a permanent does nothing (CR 608.2b, 701.8a).
-    pub(super) fn destroy_no_regen_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    pub(super) fn destroy_no_regen_step<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + Source,
+        C: ChanceSource,
+    >(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
+        chance: &mut C,
         at: &At<'_, '_>,
     ) -> Result<(), ExecError>
     where
@@ -62,6 +69,6 @@ impl Exec<'_> {
         let to = pack_dest(zone::graveyard(owner), Pos::Top);
         let ev = Event::zone_move(0, obj.to_u32(), to, Cause::Destroy).with_flags(NO_REGEN);
         self.stage(ev, pc)?;
-        self.moved::<J, L, G>(g, d, log, a, obj, pc)
+        self.moved_via::<J, L, G, C>(g, d, log, (a, obj), (pc, chance))
     }
 }

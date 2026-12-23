@@ -492,25 +492,24 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             } else {
                 Cause::Sacrifice
             };
-            [Event::zone_move(0, obj.to_u32(), to, cause)]
+            Event::zone_move(0, obj.to_u32(), to, cause)
         }
         // CR 118.3, 400.3: bounce permanent or return graveyard card to owner's hand.
         leg::MOVE | spell_legs::RETURN_FROM_GRAVEYARD => {
             let to = pack_dest(zone::hand(usize::from(owner)), Pos::Top);
-            [Event::zone_move(0, obj.to_u32(), to, Cause::Cost)]
+            Event::zone_move(0, obj.to_u32(), to, Cause::Cost)
         }
         // CR 118.3, 406.2: exile permanent or card from hand or graveyard.
         leg::MOVE_EXILE | spell_legs::EXILE_FROM_HAND | spell_legs::EXILE_FROM_GRAVEYARD => {
             let to = pack_dest(zone::exile(n), Pos::Top);
-            [Event::zone_move(0, obj.to_u32(), to, Cause::Exile)]
+            Event::zone_move(0, obj.to_u32(), to, Cause::Exile)
         }
-        spell_legs::BLIGHT => [super::blight_leg::event(&l, obj)],
-        spell_legs::FORAGE => [super::forage_leg::event(cx, obj, owner)],
-        _ => [Event::tap(0, obj.to_u32())],
+        spell_legs::BLIGHT => super::blight_leg::event(&l, obj),
+        spell_legs::FORAGE => super::forage_leg::event(cx, obj, owner),
+        _ => Event::tap(0, obj.to_u32()),
     };
     super::paid_cost::record(cx, o, seat, &l, usize::from(si))?;
-    let env = &mut *cx.env;
-    let acted = crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
+    let acted = super::super::step::act_cost(cx, ev)
         .map_err(|e| super::super::replace::step_error(e, f))?;
     match acted {
         Acted::Done { .. } => {
