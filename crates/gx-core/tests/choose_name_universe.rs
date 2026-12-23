@@ -500,7 +500,7 @@ fn universe_past_the_declared_limit_stalls_with_its_exact_size() {
         let (d, cast_idx) = w.until_castable(spell, &mut picks);
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.book, &mut *w.x);
-        let mut o = apply::<J, NoLog, St, StoreRng>(
+        let mut o = apply::<J, dyn FullLog, St, StoreRng>(
             &mut w.g, &mut w.d, &mut w.log, &mut env, d.tag, cast_idx,
         );
         let mut err = None;
@@ -512,7 +512,7 @@ fn universe_past_the_declared_limit_stalls_with_its_exact_size() {
                         legal.iter().position(|&c| c == code(class::PASS, 0))
                     };
                     let Some(pass) = pass else { break };
-                    o = apply::<J, NoLog, St, StoreRng>(
+                    o = apply::<J, dyn FullLog, St, StoreRng>(
                         &mut w.g,
                         &mut w.d,
                         &mut w.log,

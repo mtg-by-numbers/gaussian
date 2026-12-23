@@ -115,7 +115,7 @@ impl W {
             ev: [Event::ZERO; 1024],
             n: 0,
         };
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut discard, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut discard, &ev, &[]).unwrap()
     }
 
     fn designate(&mut self, seat: u8, id: u8) {
@@ -126,7 +126,7 @@ impl W {
             ev: [Event::ZERO; 1024],
             n: 0,
         };
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut discard, &ev, &[]).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut discard, &ev, &[]).unwrap();
     }
 
     fn holds(&self, seat: usize, id: u8) -> bool {
@@ -136,7 +136,7 @@ impl W {
     fn act_rows(&mut self, rows: &[Event]) {
         let armed = gx_alloc::check::arm();
         let mut pcx = PullCx::new(&PROG, &mut *self.x);
-        act::act::<Full, Log, St>(
+        act::act::<Full, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -164,7 +164,7 @@ impl W {
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let armed = gx_alloc::check::arm();
         let out =
-            step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env)
+            step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env)
                 .unwrap();
         assert_eq!(armed.disarm(), 0, "step allocated");
         match out {
@@ -177,7 +177,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let out = apply::<Full, Log, St, StoreRng>(
+        let out = apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -271,7 +271,7 @@ fn combat_damage_steal_triggers_resolve_through_the_stack() {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         gx_core::control::turn::enter(&mut cx, gx_core::control::step::id::MAIN1).unwrap();
     }
     let d = w.step_decision();
@@ -316,7 +316,7 @@ fn two_seat_simultaneous_departure_hands_nothing_to_unused_seats() {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::leave(&mut cx, 0b11).unwrap();
     }
     for s in 2..4 {

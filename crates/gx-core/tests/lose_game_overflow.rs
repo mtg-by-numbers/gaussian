@@ -121,7 +121,7 @@ impl World {
         let decks: [&[u16]; 4] = [&deck; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.book, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -137,14 +137,14 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         decision(
-            step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env)
+            step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env)
                 .unwrap(),
         )
     }
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -160,7 +160,7 @@ impl World {
             let to = pack_dest(zone::library(usize::from(s)), Pos::Bottom);
             let ev =
                 Event::zone_move(0, first + k, to, Cause::Create).with_b(1 | u32::from(s) << 24);
-            emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
+            emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
         }
     }
     fn owned_by(&self, s: u8) -> usize {

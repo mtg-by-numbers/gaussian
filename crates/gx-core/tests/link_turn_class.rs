@@ -75,7 +75,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.book, &mut *w.x);
         let mut log = NoLog;
-        let mut cx = gx_core::control::Ctx::<J, NoLog, St, StoreRng>::new(
+        let mut cx = gx_core::control::Ctx::<J, dyn FullLog, St, StoreRng>::new(
             &mut *w.g, &mut *w.d, &mut log, &mut env,
         );
         game::start(
@@ -121,7 +121,7 @@ impl World {
     fn step(&mut self) -> Decision {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        match step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env)
+        match step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env)
             .unwrap()
         {
             Outcome::Decision(dec) => dec,
@@ -132,7 +132,7 @@ impl World {
     fn apply_idx(&mut self, dec: &Decision, idx: u16) -> Decision {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        match apply::<J, NoLog, St, StoreRng>(
+        match apply::<J, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut NoLog,

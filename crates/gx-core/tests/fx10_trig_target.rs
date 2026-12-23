@@ -263,7 +263,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *w.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut *w.g, &mut *w.d, &mut *w.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut *w.g, &mut *w.d, &mut *w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -282,13 +282,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -343,7 +343,7 @@ impl W {
         let to = pack_dest(z, Pos::Bottom);
         let ev = Event::zone_move(0, slot as u32, to, Cause::Create)
             .with_b(card as u32 | (owner as u32) << 24);
-        let r = emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
+        let r = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
         self.g.slots[r.slot as usize].set_controller(owner);
         r
     }
@@ -353,7 +353,7 @@ impl W {
     fn kill(&mut self) {
         let v = self.put(CARD, 3);
         let ev = Event::new(K::MarkDamage, 0).with_a(v.to_u32()).with_c(2);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
     }
 
     /// Plays on to the target decision of the watcher's trigger.
@@ -386,7 +386,7 @@ impl W {
         let armed = gx_alloc::check::arm();
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
             &mut *self.log,
@@ -404,7 +404,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         assert_eq!(game::leave(&mut cx, 1 << gone), Ok(false));
     }
 
@@ -530,11 +530,11 @@ fn the_removal_stalls_all_or_nothing() {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *w.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut *w.g, &mut *w.d, &mut *w.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut *w.g, &mut *w.d, &mut *w.log, &mut env);
         assert!(game::leave(&mut cx, 1 << 2).unwrap());
     }
     assert_eq!(w.stack_len(), 1);
-    open_mark::<Full, Log, St>(&mut w.g, &*w.log).unwrap();
+    open_mark::<Full, dyn FullLog, St>(&mut w.g, &*w.log).unwrap();
     let mut tap = false;
     let mut fill = |w: &mut W| {
         tap = !tap;
@@ -543,7 +543,7 @@ fn the_removal_stalls_all_or_nothing() {
         } else {
             Event::new(K::Untap, 1).with_a(filler.to_u32())
         };
-        emit::<Full, Log, St>(&mut w.g, &mut w.d, &mut *w.log, &ev, &[]).is_ok()
+        emit::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut *w.log, &ev, &[]).is_ok()
     };
     while w.g.mark_buffer.free() > 512 {
         assert!(fill(&mut w));
@@ -555,7 +555,7 @@ fn the_removal_stalls_all_or_nothing() {
         let out = {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &*BOOK, &mut *w.x);
-            step::<Full, Log, St, StoreRng>(&mut g, &mut dv, &mut *w.log, &mut env)
+            step::<Full, dyn FullLog, St, StoreRng>(&mut g, &mut dv, &mut *w.log, &mut env)
         };
         let r = g.regions();
         let on = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).len();
@@ -593,7 +593,7 @@ impl W {
         let (posing, kind, count) = (d.frame, d.kind, d.count);
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
             &mut *self.log,
@@ -646,7 +646,7 @@ impl W {
         let mut found = false;
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
             &mut *self.log,

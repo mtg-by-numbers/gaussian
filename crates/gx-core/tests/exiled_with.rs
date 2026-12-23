@@ -128,23 +128,23 @@ impl World {
         });
         w
     }
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut log = NoLog;
         let mut cx =
-            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
         f(&mut cx)
     }
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
+        step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
     }
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
+        apply::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
             .unwrap()
     }
     fn add_mana(&mut self, seat: u8) {
@@ -594,7 +594,7 @@ mod linked_cards {
             let mut env = Env::new(&mut src, &self.book, &mut *self.x);
             f(&mut self.g, &mut self.d, &mut log, &mut env)
         }
-        fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+        fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
             self.run(|g, d, log, env| f(&mut Ctx::new(g, d, log, env)))
         }
         fn put(&mut self, card: u16, owner: u8, z: u8, ctrl: u8) -> ObjRef {
@@ -613,7 +613,7 @@ mod linked_cards {
         }
         fn apply(&mut self, d: &Decision, i: u16) -> Decision {
             decision(self.run(|g, dv, log, env| {
-                apply::<J, NoLog, St, StoreRng>(g, dv, log, env, d.tag, i).unwrap()
+                apply::<J, dyn FullLog, St, StoreRng>(g, dv, log, env, d.tag, i).unwrap()
             }))
         }
         fn actions(&mut self, d: &Decision) -> Vec<u32> {
@@ -633,7 +633,7 @@ mod linked_cards {
         fn main1(&mut self) -> Decision {
             let mut d =
                 decision(self.run(|g, dv, log, env| {
-                    step::<J, NoLog, St, StoreRng>(g, dv, log, env).unwrap()
+                    step::<J, dyn FullLog, St, StoreRng>(g, dv, log, env).unwrap()
                 }));
             while !(d.kind == DecisionKind::Priority
                 && d.seat == 0

@@ -177,7 +177,7 @@ fn run_ops(
             },
         );
         setup(&mut ex);
-        ex.run::<Full, Quiet, n4::Store, Never>(g, d, &mut Quiet, &mut Never, &routine, 16)
+        ex.run::<Full, dyn FullLog, n4::Store, Never>(g, d, &mut Quiet, &mut Never, &routine, 16)
     };
     assert_eq!(armed.disarm(), 0, "exec run must not allocate");
     res

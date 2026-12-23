@@ -147,7 +147,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.prog, &mut *w.x);
         let mut log = Log;
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -176,7 +176,7 @@ impl W {
             .with_b((u32::from(seat) << 24) | u32::from(card))
             .with_c(pack_dest(bf, Pos::Top))
             .with_cause(Cause::Create as u8);
-        let res = emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut log, &ev, &[])
+        let res = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut log, &ev, &[])
             .expect("put_bf emits");
         self.g.slots[usize::from(res.slot)].set_controller(seat);
         res
@@ -187,20 +187,20 @@ impl W {
         let ev = Event::new(K::Attach, 0)
             .with_a(aura.to_u32())
             .with_b(host.to_u32());
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut log, &ev, &[]).expect("attach emits");
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut log, &ev, &[]).expect("attach emits");
     }
 
     fn mark_damage(&mut self, obj: ObjRef, n: u32) {
         let mut log = Log;
         let ev = Event::new(K::MarkDamage, 0).with_a(obj.to_u32()).with_c(n);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut log, &ev, &[])
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut log, &ev, &[])
             .expect("mark_damage emits");
     }
 
     fn act(&mut self, evs: &[Event]) -> Acted {
         let mut log = Log;
         let mut pcx = PullCx::new(&self.prog, &mut *self.x);
-        act::act::<Full, Log, St>(&mut self.g, &mut self.d, &mut log, &mut pcx, evs, &[], &[])
+        act::act::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut log, &mut pcx, evs, &[], &[])
             .expect("act succeeds")
     }
 
@@ -310,22 +310,22 @@ fn umbra_armor_against_regeneration_shield_both_choices() {
     w.attach(aura, bear);
     w.mark_damage(bear, 2);
     let atk = Event::new(K::DeclareAttacker, 0).with_a(bear.to_u32());
-    emit::<Full, Log, St>(&mut w.g, &mut w.d, &mut lg, &atk.with_b(1), &[]).unwrap();
+    emit::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut lg, &atk.with_b(1), &[]).unwrap();
     let mut sh = Shield::ZERO;
     (sh.recipient, sh.remaining) = (bear.to_u32(), 1);
     sh.flags = shield_flag::REGENERATION | shield_flag::ONCE;
     let mut words = [0u16; SHIELD_WORDS];
     let add = gx_core::replace::add_event(&*w.g, &sh, &mut words, 0, 0).unwrap();
     let mut pcx = PullCx::new(&w.prog, &mut *w.x);
-    act::act::<Full, Log, St>(&mut w.g, &mut w.d, &mut lg, &mut pcx, &[add], &[], &words).unwrap();
+    act::act::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut lg, &mut pcx, &[add], &[], &words).unwrap();
     w.act(&[W::destroy_ev(bear, 0, 0)]);
     let mut env = Env::new(&mut rng, &w.prog, &mut *w.x);
-    let o = step::<Full, Log, St, StoreRng>(&mut w.g, &mut w.d, &mut lg, &mut env).unwrap();
+    let o = step::<Full, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, &mut lg, &mut env).unwrap();
     assert!(matches!(o, Outcome::Decision(d) if (d.seat, d.answerer) == (0, 0)));
     let mut got = vec![];
     for e in 0..64 {
         let (mut g, mut d) = (Box::new(*w.g), Box::new(*w.d));
-        let a = rframe::answer::<Full, Log, St, StoreRng>(&mut g, &mut d, &mut lg, &mut env, e);
+        let a = rframe::answer::<Full, dyn FullLog, St, StoreRng>(&mut g, &mut d, &mut lg, &mut env, e);
         let Ok(Acted::Done { .. }) = a else { continue };
         let free = g.shields_free[usize::from(add.c() as u16 / 32)] & 1 << (add.c() % 32) != 0;
         let (b, au) = (g.slots[bear.slot as usize], g.slots[aura.slot as usize]);

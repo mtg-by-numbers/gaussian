@@ -159,24 +159,24 @@ impl World {
         w
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, Log, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, Log, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
         f(&mut cx)
     }
 
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<J, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
+        step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<J, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i)
+        apply::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i)
             .unwrap()
     }
 
@@ -311,12 +311,12 @@ fn a_rollback_across_a_turn_begin_restores_the_count() {
         d.kind == DecisionKind::Priority && g.turn_plan.active == s1 && g.turn_plan.turn_no == 2
     });
     assert_eq!(w.count(s0), 1);
-    let mark = open_mark::<J, Log, St>(&mut *w.g, &w.log).unwrap();
+    let mark = open_mark::<J, dyn FullLog, St>(&mut *w.g, &w.log).unwrap();
     w.resume(d, |g, d| {
         d.kind == DecisionKind::Priority && g.turn_plan.active == s0 && g.turn_plan.turn_no == 5
     });
     assert_eq!(w.count(s0), 2, "the turn begin counted");
-    rollback::<J, Log, St>(&mut *w.g, &mut *w.d, &mut w.log, mark, &mut [], &[]).unwrap();
+    rollback::<J, dyn FullLog, St>(&mut *w.g, &mut *w.d, &mut w.log, mark, &mut [], &[]).unwrap();
     assert_eq!(w.count(s0), 1, "the rollback restored the prior count");
 }
 

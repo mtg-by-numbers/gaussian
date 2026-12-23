@@ -140,7 +140,7 @@ impl W {
         let decks: [&[u16]; 4] = [&deck; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.book, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -157,7 +157,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         decision(
-            step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env)
+            step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env)
                 .unwrap(),
         )
     }
@@ -165,7 +165,7 @@ impl W {
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -187,7 +187,7 @@ impl W {
             Cause::Create,
         )
         .with_b(u32::from(card) | u32::from(owner) << 24);
-        let r = emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
+        let r = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
         self.g.slots[r.slot as usize].set_controller(owner);
     }
 
@@ -225,7 +225,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         let armed = gx_alloc::check::arm();
         let r = game::leave(&mut cx, 1 << s).unwrap();
         assert_eq!(armed.disarm(), 0, "no allocation");
@@ -398,12 +398,12 @@ fn an_empty_batch_beside_an_owed_tail_is_not_a_stall() {
         Event::new(K::SeatLeaves, 0).with_b(1 << 0),
         Event::new(K::TailOwed, 0).with_b(1),
     ] {
-        emit::<Full, Log, St>(&mut w.g, &mut w.d, &mut *w.log, &ev, &[]).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut *w.log, &ev, &[]).unwrap();
     }
     assert_ne!(w.flags() & TAIL_OWED, 0);
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, &w.book, &mut *w.x);
-    let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+    let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
     // Seat 1's tail again: nothing of it is left.
     let waits = gx_core::control::leave::tail_batch(&mut cx, 1 << 1, (0, 0));
     assert_eq!(waits, Ok(false), "nothing staged is not a capacity stall");

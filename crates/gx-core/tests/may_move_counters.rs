@@ -60,7 +60,7 @@ impl Mini {
     }
 
     fn emit_ev(&mut self, ev: &Event) -> ObjRef {
-        emit::<Full, NoLog, St>(&mut self.g, &mut self.d, &mut NoLog, ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut NoLog, ev, &[]).unwrap()
     }
 
     fn bf(&mut self, owner: u8) -> ObjRef {
@@ -119,7 +119,7 @@ impl Mini {
         );
         ex.regs.r[0] = from.to_u32();
         ex.regs.r[1] = to.to_u32();
-        let res = ex.run::<Full, NoLog, St, NoChance>(
+        let res = ex.run::<Full, dyn FullLog, St, NoChance>(
             &mut self.g,
             &mut self.d,
             &mut NoLog,

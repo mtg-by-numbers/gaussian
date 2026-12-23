@@ -103,7 +103,7 @@ impl Game {
             rows: [Event::ZERO; 64],
             n: 0,
         };
-        gx_state::event::emit::<gx_state::journal::NoJournal, Rows, St>(
+        gx_state::event::emit::<gx_state::journal::NoJournal, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut quiet,
@@ -117,7 +117,7 @@ impl Game {
     fn act(&mut self, rows: &[Event]) -> u32 {
         let mut pcx = PullCx::new(&Faces, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let r = act::act::<gx_state::journal::NoJournal, Rows, St>(
+        let r = act::act::<gx_state::journal::NoJournal, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut self.log,

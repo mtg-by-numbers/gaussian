@@ -178,7 +178,7 @@ impl World {
         {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &book, &mut *x);
-            let mut cx = Ctx::<J, NoLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+            let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
             game::start(
                 &mut cx,
                 &Setup {
@@ -205,7 +205,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, NoLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
         let b = cx.batch().unwrap();
         let ev = Event::zone_move(b, u32::from(slot), to, Cause::Create)
             .with_b(u32::from(card) | u32::from(owner) << 24);
@@ -216,7 +216,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, NoLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
         let b = cx.batch().unwrap();
         cx.emit_with(&Event { batch: b, ..ev }, &[]).unwrap();
     }
@@ -225,7 +225,7 @@ impl World {
         let armed = gx_alloc::check::arm();
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        act::act::<J, NoLog, St>(
+        act::act::<J, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -258,7 +258,7 @@ impl World {
 
     fn step_armed(&mut self) -> Decision {
         let armed = gx_alloc::check::arm();
-        let o = step::<J, NoLog, St, StoreRng>(
+        let o = step::<J, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -274,7 +274,7 @@ impl World {
 
     fn apply_armed(&mut self, dec: &Decision, choice: u16) -> Decision {
         let armed = gx_alloc::check::arm();
-        let o = apply::<J, NoLog, St, StoreRng>(
+        let o = apply::<J, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -417,7 +417,7 @@ fn ascend_waits_for_a_departures_rest_before_counting() {
     for _ in 0..8 {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.book, &mut *w.x);
-        let mut cx = Ctx::<J, NoLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         if priority::before_priority(&mut cx).unwrap().is_none() {
             break;
         }

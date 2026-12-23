@@ -200,7 +200,7 @@ impl W {
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.prog, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -226,13 +226,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.prog, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.prog, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -244,7 +244,7 @@ impl W {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
     }
 
     /// The live object of card `card` owned by `owner`.
@@ -307,7 +307,7 @@ impl W {
         };
         let mut pcx = PullCx::new(&self.prog, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let out = act::act_observed::<Full, Log, St, _>(
+        let out = act::act_observed::<Full, dyn FullLog, St, _>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -578,7 +578,7 @@ impl W {
             payload: &[],
         };
         let mut pcx = PullCx::new(&self.prog, &mut *self.x);
-        let out = act::act_shuffled::<Full, Log, St, _>(
+        let out = act::act_shuffled::<Full, dyn FullLog, St, _>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -651,7 +651,7 @@ fn a_later_commander_redirect_leaves_no_shuffle_row() {
             payload: &[],
         };
         let mut pcx = PullCx::new(&w.prog, &mut *w.x);
-        let out = act::act_observed::<Full, Log, St, _>(
+        let out = act::act_observed::<Full, dyn FullLog, St, _>(
             &mut w.g,
             &mut w.d,
             &mut *w.log,

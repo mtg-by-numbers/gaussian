@@ -71,7 +71,7 @@ macro_rules! play {
                 let mut src = StoreRng;
                 let mut env = Env::new(&mut src, &PROG, &mut *x);
                 let mut cx =
-                    Ctx::<Full, Log, St, StoreRng>::new(&mut g, &mut d, &mut *log, &mut env);
+                    Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut *log, &mut env);
                 let setup = Setup {
                     decks: &decks,
                     life: 20,
@@ -84,14 +84,14 @@ macro_rules! play {
                 let mut src = StoreRng;
                 let mut env = Env::new(&mut src, &PROG, &mut *x);
                 let o =
-                    step::<Full, Log, St, StoreRng>(&mut g, &mut d, &mut *log, &mut env).unwrap();
+                    step::<Full, dyn FullLog, St, StoreRng>(&mut g, &mut d, &mut *log, &mut env).unwrap();
                 let Outcome::Decision(dn) = o else {
                     over = matches!(o, Outcome::Over);
                     break;
                 };
                 let mut src = StoreRng;
                 let mut env = Env::new(&mut src, &PROG, &mut *x);
-                apply::<Full, Log, St, StoreRng>(&mut g, &mut d, &mut *log, &mut env, dn.tag, 0)
+                apply::<Full, dyn FullLog, St, StoreRng>(&mut g, &mut d, &mut *log, &mut env, dn.tag, 0)
                     .unwrap();
                 decisions += 1;
             }

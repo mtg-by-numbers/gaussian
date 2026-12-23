@@ -99,7 +99,7 @@ impl Board {
         self.next += 1;
         let ev = Event::zone_move(0, slot as u32, pack_dest(to, Pos::Bottom), Cause::Create)
             .with_b(7 | (owner as u32) << 24);
-        emit::<Full, Rows, St>(&mut self.g, &mut self.d, &mut Rows::default(), &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Rows::default(), &ev, &[]).unwrap()
     }
 
     /// Runs `text` with `r0 = amount` and the rest of `regs`; returns the rows emitted.
@@ -123,7 +123,7 @@ impl Board {
         ex.regs.r[..regs.len()].copy_from_slice(regs);
         ex.regs.r[0] = amount;
         let mut log = Rows::default();
-        ex.run::<Full, Rows, St, Tape>(
+        ex.run::<Full, dyn FullLog, St, Tape>(
             &mut self.g,
             &mut self.d,
             &mut log,

@@ -129,7 +129,7 @@ fn run(g: &mut St, d: &mut Dv, text: &str, regs: &[u32]) -> [u32; 8] {
         },
     );
     ex.regs.r[..regs.len()].copy_from_slice(regs);
-    ex.run::<NoJournal, Count, St, NoChance>(g, d, &mut Count, &mut NoChance, &routine, 1000)
+    ex.run::<NoJournal, dyn FullLog, St, NoChance>(g, d, &mut Count, &mut NoChance, &routine, 1000)
         .expect("runs");
     let out = ex.regs.r;
     assert_eq!(armed.disarm(), 0, "exec allocated");

@@ -75,7 +75,7 @@ fn started(seed: u64) -> World {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -92,7 +92,7 @@ fn started(seed: u64) -> World {
 
 impl World {
     fn drive(&mut self, mut stop: impl FnMut(&St, &Decision) -> bool) -> Decision {
-        let mut o = step::<Full, Log, St, StoreRng>(
+        let mut o = step::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -108,7 +108,7 @@ impl World {
             }
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &NoProgram, &mut *self.x);
-            o = apply::<Full, Log, St, StoreRng>(
+            o = apply::<Full, dyn FullLog, St, StoreRng>(
                 &mut self.g,
                 &mut self.d,
                 &mut self.log,
@@ -125,7 +125,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *self.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
         let b = cx.batch().unwrap();
         for _ in 0..count {
             cx.emit_with(

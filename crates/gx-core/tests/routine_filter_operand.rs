@@ -91,7 +91,7 @@ impl Game {
             Cause::Create,
         )
         .with_b(u32::from(power));
-        emit::<Full, Nop, St>(&mut self.g, &mut self.d, &mut Nop, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Nop, &ev, &[]).unwrap()
     }
 
     /// Runs `text` with filter `f` as constant 0, registers `regs` and the
@@ -117,7 +117,7 @@ impl Game {
         ex.regs.r[..regs.len()].copy_from_slice(regs);
         ex.regs.dead = dead;
         let mut chance = gx_core::control::StoreRng;
-        ex.run::<Full, Nop, St, _>(
+        ex.run::<Full, dyn FullLog, St, _>(
             &mut self.g,
             &mut self.d,
             &mut Nop,

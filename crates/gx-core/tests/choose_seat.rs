@@ -130,7 +130,7 @@ impl World {
         {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &book, &mut *x);
-            let mut cx = Ctx::<J, NoLog, St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+            let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
             let setup = Setup {
                 decks: &decks,
                 life: 40,
@@ -141,11 +141,11 @@ impl World {
         Self { g, d, x, log, book }
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
         f(&mut cx)
     }
 
@@ -155,9 +155,9 @@ impl World {
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let out = match act {
             None => {
-                step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env)
+                step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env)
             }
-            Some((tag, i)) => apply::<J, NoLog, St, StoreRng>(
+            Some((tag, i)) => apply::<J, dyn FullLog, St, StoreRng>(
                 &mut self.g,
                 &mut self.d,
                 &mut self.log,
@@ -295,7 +295,7 @@ fn run_exec(ops: &[Op], consts: &[u32], dead: u8) -> (Result<(), ExecError>, [u3
     );
     ex.regs.dead = dead;
     let res = ex
-        .run::<Full, NoLog, St, Never>(&mut g, &mut d, &mut NoLog, &mut Never, &routine, 16)
+        .run::<Full, dyn FullLog, St, Never>(&mut g, &mut d, &mut NoLog, &mut Never, &routine, 16)
         .map(|_| ());
     (res, ex.regs.r)
 }

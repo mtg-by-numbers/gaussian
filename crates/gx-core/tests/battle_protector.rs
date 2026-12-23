@@ -192,7 +192,7 @@ impl W {
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -223,13 +223,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -244,7 +244,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         let f = cx.frame(d.frame).unwrap();
         let n = legal::fill(&mut cx, f, d.kind) as usize;
         cx.env.legal[..n].to_vec()
@@ -282,7 +282,7 @@ impl W {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
     }
 
     fn create_in(&mut self, card: u16, owner: u8, z: u8) -> ObjRef {
@@ -339,7 +339,7 @@ impl W {
         assert!(record_to_words(&rec, &mut words));
         let ev = Event::new(K::CeAdd, 0).with_a(0).with_c(k as u32);
         let mut pcx = PullCx::new(&PROG, &mut *self.x);
-        act::act::<Full, Log, St>(
+        act::act::<Full, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -355,7 +355,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         leave::leave(&mut cx, 1 << seat).unwrap();
     }
 }
@@ -597,7 +597,7 @@ fn sba_bins_siege_when_no_legal_opponent_protector_exists() {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         assert!(gx_core::control::sba::check(&mut cx).unwrap());
         while let Some(f) = cx.top().filter(|f| f.kind == FrameKind::Sba) {
             gx_core::control::sba::run(&mut cx, f).unwrap();
@@ -633,11 +633,11 @@ fn protector_survives_type_loss_clears_on_zone_move_and_rolls_back() {
     assert_eq!(w.protector(siege), Some(prot));
 
     // D6: open a mark, change protector, roll back, verify byte-exact restore.
-    let mark = open_mark::<Full, Log, St>(&mut *w.g, &*w.log).unwrap();
+    let mark = open_mark::<Full, dyn FullLog, St>(&mut *w.g, &*w.log).unwrap();
     w.set_protector(siege, other_prot);
     assert_eq!(w.protector(siege), Some(other_prot));
     assert_eq!(w.g.slots[siege.slot as usize].cmdr & 3, 1);
-    rollback::<Full, Log, St>(&mut *w.g, &mut *w.d, &mut *w.log, mark, &mut [], &[]).unwrap();
+    rollback::<Full, dyn FullLog, St>(&mut *w.g, &mut *w.d, &mut *w.log, mark, &mut [], &[]).unwrap();
     assert_eq!(w.protector(siege), Some(prot));
     assert_eq!(w.g.slots[siege.slot as usize].cmdr & 3, 1);
 

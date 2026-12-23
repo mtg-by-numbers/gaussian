@@ -69,7 +69,7 @@ fn an_entry_batch_with_its_effect_is_rolled_back_whole() {
     let (mut d, mut x) = (Box::new(Dv::ZERO), Box::new(gx_state::scratch::n4::Scratch::ZERO));
     let to = pack_dest(zone::graveyard(0), Pos::Bottom);
     let made = Event::zone_move(0, 0, to, Cause::Create).with_b(u32::from(CARD));
-    let card: ObjRef = gx_state::event::emit::<gx_state::journal::NoJournal, Quiet, St>(
+    let card: ObjRef = gx_state::event::emit::<gx_state::journal::NoJournal, dyn FullLog, St>(
         &mut g, &mut d, &mut Quiet, &made, &[],
     )
     .unwrap();
@@ -96,10 +96,10 @@ fn an_entry_batch_with_its_effect_is_rolled_back_whole() {
         Event::new(K::CeAdd, 0).with_a(0).with_c(0),
     ];
 
-    let h = open_mark_logged::<Undo, Quiet, St>(&mut g, &mut Quiet).expect("mark");
+    let h = open_mark_logged::<Undo, dyn FullLog, St>(&mut g, &mut Quiet).expect("mark");
     let mut pcx = PullCx::new(&Faces, &mut *x);
     let armed = gx_alloc::check::arm();
-    act::act::<Undo, Quiet, St>(&mut g, &mut d, &mut Quiet, &mut pcx, &rows, &[], &words)
+    act::act::<Undo, dyn FullLog, St>(&mut g, &mut d, &mut Quiet, &mut pcx, &rows, &[], &words)
         .expect("act");
     assert_eq!(armed.disarm(), 0, "act allocated");
     assert_eq!(g.slots[usize::from(card.slot)].zone, zone::battlefield(4));
@@ -107,7 +107,7 @@ fn an_entry_batch_with_its_effect_is_rolled_back_whole() {
     assert_eq!(g.ce[0].scope, next.to_u32(), "scoped to the permanent");
 
     let mut keeps = [Event::ZERO; 16];
-    rollback::<Undo, Quiet, St>(&mut g, &mut d, &mut Quiet, h, &mut keeps, &[]).expect("rollback");
+    rollback::<Undo, dyn FullLog, St>(&mut g, &mut d, &mut Quiet, h, &mut keeps, &[]).expect("rollback");
     assert_eq!(g.slots[usize::from(card.slot)].zone, zone::graveyard(0));
     assert_eq!(live_records(&g), 0, "the rolled back entry left no effect");
 }

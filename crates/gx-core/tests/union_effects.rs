@@ -125,7 +125,7 @@ impl World {
         let ev = Event::zone_move(0, slot as u32, to, Cause::Create)
             .with_b(u32::from(CARD) | (owner as u32) << 24);
         let mut quiet = Rec::NEW;
-        emit::<NoJournal, Rec, St>(&mut self.g, &mut self.d, &mut quiet, &ev, &[]).unwrap()
+        emit::<NoJournal, dyn FullLog, St>(&mut self.g, &mut self.d, &mut quiet, &ev, &[]).unwrap()
     }
 
     fn count_zone(&mut self, z: u8) -> usize {
@@ -165,7 +165,7 @@ impl World {
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
         ex.regs.dead = dead_mask;
-        let r = ex.run::<Full, Rec, St, Rng>(
+        let r = ex.run::<Full, dyn FullLog, St, Rng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,

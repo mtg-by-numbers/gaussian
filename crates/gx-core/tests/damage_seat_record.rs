@@ -104,7 +104,7 @@ impl Game {
             rows: [Event::ZERO; 64],
             n: 0,
         };
-        gx_state::event::emit::<gx_state::journal::NoJournal, Rows, St>(
+        gx_state::event::emit::<gx_state::journal::NoJournal, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut quiet,
@@ -118,7 +118,7 @@ impl Game {
     fn act(&mut self, rows: &[Event]) -> u32 {
         let mut pcx = PullCx::new(&Faces, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let r = act::act::<gx_state::journal::NoJournal, Rows, St>(
+        let r = act::act::<gx_state::journal::NoJournal, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -139,7 +139,7 @@ impl Game {
     fn act_undo(&mut self, rows: &[Event]) {
         let mut pcx = PullCx::new(&Faces, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        act::act::<Undo, Rows, St>(
+        act::act::<Undo, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -155,7 +155,7 @@ impl Game {
     /// Rolls the store back to mark `h`.
     fn rollback_to(&mut self, h: MarkHandle) {
         let mut keeps = [Event::ZERO; 16];
-        rollback::<Undo, Rows, St>(&mut self.g, &mut self.d, &mut self.log, h, &mut keeps, &[])
+        rollback::<Undo, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, h, &mut keeps, &[])
             .expect("rollback");
     }
 
@@ -255,7 +255,7 @@ fn link_clear_and_rollback_undo_the_record() {
         rows: [Event::ZERO; 64],
         n: 0,
     };
-    gx_state::event::emit::<gx_state::journal::NoJournal, Rows, St>(
+    gx_state::event::emit::<gx_state::journal::NoJournal, dyn FullLog, St>(
         &mut t.g,
         &mut t.d,
         &mut quiet,
@@ -268,7 +268,7 @@ fn link_clear_and_rollback_undo_the_record() {
 
     // A batch that is rolled back leaves no trace: the mark's undo records
     // restore the pool's free word and the row's prior bytes.
-    let h = open_mark_logged::<Undo, Rows, St>(&mut t.g, &mut t.log).expect("mark");
+    let h = open_mark_logged::<Undo, dyn FullLog, St>(&mut t.g, &mut t.log).expect("mark");
     t.act_undo(&[exec::damage(src.to_u32(), 1, 2, true)]);
     assert_eq!(t.mask(src.to_u32()), 0b10, "the marked batch wrote it");
     t.rollback_to(h);

@@ -266,24 +266,24 @@ impl World {
         w
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, Log, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, Log, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
         f(&mut cx)
     }
 
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<J, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
+        step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<J, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i)
+        apply::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i)
             .unwrap()
     }
 
@@ -484,10 +484,10 @@ fn a_rollback_restores_the_older_record() {
     w.put(G_SHAPER, 0);
     w.activate();
     let snap = *w.g;
-    let m = open_mark::<J, Log, St>(&mut *w.g, &w.log).unwrap();
+    let m = open_mark::<J, dyn FullLog, St>(&mut *w.g, &w.log).unwrap();
     w.activate();
     assert_eq!(w.live(RT_BECOME), 1);
-    rollback::<J, Log, St>(&mut w.g, &mut w.d, &mut w.log, m, &mut [], &[]).unwrap();
+    rollback::<J, dyn FullLog, St>(&mut w.g, &mut w.d, &mut w.log, m, &mut [], &[]).unwrap();
     assert!(*w.g == snap, "the older record is back, byte for byte");
     assert_eq!(w.live(RT_BECOME), 1);
 }

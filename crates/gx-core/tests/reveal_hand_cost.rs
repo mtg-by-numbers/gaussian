@@ -126,7 +126,7 @@ impl Program for Book {
     }
 }
 
-type RunCx<'a, 'b> = Ctx<'a, 'b, Full, RevealLog, St, StoreRng>;
+type RunCx<'a, 'b> = Ctx<'a, 'b, Full, dyn FullLog, St, StoreRng>;
 
 fn list_dec(
     g: &mut St,

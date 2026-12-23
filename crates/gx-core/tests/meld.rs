@@ -126,7 +126,7 @@ impl W {
         let ev = Event::zone_move(0, a, pack_dest(z, Pos::Bottom), Cause::Create)
             .with_b(u32::from(card) | u32::from(owner) << 24)
             .with_flags(flags);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut Log(Vec::new()), &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Log(Vec::new()), &ev, &[]).unwrap()
     }
     fn seg(&self, z: u8) -> &[u16] {
         zone::segment(&self.g.order, &self.g.zones, &n4::ZONE_HEADER_IDX, z)
@@ -143,13 +143,13 @@ impl W {
         for (i, &v) in regs.iter().enumerate() { ex.regs.r[i] = v; }
         let (rt, mut ch) = (Routine { ops: &ops[..n], consts: &[] }, NoChance);
         let armed = gx_alloc::check::arm();
-        ex.run::<Full, Log, St, NoChance>(&mut self.g, &mut self.d, &mut self.log, &mut ch, &rt, 64).unwrap();
+        ex.run::<Full, dyn FullLog, St, NoChance>(&mut self.g, &mut self.d, &mut self.log, &mut ch, &rt, 64).unwrap();
         assert_eq!(armed.disarm(), 0, "Exec::run must not allocate");
         (ex.regs.r, ex.regs.dead)
     }
     fn act_evs(&mut self, evs: &[Event]) -> Acted {
         let mut pcx = PullCx::new(&MeldBook, &mut *self.x);
-        act::act::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &mut pcx, evs, &[], &[]).unwrap()
+        act::act::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &mut pcx, evs, &[], &[]).unwrap()
     }
 }
 

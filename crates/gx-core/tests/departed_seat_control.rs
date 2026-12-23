@@ -124,12 +124,12 @@ impl World {
         self.next_slot += 1;
         let ev = Event::zone_move(0, u32::from(slot), pack_dest(to, Pos::Top), Cause::Create)
             .with_b(u32::from(card) | u32::from(owner) << 24);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).expect("create")
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).expect("create")
     }
 
     fn leave(&mut self, seat: u8) {
         let ev = Event::new(K::SeatLeaves, 0).with_b(1u32 << seat);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).expect("leave");
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).expect("leave");
     }
 
     fn add_ce(&mut self, k: u32, routine: u16, scope: ObjRef) {
@@ -143,7 +143,7 @@ impl World {
         let mut words = [0u16; RECORD_WORDS];
         record_to_words(&rec, &mut words);
         let ev = Event::new(K::CeAdd, 0).with_c(k);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &words)
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &words)
             .expect("ce add");
     }
 
@@ -151,13 +151,13 @@ impl World {
         let mut rng = StoreRng;
         let mut env = Env::new(&mut rng, &PROG, &mut *self.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
         follow::sync(&mut cx).expect("follow sync");
     }
 
     fn propose(&mut self, ev: Event) -> Acted {
         let mut pcx = PullCx::new(&PROG, &mut *self.x);
-        act::<Full, Log, St>(
+        act::<Full, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut self.log,

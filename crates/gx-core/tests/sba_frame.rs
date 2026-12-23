@@ -125,7 +125,7 @@ impl W {
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -143,13 +143,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -204,7 +204,7 @@ impl W {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
     }
 
     /// Puts `card` onto the battlefield under `owner`; `flags` 1 makes a token.
@@ -388,10 +388,10 @@ fn sba_rollback_restores_the_pass() {
     let bear = w.create(BEAR, 0, 0);
     w.em(damage(bear, 2, false));
     let armed = gx_alloc::check::arm();
-    let h = open_mark::<Full, Log, St>(&mut w.g, &*w.log).unwrap();
+    let h = open_mark::<Full, dyn FullLog, St>(&mut w.g, &*w.log).unwrap();
     w.next_check();
     assert_eq!(w.zone(bear), zone::graveyard(0));
-    rollback::<Full, Log, St>(&mut w.g, &mut w.d, &mut *w.log, h, &mut [], &[]).unwrap();
+    rollback::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut *w.log, h, &mut [], &[]).unwrap();
     assert_eq!(w.zone(bear), zone::battlefield(n4::N));
     w.next_check();
     assert_eq!(armed.disarm(), 0);
@@ -484,7 +484,7 @@ fn sba_legend_choice_uses_object_base() {
         let mut s = Sink::all(&mut buf);
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         let f = cx.frame(d.frame).unwrap();
         gx_core::legal::enumerate(&mut cx, f, d.kind, &mut s);
         s.count() as usize
@@ -492,7 +492,7 @@ fn sba_legend_choice_uses_object_base() {
     let rejected = {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         let f = cx.frame(d.frame).unwrap();
         sba::resume(&mut cx, f, d, code(class::CHOOSE, 7))
     };

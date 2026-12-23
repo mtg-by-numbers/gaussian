@@ -177,7 +177,7 @@ impl World {
         self.next_slot += 1;
         let ev = Event::zone_move(0, u32::from(slot), pack_dest(to, pos), Cause::Create)
             .with_b(u32::from(card) | (u32::from(owner) << 24));
-        emit::<Full, CaptureLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[])
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[])
             .expect("create")
     }
 
@@ -200,7 +200,7 @@ impl World {
         let mut words = [0u16; RECORD_WORDS];
         assert!(record_to_words(&rec, &mut words));
         let ev = Event::new(K::CeAdd, 0).with_c(k);
-        emit::<Full, CaptureLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &words)
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &words)
             .expect("ce add");
         k
     }
@@ -208,7 +208,7 @@ impl World {
     /// Ends record `k` with a real event, so its layer-2 result stops.
     fn end(&mut self, k: u32) {
         let ev = Event::new(K::CeEnd, 0).with_c(k);
-        emit::<Full, CaptureLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[])
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[])
             .expect("ce end");
     }
 
@@ -228,7 +228,7 @@ impl World {
         {
             let mut rng = StoreRng;
             let mut env = Env::new(&mut rng, &BOOK, &mut *self.x);
-            let mut cx = Ctx::<Full, CaptureLog, St, StoreRng>::new(
+            let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
                 &mut self.g,
                 &mut self.d,
                 &mut self.log,

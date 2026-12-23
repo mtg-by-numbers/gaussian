@@ -266,25 +266,25 @@ impl World {
         w
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut log = NoLog;
         let mut cx =
-            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
         f(&mut cx)
     }
 
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
+        step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
+        apply::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
             .unwrap()
     }
 
@@ -640,7 +640,7 @@ fn a_rolled_back_cast_leaves_no_kick_bits() {
     let prio = w.until_cast(&[(3, 1), (5, 1)]);
     let snap = w.g.clone();
     let armed = gx_alloc::check::arm();
-    let h = open_mark::<J, NoLog, St>(&mut w.g, &NoLog).unwrap();
+    let h = open_mark::<J, dyn FullLog, St>(&mut w.g, &NoLog).unwrap();
     let d_kick = decision(w.apply(&prio, 1));
     let d_tgt = decision(w.apply(&d_kick, 1));
     let o = top_stack(&mut w);
@@ -657,7 +657,7 @@ fn a_rolled_back_cast_leaves_no_kick_bits() {
     assert_eq!(w.g.slots[o.slot as usize].cast_flags, 0);
     // Roll back the outer mark (which also undoes Priority's ChoiceMade): byte-equal store.
     let mut keeps = [];
-    rollback::<J, NoLog, St>(&mut w.g, &mut w.d, &mut NoLog, h, &mut keeps, &[]).unwrap();
+    rollback::<J, dyn FullLog, St>(&mut w.g, &mut w.d, &mut NoLog, h, &mut keeps, &[]).unwrap();
     assert_eq!(armed.disarm(), 0);
     assert!(
         *w.g == *snap,

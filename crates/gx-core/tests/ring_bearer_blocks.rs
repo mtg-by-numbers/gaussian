@@ -183,7 +183,7 @@ impl<'p> W<'p> {
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, w.prog, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -201,13 +201,13 @@ impl<'p> W<'p> {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, self.prog, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, self.prog, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -236,7 +236,7 @@ impl<'p> W<'p> {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
     }
 
     fn create_in(&mut self, card: u16, owner: u8, dest_zone: u8) -> ObjRef {
@@ -293,7 +293,7 @@ impl<'p> W<'p> {
         let ev = Event::new(K::CeAdd, 0).with_a(0).with_c(k as u32);
         let mut pcx = PullCx::new(self.prog, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let res = act::act::<Full, Log, St>(
+        let res = act::act::<Full, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -322,7 +322,7 @@ impl<'p> W<'p> {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, self.prog, &mut *self.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         let f = cx.frame(d.frame).unwrap();
         legal::nth(&mut cx, f, d.kind, i as u32).unwrap()
     }
@@ -344,7 +344,7 @@ impl<'p> W<'p> {
         let n = {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, self.prog, &mut *self.x);
-            let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+            let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
                 &mut self.g,
                 &mut self.d,
                 &mut *self.log,

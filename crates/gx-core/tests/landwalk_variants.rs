@@ -232,7 +232,7 @@ impl<'p> W<'p> {
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, w.prog, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -251,7 +251,7 @@ impl<'p> W<'p> {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, self.prog, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let o = step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env)
+        let o = step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env)
             .unwrap();
         assert_eq!(armed.disarm(), 0, "step allocated");
         o
@@ -261,7 +261,7 @@ impl<'p> W<'p> {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, self.prog, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let o = apply::<Full, Log, St, StoreRng>(
+        let o = apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -301,7 +301,7 @@ impl<'p> W<'p> {
             Cause::Create,
         )
         .with_b(card as u32 | (owner as u32) << 24);
-        let r = emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
+        let r = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
         self.g.slots[r.slot as usize].set_controller(owner);
         self.g.slots[r.slot as usize].status &= !status::SICK;
         r
@@ -319,7 +319,7 @@ impl<'p> W<'p> {
         for (i, dst) in buf[..n].iter_mut().enumerate() {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, self.prog, &mut *self.x);
-            let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+            let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
                 &mut self.g,
                 &mut self.d,
                 &mut *self.log,
@@ -350,7 +350,7 @@ impl<'p> W<'p> {
         let ev = Event::new(K::CeAdd, 0).with_a(0).with_c(k as u32);
         let mut pcx = PullCx::new(self.prog, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        act::act::<Full, Log, St>(
+        act::act::<Full, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,

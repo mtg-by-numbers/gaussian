@@ -75,7 +75,7 @@ impl World {
         {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &Book, &mut *x);
-            let mut cx = Ctx::<J, NoopLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+            let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
             let setup = Setup {
                 decks: &decks,
                 life: 40,
@@ -87,11 +87,11 @@ impl World {
     }
 
     /// Runs `f` over a context on this world.
-    fn cx<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoopLog, St, StoreRng>) -> R) -> R {
+    fn cx<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &Book, &mut *self.x);
         let mut cx =
-            Ctx::<J, NoopLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
         f(&mut cx)
     }
 

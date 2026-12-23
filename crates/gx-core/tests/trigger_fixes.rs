@@ -578,7 +578,7 @@ fn popping_state_trigger_copy_keeps_mark_until_original_leaves() {
     assert_eq!(w.stack(), &[orig.slot], "original stays on the stack");
     {
         let mut pcx = PullCx::new(&PROG, &mut *w.x);
-        let pended = trigger::check_state::<gx_state::journal::Full, PendCount, St>(
+        let pended = trigger::check_state::<gx_state::journal::Full, dyn gx_state::journal::FullLog, St>(
             &mut w.g, &mut w.d, &mut log, &mut pcx,
         )
         .expect("check_state after copy left");

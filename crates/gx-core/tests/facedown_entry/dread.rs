@@ -55,7 +55,7 @@ impl FullLog for RecLog {
 fn apply_logged(w: &mut World, log: &mut RecLog, d: &Decision, i: u16) -> Outcome {
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, &w.book, &mut *w.x);
-    apply::<Full, RecLog, St, StoreRng>(&mut w.g, &mut w.d, log, &mut env, d.tag, i).expect("apply")
+    apply::<Full, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, log, &mut env, d.tag, i).expect("apply")
 }
 
 fn resolve_logged(w: &mut World, log: &mut RecLog, start: Decision, choices: &[u16]) -> u32 {

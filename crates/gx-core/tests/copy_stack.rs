@@ -162,7 +162,7 @@ impl Game {
         self.next += 1;
         let ev = Event::zone_move(0, slot as u32, pack_dest(to, Pos::Bottom), Cause::Create)
             .with_b(u32::from(self.card_id) | (owner as u32) << 24);
-        let r = emit::<Full, Count, St>(&mut self.g, &mut self.d, &mut Count::new(), &ev, &[]);
+        let r = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Count::new(), &ev, &[]);
         r.unwrap()
     }
 
@@ -195,7 +195,7 @@ impl Game {
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        let r = ex.run::<Full, Count, St, C>(
+        let r = ex.run::<Full, dyn FullLog, St, C>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -233,7 +233,7 @@ fn stack(g: &mut Game, owner: u8) -> ObjRef {
 /// Emits `ev` armed: zero allocations.
 fn emit_armed(g: &mut Game, ev: &Event) -> ObjRef {
     let armed = gx_alloc::check::arm();
-    let r = emit::<Full, Count, St>(&mut g.g, &mut g.d, &mut g.log, ev, &[]);
+    let r = emit::<Full, dyn FullLog, St>(&mut g.g, &mut g.d, &mut g.log, ev, &[]);
     assert_eq!(armed.disarm(), 0, "emit allocated");
     r.expect("emits")
 }
@@ -386,7 +386,7 @@ fn run_put_with_prog(g: &mut Game, prog: &dyn Program, obj: ObjRef, flag: u16) {
     ex.regs.r[0] = obj.to_u32();
     ex.regs.r[1] = 0;
     let r =
-        ex.run::<Full, Count, St, _>(&mut g.g, &mut g.d, &mut g.log, &mut tape(), &routine, 100);
+        ex.run::<Full, dyn FullLog, St, _>(&mut g.g, &mut g.d, &mut g.log, &mut tape(), &routine, 100);
     assert_eq!(armed.disarm(), 0, "exec allocated");
     r.expect("put runs");
 }
@@ -537,7 +537,7 @@ fn run_suspended_copy(answer: u16) -> SuspendedCopy {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &Faces, &mut *g.x);
         let mut cx =
-            Ctx::<Full, Count, St, StoreRng>::new(&mut g.g, &mut g.d, &mut g.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut g.g, &mut g.d, &mut g.log, &mut env);
         cx.push(FrameKind::Melee, 0, &[]).unwrap();
     }
     g.card_id = stub::MAY_SKIP_COPY;
@@ -575,7 +575,7 @@ fn run_suspended_copy(answer: u16) -> SuspendedCopy {
         );
         ex.regs.r[0] = spell.to_u32();
         ex.regs.r[1] = SENTINEL;
-        let res = ex.run::<Full, Count, St, _>(
+        let res = ex.run::<Full, dyn FullLog, St, _>(
             &mut g.g,
             &mut g.d,
             &mut g.log,
@@ -592,7 +592,7 @@ fn run_suspended_copy(answer: u16) -> SuspendedCopy {
     // Answer the optional replacement choice on a fresh Scratch (D2).
     *g.x = gx_state::scratch::n4::Scratch::ZERO;
     let armed = gx_alloc::check::arm();
-    let ans = rframe::answer::<Full, Count, St, StoreRng>(
+    let ans = rframe::answer::<Full, dyn FullLog, St, StoreRng>(
         &mut g.g,
         &mut g.d,
         &mut g.log,
@@ -617,7 +617,7 @@ fn run_suspended_copy(answer: u16) -> SuspendedCopy {
         ex.iter = iter;
         ex.aux = aux;
         ex.regs = regs;
-        let r = ex.run::<Full, Count, St, _>(
+        let r = ex.run::<Full, dyn FullLog, St, _>(
             &mut g.g,
             &mut g.d,
             &mut g.log,
@@ -698,7 +698,7 @@ fn suspended_spell_copy_resumes_with_register_and_new_targets() {
     ex.iter = s.iter;
     ex.aux = s.aux;
     ex.regs = s.regs;
-    let fin = ex.run::<Full, Count, St, _>(
+    let fin = ex.run::<Full, dyn FullLog, St, _>(
         &mut s.g.g,
         &mut s.g.d,
         &mut s.g.log,

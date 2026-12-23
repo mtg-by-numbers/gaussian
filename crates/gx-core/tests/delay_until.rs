@@ -81,7 +81,7 @@ impl World {
             Cause::Create,
         )
         .with_b(7 | (owner as u32) << 24);
-        emit::<Full, Count, St>(&mut self.g, &mut self.d, &mut Count([0; 128]), &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Count([0; 128]), &ev, &[]).unwrap()
     }
 
     fn run_with(
@@ -112,7 +112,7 @@ impl World {
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        let r = ex.run::<Full, Count, St, Never>(
+        let r = ex.run::<Full, dyn FullLog, St, Never>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -156,7 +156,7 @@ fn link_and_delay_populates_named_and_fires_when_source_leaves() {
     let armed = gx_alloc::check::arm();
     {
         let mut pcx = PullCx::new(&NoProgram, &mut *w.x);
-        act::act::<Full, Count, St>(&mut w.g, &mut w.d, &mut w.log, &mut pcx, &[die], &[], &[])
+        act::act::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut w.log, &mut pcx, &[die], &[], &[])
             .unwrap();
     }
     assert_eq!(armed.disarm(), 0);
@@ -204,7 +204,7 @@ fn phase_until_flag_and_phase_in_object_with_attachment() {
     let attach = Event::new(K::Attach, 0)
         .with_a(att.to_u32())
         .with_b(host.to_u32());
-    emit::<Full, Count, St>(&mut w.g, &mut w.d, &mut Count([0; 128]), &attach, &[]).unwrap();
+    emit::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut Count([0; 128]), &attach, &[]).unwrap();
 
     let key = key_operand(K::ZoneMove as u8, true, 0);
     let flt = filter::SELF;

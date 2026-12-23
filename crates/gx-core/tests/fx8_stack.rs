@@ -88,16 +88,16 @@ impl World {
         w
     }
 
-    fn cx<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R) -> R {
+    fn cx<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn gx_state::journal::FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *self.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            Ctx::<Full, dyn gx_state::journal::FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
         f(&mut cx)
     }
 
     fn step(&mut self) -> Result<Outcome, gx_core::control::StepError> {
-        step::<Full, Log, St, StoreRng>(
+        step::<Full, dyn gx_state::journal::FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -117,7 +117,7 @@ impl World {
                 .find(|&i| gx_core::legal::nth(cx, f, dec.kind, i) == Some(want))
                 .unwrap()
         });
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn gx_state::journal::FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -137,7 +137,7 @@ impl World {
             if d.kind == DecisionKind::Priority {
                 return d;
             }
-            o = apply::<Full, Log, St, StoreRng>(
+            o = apply::<Full, dyn gx_state::journal::FullLog, St, StoreRng>(
                 &mut self.g,
                 &mut self.d,
                 &mut self.log,
@@ -549,7 +549,7 @@ mod copy {
         {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &Book, &mut *x);
-            let mut cx = Ctx::<Undo, Log, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+            let mut cx = Ctx::<Undo, dyn gx_state::journal::FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
             game::start(
                 &mut cx,
                 &Setup {
@@ -576,7 +576,7 @@ mod copy {
             Cause::Create,
         )
         .with_b(u32::from(card) | 1 << 24);
-        emit::<Undo, Log, St>(g, d, log, &ev, &[]).unwrap()
+        emit::<Undo, dyn gx_state::journal::FullLog, St>(g, d, log, &ev, &[]).unwrap()
     }
 
     fn call(
@@ -588,7 +588,7 @@ mod copy {
     ) -> Result<(), gx_core::control::StepError> {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &Book, x);
-        let mut cx = Ctx::<Undo, Log, St, StoreRng>::new(g, d, log, &mut env);
+        let mut cx = Ctx::<Undo, dyn gx_state::journal::FullLog, St, StoreRng>::new(g, d, log, &mut env);
         begin_new_targets(&mut cx, 1, copy)
     }
 

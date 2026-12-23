@@ -114,7 +114,7 @@ impl W {
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -130,13 +130,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -155,10 +155,10 @@ impl W {
         let to = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
         let ev = Event::zone_move(0, slot, to, Cause::Create)
             .with_b(u32::from(BEAR) | u32::from(ctl) << 24);
-        let o = emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
+        let o = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
         self.g.slots[o.slot as usize].set_controller(ctl);
         let tap = Event::tap(0, o.to_u32());
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &tap, &[]).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &tap, &[]).unwrap();
         o
     }
 
@@ -176,7 +176,7 @@ impl W {
         let mut p = [0u16; RECORD_WORDS];
         assert!(record_to_words(&r, &mut p));
         let ev = Event::new(K::CeAdd, 0).with_c(k);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &p).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &p).unwrap();
     }
 
     fn tapped(&self, o: ObjRef) -> bool {
@@ -187,7 +187,7 @@ impl W {
         let o = self.tapped_bear(ctl);
         if !tapped {
             let ev = Event::untap(0, o.to_u32());
-            emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
+            emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
         }
         o
     }
@@ -198,12 +198,12 @@ impl W {
         let to = pack_dest(zone::hand(usize::from(owner)), Pos::Bottom);
         let ev = Event::zone_move(0, slot, to, Cause::Create)
             .with_b(u32::from(BEAR) | u32::from(owner) << 24);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap()
     }
 
     fn tap(&mut self, o: ObjRef) {
         let ev = Event::tap(0, o.to_u32());
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
     }
 
     fn run(&mut self, text: &str, regs: &[u32]) {
@@ -226,7 +226,7 @@ impl W {
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        ex.run::<Full, Log, St, StoreRng>(
+        ex.run::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,

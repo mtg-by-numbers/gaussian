@@ -80,7 +80,7 @@ fn first_draw(clamp: Clamp, cycles: u16) -> Option<u16> {
     };
     {
         let mut env = Env::new(&mut src, &book, &mut *x);
-        let mut cx = Ctx::<J, NoopLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         game::start(&mut cx, &setup).unwrap();
         cx.set_pc(0, game::pc::PLAYING).unwrap();
         cx.set(FORCED, 2, 16).unwrap();
@@ -88,7 +88,7 @@ fn first_draw(clamp: Clamp, cycles: u16) -> Option<u16> {
     for cycle in 1..=cycles {
         g.history[0][TALLY] = cycle;
         let mut env = Env::new(&mut src, &book, &mut *x);
-        let mut cx = Ctx::<J, NoopLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         if check(&mut cx).unwrap() {
             return Some(cycle);
         }

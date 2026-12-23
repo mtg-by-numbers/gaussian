@@ -92,7 +92,7 @@ impl W {
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -108,13 +108,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -132,14 +132,14 @@ impl W {
         let to = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
         let ev = Event::zone_move(0, slot, to, Cause::Create)
             .with_b(u32::from(STAND_IN_CARD) | u32::from(ctl) << 24);
-        let o = emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
+        let o = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
         self.g.slots[o.slot as usize].set_controller(ctl);
         o
     }
 
     fn tap(&mut self, o: ObjRef) {
         let ev = Event::tap(0, o.to_u32());
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
     }
 
     /// Puts `n` counters of kind `id` on `o`.
@@ -147,7 +147,7 @@ impl W {
         let ev = Event::new(K::AddCounters, 0)
             .with_a(o.to_u32())
             .with_c(u32::from(id) | n << 8);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap();
     }
 
     fn tapped(&self, o: ObjRef) -> bool {

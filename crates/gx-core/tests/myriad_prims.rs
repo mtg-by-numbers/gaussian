@@ -126,7 +126,7 @@ impl World {
             .unwrap() as u16;
         let ev = Event::zone_move(0, u32::from(slot), pack_dest(to, Pos::Top), Cause::Create)
             .with_b(u32::from(card) | (u32::from(owner) << 24));
-        emit::<Full, CountLog, St>(&mut self.g, &mut self.d, &mut CountLog::new(), &ev, &[])
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut CountLog::new(), &ev, &[])
             .unwrap()
     }
 
@@ -144,7 +144,7 @@ impl World {
         copy.copy_from_slice(&self.d.view().chars[at..at + ChEntry::SIZE]);
         let gy = zone::graveyard(usize::from(self.g.slots[si].owner()));
         let mv = Event::zone_move(0, obj.to_u32(), pack_dest(gy, Pos::Top), Cause::Destroy);
-        emit::<Full, CountLog, St>(&mut self.g, &mut self.d, &mut CountLog::new(), &mv, &[])
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut CountLog::new(), &mv, &[])
             .unwrap();
         self.g.lki[row] = Lki {
             old: obj.to_u32(),
@@ -182,7 +182,7 @@ impl World {
         );
         ex.group = self.group;
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        let res = ex.run::<Full, CountLog, St, NoChance>(
+        let res = ex.run::<Full, dyn FullLog, St, NoChance>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -387,7 +387,7 @@ fn token_copy_tapped_restarts_after_replace_suspension() {
         ex.regs.r[1] = src.to_u32();
         // First run suspends on the optional replacement, holding the staged Create.
         let err = ex
-            .run::<Full, CountLog, St, NoChance>(
+            .run::<Full, dyn FullLog, St, NoChance>(
                 &mut w.g,
                 &mut w.d,
                 &mut w.log,
@@ -402,7 +402,7 @@ fn token_copy_tapped_restarts_after_replace_suspension() {
     let staged_ev = staged[0];
     assert_eq!(staged_ev.kind, K::ZoneMove as u8);
     // Simulate the Replace frame finishing by emitting the staged creation.
-    emit::<Full, CountLog, St>(&mut w.g, &mut w.d, &mut w.log, &staged_ev, &[]).unwrap();
+    emit::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut w.log, &staged_ev, &[]).unwrap();
 
     // Resuming runs `follow.rs`'s restart arm, sets `r0`, and runs ADD_COUNTERS.
     let (tok, dead) = {
@@ -418,7 +418,7 @@ fn token_copy_tapped_restarts_after_replace_suspension() {
         ex.iter = iter;
         ex.aux = aux;
         ex.regs = regs;
-        ex.run::<Full, CountLog, St, NoChance>(
+        ex.run::<Full, dyn FullLog, St, NoChance>(
             &mut w.g,
             &mut w.d,
             &mut w.log,

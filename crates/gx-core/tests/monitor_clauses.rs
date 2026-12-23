@@ -125,7 +125,7 @@ impl W {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &PROG, &mut *w.x);
             let mut log = Log;
-            let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut log, &mut env);
+            let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut log, &mut env);
             let setup = Setup {
                 decks: &decks,
                 life: 20,
@@ -166,14 +166,14 @@ impl W {
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let (g, d) = (&mut *self.g, &mut *self.d);
         let mut o = match after {
-            Some(a) => apply::<Full, Log, St, StoreRng>(g, d, &mut Log, &mut env, a.tag, 0),
-            None => step::<Full, Log, St, StoreRng>(g, d, &mut Log, &mut env),
+            Some(a) => apply::<Full, dyn FullLog, St, StoreRng>(g, d, &mut Log, &mut env, a.tag, 0),
+            None => step::<Full, dyn FullLog, St, StoreRng>(g, d, &mut Log, &mut env),
         };
         for _ in 0..2000 {
             match o {
                 Ok(Outcome::Decision(dec)) if dec.kind == DecisionKind::Priority => return dec,
                 Ok(Outcome::Decision(dec)) => {
-                    o = apply::<Full, Log, St, StoreRng>(g, d, &mut Log, &mut env, dec.tag, 0);
+                    o = apply::<Full, dyn FullLog, St, StoreRng>(g, d, &mut Log, &mut env, dec.tag, 0);
                 }
                 other => panic!("no priority: {other:?}"),
             }
@@ -182,7 +182,7 @@ impl W {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut Log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Log, &ev, &[]).unwrap()
     }
 
     fn create(&mut self, card: u16, owner: u8) -> ObjRef {
@@ -202,7 +202,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let mut log = Log;
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut log, &mut env);
         cx.pull(v).unwrap();
     }
 
@@ -383,7 +383,7 @@ fn an_approximate_answer_of_an_earlier_call_is_not_noted_again() {
     let mut env = Env::new(&mut src, &PROG, &mut *w.x);
     env.mana_approx = 5;
     sw::arm(EVERY);
-    let o = step::<Full, Log, St, StoreRng>(&mut w.g, &mut w.d, &mut Log, &mut env);
+    let o = step::<Full, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, &mut Log, &mut env);
     let seen = sw::take();
     sw::arm(0);
     assert!(matches!(o, Ok(Outcome::Decision(_))), "{o:?}");

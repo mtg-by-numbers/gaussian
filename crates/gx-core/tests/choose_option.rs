@@ -456,7 +456,7 @@ fn a_count_outside_the_range_is_refused() {
             },
         );
         let r =
-            ex.run::<Full, NoLog, St, Never>(&mut g, &mut d, &mut NoLog, &mut Never, &routine, 16);
+            ex.run::<Full, dyn FullLog, St, Never>(&mut g, &mut d, &mut NoLog, &mut Never, &routine, 16);
         assert_eq!(
             r.map(|_| ()),
             Err(ExecError::Operand {

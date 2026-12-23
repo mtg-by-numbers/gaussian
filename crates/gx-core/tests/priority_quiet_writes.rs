@@ -115,7 +115,7 @@ impl W {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &PROG, &mut *w.x);
             let mut cx =
-                Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+                Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
             game::start(
                 &mut cx,
                 &Setup {
@@ -135,7 +135,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let o = step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env)
+        let o = step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env)
             .unwrap();
         assert_eq!(armed.disarm(), 0);
         o
@@ -145,7 +145,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let o = apply::<Full, Log, St, StoreRng>(
+        let o = apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -173,7 +173,7 @@ impl W {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
     }
 
     fn create(&mut self, card: u16, owner: u8) -> ObjRef {
@@ -205,9 +205,9 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         let env = &mut *cx.env;
-        act::act::<Full, Log, St>(cx.g, cx.d, cx.log, &mut env.derive, &[ev], &[], &[]).unwrap();
+        act::act::<Full, dyn FullLog, St>(cx.g, cx.d, cx.log, &mut env.derive, &[ev], &[], &[]).unwrap();
     }
 
     /// Seat 0 can't lose and its library is empty: after each draw from it
@@ -322,7 +322,7 @@ fn a_trigger_after_a_quiet_pass_clears_the_mark_before_the_next_check() {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         let armed = gx_alloc::check::arm();
         let flow = priority::before_priority(&mut cx).unwrap();
         assert_eq!(armed.disarm(), 0);

@@ -118,10 +118,10 @@ impl W {
         }
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut rng = StoreRng;
         let mut env = Env::new(&mut rng, &BOOK, &mut *self.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
             &mut self.log,
@@ -136,14 +136,14 @@ impl W {
         self.next_slot += 1;
         let ev = Event::zone_move(0, u32::from(slot), pack_dest(to, Pos::Top), Cause::Create)
             .with_b(u32::from(card) | (u32::from(owner) << 24));
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).expect("create")
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).expect("create")
     }
 
     /// Moves `o` to zone `to` through `act` (the entering path runs).
     fn go(&mut self, o: ObjRef, to: u8) -> ObjRef {
         let ev = Event::zone_move(0, o.to_u32(), pack_dest(to, Pos::Top), Cause::Effect);
         let mut pcx = PullCx::new(&BOOK, &mut *self.x);
-        let r = act::act::<Full, Log, St>(
+        let r = act::act::<Full, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -181,7 +181,7 @@ impl W {
         let mut words = [0u16; RECORD_WORDS];
         assert!(record_to_words(&rec, &mut words));
         let ev = Event::new(K::CeAdd, 0).with_c(k);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &words).expect("ce");
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &words).expect("ce");
     }
 
     fn sync(&mut self) {

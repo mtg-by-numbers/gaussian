@@ -209,10 +209,10 @@ impl W {
         (w, decision(d))
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
             &mut self.log,
@@ -224,7 +224,7 @@ impl W {
     fn try_step(&mut self) -> Result<Outcome, StepError> {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env)
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env)
     }
 
     fn step(&mut self) -> Outcome {
@@ -234,7 +234,7 @@ impl W {
     fn try_apply(&mut self, d: &Decision, i: u16) -> Result<Outcome, StepError> {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -288,7 +288,7 @@ impl W {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap()
     }
 
     /// A permanent of card `card` owned and controlled by `owner` in `z`.
@@ -338,7 +338,7 @@ impl W {
         let mut p = [0u16; RECORD_WORDS];
         assert!(record_to_words(&r, &mut p));
         let ev = Event::new(K::CeAdd, 0).with_c(0);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &p).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &p).unwrap();
     }
 
     /// Seats `mask` concede through `control::game::leave`, armed.
@@ -543,7 +543,7 @@ fn damage_row_then_concession(src_gone_before: bool) -> bool {
         .with_c(3);
     let acted = w.with(|cx| {
         let env = &mut *cx.env;
-        act::act::<Full, Log, St>(cx.g, cx.d, cx.log, &mut env.derive, &[row], &[], &[])
+        act::act::<Full, dyn FullLog, St>(cx.g, cx.d, cx.log, &mut env.derive, &[row], &[], &[])
     });
     assert!(matches!(acted, Ok(Acted::Suspended { .. })), "{acted:?}");
     // The priority decision pending below the frame is answered (a pass), so
