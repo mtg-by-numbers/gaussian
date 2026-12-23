@@ -1,0 +1,34 @@
+# Two real 5/5 creatures deal combat damage to p2 at once (CR 510.2). p2's own real permanent
+# (Oracle id 92380c57-0a92-48eb-b562-2be149b5792a) prevents it, and p2 mills twice that many
+# cards for each: 10, then the 5 that are left of 15 (CR 615.5, 701.17a). p2 loses no life.
+scenario two-attackers-damage-to-you-prevented-at-once-mills-until-the-library-is-empty
+cites 615.5 701.17a
+source cr-rule 615.5
+seats 2
+format commander
+tag replace damage mill combat oracle
+def "Stand-in Ward" oracle 92380c57-0a92-48eb-b562-2be149b5792a
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p2 battlefield "Stand-in Ward"
+card p1 battlefield "Ember Drake" as @a
+card p1 battlefield "Ember Drake" as @b
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 15
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+life p2 40
+count p2 graveyard 15
+count p2 library 0

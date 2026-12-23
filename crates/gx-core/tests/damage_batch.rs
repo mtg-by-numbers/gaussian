@@ -331,9 +331,10 @@ fn combat_damage_is_one_act_call() {
     let r =
         act::act::<NoJournal, Rows, St>(&mut t.g, &mut t.d, &mut t.log, &mut pcx, &rows, &[], &[]);
     assert_eq!(armed.disarm(), 0, "act allocated");
-    // Seat 1's row also settles into its per-turn combat-damage record
-    // (D-M1S-1), so the batch holds one more row than the damage results.
-    assert!(matches!(r, Ok(Acted::Done { emitted: 7, .. })), "{r:?}");
+    // Six members: three damage rows and their results. Seat 1's row also writes
+    // its per-turn combat-damage record (D-M1S-1), a seventh row of the batch that
+    // is no member of it.
+    assert!(matches!(r, Ok(Acted::Done { emitted: 6, .. })), "{r:?}");
     assert_eq!(
         (t.g.seats[1].life, t.damage(blocker), t.damage(b)),
         (18, 3, 1)

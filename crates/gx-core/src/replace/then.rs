@@ -10,7 +10,7 @@
 //! does neither (CR 800.4b). Damage that can't be prevented never reaches
 //! here: nothing was prevented (CR 615.12).
 
-use super::{Affected, Event, ReplError, Rows, affected, amount, controller_of, result};
+use super::{Affected, Event, K, ReplError, Rows, affected, amount, controller_of, result};
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -77,6 +77,9 @@ pub(super) fn apply<G: EmitStore + ?Sized>(
 
 /// Stages the moves of the top `count` cards of `seat`'s library, to exile or
 /// to the graveyard (a mill), as rows `k`, `k + 1`, ...; returns the next `k`.
+/// Several rows of one batch can each be followed by such moves (combat damage of
+/// several creatures, CR 510.2), and each takes the cards left by those before it
+/// (CR 615.5): a card a row already moves is not on top any more (#6992).
 pub(super) fn top_rows<G: EmitStore + ?Sized>(
     g: &mut G,
     rows: &mut Rows<'_>,
@@ -91,7 +94,11 @@ pub(super) fn top_rows<G: EmitStore + ?Sized>(
     } else {
         (zone::graveyard(usize::from(seat)), Cause::Mill)
     };
-    for &si in lib.iter().take(count) {
+    let mut taken = 0;
+    for &si in lib {
+        if taken == count {
+            break;
+        }
         let Some(slot) = r.slots.get(usize::from(si)) else {
             continue;
         };
@@ -99,11 +106,23 @@ pub(super) fn top_rows<G: EmitStore + ?Sized>(
             slot: si,
             incarnation: slot.incarnation,
         };
+        if moves(rows, obj.to_u32()) {
+            // Engine point (CR 615.5, wrong): a card already gone counts again.
+            taken += usize::from(gx_state::mutant::on("prevention-then-same-cards"));
+            continue;
+        }
+        taken += 1;
         let row = Event::zone_move(batch, obj.to_u32(), pack_dest(to, Pos::Top), cause);
         put(rows, at, k, row)?;
         k += 1;
     }
     Ok(k)
+}
+
+/// Whether a staged row moves `obj`.
+pub(super) fn moves(rows: &Rows<'_>, obj: u32) -> bool {
+    let to = |r: &Event| r.event_kind() == Some(K::ZoneMove) && r.a == obj;
+    rows.rows().iter().any(to)
 }
 
 /// Stages `row` as the `k`th row of the rider: the first takes the place of

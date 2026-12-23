@@ -20,6 +20,7 @@ use super::super::{Met, SkipSlots, bar::Lost, pay, plain, try_potential_into_wit
 use super::*;
 use crate::mana::{self, Supply};
 use gx_state::event::mana as unit;
+use gx_state::mutant::limit::{self, Limit};
 use gx_view::act_sets;
 use gx_view::derive::Buffer;
 
@@ -237,6 +238,7 @@ impl More {
             };
             self.n += 1;
         } else {
+            limit::hit(Limit::Costs);
             self.unread = true;
         }
     }
@@ -327,7 +329,7 @@ impl More {
         let Some((source, k, others)) = self.helpers(tapped, makes) else {
             return Ok(most);
         };
-        if most == 0 || ways > WAYS || !exact {
+        if most == 0 || !exact || limit::over(Limit::Ways, ways > WAYS) {
             return Ok(most);
         }
         let source = source.get(..k).unwrap_or(&[]);
@@ -349,7 +351,7 @@ impl More {
                     }
                     own = Some(if n == 0 {
                         alone
-                    } else if self.walks.get() == 0 {
+                    } else if limit::over(Limit::Ways, self.walks.get() == 0) {
                         return Ok(most);
                     } else {
                         self.walks.set(self.walks.get() - 1);
@@ -384,6 +386,9 @@ impl More {
             }
         }
         for c in bits(&first) {
+            if limit::over(Limit::Helpers, k == HELPERS) {
+                return None;
+            }
             *source.get_mut(k)? = c;
             k += 1;
         }

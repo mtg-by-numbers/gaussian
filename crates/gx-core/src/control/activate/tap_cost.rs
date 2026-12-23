@@ -17,6 +17,7 @@ pub(super) mod pick;
 
 use gx_prog::spell::{Ability, leg};
 use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::limit::{self, Limit};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::ViewId;
@@ -215,7 +216,7 @@ impl TapCost {
         if need == 0 || keeps(&mut held.iter().copied())? {
             return Ok(true);
         }
-        if k == need || need > TAP_SET_MAX || sets(k, need) > SETS_MAX {
+        if k == need || limit::over(Limit::Sets, need > TAP_SET_MAX || sets(k, need) > SETS_MAX) {
             return Ok(false);
         }
         some_set(held, None, need, &mut |set| {

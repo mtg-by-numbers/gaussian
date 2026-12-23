@@ -14,6 +14,7 @@ mod offers;
 
 use gx_core::control::{Decision, DecisionKind, Outcome, Topic};
 use gx_core::legal::{class, class_of, code};
+use gx_state::mutant::limit::Limit;
 use offers::boards::{self, Boards};
 use offers::hand::Hand;
 use offers::{Arena, Report, Verdict};
@@ -319,6 +320,33 @@ const KNOWN: &[(u64, &str, &str, u32)] = &[
     (6640, "UNDONE", "0068f8c1-d1a2-4f7b-b39f-963acb2c023b", 6746),
 ];
 
+/// Every limit of the payment code (`gx_state::mutant::limit`) that the boards of this file reach
+/// on main, with the issue that owns it: (card set, seed, limit, issue). At a limit the engine
+/// gives up an exact answer, so on a board this small it is a fault until shown otherwise.
+#[rustfmt::skip]
+const LIMITS: &[(&str, u64, Limit, u32)] = &[
+    ("herd", 3, Limit::Walks, 6653),
+    ("herd", 4, Limit::Walks, 6653),
+    ("herd", 7, Limit::Walks, 6653),
+    ("herd", 57, Limit::Starved, 6653),
+    ("herd", 57, Limit::Walks, 6653),
+];
+
+/// Fails when a board of `set` reaches a limit that is not in [`LIMITS`], or when a line of it is
+/// no longer reached: the list only shrinks. A release build counts no limit.
+fn check_limits(set: &str, b: &Boards) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let known: Vec<(u64, Limit)> = LIMITS.iter().filter(|k| k.0 == set).map(|k| (k.1, k.2)).collect();
+    let new: Vec<_> = b.limits.iter().filter(|l| !known.contains(l)).collect();
+    let gone: Vec<_> = known.iter().filter(|k| !b.limits.contains(k)).collect();
+    assert!(
+        new.is_empty() && gone.is_empty(),
+        "{set}: limits reached on a small board: {new:?}; no longer reached, delete from LIMITS: {gone:?}"
+    );
+}
+
 /// One payment model for listing and paying (#6239; CR 117.1a, 601.2f to 601.2h, 602.2b, 605.3a):
 /// on each seeded board every listed cast and activation completes, and every one the seat can
 /// pay for in one action is listed (`offers --boards`). A finding not in [`KNOWN`] fails, and so
@@ -360,6 +388,7 @@ fn the_seeded_boards_list_what_they_can_pay() {
         "new findings (replay: offers --boards --first SEED --seeds 1 --min --trace): {new:?}; \
          gone, delete from KNOWN: {gone:?}"
     );
+    check_limits("corpus", &b);
 }
 
 /// Boards of the tap-cost card set (`offers --boards --taps`, #6735): seeds whose activation or cast
@@ -382,6 +411,27 @@ fn automatic_payment_leaves_what_a_tap_cost_needs() {
     assert!(b.played >= TAP_SEEDS.len() as u64 * 3 / 4, "{} boards played", b.played);
     let found: Vec<_> = b.found.iter().filter(|(_, f)| f.kind != "ONEOPT").collect();
     assert!(found.is_empty(), "replay: offers --boards --taps --first SEED --seeds 1 --trace: {found:?}");
+    check_limits("taps", &b);
+}
+
+/// Boards of many creatures whose costs tap each other (`offers --boards --herd`): the first eight,
+/// and 57, the first that keeps more tap costs for a second look than there is room for.
+const HERD_SEEDS: &[u64] = &[1, 2, 3, 4, 5, 6, 7, 8, 57];
+
+/// On each of them the engine reaches the limits of [`LIMITS`] and no other.
+#[test]
+fn a_herd_reaches_only_the_known_limits() {
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => {
+            return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    let mut b = Boards::default();
+    boards::run(&pool, &offers::herd::HERD, HERD_SEEDS.iter().copied(), 300, &mut b);
+    assert!(b.played >= HERD_SEEDS.len() as u64 * 3 / 4, "{} boards played", b.played);
+    check_limits("herd", &b);
 }
 
 /// Boards of the hand-cost card set (`offers --boards --hands`, #6751, #6755): on the first three
@@ -405,6 +455,7 @@ fn a_source_paid_with_a_hand_card_leaves_no_dead_end() {
     assert!(b.played >= HAND_SEEDS.len() as u64 * 3 / 4, "{} boards played", b.played);
     let found: Vec<_> = b.found.iter().filter(|(_, f)| f.kind != "ONEOPT").collect();
     assert!(found.is_empty(), "replay: offers --boards --hands --first SEED --seeds 1 --trace: {found:?}");
+    check_limits("hands", &b);
 }
 
 /// Boards of the tap-cost card set whose cast windows listed colours no continuation pays with, for

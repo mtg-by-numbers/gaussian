@@ -20,6 +20,7 @@
 
 use gx_prog::spell::Pips;
 use gx_state::event::mana as unit;
+use gx_state::mutant::limit::{self, Limit};
 use gx_view::act_sets;
 use gx_view::derive::Buffer;
 
@@ -202,7 +203,9 @@ impl TapCost {
         if k < n {
             return Ok((0, group));
         }
-        if n > TAP_SET_MAX || sets(k, n) > SETS_MAX || group.count_ones() as usize > PEERS {
+        if limit::over(Limit::Sets, n > TAP_SET_MAX || sets(k, n) > SETS_MAX)
+            || limit::over(Limit::Peers, group.count_ones() as usize > PEERS)
+        {
             return unsure(cx, seat, own, (0, group));
         }
         let held = held.get(..k).unwrap_or(&[]);
@@ -250,7 +253,7 @@ impl TapCost {
         })?;
         if open != 0 && again {
             // The walk pairs a tap cost with a helper before it knows the total.
-            if turn * OTHERWISE > WALKS {
+            if limit::over(Limit::Walks, turn * OTHERWISE > WALKS) {
                 return unsure(cx, seat, own, (group & !open & !dead, open | dead));
             }
             some_set(held, None, n, &mut |set| {

@@ -1,0 +1,30 @@
+# The control of two-attackers-damage-prevented-at-once-mills-for-each: one of the two
+# creatures attacks, and p2 mills 5 cards (CR 615.5, 701.17a).
+scenario one-attackers-damage-prevented-mills-once
+cites 615.5 701.17a
+source cr-rule 615.5
+seats 2
+format commander
+tag replace damage mill combat oracle
+def "Stand-in Ward" oracle 2e3ec514-fc9e-4964-a493-2a6cc9e63630
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Stand-in Ward"
+card p1 battlefield "Ember Drake" as @a
+card p1 battlefield "Ember Drake" as @b
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 30
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+life p2 40
+count p2 graveyard 5
+count p2 library 25

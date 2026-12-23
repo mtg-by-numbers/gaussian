@@ -18,6 +18,7 @@
 
 use gx_prog::spell::{Ability, Leg};
 use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::limit::{self, Limit};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::ViewId;
 
@@ -135,7 +136,7 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if k <= need {
         return Ok(false);
     }
-    if need > TAP_SET_MAX || sets(k, need) > SETS_MAX {
+    if limit::over(Limit::Sets, need > TAP_SET_MAX || sets(k, need) > SETS_MAX) {
         return Ok(true);
     }
     some_set(contested, None, need, &mut |set| {

@@ -2,6 +2,7 @@
 
 use gx_prog::spell::{GENERIC, Pips, SNOW};
 use gx_state::event::mana as unit;
+use gx_state::mutant::limit::{self, Limit};
 
 use super::{Cand, MAX_CANDS, MAX_NODES, MAX_PLANS, TYPE_BITS, Yield, add_cand, sort_by_key};
 use crate::mana::{self, Supply};
@@ -204,7 +205,7 @@ impl Minimals {
                 *slot = m;
                 self.len += 1;
             }
-            None => self.full = true,
+            None => self.full = limit::over(Limit::Plans, true),
         }
     }
 }
@@ -427,7 +428,7 @@ impl<'a> Search<'a> {
         while idx < self.cands.len() && banned & self.class.get(idx).copied().unwrap_or(0) != 0 {
             idx += 1;
         }
-        if self.nodes >= MAX_NODES {
+        if limit::over(Limit::Nodes, self.nodes >= MAX_NODES) {
             return Step::Budget;
         }
         self.nodes += 1;
@@ -508,7 +509,7 @@ impl<'a> Search<'a> {
         cur: Acc,
         out: &mut Minimals,
     ) -> Each {
-        if self.nodes >= MAX_NODES {
+        if limit::over(Limit::Nodes, self.nodes >= MAX_NODES) {
             out.budget = true;
             return Each::Stop;
         }

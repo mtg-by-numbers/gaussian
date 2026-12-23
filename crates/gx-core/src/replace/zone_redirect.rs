@@ -240,11 +240,7 @@ fn next_mill_card<G: EmitStore + ?Sized>(g: &mut G, rows: &Rows<'_>, seat: u8) -
             incarnation: r.slots.get(usize::from(slot))?.incarnation,
         }
         .to_u32();
-        if !rows
-            .rows()
-            .iter()
-            .any(|row| row.event_kind() == Some(K::ZoneMove) && row.a == obj)
-        {
+        if !super::then::moves(rows, obj) {
             return Some(obj);
         }
     }

@@ -13,6 +13,7 @@ use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::limit::{self, Limit};
 use gx_state::rng::ChanceSource;
 use gx_view::act_sets;
 use gx_view::derive::{Buffer, ViewId};
@@ -207,11 +208,13 @@ impl<'a> Budget<'a> {
     fn note_starved(&mut self, slot: u16) {
         let n = usize::from(self.n_starved);
         let last = n.checked_sub(1).and_then(|k| self.starved.get(k));
-        if last.is_none_or(|&l| l != slot)
-            && let Some(e) = self.starved.get_mut(n)
-        {
-            *e = slot;
-            self.n_starved += 1;
+        if last.is_none_or(|&l| l != slot) {
+            if let Some(e) = self.starved.get_mut(n) {
+                *e = slot;
+                self.n_starved += 1;
+            } else {
+                limit::hit(Limit::Starved);
+            }
         }
     }
     /// Counts the tap-leg abilities no free helper fit, once the walk is done.
@@ -822,6 +825,8 @@ fn mark_taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         for c in taken {
             if let Some(e) = pools.by.iter_mut().find(|e| **e == (0, 0)) {
                 *e = (c, slot);
+            } else {
+                limit::hit(Limit::Sackers);
             }
         }
     }

@@ -15,7 +15,7 @@ use gx_state::mutant::limit::{self, Limit};
 /// Record bytes kept free for the rest of a payment. Measured: the largest whole cast or
 /// activation, from its undo mark to its commit, wrote under 5,632 bytes on the seeded
 /// offer boards (`gx-bench`'s `offers --boards`, plain, `--taps`, `--herd` and `--hands`,
-/// seeds 1 to 1,000, every way each pays). This is that largest payment about three times.
+/// seeds 1 to 1,000, the ways the search finds). This is that largest payment about three times.
 /// A rest that needs more still stops as a counted `Capacity::Undo` stall.
 pub(super) const REST: usize = 16 * 1024;
 

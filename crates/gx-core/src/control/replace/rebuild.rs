@@ -210,10 +210,11 @@ fn result_of(d: &Event, r: &Event) -> bool {
         }
         Some(K::LoseLife) => u32::from(r.seat()) == d.b && r.a == d.a,
         Some(K::GainLife) => r.a == d.a,
-        // The combat-damage seat record (D-M1S-1): one per source, so it is
-        // that source's row's result. A dropped damage row takes it: the
-        // record would name a source or a recipient that no longer deals.
-        Some(K::LinkSet) => r.b as u16 == crate::marks::link::DAMAGE_SEAT && r.a == d.a,
+        // The record of damage of any kind to a seat: one per source, so it is
+        // that source's row's result. A dropped damage row takes it: the record
+        // would name a source or a recipient that no longer deals. (The combat
+        // record is no staged row: `act::toxic::seat_record`.)
+        Some(K::LinkSet) => r.b as u16 == crate::marks::link::DAMAGE_SEAT_ANY && r.a == d.a,
         _ => false,
     }
 }

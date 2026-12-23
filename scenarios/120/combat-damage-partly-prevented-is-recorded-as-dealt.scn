@@ -1,0 +1,66 @@
+# Two creatures of p1 attack p2 at once. p2 controls a permanent that prevents 1
+# of the damage each source would deal to p2 (CR 615.1, 615.6). The 1/1 deals none. The 3/3
+# deals 2, and its lifelink gains p1 2 life (CR 120.4, 120.3f). A
+# trigger on combat damage by p1's artifacts sees 2. Each creature's
+# ability then destroys the permanents of the players it dealt combat damage this turn: the
+# 1/1 dealt none and destroys nothing, the 3/3 destroys p2's.
+scenario combat-damage-partly-prevented-is-recorded-as-dealt
+cites 120.4 120.3f 615.6
+source cr-rule 120.4
+seats 2
+format duel
+tag damage filter combat
+def "Small Ledger" artifact creature 1/1 activated {0} "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET" filter-hurt-by-source
+def "Grudge Ledger" artifact creature 3/3 keywords lifelink activated {0} "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET" filter-hurt-by-source
+def "Tin Aegis" artifact replacement damage prevent 1 affected=controller
+def "Brass Watcher" enchantment triggered combat-damage-per-player from "artifact you-control" "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Idle Cog" artifact
+
+[setup]
+card p1 battlefield "Small Ledger" as @small
+card p1 battlefield "Grudge Ledger" as @large
+card p1 battlefield "Idle Cog" as @mine
+card p1 battlefield "Brass Watcher" as @watcher
+card p2 battlefield "Tin Aegis" as @aegis
+card p2 battlefield "Idle Cog" as @victim
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @small p2
+p1 attack @large p2
+p1 pass-to p1 damage
+
+[expect]
+life p2 18
+life p1 22
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 24
+
+[actions]
+p1 activate @small
+p1 pass
+p2 pass
+
+[expect]
+zone @victim battlefield
+zone @aegis battlefield
+
+[actions]
+p1 activate @large
+p1 pass
+p2 pass
+
+[expect]
+zone @victim graveyard
+zone @aegis graveyard
+zone @mine battlefield

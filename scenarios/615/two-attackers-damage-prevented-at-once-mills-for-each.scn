@@ -1,0 +1,32 @@
+# Two real 5/5 creatures (Oracle id c0ce54a1-14a1-45f3-91d0-c57b581afc63) deal combat damage
+# to p2 at once (CR 510.2). A real permanent of p1 (Oracle id 2e3ec514-fc9e-4964-a493-2a6cc9e63630)
+# prevents each one's damage, and p2 mills that many cards for each: the second five are the
+# next five from the top (CR 615.5, 701.17a). p2 loses no life and mills 10 cards.
+scenario two-attackers-damage-prevented-at-once-mills-for-each
+cites 615.5 701.17a
+source cr-rule 615.5
+seats 2
+format commander
+tag replace damage mill combat oracle
+def "Stand-in Ward" oracle 2e3ec514-fc9e-4964-a493-2a6cc9e63630
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Stand-in Ward"
+card p1 battlefield "Ember Drake" as @a
+card p1 battlefield "Ember Drake" as @b
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 30
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 40
+count p2 graveyard 10
+count p2 library 20

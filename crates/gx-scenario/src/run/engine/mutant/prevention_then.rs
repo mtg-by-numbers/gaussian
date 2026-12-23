@@ -19,6 +19,9 @@ group! {
     FromDamagedOnly,
     /// One token is made however much damage was prevented (wrong, CR 615.5).
     FromTokenOnce,
+    /// Two preventions in one batch count the same top cards of the library (wrong,
+    /// CR 615.5; #6992).
+    ThenSameCards,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -29,6 +32,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FromThenDropped, "prevention-from-dropped"),
     (M::FromDamagedOnly, "prevention-from-damaged-only"),
     (M::FromTokenOnce, "prevention-from-token-once"),
+    (M::ThenSameCards, "prevention-then-same-cards"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -73,6 +77,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["615.5"],
         &["a-real-prevention-of-spell-damage-you-deal-to-an-opponent-makes-a-token-for-each-damage"],
     ),
+    (
+        M::ThenSameCards,
+        &["615.5"],
+        &[
+            "two-attackers-damage-prevented-at-once-mills-for-each",
+            "two-attackers-damage-to-you-prevented-at-once-mills-until-the-library-is-empty",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -83,4 +95,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FromThenDropped, "gx-core::replace"),
     (M::FromDamagedOnly, "gx-core::replace"),
     (M::FromTokenOnce, "gx-core::replace"),
+    (M::ThenSameCards, "gx-core::replace"),
 ];

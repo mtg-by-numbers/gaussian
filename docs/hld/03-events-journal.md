@@ -887,8 +887,9 @@ journalled and undone with the rest of the turn. The sweep reads each seat's 48 
 `trigger/cond.rs`). History ids 48 to 63 are reserved for such facts and nothing writes them.
 
 **Per-object marks.** The per-turn class is the id range `0x7E00-0x7EFF` of one registry (`gx-core/src/marks.rs`).
-Id `0x7E02` on a source holds the seat mask it dealt combat damage to; each combat damage row's settlement
-rewrites the row, so a second recipient adds a bit. Id `0x7E03` on a card holds the seat that may cast it until the turn
+Id `0x7E02` on a source holds the seat mask it dealt combat damage to; writing each combat damage row rewrites
+the row in the same batch (it is no row of the batch's replacement staging: nothing replaces a record), so a second
+recipient adds a bit. Id `0x7E03` on a card holds the seat that may cast it until the turn
 ends. A once-each-turn key sets bit 15 on the routine id and stores the turn number; the sweep frees a key whose turn is not
 the current one. When the pool is empty the sweep tests one bitmap word and emits nothing, so a quiet game pays nothing.
 The cost of the links choice is a linear scan of used rows on read, which is why a hot read belongs in a counter or the facts word.

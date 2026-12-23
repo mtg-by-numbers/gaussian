@@ -15,6 +15,7 @@
 
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::limit::{self, Limit};
 use gx_state::rng::ChanceSource;
 use gx_view::act_sets;
 use gx_view::derive::Buffer;
@@ -120,6 +121,10 @@ where
         if skip.skipped(c) || skip.tapped(c) || !act_sets::has_mana(&cx.d.view(), usize::from(c)) {
             continue;
         }
+        if limit::over(Limit::Tried, tried == TRIED) {
+            break;
+        }
+        tried += 1;
         // Engine point (CR 605.3a): the permanent a tap leg may take also
         // makes its own mana.
         let keeps = gx_state::mutant::LIVE && gx_state::mutant::on("tap-alt-fodder-keeps-mana");
@@ -130,10 +135,6 @@ where
             || pays_by(cx, (seat, skip, lost, outer), walk(c, false, spent), pays)?
         {
             return Ok(true);
-        }
-        tried += 1;
-        if tried == TRIED {
-            break;
         }
     }
     Ok(false)
