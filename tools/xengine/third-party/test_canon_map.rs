@@ -1822,6 +1822,15 @@ fn discarded_cards_are_written_for_the_other_side_to_follow() {
     assert_eq!(mad.unwrap(), "R\t7\t3\t1\t1\t0\t17\tc");
 }
 
+/// One card shuffled away as the spell that did it arrives (CR 608.2n) leaves as many cards in the graveyard.
+#[test]
+fn a_card_that_left_a_zone_is_seen_when_another_took_its_place() {
+    assert!(any_left(&[1, 2], &[1, 3]));
+    assert!(any_left(&[1, 2], &[1]));
+    assert!(!any_left(&[1, 2], &[1, 2, 3]));
+    assert!(!any_left::<u16>(&[], &[3]));
+}
+
 /// Each coin flip is written as an `R … f` side record (CR 705.1, 705.2): `0` for heads / won, `1` for tails / lost.
 #[test]
 fn coin_flips_are_written_as_f_records() {

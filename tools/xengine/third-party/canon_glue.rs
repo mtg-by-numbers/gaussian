@@ -926,11 +926,12 @@ fn anothers_item(game: &Game, me: PlayerId, source: ObjectId) -> bool {
     game.state.stack.iter().any(|i| i.object == source && i.controller != me)
 }
 
-/// Whether "yes" to `request` takes cards out of `me`'s graveyard, on a copy of the game.
+/// Whether "yes" to `request` takes cards out of `me`'s graveyard, on a copy of the game. The spell that asks can reach
+/// the graveyard within the same answer (CR 608.2n), so the cards are compared, not their number.
 fn yes_empties_graveyard(game: &Game, me: PlayerId, request: &Request) -> bool {
     let mut copy = game.clone();
-    let cards = |g: &Game| g.state.zone(Zone::graveyard(me)).len();
-    copy.answer(request.id, request.player, Answer::Yes).is_err() || cards(&copy) < cards(game)
+    let cards = |g: &Game| g.state.zone(Zone::graveyard(me)).iter().copied().collect::<Vec<ObjectId>>();
+    copy.answer(request.id, request.player, Answer::Yes).is_err() || any_left(&cards(game), &cards(&copy))
 }
 
 /// The land on top of `me`'s library that a "look at the top card of your library. If it's a land card, you may put it

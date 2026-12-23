@@ -239,6 +239,12 @@ pub fn observed_whole(game: u32, k: u32, seat: u8, after: &[u16]) -> Option<Stri
     (after.len() <= SMALL_LIBRARY).then(|| bottom_line(game, k, seat, after))?
 }
 
+/// Whether something of `before`, a zone's objects, is no longer in it `after`: an object that moves is a new one
+/// (CR 400.7), and others may have come in its place.
+pub fn any_left<T: PartialEq>(before: &[T], after: &[T]) -> bool {
+    before.iter().any(|o| !after.contains(o))
+}
+
 /// The `R … c` line of the cards an answer moved from a hand to its owner's graveyard, in the order they lie there,
 /// the first one put there first: `hand` by ref before the answer, `yard` the graveyard after it. Then those moved to
 /// `exile`: a card with madness is discarded there (CR 702.35a). `None` for no card.
