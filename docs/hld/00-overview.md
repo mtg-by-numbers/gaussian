@@ -125,6 +125,7 @@ not listed here does not exist.
 | | `control::monitor` | the rules monitors: what every reachable position must satisfy, checked by one hook after every `step` and `apply` of an armed thread; test builds only ([00-invariants](00-invariants.md#rules-monitors)) | `check` |
 | | `control::subgame` | `Subgame`: a game inside a game (CR 728.6, 730, [15](15-everything-in.md)) | `frame` |
 | | `control::rad` | the rad counters' inherent triggered ability and the rows it stages (CR 122.1i, 729.1) | `event` |
+| | `control::question` | reads the payment a frame stands in, at its mana window, into a question for `judge` ([05](05-cast-resolve.md#the-judge)) | `check` |
 | | `replace` | the `repl_index` probe and replacement routines (CR 614 to 616) | `index`, `op` |
 | | `chosen` | the creature type or colour an entering permanent chose, as a mark on the object (CR 614.1c, 614.12, 607.2, 205.3m, 105.1) | `event` |
 | | `trigger` | observe: events to triggered abilities, delayed triggers | `index` |
