@@ -6,12 +6,23 @@
 
 gx_alloc::install!();
 
-use gx_front::census::Schema;
+#[path = "named_faces/mod.rs"]
+mod named_faces;
+
 use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::card::Card;
 use gx_front::ir::change::Change;
 use gx_front::lower;
 use gx_front::ogram;
+
+/// The pinned release, or `None` when it is absent.
+fn release() -> Option<ogram::Release> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("given_anyof: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    Some(ogram::Release::open(&dir).expect("the pinned release checks"))
+}
 
 /// Gives "when you draw your third card each turn or cast a noncreature spell,
 /// put a counter on this" to the creature it is attached to.
@@ -28,19 +39,13 @@ const ATTACKS_OR_BLOCKS_IF: &str = "9da7e8b5-887d-4174-b7aa-982fd052fcd1";
 const LIFE_ONCE_EACH_TURN: &str = "fcae4f9d";
 
 fn lowered(id: &str) -> Option<Result<Card, Vec<String>>> {
-    let Some(dir) = ogram::default_dir() else {
-        println!("given_anyof: SKIP: {}", ogram::ABSENT);
-        return None;
-    };
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema types");
+    let (schema, faces) = named_faces::faces(release, include_str!("given_anyof.rs"))?;
     let mut out = None;
-    rel.faces(|f, _| {
+    for f in faces {
         if f.oracle_id.starts_with(id) && f.pool && f.layout == "normal" && f.status == "unique" {
             out = Some(lower::judge(&schema, f).map(|l| l.card));
         }
-    })
-    .expect("faces decode");
+    }
     Some(out.expect("the card is in the release"))
 }
 
