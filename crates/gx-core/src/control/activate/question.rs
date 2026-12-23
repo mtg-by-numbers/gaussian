@@ -307,7 +307,9 @@ fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a.left |= left::LEG;
         return Ok(());
     };
-    if u.fee == 0 && (limit == 0 || u.tap || u.leaves) {
+    // Engine point (wrong): each colour is an ability of its own, and the judge runs out of steps.
+    let apart = u.fee == 0 && (limit == 0 || u.tap || u.leaves);
+    if apart && gx_state::mutant::on("judge-colour-rows-apart") {
         return a.add_use(u);
     }
     // A choice of colours is a row for each (CR 106.1b): they are one ability, with one limit.

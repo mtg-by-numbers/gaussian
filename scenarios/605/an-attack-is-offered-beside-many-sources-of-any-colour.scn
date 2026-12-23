@@ -1,0 +1,41 @@
+# An attack costs {2}, and six real cards of the attacking player make mana, most of any colour and
+# by tapping other permanents. The attacker taps first (CR 508.1f). With "Card F" or "Card G"
+# attacking, the land "Card C" makes {C}, and "Card D" taps itself and the other untapped creature for
+# one more, so each may attack (CR 508.1h, 508.1i, 605.3a). With "Card D" attacking only the land is
+# left to make mana: the rest cost mana, need two untapped creatures of a type or a card in the
+# empty graveyard. So it may not.
+scenario an-attack-is-offered-beside-many-sources-of-any-colour
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana oracle
+def "Card A" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+def "Card B" oracle c5a4d485-ab9c-48bb-866f-448b1f7707cc
+def "Card C" oracle 152e7e91-4eda-4e72-a9fb-bd5cb2e68239
+def "Card D" oracle 0a356d04-2e86-435b-9766-27b93b468a61
+def "Card E" oracle 420290d9-7bb9-4e5a-82ec-c777152ccc72
+def "Card F" oracle 667c5676-7a18-4fa9-b965-b26797538e23
+def "Card G" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+
+[setup]
+card p2 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Card D" as @d
+card p1 battlefield "Card E" as @e
+card p1 battlefield "Card F" as @f
+card p1 battlefield "Card G" as @g
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @f p2
+offered attack @g p2
+not-offered attack @d p2

@@ -480,6 +480,18 @@ impl Payment {
         to
     }
 
+    /// What the judge says of the cast at `at`, which is not begun.
+    pub fn said(&mut self, at: &mut Spot) -> Answer {
+        let seat = self.seat;
+        self.with(at, |cx| {
+            let mut slots = cx.g.slots.iter();
+            let slot = slots.position(|s| s.zone == zone::hand(seat.into()) && s.card == SPELL);
+            let cast = legal::code(legal::class::CAST, (slot.unwrap() as u32) << 8);
+            let asked = question::play(cx, seat, cast, 0).unwrap();
+            asked.says(&question::Change::default())
+        })
+    }
+
     /// What the judge's plan for the payment at `at` activates first ([`question::Way::act`]), and
     /// the slots that it takes, then those the play's own cost does. `Err` where it has no plan. Asked as if no mana ability cost `forgets`.
     pub fn planned(

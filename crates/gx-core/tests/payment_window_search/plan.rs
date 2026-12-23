@@ -9,8 +9,9 @@ use super::engine::{Payment, Seen, Spot};
 use super::player::{Ask, At, Bill, Move};
 use super::{CARDS, Cost, Draw, Mode, Pips, STARTS, at, costs, first};
 
-/// Sources that cost {1}, of one colour a row and of two units, beside what pays for them.
-const BOARDS: [&[&str]; 7] = [
+/// Sources that cost {1}, of one colour a row and of two units, beside what pays for them; and one
+/// with a row for each of three colours that taps itself and another creature.
+const BOARDS: [&[&str]; 12] = [
     &["LENS", "KEY"],
     &["KEY", "PRISM"],
     &["COMBO", "LENS"],
@@ -18,6 +19,11 @@ const BOARDS: [&[&str]; 7] = [
     &["COMBO", "KEY", "PEAT"],
     &["PRISM", "COMBO", "PRISM"],
     &["KEY", "KEY", "LENS", "PRISM"],
+    &["BEACON", "HUSK"],
+    &["BEACON", "BEACON", "HUSK"],
+    &["BEACON", "PEAT", "KEY"],
+    &["BEACON", "BEACON", "MOSS", "HUSK"],
+    &["BEACON", "CHOIR", "HUSK", "HUSK"],
 ];
 
 /// A caller, or a question, that is wrong.
