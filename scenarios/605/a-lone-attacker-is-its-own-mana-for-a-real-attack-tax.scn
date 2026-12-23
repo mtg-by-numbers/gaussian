@@ -1,0 +1,70 @@
+# Under a tax of {2} for each attacking creature, a seat whose only creature
+# sacrifices itself for mana, and a seat whose only creature another permanent
+# sacrifices for mana, may each declare that creature: it taps, then pays the
+# tax by leaving, and nothing attacks (CR 508.1f, 508.1i-508.1k; #6765).
+scenario a-lone-attacker-is-its-own-mana-for-a-real-attack-tax
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag combat mana multiplayer oracle
+def "Card A" oracle f792f40d-1d37-4854-98da-e4020c6a44d4
+def "Card B" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+def "Card C" oracle 000d5588-5a4c-434e-988d-396632ade42c
+def "Card D" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Card A" as @self
+card p2 battlefield "Card B" as @tax
+card p3 battlefield "Card C" as @fodder
+card p3 battlefield "Card D" as @outlet
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+offered attack @self p2
+
+[actions]
+p1 attack @self p2
+
+[expect]
+decision p1 choose attackers
+
+[actions]
+p1 activate @self
+
+[expect]
+zone @self graveyard
+out-of-combat @self
+
+[actions]
+p1 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers
+offered attack @fodder p2
+
+[actions]
+p3 attack @fodder p2
+p3 activate @outlet sacrifice @fodder
+
+[expect]
+zone @fodder graveyard
+out-of-combat @fodder
+life p2 40

@@ -87,6 +87,7 @@ mod walk;
 mod xcost;
 
 pub(in crate::control) use afford::Afford;
+pub(in crate::control) use bar::pays_tapped;
 pub(crate) use bar::try_frame_bar;
 pub use bar::{Bar, barred, frame_bar};
 pub(crate) use chosen::try_first_filter_or_chosen;

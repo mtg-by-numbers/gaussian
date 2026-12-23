@@ -409,7 +409,13 @@ Attack requirements (`MUST_ATTACK` rule bit and goad, 508.1d), block
 requirements (`BlockRequire`, `BeBlockedRequire`, `LureRequire` through
 `combat::solver`, 509.1c), and per-creature attack/block mana costs
 (`AttackCost`, `BlockCost` through `combat::checks` and `combat::pay`,
-508.1a, 508.1g-508.1j, 509.1d-509.1f) are built.
+508.1a, 508.1g-508.1j, 509.1d-509.1f) are built. An attack is offered when its
+cost can be paid once the chosen creatures are tapped (508.1f): such a creature
+gives no `{T}` mana and no other cost taps it, but its mana abilities with no
+`{T}` count, and so does a mana ability that sacrifices it (508.1i, 508.1k).
+When that count falls short, a second one leaves the chosen creatures out: an
+ability of theirs that taps others need not be used (605.3a;
+`activate::bar::pays_tapped`).
 
 Myriad (702.116a, 702.116b) is one `On::Attacks` row per instance
 (`gx-compile::mech::myriad`): the controller's `CHOOSE_MAY` for each opponent

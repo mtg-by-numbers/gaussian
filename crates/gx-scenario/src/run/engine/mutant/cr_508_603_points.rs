@@ -71,6 +71,14 @@ group! {
     /// With no attackers only the declare blockers step is skipped: the combat
     /// damage step still happens (CR 508.8).
     DamageStepKeptWithoutAttackers,
+    /// A creature that taps to attack is left out of what can pay the cost to
+    /// attack: its mana ability with no `{T}` is not counted, and nothing may
+    /// sacrifice it for mana (CR 508.1i, 508.1k).
+    DeclaredAttackerPaysNothing,
+    /// The mana an attack may be paid with is counted as if a chosen attacker's
+    /// ability that taps other creatures had to be used, though another source
+    /// makes more of them (CR 508.1i, 605.3a).
+    DeclaredAttackerAlwaysTapsOthers,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -97,6 +105,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LastEnterAttackingWins, "last-enter-attacking-wins"),
     (M::AttackedClearedOnRemoval, "attacked-cleared-on-removal"),
     (M::DamageStepKeptWithoutAttackers, "damage-step-kept-without-attackers"),
+    (M::DeclaredAttackerPaysNothing, "declared-attacker-pays-nothing"),
+    (M::DeclaredAttackerAlwaysTapsOthers, "declared-attacker-always-taps-others"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -194,6 +204,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-combat-without-attackers-skips-to-end-of-combat",
         ],
     ),
+    (
+        M::DeclaredAttackerPaysNothing,
+        &["508.1i", "508.1k", "605.3a"],
+        &[
+            "an-attacker-pays-its-attack-cost-by-sacrificing-itself-for-mana",
+            "an-attacker-is-sacrificed-to-another-source-to-pay-its-attack-cost",
+            "a-lone-attacker-is-its-own-mana-for-a-real-attack-tax",
+        ],
+    ),
+    (
+        M::DeclaredAttackerAlwaysTapsOthers,
+        &["605.3a"],
+        &["an-attacker-need-not-tap-the-creatures-another-source-taps-for-more"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -220,4 +244,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LastEnterAttackingWins, "gx-core::exec"),
     (M::AttackedClearedOnRemoval, "gx-core::control::combat::declared"),
     (M::DamageStepKeptWithoutAttackers, "gx-core::control::turn"),
+    (M::DeclaredAttackerPaysNothing, "gx-core::control::activate::bar"),
+    (M::DeclaredAttackerAlwaysTapsOthers, "gx-core::control::activate::bar"),
 ];

@@ -1,0 +1,82 @@
+# The costs to attack are paid after the chosen creatures tap (CR 508.1f,
+# 508.1h-508.1j). A tapped creature can still be sacrificed (CR 701.21a), so
+# another permanent's mana ability may sacrifice an attacker for the mana that
+# attacker, or another one, costs; only creatures still controlled become
+# attacking creatures (CR 508.1k). Each creature is sacrificed once (CR 118.3):
+# one creature that makes one mana either way does not pay two.
+scenario an-attacker-is-sacrificed-to-another-source-to-pay-its-attack-cost
+cites 508.1f 508.1i 508.1j 508.1k
+source cr-rule 508.1i
+seats 4
+format commander
+tag combat mana multiplayer
+def "Bone Altar" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} cost sacrifice 1 "creature"
+def "Bone Bowl" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C} cost sacrifice 1 "creature"
+def "Toll Boar" creature 3/3 attack-cost "{2}" self
+def "Toll Spark" creature 0/1 attack-cost "{2}" self activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C} cost sacrifice this
+
+[setup]
+card p1 battlefield "Bone Altar" as @altar
+card p1 battlefield "Toll Boar" as @boar
+card p1 battlefield "Toll Boar" as @other
+card p2 battlefield "Bone Bowl" as @bowl
+card p2 battlefield "Toll Spark" as @spark
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @boar p2
+offered attack @other p3
+
+[actions]
+p1 attack @boar p2
+
+[expect]
+decision p1 attackers attackers
+offered attack @other p3
+
+[actions]
+p1 attack done
+
+[expect]
+decision p1 choose attackers
+offered activate @altar 0
+
+[actions]
+p1 activate @altar sacrifice @other
+p1 choose done
+
+[expect]
+attacking @boar
+tapped @boar
+zone @other graveyard
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 37
+# No attack is offered, so none is asked for.
+decision p2 priority attackers
+out-of-combat @spark
+untapped @spark
