@@ -1,0 +1,43 @@
+# An Equipment that is also a creature cannot be attached to anything (CR 301.5c). Card D makes one of two like
+# Equipment a creature; a spell then attaches any number of them to a creature the player chooses. Only the other
+# one is a choice (CR 608.2d).
+scenario a-real-equipment-that-is-a-creature-is-no-choice-to-attach
+cites 701.3
+source cr-rule 701.3
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 3d5b6151-d985-423b-8ade-f00958bbd3f6
+def "Card B" oracle 87449f64-9500-4967-a073-cde19824e087
+def "Card C" oracle 04979f18-1ba8-47a3-a078-ab6b84bfac72
+def "Card D" oracle 4acacdd2-a736-43a2-ad67-891b9bd124f8
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 battlefield "Card B" as @c
+card p1 battlefield "Card C" as @alive
+card p1 battlefield "Card C" as @plain
+card p1 battlefield "Card D" as @animist
+mana p1 {2}{G}{1}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @animist target @alive
+p1 pass
+p2 pass
+p1 cast @spell
+p1 pass
+p2 pass
+p1 choose @c
+[expect]
+decision p1 choose
+offered choose @plain
+not-offered choose @alive
+[actions]
+p1 choose @plain
+[expect]
+attached @plain @c
+unattached @alive

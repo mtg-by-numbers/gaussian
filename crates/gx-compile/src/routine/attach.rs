@@ -20,7 +20,7 @@ use super::{
     filter_ref_regs, operand::emit_choose_hand_word, player, resolve_obj,
 };
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_prog::op::{choose_hand, choose_objs};
 
 /// Compiles `Effect::Attach { what, to }`.
@@ -107,14 +107,7 @@ pub(super) fn choose_host(
         t.lines.push(format!("CHOOSE_OBJ r{s}, {f}, r{k}"));
     } else {
         // The set's own filter, read from the ability's controller, says whose.
-        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
-        let f = filter_ref_regs(c, filter, t)?;
-        let m = t.reg()?;
-        let head = t.pc();
-        t.lines
-            .push(format!("FOR_EACH_OBJ r{m}, {f}, #{}", head + 3));
-        t.lines.push(format!("SET_ADD s{s}, r{m}, #0"));
-        t.lines.push(format!("NEXT #{head}"));
+        members(filter, s, c, t)?;
         // Wrong compile (CR 608.2d): a permanent it cannot be attached to is a
         // choice too, and picking it does nothing.
         if !crate::toggle::on("choose-host-offers-what-it-cannot-enchant") {
@@ -137,6 +130,19 @@ pub(super) fn choose_host(
         *l = format!("FOR_EACH_IN r{host}, s{s}, #{end}");
     }
     t.next = mark;
+    Ok(())
+}
+
+/// Puts the battlefield permanents `filter` names into set register `s`.
+fn members(filter: &Filter, s: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+    let f = filter_ref_regs(c, filter, t)?;
+    let m = t.reg()?;
+    let head = t.pc();
+    t.lines
+        .push(format!("FOR_EACH_OBJ r{m}, {f}, #{}", head + 3));
+    t.lines.push(format!("SET_ADD s{s}, r{m}, #0"));
+    t.lines.push(format!("NEXT #{head}"));
     Ok(())
 }
 
@@ -192,8 +198,9 @@ pub(super) fn pick(
 }
 
 /// Compiles `KeywordAct::AttachAnyToChosen { what, player, host }` (CR 701.3a, 608.2d): a
-/// `CHOOSE_OBJS` of exactly one host, a `CHOOSE_OBJS` of any number of `what`, then an
-/// `ATTACH_TO` of each pick to the host (an empty pick of either attaches nothing).
+/// `CHOOSE_OBJS` of exactly one host, the members of `what` that can be attached to it
+/// (`SET_OP` 22 + r), a `CHOOSE_HAND` of any number among them, then an `ATTACH_TO` of
+/// each pick to the host. With no host nothing more is asked.
 pub(super) fn attach_any(
     what: &ObjSet,
     who: &PlayerRef,
@@ -213,11 +220,29 @@ pub(super) fn attach_any(
     } else {
         u8::MAX
     };
-    let things = pick(what, who, (0, max), c, t)?;
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    } = what
+    else {
+        return Err("engine:choose host set".into());
+    };
+    let things = super::sacrifice::free_set(t, "choose host")?;
     let mark = t.next;
     let (h, w) = (t.reg()?, t.reg()?);
     let outer = t.pc();
     t.lines.push(String::new());
+    members(filter, things, c, t)?;
+    // Wrong compile (CR 608.2d): what cannot be attached to the host is a choice too.
+    if !crate::toggle::on("attach-any-offers-what-cannot-be-attached") {
+        t.lines
+            .push(format!("SET_OP s{things}, s{things}, #{}", 22 + h));
+    }
+    let seat = player(who, t)?;
+    let k = t.reg()?;
+    emit_choose_hand_word(k, &seat, 0, max, choose_hand::AMONG, c, t);
+    t.lines.push(format!("CHOOSE_HAND r{things}, #0, r{k}"));
     let inner = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("ATTACH_TO r{w}, r{h}"));

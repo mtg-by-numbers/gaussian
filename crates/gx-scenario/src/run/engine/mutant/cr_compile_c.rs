@@ -152,6 +152,9 @@ group! {
     /// A player who moves an Aura may choose a permanent it cannot be attached
     /// to, and choosing it does nothing (wrong, CR 701.3a, 608.2d).
     ChooseHostOffersWhatItCannotEnchant,
+    /// "Attach any number of Equipment to it" offers an Equipment that cannot be
+    /// attached to that creature (wrong, CR 701.3a, 608.2d).
+    AttachAnyOffersWhatCannotBeAttached,
     /// A returned card's register is not written by the return, so a delayed
     /// ability that holds what the target became finds the object it was
     /// before the exile (wrong, CR 400.7j).
@@ -614,6 +617,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-aura-is-not-moved-to-a-creature-it-cannot-enchant"],
     ),
     (
+        M::AttachAnyOffersWhatCannotBeAttached,
+        &["701.3"],
+        &[
+            "a-real-equipment-that-cannot-be-attached-is-no-choice",
+            "a-real-equipment-that-is-a-creature-is-no-choice-to-attach",
+        ],
+    ),
+    (
         M::PutReturnLeavesTargetRegister,
         &["400.7j"],
         &["the-returned-permanent-is-the-one-exiled-at-the-next-end-step"],
@@ -708,6 +719,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RenownCompiledUndesignated, "gx-compile::routine::renowned"),
     (M::ChooseHostChooserOnly, "gx-compile::routine::attach"),
     (M::ChooseHostOffersWhatItCannotEnchant, "gx-compile::routine::attach"),
+    (M::AttachAnyOffersWhatCannotBeAttached, "gx-compile::routine::attach"),
     (M::PutReturnLeavesTargetRegister, "gx-compile::routine::library"),
     (M::DelayedHoldsCardLeftInExile, "gx-compile::routine::mill_this_way"),
     (M::PayMoveYoursOnly, "gx-compile::routine::pay_chosen"),
@@ -791,6 +803,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::RenownCompiledUndesignated => "renown-compiled-undesignated",
         M::ChooseHostChooserOnly => "choose-host-chooser-only",
         M::ChooseHostOffersWhatItCannotEnchant => "choose-host-offers-what-it-cannot-enchant",
+        M::AttachAnyOffersWhatCannotBeAttached => "attach-any-offers-what-cannot-be-attached",
         M::PutReturnLeavesTargetRegister => "put-return-leaves-target-register",
         M::DelayedHoldsCardLeftInExile => "delayed-holds-card-left-in-exile",
         M::PayMoveYoursOnly => "pay-move-yours-only",

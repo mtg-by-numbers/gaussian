@@ -1,0 +1,41 @@
+# "When you do" printed with "you may exert this as it attacks" is a triggered ability of the attacker, linked to
+# that cost (CR 701.43d, 607.2h), and no reflexive one. Card B makes triggered abilities of its controller's
+# creatures with power 2 or less trigger an additional time, so the exerted attacker's triggers twice (CR 603.2d)
+# and gives +1/+2 twice; the attacker that was not exerted gets nothing.
+scenario a-real-creature-doubles-the-when-you-do-trigger-of-an-exerted-attacker
+cites 603.2d 701.43d
+source cr-rule 603.2d
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 04dc245b-011f-4207-ab5c-1528037200f5
+def "Card B" oracle 245d0ccf-87b6-460a-8b99-9e2079f2d375
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card A" as @other
+card p1 battlefield "Card B" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @other p2
+p1 attack done
+p1 choose yes
+p1 choose no
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+[expect]
+stats @a 4 5
+stats @other 2 1

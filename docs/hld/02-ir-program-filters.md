@@ -1324,7 +1324,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `NE` | 0x1B | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | [02](#algorithms) |
 | `LT` | 0x1C | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | new |
 | `LE` | 0x1D | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | new |
-| `SET_OP` | 0x1E | `set` left, written | `set` right | `index` clear, copy, union, difference, intersection, or the members of `b` the source (5) or the object of register `r` (6 + r) can be attached to | none | `FrameSet` | [02](#set-registers) | new |
+| `SET_OP` | 0x1E | `set` left, written | `set` right | `index` clear, copy, union, difference, intersection, or the members of `b` the source (5) or the object of register `r` (6 + r) can be attached to, or that can be attached to the latter (22 + r) | none | `FrameSet` | [02](#set-registers) | new |
 | `SET_ADD` | 0x1F | `set` | `obj` | `index` add or remove | none | `FrameSet` | [02](#set-registers) | new |
 | `GET` | 0x20 | `dst` | `obj` | `prop` | `CHARS_BASE`, `CONTROLLER`, `LIFE`, `ATTACH`, `CHARS_COPY`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_PT`, `CHARS_CONTROLLER` | none | [02](#data) | new |
 | `COUNT` | 0x21 | `dst` | `filter` | - | `ZONE`, `ORDER` | none | [02](#evaluation-model) | [02](#algorithms) |

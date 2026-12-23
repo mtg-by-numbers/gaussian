@@ -322,7 +322,7 @@ where
             }
             crate::trigger::suspend::pend_last::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
             if let Some(watch) = siege_watch.filter(|w| w.any()) {
-                crate::trigger::siege::pend_defeated::<J, L, G>(g, d, log, watch, batch)?;
+                crate::trigger::siege::pend_defeated::<J, L, G>((g, d, log), pcx, watch, batch)?;
             }
             crate::trigger::madness::pend_exiled::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
             crate::trigger::repl_reflex::pend::<J, L, G>(g, d, log, (rows, batch))?;

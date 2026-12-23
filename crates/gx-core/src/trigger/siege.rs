@@ -296,16 +296,23 @@ where
 
 /// Phase 4: for every watched Siege that now has 0 defense counters (or left
 /// the battlefield in this batch with `removed >= pre + added`), pends one
-/// [`SIEGE_DEFEAT`] triggered ability with `source = obj` (CR 310.12b).
+/// [`SIEGE_DEFEAT`] triggered ability with `source = obj` (CR 310.12b), as
+/// often as it triggers while the Siege is still there (CR 603.2d).
 #[cold]
 #[inline(never)]
-pub fn pend_defeated<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    log: &mut L,
+pub fn pend_defeated<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    pcx: &mut gx_view::derive::PullCx<'_>,
     watch: &SiegeWatch,
     batch: u16,
-) -> Result<(), TrigError> {
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
+    if pcx.prog.has_trigger_again() {
+        pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
+            .map_err(TrigError::Derive)?;
+    }
     for c in watch.items.iter().take(watch.n) {
         let zero_now = {
             let r = g.regions();
@@ -334,7 +341,10 @@ pub fn pend_defeated<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         };
         let mut w = [0u16; TRIG_RECORD_WORDS];
         bytes_to_words(&pending_to_bytes(&p), &mut w);
-        emit::<J, L, G>(g, d, log, &Event::new(K::TriggerPend, batch), &w)?;
+        let ev = Event::new(K::RemoveCounters, batch).with_a(c.obj);
+        for _ in 0..super::times(g, &*d, pcx.prog, c.obj, &ev) {
+            emit::<J, L, G>(g, d, log, &Event::new(K::TriggerPend, batch), &w)?;
+        }
     }
     Ok(())
 }
