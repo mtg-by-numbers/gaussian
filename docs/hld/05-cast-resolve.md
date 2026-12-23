@@ -1057,7 +1057,9 @@ ability for what it adds past its cost. Where one is used the order and the paym
 Delve takes the cards in the graveyard that no cost took, and what a mana ability sacrificed or
 discarded before (CR 702.66a, 601.2h). Whether the spell has delve is a fact of its own
 (`Question::delves`): with an empty graveyard the set of cards is empty too, and mana abilities can
-still put cards there.
+still put cards there. A replacement that could catch such a card makes a no unknown (CR 614.1a).
+One that exiles every card, and whose source the payment cannot give up, leaves the card out for
+certain (`activate::never_falls`).
 
 **Checked** against a player that makes every activation in every order: `payable_search/judge.rs`
 on the invented cards, from every position the player reaches, and `tests/judge.rs` on dealt

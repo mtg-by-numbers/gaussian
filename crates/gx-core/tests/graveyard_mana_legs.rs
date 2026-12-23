@@ -57,6 +57,8 @@ const EXILED: u16 = 14;
 const ONCE: u16 = 15;
 /// A land: "Add {R}" and "{1}: Add {R}{R}", with one limit of once each turn.
 const ONCE_COSTS: u16 = 16;
+/// An artifact: "{T}, sacrifice a permanent: add {R}".
+const OUTLET: u16 = 17;
 /// A creature: a spell costs {1} more for each creature it targets.
 const TAXER: u16 = 18;
 /// A sorcery with delve costing `{R}` and the sacrifice of a creature, with a target creature.
@@ -78,6 +80,7 @@ const ANY_CARD: [Leg; 1] = [leg_of(spell_legs::EXILE_FROM_GRAVEYARD, 1, 0)];
 const ITSELF: [Leg; 1] = [leg_of(leg::SACRIFICE_SELF, 1, 0)];
 const AWAY: [Leg; 1] = [leg_of(spell_legs::MOVE_SELF_EXILE, 1, 0)];
 const ONCE_A_TURN: [Leg; 1] = [leg_of(leg::ONCE_PER_TURN, 2, 0)];
+const A_PERMANENT: [Leg; 1] = [leg_of(leg::SACRIFICE, 1, 0)];
 const AN_ARTIFACT: [Leg; 1] = [leg_of(leg::TAP_UNTAPPED, 1, ty::ARTIFACT)];
 const FORAGE: [Leg; 1] = [leg_of(spell_legs::FORAGE, 3, ty::ENCHANTMENT)];
 const ESCAPE: [Casting; 1] = [Casting {
@@ -102,7 +105,7 @@ impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let mut f = Face::default();
         f.types = match c {
-            URN | HELPER => ty::ARTIFACT,
+            URN | HELPER | OUTLET => ty::ARTIFACT,
             BODY | SAC | SAC_TOKEN | SAC_THEIRS | EXILED | FORAGER | TAXER => ty::CREATURE,
             FOOD => ty::ENCHANTMENT,
             ESC | TRIPLE | DELVER | RITE | DRY | FREE => ty::SORCERY,
@@ -161,6 +164,7 @@ impl Program for Book {
             (URN, 0) => (&ANY_CARD, &RED),
             (SAC | SAC_TOKEN | SAC_THEIRS, 0) => (&ITSELF, &RED),
             (EXILED, 0) => (&AWAY, &RED),
+            (OUTLET, 0) => (&A_PERMANENT, &RED),
             (HELPER, 0) => (&AN_ARTIFACT, &RED),
             (FORAGER, 0) => (&FORAGE, &TWO_RED),
             (PEAK, 0) => (&[], &RED),
@@ -394,10 +398,14 @@ fn forage_mana_shares_the_graveyard_with_other_exiles() {
 #[test]
 fn delve_counts_a_card_given_up_for_mana_only_where_it_goes_to_the_graveyard() {
     let ask = |bf: &[u16]| run(bf, &[DELVER], &[BODY; 4], Until::Window(1)).2.expect("a window");
-    let kept = [ask(&[SAC_THEIRS]), ask(&[SAC, stub::DIE_TO_EXILE]), ask(&[EXILED])];
     assert_eq!(ask(&[SAC]), Answer::Yes);
-    assert!(kept.iter().all(|&a| a != Answer::Yes), "{kept:?}");
-    assert_eq!(kept[0], Answer::No);
+    assert_eq!(ask(&[SAC_THEIRS]), Answer::No);
+    assert_ne!(ask(&[EXILED]), Answer::Yes);
+    // What exiles every card is there for the whole payment, or it can be given up first.
+    assert_eq!(ask(&[SAC, stub::DIE_TO_EXILE]), Answer::No);
+    let bf = [SAC, OUTLET, stub::DIE_TO_EXILE];
+    let last = run(&bf, &[DELVER], &[BODY; 4], Until::Window(2)).2.expect("a window");
+    assert_ne!(last, Answer::No);
 }
 
 /// CR 702.66a, 601.2g, 601.2h: `{4}{R}` with an empty graveyard. Three creatures give {R} each and

@@ -454,13 +454,17 @@ fn digs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (mut falls, mut could) = (0, false);
     for (i, &slot) in a.slots().iter().enumerate() {
         let bit = cards & 1u32 << i;
-        let s = cx.g.regions().slots.get(usize::from(slot)).copied();
-        let Some(s) = s.filter(|s| bit != 0 && s.owner() == seat) else {
+        let s = cx.g.regions().slots.get(usize::from(slot));
+        if bit == 0 || s.is_none_or(|s| s.owner() != seat) {
             continue;
-        };
-        // Other effects replace a discard than a sacrifice: not looked at.
-        let held = moves && s.zone == zone::hand(usize::from(seat));
-        if a.strays & bit == 0 && !held && activate::falls(cx, (seat, slot), moves) {
+        }
+        // Engine point (wrong): a card that is exiled instead may still come.
+        let sure = moves && !gx_state::mutant::on("judge-delve-awaits-what-is-exiled");
+        // The effect ends when its source goes, which only an object of the question can.
+        if sure && activate::never_falls(cx, (seat, slot), |by| !a.slots().contains(&by)) {
+            continue;
+        }
+        if a.strays & bit == 0 && activate::falls(cx, (seat, slot), moves) {
             falls |= bit;
         } else {
             could = true;
