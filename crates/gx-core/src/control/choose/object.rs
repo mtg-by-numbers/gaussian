@@ -24,16 +24,17 @@
 //! Cost: one `pf::test` per battlefield slot when the choice is posed.
 
 use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::spell::leg;
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, status};
+use gx_state::zone::{self, Cause, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, View, ViewId};
 
 use super::{CKIND, DEST, Pick, REG, SET, byte, set_bytes};
-use crate::control::activate::SLOT_WORDS;
+use crate::control::activate::{SLOT_WORDS, costs};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 
 /// The kind's picks are objects, not answers.
@@ -316,6 +317,61 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             word |= u64::from(hit) << (i % 64);
         }
         if word != 0 {
+            cx.set(base + 8 * k, 8, word)?;
+        }
+    }
+    Ok(())
+}
+
+/// The kind of cost that makes the move of `cause`, for the test that a cost asks (`activate::costs::pick::cant_give`).
+const fn as_cost(cause: Cause) -> Option<u8> {
+    match cause {
+        Cause::Sacrifice => Some(leg::SACRIFICE),
+        Cause::Discard => Some(leg::DISCARD),
+        Cause::Exile => Some(leg::MOVE_EXILE),
+        _ => None,
+    }
+}
+
+/// Whether the sacrifice, discard or exile (`cause`) of the object in slot `i` can't happen (CR 614.17b). Expects
+/// `Chars` pulled.
+pub(crate) fn cant_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cause: Cause,
+    i: usize,
+) -> bool {
+    let owner = cx.g.regions().slots.get(i).map_or(0, |sl| sl.owner());
+    as_cost(cause).is_some_and(|k| costs::cant_give(cx, k, i, owner))
+}
+
+/// Takes the mark off each candidate of the frame at `at` whose sacrifice, discard or exile (`cause`) can't happen
+/// (CR 608.2d, 614.17b).
+pub(crate) fn leave_out_forbidden<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    cause: Cause,
+) -> Result<(), StepError> {
+    if !as_cost(cause).is_some_and(|k| costs::gives_watched(cx, k)) {
+        return Ok(());
+    }
+    let s = cx.g.regions().slots.len();
+    let base = usize::from(at) + SET + set_bytes(s);
+    for k in 0..s.div_ceil(64) {
+        let marked = cx.read(base + 8 * k, 8);
+        let (mut left, mut word) = (marked, marked);
+        while left != 0 {
+            let bit = left.isolate_lowest_one();
+            left ^= bit;
+            if cant_move(cx, cause, 64 * k + bit.trailing_zeros() as usize) {
+                word ^= bit;
+            }
+        }
+        if word != marked {
             cx.set(base + 8 * k, 8, word)?;
         }
     }

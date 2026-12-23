@@ -1,0 +1,41 @@
+# A resolving spell makes its controller sacrifice a creature they choose. Of three creatures one can't be sacrificed, so
+# it is no choice (CR 608.2d, 614.17b).
+scenario a-sacrifice-chosen-as-a-spell-resolves-offers-only-what-may-be-sacrificed
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag choice replace
+def "Card A" creature 2/2 ability "Stub Vanilla"
+def "Card B" sorcery cost {0} does "CHOOSE_OBJ r0, #0, ctx.controller; MOVE_SET s0, #3, #2; RET" filter "creature you-control"
+def "Card C" creature 2/2 ability "Stub Cant Be Sacrificed"
+
+[setup]
+card p1 battlefield "Card C" as @kept
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card A" as @b
+card p1 hand "Card B" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+not-offered choose @kept
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 priority main1
+zone @a graveyard
+zone @b battlefield
+zone @kept battlefield

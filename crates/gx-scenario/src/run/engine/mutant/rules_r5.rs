@@ -128,6 +128,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spells-sacrifice-cost-cannot-use-a-permanent-that-cant-be-sacrificed",
             "a-real-ability-that-sacrifices-a-creature-is-not-offered-while-none-can-be-sacrificed",
             "a-real-forage-cost-offers-no-food-that-cant-be-sacrificed",
+            "a-real-optional-sacrifice-is-not-offered-when-nothing-may-be-sacrificed",
+            "a-sacrifice-chosen-as-a-spell-resolves-offers-only-what-may-be-sacrificed",
+            "a-real-sacrifice-of-the-source-is-not-asked-about-when-it-cant-happen",
         ],
     ),
     (
@@ -136,6 +139,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-discard-cost-cannot-use-a-card-that-cant-be-discarded",
             "a-real-spells-discard-cost-cannot-use-a-card-that-cant-be-discarded",
+            "a-real-optional-discard-is-not-offered-when-no-card-may-be-discarded",
+            "a-discard-cost-is-not-offered-once-a-resolved-spell-says-no-card-can-be-discarded",
         ],
     ),
     (
@@ -144,6 +149,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "an-exile-cost-cannot-use-a-permanent-that-cant-be-exiled",
             "a-real-spells-exile-cost-cannot-use-a-card-that-cant-be-exiled",
+            "an-exile-chosen-as-a-spell-resolves-is-not-offered-when-nothing-may-be-exiled",
+            "a-real-exile-of-a-dead-creature-is-not-asked-about-when-it-cant-happen",
         ],
     ),
     (

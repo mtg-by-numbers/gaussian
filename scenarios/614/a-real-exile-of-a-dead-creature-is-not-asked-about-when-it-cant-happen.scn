@@ -1,0 +1,35 @@
+# When a creature dies its controller may exile it, and a trigger follows when they do. While nothing can be exiled a yes
+# could do nothing (CR 608.2d, 614.17b), so nobody is asked and no trigger follows.
+scenario a-real-exile-of-a-dead-creature-is-not-asked-about-when-it-cant-happen
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag trigger choice replace oracle
+def "Card A" oracle 426fa8e8-b0f9-4b6c-b22b-04ec2073187a
+def "Card C" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stub Cant Exile" as @guard
+card p1 battlefield "Card A" as @a
+card p1 graveyard "Card B" as @b
+card p1 hand "Card C" as @c
+mana p1 {1}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c target @a
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+zone @a graveyard
+zone @b graveyard
+count p1 stack 0

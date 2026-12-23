@@ -474,6 +474,13 @@ stubs! {
         routine: routine::code(routine::REDIRECT, 0),
         ..ENTER_REDIRECT_DEF
     }];
+    /// "This permanent can't be sacrificed": [`CANT_SACRIFICE`] on its own source alone (CR 614.17b; test card set
+    /// only).
+    CANT_SACRIFICE_THIS = 0xF614, "Stub Cant Be Sacrificed" => [ReplDef {
+        zq: 1 << ZoneClass::Die as u16,
+        class: class::CANT,
+        ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::SELF)
+    }];
     /// "Skip each opponent's steps" (a `StepBegin` drop affecting opponents,
     /// CR 800.4h, 800.4j, 614.10).
     SKIP_OPPONENT_STEP = 0xF800, "Stub Skip Opponent Step" => [

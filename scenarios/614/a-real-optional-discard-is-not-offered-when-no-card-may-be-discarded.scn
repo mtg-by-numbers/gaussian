@@ -1,0 +1,33 @@
+# At the beginning of combat a creature's controller may discard a card to draw one. While cards can't be discarded
+# there is nothing to choose (CR 608.2d, 614.17b), so nobody is asked and no card is drawn.
+scenario a-real-optional-discard-is-not-offered-when-no-card-may-be-discarded
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag trigger choice replace oracle
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle 1189b5d5-ca8f-4b4e-a5f1-91122a485cf3
+def "Card C" oracle 007161cb-a44b-4443-a53a-dfaacc6cfb86
+
+[setup]
+card p2 battlefield "Stub Cant Discard" as @guard
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card C" as @c
+card p1 hand "Card A" as @h
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+zone @h hand
+count p1 hand 1
+count p1 library 8

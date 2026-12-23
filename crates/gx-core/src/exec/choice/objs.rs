@@ -242,6 +242,7 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         } else {
             mixed::begin(cx, frame, seat, &filter, (source_obj, x), ctl)?;
         }
+        super::forbidden::leave_out(cx, f, frame, pc, mixed::SET_REG)?;
         crate::control::choose::clamp_bounds(cx, frame)?;
         return Ok(Flow::Continue);
     }
@@ -324,6 +325,7 @@ pub(super) fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         crate::control::choose::object::within_set(cx, frame, f.at, reg)?;
         crate::control::resolve::put_set(cx, f.at, reg, None)?;
     }
+    super::forbidden::leave_out(cx, f, frame, pc, reg)?;
     crate::control::choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
 }
