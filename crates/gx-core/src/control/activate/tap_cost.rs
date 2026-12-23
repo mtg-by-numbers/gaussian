@@ -55,7 +55,7 @@ impl TapCost {
     }
 
     /// The tap leg of `ab`, an ability of the permanent in `src` ([`Self::of_frame`]).
-    fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         (seat, src): (u8, u16),
         ab: &Ability<'_>,

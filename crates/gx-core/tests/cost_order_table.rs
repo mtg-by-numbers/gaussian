@@ -33,11 +33,6 @@ use gx_view::ce::part::{Face, Program};
 
 /// The rows that are wrong today, with the issue that fixes each. It may only shrink.
 const KNOWN: &[(&str, u32)] = &[
-    ("paid: conspire's tap", 6786),
-    ("paid: a required tap", 6786),
-    ("paid: an alternative tap", 6786),
-    ("paid: a flashback tap", 6786),
-    ("paid: a spliced card's tap", 6786),
     ("chance: a cast with no mana in its cost", 6785),
     ("chance: an activation the pool pays", 6785),
 ];

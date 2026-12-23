@@ -10,9 +10,9 @@
 //! than picks owed abandons the cast (CR 118.6): the undo mark rolls it back.
 //! A kicked record's [`leg::SACRIFICE`] leg is paid the same way.
 //!
-//! Cost: `TOTAL` routes a cast here only for the alternative (`flag::ALT`,
-//! before the mana window) and `PAY` after it for a kick with a sacrifice or a
-//! required additional cost (`after_pay`); every other cast never enters.
+//! Cost: `PAY` routes a cast here only when it owes such a part (`after_pay`);
+//! every other cast never enters. The permanents a tap part needs are kept out
+//! of the mana window before it (`tap_leg`).
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
@@ -34,7 +34,6 @@ use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, CURSOR, FLAGS, SEAT, abandon, ask, flag, obj, stage};
 use crate::act::Acted;
 use crate::legal::{Sink, arg_of, class, class_of, code};
-use crate::mana::{self, Supply};
 
 /// Pre-approved additive reserve byte in `CastFrame` (D-ARCH1 rule 6): `0` =
 /// none; `slot + 1` = a tap awaiting a suspended `EventKind::Tap` replacement.
@@ -76,16 +75,6 @@ fn alt_leg<G: gx_state::event::EmitStore>(
         .map(|s| (s.card, s.face))?;
     let rec = prog.casting(card, face).iter().find(|c| c.alternative())?;
     alt_leg_kind(rec.alt.kind).then_some(rec.alt)
-}
-
-/// Whether the spell in `slot` has an alternative-cost tap leg that must be
-/// paid before the mana window (CR 601.2g, 601.2h).
-pub(super) fn pre_mana_alt<G: gx_state::event::EmitStore>(
-    g: &mut G,
-    prog: &dyn gx_view::derive::Program,
-    slot: u16,
-) -> bool {
-    alt_leg(g, prog, slot).is_some_and(|l| l.kind == leg::TAP_UNTAPPED)
 }
 
 /// The non-mana leg of the flashback permission the spell in `slot` was cast
@@ -285,22 +274,17 @@ pub(in crate::control) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 }
 
 /// Stage `COSTS` (CR 601.2b, 601.2h): pay the cast's non-mana leg, or move
-/// on to the next stage (`MANA` after a pre-mana alternative tap leg, else
-/// `COMMIT`). Abandons the cast when the leg cannot be paid (CR 118.6).
+/// on to `COMMIT`. Abandons the cast when the leg cannot be paid (CR 118.6).
 pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
     seat: u8,
 ) -> Result<Flow, StepError> {
-    let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
     let Some(l) = cost_leg(cx, f, o) else {
-        let next = super::splice_legs::after(cx, f, if alt { stage::MANA } else { stage::COMMIT });
-        return cx.set_pc(f.at, next).map(|()| Flow::Continue);
+        return cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue);
     };
-    // Tap legs (alternative or required additional) run before the mana window;
-    // every other leg (post-mana alt legs, kick sacrifices, required costs) commits.
-    let next = if l.kind == leg::TAP_UNTAPPED {
+    let next = if taps_first(&l) {
         stage::MANA
     } else {
         stage::COMMIT
@@ -368,27 +352,11 @@ fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Candidates a tap pick lists past which the mana guard is not applied.
+/// Candidates of a tap leg past which no set of them is searched.
 pub(in crate::control) const GUARD_MAX: usize = 32;
 
-/// Whether the mana that remains without the permanents in `skip` pays the
-/// locked total (CR 601.2g, 601.2h): a permanent tapped as a cost cannot also
-/// be tapped for mana. Pulls `SbaCand` for the potential.
-fn keeps_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-    skip: [Option<u16>; 4],
-) -> Result<bool, StepError> {
-    let t = cx.read_plan(f.at as usize);
-    let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-    super::super::activate::try_potential_into_without(cx, seat, (skip, None), &mut s)?;
-    let admit = super::super::admit::admit(cx, f)?;
-    Ok(mana::pays(&s, &t, admit))
-}
-
-/// Most permanents an alternative cost taps that the mana test follows; a leg
-/// that taps more is tested one pick at a time.
+/// Most permanents a tap leg takes that the mana test follows; a leg that taps
+/// more is tested one pick at a time.
 pub(in crate::control) const TAP_SET_MAX: usize = 4;
 
 /// Whether some set of `k` of `slots`, besides `fixed` when given (itself left
@@ -447,32 +415,8 @@ pub(in crate::control) fn some_set<E>(
     }
 }
 
-/// Whether the pick list of leg `l` is narrowed to the permanents that leave
-/// the mana payable (CR 601.2b, 601.2g, 601.2h): the alternative cost's tap
-/// part, paid before the mana window, on a face with no tap-pay part (its
-/// convoke or improvise taps join the same pool).
-fn guards_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    l: &Leg,
-) -> Result<bool, StepError> {
-    Ok(l.kind == leg::TAP_UNTAPPED
-        && super::convoke::tap_pay_face(cx, f)?.is_none()
-        // The wrong engine (scoped point `AltTapIgnoresMana`) offers every
-        // permanent, one that leaves the mana unpayable among them.
-        && !gx_state::mutant::on("alt-tap-ignores-mana"))
-}
-
 /// Stage `COSTS`'s list: one `CHOOSE` per candidate for the next pick
-/// (CR 601.2b, 601.2h). An alternative cost's tap part lists only the
-/// permanents that leave the total payable when some do, so the caster is
-/// never led into a payment the mana window cannot make, abandoned and
-/// offered again unchanged (CR 601.2g: mana abilities are activated before
-/// costs are paid, in any order the player chooses). With one pick still owed
-/// a candidate is offered when the mana without it pays; with more owed, only
-/// when some set of the other candidates that completes the picks leaves the
-/// mana payable beside it ([`some_set`]; up to [`TAP_SET_MAX`] taps in all, a
-/// leg that taps more is tested one pick at a time).
+/// (CR 601.2b, 601.2h). The mana is paid by now, so any candidate will do.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -491,51 +435,6 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(());
     }
     let l = super::forage_leg::offer(cx, (o, seat), l, picked)?;
-    if guards_mana(cx, f, &l)? {
-        let mut slots = [0u16; GUARD_MAX];
-        let mut n = 0usize;
-        let mut over = false;
-        each(cx, o, seat, &l, |c| {
-            match slots.get_mut(n) {
-                Some(x) => *x = c.slot,
-                None => over = true,
-            }
-            n += 1;
-            true
-        })?;
-        if !over {
-            cx.pull(ViewId::SbaCand)?;
-            let mut keep = [false; GUARD_MAX];
-            let mut any = false;
-            let owed = usize::from(l.n - picked);
-            // The wrong engine (scoped point `AltTapOnePickAtATime`) tests one
-            // pick; so does a leg that owes more taps than the search follows.
-            let owed = if owed > TAP_SET_MAX || gx_state::mutant::on("alt-tap-one-pick-at-a-time") {
-                1
-            } else {
-                owed
-            };
-            let all = slots.get(..n).unwrap_or(&[]);
-            for (i, &si) in all.iter().enumerate() {
-                // The other picks owed must leave the mana payable beside this one.
-                let k = some_set(all, Some(si), owed - 1, &mut |skip| {
-                    keeps_mana(cx, f, seat, skip)
-                })?;
-                if let Some(x) = keep.get_mut(i) {
-                    *x = k;
-                }
-                any |= k;
-            }
-            // None keeps it payable: the cast cannot be paid whichever is
-            // tapped, so every candidate stays listed and it is abandoned.
-            for (&si, &k) in slots.iter().zip(&keep).take(n) {
-                if k || !any {
-                    sink.push(code(class::CHOOSE, u32::from(si) + SLOT_BASE));
-                }
-            }
-            return Ok(());
-        }
-    }
     each(cx, o, seat, &l, |obj| {
         sink.push(code(class::CHOOSE, u32::from(obj.slot) + SLOT_BASE))
     })
@@ -691,28 +590,34 @@ pub(super) fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(have)
 }
 
-/// Whether the cast in frame `f` has a flashback or required additional
-/// [`leg::TAP_UNTAPPED`] leg to pay before the mana window (CR 601.2b, 601.2g,
-/// 601.2h): tapping before `MANA` keeps tapped permanents from also being
-/// tapped for mana.
-#[inline(never)]
-pub(super) fn pre_mana_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The wrong engine (scoped point `TapCostBeforeMana`): a tap leg is paid
+/// before the mana window (CR 601.2g).
+#[inline]
+pub(super) fn tap_before_mana() -> bool {
+    gx_state::mutant::on("tap-cost-before-mana")
+}
+
+/// Whether leg `l` is one [`tap_before_mana`] pays first.
+fn taps_first(l: &Leg) -> bool {
+    tap_before_mana() && l.kind == leg::TAP_UNTAPPED
+}
+
+/// [`taps_first`] for the cast in frame `f`, from stage `TOTAL`: whether it
+/// went to `COSTS`.
+pub(super) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
-) -> bool {
-    let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
-    let prog = cx.env.derive.prog;
-    flashback_leg(cx.g, prog, o.slot).is_some_and(|l| l.kind == leg::TAP_UNTAPPED)
-        || (addl != 0
-            && super::kick_cost::leg(cx.g, prog, o.slot, addl)
-                .is_some_and(|l| l.kind == leg::TAP_UNTAPPED))
-        || super::required_cost::of_slot(cx.g, prog, o.slot, addl)
-            .is_some_and(|l| l.kind == leg::TAP_UNTAPPED)
+) -> Result<bool, StepError> {
+    if !cost_leg(cx, f, o).is_some_and(|l| taps_first(&l)) {
+        return Ok(false);
+    }
+    cx.set(f.at as usize + CURSOR, 1, 0)?;
+    cx.set_pc(f.at, stage::COSTS).map(|()| true)
 }
 
-/// After stage `PAY` (CR 601.2g, 601.2h): a cast with a kick's sacrifice or
-/// a required additional sacrifice or discard pays it now, at `COSTS`, its
+/// After stage `PAY` (CR 601.2g, 601.2h): a cast whose cost has a part that
+/// is no mana (a tap, a sacrifice, a discard) pays it now, at `COSTS`, its
 /// picks counted from zero; every other cast commits. Mana abilities are
 /// activated before costs are paid and the total is paid in any order, so
 /// paying the mana first lets a land tapped for mana be the one sacrificed
@@ -726,29 +631,26 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     let prog = cx.env.derive.prog;
-    let owed = if super::splice_legs::any(cx.g, prog, o, false) {
+    let owed = if super::splice_legs::any(cx.g, prog, o) {
         true
     } else if alt {
-        cx.env.has_casting
-            && alt_leg(cx.g, prog, o.slot).is_some_and(|l| l.kind != leg::TAP_UNTAPPED)
+        cx.env.has_casting && alt_leg(cx.g, prog, o.slot).is_some_and(|l| !taps_first(&l))
     } else {
         (addl != 0
-            && super::kick_cost::leg(cx.g, prog, o.slot, addl)
-                .is_some_and(|l| l.kind != leg::TAP_UNTAPPED))
+            && super::kick_cost::leg(cx.g, prog, o.slot, addl).is_some_and(|l| !taps_first(&l)))
             || (cx.env.has_casting
                 && (super::required_cost::of_slot(cx.g, prog, o.slot, addl)
-                    .is_some_and(|l| l.kind != leg::TAP_UNTAPPED)
+                    .is_some_and(|l| !taps_first(&l))
                     || super::origin::retrace::leg(cx.g, o.slot).is_some()
                     || super::origin::jumpstart::leg(cx.g, o.slot).is_some()
                     || super::origin::escape::leg(cx.g, prog, o.slot).is_some()
-                    || flashback_leg(cx.g, prog, o.slot)
-                        .is_some_and(|l| l.kind != leg::TAP_UNTAPPED)))
+                    || flashback_leg(cx.g, prog, o.slot).is_some_and(|l| !taps_first(&l))))
     };
     // The wrong engine (scoped point `CostLegSkippedAfterMana`) commits
     // without paying the leg.
     if owed && !gx_state::mutant::on("cost-leg-skipped-after-mana") {
         cx.set(f.at as usize + CURSOR, 1, 0)?;
-        super::splice_legs::enter(cx, f, o, false)?;
+        super::splice_legs::enter(cx, f, o)?;
         return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
     }
     cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue)

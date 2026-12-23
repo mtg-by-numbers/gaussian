@@ -32,7 +32,7 @@ use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
 use super::cast::reserve::{set_stuck, stuck_bit};
-use super::cast::{autopay, stage};
+use super::cast::{autopay, stage, tap_leg};
 use super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, activate};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
@@ -46,15 +46,31 @@ pub const ABANDON: u32 = 1;
 /// an `Activate` frame with a chosen cost leg, a source it needs as a
 /// candidate (CR 602.2b, 601.2h); for a `Cast` frame, a mana ability that
 /// gives up a permanent the payment tapped for convoke or improvise
-/// (`convoke::spent`, CR 601.2g, 601.2h).
+/// (`convoke::spent`, CR 601.2g, 601.2h), or that takes one the cast's own
+/// tap cost can no longer spare (`cast::tap_leg`).
 pub fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<activate::Bar, StepError> {
-    if f.kind != FrameKind::Activate {
-        return Ok(super::cast::convoke::spent::bar(cx, f));
+    let legs = tap_leg::find(cx, f);
+    bar_with(cx, f, legs)
+}
+
+/// [`bar`] with the cast's tap legs `legs` already looked for.
+#[inline]
+fn bar_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    legs: Option<tap_leg::Legs>,
+) -> Result<activate::Bar, StepError> {
+    if f.kind == FrameKind::Activate {
+        return activate::try_frame_bar(cx, f);
     }
-    activate::try_frame_bar(cx, f)
+    let spent = super::cast::convoke::spent::bar(cx, f);
+    match legs {
+        Some(at) => tap_leg::barred(cx, f, at, spent),
+        None => Ok(spent),
+    }
 }
 
 /// The payment stage (601.2g): automatic payment's rule when the game
@@ -65,7 +81,8 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     seat: u8,
 ) -> Result<Flow, StepError> {
-    let mut bar = bar(cx, f)?;
+    let legs = tap_leg::find(cx, f);
+    let mut bar = bar_with(cx, f, legs)?;
     cx.pull(ViewId::SbaCand)?;
     // 05 "Automatic payment": the option's rule pays when it can.
     let auto = autopay::autopay_on(cx.g);
@@ -75,6 +92,8 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let admit = super::admit::admit(cx, f)?;
         let taps = if f.kind == FrameKind::Activate {
             activate::TapCost::of_frame(cx, f, seat)?
+        } else if let Some(at) = legs {
+            tap_leg::owed(cx, f, at)?
         } else {
             None
         };

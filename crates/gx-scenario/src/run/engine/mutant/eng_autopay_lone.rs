@@ -34,6 +34,9 @@ group! {
     /// Automatic payment taps for mana a permanent the activation's own tap cost
     /// still needs, so the activation is undone (wrong, CR 602.2b, 601.2h).
     AutopayTapsWhatTheCostNeeds,
+    /// Automatic payment taps for mana a permanent the spell's own tap cost still
+    /// needs, so the cast is undone (wrong, CR 601.2g, 601.2h).
+    AutopayTapsWhatASpellNeeds,
     /// Automatic payment plans the rest of a total from the source whose ability
     /// taps another permanent, or from what it taps (wrong, CR 601.2g, 118.10).
     AutopayPlansFromTheTappingSource,
@@ -60,6 +63,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::AutopayTapsWhatTheCostNeeds,
         "autopay-taps-what-the-tap-cost-needs",
+    ),
+    (
+        M::AutopayTapsWhatASpellNeeds,
+        "autopay-taps-what-a-spells-tap-cost-needs",
     ),
     (M::AutopayPlansFromTheTappingSource, "autopay-plans-from-the-tapping-source"),
     (M::AutopaySpendsAnObjectForAnyType, "autopay-spends-an-object-for-any-type"),
@@ -100,6 +107,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.2b", "601.2g"],
         &["the-payer-leaves-the-land-its-own-tap-cost-needs"],
     ),
+    (
+        M::AutopayTapsWhatASpellNeeds,
+        &["601.2g", "601.2h"],
+        &["the-payer-leaves-the-land-a-spells-tap-cost-needs"],
+    ),
     (M::AutopayPlansFromTheTappingSource, &["601.2g", "118.10"], &["the-payer-plans-the-rest-without-the-source-that-taps-another"]),
     (M::AutopaySpendsAnObjectForAnyType, &["601.2g", "605.3a"], &["the-payer-exiles-a-card-for-the-colour-the-cost-needs"]),
     (M::AutopaySacrificesBeforeTheTap, &["601.2g", "118.3"], &["the-payer-taps-a-source-before-it-sacrifices-it", "the-payer-sacrifices-no-creature-another-source-has-to-tap"]),
@@ -126,6 +138,10 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::AutopayTapsWhatTheCostNeeds,
         "gx-core::control::activate::tap_cost",
+    ),
+    (
+        M::AutopayTapsWhatASpellNeeds,
+        "gx-core::control::cast::tap_leg",
     ),
     (M::AutopayPlansFromTheTappingSource, "gx-core::control::cast::autopay::tap_last"),
     (M::AutopaySpendsAnObjectForAnyType, "gx-core::control::activate::chosen"),
