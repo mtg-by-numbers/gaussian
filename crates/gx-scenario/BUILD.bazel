@@ -125,7 +125,6 @@ gx_tests(
         "activate_index",
         "adventures_mutants",
         "aftermath_mutants",
-        "alike_check",
         "attached_lki_cut",
         "attached_lki_gone",
         "attacking_walker_mutants",
@@ -159,7 +158,6 @@ gx_tests(
         "oracle_face",
         "proliferate_mutants",
         "owed_moves_dirty",
-        "real",
         "sagas_mutants",
         "stand_in_names",
         "becomes_mutant",
@@ -221,7 +219,6 @@ gx_tests(
         "activate_index",
         "adventures_mutants",
         "aftermath_mutants",
-        "alike_check",
         "attacking_walker_mutants",
         "cite_homes",
         "colour_only_mutants",
@@ -252,7 +249,6 @@ gx_tests(
         "oracle_face",
         "proliferate_mutants",
         "owed_moves_dirty",
-        "real",
         "sagas_mutants",
         "stand_in_names",
         "becomes_mutant",
@@ -310,31 +306,24 @@ gx_tests(
         "vizier_trigger_order",
         "vizier_turn_up",
     ],
-    # One run of every wrong engine over the corpus: a target of its own.
-    # Each of the slow census files gets a target of its own (23 to 28 s of test time each on a
-    # busy machine; they filled one 85 s bundle together with the corpus run), and the corpus file's
-    # first mutation shard (29 s) and its corpus run (42 s) one each.
+    # `cite_homes` takes most of a bundle's time by itself. Every check over the whole corpus is
+    # in `corpus`: one process runs each scenario on each engine once, on four threads of its own.
     solo = [
         "cite_homes",
-        "real",
+        "corpus",
     ],
     # `template` took 197 s of 300 s on a busy machine: its three slowest checks are a target of their own.
-    shards = {"alike_check": ["a"], "corpus": ["0", "a"], "template": ["a"]},
-    # Both run every wrong engine over the corpus: four threads of their own each.
-    shard_cpus = {"alike_check_a": 4, "corpus_a": 4},
+    shards = {"template": ["a"]},
+    shard_cpus = {"corpus": 4},
     oracle = ORACLE,
     data = {
         "activate_index": LEDGER_DATA,
         "adventures_mutants": LEDGER_DATA,
         "aftermath_mutants": LEDGER_DATA,
-        # No wrong engine is an unlisted copy of another (scenarios/alike.txt).
-        "alike_check": LEDGER_DATA,
         "attacking_walker_mutants": LEDGER_DATA,
         "choosable_names": LEDGER_DATA,
         # Every scenario parses and passes the dry run; the ledger builds.
         "corpus": LEDGER_DATA,
-        # Fast real-engine corpus pass without mutation proof or ledger derivation.
-        "real": LEDGER_DATA,
         # The trigger and face scenarios and their mutations.
         "trig_faces": LEDGER_DATA,
         # The 301 and 303 scenarios' cited ids are homed where their killing

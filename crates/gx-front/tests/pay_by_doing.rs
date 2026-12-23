@@ -8,11 +8,23 @@
 
 gx_alloc::install!();
 
+#[path = "named_faces/mod.rs"]
+mod named_faces;
+
 use gx_front::census::Schema;
 use gx_front::json;
 use gx_front::lower::{self, ability};
 use gx_front::ogram::{self, FaceRec};
 use gx_ir::effect::Effect;
+
+/// The pinned release, or `None` when it is absent.
+fn release() -> Option<ogram::Release> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("pay_by_doing: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    Some(ogram::Release::open(&dir).expect("the pinned release checks"))
+}
 
 const YOU: &str = r#"{"kind":"AbilityController"}"#;
 const NONE: u32 = u32::MAX;
@@ -295,18 +307,13 @@ fn every_other_shape_keeps_its_refusal() {
 }
 
 fn faces(ids: &[&str]) -> Option<Vec<FaceRec>> {
-    let Some(dir) = ogram::default_dir() else {
-        println!("pay_by_doing: SKIP: {}", ogram::ABSENT);
-        return None;
-    };
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let (_, faces) = named_faces::faces(release, include_str!("pay_by_doing.rs"))?;
     let mut out = Vec::new();
-    rel.faces(|f, _| {
+    for f in faces {
         if ids.contains(&f.oracle_id.as_str()) {
             out.push(f.clone());
         }
-    })
-    .expect("faces");
+    }
     Some(out)
 }
 

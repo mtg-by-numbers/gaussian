@@ -77,14 +77,13 @@ fn validate_scoped_row<M: std::fmt::Debug>(
 }
 
 /// Checks the shard's claim-scoped mutations (`Mutation::scoped`) against the
-/// clean corpus results `good`.
+/// clean corpus results `good`; returns how many runs it judged.
 pub(super) fn check_scoped_shard(
-    root: &Path,
-    inputs: &ledger::Inputs,
     good: &[run::RunResult],
     shard: usize,
     shards: usize,
-) {
+) -> usize {
+    let mut pairs = 0;
     assert!(
         gx_state::mutant::LIVE
             || run::engine::Mutation::variants().all(|m| m.engine_point().is_none()),
@@ -96,16 +95,13 @@ pub(super) fn check_scoped_shard(
         .map(|(_, row)| row)
     {
         if let Err(msg) = validate_scoped_row(m, ids, stems, good, |g| {
-            run::run_file_traced(
-                root,
-                &root.join(&g.path),
-                &inputs.pin,
-                &mut run::CoreEngine::mutant(m),
-            )
+            pairs += 1;
+            super::runs::wrong(m, &g.path)
         }) {
             panic!("{msg}");
         }
     }
+    pairs
 }
 
 #[cfg(test)]

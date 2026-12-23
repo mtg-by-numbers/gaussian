@@ -313,6 +313,16 @@ gx_tests(
         "warp",
     ],
     oracle = ORACLE,
+    # tests/named_faces/mod.rs reads the release once for a file with many single-face tests.
+    extra_srcs = {
+        "any_number_real": ["tests/named_faces/mod.rs"],
+        "chosen_value": ["tests/named_faces/mod.rs"],
+        "damage_replacements": ["tests/named_faces/mod.rs"],
+        "given_anyof": ["tests/named_faces/mod.rs"],
+        "look_arrange": ["tests/named_faces/mod.rs"],
+        "pay_by_doing": ["tests/named_faces/mod.rs"],
+        "zone_replacements": ["tests/named_faces/mod.rs"],
+    },
     compile_data = ["src/lib.rs", "readings.toml"],
     data = {
         "lowered_cache": glob(["src/**/*.rs"]),

@@ -9,6 +9,9 @@
 
 gx_alloc::install!();
 
+#[path = "named_faces/mod.rs"]
+mod named_faces;
+
 use gx_front::census::Schema;
 use gx_front::ir::ability::Ability;
 use gx_front::ir::effect::{Destination, Effect};
@@ -18,6 +21,15 @@ use gx_front::ir::value::Value as Num;
 use gx_front::json::{self, Value};
 use gx_front::lower::{self, ability};
 use gx_front::ogram::{self, FaceRec};
+
+/// The pinned release, or `None` when it is absent.
+fn release() -> Option<ogram::Release> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("look_arrange: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    Some(ogram::Release::open(&dir).expect("the pinned release checks"))
+}
 
 const TOP_CARD: &str = "c02c5547-b9c9-4b2d-9d12-e87bfba8f2d2";
 const FOUND_ON_TOP: &str = "5b8e0913-47e9-4d56-971d-abd91b0f7587";
@@ -59,20 +71,14 @@ fn lib(l: Library) -> Effect {
 type Verdict = (String, Result<Vec<Effect>, Vec<String>>);
 
 fn judged(ids: &[&str]) -> Option<Vec<Verdict>> {
-    let Some(dir) = ogram::default_dir() else {
-        println!("look_arrange: SKIP: {}", ogram::ABSENT);
-        return None;
-    };
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema");
+    let (schema, faces) = named_faces::faces(release, include_str!("look_arrange.rs"))?;
     let mut out = Vec::new();
-    rel.faces(|f, _| {
+    for f in faces {
         if ids.contains(&f.oracle_id.as_str()) {
             let r = lower::judge(&schema, f).map(|l| effects(&l.card.abilities));
             out.push((f.oracle_id.clone(), r));
         }
-    })
-    .expect("faces decode");
+    }
     Some(out)
 }
 

@@ -14,9 +14,9 @@ pub mod monitors;
 
 pub use engine::CoreEngine;
 pub use files::{
-    Credit, RunResult, files, has_site, par_map, prove, prove_by, prove_graded, prove_recording,
-    prove_recording_par, run_file, run_file_traced, run_mutant, run_real, run_real_par, switch_off,
-    threads, verdict_line,
+    Credit, RunResult, Shown, files, has_site, par_map, prove, prove_by, prove_graded,
+    prove_recording, prove_recording_with, run_file, run_file_traced, run_mutant, run_mutant_whole,
+    run_real, run_real_par, shown, switch_off, threads, verdict_line,
 };
 
 use crate::dsl::{self, Arg, Expect, Lined, Problem, Scenario, Setup, Step, Verb};

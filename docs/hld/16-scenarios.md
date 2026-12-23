@@ -727,7 +727,7 @@ the same first `[expect]` fact with the same value read (`gx-ledger --alike`; ea
 a candidate pair is also run on the other's scenarios, up to the first on which the
 two differ). Alike is a suspicion: a copy (the same mistake at the same place) is
 taken out, and the ids only it proved go back to `partial` or `not-impl`; two mistakes
-that show one fact are one line each in `scenarios/alike.txt` (both names, what each does). The `alike_check`
+that show one fact are one line each in `scenarios/alike.txt` (both names, what each does). The `corpus::alike`
 test of `gx-scenario` fails on an alike pair that is not listed and on a listed pair
 that is not alike any more.
 
@@ -924,7 +924,8 @@ nothing in core crates.
 
 - **Determinism.** The same files give the same report byte for byte: inputs are
   read in sorted path order, maps are `BTreeMap`, and nothing reads a clock or a
-  random source.
+  random source. `corpus::run_twice` runs one scenario in twenty twice more and
+  compares the results and the final states' blobs.
 - **One status source.** No rules doc writes a ledger status; the `Reference status`
   column of a rule map is informational evidence about the reference engine only,
   never an input to gaussian's ledger status.

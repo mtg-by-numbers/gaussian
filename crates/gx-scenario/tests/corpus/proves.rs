@@ -69,7 +69,7 @@ fn problems(found: &[(String, Gap, String)], known: &[(&str, Gap, u32)]) -> Vec<
 
 #[test]
 fn every_scenario_passes_and_checks_its_last_action() {
-    let (root, _, raw) = super::clean_corpus();
+    let (root, _, raw) = super::runs::clean();
     let mut found = Vec::new();
     for r in raw {
         let text = std::fs::read_to_string(root.join(&r.path)).expect("read scenario");

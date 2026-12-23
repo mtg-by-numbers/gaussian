@@ -15,6 +15,7 @@
 
 gx_alloc::install!();
 
+use gx_scenario::dsl;
 use gx_scenario::ledger::{self, Home};
 use gx_scenario::run::engine::Mutation;
 use gx_scenario::run::{self, CoreEngine, Outcome, RunResult};
@@ -91,6 +92,7 @@ fn killers(
     file: &Path,
     pin: &ledger::Pin,
     good: &RunResult,
+    pairs: &mut usize,
 ) -> Vec<(String, Vec<String>)> {
     let mut out: Vec<(String, Vec<String>)> =
         good.cites.iter().map(|c| (c.clone(), Vec::new())).collect();
@@ -102,6 +104,7 @@ fn killers(
         if !out.iter().any(|(c, _)| ids.contains(&c.as_str())) {
             continue;
         }
+        *pairs += 1;
         let bad = run::run_file(root, file, pin, &mut CoreEngine::mutant(m));
         if !matches!(bad.outcome, Outcome::Fail(_)) {
             continue;
@@ -116,6 +119,7 @@ fn killers(
         if !stems.contains(&stem) || !out.iter().any(|(c, _)| ids.contains(&c.as_str())) {
             continue;
         }
+        *pairs += 1;
         let (_, why) = run::run_file_traced(root, file, pin, &mut CoreEngine::mutant(m));
         if why != Some(run::Failure::Expectation) {
             continue;
@@ -147,13 +151,15 @@ fn cited_ids_are_homed_where_their_killing_mutation_breaks() {
             }
         }
     }
-    let mut seen = 0;
+    let (mut seen, mut pairs) = (0, 0);
     for file in run::files(&root) {
-        let rel = file.strip_prefix(&root).unwrap_or(&file).to_string_lossy();
-        let good = run::run_file(&root, &file, &inputs.pin, &mut CoreEngine::new());
-        if !good.cites.iter().any(|c| in_groups(c)) {
+        // A run's cites are the parsed file's: a scenario that cites no id of [`GROUPS`] needs no run.
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        if !dsl::parse(&text).is_ok_and(|sc| sc.cited().into_iter().any(in_groups)) {
             continue;
         }
+        let rel = file.strip_prefix(&root).unwrap_or(&file).to_string_lossy();
+        let good = run::run_file(&root, &file, &inputs.pin, &mut CoreEngine::new());
         match good.outcome {
             Outcome::Pass => {}
             Outcome::NotImpl(_) => continue,
@@ -163,7 +169,7 @@ fn cited_ids_are_homed_where_their_killing_mutation_breaks() {
             }
         }
         seen += 1;
-        for (id, ks) in killers(&root, &file, &inputs.pin, &good) {
+        for (id, ks) in killers(&root, &file, &inputs.pin, &good, &mut pairs) {
             if !inputs.pin.has(&id) {
                 problems.push(format!("{rel}: {id} is not in cr-ids.txt"));
             }
@@ -177,6 +183,7 @@ fn cited_ids_are_homed_where_their_killing_mutation_breaks() {
             }
         }
     }
+    println!("cite_homes: {seen} scenarios, {pairs} pairs, {} listed", listed.len());
     assert!(seen >= 3, "found {seen} scenarios citing {GROUPS:?}");
     for (pair, cited) in &listed {
         if !cited {

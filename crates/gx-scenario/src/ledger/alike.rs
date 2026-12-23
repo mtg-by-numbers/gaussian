@@ -382,12 +382,19 @@ pub fn unlisted(wrongs: &[Wrong], pairs: &[Pair], listed: &[Listed]) -> (Vec<Gro
 /// Runs the mutation check over `results` (the clean corpus run) and finds the alike
 /// pairs: every wrong engine's runs, then each candidate pair on one another's
 /// scenarios. Needs a debug build (engine points live). Both `gx-ledger --alike` and the
-/// `alike_check` test read it.
+/// `corpus::alike` test read it.
 pub fn scan(root: &Path, pin: &Pin, results: &[RunResult]) -> (Vec<Wrong>, Vec<Pair>) {
+    scan_with(results, |m, p| run::run_mutant(root, pin, p, m))
+}
+
+/// [`scan`] with the runs made by `run` (a wrong engine and a scenario path).
+pub fn scan_with(
+    results: &[RunResult],
+    run: impl Fn(Mutation, &str) -> run::Shown + Sync,
+) -> (Vec<Wrong>, Vec<Pair>) {
     let mut seen = Vec::new();
-    run::prove_recording_par(root, pin, results.to_vec(), &mut |m, p, f| {
-        seen.push((m.to_string(), p.to_string(), f));
-    });
+    let mut sink = |m: Mutation, p: &str, f| seen.push((m.to_string(), p.to_string(), f));
+    run::prove_recording_with(results.to_vec(), &mut sink, &run);
     let rows = Mutation::all()
         .chain(Mutation::scoped().map(|(m, ids, _)| (m, ids)))
         .map(|(m, ids)| {
@@ -398,8 +405,7 @@ pub fn scan(root: &Path, pin: &Pin, results: &[RunResult]) -> (Vec<Wrong>, Vec<P
         });
     let mut wrongs = collect(rows, seen);
     let pairs = pairs_stopping(&mut wrongs, run::threads(), |name, path| {
-        let m = Mutation::by_name(name)?;
-        run::run_mutant(root, pin, path, m).1
+        run(Mutation::by_name(name)?, path).1
     });
     (wrongs, pairs)
 }
