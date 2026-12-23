@@ -135,6 +135,7 @@ impl<'a> Lister<'a> {
                         || self.bar.bars(slot, &ab)
                         || (self.short && room::withholds(&ab))
                         || !try_ready_in(cx, seat, slot, &ab, true, &mut self.af, 0)?
+                        || !super::costs::spares_outer(cx, (seat, slot), &ab, self.bar)
                     {
                         continue;
                     }
@@ -399,8 +400,11 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let prog = cx.env.derive.prog;
     if want == bit
         && due.is_none()
-        && ability_of(cx.g, &*cx.d, prog, slot, i)
-            .is_some_and(|ab| !super::costs::sacrifices_self(&ab) && !another::taps_another(&ab))
+        && ability_of(cx.g, &*cx.d, prog, slot, i).is_some_and(|ab| {
+            !super::costs::sacrifices_self(&ab)
+                && !another::taps_another(&ab)
+                && super::costs::spares_outer(cx, (seat, slot), &ab, &bar)
+        })
     {
         return Ok(true);
     }

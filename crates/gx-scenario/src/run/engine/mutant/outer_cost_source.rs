@@ -9,20 +9,40 @@ group! {
     /// ability still has to tap or sacrifice, so the cost is left with nothing to pay it with
     /// (CR 118.3, 601.2g broken).
     OuterSourceOffered,
+    /// The payment window lists a mana ability whose only object to give up is that source: it is
+    /// listed, and taking it changes nothing (CR 118.3 broken).
+    OuterSourceCounted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::OuterSourceOffered, "outer-source-offered")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::OuterSourceOffered, "outer-source-offered"),
+    (M::OuterSourceCounted, "outer-source-counted"),
+];
 
-/// No engine point is rule-wide: it is claim-scoped to its scenario.
+/// No engine point is rule-wide: each is claim-scoped to its scenario.
 pub const ALL: &[(M, &[&str])] = &[];
 
-/// Claim-scoped engine points: CR ids and the scenario stems each must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::OuterSourceOffered,
-    &["118.3"],
-    &["a-real-mana-ability-cannot-sacrifice-the-source-it-pays-for"],
-)];
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::OuterSourceOffered,
+        &["118.3"],
+        &["a-real-mana-ability-sacrifices-another-object-than-the-source-it-pays-for"],
+    ),
+    (
+        M::OuterSourceCounted,
+        &["118.3"],
+        &[
+            "a-real-mana-ability-cannot-sacrifice-the-source-it-pays-for",
+            "a-mana-ability-cannot-tap-the-source-it-pays-for",
+        ],
+    ),
+];
 
-/// Where each wrong engine's branch lives.
-pub const HOMES: &[(M, &str)] = &[(M::OuterSourceOffered, "gx-core::control::activate::costs")];
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::OuterSourceOffered, "gx-core::control::activate::costs"),
+    (M::OuterSourceCounted, "gx-core::control::activate::costs"),
+];

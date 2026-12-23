@@ -62,6 +62,7 @@ mod lost;
 mod loyalty;
 mod moved;
 mod outer;
+pub(super) use outer::spares_outer;
 pub(super) mod pick;
 pub(in crate::control) mod power;
 mod progress;

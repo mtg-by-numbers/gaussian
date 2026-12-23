@@ -12,6 +12,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::super::{Ctx, FrameKind, FrameRef, GameStore};
+use super::super::Bar;
 use super::{OBJ, removes_self};
 
 /// The slot of the `Activate` frame under `f` when `ab`, the ability of `f`, is a mana
@@ -32,4 +33,27 @@ pub(super) fn reserved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let theirs = super::super::frame_ability(cx, outer)?;
     let src = ObjRef::from_u32(cx.read(outer.at as usize + OBJ, 4) as u32);
     (theirs.tap || removes_self(&theirs)).then_some(src.slot)
+}
+
+/// Whether mana ability `ab` of the permanent in `slot` can be paid without the
+/// source `bar`'s activation keeps for its own cost ([`reserved`]): a payment window
+/// lists no ability whose cost has only that one object to give up (CR 118.3).
+pub(in super::super) fn spares_outer<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    bar: &Bar,
+) -> bool {
+    match bar.outer_reserved() {
+        // Engine point (CR 118.3): the kept source counts as a candidate.
+        Some(kept) if !ab.costs.is_empty() && !gx_state::mutant::on("outer-source-counted") => {
+            super::payable_without(cx, seat, slot, ab, (Some(kept), None), 0)
+        }
+        _ => true,
+    }
 }
