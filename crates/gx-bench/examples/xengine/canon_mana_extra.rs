@@ -25,6 +25,7 @@ impl<P: Program> CanonSession<'_, P> {
         d: &Decision,
         codes: &[u32],
     ) -> Result<(), &'static str> {
+        self.mana_plan.pays_for = Some(*d);
         let plain = self.plan_in_budget(d, codes);
         if plain != Err("best") || !self.book.has_mana_trigger() {
             return plain;

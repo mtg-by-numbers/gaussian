@@ -66,6 +66,8 @@ const HOARD: u16 = 32;
 const GLEANER: u16 = 38;
 /// Land: `{T}`, forage: add two mana, each `{W}` or `{U}`; any artifact is a Food.
 const ORCHARD: u16 = 40;
+/// Artifact: `{2}`, sacrifice this: nothing.
+const MORSEL: u16 = 41;
 /// Land: `{T}`: add `{G}{G}`, or with a counter of that kind on this `{G}{G}{G}` instead.
 const CAVERN: u16 = 39;
 /// Its routine, as `gx-compile` lays out a conditional amount.
@@ -211,7 +213,7 @@ impl Program for Book {
         let types = match c {
             SP_1..=SP_3WU | SP_UUR | SP_HERD => types::INSTANT,
             SMELTER | FUSE | TORCH | LISTEN | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON
-            | VIAL | SHELL | MUSE => types::ARTIFACT,
+            | VIAL | SHELL | MUSE | MORSEL => types::ARTIFACT,
             DRONE | TEAM | MASCOT => types::ARTIFACT | types::CREATURE,
             STOKER | GIANT | WALL | BRAID | SAGE => types::CREATURE,
             _ => types::LAND,
@@ -336,6 +338,7 @@ impl Program for Book {
             (CAVERN, 0) => (true, &[], &GG_OR_GGG),
             (GLEANER, 0) => (true, &self.forage, &GG),
             (ORCHARD, 0) => (true, &self.forage, &WU),
+            (MORSEL, 0) => (false, &self.sac_self, &[]),
             (PIT, 0) => (false, &self.sac_creature, &[]),
             (WAGON, 0) => (false, &self.tap_power, &[]),
             _ => return None,
@@ -406,10 +409,13 @@ fn pay_with(sp: u16, board: &[u16], activate: bool, n: u32) -> Paid {
         |s, mut o, b| {
             assert!(b.refs.is_sorted());
             let from = s.out.trace.len();
+            let mut steps = 0;
             while let Outcome::Decision(d) = o {
                 if s.stopped || d.kind == DecisionKind::Priority {
                     break;
                 }
+                steps += 1;
+                assert!(steps < 100, "no end: {d:?} {}", &s.out.trace[from..]);
                 o = s.handle_decision(d).expect("pay");
             }
             let trace = &s.out.trace[from..];
@@ -510,6 +516,18 @@ fn a_source_of_any_combination_pays_by_foraging() {
         let board = [&[ORCHARD, WASTE, WASTE, WASTE][..], &[FILLER; 3][..foods]].concat();
         let want = paid(&[0, 1, 2, 3], &[4], 0);
         assert_eq!(pay(SP_3WU, &board, false), want, "{foods} Foods");
+    }
+}
+
+/// A Food whose own ability is paid for is not foraged for that payment: its cost needs it (CR 602.2b, 701.21a). Two
+/// lands pay instead; with another Food that one is given.
+#[test]
+fn a_food_does_not_pay_for_its_own_ability() {
+    for source in [GLEANER, ORCHARD] {
+        let got = pay(FILLER, &[source, MORSEL, WASTE, WASTE], true);
+        assert_eq!((got.tapped, got.given), (vec![2, 3], vec![]));
+        let got = pay(FILLER, &[source, MORSEL, WASTE, WASTE, FILLER], true);
+        assert_eq!((got.tapped, got.given), (vec![0], vec![4]));
     }
 }
 

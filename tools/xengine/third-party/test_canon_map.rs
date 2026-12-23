@@ -2606,3 +2606,15 @@ fn restricted_mana_of_a_colour_the_pool_shows_counts() {
     assert_eq!(pool_units(0, 1, || unreachable!()), 0, "counted from its option, not here");
     assert_eq!(pool_units(2, 2, || 1), 2, "the cost needs one only");
 }
+
+/// CR 701.61a, 605.1a: a mana ability whose cost is to forage, told from an ability that forages for something else; and
+/// what pays it.
+#[test]
+fn a_forage_for_mana_takes_a_food_or_three_cards() {
+    assert!(canon_map::forages_for_mana("{T}, Forage: Add two mana in any combination of colors."));
+    assert!(!canon_map::forages_for_mana("{T}, Forage: Draw a card."));
+    assert!(!canon_map::forages_for_mana("{T}: Add {G}."), "the same source's other ability");
+    assert!(!canon_map::forages_for_mana("When this creature enters, you may forage."));
+    assert!(canon_map::can_forage(1, 0) && canon_map::can_forage(0, 3));
+    assert!(!canon_map::can_forage(0, 2));
+}

@@ -12,20 +12,24 @@
 //! contract's rule and writes a `G` record, so that a trace says how many picks
 //! were made this way and not compared.
 
-use gx_core::control::activate::object_reps;
+use core::mem::offset_of;
+
+use gx_core::control::activate::{self, object_reps};
 use gx_core::control::cast::autopay::plan::{Cand as PlanCand, MAX_CANDS, Yield};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, FrameKind, Topic, frame_at};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{REF_NONE, unpack};
-use gx_prog::spell::{Ability, leg};
+use gx_prog::filter::Filter;
+use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::journal::NoJournal;
+use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::ce::part::Program;
 
 use super::multi::{MAX_ALTS, SlotYield};
 use super::tap_once::{self, Taken};
-use super::{CanonSession, sacrifices_alone};
+use super::{CanonSession, gives_up_self, sacrifices_alone};
 use crate::canon_adapter::St;
 use crate::canon_state::CountingRng;
 
@@ -83,10 +87,63 @@ impl<P: Program> CanonSession<'_, P> {
                 taken.set.push(r);
             }
         }
-        // One Food pays a forage as three cards do (CR 701.61a), and the engine
-        // offers no ability whose cost cannot be paid.
+        // One Food pays a forage as three cards do (CR 701.61a); one that cannot be paid is no
+        // candidate (`forages`).
         let forage = ab.costs.iter().any(|l| l.kind == spell_legs::FORAGE);
         reps.max(u8::from(forage))
+    }
+
+    /// Whether `seat` can pay the forage leg of `ab`, if it has one, in the payment being
+    /// planned: three cards of the graveyard, or a Food the ability paid for does not itself
+    /// give up as its cost (CR 701.61a, 602.2b, 701.21a). The engine lists the ability either way.
+    pub(super) fn forages(&mut self, seat: u8, slot: u16, ab: &Ability<'_>) -> bool {
+        let Some(l) = ab.costs.iter().find(|l| l.kind == spell_legs::FORAGE) else {
+            return true;
+        };
+        let kept = self.window_gives_up();
+        let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
+        let mut log = ();
+        let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(self.g, self.d, &mut log, &mut env);
+        let as_leg = |kind| [Leg { kind, ..*l }];
+        let (cards, foods) = (
+            [Leg {
+                filter: Filter::ANY,
+                ..as_leg(spell_legs::EXILE_FROM_GRAVEYARD)[0]
+            }],
+            as_leg(leg::SACRIFICE),
+        );
+        let of = |costs| Ability {
+            mana: true,
+            costs,
+            ..Ability::default()
+        };
+        let mut food = false;
+        object_reps(&mut cx, seat, slot, &of(&foods[..]), |_, s| {
+            food |= Some(s) != kept;
+        });
+        food || object_reps(&mut cx, seat, slot, &of(&cards[..]), |_, _| {}) > 0
+    }
+
+    /// The permanent whose ability the window being planned pays for, when that ability's cost
+    /// gives it up.
+    fn window_gives_up(&mut self) -> Option<u16> {
+        let d = self.mana_plan.pays_for?;
+        let r = EmitStore::regions(self.g);
+        let f = frame_at(r.frames, r.control.used, d.frame)?;
+        let read = |off: usize| r.frames.get(usize::from(f.at) + off).copied();
+        let word = |off: usize| Some(u16::from_le_bytes([read(off)?, read(off + 1)?]));
+        if f.kind != FrameKind::Activate
+            || read(offset_of!(CastFrame, flags))? & activate::flag::COST_ONLY != 0
+        {
+            return None;
+        }
+        let ab = self
+            .book
+            .ability_by_routine(word(offset_of!(CastFrame, ability))?)?;
+        // The slot is the low half of the object word.
+        gives_up_self(&ab)
+            .then(|| word(offset_of!(CastFrame, obj)))
+            .flatten()
     }
 
     /// Remembers that `code`, the step about to be taken in payment window `d`,

@@ -769,6 +769,17 @@ pub fn taps_untapped(text: &str) -> bool {
     text.lines().filter_map(|l| l.split_once(": ")).any(|(cost, _)| !cost.contains(['"', '(']) && cost.to_ascii_lowercase().contains(" untapped "))
 }
 
+/// Whether `text`, of one ability, is a mana ability whose cost has a forage (CR 701.61a, 605.1a).
+pub fn forages_for_mana(text: &str) -> bool {
+    text.split_once(": ").is_some_and(|(cost, effect)| effect.starts_with("Add ") && cost.split(", ").any(|c| c.eq_ignore_ascii_case("forage")))
+}
+
+/// Whether a forage can be paid by a player with `foods` Foods free for it and `cards` cards in the graveyard: it
+/// sacrifices one Food or exiles three cards (CR 701.61a).
+pub fn can_forage(foods: usize, cards: usize) -> bool {
+    foods > 0 || cards >= 3
+}
+
 /// Whether a split ability line is one [`printed_cost`] counts: a station line, or an activated non-mana ability.
 fn is_printed(&(cost, effect): &(&str, &str)) -> bool {
     // A station line is an activated ability (CR 702.184a), its cost in its reminder text.
