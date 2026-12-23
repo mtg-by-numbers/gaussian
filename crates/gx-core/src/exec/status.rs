@@ -307,6 +307,9 @@ impl Exec<'_> {
                 // An object that phases in is phased out directly again: its
                 // `phased_indirect` bit goes with the phase-in (702.26g).
                 self.mark_indirect(g, si, false, pc)?;
+                if let Some(ev) = crate::control::phasing::leaver_wait_over(g, si) {
+                    self.stage(ev, pc)?;
+                }
                 // CR 723.3c: a prepared permanent has its copy again as it phases in.
                 self.prepare_again(g, d, si, pc)?;
             }

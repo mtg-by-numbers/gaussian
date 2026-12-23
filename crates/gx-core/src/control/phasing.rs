@@ -9,7 +9,9 @@
 //! gets the `phased_indirect` fact (`gx_state::facts`, D-ARCH1; 702.26g), and
 //! an attachment whose bit is set phases in only with its host, never by
 //! itself. One that phased out on its own is not marked and phases in at its
-//! own controller's untap step (702.26a). A permanent phased out "until" an
+//! own controller's untap step (702.26a). What phased out under a player who has left
+//! phases in at the first untap step after that player's next turn would have begun
+//! ([`leaver_turn_passed`]; 702.26n). A permanent phased out "until" an
 //! event waits for that event, not the untap step or its host phasing in
 //! (610.4a). The phasing event changes no zone and no control (702.26d), so
 //! nothing here is a zone change.
@@ -37,6 +39,8 @@ struct Seen {
     /// The `phased_indirect` fact: the object phased out because its host did
     /// (702.26g), so it waits for the host rather than its own untap step.
     indirect: bool,
+    /// The `phase_in_after_leaver` fact ([`leaver_turn_passed`]; CR 702.26n).
+    after_leaver: bool,
 }
 
 /// Whether slot `si` phased out indirectly, with its host (CR 702.26g): one
@@ -110,15 +114,13 @@ fn seen<G: EmitStore>(g: &mut G, bf: u8, i: usize) -> Option<Seen> {
     let r = g.regions();
     let slot = *zone::segment(r.order, r.zones, r.index, bf).get(i)?;
     let s = r.slots.get(slot as usize)?;
-    let indirect = r
-        .facts
-        .get(usize::from(slot))
-        .is_some_and(|w| facts::get(*w, facts::PHASED_INDIRECT) != 0);
+    let w = r.facts.get(usize::from(slot)).copied().unwrap_or(0);
     Some(Seen {
         slot,
         status: s.status,
         base: s.controller(),
-        indirect,
+        indirect: facts::get(w, facts::PHASED_INDIRECT) != 0,
+        after_leaver: facts::get(w, facts::PHASE_IN_AFTER_LEAVER) != 0,
     })
 }
 
@@ -240,6 +242,47 @@ fn put_unattach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// Stages what phases in with the phased-out permanent `s` in the untap step of seat `a`:
+/// nothing when it waits for something else, else itself and what waits for it.
+fn come_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: &mut usize,
+    (a, s): (u8, &Seen),
+    floor: &mut usize,
+) -> Result<(), StepError> {
+    // 702.26a: it phased out under this seat's control (the store
+    // controller is unchanged while it is out, 702.26d; `follow`);
+    // 702.26n: or under that of a seat that has left, whose next turn
+    // would have begun; 702.26g: an indirectly phased-out permanent
+    // waits for its host; 610.4a: one phased out "until" an event
+    // waits for that event, not untap.
+    if !(usize::from(s.base) == usize::from(a) || s.after_leaver)
+        || waits(s.indirect)
+        || phased_until(cx.g, s.slot)
+    {
+        return Ok(());
+    }
+    put(cx, n, K::PhaseIn, s.slot)?;
+    put_unattach(cx, n, s.slot, false)?;
+    put_indirect(cx, n, s.slot, false)?;
+    if s.after_leaver {
+        let ev = after_leaver(cx.g, s.slot, false);
+        stage(cx, *n, ev)?;
+        *n += 1;
+    }
+    // CR 723.3c: a prepared permanent has its copy again as it phases in.
+    remake_copy(cx, n, s.slot, floor)?;
+    let mut at = [0u16; 8];
+    let k = attachments(cx.g, s.slot, true, &mut at);
+    for x in at.iter().take(k) {
+        if !phased_until(cx.g, *x) {
+            put(cx, n, K::PhaseIn, *x)?;
+            put_indirect(cx, n, *x, false)?;
+        }
+    }
+    Ok(())
+}
+
 /// CR 502.1: the active seat's permanents phase out and in, as one batch.
 pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -256,29 +299,7 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     while let Some(s) = seen(cx.g, bf, i) {
         i += 1;
         if s.status & status::PHASED_OUT != 0 {
-            // 702.26a: it phased out under this seat's control (the base
-            // controller is unchanged while it is out, 702.26d); 702.26g: an
-            // indirectly phased-out permanent waits for its host; 610.4a: one
-            // phased out "until" an event waits for that event, not untap.
-            if usize::from(s.base) != usize::from(a)
-                || waits(s.indirect)
-                || phased_until(cx.g, s.slot)
-            {
-                continue;
-            }
-            put(cx, &mut n, K::PhaseIn, s.slot)?;
-            put_unattach(cx, &mut n, s.slot, false)?;
-            put_indirect(cx, &mut n, s.slot, false)?;
-            // CR 723.3c: a prepared permanent has its copy again as it phases in.
-            remake_copy(cx, &mut n, s.slot, &mut floor)?;
-            let mut at = [0u16; 8];
-            let k = attachments(cx.g, s.slot, true, &mut at);
-            for x in at.iter().take(k) {
-                if !phased_until(cx.g, *x) {
-                    put(cx, &mut n, K::PhaseIn, *x)?;
-                    put_indirect(cx, &mut n, *x, false)?;
-                }
-            }
+            come_in(cx, &mut n, (a, &s), &mut floor)?;
         } else {
             let phasing = chars::get(&cx.d.view(), usize::from(s.slot))
                 .is_some_and(|e| e.controller() == a && chars::has(&e, chars::kw::PHASING));
@@ -298,6 +319,63 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     propose(cx, 0, n)?;
     Ok(())
+}
+
+/// The row an effect that phases `si` in clears the `phase_in_after_leaver` fact with, if
+/// it is set: the wait is over (CR 702.26n), and the next phase-out is a new one.
+pub(crate) fn leaver_wait_over<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<Event> {
+    let w = g.regions().facts.get(si).copied()?;
+    // Engine point (CR 702.26n): wrong, a later phase-out does not wait at all.
+    if gx_state::mutant::on("leaver-wait-never-ends") {
+        return None;
+    }
+    (facts::get(w, facts::PHASE_IN_AFTER_LEAVER) != 0).then(|| after_leaver(g, si as u16, false))
+}
+
+/// The row that sets (`on`) or clears the `phase_in_after_leaver` fact of `slot`.
+fn after_leaver<G: EmitStore + ?Sized>(g: &mut G, slot: u16, on: bool) -> Event {
+    let obj = ObjRef {
+        slot,
+        incarnation: (g.regions().slots.get(usize::from(slot))).map_or(0, |s| s.incarnation),
+    };
+    let kind = if on { K::Designate } else { K::Undesignate };
+    Event::new(kind, 0)
+        .with_a(obj.to_u32())
+        .with_c(u32::from(facts::id::PHASE_IN_AFTER_LEAVER))
+}
+
+/// CR 702.26n: the next turn of `seat`, which has left, would have begun. What phased
+/// out under its control phases in during the next untap step, whoever's it is; what
+/// phased out with its host waits for the host (CR 702.26g). `true` when a batch waits in a
+/// `Replace` frame.
+///
+/// Cost: one walk over the battlefield, only where a departed seat's turn is passed over.
+pub(crate) fn leaver_turn_passed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    // Engine point (CR 702.26n): wrong, it waits for ever, or for its owner.
+    if gx_state::mutant::on("leaver-phased-out-waits") {
+        return Ok(false);
+    }
+    let bf = zone::battlefield(cx.layout_seats());
+    let (mut i, mut batch) = (0, None);
+    while let Some(s) = seen(cx.g, bf, i) {
+        i += 1;
+        if s.status & status::PHASED_OUT == 0 || s.base != seat || s.after_leaver || s.indirect {
+            continue;
+        }
+        let b = match batch {
+            Some(b) => b,
+            None => *batch.insert(cx.batch()?),
+        };
+        let mut ev = after_leaver(cx.g, s.slot, true);
+        ev.batch = b;
+        cx.emit_with(&ev, &[])?;
+    }
+    // Its controller gets it before the next turn begins, so it is that player's since then
+    // (CR 302.6).
+    Ok(batch.is_some() && super::follow::sync(cx)?)
 }
 
 /// Whether `slot` is named by a live "until" phase-out delayed record

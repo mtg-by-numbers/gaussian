@@ -1229,6 +1229,12 @@ turn begin, removal from combat) see it.
   an entry's part is `Op::Control` or a slot's `ctl_base` is set. The store
   cannot keep the count: a static's ops live in the program, which the folds
   do not read.
+- Phased out: the walk skips a phased-out permanent, so its store controller stays
+  the player it phased out under, whatever happens to the effect that gave the
+  control (CR 702.26a, 702.26d). `phasing::untap` reads it, and no field is added.
+  Two follow layer 2 while they are out: one whose wait for a departed player is over, so its
+  controller has it before the next turn begins (CR 702.26n, 302.6), and one that no player in
+  the game controls, which is exiled (CR 800.4c).
 - Stamp: after a pass that found nothing to move, the sync stores
   `CHARS_OUT + gen(CONTROLLER)` in the last 4 bytes of `sba_cand`
   ([`sba_cand::follow_seen`]). Both generations only go up, so while the stamp
