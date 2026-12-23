@@ -7,7 +7,10 @@
 //! game, [`done`] closes it into the run's totals.
 
 use std::cell::Cell;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+use gx_policy::watch::Counts;
 
 /// How the games ended, in [`End`] order, and the totals beside them.
 static ENDS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
@@ -15,6 +18,17 @@ static CAPACITY_GAMES: AtomicU64 = AtomicU64::new(0);
 static ALLOC_TOTAL: AtomicU64 = AtomicU64::new(0);
 /// The most real choices one turn of any game had (CR 733.3; report only).
 static MAX_TURN_CHOICES: AtomicU64 = AtomicU64::new(0);
+
+/// What the watch over every game counted, and the games with an undone action.
+static WATCHED: Mutex<(Counts, u64)> = Mutex::new((
+    Counts {
+        actions: 0,
+        undone: 0,
+        repeat: 0,
+        no_answer: 0,
+    },
+    0,
+));
 
 thread_local! {
     /// This thread's game so far: capacity stalls, allocations, the most
@@ -44,6 +58,28 @@ pub fn reset() {
     CAPACITY_GAMES.store(0, Relaxed);
     ALLOC_TOTAL.store(0, Relaxed);
     MAX_TURN_CHOICES.store(0, Relaxed);
+    *WATCHED.lock().unwrap_or_else(|e| e.into_inner()) = Default::default();
+}
+
+/// Adds what the watch over one finished game counted.
+pub fn watched(c: &Counts) {
+    let mut w = WATCHED.lock().unwrap_or_else(|e| e.into_inner());
+    w.0.add(c);
+    w.1 += u64::from(c.undone > 0);
+}
+
+/// The one line every run prints about its games: what the watch counted, and
+/// how many ended at a cap, in a stall or in an error.
+pub fn watched_line() -> String {
+    let n = |e: End| ENDS[e as usize].load(Relaxed);
+    let (c, games) = *WATCHED.lock().unwrap_or_else(|e| e.into_inner());
+    format!(
+        "pair: watched: {c}; games with an undone action {games}, ended by the decision cap {}, by the turn cap {}, stalled {}, in an engine error {}",
+        n(End::DecisionCap),
+        n(End::TurnCap),
+        n(End::Stalled),
+        n(End::Failed),
+    )
 }
 
 /// `n` capacity stalls the engine counted in a step of this thread's game.
@@ -130,6 +166,18 @@ mod tests {
     #[test]
     fn a_game_closes_into_the_summary() {
         reset();
+        let c = Counts {
+            actions: 9,
+            undone: 2,
+            repeat: 4,
+            no_answer: 0,
+        };
+        watched(&c);
+        watched(&Counts {
+            undone: 0,
+            repeat: 1,
+            ..c
+        });
         stalled(2);
         allocated(5);
         GAME.with(|c| c.set((c.get().0, c.get().1, 9)));
@@ -139,7 +187,13 @@ mod tests {
             summary(),
             "{\"games\":2,\"ended\":1,\"deccap\":0,\"turncap\":1,\"stalled\":0,\"engine_errors\":0,\"capacity_stalled\":1,\"allocs\":5,\"max_turn_choices\":9}"
         );
+        assert_eq!(
+            watched_line(),
+            "pair: watched: 2 of 18 actions undone, longest repeat of one action 4, 0 decisions with no answer; \
+             games with an undone action 1, ended by the decision cap 0, by the turn cap 1, stalled 0, in an engine error 0"
+        );
         reset();
         assert!(summary().starts_with("{\"games\":0,"));
+        assert!(watched_line().contains("0 of 0 actions undone"));
     }
 }

@@ -23,3 +23,4 @@ pub mod live_http;
 pub mod live_query;
 pub mod mistakes;
 pub mod pair;
+pub mod watched;
