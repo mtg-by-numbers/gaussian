@@ -11,13 +11,13 @@ tag oracle cast
 def "Giver" oracle 1a44261a-2b6a-45dc-91a4-b2eb219ba6fb
 def "Instant" oracle da46904c-8fb8-44c2-b2ab-775a1cc12ec3
 def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
-def "Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
 
 [setup]
 card p1 battlefield "Giver" as @giver
 card p1 hand "Instant" as @spell
 card p1 hand "Bear" as @bear
-card p1 battlefield "Forest" x 4
+card p1 battlefield "Plain Forest" x 4
 card p1 library "Filler Card" x 9
 card p2 library "Filler Card" x 9
 turn p1 main1
