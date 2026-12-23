@@ -134,6 +134,7 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
             }
             continue;
         }
+        let cand = alike::still(&idx, &ev, cand);
         if repl_index::is_empty(&cand) {
             if ev.kind == K::DamageDealt as u8 {
                 return Ok(Pass::Damage(cursor));
@@ -341,7 +342,10 @@ where
             if answer_own(r, (&idx, &ch), rows, (cursor, &cand, c, own_cand), shuf)? {
                 crate::act::entering::deferred_own((g, d, pcx), rows, cursor, true)?;
             }
-        } else if repl_index::is_empty(&cand) {
+            continue;
+        }
+        let cand = alike::still(&idx, &ev, cand);
+        if repl_index::is_empty(&cand) {
             if own_cand {
                 crate::act::entering::deferred_own((g, d, pcx), rows, cursor, true)?;
             } else {
