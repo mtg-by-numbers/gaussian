@@ -13,6 +13,7 @@ use gx_state::store::ObjRef;
 use gx_view::chars;
 use gx_view::derive::Program;
 
+use super::super::activate::{Met, pays_again, try_potential_met};
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{
     ADDL_AT, CURSOR, FLAGS, MODES, PART, announce, ask, costmods, flag, kick_cost, modes, origin,
@@ -377,6 +378,48 @@ impl Pay {
             *g = g.saturating_sub(self.gen_only);
         }
         mana::pays(&self.cells, &t, self.admit)
+    }
+
+    /// Whether the payer can pay the total with `extra` more, asked as the listing asks
+    /// it (CR 601.2g, 605.3a): by the walk for every payment, else by one for this
+    /// payment alone (`activate::pays_again`), where a source chooses otherwise.
+    /// Without the second a listed cast is sent the other way, which may be unpayable.
+    pub(super) fn pays_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        extra: Pips,
+    ) -> Result<bool, StepError> {
+        // The wrong engine (scoped point `AltAskedByOneWalk`) stops at the first walk.
+        if self.pays_extra(extra) {
+            return Ok(true);
+        }
+        if gx_state::mutant::on("alt-asked-by-one-walk") {
+            return Ok(false);
+        }
+        self.pays_by_again(cx, seat, extra)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn pays_by_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        extra: Pips,
+    ) -> Result<bool, StepError> {
+        let Some(kicks) = checked_add_times(&self.prior, &extra, 1) else {
+            return Ok(false);
+        };
+        let mut t = self.total(kicks);
+        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
+            *g = g.saturating_sub(self.gen_only);
+        }
+        let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+        let mut met = Met::new();
+        try_potential_met(cx, seat, &mut s, &mut met, None)?;
+        Ok(met.walks_again()
+            && pays_again(cx, (seat, [None::<u16>, None]), (&t, self.admit), &met)?)
     }
 
     fn pays_times(&self, step: Pips, n: u8) -> bool {

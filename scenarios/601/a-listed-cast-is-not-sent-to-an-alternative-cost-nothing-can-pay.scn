@@ -1,0 +1,56 @@
+# A real creature (Oracle id 1ea4f882-6872-4d9e-9532-5ba2bf848d00) whose alternative
+# cost taps three permanents of a type no one has. Its {3}{R}{G} takes every source:
+# {G}{G} in the pool, a land each for {B} and {B}, and {R} from a creature (Oracle id
+# 0a356d04-2e86-435b-9766-27b93b468a61) that taps another permanent, which must be the
+# artifact that makes no mana here (CR 601.2g). The cast is listed, so it begins, and
+# it is not sent to the alternative cost (CR 601.2b, 601.2h, 118.3).
+scenario a-listed-cast-is-not-sent-to-an-alternative-cost-nothing-can-pay
+cites 601.2g 601.2h 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast cost alternative mana oracle
+def "Stand-in Elder" oracle 1ea4f882-6872-4d9e-9532-5ba2bf848d00
+def "Stand-in Bug" oracle 0a356d04-2e86-435b-9766-27b93b468a61
+def "Stand-in Sprite" oracle fc5e42b5-4da2-4777-828b-138c0a5d234f
+def "Stand-in Vault" oracle 008f2698-1721-45a3-8353-10f2f400dc8f
+def "Stand-in Jar" oracle 9e7ade56-ab68-42ab-8a6f-bc38957f1563
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Bug" as @bug
+card p1 battlefield "Stand-in Sprite" as @sprite
+card p1 battlefield "Stand-in Vault" as @vault
+card p1 battlefield "Stand-in Jar" as @jar
+card p1 battlefield "Stand-in Swamp" as @swamp
+card p1 hand "Stand-in Elder" as @elder
+mana p1 {G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @elder
+
+[actions]
+p1 cast @elder hold-mana
+
+[expect]
+decision p1 choose
+offered activate @vault
+offered activate @swamp
+
+# Every source is used, the bug tapping the jar, and all five mana are spent.
+[actions]
+p1 activate @vault
+p1 activate @swamp
+p1 activate @bug ability 3
+p1 choose @jar
+p1 choose done
+
+[expect]
+zone @elder stack
+decision p1 priority main1
+pool p1 0
+tapped @jar
