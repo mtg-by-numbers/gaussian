@@ -21,6 +21,7 @@ use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flag
 mod alike;
 mod apnap;
 pub(crate) mod chance;
+mod contest;
 mod counters;
 mod creation;
 mod damage_amount;
@@ -47,6 +48,7 @@ mod values;
 mod zone_redirect;
 pub use alike::{repeated, tapped_already};
 pub use apnap::apnap_order;
+pub(crate) use contest::{Apply, Contest};
 pub(crate) use filters::zone_class_of;
 pub use filters::{Affected, affected, decider, decider_in, source};
 use filters::{affected_ok, affected_ok_hot, controller_of, owner_of, slot_of, source_ok, you_of};
@@ -54,7 +56,7 @@ pub use numbering::numbering_ok;
 pub use phase1::{phase1, phase1_via};
 use qual::qual_ok;
 pub use shield::add_event;
-pub(crate) use shield::{shield_answer_ok, shield_choice, shield_contested, zero_damage_stays};
+pub(crate) use shield::{offered, shield_answer_ok, zero_damage_stays};
 use shield::{shield_serves, use_shield};
 use values::{HALF_UP, amount, half_left, redirect_zone, with_amount};
 

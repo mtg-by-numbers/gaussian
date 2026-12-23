@@ -1,0 +1,52 @@
+# p1 has two shields of 1: one that does nothing else, and one whose controller gains the
+# life it prevents. A dart deals 1 damage to p1. Either shield prevents it all, but
+# only one does more, so p1 is asked which applies (CR 616.1). p1 takes the second: the damage is
+# prevented and p1 gains 1 life right after (CR 615.5). The plain shield is left: it
+# prevents the damage of the next dart, unasked.
+scenario a-shield-with-a-further-effect-beside-a-plain-one-is-a-choice
+cites 615.5 615.7
+source cr-rule 615.5
+seats 2
+format duel
+tag replace damage
+def "Mending Veil" instant cost {0} does "SHIELD #0, #1, #0; RET" replacement-routine damage prevent all affected=any gains-prevented
+def "Ember Dart" instant cost {1} target any does "DEAL_DAMAGE ctx.self, r0, #1; RET"
+
+[setup]
+card p1 hand "Mending Veil" as @veil
+card p2 hand "Ember Dart" as @dart
+card p2 hand "Ember Dart" as @dart2
+mana p2 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+shield p1 1
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @dart target p1
+p2 pass
+p1 cast @veil
+p1 pass
+p2 pass
+p2 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+life p1 21
+events ShieldUse 1
+
+[actions]
+p2 cast @dart2 target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 21
+events ShieldUse 2

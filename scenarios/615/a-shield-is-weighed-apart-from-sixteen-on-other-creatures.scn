@@ -1,0 +1,104 @@
+# p2 attacks with 17 creatures that each have a shield of 1, and each is blocked. The first is
+# blocked by two creatures that deal 1 each, so p2 chooses which of that damage its
+# shield prevents (CR 615.7). The shields of the 16 others have no part in it.
+scenario a-shield-is-weighed-apart-from-sixteen-on-other-creatures
+cites 615.3
+source cr-rule 615.3
+seats 2
+format duel
+tag replace combat damage
+def "Wall Bear" creature 0/5
+def "Small Bear" creature 1/1
+def "Little Ward" instant cost {0} filter "creature you-control" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; SHIELD r0, #1, #0; NEXT #1; BATCH_CLOSE; RET" replacement-routine damage prevent all affected=source
+
+[setup]
+card p2 battlefield "Wall Bear" as @a0
+card p2 battlefield "Wall Bear" as @a1
+card p2 battlefield "Wall Bear" as @a2
+card p2 battlefield "Wall Bear" as @a3
+card p2 battlefield "Wall Bear" as @a4
+card p2 battlefield "Wall Bear" as @a5
+card p2 battlefield "Wall Bear" as @a6
+card p2 battlefield "Wall Bear" as @a7
+card p2 battlefield "Wall Bear" as @a8
+card p2 battlefield "Wall Bear" as @a9
+card p2 battlefield "Wall Bear" as @a10
+card p2 battlefield "Wall Bear" as @a11
+card p2 battlefield "Wall Bear" as @a12
+card p2 battlefield "Wall Bear" as @a13
+card p2 battlefield "Wall Bear" as @a14
+card p2 battlefield "Wall Bear" as @a15
+card p2 battlefield "Wall Bear" as @a16
+card p1 battlefield "Small Bear" as @b0
+card p1 battlefield "Small Bear" as @b1
+card p1 battlefield "Small Bear" as @b2
+card p1 battlefield "Small Bear" as @b3
+card p1 battlefield "Small Bear" as @b4
+card p1 battlefield "Small Bear" as @b5
+card p1 battlefield "Small Bear" as @b6
+card p1 battlefield "Small Bear" as @b7
+card p1 battlefield "Small Bear" as @b8
+card p1 battlefield "Small Bear" as @b9
+card p1 battlefield "Small Bear" as @b10
+card p1 battlefield "Small Bear" as @b11
+card p1 battlefield "Small Bear" as @b12
+card p1 battlefield "Small Bear" as @b13
+card p1 battlefield "Small Bear" as @b14
+card p1 battlefield "Small Bear" as @b15
+card p1 battlefield "Small Bear" as @b16
+card p1 battlefield "Small Bear" as @b17
+card p2 hand "Little Ward" as @ward
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @ward
+p2 pass
+p1 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @a0 p1
+p2 attack @a1 p1
+p2 attack @a2 p1
+p2 attack @a3 p1
+p2 attack @a4 p1
+p2 attack @a5 p1
+p2 attack @a6 p1
+p2 attack @a7 p1
+p2 attack @a8 p1
+p2 attack @a9 p1
+p2 attack @a10 p1
+p2 attack @a11 p1
+p2 attack @a12 p1
+p2 attack @a13 p1
+p2 attack @a14 p1
+p2 attack @a15 p1
+p2 attack @a16 p1
+p2 pass
+p1 pass
+p1 block @b0 @a0
+p1 block @b1 @a0
+p1 block @b2 @a1
+p1 block @b3 @a2
+p1 block @b4 @a3
+p1 block @b5 @a4
+p1 block @b6 @a5
+p1 block @b7 @a6
+p1 block @b8 @a7
+p1 block @b9 @a8
+p1 block @b10 @a9
+p1 block @b11 @a10
+p1 block @b12 @a11
+p1 block @b13 @a12
+p1 block @b14 @a13
+p1 block @b15 @a14
+p1 block @b16 @a15
+p1 block @b17 @a16
+p2 pass
+p1 pass
+
+[expect]
+decision p2 choose

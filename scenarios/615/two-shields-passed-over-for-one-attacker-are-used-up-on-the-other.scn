@@ -1,0 +1,42 @@
+# Two shields of 1 on p2, an attacker that deals 1 and one that deals 2. p2 lets both
+# shields pass over the first attacker (32768 and 32769 decline them): the second attacker
+# deals enough to use up both. p2 is dealt 1 damage in all, whichever damage p2 chooses.
+scenario two-shields-passed-over-for-one-attacker-are-used-up-on-the-other
+cites 615.7
+source cr-rule 615.7
+seats 2
+format duel
+tag replace combat damage
+def "First Bear" creature 1/1
+def "Second Bear" creature 2/2
+
+[setup]
+card p1 battlefield "First Bear" as @first
+card p1 battlefield "Second Bear" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+shield p2 1
+shield p2 1
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @first p2
+p1 attack @second p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 32768
+p2 choose 32769
+
+[expect]
+life p2 19
+events ShieldUse 2
+decision p1 priority damage

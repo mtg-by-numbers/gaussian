@@ -264,8 +264,9 @@ shield row, and a routine that spends nothing of its source (umbra armor
 destroys its Aura, so two of them are still a choice). One other effect among
 the candidates brings the whole choice back. Regeneration shields on one
 permanent are the exception to "no shield row": they are exact copies that end
-together, each a state of its own, so they are not asked either (a damage
-shield with an amount left stays a choice).
+together, each a state of its own, so they are not asked either. Equal
+plain damage shields are not asked when each applies for all it can
+("Shields" below).
 
 "Enters tapped" about a permanent that enters tapped already changes nothing, so it is
 left out of the order and not applied (`gx-core::replace::alike`; CR 616.1f). It stays while an
@@ -444,17 +445,31 @@ that used it first, and no row of another source in that batch, and it ends
 with the batch. A second row of the same source adds its amount to that one
 `ShieldUse` row (whose `a` is the source), because the fold frees the shield at
 the first. For two or more sources aimed at one shielded recipient in a
-batch, the shield's affected player chooses how the shield is spent (CR 615.7):
-at each row the shield could serve while a later row of another source also
-could (and the shield cannot cover both), the frame asks the affected player.
-For a "next time" (`ONCE`) or "all" shield, the legal list offers plain apply
-and decline (`DECLINE | i`), the decline being the one answer a non-optional
+batch, the shield's affected player chooses which damage is prevented (CR 615.7).
+Every shield of the batch is weighed together (`replace::contest`), because each
+1 damage is prevented while some shield that applies to it has something left. An
+answer is listed only when a legal end follows it: no damage is left that a shield
+with something left could prevent, and a shield prevents less of a source than it
+could only when the rest of it is used up on other sources. This is a matching of
+shields to damage rows and not a sum, since a shield may apply to some of the
+sources only. What earlier answers promised is read from the staged rows and their
+applied sets, and nothing is stored for it. Another effect that changes a row's amount counts
+in the order that leaves the most to choose (CR 616.1), and it is not offered where it would break a
+promise. For a "next time" (`ONCE`) shield, the legal list offers plain apply
+and, where a legal end follows, decline (`DECLINE | i`), the decline being the one answer a non-optional
 entry allows. For a finite shield that is not "next time", the legal list
-offers decline (`DECLINE | i`) followed by one apply code per split amount
-`a` in `1..=m` (`i | a << 16`, with `m = min(left, row_amount)`), kept in
+offers that decline and one apply code per split amount
+`a` in `lo..=hi` (`i | a << 16`, at most `m = min(left, row_amount)`), kept in
 strictly ascending canonical order; `use_shield` then prevents `a` on that row
-and stages `ShieldUse` for `a`, leaving `left - a` for later rows (the last row
-the shield can serve takes what is left with no question). Because the split
+and stages `ShieldUse` for `a`, leaving `left - a` for later rows. A shield with
+no other answer than all it can lists the plain code. Nothing is asked when one answer
+is left in all, or when the candidates are equal plain shields that each apply for as much as
+they can; two shields that differ, or one with a further effect (CR 615.5), stay a choice. A
+contest weighs the shields and the later damage that are linked to the open row: a shield applies
+to both, directly or through other rows. Shields of other permanents have no part in it. It
+holds 32 shields and 32 kinds of damage rows (`replace::matching`). Where more are linked, no
+split and no decline is offered on that row: a shield applies for as much as it can, unasked when it is the
+only effect. Because the split
 amount lives in bits 16 to 23 of the 24-bit `CHOOSE` operand (8 bits, 0 meaning
 greedy apply for every non-split candidate), a contested finite shield with
 `m > 255` lists no amount codes and falls back to plain greedy apply or decline

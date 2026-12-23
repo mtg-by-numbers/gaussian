@@ -1,0 +1,54 @@
+# Shields of 1 and of 2 on p2, and two attackers that deal 2 each: 3 of the 4 damage is
+# prevented. p2 lets the shield of 1 pass over the first attacker (32768 declines it) and
+# prevents 1 of its damage with the other (65537 is entry 1 with amount 1). Both
+# shields have 1 left then, and the second attacker's 2 damage uses up both.
+scenario a-shield-passed-over-leaves-the-other-only-what-uses-up-both
+cites 615.7
+source cr-rule 615.7
+seats 2
+format duel
+tag replace combat damage
+def "First Bear" creature 2/2
+def "Second Bear" creature 2/2
+
+[setup]
+card p1 battlefield "First Bear" as @first
+card p1 battlefield "Second Bear" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+shield p2 1
+shield p2 2
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @first p2
+p1 attack @second p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 32768
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 65537
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+life p2 19
+events ShieldUse 3
+decision p1 priority damage

@@ -393,6 +393,7 @@ files! {
     shield_durations = "shield_durations.rs",
     shield_matching = "shield_matching.rs",
     shield_split = "shield_split.rs",
+    shields_together = "shields_together.rs",
     siege_sba = "siege_sba.rs",
     siege_watch = "siege_watch.rs",
     skip_stacking = "skip_stacking.rs",
