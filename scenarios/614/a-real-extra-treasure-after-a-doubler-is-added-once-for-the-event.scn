@@ -1,0 +1,38 @@
+# CR 614.5: a replacement effect gets one opportunity to affect an event. p1 makes one token and
+# has two effects of Card E, "one of each of the three instead", the doubler Card D and Card B, which
+# adds one token. In the order E (3), D (6), B (7), E (21), the effect of B is used up for the whole
+# event: the tokens the last step makes do not meet it again.
+scenario a-real-extra-treasure-after-a-doubler-is-added-once-for-the-event
+cites 614.5
+source cr-rule 614.5
+seats 2
+format duel
+tag replace token oracle
+def "Card E" oracle f36d1d8b-8303-44a9-ab56-531931641ea2
+def "Card S" oracle c34c17c7-3827-49a2-be25-67f44fdfe150
+def "Card D" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def "Card B" oracle 11d8fab8-93af-4291-80bd-cf9436e99f4b
+
+[setup]
+card p1 battlefield "Card E" as @first
+card p1 battlefield "Card E" as @second
+card p1 battlefield "Card D" as @double
+card p1 battlefield "Card B" as @treasure
+card p1 hand "Card S" as @spell
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p1 choose @first
+p1 choose @double
+p1 choose @treasure
+
+[expect]
+decision p1 priority main1
+tokens p1 21 artifact
