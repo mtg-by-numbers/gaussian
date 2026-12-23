@@ -337,6 +337,11 @@ fn what_gaussian_does_not_serve_is_refused_by_kind() {
         refused(&one, "A choose for $a choice 1 = \"text\";"),
         (uns, "action:choose-value")
     );
+    // An ability another object grants.
+    assert_eq!(
+        refused(&one, "A activate $a ability granted $a slot 1 targeting $a;"),
+        (uns, "action:activate-granted")
+    );
     assert_eq!(
         refused("player A { outside_game = []; }", "A pass priority;"),
         (uns, "state:player")
@@ -514,7 +519,7 @@ fn begin_cast_and_word_lists_read() {
     );
     assert_eq!(
         refused("", "A choose for $s choice 0 = component \"x\";"),
-        (Code::Unsupported, "action:choose-form")
+        (Code::Unsupported, "action:choose-component")
     );
 }
 

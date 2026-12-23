@@ -438,11 +438,13 @@ A case gets `unsupported KIND: detail` (code 3) for the first thing gaussian can
 or state. The kinds below are found before a game is built.
 
 <details>
-<summary>Full numbers: refusal kinds found before a game is built, 19 rows</summary>
+<summary>Full numbers: refusal kinds found before a game is built, 20 rows</summary>
 
 | Kind | What it is |
 |---|---|
 | `action:choose-value` | an answer that is a number, an ordinal list, a word or yes/no |
+| `action:choose-component` | an answer that names a card outside the game by its card (CR 400.11) |
+| `action:activate-granted` | an ability another object grants, `ability granted $g slot N` (CR 113.1a) |
 | `action:payment-*` | payment sub-forms not driven (`activate`, `spend-from`, `spend-for` a symbol of a cost with two or more generic mana, `assist`, `special`, `spend-choice`) |
 | `action:producing` | the colour a mana ability makes |
 | `action:assign-form` | an `assign` form other than `combat_damage from $src = [...]` |
