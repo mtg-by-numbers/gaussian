@@ -290,3 +290,21 @@ fn with_keyword_filter_uses_clause_literal() {
         "expected mole failure, got {ps:?}"
     );
 }
+
+/// `ability "..."` names a stub: a name no stub table has is refused, for it
+/// would give a card without the ability and a scenario that passes for
+/// nothing. A stub that a wrong engine hides is a name like any other.
+#[test]
+fn an_ability_that_is_no_stub_is_refused() {
+    let run = |stub: &str, m| {
+        let defs = format!("def \"Lone Heron\" creature 1/1 ability \"{stub}\"");
+        let setup = "card p1 battlefield \"Lone Heron\" as @a\n";
+        go("115.5", &defs, setup, "[expect]\nzone @a battlefield\n", m)
+    };
+    let known = "Stub Death Watch";
+    for m in [Mutation::None, Mutation::LeaveTriggersIgnored] {
+        assert_eq!(run(known, m), Outcome::Pass, "{m:?}");
+        let o = run("Stub Death Wach", m);
+        assert!(refusal(&o).contains("unknown stub"), "{m:?}: {o:?}");
+    }
+}

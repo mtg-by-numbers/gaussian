@@ -420,9 +420,15 @@ impl<G: Layout> Game<G> {
         // handle follows its card by slot first (`follow`). Every other card
         // gets its own id below the reserved range.
         let row = self.prog.def_of(name);
-        let ability = row
-            .and_then(|r| self.abilities.get(r).cloned().flatten())
-            .unwrap_or_else(|| name.to_string());
+        let named = row.and_then(|r| self.abilities.get(r).cloned().flatten());
+        // A name no stub table has would give a card without the ability. One
+        // that a wrong engine hides is in the table, so `stub_id` decides it.
+        if let Some(a) = &named
+            && gx_view::repl_index::stub::by_name(a).is_none()
+        {
+            return Err(refused(format!("{name}: unknown stub {a:?}")));
+        }
+        let ability = named.unwrap_or_else(|| name.to_string());
         // A real card's id is its row's: every copy shares it, as in a deck.
         let fixed = row.and_then(|r| self.prog.fixed_card(r));
         let card = match fixed.or_else(|| self.stub_id(&ability)) {
