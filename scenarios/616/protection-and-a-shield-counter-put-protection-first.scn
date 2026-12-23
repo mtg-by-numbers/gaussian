@@ -1,0 +1,48 @@
+# The same block, the other order (CR 616.1f): protection first prevents all of
+# the damage, nothing is left for the shield counter's prevention (CR 122.1c),
+# and both counters stay.
+scenario protection-and-a-shield-counter-put-protection-first
+cites 616.1f 122.1c 702.16e
+source cr-rule 616.1f
+seats 4
+format commander
+tag counters replace damage keyword
+def "Pale Knight" creature 2/2 protection B
+def "Ink Wolf" creature 3/3 colour B
+
+[setup]
+card p1 battlefield "Pale Knight" as @c counter shield 2
+card p2 battlefield "Ink Wolf" as @h
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @h p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @c @h
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+# 32768: the decline bit with entry 0, the shield counter: protection first.
+p1 choose 32768
+
+[expect]
+counter @c shield 2
+damage @c 0
+zone @c battlefield

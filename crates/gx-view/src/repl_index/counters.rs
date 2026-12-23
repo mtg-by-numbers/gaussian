@@ -100,7 +100,7 @@ pub fn lists(facts: &Facts<'_>, slot: &Slot) -> bool {
 }
 
 /// The counter rules definitions of `slot`, in the order [`add`] writes them.
-pub(super) fn defs_of(facts: &Facts<'_>, slot: &Slot) -> impl Iterator<Item = ReplDef> {
+pub fn defs_of(facts: &Facts<'_>, slot: &Slot) -> impl Iterator<Item = ReplDef> {
     let kinds = if here(facts, slot) {
         kinds_of(facts, slot)
     } else {

@@ -9,9 +9,9 @@ use gx_view::repl_index::{self, NIL, ReplIndex, defs};
 
 /// Whether the current `repl_index` in `d` follows 07's pinned entry
 /// numbering ("Entry numbering"): the battlefield and command-zone emblem
-/// indexed slots in slot order, each slot's definitions in definition order, a
-/// commander's 903.9b rules entry after its slot's own (any zone but the
-/// command zone), an unearthed permanent's 702.84a rules entry after that, then
+/// indexed slots in slot order, each slot's definitions in definition order, its
+/// counters' rules entries (122.1c, 122.1h) after them, a commander's 903.9b
+/// rules entry after those (any zone but the command zone), an unearthed permanent's 702.84a rules entry after that, then
 /// the live shield rows in row order, with nothing else live. A slot is indexed
 /// when it is neither phased out nor face down and its `chars` entry has not
 /// lost all abilities (CR 613.1f; the same test as the refresh). A `Replace` frame's sets and a
@@ -78,6 +78,13 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
         }
         // CR 702.52a, 113.10: dredge granted to land cards in their owner's graveyard.
         if let Some(def) = repl_index::yard_grant::def_for(&grants, ch.chars, si, slot) {
+            if idx.entry(i) != repl_index::entry_of(&def, src, NIL) {
+                return false;
+            }
+            i += 1;
+        }
+        // CR 122.1c, 122.1h: its shield and finality counters' rules entries follow.
+        for def in repl_index::counter_defs(&f, slot) {
             if idx.entry(i) != repl_index::entry_of(&def, src, NIL) {
                 return false;
             }

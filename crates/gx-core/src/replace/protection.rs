@@ -9,8 +9,8 @@
 //! probed. A prevention that does something when it applies is different:
 //! a shield is used up only when applied (CR 615.7), and a static
 //! prevention may move counters or do something else with the damage it
-//! prevents (CR 615.5). Protection and it are both prevention effects, so
-//! the affected object's controller chooses the order (CR 615.1, 616.1).
+//! prevents (CR 615.5), as a shield counter's does (CR 122.1c). Protection
+//! and it are both prevention effects, so the affected object's controller chooses the order (CR 615.1, 616.1).
 //! [`rivals`] keeps those entries that still serve the row as the choice's
 //! candidates: applying one does its work (protection prevents what is
 //! left); declining one is protection first, and nothing of it happens.
@@ -98,15 +98,19 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
 
 /// Whether applying entry `e` to damage that protection prevents anyway still
 /// changes the game, so its order against protection is a choice (CR 616.1): a
-/// shield, or a static prevention with something that follows it (CR 615.5). A
-/// plain prevention does not: either order leaves no damage and nothing else.
+/// shield, a static prevention with something that follows it (CR 615.5), or a
+/// shield counter's prevention, which removes the counter (CR 122.1c). A plain
+/// prevention does not: either order leaves no damage and nothing else.
 pub(crate) fn matters(e: &ReplEntry) -> bool {
     let id = e.routine;
     // Engine point (CR 616.1, 702.16e): only a shield is ordered against protection.
     let follows = !gx_state::mutant::on("protection-orders-shields-only")
         && (super::counters::is_rider(id)
             || super::then::is_then(id)
-            || super::then_from::is_from(id));
+            || super::then_from::is_from(id)
+            // Engine point (CR 616.1, 122.1c): a shield counter is never ordered.
+            || (repl_index::routine::form(id) == repl_index::routine::COUNTER_INSTEAD
+                && !gx_state::mutant::on("protection-passes-over-shield-counter")));
     e.shield != repl_index::NIL || follows
 }
 
