@@ -70,19 +70,8 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     slot: u16,
     ab: &Ability<'_>,
 ) -> bool {
-    if ab.effect.timing == Timing::Sorcery {
-        if !sorcery_now(cx.g, seat) {
-            return false;
-        }
-        // The stack is empty, so a card cast onto it turns a sorcery-speed
-        // mana ability off (CR 601.2a, 601.2g, 602.5d): a hand cast is walked
-        // again with its card on the stack (`Env::cond_always`, and
-        // `Env::cond_read` for a mana ability, whose walk it reaches).
-        // Engine point: the stack's read is not noted.
-        if !gx_state::mutant::on("sorcery-timing-unnoted") {
-            cx.env.cond_always = true;
-            cx.env.cond_read |= ab.mana;
-        }
+    if ab.effect.timing == Timing::Sorcery && !sorcery_now(cx.g, seat) {
+        return false;
     }
     // CR 107.3a, 602.2b: a leg that compares with X needs an X some object pays with.
     if super::xcost::reads_x(ab) {

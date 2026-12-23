@@ -1,0 +1,56 @@
+# An ability activated only as a sorcery needs priority (CR 602.5d), and who pays a cost has none
+# (CR 605.3a). So its mana is made first and stays in the pool. One creature makes {C}{C}{R} for
+# {R} and its return to hand, only as a sorcery (Oracle id eca27964-accc-46cc-8aff-a06183e61e9c).
+# With one land beside it a {3} spell (Oracle id eb44b65d-6b56-4f20-a4fb-c5dd147a54c4) is no cast
+# and a card cannot be foretold for {2} (Oracle id 99915b5a-5092-4900-8824-6de2aab1b2c1, CR
+# 116.2h). Still, with priority in the main phase and an empty stack the ability is offered; after
+# it both plays are, and the pool pays for the card.
+scenario a-sorcery-only-mana-ability-is-used-first-and-pays-for-what-comes-after
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag activate mana oracle
+def "Card A" oracle eca27964-accc-46cc-8aff-a06183e61e9c
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card C" oracle eb44b65d-6b56-4f20-a4fb-c5dd147a54c4
+def "Card D" oracle 99915b5a-5092-4900-8824-6de2aab1b2c1
+
+[setup]
+card p1 battlefield "Card A" as @once
+card p1 battlefield "Card B" as @land
+card p1 hand "Card C" as @spell
+card p1 hand "Card D" as @told
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell
+not-playable @told foretell
+
+[actions]
+p1 activate @land ability 0
+
+[expect]
+not-castable @spell
+not-playable @told foretell
+offered activate @once 0
+
+[actions]
+p1 activate @once ability 0
+
+[expect]
+zone @once hand
+pool p1 3
+castable @spell
+playable @told foretell
+
+[actions]
+p1 play @told foretell
+
+[expect]
+zone @told exile
+pool p1 1
+decision p1 priority

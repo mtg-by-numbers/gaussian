@@ -1,0 +1,37 @@
+# An ability activated only as a sorcery needs its player's own main phase and an empty stack (CR
+# 602.5d), a mana ability too (CR 605.3a). One creature makes {C}{C}{R} for {R} and its return
+# to hand, only as a sorcery (Oracle id eca27964-accc-46cc-8aff-a06183e61e9c). On another
+# player's turn it is not offered, though the {R} is there; a land's ability is.
+scenario a-sorcery-only-mana-ability-is-no-use-on-another-players-turn
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag activate mana oracle
+def "Card A" oracle eca27964-accc-46cc-8aff-a06183e61e9c
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card C" oracle eb44b65d-6b56-4f20-a4fb-c5dd147a54c4
+
+[setup]
+card p1 battlefield "Card A" as @once
+card p1 battlefield "Card B" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+mana p1 {R}
+priority p1
+
+[expect]
+decision p1 priority
+offered activate @land 0
+not-offered activate @once 0
+
+[actions]
+p1 activate @land ability 0
+
+[expect]
+tapped @land
+pool p1 2
+count p1 stack 0
+decision p1 priority
+not-offered activate @once 0

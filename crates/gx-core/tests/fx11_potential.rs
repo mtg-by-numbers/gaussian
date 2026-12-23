@@ -208,10 +208,6 @@ fn word(t: u8) -> u32 {
     unit::word(unit::key(0, t, unit::GENERIC), 1)
 }
 
-fn has(s: &Supply, t: u8) -> bool {
-    s.cells.contains(&word(t)) || s.flex.len > 0
-}
-
 /// Outside a main phase the sorcery-timed ability is not ready (CR 307.5,
 /// 602.5d); the instant one, second, is, and its green mana counts.
 #[test]
@@ -237,15 +233,18 @@ fn instant_first_counts_outside_main() {
     assert!(!s.cells.contains(&word(RED)));
 }
 
-/// In the active seat's main phase with an empty stack both abilities are
-/// ready: one flexible unit of red or green, in either order.
+/// In the active seat's main phase with an empty stack both abilities can be activated with
+/// priority. Who pays a cost has none, so for a cost only the instant one counts, in either
+/// order (CR 602.5d, 605.3a).
 #[test]
-fn both_count_in_main_with_an_empty_stack() {
+fn only_the_instant_one_counts_for_a_cost_in_main() {
     for card in [MIX_SI, MIX_IS] {
         let mut w = World::new(card);
         let armed = gx_alloc::check::arm();
         let s = w.potential_at(true);
         assert_eq!(armed.disarm(), 0);
-        assert!(has(&s, GREEN) && s.flex.len == 1, "card {card}");
+        assert_eq!(s.flex.len, 0, "card {card}");
+        assert!(s.cells.contains(&word(GREEN)), "card {card}");
+        assert!(!s.cells.contains(&word(RED)), "card {card}");
     }
 }
