@@ -305,7 +305,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   added in (CR 702.47a-b), wherever among the targets the case writes the step (CR 601.2b). A
   card the engine does not offer is illegal;
 - a question with one outcome is not left to the case: a sole opponent to choose is chosen
-  (CR 701.30b, 700.3), a splice the case does not name is declined (CR 702.47a), and a "may" whose
+  (CR 701.30b, 700.3), a splice or an attacker's exert the case does not name is declined
+  (CR 702.47a, 508.1g), and a "may" whose
   `yes` and `no` leave the same state is answered (CR 608.2d); the case may name the sole opponent
   asked for tribute (CR 702.104a), an empty list at a copy's new target keeps the one it has
   (CR 707.10c), `payment auto` after a `begin_cast` already paid does nothing, and a payment by
@@ -449,6 +450,7 @@ or state. The kinds below are found before a game is built.
 | `state:player` | counters of a kind other than poison, rad and energy (the store holds only those on a player, CR 122.1), tallies, outside-game cards, companions |
 | `action:face` | casting a back face by name on a card that is not an adventure, omen, modal double-faced or prototype card (a split card), or an activation that names a face |
 | `action:attack-band` | a band |
+| `action:exert-order` | exert answers written in another order than the attackers are asked |
 | `action:begin_cast` | a `begin_cast` with anything after the card |
 | `action:variables` | a variable answered with a value that is not a number |
 | `action:take` | a special action |
