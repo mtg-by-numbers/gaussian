@@ -166,7 +166,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LimitedAnyTurn,
         &["601.3"],
-        &["a-your-turn-permission-is-not-offered-on-an-opponents-turn"],
+        &[
+            "a-your-turn-permission-is-not-offered-on-an-opponents-turn",
+            "a-once-during-each-of-your-turns-free-cast-is-not-offered-on-another-turn",
+        ],
     ),
     (
         M::AnyColourPaysColourless,

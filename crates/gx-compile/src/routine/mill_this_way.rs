@@ -32,6 +32,16 @@ const GRAVEYARD_IN_ORDER: u16 = 0x10 << 8 | 3;
 /// `MOVE_SET`'s cause operand: `Cause::Mill` (`gx-state::zone`).
 const MILL: u8 = 5;
 
+/// The cause a mill's `MOVE_SET` carries. Test-only wrong compile (CR 614.6):
+/// a discard's (4), whose set keeps a card a replacement sent elsewhere.
+fn cause() -> u8 {
+    if crate::toggle::on("milled-count-any-zone") {
+        4
+    } else {
+        MILL
+    }
+}
+
 /// Compiles `Mill(p, n)` that a later `MovedWhere` reads: the top cards go to
 /// a set register, then to the graveyard as one batch that collects them
 /// (CR 400.7j).
@@ -62,8 +72,10 @@ pub(super) fn emit(
             let seat = player(who, t)?;
             let n = amount(n, c, t)?;
             t.lines.push(format!("TAKE_TOP s{reg}, {seat}, {n}"));
-            t.lines
-                .push(format!("MOVE_SET s{reg}, #{GRAVEYARD_IN_ORDER}, #{MILL}"));
+            t.lines.push(format!(
+                "MOVE_SET s{reg}, #{GRAVEYARD_IN_ORDER}, #{}",
+                cause()
+            ));
             sacrifice::record_this_way(t);
             t.this_way.note_milled();
             if *who == PlayerRef::You {
@@ -86,8 +98,10 @@ pub(super) fn emit(
             let head = t.pc();
             t.lines.push(String::new());
             t.lines.push(format!("TAKE_TOP s{tmp}, r{seat}, {n}"));
-            t.lines
-                .push(format!("MOVE_SET s{tmp}, #{GRAVEYARD_IN_ORDER}, #{MILL}"));
+            t.lines.push(format!(
+                "MOVE_SET s{tmp}, #{GRAVEYARD_IN_ORDER}, #{}",
+                cause()
+            ));
             t.lines.push(format!("SET_OP s{reg}, s{tmp}, #2"));
             t.lines.push(format!("NEXT #{head}"));
             let end = t.pc();
@@ -169,7 +183,8 @@ pub(super) fn count(
     // A mill's set can hold a card a replacement sent on, so its test adds
     // the graveyard; a `MOVE_SET` of a `Move` (`sacrifice::move_this_way`)
     // holds only what arrived, wherever that is (CR 614.1a).
-    let both = if t.this_way.in_graveyard(k) {
+    // Test-only wrong compile (CR 614.6): a card sent elsewhere counts too.
+    let both = if t.this_way.in_graveyard(k) && !crate::toggle::on("milled-count-any-zone") {
         Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), f.clone()])
     } else {
         f.clone()

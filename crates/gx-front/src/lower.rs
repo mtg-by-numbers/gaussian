@@ -54,6 +54,7 @@ pub mod transform;
 pub mod again;
 pub mod anyof;
 pub mod arith;
+mod arrived;
 pub mod atkdef;
 pub mod attach;
 pub mod cmdr;
@@ -77,6 +78,7 @@ pub(crate) mod picks;
 pub(crate) mod thisway_lki;
 mod token_may;
 mod total_word;
+mod two_returns;
 mod xrun;
 // Wave 11.
 pub mod cast_filter;

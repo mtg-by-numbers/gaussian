@@ -490,17 +490,7 @@ fn held_exiled(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Option
         {
             return Some((eff, true));
         }
-        let t = match kind(v) {
-            Some("InZone") if args(v).get("zone").and_then(Value::str) == Some("Exile") => {
-                args(v).get("objects")?
-            }
-            Some("Transition") => v,
-            _ => return None,
-        };
-        let id = (kind(t) == Some("Transition")
-            && args(t).get("phase").and_then(Value::str) == Some("After"))
-        .then(|| args(t).get("result").and_then(Value::int))??;
-        Some((id, false))
+        after_exile(v).map(|id| (id, false))
     })?;
     let (r, found) = r?;
     if found {
@@ -511,6 +501,22 @@ fn held_exiled(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Option
     }
     let n = put_bf_index(before, r)?;
     Some(wrap_held(inst, d, body2, n + lead_of(lead), "created"))
+}
+
+/// The result id `v` names: the "after" `Transition` of an earlier move, bare
+/// or as `InZone { Exile, .. }` ("those cards that are still exiled"). What a
+/// delayed trigger holds is each object as the move made it, which it is only
+/// while it stays there (CR 603.7c, 400.7), so both forms are one read.
+fn after_exile(v: &Value) -> Option<i64> {
+    let t = match kind(v)? {
+        "InZone" if args(v).get("zone").and_then(Value::str) == Some("Exile") => {
+            args(v).get("objects")?
+        }
+        "Transition" => v,
+        _ => return None,
+    };
+    let after = args(t).get("phase").and_then(Value::str) == Some("After");
+    (kind(t) == Some("Transition") && after).then(|| args(t).get("result").and_then(Value::int))?
 }
 
 /// Effect index of an earlier `Move` of a `Zone` set onto the battlefield (`created::is_creation`, CR 400.7).
@@ -537,10 +543,7 @@ pub(super) fn held_taken(inst: &Value, d: &Value, (r, n): (i64, i64)) -> Option<
     }
     let mut seen = None;
     let body = swap_outer(d.get("body")?, &mut seen, &|v| {
-        (kind(v) == Some("Transition") && args(v).get("phase").and_then(Value::str) == Some("After"))
-            .then(|| args(v).get("result").and_then(Value::int))
-            .flatten()
-            .filter(|&x| x == r)
+        after_exile(v).filter(|&x| x == r)
     })?;
     seen?;
     Some(wrap_held(inst, d, body, n, "moved"))

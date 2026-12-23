@@ -37,6 +37,7 @@ files! {
     anyof_words = "anyof_words.rs",
     anytype = "anytype.rs",
     arrival_changes_target = "arrival_changes_target.rs",
+    arrived = "arrived.rs",
     arrived_filter = "arrived_filter.rs",
     attached_to = "attached_to.rs",
     attached_to_filter = "attached_to_filter.rs",
