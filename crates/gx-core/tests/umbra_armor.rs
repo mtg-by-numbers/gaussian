@@ -34,6 +34,7 @@ const _: () = assert!(c::routine::UMBRA_ARMOR == routine::UMBRA_ARMOR);
 const _: () = assert!(c::qual::DESTROYED == qual::DESTROYED);
 const _: () = assert!(c::filter::HOST == filter::HOST);
 const _: () = assert!(c::DIE == 1 << ZoneClass::Die as u16);
+const _: () = assert!(c::ENTER == 1 << ZoneClass::Enter as u16);
 
 const BEAR: u16 = 1;
 const UMBRA: u16 = 2;
