@@ -1,0 +1,48 @@
+# A real {X}{G}{W}{W} convoke instant (Oracle id
+# 0c26ab0d-80f6-4e5b-9d0e-af17c1519583) with X of zero. Its caster controls a real
+# green and white creature (8fbdca3a-7aa3-4b5a-98d7-9168856045ac), a Plains, a
+# Wastes and a real artifact that makes {W}{B} for {1} and a tap
+# (de3dcb5d-775a-479f-99f5-d1883ed9b1b5). Nothing but the creature makes green, so
+# its tap stands for the green symbol (CR 702.51a, 601.2h); the Wastes pays for
+# the artifact, whose {W} and the Plains pay the white ones. The {B} is left over.
+scenario a-real-two-coloured-creature-convokes-for-the-colour-a-source-that-costs-mana-lacks
+cites 702.51a 601.2g
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast convoke mana oracle
+def "Stand-in Guide" oracle 8fbdca3a-7aa3-4b5a-98d7-9168856045ac
+def "Stand-in Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Stand-in Seal" oracle de3dcb5d-775a-479f-99f5-d1883ed9b1b5
+def "Stand-in Muster" oracle 0c26ab0d-80f6-4e5b-9d0e-af17c1519583
+
+[setup]
+card p1 battlefield "Stand-in Guide" as @guide
+card p1 battlefield "Stand-in Field" as @l1
+card p1 battlefield "Stand-in Waste" as @l2
+card p1 battlefield "Stand-in Seal" as @seal
+card p1 hand "Stand-in Muster" as @muster
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @muster
+
+[actions]
+p1 cast @muster x 0
+p1 convoke
+p1 choose @guide
+p1 activate @l2 ability 0
+p1 activate @seal ability 0
+p1 activate @l1 ability 0
+
+[expect]
+zone @muster stack
+pool p1 1
+tapped @guide
+tapped @l1
+tapped @l2
+tapped @seal

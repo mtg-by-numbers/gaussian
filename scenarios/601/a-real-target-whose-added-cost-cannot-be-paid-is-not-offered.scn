@@ -1,0 +1,49 @@
+# A real creature (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) makes a spell an
+# opponent casts at it cost {2} more. Targets are chosen before the total cost is set
+# (CR 601.2c, 601.2f), and a total that cannot be paid takes the cast back (CR 601.2h,
+# 734.1), so it is no target to choose. With three lands and a real {2}{W}
+# spell at any permanent (fae37e28-e137-4177-b973-fa8b4dd8f409) every land is offered
+# and that creature is not; the spell at a land is cast.
+scenario a-real-target-whose-added-cost-cannot-be-paid-is-not-offered
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Gift" oracle fae37e28-e137-4177-b973-fa8b4dd8f409
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @taxed
+card p1 battlefield "Stand-in Plain" as @l1
+card p1 battlefield "Stand-in Plain" as @l2
+card p1 battlefield "Stand-in Plain" as @l3
+card p2 battlefield "Stand-in Plain" as @other
+card p1 hand "Stand-in Gift" as @gift
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @gift
+
+[actions]
+p1 cast @gift
+
+[expect]
+decision p1 choose
+offered target @l1
+offered target @other
+not-offered target @taxed
+
+[actions]
+p1 choose target @other
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+p1 activate @l3 ability 0
+
+[expect]
+zone @gift stack
+pool p1 0

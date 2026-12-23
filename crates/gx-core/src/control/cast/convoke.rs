@@ -51,6 +51,7 @@ mod forage;
 mod grant;
 mod kept;
 pub(crate) mod spent;
+mod split;
 pub(crate) use assign::{Ops, convoked_by, convoked_count};
 pub(crate) use grant::TapPay;
 pub use grant::spell_records;

@@ -248,6 +248,24 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(a)
 }
 
+/// The payment of a spell in `slot` that `seat` has not begun to cast, as a question with no
+/// total: the caller puts it in ([`Question::total`]). `tap` is what helps to pay for it, `admit`
+/// the restricted mana it admits. What the cast's own cost takes besides mana is not in it, which
+/// could only hurt: a no stands, a yes may be too good.
+pub(super) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, tap): (u16, cast::convoke::TapPay),
+    admit: u128,
+) -> Result<Asked, Skip> {
+    let mut a = Asked::new();
+    begin(cx, seat, &mut a)?;
+    a.q.admit = admit;
+    cast::question::help(cx, seat, (slot, tap), &mut a)?;
+    finish(cx, seat, &mut a)?;
+    Ok(a)
+}
+
 /// The pool and the life of `seat`.
 fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

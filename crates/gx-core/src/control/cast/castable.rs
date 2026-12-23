@@ -268,21 +268,21 @@ fn mods_pays<
     memo: &mut Listing<MODS, FLEX>,
     (seat, slot, card, face): (u8, u16, u16, u8),
     spell: &gx_prog::spell::Spell<'_>,
-    command: bool,
+    (command, skip): (bool, u8),
 ) -> Result<bool, StepError> {
     let opt = costmods::PayOpt {
         command,
         face_down: None,
         printed_cost: true,
     };
-    costmods::pays_with(
-        cx,
-        memo,
-        seat,
-        (slot, card, face),
-        spell,
-        (opt, &[0; 8], CASTING),
-    )
+    let how = (opt, &[0; 8], CASTING);
+    let ok = costmods::pays_with(cx, memo, seat, (slot, card, face), spell, how)?;
+    // CR 601.2c, 601.2f, 601.2h: a target it needs may add a cost that cannot be paid.
+    let who = (seat, slot, card, face);
+    if ok && costmods::taxed::listing_refuses(cx, memo, who, spell, (command, skip))? {
+        return Ok(false);
+    }
+    Ok(ok)
 }
 
 /// Whether face `face` of `card` has casting records (CR 601.2b) or modes with
@@ -468,7 +468,7 @@ fn printed<
     }
     // 601.2f, 118.7: with cost modifiers the total is the battlefield's.
     if MODS {
-        return mods_pays::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, id, &spell, command);
+        return mods_pays::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, id, &spell, (command, skip));
     }
     if !memo.has_pot() {
         memo.fill_pot(cx, seat)?;

@@ -98,6 +98,16 @@ struct Card {
 const fn card(name: &'static str, types: u16, acts: &'static [Act]) -> Card {
     Card { name, types, acts }
 }
+impl Card {
+    /// The colours it has: black 1, red 2, green 4. Only [`TWINS`] have any.
+    fn hues(&self) -> u8 {
+        match self.name {
+            "TWIN" => 1 | 4,
+            "PAIR" => 1 | 2,
+            _ => 0,
+        }
+    }
+}
 
 const CREATURE: Cost = Cost::Sacrifice(ty::CREATURE);
 const ARTIFACT: Cost = Cost::Sacrifice(ty::ARTIFACT);
@@ -113,7 +123,7 @@ const CC: Pool = [0, 0, 0, 2];
 
 /// The invented cards: those of `payable_search`, then sources that tap one or two others, of
 /// several colours, of restricted mana, and that cost mana.
-static CARDS: [Card; 27] = [
+static CARDS: [Card; DRAWN + 2] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -206,7 +216,13 @@ static CARDS: [Card; 27] = [
         }],
     ),
     card("GROVE", ty::LAND, &[act(true, Cost::None, G)]),
+    card("TWIN", ty::CREATURE, &[]),
+    card("PAIR", ty::CREATURE, &[]),
 ];
+/// The cards [`search`] draws from: all but [`TWINS`].
+const DRAWN: usize = 27;
+/// Creatures of two colours, each of which can help to pay a pip of either.
+const TWINS: [&str; 2] = ["TWIN", "PAIR"];
 
 /// What is paid for: a spell with only its mana, with convoke, with delve, or with "as an
 /// additional cost, sacrifice a creature"; or an ability that also taps an untapped creature.
@@ -355,6 +371,10 @@ impl Walk<'_> {
     /// The player's position where the engine now asks: `at` and `ask`, or what follows from them
     /// by answers the engine gave itself. `None` when the engine is back at priority.
     fn settle(&mut self, mut spot: Spot, at: At, ask: Ask, path: Vec<String>) -> Option<Node> {
+        // The engine may pay in another way once this player cannot pay in its own.
+        if self.bill.fixed && !self.ends[&(at, ask)] {
+            return None;
+        }
         let over = spot.asked.kind == DecisionKind::Priority;
         let paid = over && self.play.committed(&spot);
         if over && !paid {
@@ -486,13 +506,14 @@ impl Walk<'_> {
 
 /// The payment of `cost` on a board, walked to the end.
 fn walk<'a>(cards: &'a [usize], start: &'a Start, mode: Mode, cost: Pips) -> Walk<'a> {
-    let (b, r, g, due) = cost;
-    let bill = Bill {
-        cards,
-        pips: [b, r, g],
-        mode,
-    };
-    let at = first(start, due);
+    let fixed = false;
+    walk_as(Bill { cards, mode, fixed }, start, cost)
+}
+
+/// [`walk`] beside the player `bill`.
+fn walk_as<'a>(bill: Bill<'a>, start: &'a Start, cost: Pips) -> Walk<'a> {
+    let (cards, mode) = (bill.cards, bill.mode);
+    let at = first(start, cost);
     let names: Vec<_> = cards.iter().map(|&c| CARDS[c].name).collect();
     let board = format!("{mode:?} {}{}", names.join(" "), start.name);
     let (mut play, mut spot) = Payment::new(cards, cost, mode, start);
@@ -544,7 +565,7 @@ fn walk<'a>(cards: &'a [usize], start: &'a Start, mode: Mode, cost: Pips) -> Wal
     w
 }
 
-fn first(start: &Start, due: u8) -> At {
+fn first(start: &Start, (b, r, g, due): Pips) -> At {
     let (free, bound) = (start.free, start.bound);
     At {
         tapped: 0,
@@ -556,6 +577,7 @@ fn first(start: &Start, due: u8) -> At {
         free,
         bound,
         due,
+        pips: [b, r, g],
     }
 }
 
@@ -564,11 +586,11 @@ fn first(start: &Start, due: u8) -> At {
 fn costs(cards: &[usize], start: &Start, mode: Mode) -> Vec<Pips> {
     let bill = Bill {
         cards,
-        pips: [0; 3],
         mode: Mode::Plain,
+        fixed: false,
     };
     let all: BTreeSet<Pool> = bill
-        .finishes(first(start, 0))
+        .finishes(first(start, (0, 0, 0, 0)))
         .keys()
         .map(|&(at, _)| {
             std::array::from_fn(|k| at.free[k] + if mode == Mode::Relic { at.bound[k] } else { 0 })
@@ -611,7 +633,7 @@ fn search(n: usize, seed: u64, from: &[&[&str]]) -> (Vec<Finding>, u64) {
         let mut cards: Vec<usize> = vec![];
         for names in from {
             let c = match names {
-                [] => draw.next(CARDS.len()),
+                [] => draw.next(DRAWN),
                 names => at(names[draw.next(names.len())]),
             };
             cards.insert(draw.next(cards.len() + 1), c);
@@ -779,6 +801,70 @@ fn an_abilitys_own_cost_leaves_what_convoke_and_delve_do_not_pay() {
         let hidden: Vec<_> = found.iter().filter(|f| f.kind == "HIDDEN").collect();
         assert!(hidden.is_empty(), "{cards:?}: {hidden:?}");
     }
+}
+
+/// `n` boards with a cast with convoke that the player pays in some way: one or two of [`TWINS`]
+/// (up to three with `many`) among sources of one colour, of any colour and that cost mana, and
+/// up to two pips a colour. What is found beside that player, and the questions met.
+fn twins(n: usize, seed: u64, (fixed, many): (bool, bool)) -> (Vec<Finding>, u64) {
+    let sources = [
+        "PRISM", "GROVE", "PEAT", "LENS", "SPIRE", "SLUICE", "SIEVE", "HUSK",
+    ];
+    let (mut draw, mut found, mut done, mut asked) = (Draw(seed), vec![], BTreeSet::new(), 0);
+    while done.len() < n {
+        let mut cards: Vec<usize> = (0..1 + usize::from(many) + draw.next(2))
+            .map(|_| at(TWINS[draw.next(2)]))
+            .collect();
+        for _ in 0..1 + draw.next(3) {
+            cards.insert(
+                draw.next(cards.len() + 1),
+                at(sources[draw.next(sources.len())]),
+            );
+        }
+        let start = draw.next(2);
+        let mut pips = || draw.next(3) as u8;
+        let cost = (pips(), pips(), pips(), pips() / 2);
+        let mode = Mode::Convoke;
+        let bill = Bill {
+            cards: &cards,
+            mode,
+            fixed,
+        };
+        let from = first(&STARTS[start], cost);
+        if cost == (0, 0, 0, 0) || !bill.finishes(from)[&(from, Ask::Window)] {
+            continue;
+        }
+        if done.insert((cards.clone(), start, cost)) {
+            let w = walk_as(bill, &STARTS[start], cost);
+            (found, asked) = ([found, w.found].concat(), asked + w.asked);
+        }
+    }
+    (found, asked)
+}
+
+/// CR 601.2g, 601.2h, 702.51a (#7012): a creature of two colours tapped to help pays the pip that
+/// the pool, the sources and the other creatures leave, so no pick takes the cast back.
+#[test]
+fn two_coloured_creatures_finish_what_they_help_to_pay() {
+    let (found, _) = twins(120, 5, (false, false));
+    let undone = |f: &&Finding| (f.kind, f.question) == ("UNDONE", "convoke");
+    let undone: Vec<_> = found.iter().filter(undone).collect();
+    assert!(undone.is_empty(), "{undone:?}");
+}
+
+/// CR 601.2g, 601.2h, 702.51a (#7012): whatever a caster can finish whose creatures pay as many
+/// coloured pips as they can, the engine still lists and finishes: mana may come after the tap.
+#[test]
+fn what_the_most_coloured_pips_pay_is_never_lost() {
+    let (mut lost, mut met) = (vec![], 0);
+    for (many, n) in [(false, 40), (true, 12)] {
+        let (found, asked) = twins(n, 7, (true, many));
+        let is = |f: &Finding| matches!(f.kind, "HIDDEN" | "UNDONE");
+        lost.extend(found.into_iter().filter(is));
+        met += asked;
+    }
+    assert!(met > 1_000, "{met}");
+    assert!(lost.is_empty(), "{} {lost:?}", lost.len());
 }
 
 /// The larger search, which holds nothing: prints each finding, the smallest board first. Set

@@ -14,14 +14,19 @@ use super::{Active, MAX_ACTIVE};
 use crate::control::{Ctx, GameStore, StepError};
 use gx_prog::costmod::{CostMod, flag};
 use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::spell::Pips;
 use gx_state::event::stack_word::UNCHOSEN;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::status;
+use gx_view::derive::Program;
 
 /// The seats are the values below this: a target past it is an object (`exec::SEAT_LIMIT`).
 const SEAT_LIMIT: u32 = 0x1_0000;
+
+/// The [`flag::TARGETING`] modifiers among the kept rows, each at its row's place.
+type Mods<'p> = [Option<&'p CostMod>; MAX_ACTIVE];
 
 impl Active {
     /// For each kept row, how many distinct object targets of the spell `o` pass
@@ -31,15 +36,8 @@ impl Active {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         o: ObjRef,
     ) -> Result<[u8; MAX_ACTIVE], StepError> {
-        let prog = cx.env.derive.prog;
         let mut hits = [0u8; MAX_ACTIVE];
-        let mut mods: [Option<&CostMod>; MAX_ACTIVE] = [None; MAX_ACTIVE];
-        for (slot, r) in mods.iter_mut().zip(self.rows.iter().take(self.n)) {
-            *slot = prog
-                .cost_mods(r.card, r.meta & 15)
-                .get(usize::from(r.meta >> 4))
-                .filter(|m| m.flags & flag::TARGETING != 0);
-        }
+        let mods = self.targeting(cx.env.derive.prog);
         if mods.iter().all(Option::is_none) {
             return Ok(hits);
         }
@@ -50,34 +48,7 @@ impl Active {
             if t == UNCHOSEN || t < SEAT_LIMIT || ts.iter().take(k).any(|&x| x == t) {
                 continue;
             }
-            let r = ObjRef::from_u32(t);
-            let live = {
-                let slots = cx.g.regions().slots;
-                store::resolve(slots, r)
-                    .and_then(|si| slots.get(usize::from(si)))
-                    .is_some_and(|s| s.status & status::PHASED_OUT == 0)
-            };
-            if !live {
-                continue;
-            }
-            let (cand, _) = self.object_candidate(cx, r)?;
-            for ((h, m), row) in hits.iter_mut().zip(&mods).zip(&self.rows) {
-                let Some(m) = m else { continue };
-                let mut fx = FilterCx {
-                    controller: row.ctl,
-                    source: 0,
-                    attached: 0,
-                    source_card: 0,
-                    ..FilterCx::default()
-                };
-                crate::chosen::set_cx(&mut fx, row.chosen);
-                // Wrong (scenario mutant): each target counts, passing or not.
-                let pass = gx_state::mutant::on("cost-targets-filter-ignored")
-                    || pf::test(&m.filter, &cand, &fx);
-                if pass {
-                    *h = h.saturating_add(1);
-                }
-            }
+            self.hit(cx, ObjRef::from_u32(t), &mods, &mut hits)?;
         }
         // Wrong (scenario mutant): the modifier applies once however many targets pass.
         if gx_state::mutant::on("cost-targets-counted-once") {
@@ -86,5 +57,79 @@ impl Active {
             }
         }
         Ok(hits)
+    }
+
+    /// The kept rows whose filter tests the spell's targets, each at its place.
+    fn targeting<'p>(&self, prog: &'p dyn Program) -> Mods<'p> {
+        let mut mods: Mods<'p> = [None; MAX_ACTIVE];
+        for (slot, r) in mods.iter_mut().zip(self.rows.iter().take(self.n)) {
+            *slot = prog
+                .cost_mods(r.card, r.meta & 15)
+                .get(usize::from(r.meta >> 4))
+                .filter(|m| m.flags & flag::TARGETING != 0);
+        }
+        mods
+    }
+
+    /// Counts the target `r` in `hits` for each row of `mods` whose filter it passes.
+    fn hit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        r: ObjRef,
+        mods: &Mods<'_>,
+        hits: &mut [u8; MAX_ACTIVE],
+    ) -> Result<(), StepError> {
+        let live = {
+            let slots = cx.g.regions().slots;
+            store::resolve(slots, r)
+                .and_then(|si| slots.get(usize::from(si)))
+                .is_some_and(|s| s.status & status::PHASED_OUT == 0)
+        };
+        if !live {
+            return Ok(());
+        }
+        let (cand, _) = self.object_candidate(cx, r)?;
+        for ((h, m), row) in hits.iter_mut().zip(mods).zip(&self.rows) {
+            let Some(m) = m else { continue };
+            let mut fx = FilterCx {
+                controller: row.ctl,
+                source: 0,
+                attached: 0,
+                source_card: 0,
+                ..FilterCx::default()
+            };
+            crate::chosen::set_cx(&mut fx, row.chosen);
+            // Wrong (scenario mutant): each target counts, passing or not.
+            let pass = gx_state::mutant::on("cost-targets-filter-ignored")
+                || pf::test(&m.filter, &cand, &fx);
+            if pass {
+                *h = h.saturating_add(1);
+            }
+        }
+        Ok(())
+    }
+
+    /// What the target `r` would add to the cost by itself (CR 601.2f): what [`Active::apply`]
+    /// adds for one more hit of each row. A row that spares its own source ("other" spells) is
+    /// left out, so it may be too little, never too much.
+    pub(super) fn added_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        r: ObjRef,
+    ) -> Result<Pips, StepError> {
+        let mods = self.targeting(cx.env.derive.prog);
+        let mut hits = [0u8; MAX_ACTIVE];
+        self.hit(cx, r, &mods, &mut hits)?;
+        let mut inc: Pips = [0; 8];
+        for ((n, m), row) in hits.into_iter().zip(mods).zip(&self.rows) {
+            let tax = |m: &&CostMod| {
+                m.grant == 0 && m.flags & (flag::OTHER | flag::INCREASE) == flag::INCREASE
+            };
+            if let Some(m) = m.filter(tax) {
+                let scale = row.scale.saturating_mul(n);
+                super::typed::add_mod_pips(m, scale, (&mut inc, &mut [0; 8], &mut [0; 8]));
+            }
+        }
+        Ok(inc)
     }
 }

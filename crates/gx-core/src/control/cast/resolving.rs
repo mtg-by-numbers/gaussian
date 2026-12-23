@@ -392,7 +392,7 @@ pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     // The margin above judges a filter-form word's places, so the joint lookahead (which
     // asks a later place to change even when it may keep a target that left) is not read.
     let lookahead = lookahead && fw.is_none();
-    super::listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
+    super::candidates::listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
         // The one it has is listed here while it is legal (CR 115.1).
         if keep == Some(c) {
             keep = None;

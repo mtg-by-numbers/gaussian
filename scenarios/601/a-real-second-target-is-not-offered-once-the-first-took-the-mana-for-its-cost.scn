@@ -1,0 +1,58 @@
+# A real creature (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) makes a spell an
+# opponent casts at it cost {2} more. Targets are chosen before the total cost is set
+# (CR 601.2c, 601.2f), and a total that cannot be paid takes the cast back (CR 601.2h,
+# 734.1), so it is no target to choose. It gives the same to its
+# controller's other flying creatures. A real {1}{W} spell with up to two target creatures
+# (9e8e5ad4-05a3-4757-8797-c37bf49506d5) costs {3}{W} at one of them and {5}{W} at both:
+# with four lands either is offered first, and then the other is not: nothing more is
+# asked, and four lands pay.
+scenario a-real-second-target-is-not-offered-once-the-first-took-the-mana-for-its-cost
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Flier" oracle 6bc14f1e-1df8-4e72-b05a-a848faa3b080
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Two Tap" oracle 9e8e5ad4-05a3-4757-8797-c37bf49506d5
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @taxed
+card p2 battlefield "Stand-in Flier" as @flier
+card p1 battlefield "Stand-in Plain" as @l1
+card p1 battlefield "Stand-in Plain" as @l2
+card p1 battlefield "Stand-in Plain" as @l3
+card p1 battlefield "Stand-in Plain" as @l4
+card p1 hand "Stand-in Two Tap" as @two
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @two
+
+[actions]
+p1 cast @two
+
+[expect]
+decision p1 choose
+offered target @taxed
+offered target @flier
+
+[actions]
+p1 choose target @taxed
+
+[expect]
+not-offered target @flier
+
+[actions]
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+p1 activate @l3 ability 0
+p1 activate @l4 ability 0
+
+[expect]
+zone @two stack
+pool p1 0

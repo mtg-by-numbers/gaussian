@@ -13,12 +13,20 @@ group! {
     /// A targeting cost modifier applies once however many of the spell's
     /// distinct targets pass it (wrong, CR 113.10, 118.7).
     CostTargetsCountedOnce,
+    /// The cost a target adds is not looked at when it is offered, nor when a spell
+    /// that can target nothing else is listed (wrong, CR 601.2c, 601.2f, 601.2h; #7013).
+    TargetTaxUnread,
+    /// A target whose added cost the engine cannot tell is payable is left out
+    /// (wrong, CR 601.2c, 601.2g, 601.2h; #7013).
+    TargetTaxInDoubtHides,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CostTargetsFilterIgnored, "cost-targets-filter-ignored"),
     (M::CostTargetsCountedOnce, "cost-targets-counted-once"),
+    (M::TargetTaxUnread, "target-tax-unread"),
+    (M::TargetTaxInDoubtHides, "target-tax-in-doubt-hides"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -37,10 +45,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["a-real-spell-at-two-flying-creatures-costs-two-more-for-each"],
     ),
+    (
+        M::TargetTaxUnread,
+        &["601.2f"],
+        &[
+            "a-real-target-whose-added-cost-cannot-be-paid-is-not-offered",
+            "a-real-spell-whose-only-target-adds-a-cost-that-cannot-be-paid-is-not-castable",
+            "a-real-spell-whose-second-target-adds-a-cost-that-cannot-be-paid-is-not-castable",
+            "a-real-target-whose-added-cost-is-past-convoke-is-not-offered",
+            "an-up-to-target-whose-added-cost-cannot-be-paid-is-left-unchosen",
+            "a-real-second-target-is-not-offered-once-the-first-took-the-mana-for-its-cost",
+        ],
+    ),
+    (
+        M::TargetTaxInDoubtHides,
+        &["601.2f"],
+        &["a-real-target-whose-added-cost-a-source-that-costs-mana-pays-is-offered"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CostTargetsFilterIgnored, "gx-core::control::cast::costmods"),
     (M::CostTargetsCountedOnce, "gx-core::control::cast::costmods"),
+    (M::TargetTaxUnread, "gx-core::control::cast::costmods"),
+    (M::TargetTaxInDoubtHides, "gx-core::control::cast::costmods"),
 ];

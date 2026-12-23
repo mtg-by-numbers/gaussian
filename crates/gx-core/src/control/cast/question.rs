@@ -73,7 +73,7 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The permanents that help to pay for `tp` with a tap, and the cards delve exiles (CR 702.51a,
 /// 702.66a, 702.126a), never the card in `slot` itself.
-fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, tp): (u16, convoke::TapPay),

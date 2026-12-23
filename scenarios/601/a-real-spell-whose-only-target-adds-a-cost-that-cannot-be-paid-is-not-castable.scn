@@ -1,0 +1,32 @@
+# A real creature (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) makes a spell an
+# opponent casts at it cost {2} more. Targets are chosen before the total cost is set
+# (CR 601.2c, 601.2f), and a total that cannot be paid takes the cast back (CR 601.2h,
+# 734.1), so a spell whose only target it is cannot be cast. The hand holds
+# two copies of a real {2}{W} aura (1e7bddbd-e448-4aea-9d18-b44bd45837c5): with four
+# lands neither is castable.
+scenario a-real-spell-whose-only-target-adds-a-cost-that-cannot-be-paid-is-not-castable
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Vow" oracle 1e7bddbd-e448-4aea-9d18-b44bd45837c5
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @taxed
+card p1 battlefield "Stand-in Plain" as @l1
+card p1 battlefield "Stand-in Plain" as @l2
+card p1 battlefield "Stand-in Plain" as @l3
+card p1 battlefield "Stand-in Plain" as @l4
+card p1 hand "Stand-in Vow" as @a
+card p1 hand "Stand-in Vow" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @a
+not-castable @b

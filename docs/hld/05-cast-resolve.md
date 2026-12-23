@@ -1103,6 +1103,19 @@ chooses the cast. Ward, Spellskite and Kira, Great Glass-Spinner are abilities
 (a ward trigger, an activated redirect, a counter trigger), not costs of the
 spell: they act after 601.2i and never enter the total.
 
+A static of another player's permanent that makes a spell cost more for a target
+it has (`flag::TARGETING` with `flag::INCREASE`) is asked of the judge (above):
+`costmods::taxed`. The target decision puts the total with that target's added
+cost to it and leaves the target out on a clear no; a place with no other
+candidate that must be filled lists them all, and the cast is taken back as
+before. The listing leaves out a spell when every candidate of a target it needs
+is a clear no. What the judge does not know stays offered. Nothing is asked for a
+target without an added cost, nor while some static could make a target cost less.
+Still as before in the listing: a modal spell, a choice between costs (hybrid,
+Phyrexian), a number of targets chosen first, a target that depends on X or on
+another target, a source with a condition, and a cast for another cost than the
+printed one. CR 601.2c, 601.2f, 601.2h.
+
 #### Total cost (601.2f)
 
 Base (mana cost, or the chosen alternative cost; an unpayable cost stays
@@ -1319,10 +1332,19 @@ tapping). The window lists one action, `CHOOSE | convoke::OPEN` (before
 `delve::OPEN` and `DONE`/`ABANDON`), which poses one `OBJECT` `Choose` frame of
 the eligible permanents capped at the payable pips in `PLAN` (offering only
 candidates that keep the pick set assignable, plus `DONE`). Picks change nothing
-until the list closes; on delivery, picks match coloured pips first (maximum
-matching) with remaining picks paying generic, tap in one `act` batch (tap
+until the list closes; on delivery, picks tap in one `act` batch (tap
 replacements and triggers see it; suspended batches hold their delta on the
-`Cast` frame), and lower `PLAN` inside the cast's undo mark. A delivered batch
+`Cast` frame) and lower `PLAN` inside the cast's undo mark. Which pips they pay
+is not asked. The matching with the most coloured pips stands, the other picks
+paying generic, while its rest can be paid now or by mana still to come (601.2g
+before 601.2h): the pool pays it, or the judge says yes, or, when the judge does
+not know, the window's supply pays it. Otherwise another assignment is taken
+(`convoke::split`, #7012): the first whose rest the pool pays, then one the
+judge says yes to, then one the supply pays. With {W}{W} in the pool, nothing
+else to make mana and {G}{W}{W} to pay, a green and white creature pays {G}; with
+a source that costs {1} and makes {G}{W} it pays {W}. It is settled as the list
+closes, so among several that can still be finished the caster is not asked
+which. A delivered batch
 also records each tapped permanent on the spell (a `CONVOKED` link row for a
 creature, `TAP_PAID` for any other) and sets a reserve bit. From then on the
 window does not offer a mana ability that sacrifices, exiles or returns one of
