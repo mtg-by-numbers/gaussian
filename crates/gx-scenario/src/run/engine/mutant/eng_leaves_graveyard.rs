@@ -14,12 +14,19 @@ group! {
     /// The row's seat relation reads the seat that moved the card, not the
     /// graveyard's owner (CR 404.1, 108.3).
     LeavesGraveyardReadsMover,
+    /// A card cast from a graveyard is heard as leaving it when the cast is finished, so
+    /// a watcher sacrificed to pay for that cast misses it (CR 601.2a, 601.2h, 603.2).
+    CardCastLeavesGraveyardAtTheEnd,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::LeavesGraveyardHearsAnyMove, "leaves-graveyard-hears-any-move"),
     (M::LeavesGraveyardReadsMover, "leaves-graveyard-reads-mover"),
+    (
+        M::CardCastLeavesGraveyardAtTheEnd,
+        "card-cast-leaves-graveyard-at-the-end",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -38,10 +45,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2"],
         &["a-graveyard-leaving-watcher-reads-the-graveyards-owner-not-the-mover"],
     ),
+    (
+        M::CardCastLeavesGraveyardAtTheEnd,
+        &["702.34a"],
+        &["a-watcher-sacrificed-to-pay-for-a-cast-from-the-graveyard-still-heard-it"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::LeavesGraveyardHearsAnyMove, "gx-core::trigger::program"),
     (M::LeavesGraveyardReadsMover, "gx-core::trigger::program"),
+    (
+        M::CardCastLeavesGraveyardAtTheEnd,
+        "gx-view::trig_index::rebuild",
+    ),
 ];
