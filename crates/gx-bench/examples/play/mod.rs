@@ -21,6 +21,7 @@ mod seat;
 mod soak;
 mod spec;
 pub mod trace;
+mod watched;
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -101,6 +102,8 @@ pub struct Done {
     pub rows: Vec<Row>,
     /// The pool peaks table (`[run] peaks`), empty when the key is off.
     pub peaks: String,
+    /// The one line of what the watch over the games counted.
+    pub watched: String,
 }
 
 /// The short commit of the checkout holding `dir`, or `unknown`.
@@ -401,6 +404,8 @@ pub fn execute(
         total: (items.len() - have.len()) as u64,
     };
     let rows = rows_live(&sh, &items, out, opts, have, meta)?;
+    // Before `same_at` plays some of the games again.
+    let watched = watched::line(&rows);
 
     let same = rf
         .expect
@@ -425,6 +430,7 @@ pub fn execute(
         summary,
         rows,
         peaks,
+        watched,
     })
 }
 
@@ -582,6 +588,7 @@ pub fn cli(args: &[String]) -> ExitCode {
                 for f in &done.failures {
                     println!("{f}");
                 }
+                println!("{}", watched::counts());
                 println!("{}", done.summary);
                 ExitCode::from(done.code)
             }
@@ -596,6 +603,7 @@ pub fn cli(args: &[String]) -> ExitCode {
             for f in &done.failures {
                 println!("{f}");
             }
+            println!("{}", done.watched);
             println!("{}", done.summary);
             ExitCode::from(done.code)
         }
