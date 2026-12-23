@@ -853,7 +853,7 @@ fn answer_next(game: &mut Game, me: PlayerId, a: Answer) -> bool {
 /// Whether accepting a two-step optional or unless prompt mutated game state before the follow-up request
 /// (e.g., "you may draw a card; if you do, discard a card" draws before asking to discard): such a prompt is
 /// not a single-object choice and keeps `YES` / `NO` or `UNLESS`.
-fn state_mutated(before: &Game, after: &Game) -> bool {
+pub(crate) fn state_mutated(before: &Game, after: &Game) -> bool {
     if before.state.objects.len() != after.state.objects.len()
         || before.state.stack.len() != after.state.stack.len()
         || before.state.zone(Zone::BATTLEFIELD) != after.state.zone(Zone::BATTLEFIELD)

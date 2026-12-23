@@ -172,6 +172,38 @@ pub fn left_out_line(game: u32, k: u32, turn: u16, seat: u8, rec: &OptRec, found
     format!("N\t{game}\t{k}\t{turn}\t{seat}\t{}\t{}\t{}\t{}\t{}", rec.kind, rec.source, rec.ability, u8::from(rec.kicked), u8::from(found))
 }
 
+/// A cast or activation being made: what is asked and answered until the next priority decision, for the `T` record of
+/// one that is taken back (#6122).
+#[derive(Clone, Debug, Default)]
+pub struct Play {
+    pub k: u32,
+    pub seat: u8,
+    pub act: u8,
+    pub source: u16,
+    /// The glue's payment rule found no plan and gave the play up.
+    pub no_plan: bool,
+    pub steps: Vec<String>,
+}
+
+impl Play {
+    /// The steps kept: a play answered more often than that is a loop, whose start says enough.
+    pub const STEPS: usize = 60;
+
+    /// One question partner B asked during the play (its kind, and what a payment still owes) and the answer.
+    pub fn step(&mut self, asked: &str, answer: &str) {
+        if self.steps.len() < Self::STEPS {
+            let clean = |s: &str| s.replace(|c: char| c.is_whitespace(), "");
+            self.steps.push(format!("{}={}", clean(asked), clean(answer)));
+        }
+    }
+
+    /// The `T` line, `None` for a play that was made. `undone`: its card is still where it was cast from.
+    pub fn taken_back(&self, game: u32, undone: bool) -> Option<String> {
+        let by = if self.no_plan { "glue" } else { "engine" };
+        (self.no_plan || undone).then(|| format!("T\t{game}\t{}\t{}\t{}\t{}\t{by}\t{}", self.k, self.seat, self.act, self.source, self.steps.join(" ")))
+    }
+}
+
 /// The `R` line of a library shuffle the engine made (CR 701.24a), in gaussian's format (`canon_chance.rs`
 /// `r_line`), for gaussian to follow (`--shuffles`; #3733): `before` is the seat's library by ref, top first,
 /// before the answer that shuffled it, and `after` the same library after it; [`shuffled_cards`] gives the old

@@ -2502,3 +2502,18 @@ fn station_threshold_names_the_striation_an_ability_is_printed_under() {
     let plain = "{1}, {T}: Draw a card.";
     assert_eq!(station_threshold(plain, 0), None, "one above any striation");
 }
+/// #6122: a play taken back is one `T` line that says who took it back and what was asked in between; a play that was
+/// made writes nothing.
+#[test]
+fn a_play_taken_back_is_one_line_with_the_questions_in_between() {
+    let mut play = Play { k: 7, seat: 1, act: act::CAST, source: 150, ..Play::default() };
+    play.step("ChooseModes", "Modes([1])");
+    play.step("PayCosts[0, 1, 0, 0, 0]+0+2+0", "ActivateAbility:\t160");
+    assert_eq!(play.taken_back(3, false), None);
+    let steps = "ChooseModes=Modes([1]) PayCosts[0,1,0,0,0]+0+2+0=ActivateAbility:160";
+    assert_eq!(play.taken_back(3, true), Some(format!("T\t3\t7\t1\t{}\t150\tengine\t{steps}", act::CAST)));
+    play.no_plan = true;
+    assert_eq!(play.taken_back(3, false), Some(format!("T\t3\t7\t1\t{}\t150\tglue\t{steps}", act::CAST)));
+    (0..2 * Play::STEPS).for_each(|_| play.step("PayCosts", "Pass"));
+    assert_eq!(play.steps.len(), Play::STEPS);
+}
