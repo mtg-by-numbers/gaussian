@@ -193,6 +193,10 @@ STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
            | blockers | damage | end-combat | main2 | end | cleanup
 ```
 
+`KIND` is a counter's name as the rules write it (`+1/+1`, `-1/-1`, `stun`), or a name
+the scenario's setup gives to a kind of its own. An `expect` line with any other name
+fails at its line, for a count of 0 too: a misspelled kind is 0 in every engine.
+
 Each verb has a fixed argument shape: `play @h [face N]`; `cast @h` then key and value
 pairs (`mode`, `x`, `target`, `divide`, `pay`, `face N`, `as half|inset`);
 `activate @h [ability N]` then `target`, `sacrifice @h`, `discard @h` and `pay @m` pairs;
