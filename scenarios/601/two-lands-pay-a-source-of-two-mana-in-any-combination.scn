@@ -1,0 +1,30 @@
+# Mana abilities are activated before the cost is paid (CR 601.2g). Two lands
+# that make black mana pay a real artifact (Oracle id
+# 9e7ade56-ab68-42ab-8a6f-bc38957f1563) that costs two mana and sacrifices
+# itself for two mana, each of any colour. So a spell of two other colours is
+# castable, and one that costs one more is not (#6245).
+scenario two-lands-pay-a-source-of-two-mana-in-any-combination
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Orb" oracle 9e7ade56-ab68-42ab-8a6f-bc38957f1563
+def "Stand-in Paid Spell" oracle 45baa5d1-79aa-4583-b938-0d5feaa5aa0c
+def "Stand-in Dearer Spell" oracle 8d244f4a-1d62-4697-81c7-fbc4de874add
+
+[setup]
+card p1 battlefield "Stand-in Swamp" as @swamp1
+card p1 battlefield "Stand-in Swamp" as @swamp2
+card p1 battlefield "Stand-in Orb" as @orb
+card p1 hand "Stand-in Paid Spell" as @paid
+card p1 hand "Stand-in Dearer Spell" as @dearer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @paid
+not-castable @dearer

@@ -1,0 +1,36 @@
+# A creature is tapped once: for its own mana, or for another source's cost
+# (CR 605.3a). A real creature (Oracle id
+# 0a356d04-2e86-435b-9766-27b93b468a61) taps itself and another permanent for
+# one mana of any colour. A second (Oracle id
+# 5f2be3c2-060a-43e1-b63b-9cd3c78ffcb0) makes two of one colour beside a
+# creature of power four, which is the third (Oracle id
+# 23dd895c-92bd-4af0-8b1a-7d76ca49178f): its own ability costs two mana and
+# adds nothing here. Tapping that third creature leaves the second its two
+# mana. So a spell of three mana in two colours is castable, and one of four
+# mana is not (#6246).
+scenario a-real-creature-whose-own-mana-is-none-is-tapped-for-another-source
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana oracle tap
+def "Stand-in Beetle" oracle 0a356d04-2e86-435b-9766-27b93b468a61
+def "Stand-in Swamp Mage" oracle 23dd895c-92bd-4af0-8b1a-7d76ca49178f
+def "Stand-in Plant" oracle 5f2be3c2-060a-43e1-b63b-9cd3c78ffcb0
+def "Stand-in Shaman" oracle 0fcfc145-9371-40a8-9194-84e5fd700a8d
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Beetle" as @beetle
+card p1 battlefield "Stand-in Swamp Mage" as @mage
+card p1 battlefield "Stand-in Plant" as @plant
+card p1 hand "Stand-in Shaman" as @paid
+card p1 hand "Stand-in Giant" as @dearer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @paid
+not-castable @dearer

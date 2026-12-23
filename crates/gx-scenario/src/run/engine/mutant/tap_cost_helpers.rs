@@ -50,15 +50,19 @@ pub const ALL: &[(M, &[&str])] = &[];
 const GRAVE: &str = "a-real-convoke-beside-a-graveyard-mana-creature-another-cost-taps";
 const ELVES: &str = "a-real-creature-tapping-two-creatures-may-tap-a-mana-creature";
 const EITHER: &str = "a-real-artifact-and-creature-tapping-each-other-make-either-mana";
+const COLOURS: &str = "a-real-creature-of-two-colours-may-be-tapped-for-a-third";
+const LIMITED: &str = "a-real-creature-of-restricted-mana-may-be-tapped-for-any-spell";
+const NONE: &str = "a-real-creature-whose-own-mana-is-none-is-tapped-for-another-source";
+const PAIR: &str = "a-real-creature-of-restricted-mana-is-one-of-two-creatures-tapped";
 const BLOOM: &str = "a-real-creature-may-tap-an-artifact-counted-for-its-own-mana";
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TapPairSkipsOwnTapped, &["605.3a"], &[GRAVE]),
-    (M::TaplessTapLegNeverPaired, &["605.3a"], &[ELVES]),
+    (M::TaplessTapLegNeverPaired, &["605.3a"], &[ELVES, PAIR]),
     (M::TapCostHelperCountedTwice, &["605.3a"], &[GRAVE, ELVES]),
     (M::TapPairHelpersNotTaken, &["605.3a"], &[ELVES]),
-    (M::TapAltNeverWalked, &["605.3a"], &[EITHER]),
+    (M::TapAltNeverWalked, &["605.3a"], &[EITHER, COLOURS, LIMITED, NONE]),
     (M::TapAltFodderKeepsMana, &["605.3a"], &[BLOOM]),
 ];
 

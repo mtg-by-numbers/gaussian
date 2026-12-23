@@ -1,0 +1,35 @@
+# A creature is tapped once: for its own mana, or for another source's cost
+# (CR 605.3a). A real creature (Oracle id
+# 667c5676-7a18-4fa9-b965-b26797538e23) taps two untapped creatures of its
+# type, itself among them, for one mana. The other one (Oracle id
+# d3cc22ea-2ccf-409b-b471-51adb63c7fda) makes mana only for creature spells of
+# that type. So with two lands an artifact that costs three is castable, and a
+# spell of four mana is not (#6408).
+scenario a-real-creature-of-restricted-mana-is-one-of-two-creatures-tapped
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana oracle tap
+def "Stand-in Ranger" oracle 667c5676-7a18-4fa9-b965-b26797538e23
+def "Stand-in Castle" oracle 2b8144a0-08d2-4c28-9fd7-5d90f90105e4
+def "Stand-in Desert" oracle 8305715e-f711-47d6-8efe-d0efe4ced418
+def "Stand-in Druid" oracle d3cc22ea-2ccf-409b-b471-51adb63c7fda
+def "Stand-in Gate" oracle 0370afa0-07d3-4787-8a5b-10272cb3a486
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Ranger" as @ranger
+card p1 battlefield "Stand-in Castle" as @castle
+card p1 battlefield "Stand-in Desert" as @desert
+card p1 battlefield "Stand-in Druid" as @druid
+card p1 hand "Stand-in Gate" as @paid
+card p1 hand "Stand-in Giant" as @dearer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @paid
+not-castable @dearer
