@@ -204,7 +204,8 @@ Writing the blob straight from the source through the permutation would
 drop the copy; a one-multiply word hash would cut the keys by more than half. Not yet: an L1 store (frames or an
 open undo mark) is refused, since frame payloads and undo records carry
 slot references; pool row order (pending, `ce`, LKI, counter spill and the
-others) is still the engine's; incarnations are not renumbered; `choices`
+others) is still the engine's; incarnations are not renumbered. What an LKI row names in its spill
+entries (attached objects, blocked attackers, a spell's targets) is renumbered and marks its objects; `choices`
 values are opaque (a stack ability's departed source is an `Lki` row, whose
 `attached` host is already a reference edge).
 
