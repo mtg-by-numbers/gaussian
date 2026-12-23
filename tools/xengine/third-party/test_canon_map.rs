@@ -1365,6 +1365,23 @@ fn improvise_taps_artifacts_for_generic_after_the_mana_phase() {
     assert_eq!(plan_payment(&Owed { colorless: 1, ..Owed::default() }, &two_arts), None);
 }
 
+/// Issue #3906 (CR 601.2g-h, 702.51a, 702.126a; grain rule 2 of `canon.rs`): where the lands pay the whole cost no creature
+/// is tapped, also one with a lower ref than every land. An improvise artifact is no creature: it ties with a land, and
+/// the lowest refs pay.
+#[test]
+fn lands_that_pay_it_all_leave_creatures_alone_and_tie_with_artifacts() {
+    let land = |r| PaySource { source: r, produces: color_bit(U), opt: true, creature: false };
+    let owed = Owed { colored: [0, 1, 0, 0, 0], generic: 2, ..Owed::default() };
+    let paid = |later: PaySource| {
+        let mut used = two_phase_payment(owed, &[land(20), land(21), land(22)], &[later]);
+        used.sort_unstable();
+        used
+    };
+    assert_eq!(paid(PaySource { source: 5, produces: color_bit(U), opt: true, creature: true }), [20, 21, 22]);
+    let artifact = |source| PaySource { source, produces: GENERIC_ONLY, opt: true, creature: false };
+    assert_eq!((paid(artifact(30)), paid(artifact(5))), (vec![20, 21, 22], vec![5, 20, 21]));
+}
+
 /// Delve (CR 702.66a): `{3}{B}` with two Swamps and three graveyard cards exiles exactly two.
 #[test]
 fn delve_exiles_what_the_lands_leave() {
@@ -2502,6 +2519,15 @@ fn station_threshold_names_the_striation_an_ability_is_printed_under() {
     let plain = "{1}, {T}: Draw a card.";
     assert_eq!(station_threshold(plain, 0), None, "one above any striation");
 }
+/// Floating mana a payment has no use for pays only a costed source's own cost (CR 601.2g, 605.3a, #3906).
+#[test]
+fn idle_floating_mana_pays_only_a_filter() {
+    let listed = [PaySource { source: POOL_REF, produces: color_bit(0), opt: true, creature: false }];
+    let idle = idle_floats(&[2, 0, 0, 1, 0, 0], &listed);
+    assert_eq!(idle.iter().map(|s| (s.source, s.produces, s.opt)).collect::<Vec<_>>(), [(POOL_REF, color_bit(0) | FOR_COSTS, false), (POOL_REF, color_bit(3) | FOR_COSTS, false)]);
+    assert!(idle_floats(&[1, 0, 0, 0, 0, 0], &listed).is_empty());
+}
+
 /// #6122: a play taken back is one `T` line that says who took it back and what was asked in between; a play that was
 /// made writes nothing.
 #[test]

@@ -1433,6 +1433,9 @@ pub struct Canon {
     /// The sources (by ref) activated so far for the payment in progress, and what it pays for.
     used: Vec<u16>,
     used_for: Option<ObjectId>,
+    /// The mana with a restriction made in the mana phase of the payment in progress: no part of partner B's pool row nor
+    /// taken off what is owed until the tap phase ([`PayPhase`]).
+    held: Vec<u8>,
     /// The answer to the second ask of an unless payment with two ways, chosen at the first.
     second_way: Option<(ObjectId, bool)>,
     /// The payment of the cast or activation being made has begun: its targets are chosen (CR 601.2c, 601.2g).
@@ -1461,7 +1464,7 @@ impl Canon {
         }
         let mut sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
         sess.trace_chars = std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1");
-        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, second_way: None, play: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, costed_last: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new(), raise_x: 0 }
+        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, held: Vec::new(), second_way: None, play: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, costed_last: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new(), raise_x: 0 }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -3079,6 +3082,10 @@ impl Canon {
                 }
             }
         }
+        if phase != PayPhase::Net && self.used_for == p.paying && !options.iter().any(|o| o.kind == ActionKind::AssignMana) {
+            srcs.extend(floating(self.held.iter().copied()));
+            opts.resize(srcs.len(), None);
+        }
         // The permanent whose ability is being paid taps for its own `{T}`, not for mana (CR 602.2b).
         if let Some(own) = self.own_tap {
             let keep: Vec<bool> = permanents(&srcs).into_iter().map(|s| s != own).collect();
@@ -3101,7 +3108,11 @@ impl Canon {
         let purpose = p.paying.map(|s| (if p.paying_act == act::CAST { ActionKind::CastSpell } else { ActionKind::ActivateAbility }, s)).filter(|_| p.paying_act != act::SPECIAL);
         let keep: Vec<bool> = opts.iter().map(|q| q.is_none_or(|q| restriction_admits(game, q, purpose))).collect();
         let for_costs = |(_, q): &(&PaySource, &Option<&ActionOption>)| q.is_some_and(|q| !restriction_admits(game, q, purpose) && !sacrifices(game, q) && pays_filters(game, q, options));
-        let for_costs: Vec<PaySource> = srcs.iter().zip(&opts).filter(for_costs).map(|(s, _)| PaySource { produces: s.produces | FOR_COSTS, ..*s }).collect();
+        let mut for_costs: Vec<PaySource> = srcs.iter().zip(&opts).filter(for_costs).map(|(s, _)| PaySource { produces: s.produces | FOR_COSTS, ..*s }).collect();
+        // So does floating mana this payment has no use for, which partner B offers nothing for (CR 601.2g, 605.3a).
+        if phase == PayPhase::Net {
+            for_costs.extend(idle_floats(&floats(game, me), &srcs));
+        }
         let mut it = keep.iter();
         srcs.retain(|_| *it.next().unwrap_or(&true));
         let mut it = keep.iter();
@@ -3140,6 +3151,7 @@ impl Canon {
         }
         if self.used_for != p.paying {
             self.used.clear();
+            self.held.clear();
             self.used_for = p.paying;
         }
         let keep: Vec<bool> = if lean_pays {
@@ -3211,6 +3223,9 @@ impl Canon {
                                 self.costed_run = Some(CostedRun { cost: remaining.clone(), taps, sources: Vec::new(), costed: Vec::new(), paying: None, sacrificing: steps.iter().any(|&(i, _)| opts[i].is_some_and(|q| sacrifices(game, q))) });
                             }
                             if mana_ability(game, o).is_some() {
+                                if phase == PayPhase::Mana && o.restriction.is_some() {
+                                    self.held.extend(srcs.iter().zip(&opts).filter(|(_, q)| q.is_some_and(|q| std::ptr::eq(q, o))).map(|(s, _)| s.produces));
+                                }
                                 let used = self.r(o.source);
                                 self.used.push(used);
                             }
@@ -3533,6 +3548,7 @@ impl Canon {
                 self.units_for = None;
                 self.sacrificing = None;
                 self.used.clear();
+                self.held.clear();
                 self.priority(game, p, me, options, st)
             }
             RequestKind::PayCosts { announcing: true, options, .. } if self.kick_pending => {

@@ -1477,7 +1477,7 @@ const MAX_COSTED: usize = 4;
 const COSTED_BUDGET: u32 = 2000;
 
 /// Floating mana as sources of a plan.
-fn floating(units: impl IntoIterator<Item = u8>) -> Vec<PaySource> {
+pub fn floating(units: impl IntoIterator<Item = u8>) -> Vec<PaySource> {
     units.into_iter().map(|u| PaySource { source: POOL_REF, produces: u & !FOR_COSTS, opt: false, creature: false }).collect()
 }
 
@@ -1833,6 +1833,14 @@ pub fn costed_plan(costed: &[CostedSource], plain: &[PaySource], plan: Plan) -> 
         }
         (_, found) => found,
     }
+}
+
+/// The floating mana (`pool`, `W, U, B, R, G, C`) that is no source of a payment among `srcs`, as sources that pay only a
+/// costed source's own cost ([`FOR_COSTS`]).
+pub fn idle_floats(pool: &[u32; 6], srcs: &[PaySource]) -> Vec<PaySource> {
+    let listed = |b: u8| srcs.iter().filter(|s| s.source == POOL_REF && s.produces == b).count();
+    let idle = (0..6).map(|i| 1u8 << i).zip(pool).flat_map(|(b, &n)| std::iter::repeat_n(b, (n as usize).saturating_sub(listed(b))));
+    idle.map(|b| PaySource { source: POOL_REF, produces: b | FOR_COSTS, opt: false, creature: false }).collect()
 }
 
 /// Which floating mana (an index into `pool`, `W, U, B, R, G, C`) pays a costed source's own cost: the first of
