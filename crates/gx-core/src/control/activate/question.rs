@@ -176,12 +176,6 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !ab.mana {
         return Ok(());
     }
-    // Engine point (wrong): a source that taps others is left out, and nothing says so.
-    if gx_state::mutant::on("judge-tapping-source-left-out")
-        && ab.costs.iter().any(|l| l.kind == leg::TAP_UNTAPPED)
-    {
-        return Ok(());
-    }
     if !now(cx, (seat, slot), ab, a)? {
         return Ok(());
     }
