@@ -233,6 +233,7 @@ pub fn run_text(policies: &Policies, text: &str, jobs: Option<&str>) -> usize {
     });
     slots::limit(None);
     let failed = failed.into_inner();
+    println!("{}", super::tally::watched_line());
     println!(
         "pair: batch: {total} jobs, {} done, {failed} failed",
         total - failed
