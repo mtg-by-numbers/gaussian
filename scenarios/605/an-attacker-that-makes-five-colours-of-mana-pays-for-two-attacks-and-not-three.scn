@@ -1,0 +1,59 @@
+# A real enchantment (Oracle id e828b189-0e8f-43b8-b909-4c23e742e028) makes each attack at its
+# controller cost {2}, one total for all attackers (CR 508.1h). The attacking player's only
+# mana is a real creature that may be sacrificed for {W}{U}{B}{R}{G}
+# (784970de-ef8c-4672-b5d0-24a4b0a978a3), also once it attacks and is tapped (CR 508.1f,
+# 508.1i, 508.1k). Five mana pay for any two attackers and not for a third one.
+scenario an-attacker-that-makes-five-colours-of-mana-pays-for-two-attacks-and-not-three
+cites 605.3a 508.1k
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana oracle
+def "Toll" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+def "Five Colours" oracle 784970de-ef8c-4672-b5d0-24a4b0a978a3
+def "No Mana" oracle da587161-da7e-48ae-8af6-7f02ee71afd8
+def "Plain Land" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+card p2 battlefield "Toll" as @toll
+card p1 battlefield "Five Colours" as @five
+card p1 battlefield "No Mana" as @second
+card p1 battlefield "No Mana" as @third
+card p1 library "Plain Land" x 5
+card p2 library "Plain Land" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @five p2
+offered attack @second p2
+offered attack @third p2
+
+[actions]
+p1 attack @five p2
+
+[expect]
+decision p1 attackers attackers
+offered attack @second p2
+offered attack @third p2
+done-offered
+
+[actions]
+p1 attack @second p2
+
+[expect]
+not-offered attack @third p2
+decision p1 choose attackers
+offered activate @five 0
+
+[actions]
+p1 activate @five
+
+[expect]
+zone @five graveyard
+attacking @second
+untapped @third

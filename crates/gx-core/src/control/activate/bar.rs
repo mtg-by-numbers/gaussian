@@ -215,9 +215,10 @@ impl Bar {
 }
 
 /// The permanents tapped before a payment begins, for reasons other than its
-/// cost: none is left out of a walk as a source or as something to sacrifice.
+/// cost: none is left out of a walk as a source or as something to sacrifice, unless the flag
+/// says so (a wrong engine).
 #[derive(Clone, Copy)]
-struct TappedFirst<'a>(&'a [u32; SLOT_WORDS]);
+struct TappedFirst<'a>(&'a [u32; SLOT_WORDS], bool);
 
 impl TappedFirst<'_> {
     fn has(&self, slot: u16) -> bool {
@@ -227,9 +228,7 @@ impl TappedFirst<'_> {
 
 impl super::SkipSlots for TappedFirst<'_> {
     fn skipped(&self, slot: u16) -> bool {
-        // Engine point (CR 508.1i, 508.1k): wrong, an attacker makes no mana and
-        // is nothing to sacrifice.
-        gx_state::mutant::on("declared-attacker-pays-nothing") && self.has(slot)
+        self.1 && self.has(slot)
     }
     fn tapped(&self, slot: u16) -> bool {
         self.has(slot)
@@ -243,7 +242,8 @@ impl super::SkipSlots for TappedFirst<'_> {
 ///
 /// The walk claims helpers in one order, so an ability of a permanent in `set`
 /// that taps others can take what makes more mana elsewhere. No ability has to
-/// be used (CR 605.3a): a second walk leaves the permanents of `set` out.
+/// be used (CR 605.3a): a second walk leaves the permanents of `set` out. `out`
+/// leaves them out of both (wrong).
 pub(in crate::control) fn pays_tapped<
     J: Journal,
     L: FullLog + ?Sized,
@@ -252,7 +252,7 @@ pub(in crate::control) fn pays_tapped<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    set: &[u32; SLOT_WORDS],
+    (set, out): (&[u32; SLOT_WORDS], bool),
     (need, admit): (&Pips, u128),
 ) -> Result<bool, StepError> {
     let mut lost: Lost = [0; 2 * SLOT_WORDS];
@@ -260,7 +260,7 @@ pub(in crate::control) fn pays_tapped<
         taps.copy_from_slice(set);
     }
     let mut s = Supply::of([0; CELLS]);
-    super::try_potential_into_without(cx, seat, (TappedFirst(set), Some(&lost)), &mut s)?;
+    super::try_potential_into_without(cx, seat, (TappedFirst(set, out), Some(&lost)), &mut s)?;
     // Engine point (CR 508.1i, 605.3a): wrong, only the walk with the attackers in it.
     if mana::pays(&s, need, admit) || gx_state::mutant::on("declared-attacker-always-taps-others") {
         return Ok(mana::pays(&s, need, admit));

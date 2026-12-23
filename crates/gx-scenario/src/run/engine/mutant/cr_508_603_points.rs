@@ -79,6 +79,18 @@ group! {
     /// ability that taps other creatures had to be used, though another source
     /// makes more of them (CR 508.1i, 605.3a).
     DeclaredAttackerAlwaysTapsOthers,
+    /// Whether an attack can be paid for is judged by how much mana there could
+    /// be alone, not by which abilities can be used together (CR 508.1h, 605.3a).
+    AttackCostJudgeUnread,
+    /// An attack whose cost the payment judge is not sure about is not offered,
+    /// though it can be paid (CR 508.1h).
+    AttackCostInDoubtHides,
+    /// A mana ability that works as attackers are declared counts for their
+    /// cost, though it is off once they are tapped (CR 508.1f, 508.1i, 602.5b).
+    AttackCostTapTurnsNothingOff,
+    /// No card in hand is discarded for the mana that pays an attack's cost
+    /// (CR 605.3a, 508.1i).
+    AttackCostKeepsTheHand,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -107,6 +119,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DamageStepKeptWithoutAttackers, "damage-step-kept-without-attackers"),
     (M::DeclaredAttackerPaysNothing, "declared-attacker-pays-nothing"),
     (M::DeclaredAttackerAlwaysTapsOthers, "declared-attacker-always-taps-others"),
+    (M::AttackCostJudgeUnread, "attack-cost-judge-unread"),
+    (M::AttackCostInDoubtHides, "attack-cost-in-doubt-hides"),
+    (M::AttackCostTapTurnsNothingOff, "attack-cost-tap-turns-nothing-off"),
+    (M::AttackCostKeepsTheHand, "attack-cost-keeps-the-hand"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -216,7 +232,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DeclaredAttackerAlwaysTapsOthers,
         &["605.3a"],
-        &["an-attacker-need-not-tap-the-creatures-another-source-taps-for-more"],
+        &["two-attackers-are-paid-for-by-three-creatures-one-attacker-could-tap"],
+    ),
+    (
+        M::AttackCostJudgeUnread,
+        &["605.3a"],
+        &["an-attack-is-offered-when-one-land-and-two-other-creatures-pay-for-it"],
+    ),
+    (
+        M::AttackCostInDoubtHides,
+        &["605.3a", "508.1k"],
+        &["an-attacker-that-makes-five-colours-of-mana-pays-for-two-attacks-and-not-three"],
+    ),
+    (
+        M::AttackCostTapTurnsNothingOff,
+        &["605.3a"],
+        &["an-attack-is-not-offered-when-tapping-the-attacker-turns-a-source-off"],
+    ),
+    (
+        M::AttackCostKeepsTheHand,
+        &["605.3a"],
+        &["an-attack-cost-is-paid-with-the-last-hand-card"],
     ),
 ];
 
@@ -235,7 +271,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackedThisTurnReadsDefender, "gx-core::trigger::cond"),
     (M::AttackersStayUntapped, "gx-core::control::combat::attack_tap"),
     (M::TaxIgnoresWalkers, "gx-core::control::combat::checks"),
-    (M::AttackOfferIgnoresTheTotal, "gx-core::control::combat::checks"),
+    (M::AttackOfferIgnoresTheTotal, "gx-core::control::combat::afford"),
     (M::AttackCondCountsAttackersOnly, "gx-core::trigger::cond"),
     (M::AttackersPriorityToNext, "gx-core::control::combat"),
     (M::AttackBatchObservesFirstOnly, "gx-core::trigger::attack"),
@@ -244,6 +280,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LastEnterAttackingWins, "gx-core::exec"),
     (M::AttackedClearedOnRemoval, "gx-core::control::combat::declared"),
     (M::DamageStepKeptWithoutAttackers, "gx-core::control::turn"),
-    (M::DeclaredAttackerPaysNothing, "gx-core::control::activate::bar"),
+    (M::DeclaredAttackerPaysNothing, "gx-core::control::combat::afford"),
     (M::DeclaredAttackerAlwaysTapsOthers, "gx-core::control::activate::bar"),
+    (M::AttackCostJudgeUnread, "gx-core::control::combat::afford"),
+    (M::AttackCostInDoubtHides, "gx-core::control::combat::afford"),
+    (M::AttackCostTapTurnsNothingOff, "gx-core::control::combat::afford"),
+    (M::AttackCostKeepsTheHand, "gx-core::control::combat::afford"),
 ];

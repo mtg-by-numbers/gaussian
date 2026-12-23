@@ -34,6 +34,8 @@ use gx_compile::layout::types as ty;
 use gx_core::control::{DecisionKind, Topic};
 use gx_core::legal::operand::{self, Action};
 
+#[path = "payment_window_search/attack.rs"]
+mod attack;
 #[path = "payment_window_search/engine.rs"]
 mod engine;
 #[path = "payment_window_search/known.rs"]

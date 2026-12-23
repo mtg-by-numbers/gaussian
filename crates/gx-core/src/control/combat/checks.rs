@@ -20,7 +20,7 @@ use gx_state::zone::{self, status};
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Program};
 
-use super::{Unit, kw};
+use super::Unit;
 
 mod alone;
 mod attack_where;
@@ -657,74 +657,6 @@ pub(super) fn declared_block_cost<
         add_pips(&mut total, &cost);
     }
     total
-}
-
-/// Whether `seat` can afford `extra` on top of `base` for attacking with `u`
-/// (CR 508.1f, 508.1i: non-vigilance attackers tap before the mana window).
-/// The tap is not a cost (508.1f), but it removes the attacker's own `{T}` mana, so
-/// a creature with no attack cost of its own is still not a legal attacker
-/// when the mana it taps away is what the already declared attackers' costs
-/// need (CR 508.1d, 508.1h).
-/// Propagates a `SbaCand` capacity stall (D5).
-pub(super) fn can_afford_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    base: &Pips,
-    extra: &Pips,
-    u: &Unit,
-) -> Result<bool, StepError> {
-    let no_extra = is_zero(extra);
-    // The hot path: nothing is charged for this attacker and nothing is locked.
-    if no_extra && is_zero(base) {
-        return Ok(true);
-    }
-    // CR 508.1f: a non-vigilance attacker taps, so its `{T}` mana is gone and it is
-    // no creature for another source's cost to tap (CR 602.2b); a mana ability with
-    // no `{T}`, its own or one that sacrifices it, still works (CR 508.1i, 508.1k).
-    let taps = !u.any(kw::VIGILANCE);
-    if no_extra && !taps {
-        return Ok(true);
-    }
-    // Engine point (CR 508.1h): wrong, the offer reads no locked total.
-    let off = gx_state::mutant::on("attack-offer-ignores-the-total");
-    let mut need = if off { Pips::default() } else { *base };
-    add_pips(&mut need, extra);
-    let mut tapped = [0u32; activate::SLOT_WORDS];
-    if taps {
-        tap_slot(&mut tapped, u.obj.slot);
-    }
-    collect_tapped_attackers(cx, &mut tapped)?;
-    activate::pays_tapped(cx, seat, &tapped, (&need, admit::combat_tax(cx)))
-}
-
-/// Adds `slot` to the set of slots that are tapped before the cost is paid.
-#[inline]
-fn tap_slot(tapped: &mut [u32; activate::SLOT_WORDS], slot: u16) {
-    if let Some(w) = tapped.get_mut(usize::from(slot) / 32) {
-        *w |= 1 << (slot % 32);
-    }
-}
-
-/// Adds every already-declared non-vigilance attacker to `tapped` (CR 508.1f,
-/// 508.1h): declaring it taps it, so its `{T}` mana is gone and it is no
-/// creature for another source's cost to tap (CR 602.2b).
-fn collect_tapped_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    tapped: &mut [u32; activate::SLOT_WORDS],
-) -> Result<(), StepError> {
-    for i in 0..super::n_rows(cx.g) {
-        let Some(c) = super::row(cx.g, i) else {
-            continue;
-        };
-        if c.flags & combat_flag::ENTERED != 0 || !super::is(cx.g, &c, combat_role::ATTACKER) {
-            continue;
-        }
-        let slot = ObjRef::from_u32(c.obj).slot;
-        if super::unit(cx, usize::from(slot)).is_some_and(|a| !a.any(kw::VIGILANCE)) {
-            tap_slot(tapped, slot);
-        }
-    }
-    Ok(())
 }
 
 /// Whether `seat` can afford `extra` on top of `base` for a block (CR 509.1e).

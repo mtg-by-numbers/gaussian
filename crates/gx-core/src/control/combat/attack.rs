@@ -34,7 +34,7 @@ use gx_state::zone::status;
 
 use super::checks::{self, Active};
 use super::pay::Layout as PayLayout;
-use super::{SlotSet, TARGET_OBJ, Unit, kw, operand, split, ty};
+use super::{SlotSet, TARGET_OBJ, Unit, afford, kw, operand, split, ty};
 use crate::control::step::{propose_one, stage};
 use crate::control::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError,
@@ -272,6 +272,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 508.1d: the first candidate with a tax-free requirement stands in the
     // way of every later slot and of `DONE` until it attacks.
     let owed = required(cx, &field, from, &scan, &mut unless);
+    let mut payer = afford::Payer::new();
     for slot in super::members(&field, from) {
         if owed.is_some_and(|o| slot > o) {
             break;
@@ -282,7 +283,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if !candidate(cx, &u, seat, &mut unless) {
             continue;
         }
-        if !targets(cx, &scan, &u, sink)? {
+        if !targets(cx, (&scan, &mut payer), &u, sink)? {
             return Ok(false);
         }
     }
@@ -370,6 +371,7 @@ pub fn every_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let scan = Scan::build(cx, seat, &field);
     let mut unless = super::rule::UnlessCache::EMPTY;
     let req = possible(cx, seat, &scan.active);
+    let mut payer = afford::Payer::new();
     for slot in super::members(&field, from) {
         let Some(u) = super::unit(cx, slot) else {
             continue;
@@ -383,7 +385,7 @@ pub fn every_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         {
             *w |= 1 << (slot % 32);
         }
-        if !targets(cx, &scan, &u, sink).unwrap_or(false) {
+        if !targets(cx, (&scan, &mut payer), &u, sink).unwrap_or(false) {
             return false;
         }
     }
@@ -448,7 +450,7 @@ fn tapped_haste_point(u: &Unit) -> bool {
 /// an opponent controls, in slot order (CR 508.1b).
 pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    scan: &Scan,
+    (scan, payer): (&Scan, &mut afford::Payer),
     u: &Unit,
     sink: &mut Sink,
 ) -> Result<bool, StepError> {
@@ -469,7 +471,7 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             continue;
         }
         let cost = scan.active.attack_cost(u, checks::Defending::Player(s));
-        if checks::can_afford_attack(cx, scan.seat, &scan.base_cost, &cost, u)?
+        if afford::can_afford_attack(cx, payer, (scan.seat, u), (&scan.base_cost, &cost))?
             && super::solver::attack_extendable(slot, s as u32)
             && !sink.push(code(class::ATTACK, operand(slot, s as u32)))
         {
@@ -495,7 +497,7 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             },
         );
         // The planeswalker targets ask the solver too (CR 508.1c; F30).
-        if checks::can_afford_attack(cx, scan.seat, &scan.base_cost, &cost, u)?
+        if afford::can_afford_attack(cx, payer, (scan.seat, u), (&scan.base_cost, &cost))?
             && super::solver::attack_extendable(slot, t)
             && !sink.push(code(class::ATTACK, operand(slot, t)))
         {
@@ -546,7 +548,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && scan
                 .active
                 .may_attack(cx, &u, checks::Defending::Player(t as u8))
-            && checks::can_afford_attack(cx, seat, &scan.base_cost, &cost, &u)?
+            && afford::can_afford_once(cx, (seat, &u), (&scan.base_cost, &cost))?
             && super::solver::attack_extendable(slot, t));
     }
     let Some(w) = super::unit(cx, (t - TARGET_OBJ) as usize)
@@ -563,7 +565,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let cost = scan.active.attack_cost(&u, def);
     Ok(scan.active.may_attack(cx, &u, def)
-        && checks::can_afford_attack(cx, seat, &scan.base_cost, &cost, &u)?
+        && afford::can_afford_once(cx, (seat, &u), (&scan.base_cost, &cost))?
         && super::solver::attack_extendable(slot, t))
 }
 
