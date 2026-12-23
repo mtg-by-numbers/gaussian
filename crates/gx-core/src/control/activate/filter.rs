@@ -350,7 +350,7 @@ fn refuted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx,
             p.seat,
             (skip, lost, p.bar.outer_reserved()),
-            (of.2, 0),
+            p.bar.spends(of.2),
             (&mut kept.s, None, None),
         )?;
         kept.whole = approx == cx.env.mana_approx;

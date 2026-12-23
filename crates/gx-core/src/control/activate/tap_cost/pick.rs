@@ -127,7 +127,7 @@ fn of_payment<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 Some(&lost),
                 bar.outer_reserved(),
             );
-            pays_for_taps(cx, who, (0, 0), &met, &mut |s| {
+            pays_for_taps(cx, who, bar.spends(0), &met, &mut |s| {
                 pays |= made.pays(s, &total, admit);
                 pays
             })?;

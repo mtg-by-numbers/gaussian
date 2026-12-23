@@ -1,0 +1,34 @@
+# An ability costs {B}{G} and 2 life, at 3 life. One mana ability takes 2 life for {B}, and another
+# source adds {G} and gives 2 life (CR 119.3, 605.1a). The payment window also offers the one that
+# takes life first: 1 life is left, then 3, and the 2 life of the cost can be paid (CR 119.4,
+# 601.2g, 601.2h). 1 life is left.
+scenario a-payment-window-counts-on-a-source-that-gives-life
+cites 119.4 601.2g
+source cr-rule 119.4
+seats 2
+format duel
+tag activate mana cost life
+def "Blood Altar" artifact activated {B}{G} "GAIN_LIFE ctx.controller, #1; RET" cost pay life 2 activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 2
+def "Kind Lantern" artifact activated {T} "ADD_MANA ctx.controller, k0; GAIN_LIFE ctx.controller, #2; RET" adds {G}
+
+[setup]
+life p1 3
+card p1 battlefield "Blood Altar" as @altar
+card p1 battlefield "Kind Lantern" as @lantern
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @altar ability 0
+
+[expect]
+offered activate @altar 1
+
+[actions]
+p1 activate @altar ability 1
+p1 activate @lantern ability 0
+
+[expect]
+life p1 1

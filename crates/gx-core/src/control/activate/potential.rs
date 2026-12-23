@@ -22,7 +22,7 @@ pub use cells::plain_ability_word;
 pub(crate) use cells::potential_cells_only;
 pub(in crate::control::activate) use cells::{MultiTrack, plain_word};
 pub(crate) use coupled::{drop_takers, keeps_unit, tap_exclusive};
-pub(crate) use energy::spend;
+pub(crate) use energy::{own_spend, spend};
 use legs::Budget;
 pub(in crate::control) use legs::held::{self, HandFor};
 pub(crate) use legs::{
@@ -287,7 +287,7 @@ impl SlotPot {
         let lost = bar.lost.as_ref();
         let has_flex = cx.env.derive.prog.features().flex_mana;
         let note = coupled::begin(cx);
-        let mut budget = Budget::with_skip(0, &skip, bar.outer_reserved());
+        let mut budget = Budget::with_skip(bar.owed, &skip, bar.outer_reserved());
         each(cx, seat, true, |cx, slot| {
             if skip == Some(slot) {
                 return Ok(true);
@@ -343,7 +343,7 @@ impl SlotPot {
                 seat,
                 [skip, None],
                 (lost, bar.outer_reserved()),
-                (0, 0),
+                bar.spends(0),
                 full,
             )?
             .is_some();
@@ -583,7 +583,7 @@ pub(crate) fn try_potential_into_bar<
             bar.lost.as_ref(),
             bar.outer_reserved(),
         ),
-        (0, 0),
+        bar.spends(0),
         (s, None, None),
     )
 }

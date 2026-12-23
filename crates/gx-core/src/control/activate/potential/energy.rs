@@ -12,6 +12,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{Ctx, GameStore};
+use crate::control::activate::costs;
 
 /// Total life and total energy cost of `ab`'s fixed `leg::LIFE` and
 /// `PAY_ENERGY` legs, in the one pass `life_cost` already makes (CR 118.3,
@@ -26,6 +27,20 @@ pub(crate) fn spend(ab: &Ability<'_>) -> (u32, u32) {
             _ => (life, energy),
         }
     })
+}
+
+/// The life and the energy the cost of `ab`, an ability `seat` activates, takes: its
+/// fixed legs ([`spend`]) and the one for its commanders' colours (CR 903.4). A leg of
+/// half the life is counted when it is paid, after the mana, so any life left pays it
+/// (CR 119.4, 107.1a).
+#[inline]
+pub(crate) fn own_spend<G: GameStore>(g: &mut G, seat: u8, ab: &Ability<'_>) -> (u32, u32) {
+    let (mut life, energy) = spend(ab);
+    if (ab.costs.iter()).any(|l| l.kind == gx_prog::spell::leg::LIFE_IDENTITY) {
+        let n = costs::identity_amount(g, seat, gx_prog::spell::leg::LIFE_IDENTITY);
+        life = life.saturating_add(n.unwrap_or(0));
+    }
+    (life, energy)
 }
 
 /// Energy counters a walk may commit to `PAY_ENERGY` mana abilities, drawn

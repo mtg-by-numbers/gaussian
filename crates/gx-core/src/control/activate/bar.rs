@@ -7,9 +7,11 @@ use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::potential::{life_cost, own_spend};
 use super::{SLOT_WORDS, ability_of, costs};
 use crate::mana::{self, Supply};
 use core::mem::offset_of;
+use gx_prog::op::Opcode;
 use gx_prog::spell::{Ability, Pips};
 use gx_state::event::mana::CELLS;
 
@@ -26,6 +28,10 @@ pub struct Bar {
     pub(super) reserved: Option<u16>,
     pub(super) outer_reserved: Option<u16>,
     pub(super) lost: Option<Lost>,
+    /// The life the frame's own cost still takes (CR 119.4, 601.2h), and what the
+    /// payer has beyond it: a mana ability may take that much and no more.
+    pub(super) owed: u32,
+    spare: u32,
     /// The frame takes more than mana (convoke, improvise, delve): a potential
     /// short of the total does not say it cannot be paid (CR 702.51a, 702.66a).
     pub(crate) beside: bool,
@@ -67,6 +73,8 @@ impl Bar {
         reserved: None,
         outer_reserved: None,
         lost: None,
+        owed: 0,
+        spare: 0,
         beside: false,
     };
 
@@ -76,6 +84,8 @@ impl Bar {
             reserved,
             outer_reserved: reserved,
             lost: None,
+            owed: 0,
+            spare: 0,
             beside: false,
         }
     }
@@ -92,8 +102,16 @@ impl Bar {
             reserved: None,
             outer_reserved: None,
             lost: Some(lost),
+            owed: 0,
+            spare: 0,
             beside: false,
         }
+    }
+
+    /// What a walk under this bar starts from: the life the frame's own cost takes and
+    /// `life` more are spent (CR 119.4, 601.2h), and no energy.
+    pub(super) const fn spends(&self, life: u32) -> (u32, u32) {
+        (life.saturating_add(self.owed), 0)
     }
 
     /// This bar, and the permanents in `set` kept besides: no mana ability
@@ -143,7 +161,7 @@ impl Bar {
     ) -> Result<(), StepError> {
         let k = self.keeping(set);
         let how = ([skip, k.reserved], k.lost.as_ref(), k.outer_reserved);
-        super::try_potential_into_without_life(cx, seat, how, (0, 0), (s, None, None))
+        super::try_potential_into_without_life(cx, seat, how, self.spends(0), (s, None, None))
     }
 
     /// The slot an activation with `{T}` keeps for its own cost.
@@ -168,9 +186,12 @@ impl Bar {
             || self.lost.as_ref().is_some_and(|l| lost_bit(l, 1, slot))
     }
 
-    /// Whether ability `ab` of the permanent in `slot` is barred.
+    /// Whether ability `ab` of the permanent in `slot` is barred, by what it gives up
+    /// or by the life it takes from the frame's own cost.
     pub(super) fn bars(&self, slot: u16, ab: &Ability<'_>) -> bool {
-        self.reserved == Some(slot) || self.lost.as_ref().is_some_and(|l| lost_bars(l, slot, ab))
+        self.reserved == Some(slot)
+            || self.lost.as_ref().is_some_and(|l| lost_bars(l, slot, ab))
+            || (self.owed != 0 && life_cost(ab) > self.spare)
     }
 
     /// [`Self::bars`] for a plain ability (`plain::is_plain`): `{T}` and no
@@ -267,12 +288,82 @@ pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     };
     let src = ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32).slot;
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    let owed = owed_life(cx, f, seat, &ab)?;
+    let life = (cx.g.regions().seats.get(usize::from(seat))).map_or(0, |s| s.life);
     Ok(Bar {
+        owed,
+        spare: u32::try_from(life).unwrap_or(0).saturating_sub(owed),
         reserved: ab.tap.then_some(src),
         outer_reserved: (ab.tap || costs::removes_self(&ab)).then_some(src),
         lost: super::xcost::at_costs(cx, f, &ab, move |cx, ab| costs::lost(cx, seat, src, ab))?,
         beside: false,
     })
+}
+
+/// The life the cost of `ab` in the `Activate` frame `f` takes: its life legs and its
+/// symbols announced as life (CR 119.4, 107.4f, 602.2b). None is left to take past the
+/// mana stage, and none is kept while a source can still give life ([`gives_life`]).
+fn owed_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    ab: &Ability<'_>,
+) -> Result<u32, StepError> {
+    // Engine point (CR 119.4, 601.2h): wrong, a mana ability may take any life there is.
+    if ab.costs.is_empty()
+        || f.pc != super::stage::MANA
+        || gx_state::mutant::on("window-life-not-kept")
+    {
+        return Ok(0);
+    }
+    let symbols: u32 = if super::flex::any(ab) {
+        (0..ab.costs.len())
+            .map(|i| u32::from(super::flex::life_at(cx, f, ab, i)))
+            .sum()
+    } else {
+        0
+    };
+    let owed = own_spend(cx.g, seat, ab).0.saturating_add(symbols);
+    Ok(if owed != 0 && gives_life(cx, seat)? {
+        0
+    } else {
+        owed
+    })
+}
+
+/// Whether `seat` still has a mana ability that gives life: what a payment has for a
+/// cost in life is then not known before that ability is used (CR 119.3, 119.4, 601.2g).
+#[cold]
+#[inline(never)]
+pub(super) fn gives_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    // Engine point (CR 119.3): wrong, the life a source gives is not counted.
+    if gx_state::mutant::on("window-given-life-unread") {
+        return Ok(false);
+    }
+    let mut found = false;
+    super::walk(cx, seat, true, true, |cx, slot, mut want| {
+        let prog = cx.env.derive.prog;
+        while want != 0 {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+                break;
+            };
+            // What pays a source's own mana cost is not decided yet.
+            if ab.mana
+                && ab.effect.ops.iter().any(|o| o.is(Opcode::GainLife))
+                && (ab.cost != [0; 8] || super::try_ready(cx, seat, slot, &ab, true)?)
+            {
+                found = true;
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    })?;
+    Ok(found)
 }
 
 /// Whether ability `i` of the permanent in `slot` is one `bar` leaves out.

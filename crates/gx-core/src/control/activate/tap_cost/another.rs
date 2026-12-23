@@ -266,7 +266,9 @@ impl TapCost {
                     Some(&lost),
                     bar.outer_reserved(),
                 );
-                pays_for_taps(cx, who, (life, 0), &met, &mut |s| strike(&mut open, s))
+                pays_for_taps(cx, who, bar.spends(life), &met, &mut |s| {
+                    strike(&mut open, s)
+                })
             })?;
         }
         let live = group & !open & !dead;
@@ -399,5 +401,5 @@ pub(super) fn supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         Some(&lost),
         bar.outer_reserved(),
     );
-    try_potential_into_without_life(cx, seat, how, (life, 0), (s, Some(met), None))
+    try_potential_into_without_life(cx, seat, how, bar.spends(life), (s, Some(met), None))
 }

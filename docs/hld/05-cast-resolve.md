@@ -434,6 +434,14 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   alone (`potential::pays_for_life`): a life-cost ability whose one unit pays
   none of the total's pips under its `admit` is left out, and its life kept
   for the others (CR 119.4, 601.2g, 106.6).
+- **The window keeps the life its own cost takes.** While an ability is paid for,
+  its life legs and the symbols announced as 2 life are owed (`Bar::owed`): a mana
+  ability that costs more life than there is beside them is not listed, and every
+  walk of the window starts with that life spent (`Bar::spends`, CR 119.4, 118.3,
+  601.2h). Without it a payment that can no longer be made could go on for ever
+  beside a source that turns one mana into one mana (#7057). Nothing is kept while
+  a source can still give life (`bar::gives_life`, CR 119.3). A spell's own life is
+  not owed there yet.
 - **Payment agrees with the listing.** The window lists a sacrificing
   mana ability, and automatic payment activates one, only when the pool,
   what that ability adds and every other source's potential still pay the
