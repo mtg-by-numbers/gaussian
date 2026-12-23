@@ -8,7 +8,7 @@ cross-engine parity encoding. The core keeps its one-legal-step-at-a-time frames
 ![Today three decision shapes and two adapters that re-derive rules; proposed one decision contract with a codec per engine.](img/27-three-shapes.svg)
 
 Terms: [glossary](../glossary.md); words this page needs that the glossary lacks are proposed at
-[the end](#proposed-glossary-rows). Decisions [D1 to D28](00-decisions.md) win over this page; the two this
+[the end](#proposed-glossary-rows). Decisions [D1 to D31](00-decisions.md) win over this page; the two this
 page would change are worded for approval in [Proposed decision changes](#proposed-decision-changes).
 
 | At a glance | |

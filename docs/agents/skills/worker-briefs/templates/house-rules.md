@@ -22,7 +22,7 @@ Every brief says "Read first: this file". Every sentence binds you.
 - Byte layouts come only from `docs/hld/layouts/*.toml` through `tools/gen/`; event kinds and facets only from `docs/hld/spec/`. Never hand-write offsets or kind numbers. Event kinds are append-only.
 - Core crates: `#![no_std]`, no `alloc`, no `unsafe`, no hash maps, no wall clock, no ambient randomness, no third-party crates. In core library code no `unwrap`, `expect`, `panic`, `unreachable`, `todo` or panicking index: use `get`, iterators, checked splits.
 - Every store write is an event through `emit` or `act`.
-- Ratchets (file length, function complexity and length, argument count, panic lints): fix a new violation in the code; never add a baseline line; delete a line your change makes stale.
+- Ratchets (function complexity and length, argument count, panic lints): fix a new violation in the code (a file over 750 lines only warns); never add a baseline line; delete a line your change makes stale.
 - A changed public API: fix every caller in the workspace in the same change and list them.
 
 ## Tests and proof

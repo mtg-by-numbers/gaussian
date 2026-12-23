@@ -1,7 +1,8 @@
 # Compliance
 
-How gaussian proves that it follows the Comprehensive Rules, one rule id at a time, and how
-it will be checked against other engines. The counts below are generated from the newest
+How gaussian gathers evidence that it follows the Comprehensive Rules, one rule id at a time, and
+how it is checked against other engines. A passing test is evidence, never proof that a rule is
+right. The counts below are generated from the newest
 measures row on every site build.
 
 <!-- compliance:tiles -->
@@ -14,19 +15,19 @@ measures row on every site build.
    naming the module that implements it. The rule groups are in the menu, by CR section;
    `tools/spike/check.py` fails a missing or doubled home.
 2. **Scenarios.** A scenario is a small game in a text file: a setup, the actions, a tape of
-   random results and the expected outcome. It cites the CR ids it proves
+   random results and the expected outcome. It cites the CR ids it tests
    ([Scenarios](hld/16-scenarios.md)).
 3. **Mutants.** A mutant is a deliberately wrong engine for one rule. A passing scenario
    counts for an id only when a mutant that breaks that id makes it fail; a pass that no
-   wrong engine can break proves nothing. One kill credits one id: when a mutant names
+   wrong engine can break shows nothing. One kill credits one id: when a mutant names
    several ids the scenario cites, only the first of them the scenario cites is credited, and
    the others read `partial` (shared mutant) until a mutant of their own fails a scenario. A
-   mutant that switches the whole rule off proves the rule is there, not that its edges are
-   right: an id proven only by such mutants still follows, and the ledger marks it
+   mutant that switches the whole rule off shows the rule is there, not that its edges are
+   right: an id with only such mutants still follows, and the ledger marks it
    `switch-off only`. A wrong engine that only rewrites the test fixture, and no production
-   line, proves less still: the ledger reports `follows` three ways (an edge kill at a production
+   line, shows less still: the ledger reports `follows` three ways (an edge kill at a production
    site, `fixture only`, `switch-off only` or `shared kill`), and a new fixture-only `follows`
-   row is refused. How strong that proof is, and how new proofs are
+   row is refused. How strong that evidence is, and how new evidence is
    checked, is on [How a rule is proven](proving.md).
 4. **The CR ledger.** One status per id, computed from the results and never written by
    hand. The gate's scenario corpus test fails when a claimed rule does not fail on its
@@ -38,7 +39,7 @@ measures row on every site build.
 |---|---|
 | follows | a passing scenario cites the id, none fails, a mutant's kill is credited to the id, and a multiplayer id has a four-seat pass; marked `switch-off only` when every such mutant switches the whole rule off, `fixture only` when no such mutant alters a production line, `shared kill` when one also credits another id |
 | partial | passing and failing scenarios cite it, a multiplayer id still lacks its four-seat pass, a lettered subrule does not follow yet, or (shared mutant) its only kill was credited to another id the same mutant names |
-| not-impl | no proving scenario yet |
+| not-impl | no scenario with a credited wrong engine yet |
 | n/a | a definition: nothing to run |
 | deferred | its rule group has a landing plan in reserved capacity ([Deferred rules](hld/15-everything-in.md)) |
 
@@ -172,17 +173,16 @@ blob** is what a confirmed divergence is reduced to ([State blob](hld/12-state-b
 ![Comparing engines in lockstep: every engine plays the same actions with the same random results from blob 0; while the blob hashes agree it goes on, and on the first disagreement it diffs by facet and re-runs from the blob before](img/compliance-lockstep.svg)
 
 <details>
-<summary>Full numbers: parts, 9 rows</summary>
+<summary>Full numbers: parts, 8 rows</summary>
 
 | Part | State |
 |---|---|
 | state blob: canonical order, codec, diff by facet, redaction to a seat (`gx-blob`) | built |
 | replay of a game from its start and its log, with a chain hash (`gx-log`) | built |
 | canonical decisions and the parity trace (`gx-oracle`: `canon`, `trace`), the comparator and its classes (`tools/xengine/parity`) | built |
-| one-command lockstep run against the sister engine on a fixed corpus (`lockstep.py`, #3443) | built; its number is the 2026-12-08 table below, and the standing run has not published a row since |
-| the standing run that publishes the corpus number every day | planned |
+| one-command lockstep run against the sister engine on a fixed corpus (`lockstep.py`, #3443) | ended on 2026-12-08, by the owner; its last numbers are below |
+| random games against partner B, an independent engine, compared decision by decision (`tools/xengine`) | built and run by hand; its numbers are below, and no standing run publishes them |
 | a driver for the two Java reference engines (window lowering to their followers) | planned |
-| the third-party Rust engine's adapter | not compiling at that engine's current API; fixes planned |
 | an adapter for the engine-neutral compliance suite (expected outcomes): `gx-vizier`, [below](#the-engine-neutral-compliance-suite) | built; runs on the project's own machines |
 | certification: a result counts as A when two engines outside gaussian's lineage agree with it | planned; no rule certified A yet |
 
@@ -190,16 +190,31 @@ blob** is what a confirmed divergence is reduced to ([State blob](hld/12-state-b
 
 ### Agreement today
 
-Identical games over the corpus's games, gaussian leading (one run dated 2026-12-08, the newest committed; not re-measured since, so the evidence report above reads "not yet measured"; corpus `pairs15-120`: fifteen
-two-seat deck pairs, 8 seeds each). Excluded games count against the number.
+The current comparison is with partner B, an independent engine. On 2026-12-22 (build 771e82b871),
+of 23,664 games:
+
+| Result | Games |
+|---|---|
+| alike at every decision | 21,992 (92.9%) |
+| different | 1,361 |
+| left out, because the comparing program could not write the game in both engines' terms | 309 |
+| errors, where partner B hung | 2 |
+
+Of the 1,361 different games, 442 come from our comparing program and not from play (#6990). For
+the rest the cause is not known for every game: 931 of the 1,361 were not replayed. A different
+game can be a fault in either engine or in the program between them.
+
+The earlier comparison, with the sister engine, ended on 2026-12-08. These are its last numbers:
+identical games, gaussian leading, on the corpus `pairs15-120` (fifteen two-seat deck pairs, 8 seeds
+each). Excluded games count against the number.
 
 | Partner | `canon-fixed` | `canon-heuristic` | `canon-random` |
 |---|---|---|---|
 | the sister engine (family: never certifies) | 113 of 120 (94.2%) | 110 of 120 (91.7%) | 104 of 120 (86.7%) |
 | the two Java reference engines | not measured | not measured | not measured |
-| the third-party Rust engine | not measured | not measured | not measured |
 
-No independent engine has agreed with gaussian on a game yet. The protocol, the classes, the phases
+Level A needs two engines outside gaussian's lineage that agree with a result. There is one so
+far, so no rule is certified A. The protocol, the classes, the phases
 and what each phase must measure are in [Cross-engine parity](hld/12-state-blob.md#cross-engine-parity).
 
 ## Known results

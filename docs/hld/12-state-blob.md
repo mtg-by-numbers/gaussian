@@ -92,7 +92,7 @@ and random results, which costs time but not determinism (D17).
 
 The figure's `hash` note is stale: the 128-bit hash covers the seven header fields
 before it (magic to object count) and then every section (`blob_hash`,
-`crates/gx-blob/src/codec.rs:374-377`; `HASHED_HEADER` is the `hash` offset, line 372).
+`crates/gx-blob/src/codec.rs`; `HASHED_HEADER` is the `hash` offset, line 372).
 
 ![Blob turn record, 16 bytes](img/12-blob-turn.svg)
 
@@ -245,7 +245,7 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   no allocation. **Decode** into a gaussian store: build the program from the
   card table through the front end (cached per card set), allocate slots in CIx
   order with incarnation 1, write facets through import events, rebuild
-  `EffectRec` entries as `ce` records that point at the source ability's
+  effect entries as `ce` records that point at the source ability's
   routine, then run `derive` once. An L1 blob also pushes its frames and
   reopens its undo mark, with CIx targets mapped back to slots. Import starts a
   new game epoch: every generation starts at zero (D11). `batch_next` is not
@@ -456,8 +456,10 @@ Measured with `tools/xengine/parity/lockstep.py` (gaussian `9f6a467b7`, the sist
 at its follower pin). A hand run of 1,000 two-seat games on 2026-12-06 gave 915 identical under
 `canon-fixed`. An outside review this week cited earlier hand runs at 0 of 174 and 191 of 1,000
 identical; those had no pinned corpus, and nothing re-measures them, which is why the corpus run and
-its headline rule below exist. No independent engine
-has yet agreed with gaussian on one game, so no rule is certified A by this route.
+its headline rule below exist. This comparison ended
+on 2026-12-08. The current one is against partner B, an independent engine: 21,992 of 23,664 games
+alike on 2026-12-22 ([Agreement today](../compliance.md#agreement-today)). Level A needs two
+independent engines, so no rule is certified A.
 
 ### Decisions
 

@@ -4,7 +4,7 @@ A **policy** is one Rust trait (`gx_policy::Policy`) that answers a single decis
 
 ![overview](img/26-overview.svg)
 
-Terms: [glossary](../glossary.md). Where this page disagrees with [D1 to D24](00-decisions.md), the decision wins. The reader guide and consolidated hub is [Bots and policies](../policies.md).
+Terms: [glossary](../glossary.md). Where this page disagrees with [D1 to D31](00-decisions.md), the decision wins. The reader guide and consolidated hub is [Bots and policies](../policies.md).
 
 ## Rules designed here
 

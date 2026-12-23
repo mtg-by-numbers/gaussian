@@ -6,9 +6,13 @@ was fixed forward, or ticketed, long ago. Current measurements stay in [reports]
 
 `phase0/` holds the first spike's own working files (its brief, its fix brief and its issue-filing script), moved out of `tools/spike/` as records; none of them is run or read by the gate.
 
+Two pages record the merge queue that is no longer used: [the batched design that was
+declined](merge-queue-batch-design.md) and [what it was to replace, as
+measured](merge-queue-what-it-replaced-2026-11-30.md).
+
 What the review agents found. Two kinds of review were run: an **independent review** of a
 pull request at its head, and a **wave audit** of main after a wave of pull requests. They were
-run until 2026-12-06 (the newest report below); no review since is recorded here, and today most
+run on 2026-11-29 (every report below is of that day); no later review is recorded here, and most
 changes land on the gate alone. Reviews do not block a merge; their findings are fixed forward,
 each reproduced by a failing test first.
 

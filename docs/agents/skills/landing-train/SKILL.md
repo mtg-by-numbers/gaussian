@@ -1,20 +1,20 @@
 ---
 name: landing-train
-description: Land finished worktrees onto a protected main - prep (commit, rebase, tests, gate), the train that queues them one after another and skips a failed item, the land loop that keeps queued pull requests up to date, and the remedy for every landing failure seen so far. Use whenever a worker hands back with a passing gate, and whenever a landing fails.
+description: Land finished worktrees onto a protected main - prep (commit, rebase, tests, gate), the train that lands them one after another and skips a failed item, the land loop that rebases pull requests that fall behind, and the remedy for every landing failure seen so far. Use whenever a worker hands back with a passing gate, and whenever a landing fails.
 ---
 
 # The landing train
 
-Main requires a green `pr` check (the pull request set of `tools/gate.sh`) and an up-to-date branch, and merges by squash; the batch's `gate` status runs the rest ([AGENTS.md](../../../../AGENTS.md), "CI and the gate"). Every merge leaves every other open pull request behind, so landing is serial: one train at a time, each item rebased onto the newest main and gated again.
+A pull request merges, by squash, when its own `pr` check is green (the pull request set of `tools/gate.sh`). There is no merge queue and no up-to-date rule: the sweeper merges any green pull request within about a minute and updates a branch only when it is `CONFLICTING`. The full gate on main, every 2 hours, is the backstop ([AGENTS.md](../../../../AGENTS.md), "CI and the gate"). The train below is for several worktrees that touch the same files: one train at a time, each item rebased onto the newest main and gated again.
 
-![The landing train: prep a worktree, push and queue it, land it and keep it up to date; an exit code of 3 to 6 or a red check goes to the failure table.](../../img/skill-landing-train.svg)
+![The landing train: prep a worktree, push it, land it and keep it up to date; an exit code of 3 to 6 or a red check goes to the failure table.](../../img/skill-landing-train.svg)
 
 ## Commands
 
 ```sh
 # One worktree, by hand: commit, rebase onto main, set up, test, gate.
 tools/orch/prep.sh NAME origin/main "Commit subject: what changed"
-# A train: each item preps, pushes, opens its PR from $ORCH_STATE/pr/NAME.md, queues, waits.
+# A train: each item preps, pushes, opens its PR from $ORCH_STATE/pr/NAME.md, waits for the merge.
 nohup tools/orch/train.sh 'w-one:Subject one' 'w-two:Subject two' > "$ORCH_STATE/logs/train-N.log" 2>&1 &
 # The same, pipelined: item two is prepared while item one waits on CI.
 nohup tools/orch/trainp.sh 'w-one:Subject one' 'w-two:Subject two' > "$ORCH_STATE/logs/train-N.log" 2>&1 &
@@ -54,7 +54,7 @@ Both trains call `reap.sh` after each merge; run it yourself with `--sweep` to c
 | rebase conflict in a generated file (analytics, roadmap, bench pages, lock file, census pin) | prep exit 3 on a file a tool writes | `conflicts.py main FILE`, continue, run the file's generator (its header names it), amend |
 | the branch duplicates a fix main already has | conflict where both sides do the same thing | `conflicts.py main FILE`; check nothing of the branch's own work was in the hunk |
 | conflict in view or control internals, or any logic | prep exit 3 in engine code that is not a list | do not resolve it yourself: leave the rebase in progress and send the author the [merge hand-back](../worker-briefs/templates/brief-merge-handback.md) brief; `git add` and continue when it reports |
-| file-length ratchet after a merge | gate fails `ratchet` on a file over the cap | move a coherent block (a constant table, a helper family) to a child or family module; never add a baseline line |
+| a file over 750 lines after a merge | `ratchet` prints a warning; it does not fail | move a coherent block (a constant table, a helper family) to a child or family module when the change allows it |
 | a shared struct gained a field, or an enum a variant | compile errors in initialisers or a non-exhaustive match | add the field or arm on the branch's side; if the right value is not obvious, hand back |
 | two branches appended the same event-kind ordinal | spec or generator check fails after rebase | the later branch takes the next free ordinal and regenerates; kinds stay append-only |
 | a pinned hash moved (stream pins) | the pin test fails naming the env var to re-pin | re-pin with that variable, say why in the commit message, and check the cause is the branch's |

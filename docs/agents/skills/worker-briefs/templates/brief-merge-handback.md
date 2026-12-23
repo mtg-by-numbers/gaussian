@@ -13,7 +13,7 @@ The rebase is in progress. Do not run version control: no `add`, `continue`, `ab
 
 1. In each listed file, resolve every conflict so that **both** main's change and yours hold. Read main's version of the surrounding code and its pull request's handoff ({MAIN_HANDOFFS}) first. Where the two cannot both hold, keep main's behaviour and adapt yours, and say so.
 2. Fix whatever else main's change breaks in your work (a renamed function, a new field, a moved file). Stay in your owned files plus the conflicted ones.
-3. Run `{RUN} cargo test --workspace` and `{RUN} tools/gate.sh > .spike/gate.log 2>&1; tail -3 .spike/gate.log`, ending `gate: PASS`. Re-measure the bench rows your handoff reported.
+3. Run `{RUN} cargo test -p CRATE` for each crate you changed (never `--workspace`) and `{RUN} tools/gate.sh > .spike/gate.log 2>&1; tail -3 .spike/gate.log`, ending `gate: PASS`. Re-measure the bench rows your handoff reported.
 
 ## Report
 

@@ -166,7 +166,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | Record | Holds | Owner | Size | 4 seats | 8 seats | Why |
 |---|---|---|---|---:|---:|---|
 | dirty bits | u64 facet mask per slot and per seat | [03](03-events-journal.md) | 8 B x (S + N) | 5,152 | 10,304 | [D11](00-decisions.md): one mask per slot and seat |
-| generations | 64 facets and 16 views, u32; view word 15 is the fresh mask | [03](03-events-journal.md) | 4 B x 80 | 320 | 320 | D11; the fresh mask uses a free view word, no byte added |
+| generations | 64 facet words and 16 view words, u32; facet word 63 is `ce`'s output generation; view word 15 is the fresh mask | [03](03-events-journal.md) | 4 B x 80 | 320 | 320 | D11; the fresh mask uses a free view word, no byte added |
 | slot summaries | the dirty summary: a bit per slot with a dirty bit some view reads; the `chars` moves: a bit per slot whose `chars` entry changed since `sba_cand`'s last refresh; then the **owed sets** of `trig_index`, `repl_index` and `sba_cand`, a bit per slot a take cleared a bit of that the view reads and has not yet re-tested; then `chars`' **own dirty summary**, a bit per slot whose mask holds a facet `chars` reads (`CHARS_READS`) | [03](03-events-journal.md), [06](06-layers.md), [09](09-sba.md) | 6 x S/8 | 480 | 960 | a refresh finds its changed slots by trailing zeros over S/64 words, not by reading S masks (03, 06, 09 "Incremental behaviour"); one more OR per marking. The owed sets (+240 B at four seats, +480 at eight) let `chars` take its own dirty bits while those views are stale, so a stale view no longer makes `chars` re-walk every slot it holds a bit of (03 "The owed sets"); the `chars` summary (+80 B at four seats, +160 at eight) keeps the slots those stale views hold out of `chars`' own seed loop and full-R take (06 "Incremental behaviour") |
 | `chars` | one `ChEntry` per slot | [06](06-layers.md) | 56 B x S | 35,840 | 71,680 | [D9](00-decisions.md): one entry per object (CR 613) |
 | `chars` spill | long subtype, grant and text lists | [06](06-layers.md) | 16 B x S/2 | 5,120 | 10,240 | half the objects with one long list (*stated*) |
@@ -513,7 +513,7 @@ attacking, blocking, revealed on top (CR 401.5), face-down in a pile
 **Resolve** (every op operand that names an object): `slots[r.slot].incarnation == r.incarnation`
 and `zone != NONE`. One load and one compare.
 
-**ZoneMove** `{obj, to, pos, cause}` (16 bytes, [03](03-events-journal.md); `from` is the slot's current zone), cost about 300 instructions plus two `memmove`s:
+**ZoneMove** `{obj, to, pos, cause}` (16 bytes, [03](03-events-journal.md); `from` is the slot's current zone), cost about 300 instructions plus one `memmove`:
 
 ```text
 ; batch phase 2 (03, Event batches), before any member is emitted:
@@ -526,9 +526,8 @@ if scratch.lki_copy[i] taken:
     lki[k] = {old: obj, from, to, owner, controller, refs: 0, chars_copy: scratch.lki_copy[i]}
     lki_spill_copy(lki[k])          ; D17: spill entries copied into the store's LKI spill pool
     ; holders (stack object, pending or delayed record, CeRecord) add refs; a record still at 0 when the batch ends is freed
-unlink s from segment(from)         ; memmove of the tail, then shift later zone starts
 p = position(to, pos)               ; top, bottom, Nth from top (401.7), or owner-chosen (401.4, 404.3)
-link s into segment(to) at p
+move s from segment(from) to segment(to) at p   ; one memmove of the span between, then the zone starts between the two
 slots[s].incarnation += 1
 reset transient fields (D20) to 110.5b defaults: status, damage, attached, counters (122.2), cast fields, face state
     except the carry fields listed for (from, to) in the carry table below

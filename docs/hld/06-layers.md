@@ -1043,8 +1043,9 @@ clears a facet's dirty bits only when every other built view that reads that
 facet is fresh, so no reader misses a write. A bit left set is only re-tested at
 the next refresh, which costs a test and changes no result.
 
-**Which slots a rebuild asks.** A rebuild visits every slot in order, so entries
-keep their numbers (613.7), but asks the program for the statics of a card in a
+**Which slots a rebuild asks.** A rebuild visits slots in ascending order, so entries
+keep their numbers (613.7). When no card has a static that works off the battlefield, it visits
+only the battlefield, stack, exile and command segments. Otherwise it visits every slot, but asks the program for the statics of a card in a
 library, a hand or a graveyard only when the program names the card
 (`Program::statics_off_field`): some face of it has a static that works off the
 battlefield (CR 113.6b, 604.3). Any other card there has no static that functions
@@ -1254,7 +1255,8 @@ shapes.
 
 ### Invariants and verify
 
-Under `verify`, after every transition: rebuild `ce` from a scan of the store
+The `verify` feature is not built. Today the rules monitors ([invariants](00-invariants.md)) and
+debug checks run in its place. As designed, under `verify`, after every transition: rebuild `ce` from a scan of the store
 (records, every object's statics in its zone), set R to every object, compute
 every layer's dependency graph by trial application of **every** pair (not only
 candidates), walk, and compare with the incremental `chars` and `ce` entry by

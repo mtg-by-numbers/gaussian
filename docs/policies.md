@@ -4,7 +4,7 @@ A **policy** answers one decision for one seat from what that seat may know. **D
 
 ![Who owns what: drivers own the games, the seeds, forks and counts and step the engine; a policy sees only a seat view, a pending decision and a context and answers with an index.](img/policies-architecture.svg)
 
-Seven registered baseline policies live in `gx-policy::registry` (`first`, `random`, `fixed`, `fixed-commander`, `heuristic`, `hbot`, `hbot-v1`). No parity run yet: parity figures arrive at publish time from `parity.json` and are never committed to tracked files.
+Eight registered baseline policies live in `gx-policy::registry` (`first`, `random`, `fixed`, `fixed-commander`, `heuristic`, `hbot`, `hbot-v1`, `coverage`). No parity run yet: parity figures arrive at publish time from `parity.json` and are never committed to tracked files.
 
 ## Where to start
 
@@ -75,6 +75,7 @@ See [Encoders](hld/22-encoders.md#masked-versus-clairvoyant-views) for the exact
 | `heuristic` | Mulligan to 2 to 5 lands; curve out by mana value; combat and target scoring; `tag::TIEBREAK`. | yes | 24 | moderate (pulls `chars`, scans board) |
 | `hbot` | The default bot, an `Experimental` tier heuristic bot built stage by stage (land play, casts, abilities with no-op and redundant-crew skips, combat damage by rule, attacks, block plan, target cap, ties between players to the seat next in turn order), falling back to `heuristic`; [the how-to](bot-howto.md#the-example-berserk) wraps it. | yes | `size_of::<Memory>()` (432 at `1f5d0c29c`) | not measured on [Policy cost](policy-cost.md) (pulls `chars`, plans blocks) |
 | `hbot-v1` | Same as `hbot`, except ties between players go to the lowest listed seat (`Hbot::v1`). | yes | same as `hbot` | not measured on [Policy cost](policy-cost.md) |
+| `coverage` | `fixed-commander`, except that at a mode, an option or a "may" it sometimes takes another answer, so a run reaches more branches of a card; not a bot to win with. | no | not measured | not measured on [Policy cost](policy-cost.md) |
 
 ### Four `hbot` seats on the M1 lists
 

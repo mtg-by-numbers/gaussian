@@ -51,7 +51,7 @@ Training a built-in net is a three-step loop: record zstd-compressed `gxtrain/1`
 
 ### Step 2a. Record a `.gxtrain.zst` corpus
 
-`pair --train-record DIR` writes one streaming `.gxtrain.zst` file per run under `DIR`. Pick `--train-encoder rows/4` when you want hashed card-key tables (`mlp/2` with `--card-rows`), or `rows/3` when you want compiled `CardFacts` (`attn/1`):
+`pair --train-record DIR` writes one streaming `.gxtrain.zst` file per run under `DIR`. Pick `--train-encoder rows/4` when you want hashed card-key tables (`mlp/2` with `--card-rows`), or `rows/2` for `attn/1`. `attn/1` reads `rows/3` with compiled `CardFacts`, but `rows/3` is not in the encoder registry, so `--train-encoder rows/3` is refused; `gx-train` makes those rows itself from a `rows/2` corpus:
 
 ```sh
 # 4-seat self-play recording with rows/4 (stable card keys) from all seats
@@ -81,13 +81,13 @@ target/release/gx-train fit \
   --corpus target/train/gen1 \
   --out target/nets/cmdr_mlp2.gxn
 
-# attn/1 (latent-attention Perceiver over rows/3 with compiled CardFacts)
+# attn/1 (latent-attention Perceiver; the corpus is recorded with --train-encoder rows/2)
 target/release/gx-train fit \
   --arch attn \
   --cards fixed \
   --value td:0.7:8 \
   --epochs 4 --batch 256 --lr 0.001 \
-  --corpus target/train/gen1_r3 \
+  --corpus target/train/gen1_r2 \
   --out target/nets/cmdr_attn1.gxn
 ```
 

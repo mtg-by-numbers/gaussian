@@ -12,8 +12,8 @@ card counts measure reach, not the goal. The first slice is built: the tool
 
 | Measure | The question it answers |
 |---|---|
-| CR ledger | How much of the CR does gaussian provably follow, and in which sections is it moving? |
-| Scenarios and mutants | Is the proof growing with the rules, or are ids passing untested? |
+| CR ledger | How much of the CR does gaussian follow, with evidence, and in which sections is it moving? |
+| Scenarios and mutants | Is the evidence growing with the rules, or are ids passing untested? |
 | Card reach | How many pool cards lower and compile, and which one gap unlocks the most? |
 | Bench rows | Did a merge make a decision, a fork or a search probe cost more instructions? |
 | Review findings | How many blockers are filed, and how many are still open? |

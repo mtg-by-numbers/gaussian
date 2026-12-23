@@ -468,9 +468,10 @@ in place into `Tap`, `ClearDamage` (all damage), `RemoveFromCombat` when the
 object is an attacker or a blocker in the combat table, and `ShieldUse` (`b` 1,
 `a` the shield's source), so the regenerated permanent stays and the shield
 is spent. A move that is not a destroy (toughness 0, sacrifice, state-based
-legend rule) never meets it. No card text creates one yet, there is no
-can't-be-regenerated rule (701.19c) and no static regeneration (701.19b); a
-test in `gx-core` builds the row by hand (`tests/regeneration_shield.rs`).
+legend rule) never meets it. A card's ability adds the row as it resolves
+(`gx-core::exec::effect`). A destruction flagged `NO_REGEN` is not replaced (701.19c), and a
+static regeneration replaces each destruction and uses no shield (701.19b); both are in
+`gx-core::replace::regen`.
 
 **Counter rules entries** (CR 122.1c, 122.1h): a counter's own rule is no
 ability of the permanent it is on, so these entries are built by the rules and

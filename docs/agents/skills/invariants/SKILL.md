@@ -21,13 +21,13 @@ Each invariant below is enforced by something that fails, not by memory. Where o
 | **All mutation goes through events** (`emit`, or `act` for anything a replacement or trigger may see); D4 | review; the incremental-view oracle tests; replay and stream-hash tests (a write outside events changes the store without a row) | `cargo test -p gx-bench --test tests stream_hash::`; `cargo test -p gx-view` |
 | **Event kinds are append-only;** ordinals come from `docs/hld/spec/events.toml`, ordinary kinds stay below the reserved range; a journal-only kind goes to 128+ (D5, D24) | the generator refuses a kind in the reserved range; spec checks; stream-hash pins; CODEOWNERS on the event code and glossary catalogue | `python3 tools/spike/check.py`; `python3 -m unittest tools/gen/test_gen.py` |
 | **Layouts come only from `docs/hld/layouts/*.toml`** through `tools/gen/`; never hand-written offsets | `layout-check` gate step; generated code is never committed; CODEOWNERS on layouts and `store.rs` | `python3 tools/spike/layout.py --check` |
-| **Protected paths change only with the owner,** except the pre-approved additive class: spending reserve bytes a layout already has, appending an event kind, appending an IR variant at the end. Additive changes are listed at each wave end. | `.github/CODEOWNERS` (read it for the current list); the wave-end list | `cat .github/CODEOWNERS` |
+| **Protected paths change only with the owner,** who sets the label `owner-ok`. One class passes without it: appending an IR variant at the end of an enum in `crates/gx-ir/src/`. Spending reserve bytes a layout already has and appending an event kind are approved in kind, but they touch protected files, so the pull request still needs the label. Additive changes are listed at each wave end. | the `owner-ok` step (`tools/ci/owner_ok.py`); `.github/CODEOWNERS`; the wave-end list | `python3 tools/ci/owner_ok.py --list` |
 | **The bench gate:** a gated row over its tolerance fails; the baseline, tolerance, row list and mode change only with the owner | `bench-regress` gate step; the baseline is a protected path | `python3 tools/bench/regress.py` ([measurements](../measurements/SKILL.md)) |
 | **Hidden information:** a seat sees only what it may know; anything sent to a seat goes through the seat view or a redacted seat blob | seat-view tests; review of every client-facing path | `cargo test -p gx-bench --test tests seat_view::`; `cargo test -p gx-blob` |
 | **No card text, card names or rule text in the repo;** cite rule ids only; scenarios use invented names; card data is fetched, gitignored, never committed | review (docs rule 8); `.gitignore` keeps `.cards/` out | `tools/cards/fetch.sh` (links data locally); `git status --short` shows no `.cards` |
 | **Scope:** nothing outside the engine suite is mentioned; no model, vendor, person or machine names | no CI check (the gitignored word list never reached CI, so `check.py` no longer reads it); keep the local `.spike/scope-words.txt` (never print it) | `grep -n -iFf .spike/scope-words.txt FILES` prints nothing |
 | **Listeners bind loopback by default;** a listener off loopback is the owner's call: the reports name its open blockers | review; server defaults | `grep -rn "off loopback" docs/reports/` |
-| **Ratchets only shrink:** file length, function complexity and length, argument count, panic lints, unused dependencies, open tables | `ratchet.py` and `walls.py` against their baselines; never add a line, delete a stale one | `python3 tools/static/ratchet.py`; `python3 tools/site/walls.py --check` |
+| **Ratchets only shrink** (file length only warns, over 750 lines): function complexity and length, argument count, panic lints, unused dependencies, open tables | `ratchet.py` and `walls.py` against their baselines; never add a line, delete a stale one | `python3 tools/static/ratchet.py`; `python3 tools/site/walls.py --check` |
 | **Third-party crates only where unavoidable,** licence-compatible, from the registry | `deny.toml` allowlist (`deny` gate step) | `tools/static/check.sh deny` |
 | **Docs are the spec;** a decision row beats a topic doc; code that disagrees is wrong or the doc changes first | review; `check.py` (every rule id has one home, diagrams, pinned links) | `python3 tools/spike/check.py` |
 | **Published numbers** come from the optimised release build, tagged by commit; generated pages match their data | `bench-pages`, `analytics`, `roadmap` gate steps | `python3 tools/bench/page.py --check` |
@@ -36,14 +36,14 @@ Each invariant below is enforced by something that fails, not by memory. Where o
 
 </details>
 
-The gate, as CI runs it: `tools/gate.sh --group static|lint|test|bench` (no argument: the pull request set; last line `gate: PASS`, `gate: FAIL <step>`, `gate: SKIP <reason>` or `gate: TIMEOUT <what>`). Read its step lists in the script itself; it is the source. What runs on a pull request, in the merge queue and on a schedule: AGENTS.md, "CI and the gate".
+The gate, as CI runs it: `tools/gate.sh --group static|lint|test|bench` (no argument: the pull request set; last line `gate: PASS`, `gate: FAIL <step>`, `gate: SKIP <reason>` or `gate: TIMEOUT <what>`). Read its step lists in the script itself; it is the source. What runs on a pull request and on a schedule: AGENTS.md, "CI and the gate".
 
 ## Additive or sign-off?
 
 | Change | Class |
 |---|---|
-| a new event kind appended after the last ordinal, below the reserved range | additive: land, list at wave end |
-| a field placed in reserve bytes a record already has | additive: land, list at wave end |
+| a new event kind appended after the last ordinal, below the reserved range | additive: needs the label `owner-ok`, list at wave end |
+| a field placed in reserve bytes a record already has | additive: needs the label `owner-ok`, list at wave end |
 | a new variant at the end of an IR enum | additive: land, list at wave end |
 | a record grows, a field moves, an ordinal changes, a reserve is redrawn | owner sign-off before merge |
 | the gate, the bench code or baseline, `alloc/signoffs.toml`, CODEOWNERS | owner sign-off before merge |

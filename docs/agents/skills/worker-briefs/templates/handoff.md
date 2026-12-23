@@ -3,7 +3,7 @@
 Worktree `{WORKTREE}` ({BASE}); edits uncommitted. I ran no version control.
 
 - **Gate:** `{the gate's last line}` (`.spike/gate.log`).
-- **Tests:** `cargo test --workspace`: {result}; new tests armed, zero allocations.
+- **Tests:** `cargo test -p CRATE` for each crate changed: {result}; new tests armed, zero allocations.
 - **Scope-words grep:** prints nothing over the changed files.
 - **Ledger:** follows {before} before, {after} after ({scenarios before} to {after} scenarios). New rule ids: {ids}.
 

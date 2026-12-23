@@ -674,8 +674,8 @@ fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 | IR construct | Op pattern | CR |
 |---|---|---|
 | receipt (the typed result of an earlier instruction) | a register, its type fixed at compile time | 608.2c |
-| set-valued receipt ("exiled this way", "the chosen cards") | a set register written by a set-producing op (planned, [Set registers](#set-registers)) | 608.2c, 400.7j |
-| "for each" over a receipt | `FOR_EACH_IN` over a set register, then `NEXT` (planned) | 608.2c |
+| set-valued receipt ("exiled this way", "the chosen cards") | a set register written by a set-producing op ([Set registers](#set-registers)) | 608.2c, 400.7j |
+| "for each" over a receipt | `FOR_EACH_IN` over a set register, then `NEXT` | 608.2c |
 | `If` | the condition's ops into a register (below), then `JUMP_IF` over the `otherwise` arm | 608.2c |
 | `Optional` ("you may") | `CHOOSE_MAY` into a register, then `JUMP_IF_NOT` | 608.2d |
 | `Effect::Sacrifice` | `CHOOSE_OBJ` (seat `#255` for all players or one seat) then `MOVE_SET s0, #3, #2` when `one`; `FOR_EACH_OBJ` of `MOVE o, #3, #2` in one batch when not | 701.21a, 101.4 |
@@ -1546,29 +1546,28 @@ code. The op emits one `CeAdd`; the control change follows from layer 2
 
 ### Planned ops
 
-These rows are designed, not built: `gx-prog::op` has none of them, so they sit
+These rows are designed, not built: `gx-prog::op` has none of them (checked 2026-12-22), so they sit
 outside the parsed catalogue and move into it, with the bar chart, when their
 code lands ([Code impact](#code-impact)). Opcodes come from each op group's free
 codes first, then 0xA0 (the catalogue's rule above). Operand slot **`set`** is
 new: an immediate set register index, 0 to 5, written `s0` to `s5`.
 
 <details>
-<summary>Full numbers: planned ops, 6 rows</summary>
+<summary>Full numbers: planned ops, 5 rows</summary>
 
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
 | `FOR_EACH_MASK` | 0x0D | `dst` seat | `val` seat mask | `pc` exit | `SEAT_STATUS`, `TURN` | none | [02](#set-registers) | new |
 | `SET_FILTER` | 0x2F | `set` written | `set` source, or `#all` for every object | `filter` | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
 | `VOTE` | 0x38 | `set` tally, written | `choice` ballot row | `obj` first voter | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [701](../rules/701-choices-and-faces.md) | [701](../rules/701-choices-and-faces.md) |
-| `CHANGE_TARGETS` | 0x39 | `obj` stack object | `index` mode | `obj` chooser, or the fixed new target | `STACK`, `ZONE`, `CONTROL` | `ChoiceMade`, `StackWord` (planned) | [115](../rules/115-targets.md) | new |
-| `CREATE_TOKENS` | 0x57 | `set` written | `card` | `val` count | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |
+| `CREATE_TOKENS` | none reserved | `set` written | `card` | `val` count | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |
 | `TALLY` | 0xA2 | `dst` | `set` tally | `val` option; `#0xFFFF` asks for the winner | none | none | [701](../rules/701-choices-and-faces.md) | new |
 
 </details>
 
 ![Ops per op group, planned against built; effect, turn and overflow grew most.](img/02-ops-plan-built.svg)
 
-Hollow dots are the design-time plan (127 ops); filled dots are the op table, 163 ops, counted by `group_chart_counts_the_table` at bbcd2ec47. The older note that the table held 120 ops is out of date: effect, turn and overflow grew past the plan.
+Hollow dots are the design-time plan (127 ops); filled dots are the op table, 163 ops, counted by `group_chart_counts_the_table` at bbcd2ec47. The table holds 170 ops at dbcbf1548a; the figure is not redrawn. The older note that the table held 120 ops is out of date: effect, turn and overflow grew past the plan.
 
 **Planned semantics.**
 
@@ -1589,7 +1588,8 @@ Hollow dots are the design-time plan (127 ops); filled dots are the op table, 16
   The ballot row names words, seats or a filter for objects (701.38b).
   `TALLY` returns votes in bits 0 to 7 and voters in bits 8 to 15, or the winning
   option, 0xFFFF on a tie.
-- `CHANGE_TARGETS` modes: change the targets (115.7a), change a target (115.7b),
+- `CHANGE_TARGETS` is built for one mode, change the targets (115.7a), as 0x5B of the
+  catalogue. The full design has more modes: change the targets (115.7a), change a target (115.7b),
   change any targets (115.7c), choose new targets (115.7d, 707.10c), and a fixed
   new target (707.10e). It pushes `Choose` with kind targets, one decision per
   target index, tests only the final set (115.7e), and writes each kept change to
@@ -1855,7 +1855,7 @@ order an implementing agent meets them; w4-cast needs the rows marked **cast**.
 | `gx-core` | `src/verify.rs` | every set bit names a slot in a zone; the tail is zero when no op collects; recompute a set from the batch and compare | sets |
 | `gx-state` | `src/store.rs` (the folds of `ZoneMove`, `Draw`, `Shuffle`, `PushSpell`, `PushAbility`, `PopStack`) | the sweep: find the innermost `Resolve` tail, clear or collect the slot's bit; the same place that clears locked-set bits (06) | sets, **cast** (the cast card leaves its set) |
 | `gx-state` | `src/journal.rs` | nothing new: a sweep write below an open mark's `used` saves its prior word by the existing frame-write rule; `verify`'s "bytes below the marking frame do not change" check exempts swept tail words | **cast** |
-| `gx-state` | `docs/hld/spec/events.toml`, `tools/gen/events.py` output | planned event `StackWord` (kind 64, the first free ordinary kind): a stack object, b value, c pool (targets or choices) and index; for 601.2b, 601.2c, 601.2d, 115.7 and 707.10c alike | **cast** |
+| `gx-state` | `docs/hld/spec/events.toml`, `tools/gen/events.py` output | event `StackWord` (kind 64), built: a stack object, b value, c pool (targets or choices) and index; for 601.2b, 601.2c, 601.2d, 115.7 and 707.10c alike | **cast** |
 | `gx-prog` | `src/op.rs`, `src/op/enc.rs`, `src/op/text.rs` | the 16 opcodes, slot `set`, text `s0` to `s5`; `FREE` starts at 0xA3 | sets |
 | `gx-prog` | `tests/op_catalogue.rs`, `tests/op_golden.rs` | the planned rows move into the parsed catalogue and the bar chart; golden opcodes appended | sets |
 | `gx-prog` | `src/card.rs` | the routine's `regs` byte: high nibble k, load check k at most 6 | sets |
@@ -1924,7 +1924,7 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.65 | airbend | `EXILE`, then `ADD_EFFECT` of a cast permission |
 | 701.69 | heal | `REMOVE_DAMAGE` |
 | 701.4, 701.16, 701.30, 701.34, 701.36, 701.37, 701.39, 701.41, 701.44, 701.46, 701.47, 701.48, 701.50, 701.53, 701.56, 701.57, 701.61, 701.62, 701.63, 701.66, 701.68, 701.70, 701.71 | behold, investigate, clash, proliferate, populate, monstrosity, bolster, support, explore, adapt, amass, learn, connive, incubate, time travel, discover, forage, manifest dread, endure, earthbend, blight, recruit, empower | a `gx-compile::keyword` routine of the ops above |
-| 701.2, 701.5, 701.18, 701.55 | activate, cast, play, villainous choice | frames of [04](04-control-stack.md) and [05](05-cast-resolve.md); a cast or play during resolution is the planned `CAST` op, which pushes the `Cast` frame (608.2g) |
+| 701.2, 701.5, 701.18, 701.55 | activate, cast, play, villainous choice | frames of [04](04-control-stack.md) and [05](05-cast-resolve.md); a cast or play during resolution is the `CAST` op, which pushes the `Cast` frame (608.2g) |
 | 701.38 | vote | the planned `VOTE` op, which pushes a `Choose` frame of kind vote and fills a tally register; read by `TALLY` ([Planned ops](#planned-ops)) |
 | 701.59, 701.67 | collect evidence, waterbend | `PAY_COST` cost legs ([05](05-cast-resolve.md)) |
 | 701.31, 701.32, 701.33, 701.45, 701.51, 701.52 | planeswalk, set in motion, abandon, assemble, open an Attraction, roll to visit | deferred blocks 0xD8 to 0xEF |

@@ -43,5 +43,5 @@ Where the code has moved since this brief was written (main {MAIN_SHA}), keep th
 
 ## Finish and report
 
-`{RUN} cargo test --workspace`, then `{RUN} tools/gate.sh > .spike/gate.log 2>&1; tail -3 .spike/gate.log`: the last line must be `gate: PASS`.
+`{RUN} cargo test -p CRATE` for each crate you changed (never `--workspace`), then `{RUN} tools/gate.sh > .spike/gate.log 2>&1; tail -3 .spike/gate.log`: the last line must be `gate: PASS`.
 Handoff at `{HANDOFF_PATH}` (template `handoff.md`): census or measure before and after, rule ids that follow, ledger before and after, bench rows, decisions, departures, doc conflicts, files touched, what is left. Final message: its summary in {N} lines or fewer.
