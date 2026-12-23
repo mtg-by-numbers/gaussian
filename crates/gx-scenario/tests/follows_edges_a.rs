@@ -67,13 +67,22 @@ fn cr_302_6_has_a_real_oracle_scenario_and_clears_switch_off_only() {
         !run::switch_off("OpponentTurnClearsSickness"),
         "OpponentTurnClearsSickness must not be classified as switch-off"
     );
-    let path = root.join(&real[0].path);
-    let (bad, why) = run::run_file_traced(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+    // The folder also holds scenarios of other parts of the rule: one that this mutant kills.
+    let run_as = |r: &run::RunResult, m| {
+        let path = root.join(&r.path);
+        run::run_file_traced(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m))
+    };
+    let killed = real
+        .iter()
+        .find(|r| run_as(r, m).1 == Some(run::Failure::Expectation))
+        .unwrap_or(&real[0]);
+    let path = root.join(&killed.path);
+    let (bad, why) = run_as(killed, m);
     assert_eq!(
         why,
         Some(run::Failure::Expectation),
         "OpponentTurnClearsSickness must kill {} on an expectation: {:?}",
-        real[0].path,
+        killed.path,
         bad.outcome
     );
     let off = Mutation::by_name("SicknessIgnored").expect("SicknessIgnored");
@@ -83,7 +92,7 @@ fn cr_302_6_has_a_real_oracle_scenario_and_clears_switch_off_only() {
         off_why,
         Some(run::Failure::Expectation),
         "SicknessIgnored must also kill {} on an expectation: {:?}",
-        real[0].path,
+        killed.path,
         off_bad.outcome
     );
     let edge_line = first_fail_line(&bad.outcome);
