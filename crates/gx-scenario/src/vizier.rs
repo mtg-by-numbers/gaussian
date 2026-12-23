@@ -18,6 +18,7 @@ mod choice;
 mod combat;
 mod division;
 mod drive;
+mod ending;
 mod exert;
 mod forms;
 mod library;

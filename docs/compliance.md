@@ -424,7 +424,7 @@ of `gx_oracle::vizier::obs::Obs`, so none can be left out.
 | controlled since | the `sick` status | the turn number when sick, 0 when not, -1 off the battlefield |
 | library identity epochs | the event log's per-seat `Shuffle` counts (CR 701.24a) | kept shuffles since the first action; other zones' epochs, cleanup iteration, passed players and teams remain 0 or empty |
 | mana pool units | the seat's pool cells | unrestricted WUBRG/colourless (including snow) printed; restricted or rider mana refuses the case; a unit's source is named when the case activated it (in a payment by hand too) or a triggered ability that resolved added it, and left out otherwise (CR 106.4) |
-| the match result | the seats that left and `SbaChecked` / `SeatLeaves` | `concession`, `empty_library` and `life_total` (with `draw` when every seat left); any other ending refuses the case |
+| the match result | the seats that left and `SbaChecked` / `SeatLeaves` | `concession`, `empty_library`, `life_total`, and `rule` for any other loss such as poison or commander damage (with `draw` when every seat left); players lost for different reasons, or one for several at once, refuse the case |
 
 </details>
 
