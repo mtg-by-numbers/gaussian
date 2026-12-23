@@ -63,6 +63,7 @@ fn each_turn(zone: &str, cost: &str, during: &str, limit: &str) -> String {
 }
 
 const MINE: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+const AFFECTED: &str = r#"{"args":{"kind":"Affected"},"kind":"One"}"#;
 
 fn face_rec(card: &str) -> FaceRec {
     FaceRec {
@@ -310,6 +311,8 @@ fn a_once_each_turn_cast_lowers_by_zone() {
         ("Library", "Normal", MINE, Zone::Library, false, true),
         ("Library", "Free", "null", Zone::Library, true, false),
         ("Hand", "Free", MINE, Zone::Hand, true, true),
+        // The affected player's own turn, who is the controller (#6742).
+        ("Hand", "Free", AFFECTED, Zone::Hand, true, true),
     ] {
         let card = each_turn(zone, cost, during, r#"{"EachTurn":1}"#);
         let Some((scope, changes)) = the_static(&card) else {

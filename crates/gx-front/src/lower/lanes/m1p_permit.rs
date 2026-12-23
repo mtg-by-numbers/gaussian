@@ -423,7 +423,12 @@ fn limited(p: &Value) -> Result<Change, Refusal> {
     let during = t.get("during").unwrap_or(&Value::Null);
     let your_turn = match during {
         Value::Null => false,
-        d if kind(d) == Some("One") && kind(args(d)) == Some("AbilityController") => true,
+        // The affected player is the controller: `you` admits no other subject.
+        d if kind(d) == Some("One")
+            && matches!(kind(args(d)), Some("AbilityController" | "Affected")) =>
+        {
+            true
+        }
         _ => return Err(shape("play permission terms")),
     };
     // A hand card is cast for its own cost anyway: only the free cast is a permission.

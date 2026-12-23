@@ -57,6 +57,12 @@ fn bf_filter(objects: &Value) -> Option<Value> {
     })
 }
 
+/// Whether a move's `objects` are a set of permanents on the battlefield, or
+/// targets that are.
+pub(crate) fn moves_permanents(objects: &Value) -> bool {
+    bf_filter(objects).is_some()
+}
+
 pub(crate) fn match_before(
     n: &Value,
     t: &Value,

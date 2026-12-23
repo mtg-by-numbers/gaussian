@@ -1,0 +1,46 @@
+# A real sorcery (Oracle id 642fa01d-025e-44dd-8360-5325e5a28282): each player mills X cards, and its
+# controller makes a tapped token for each creature card put into a graveyard that way (CR 701.17a,
+# 608.2c). p2 has a permanent that exiles a creature card an opponent of p2 would put into a graveyard
+# (CR 614.1a). An event that is replaced never happens (CR 614.6), so p1's two milled creature cards,
+# exiled instead, are not counted; p2's own creature card, which the replacement leaves alone, is. p1
+# makes one token, not three.
+scenario a-milled-card-exiled-instead-is-not-counted-as-put-into-a-graveyard
+cites 614.6
+source cr-rule 614.6
+seats 2
+format duel
+tag replace zone token oracle
+def "Ash Warden" oracle ebfafabc-5255-4024-be59-7403bdb16ee4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Mill Each" oracle 642fa01d-025e-44dd-8360-5325e5a28282
+
+[setup]
+card p2 battlefield "Ash Warden" as @warden
+card p1 hand "Mill Each" as @spell
+card p1 library "Moss Bear" as @a1
+card p1 library "Moss Bear" as @a2
+card p1 library "Plain Forest" as @a3
+card p1 library "Plain Forest" as @a4
+card p1 library "Filler Card" x 6
+card p2 library "Moss Bear" as @b1
+card p2 library "Plain Forest" as @b2
+card p2 library "Plain Forest" as @b3
+card p2 library "Plain Forest" as @b4
+card p2 library "Filler Card" x 6
+mana p1 {B}{B}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell x 4
+p1 pass
+p2 pass
+
+[expect]
+count p1 exile 2
+count p2 exile 0
+zone @b1 graveyard
+count p1 library 6
+count p2 library 6
+count p1 battlefield 1

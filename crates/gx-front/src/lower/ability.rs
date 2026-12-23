@@ -645,8 +645,11 @@ pub(crate) fn keyword_node(v: &Value) -> &Value {
 
 /// One `Ability`, through any presentation wrapper (CR 207.2c).
 pub fn ability(a: &Value) -> Result<Ability, Refusal> {
-    // An M1 lane's ability (SEAM-M1), else today's arms.
-    if let Some(r) = super::lanes::ability(a) {
+    // Two whole-ability rewrites, an M1 lane's ability (SEAM-M1), else today's arms.
+    if let Some(r) = super::arrived::ability(a)
+        .or_else(|| super::two_returns::ability(a))
+        .or_else(|| super::lanes::ability(a))
+    {
         return r;
     }
     let mut a = a;

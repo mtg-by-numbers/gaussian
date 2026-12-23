@@ -180,5 +180,6 @@ pub fn set(v: &Value) -> Answer<ObjSet> {
 /// lowers, each pick being one pick list (CR 608.2d).
 pub fn exempt(a: &Value, k: &str) -> bool {
     ALL.iter().any(|l| l.hooks.exempt.is_some_and(|f| f(a, k)))
-        || (k == "Operation::ChooseObjects" && crate::lower::picks::all_taken(a))
+        || (k == "Operation::ChooseObjects"
+            && (crate::lower::picks::all_taken(a) || crate::lower::two_returns::exempt(a)))
 }

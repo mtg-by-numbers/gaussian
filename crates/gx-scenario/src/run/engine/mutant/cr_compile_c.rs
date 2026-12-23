@@ -116,6 +116,10 @@ group! {
     /// A real card's "for each creature card milled this way" counts every
     /// card the mill took, whatever its type (wrong, CR 608.2c, 400.7j).
     MilledCountIgnoresFilter,
+    /// A real card's "for each creature card put into a graveyard this way"
+    /// counts a milled card a replacement exiled instead (wrong, CR 614.6,
+    /// 608.2c).
+    MilledCountAnyZone,
     /// A real card's "a permanent card from among the cards milled this way"
     /// offers every permanent card in the graveyard, not only the milled ones
     /// (wrong, CR 608.2c).
@@ -446,6 +450,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-mill-returns-only-matching-milled-cards"],
     ),
     (
+        M::MilledCountAnyZone,
+        &["614.6"],
+        &["a-milled-card-exiled-instead-is-not-counted-as-put-into-a-graveyard"],
+    ),
+    (
         M::MilledCountIgnoresFilter,
         &["701.17a"],
         &[
@@ -680,6 +689,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChosenUpToOffersUntapped, "gx-compile::routine::chosen"),
     (M::CdaPowerCountSetsToughness, "gx-compile::cda"),
     (M::MilledCountIgnoresFilter, "gx-compile::routine::mill_this_way"),
+    (M::MilledCountAnyZone, "gx-compile::routine::mill_this_way"),
     (M::MilledChoiceAnyCard, "gx-compile::routine::put_from_hand"),
     (M::MilledMoveIgnoresFilter, "gx-compile::routine::mill_this_way"),
     (M::TargetBecameEffectUsesSource, "gx-compile::effects"),
@@ -761,6 +771,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChosenUpToOffersUntapped => "chosen-up-to-offers-untapped",
         M::CdaPowerCountSetsToughness => "cda-power-count-sets-toughness",
         M::MilledCountIgnoresFilter => "milled-count-ignores-filter",
+        M::MilledCountAnyZone => "milled-count-any-zone",
         M::MilledChoiceAnyCard => "milled-choice-any-card",
         M::MilledMoveIgnoresFilter => "milled-move-ignores-filter",
         M::TargetBecameEffectUsesSource => "target-became-effect-uses-source",
