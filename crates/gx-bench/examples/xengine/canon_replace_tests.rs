@@ -652,30 +652,24 @@ impl Program for TapBook {
     }
 }
 
-/// Once a permanent enters tapped, the other "enters tapped" effects are no
-/// options (CR 614.1d, 616.1f): with nothing else left the order is not asked,
-/// and the board is the one the pick of the first of them leaves.
+/// Once a permanent enters tapped, the other "enters tapped" effects change nothing
+/// (CR 614.1d, 616.1f): the engine asks for the order once, and the board is the same whichever of
+/// them is picked.
 #[test]
 fn what_enters_tapped_already_is_not_ordered_again() {
     let s0: Vec<u16> = (0..24).map(|i| TAPPERS[i % 3]).collect();
     let mut boards = Vec::new();
-    for picked in [true, false] {
+    for last in [false, true] {
         run_book(&TapBook::new(), &s0, |sess, dec, codes| {
             sess.encode_choose_options(&dec, codes).expect("encode");
             assert!(sess.cands.len() >= 2, "not tapped yet: the order is asked");
-            let first = sess.cands[0].native_idx;
-            let next = sess.apply_native(&dec, first).expect("applied");
+            let at = if last { sess.cands.len() - 1 } else { 0 };
+            let pick = sess.cands[at].native_idx;
+            let next = sess.apply_native(&dec, pick).expect("applied");
             let Outcome::Decision(dec) = next else {
-                panic!("the engine asks for the rest")
+                panic!("the game goes on")
             };
-            assert_eq!(dec.topic, Topic::Replacement);
-            let elided = sess.elided;
-            if picked {
-                sess.apply_native(&dec, 0).expect("applied");
-            } else {
-                sess.handle_decision(dec).expect("handled");
-                assert_eq!(sess.elided, elided + 1, "nothing is asked");
-            }
+            assert_ne!(dec.topic, Topic::Replacement, "nothing more is asked");
             boards.push(format!("{:?}", sess.g.regions().slots));
         });
     }

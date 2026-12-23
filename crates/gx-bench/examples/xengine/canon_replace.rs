@@ -19,7 +19,7 @@
 
 use gx_core::control::{Decision, DecisionKind, FrameKind, Outcome, StepError, Topic, replace};
 use gx_core::legal::operand::{Action, decode};
-use gx_core::replace::{Affected, DECLINE, MAX_ROWS, affected, repeated, tapped_already};
+use gx_core::replace::{Affected, DECLINE, MAX_ROWS, affected, repeated};
 use gx_oracle::canon::{REF_NONE, act, owner_flag, pack, seat_ref};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::{EmitStore, Event};
@@ -140,12 +140,6 @@ impl<P: Program> CanonSession<'_, P> {
             }
         }
         self.cands.clear();
-        // "Enters tapped" once more changes nothing (CR 614.1d): no option,
-        // but where nothing else is left the first is applied, unasked.
-        let ev = replace::cursor_event(self.g, f);
-        let idle =
-            |e: &ReplEntry| ev.is_some_and(|ev| tapped_already(&ev, e, entries.iter().flatten()));
-        let only_idle = entries[..n].iter().all(|e| e.as_ref().is_some_and(&idle));
         let mut kept = [0usize; 64];
         let mut all_optional = true;
         let mut first_decline: Option<(u16, u32)> = None;
@@ -157,9 +151,6 @@ impl<P: Program> CanonSession<'_, P> {
         {
             if dec {
                 first_decline.get_or_insert((i as u16, c));
-                continue;
-            }
-            if entry.as_ref().is_some_and(&idle) && !(only_idle && i == 0) {
                 continue;
             }
             if src == ObjRef::NONE {
