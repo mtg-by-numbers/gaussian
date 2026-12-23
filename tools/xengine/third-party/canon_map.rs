@@ -1862,6 +1862,26 @@ pub fn decide_optional_pick(
     (i < candidates.len()).then_some(i)
 }
 
+/// One object another player than the resolving item's controller may give up (CR 608.2d, 701.21a), as the contract
+/// poses it: `YES` / `NO`, then, on yes, which one, a `PICK` per candidate without `DONE` (none asked for a lone
+/// one: `elided`). The index in `candidates`, `None` when declined; no decision without a candidate.
+pub fn decide_anothers_pick(sess: &mut Session, seat: u8, candidates: &[(u16, Option<u8>)], at: &At) -> Option<usize> {
+    if candidates.is_empty() {
+        return None;
+    }
+    let ask = [OptRec::new(act::YES), OptRec::new(act::NO)];
+    if sess.decide(seat, kind::CHOOSE, 0, &ask, at)? != 0 {
+        return None;
+    }
+    if candidates.len() == 1 {
+        sess.elided += 1;
+        return Some(0);
+    }
+    let recs: Vec<OptRec> =
+        candidates.iter().map(|&(source, owner)| OptRec { kind: act::PICK, source, owner, ..OptRec::default() }).collect();
+    sess.decide(seat, kind::CHOOSE, 0, &recs, at)
+}
+
 /// A prototyped spell's `x` in `CAST` (CR 718.3): its second face, as gaussian's adapter writes it.
 pub const PROTOTYPED: u16 = 65;
 

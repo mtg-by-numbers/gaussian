@@ -1567,6 +1567,40 @@ fn endure_is_asked_as_yes_or_no() {
     assert!(!is_endure("PutCounters", "put a +1/+1 counter on each Plant creature you control?"));
 }
 
+/// Issue #6634 (CR 608.2d, 701.21a): one permanent a player who does not control the resolving item may sacrifice is
+/// `YES` / `NO`, then a pick list without `DONE`; a lone candidate is not asked for, and none asks nothing.
+#[test]
+fn another_players_sacrifice_is_yes_or_no_then_the_pick() {
+    let at = At { turn: 8, step: step::DECLARE_ATTACKERS, active: 1, stack_empty: false };
+    let lands: Vec<(u16, Option<u8>)> = (3..5).map(|i| (dealt_ref(0, i), Some(0))).collect();
+    let row = |s: &str, k: usize| s.lines().nth(k).map(|l| l.split('\t').map(str::to_owned).collect::<Vec<_>>());
+    let ask = format!("{:016x}", canon::options_hash(&[pack(act::YES, 0, 0, 0, 0), pack(act::NO, 0, 0, 0, 0)]));
+    let which = format!("{:016x}", canon::options_hash(&lands.iter().map(|l| pack(act::PICK, l.0, 0, 0, owner_flag(l.1))).collect::<Vec<_>>()));
+    let (mut yes, mut no) = (0, 0);
+    for seed in 0..32u64 {
+        let mut s = Session::new(PolicyName::Random, 0, seed, 2, false);
+        let picked = decide_anothers_pick(&mut s, 0, &lands, &at);
+        assert_eq!(row(&s.lines, 0).unwrap()[7], ask, "the first question is YES / NO");
+        match picked {
+            Some(i) => {
+                assert!(i < 2 && s.k == 2);
+                assert_eq!(row(&s.lines, 1).unwrap()[7], which, "then which one, with no DONE");
+                yes += 1;
+            }
+            None => {
+                assert_eq!(s.k, 1);
+                no += 1;
+            }
+        }
+        let mut lone = Session::new(PolicyName::Random, 0, seed, 2, false);
+        assert_eq!(decide_anothers_pick(&mut lone, 0, &lands[..1], &at), picked.map(|_| 0));
+        assert_eq!((lone.k, lone.elided), (1, u32::from(picked.is_some()) as _));
+    }
+    assert!(yes > 0 && no > 0, "both answers are drawn: {yes} {no}");
+    let mut none = Session::new(PolicyName::Random, 0, 1, 2, false);
+    assert_eq!((decide_anothers_pick(&mut none, 0, &[], &at), none.k), (None, 0));
+}
+
 /// What a mana ability's cost takes in a payment: the lowest refs that are no source still to be activated, then
 /// the lowest of those (`canon.rs`, grain rule 2).
 #[test]

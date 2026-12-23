@@ -558,6 +558,16 @@ impl Canon {
         }
     }
 
+    /// "That player may sacrifice a land. If they do, ..." asked of a player who does not control the resolving item:
+    /// partner B asks for up to one card at once, gaussian `YES` / `NO` and then the card (`decide_anothers_pick`).
+    pub(crate) fn anothers_sacrifice(&mut self, game: &Game, me: PlayerId, request: &Request) -> Answer {
+        let Some((cards, v)) = selection_verdict(game, request, &[]) else { return Answer::Cards(Vec::new()) };
+        let cands: Vec<ObjectId> = cards.into_iter().enumerate().filter(|&(i, _)| v.addable.get(i)).map(|(_, c)| c).collect();
+        self.follow(game);
+        let recs = self.card_refs(game, &cands);
+        Answer::Cards(decide_anothers_pick(&mut self.sess, me.0, &recs, &at(game)).map(|i| cands[i]).into_iter().collect())
+    }
+
     /// Whether `a` and `b` leave the game asking the same thing in the same state: an "unless you discard an artifact
     /// card" with none in hand asks for the two cards either way. Such a choice is none, and gaussian poses none.
     pub(crate) fn same_outcome(game: &Game, request: &Request, a: Answer, b: Answer) -> bool {

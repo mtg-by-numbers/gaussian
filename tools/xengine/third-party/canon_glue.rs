@@ -905,6 +905,11 @@ fn drops_trigger(game: &Game, request: &Request, t: Target) -> bool {
         && copy.state.stack.len() <= game.state.stack.len()
 }
 
+/// Whether `source` is a spell or ability on the stack that a player other than `me` controls (CR 113.8, 608.2d).
+fn anothers_item(game: &Game, me: PlayerId, source: ObjectId) -> bool {
+    game.state.stack.iter().any(|i| i.object == source && i.controller != me)
+}
+
 /// Whether "yes" to `request` takes cards out of `me`'s graveyard, on a copy of the game.
 fn yes_empties_graveyard(game: &Game, me: PlayerId, request: &Request) -> bool {
     let mut copy = game.clone();
@@ -3497,6 +3502,12 @@ impl Canon {
             // list of graveyard cards, `DONE` once their total reaches N (partner B's choice of cards with a goal of mana value or symbols).
             RequestKind::ChooseCards { rule, .. } if rule.goal.as_ref().is_some_and(|g| g.of == "mana value" || g.of.ends_with("mana symbols")) => {
                 self.native_unless(game, p, request, st, |c| c.picks(game, me, 0, request))
+            }
+            // One permanent a player other than the resolving item's controller may sacrifice (CR 608.2d, 701.21a).
+            RequestKind::ChooseCards { source, rule, purpose, .. }
+                if matches!(rule.count, Count::UpTo(1)) && format!("{purpose:?}") == "Sacrifice" && anothers_item(game, me, *source) =>
+            {
+                self.anothers_sacrifice(game, me, request)
             }
             RequestKind::ChooseCards { source, .. } | RequestKind::SearchLibrary { source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
