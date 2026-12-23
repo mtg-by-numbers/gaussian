@@ -93,6 +93,8 @@ const MUSE_ROUTINE: u16 = 0x6102;
 const WAGON: u16 = 21;
 /// Creature of power 4.
 const GIANT: u16 = 22;
+/// Land: `{T}`: add `{R}`; and three times over `{T}`: add `{C}{C}`, as granted by three permanents.
+const CHORUS: u16 = 42;
 /// Creature of power 0.
 const WALL: u16 = 23;
 
@@ -325,10 +327,10 @@ impl Program for Book {
             (SLUICE, 0) => (true, &[], &GG),
             (BRAID, 0) => (true, &[], &WU),
             (CONFLUX, 0) => (true, &[], &UR),
-            (STOKER, 0) => (true, &[], &R),
+            (STOKER | CHORUS, 0) => (true, &[], &R),
             (SAGE, 0) => (true, &[], &U_ABILITIES),
             (WASTE | STABLE, 0) => (true, &[], &C),
-            (DEPTH, 0) => (true, &[], &CC),
+            (DEPTH, 0) | (CHORUS, 1..=3) => (true, &[], &CC),
             (MASCOT, 0) => (false, &[], &W),
             (TEAM, 0) => (false, &self.tap_two, &C),
             (VIAL, 0) => (true, &[], &W),
@@ -801,4 +803,10 @@ fn a_source_that_costs_mana_is_found_on_a_large_board() {
         assert_eq!(pay(SP_2, &board, false).tapped, [at, at + 1]);
         board = [FILLER; 140];
     }
+}
+
+/// CR 605.3a: abilities of one source that add the same mana are one choice, however many permanents grant them.
+#[test]
+fn equal_abilities_of_one_source_are_one_choice() {
+    assert_eq!(pay(SP_3, &[CHORUS; 6], false), paid(&[0, 1], &[], 0));
 }

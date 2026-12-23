@@ -437,12 +437,12 @@ impl<P: Program> CanonSession<'_, P> {
 
     fn push_slot_cand(
         &mut self,
-        m: &SlotMech,
-        y: &SlotYield,
+        (m, mut y, pips): (&SlotMech, SlotYield, Option<&[u8; 8]>),
         out: &mut [PlanCand; MAX_CANDS],
         n: &mut usize,
         multi: &mut Multi,
     ) -> Option<()> {
+        y.prune(pips);
         if m.first.is_none() || y.no_help() {
             return Some(());
         }
@@ -450,7 +450,7 @@ impl<P: Program> CanonSession<'_, P> {
         // restriction class has no one `rest` for a flex candidate: read each
         // ability as an alternative, as a multi source does (CR 106.6, 605.3a).
         if y.proved() || (m.multi && !m.units && y.all_proved()) {
-            return self.push_proved(m.slot, y, out, n, multi);
+            return self.push_proved(m.slot, &y, out, n, multi);
         }
         let obj_ref = self.refs.ref_of(self.g, m.slot)?;
         let creature = self.slot_is_creature(m.slot);
@@ -478,12 +478,12 @@ impl<P: Program> CanonSession<'_, P> {
                 *m.abil.get(t)?,
             )?
         } else if y.all_proved() {
-            return self.push_proved(m.slot, y, out, n, multi);
+            return self.push_proved(m.slot, &y, out, n, multi);
         } else {
             return None;
         };
         *out.get_mut(*n)? = cand;
-        multi.note_taps(*n, y);
+        multi.note_taps(*n, &y);
         *n += 1;
         Some(())
     }
@@ -551,7 +551,7 @@ impl<P: Program> CanonSession<'_, P> {
                 if both {
                     self.after_tap((seat, cm.slot, admit), codes, &mut cy);
                 }
-                self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
+                self.push_slot_cand((cm, cy, again), out, &mut n, multi)?;
                 cy.copies(again, out, &mut n);
                 (cur, cy, slot_life) = (None, SlotYield::new(), 0);
             }
@@ -602,7 +602,7 @@ impl<P: Program> CanonSession<'_, P> {
             if both {
                 self.after_tap((seat, cm.slot, admit), codes, &mut cy);
             }
-            self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
+            self.push_slot_cand((cm, cy, again), out, &mut n, multi)?;
             cy.copies(again, out, &mut n);
         }
         Some(n)
