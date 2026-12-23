@@ -77,6 +77,9 @@ pub(super) struct SlotYield {
     pub(super) taken: Taken,
     /// Some ability has `{T}`.
     pub(super) tap: bool,
+    /// The abilities that tap the source and keep it, and those that sacrifice
+    /// it without a tap, a bit each.
+    one_then: (u64, u64),
 }
 
 impl SlotYield {
@@ -89,6 +92,51 @@ impl SlotYield {
             uses: 1,
             taken: Taken::EMPTY,
             tap: false,
+            one_then: (0, 0),
+        }
+    }
+
+    /// Whether ability `abil` is noted.
+    pub(super) fn noted(&self, abil: u8) -> bool {
+        self.alts[..self.n].iter().any(|a| a.abil == abil)
+    }
+
+    /// Notes whether ability `abil` taps the source and whether it takes it
+    /// away (CR 701.21a).
+    pub(super) fn legs(&mut self, abil: u8, tap: bool, leaves: bool) {
+        let bit = 1u64.checked_shl(u32::from(abil)).unwrap_or(0);
+        self.one_then.0 |= if tap && !leaves { bit } else { 0 };
+        self.one_then.1 |= if leaves && !tap { bit } else { 0 };
+    }
+
+    /// Adds, for each ability that taps the source and each that then
+    /// sacrifices it, the two as one alternative (CR 601.2g, 605.1a), as
+    /// `repeat_steps` takes them apart. No change without a yield for each.
+    pub(super) fn tap_then_sacrifice(&mut self) {
+        let has = |m: u64, a: &Alt| m.checked_shr(u32::from(a.abil)).unwrap_or(0) & 1 != 0;
+        let (alts, n, (taps, gone)) = (self.alts, self.n, self.one_then);
+        if !self.all {
+            return;
+        }
+        for t in alts[..n].iter().filter(|a| has(taps, a)) {
+            for s in alts[..n].iter().filter(|a| has(gone, a)) {
+                let mut both = Alt {
+                    abil: ABIL_REPEAT,
+                    ..*t
+                };
+                let (at, len) = (usize::from(t.len), usize::from(s.len));
+                let (Some(to), Some(slot)) =
+                    (both.words.get_mut(at..at + len), self.alts.get_mut(self.n))
+                else {
+                    return;
+                };
+                to.copy_from_slice(&s.words[..len]);
+                both.len += s.len;
+                both.taps += s.taps;
+                *slot = both;
+                self.n += 1;
+                self.big = true;
+            }
         }
     }
 

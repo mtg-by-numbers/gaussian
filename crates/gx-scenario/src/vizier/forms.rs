@@ -52,6 +52,18 @@ impl Driver<'_> {
         }
     }
 
+    /// The attack of each copy the case named with its yes, once the engine
+    /// has made the copies and asks (CR 702.116a): the engine asks every "you
+    /// may" first, the suite names the defender in the same word.
+    pub(super) fn answer_copies(&mut self) -> Result<(), Refusal> {
+        while !self.copies.is_empty()
+            && let Some(seat) = self.eng.defender_seat()
+            && let Some((by, _, at)) = self.copies.iter().rfind(|c| c.1 == seat).cloned()
+            && self.named_defender(by, &at)?
+        {}
+        Ok(())
+    }
+
     fn pending_of(&mut self, options: Options) -> Result<Option<PendingChoice>, Refusal> {
         Ok(self
             .pending_choice()?
@@ -67,15 +79,19 @@ impl Driver<'_> {
         };
         let r = self.read()?;
         let active = usize::from(r.active);
-        let opponent = |s: usize| s != active && r.seats.get(s).is_some_and(|x| !x.left);
+        let only = self.eng.defender_seat().map(usize::from);
+        let opponent = |s: usize| {
+            s != active && only.is_none_or(|o| o == s) && r.seats.get(s).is_some_and(|x| !x.left)
+        };
         let permanents = || {
             r.zones
                 .iter()
                 .filter(|z| z.0 == Zone::Battlefield)
                 .flat_map(|z| &z.2)
         };
-        // A battle's protector is not read: the list could not be rebuilt.
-        if permanents().any(|o| o.types & BATTLE != 0) {
+        // A battle's protector is not read: the list could not be rebuilt. One
+        // player's own list holds no battle (CR 702.116a).
+        if only.is_none() && permanents().any(|o| o.types & BATTLE != 0) {
             return Ok(false);
         }
         let mut walkers: Vec<&ObjectRead> = permanents()

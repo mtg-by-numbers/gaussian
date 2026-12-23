@@ -3,20 +3,30 @@
 //! gaussian results shows `follows` for the ids those scenarios prove
 //! (docs/hld/16-scenarios.md, "gaussian implements `Engine`"). Bazel declares
 //! the inputs as data; Cargo finds them from CARGO_MANIFEST_DIR.
+//!
+//! Every check over the whole corpus is in this one file's process, because the runs cost
+//! far more than the checks: `runs.rs` makes each run once.
 
 gx_alloc::install!();
 
-use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use gx_scenario::{ledger, run};
 
+#[path = "corpus/alike.rs"]
+mod alike;
 #[path = "corpus/engine_only.rs"]
 mod engine_only;
 #[path = "corpus/entry_choice.rs"]
 mod entry_choice;
 #[path = "corpus/proves.rs"]
 mod proves;
+#[path = "corpus/real.rs"]
+mod real;
+#[path = "corpus/run_twice.rs"]
+mod run_twice;
+#[path = "corpus/runs.rs"]
+mod runs;
 #[path = "corpus/scoped.rs"]
 mod scoped;
 #[path = "corpus/spell_entry.rs"]
@@ -68,19 +78,6 @@ fn every_scenario_dry_runs_and_the_ledger_builds() {
     assert_eq!(tsv.lines().count(), rows.len() + 1);
 }
 
-/// Runs the whole corpus on the clean core engine once per process.
-fn clean_corpus() -> &'static (PathBuf, ledger::Inputs, Vec<run::RunResult>) {
-    static CLEAN: OnceLock<(PathBuf, ledger::Inputs, Vec<run::RunResult>)> = OnceLock::new();
-    CLEAN.get_or_init(|| {
-        let root = ledger::root().expect("repo root");
-        let inputs = ledger::inputs(&root).expect("ledger inputs");
-        let results = run::par_map(&run::files(&root), run::threads(), |p| {
-            run::run_file(&root, p, &inputs.pin, &mut run::CoreEngine::new())
-        });
-        (root, inputs, results)
-    })
-}
-
 /// Every scenario passes on gaussian or stops at a statement it cannot run
 /// yet (not-impl), never fails; every id a passing scenario proves (a
 /// mutation naming it makes the scenario fail on an `[expect]` fact,
@@ -90,8 +87,8 @@ fn clean_corpus() -> &'static (PathBuf, ledger::Inputs, Vec<run::RunResult>) {
 /// `deferred`; and no other id follows. The expected outcomes come from
 /// the scenarios themselves.
 #[test]
-fn the_corpus_runs_on_the_core_engine_shard_a() {
-    let (root, inputs, raw) = clean_corpus();
+fn the_corpus_runs_on_the_core_engine() {
+    let (root, inputs, raw) = runs::clean();
     for r in raw {
         assert!(
             matches!(r.outcome, run::Outcome::Pass | run::Outcome::NotImpl(_)),
@@ -100,8 +97,10 @@ fn the_corpus_runs_on_the_core_engine_shard_a() {
             r.outcome
         );
     }
-    // `prove`'s runs, spread over the target's threads (the same runs and credits).
-    let results = run::prove_recording_par(root, &inputs.pin, raw.clone(), &mut |_, _, _| {});
+    // `prove`'s credits, over the runs this process makes once.
+    let mut proved = 0;
+    let results = run::prove_recording_with(raw.clone(), &mut |_, _, _| proved += 1, runs::shown);
+    println!("corpus: {} scenarios, prove saw {proved} pairs", raw.len());
     for r in &results {
         assert!(
             matches!(r.outcome, run::Outcome::Pass | run::Outcome::NotImpl(_)),
@@ -128,6 +127,7 @@ fn the_corpus_runs_on_the_core_engine_shard_a() {
     // The follows set, computed here from the raw results and the mutants
     // directly, never from `prove`'s split (F36: the old check read back
     // what `prove` wrote, so an unproven citation could never fail it).
+    let seen = AtomicUsize::new(0);
     let passing: Vec<&run::RunResult> = raw
         .iter()
         .filter(|r| r.outcome == run::Outcome::Pass)
@@ -156,12 +156,8 @@ fn the_corpus_runs_on_the_core_engine_shard_a() {
             if hit.is_empty() {
                 continue;
             }
-            let (_, why) = run::run_file_traced(
-                root,
-                &root.join(&r.path),
-                &inputs.pin,
-                &mut run::CoreEngine::mutant(m),
-            );
+            seen.fetch_add(1, Relaxed);
+            let (_, why) = runs::wrong(m, &r.path);
             if why == Some(run::Failure::Expectation) {
                 mine.push((hit[0].clone(), r.seats));
             }
@@ -171,6 +167,7 @@ fn the_corpus_runs_on_the_core_engine_shard_a() {
     .into_iter()
     .flatten()
     .collect();
+    println!("corpus: the direct check saw {} pairs", seen.load(Relaxed));
     let failing: Vec<&String> = raw
         .iter()
         .filter(|r| {
@@ -219,12 +216,12 @@ fn the_corpus_runs_on_the_core_engine_shard_a() {
 /// The mutation check (AUDIT-w3 W3-7): on
 /// each deliberately wrong engine, every scenario that passes on gaussian and
 /// cites a rule the mutation breaks must fail, and at least one such
-/// scenario exists. One run of the whole corpus per mutation took about
-/// 134 s as one test, over the 1-minute test budget, so the mutations are
-/// dealt round-robin into [`SHARDS`] tests (`mutation_shard_N`), each over
-/// its own disjoint part; together they cover every mutation.
+/// scenario exists. The mutations are dealt round-robin into [`SHARDS`]
+/// tests (`mutation_shard_N`), each over its own disjoint part; together
+/// they cover every mutation. The runs are `runs.rs`'s.
 fn mutation_shard(shard: usize) {
-    let (root, inputs, good) = clean_corpus();
+    let (_, _, good) = runs::clean();
+    let mut pairs = 0;
     for (m, ids) in run::engine::Mutation::all()
         .enumerate()
         .filter(|(i, _)| i % SHARDS == shard)
@@ -238,12 +235,8 @@ fn mutation_shard(shard: usize) {
                 continue;
             }
             claims += 1;
-            let b = run::run_file(
-                root,
-                &root.join(&g.path),
-                &inputs.pin,
-                &mut run::CoreEngine::mutant(m),
-            );
+            pairs += 1;
+            let (b, _) = runs::wrong(m, &g.path);
             if !matches!(b.outcome, run::Outcome::Fail(_)) {
                 survivors.push(g.path.clone());
             }
@@ -251,7 +244,8 @@ fn mutation_shard(shard: usize) {
         assert!(claims > 0, "{m:?}: no passing scenario claims {ids:?}");
         assert!(survivors.is_empty(), "{m:?} survives {survivors:?}");
     }
-    scoped::check_scoped_shard(root, inputs, good, shard, SHARDS);
+    pairs += scoped::check_scoped_shard(good, shard, SHARDS);
+    println!("mutation_shard_{shard}: {pairs} pairs");
 }
 
 /// One `#[test]` per mutation shard; the indices must run 0.. in order, so

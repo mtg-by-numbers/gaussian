@@ -6,7 +6,9 @@
 
 gx_alloc::install!();
 
-use gx_front::census::Schema;
+#[path = "named_faces/mod.rs"]
+mod named_faces;
+
 use gx_front::ir::ability::Ability;
 use gx_front::ir::cda::CdaChange;
 use gx_front::ir::change::Change;
@@ -15,6 +17,15 @@ use gx_front::ir::filter::{Colour, Filter};
 use gx_front::json::{self, Value};
 use gx_front::lower::{self, enter};
 use gx_front::ogram;
+
+/// The pinned release, or `None` when it is absent.
+fn release() -> Option<ogram::Release> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("chosen_value: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    Some(ogram::Release::open(&dir).expect("the pinned release checks"))
+}
 
 fn parse(s: &str) -> Value {
     json::parse(s.as_bytes()).expect("json parses")
@@ -113,8 +124,7 @@ fn other_colour_exclusions_stay_refused() {
 /// (by Oracle id, never by name).
 #[test]
 fn the_ten_other_colour_cards_lower() {
-    let Some(dir) = ogram::default_dir() else {
-        println!("chosen_value: SKIP: {}", ogram::ABSENT);
+    let Some((schema, faces)) = named_faces::faces(release, include_str!("chosen_value.rs")) else {
         return;
     };
     const IDS: [&str; 10] = [
@@ -129,19 +139,16 @@ fn the_ten_other_colour_cards_lower() {
         "dd6e67c0-66a1-49b7-8a86-3cf4b209fd07",
         "dde6bce5-8bbe-4866-b5aa-2c05c7d37241",
     ];
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema");
     let mut seen = 0;
-    rel.faces(|f, _| {
+    for f in faces {
         if !IDS.contains(&f.oracle_id.as_str()) {
-            return;
+            continue;
         }
         seen += 1;
         if let Err(r) = lower::judge(&schema, f) {
             panic!("{} refuses: {r:?}", f.oracle_id);
         }
-    })
-    .expect("faces decode");
+    }
     assert_eq!(seen, 10, "every id is one face");
 }
 
@@ -193,8 +200,7 @@ fn chosen_type_static_change_lowers() {
 /// lower (by Oracle id, never by name).
 #[test]
 fn the_four_chosen_cards_lower() {
-    let Some(dir) = ogram::default_dir() else {
-        println!("chosen_value: SKIP: {}", ogram::ABSENT);
+    let Some((schema, faces)) = named_faces::faces(release, include_str!("chosen_value.rs")) else {
         return;
     };
     const IDS: [&str; 4] = [
@@ -203,19 +209,16 @@ fn the_four_chosen_cards_lower() {
         "8cf38025-5821-45a0-9483-266353b7e82d",
         "1f91297a-ec2b-4ea8-9198-aa1daac20ff8",
     ];
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema");
     let mut seen = 0;
-    rel.faces(|f, _| {
+    for f in faces {
         if !IDS.contains(&f.oracle_id.as_str()) {
-            return;
+            continue;
         }
         seen += 1;
         if let Err(r) = lower::judge(&schema, f) {
             panic!("{} refuses: {r:?}", f.oracle_id);
         }
-    })
-    .expect("faces decode");
+    }
     assert_eq!(seen, 4, "every id is one face");
 }
 
@@ -223,8 +226,7 @@ fn the_four_chosen_cards_lower() {
 /// source, an enchanted creature, a spell mode, a turned-face-up trigger) lower, by Oracle id.
 #[test]
 fn the_ten_becomes_a_chosen_type_cards_lower() {
-    let Some(dir) = ogram::default_dir() else {
-        println!("chosen_value: SKIP: {}", ogram::ABSENT);
+    let Some((schema, faces)) = named_faces::faces(release, include_str!("chosen_value.rs")) else {
         return;
     };
     const IDS: [&str; 10] = [
@@ -239,19 +241,16 @@ fn the_ten_becomes_a_chosen_type_cards_lower() {
         "bbb2ac2e-de5c-441a-9707-5ced64df43a6",
         "c3acf94e-3adc-4397-a736-3f6072a5967d",
     ];
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema");
     let mut seen = 0;
-    rel.faces(|f, _| {
+    for f in faces {
         if !IDS.contains(&f.oracle_id.as_str()) {
-            return;
+            continue;
         }
         seen += 1;
         if let Err(r) = lower::judge(&schema, f) {
             panic!("{} refuses: {r:?}", f.oracle_id);
         }
-    })
-    .expect("faces decode");
+    }
     assert_eq!(seen, 10, "every id is one face");
 }
 
@@ -269,8 +268,7 @@ fn the_three_static_chosen_colour_cards_lower() {
         };
         assert_eq!(x.change, CdaChange::ChosenColor(want));
     }
-    let Some(dir) = ogram::default_dir() else {
-        println!("chosen_value: SKIP: {}", ogram::ABSENT);
+    let Some((schema, faces)) = named_faces::faces(release, include_str!("chosen_value.rs")) else {
         return;
     };
     const IDS: [&str; 3] = [
@@ -279,11 +277,9 @@ fn the_three_static_chosen_colour_cards_lower() {
         "c63402b2-1f8c-4004-82d8-48ea26bfe3fc",
     ];
     const EVERY_ZONE: &str = "baf93873-35e6-4bf2-bdcc-78a5206422fb";
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema");
     let mut seen = 0;
     let mut saw_every_zone = false;
-    rel.faces(|f, _| {
+    for f in faces {
         if f.oracle_id == EVERY_ZONE {
             saw_every_zone = true;
             let errs = lower::judge(&schema, f).expect_err("every-zone still refuses");
@@ -291,17 +287,16 @@ fn the_three_static_chosen_colour_cards_lower() {
                 !errs.iter().any(|e| e.contains("ChosenColor")),
                 "no ChosenColor refusal left: {errs:?}"
             );
-            return;
+            continue;
         }
         if !IDS.contains(&f.oracle_id.as_str()) {
-            return;
+            continue;
         }
         seen += 1;
         if let Err(r) = lower::judge(&schema, f) {
             panic!("{} refuses: {r:?}", f.oracle_id);
         }
-    })
-    .expect("faces decode");
+    }
     assert_eq!(seen, 3, "every id is one face");
     assert!(saw_every_zone, "every-zone card seen");
 }

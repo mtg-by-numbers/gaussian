@@ -177,8 +177,9 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             cpus in bazel (`cpu:N` tag) instead of one. A heavy file is solo.
         solo: [<test name>, ...] files that get a binary of their own: a file that
             times a process-wide first load another file of a bundle may already have made.
-        shard_cpus: {"<shard target>": N, ...} a shard that runs N worker threads of its own
-            (RUST_TEST_THREADS=N) and reserves N cpus in bazel (`cpu:N`), for one shard only.
+        shard_cpus: {"<target>": N, ...} a solo file's target or a shard's that runs N worker
+            threads of its own (RUST_TEST_THREADS=N) and reserves N cpus in bazel (`cpu:N`), for
+            that one target only.
         bundle_size: at most this many files per bundle.
         variants: {"<suffix>": (<library label>, [<test name>, ...])}: those files again,
             linked against another build of the crate (gx-alloc's jemalloc build), in one
@@ -264,6 +265,10 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
                 tags = tags + (["cpu:" + str(cpus)] if cpus else []),
                 env = {"RUST_TEST_THREADS": str(cpus)} if cpus else {},
             )
+        cpus = shard_cpus.get(name, 0)
+        if cpus:
+            env = dict(env, RUST_TEST_THREADS = str(cpus))
+            tags = [t for t in tags if not t.startswith("cpu:")] + ["cpu:" + str(cpus)]
         _rust_test(name, [name], extra_srcs, all_deps, compile_data, env, tags, test_data, args = skips)
 
     for suffix, variant in sorted(variants.items()):

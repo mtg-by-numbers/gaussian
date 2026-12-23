@@ -105,3 +105,27 @@ fn start_game_sets_life_once_and_binds_handles_after_the_deal() {
     let o = run::run(&sc, &Pin::parse("103.4\n"), &mut CoreEngine::new());
     assert!(matches!(o, Outcome::Fail(_)), "{o:?}");
 }
+
+/// A counter kind that nothing names is a misspelling (#7019): the line fails and
+/// says so, for a count of 0 too. A kind the setup names itself is known.
+#[test]
+fn an_unnamed_counter_kind_fails_its_line() {
+    let of = |flag: &str, line: &str| {
+        go(
+            &format!("turn p1 main1\ncard p1 battlefield \"Spare Card\" as @s{flag}"),
+            &format!("[expect]\ncounter @s {line}\n"),
+        )
+    };
+    for n in [0, 1] {
+        let o = of("", &format!("p1p1 {n}"));
+        let Outcome::Fail(ps) = o else {
+            panic!("{o:?}")
+        };
+        assert!(
+            ps.iter().any(|p| p.msg.contains("no counter is named")),
+            "{ps:?}"
+        );
+    }
+    assert_eq!(of("", "+1/+1 0"), Outcome::Pass);
+    assert_eq!(of(" counter pebble 2", "pebble 2"), Outcome::Pass);
+}

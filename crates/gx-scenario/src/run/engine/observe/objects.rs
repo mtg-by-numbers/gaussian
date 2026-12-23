@@ -178,9 +178,12 @@ impl<G: Layout> Game<G> {
         let Some(si) = self.live_slot(h).or(on_bf) else {
             return Observed::Differs("no live object".into());
         };
-        // A kind no statement named was never added: the live object has none.
+        // A kind that no rule, card or statement names is a misspelling: its
+        // count would be 0 in every engine, so the line proves nothing.
         let Some(&id) = self.counters.get(kind) else {
-            return check(v == 0, format!("no {kind} counters"));
+            return Observed::Broken(format!(
+                "no counter is named {kind:?} (a counter of +1/+1 is written \"+1/+1\")"
+            ));
         };
         let o = ObjRef {
             slot: si as u16,

@@ -142,14 +142,17 @@ pub fn par_map<T: Sync, R: Send>(items: &[T], n: usize, f: impl Fn(&T) -> R + Sy
     got.into_iter().map(|g| g.1).collect()
 }
 
-/// [`prove_recording`] with the wrong-engine runs spread over [`threads`]: a first
-/// pass of [`prove_by`] lists the runs it would make, they run in parallel, and a
+/// What a wrong-engine run shows the mutation check: [`run_mutant`]'s answer.
+pub type Shown = (Option<Failure>, Option<String>);
+
+/// [`prove_recording`] with the wrong-engine runs made by `run` (a wrong engine and a
+/// scenario path; a caller that made one already hands it back), over [`threads`]: a
+/// first pass of [`prove_by`] lists the runs it would make, they run in parallel, and a
 /// second pass reads them back, so what is run and what is credited stay the one rule.
-pub fn prove_recording_par(
-    root: &Path,
-    pin: &Pin,
+pub fn prove_recording_with(
     good: Vec<RunResult>,
     sink: &mut dyn FnMut(engine::Mutation, &str, Option<String>),
+    run: impl Fn(engine::Mutation, &str) -> Shown + Sync,
 ) -> Vec<RunResult> {
     let mutants: Vec<(engine::Mutation, &[&str])> = engine::Mutation::all().collect();
     let scoped: Vec<(engine::Mutation, &[&str], &[&str])> = engine::Mutation::scoped().collect();
@@ -158,7 +161,7 @@ pub fn prove_recording_par(
         jobs.push((m, r.path.clone()));
         None
     });
-    let done = par_map(&jobs, threads(), |(m, p)| run_mutant(root, pin, p, *m));
+    let done = par_map(&jobs, threads(), |(m, p)| run(*m, p));
     let mut at = 0;
     prove_graded(good, &mutants, &scoped, has_site, |m, r| {
         let (cause, fact) = done[at].clone();
@@ -171,21 +174,33 @@ pub fn prove_recording_par(
 
 /// One scenario on one wrong engine: the cause (a panic is [`Failure::Panic`])
 /// and, for an expectation failure, [`first_differing`].
-pub fn run_mutant(
+pub fn run_mutant(root: &Path, pin: &Pin, rel: &str, m: engine::Mutation) -> Shown {
+    shown(run_mutant_whole(root, pin, rel, m).as_ref())
+}
+
+/// [`run_mutant`]'s answer from the run itself ([`run_mutant_whole`]).
+pub fn shown(run: Option<&(RunResult, Option<Failure>)>) -> Shown {
+    let Some((res, cause)) = run else {
+        return (Some(Failure::Panic), None);
+    };
+    let fact = (*cause == Some(Failure::Expectation))
+        .then(|| first_differing(res))
+        .flatten();
+    (*cause, fact)
+}
+
+/// One scenario on one wrong engine, with the whole result; `None` when it panicked.
+pub fn run_mutant_whole(
     root: &Path,
     pin: &Pin,
     rel: &str,
     m: engine::Mutation,
-) -> (Option<Failure>, Option<String>) {
+) -> Option<(RunResult, Option<Failure>)> {
     let path = root.join(rel);
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let (res, cause) = run_file_traced(root, &path, pin, &mut CoreEngine::mutant(m));
-        let fact = (cause == Some(Failure::Expectation))
-            .then(|| first_differing(&res))
-            .flatten();
-        (cause, fact)
+        run_file_traced(root, &path, pin, &mut CoreEngine::mutant(m))
     }))
-    .unwrap_or((Some(Failure::Panic), None))
+    .ok()
 }
 
 /// The mutation check (#807): a passing scenario proves a
@@ -389,17 +404,37 @@ pub fn files(root: &Path) -> Vec<PathBuf> {
 /// Runs every scenario file under `root` once on a fresh [`CoreEngine`],
 /// without mutation checks or ledger output.
 pub fn run_real(root: &Path, pin: &Pin) -> Vec<RunResult> {
-    files(root)
-        .iter()
-        .map(|p| run_file(root, p, pin, &mut CoreEngine::new()))
-        .collect()
+    run_real_on(root, pin, 1)
 }
 
 /// [`run_real`] over [`threads`], results in file order.
 pub fn run_real_par(root: &Path, pin: &Pin) -> Vec<RunResult> {
-    par_map(&files(root), threads(), |p| {
-        run_file(root, p, pin, &mut CoreEngine::new())
+    run_real_on(root, pin, threads())
+}
+
+/// [`run_real`] over `n` threads. A scenario the engine panics on is a `Fail` that says
+/// so, so one panic neither loses its scenario's name nor the other results.
+fn run_real_on(root: &Path, pin: &Pin, n: usize) -> Vec<RunResult> {
+    par_map(&files(root), n, |p| {
+        let run = || run_file(root, p, pin, &mut CoreEngine::new());
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| RunResult {
+            path: p.strip_prefix(root).unwrap_or(p).display().to_string(),
+            name: stem_of(p),
+            cites: Vec::new(),
+            seats: 0,
+            outcome: Outcome::Fail(vec![Problem {
+                line: 0,
+                msg: "the real engine panicked".into(),
+            }]),
+            credit: Credit::Own,
+        })
     })
+}
+
+/// The file's stem, or nothing.
+fn stem_of(p: &Path) -> String {
+    p.file_stem()
+        .map_or_else(String::new, |s| s.to_string_lossy().into_owned())
 }
 
 /// Replaces tabs and line breaks with spaces so a verdict fits on one TSV line.

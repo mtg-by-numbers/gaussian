@@ -898,6 +898,18 @@ class FollowAndPayFixtures(unittest.TestCase):
             with self.assertRaises(parity.ParseError):
                 parity.parse_trace("a.tsv", self.HEAD + body + bad)
 
+    def test_a_play_taken_back_is_side_data(self):
+        body = "S\t0\t0\t0000000000000010\n" + self.D0 + "E\t0\t0\t5\t1\t1\t0\n"
+        row = "T\t0\t0\t1\t48\t16\t{}\tChooseModes=Modes([1]) PayCosts=Cancel\n"
+        plain = parity.parse_trace("a.tsv", self.HEAD + body)["games"][0]
+        for by in ("glue", "engine"):
+            game = parity.parse_trace("a.tsv", self.HEAD + body + row.format(by))["games"][0]
+            self.assertEqual(game["T"], [("T", 0, 0, 1, 48, 16, by, "ChooseModes=Modes([1]) PayCosts=Cancel")])
+            self.assertEqual(game["stream"], plain["stream"])
+            self.assertEqual(parity.compare_game(plain, game)["status"], "identical")
+        with self.assertRaises(parity.ParseError):
+            parity.parse_trace("a.tsv", self.HEAD + body + row.format("nobody"))
+
     def test_left_out_payable_at_the_divergence_is_its_own_count(self):
         body = "S\t0\t0\t0000000000000010\n" + self.D0 + "E\t0\t0\t5\t1\t1\t0\n"
         row = "N\t0\t{}\t4\t1\t3\t16\t0\t0\t{}\n"

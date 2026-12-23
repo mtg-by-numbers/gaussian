@@ -34,6 +34,17 @@ impl CoreEngine {
         }
     }
 
+    /// The one seat the open choice of a defender is limited to: "that player or
+    /// a planeswalker they control" (CR 508.4, 702.116a).
+    pub fn defender_seat(&mut self) -> Option<u8> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.defender_seat(),
+            Some(Either::N4(g)) => g.defender_seat(),
+            Some(Either::N8(g)) => g.defender_seat(),
+            None => None,
+        }
+    }
+
     /// Kept `ShieldUse` events since the first action; `None` before a setup.
     pub fn shield_uses(&self) -> Option<u32> {
         let k = gx_state::event::EventKind::ShieldUse as u8;
@@ -81,6 +92,28 @@ impl<G: Layout> Game<G> {
         let at = usize::from(res.at) + offset_of!(FrameResolve, regs) + 4 * usize::from(reg);
         let seat = u32::from_le_bytes(r.frames.get(at..at + 4)?.try_into().ok()?);
         u8::try_from(seat).ok()
+    }
+
+    /// The second operand of the `RESELECT` a `Resolve` frame waits at, less one;
+    /// `None` when it is zero (every defender) or another question is open.
+    fn defender_seat(&mut self) -> Option<u8> {
+        use core::mem::offset_of;
+        use gx_prog::op::{Arg, Instr, Opcode};
+        use gx_state::store::d04_control_stack::FrameResolve;
+        let dec = self.pending().ok()??;
+        let r = self.g.regions();
+        let res = resolve_dest(r.frames, r.control.used, dec.frame)?;
+        let slot = resolve_obj(r.frames, res)
+            .and_then(|o| gx_state::store::resolve(r.slots, o))
+            .and_then(|si| r.slots.get(usize::from(si)))?;
+        let ops = ctl::resolve::effect_of(&self.prog, slot)?.ops;
+        let i = Instr::decode(*ops.get(usize::from(res.pc))?).ok()?;
+        let (Opcode::Reselect, Arg::Reg(reg)) = (i.op, i.args[1]) else {
+            return None;
+        };
+        let at = usize::from(res.at) + offset_of!(FrameResolve, regs) + 4 * usize::from(reg);
+        let seat = u32::from_le_bytes(r.frames.get(at..at + 4)?.try_into().ok()?);
+        u8::try_from(seat.checked_sub(1)?).ok()
     }
 
     /// What the open option or yes/no decision `dec` asks, read from the

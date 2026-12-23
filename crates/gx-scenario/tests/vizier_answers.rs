@@ -14,6 +14,8 @@ use gx_scenario::vizier::answer;
 
 /// A creature with myriad.
 const MYRIAD: &str = "18ae6be7-cfb6-42e3-a04e-99e9c1471ecd";
+/// A planeswalker.
+const WALKER: &str = "fe0fcb4e-92fd-4e64-99d1-043092ea21e3";
 /// A Saga with read ahead and three chapters, cost one green and two generic.
 const SAGA: &str = "7d723a6f-854f-43df-9401-a4eb0c0f639f";
 /// A creature that gives each opponent's creature "up to one" haste and
@@ -87,9 +89,14 @@ fn has(out: &str, facts: &[&str]) {
 }
 
 fn myriad(answers: &str) -> (Code, String) {
+    myriad_beside("", answers)
+}
+
+/// The myriad board with the cards of `more` on it too.
+fn myriad_beside(more: &str, answers: &str) -> (Code, String) {
     run(
         &format!(
-            "player D {{ life = 20; }}\nplayer C {{ life = 20; }}\n\
+            "{more}player D {{ life = 20; }}\nplayer C {{ life = 20; }}\n\
              turn {{ number = 2; active = A; phase = precombat_main; step = none; \
              upcoming = [B, C, D, A]; }}\n\
              priority {{ holder = A; started_with = A; passed = []; }}\n\
@@ -132,6 +139,40 @@ fn myriad_two_copies_leave_no_trigger_waiting_at_the_end_of_combat() {
     assert_eq!(code, Code::Legal, "{out}");
     // Each copy hit its own player, the original B, and no copy is left.
     has(&out, &["B.life = 17", "C.life = 17", "D.life = 17"]);
+}
+
+/// The copy attacks "that player or a planeswalker they control" (CR 702.116a):
+/// the case names the planeswalker where it says yes, the engine asks later.
+#[test]
+fn myriad_a_planeswalker_named_says_yes_and_is_attacked() {
+    if !have_release() {
+        return;
+    }
+    let walker = |of: &str| {
+        format!(
+            "card oracle \"{WALKER}\" as $w {{ counters = {{\"loyalty\": 5}}; owner = {of}; \
+             controller = {of}; zone = battlefield; }}\n"
+        )
+    };
+    let c = "A choose for $subject choice 0 = C;\n";
+    let to = |d: &str| format!("{c}A choose for $subject choice 1 = {d};");
+    let (code, out) = myriad_beside(&walker("D"), &to("$w"));
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["B.life = 17", "C.life = 17", "D.life = 20", "$w.counter[\"loyalty\"] = 2"]);
+    // The player named although they control one.
+    let (code, out) = myriad_beside(&walker("D"), &to("D"));
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["D.life = 17", "$w.counter[\"loyalty\"] = 5"]);
+    // The first copy's defender is asked after the no to the second.
+    let first = "A choose for $subject choice 0 = $w;\nA choose for $subject choice 1 = [];";
+    let (code, out) = myriad_beside(&walker("C"), first);
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["C.life = 20", "D.life = 20", "$w.counter[\"loyalty\"] = 2"]);
+    // The first question is about C, not about the player who controls it.
+    for of in ["B", "D"] {
+        let (code, out) = myriad_beside(&walker(of), "A choose for $subject choice 0 = $w;");
+        assert_eq!(code, Code::Illegal, "{of}: {out}");
+    }
 }
 
 #[test]
