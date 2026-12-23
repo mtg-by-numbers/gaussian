@@ -590,8 +590,7 @@ impl Driver<'_> {
             }
             (Payment::Auto, PaymentPending::None) if paid.is_some() => {}
             (Payment::Auto, PaymentPending::Ask(s)) if usize::from(s) == by => {
-                self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
-                self.pick_pay_half(by)?;
+                self.accept_ask(at, by, (&explicit, &produced))?;
             }
             (Payment::Auto, PaymentPending::Window { seat, .. }) if usize::from(seat) == by => {
                 self.named_then_auto(at, by, (&explicit, &produced))?;
@@ -647,6 +646,17 @@ impl Driver<'_> {
         }
         done?;
         check_spent(&diff(&b, &self.pool_of(by)?), explicit, produced)
+    }
+
+    /// Says yes to a payment asked of `by` (CR 118.12) and makes it.
+    fn accept_ask(&mut self, at: usize, by: usize, named: (&Pool, &Pool)) -> Result<(), Refusal> {
+        self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
+        self.pick_pay_half(by)?;
+        // A cost the engine's rule leaves to the player (a counter to remove).
+        if self.mana_window_for(by)? {
+            self.named_then_auto(at, by, named)?;
+        }
+        Ok(())
     }
 
     /// Spends the units named so far (CR 601.2h) from an open window, then pays

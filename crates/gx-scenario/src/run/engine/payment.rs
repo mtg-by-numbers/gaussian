@@ -386,7 +386,9 @@ impl<G: Layout> Game<G> {
         let legal = self.legal_codes(dec)?;
         let helper_ready = (!tried.0 && legal.contains(&code(class::CHOOSE, delve::OPEN)))
             || (!tried.1 && legal.contains(&code(class::CHOOSE, cast_convoke::OPEN)));
+        let mut plan = None;
         if let Some(info) = self.mana_window_info(seat, dec.frame, (&legal, avoid, helper_ready))? {
+            plan = Some(info.1);
             if let Some(c) = auto_step_code(info.4, &legal) {
                 let c = self.order_mana_pick(seat, &info.1, &legal, c, avoid)?;
                 return self.send(seat, c, Kind::Pay);
@@ -395,11 +397,8 @@ impl<G: Layout> Game<G> {
                 return Ok(());
             }
         }
-        let want = legal
-            .iter()
-            .copied()
-            .filter(|&c| class_of(c) == class::MANA)
-            .min_by_key(|&c| avoid.contains(&activate::split(arg_of(c)).0))
+        let want = self
+            .any_mana_pick(seat, plan.as_ref(), &legal, avoid)
             .ok_or_else(|| refused("cannot auto-pay pending mana window"))?;
         self.send(seat, want, Kind::Pay)
     }

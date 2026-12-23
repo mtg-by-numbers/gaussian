@@ -29,6 +29,7 @@ mod counts;
 mod deck;
 mod ext;
 mod flags;
+mod flex;
 mod follow;
 mod may;
 mod meld;
@@ -53,6 +54,7 @@ pub mod views;
 pub use ask::ShieldGroup;
 pub use combat::{CombatDivision, ExcessTarget, ForcedAssign};
 pub use counts::Counts;
+pub use flex::rank_flex_options;
 pub use mutant::Mutation;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};
 pub use oracle::{Printed, Prog, Special};
@@ -218,6 +220,8 @@ pub struct Game<G: Layout> {
     /// An `activate` answers its hybrid and Phyrexian symbols itself (the
     /// compliance adapter); scenarios answer them as lines.
     auto_flex: bool,
+    /// The mana the case still needs after the action ([`flex`]).
+    flex_later: [u32; 6],
 }
 
 /// A refusal: the scenario fails at that line.

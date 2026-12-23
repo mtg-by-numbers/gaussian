@@ -317,6 +317,9 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   takes that ability's "you may" (CR 608.2d), and the name of a token that is gone passes to the next token;
 - an object named for a cost the spell does not have, and a back face nothing allows to be cast, are illegal
   (CR 601.2h, 712.8);
+- a hybrid symbol of an activation or a turning face up is paid with the colour the rest of the case
+  needs least (CR 107.4e, 602.2b), and a mana ability the payment picks by itself adds a colour the
+  cost still lacks (CR 601.2g);
 - an attack first passes on to the actor's declaration and, without `hold`, runs combat past its
   end-of-combat step into the postcombat main phase with no blockers declared; a block passes on to
   declare-blockers and leaves combat open for follow-up actions, finishing combat into the

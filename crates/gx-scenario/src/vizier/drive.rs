@@ -276,6 +276,10 @@ impl Driver<'_> {
 
     fn prepare_act(&mut self, a: &Act) -> Result<Option<usize>, Refusal> {
         self.eng.rebind_handles();
+        if let Act::Activate { by, .. } = a {
+            let later = self.later_pips(self.at, *by);
+            self.eng.set_flex_later(later);
+        }
         let directive = matches!(a, Act::Checkpoint | Act::AssertReplay);
         if !directive && !matches!(a, Act::Assign { .. }) {
             self.forced_assigns = None;

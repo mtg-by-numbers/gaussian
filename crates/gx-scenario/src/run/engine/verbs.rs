@@ -79,7 +79,7 @@ impl Answer {
     pub(super) fn done_if_open() -> Self {
         Self::of(Kind::Verb, DONE_IF_OPEN)
     }
-    fn of(kind: Kind, want: u32) -> Self {
+    pub(super) fn of(kind: Kind, want: u32) -> Self {
         Self {
             want,
             alt: None,

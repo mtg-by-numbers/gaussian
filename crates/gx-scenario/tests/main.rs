@@ -119,6 +119,7 @@ files! {
     vizier_attack = "vizier_attack.rs",
     vizier_aura_land = "vizier_aura_land.rs",
     vizier_autopay_helpers = "vizier_autopay_helpers.rs",
+    vizier_cancel = "vizier_cancel.rs",
     vizier_cast_forms = "vizier_cast_forms.rs",
     vizier_choice = "vizier_choice.rs",
     vizier_costs = "vizier_costs.rs",
