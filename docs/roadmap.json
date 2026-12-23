@@ -349,9 +349,8 @@
           "end": "2026-12-31",
           "state": "planned",
           "open": true,
-          "from": "{census.compiled:,} of {census.cards:,} cards compile",
-          "measure": "no end date is set. 8 of 117 precon lists have every card compiled",
-          "measure_source": "the per-card table made on 2026-12-22 at 8c1624b37f with release g0.25.0, over the 117 precon lists",
+          "measure": "no end date is set. 22,600 of 32,731 cards compile; 8 of the 117 precon lists we hold have every card compiled",
+          "measure_source": "cards: crates/gx-compile/tests/census.counts at dbcbf1548a; lists: the per-card table made on 2026-12-22 at 8c1624b37f with release g0.25.0",
           "after": [
             "ZERO-BUGS"
           ],
