@@ -2867,6 +2867,23 @@ impl<K: Copy + Eq> PendingReplace<K> {
     }
 }
 
+/// The order in which objects made during play take their refs (`canon.rs` "Object ref"), as places in `made`: `(object id,
+/// name)`, ids rising. Objects with ids next to each other were made by one event (anything put on the stack in between
+/// takes an id of its own); they are numbered kind by kind, the kinds in the order they were first made.
+pub fn creation_order(made: &[(u32, String)]) -> Vec<usize> {
+    let mut order: Vec<usize> = Vec::with_capacity(made.len());
+    let mut at = 0;
+    while at < made.len() {
+        let run = (at + 1..made.len()).take_while(|&i| made[i].0 == made[i - 1].0 + 1).count() + 1;
+        let first = |i: usize| (at..i).find(|&j| made[j].1 == made[i].1).unwrap_or(i);
+        let mut of: Vec<usize> = (at..at + run).collect();
+        of.sort_by_key(|&i| first(i));
+        order.extend(of);
+        at += run;
+    }
+    order
+}
+
 /// What a pick of permanents to untap offers of those partner B would take: the tapped ones, since no other can be untapped
 /// (CR 701.26b, 608.2d). `Err`: it must take one and none is tapped, so that one is taken unasked and nothing changes.
 pub fn untap_picks(addable: &[bool], tapped: &[bool], complete: bool) -> Result<Vec<bool>, usize> {

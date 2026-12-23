@@ -1606,8 +1606,8 @@ impl Canon {
     }
 
     /// Gives each permanent made during play that has no ref yet the next created ref, in the order the engine
-    /// made them (object ids rise), before a request names any: a token that is not shown at once still takes
-    /// its place in creation order (`0x4000 + n`, as gaussian counts).
+    /// made them (object ids rise), those of one event kind by kind ([`creation_order`]), before a request names any: a
+    /// token that is not shown at once still takes its place in creation order (`0x4000 + n`, as gaussian counts).
     fn mint_created(&mut self, game: &Game) {
         self.follow(game);
         // A copy of a spell is made on the stack (CR 707.10), and is one too.
@@ -1615,8 +1615,10 @@ impl Canon {
         let made = game.state.zone(Zone::BATTLEFIELD).iter().chain(copies);
         let mut fresh: Vec<ObjectId> = made.copied().filter(|&o| self.refs.get(o).is_none()).collect();
         fresh.sort_by_key(|o| o.0);
-        for o in fresh {
-            self.refs.get_or_create(o, 0);
+        let kinds: Vec<(u32, String)> =
+            fresh.iter().map(|&o| (o.0, game.cards.get(game.state.obj(o).card).name.to_string())).collect();
+        for i in creation_order(&kinds) {
+            self.refs.get_or_create(fresh[i], 0);
         }
     }
 

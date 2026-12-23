@@ -319,9 +319,11 @@ impl<P: Program> CanonSession<'_, P> {
     fn apply_own(&mut self, d: &Decision, idx: u16) -> Result<Outcome, StepError> {
         let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
         let (g, dv, log) = (&mut *self.g, &mut *self.d, &mut self.out.chance);
-        xe_engine_step(|| {
+        let out = xe_engine_step(|| {
             apply::<Full, ChanceLog, St, CountingRng>(g, dv, log, &mut env, d.tag, idx)
-        })
+        });
+        self.refs.note_made(self.out.chance.take_made());
+        out
     }
 }
 

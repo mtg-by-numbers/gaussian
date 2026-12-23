@@ -2618,3 +2618,13 @@ fn a_forage_for_mana_takes_a_food_or_three_cards() {
     assert!(canon_map::can_forage(1, 0) && canon_map::can_forage(0, 3));
     assert!(!canon_map::can_forage(0, 2));
 }
+
+/// CR 613.7m: the tokens of one event are numbered kind by kind, whatever order they were made in; an id between two
+/// tokens parts their events.
+#[test]
+fn tokens_of_one_event_are_numbered_by_kind() {
+    let made = |ids: &[u32], kinds: &str| ids.iter().zip(kinds.chars()).map(|(&i, k)| (i, k.to_string())).collect::<Vec<_>>();
+    assert_eq!(canon_map::creation_order(&made(&[1, 2, 3, 4, 5, 6], "CCFTFT")), [0, 1, 2, 4, 3, 5]);
+    assert_eq!(canon_map::creation_order(&made(&[1, 2, 4, 5], "CFCF")), [0, 1, 2, 3]);
+    assert_eq!(canon_map::creation_order(&[]), [0usize; 0]);
+}
