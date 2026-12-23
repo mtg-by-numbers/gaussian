@@ -1,0 +1,46 @@
+# A creature with protection from green and a "prevent all damage that would be dealt to
+# target creature" shield is dealt 3 damage by a green spell. Both prevent all of it, and
+# using the shield uses nothing up: either order leaves no damage, so nobody
+# is asked (CR 616.1, 702.16e, 615.7). The shield still stands for the red spell
+# that follows, whose damage protection does not prevent.
+scenario protection-beside-a-shield-for-all-damage-is-not-asked-about
+cites 702.16e
+source cr-rule 702.16e
+seats 2
+format duel
+tag replace damage keyword
+def "Mist Ward" instant cost {0} target creature does "SHIELD r0, #65535, #0; RET" replacement-routine damage prevent all affected=source
+def "Leaf Quake" sorcery colour G cost {0} filter "creature" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DEAL_DAMAGE ctx.self, r0, #3; NEXT #1; BATCH_CLOSE; RET"
+def "Ash Quake" sorcery colour R cost {0} filter "creature" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DEAL_DAMAGE ctx.self, r0, #3; NEXT #1; BATCH_CLOSE; RET"
+def "Pale Knight" creature 2/9 protection G
+
+[setup]
+card p2 battlefield "Pale Knight" as @knight
+card p1 hand "Mist Ward" as @ward
+card p1 hand "Leaf Quake" as @leaf
+card p1 hand "Ash Quake" as @ash
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ward target @knight
+p1 pass
+p2 pass
+p1 cast @leaf
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+damage @knight 0
+
+[actions]
+p1 cast @ash
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+damage @knight 0

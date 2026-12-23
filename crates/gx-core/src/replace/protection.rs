@@ -22,6 +22,7 @@
 //! protection reads one zero byte per damage row.
 
 use gx_prog::filter::FilterCx;
+use gx_state::event::emit::shield_flag;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::store::{self, ObjRef};
@@ -98,30 +99,85 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
 
 /// Whether applying entry `e` to damage that protection prevents anyway still
 /// changes the game, so its order against protection is a choice (CR 616.1): a
-/// shield, a static prevention with something that follows it (CR 615.5), or a
+/// shield that can be used up, one with a further effect or one that moves the damage, a static
+/// prevention with something that follows it (CR 615.5), or a
 /// shield counter's prevention, which removes the counter (CR 122.1c). A plain
-/// prevention does not: either order leaves no damage and nothing else.
-pub(crate) fn matters(e: &ReplEntry) -> bool {
+/// prevention does not, static or a shield for all of the damage: either order leaves no damage
+/// and nothing else. Only a "damage is prevented" trigger (CR 615.13) can tell them apart: it hears the
+/// shield's use, and the engine never hears protection as a prevention.
+pub(crate) fn matters<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
+    if e.shield != repl_index::NIL {
+        return !endless(g, e);
+    }
     let id = e.routine;
     // Engine point (CR 616.1, 702.16e): only a shield is ordered against protection.
-    let follows = !gx_state::mutant::on("protection-orders-shields-only")
+    !gx_state::mutant::on("protection-orders-shields-only")
         && (super::counters::is_rider(id)
             || super::then::is_then(id)
             || super::then_from::is_from(id)
             // Engine point (CR 616.1, 122.1c): a shield counter is never ordered.
             || (repl_index::routine::form(id) == repl_index::routine::COUNTER_INSTEAD
-                && !gx_state::mutant::on("protection-passes-over-shield-counter")));
-    e.shield != repl_index::NIL || follows
+                && !gx_state::mutant::on("protection-passes-over-shield-counter")))
+}
+
+/// Whether `e` is a plain shield that a use leaves as it was: "prevent all damage", and not "the next
+/// time" (CR 615.7, 615.8).
+fn endless<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
+    // Engine point (CR 616.1, 702.16e): wrong, every shield is ordered against protection.
+    !gx_state::mutant::on("protection-orders-endless-shields")
+        && repl_index::routine::form(e.routine) == repl_index::routine::SHIELD
+        && (g.regions().shields.get(usize::from(e.shield)))
+            .is_some_and(|s| s.remaining == super::SHIELD_ALL && s.flags & shield_flag::ONCE == 0)
+}
+
+/// The entry of `cand` that is applied unasked where nothing is ordered against protection: an
+/// [`endless`] shield, whose use is heard as its prevention (CR 615.13).
+pub(super) fn unasked<G: EmitStore + ?Sized>(
+    g: &mut G,
+    idx: &ReplIndex<'_>,
+    cand: &Bits,
+) -> Option<usize> {
+    let mut m = *cand;
+    while let Some(i) = repl_index::first(&m) {
+        repl_index::remove(&mut m, i);
+        if endless(g, &idx.entry(i)) {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// Adds the [`endless`] shields of `all` to the choice `cand` when the answer names one, `entry`. A
+/// game saved before they were left out can stand at a question that offers them: used, the
+/// shield prevents all of the damage; passed over, the rest of the choice follows, then protection.
+pub(super) fn asked_before<G: EmitStore + ?Sized>(
+    g: &mut G,
+    idx: &ReplIndex<'_>,
+    all: &Bits,
+    entry: u16,
+    cand: &mut Bits,
+) {
+    let i = usize::from(entry & !super::DECLINE);
+    if !repl_index::has(all, i) || !endless(g, &idx.entry(i)) {
+        return;
+    }
+    let mut m = *all;
+    while let Some(i) = repl_index::first(&m) {
+        repl_index::remove(&mut m, i);
+        if endless(g, &idx.entry(i)) {
+            repl_index::insert(cand, i);
+        }
+    }
 }
 
 /// The entries of `cand` (a probe of a row protection prevents) whose order
 /// against protection [`matters`]: the only candidates of the choice.
-pub(super) fn rivals(idx: &ReplIndex<'_>, cand: &Bits) -> Bits {
+pub(super) fn rivals<G: EmitStore + ?Sized>(g: &mut G, idx: &ReplIndex<'_>, cand: &Bits) -> Bits {
     let mut out = repl_index::EMPTY;
     let mut m = *cand;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
-        if matters(&idx.entry(i)) {
+        if matters(g, &idx.entry(i)) {
             repl_index::insert(&mut out, i);
         }
     }

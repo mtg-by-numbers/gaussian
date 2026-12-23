@@ -220,7 +220,7 @@ pub(crate) fn offered<G: EmitStore + ?Sized>(
     // CR 616.1, 702.16e: declining a prevention that is ordered against
     // protection is protection first.
     let decline = optional
-        || (super::protection::matters(&e)
+        || (super::protection::matters(reads.g, &e)
             && super::protection::contests(reads.g, reads.prog, ch, rows.rows(), at));
     (Apply::Full, decline)
 }

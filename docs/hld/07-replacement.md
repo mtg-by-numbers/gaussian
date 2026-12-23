@@ -467,7 +467,8 @@ is left in all, or when the candidates are equal plain shields that each apply f
 they can; two shields that differ, or one with a further effect (CR 615.5), stay a choice. A
 contest weighs the shields and the later damage that are linked to the open row: a shield applies
 to both, directly or through other rows. Shields of other permanents have no part in it. It
-holds 32 shields and 32 kinds of damage rows (`replace::matching`). Where more are linked, no
+holds 32 shields and 32 kinds of damage rows (`replace::matching`): a kind is the set of shields that
+apply, and where a "next time" shield is among them also the source. Where more are linked, no
 split and no decline is offered on that row: a shield applies for as much as it can, unasked when it is the
 only effect. Because the split
 amount lives in bits 16 to 23 of the 24-bit `CHOOSE` operand (8 bits, 0 meaning
@@ -624,7 +625,10 @@ has another rider (615.5), and a shield counter's prevention removes the counter
 candidates of the 616.1 choice, asked of the damaged object's controller.
 Applying one does its work and protection then prevents what is left;
 declining one is protection first, so nothing of it happens (no split amount).
-A plain prevention is not asked about: either order leaves the same game. Damage that can't be prevented (CR 615.12) is skipped by it. Cost: one `chars` byte per damage row probe, and the
+A plain prevention is not asked about, static or a shield for all of the damage that is not "next time":
+either order leaves no damage. Such a shield applies unasked, so its use is heard
+as a prevention (CR 615.13). The order can still matter to such a trigger, which hears one application
+for all sources of a batch: that choice is not offered, and protection is never heard as a prevention. Damage that can't be prevented (CR 615.12) is skipped by it. Cost: one `chars` byte per damage row probe, and the
 source's colours only when that byte is set. A departed source's last known
 colours are not read.
 
