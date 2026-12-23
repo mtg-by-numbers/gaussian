@@ -1,0 +1,48 @@
+# CR 601.2g, 602.2b, 118.3: a creature's ability costs {2}{B}{R}{G} and its own sacrifice. For {1} and
+# its tap the creature makes {B}, {R} or {G}. A land taps for {C}, or taps itself and one untapped
+# creature for one color. Another creature taps for {B}, an artifact makes {G} for {1}, and one is
+# sacrificed for {G}{G}{G}. The land may tap the first creature for {R}, or its {C} may pay for that
+# creature's own {R}: both are listed.
+scenario a-land-is-still-listed-for-its-own-mana-beside-an-ability-that-taps-the-creature-to-be-sacrificed
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost
+def "Card A" creature 1/1 activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {B} activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {R} activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {G} activated {2}{B}{R}{G} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this
+def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature" activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost tap 1 "creature" activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature"
+def "Card C" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Card E" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Card D" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}{G}{G} cost sacrifice this
+
+[setup]
+card p1 battlefield "Card A" as @given
+card p1 battlefield "Card B" as @land
+card p1 battlefield "Card C" as @black
+card p1 battlefield "Card E" as @filter
+card p1 battlefield "Card D" as @green
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 3
+
+[expect]
+decision p1 choose
+offered activate @land 0
+offered activate @land 2
+
+[actions]
+p1 activate @land ability 0
+p1 activate @given ability 1
+p1 activate @black ability 0
+p1 activate @green ability 0
+p1 choose done
+
+[expect]
+zone @given graveyard
+zone @green graveyard
+tapped @land
+tapped @black

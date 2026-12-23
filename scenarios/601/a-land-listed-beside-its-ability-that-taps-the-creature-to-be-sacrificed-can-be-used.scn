@@ -1,0 +1,43 @@
+# CR 601.2g, 602.2b, 118.3: a creature's ability costs {B}{G} and its own sacrifice, and {B} is in the
+# pool. A land taps for {C}, or taps itself and one untapped creature for {B}, {R} or {G}. An artifact
+# makes {G}{G} for {1}, its own tap and that of a creature. Only the creature to be sacrificed is there
+# to be tapped. The land's {C} pays for the artifact, so it is listed, and taking it is accepted.
+scenario a-land-listed-beside-its-ability-that-taps-the-creature-to-be-sacrificed-can-be-used
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost
+def "Card A" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} activated {B}{G} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this
+def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature" activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost tap 1 "creature" activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature"
+def "Card C" artifact activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {G}{G} cost tap 1 "creature"
+
+[setup]
+card p1 battlefield "Card B" as @land
+card p1 battlefield "Card C" as @horn
+card p1 battlefield "Card A" as @given
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 1
+
+[expect]
+decision p1 choose
+offered activate @land 0
+offered activate @land 3
+not-offered activate @land 1
+not-offered activate @land 2
+
+[actions]
+p1 activate @land ability 0
+p1 activate @horn ability 0
+p1 choose @given
+
+[expect]
+zone @given graveyard
+tapped @horn
+tapped @land

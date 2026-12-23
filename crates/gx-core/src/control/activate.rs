@@ -123,7 +123,7 @@ pub(crate) use sacrifice::{
     try_first_life, try_first_sacrificing, try_list_paying_for, try_list_paying_for_tap_pay,
     try_lists,
 };
-pub(crate) use tap_cost::{TapCost, needs as needs_source};
+pub(crate) use tap_cost::{TapCost, given::step as given_step, needs as needs_source};
 pub(crate) use tapping::try_first_tapping;
 pub use unit_pick::{Said, told};
 use walk::walk;

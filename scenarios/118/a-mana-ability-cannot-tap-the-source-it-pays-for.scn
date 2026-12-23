@@ -1,0 +1,35 @@
+# p1 activates a real creature's ability whose cost is {R} and {T} (Oracle id
+# 1f085c2d-bd1b-4889-882f-367e0e970f44) and pays the {R} with a basic land. A real land
+# has a mana ability that taps an untapped creature as a cost, beside its own {T} (Oracle
+# id 152e7e91-4eda-4e72-a9fb-bd5cb2e68239). The one creature is the source, whose own {T}
+# is still to be paid, so that cost cannot be paid and the ability is not offered; the
+# land's other mana ability is (CR 118.3, 601.2g, 605.3a).
+scenario a-mana-ability-cannot-tap-the-source-it-pays-for
+cites 118.3 601.2g
+source cr-rule 118.3
+seats 2
+format duel
+tag cost mana oracle
+def "Card A" oracle 1f085c2d-bd1b-4889-882f-367e0e970f44
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card C" oracle 152e7e91-4eda-4e72-a9fb-bd5cb2e68239
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @red
+card p1 battlefield "Card C" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @source ability 0
+p1 choose @source
+p1 activate @red
+
+[expect]
+decision p1 choose
+offered activate @land 0
+not-offered activate @land 1
+not-offered activate @land 4

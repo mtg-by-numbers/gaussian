@@ -21,13 +21,13 @@ use gx_view::derive::{Buffer, View, ViewId};
 use super::super::super::combat::{SlotSet, members};
 use super::super::super::{Ctx, GameStore};
 use super::super::SLOT_WORDS;
-use super::{POOL_LEGS, moved, power_x, tap, yard};
+use super::{Outer, POOL_LEGS, moved, power_x, tap, yard};
 
 /// Who pays: the activator, the source slot, whether the source is removed
 /// as "this" (no candidate for another leg, [`removes_self`]), and a slot to
-/// count as already gone ([`lost`]).
+/// count as already gone, or kept for an enclosing cost ([`Outer`], [`lost`]).
 /// The last slot is one a mana ability has tapped: no candidate of a tap leg.
-pub(in super::super) type Who = (u8, u16, bool, Option<u16>, Option<u16>);
+pub(in super::super) type Who = (u8, u16, bool, Option<Outer>, Option<u16>);
 
 /// Loop-invariant filter context prepared once per leg walk ([`fit_ctx`]).
 struct FitCtx {
@@ -181,7 +181,7 @@ fn in_place<M>(
     fcx: &FitCtx,
     si: usize,
 ) -> bool {
-    if gone.is_some_and(|g| usize::from(g) == si)
+    if gone.is_some_and(|g| g.refuses(si, fcx.taps))
         || (tapped.is_some_and(|t| usize::from(t) == si) && fcx.taps)
         || (fcx.exclude_me && si == usize::from(me))
         || (fcx.spent != 0 && crate::control::cast::convoke::spent::has(r, fcx.spent, si))

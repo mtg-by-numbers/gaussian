@@ -1,0 +1,34 @@
+# CR 602.2b, 601.2g, 601.2h, 118.3: a creature's ability costs {W} and its own sacrifice. Another creature taps
+# itself and one untapped creature for {W} or {U}. A land taps itself and two creatures for {R}{R},
+# which pays for nothing here. It pays with either creature, so the ability can be activated.
+scenario a-creature-that-is-sacrificed-does-not-take-the-one-tap-that-pays
+cites 602.2b 601.2g
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana cost
+def "Choir Loft" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost tap 2 "creature"
+def "Card D" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost tap 1 "creature" activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U} cost tap 1 "creature"
+def "Card M" creature 1/1 activated {W} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this
+def "Card B" creature 2/2
+
+[setup]
+card p1 battlefield "Choir Loft" as @choir
+card p1 battlefield "Card D" as @tapper
+card p1 battlefield "Card M" as @martyr
+card p1 battlefield "Card B" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @martyr 0
+
+[actions]
+p1 activate @martyr ability 0
+p1 activate @tapper ability 0
+p1 choose @bear
+
+[expect]
+zone @martyr graveyard

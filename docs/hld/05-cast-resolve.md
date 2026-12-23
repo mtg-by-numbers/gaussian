@@ -889,6 +889,27 @@ battlefield exile) stay out of the potential. So a
 payable cast that needs one may go unlisted; nothing is ever paid wrongly,
 because payment runs the real abilities one decision at a time.
 
+**The source kept for an outer cost.** While an ability that needs its own source is paid
+for, a mana ability's cost may not take that source, and one function says for which cost
+(`costs::outer::Outer::refuses`, asked by the listing's walk, the window and the pick; CR
+118.3, 601.2g, 601.2h, 602.2b). A source the outer cost taps is refused for every cost. A
+source it only sacrifices, exiles or returns is refused for a cost that gives it up, and
+may be tapped: mana comes before costs, and a tapped permanent can still leave.
+It can be tapped once only, for its own mana or for another source's cost, so in this window
+the judge is asked about each listed mana ability (`tap_cost::given`): with what it taps
+tapped, what it adds in the pool and the life its effect takes gone, can the payment be
+finished? A sure no hides it. One that has to tap the source is hidden on "not known" too, if
+the payment surely pays now. The window's own test (several abilities on one `{T}`) must not
+hide one because another of them may tap the source now: what that test lists while the source
+is kept stays, unless the judge says a sure no, and another one comes back on a sure yes. The
+question which permanent to tap leaves the source out when
+the judge knows a better one. The window
+offers no way out while the judge can finish the payment. Beside a mana ability that costs
+mana its yes does not count there: the engine picks the unit that ability takes, and can take
+the one the plan needs. Automatic payment keeps to its rules' step until nothing pays after it;
+then, or when they have none, it takes a step of the judge's plan, unless the plan holds one
+the rules never take by themselves.
+
 **Hand cards kept back.** One function says which hand cards a mana ability's
 cost may not take, for every walk (`legs::held::reserved`, CR 601.2a, 601.2g-h,
 602.2b, 118.3, 118.10; #6751, #6655, #6755). It asks what the mana is for:

@@ -35,7 +35,7 @@ use super::{
     Afford, Bar, Ctx, GameStore, StepError, ability_of, mana_mask, operand, pay, plain,
     potential::{chosen_ty, free, life_cost, manatrig, merge_all},
     room,
-    tap_cost::{TapCost, another, pairing},
+    tap_cost::{TapCost, another, given, pairing},
     try_potential_into_without_life, try_ready, try_ready_in, walk,
 };
 use crate::legal::{Sink, class, code};
@@ -58,6 +58,8 @@ struct Lister<'a> {
     /// Abilities of the source being read that the first supply does not pay after, where
     /// a tap cost could take another permanent.
     retry: u64,
+    /// Abilities of the source just read that a test took out of the list.
+    hid: u64,
     /// The undo buffer is short of room: `room::withholds` is asked. Not for an answer,
     /// which names what was listed.
     short: bool,
@@ -85,6 +87,7 @@ impl<'a> Lister<'a> {
             pooled: mana::plan(&mana::pool(cx.g, seat), total, admit).is_some(),
             heard: None,
             retry: 0,
+            hid: 0,
             short: room::short(cx.g),
             taken: None,
             af: Afford::new(),
@@ -135,6 +138,7 @@ impl<'a> Lister<'a> {
                         || self.bar.bars(slot, &ab)
                         || (self.short && room::withholds(&ab))
                         || !try_ready_in(cx, seat, slot, &ab, true, &mut self.af, 0)?
+                        || !super::costs::outer::spares_outer(cx, (seat, slot), &ab, self.bar)
                     {
                         continue;
                     }
@@ -166,6 +170,8 @@ impl<'a> Lister<'a> {
             return self.beside_due(cx, seat, slot, listed);
         }
         let many = (shared | sacs).count_ones() >= 2;
+        let all = listed;
+        self.hid = 0;
         // A tap of another permanent gives that permanent's mana up too, so such an
         // ability is tested as a sacrificing one is, also when it is the only one.
         if helped != 0 && !self.pooled {
@@ -175,33 +181,76 @@ impl<'a> Lister<'a> {
             sacs |= live & shared;
             shared &= !(live | dead);
         }
+        self.hid = all & !listed;
         if self.pooled || shared == 0 || !many {
             return Ok(listed);
         }
-        // Two or more abilities on one `{T}`: tapping for one gives the
-        // others up, so each is tested as a sacrificing one is.
+        listed &= !self.one_tap(cx, (seat, slot, at), shared, sacs)?;
+        self.hid = all & !listed;
+        Ok(listed)
+    }
+
+    /// `listed` ([`Self::source`]) as the payment judge corrects it where the payment gives up a
+    /// source that can be tapped first ([`given::leaves`]). What the test lists while that source
+    /// is kept is not lost because another ability of `slot` may tap it.
+    #[cold]
+    #[inline(never)]
+    fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (seat, slot): (u8, u16),
+        want: u64,
+        listed: u64,
+    ) -> Result<u64, StepError> {
+        // Engine point (wrong): the test hides it because of the new one.
+        let kept = if self.hid == 0 || gx_state::mutant::on("pay-window-lone-sibling-hidden") {
+            0
+        } else {
+            let (bar, how) = (
+                self.bar.source_kept(),
+                (self.cache.admit, self.cache.tap_pay),
+            );
+            let mut l = Lister::new(cx, seat, &bar, self.total, how, self.due);
+            l.source(cx, seat, slot, want)? & self.hid
+        };
+        given::leaves(
+            cx,
+            self.bar,
+            (seat, slot),
+            (listed | kept, self.hid & !kept),
+        )
+    }
+
+    /// Of two or more abilities `shared` on one `{T}` of the permanent in `slot` (its face `at`),
+    /// those that lose: tapping for one gives the others up, so each is tested as a sacrificing
+    /// one is. `sacs`: those of its other abilities that pay.
+    fn one_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (seat, slot, at): (u8, u16, Option<(u16, u8)>),
+        shared: u64,
+        sacs: u64,
+    ) -> Result<u64, StepError> {
+        let prog = cx.env.derive.prog;
         let (mut keep, mut left) = (0u64, shared);
         while left != 0 {
             let i = left.trailing_zeros() as u8;
-            let bit = 1u64 << i;
             left &= left - 1;
             let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
                 break;
             };
             if self.keeps(cx, seat, slot, (i, &ab))? {
-                keep |= bit;
+                keep |= 1u64 << i;
             }
         }
         // None keeps `total` payable, and no sacrificing one does: all are
         // listed, as for a source the test does not reach.
-        if keep != 0 || sacs != 0 {
-            if self.retry != 0 {
-                keep |= self.again(cx, seat, slot, at)?;
-            }
-            listed &= !(shared & !keep);
+        let none = keep == 0 && sacs == 0;
+        if !none && self.retry != 0 {
+            keep |= self.again(cx, seat, slot, at)?;
         }
         self.retry = 0;
-        Ok(listed)
+        Ok(if none { 0 } else { shared & !keep })
     }
 
     /// Of the abilities `listed` of `slot`, beside a pool that pays, those that leave
@@ -365,6 +414,9 @@ pub(crate) fn try_list_paying_for_tap_pay<
             return Ok(true);
         }
         let mut listed = l.source(cx, seat, slot, want)?;
+        if listed | l.hid != 0 && !l.pooled && bar.given().is_some() {
+            listed = l.judged(cx, (seat, slot), want, listed)?;
+        }
         while listed != 0 {
             let i = listed.trailing_zeros() as u8;
             listed &= listed - 1;
@@ -399,15 +451,24 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let prog = cx.env.derive.prog;
     if want == bit
         && due.is_none()
-        && ability_of(cx.g, &*cx.d, prog, slot, i)
-            .is_some_and(|ab| !super::costs::sacrifices_self(&ab) && !another::taps_another(&ab))
+        && bar.given().is_none()
+        && ability_of(cx.g, &*cx.d, prog, slot, i).is_some_and(|ab| {
+            !super::costs::sacrifices_self(&ab)
+                && !another::taps_another(&ab)
+                && super::costs::outer::spares_outer(cx, (seat, slot), &ab, &bar)
+        })
     {
         return Ok(true);
     }
     let total = total.wide();
     let mut l = Lister::new(cx, seat, &bar, &total, how, due);
     l.short = false;
-    Ok(l.source(cx, seat, slot, want)? & bit != 0)
+    // The judge reads the source's other abilities too, as when they were listed.
+    let mut listed = l.source(cx, seat, slot, want)?;
+    if listed | l.hid != 0 && !l.pooled && bar.given().is_some() {
+        listed = l.judged(cx, (seat, slot), want, listed)?;
+    }
+    Ok(listed & bit != 0)
 }
 
 /// Whether the pool, what `ab` of the permanent in `slot` adds and every other

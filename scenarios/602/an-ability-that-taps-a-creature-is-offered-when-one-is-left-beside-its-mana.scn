@@ -1,0 +1,39 @@
+# An ability costs {G}{G}, "tap an untapped creature" and "sacrifice this". One creature taps itself
+# and another for {G}, and one taps itself for {G}. With two creatures more, one helps to make the
+# mana and one is left untapped for the ability's own cost (CR 602.2b, 601.2g). It is paid that way.
+scenario an-ability-that-taps-a-creature-is-offered-when-one-is-left-beside-its-mana
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana cost tap sacrifice
+def "Moss Hermit" creature 1/1 activated {G}{G} "GAIN_LIFE ctx.controller, #3; RET" cost tap 1 "creature" cost sacrifice this
+def "Pair Drummer" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature"
+def "Moss Elf" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Plain Pup" creature 1/1
+
+[setup]
+card p1 battlefield "Pair Drummer" as @drummer
+card p1 battlefield "Moss Hermit" as @hermit
+card p1 battlefield "Moss Elf" as @elf
+card p1 battlefield "Plain Pup" as @pup
+card p1 battlefield "Plain Pup" as @last
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @hermit 0
+
+[actions]
+p1 activate @hermit ability 0
+p1 activate @drummer ability 0
+p1 choose @pup
+p1 activate @elf ability 0
+p1 choose @last
+
+[expect]
+tapped @pup
+tapped @last
+zone @hermit graveyard

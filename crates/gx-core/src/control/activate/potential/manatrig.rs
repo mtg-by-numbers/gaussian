@@ -288,7 +288,10 @@ pub(super) fn bonus<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     skip: S,
-    (lost, outer): (Option<&crate::control::activate::bar::Lost>, Option<u16>),
+    (lost, outer): (
+        Option<&crate::control::activate::bar::Lost>,
+        Option<super::super::costs::Outer>,
+    ),
     (extra_life, extra_energy): (u32, u32),
     supply: &mut Supply,
 ) -> Result<Option<Option<[u32; SLOT_WORDS]>>, StepError> {

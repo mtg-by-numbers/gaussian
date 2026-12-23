@@ -31,7 +31,7 @@ use crate::mana::Supply;
 /// What the payment test barred before this one: the reserved `{T}` source, the
 /// [`Lost`] set, the slot inner mana abilities may not take, and the energy the
 /// ability's own cost spends.
-pub(super) type Barred<'a> = (Option<u16>, Option<&'a Lost>, Option<u16>, u32);
+pub(super) type Barred<'a> = (Option<u16>, Option<&'a Lost>, Option<costs::Outer>, u32);
 
 /// Whether [`pays`] would keep every candidate of `l` for free, so its answer is
 /// the one given before, asked with no pull and no candidate walk (the common
@@ -130,7 +130,7 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let need = n - free;
     let contested = cands.get(..k).unwrap_or(&[]);
-    if walk_pays(cx, seat, barred, contested.iter().copied(), pays)? {
+    if walk_pays(cx, seat, (barred, met), contested.iter().copied(), pays)? {
         return Ok(true);
     }
     if k <= need {
@@ -140,7 +140,7 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(true);
     }
     some_set(contested, None, need, &mut |set| {
-        walk_pays(cx, seat, barred, set.into_iter().flatten(), pays)
+        walk_pays(cx, seat, (barred, met), set.into_iter().flatten(), pays)
     })
 }
 
@@ -159,11 +159,12 @@ pub(in super::super) fn sets(k: usize, need: usize) -> usize {
 
 /// Whether the potential less `barred`, with the `kept` slots in the first half
 /// of its [`Lost`] set, pays: or the walk built it short, which leaves the
-/// answer given before.
+/// answer given before. A source the tap legs may take is also kept from them all, by
+/// a second walk (`costs::Outer::untouched`).
 fn walk_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (reserved, lost, outer, energy): Barred<'_>,
+    ((reserved, lost, outer, energy), met): (Barred<'_>, &Met),
     kept: impl Iterator<Item = u16>,
     pays: &impl Fn(&Supply) -> bool,
 ) -> Result<bool, StepError> {
@@ -174,13 +175,19 @@ fn walk_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     let approx = cx.env.mana_approx;
-    let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-    try_potential_into_without_life(
-        cx,
-        seat,
-        ([reserved, None], Some(&set), outer),
-        (0, energy),
-        (&mut s, None, None),
-    )?;
-    Ok(!super::is_exact(&s, approx, cx.env.mana_approx) || pays(&s))
+    let untouched = outer.and_then(|o| o.untouched(met)).map(Some);
+    for outer in core::iter::once(outer).chain(untouched) {
+        let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
+        try_potential_into_without_life(
+            cx,
+            seat,
+            ([reserved, None], Some(&set), outer),
+            (0, energy),
+            (&mut s, None, None),
+        )?;
+        if !super::is_exact(&s, approx, cx.env.mana_approx) || pays(&s) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

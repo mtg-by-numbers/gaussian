@@ -1,0 +1,37 @@
+# CR 601.2g, 602.2b, 106.1b: under automatic payment. A creature's ability costs {B}{G} and its own
+# sacrifice. A land taps itself and one untapped creature for {B} or for {G}, and an artifact does
+# so for {B}. There are two creatures, the one to be sacrificed among them, so the land has to make
+# the {G} and not the first of its two colours.
+scenario the-payer-makes-the-colour-that-the-payment-needs-with-a-source-of-two
+cites 601.2g 602.2b
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost
+def "Card A" creature 1/1 activated {B}{G} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this
+def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature" activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature"
+def "Card C" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature"
+def "Card D" creature 1/1
+
+[setup]
+autopay
+card p1 battlefield "Card B" as @hall
+card p1 battlefield "Card C" as @horn
+card p1 battlefield "Card A" as @given
+card p1 battlefield "Card D" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 0
+p1 choose @given
+p1 choose @other
+
+[expect]
+zone @given graveyard
+tapped @hall
+tapped @horn
+tapped @other
+pool p1 0

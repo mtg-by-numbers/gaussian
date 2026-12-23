@@ -1,0 +1,40 @@
+# CR 119.4, 601.2g, 601.2h, 602.2b, 118.3: a creature's ability costs {R}{G}{B}{B}, 2 life and its
+# own sacrifice, and its controller has 2 life. A land taps a creature for {B}{B}. If it taps the
+# other creature, the only {G} left deals its controller 1 damage and the 2 life cannot be paid; if
+# it taps the source of the ability, the other creature makes the {G} and a land the {R}. So the
+# source is listed.
+scenario a-tap-is-not-hidden-for-a-payment-that-a-source-of-damage-would-break
+cites 601.2g 119.4
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost life
+def "Card A" creature 1/1 activated {R}{G}{B}{B} "GAIN_LIFE ctx.controller, #3; RET" cost pay life 2 cost sacrifice this activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost tap 1 "creature"
+def "Card C" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Card D" land activated {T} "ADD_MANA ctx.controller, k0; LOSE_LIFE ctx.controller, #1; RET" adds {G}
+def "Card E" land activated {T} "COUNT r0, #2; LE r0, #1, r0; JUMP_IF r0, #5; ADD_MANA ctx.controller, k1; JUMP #6; ADD_MANA ctx.controller, k0; RET" adds {R}{R} adds {R} filter "creature you-control"
+def "Card F" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B}
+
+[setup]
+card p1 battlefield "Card A" as @given
+card p1 battlefield "Card B" as @tapper
+card p1 battlefield "Card C" as @other
+card p1 battlefield "Card D" as @pain
+card p1 battlefield "Card E" as @count
+card p1 battlefield "Card F" as @spent
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+life p1 2
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 0
+p1 activate @spent ability 0
+p1 activate @tapper ability 0
+
+[expect]
+decision p1 choose
+offered choose @given
+offered choose @other

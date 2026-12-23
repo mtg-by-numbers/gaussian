@@ -42,6 +42,8 @@ mod budget;
 mod engine;
 #[path = "payment_window_search/falls.rs"]
 mod falls;
+#[path = "payment_window_search/given.rs"]
+mod given;
 #[path = "payment_window_search/known.rs"]
 mod known;
 #[path = "payment_window_search/plan.rs"]
@@ -135,7 +137,7 @@ const CC: Pool = [0, 0, 0, 2];
 
 /// The invented cards: those of `payable_search`, then sources that tap one or two others, of
 /// several colours, of restricted mana, and that cost mana.
-static CARDS: [Card; DRAWN + 8] = [
+static CARDS: [Card; DRAWN + 9] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -247,6 +249,8 @@ static CARDS: [Card; DRAWN + 8] = [
     // They also take 1 life, which is no cost.
     card("BRIAR", ty::CREATURE, &[hurts(G)]),
     card("THORN", ty::LAND, &[hurts(B)]),
+    // The source of [`Mode::Given`].
+    card("GIFT", ty::CREATURE, &[Act { tap: true, pay: 0, cost: Cost::None, made: Made::Any(1) }]),
 ];
 /// "{1}, {T}, `cost`: Add `made`."
 const fn paid(cost: Cost, made: Made) -> Act {
@@ -266,13 +270,14 @@ const fn hurts(made: Pool) -> Act {
         made: Made::Hurts(made),
     }
 }
-/// The cards [`search`] draws from: all but [`TWINS`] and those of [`plan`].
+/// The cards [`search`] draws from: all but [`TWINS`] and those of [`plan`] and [`given`].
 const DRAWN: usize = 27;
 /// Creatures of two colours, each of which can help to pay a pip of either.
 const TWINS: [&str; 2] = ["TWIN", "PAIR"];
 
 /// What is paid for: a spell with only its mana, with convoke, with delve, or with "as an
-/// additional cost, sacrifice a creature"; or an ability that also taps an untapped creature.
+/// additional cost, sacrifice a creature"; or an ability that also taps an untapped creature, or
+/// under automatic payment one of the last card of the board that sacrifices that card.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode {
     Plain,
@@ -282,6 +287,13 @@ enum Mode {
     Relic,
     /// A spell with "as an additional cost, pay 2 life": of [`after`] alone.
     Life,
+    Given,
+}
+impl Mode {
+    /// Restricted mana pays for an ability.
+    fn ability(self) -> bool {
+        matches!(self, Mode::Relic | Mode::Given)
+    }
 }
 const MODES: [Mode; 5] = [
     Mode::Plain,
@@ -672,7 +684,7 @@ fn costs(cards: &[usize], start: &Start, mode: Mode) -> Vec<Pips> {
         .finishes(first(start, (0, 0, 0, 0)))
         .keys()
         .map(|&(at, _)| {
-            std::array::from_fn(|k| at.free[k] + if mode == Mode::Relic { at.bound[k] } else { 0 })
+            std::array::from_fn(|k| at.free[k] + if mode.ability() { at.bound[k] } else { 0 })
         })
         .collect();
     let top = |p: &&Pool| !all.iter().any(|q| q != *p && (0..4).all(|k| q[k] >= p[k]));

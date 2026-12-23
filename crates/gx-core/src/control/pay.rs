@@ -223,8 +223,9 @@ fn withheld(any_source: bool, zero: bool) -> bool {
 
 /// Whether neither `seat`'s pool nor the mana abilities it could still
 /// activate (less what `bar` bars) pay the frame's locked total (the listing's
-/// potential, 601.2g). Run only when the pool alone cannot pay, so a window
-/// that pays costs nothing more.
+/// potential, 601.2g; the judge decides, if it can, where the source of the ability paid for
+/// may be tapped, which the potential gives to one cost only). Run only when the pool alone
+/// cannot pay, so a window that pays costs nothing more.
 fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -237,7 +238,16 @@ fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let admit = super::admit::admit(cx, f)?;
     let gen_only = super::cast::convoke::frame_units(cx, f, seat, admit, &mut s)?;
     t.generic = t.generic.saturating_sub(u16::from(gen_only));
-    Ok(!mana::pays(&s, &t, admit))
+    let short = !mana::pays(&s, &t, admit);
+    // Engine point (wrong): the potential decides alone.
+    if bar.given().is_none() || gx_state::mutant::on("pay-window-given-source-can-leave") {
+        return Ok(short);
+    }
+    Ok(match super::question::ask::said(cx, f) {
+        Some(crate::judge::Answer::Yes) => false,
+        Some(crate::judge::Answer::No) => true,
+        _ => short,
+    })
 }
 
 /// The seat that pays in frame `f`.

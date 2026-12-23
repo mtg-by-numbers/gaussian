@@ -112,6 +112,8 @@ struct Book {
     toll: bool,
     /// A part of a cost the cards do not tell of while the judge is asked.
     forgets: Option<Cost>,
+    /// The card with the ability of [`Mode::Given`].
+    given: Option<usize>,
 }
 
 impl Book {
@@ -143,7 +145,7 @@ impl Book {
         let mut cost = [0; 8];
         (cost[2], cost[3], cost[4], cost[GENERIC]) = (b, r, g, n);
         let casting = match mode {
-            Mode::Plain | Mode::Relic => None,
+            Mode::Plain | Mode::Relic | Mode::Given => None,
             Mode::Convoke => Some(Casting {
                 flags: flag::TAP_PAY,
                 pips: [1, 1, 1, 1, 1, 0, 0, 1],
@@ -178,6 +180,7 @@ impl Book {
             flex,
             toll: false,
             forgets: None,
+            given: board.last().copied().filter(|_| mode == Mode::Given),
         }
     }
 }
@@ -234,7 +237,13 @@ impl Program for Book {
             return Some(a);
         }
         let at = usize::from(c.checked_sub(FIRST)?);
-        let act = CARDS.get(at)?.acts.get(usize::from(i))?;
+        let acts = CARDS.get(at)?.acts;
+        if self.given == Some(at) && usize::from(i) == acts.len() {
+            (a.cost, a.costs) = (self.cost, &SELF);
+            (a.effect.ops, a.effect.regs) = (&self.ops[0][1..], 1);
+            return Some(a);
+        }
+        let act = acts.get(usize::from(i))?;
         (a.tap, a.costs, a.cost[GENERIC]) = (act.tap, legs(act.cost), act.pay);
         if self.forgets == Some(act.cost) {
             a.costs = &[];
@@ -312,7 +321,7 @@ pub struct Payment {
     seat: u8,
 }
 
-fn first(life: u32) -> Spot {
+fn first(life: u32, autopay: bool) -> Spot {
     let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(n4::Derived::ZERO));
     let x = &mut *Box::new(Scratch::ZERO);
     let book = Book::new((0, 0, 0, 0), Mode::Plain, &[]);
@@ -325,7 +334,8 @@ fn first(life: u32) -> Spot {
         life,
         format: 0,
     };
-    game::start(&mut Cx::new(&mut *g, &mut *d, &mut log, &mut env), &setup).unwrap();
+    let mut cx = Cx::new(&mut *g, &mut *d, &mut log, &mut env);
+    game::start_with(&mut cx, &setup, game::Options { autopay }).unwrap();
     let mut o = step::<NoJournal, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env).unwrap();
     loop {
         let Outcome::Decision(asked) = o else {
@@ -339,13 +349,13 @@ fn first(life: u32) -> Spot {
     }
 }
 
-thread_local!(static FIRST_PRIORITY: Spot = first(super::LIFE.into()));
+thread_local!(static FIRST_PRIORITY: [Spot; 2] = [false, true].map(|a| first(super::LIFE.into(), a)));
 
 impl Payment {
     /// The position in which the seat with priority has `cards` (places in [`CARDS`]) on its
     /// battlefield in slot order and may pay `cost`, before it says so.
     pub fn new(cards: &[usize], cost: (u8, u8, u8, u8), mode: Mode, start: &Start) -> (Self, Spot) {
-        let mut at = FIRST_PRIORITY.with(Clone::clone);
+        let mut at = FIRST_PRIORITY.with(|p| p[usize::from(mode == Mode::Given)].clone());
         let (seat, s) = (at.asked.seat, usize::from(at.asked.seat));
         let mut me = Self {
             book: Book::new(cost, mode, cards),
@@ -366,7 +376,7 @@ impl Payment {
                     .unwrap();
             }
             let relic = (mode == Mode::Relic).then_some((zone::battlefield(4), RELIC));
-            let spell = (mode != Mode::Relic).then_some((zone::hand(s), SPELL));
+            let spell = (!mode.ability()).then_some((zone::hand(s), SPELL));
             let bf = cards
                 .iter()
                 .map(|&c| (zone::battlefield(4), FIRST + c as u16));

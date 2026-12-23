@@ -1,0 +1,43 @@
+# CR 601.2g, 602.2b, 118.3: a creature's ability costs {2}{B} and its own sacrifice. A land taps for
+# {B}, a second land taps itself and one untapped creature for {B}{B}. Another creature taps itself
+# and one untapped creature for {B}, which would leave no creature for the second land. The two lands
+# pay the total, so the payment can be finished and there is nothing to give up yet.
+scenario a-payment-that-can-be-finished-by-tapping-the-creature-to-be-sacrificed-is-not-given-up
+cites 601.2g 602.2b
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost
+def "Card A" creature 1/1 activated {2}{B} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this
+def "Card B" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature"
+def "Card C" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost tap 1 "creature"
+def "Card D" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+
+[setup]
+card p1 battlefield "Card A" as @given
+card p1 battlefield "Card B" as @tapper
+card p1 battlefield "Card C" as @hall
+card p1 battlefield "Card D" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 0
+
+[expect]
+decision p1 choose
+offered activate @hall 0
+offered activate @land 0
+not-offered activate @tapper 0
+not-offered choose abandon
+
+[actions]
+p1 activate @land ability 0
+p1 activate @hall ability 0
+p1 choose @given
+
+[expect]
+zone @given graveyard
+untapped @tapper

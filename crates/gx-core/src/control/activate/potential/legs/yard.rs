@@ -56,7 +56,7 @@ pub(crate) fn ways(l: &Leg) -> [Leg; 2] {
 #[cold]
 pub(super) fn claim<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    who: (u8, u16, Option<u16>),
+    who: (u8, u16, Option<costs::Outer>),
     (ab, l, skip, lost): (&Ability<'_>, &Leg, Skip<'_>, Option<&Lost>),
     (cap, keep, trades): (u16, bool, bool),
     pools: &mut Pools,

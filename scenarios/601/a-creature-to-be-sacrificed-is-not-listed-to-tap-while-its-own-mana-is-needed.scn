@@ -1,0 +1,40 @@
+# CR 601.2g, 602.2b, 118.3: a creature's ability costs {1}{G} and its own sacrifice, and it taps for
+# {C}. Another creature taps itself and one untapped creature for {G}. A third could tap itself and
+# give up an artifact for {R}{R}, but there is none. The creature to be sacrificed may be tapped for
+# mana first, but only once: tapped for the {G} it makes no {C}, and nothing else pays the {1}. So
+# the question which creature to tap lists the third alone.
+scenario a-creature-to-be-sacrificed-is-not-listed-to-tap-while-its-own-mana-is-needed
+cites 601.2g 602.2b
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost
+def "Card A" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature"
+def "Card B" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} activated {1}{G} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this
+def "Card C" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost sacrifice 1 "artifact"
+
+[setup]
+card p1 battlefield "Card A" as @tapper
+card p1 battlefield "Card B" as @given
+card p1 battlefield "Card C" as @third
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 1
+p1 activate @tapper ability 0
+
+[expect]
+decision p1 choose
+offered choose @third
+not-offered choose @given
+
+[actions]
+p1 choose @third
+p1 activate @given ability 0
+
+[expect]
+zone @given graveyard
+tapped @third

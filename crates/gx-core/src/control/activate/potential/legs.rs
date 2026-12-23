@@ -39,7 +39,8 @@ use super::met::Met;
 use super::slot::{LifeBudget, emit_pool_unit, life_cost};
 use super::{Ctx, GameStore, StepError, chosen_ty};
 use crate::control::activate::bar::{self, Lost};
-use crate::control::activate::{SLOT_WORDS, bits, costs, plain, try_ready};
+use crate::control::activate::costs::{self, Outer};
+use crate::control::activate::{SLOT_WORDS, bits, plain, try_ready};
 use crate::mana::Supply;
 
 /// A set of slots a supply walk leaves out.
@@ -122,7 +123,7 @@ pub(super) struct Budget<'a> {
     energy: EnergyBudget,
     legs_touched: bool,
     skip: Skip<'a>,
-    outer_reserved: Option<u16>,
+    outer_reserved: Option<Outer>,
     pools: Option<Pools>,
     /// Set while `convert` counts a source whose tap leg took a counted source.
     converting: bool,
@@ -159,19 +160,18 @@ impl<'a> Budget<'a> {
         self.trading = true;
         self
     }
-    /// The walk with `n` energy counters already claimed by an ability's own
-    /// cost (CR 118.10).
+    /// The walk with `n` energy counters an ability's own cost already claimed (CR 118.10).
     #[inline]
     pub(super) const fn spent_energy(mut self, n: u32) -> Self {
         self.energy = EnergyBudget::new(n);
         self
     }
     #[inline]
-    pub(super) fn with_skip(extra_life: u32, skip: &'a dyn SkipCheck, outer: Option<u16>) -> Self {
+    pub(super) fn with_skip(life: u32, skip: &'a dyn SkipCheck, outer: Option<Outer>) -> Self {
         Self {
             skip: Some(skip),
             outer_reserved: outer,
-            ..Budget::new(extra_life)
+            ..Budget::new(life)
         }
     }
     #[inline]
@@ -416,7 +416,7 @@ impl<'a> Budget<'a> {
 
 fn claim_multi<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    who: (u8, u16, Option<u16>),
+    who: (u8, u16, Option<Outer>),
     (ab, skip, lost): (&Ability<'_>, Skip<'_>, Option<&Lost>),
     cap: u16,
     p: &mut Pools,
@@ -713,7 +713,7 @@ pub(crate) fn claimed_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 /// [`claim_one`], or for a forage leg the legs it stands for (`yard::claim`).
 fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    who: (u8, u16, Option<u16>),
+    who: (u8, u16, Option<Outer>),
     legs: (&Ability<'_>, &Leg, Skip<'_>, Option<&Lost>),
     flags: (u16, bool, bool),
     pools: &mut Pools,
@@ -726,7 +726,7 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 fn claim_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot, outer): (u8, u16, Option<u16>),
+    (seat, slot, outer): (u8, u16, Option<Outer>),
     (ab, l, skip, lost): (&Ability<'_>, &Leg, Skip<'_>, Option<&Lost>),
     (cap, keep, trades): (u16, bool, bool),
     pools: &mut Pools,

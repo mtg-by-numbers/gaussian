@@ -7,6 +7,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::costs::Outer;
 use super::potential::{life_cost, own_spend};
 use super::{SLOT_WORDS, ability_of, costs};
 use crate::mana::{self, Supply};
@@ -26,7 +27,7 @@ const SEAT: usize = offset_of!(CastFrame, seat);
 #[derive(Clone, Copy)]
 pub struct Bar {
     pub(super) reserved: Option<u16>,
-    pub(super) outer_reserved: Option<u16>,
+    pub(super) outer_reserved: Option<Outer>,
     pub(super) lost: Option<Lost>,
     /// The life the frame's own cost still takes (CR 119.4, 601.2h), and what the
     /// payer has beyond it: a mana ability may take that much and no more.
@@ -82,7 +83,10 @@ impl Bar {
     pub const fn slot(reserved: Option<u16>) -> Self {
         Self {
             reserved,
-            outer_reserved: reserved,
+            outer_reserved: match reserved {
+                Some(slot) => Some(Outer::gone(slot)),
+                None => None,
+            },
             lost: None,
             owed: 0,
             spare: 0,
@@ -169,20 +173,39 @@ impl Bar {
         self.reserved
     }
 
-    /// The slot an enclosing activation reserves from inner mana abilities'
-    /// cost legs (`{T}` or a sacrifice/move of its source as "this", matching
-    /// `costs::outer::reserved`, CR 118.3, 601.2g, 602.2b).
-    pub const fn outer_reserved(&self) -> Option<u16> {
+    /// The source an enclosing activation reserves from inner mana abilities'
+    /// cost legs (`{T}` or a sacrifice/move of it as "this", as
+    /// `costs::outer::reserved` for the pick, CR 118.3, 601.2g, 602.2b).
+    pub const fn outer_reserved(&self) -> Option<Outer> {
         self.outer_reserved
+    }
+
+    /// The source this frame's own cost gives up, where it may be tapped for mana first.
+    pub(in crate::control) fn given(&self) -> Option<u16> {
+        self.outer_reserved.and_then(Outer::to_tap)
+    }
+
+    /// This bar where [`Self::given`] may not be tapped by another cost either.
+    pub(super) fn source_kept(&self) -> Self {
+        Self {
+            outer_reserved: self.outer_reserved.map(Outer::untapped),
+            ..*self
+        }
+    }
+
+    /// [`Outer::refuses`] of the source this frame's own cost needs.
+    pub(super) fn outer_keeps(&self, slot: u16, taps: bool) -> bool {
+        self.outer_reserved
+            .is_some_and(|o| o.refuses(slot.into(), taps))
     }
 
     /// Whether a mana ability paying for this frame may not tap the permanent in `slot`
     /// as its cost: the frame's own cost still has to tap it (CR 118.3, 601.2g, 602.2b),
-    /// or it is the source that cost gives up, which the pick refuses for every leg
-    /// (`costs::outer`), so the window counts it as refused too.
+    /// as its source or for a tap leg. A source it only gives up may be tapped first
+    /// ([`Outer::refuses`], as the pick reads it, CR 601.2h).
     pub(super) fn holds_untapped(&self, slot: u16) -> bool {
         self.reserved == Some(slot)
-            || self.outer_reserved == Some(slot)
+            || self.outer_keeps(slot, true)
             || self.lost.as_ref().is_some_and(|l| lost_bit(l, 1, slot))
     }
 
@@ -206,7 +229,7 @@ impl Bar {
     /// CR 118.3, 601.2g, 602.2b).
     pub(super) fn bars_victim(&self, slot: u16) -> bool {
         self.reserved == Some(slot)
-            || self.outer_reserved == Some(slot)
+            || self.outer_keeps(slot, false)
             || self
                 .lost
                 .as_ref()
@@ -294,7 +317,7 @@ pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         owed,
         spare: u32::try_from(life).unwrap_or(0).saturating_sub(owed),
         reserved: ab.tap.then_some(src),
-        outer_reserved: (ab.tap || costs::removes_self(&ab)).then_some(src),
+        outer_reserved: Outer::source(&ab, src),
         lost: super::xcost::at_costs(cx, f, &ab, move |cx, ab| costs::lost(cx, seat, src, ab))?,
         beside: false,
     })

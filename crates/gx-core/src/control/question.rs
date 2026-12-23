@@ -29,6 +29,7 @@ use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
 mod act;
+pub(super) mod ask;
 mod listed;
 mod used;
 pub use listed::play;

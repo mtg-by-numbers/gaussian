@@ -32,12 +32,6 @@ p1 activate @food ability 0
 
 [expect]
 decision p1 choose
-offered activate @goose 1
-
-[actions]
-p1 activate @goose ability 1
-
-[expect]
-decision p1 choose
-not-offered choose @food
+not-offered activate @goose 1
+offered activate @f1
 zone @food battlefield

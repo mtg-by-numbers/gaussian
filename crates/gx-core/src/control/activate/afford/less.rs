@@ -23,7 +23,7 @@ use crate::mana::Supply;
 pub(super) fn walk_less<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    without: ([Option<u16>; 2], Option<&Lost>, Option<u16>),
+    without: ([Option<u16>; 2], Option<&Lost>, Option<super::costs::Outer>),
     s: &mut Supply,
 ) -> Result<(), StepError> {
     try_potential_into_without_life(cx, seat, without, (0, 0), (s, None, None))

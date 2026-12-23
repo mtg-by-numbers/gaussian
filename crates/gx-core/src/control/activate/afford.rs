@@ -320,7 +320,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // candidate (CR 601.2h, 602.2b), is left out of the potential.
     let lost = costs::lost_with(cx, seat, slot, ab, &mut af.barrable, af.plain.as_ref())?;
     let reserved = (ab.tap && (is_source(cx, seat, slot)? || met.took_slot(slot))).then_some(slot);
-    let outer = (ab.tap || costs::removes_self(ab)).then_some(slot);
+    let outer = costs::Outer::source(ab, slot);
     // The energy the ability's own cost takes is not there for a mana
     // ability to pay (CR 118.10, 107.14): its supply is walked without it.
     let energy = super::potential::spend(ab).1;
@@ -345,7 +345,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             barred,
             af.plain.as_mut(),
         )?)
-        || (met.taps_again()
+        || ((met.taps_again() || outer.is_some())
             && super::potential::pays_for_taps(
                 cx,
                 (seat, [reserved, None], lost.as_ref(), outer),
@@ -391,7 +391,7 @@ fn pays_held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && reserved.is_none()
             && lost.is_none()
             && super::potential::pays_for_life(cx, (seat, [None::<u16>, None]), t, admit)?)
-        || (met.taps_again()
+        || ((met.taps_again() || outer.is_some())
             && super::potential::pays_for_taps(
                 cx,
                 (seat, [reserved, None], lost, outer),
