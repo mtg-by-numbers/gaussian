@@ -18,7 +18,7 @@ use gx_view::ce::part::Program;
 
 use super::CanonSession;
 use crate::canon_chance::{BottomRec, ShuffleRec, r_bottom_line, r_line};
-use crate::canon_shuffle_follow::{Supplied, bottom_order, partner_library};
+use crate::canon_shuffle_follow::{Supplied, bottom_order, partner_library, tokens_below};
 use crate::canon_state::CountingRng;
 
 /// The largest library of which the partner writes every change whole (its
@@ -74,8 +74,10 @@ impl<P: Program> CanonSession<'_, P> {
         // By the slot each card was dealt to or last named for: the card may
         // have left that slot for one a token stood in.
         let name = |s: u16| Some((self.refs.dealt_ref(s)?, s));
-        let named: Vec<(u16, u16)> = stood.into_iter().filter_map(name).collect();
-        let (want, labels) = partner_library(lines, &named, first)?;
+        let named: Vec<(u16, u16)> = stood.iter().copied().filter_map(name).collect();
+        let (mut want, labels) = partner_library(lines, &named, first)?;
+        // A token that has not ceased to exist yet (CR 111.7, 704.5d) is in no library of the partner.
+        tokens_below(&mut want, &stood, |s| self.refs.dealt_ref(s).is_none());
         let c = self.out.chance.origins.correction(slots, &want)?;
         if let Some(mut labels) = labels {
             // A token shuffled in has ceased to exist (CR 111.7, 704.5d), and
@@ -120,9 +122,11 @@ impl<P: Program> CanonSession<'_, P> {
         if slots[top..] != rec.order[..] {
             return None;
         }
+        let lay = rec.before.iter().map(|&s| self.refs.ref_of(self.g, s));
+        let lay = lay.collect::<Option<Vec<u16>>>()?;
         let follow = self.out.chance.follow.as_ref()?;
-        let c = match follow.bottom(rec.seat, self.k, &library[top..]) {
-            Some(theirs) => bottom_order(&library, theirs)?,
+        let c = match follow.bottom(rec.seat, self.k, &lay) {
+            Some(theirs) => bottom_order(&library, &theirs)?,
             // All of a small library, and no record: the partner's lies as before.
             None if top == 0 && slots.len() <= SMALL_LIBRARY => {
                 let was = |s: &u16| slots.iter().position(|x| x == s);
@@ -166,7 +170,7 @@ impl<P: Program> CanonSession<'_, P> {
                 let settled = &mut self.out.chance.settled;
                 if let Some(i) = settled.iter().position(|t| t.0 == rec.seat) {
                     // The step itself took the partner's order.
-                    let (_, line) = settled.swap_remove(i);
+                    let (_, line) = settled.remove(i);
                     self.out.pay_line(&line);
                     continue;
                 }

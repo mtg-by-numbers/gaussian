@@ -240,9 +240,10 @@ pub fn observed_whole(game: u32, k: u32, seat: u8, after: &[u16]) -> Option<Stri
 }
 
 /// The `R … c` line of the cards an answer moved from a hand to its owner's graveyard, in the order they lie there,
-/// the first one put there first: `hand` by ref before the answer, `yard` the graveyard after it. `None` for no card.
-pub fn observed_discard(game: u32, k: u32, seat: u8, hand: &[u16], yard: &[u16]) -> Option<String> {
-    let gone: Vec<u16> = yard.iter().copied().filter(|r| *r != REF_NONE && hand.contains(r)).collect();
+/// the first one put there first: `hand` by ref before the answer, `yard` the graveyard after it. Then those moved to
+/// `exile`: a card with madness is discarded there (CR 702.35a). `None` for no card.
+pub fn observed_discard(game: u32, k: u32, seat: u8, hand: &[u16], (yard, exile): (&[u16], &[u16])) -> Option<String> {
+    let gone: Vec<u16> = yard.iter().chain(exile).copied().filter(|r| *r != REF_NONE && hand.contains(r)).collect();
     let list = |v: Vec<String>| v.join(",");
     let places = list((0..gone.len()).map(|i| i.to_string()).collect());
     let refs = list(gone.iter().map(u16::to_string).collect());

@@ -1814,9 +1814,12 @@ fn a_large_board_pays_by_the_same_rule() {
 /// The cards discarded are written in the order they went to the graveyard (CR 701.9a).
 #[test]
 fn discarded_cards_are_written_for_the_other_side_to_follow() {
-    let line = |hand: &[u16], yard: &[u16]| observed_discard(7, 3, 1, hand, yard);
+    let line = |hand: &[u16], yard: &[u16]| observed_discard(7, 3, 1, hand, (yard, &[40]));
     assert_eq!(line(&[16, 17, 18], &[30, 18, 16]).unwrap(), "R\t7\t3\t1\t2\t0,1\t18,16\tc");
     assert_eq!(line(&[16, 17, 18], &[30, u16::MAX]), None);
+    // A card with madness is discarded into exile (CR 702.35a); one that lay there before is not.
+    let mad = observed_discard(7, 3, 1, &[16, 17, 18], (&[30], &[40, 17]));
+    assert_eq!(mad.unwrap(), "R\t7\t3\t1\t1\t0\t17\tc");
 }
 
 /// Each coin flip is written as an `R … f` side record (CR 705.1, 705.2): `0` for heads / won, `1` for tails / lost.

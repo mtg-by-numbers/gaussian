@@ -1518,12 +1518,14 @@ impl Canon {
     }
 
     /// Writes an `R … c` line for the cards the answer moved from a seat's hand to its graveyard, the first put there
-    /// first. Partner B does not say whether a card was picked at random; gaussian reads the line only where its own is.
+    /// first, then those moved to exile: a card with madness is discarded there (CR 702.35a). Partner B does not say
+    /// whether a card was picked at random; gaussian reads the line only where its own is.
     pub(crate) fn observe_discards(&mut self, game: &Game, before: &[Vec<u16>]) {
         self.follow(game);
         for (seat, old) in (0u8..).zip(before) {
             let yard = self.zone_refs(game, Zone::graveyard(PlayerId(seat)));
-            if let Some(line) = observed_discard(self.sess.game, self.sess.k, seat, old, &yard) {
+            let exile = self.zone_refs(game, Zone::exile(PlayerId(seat)));
+            if let Some(line) = observed_discard(self.sess.game, self.sess.k, seat, old, (&yard, &exile)) {
                 self.sess.side(&line);
             }
         }

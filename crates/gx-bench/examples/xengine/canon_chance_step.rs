@@ -150,7 +150,7 @@ impl<P: Program> CanonSession<'_, P> {
                 seat, before, left, ..
             } => {
                 let theirs = self.out.chance.follow.as_ref();
-                let theirs = theirs.map_or(Vec::new(), |f| f.shuffles(*seat, self.k));
+                let theirs = theirs.map_or(Vec::new(), |f| f.shuffles_left(*seat, self.k));
                 !left.is_empty() || theirs.iter().any(|t| t.perm.len() != before.len())
             }
             StepDraw::Pick { .. } | StepDraw::Flip { .. } => false,
@@ -225,7 +225,12 @@ impl<P: Program> CanonSession<'_, P> {
                     before,
                     left,
                 } => {
-                    let theirs = self.out.chance.follow.as_ref()?.shuffles(*seat, self.k);
+                    let theirs = self
+                        .out
+                        .chance
+                        .follow
+                        .as_ref()?
+                        .shuffles_left(*seat, self.k);
                     let own =
                         |w: &&StepDraw| matches!(w, StepDraw::Shuffle { seat: s, .. } if s == seat);
                     let have: Vec<u16> = before
@@ -240,7 +245,11 @@ impl<P: Program> CanonSession<'_, P> {
                         told.give.push_back(Give::Order(order.clone()));
                         continue;
                     };
-                    if theirs.len() != 1 || draws.iter().filter(own).count() != 1 {
+                    // A second record is a later step's when cards left the library between the two.
+                    let later = theirs
+                        .get(1)
+                        .is_none_or(|t| t.perm.len() < theirs[0].perm.len());
+                    if !later || draws.iter().filter(own).count() != 1 {
                         return None;
                     }
                     let (order, named) = told_order(&have, &theirs[0], gone)?;
@@ -305,6 +314,9 @@ impl<P: Program> CanonSession<'_, P> {
         for t in shuffled {
             if !self.refs.relabel(&t.slots, &t.named) {
                 return false;
+            }
+            if let Some(f) = self.out.chance.follow.as_mut() {
+                f.take(t.seat, self.k);
             }
             self.out.chance.settled.push((t.seat, t.line));
         }
