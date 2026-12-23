@@ -486,6 +486,14 @@ impl Payment {
         units.flat_map(|&w| vec![place(w).unwrap(); usize::from(mana::count(w))]).collect()
     }
 
+    /// The mana in the payer's pool in the engine's order, a kind and a count each. The engine takes
+    /// the mana for a later cost by that order, so its lists can differ by it.
+    pub fn pool(&self, at: &Spot) -> Vec<(u32, u32)> {
+        let cells = gx_core::mana::pool(&mut *at.g.clone(), self.seat);
+        let held = cells.iter().filter(|&&c| mana::count(c) > 0);
+        held.map(|&c| (mana::key_of(c).into(), mana::count(c).into())).collect()
+    }
+
     pub fn object(&self, at: &Spot, slot: u32) -> Object {
         if let Some(p) = self.slots.iter().position(|&s| u32::from(s) == slot)
             && at.g.slots[slot as usize].zone == zone::battlefield(4)
