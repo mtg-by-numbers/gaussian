@@ -1,0 +1,35 @@
+# CR 614.5, 616.1: Card E (Oracle id f36d1d8b-8303-44a9-ab56-531931641ea2) replaces a token of one
+# of three kinds with one of each. It is one effect: a spell that makes two such tokens makes six,
+# what the effect adds is not counted again by it, and with no other effect nobody is asked.
+scenario a-real-one-of-each-token-replacement-alone-asks-nothing
+cites 614.5
+source cr-rule 614.5
+seats 4
+format commander
+tag replace token oracle multiplayer
+def "Card E" oracle f36d1d8b-8303-44a9-ab56-531931641ea2
+def "Card K" oracle a7a0e473-77c1-4a85-b6d7-b0dfdadb696f
+def "Card C" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Card E" as @e0
+card p1 hand "Card K" as @spell
+card p2 battlefield "Card C" as @bear
+mana p1 {3}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+tokens p1 6 artifact

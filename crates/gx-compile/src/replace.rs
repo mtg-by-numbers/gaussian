@@ -237,6 +237,22 @@ pub mod routine {
     pub const TOKEN_SWAP: u16 = 0xC00;
     /// With [`TOKEN_PLUS`]: one token for each creation row the entry meets.
     pub const TOKEN_THAT_MANY: u16 = 0x200;
+    /// "One of each" of several faces, one row: the low six bits of the argument are the rider
+    /// index of the first face, the three above them how many follow it
+    /// (`gx_view::repl_index::routine::TOKEN_EACH`).
+    pub const TOKEN_EACH: u16 = TOKEN_SWAP | TOKEN_THAT_MANY;
+    /// The bits of a [`TOKEN_EACH`] argument above the first face's rider index.
+    pub const EACH_MORE: u16 = 6;
+    /// How many of the face's token faces the row of a routine word takes: the faces of a
+    /// [`TOKEN_EACH`] row, one of any other rider, none of the rest.
+    pub const fn riders(code: u16) -> usize {
+        let (form, arg) = ((code >> 12) as u8, code & 0xFFF);
+        if form == REPEAT && arg & TOKEN_EACH == TOKEN_EACH {
+            1 + ((arg & (TOKEN_THAT_MANY - 1)) >> EACH_MORE) as usize
+        } else {
+            is_rider(code) as usize
+        }
+    }
     /// Whether a routine word is an exile rider or a [`REPEAT`] token rider:
     /// each takes the next index of the face's token faces.
     pub const fn is_rider(code: u16) -> bool {

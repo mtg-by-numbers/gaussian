@@ -47,7 +47,10 @@ pub(super) fn row(
         FromThen::EachOpponentMills(n @ 1..=9) => OPP_MILL + u16::from(*n),
         FromThen::EachOpponentMills(_) => return Err("engine:prevention then mill".into()),
         FromThen::Tokens(_) => {
-            let rider = out.iter().filter(|d| routine::is_rider(d.routine)).count();
+            let rider = out
+                .iter()
+                .map(|d| routine::riders(d.routine))
+                .sum::<usize>();
             match u16::try_from(rider) {
                 Ok(i) if TOKENS + i < TOKENS_END => TOKENS + i,
                 _ => return Err("engine:replacement riders".into()),

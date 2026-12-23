@@ -8,8 +8,9 @@
 //! fresh-mask test when nothing moved.
 
 use super::{
-    Chosen, DECLINE, Phase1, PullCx, Reads, ReplError, Rows, advance, advance_plain, alike,
-    apply_entry, narrow, owner_of, probe, protection, result, rider, shield_answer_ok,
+    Chosen, DECLINE, Phase1, PullCx, Reads, ReplEntry, ReplError, Rows, advance, advance_plain,
+    alike, apply_entry, each_token, narrow, owner_of, probe, protection, result, rider,
+    shield_answer_ok,
 };
 use crate::act::shuffle::ShuffleSource;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -127,24 +128,15 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
         let (sub, cant) = narrow(&idx, &cand);
         let first = repl_index::first(&sub).unwrap_or(0);
         let e = idx.entry(first);
-        let mandatory = e.flags() & flags::OPTIONAL == 0;
         let n = repl_index::count(&sub);
-        // A shield two sources contend for is the shield's player's choice
-        // (CR 615.7), even when it is the lone candidate.
-        let lone = n == 1
-            && mandatory
-            && !super::shield_contested(
-                &mut Reads {
-                    g: &mut *g,
-                    prog: pcx.prog,
-                },
-                &idx,
-                &ch,
-                rows,
-                cursor,
-                first,
-            );
-        if cant || lone || (n > 1 && alike::all(g, &idx, &ch, &sub, (first, &e))) {
+        let reads = &mut Reads {
+            g: &mut *g,
+            prog: pcx.prog,
+        };
+        if cant || unasked(reads, (&idx, &ch), rows, cursor, (first, &e, &sub, n)) {
+            if each_token::contested(g, pcx.prog, (&idx, &ch), rows, cursor, (&e, first, &sub)) {
+                continue;
+            }
             apply_one(g, (&idx, &ch), rows, (cursor, first, 0), shuf)?;
             rider::after(g, pcx.prog, &ch, (&idx, rows), cursor, &e)?;
             continue;
@@ -163,6 +155,28 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
         }));
     }
     Ok(Pass::Done)
+}
+
+/// Whether the candidates `sub` of row `cursor`, `n` of them and `first` with entry `e` the
+/// lowest, leave nothing to choose (CR 616.1): one mandatory effect, or one over again
+/// ([`super::alike`]).
+#[inline(always)]
+fn unasked<G: EmitStore + Source + ?Sized>(
+    reads: &mut Reads<'_, G>,
+    (idx, ch): (&ReplIndex<'_>, &View<'_>),
+    rows: &Rows<'_>,
+    cursor: usize,
+    (first, e, sub, n): (usize, &ReplEntry, &Bits, u32),
+) -> bool {
+    if n > 1 {
+        return alike::all(reads.g, idx, ch, sub, (first, e));
+    }
+    // A shield two sources contend for is the shield's player's choice
+    // (CR 615.7), even when it is the lone candidate.
+    n == 1
+        && e.flags() & flags::OPTIONAL == 0
+        && !each_token::asked(e)
+        && !super::shield_contested(reads, idx, ch, rows, cursor, first)
 }
 
 /// The row `ev` at `cursor`, a `Draw` naming the card it would take, so the
@@ -431,6 +445,9 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
     if c.entry & DECLINE != 0 {
         if let Some(a) = rows.applied.get_mut(at) {
             repl_index::insert(a, i);
+        }
+        if repl_index::routine::is_token_rider(idx.entry(i).routine) {
+            each_token::used(idx, rows, at, i);
         }
         // Engine point (CR 614.1a, 616.1, wrong): a declined optional token
         // replacement still makes its token.

@@ -1,0 +1,39 @@
+# CR 614.5: a replacement effect gets one opportunity to affect an event. p1 makes one token of
+# the third of three kinds and has two effects of Card E, "one of each of the three instead", one of
+# Card A that adds a token of the second kind and one of Card B that adds one of the third.
+# In the order E (3), A (4), B (5), E (15), the effect of A is used up for the whole event after
+# the second step: the tokens the last step makes do not meet it again. p1 is asked three times.
+scenario a-real-extra-food-between-two-one-of-each-replacements-is-added-once
+cites 614.5
+source cr-rule 614.5
+seats 4
+format commander
+tag replace token oracle multiplayer
+def "Card E" oracle f36d1d8b-8303-44a9-ab56-531931641ea2
+def "Card A" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
+def "Card B" oracle 11d8fab8-93af-4291-80bd-cf9436e99f4b
+def "Card S" oracle c34c17c7-3827-49a2-be25-67f44fdfe150
+
+[setup]
+card p1 battlefield "Card E" as @first
+card p1 battlefield "Card E" as @second
+card p1 battlefield "Card A" as @food
+card p1 battlefield "Card B" as @treasure
+card p1 hand "Card S" as @spell
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @first
+p1 choose @food
+p1 choose @treasure
+
+[expect]
+decision p1 priority main1
+tokens p1 15 artifact

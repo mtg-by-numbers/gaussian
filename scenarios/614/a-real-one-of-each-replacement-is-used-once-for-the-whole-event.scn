@@ -1,0 +1,53 @@
+# CR 614.5, 616.1: Card E (Oracle id f36d1d8b-8303-44a9-ab56-531931641ea2) replaces a token of one
+# of three kinds with one of each; Card P (Oracle id d273f87d-1271-49d2-a628-2d1bd888f56c) does it
+# for one kind with two. With two of the first and one of the second: after the first set of three
+# the player still chooses which effect is next. The two-kind effect then adds one token, and is
+# used up for the event, so that the last effect makes twelve tokens and none of them is replaced
+# again.
+scenario a-real-one-of-each-replacement-is-used-once-for-the-whole-event
+cites 614.5
+source cr-rule 614.5
+seats 4
+format commander
+tag replace token oracle multiplayer
+def "Card E" oracle f36d1d8b-8303-44a9-ab56-531931641ea2
+def "Card P" oracle d273f87d-1271-49d2-a628-2d1bd888f56c
+def "Card K" oracle 1b9ec782-0ba1-41f1-bc39-d3302494ecb3
+def "Card C" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Card E" as @e0
+card p1 battlefield "Card E" as @e1
+card p1 battlefield "Card P" as @p2
+card p1 hand "Card K" as @spell
+card p2 battlefield "Card C" as @bear
+mana p1 {3}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @e0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @p2
+
+[expect]
+decision p1 priority main1
+tokens p1 12 artifact

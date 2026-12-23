@@ -86,7 +86,7 @@ pub(crate) mod copying;
 mod gate;
 pub(crate) mod grant;
 pub(crate) mod meld;
-pub(super) mod own;
+pub(crate) mod own;
 mod prepared;
 mod remove_all;
 pub(crate) mod retype;

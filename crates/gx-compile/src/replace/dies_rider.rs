@@ -23,7 +23,10 @@ pub(super) fn def(objects: &Filter, reflexive: bool, out: &[ReplDef]) -> Result<
     } else {
         return Err("engine:replacement objects".into());
     };
-    let rider = out.iter().filter(|d| routine::is_rider(d.routine)).count();
+    let rider = out
+        .iter()
+        .map(|d| routine::riders(d.routine))
+        .sum::<usize>();
     let rider = u16::try_from(rider).map_err(|_| "engine:replacement riders")?;
     Ok(ReplDef {
         kind: kind::ZONE_MOVE,

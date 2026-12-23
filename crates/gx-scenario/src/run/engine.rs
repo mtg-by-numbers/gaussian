@@ -632,6 +632,8 @@ macro_rules! each {
 
 mod core_engine;
 mod reimport;
+#[cfg(test)]
+mod undo_tests;
 
 impl CoreEngine {
     /// An engine with no game yet.
