@@ -1,0 +1,101 @@
+# Real cards. Nine times "whenever one or more creatures attack a player" (Oracle id 9cb741ae)
+# and once "whenever a creature attacks" (218f835b). 17 attackers attack one player and 17
+# another, so each of the nine triggers once for each player (CR 508.3b) and the tenth
+# once for each attacker (CR 508.3a): 52 triggers. The declaration matches 340 pairs of a
+# trigger and an attacker, more than the list a small batch uses.
+scenario thirty-four-attackers-heard-by-ten-permanents-all-trigger
+cites 508.3b 508.3a
+source cr-rule 508.3b
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Gore" oracle 9cb741ae-14d6-4a8d-bfad-703abfe3682c
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Drum" oracle 218f835b-4195-4ee8-a4ef-e5ba58fa5374
+
+[setup]
+card p1 battlefield "Gore" x 9
+card p2 battlefield "Drum"
+card p2 battlefield "Ash Bear" as @a0
+card p2 battlefield "Ash Bear" as @a1
+card p2 battlefield "Ash Bear" as @a2
+card p2 battlefield "Ash Bear" as @a3
+card p2 battlefield "Ash Bear" as @a4
+card p2 battlefield "Ash Bear" as @a5
+card p2 battlefield "Ash Bear" as @a6
+card p2 battlefield "Ash Bear" as @a7
+card p2 battlefield "Ash Bear" as @a8
+card p2 battlefield "Ash Bear" as @a9
+card p2 battlefield "Ash Bear" as @a10
+card p2 battlefield "Ash Bear" as @a11
+card p2 battlefield "Ash Bear" as @a12
+card p2 battlefield "Ash Bear" as @a13
+card p2 battlefield "Ash Bear" as @a14
+card p2 battlefield "Ash Bear" as @a15
+card p2 battlefield "Ash Bear" as @a16
+card p2 battlefield "Ash Bear" as @a17
+card p2 battlefield "Ash Bear" as @a18
+card p2 battlefield "Ash Bear" as @a19
+card p2 battlefield "Ash Bear" as @a20
+card p2 battlefield "Ash Bear" as @a21
+card p2 battlefield "Ash Bear" as @a22
+card p2 battlefield "Ash Bear" as @a23
+card p2 battlefield "Ash Bear" as @a24
+card p2 battlefield "Ash Bear" as @a25
+card p2 battlefield "Ash Bear" as @a26
+card p2 battlefield "Ash Bear" as @a27
+card p2 battlefield "Ash Bear" as @a28
+card p2 battlefield "Ash Bear" as @a29
+card p2 battlefield "Ash Bear" as @a30
+card p2 battlefield "Ash Bear" as @a31
+card p2 battlefield "Ash Bear" as @a32
+card p2 battlefield "Ash Bear" as @a33
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a0 p3
+p2 attack @a1 p3
+p2 attack @a2 p3
+p2 attack @a3 p3
+p2 attack @a4 p3
+p2 attack @a5 p3
+p2 attack @a6 p3
+p2 attack @a7 p3
+p2 attack @a8 p3
+p2 attack @a9 p3
+p2 attack @a10 p3
+p2 attack @a11 p3
+p2 attack @a12 p3
+p2 attack @a13 p3
+p2 attack @a14 p3
+p2 attack @a15 p3
+p2 attack @a16 p3
+p2 attack @a17 p4
+p2 attack @a18 p4
+p2 attack @a19 p4
+p2 attack @a20 p4
+p2 attack @a21 p4
+p2 attack @a22 p4
+p2 attack @a23 p4
+p2 attack @a24 p4
+p2 attack @a25 p4
+p2 attack @a26 p4
+p2 attack @a27 p4
+p2 attack @a28 p4
+p2 attack @a29 p4
+p2 attack @a30 p4
+p2 attack @a31 p4
+p2 attack @a32 p4
+p2 attack @a33 p4
+
+[expect]
+events TriggerPend 52
+decision p2 trigger-order
