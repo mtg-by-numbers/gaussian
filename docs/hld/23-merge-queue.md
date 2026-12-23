@@ -17,6 +17,8 @@ owner.
    measures every bench row on main instead, and a failed run freezes merging (see "The bench,
    once a day" below).
 
+![Landing in three steps: the pr check, the sweeper, the full gate on main](img/23-three-steps.svg)
+
 Open pull requests are capped at 15. Landing does not live in this repository alone: the next
 section says what this repository does and what operator tooling does. Terms: [glossary](../glossary.md#landing). The
 10-minute cap on every job and the gate's groups are unchanged
@@ -76,6 +78,8 @@ two crossed changes is the signal that the net was needed.
 
 ## What runs where
 
+![What runs where: a pull request, main every two hours, main once a day](img/23-what-runs-where.svg)
+
 | When | Status | Runs |
 |---|---|---|
 | Pull request (non-draft, to main, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
@@ -92,6 +96,8 @@ The backstop run is read with `gh run list --workflow gate --event schedule --br
 --limit 1`. One such run at a time (concurrency group `gate-schedule`, never cancelled).
 
 ## When something is red
+
+![A red job: a timeout is run once more, a failed check needs a fix](img/23-red-job.svg)
 
 <details>
 <summary>Full numbers: what to do when red, 6 rows</summary>
@@ -287,7 +293,7 @@ rename, a removal, a reorder, a changed type or attribute, an edited comment, a 
 line of code (a new match arm included), an added, removed or renamed file or a read that fails,
 needs the label; the step prints `exempt` or `not exempt` with the reason for every IR file. An
 append changes `IR_VERSION` (a hash of the sources, computed at build time) and needs no derived
-re-pin; the next of the three daily bench runs measures it, since `crates/gx-ir/` is a benched path.
+re-pin; the next daily bench run measures it, since `crates/gx-ir/` is a benched path.
 
 **`test-times`** (`tools/static/test_times.py`): timed-out tests, then tests over half their
 Bazel timeout, from the run's build events; over 60% fails the `pr` check and is a report in a
@@ -323,333 +329,10 @@ change that touches `.github/**`, `tools/ci/**` or `tools/gate.sh` wait to land 
 
 ## Earlier design (not in use)
 
-Everything below is the batched merge queue the repository designed and measured, and did
-not adopt: the batch queue was declined on 2026-12-04, and the native queue that main
-used before has since been turned off. It is kept
-as the record of what was weighed. Do not read it as the landing process, and do not
-propose it again.
-
-![overview](img/23-overview.svg)
-
-### What it replaces
-
-The native queue builds one merge group per entry and runs the whole gate on each, and rebuilds
-every group behind an entry that fails or leaves. Measured on 11-30 against it: 3.08 gate runs
-and 39.6 runner minutes per merged pull request, a median of 28.6 minutes from queue to merge
-(from the 2026-11-30 measurement record).
-
-### Decisions
-
-A row here binds the configuration and the workflows. L1 to L14 are landing decisions;
-they sit beside the lead decisions D1 to D24, which they never override.
-
-<!-- main-table -->
-| # | Decision | Alternative, and why not |
-|---|---|---|
-| L1 | **Engine.** The Mergify app's queue replaces the native `merge_queue` rule. It builds one branch for a batch, runs checks once on it, and splits a red batch itself. | The native queue with a larger group size still dispatches one build per entry. A queue written here would be a second product to build, test and keep. |
-| L2 | **Two steps.** A pull request's own check, `pr`, admits it to the queue; the batch's check, `gate`, decides the merge. A push to main is not gated again: its tree is the batch's tree. | One step (the full gate on every pull request) is what costs three runs per merge today. |
-| L3 | **Batch size 8, wait 2 minutes, one batch tested at a time.** Batches are cumulative and in queue order (`serial` mode). | Size 10 gains under 10% at the expected red rate and makes a split one round longer. Speculative batches need a second suite's worth of runners (L9). |
-| L4 | **Entry is explicit.** `tools/ci/queue.sh add` posts the queue command and the label `queue` on a non-draft pull request to main whose `pr` check is green. A pull request touching a protected path also needs the label `owner-ok`. Removing `queue` takes it out. | Queueing every green pull request would land work that waits on an owner decision. |
-| L5 | **Intersection has three grades** ([below](#intersecting-pull-requests)). Textual: never in one batch. Shared file: fixed in the file's shape, so it stops conflicting. Shared crate: allowed in a batch, measured per batch. | Keeping every crate-sharing pair apart would leave batches of one: most engine changes reach `gx-core`. |
-| L6 | **The gate is groups, one job each.** `static`, `lint`, `test` and `bench`; `static` and `lint` run their steps in parallel lanes (one lint lane per Cargo target directory), and `test` and `bench` take a shard count, a repository variable, with crates and gated rows dealt heaviest first to the lightest shard by recorded cost (`tools/ci/shard.py`, `tools/ci/shard-cost.json`). A group is split when its 95th-percentile time passes 6 minutes. Every job has `timeout-minutes: 10` and an inner deadline of 9 that prints a verdict (the pins bench jobs: 30, D-BENCH-DAILY-1221). | One job cannot stay under ten minutes as the suite grows. Raising a timeout is never the fix. |
-| L7 | **One verdict.** A last job posts the status (`pr` on a pull request, `gate` and `pr` on a batch): `success` only when every group ran and passed, `failure` on any failed check. A group may be skipped only by a rule that prints its reason. | An aggregate that accepts a skipped job as green lets an untested batch merge. |
-| L8 | **A timeout is not a red test.** A job that timed out or lost its runner is re-run once, alone; the status stays pending meanwhile. A failed check is never re-run. The queue's own whole-batch retry is off. | Retrying whole batches doubles the cost of every real failure. Not retrying sends a lost runner into a split that ejects the batch's last member unheard. |
-| L9 | **Two runner pools, named by repository variables.** `GX_BATCH_RUNS_ON` and `GX_PR_RUNS_ON` hold the label lists the batch jobs and the `pr` jobs run on; changing a pool is a settings change, never a pull request. A low-priority runner on a shared machine serves `pr` only. Each runner states its core budget, `GX_JOBS`, and every build obeys it. | One pool let draft and stacked pull requests hold the queue's runners, and let a starved runner time out batches. |
-| L10 | **Hotfix.** A `hotfix/*` branch goes to the front of the next batch. Only the label `hotfix` interrupts a running batch, and only when main is red. | If every hotfix branch interrupts, a run of small fixes cancels more batches than it lands. |
-| L11 | **Bench: every gated row, in the batch.** `Ir` only, rows across the `bench` shards, skipped when the batch's diff touches no benchmarked path. The five-row `queue` list and the after-merge run go away. The pull request check does not run the bench: its `benched` step (`tools/ci/benched.py`) only reports, and opsd merges a pull request that touches a benchmarked path only after it measured the head itself (a new head is measured again). It then adds the label `benched=true`; an author never adds it. | Five rows in the queue and the rest after the merge finds a regression only once it is on main. |
-| L12 | **Squash, one commit per pull request, in batch order.** After a batch merges, main's tree must equal the gated tree; the monitor checks it. | One merge commit per batch keeps the tested commit itself but loses the one-commit-per-change history. |
-| L13 | **Never fix forward on the queue.** A queued pull request is not pushed to. A culprit leaves, is fixed and checked on its own, and is queued again; one that leaves twice stops for a person. | Pushing to a queued pull request restarts every batch that holds it. |
-| L14 | **Tuning, cutover and rollback are settings, not code.** Pools and shard counts are repository variables ([below](#settings)). One variable picks which status a pull request needs, and one ruleset edit swaps the queues ([Migration](#migration-and-rollback)). The gate workflow serves both queues at all times. | A cutover that needs a workflow change cannot be undone inside one batch's time. |
-
-### Intersecting pull requests
-
-Two pull requests intersect when landing one can change the other's result. The grade
-says what the queue does about it.
-
-![Intersecting pull requests](img/23-intersecting-pull-requests.svg)
-
-| Grade | Test | What happens |
-|---|---|---|
-| textual | `git merge-tree` of the later head onto the earlier fails | the queue holds the later one and drops it when the earlier merges; `tools/ci/intersect.py` reports the pair before either is queued |
-| shared file | both touch a file on the shared list: census pins, `conformance.rs`, `gate-rows.json`, `alloc/signoffs.toml`, a docs index, a ratchet baseline | the file is reshaped: floors instead of exact pins, one line per entry in sorted order, one file per item |
-| shared crate | the crates each one affects overlap, by `cargo metadata`: a changed crate and everything that depends on it | batched together; the batch record carries the overlap count |
-
-The affected-crate sets come from one module, `tools/ci/scope.py`. It generalises the
-path set that `bench-regress` already uses to decide whether a diff can move a count
-(`tools/bench/paths.py`), so the bench skip, the `pr` check's test list and the
-intersection report agree by construction.
-
-A second phase may let batches that share no scope run and merge side by side
-(`parallel` mode). It waits on two things: runners for two suites, and proof that the
-scopes are independent, which the checks that read docs and code together do not yet
-allow.
-
-### The gate on a batch
-
-![The gate on a batch](img/23-the-gate-on-a-batch.svg)
-
-`tools/gate.sh --group NAME [--shard I/K]` runs one group and ends with the same verdict
-line as today. With no argument it runs the `pr` set, which is what a contributor runs
-before opening a pull request. The shard counts are repository variables; a test proves
-that for any count the shards of a group are disjoint and cover it.
-
-| Group | Steps of today's gate | Measured, one job | In `pr` |
-|---|---|---|---|
-| `static` | toolchain, spike and layout checks, every Python test, shell, deny, web client | about 60 s | all |
-| `lint` | clippy (two builds), fmt, install check, no-std, doctests, ratchet, fixtures | about 60 s warm | all |
-| `test` | `bazel test`, 288 tests | 138 s to 243 s | changed crates and their dependents |
-| `bench` | 10 gated rows in `tools/bench/gate-rows.json` (`b0efcfb2f`), `Ir` only | 223 s, measured when the list held 17 rows | not run |
-
-`test` shards by crate, so one crate compiles in one job. With one shard each, four jobs
-finish in about four minutes on three runners. A cold runner is warmed when it is set
-up, never by a longer timeout.
-
-### The pull request check
-
-`pr` runs `static`, `lint` and the tests of the crates the diff touches and of those that
-depend on them, on `gaussian-pr` runners, for non-draft pull requests to main from this repository. A
-draft, a stacked pull request (its base is not main) and a fork run nothing here. The
-target is under five minutes; a new push cancels the run before it.
-
-The check keeps a red change out of a batch, where it would cost a split. It is not the
-gate: it tests an older main, and only the changed crates and their dependents.
-
-### When a batch is red
-
-The queue cuts a red batch into parts and tests each on top of the parts before it. The
-parts ahead of the first red one merge; the red part is cut again until one pull request
-is left. A batch of eight with one culprit costs three more gate runs.
-
-<details>
-<summary>Full numbers: what the queue does in each case, 6 rows</summary>
-
-| Case | Action |
-|---|---|
-| a check failed | split; the culprit leaves the queue with the failing step named |
-| a job timed out or lost its runner | that job re-runs once (L8); a second timeout is a failure |
-| culprit found by elimination | its `pr` check re-runs on a rebased head; green means one more turn in the queue |
-| the same pull request leaves twice | it stops for a person; nothing re-queues it |
-| main is red | the fix lands from a `hotfix/*` branch; the label `hotfix` if the running batch cannot pass |
-| the runners are unwell | pause the queue; do not let timeouts eject pull requests |
-
-</details>
-
-### Holding the queue
-
-A hold is one verb, `tools/ci/queue.sh hold "why"`, and `release` undoes it; neither is
-done by hand. Under the batch engine the hold records the labelled pull requests in order
-and takes the label off. Under the native engine it sets the repository variable
-`GX_QUEUE_HOLD` to the reason, records every queue entry in position order and then every
-other open non-draft pull request with auto-merge on, takes each out of the queue and
-turns its auto-merge off. The record is a file outside the repository.
-
-![Holding the queue](img/23-holding-the-queue.svg)
-
-The variable is what keeps the queue empty while held. Two jobs put pull requests in the
-queue by themselves, and both read it: the auto-rebase job re-arms and queues nothing and
-labels no removal as an ejection, and the pins workflow still pushes `bot/pins` but does
-not put its pull request on auto-merge. `release` gives each recorded pull request
-auto-merge again in the recorded order, with no merge method (the queue sets it), a
-second apart; one whose checks are already green is queued at once. It passes over a
-pull request that is closed, merged, a draft or labelled `needs-owner`, then unsets the
-variable and removes the record. A pull request that a person arms during a hold is not
-stopped: `queue.sh status` prints the variable, and whoever queues reads it first.
-
-### Runners and capacity
-
-A merged pull request costs runner time twice: its own `pr` check, and its share of a
-batch. With batches of eight the `pr` check is the larger cost, so it gets its own
-runners and its own budget.
-
-| Per merged pull request | Runner minutes |
-|---|---|
-| `pr` check, three jobs | about 4 |
-| share of one batch gate (about 10 runner minutes over 8) | about 1.3 |
-| share of splits, at one red batch in three | about 1.2 |
-
-One batch is tested at a time while the batch runners number fewer than two suites'
-jobs: two suites on one pool halve each other and neither finishes sooner. With eight
-batch runners the setting becomes two, which lets the two halves of a split run side by
-side. Runner hosts are added with `ops/runner/worker.sh`; their names stay in local
-configuration.
-
-#### Settings
-
-Everything an operator tunes is a repository variable, read by the workflows at run
-time. Unset, each falls back to today's behaviour, so the workflows can land before any
-variable exists. Only the batch size, the wait and the parallel-check count live in the
-queue's own configuration file and change by pull request.
-
-<details>
-<summary>Full numbers: settings, 6 rows</summary>
-
-| Variable | Holds | Unset means |
-|---|---|---|
-| `GX_BATCH_RUNS_ON` | label list for batch jobs, as JSON | `["self-hosted","gaussian"]` |
-| `GX_PR_RUNS_ON` | label list for `pr` jobs, as JSON | `["self-hosted","gaussian"]` |
-| `GX_TEST_SHARDS` | number of `test` jobs | 1 |
-| `GX_BENCH_SHARDS` | number of `bench` jobs (the gate's hand run, and opsd's `bench-sha` measurements) | 4 since 12-21: 31 gated rows; one shard of 15 took 471 s |
-| `QUEUE_ENGINE` | `native` or `batch` | `native` |
-| `GX_RED_FIRST_TIER` | tier of the pull request `red-first` step (`hard` blocks on `none-red` and on a new scenario the guard finds unguarded; set by the owner after the report-only week) | `report` (never blocks) |
-
-</details>
-
-`GX_PR_TEST_SHARDS` (default 1) sets the number of `test` jobs on a pull request run; a group uses `GX_TEST_SHARDS`.
-
-One more variable, `GX_QUEUE_HOLD`, is written only by `queue.sh hold` and `release`
-([above](#holding-the-queue)): it holds the reason for a hold, and unset means no hold.
-
-### Migration and rollback
-
-![Migration and rollback](img/23-migration-and-rollback.svg)
-
-1. **Split gate under the native queue.** The grouped gate, the `pr` set, runner roles
-   and the ten-minute caps land first. The native queue keeps working and already gets
-   the shorter gate.
-2. **Lab.** The queue configuration lands scoped to a branch `queue-lab`, cut from main.
-   Synthetic pull requests ride real batches there: docs-only, single-crate, a batch of
-   one, a pair that passes apart and fails together, a textual conflict, a culprit in a
-   batch of eight, a forced timeout, a hotfix, a protected path, a draft, and a merge by
-   hand that the ruleset must refuse. Main is not touched.
-3. **Cutover**, after the go decision. First a pull request widens the configuration's
-   base to main; it lands through the native queue and does nothing by itself, because no
-   pull request to main can take the label while `QUEUE_ENGINE` is `native`. Then, with
-   the native queue empty, three settings: the variable becomes `batch`, the ruleset
-   loses its `merge_queue` rule and gains the app as a bypass actor, and open pull
-   requests trade auto-merge for the label. `tools/ci/queue.sh cutover` prints and
-   checks each step.
-4. **Rollback** is the same three settings reversed (`tools/ci/queue.sh rollback`). The
-   gate workflow answers `merge_group` events throughout, so the native queue works the
-   moment its rule is back.
-
-Under `batch` the ruleset requires `pr`, restricts updates of main to bypass actors, and
-names the queue app as the only one. The queue asks every batch for `gate` before it
-merges, and a pull request's own head never carries `gate`, so a green `pr` alone lands
-nothing.
-
-### Measures and the go or no-go
-
-`tools/ci/queue_stats.py` reads batches, jobs and merges through the forge's API and
-writes one row per batch. The lab's rows decide the cutover; the first real waves are
-judged on the same rows.
-
-<details>
-<summary>Full numbers: go or no-go measures, 8 rows</summary>
-
-| Measure | Go when |
-|---|---|
-| longest job in any run | under 600 s, every run; one breach is a no-go |
-| pull requests per batch, when four or more wait | 4 or more on average |
-| gate runs per merged pull request | 0.5 or fewer (3.08 measured before) |
-| red batches with a real culprit | the culprit left, the rest merged, no other pull request left |
-| forced timeout | re-run once, no split |
-| main's tree after each batch | equal to the gated tree, every batch |
-| queue to merge, median | 15 minutes or less (28.6 measured before) |
-| runner use, batch runners | reported; no threshold in the lab |
-
-</details>
-
-Commands for each of these are in the [Runbook](#runbook).
+The batched merge queue that was designed, measured and declined on 2026-12-04 has moved to
+[its history page](../history/merge-queue-batch-design.md). Do not propose it again.
 
 ### Runbook
 
-<details>
-<summary>Commands: queue a pull request, read a batch, a red batch, hold, runners, cutover</summary>
-
-The commands work from the migration step each heading names; until the cutover (step 3) main
-lands through the native queue. `tools/ci/queue.sh` runs against `queue-lab`.
-
-#### Queue a pull request (from step 3)
-
-```sh
-gh pr ready N                    # a draft runs no checks, cannot queue
-tools/ci/queue.sh add N M ...    # queue them, or say why not
-tools/ci/queue.sh remove N       # take it out, wherever it is
-tools/ci/queue.sh status         # engine, queued in order, pools
-```
-
-- `add` refuses a draft, a red `pr` check, and a protected path (`AGENTS.md`, "Protected
-  paths") without the label `owner-ok`. Only the owner adds that label.
-- Before queueing several, run `python3 tools/ci/intersect.py N M ...`. A `TEXTUAL` pair
-  cannot share a batch: queue the first, rebase the second when the first has merged.
-- Never push to a queued pull request (L13). `remove`, push, wait for `pr`, `add` again.
-- Never turn on auto-merge: under the batched queue it does nothing useful, and after a
-  rollback it would queue the pull request on the native queue unasked.
-
-#### Read a batch (from step 2)
-
-```sh
-python3 tools/ci/queue_stats.py --live       # the batch in test, job by job
-python3 tools/ci/queue_stats.py --since 6h   # one row per batch, then the measures
-gh pr list --search 'head:mergify/merge-queue/' --json number,title,statusCheckRollup
-```
-
-A batch is a draft pull request on a `mergify/merge-queue/<id>` branch; its description
-lists its members in order. Its checks are the gate's groups (`static`, `lint`,
-`test N/K`, `bench N/B`) and the status `gate`, which is the only one the queue reads.
-
-#### A red batch
-
-Do nothing first: the queue splits it and finds the culprit in at most three more runs
-([When a batch is red](#when-a-batch-is-red)). Then:
-
-| What you see | Do |
-|---|---|
-| a pull request left the queue, a step named in its `gate` status | fix it in its worktree, push, wait for `pr`, `queue.sh add` it again |
-| it left by elimination (it was last and every other part passed) | rebase it onto main; if `pr` is green, label it once more |
-| the same pull request left twice | stop; read both logs; do not label it a third time without a fix |
-| `gate` pending for more than 12 minutes | a job is waiting for a runner: `ops/runner/worker.sh status` |
-| every batch red on the same step | main is red, or the runners are unwell: hold the queue (below) |
-| a job ended `gate: TIMEOUT` twice | hold the queue; a timeout is a runner or a too-long test, never a reason to raise a limit |
-
-#### Hold and release
-
-```sh
-tools/ci/queue.sh hold "why"     # take every queued pull request out, keep the order
-tools/ci/queue.sh release        # put them back in that order
-```
-
-How the verbs follow the engine: [Holding the queue](#holding-the-queue). Never dequeue or
-re-arm by hand. Hold when main is red and the fix is not ready, when runners are being
-restarted, and for the whole of a cutover or rollback. A fix for a red main lands from a
-`hotfix/*` branch (L10).
-
-#### Add a runner, change a pool
-
-```sh
-ops/runner/worker.sh check BOX
-ops/runner/worker.sh bootstrap BOX --runners N --labels gaussian-batch
-ops/runner/worker.sh status BOX
-gh variable set GX_BATCH_RUNS_ON --body '["self-hosted","gaussian-batch"]'
-gh variable set GX_PR_RUNS_ON    --body '["self-hosted","gaussian-pr"]'
-gh variable set GX_TEST_SHARDS   --body 2
-```
-
-- Pools and shard counts are repository variables ([Settings](#settings)): no pull request,
-  and the next run reads the new value. `gh variable list` shows what is set.
-- The other label is `gaussian-pr`; a shared or low-priority machine carries that one only.
-- `bootstrap` sets each runner's core budget (`GX_JOBS`: the machine's cores over its
-  runner count) and builds once before the runner goes online, so its first job is warm.
-- Raise a shard count when that group's 95th-percentile job time passes 6 minutes
-  (`queue_stats.py` prints it). Never raise a timeout.
-- At eight or more batch runners, raise `max_parallel_checks` to 2 in `.mergify.yml`
-  (a pull request, owner review): the halves of a split then run side by side.
-
-#### Cutover and rollback (owner)
-
-Three settings each, minutes, no pull request; the queue configuration must already name
-main as a base, and `cutover` checks that first and stops if not.
-
-```sh
-tools/ci/queue.sh cutover            # print every step and its check; change nothing
-tools/ci/queue.sh cutover --apply    # run them; the first failed check stops it
-tools/ci/queue.sh rollback --apply   # the reverse
-```
-
-| | Cutover to batches | Rollback to the native queue |
-|---|---|---|
-| repository variable `QUEUE_ENGINE` | `batch` | `native` |
-| ruleset on main | `ops/queue/ruleset-batch.json`: requires `pr`, only the queue app updates main | `ops/queue/ruleset-native.json`: the native queue, requires `gate` |
-| open pull requests | auto-merge off, label `queue` | label off, auto-merge on |
-
-</details>
+There is no queue to run. The commands of the declined design moved with it, to the
+[history page's runbook](../history/merge-queue-batch-design.md#runbook).

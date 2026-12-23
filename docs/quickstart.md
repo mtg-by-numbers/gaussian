@@ -13,7 +13,7 @@ Top-level directories separate card compilation and core simulation (`crates/`) 
 | Path | Holds | Details |
 |---|---|---|
 | `crates/` | 23 Rust workspace crates across build-time, core, and edge tiers | [Overview](hld/00-overview.md) |
-| `docs/` | [Glossary](glossary.md), [lead decisions](hld/00-decisions.md), 26 HLD/LLD topic specs, 69 CR rule-group docs | [How docs work](README.md) |
+| `docs/` | [Glossary](glossary.md), [lead decisions](hld/00-decisions.md), 27 HLD/LLD topic specs, 69 CR rule-group docs | [How docs work](README.md) |
 | `scenarios/`, `runs/` | `.scn` rule-proof corpus (per CR section) and benchmark/bot run specs | [Scenarios](hld/16-scenarios.md) |
 | `tools/`, `ops/`, `deploy/` | Byte-layout & codegen (`tools/gen/`), site builder, Callgrind benches, static gates, runners | [Benchmarks](bench/README.md) |
 | `.cargo/`, `alloc/`, `.github/` | Cargo config/profiles, signed-off allocation scopes (`alloc/signoffs.toml`), CI workflows | [Landing & CI](hld/23-merge-queue.md) |
@@ -37,7 +37,7 @@ All 23 workspace crates follow a strict acyclic dependency graph ([`Cargo.toml`]
 | Edge | `gx-oracle` | `opt std` | Reference-engine exporters and cross-engine intent adapters | [12](hld/12-state-blob.md) |
 | Edge | `gx-policy` | `std` | `Policy` trait, seeded draws, baseline bots (`hbot`), registry | [26](hld/26-policies.md) |
 | Edge | `gx-search` | `std` | Rollout and tree search over engine forks with settled leaves | [27](hld/27-decision-api.md) |
-| Edge | `gx-infer` | `std` | Native `mlp/1` evaluator used by policies and search | [22](hld/22-encoders.md) |
+| Edge | `gx-infer` | `std` | Native evaluators (`mlp/1`, `mlp/2`, `mlp/3`, `attn/1`) used by policies and search | [22](hld/22-encoders.md) |
 | Edge | `gx-simd` | `std` | Exact integer SIMD kernels with scalar reference twins | [14](hld/14-speed-alloc.md) |
 | Edge | `gx-train` | `std` | Bit-reproducible native MLP trainer across thread counts | [22](hld/22-encoders.md) |
 | Edge | `gx-server` | `std` | Seated game tables, hosted bots, wire protocol (`gx-server`) | [17](hld/17-wire-protocol.md) |
@@ -124,7 +124,7 @@ cargo run -p gx-scenario --bin gx-ledger -- --run-only
 ### 4. Run repo checks and preview the docs site
 
 ```sh
-# Verify CR rule homing (3,329 ids), anchors, and doc formatting
+# Verify CR rule homing (3,330 ids), anchors, and doc formatting
 python3 tools/spike/check.py
 
 # Check site build, folds, nav lengths, and published numbers
@@ -145,6 +145,6 @@ Follow this sequence to go from high-level guarantees down to bytes and benchmar
 |---|---|---|
 | 1 | [Invariants](hld/00-invariants.md) | The 14 invariants (`I1`–`I14`) every commit preserves and what enforces each |
 | 2 | [Lead decisions](hld/00-decisions.md) & [Glossary](glossary.md) | Canonical vocabulary and architectural decisions (`D1`–`D31`) that win over topic docs |
-| 3 | [Overview and modules](hld/00-overview.md) | Full 109-row module map, `act`/`emit`/`derive` loop, and store memory map |
-| 4 | [Speed and allocation](hld/14-speed-alloc.md) & [Scenarios](hld/16-scenarios.md) | Hot-region layout, `Scratch`, `alloc_scope!`, and scenario/mutant proving |
+| 3 | [Overview and modules](hld/00-overview.md) | Full module map, `act`/`emit`/`derive` loop, and store memory map |
+| 4 | [Speed and allocation](hld/14-speed-alloc.md) & [Scenarios](hld/16-scenarios.md) | Hot-region layout, `Scratch`, `alloc_scope!`, and scenarios and mutants |
 | 5 | [Compliance](compliance.md), [Roadmap](roadmap.md), & [Benchmarks](bench/README.md) | Live CR rule coverage, active buildout milestones, and Callgrind `Ir` numbers |

@@ -76,7 +76,7 @@ Check the patch is inert: play six games with and without it; the row hashes mus
 
 ## 3. Run files and batches
 
-The driver is the `play` example of `gx-bench`; run files are written as in `crates/gx-bench/examples/play/runs/README.md`. Policy `hbot` (the heuristic bot port) at every seat; the search seat is `policy = "search"` with `[seat.search] strategy = "tree" sims = 32 worlds = 0 max_steps = 32 limit = 4 cpuct = 1.25`. Set `[game] autopay = true` (hbot needs it) and `orders = "cyclic"` so each deck plays each seat. `heuristic` and `hbot` are different registry policies: use `hbot`.
+The driver is the `play` example of `gx-bench`; run files are written as in `runs/README.md`. Policy `hbot` (the heuristic bot port) at every seat; the search seat is `policy = "search"` with `[seat.search] strategy = "tree" sims = 32 worlds = 0 max_steps = 32 limit = 4 cpuct = 1.25`. Set `[game] autopay = true` (hbot needs it) and `orders = "cyclic"` so each deck plays each seat. `heuristic` and `hbot` are different registry policies: use `hbot`.
 
 A batch script (kept in `$D`, not in the repository) does the same each time: seeded shuffle of the decks into pods of four, repeated until the process count; one process per pod; writes a run file, the driver's two outputs and a `meta.json` with the commit and the exact command per process. A watchdog kills a pod with no finished game for `max(10 x the median game, 180 s)`, 300 s for search, after saving all-thread stacks. Budget: at most 8 processes (minus 4 while a build runs), `nice -n 15`, read `uptime` first and wait while the load is over 100.
 

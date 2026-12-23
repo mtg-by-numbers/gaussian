@@ -25,8 +25,8 @@ Act on "Next work" without asking. Landing, not the number of workers, is the bo
 
 | Seen | Do now |
 |---|---|
-| main's gate is red (the merge-queue run on main's head commit; main has no push gate) | it is never "pre-existing": bisect to the merge, fix or revert alone, land it before anything else |
-| nothing merged for a long stretch while the queue is non-empty | read why (check failing, DIRTY, a stuck train) and unstick it this tick |
+| main's gate is red (the scheduled run, every 2 hours: `gh run list --workflow gate --event schedule --branch main --limit 1`; it posts no commit status, and main has no push gate) | it is never "pre-existing": bisect to the merge, fix or revert alone, land it before anything else |
+| nothing merged for a long stretch while green pull requests are open | read why (check failing, DIRTY, a stuck train) and unstick it this tick |
 | the same test red twice in a row on different items | stop the train; the cause is on main or in the tools, not in the items |
 | a worker reports its context is full or it is stuck | take its handoff as it stands; brief a successor with what is left |
 | a gated bench row over tolerance on main | bisect the merges since the last clean measurement ([measurements](../measurements/SKILL.md)) |

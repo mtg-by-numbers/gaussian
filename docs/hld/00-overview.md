@@ -46,12 +46,13 @@ before it.
 
 ## Module map
 
-A rule's **home** is one row of this table plus a **mechanism**. A module
-not listed here does not exist.
+A rule's **home** is one row of this table plus a **mechanism**. The table lists the
+modules that have a design section. Smaller modules of the tree are not in it, and each one's
+doc comment names its page.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 110 rows</summary>
+<summary>Full numbers: module map</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
@@ -126,6 +127,9 @@ not listed here does not exist.
 | | `control::subgame` | `Subgame`: a game inside a game (CR 728.6, 730, [15](15-everything-in.md)) | `frame` |
 | | `control::rad` | the rad counters' inherent triggered ability and the rows it stages (CR 122.1i, 729.1) | `event` |
 | | `control::question` | reads the payment a frame stands in, at its mana window, into a question for `judge` ([05](05-cast-resolve.md#the-judge)) | `check` |
+| | `control::activate::question`, `control::cast::question` | the parts of that question that come from a seat's mana abilities and an activation's own cost, and from a cast's own cost and what helps to pay it ([05](05-cast-resolve.md#the-judge)) | `check` |
+| | `control::activate::unit_pick` | which colours the question for one unit of a mana ability lists while a cost is paid: `judge`'s caller today ([05](05-cast-resolve.md#the-judge)) | `check` |
+| | `marks` | the registry of the engine's own link ids and inherent routine ids ([01](01-store-identity-zones.md#facts-word)) | `table` |
 | | `replace` | the `repl_index` probe and replacement routines (CR 614 to 616) | `index`, `op` |
 | | `chosen` | the creature type or colour an entering permanent chose, as a mark on the object (CR 614.1c, 614.12, 607.2, 205.3m, 105.1) | `event` |
 | | `trigger` | observe: events to triggered abilities, delayed triggers | `index` |
@@ -163,7 +167,7 @@ not listed here does not exist.
 | `gx-train` | `layer`, `param`, `quant`, `input`, `net`, `optim`, `batch`, `export`, `init`, `corpus`, `fit`, `attn`, `cards`, `mlp3`, `score`, `eval_corpus` | the native trainer: `mlp/1`'s float twin, its optimiser and batch step, export to a `gxnet/2` file the model kit accepts, and fit from a `gxtrain/1` corpus; `mlp/2`'s card tables; `mlp/3`'s parameters, quantization-aware training and export, with batched forward and backward passes that equal the per-sample ones bit for bit and one worker pool kept across batches; `score` (what nets said about recorded positions) and `eval-corpus` (the exact CPU evaluation a GPU exporter is checked against) | `check` |
 | `gx-oracle` | `canon`, `trace` | the canonical decision vocabulary and the parity trace that every cross-engine run compares ([12](12-state-blob.md#cross-engine-parity), [26](26-policies.md)) | `check` |
 | | `vizier` | the compliance corpus's adapter protocol, version 2: reading a language-5 case, the batch frames, the version-1 observation, refusals by kind; no engine ([compliance](../compliance.md)) | `check` |
-| `gx-server` | `session` | four-seat sessions (two-seat under the two-seat build, D30, planned), seats, the whole-board combat form as multi-id answers (no shortcut proposals yet); a native bot seat (`native-<baseline>`) answered in process from the seat view through `gx_policy::answer`; a hosted search seat (`search[k=v;...]`) whose tree walks with `hbot` and the program's card facts (D26) | `decision` |
+| `gx-server` | `session` | four-seat sessions (two-seat under the two-seat build, D30: the layout is built, no build turns it on), seats, the whole-board combat form as multi-id answers (no shortcut proposals yet); a native bot seat (`native-<baseline>`) answered in process from the seat view through `gx_policy::answer`; a hosted search seat (`search[k=v;...]`) whose tree walks with `hbot` and the program's card facts (D26) | `decision` |
 | | `posed` | the adapter to the engine's posed decision and its legal list | `decision` |
 | | `form` | proposed, not built: the codec from a decision contract answer to core steps under one undo mark, with refusal reasons ([27](27-decision-api.md)) | `decision` |
 | | `view` | what one seat is sent: visibility, the seat view, events, options | `view` |

@@ -25,7 +25,7 @@ The workspace holds 23 Rust crates separated by build time, zero-alloc core, and
 | Build-time (`crates/gx-{front,ir,compile}`) | Consumes [**`oracle-grammar`**](https://github.com/vishvananda/oracle-grammar) face releases (<!--num census.cards-->32,731<!--/num--> cards), typed IR, lowering & filters -> `gx-prog` | [Quickstart](docs/quickstart.md) |
 | Core (`crates/gx-{prog,state,view,core}`) | Immutable ops, `Copy` store & journal, incremental `derive()`, `act()`, control stack, layers, SBA | [Overview](docs/hld/00-overview.md) |
 | Edge (`crates/gx-{alloc,blob,log,encode,oracle,...}`) | Replication blobs, bot policies/search/SIMD/ML, server/CLI/web UI, scenarios & benches | [Invariants](docs/hld/00-invariants.md) |
-| Specs & proofs (`docs/`, `scenarios/`, `runs/`) | Glossary, 31 decisions (`D1`–`D31`), 26 HLD/LLD topic specs, 69 rule-group docs, `.scn` corpus | [How docs work](docs/README.md) |
+| Specs & proofs (`docs/`, `scenarios/`, `runs/`) | Glossary, 31 decisions (`D1`–`D31`), 27 HLD/LLD topic specs, 69 rule-group docs, `.scn` corpus | [How docs work](docs/README.md) |
 | Tooling (`tools/`, `ops/`, `alloc/`, `deploy/`) | TOML codegen (`tools/gen/`), site builder (`tools/site/`), Callgrind & static ratchets | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 ## Five-minute quickstart

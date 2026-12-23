@@ -625,7 +625,10 @@ changing its copy value), was a
 source then (its per-object head is set) or is one now (on the battlefield,
 not phased out or face down, not stripped of its abilities, with a triggered
 ability on its ability face). A move of a slot that is not and was not a source costs one test; a
-rebuild is a full relink, run only for a source. A game of creatures with no
+rebuild runs only for a source. It has three forms (`trig_index::rebuild`, #6611), and all
+three write the same bytes: **full**, for an index never built or owed a rebuild, scans the
+active zones; **slots**, when a slot's inputs moved, relinks only the old sources and the dirty
+slots; **delayed**, when only `DELAYED` moved, rewrites only the delayed entries. A game of creatures with no
 triggered abilities pays a walk over the dirty summary per zone move, not a
 memset and a scan of S. The subject filter runs at observe time, so a subject's change of
 controller or type never touches the index.

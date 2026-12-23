@@ -7,7 +7,7 @@ description: Take and read gaussian's numbers - the instruction-count bench and 
 
 Every number here is read from a file or a tool at the moment it is needed: this page holds commands, not values. A number quoted in a handoff, pull request or page names the commit and the build it came from.
 
-![Where numbers come from: bench rows are checked by regress.py against the baseline; the census floors and the ledger join them in one analytics row per merge, which the site pages read.](../../img/skill-measurements.svg)
+![Where numbers come from: bench rows are checked by regress.py against the baseline; the census floors and the ledger join them in one analytics row, which the site pages read.](../../img/skill-measurements.svg)
 
 <!-- main-table -->
 <details>
@@ -22,7 +22,7 @@ Every number here is read from a file or a tool at the moment it is needed: this
 | rule ledger: ids that follow | `cargo run -q -p gx-scenario --bin gx-ledger` | `.spike/ledger.tsv` (generated, never committed) |
 | which stage refuses a card; what a new release changes | `cargo run -q -p gx-front --bin gx-census -- --release $R --out $O && python3 -I tools/cards/origin.py --release $R --verdicts $O/verdicts.tsv --compiled crates/gx-compile/tests/census.ids` (`$R` the pinned release in `.cards/oracle-grammar/`; add `--prev-release OLD --prev-verdicts OLD_VERDICTS [--ids-out DIR]` for the diff, `--set CODE` for one set, `--json` for a record) | the funnel's last three lines equal `crates/gx-compile/tests/census.counts` |
 | what stops each card of one set, in the pool or not (a set in preview is in no pool) | `tools/cards/setq.sh $R nau,nac [--prev OLD] [--verdicts $O/verdicts.tsv]` (`$R` a release of the pinned schema version; the codes are the set's) | none: `X of Y supported`, then each unsupported card's stage and reasons by Oracle id |
-| analytics row for this commit | `python3 -I tools/analytics/analytics.py snapshot` | `docs/hld/spec/analytics.json`, written by the `pins` workflow after every merge to main; `--check` in the gate |
+| analytics row for this commit | `python3 -I tools/analytics/analytics.py snapshot` | `docs/hld/spec/analytics.json` holds committed rows up to 2026-12-01; since then the `pages` workflow measures a row each time it publishes and does not commit it; `--check` in the gate |
 | stream and store hashes | `cargo test -p gx-bench --test tests stream_hash::` checks the pins; the pins workflow re-pins the file after an intended change to the event stream (`GX_STREAM_PIN=1` writes it); a feature pull request never edits it | the pins in `crates/gx-bench/tests/stream_hash.pins` |
 
 </details>
@@ -53,11 +53,11 @@ The front end lowers every pool card of the pinned card release and compiles wha
 
 ## The ledger
 
-A rule id `follows` only when a passing scenario cites it, none fails, a four-seat pass exists where the id is multiplayer-sensitive, and **a mutant (a deliberately wrong engine) fails that scenario** (`docs/hld/16-scenarios.md`, "Decisions"). A scenario that passes on a wrong engine proves nothing. Every handoff reports `follows` before and after; a change that builds a rule without a scenario and a mutant leaves it at `not-impl`.
+A rule id `follows` only when a passing scenario cites it, none fails, a four-seat pass exists where the id is multiplayer-sensitive, and **a mutant (a deliberately wrong engine) fails that scenario** (`docs/hld/16-scenarios.md`, "Decisions"). A scenario that passes on a wrong engine shows nothing. Every handoff reports `follows` before and after; a change that builds a rule without a scenario and a mutant leaves it at `not-impl`.
 
 ## Analytics
 
-`docs/hld/19-analytics.md` defines one row per merge: ledger by status and section, scenarios, mutants, census counts and top kinds, bench rows against the baseline, findings by severity. `snapshot` measures the tree and writes the row, the page and its charts; `backfill --git-log main` rebuilds history from tracked sources. The `pins` workflow runs `snapshot` after every merge to main and carries the row, the page, its charts and the roadmap figures in its pull request; no feature pull request or publish round writes them (`tools/ci/pins.py` refuses it). Run `snapshot` by hand only to look at a number, and do not commit the result.
+`docs/hld/19-analytics.md` defines one row per merge: ledger by status and section, scenarios, mutants, census counts and top kinds, bench rows against the baseline, findings by severity. `snapshot` measures the tree and writes the row, the page and its charts; `backfill --git-log main` rebuilds history from tracked sources. The `pages` workflow runs `snapshot` when it publishes the site and commits nothing, so the committed page stops at 2026-12-01; no feature pull request or publish round writes the row (`tools/ci/pins.py` refuses it). Run `snapshot` by hand only to look at a number, and do not commit the result.
 
 ## Published numbers
 

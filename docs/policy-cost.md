@@ -4,7 +4,7 @@
 A decision through `gx_policy::answer_with_names` costs 833 instructions for `random`, 869 for `fixed` and 6,265 for `heuristic` in four-seat Commander games (medians over seeds 1 to 3, measured at `725f87f79c`).
 <!-- /gen:lead -->
 
-Policy work was isolated in one non-inlined seam with Callgrind `--toggle-collect` and compared against `gx_policy::Replay` of the exact recorded answers over the same seeds and event-chain hashes. The gated `gx-bench` rows are separate work that comes later once the protected bench suite is opened.
+Policy work was isolated in one non-inlined seam with Callgrind `--toggle-collect` and compared against `gx_policy::Replay` of the exact recorded answers over the same seeds and event-chain hashes. The gated `gx-bench` rows are separate work that comes later once the protected bench suite is opened. The counts on this page are of 2026-12-02 and were not taken again; the engine and the bots have changed since.
 
 <!-- gen:figure -->
 ![Policy instructions per decision by seed, and the share of a whole game, measured at 725f87f79c: random 833 (2.63%), fixed 869 (2.24%), heuristic 6,265 (12.65%).](img/policy-cost.svg)

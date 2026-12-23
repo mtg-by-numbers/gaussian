@@ -271,7 +271,7 @@ effect, type loss (the combat check), phasing and regeneration.
 </details>
 
 **`ControlChange` writes a subset of its write-set.** Row 16 lists the union, kept for the
-static `WRITES` table. The fold (`crates/gx-state/src/event/emit/attach.rs:269-312`) writes
+static `WRITES` table. The fold (`crates/gx-state/src/event/emit/attach.rs`) writes
 the controller, the `ctl_base` byte (inside `CONTROLLER`; `verify` maps byte 59 to it), the
 slot's summoning-sickness bit (`CONTROL_SINCE`) and, for a combatant, `COMBAT`. It writes no
 timestamp: CR 613.7 gives a control change none.
@@ -465,7 +465,7 @@ per batch (603.2c), and 120.9 and 120.10 read damage totals by batch.
 The id is the store header's `batch_next`, a u16 that wraps; only ids inside
 one transition's pending area are compared, so a wrap is harmless.
 
-<a id="no-listener"></a>**No listener.** A batch that no replacement or trigger entry can hear skips phases 2 and 4: `repl_index` holds none of its kinds (phase 1's existing test), `trig_index` is fresh and its kind mask holds none of them, and no row writes a facet in `trig_index`'s closure (`ce`, `chars`, the index), so the index is still fresh after phase 3 and matches nothing. Phase 4 is also skipped, with no pull, when phase 2's pull left the index fresh by the mask (no live dynamic static condition), only the rows were written since (no LKI snapshot, no phase-2 match, no ascend grant), no row writes a facet of the index's closure outside the status-only ones (`TAPPED`, `COMBAT`, `CONTROL_SINCE`, `STACK`), `ce` has no status-scoped static, and the index's kind mask holds none of the rows' kinds: a refresh then patches the written `chars` slots' status alone, owes the index no slot and is quiet, so the match is the same (CR 603.2, 603.10); the skipped refresh is paid by the next view reader that pulls (owner decision 12-05). Observers are still called for every row. With no mark open a one-row batch emits its row and then takes the id, which journals nothing and cannot fail, so it needs no guard; otherwise phase 3 runs under the guard as before, and rows, ids, journal and log bytes are unchanged.
+<a id="no-listener"></a>**No listener.** A batch that no replacement or trigger entry can hear skips phases 2 and 4: `repl_index` holds none of its kinds (phase 1's existing test), `trig_index` is fresh and its kind mask holds none of them, and no row writes a facet in `trig_index`'s closure (`ce`, `chars`, the index), so the index is still fresh after phase 3 and matches nothing. A batch whose only writes to the closure are the status facets named below also skips both, when the closure is fresh by the mask, `ce` has no status-scoped static and the program has no ascend (`gx-core::act::listen`, #6604). Phase 4 is also skipped, with no pull, when phase 2's pull left the index fresh by the mask (no live dynamic static condition), only the rows were written since (no LKI snapshot, no phase-2 match, no ascend grant), no row writes a facet of the index's closure outside the status-only ones (`TAPPED`, `COMBAT`, `CONTROL_SINCE`, `STACK`), `ce` has no status-scoped static, and the index's kind mask holds none of the rows' kinds: a refresh then patches the written `chars` slots' status alone, owes the index no slot and is quiet, so the match is the same (CR 603.2, 603.10); the skipped refresh is paid by the next view reader that pulls (owner decision 12-05). Observers are still called for every row. With no mark open a one-row batch emits its row and then takes the id, which journals nothing and cannot fail, so it needs no guard; otherwise phase 3 runs under the guard as before, and rows, ids, journal and log bytes are unchanged.
 
 ### Algorithms
 
@@ -547,9 +547,9 @@ own log. The rows are written only when the journal records events, so
   table, except the status word, whose bits own different facets: there only the
   facets of the bits the restore flipped, so a rolled-back tap sets `TAPPED` dirty
   and not `CHARS_BASE`. The other regions keep their byte tables.
-- Restoring still goes through each region's typed record image, since the store
-  is typed fields and never a byte slice (no `unsafe`); one store-offset copy
-  would need a byte-addressed store.
+- A record that covers one field of a slot or a seat is written to that field in
+  place (#6599). Any other range goes through the region's typed record image. The
+  store is typed fields and never a byte slice (no `unsafe`).
 - Frame bytes above `used` are always zero (a pop zeroes its frame). While a mark is open, a frame write saves (region `control`, 6) the prior bytes of the part of its range below the newest open mark's `used`, and rollback zeroes the frame bytes from the mark's `used` up. Under a `Cast` mark no frame below the marking frame is written, so nothing is saved ([04](04-control-stack.md)); under a caller's `Undo` mark the pass counter and popped frames below it are, so a whole transition rolls back in place (D6, D17). The turn plan is saved whole before each write under a mark.
 - Under `Full`, opening a mark also pushes a `Full` journal mark (the ring tail
   and the rolling chain hash) into the mark buffer as a region `full` record, so
@@ -650,7 +650,8 @@ time); a bump outside `emit` (rollback, a test's direct write) that meets any
 view's inputs clears the whole mask. A pull whose closure's bits are all set
 is one load and a test; otherwise it runs the stamp compare below, refreshes,
 sets the closure's bits and clears the bits of every view that depends on a
-view it refreshed.
+view whose output moved. `ce` and `chars` report a move through their output
+generations; any other refresh counts as a move.
 
 A program whose `ce` build recorded a dynamic static condition (CR 611.3a)
 never takes the fast path: such a condition reads a facet no stamp carries (a
@@ -720,7 +721,7 @@ owed set) with a dirty input, keeps its bytes. The dirty bits a stale view reads
 because no other view may take them while it is stale, so the summary holds
 every slot that changed since its last build. Word 14 holds `derived`'s
 [slot high-water mark](01-store-identity-zones.md#slot-high-water-mark)
-(`SLOT_HIGH`, `crates/gx-state/src/event/emit/derived.rs:45`) and word 15 the
+(`SLOT_HIGH`, `crates/gx-state/src/event/emit/derived.rs`) and word 15 the
 fresh mask: no view-generation word is free. No store byte
 is added; a zeroed `derived` restarts the count and seen words at 0 with the
 view generations, so every view rebuilds.
@@ -946,7 +947,9 @@ A design note for #2365, before any code (owner, 12-16): which reads of "what ha
 card asks for, which of them serve cards, and where each one lives. It applies the placement rule of the
 worked example above: the module map gives the store's history to `gx-state`'s `event` and `facts`
 ([00-overview](00-overview.md), module map rows `event` and `facts`) and the engine's per-turn marks to
-the `gx-core::marks` registry. Nothing here is built yet.
+the `gx-core::marks` registry. Built since: the pair record (`link::DAMAGE_PAIR`) and the
+any-damage record (`link::DAMAGE_SEAT_ANY`), both in `gx-core::marks`, and three of the filters
+that read them ([PR split](#pr-split)). Not every row of the table below is built.
 
 | Read | Cards that compile in full with it | Home | New store bytes |
 |---|---|---|---|
@@ -993,11 +996,11 @@ turn", 11 cards, 3 in full) read a filter on the other object at the block and a
 
 **A damage pair** (CR 120.3, 120.2a). Bit 54 of the facts word says an object was dealt damage this turn,
 not by what, so the read needs one record per (source, recipient) pair. The home is a per-turn row of the
-links pool under a new id `DAMAGE_PAIR` (`0x7E0B`, free in `gx-core/src/marks.rs:40`'s range): owner the
-source's `ObjRef`, value the recipient's 16-bit link tag (`gx-core/src/trigger/link.rs:52`), written by
-`LinkSet` with `LINK_BY_VALUE` (`gx-state/src/event/emit/link.rs:17`) so each recipient keeps its own row.
-It is the shape of the combat-damage seat record `DAMAGE_SEAT` (`marks.rs:82`), written beside the damage
-row in the same batch (`gx-core/src/act/toxic.rs:127`). Rejected: a journal scan (the `NoJournal` and
+links pool under a new id `DAMAGE_PAIR` (`0x7E0B`, free in `gx-core/src/marks.rs`'s range): owner the
+source's `ObjRef`, value the recipient's 16-bit link tag (`gx-core/src/trigger/link.rs`), written by
+`LinkSet` with `LINK_BY_VALUE` (`gx-state/src/event/emit/link.rs`) so each recipient keeps its own row.
+It is the shape of the combat-damage seat record `DAMAGE_SEAT` (`marks.rs`), written beside the damage
+row in the same batch (`gx-core/src/act/toxic.rs`). Rejected: a journal scan (the `NoJournal` and
 `Undo` modes that search and the bench run keep no history to scan), a new store region (the four-seat
 store has 1,344 B left, [01](01-store-identity-zones.md#byte-ledger)) and a per-object field (a pair has
 no bound per object).
@@ -1007,37 +1010,37 @@ no bound per object).
 
 | Item | Design |
 |---|---|
-| writer | `gx-core::act::damage_results` (`act.rs:462`), for each positive damage row to an object from a permanent: one load of a program fact, and only in a program that reads a pair a `LinkSet` row in the same batch. `MAX_RESULTS` (`act.rs:442`) is 5: a row makes at most 4 results today (counters, a deathtouch mark, loyalty or defense removed, lifelink), 5 with the `wither-also-marks-damage` engine point, so the slice raises it to 6. `DamageDealt`'s write-set (`docs/hld/spec/events.toml:276`) does not change. |
-| reader | an atom answered in `gx-core` before the filter runs, as `BLOCKED_BY_SOURCE` is (`gx-core/src/control/combat/mod.rs:553`): per candidate, first bit 54 `WAS_DEALT_DAMAGE_THIS_TURN` (one load; clear means no scan), then one pass over the used link rows for (owner, `DAMAGE_PAIR`, tag). The 20 cards of the first slice read it in a dies trigger's look-back state (CR 603.10a), before the batch writes anything. |
-| size at four seats | 8 B a row in the existing pool of S/2 = 320 rows that CR 607 links and every engine mark share (01, links pool row; 2,600 B), so 0 new bytes. Rows a turn: the distinct (permanent source, damaged object) pairs of a program with a reader; a combat writes at most two a block pair, and there are at most 160 block pairs (01, block pairs row), so the worst case is over the pool. A full pool is a counted capacity stall (`Capacity::Links`, `link.rs:138`), never a dropped row; per-turn ids are never reclaimed (`link.rs:82` reclaims only ids from `0x7F00` and card links). The first slice measures the peak live rows over the soak and commander-policy runs and states it. |
-| clears | `clear_turn_marks` frees every per-turn row as the next turn begins (`gx-core/src/control/activate/costs/loyalty.rs:374`, the per-turn test at `:434`), not at cleanup: a creature that dies in the cleanup step (CR 514.3a) still reads the turn. A zone move frees nothing. |
-| last-known information | a row names both objects by reference, so a source or recipient that has left still matches by the reference its event or LKI holds until the sweep; the new object a move makes has a new incarnation and never matches (CR 400.7, 608.2h). The tag keeps 4 incarnation bits, as every tag-valued mark does: an alias needs one slot reused 16 times in a turn (`INFERRED`: never seen). The id joins `TAG_VALUED` (`marks.rs:363`) so the blob's canonical order rewrites the value (`gx-blob/src/canon/rewrite.rs:29`). |
+| writer | `gx-core::act::damage_results` (`act.rs`), for each positive damage row to an object from a permanent: one load of a program fact, and only in a program that reads a pair a `LinkSet` row in the same batch. `MAX_RESULTS` (`act.rs`) is 5: a row makes at most 4 results today (counters, a deathtouch mark, loyalty or defense removed, lifelink), 5 with the `wither-also-marks-damage` engine point, so the slice raises it to 6. `DamageDealt`'s write-set (`docs/hld/spec/events.toml:276`) does not change. |
+| reader | an atom answered in `gx-core` before the filter runs, as `BLOCKED_BY_SOURCE` is (`gx-core/src/control/combat/mod.rs`): per candidate, first bit 54 `WAS_DEALT_DAMAGE_THIS_TURN` (one load; clear means no scan), then one pass over the used link rows for (owner, `DAMAGE_PAIR`, tag). The 20 cards of the first slice read it in a dies trigger's look-back state (CR 603.10a), before the batch writes anything. |
+| size at four seats | 8 B a row in the existing pool of S/2 = 320 rows that CR 607 links and every engine mark share (01, links pool row; 2,600 B), so 0 new bytes. Rows a turn: the distinct (permanent source, damaged object) pairs of a program with a reader; a combat writes at most two a block pair, and there are at most 160 block pairs (01, block pairs row), so the worst case is over the pool. A full pool is a counted capacity stall (`Capacity::Links`, `link.rs`), never a dropped row; per-turn ids are never reclaimed (`link.rs` reclaims only ids from `0x7F00` and card links). The first slice measures the peak live rows over the soak and commander-policy runs and states it. |
+| clears | `clear_turn_marks` frees every per-turn row as the next turn begins (`gx-core/src/control/activate/costs/loyalty.rs`, which also holds the per-turn test), not at cleanup: a creature that dies in the cleanup step (CR 514.3a) still reads the turn. A zone move frees nothing. |
+| last-known information | a row names both objects by reference, so a source or recipient that has left still matches by the reference its event or LKI holds until the sweep; the new object a move makes has a new incarnation and never matches (CR 400.7, 608.2h). The tag keeps 4 incarnation bits, as every tag-valued mark does: an alias needs one slot reused 16 times in a turn (`INFERRED`: never seen). The id joins `TAG_VALUED` (`marks.rs`) so the blob's canonical order rewrites the value (`gx-blob/src/canon/rewrite.rs`). |
 | hot path | a program with no reader pays one fact load per damage row. With one: one `LinkSet` (a scan of the pool's free bitmap, 8 B and a free word journalled) per damage row to an object, and per filtered candidate one load plus a pool pass only when bit 54 is set. |
 
 </details>
 
 **A player damaged by the candidate** (CR 120.3a). A seat mask per source, 8 bits at eight seats: more
-than the facts word's 6 free bits (58 to 63, `gx-state/src/facts.rs:157`), so a per-turn row like the pair.
+than the facts word's 6 free bits (58 to 63, `gx-state/src/facts.rs`), so a per-turn row like the pair.
 
-- Combat damage is already recorded: `DAMAGE_SEAT` and its reader `damage_seats` (`marks.rs:606`). The 2
+- Combat damage is already recorded: `DAMAGE_SEAT` and its reader `damage_seats` (`marks.rs`). The 2
   combat cards need lowering only.
 - Any damage takes a new id `DAMAGE_SEAT_ANY` (`0x7E0C`), written at the same point
-  (`toxic::seat_results`, `toxic.rs:74`) behind the same gate: one row per source that dealt damage to a
+  (`toxic::seat_results`, `toxic.rs`) behind the same gate: one row per source that dealt damage to a
   player this turn, at most one a permanent.
 - It clears, outlives a departure and costs as the pair does. `gx-encode`'s seat-relative rewrite of
-  seat-mask marks (`gx-encode/src/view/grants_links.rs:270`) takes the id.
+  seat-mask marks (`gx-encode/src/view/grants_links.rs`) takes the id.
 
 **Blocked by a given creature this combat** (CR 509.1h, 506.4). The engine already keeps this pair.
 
 - Where: the block pairs while both are in combat (`docs/hld/layouts/10-block-pair.toml`); a departed
-  blocker's attackers in its LKI spill (`lki_spill_kind::BLOCKING`, `facts.rs:92`, written by
-  `gx-state/src/event/emit/triggers/spill/attached.rs:187`); read by `Filter::BlockedBy`
-  (`gx-ir/src/filter.rs:394`).
+  blocker's attackers in its LKI spill (`lki_spill_kind::BLOCKING`, `facts.rs`, written by
+  `gx-state/src/event/emit/triggers/spill/attached.rs`); read by `Filter::BlockedBy`
+  (`gx-ir/src/filter.rs`).
 - Needed: the lowering, and the LKI branch for a target. The card destroys its target and then reads it,
-  so the blocker has left; today only the source takes that branch (`combat/mod.rs:588`, `src && ...`).
+  so the blocker has left; today only the source takes that branch (`combat/mod.rs`, `src && ...`).
 - No storage and no clear of its own: the table clears at CR 511.3.
 - Gap, stated in the rules doc: an attacker removed from combat after it was blocked has lost its pair
-  (`emit/combat.rs:647`) and is not matched.
+  (`emit/combat.rs`) and is not matched.
 
 **Creatures of a type attacked this combat** (CR 508.1, 603.4). The one card asks it as the intervening
 "if" of a trigger on its controller's attack. As for pack tactics (#3653), it is read once at the attack,
@@ -1048,13 +1051,13 @@ CR id (`INFERRED`: two objects).
 **Attacked or blocked this combat, per object** (CR 506.4, 508.1, 509.1, 511.3). What exists does not
 answer it:
 
-- `ATTACKED_SEAT` (`facts.rs:173`) outlives a removal from combat but is 0 for an attack on a planeswalker
+- `ATTACKED_SEAT` (`facts.rs`) outlives a removal from combat but is 0 for an attack on a planeswalker
   or a battle; bit 55 spans every combat of the turn; a combatant row is zeroed when its creature is
-  removed from combat (`emit/combat.rs:8`).
+  removed from combat (`emit/combat.rs`).
 - It would take two facts bits, 58 attacked this combat and 59 blocked this combat (0 new bytes), set by
   the `DeclareAttacker` and `DeclareBlocker` folds: one OR in each.
 - They would stay through CR 511.3 so the end of combat step reads them (CR 511.2), clear as the next
-  combat begins (`emit/combat.rs:594`), as a turn begins and on a zone move, and go into the LKI facts spill
+  combat begins (`emit/combat.rs`), as a turn begins and on a zone move, and go into the LKI facts spill
   as bits 53 to 57 do.
 - It serves **0 cards** alone and is dropped from the split. It comes back as a few lines in the first
   slice of the end-of-combat trigger point that needs it (1 card with that point, 5 with

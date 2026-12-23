@@ -171,7 +171,7 @@ use crate::berserk::{self, Berserk};
             Baseline::Berserk(p) => p.note(),
 ```
 
-On main today the same `impl` also forwards `forced` (since #2571). `berserk` does not override it, and the trait's default answers `false` ("ask as usual"), so the nine lines above compile and play unchanged at `d2a0409e3` and on main; a bot that overrides `forced` adds `Baseline::Berserk(p) => p.forced(kind),` as a tenth.
+On main today the same `impl` also forwards `forced` (since #2571). `berserk` does not override it, and the trait's default answers `false` ("ask as usual"), so at `d2a0409e3` the nine lines above are enough. On main the `match` in `Baseline::forced` names every variant, so a new bot also needs a tenth line there: `Baseline::Berserk(p) => p.forced(kind),`.
 
 </details>
 
@@ -459,7 +459,7 @@ plug-in encoder of gaussian's own test, renamed (`crates/gx-encode/tests/conform
 
 | Call | What it does |
 |---|---|
-| `Registry::builtin()` then `register_seat(Box::new(Tally))` | your registry: the reference encoder `rows/1` and yours |
+| `Registry::builtin()` then `register_seat(Box::new(Tally))` | your registry: the built-in encoders `rows/1`, `rows/2` and `rows/4`, and yours |
 | `NetHeader::new(TALLY.name, TALLY.hash()).resolve_seat(&encoders)` | what loading a net does: the name and schema hash a net was trained under must match a registered encoder, or the load is refused |
 | `kit::check_seat(&Tally, store, None, Some(&pending), seed)` | the conformance kit at one decision, for every seat: bounds, refusals, no allocation, and the same bytes after every card the seat cannot see is shuffled |
 

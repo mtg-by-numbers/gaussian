@@ -4,7 +4,7 @@ This page plans the path from the reference server ([17](17-wire-protocol.md),
 [17](17-wire-protocol.md#worked-example-the-life-of-one-answer)) to a service with
 users, tables, stored games and history. It says what the server does now
 and proposes the rest, with the alternatives named. Terms:
-[glossary](../glossary.md); decisions [D1 to D24](00-decisions.md) win over
+[glossary](../glossary.md); decisions [D1 to D31](00-decisions.md) win over
 this page.
 
 ### What the server does now
@@ -44,7 +44,7 @@ pool, at most `--tables N` of them.
 
 | Decision | Chosen | Alternatives | Why |
 |---|---|---|---|
-| The program of a table | one program of the whole lowerable release, loaded once per process; decks are card names of it | a program linked per game from its deck lists | `gx-bench::real_cmdr::link` can link one per table from its lists (`Pool::load` once per process, `link` per table, `Linked::check` per deck); tables do not use it yet |
+| The program of a table | one program of the whole lowerable release, loaded once per process; decks are card names of it | a program linked per game from its deck lists | `gx-bench::real_cmdr::link` can link one per table from its lists (`Pool::load` once per process, `link` per table, `Linked::check` per deck). `gx-web`'s lobby tables use it; `gx-server`'s tables do not |
 | Deck facts | identity, produced colours and land types from each card's faces (`gx-compile::layout::deck_facts`), kinds from its row, the legality word from the release's statuses ([15](15-everything-in.md) "Legality word") | legal in every field | every format row's check (Commander and constructed alike) refuses a card banned or not legal in its field (CR 100.2a), since the census pool holds every card with a legal, restricted or banned status in any tracked paper format |
 | Deck size | at most 100 cards per seat on this server | the format row only | the four-seat store keeps 160 slots per seat; a format with no maximum must not fill them |
 | Bot seats' decks | the server's default decks (the bench's four), by seat | a deck in `create` | a bot makes no deck choice; a person's deck is the one checked |
@@ -309,7 +309,7 @@ record itself must stay whole to replay.
 | Needs engine work | Why | Status |
 |---|---|---|
 | seat view and redaction in the core | spectators and history must use the one visibility rule, not the server's copy of it | built: `gx-view::seat_view` redacts slots and links, `gx-blob::redact` redacts a blob per seat |
-| game creation over the wire | a game from deck lists needs a program holding their cards | built over the whole release's program ([`real.rs`](../../crates/gx-server/src/real.rs)); a program linked per game waits on `gx-compile::link` |
+| game creation over the wire | a game from deck lists needs a program holding their cards | built over the whole release's program ([`real.rs`](../../crates/gx-server/src/real.rs)); `gx-web` links one program per lobby table with `gx-bench::real_cmdr::link` |
 | formats beyond four seats | the session is typed to `store::n4` | `n8` layout exists ([`store.rs`](../../crates/gx-state/src/store.rs)); planned (D30): the session takes the play layout, two seats under the two-seat build |
 | a WebSocket or binary transport | `deny.toml` allows no crate for it | a bridge process avoids it |
 | leaving the game through a session | concession and timeouts | concession built; the engine withdraws every decision of a left seat, the session answers none for it |

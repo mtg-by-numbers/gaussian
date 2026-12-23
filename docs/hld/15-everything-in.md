@@ -668,8 +668,8 @@ stops and counts one capacity stall): turns, decisions, casts, commander
 casts, winners and how each seat lost, stalls (a failure line each) and census
 families reached. A list that failed the deck check is not played (one line
 says why; `--strip` plays the compiling lines of a failed list as a smoke test),
-and a list with two commanders is refused for play with the line "two
-commanders are not supported yet" (the report still covers it). Lists and reports stay outside the repository; the JSON path is
+a list with two commanders is seated and played, and a list with more than two is
+refused for play (the report still covers it). Lists and reports stay outside the repository; the JSON path is
 refused inside it.
 
 **Real lists with stand-ins** (`gx-bench --decks <list>... --standins [--play N]`):

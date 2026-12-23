@@ -182,6 +182,9 @@ not collected at all, so it neither forbids, requires nor charges.
 
 </details>
 
+The rows are the solver's models. The check kinds the program carries are
+`gx_prog::combat::Kind`, and their names differ from these.
+
 **Landwalk** (built, w7-mech; extended for layer-6 grants and non-basic
 variants, CR 702.14a, 702.14b, 702.14c, 613.1f). Landwalk is a `BlockForbid`
 whose blocker side is the defending player: a landwalk byte packs basic land
@@ -344,7 +347,8 @@ toxic (`kw::TOXIC`) also stages poison counters equal to its total toxic
 value: the printed value (`Face::toxic`) plus each layer-6 grant that reaches
 it, replayed in walk order at the event (CR 702.164a-c, 613.1f, 120.3g; see
 [06-layers](06-layers.md)). Trample over planeswalkers
-(702.19c, 702.19e) has no keyword bit yet and is not built.
+(702.19c, 702.19e) is a face flag and not a keyword bit; the assignment reads it
+(`gx-core::control::combat::assign`).
 
 Lethal for an assignment reads `chars` toughness and the `DAMAGE` facet; a
 deathtouch source needs 1 (702.2c). The running total of this step's earlier

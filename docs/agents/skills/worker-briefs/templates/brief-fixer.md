@@ -41,5 +41,5 @@ Fixes will add cost; look for ways to recover it structurally. Measure before an
 
 ## Finish and report
 
-`{RUN} cargo test --workspace`, then `{RUN} tools/gate.sh > .spike/gate.log 2>&1; tail -3 .spike/gate.log`, ending `gate: PASS`.
+`{RUN} cargo test -p CRATE` for each crate you changed (never `--workspace`), then `{RUN} tools/gate.sh > .spike/gate.log 2>&1; tail -3 .spike/gate.log`, ending `gate: PASS`.
 Handoff at `{HANDOFF_PATH}`: per item fixed, already fixed (the test named) or wrong; rule ids; decisions; doc conflicts and doc owed; bench before and after; ledger; files touched. Final message: its summary in {N} lines or fewer.

@@ -7,6 +7,9 @@ the store. Layer 1 of the `chars` walk turns the two into copiable values: a
 4-byte **copy value** that a copy effect can snapshot by value. No frame has its
 own code path through `chars`.
 
+Merged permanents (CR 731) are not playable yet: the store and the view handle
+`SetFace{MERGE}`, but no op or program emits it (#2377).
+
 Every face change is one event, `SetFace` with a face-change code (D5); a spell
 copy is a new object created through `act`. Mechanism: the layer walk in
 [continuous effects and layers](06-layers.md). Terms:

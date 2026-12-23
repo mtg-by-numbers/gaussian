@@ -6,7 +6,7 @@ A person plays gaussian through a **session**: one seated game held by
 actions once as **options** with stable ids, takes an **answer** back, checks
 it against what it listed and applies it; every seat is sent only what it may
 see (CR 400.2), and bot seats read the same lines a person's client reads.
-Terms: [glossary](../glossary.md); decisions [D1 to D24](00-decisions.md) win over this page.
+Terms: [glossary](../glossary.md); decisions [D1 to D31](00-decisions.md) win over this page.
 
 | At a glance | |
 |---|---|
@@ -55,7 +55,7 @@ replayable (determinism, export).
 |---|---|---|---|
 | Encoding | JSON objects, one per line; a version number in every message | a binary frame; the state blob's sections | readable in a terminal and a browser; a seat view of the blob needs the redaction in `gx-blob::redact` (12) |
 | JSON code | the writer is hand-written in `gx-server::json`; the reader is `gx-front::json` | a third-party JSON crate | `deny.toml` allows no JSON crate; `gx-front` needs only `gx-ir`, so sharing its reader makes no cycle |
-| Transport | TCP with JSON lines | WebSocket | `deny.toml` allows no WebSocket crate, and a hand-written WebSocket framing is not worth its risk before the browser client exists; the browser client needs a WebSocket bridge or that crate allowed |
+| Transport | TCP with JSON lines | WebSocket | `deny.toml` allows no WebSocket crate, and a hand-written WebSocket framing is not worth its risk; the browser client runs over HTTP and Server-Sent Events through `gx-web`, so it needs none |
 | Option id | the engine's action code (class and operand, [04](04-control-stack.md)) | the option's index in the list | an index changes when the list changes; a code names the same action every time it is listed |
 | Validation | the answer's tag must be the posed decision's, its seat the answering seat, each id listed | trust the client's index | the client sends intents only; a refused answer changes nothing |
 | Declarations | several ids in one answer, all or none; a declaration is a set (CR 508.1, 509.1), so the session sorts the ids before applying them: an attack's into option-list order, a block's by attacker row, then blocker slot, which keeps one menace attacker's blockers adjacent (CR 702.111b) (an id the decision does not list is refused with its name), and the declaration stays open until `done` because another creature could still be added; any other multi-id answer keeps its order. The session copies the store and `derived` first and restores both on any refusal | one id per message only | D16's whole-board form; a bad id half-way must leave no attacker declared |
@@ -387,8 +387,8 @@ From this protocol they need:
 
 ## Adapter to the reference web client
 
-gaussian's own client ([21](21-web-client.md), `web/`) speaks this same adapter
-for a table, and adds the lobby's routes; every table route below is per table
+The pinned reference client with gaussian's overlay ([21](21-web-client.md)) speaks this same
+adapter for a table, and `gx-web` adds the lobby's routes; every table route below is per table
 id and seat token, for the default table and each lobby table alike.
 
 ![Adapter to the reference web client](img/17-adapter-to-the-reference-web-client.svg)
@@ -698,8 +698,7 @@ computed in `view` from the `known` mask, though `gx-view::seat_view` and `gx-bl
 | XMage | not read for this page | not read | not established | as above |
 | phase.rs | not read for this page | not read | not established | as above |
 
-The comparison of host protocols waits on the browser client, whose
-transport it would inform.
+The host protocols have not been compared.
 
 ## Scenarios
 

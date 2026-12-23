@@ -132,9 +132,9 @@ enumerated from). The cost is a copy of `count` codes per mark; it touches the
 | Illegal actions | the journal's undo mark, opened by `Cast` or `Activate` at 601.2a and closed at `CastCommitted` ([D6](00-decisions.md)) | copy the whole state (XMage, phase.rs); compensating events (gorge) | Cost is the events the attempt emitted ([03](03-events-journal.md)); works under `NoJournal`. |
 | Loop detection | a masked fingerprint of the store at armed `Priority` pushes, kept in the `Game` frame | byte equality of the store; a turn or action cap | Incarnations and timestamps grow every cycle, so raw bytes never repeat (CR 400.7, 613.7). |
 | Shortcuts | a seat-proposed run of action indexes, applied with `apply_run` | auto-pass flags inside the engine | CR 733.2 is a negotiation between players; the engine checks each action of the run when its turn comes. |
-| Sets a routine builds (planned) | a set tail inside the `Resolve` frame, k x S/8 bytes, sized at push from the routine | a store pool of ObjRef lists; one fixed tail of 6 sets in every `Resolve` | no new store bytes ([D17](00-decisions.md)); 93% of abilities have no set and keep 56 bytes ([02](02-ir-program-filters.md#set-registers)). CR 608.2c |
-| Cast during resolution (planned) | the `CAST` op pushes a `Cast` frame above `Resolve`; `CastCommitted` pops back to `Resolve` with no priority | resolve first, then cast at the next priority | CR 608.2g: the spell is cast mid-resolution and the resolution continues; the `Cast` frame reads `below` to know it. |
-| Vote (planned) | the `VOTE` op pushes `Choose` of kind vote, one decision per vote, into a tally register | a vote frame kind of its own | the `Choose` frame already walks seats in turn and delivers each answer; CR 701.38a, 701.38d |
+| Sets a routine builds | a set tail inside the `Resolve` frame, k x S/8 bytes, sized at push from the routine | a store pool of ObjRef lists; one fixed tail of 6 sets in every `Resolve` | no new store bytes ([D17](00-decisions.md)); 93% of abilities have no set and keep 56 bytes ([02](02-ir-program-filters.md#set-registers)). CR 608.2c |
+| Cast during resolution | the `CAST` op pushes a `Cast` frame above `Resolve`; `CastCommitted` pops back to `Resolve` with no priority | resolve first, then cast at the next priority | CR 608.2g: the spell is cast mid-resolution and the resolution continues; the `Cast` frame reads `below` to know it. |
+| Vote (not built: no `VOTE` op) | the `VOTE` op pushes `Choose` of kind vote, one decision per vote, into a tally register | a vote frame kind of its own | the `Choose` frame already walks seats in turn and delivers each answer; CR 701.38a, 701.38d |
 | A search's finds | one `Choose` kind, `LIBRARY`: the frame holds a second slot bitset after the pick set, the **candidates**, marked once when the choice is posed (each card of the searcher's library through `pf::test`); the picks are delivered whole into set register `s0` of the `Resolve` frame (`resolve::put_set`) | one kind per question ("find", "top N"); a pool of `ObjRef` lists; a filter kept in the frame and re-run for every legal list | a search may find fewer, or none (CR 701.23b), so `min` is 0 unless the search names no quality and an exact count; the legal list is the candidates and `DONE`, no card twice; a seat that left delivers nothing (CR 800.4a); the searcher looks at the cards it may find (one `LookAt` row each, posed with the choice, shown to it alone). The scry and surveil split is a second use of the same kind (below). CR 701.23, 608.2c |
 | A scry's or surveil's cards | the same `LIBRARY` kind; the op keeps its own state in the `Resolve` frame's `aux` word and restarts at itself after each answer; the frame's candidates are the top cards at the positions the op names (`begin_top`); every answer lands in `s0` and is read back as a position | a second kind (`LIBRARY_TOP`) with its own table row and file; the order held in the frame; one `LibraryOrder` row per pick | no new kind and no new frame bytes: the first answer (any number of the top `n`: min 0, max `n`) names the cards that go to the bottom (scry) or the graveyard (surveil); each end of two or more cards is then ordered by one pick per position (min = max = 1, the last card of an end no choice); one `LibraryOrder` row per end that moves, then, for surveil, a `ZoneMove` per card put into the graveyard. `n` is at most 6 (the state word holds five order picks); the compiled routine asks for `s0` through a `SET_OP s0, s0, #0` clear after the op. CR 701.22a, 701.25a |
 | A card name (`NAME`) | one `Choose` kind, `NAME` (`ckind = 9`), posed by `CHOOSE_VALUE dst, #0, seat`; no candidate bitset: the legal list has `S + U` ascending `CHOOSE \| idx` codes with no `DONE` (`min = max = 1`), where `S = Program::choosable_names().len()` is the in-game shortlist and `U = Program::name_count()` is the format-legal release name table (`0..U`); `idx < S` delivers `choosable_names()[idx]` and `idx >= S` delivers `idx - S` into register `reg` of the `Resolve` frame (`resolve::put_reg`) | a candidate bitset in the frame; passing raw name ids as action operands; storing chosen names in a store pool; copying the full table into `Scratch` | full CR 201.4 card-name universe with no new frame bytes and no allocation; duplicates between shortlist and table are harmless (two codes, one outcome); `Sink::nth(i)` stops at entry `i`, so replay costs at most `i` pushes; `S + U == 0` skips the choice with `reg = 0` (CR 101.3); `S + U` is exact, never truncated, and at most `NAME_MAX` = 65,534 (`Decision.count` is a u16 and `u16::MAX` means no list), past which the pose is a counted capacity stall, guarded in CI by `gx-bench`'s `name_universe` test; a seat that left delivers nothing and leaves `reg = 0` (CR 800.4a); replay is byte-equal from `ChoiceMade` (`CHOOSE \| idx`). |
@@ -205,8 +205,8 @@ eight seats.
 | `Priority` | pass counter, live seats, reserved `team_passed` mask ([15](15-everything-in.md)) | 16 | 16 | yes | 04 |
 | `Cast` | object, ability, undo mark, modes, cost plan | 64 | 64 | yes: the announcements, targets and mana window, as `Choose` ([topic](#posed-decisions)) | [05](05-cast-resolve.md) |
 | `Activate` | as `Cast` | 64 | 64 | no (a payment refused rolls back to its mark) | [05](05-cast-resolve.md) |
-| `Resolve` | object, routine, 8 registers, the op's batch count `iter` and saved word `aux`; pc is the op index; a set tail of k set registers when the routine declares k > 0, and, when the object has object-capable targets, `lki_n` 72-byte target LKI entries after the sets ([04-frame-resolve-lki](layouts/04-frame-resolve-lki.toml), CR 608.2h) (planned, [02](02-ir-program-filters.md#set-registers)) | 56, or 64 + 80k + 64m | 56, or 64 + 160k + 64m | no (pushes `Choose`, or `Cast` from the planned `CAST` op) | 04, stages in [05](05-cast-resolve.md) |
-| `Choose` | choice kind, bounds, filter, destination frame and register (8 + i: set register i, planned), then a pick set of one bit per slot | 24 + pad8(S/8) = 104 | 184 | yes | 04 |
+| `Resolve` | object, routine, 8 registers, the op's batch count `iter` and saved word `aux`; pc is the op index; a set tail of k set registers when the routine declares k > 0, and, when the object has object-capable targets, `lki_n` 72-byte target LKI entries after the sets ([04-frame-resolve-lki](layouts/04-frame-resolve-lki.toml), CR 608.2h) ([02](02-ir-program-filters.md#set-registers)) | 56, or 64 + 80k + 64m | 56, or 64 + 160k + 64m | no (pushes `Choose`, or `Cast` from the `CAST` op) | 04, stages in [05](05-cast-resolve.md) |
+| `Choose` | choice kind, bounds, filter, destination frame and register (8 + i: set register i), then a pick set of one bit per slot | 24 + pad8(S/8) = 104 | 184 | yes | 04 |
 | `TriggerOrder` | the header and the round's bound (the batch of the round's first put, CR 603.3b: a row of that batch or later waits for the next round); the placing seat, its rows and their order are read from the store's pending area each time, never kept in the frame (D1: a fork or rollback poses the same list); listing finds the seat from one pass of controller bits and `nth` stops at its entry | 16 | 16 | yes | [08](08-triggers.md); no layout TOML, size from this row |
 | `Sba` | batch id, step, count; one slot bitset of pending actions per object SBA check (24, scales), 6 seat masks ([D21](00-decisions.md)) | 1,944 | 3,864 | no (pushes `Choose`) | [09](09-sba.md) |
 | `Replace` | applied and candidate sets over `repl_index` entries (scales), decider, cursors, then the staged event batch inline, 16 B per event (k events), the waiting rows' applied sets as m runs, and the batch's payload (p words) | 64 + 16k + pad8(24m + 2p) | 104 + 16k + pad8(44m + 2p) | yes: it poses its own replacement choice, since a `Choose` record cannot hold an entry set; pushed only when a replacement choice is needed | [07](07-replacement.md) |
@@ -232,7 +232,7 @@ The 04-owned payloads:
 
 ![Resolve frame set tail, 96 bytes at four seats with one set](img/04-frame-resolve-sets.svg)
 
-The set tail (planned) follows the 48 bytes above. k is the routine's set
+The set tail follows the 48 bytes above. k is the routine's set
 register count, 0 to 6, so k = 0 keeps today's frame. `collect` and `batch`
 name the one register the running op gathers into ([02](02-ir-program-filters.md#set-registers)).
 When the object has object-capable targets (a spec with `zones != 0`), the
@@ -254,7 +254,7 @@ fields stay aligned ([D7](00-decisions.md)). A pass uses 128 bytes; a cast
 inside a resolution, with a mana ability whose event is replaced and a choice
 open, uses 408; an SBA pass with a legend-rule choice uses 2,080; an SBA pass
 whose 80-event batch waits on a replacement choice uses 3,424. A cascade whose
-routine holds two set registers, casting with a choice open, uses 432 (planned).
+routine holds two set registers, casting with a choice open, uses 432.
 The capacity is 6 x S bytes, 3,840 at four seats and 7,680 at eight, so that a
 board wipe in a Commander game with two replacement effects out fits.
 
@@ -369,7 +369,9 @@ fn apply<J, L, G, X>(g, d, log, scratch, tag, i): Result
 `apply` is all or nothing over `ChoiceMade` and the posing frame's `resume`
 (D6), not over the `step` after it: a resume that fails leaves the decision
 pending and the store, the decision record and the `Full` log as they were. The
-guard is a savepoint under an open mark, else a mark of its own.
+guard is a savepoint under an open mark, else a mark of its own. A priority pass skips the
+guard when no mark is open or the mark buffer has 128 bytes free, because its writes cannot
+then fail.
 
 A priority cast or activation (`CAST`, `ACTIVATE`; 601.2a, 602.2a) answered with
 no mark open skips the guard: its `begin` opens the action's own undo mark, so
@@ -393,7 +395,7 @@ Priority handler (CR 117)
   if game.armed: loop_check(g)                                             // 733.4
   return NeedDecision{seat: holder, answerer: controller_of(holder), kind: Priority}
 resume(Priority, a):
-  Pass          -> passes += 1; loop_done = 0; emit PriorityTo(next live seat)  // 117.3d, 117.5
+  Pass          -> passes += 1; if not clean or recheck: loop_done = 0, recheck = 0; emit PriorityTo(next live seat)  // 117.3d, 117.5
   SpecialAction -> run routine; passes = 0                                 // 116.3
   ManaAbility   -> run it inline; passes = 0                               // 117.4, D17
   Cast/Activate -> push Cast or Activate; passes = 0 at CastCommitted      // 117.3c
@@ -401,9 +403,11 @@ resume(Priority, a):
 
 The holder seat lives in the store header (`TURN`, written by `PriorityTo`);
 the frame keeps only the counter. A pass with an empty stack costs one
-dispatch, one 4-byte `FrameSet` (the counter, the live mask and the flags, so
-the pass also re-arms the 117.5 loop), one `PriorityTo` and one enumeration of
-the holder's `cast_cand` entries. A seat that leaves shrinks the frame's live
+dispatch, one 4-byte `FrameSet` (the counter, the live mask and the flags), one
+`PriorityTo` and one enumeration of the holder's `cast_cand` entries. A pass is **clean** when
+`sba_cand` is fresh and empty and no trigger is pending as the answer arrives. A clean pass
+keeps `loop_done`, so the next seat gets priority without the hooks (#6618). Any other pass
+clears it, and so does the first pass after a quiet `Sba` pass (the `RECHECK_SBA` flag). A seat that leaves shrinks the frame's live
 mask and lowers `passes` once for each departed seat among those that passed
 before the holder. The counter resets only when the action completes, so a
 rolled-back cast leaves it as it was (CR 734.2).
@@ -412,7 +416,8 @@ rolled-back cast leaves it as it was (CR 734.2).
 frame's `QUIET` flag bit as it pops ([09](09-sba.md); CR 704.3). On the next
 entry the SBA hook sees the mark, skips the check and leaves the mark set. If the
 trigger hook is idle too, the handler clears the mark in the one flags write that
-sets `loop_done`, so a quiet pass costs that write alone. If the trigger hook
+sets `loop_done`, so a quiet pass costs that write alone. The same write sets
+`RECHECK_SBA`, so the next pass runs the loop again. If the trigger hook
 pushes a `TriggerOrder` frame, the loop clears the mark right after the push, so
 the entry after that frame pops checks state-based actions again (CR 117.5,
 603.3). The SBA hook writes the flags byte to clear `loop_done` only when the
@@ -454,7 +459,7 @@ one borrow of the frame bytes, and the handler goes on from those values.
   returned permanent's summoning sickness: it has been its controller's since the
   turn began (CR 611.2b, 302.6), while `TurnBegin`'s own clear ran before the
   durations ended.
-- **Cast during resolution (CR 608.2g), planned.**
+- **Cast during resolution (CR 608.2g).**
 
 ![Resolve at a CAST op: optionally choose a card, push Cast, then pop on commit or roll back and continue.](img/04-cast-op-flow.svg)
 
@@ -466,7 +471,8 @@ over-cap spell rolls back. The cast card leaves the `CAST` op's candidate set by
 the sweep; a rolled-back card is cleared from it by the op, so each card is
 offered once and several go in the caster's order (608.2g).
 
-**Choices into a set, votes and new targets (planned).** All three reuse the
+**Choices into a set, votes and new targets.** Built: choices into a set, and new targets
+(`CHANGE_TARGETS`, CR 115.7a). Votes are planned: no `VOTE` op exists. All three use the
 `Choose` frame and its one-decision-per-pick legal list (`CHOOSE | option` in
 slot order, then `DONE` once `min` picks are made).
 
@@ -604,7 +610,7 @@ and new holders, and no `chars`, `ce` or index entry moves.
 - The bottom frame is always `Game`; exactly one `Turn` frame exists while a turn is in progress.
 - Every frame's `size` is a multiple of 8 and `below` names the previous header; walking `below` from `top` visits `depth` frames.
 - A decision exists exactly when `step()` returned `Decision`; its `frame` is the offset of a frame that poses decisions.
-- While an undo mark is open, the bytes below the marking frame do not change, except set-tail words of a `Resolve` frame written by the sweep, each saved by an `UndoRec` (planned, [02](02-ir-program-filters.md#set-registers)).
+- While an undo mark is open, the bytes below the marking frame do not change, except set-tail words of a `Resolve` frame written by the sweep, each saved by an `UndoRec` ([02](02-ir-program-filters.md#set-registers)).
 - A `Resolve` frame's set tail has k = the routine's set count, and `collect` is none whenever no op is running.
 - No event is emitted between `StepEnd` and the next `StepBegin` (CR 500.12).
 - `verify` re-enumerates `legal` at every `apply` and compares with the `Scratch` list.

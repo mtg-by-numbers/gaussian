@@ -1043,13 +1043,13 @@ beside the corpus-free ones, which stay. `repl-order-card` (`template::repl_card
 and the second's differences follow them.
 
 - **Picking by IR.** The one place the family reads the lowered card is the choice of card: the
-  matcher walks `Corpus::faces` (`template/face.rs:229`, Oracle-id order) for printed records with a
-  replacement, lowers each with `Index::lower_one` (`gx-front/src/lower/index.rs:232`) and keeps a
-  card whose `card.abilities` (`gx-ir/src/card.rs:66`) hold exactly one `Ability::Replacement`
-  (`gx-ir/src/ability.rs:538`), whose member is one of `GainLifePlus` (`:205`), `GainLifeTimes`
-  (`:295`), `DamageMultiply` (`:220`), `DamagePlus` (`:305`) or `PreventDamageAmount` (`:271`), with
+  matcher walks `Corpus::faces` (`template/face.rs`, Oracle-id order) for printed records with a
+  replacement, lowers each with `Index::lower_one` (`gx-front/src/lower/index.rs`) and keeps a
+  card whose `card.abilities` (`gx-ir/src/card.rs`) hold exactly one `Ability::Replacement`
+  (`gx-ir/src/ability.rs`), whose member is one of `GainLifePlus`, `GainLifeTimes`,
+  `DamageMultiply`, `DamagePlus` or `PreventDamageAmount`, with
   plain filters: any source or one its controller controls, the players all, "you" or "your
-  opponents", and not combat damage only. A gated member (`OnYourTurn`, `:456`; `When`, `:461`) does
+  opponents", and not combat damage only. A gated member (`OnYourTurn`; `When`) does
   not qualify.
 - **Only real cards.** A scenario with an `oracle` def has only `oracle` defs ("Oracle faces"), so a
   real card cannot take the place of one invented effect. A case is two kept cards of one event kind
@@ -1061,10 +1061,10 @@ and the second's differences follow them.
   reaches "you" is the affected seat's; one that needs a source of yours or reaches opponents is
   seat 1's, which casts the spell.
 - **Deterministic.** The shape class is the member's variant and its number (`damage-times-2`).
-  Cards go through `expand::pick` (`template/expand.rs:60`): classes in key order, each walked by
-  `fnv1a` of the Oracle id (`:44`), 3 per class that compile and whose printed record the reader
+  Cards go through `expand::pick` (`template/expand.rs`): classes in key order, each walked by
+  `fnv1a` of the Oracle id, 3 per class that compile and whose printed record the reader
   reads, and the first 500 cases in pair order. The bytes depend on the release only through which
-  ids it holds and what they lower to, so the same pin (`gx-front/src/ogram.rs:37`) gives the same
+  ids it holds and what they lower to, so the same pin (`gx-front/src/ogram.rs`) gives the same
   bytes twice. A pin bump may change the picks; its pull request re-runs `gx-template` and states the
   new `X of Y supported passed` line.
 - **Numbers.** The lowered member only chooses the card; it gives no number. The multiplier, the
@@ -1074,7 +1074,7 @@ and the second's differences follow them.
   with exactly one replacement, working on the battlefield, and besides it only keywords, activated
   abilities and casting mechanics (nothing else that could move life); any other record is refused
   and counted with the unsupported cards, not guessed. The expected life is the fold
-  (`interact.rs:29`) over those printed numbers, written from the rule; neither the lowering nor the
+  (`interact.rs`) over those printed numbers, written from the rule; neither the lowering nor the
   engine's result is consulted, so a wrong number in the lowering fails a fact and is not tested
   against itself. The rule of "Templates" that a matcher never reads the lowered card for its
   expected values stands.
@@ -1083,11 +1083,11 @@ and the second's differences follow them.
   (`tpl-repl-order-card-damage-AAAAAAAA-BBBBBBBB-s2-pick-ab`); no printed name, no Oracle text.
 - **A release drops a picked card.** There is no pinned list of picked cards: the walk is redone on
   every run, so a dropped id is simply not met, and the next card of its class in hash order takes
-  the place (`expand.rs:80`). A card that stays but no longer lowers, or compiles, is counted
-  `unsupported` (`face.rs:251`), not run. Neither changes any file by hand; the line's `Y` and
+  the place (`expand.rs`). A card that stays but no longer lowers, or compiles, is counted
+  `unsupported` (`face.rs`), not run. Neither changes any file by hand; the line's `Y` and
   `Z` move and the bump's pull request shows it. A scenario that names an id and was tracked (a
   generated case becomes tracked only when it finds a bug, "Templates") fails `invalid` with
-  `setup:unknown-oracle-id` (`vizier.rs:666`); the bump moves it to the class's next card in the same change.
+  `setup:unknown-oracle-id` (`vizier.rs`); the bump moves it to the class's next card in the same change.
 - **Measured** at the commit this was written against: `repl-order-card: 108 of 108 supported
   passed, 4 unsupported, 0 misfits, 0 findings`, the same bytes twice. A damage case passes until
   the instant has resolved: one round of passes for the spell and one for each card on the

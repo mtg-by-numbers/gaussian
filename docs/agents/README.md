@@ -2,7 +2,7 @@
 
 How gaussian is built by agents and people together: one orchestrator plans, briefs, lands and records; workers write code and docs in their own worktrees. Each skill below is a plain Markdown file any agent or person can follow with a shell and a text editor; no harness, vendor or tool name is assumed.
 
-![How the ten skills hand work on: the tick briefs a worker, the worker's handoff goes to the landing train, then wave-end and the publish round; three rule skills (invariants, measurements, docs-pages) bind the worker.](img/agents-map.svg)
+![How the main skills hand work on: the tick briefs a worker, the worker's handoff goes to the landing train, then wave-end and the publish round; three rule skills (invariants, measurements, docs-pages) bind the worker.](img/agents-map.svg)
 
 Skills: [orchestrate-tick](skills/orchestrate-tick/) · [lanes-worktrees](skills/lanes-worktrees/) · [landing-train](skills/landing-train/) · [wave-end](skills/wave-end/) · [publish-round](skills/publish-round/) · [worker-briefs](skills/worker-briefs/) · [worker-workflows](skills/worker-workflows/) · [invariants](skills/invariants/) · [measurements](skills/measurements/) · [docs-pages](skills/docs-pages/) · [commander-perf-pass](skills/commander-perf-pass/) · [confidence-audit](skills/confidence-audit/) · [lockstep-round](skills/lockstep-round/) · [deck-profile](skills/deck-profile/).
 
