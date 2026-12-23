@@ -67,4 +67,5 @@ p1 choose @three
 tapped @two
 tapped @three
 zone @tide stack
+pool p1 3
 events TriggerPend 1
