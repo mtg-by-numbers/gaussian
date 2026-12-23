@@ -13,6 +13,9 @@ services:
     build:
       context: ../..
       dockerfile: deploy/docker/Dockerfile
+      args:
+        # The commit, for the game records: GX_BUILD_ID=$(git rev-parse HEAD)
+        GX_BUILD_ID: ${GX_BUILD_ID:-}
     image: ${GX_IMAGE:-ghcr.io/mtg-by-numbers/gaussian}:${GX_TAG:-latest}
     init: true
     restart: unless-stopped

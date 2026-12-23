@@ -100,7 +100,8 @@ does not wait for it. A version tag `v*` builds and pushes `ghcr.io/<owner>/<rep
 the version, the short commit and `latest`. A pull request that changes the image's own files
 (`deploy/docker/`, `.dockerignore`, the workflow) builds it without pushing; such a change on
 `main`, or a manual run on `main`, pushes it tagged `main` and the short commit. Ordinary code
-changes do not build it. Actions are pinned by commit sha and the job runs
+changes do not build it. The build argument `GX_BUILD_ID` is the commit a game record names as its engine build
+([18](18-production-service.md)); an image built without it says `unpinned`. Actions are pinned by commit sha and the job runs
 on a GitHub-hosted runner (the gate's own runners carry no Docker); the build cache lives in the registry under `buildcache`.
 
 ![Publishing](img/20-publishing.svg)

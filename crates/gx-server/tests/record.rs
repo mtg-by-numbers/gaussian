@@ -230,17 +230,29 @@ fn a_torn_tail_is_cut_and_a_diverging_record_is_held() {
         e.as_deref().is_some_and(|e| e.contains("diverged")),
         "{e:?}"
     );
+    let mine = pins.engine.clone();
     let other = Pins {
-        engine: "0.0.0-other".into(),
+        engine: "0.0.0+aaaaaaaaaaaa".into(),
         ..pins
     };
     std::fs::write(&p, text).unwrap_or_else(|e| panic!("{e}"));
     let e = record::resume(book, names, &other, &p, false).err();
-    assert!(
-        e.as_deref().is_some_and(|e| e.contains("pins differ")),
-        "{e:?}"
-    );
+    let said = |e: &str| {
+        e.contains("pins differ") && e.contains(&other.engine) && e.contains(&mine)
+    };
+    assert!(e.as_deref().is_some_and(said), "{e:?}");
     let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A record names the build that wrote it, not the workspace version alone, which
+/// every build shares; a build given no id says so.
+#[test]
+fn the_engine_pin_names_the_build() {
+    let id = record::build_id();
+    assert!(!id.is_empty());
+    assert_eq!(id == record::UNPINNED, option_env!("GX_BUILD_ID").is_none_or(str::is_empty));
+    let want = format!("{}+{id}", env!("CARGO_PKG_VERSION"));
+    assert_eq!(Pins::current(&[]).engine, want);
 }
 
 /// Owner order 12-04: a finished record replays with its pins and every
