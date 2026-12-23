@@ -510,10 +510,9 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::LinkSet => self.fold_link_set(ev),
             K::LinkClear => self.fold_link_clear(ev),
             K::PatchAdd | K::PatchRef => self.fold_patch(kind, ev, payload),
-            // 03 `EmptyBatch` (#486): the row names an id already taken.
-            K::EmptyBatch => Ok((ObjRef::NONE, Touched::default())),
-            // 03 `Act`: notification with no store state of its own (CR 701.62b).
-            K::Act => Ok((ObjRef::NONE, Touched::default())),
+            // 03 `EmptyBatch` (#486): the row names an id already taken; 03
+            // `Act`: notification with no store state of its own (CR 701.62b).
+            K::EmptyBatch | K::Act => Ok((ObjRef::NONE, Touched::default())),
             other => Err(EmitError::Unsupported(other)),
         }
     }
