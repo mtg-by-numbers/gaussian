@@ -2291,6 +2291,27 @@ pub const fn event_key(seat_plus_one: u8, obj_ref: u16) -> u32 {
     ((seat_plus_one as u32) << 16) | obj_ref as u32
 }
 
+/// Where in `got`, the triggers put on the stack in order, each trigger of `want` is: `None` for one that was removed
+/// for want of a legal target (CR 603.3d). `None` for the whole when only some triggers of one ability were placed (which
+/// ones cannot be told) or when `got` does not begin with `want` without the removed ones; what follows is another
+/// player's (CR 603.3b).
+pub fn placed_slots<T: Copy + Eq>(want: &[T], got: &[T]) -> Option<Vec<Option<usize>>> {
+    let count = |of: &[T], t: T| of.iter().filter(|&&x| x == t).count();
+    let mut next = 0;
+    let mut slots = Vec::with_capacity(want.len());
+    for &t in want {
+        match count(got, t) {
+            0 => slots.push(None),
+            n if n == count(want, t) && got.get(next) == Some(&t) => {
+                slots.push(Some(next));
+                next += 1;
+            }
+            _ => return None,
+        }
+    }
+    Some(slots)
+}
+
 /// The order trigger `0..places.len()` are numbered in before `order_occurrences` counts them (`canon.rs` grain rule 6,
 /// CR 603.3b, 603.2): by place among the source's triggers, then by event key (`subjects`, [`event_key`]), then by
 /// event order, which is the index. One source's instances of one printed ability so get the same index gaussian

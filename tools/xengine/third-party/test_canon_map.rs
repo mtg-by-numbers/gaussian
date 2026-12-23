@@ -1601,6 +1601,19 @@ fn another_players_sacrifice_is_yes_or_no_then_the_pick() {
     assert_eq!((decide_anothers_pick(&mut none, 0, &[], &at), none.k), (None, 0));
 }
 
+/// Issue #6675 (CR 603.3d): which placed item each waiting trigger became. An ability whose triggers all lack a legal
+/// target needs no item; one with only some placed cannot be told apart.
+#[test]
+fn placed_slots_skip_an_ability_with_no_legal_target() {
+    assert_eq!(placed_slots(&['a', 'b', 'a'], &['a', 'b', 'a']), Some(vec![Some(0), Some(1), Some(2)]));
+    assert_eq!(placed_slots(&['a', 'b', 'a'], &['b']), Some(vec![None, Some(0), None]));
+    assert_eq!(placed_slots(&['a', 'a'], &[]), Some(vec![None, None]));
+    assert_eq!(placed_slots(&['a', 'a', 'b'], &['a', 'b']), None, "one of the two is missing");
+    assert_eq!(placed_slots(&['a', 'b'], &['b', 'a']), None, "another order");
+    assert_eq!(placed_slots(&['a', 'a'], &['a', 'a', 'c']), Some(vec![Some(0), Some(1)]), "another player's trigger follows");
+    assert_eq!(placed_slots(&['a'], &['c', 'a']), None, "an item before ours");
+}
+
 /// What a mana ability's cost takes in a payment: the lowest refs that are no source still to be activated, then
 /// the lowest of those (`canon.rs`, grain rule 2).
 #[test]
