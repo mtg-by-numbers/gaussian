@@ -347,6 +347,7 @@ impl Driver<'_> {
                 }
                 self.apply(*by, Verb::Play, args)
             }
+            _ if self.said_before_splice(at, a) => Ok(()),
             // The one card that could meld was taken with no question asked.
             Act::Choose { value, .. } if self.melded_already(value)? => Ok(()),
             Act::Choose { by, value } => self.library_choose(*by, value),
