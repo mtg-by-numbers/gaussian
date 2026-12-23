@@ -1,0 +1,45 @@
+# The chosen Card C has protection from white, so Card D, a white Equipment, cannot be attached to it (CR 701.3a, 702.16d).
+# Card E, a colourless one, can. Only Card E is a choice (CR 608.2d).
+scenario a-real-equipment-that-cannot-be-attached-is-no-choice
+cites 701.3
+source cr-rule 701.3
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 3d5b6151-d985-423b-8ade-f00958bbd3f6
+def "Card B" oracle c77c23bc-efde-43ce-bf6f-7a8531d81d89
+def "Card C" oracle 87449f64-9500-4967-a073-cde19824e087
+def "Card D" oracle 236c4ff1-8c3f-4763-8df9-925021e65726
+def "Card E" oracle 04979f18-1ba8-47a3-a078-ab6b84bfac72
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Card B" as @ward
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Card D" as @white
+card p1 battlefield "Card E" as @plain
+mana p1 {W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ward target @c
+p1 pass
+p2 pass
+p1 choose 0
+p1 cast @spell
+p1 pass
+p2 pass
+p1 choose @c
+[expect]
+decision p1 choose
+offered choose @plain
+not-offered choose @white
+[actions]
+p1 choose @plain
+[expect]
+attached @plain @c
+unattached @white
+decision p1 priority main1

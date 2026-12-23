@@ -43,8 +43,11 @@ pub mod set_op {
     pub const HOSTS: u16 = 5;
     /// `HOSTS_OF + r`: as [`HOSTS`], for the object of scalar register `r`.
     pub const HOSTS_OF: u16 = 6;
+    /// `FIT_ON + r`: the members of `b` that can be attached to the object of
+    /// scalar register `r` now.
+    pub const FIT_ON: u16 = HOSTS_OF + 16;
     /// One past the last code.
-    pub const END: u16 = HOSTS_OF + 16;
+    pub const END: u16 = FIT_ON + 16;
 }
 
 /// `CAST`'s `b` flags (02 "Planned ops": free, may, copy, any number).
@@ -356,7 +359,7 @@ impl Exec<'_> {
                 let code = Self::imm(c);
                 if code > set_op::INTERSECTION {
                     let what = self.attaching(routine, code, pc)?;
-                    return self.keep_hosts::<J, L, G>(g, d, log, (what, t, left, right), pc);
+                    return self.keep_hosts::<J, L, G>(g, d, log, (what, code, t, left, right), pc);
                 }
                 for w in (0..t.len).step_by(8) {
                     let (x, y) = (Self::word(g, left + w), Self::word(g, right + w));
@@ -377,7 +380,7 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// The object a [`set_op::HOSTS`] or [`set_op::HOSTS_OF`] code asks about:
+    /// The object a [`set_op::HOSTS`] or later code asks about:
     /// the source, or the one register `r` holds, if any.
     fn attaching(
         &self,
@@ -389,14 +392,16 @@ impl Exec<'_> {
         match code {
             set_op::HOSTS => Ok(Some(self.ctx_of(gx_prog::op::Ctx::Source))),
             set_op::HOSTS_OF..set_op::END => {
-                self.val(routine, Arg::Reg((code - set_op::HOSTS_OF) as u8), pc, op)
+                let r = (code - set_op::HOSTS_OF) % 16;
+                self.val(routine, Arg::Reg(r as u8), pc, op)
             }
             _ => Err(ExecError::Operand { pc, op }),
         }
     }
 
     /// [`set_op::HOSTS`], [`set_op::HOSTS_OF`]: register `left` holds the
-    /// members of `right` that `what` can be attached to, by its and their
+    /// members of `right` that `what` can be attached to, or with
+    /// [`set_op::FIT_ON`] that can be attached to it, by its and their
     /// characteristics now; none when `what` is no live permanent.
     #[cold]
     #[inline(never)]
@@ -405,7 +410,7 @@ impl Exec<'_> {
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
-        (what, t, left, right): (Option<u32>, Tail, usize, usize),
+        (what, code, t, left, right): (Option<u32>, u16, Tail, usize, usize),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -419,8 +424,15 @@ impl Exec<'_> {
                 let bit = rest.isolate_lowest_one();
                 rest ^= bit;
                 let h = w * 8 + bit.trailing_zeros() as usize;
+                let pair = |x| {
+                    if code < set_op::FIT_ON {
+                        (x, h)
+                    } else {
+                        (h, x)
+                    }
+                };
                 if let Some(x) = me
-                    && self.can_attach(g, d, (x, h), pc)?
+                    && self.can_attach(g, d, pair(x), pc)?
                 {
                     v |= bit;
                 }
