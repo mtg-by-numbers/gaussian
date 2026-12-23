@@ -5,8 +5,10 @@
 //! state of its own, each choice leads to the same game, so the first one
 //! applies and nobody is asked (07 "Replace frame step").
 
+use super::zone_redirect::{TAPPED, UNTAPPED};
 use super::{Bits, EmitStore, NIL, ReplEntry, ReplIndex, View, controller_of, repl_index, slot_of};
-use gx_state::event::emit::shield_flag;
+use gx_state::event::Event;
+use gx_state::event::emit::{enter_face, shield_flag};
 use gx_view::repl_index::{flags, routine};
 
 /// Whether a routine's result is a function of the event, the source's card
@@ -131,6 +133,51 @@ fn prevents_all<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
     };
     all && e.flags() & (flags::OPTIONAL | flags::ONCE) == 0
         && row.is_none_or(|s| s.flags & shield_flag::ONCE == 0)
+}
+
+/// Whether `a` and `b` are one ability twice (CR 616.1): equal but for their
+/// sources, one card under one controller, mandatory, not for one use and
+/// [`stateless`]. Whichever applies first, the same is left, also beside other
+/// effects, so a client may name both as one option. Both may be one entry.
+pub fn repeated<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    a: &ReplEntry,
+    b: &ReplEntry,
+) -> bool {
+    let as_b = ReplEntry {
+        source: b.source,
+        ..*a
+    };
+    if as_b != *b
+        || a.shield != NIL
+        || a.flags() & (flags::OPTIONAL | flags::ONCE) != 0
+        || !stateless(a.routine)
+    {
+        return false;
+    }
+    let whose = origin(g, ch, a.source);
+    whose.is_some() && whose == origin(g, ch, b.source)
+}
+
+/// Whether `e` only says "enters tapped" about an object that already enters
+/// tapped, and none of the applicable effects `all` says "enters untapped"
+/// (CR 614.1d, 616.1f): it changes nothing whatever the order, so a client may
+/// leave it out of the order.
+pub fn tapped_already<'a>(
+    ev: &Event,
+    e: &ReplEntry,
+    mut all: impl Iterator<Item = &'a ReplEntry>,
+) -> bool {
+    let is = |e: &ReplEntry, arg| {
+        routine::form(e.routine) == routine::ZONE_REPL && routine::arg(e.routine) == arg
+    };
+    let tapped = if ev.cause == gx_state::zone::Cause::Create as u8 {
+        ev.flags() & enter_face::CREATE_TAPPED != 0
+    } else {
+        ev.b & enter_face::TAPPED != 0
+    };
+    is(e, TAPPED) && tapped && !all.any(|o| is(o, UNTAPPED))
 }
 
 /// The card and the controller of the object at `source`.

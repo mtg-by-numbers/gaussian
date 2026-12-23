@@ -2982,6 +2982,27 @@ pub fn shield_split<S: Copy + Eq, T: Copy + Eq>(hits: &[ShieldHit<S, T>], cards:
     found.map(|f| f.1)
 }
 
+/// A replacement option's hint without the number of equal effects that stand behind it, and that number (1 where none is
+/// written). `None` where the hint speaks of identical effects but no number of two or more can be read.
+pub fn identical_effects(hint: &str) -> Option<(&str, usize)> {
+    let Some(head) = hint.strip_suffix(" identical effects)") else {
+        return (!hint.contains("identical effects")).then_some((hint, 1));
+    };
+    let (base, n) = head.rsplit_once(" (")?;
+    n.parse().ok().filter(|&n| n >= 2).map(|n| (base, n))
+}
+
+/// The object that names an effect of an ability there several times over (`canon.rs` "Replacement order"): of `copies`,
+/// the ref of each object that has it under one controller, the lowest. `None` where the option stands for more effects
+/// (`n`) than there are copies, or for two or more while another card or controller has the same ability (`others`): which
+/// effects it stands for is then not known.
+pub fn first_copy(copies: &[u16], n: usize, others: bool) -> Option<usize> {
+    if copies.len() < n || (n > 1 && others) {
+        return None;
+    }
+    (0..copies.len()).min_by_key(|&i| copies[i])
+}
+
 /// The first of each group of twins among `n` items, in order.
 pub fn without_twins(n: usize, twins: &dyn Fn(usize, usize) -> bool) -> Vec<usize> {
     let mut kept: Vec<usize> = Vec::new();

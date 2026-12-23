@@ -4293,22 +4293,25 @@ pub(crate) fn alike(game: &Game, sources: &[ObjectId], hints: &[std::borrow::Cow
     }
     let one = sources.windows(2).all(|w| card(w[0]) == card(w[1]) && game.state.obj(w[0]).controller == game.state.obj(w[1]).controller)
         && hints.windows(2).all(|w| w[0] == w[1]);
-    let plain = |s: ObjectId, h: &str| {
-        game.cards.get(card(s)).replacements.iter().any(|r| {
-            r.hint == h
-                && repl_stateless(&ReplShape {
-                    hint: r.hint,
-                    zone_change: matches!(r.kind, ReplacementKind::ZoneChange),
-                    optional: r.optional.is_some(),
-                    then: r.then.is_some(),
-                    // Gone from partner B (folded into `then`, which reads as it did).
-                    afterward: false,
-                    damage: r.damage.is_some(),
-                    plus: r.plus.is_some(),
-                })
-        })
-    };
-    one && sources.first().zip(hints.first()).is_some_and(|(&s, h)| plain(s, h.as_ref()))
+    one && sources.first().zip(hints.first()).is_some_and(|(&s, h)| plain_effect(game, s, h.as_ref()))
+}
+
+/// Whether `s` has the replacement effect that `hint` names, and it asks nothing and spends nothing of its source
+/// ([`repl_stateless`]).
+pub(crate) fn plain_effect(game: &Game, s: ObjectId, hint: &str) -> bool {
+    game.cards.get(game.state.obj(s).card).replacements.iter().any(|r| {
+        r.hint == hint
+            && repl_stateless(&ReplShape {
+                hint: r.hint,
+                zone_change: matches!(r.kind, ReplacementKind::ZoneChange),
+                optional: r.optional.is_some(),
+                then: r.then.is_some(),
+                // Gone from partner B (folded into `then`, which reads as it did).
+                afterward: false,
+                damage: r.damage.is_some(),
+                plus: r.plus.is_some(),
+            })
+    })
 }
 
 /// Every order of `n` items (Heap's algorithm).

@@ -19,7 +19,7 @@
 
 use gx_core::control::{Decision, DecisionKind, FrameKind, Outcome, StepError, Topic, replace};
 use gx_core::legal::operand::{Action, decode};
-use gx_core::replace::{Affected, DECLINE, MAX_ROWS, affected};
+use gx_core::replace::{Affected, DECLINE, MAX_ROWS, affected, repeated, tapped_already};
 use gx_oracle::canon::{REF_NONE, act, owner_flag, pack, seat_ref};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::{EmitStore, Event};
@@ -135,11 +135,17 @@ impl<P: Program> CanonSession<'_, P> {
             if let Some(e) = e
                 && !dec
             {
-                *s = ObjRef::from_u32(self.effect_source(e));
+                *s = self.named_source(e);
                 *r = e.shield != NIL && routine::form(e.routine) == routine::REGENERATE;
             }
         }
         self.cands.clear();
+        // "Enters tapped" once more changes nothing (CR 614.1d): no option,
+        // but where nothing else is left the first is applied, unasked.
+        let ev = replace::cursor_event(self.g, f);
+        let idle =
+            |e: &ReplEntry| ev.is_some_and(|ev| tapped_already(&ev, e, entries.iter().flatten()));
+        let only_idle = entries[..n].iter().all(|e| e.as_ref().is_some_and(&idle));
         let mut kept = [0usize; 64];
         let mut all_optional = true;
         let mut first_decline: Option<(u16, u32)> = None;
@@ -151,6 +157,9 @@ impl<P: Program> CanonSession<'_, P> {
         {
             if dec {
                 first_decline.get_or_insert((i as u16, c));
+                continue;
+            }
+            if entry.as_ref().is_some_and(&idle) && !(only_idle && i == 0) {
                 continue;
             }
             if src == ObjRef::NONE {
@@ -168,10 +177,13 @@ impl<P: Program> CanonSession<'_, P> {
             if let Some(at) = self.cands.iter().position(|k| k.code == code) {
                 // Whichever of one source's regeneration shields is used up,
                 // the same is left (CR 701.19a), and so of its prevention
-                // shields with the same left (CR 615.7): the first stands for all.
-                let rows = &EmitStore::regions(self.g).shields;
-                let pair = entry.zip(entries[kept[at]]);
-                if (regen[i] && regen[kept[at]]) || pair.is_some_and(|(e, o)| twins(rows, &e, &o)) {
+                // shields with the same left (CR 615.7), and of one ability
+                // several times over (CR 616.1): the first stands for all.
+                let same = entry.zip(entries[kept[at]]).is_some_and(|(e, o)| {
+                    twins(EmitStore::regions(self.g).shields, &e, &o)
+                        || repeated(self.g, &self.d.view(), &e, &o)
+                });
+                if same || (regen[i] && regen[kept[at]]) {
                     continue;
                 }
                 self.stop_with(ExceptionClass::Unencodable, "replacement order: one source");
@@ -374,6 +386,30 @@ impl<P: Program> CanonSession<'_, P> {
         let made = rows.get(usize::from(e.shield)).map(|r| r.source);
         made.filter(|&s| e.shield != NIL && s != 0)
             .unwrap_or(e.source)
+    }
+
+    /// The source that names entry `e` in an option: of an ability that is
+    /// there several times over ([`repeated`]) the one with the lowest ref,
+    /// whether or not its own effect still applies, so that the name does not
+    /// tell which of them was used; of any other effect its own.
+    fn named_source(&mut self, e: &ReplEntry) -> ObjRef {
+        let own = ObjRef::from_u32(self.effect_source(e));
+        let Ok(idx) = repl_index::read(&*self.d) else {
+            return own;
+        };
+        let ch = self.d.view();
+        let mut best = (self.refs.ref_of_objref(self.g, own), own);
+        for i in 0..idx.capacity() {
+            let o = idx.entry(i);
+            if repeated(self.g, &ch, e, &o) {
+                let source = ObjRef::from_u32(o.source);
+                let r = self.refs.ref_of_objref(self.g, source);
+                if r.is_some() && (best.0.is_none() || r < best.0) {
+                    best = (r, source);
+                }
+            }
+        }
+        best.1
     }
 
     /// The affected object or player of the frame's event (CR 616.1), as a

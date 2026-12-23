@@ -5,7 +5,7 @@
 use third_party_engine::*;
 
 use crate::canon::{REF_NONE, act, kind, seat_ref};
-use crate::canon_glue::{Canon, at, owner_of};
+use crate::canon_glue::{Canon, at, owner_of, plain_effect};
 use crate::canon_map::*;
 use crate::{GameStats, Policy};
 use crate::trace::ExceptionClass;
@@ -342,26 +342,31 @@ impl Canon {
     /// Which of several replacement or prevention effects applies first (CR 616.1, 614.1, 702.52a), as gaussian's
     /// `REPLACE`: one option per effect, its source in `a` and the affected object in `b` (the asked player where the
     /// event is about none; `canon.rs` "Replacement order"), plus `DONE` when every listed effect is optional.
-    /// Effects gaussian leaves unasked ([`crate::canon_glue::alike`]) are not asked here either (the first applies); a
-    /// set of identical effects partner B shows as one option, where gaussian would list each, stops the game.
+    /// Effects gaussian leaves unasked ([`crate::canon_glue::alike`]) are not asked here either (the first applies); equal
+    /// effects beside another are one option on both sides ([`Self::effect_names`]).
     pub(crate) fn replacement(&mut self, game: &Game, request: &Request, me: PlayerId, sources: &[ObjectId], hints: &[std::borrow::Cow<'static, str>], subject: Option<ObjectId>) -> Answer {
         if crate::canon_glue::alike(game, sources, hints, subject) {
             return Answer::Index(0);
         }
-        if hints.iter().any(|h| h.ends_with(" identical effects)")) {
+        let Some(named) = self.effect_names(game, sources, hints, subject) else {
             self.sess.exception(ExceptionClass::Unencodable, "replacement order: equal effects shown as one");
             return Answer::Index(0);
-        }
+        };
         let optional: Vec<bool> = sources.iter().enumerate().map(|(i, &s)| replacement_is_optional(game, request, me, i, s)).collect();
         let all_optional = !optional.is_empty() && optional.iter().all(|&o| o);
         self.follow(game);
-        // Of one source's shields with the same left, whichever is used changes nothing (CR 615.7): one option.
-        let kept = without_twins(sources.len(), &|i, j| sources[i] == sources[j] && hints[i] == hints[j] && !optional[i] && equal_effects(game, sources[i], subject));
+        // Of one source's shields with the same left, whichever is used changes nothing (CR 615.7): one option. So are the
+        // effects of one ability there several times over (CR 616.1), where they are not one already.
+        let kept = without_twins(sources.len(), &|i, j| {
+            hints[i] == hints[j]
+                && !optional[i]
+                && (sources[i] == sources[j] && equal_effects(game, sources[i], subject) || named[i] == named[j] && plain_effect(game, sources[i], &hints[i]))
+        });
         if kept.len() == 1 && sources.len() > 1 {
             return Answer::Index(0);
         }
         let b = subject.map_or(seat_ref(me.0), |s| self.r(Some(s)));
-        let recs: Vec<_> = self.card_refs(game, sources).into_iter().enumerate().filter(|(i, _)| kept.contains(i)).map(|(_, r)| r).collect();
+        let recs: Vec<_> = self.card_refs(game, &named).into_iter().enumerate().filter(|(i, _)| kept.contains(i)).map(|(_, r)| r).collect();
         match decide_replace(&mut self.sess, me.0, &recs, b, all_optional, &at(game)).map(|i| kept[i]) {
             Some(i) => {
                 if optional[i] {
@@ -374,6 +379,32 @@ impl Canon {
                 Answer::Index(0)
             }
         }
+    }
+
+    /// The object that names each effect of a `ChooseReplacement` in its option: of an ability that several permanents of one
+    /// card and controller have the one with the lowest ref ([`first_copy`]), of any other effect its own source. `None`
+    /// where an option stands for several effects and which is not known.
+    fn effect_names(&mut self, game: &Game, sources: &[ObjectId], hints: &[std::borrow::Cow<'static, str>], subject: Option<ObjectId>) -> Option<Vec<ObjectId>> {
+        self.follow(game);
+        let whose = |o: ObjectId| (game.state.obj(o).card, game.state.obj(o).controller);
+        let mut named = Vec::new();
+        for (&s, h) in sources.iter().zip(hints) {
+            let (base, n) = identical_effects(h)?;
+            // The entering permanent's own effect is its own (CR 614.12), and a shield its maker's.
+            if subject == Some(s) || !plain_effect(game, s, base) {
+                (n == 1).then(|| named.push(s))?;
+                continue;
+            }
+            let field: Vec<ObjectId> = game.state.zone(Zone::BATTLEFIELD).iter().copied().filter(|&o| plain_effect(game, o, base)).collect();
+            let copies: Vec<ObjectId> = field.iter().copied().filter(|&o| whose(o) == whose(s)).collect();
+            let refs: Vec<u16> = copies.iter().map(|&o| self.r(Some(o))).collect();
+            named.push(match first_copy(&refs, n, copies.len() < field.len()) {
+                Some(i) => copies[i],
+                None if n == 1 => s,
+                None => return None,
+            });
+        }
+        Some(named)
     }
 
     /// A lone optional draw replacement (dredge, CR 702.52a; "if you would draw a card, you may ... instead",

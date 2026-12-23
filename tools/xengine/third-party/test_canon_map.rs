@@ -2735,3 +2735,18 @@ fn a_shield_is_split_for_the_permanent_that_the_asked_cards_damage() {
     rows.extend([(76, 39, 1, true), (33, 39, 3, false)]);
     assert_eq!(shield_split(&hits(&rows), &[76, 33]), None);
 }
+
+/// CR 616.1: equal effects of one ability are one option, named by the copy with the lowest ref; where the option may
+/// stand for something else as well, nothing is guessed.
+#[test]
+fn equal_effects_are_named_by_the_lowest_copy() {
+    assert_eq!(identical_effects("enters tapped (3 identical effects)"), Some(("enters tapped", 3)));
+    assert_eq!(identical_effects("enters tapped (if able)"), Some(("enters tapped (if able)", 1)));
+    assert_eq!(identical_effects("enters tapped (some identical effects)"), None);
+    assert_eq!(identical_effects("identical effects: enters tapped"), None);
+    assert_eq!(first_copy(&[0xa7, 0x9f], 2, false), Some(1));
+    assert_eq!(first_copy(&[0xa7, 0x9f], 1, true), Some(1), "one is left, its name stays");
+    assert_eq!(first_copy(&[0xa7, 0x9f], 2, true), None, "another player's could be one of the two");
+    assert_eq!(first_copy(&[0xa7], 2, false), None, "more effects than copies");
+    assert_eq!(first_copy(&[], 1, false), None);
+}
