@@ -236,6 +236,14 @@ pub(super) fn apply_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     Some(life)
 }
 
+/// The locked life the cast in frame `f` still owes for its symbols (CR 107.4f, 119.4).
+pub(super) fn owed_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u16 {
+    cx.read(f.at as usize + LIFE_AT, 2) as u16
+}
+
 /// Pays the locked Phyrexian life cost at stage `PAY` (CR 601.2h, 118.3,
 /// 119.4). Returns `Ok(true)` immediately for ordinary cards (`life == 0`).
 pub(super) fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -243,7 +251,7 @@ pub(super) fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     f: FrameRef,
     seat: u8,
 ) -> Result<bool, StepError> {
-    let life = cx.read(f.at as usize + LIFE_AT, 2) as u16;
+    let life = owed_life(cx, f);
     if life == 0 {
         return Ok(true);
     }
