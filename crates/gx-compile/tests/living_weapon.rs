@@ -83,9 +83,28 @@ fn living_weapon_lowers_and_compiles() {
     assert_eq!(tok.row.toughness, 0);
     // Black (bit 2).
     assert_eq!(tok.row.colours, 1 << 2);
-    let want = assemble_text("CREATE_TOKEN r0, #0, ctx.controller\nATTACH_TO ctx.self, r0\nRET")
-        .expect("expected ops assemble");
-    assert_eq!(format!("{:?}", row.triggers[0].ops), format!("{want:?}"));
+    // A replacement can add to the tokens made (CR 614.1a, 614.6): they are
+    // collected, and with two or more the controller picks one (CR 608.2d).
+    // `CHOOSE_HAND`'s word is not written here: it is an operand's encoding.
+    // `assemble_text` ends with one unused op past the last line.
+    let debug = |ops: &[gx_prog::op::d02_ir_program_filters::Op]| -> Vec<String> {
+        ops.iter().map(|o| format!("{o:?}")).collect()
+    };
+    let lines = |text: &str| {
+        let mut v = debug(&assemble_text(text).expect("expected ops assemble"));
+        v.pop();
+        v
+    };
+    let ops = debug(&row.triggers[0].ops);
+    let head =
+        "COLLECT_NEXT s0\nCREATE_TOKEN r0, #0, ctx.controller\nSET_OP s0, s0, #5\nCOUNT_SET r0, s0, #0\nLE r0, r0, #1";
+    assert!(ops.starts_with(&lines(head)), "{ops:?}");
+    let attach = lines("ATTACH_TO ctx.self, r0");
+    assert_eq!(
+        ops.iter().filter(|o| **o == attach[0]).count(),
+        1,
+        "{ops:?}"
+    );
 }
 
 #[test]

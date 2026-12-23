@@ -656,24 +656,25 @@ fn a_live_batch_trigger_acts_on_entering_members() {
 }
 
 #[test]
-fn a_group_over_32_caps_at_32_without_stalling() {
+fn a_group_of_32_is_whole_and_allocates_nothing() {
     let book = Book::new();
     let bf = zone::battlefield(n4::N);
     let mut w = World::<NoJournal, ()>::new(8, &book, ());
     let (s0, s1) = w.main1();
     w.spawn(s0, WATCH_COUNT_SUM, bf, false);
-    let mut victims = [ObjRef::NONE; 33];
+    let mut victims = [ObjRef::NONE; 32];
     for v in &mut victims {
         *v = w.spawn(s1, VOLE, bf, false);
     }
 
     let armed = gx_alloc::check::arm();
-    w.destroy_all(&victims).expect("wipe past 32 caps cleanly");
+    w.destroy_all(&victims).expect("a wipe of 32");
     assert_eq!(w.pending_count(), 1);
     let dec = w.put_pending_on_stack();
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0);
-    // Capped at 32 distinct members (each 2/2): 32*10 + 32*2 = 384 life gained.
+    // 32 members (each 2/2): 32*10 + 32*2 = 384 life gained. For 33, see
+    // `trigger_group_fixes` (#6998).
     assert_eq!(w.g.seats[usize::from(s0)].life, 20 + 384);
     assert_eq!(w.pools_empty(), (true, true, true));
 }

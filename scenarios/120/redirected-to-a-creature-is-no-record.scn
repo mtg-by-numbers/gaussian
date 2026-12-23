@@ -1,0 +1,50 @@
+# Combat damage to p2 is dealt to p2's creature instead (CR 614.9). The attacker dealt no
+# damage to p2, so it is not remembered as having done so, and p2's artifact stays.
+scenario redirected-to-a-creature-is-no-record
+cites 120.4 614.9
+source cr-rule 120.4
+seats 4
+format commander
+tag combat
+def "Ledger" artifact creature 2/2  activated {0} "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET" filter-hurt-by-source
+def "Cog" artifact
+def "Taker" creature 2/5 replacement damage to-other 1 affected=controller
+
+[setup]
+card p1 battlefield "Ledger" as @l
+card p2 battlefield "Cog" as @c2
+card p2 battlefield "Taker" as @t
+card p3 battlefield "Cog" as @c3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @l p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p1 damage
+
+[expect]
+life p2 40
+damage @t 2
+
+[actions]
+p1 activate @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 battlefield
+zone @c3 battlefield

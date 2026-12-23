@@ -422,6 +422,9 @@ fn execute_live(policies: &Policies, a: &Args, argv: &[String]) -> Result<(), St
         tally::reset();
     }
     let r = execute(policies, a, argv);
+    if r.is_ok() && !share::batch() {
+        println!("{}", tally::watched_line());
+    }
     if a.summary && r.is_ok() {
         println!("{}", tally::summary());
     }

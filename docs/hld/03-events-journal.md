@@ -1025,8 +1025,9 @@ than the facts word's 6 free bits (58 to 63, `gx-state/src/facts.rs`), so a per-
 
 - Combat damage is already recorded: `DAMAGE_SEAT` and its reader `damage_seats` (`marks.rs`). The 2
   combat cards need lowering only.
-- Any damage takes a new id `DAMAGE_SEAT_ANY` (`0x7E0C`), written at the same point
-  (`toxic::seat_results`, `toxic.rs`) behind the same gate: one row per source that dealt damage to a
+- Any damage takes a new id `DAMAGE_SEAT_ANY` (`0x7E0C`), written like the combat row right after its
+  damage row (`toxic::seat_records`), so a source that damages several players at once keeps them all,
+  behind the same gate as the pair: one row per source that dealt damage to a
   player this turn, at most one a permanent.
 - It clears, outlives a departure and costs as the pair does. `gx-encode`'s seat-relative rewrite of
   seat-mask marks (`gx-encode/src/view/grants_links.rs`) takes the id.

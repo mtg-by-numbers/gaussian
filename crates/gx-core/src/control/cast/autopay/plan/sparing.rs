@@ -4,6 +4,7 @@
 use super::{Cand, MAX_CANDS, best_admit};
 use gx_prog::spell::Pips;
 use gx_state::event::mana as unit;
+use gx_state::mutant::limit::{self, Limit};
 
 /// Most sets of left-out candidates [`best`] searches before it gives up.
 const TRIES: usize = 64;
@@ -54,6 +55,9 @@ pub(in super::super) fn best(
             let next = left_out | 1 << i;
             if higher || todo.iter().take(len).any(|&t| t == next) {
                 continue;
+            }
+            if limit::over(Limit::Tries, len == TRIES) {
+                return None;
             }
             *todo.get_mut(len)? = next;
             len += 1;
@@ -184,5 +188,40 @@ mod tests {
             moved += u32::from(want != brute(&pips, cands, (0, 0, 0)));
         }
         assert!(paid > 1000 && moved > 200, "{paid} paid, {moved} moved");
+    }
+
+    /// Ten different wanted sources come first, none may be taken, and four others pay: the
+    /// search stops at [`TRIES`] sets with no plan, and counts it (#6653). With four wanted
+    /// sources it finds the plan and counts nothing.
+    #[test]
+    fn a_search_past_its_tries_is_counted() {
+        let board = |wanted: u32| {
+            let mut cands = [Cand::EMPTY; 14];
+            for (i, c) in (0u32..).zip(cands.iter_mut()) {
+                // Different sources: each offers its own pair of types.
+                let mask = if i < 10 {
+                    0b11 << (i % 5) | 1 << (i / 5)
+                } else {
+                    1 << 5
+                };
+                *c = Cand::flex(i, i % 2 == 0, unit::key(0, 0, unit::GENERIC), mask, [0; 6]);
+            }
+            let (first, cands) = (10 - wanted, &cands[..]);
+            let leg = ((1u32 << 10) - (1 << first), 0, (1u32 << first) - 1);
+            let pips = [0, 0, 0, 0, 0, 0, 0, 4];
+            assert!(brute(&pips, cands, leg).is_some(), "a plan exists");
+            limit::take();
+            let got = best(
+                &[0; unit::CELLS],
+                &pips,
+                cands,
+                0,
+                leg,
+                &mut [false; MAX_CANDS],
+            );
+            (got, limit::take()[Limit::Tries as usize])
+        };
+        assert_eq!(board(10), (None, 1));
+        assert_eq!(board(4), (Some(4), 0));
     }
 }

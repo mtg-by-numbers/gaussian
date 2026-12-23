@@ -287,7 +287,7 @@ where
         } else {
             patch_hold::hold::<J, L, G>((g, d, log), rows, batch)?
         };
-        emit_rows::<J, L, G>(g, d, log, rows, batch, pay)?;
+        emit_rows::<J, L, G>(g, d, log, pcx.prog, rows, batch, pay)?;
         if let Some(pre) = pre {
             tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre)?;
         }

@@ -105,6 +105,22 @@ The baseline policies live once in `gx-policy` so server seats, drivers and cost
 | `hbot` | yes | yes | yes | `size_of::<Memory>()` | Default bot: a staged heuristic bot (land play, casts, abilities skipping provable no-ops and already-crewed vehicles, crew with fewest creatures, combat damage by rule, attacks, full block plan, target repeat cap, player ties to the seat next in turn order); falls back to `heuristic`. |
 | `hbot-v1` | yes | yes | yes | `size_of::<Memory>()` | Same as `hbot`, except ties between players go to the lowest listed seat. |
 
+## Watched games
+
+A bot once repeated one undone action until the decision cap for weeks, and a training run found it, not a check. So every whole game a runner plays is watched (`gx_policy::watch`), and every run prints one line of counts (`pair: watched: ...`, `play: watched: ...`):
+
+- **Undone**: a seat takes an action at a priority decision, and the game's next priority decision is that seat's again at the same position: the engine took the action back (CR 734.1). Under automatic payment nobody chose that, so it is a finding ([05](05-cast-resolve.md), "no dead end").
+- **Repeat**: how often one answer was given at one position in one turn, counted once between two priority decisions. A third time is a finding: a player stops a loop made of its own optional choices (CR 732.2a, 104.4b).
+- **No answer**: a decision posed with an empty list.
+
+The position is what the answering seat sees (`repeat::state_key`) and the step. It does not see a library's order, a shield or a "once each turn" mark, so an action that changes only those counts as no change.
+
+`crates/gx-run/tests/watched_games.rs` plays a small fixed set of two-player games with decks built to make payment go wrong, and holds every finding to a list of known ones that may only shrink. A failure prints the board, the decision and the answers. `GX_WATCH_GAMES=N` plays N games of each table by hand.
+
+`hbot` takes an optional choice, but not twice at one position in one turn with a priority decision between: its yes led back to the question, and only its own no ends such a loop.
+
+A search seat keeps its turn history for the whole game: a driver that builds a searcher per decision passes it on (`Searcher::guarded_by`, `Searcher::history`).
+
 ## Canonical decisions
 
 [D22](00-decisions.md) defines engine-neutral **intents** between L0 sync points, checked by full [12](12-state-blob.md) state-blob hashes. Until every reference engine has a blob exporter and a live harness, phase-1 parity runs refine D22 in `gx-oracle::canon` and `gx-oracle::trace` (both `core`-only files so standalone adapters can compile them directly).

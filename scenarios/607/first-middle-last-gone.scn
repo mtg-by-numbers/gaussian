@@ -1,0 +1,51 @@
+# Nine cards are exiled to pay for a spell. The first, the middle and the last leave exile
+# before it resolves, so they are new objects (CR 400.7) and the permanent is linked to the
+# other six only (CR 607.2q).
+scenario first-middle-last-gone
+cites 607.2q 400.7
+source cr-rule 607.2q
+seats 2
+format duel
+tag combat
+def "Hulk" creature 3/3 cost {9}{B} delve triggered dies this "LINKED_SET s0, #0; MOVE_SET s0, #1, #0; RET"
+def "Dust Card" creature 1/1 colour B
+
+[setup]
+card p1 hand "Hulk" as @hulk
+card p1 graveyard "Dust Card" as @g1
+card p1 graveyard "Dust Card" as @g2
+card p1 graveyard "Dust Card" as @g3
+card p1 graveyard "Dust Card" as @g4
+card p1 graveyard "Dust Card" as @g5
+card p1 graveyard "Dust Card" as @g6
+card p1 graveyard "Dust Card" as @g7
+card p1 graveyard "Dust Card" as @g8
+card p1 graveyard "Dust Card" as @g9
+mana p1 {B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hulk
+p1 delve
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+p1 choose @g5
+p1 choose @g6
+p1 choose @g7
+p1 choose @g8
+p1 choose @g9
+p1 op MOVE @g1 graveyard
+p1 op MOVE @g5 graveyard
+p1 op MOVE @g9 graveyard
+p1 pass
+p2 pass
+p1 op DESTROY @hulk
+p1 pass
+p2 pass
+
+[expect]
+zone @hulk graveyard
+count p1 hand 6
