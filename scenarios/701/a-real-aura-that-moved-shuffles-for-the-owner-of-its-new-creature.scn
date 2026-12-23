@@ -1,0 +1,51 @@
+# While the ability waits, the Aura moves to a creature of another player, and that one dies.
+# The enchanted creature is the one it was attached to last (CR 608.2h), so the library of that
+# creature's owner is shuffled, and the first creature stays (CR 701.24c).
+scenario a-real-aura-that-moved-shuffles-for-the-owner-of-its-new-creature
+cites 701.24c 608.2h
+source cr-rule 701.24c
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 266561cc-d014-48cc-ba5d-fa72f3a91736
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 00317e4f-0228-469a-9789-fb6c39976860
+def "Card D" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p2 battlefield "Card B" as @bear
+card p1 battlefield "Card B" as @cub
+card p1 battlefield "Card A" as @aura attached @bear
+card p1 hand "Card C" as @graft
+card p1 hand "Card D" as @kill
+mana p1 {4}{U}{U}{1}{U}{1}{B}{B}
+tape shuffle p1 3 2 1
+card p1 library "Filler Card" as @1a
+card p1 library "Filler Card" as @1b
+card p1 library "Filler Card" as @1c
+card p2 library "Filler Card" as @2a
+card p2 library "Filler Card" as @2b
+card p2 library "Filler Card" as @2c
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @aura
+p1 cast @graft
+p1 choose target @aura
+p1 pass
+p2 pass
+p1 choose @cub
+p1 cast @kill
+p1 choose target @cub
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+zone @cub graveyard
+events Shuffle 1
+library p1 @1c @1b @1a
+decision p1 choose

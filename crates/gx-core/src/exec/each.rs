@@ -595,6 +595,13 @@ impl Exec<'_> {
             return defended::get(g, d, &mut self.work.derive, v, self.stack_obj)
                 .map_err(derive_err(pc));
         }
+        // CR 108.3, 608.2h: the host as it is now, else as it was when it left.
+        if p == prop::HOST_OWNER {
+            return Ok(match self.get(g, d, v, prop::ATTACHED, 0, pc)? {
+                Some(host) => self.get(g, d, host, prop::OWNER, 0, pc)?,
+                None => crate::act::lki::departed_host_owner(g),
+            });
+        }
         if let Some(w) = crate::facts::get_prop(g, self.group, v, p) {
             return Ok(Some(w));
         }

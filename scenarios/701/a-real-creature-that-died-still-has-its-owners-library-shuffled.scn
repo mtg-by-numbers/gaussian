@@ -1,0 +1,40 @@
+# The enchanted creature is destroyed before the ability that would shuffle it into its owner's
+# library resolves. It stays in the graveyard, and the library is shuffled (CR 701.24c). The
+# rest of the ability happens as well: its controller manifests one of two cards.
+scenario a-real-creature-that-died-still-has-its-owners-library-shuffled
+cites 701.24c 608.2h
+source cr-rule 701.24c
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 266561cc-d014-48cc-ba5d-fa72f3a91736
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p2 battlefield "Card B" as @bear
+card p1 battlefield "Card A" as @aura attached @bear
+card p1 hand "Card C" as @kill
+mana p1 {4}{U}{U}{1}{B}{B}
+tape shuffle p2 3 2 1
+card p2 library "Filler Card" as @a
+card p2 library "Filler Card" as @b
+card p2 library "Filler Card" as @c
+card p1 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @aura
+p1 cast @kill
+p1 choose target @bear
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @bear graveyard
+events Shuffle 1
+library p2 @c @b @a
+decision p1 choose

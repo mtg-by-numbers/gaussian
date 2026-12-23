@@ -122,6 +122,9 @@ pub mod prop {
     /// keep an answer for each seat in a mask that holds whoever leaves the
     /// game meanwhile (CR 104.3a, 800.4a); the operand is a seat.
     pub const SEAT_BIT: u8 = 37;
+    /// The owner of the object the operand is attached to or, once that object left while the
+    /// ability waited, of the object it was (CR 108.3, 608.2h).
+    pub const HOST_OWNER: u8 = 38;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).

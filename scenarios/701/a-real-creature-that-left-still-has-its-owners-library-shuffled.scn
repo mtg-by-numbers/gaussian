@@ -1,0 +1,36 @@
+# An Aura's ability shuffles the enchanted creature into its owner's library. It is activated
+# twice, so the creature has left when the second one resolves: the library is shuffled all the
+# same (CR 701.24c). A player stole the creature, and the library is its owner's (CR 108.3).
+scenario a-real-creature-that-left-still-has-its-owners-library-shuffled
+cites 701.24c 608.2h
+source cr-rule 701.24c
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 677b9c19-4886-4e06-88f8-9afa94e58aa8
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Card B" as @bear controller p1
+card p1 battlefield "Card A" as @aura attached @bear
+mana p1 {U}{U}{U}{U}
+tape shuffle p2 1 2 3 4
+tape shuffle p2 4 3 2 1
+card p2 library "Filler Card" as @a
+card p2 library "Filler Card" as @b
+card p2 library "Filler Card" as @c
+card p1 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @aura
+p1 activate @aura
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+events Shuffle 2
+library p2 @c @b @a @bear
