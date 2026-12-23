@@ -23,6 +23,8 @@
 mod canon_adapter;
 #[path = "xengine/canon_chance.rs"]
 mod canon_chance;
+#[path = "xengine/canon_created.rs"]
+mod canon_created;
 #[path = "xengine/canon_shuffle_follow.rs"]
 mod canon_shuffle_follow;
 #[path = "xengine/canon_state.rs"]

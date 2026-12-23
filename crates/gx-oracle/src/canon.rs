@@ -15,7 +15,7 @@
 //! |---|---|
 //! | `0..=7` | Seat `s` |
 //! | `16 + seat * 128 + pos` | Dealt card: `pos` counts the seat's commanders, then opening hand, then library top first, as listed in the start file |
-//! | `0x4000 + n` | `n`-th object created during play (simultaneous creations ordered by source ref, then the tokens of one kind together, the kinds in the order the effect first makes them) |
+//! | `0x4000 + n` | `n`-th object created during play (simultaneous creations ordered by source ref, then the tokens of one kind together, the kinds in the order the effect first makes them); one that leaves before any decision is counted when a trigger order names it, not before (CR 111.7) |
 //! | | An object in the command zone other than a commander (an emblem, a dungeon, the monarch's marker; CR 114.1, 309.4, 724) takes no created ref: it encodes `REF_NONE`, also as a trigger's source, and the next created object is still `0x4000 + n` |
 //! | `0xFFFF` | Sentinel `REF_NONE` (not attached / no object) |
 //!
