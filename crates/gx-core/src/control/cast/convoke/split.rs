@@ -167,17 +167,27 @@ pub(super) fn choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 #[cfg(test)]
 mod tests {
-    extern crate std;
     use super::*;
-    use std::vec::Vec;
+
+    /// Different ways, each once.
+    struct Ways([Pips; 64], usize);
+
+    impl Ways {
+        fn all(&self) -> &[Pips] {
+            &self.0[..self.1]
+        }
+        fn add(&mut self, d: Pips) {
+            if !self.all().contains(&d) {
+                self.0[self.1] = d;
+                self.1 += 1;
+            }
+        }
+    }
 
     /// Every way to give each permanent a pip it may pay within `plan`, by hand.
-    fn by_hand(plan: &Pips, a: &[u8], at: Pips, out: &mut Vec<Pips>) {
+    fn by_hand(plan: &Pips, a: &[u8], at: Pips, out: &mut Ways) {
         let Some((&can, rest)) = a.split_first() else {
-            if !out.contains(&at) {
-                out.push(at);
-            }
-            return;
+            return out.add(at);
         };
         for k in (0..8).filter(|&k| can & (1 << k) != 0 && at[k] < plan[k]) {
             let mut next = at;
@@ -208,15 +218,17 @@ mod tests {
                 let pick = |n: usize| able[code / able.len().pow(n as u32) % able.len()];
                 let all = [pick(0), pick(1), pick(2)];
                 for a in [&all[..1], &all[..2], &all[..]] {
-                    let mut want = Vec::new();
+                    let mut want = Ways([[0; 8]; 64], 0);
                     by_hand(&plan, a, [0; 8], &mut want);
-                    let mut got: Vec<Pips> = Splits::new(&plan, a).collect();
+                    let got = || Splits::new(&plan, a);
                     if let Some(first) = assign_pips(&plan, a) {
-                        assert!(got.contains(&first), "{plan:?} {a:?} {first:?}");
+                        assert!(got().any(|d| d == first), "{plan:?} {a:?} {first:?}");
                     }
-                    want.sort_unstable();
-                    got.sort_unstable();
-                    assert_eq!(got, want, "{plan:?} {a:?}");
+                    assert!(
+                        want.all().iter().all(|w| got().any(|d| d == *w)),
+                        "{plan:?} {a:?}"
+                    );
+                    assert_eq!(got().count(), want.1, "{plan:?} {a:?}");
                 }
             }
         }
