@@ -34,7 +34,7 @@ use gx_state::rng::ChanceSource;
 use super::{
     Afford, Bar, Ctx, GameStore, StepError, ability_of, mana_mask, operand, pay, plain,
     potential::{chosen_ty, free, life_cost, manatrig, merge_all},
-    tap_cost::{another, pairing},
+    tap_cost::{TapCost, another, pairing},
     try_potential_into_without_life, try_ready, try_ready_in, walk,
 };
 use crate::legal::{Sink, class, code};
@@ -48,8 +48,10 @@ use cache::SacCache;
 struct Lister<'a> {
     bar: &'a Bar,
     total: &'a crate::cost::WidePips,
-    /// The pool pays `total` now: nothing is a dead end, nothing is tested.
+    /// The pool pays `total` now: nothing is a dead end but by [`Self::due`].
     pooled: bool,
+    /// The permanents the activation being paid still has to tap (CR 602.2b, 601.2h).
+    due: Option<&'a TapCost>,
     /// The seat's "tapped for mana" triggers ([`manatrig::adds_on_tap`]), read once.
     heard: Option<bool>,
     /// Abilities of the source being read that the first supply does not pay after, where
@@ -70,10 +72,12 @@ impl<'a> Lister<'a> {
         bar: &'a Bar,
         total: &'a crate::cost::WidePips,
         (admit, tap_pay): (u128, Option<crate::control::cast::convoke::TapPay>),
+        due: Option<&'a TapCost>,
     ) -> Self {
         Self {
             bar,
             total,
+            due,
             pooled: mana::plan(&mana::pool(cx.g, seat), total, admit).is_some(),
             heard: None,
             retry: 0,
@@ -152,6 +156,9 @@ impl<'a> Lister<'a> {
             // Not in `sacs`: what it finds only adds to the list.
             listed |= self.again(cx, seat, slot, at)?;
         }
+        if self.pooled && self.due.is_some() {
+            return self.beside_due(cx, seat, slot, listed);
+        }
         let many = (shared | sacs).count_ones() >= 2;
         // A tap of another permanent gives that permanent's mana up too, so such an
         // ability is tested as a sacrificing one is, also when it is the only one.
@@ -189,6 +196,27 @@ impl<'a> Lister<'a> {
         }
         self.retry = 0;
         Ok(listed)
+    }
+
+    /// Of the abilities `listed` of `slot`, beside a pool that pays, those that leave
+    /// enough for what the activation still taps ([`TapCost::due_after`]).
+    #[cold]
+    #[inline(never)]
+    fn beside_due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        slot: u16,
+        listed: u64,
+    ) -> Result<u64, StepError> {
+        match self.due {
+            // The wrong engine (scoped point `PooledTapCostUntested`) tests nothing then.
+            Some(due) if !gx_state::mutant::on("pay-window-pooled-tap-cost-untested") => {
+                let how = (self.total, self.cache.admit);
+                due.due_after(cx, seat, (slot, listed), self.bar, how)
+            }
+            _ => Ok(listed),
+        }
     }
 
     /// Of the abilities `mask` of `slot`, whose cost taps another permanent, those the
@@ -304,7 +332,7 @@ pub(crate) fn try_list_paying_for<
     admit: u128,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    try_list_paying_for_tap_pay(cx, seat, bar, total, (admit, None), sink)
+    try_list_paying_for_tap_pay(cx, seat, bar, total, (admit, None), None, sink)
 }
 
 /// Like [`try_list_paying_for`], accounting for tap-pay (convoke/improvise)
@@ -321,10 +349,11 @@ pub(crate) fn try_list_paying_for_tap_pay<
     bar: Bar,
     total: &impl crate::cost::PipCost,
     how: (u128, Option<crate::control::cast::convoke::TapPay>),
+    due: Option<&TapCost>,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let total = total.wide();
-    let mut l = Lister::new(cx, seat, &bar, &total, how);
+    let mut l = Lister::new(cx, seat, &bar, &total, how, due);
     walk(cx, seat, true, true, |cx, slot, want| {
         if bar.reserved() == Some(slot) {
             return Ok(true);
@@ -351,6 +380,7 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     bar: Bar,
     total: &impl crate::cost::PipCost,
     how: (u128, Option<crate::control::cast::convoke::TapPay>),
+    due: Option<&TapCost>,
     (slot, i): (u16, u8),
 ) -> Result<bool, StepError> {
     let want = mana_mask(cx, slot)?;
@@ -362,13 +392,14 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     // whenever it is activatable, which the caller has checked.
     let prog = cx.env.derive.prog;
     if want == bit
+        && due.is_none()
         && ability_of(cx.g, &*cx.d, prog, slot, i)
             .is_some_and(|ab| !super::costs::sacrifices_self(&ab) && !another::taps_another(&ab))
     {
         return Ok(true);
     }
     let total = total.wide();
-    let mut l = Lister::new(cx, seat, &bar, &total, how);
+    let mut l = Lister::new(cx, seat, &bar, &total, how, due);
     Ok(l.source(cx, seat, slot, want)? & bit != 0)
 }
 

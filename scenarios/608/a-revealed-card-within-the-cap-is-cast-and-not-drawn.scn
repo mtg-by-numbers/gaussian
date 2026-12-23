@@ -1,6 +1,6 @@
 # Four seats. A real legendary creature (Oracle id 60644afe-9645-45a1-9eac-70f327daa6a7): on attack, reveal
 # the top card; cast it free up to p1's count of different land names (here 2); draw if it is still on top.
-# The top card is a real creature of mana value 2: it is offered, p1 casts it, and the card is no longer on top, so nothing is drawn; the spell resolves after the ability. (The lands could pay: p1 ends the payment with done.)
+# The top card is a real creature of mana value 2: it is offered, p1 casts it, and the card is no longer on top, so nothing is drawn; the spell resolves after the ability. The cast pays no mana, so the lands are not asked about (CR 601.2g).
 scenario a-revealed-card-within-the-cap-is-cast-and-not-drawn
 cites 608.2g
 source cr-rule 608.2g
@@ -36,7 +36,6 @@ p2 pass
 p3 pass
 p4 pass
 p1 choose yes
-p1 choose done
 
 [expect]
 zone @top stack

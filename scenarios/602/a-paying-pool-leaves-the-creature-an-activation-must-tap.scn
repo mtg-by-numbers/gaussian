@@ -1,0 +1,47 @@
+# The pool pays {1} and the activation also taps a creature. Its player may use mana
+# abilities (CR 601.2g, 602.2b), but the source that sacrifices a creature and the
+# creature that taps itself would take the only creature the cost can tap (CR 118.3,
+# 601.2h), so they are not offered; the land is.
+scenario a-paying-pool-leaves-the-creature-an-activation-must-tap
+cites 602.2b 601.2g 118.3
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost mana
+def "Tap Engine" artifact activated {1} "GAIN_LIFE ctx.controller, #3; RET" cost tap 1 "creature"
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Ash Bowl" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost sacrifice 1 "creature"
+def "Moss Elf" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Tap Engine" as @engine
+card p1 battlefield "Old Mill" as @mill
+card p1 battlefield "Ash Bowl" as @bowl
+card p1 battlefield "Moss Elf" as @elf
+life p1 20
+mana p1 {C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @engine hold-mana
+
+[expect]
+decision p1 choose main1
+offered activate @mill
+not-offered activate @bowl
+not-offered activate @elf
+
+[actions]
+p1 activate @mill
+p1 choose done
+p1 choose @elf
+
+[expect]
+tapped @elf
+zone @elf battlefield
+pool p1 1
+count p1 stack 1
+decision p1 priority main1

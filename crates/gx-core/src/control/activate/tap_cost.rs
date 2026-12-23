@@ -10,6 +10,7 @@
 //! it of a whole plan ([`TapCost::spare`]) or of one step ([`TapCost::leaves`]).
 
 pub(super) mod another;
+mod due;
 mod more;
 pub(super) mod pairing;
 pub(super) mod pick;
@@ -87,10 +88,22 @@ impl TapCost {
         f: FrameRef,
         seat: u8,
     ) -> Result<Option<Self>, StepError> {
+        if gx_state::mutant::on("autopay-taps-what-the-tap-cost-needs") {
+            return Ok(None);
+        }
+        Self::due(cx, f, seat)
+    }
+
+    /// [`Self::of_frame`], for the window.
+    pub(crate) fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        f: FrameRef,
+        seat: u8,
+    ) -> Result<Option<Self>, StepError> {
         let Some(ab) = super::frame_ability(cx, f) else {
             return Ok(None);
         };
-        if ab.costs.is_empty() || gx_state::mutant::on("autopay-taps-what-the-tap-cost-needs") {
+        if ab.costs.is_empty() {
             return Ok(None);
         }
         let src = ObjRef::from_u32(cx.read(f.at as usize + super::OBJ, 4) as u32).slot;

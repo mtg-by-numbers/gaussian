@@ -1241,9 +1241,16 @@ and library-to-public parts. A cost an instruction makes while it resolves
 (118.12) is paid through these same stages by a cost-only `Activate` frame
 (below).
 
-**One window for both frames.** An activation the pool does not pay goes
+**One window for both frames.** An activation whose total has mana goes
 from its total (stage 5) to the mana window (stage 9, `control::pay`, the
-cast's stage 6 code), then pays at stage 7; a pool that pays skips it.
+cast's stage 6 code), then pays at stage 7, also when the pool already
+pays it (601.2g, 602.2b); one with no mana in its total, and a cast
+that pays no mana cost, go straight to stage 7. A mana cost of `{0}`, printed or
+reduced to it, is paid at the window (118.5). Automatic payment never asks for
+mana the pool has, so with it on a pool that pays skips an activation's window,
+and so does the pool for a cost-only frame (118.12). Beside a pool that pays,
+an activation that still taps other permanents lists only the mana abilities
+that leave it enough of them (`TapCost::due_after`).
 `DONE ABANDON` rolls the activation back to its mark (734.1).
 
 **A tap in the cost comes after the mana (601.2g, 601.2h).** The permanents
@@ -1281,7 +1288,7 @@ double-counting ready free mana sources, and generic-only tap-pay permanents
 (colourless creatures for convoke, artifacts for improvise) reduce generic
 demand without ever paying `{C}`.
 
-![Activate frame stages: propose, total, pool pays or mana window, pay, costs, commit.](img/05-activate-flow.svg)
+![Activate frame stages: propose, total, no mana or mana window, pay, costs, commit.](img/05-activate-flow.svg)
 
 **A payment during a resolution (118.12, 608.2c).** "You may pay [cost]; if
 you do, [effect]" compiles to two `PAY_COST` ops over one result register (the

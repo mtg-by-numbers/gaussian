@@ -280,7 +280,11 @@ impl<G: Layout> Game<G> {
             return Err(refused("activate @h"));
         };
         let slot = self.slot_of(h)?;
-        let rest = a.args.get(1..).unwrap_or(&[]);
+        let rest = match a.args.get(1..).unwrap_or(&[]) {
+            // Keeps the mana window open (`pay_activation`).
+            [rest @ .., Arg::Word(w)] if w == "hold-mana" => rest,
+            rest => rest,
+        };
         let (i, tail) = match rest {
             [Arg::Word(w), n, tail @ ..] if w == "ability" => (int_of(Some(n), "ability")?, tail),
             _ => (0, rest),

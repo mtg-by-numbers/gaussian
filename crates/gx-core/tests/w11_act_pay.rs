@@ -389,18 +389,20 @@ fn the_window_offers_done_once_the_pool_pays() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// With one white already in the pool there is no window: the activation
-/// goes from the total (stage 5) to pay (stage 7) as it always did, and the
-/// first decision is the sacrifice.
+/// CR 601.2g, 602.2b: with one white already in the pool the window is posed all
+/// the same, with `DONE`; taken, the pool pays and the next decision is the sacrifice.
 #[test]
-fn a_pool_that_pays_poses_no_window() {
+fn a_pool_that_pays_still_poses_the_window() {
     let mut w = World::new(&[WARDEN, FIELD], false, false);
     let armed = gx_alloc::check::arm();
     let d = w.priority();
     let seat = d.seat;
     w.add_mana(seat, 0);
     let pick = w.index(&d, act(at(seat, 0), 0)).unwrap();
-    let sac = decision(w.apply(&d, pick));
+    let win = decision(w.apply(&d, pick));
+    assert_eq!((win.topic, win.count), (Topic::Mana, 2), "the field, then DONE");
+    assert_eq!(w.code(&win, 1), code(class::DONE, 0));
+    let sac = decision(w.apply(&win, 1));
     assert_eq!(
         (sac.kind, sac.topic),
         (DecisionKind::Choose, Topic::Permanent)

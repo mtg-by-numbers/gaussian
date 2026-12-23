@@ -294,7 +294,11 @@ impl<G: Layout> Game<G> {
             self.tape.asker = Some(a.seat.0);
         }
         let mut answers = answers.into_iter().peekable();
+        let in_window = self.activation_window();
         while let Some(ans) = answers.next() {
+            if ans.kind != Kind::Pay {
+                n += self.pay_activation(a, in_window)?;
+            }
             let r = if ans.want == super::verbs::DONE_IF_OPEN {
                 self.done_if_open(a)
             } else {
@@ -322,6 +326,7 @@ impl<G: Layout> Game<G> {
         };
         self.tape.asker = None;
         n += follow?;
+        n += self.pay_activation(a, in_window)?;
         // CR 601.2h: with every mana ability named, the caster pays (a `play`
         // that fell through to a cast opens the same mana window).
         n += self.finish_cast_window(a, cast_costs)?;
