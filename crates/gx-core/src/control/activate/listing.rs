@@ -10,7 +10,7 @@ use gx_state::rng::ChanceSource;
 
 use super::afford::Afford;
 use super::bar::Bar;
-use super::{hand, operand, others, pay, plain, try_ready_in, walk};
+use super::{hand, operand, others, pay, plain, room, try_ready_in, walk};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, code};
 
@@ -289,6 +289,7 @@ fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         track.drop_out();
         if ab.mana == mana_class
             && !bar.bars(slot, &ab)
+            && !(paying && room::short(cx.g) && room::withholds(&ab))
             && try_ready_in(cx, seat, slot, &ab, paying, af, i.saturating_add(1))?
             && !sink.push(code(cls, operand(slot, i)))
         {

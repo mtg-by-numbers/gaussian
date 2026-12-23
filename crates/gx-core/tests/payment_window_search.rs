@@ -759,6 +759,28 @@ fn a_source_given_up_is_listed_while_the_creature_that_could_tap_it_convokes() {
     assert_eq!(found.iter().find(dead), None);
 }
 
+/// CR 601.2g, 605.3a, 702.51a, 702.66a (#6953): the mana a mana ability's own cost takes leaves the
+/// rest payable when convoke or delve pays a part of it.
+#[test]
+fn an_abilitys_own_cost_leaves_what_convoke_and_delve_do_not_pay() {
+    let boards: [(&[&str], usize, _, _); 3] = [
+        (&["SIEVE", "MOSS"], 1, Mode::Delve, (1, 0, 0, 2)),
+        (&["SLUICE", "MOSS"], 1, Mode::Delve, (3, 0, 0, 1)),
+        (
+            &["LENS", "NOVICE", "SLUICE"],
+            2,
+            Mode::Convoke,
+            (1, 0, 0, 3),
+        ),
+    ];
+    for (cards, start, mode, cost) in boards {
+        let at: Vec<_> = cards.iter().map(|c| at(c)).collect();
+        let found = walk(&at, &STARTS[start], mode, cost).found;
+        let hidden: Vec<_> = found.iter().filter(|f| f.kind == "HIDDEN").collect();
+        assert!(hidden.is_empty(), "{cards:?}: {hidden:?}");
+    }
+}
+
 /// The larger search, which holds nothing: prints each finding, the smallest board first. Set
 /// `GX_WINDOW_N`, `GX_WINDOW_SEED` and `GX_WINDOW_CARDS` (cards on a board).
 #[test]

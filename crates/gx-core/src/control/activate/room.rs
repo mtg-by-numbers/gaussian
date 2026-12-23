@@ -1,0 +1,60 @@
+//! `gx-core::control::activate::room`: the room the undo buffer keeps for the rest of
+//! a payment (CR 601.2g, 605.3a, 734.1; 01 "Failure modes", 05 "Dead ends"; #6666).
+//!
+//! A mana ability with neither `{T}` nor a limit can be activated again and again in one
+//! payment, and each time writes records under the cast's undo mark. No rule ends that, so
+//! the buffer would. While less than [`REST`] bytes are free, a payment lists every other
+//! source and leaves these out: the payer can still pay, or take the cast back.
+
+use super::super::GameStore;
+use gx_prog::spell::{Ability, leg};
+use gx_prog::spell_legs;
+use gx_state::journal::MarkOps;
+use gx_state::mutant::limit::{self, Limit};
+
+/// Record bytes kept free for the rest of a payment. Measured: the largest whole cast or
+/// activation, from its undo mark to its commit, wrote under 5,632 bytes on the seeded
+/// offer boards (`gx-bench`'s `offers --boards`, plain, `--taps`, `--herd` and `--hands`,
+/// seeds 1 to 1,000, every way each pays). This is that largest payment about three times.
+/// A rest that needs more still stops as a counted `Capacity::Undo` stall.
+pub(super) const REST: usize = 16 * 1024;
+
+/// Whether a window that makes its list now has less than [`REST`] left: one comparison
+/// for each list. An answer asks nothing: its own first records may cross the line after
+/// the list was made, and what was listed is answered.
+#[inline(always)]
+pub(super) fn short<G: GameStore>(g: &mut G) -> bool {
+    g.regions().mb.free() < REST
+}
+
+/// Whether a window short of room leaves `ab` out, counted each time (`mutant::limit`):
+/// nothing but mana bounds its uses. It has no `{T}`, and no leg but mana, a change of the
+/// mana, a test that a use leaves as it was, or a note.
+#[cold]
+#[inline(never)]
+pub(super) fn withholds(ab: &Ability<'_>) -> bool {
+    let lasts = |k: u8| {
+        [
+            leg::FLEX_PIP,
+            leg::X_MANA,
+            leg::REDUCE_EACH,
+            leg::REDUCE_IF,
+            leg::REQUIRES_CONTROL,
+            leg::REQUIRES_SAME_NAME,
+            leg::ADD_COUNTERS_SELF,
+            spell_legs::MANA_COST_OF_SOURCE,
+            spell_legs::REQUIRES_POWER_SUM,
+            spell_legs::REQUIRES_POWERS,
+            spell_legs::REQUIRES_YARD,
+            spell_legs::RECORD_PAID,
+        ]
+        .contains(&k)
+    };
+    let only_mana = !ab.tap && ab.costs.iter().all(|l| lasts(l.kind));
+    // Engine point (CR 601.2g): the listing keeps it, whatever room is left.
+    let out = ab.mana && only_mana && !gx_state::mutant::on("window-lists-a-repeat-past-the-room");
+    if out {
+        limit::hit(Limit::UndoRoom);
+    }
+    out
+}

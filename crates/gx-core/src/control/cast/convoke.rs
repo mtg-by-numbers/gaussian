@@ -487,6 +487,22 @@ pub(crate) fn frame_units<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     admit: u128,
     supply: &mut mana::Supply,
 ) -> Result<u8, StepError> {
+    frame_units_without(cx, f, (seat, admit), (None, None), supply)
+}
+
+/// [`frame_units`] with `skip` and `gone` left out as [`units_without`] leaves them.
+pub(crate) fn frame_units_without<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    who: (u8, u128),
+    (skip, gone): (Option<u16>, Option<u16>),
+    supply: &mut mana::Supply,
+) -> Result<u8, StepError> {
     let Some(tp) = grant::frame_info(cx, f, true)? else {
         return Ok(0);
     };
@@ -495,8 +511,8 @@ pub(crate) fn frame_units<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
     // The window's own bar: what the payment already tapped (`spent`); the
     // frame's total chooses the supply (`kept::Want`).
-    let (bar, who) = (spent::bar(cx, f), ((seat, admit), kept::Want::Frame(f)));
-    units_slow(cx, tp, who, (None, None, &bar), supply)
+    let (bar, who) = (spent::bar(cx, f), (who, kept::Want::Frame(f)));
+    units_slow(cx, tp, who, (skip, gone, &bar), supply)
 }
 
 /// Merges one permanent's tap-pay capability (`allow`) with its existing
