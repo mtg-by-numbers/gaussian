@@ -26,6 +26,9 @@
 //! scale's register; the pay op then pays the cost that many times (an
 //! unpaid 0 leaves `rK` 0). No yes or no is asked per unit.
 //!
+//! "One or more" ([`PAY_SOME`]) is the same pick from 1, with `DONE` to pay
+//! nothing (CR 107.14, 118.12).
+//!
 //! A payment of `{X}` picked as it is paid (CR 107.3f; `PAY_ANY` with an
 //! `X_MANA` leg) is the same pick of a number, one more than the X: 0 declines,
 //! 1 pays the rest of the cost with X 0. The pay op then pays X as that number
@@ -120,8 +123,14 @@ pub const PAY_SCALE: u16 = 1 << 13;
 /// CR 107.1b): with [`PAY_SCALE`], the payer picks how many times the cost is
 /// paid, 0 up to the most they can pay now, into the scale's register.
 pub const PAY_ANY: u16 = 1 << 12;
+/// The ask op's "one or more" bit beside [`PAY_ANY`] (`gx-compile`
+/// `routine::pay_any::PAY_SOME`, CR 107.14, 118.12): the pick starts at 1, and
+/// declining is its own answer (`DONE`).
+pub const PAY_SOME: u16 = 1 << 11;
 /// The `max` of the ask's `Choose` for an any-amount payment.
 const ANY: u8 = 4;
+/// The `max` of the ask's `Choose` for a payment of one or more ([`PAY_SOME`]).
+const SOME: u8 = 5;
 /// The most units an any-amount payment offers (the pick's option count is
 /// one more, kept in a byte).
 const ANY_MOST: u32 = 250;
@@ -184,7 +193,6 @@ impl Exec<'_> {
         let paying = ix & PAY_PHASE != 0;
         let any = !paying && ix & PAY_ANY != 0;
         let must = ix & PAY_MUST != 0;
-        let or = ix & PAY_OR != 0;
         if paying && self.regs.r.get(usize::from(reg)).copied().unwrap_or(0) == 0 {
             return Ok(());
         }
@@ -265,17 +273,23 @@ impl Exec<'_> {
                 } else {
                     0
                 },
-            max: if any {
-                ANY
-            } else if must {
-                2
-            } else if or {
-                3
-            } else {
-                u8::from(paying)
-            },
+            max: ask_form(ix),
             reg,
         })
+    }
+}
+
+/// The `max` of the `Choose` an `index` operand `ix` poses: which payment it is.
+fn ask_form(ix: u16) -> u8 {
+    let paying = ix & PAY_PHASE != 0;
+    if !paying && ix & PAY_ANY != 0 {
+        if ix & PAY_SOME != 0 { SOME } else { ANY }
+    } else if ix & PAY_MUST != 0 {
+        2
+    } else if ix & PAY_OR != 0 {
+        3
+    } else {
+        u8::from(paying)
     }
 }
 
@@ -404,8 +418,9 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         return Ok(Flow::Continue);
     };
-    if max == ANY {
-        return any_amount(cx, f, regs, kept, (pc, seat, min_bits), (src, ab));
+    if max == ANY || max == SOME {
+        let at = (pc, seat, min_bits, max == SOME);
+        return any_amount(cx, f, regs, kept, at, (src, ab));
     }
     // CR 107.3a, 118.12: "pays {X}" is the X the resolving object announced;
     // the cost-only frame carries it (`begin`) and adds it at its total.
@@ -546,7 +561,7 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     regs: &Regs,
     kept: [u64; 2],
-    (pc, seat, min_bits): (u16, u8, u8),
+    (pc, seat, min_bits, some): (u16, u8, u8, bool),
     (src, ab): (ObjRef, Ability<'_>),
 ) -> Result<Flow, StepError> {
     cx.pull(gx_view::derive::ViewId::Chars)?;
@@ -597,6 +612,8 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = choose::push(cx, &spec)?;
     if has_x(&ab) {
         choose::option::set_pay_x(cx, at, lo as u8 + 1)?;
+    } else if some {
+        choose::option::set_some(cx, at, lo as u8 + 1)?;
     } else {
         choose::option::set_count(cx, at, lo as u8 + 1)?;
     }
