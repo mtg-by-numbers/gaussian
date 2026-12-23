@@ -24,14 +24,17 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
+mod act;
 mod listed;
 pub use listed::play;
 #[cfg(test)]
 mod tests;
 
+pub use act::Act;
+
 use super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast};
 use crate::judge::{Answer, FEES, Fee, How, OBJS, OWN, Plan, Question};
-use crate::judge::{Step, Take, USES, Use, Why, Yield, judge};
+use crate::judge::{MANY, Step, Take, USES, Use, Why, Yield, judge};
 
 /// What a question leaves out that could only help to pay ([`Asked::left`], a bit each).
 pub mod left {
@@ -100,6 +103,8 @@ pub struct Asked {
     k: usize,
     /// The limit of each ability ([`Self::join`]); 0 for none.
     limits: [u32; USES],
+    /// The ability that adds each type, of a use that joins several ([`Self::act`]).
+    rows: [[u8; mana::TYPES]; USES],
     /// The objects with a mana ability that also deals damage or loses life, and whether the play
     /// itself costs life ([`Self::sure`]).
     pub(super) hurts: u32,
@@ -148,6 +153,7 @@ impl Asked {
             objs: [0; OBJS],
             k: 0,
             limits: [0; USES],
+            rows: [[MANY; mana::TYPES]; USES],
             hurts: 0,
             owes: false,
             left: 0,
@@ -193,12 +199,13 @@ impl Asked {
 
     /// Adds `u`, limited by `limit` (0 for no limit, else the name of the one its rows may
     /// share), or lets one before it add the unit of `u` in its place when they differ in that
-    /// alone. `false` when `u` shares its limit with one before and could not be joined: it is
-    /// left out.
+    /// alone: that one is [`MANY`] then, and [`Self::act`] tells them apart. `false` when `u`
+    /// shares its limit with one before and could not be joined: it is left out.
     pub(super) fn join(&mut self, u: Use, limit: u32) -> Result<bool, Skip> {
-        let rows = self.uses.iter_mut().zip(&self.limits).take(self.n);
+        let rows = self.uses.iter_mut().zip(&self.limits).zip(&mut self.rows);
+        let mine = |((v, l), _): &((&mut Use, &u32), _)| (v.obj, **l) == (u.obj, limit);
         let mut shared = false;
-        for (v, _) in rows.filter(|(v, l)| (v.obj, **l) == (u.obj, limit)) {
+        for ((v, _), by) in rows.take(self.n).filter(mine) {
             shared |= limit != 0 && !(u.tap || u.leaves);
             let same = Use {
                 add: v.add,
@@ -214,6 +221,15 @@ impl Asked {
                     n: 1,
                     ..Yield::default()
                 };
+                // The first that adds a type stays the one for it.
+                for (k, row) in by.iter_mut().enumerate() {
+                    if n >> k & 1 != 0 && v.tag != MANY {
+                        *row = v.tag;
+                    } else if n >> k & 1 == 0 && m >> k & 1 != 0 {
+                        *row = u.tag;
+                    }
+                }
+                v.tag = MANY;
                 return Ok(true);
             }
         }
@@ -682,6 +698,8 @@ impl Asked {
             let mut j = i;
             while j > 0 && uses.get(j - 1).map(|u| u.obj) > uses.get(j).map(|u| u.obj) {
                 uses.swap(j - 1, j);
+                self.rows.swap(j - 1, j);
+                self.limits.swap(j - 1, j);
                 j -= 1;
             }
         }

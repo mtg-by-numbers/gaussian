@@ -30,6 +30,9 @@ mod search;
 pub const OBJS: usize = 32;
 /// Mana abilities a question may name.
 pub const USES: usize = 48;
+/// A [`Use::tag`] that names no one ability: the use stands for a row of each colour, or for a way
+/// to help pay that is no ability.
+pub const MANY: u8 = u8::MAX;
 /// The most parts of one mana ability's cost that take other objects.
 pub const TAKES: usize = 2;
 /// The most parts of the play's own cost that take objects.
@@ -81,6 +84,23 @@ pub struct Yield {
 }
 
 impl Yield {
+    /// This with one picked unit of type `k`; `None` when `words` has no room for it.
+    fn settle(mut self, k: u8) -> Option<Self> {
+        let key = mana::key(mana::class(self.key), k, mana::attr(self.key));
+        let of = |w: &&mut u32| mana::count(**w) == 0 || mana::key_of(**w) == key;
+        let same = self
+            .words
+            .iter()
+            .position(|&w| mana::count(w) != 0 && mana::key_of(w) == key);
+        let w = match same {
+            Some(i) => self.words.get_mut(i)?,
+            None => self.words.iter_mut().find(of)?,
+        };
+        *w = u32::from(key) | (u32::from(mana::count(*w)) + 1) << 16;
+        self.n = self.n.checked_sub(1)?;
+        Some(self)
+    }
+
     /// The units of mana it adds.
     pub(crate) fn units(&self) -> u32 {
         let words = self.words.iter().map(|&w| u32::from(mana::count(w)));
@@ -112,8 +132,7 @@ impl Fee {
 pub struct Use {
     /// The object whose ability it is.
     pub obj: u8,
-    /// The caller's name for it (an ability index, the first where a row for each colour is one
-    /// ability here); the judge does not read it.
+    /// The caller's name for it: an ability index, or [`MANY`]; the judge does not read it.
     pub tag: u8,
     /// Its cost has `{T}`.
     pub tap: bool,
@@ -242,6 +261,44 @@ impl Plan {
         let slot = self.steps.get_mut(usize::from(self.len));
         self.len += u8::from(slot.is_some());
         slot.map(|t| *t = s).is_some()
+    }
+
+    /// The mana that step `i`, made once, is to add: that of its ability, each unit whose type is
+    /// picked settled to one with which the plan still pays. `None` when no types were found, or
+    /// they are more kinds than a [`Yield`] holds.
+    pub fn settled(&self, q: &Question<'_>, i: usize) -> Option<Yield> {
+        let (step, mut t) = (*self.steps().get(i)?, *self);
+        let u = use_of(q, step.by);
+        if u.add.n == 0 {
+            return Some(u.add);
+        }
+        // The activation as an ability of its own beside the others, before the rest of the step.
+        let mut uses = [Use::default(); USES + 1];
+        let n = q.uses.len();
+        uses.get_mut(..n)?.copy_from_slice(q.uses);
+        if step.times > 1 {
+            let len = usize::from(t.len);
+            if len >= STEPS {
+                return None;
+            }
+            t.steps.copy_within(i..len, i + 1);
+            t.len += 1;
+            t.steps.get_mut(i + 1)?.times -= 1;
+            t.steps.get_mut(i)?.took = [0; TAKES];
+        }
+        let first = t.steps.get_mut(i)?;
+        (first.by, first.times) = (u8::try_from(n).ok()?, 1);
+        let mut add = u.add;
+        while add.n > 0 {
+            let mut fits = |k: u8| {
+                let next = add.settle(k).filter(|_| add.mask >> k & 1 != 0)?;
+                *uses.get_mut(n)? = Use { add: next, ..u };
+                let uses = uses.get(..=n)?;
+                search::pays(&Question { uses, ..*q }, t.steps(), &t.own).then_some(next)
+            };
+            add = (0..mana::TYPES as u8).find_map(&mut fits)?;
+        }
+        Some(add)
     }
 
     /// Leaves out every step the payment does not need, first those that cost an object or life:

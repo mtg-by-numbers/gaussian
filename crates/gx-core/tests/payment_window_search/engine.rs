@@ -2,7 +2,9 @@
 //! that stands in a payment, copied for each answer.
 
 use gx_compile::layout::types as ty;
+use gx_core::control::question;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, game, step};
+use gx_core::judge::{Answer, Plan, Yield};
 use gx_core::legal;
 use gx_prog::casting::{Casting, flag};
 use gx_prog::combat::{Check, Kind, Scope};
@@ -457,6 +459,31 @@ impl Payment {
         };
         to.asked = asked;
         to
+    }
+
+    /// What the judge's plan for the payment at `at` activates first ([`question::Asked::act`]);
+    /// `Err` where it has no plan.
+    pub fn planned(&mut self, at: &mut Spot) -> Result<Option<question::Act>, Answer> {
+        let f = at.asked.frame;
+        self.with(at, |cx| {
+            let (f, mut plan) = (cx.frame(f).unwrap(), Plan::NONE);
+            let asked = question::window(cx, f, Yield::default()).unwrap();
+            match asked.ask(&mut plan) {
+                Answer::Yes => {
+                    plan.thin(&asked.question());
+                    let first = (!plan.steps().is_empty()).then(|| asked.act(&plan, 0));
+                    Ok(first.map(|a| a.expect("a step of the plan names no ability")))
+                }
+                said => Err(said),
+            }
+        })
+    }
+
+    /// The colours of `made`, a place in a [`Pool`] for each unit.
+    pub fn colours(made: &Yield) -> Vec<usize> {
+        let units = made.words.iter().filter(|&&w| mana::count(w) > 0);
+        let place = |w: u32| COLOUR.iter().position(|&t| t == mana::ty(mana::key_of(w)));
+        units.flat_map(|&w| vec![place(w).unwrap(); usize::from(mana::count(w))]).collect()
     }
 
     pub fn object(&self, at: &Spot, slot: u32) -> Object {
