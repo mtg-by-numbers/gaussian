@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="c05af" viewBox="0 0 792 252" width="792" height="252" role="img" aria-label="Activate frame stages: propose, total, pool pays or mana window, pay, costs, commit.">
-<title>Activate frame stages: propose, total, pool pays or mana window, pay, costs, commit.</title>
+<svg xmlns="http://www.w3.org/2000/svg" class="c05af" viewBox="0 0 792 252" width="792" height="252" role="img" aria-label="Activate frame stages: propose, total, no mana or mana window, pay, costs, commit.">
+<title>Activate frame stages: propose, total, no mana or mana window, pay, costs, commit.</title>
 <style>.c05af text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:12px;fill:var(--svg-fg,#1c2128)}.c05af .b{font-weight:600;font-size:12.5px}.c05af .s{font-weight:600;font-size:11.5px}.c05af .mu{fill:var(--svg-muted,#5d6570);font-size:11px}.c05af .el{font-size:10.5px;fill:var(--svg-muted,#5d6570);paint-order:stroke;stroke:var(--svg-bg,#ffffff);stroke-width:4px}.c05af .st{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 5%,var(--svg-bg,#ffffff));stroke:var(--svg-muted,#5d6570);stroke-width:1.3}.c05af .key{fill:color-mix(in srgb,var(--svg-accent,#0b6e69) 18%,var(--svg-bg,#ffffff));stroke:var(--svg-accent,#0b6e69);stroke-width:1.8}.c05af .qq{fill:color-mix(in srgb,#b07d00 14%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.3}.c05af .bad{fill:color-mix(in srgb,#c9432c 13%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.3}.c05af .ln{stroke:var(--svg-muted,#5d6570);stroke-width:1.4;fill:none}.c05af .ac{stroke:var(--svg-accent,#0b6e69);stroke-width:1.5;fill:none}.c05af .rd{stroke:#c9432c;stroke-width:1.4;fill:none}.c05af .ah{fill:var(--svg-muted,#5d6570)}.c05af .aa{fill:var(--svg-accent,#0b6e69)}.c05af .ar{fill:#c9432c}@media (prefers-color-scheme: dark){.c05af text{fill:#dde2e7}.c05af .mu{fill:#9aa3ad}.c05af .el{fill:#9aa3ad;stroke:#111417}.c05af .st{fill:#1c2126;stroke:#9aa3ad}.c05af .key{fill:#15302e;stroke:#5ec4bc}.c05af .qq{fill:#33280f;stroke:#d9a93a}.c05af .bad{fill:#3a1d17;stroke:#e06b57}.c05af .ln{stroke:#9aa3ad}.c05af .ac{stroke:#5ec4bc}.c05af .ah{fill:#9aa3ad}.c05af .aa{fill:#5ec4bc}}</style>
 <defs>
 <marker id="c05af-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
@@ -12,7 +12,7 @@
 <path d="M290 60H318" class="ln" marker-end="url(#c05af-a)"/>
 <rect x="318" y="38" width="84" height="44" rx="6" class="st"/><text x="360" y="57" text-anchor="middle" class="b">stage 5</text><text x="360" y="73" text-anchor="middle" class="mu">total</text>
 <path d="M402 60H432" class="ln" marker-end="url(#c05af-a)"/>
-<path d="M488 26L544 60L488 94L432 60z" class="qq"/><text x="488" y="64" text-anchor="middle" class="s">pool pays?</text>
+<path d="M488 26L544 60L488 94L432 60z" class="qq"/><text x="488" y="64" text-anchor="middle" class="s">no mana?</text>
 <path d="M544 60H642" class="ac" marker-end="url(#c05af-ac)"/><text x="593" y="52" text-anchor="middle" class="el">yes</text>
 <path d="M488 94V138" class="ln" marker-end="url(#c05af-a)"/><text x="502" y="120" class="el">no</text>
 <rect x="434" y="138" width="108" height="48" rx="6" class="st"/><text x="488" y="159" text-anchor="middle" class="b">stage 9</text><text x="488" y="175" text-anchor="middle" class="mu">window</text>

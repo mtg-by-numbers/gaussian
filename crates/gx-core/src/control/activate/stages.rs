@@ -20,11 +20,10 @@ use crate::control::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
 
 /// 602.2b, 601.2f: the cost into the plan, then the mana window (601.2g)
-/// for a non-mana ability whose total the pool does not pay, else straight
-/// to pay. The total is locked here (601.2f): an activation that costs less
-/// per permanent counts them now, once ([`costs::reduce`], 118.7). The
-/// choice is made here, so an activation the pool pays writes the frame and
-/// events it always did.
+/// for a non-mana ability whose total has mana in it, whatever is in the pool,
+/// else straight to pay ([`windowed`]). The total is locked here (601.2f): an
+/// activation that costs less per permanent counts them now, once
+/// ([`costs::reduce`], 118.7).
 pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -46,7 +45,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     // CR 605.3a: a mana ability a window let in unpaid pays its cost in a
     // window of its own ([`super::afford::fed`]).
-    let next = if (!ab.mana && !crate::control::pay::pool_pays(cx, f, seat)?)
+    let next = if (!ab.mana && windowed(cx, f, seat, cost != [0; 8])?)
         || (ab.mana && super::afford::fed::opens(cx, f, seat, ab)?)
     {
         stage::MANA
@@ -54,6 +53,27 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         stage::PAY
     };
     cx.set_pc(f.at, next).map(|()| Flow::Continue)
+}
+
+/// Whether the non-mana ability in frame `f`, whose total has mana in it when
+/// `mana`, goes to the mana window: exactly then (CR 602.2b, 601.2g), whatever is
+/// in the pool. Automatic payment answers for the payer, so a pool that pays skips
+/// the window then, as it does for a cost paid while something resolves.
+fn windowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    mana: bool,
+) -> Result<bool, StepError> {
+    if !mana {
+        return Ok(false);
+    }
+    let resolving = cx.read(f.at as usize + super::FLAGS, 1) as u8 & super::flag::COST_ONLY != 0;
+    // The wrong engine (scoped point `PoolSkipsActivationWindow`) asks the pool.
+    let asks = resolving
+        || crate::control::cast::autopay::autopay_on(cx.g)
+        || gx_state::mutant::on("pool-skips-activation-window");
+    Ok(!asks || !crate::control::pay::pool_pays(cx, f, seat)?)
 }
 
 /// 602.2a: the ability becomes a stack object on the lowest free slot,

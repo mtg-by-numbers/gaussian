@@ -494,7 +494,7 @@ fn the_pool_is_spent() {
     let mut w = World::new(2, true);
     let d = w.priority();
     let seat = d.seat;
-    // Two colourless in the pool pay `{2}` with no window.
+    // Two colourless in the pool pay `{2}`; the fields may still be used (CR 601.2g).
     w.with(|cx| {
         let b = cx.batch().unwrap();
         for _ in 0..2 {
@@ -506,9 +506,12 @@ fn the_pool_is_spent() {
         }
     });
     let pick = w.index(&d, act(200 + u32::from(seat), 0)).unwrap();
-    let o = decision(w.apply(&d, pick));
+    let win = decision(w.apply(&d, pick));
+    assert_eq!(win.topic, Topic::Mana);
+    let done = w.codes(&win).iter().position(|&c| c == code(class::DONE, 0));
+    let o = decision(w.apply(&win, done.unwrap() as u16));
     assert_eq!(o.kind, DecisionKind::Choose);
-    assert_eq!(o.topic, Topic::Permanent, "no window: the pool paid");
+    assert_eq!(o.topic, Topic::Permanent, "the pool paid");
 }
 
 /// CR 113.6b, 707.2: a copy effect in the game does not hide a card's hand

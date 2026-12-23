@@ -64,7 +64,32 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if super::costs::tap_before_mana() && super::costs::first(cx, f, o)? {
         return Ok(Flow::Continue);
     }
-    cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)
+    let next = if t == WidePips::default() && no_mana(cx, f, o, spell) {
+        stage::PAY
+    } else {
+        stage::MANA
+    };
+    cx.set_pc(f.at, next).map(|()| Flow::Continue)
+}
+
+/// Whether a total of nothing has no mana payment in it (CR 601.2g): the cast
+/// pays no mana cost, or a cost with no mana in its place (CR 118.9). A printed
+/// `{0}`, or a mana cost reduced to nothing, is a payment of `{0}` (CR 118.5,
+/// 601.2f), and the caster has the chance to use mana abilities.
+#[cold]
+#[inline(never)]
+fn no_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+) -> bool {
+    // The wrong engine (scoped point `WindowWithNoManaInTheCost`) asks anyway.
+    if gx_state::mutant::on("window-with-no-mana-in-the-cost") {
+        return false;
+    }
+    cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0
+        || (spell.cost != [0; 8] && super::origin::base(cx, f, o, spell) == Some([0; 8]))
 }
 
 /// The locked total `t`, unchanged. The wrong engines (points

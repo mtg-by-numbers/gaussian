@@ -1,0 +1,35 @@
+scenario a-spell-may-be-convoked-while-floating-mana-pays-it
+cites 601.2g 702.51a
+source cr-rule 601.2g
+seats 2
+format duel
+def "Card A" oracle 25fb0396-7355-4ff1-8ad3-d5a82adf6cc1
+def "Card B" oracle 55c60b29-52c5-428c-9229-11ed0e26bd71
+def "Card C" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+life p1 100
+life p2 100
+card p1 hand "Card A" as @s
+card p1 battlefield "Card B" as @a
+card p1 battlefield "Card C" as @land
+mana p1 {W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 30
+card p2 library "Filler Card" x 30
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s hold-mana
+
+[expect]
+decision p1 choose main1
+offered convoke
+
+[actions]
+p1 activate @land
+
+[expect]
+decision p1 choose main1
+pool p1 7
+offered convoke

@@ -1,0 +1,35 @@
+scenario mana-abilities-may-be-used-while-floating-mana-pays
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+def "Card A" oracle c53d6d3e-64e3-48b9-afab-3bde3164888f
+def "Card B" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+life p1 100
+life p2 100
+card p1 hand "Card A" as @s
+card p1 battlefield "Card B" as @la
+mana p1 {B}
+card p1 library "Filler Card" x 30
+card p2 library "Filler Card" x 30
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s hold-mana
+
+[expect]
+decision p1 choose main1
+offered activate @la
+
+# The last source is used, so the pool pays and what is left floats.
+[actions]
+p1 activate @la
+
+[expect]
+tapped @la
+decision p1 priority main1
+pool p1 1
+count p1 stack 1

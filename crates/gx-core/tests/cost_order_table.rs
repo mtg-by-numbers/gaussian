@@ -32,10 +32,7 @@ use gx_state::{journal::Undo, rng::Xoshiro256, scratch::n4::Scratch, store::n4};
 use gx_view::ce::part::{Face, Program};
 
 /// The rows that are wrong today, with the issue that fixes each. It may only shrink.
-const KNOWN: &[(&str, u32)] = &[
-    ("chance: a cast with no mana in its cost", 6785),
-    ("chance: an activation the pool pays", 6785),
-];
+const KNOWN: &[(&str, u32)] = &[];
 
 const SPELL: u16 = 1; // the spell of the row, `Row::cost` and `Row::recs`
 const MIRE: u16 = 2; // land: "{T}: Add {C}"
@@ -350,6 +347,7 @@ struct World {
     d: Box<Dv>,
     x: Box<Scratch>,
     book: Book,
+    autopay: bool,
     /// The board's objects that are no land, each with its zone as placed.
     held: Vec<(usize, u8)>,
 }
@@ -371,12 +369,13 @@ struct Seen {
 }
 
 impl World {
-    fn new(row: Row) -> Self {
+    fn new(row: Row, autopay: bool) -> Self {
         let mut w = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
             book: Book::new(row),
+            autopay,
             held: Vec::new(),
         };
         w.g.set_rng(&Xoshiro256::from_seed(5));
@@ -388,7 +387,7 @@ impl World {
                 life: 20,
                 format: 0,
             };
-            game::start(cx, &setup).unwrap();
+            game::start_with(cx, &setup, game::Options { autopay }).unwrap();
         });
         w
     }
@@ -525,7 +524,10 @@ impl World {
         let mut d = self.apply(&d0, i);
         for _ in 0..40 {
             if d.kind == DecisionKind::Priority {
-                assert!(self.paid(start, &mut peak), "{name}: never paid: {seen:?}");
+                // Automatic payment asks nothing on the way, so only the play's end shows it.
+                let stacked = self.g.slots.iter().any(|s| s.zone == zone::stack(4));
+                assert!(stacked, "{name}: undone: {seen:?}");
+                assert!(self.autopay || self.paid(start, &mut peak), "{name}: never paid: {seen:?}");
                 return seen;
             }
             let codes = self.codes(&d);
@@ -612,7 +614,7 @@ fn judge(part: &str, wrong: &[(&str, String)]) {
 fn every_kind_of_cost_is_paid_after_the_mana_abilities() {
     let mut wrong = Vec::new();
     for &row in PAID {
-        let s = World::new(row).play();
+        let s = World::new(row, false).play();
         let mut bad = Vec::new();
         if row.given.is_some() {
             match s.spares {
@@ -643,7 +645,7 @@ fn every_kind_of_cost_is_paid_after_the_mana_abilities() {
 fn mana_abilities_may_be_used_when_the_total_has_mana() {
     let mut wrong = Vec::new();
     for &(row, want) in CHANCE {
-        let s = World::new(row).play();
+        let s = World::new(row, false).play();
         if (s.before || s.after) != want {
             let text = format!(
                 "CR {}: mana abilities offered: {}, by the rules: {want}\n    {}",
@@ -653,4 +655,15 @@ fn mana_abilities_may_be_used_when_the_total_has_mana() {
         }
     }
     judge("chance:", &wrong);
+}
+
+/// CR 601.2g, 605.3a: automatic payment answers for the payer, so no row of [`CHANCE`] asks a
+/// question about mana.
+#[test]
+fn automatic_payment_asks_for_no_mana_ability() {
+    for &(row, _) in CHANCE {
+        let s = World::new(row, true).play();
+        let asked = s.trace.iter().any(|t| t.starts_with("Mana"));
+        assert!(!asked && !s.before && !s.after, "{}: {}", row.name, s.trace.join("\n    "));
+    }
 }

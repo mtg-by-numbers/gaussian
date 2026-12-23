@@ -1,0 +1,38 @@
+scenario mana-abilities-may-be-used-while-the-pool-pays-an-activation
+cites 602.2b 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+def "Plain Rod" artifact activated {1} "GAIN_LIFE ctx.controller, #3; RET" cost discard 1
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Plain Rod" as @rod
+card p1 battlefield "Old Mill" as @mill
+card p1 hand "Filler Card" as @spare
+life p1 20
+mana p1 {C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The pool pays {1}, and the player still has the chance to use the land.
+[actions]
+p1 activate @rod hold-mana
+
+[expect]
+decision p1 choose main1
+offered activate @mill
+
+# The last source is used, so the pool pays.
+[actions]
+p1 activate @mill
+p1 choose @spare
+
+[expect]
+tapped @mill
+zone @spare graveyard
+decision p1 priority main1
+pool p1 1
+count p1 stack 1

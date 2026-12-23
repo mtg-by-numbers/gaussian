@@ -260,6 +260,45 @@ impl<G: Layout> Game<G> {
         Ok(n)
     }
 
+    /// Whether an activation's mana window is open, on top or under the mana
+    /// abilities used in it.
+    pub(in crate::run::engine) fn activation_window(&mut self) -> bool {
+        let r = self.g.regions();
+        let mut at = frame_at(r.frames, r.control.used, r.control.top);
+        while let Some(f) = at {
+            if f.kind == FrameKind::Activate && f.pc == activate::stage::MANA {
+                return true;
+            }
+            at = frame_at(r.frames, r.control.used, f.below);
+        }
+        false
+    }
+
+    /// Pays an activation whose mana window this action opened (`before`: it was
+    /// open already) while the pool pays it, unless the action says `hold-mana` or `pay`:
+    /// the pool as set up is what a scenario pays with (CR 601.2h, 602.2b), as
+    /// `finish_cast_window` does for a cast.
+    pub(in crate::run::engine) fn pay_activation(
+        &mut self,
+        a: &Action,
+        before: bool,
+    ) -> Result<u32, Refusal> {
+        // An action that names its payment (`pay @m`) says when it is done too.
+        let hold = |x: &Arg| matches!(x, Arg::Word(w) if w == "hold-mana" || w == "pay");
+        if before
+            || !matches!(
+                a.verb,
+                crate::dsl::Verb::Activate | crate::dsl::Verb::Choose
+            )
+            || a.args.iter().any(hold)
+            || !self.activation_window()
+            || !self.window_open()?
+        {
+            return Ok(0);
+        }
+        self.answer(a, Answer::done())
+    }
+
     fn pause_delve_autopay(&mut self, a: &Action, costs: &[CostPick<'_>]) -> bool {
         let Some(slot) = a.args.first().and_then(|x| match x {
             Arg::Handle(h) => self.slot_of_card(h).ok(),

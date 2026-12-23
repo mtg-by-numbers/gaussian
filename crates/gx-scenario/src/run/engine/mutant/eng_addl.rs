@@ -24,6 +24,11 @@ group! {
     /// A tap part of the cost (an alternative, conspire, an additional cost)
     /// is paid before mana abilities may be used (CR 601.2g, 601.2h).
     TapCostBeforeMana,
+    /// An activation whose mana is already in the pool is paid with no chance
+    /// to use mana abilities (CR 602.2b, 601.2g).
+    PoolSkipsActivationWindow,
+    /// A cast that pays no mana asks for mana abilities (CR 601.2g).
+    WindowWithNoManaInTheCost,
     /// The listing counts a creature a required additional sacrifice needs
     /// as mana too, when its mana ability sacrifices it (CR 601.2h, 118.3).
     CastSacrificeLegUnreserved,
@@ -55,6 +60,14 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::CostLegSkippedAfterMana, "cost-leg-skipped-after-mana"),
     (M::TapCostBeforeMana, "tap-cost-before-mana"),
+    (
+        M::PoolSkipsActivationWindow,
+        "pool-skips-activation-window",
+    ),
+    (
+        M::WindowWithNoManaInTheCost,
+        "window-with-no-mana-in-the-cost",
+    ),
     (
         M::CastSacrificeLegUnreserved,
         "cast-sacrifice-leg-unreserved",
@@ -109,6 +122,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::PoolSkipsActivationWindow,
+        &["602.2b", "601.2g"],
+        &["mana-abilities-may-be-used-while-the-pool-pays-an-activation"],
+    ),
+    (
+        M::WindowWithNoManaInTheCost,
+        &["601.2g"],
+        &["a-cast-that-pays-no-mana-asks-for-no-mana-ability"],
+    ),
+    (
         M::CastSacrificeLegUnreserved,
         &["601.2h", "118.3"],
         &["a-sacrificed-creature-is-not-also-its-mana"],
@@ -156,6 +179,14 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::CostLegSkippedAfterMana, "gx-core::control::cast::costs"),
     (M::TapCostBeforeMana, "gx-core::control::cast::total"),
+    (
+        M::PoolSkipsActivationWindow,
+        "gx-core::control::activate::stages",
+    ),
+    (
+        M::WindowWithNoManaInTheCost,
+        "gx-core::control::cast::total",
+    ),
     (
         M::CastSacrificeLegUnreserved,
         "gx-core::control::cast::required_cost",
