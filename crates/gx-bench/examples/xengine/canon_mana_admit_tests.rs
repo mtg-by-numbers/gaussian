@@ -4,10 +4,11 @@
 
 use gx_compile::layout::types;
 use gx_core::chosen::CHOSEN_TYPE_LINK;
-use gx_core::control::{Ctx, DecisionKind, Env, Outcome};
+use gx_core::control::{Ctx, DecisionKind, Env, Outcome, Topic};
+use gx_core::legal::operand::{Action, decode};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, MANA_SUB_PAIR, MANA_SUB_PROP, Spell, Timing};
+use gx_prog::spell::{Ability, MANA_SUB_PAIR, MANA_SUB_PROHIBIT, MANA_SUB_PROP, Spell, Timing};
 use gx_state::event::{EmitStore, Event, EventKind, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_state::store::ObjRef;
@@ -35,14 +36,21 @@ const PUMP_ALPHA: u16 = 8;
 const CHOSEN_LAND: u16 = 9;
 /// Basic land: `{T}`: add `{U}`.
 const BASIC_U: u16 = 10;
+/// Instant `{0}`: "you may pay {1}" as it resolves (CR 118.12).
+const TOLL: u16 = 13;
+/// Land: `{T}`: add `{C}` that can't be spent on some spells (`BARRED`).
+const BARRED_LAND: u16 = 14;
 const SUB_ALPHA: u16 = 11;
 const SUB_BETA: u16 = 12;
 /// The one property entry of `mana_subtypes`: "colourless spells" (property 1).
 const COLOURLESS_ONLY: u16 = MANA_SUB_PAIR | MANA_SUB_PROP | 1;
+/// The second entry: a prohibition, which bars only spells (CR 106.6).
+const BARRED: u16 = MANA_SUB_PAIR | MANA_SUB_PROHIBIT | 1;
 /// The class of the restricted units: bit `64 + k` of the mask for entry `k`.
 const CLASS: u8 = 64;
 
 const VAULT_UNITS: [u32; 1] = [unit::word(unit::key(CLASS, 5, unit::GENERIC), 2)];
+const BARRED_UNITS: [u32; 1] = [unit::word(unit::key(CLASS + 1, 5, unit::GENERIC), 1)];
 const WASTE_UNITS: [u32; 1] = [unit::word(unit::key(0, 5, unit::GENERIC), 1)];
 const BASIC_U_UNITS: [u32; 1] = [unit::word(unit::key(0, 1, unit::GENERIC), 1)];
 const CHOSEN_ATTR: u8 = unit::GENERIC | unit::OF_TYPE | unit::OF_TYPE_ABILITY;
@@ -55,6 +63,7 @@ const CHOSEN_G: [u32; 1] = [unit::word(unit::key(1, 4, CHOSEN_ATTR), 1)];
 struct Book {
     ret: [Op; 1],
     add: [Op; 2],
+    toll: [Op; 3],
 }
 
 impl Book {
@@ -62,14 +71,16 @@ impl Book {
         let (mut ret, mut add) = ([Op::ZERO; 1], [Op::ZERO; 2]);
         assemble("RET", &mut ret).unwrap();
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
-        Self { ret, add }
+        let mut toll = [Op::ZERO; 3];
+        assemble("PAY_COST r0, #0, #0\nPAY_COST r0, #16, #0\nRET", &mut toll).unwrap();
+        Self { ret, add, toll }
     }
 }
 
 impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let (types, pt) = match c {
-            SPELL_3 => (types::INSTANT, 0),
+            SPELL_3 | TOLL => (types::INSTANT, 0),
             CREATURE_ALPHA | CREATURE_BETA | PUMP_ALPHA => (types::CREATURE, 1),
             _ => (types::LAND, 0),
         };
@@ -115,18 +126,20 @@ impl Program for Book {
         true
     }
     fn mana_subtypes(&self) -> &[u16] {
-        &[COLOURLESS_ONLY]
+        &[COLOURLESS_ONLY, BARRED]
     }
     fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
         let cost = match c {
             SPELL_3 => [0, 0, 0, 0, 0, 0, 0, 3],
+            TOLL => [0; 8],
             CREATURE_ALPHA | CREATURE_BETA => [0, 1, 0, 0, 0, 0, 0, 0],
             _ => return None,
         };
         Some(Spell {
             cost,
             timing: Timing::Instant,
-            ops: &self.ret,
+            ops: if c == TOLL { &self.toll } else { &self.ret },
+            regs: u8::from(c == TOLL),
             routine: c,
             ..Spell::EMPTY
         })
@@ -152,6 +165,7 @@ impl Program for Book {
         }
         let consts: &[u32] = match (c, i) {
             (VAULT, 0) => &VAULT_UNITS,
+            (BARRED_LAND, 0) => &BARRED_UNITS,
             (WASTE, 0) | (CHOSEN_LAND, 0) => &WASTE_UNITS,
             (BASIC_U, 0) => &BASIC_U_UNITS,
             (CHOSEN_LAND, 1) => &CHOSEN_W,
@@ -169,6 +183,21 @@ impl Program for Book {
                 consts,
                 timing: Timing::Instant,
                 routine: 0x6200 + 8 * c + u16::from(i),
+                ..Spell::EMPTY
+            },
+            ..Ability::default()
+        })
+    }
+    /// What `TOLL` asks for: `{1}`.
+    fn cost_ability(&self, r: u16) -> Option<Ability<'_>> {
+        (r == TOLL).then_some(Ability {
+            cost: [0, 0, 0, 0, 0, 0, 0, 1],
+            tap: false,
+            mana: false,
+            effect: Spell {
+                ops: &self.ret,
+                regs: 1,
+                routine: r,
                 ..Spell::EMPTY
             },
             ..Ability::default()
@@ -321,4 +350,42 @@ fn chosen_type_source_follows_its_chosen_rank_without_tapping_extra() {
         Ok((vec![1], 0)),
         "chosen-type land with no chosen type must stay untapped"
     );
+}
+
+/// CR 118.12, 106.6: mana that can't be spent on some spells pays the cost an instruction asks for, and mana that only
+/// colourless spells may spend does not.
+#[test]
+fn barred_mana_pays_a_cost_an_instruction_asks_for() {
+    let placed = [(300, VAULT), (301, BARRED_LAND)];
+    let tapped = with_book_cast(
+        &Book::new(),
+        TOLL,
+        &placed,
+        (false, true),
+        |_, _, _| {},
+        |s, mut o, b| {
+            let land = |s: &mut crate::canon_adapter::CanonSession<'_, Book>, i: usize| {
+                let slot = EmitStore::regions(s.g).slots[usize::from(b.slots[i])];
+                slot.status & status::TAPPED != 0
+            };
+            for _ in 0..20 {
+                let Outcome::Decision(d) = o else { break };
+                let mut buf = [0u32; 1024];
+                o = if d.topic == Topic::YesNo {
+                    let n = s.list_codes(&d, &mut buf);
+                    let is_yes = |&c: &u32| matches!(decode(c), Action::Choose { n: 1 });
+                    let yes = buf[..n].iter().position(is_yes);
+                    s.apply_native(&d, yes.expect("yes") as u16).expect("ask")
+                } else {
+                    s.handle_decision(d).expect("pay")
+                };
+                if s.stopped || land(s, 0) || land(s, 1) {
+                    break;
+                }
+            }
+            assert!(!s.stopped, "{}", s.out.trace);
+            [land(s, 0), land(s, 1)]
+        },
+    );
+    assert_eq!(tapped, [false, true]);
 }

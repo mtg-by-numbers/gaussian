@@ -101,6 +101,11 @@ impl SlotYield {
         self.alts[..self.n].iter().any(|a| a.abil == abil)
     }
 
+    /// Whether nothing the source's abilities add pays any of the cost ([`Self::repeat`] dropped each).
+    pub(super) fn no_help(&self) -> bool {
+        self.all && self.n == 0
+    }
+
     /// Notes whether ability `abil` taps the source and whether it takes it
     /// away (CR 701.21a).
     pub(super) fn legs(&mut self, abil: u8, tap: bool, leaves: bool) {

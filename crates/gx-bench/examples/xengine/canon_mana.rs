@@ -443,7 +443,7 @@ impl<P: Program> CanonSession<'_, P> {
         n: &mut usize,
         multi: &mut Multi,
     ) -> Option<()> {
-        if m.first.is_none() {
+        if m.first.is_none() || y.no_help() {
             return Some(());
         }
         // A source whose abilities each prove one yield but differ in

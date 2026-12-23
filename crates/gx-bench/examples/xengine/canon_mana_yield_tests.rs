@@ -29,6 +29,8 @@ const S_SAC_NOTAP: u16 = 24;
 const S_POWER_G: u16 = 25;
 /// The same with power 3.
 const S_POWER_3G: u16 = 28;
+/// An instant costing `{1}{G}` and tapping two untapped permanents, chosen after the mana is paid.
+const S_SPELL_TAP_1G: u16 = 29;
 /// A land whose `{T}` ability costs `{1}` and adds `{R}` (CR 605.1a).
 const S_FILTER_R: u16 = 26;
 /// An instant costing `{1}{R}{R}`.
@@ -135,7 +137,7 @@ impl YieldBook {
 impl Program for YieldBook {
     fn face(&self, card: u16, _face: u8) -> Face {
         let (types, pt) = match card {
-            S_SPELL_2W..=S_SPELL_1 | S_SPELL_1RR | S_SPELL_MODAL | S_SPELL_TAP => {
+            S_SPELL_2W..=S_SPELL_1 | S_SPELL_1RR | S_SPELL_MODAL | S_SPELL_TAP | S_SPELL_TAP_1G => {
                 (types::INSTANT, 0)
             }
             S_POWER_G => (types::CREATURE, 2),
@@ -159,7 +161,7 @@ impl Program for YieldBook {
             S_SPELL_2W => [1, 0, 0, 0, 0, 0, 0, 2],
             S_SPELL_W | S_SPELL_TAP => [1, 0, 0, 0, 0, 0, 0, 0],
             S_SPELL_G => [0, 0, 0, 0, 1, 0, 0, 0],
-            S_SPELL_1G => [0, 0, 0, 0, 1, 0, 0, 1],
+            S_SPELL_1G | S_SPELL_TAP_1G => [0, 0, 0, 0, 1, 0, 0, 1],
             S_SPELL_UB => [0, 1, 1, 0, 0, 0, 0, 0],
             S_SPELL_1 => [0, 0, 0, 0, 0, 0, 0, 1],
             S_SPELL_1RR => [0, 0, 0, 2, 0, 0, 0, 1],
@@ -181,7 +183,11 @@ impl Program for YieldBook {
     }
 
     fn casting(&self, card: u16, _face: u8) -> &[Casting] {
-        if card == S_SPELL_TAP { &TAPS_TWO } else { &[] }
+        if matches!(card, S_SPELL_TAP | S_SPELL_TAP_1G) {
+            &TAPS_TWO
+        } else {
+            &[]
+        }
     }
 
     fn has_flex_pips(&self) -> bool {
@@ -350,10 +356,10 @@ fn an_amount_equal_to_its_power_plans_without_fallback() {
 /// then all there are. With one more there is a choice.
 #[test]
 fn a_tap_cost_leaves_out_what_the_mana_taps() {
-    let picks = |board: &[(u32, u16)]| {
+    let picks = |card: u16, board: &[(u32, u16)]| {
         with_book_cast(
             &YieldBook::new(),
-            S_SPELL_TAP,
+            card,
             board,
             (false, true),
             |_, _, _| {},
@@ -363,7 +369,11 @@ fn a_tap_cost_leaves_out_what_the_mana_taps() {
                 {
                     o = sess.handle_decision(dec).expect("handle decision");
                 }
-                assert!(!sess.stopped, "{}", sess.out.trace);
+                let trace = &sess.out.trace;
+                assert!(
+                    !sess.stopped && !trace.contains("mana plan fallback"),
+                    "{trace}"
+                );
                 let r = EmitStore::regions(sess.g);
                 let tapped = |&&s: &&u16| r.slots[usize::from(s)].status & status::TAPPED != 0;
                 let tapped = b.slots.iter().filter(tapped).count();
@@ -373,8 +383,12 @@ fn a_tap_cost_leaves_out_what_the_mana_taps() {
         )
     };
     let lands = [300, 301, 302, 303].map(|at| (at, S_LAND_W));
-    assert_eq!(picks(&lands[..3]), (0, 3));
-    assert_eq!(picks(&lands), (2, 3));
+    assert_eq!(picks(S_SPELL_TAP, &lands[..3]), (0, 3));
+    assert_eq!(picks(S_SPELL_TAP, &lands), (2, 3));
+    // A source read off a copy of the game pays all the mana there, and the copy stops at that choice, its mana spent.
+    let mut board = lands.map(|(at, _)| (at, S_CREATURE));
+    board[0].1 = S_POWER_3G;
+    assert_eq!(picks(S_SPELL_TAP_1G, &board), (2, 3));
 }
 
 /// CR 601.2g, 605.1a: each filter's `{1}` is paid by its own plain land, so the unit
