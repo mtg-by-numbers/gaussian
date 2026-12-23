@@ -1,0 +1,37 @@
+# A cost of {0} is a mana payment that takes no mana (CR 118.5), so its player may use
+# mana abilities first (CR 601.2g, 602.2b). A limit on the ability is no part of its cost.
+scenario mana-abilities-may-be-used-while-paying-an-activation-of-zero
+cites 602.2b 601.2g
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost mana
+def "Plain Rod" artifact activated {0} "GAIN_LIFE ctx.controller, #3; RET" once-each-turn
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Plain Rod" as @rod
+card p1 battlefield "Old Mill" as @mill
+life p1 20
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @rod hold-mana
+
+[expect]
+decision p1 choose main1
+offered activate @mill
+
+# The last source is used, so the pool pays {0} and keeps the mana.
+[actions]
+p1 activate @mill
+
+[expect]
+tapped @mill
+decision p1 priority main1
+pool p1 1
+count p1 stack 1
+not-offered activate @rod

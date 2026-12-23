@@ -27,6 +27,9 @@ group! {
     /// An activation whose mana is already in the pool is paid with no chance
     /// to use mana abilities (CR 602.2b, 601.2g).
     PoolSkipsActivationWindow,
+    /// An activation whose cost is `{0}`, printed or reduced to it, is paid with no
+    /// chance to use mana abilities (CR 118.5, 602.2b, 601.2g).
+    ZeroCostSkipsActivationWindow,
     /// A cast that pays no mana asks for mana abilities (CR 601.2g).
     WindowWithNoManaInTheCost,
     /// The listing counts a creature a required additional sacrifice needs
@@ -63,6 +66,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::PoolSkipsActivationWindow,
         "pool-skips-activation-window",
+    ),
+    (
+        M::ZeroCostSkipsActivationWindow,
+        "zero-cost-skips-activation-window",
     ),
     (
         M::WindowWithNoManaInTheCost,
@@ -127,6 +134,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["mana-abilities-may-be-used-while-the-pool-pays-an-activation"],
     ),
     (
+        M::ZeroCostSkipsActivationWindow,
+        &["602.2b", "601.2g"],
+        &[
+            "mana-abilities-may-be-used-while-paying-an-activation-of-zero",
+            "mana-abilities-may-be-used-while-paying-an-activation-reduced-to-zero",
+        ],
+    ),
+    (
         M::WindowWithNoManaInTheCost,
         &["601.2g"],
         &["a-cast-that-pays-no-mana-asks-for-no-mana-ability"],
@@ -181,6 +196,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TapCostBeforeMana, "gx-core::control::cast::total"),
     (
         M::PoolSkipsActivationWindow,
+        "gx-core::control::activate::stages",
+    ),
+    (
+        M::ZeroCostSkipsActivationWindow,
         "gx-core::control::activate::stages",
     ),
     (
