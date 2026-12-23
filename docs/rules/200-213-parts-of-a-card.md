@@ -136,7 +136,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 208.3a | P/T effects on a noncreature apply once it becomes a creature | `gx-view::ce` record kept; `chars` applies it when the creature bit is set | `view` | unknown; gx follows: scenario `a-noncreature-has-no-size-until-it-is-a-creature` (`gx-view::chars` layer 7) |
 | 208.4 | Base power and toughness | `gx-view::chars` base P/T after layer 7b | `view` | follows; gx follows (1 scn): `scenarios/613/a-set-then-a-pump-then-a-switch.scn` |
 | 208.4a | Setting base P/T | `gx-view::ce` layer 7b | `view` | follows; gx follows (1 scn): `scenarios/613/a-set-then-a-pump-then-a-switch.scn` |
-| 208.4b | Checking base P/T | residual op `BASE_PT` | `filter` | follows; gx follows |
+| 208.4b | Checking base P/T | residual op `BASE_PT`: the size after layer 7b, walked for the one object when an effect sets a size (`gx-view::chars::base_size`), nothing stored | `filter` | follows; gx follows (2 scn): `scenarios/208/base-size-ignores-pumps-and-counters.scn`, `scenarios/208/a-base-power-check-sees-a-set-base-power.scn` |
 | 208.5 | No value means 0 | `gx-view::chars` default | `view` | follows; gx follows |
 | 209 | Group title | none | `definition` | none |
 | 209.1 | Printed loyalty | `gx-prog::card` face loyalty | `table` | follows; gx follows (1 scn): `scenarios/306/a-planeswalker-enters-with-printed-loyalty.scn` |
