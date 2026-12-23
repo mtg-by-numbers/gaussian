@@ -53,6 +53,9 @@ pub mod choose_hand {
     /// Any number of the objects of set register `reg`, in any zone, as one pile
     /// (CR 700.3): the pick replaces the register.
     pub const PILE: u8 = 3;
+    /// From `min` to `max` of the objects of set register `reg`, in any zone
+    /// (CR 608.2d): the pick replaces the register.
+    pub const AMONG: u8 = 4;
 
     pub const fn pack(min: u8, max: u8, mode: u8) -> u32 {
         ((min as u32) << 8) | ((max as u32) << 16) | ((mode as u32) << 24)
@@ -137,7 +140,7 @@ mod tests {
                     (s, 2, 2, co::HAND, o)
                 );
             }
-            for m in [ch::HAND, ch::GRAVE, ch::SET, ch::PILE] {
+            for m in [ch::HAND, ch::GRAVE, ch::SET, ch::PILE, ch::AMONG] {
                 assert_eq!(
                     ch::unpack(u32::from(s) + ch::pack(1, 254, m)),
                     (s, 1, 254, m)

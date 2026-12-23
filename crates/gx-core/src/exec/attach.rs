@@ -47,12 +47,8 @@ impl Exec<'_> {
             }
             return Ok(());
         };
-        let (xs, bf) = {
-            let r = g.regions();
-            let Some(s) = r.slots.get(x).copied() else {
-                return Ok(());
-            };
-            (s, zone::battlefield(r.n))
+        let Some(xs) = g.regions().slots.get(x).copied() else {
+            return Ok(());
         };
         let me = ObjRef {
             slot: x as u16,
@@ -89,8 +85,39 @@ impl Exec<'_> {
             }
             return Ok(());
         }
-        if h == x || same || xs.zone != bf || hs.zone != bf {
+        // Engine point (CR 701.3a): wrong, an attach that can happen does nothing.
+        if same
+            || !self.can_attach(g, d, (x, h), pc)?
+            || gx_state::mutant::on("attach-does-nothing")
+        {
             return Ok(());
+        }
+        let ev = Event::new(K::Attach, 0)
+            .with_a(me.to_u32())
+            .with_b(host.to_u32());
+        self.stage(ev, pc)
+    }
+
+    /// Whether the permanent in slot `x` can be attached to the one in slot `h`
+    /// now (CR 701.3b, 301.5, 301.5c, 303.4j, 702.16c): two different
+    /// permanents on the battlefield, and `h` one it can enchant or equip.
+    pub(super) fn can_attach<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (x, h): (usize, usize),
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let r = g.regions();
+        let bf = zone::battlefield(r.n);
+        let (Some(xs), Some(hs)) = (r.slots.get(x), r.slots.get(h).copied()) else {
+            return Ok(false);
+        };
+        if h == x || xs.zone != bf || hs.zone != bf {
+            return Ok(false);
         }
         // A view stall is a counted `Capacity::View` stall (D5, #481), never
         // a stale read of `chars`.
@@ -100,30 +127,22 @@ impl Exec<'_> {
             .map_err(super::derive_err(pc))?;
         let v = d.view();
         let (Some(e), Some(he)) = (gx_view::chars::get(&v, x), gx_view::chars::get(&v, h)) else {
-            return Ok(());
+            return Ok(false);
         };
         let prog = self.work.derive.prog;
         // CR 607.2: the host's own entry choice, for a protection quality that
         // asks for it (702.16c, 702.16d).
-        let chosen = {
-            let r = g.regions();
-            if gx_view::chars::protection(&he) & gx_view::chars::PROTECTION_CHOSEN != 0 {
-                crate::chosen::choices(&r).marks(host.to_u32())
-            } else {
-                gx_view::chars::chosen::Marks::EMPTY
-            }
+        let chosen = if gx_view::chars::protection(&he) & gx_view::chars::PROTECTION_CHOSEN != 0 {
+            let host = ObjRef {
+                slot: h as u16,
+                incarnation: hs.incarnation,
+            };
+            crate::chosen::choices(&g.regions()).marks(host.to_u32())
+        } else {
+            gx_view::chars::chosen::Marks::EMPTY
         };
-        // Engine point (CR 701.3a): wrong, an attach that can happen does nothing.
-        if gx_state::mutant::on("attach-does-nothing")
-            || (!gx_view::sba_cand::attach::host_fits(prog, &e, &he, chosen)
-                && !gx_state::mutant::on("effect-attach-ignores-enchant"))
-        {
-            return Ok(());
-        }
-        let ev = Event::new(K::Attach, 0)
-            .with_a(me.to_u32())
-            .with_b(host.to_u32());
-        self.stage(ev, pc)
+        Ok(gx_view::sba_cand::attach::host_fits(prog, &e, &he, chosen)
+            || gx_state::mutant::on("effect-attach-ignores-enchant"))
     }
 
     /// Handles `ATTACH_TO token, host` inside an open batch where `token` is a

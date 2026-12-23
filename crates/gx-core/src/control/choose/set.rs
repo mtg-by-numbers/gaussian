@@ -16,6 +16,10 @@
 //! cast. A chooser that left delivers nothing (CR 800.4a: its cards left with
 //! it) and the register empties, so the op ends the same way.
 //!
+//! `CHOOSE_HAND` in the `AMONG` mode poses the same kind over any set register
+//! ("attach this to it" when "it" may be one of several tokens, CR 608.2d);
+//! the routine reads the pick from the register and nothing is run again.
+//!
 //! Cost: one 8-byte copy per 64 slots when the choice is posed, and the same
 //! on delivery; nothing on a resolution that poses no choice.
 

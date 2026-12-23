@@ -15,6 +15,13 @@ fn no_wrong_engine_is_an_unlisted_copy_of_another_shard_a() {
     let inputs = ledger::inputs(&root).expect("ledger inputs");
     let results = run::run_real_par(&root, &inputs.pin);
     let (wrongs, pairs) = alike::scan(&root, &inputs.pin, &results);
+    let ran: usize = wrongs.iter().map(|w| w.ran.len()).sum();
+    println!(
+        "alike: {} scenarios, {} wrong engines, {ran} runs, {} alike pairs",
+        results.len(),
+        wrongs.len(),
+        pairs.len()
+    );
     let (listed, mut problems) = alike::read_listed(&root);
     let (open, stale) = alike::unlisted(&wrongs, &pairs, &listed);
     problems.extend(stale);

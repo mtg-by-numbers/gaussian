@@ -197,12 +197,16 @@ impl Exec<'_> {
                 return Ok(());
             }
             let min = min.min(max);
-            // CR 700.3: the pile is any number of the register's objects, in
-            // any zone; the pick replaces the register (`choose/set.rs`).
-            if mode == choose_hand::PILE {
+            // CR 700.3, 608.2d: a pile, or a pick, is of the register's objects,
+            // in any zone; the pick replaces the register (`choose/set.rs`).
+            if mode == choose_hand::PILE || mode == choose_hand::AMONG {
                 return Err(ExecError::Choose {
                     pc: pc.wrapping_add(1),
-                    kind: kind::PILE,
+                    kind: if mode == choose_hand::PILE {
+                        kind::PILE
+                    } else {
+                        kind::SET
+                    },
                     seat,
                     min,
                     max,

@@ -36,6 +36,7 @@ use gx_prog::spell::{Ability, GENERIC, Pips, SNOW, leg};
 use gx_prog::spell_legs;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::limit::{self, Limit};
 use gx_state::rng::ChanceSource;
 
 use super::potential::coupled::own_cost_admit;
@@ -218,20 +219,22 @@ fn record_cand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(true);
         }
         let Some(f) = filters.get_mut(*n_filters) else {
+            limit::hit(Limit::FilterCands);
             return Ok(false);
         };
         (*f, *n_filters) = ((slot, i, cap), *n_filters + 1);
     } else if pure && plain(cx, p.seat, slot, ab)? {
         let Some(x) = p.plains.get_mut(p.n_plains) else {
+            limit::hit(Limit::FilterCands);
             return Ok(false);
         };
         (*x, p.n_plains) = ((slot, i), p.n_plains + 1);
-    } else if !pure
-        && pure_ops_admit(ab, u128::MAX) != 0
-        && plain(cx, p.seat, slot, ab)?
-        && let Some(x) = p.costs.get_mut(p.n_costs)
-    {
-        (*x, p.n_costs) = ((slot, i), p.n_costs + 1);
+    } else if !pure && pure_ops_admit(ab, u128::MAX) != 0 && plain(cx, p.seat, slot, ab)? {
+        if let Some(x) = p.costs.get_mut(p.n_costs) {
+            (*x, p.n_costs) = ((slot, i), p.n_costs + 1);
+        } else {
+            limit::hit(Limit::FilterCands);
+        }
     }
     Ok(true)
 }
@@ -408,7 +411,8 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(None);
     };
     let state = (&pool, own_cost_admit(cx, slot)?);
-    if mana::plan(&pool, &ab.cost, state.1).is_some() {
+    let paid = mana::plan(&pool, &ab.cost, state.1).is_some();
+    if paid {
         if way(cx, p, (slot, &ab, cap), state, (&*floated, n))?.is_some() {
             return Ok(Some((slot, i)));
         }
@@ -416,7 +420,7 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             refuted(cx, p, f, kept)?;
         }
     }
-    if n >= DEPTH || kept.no == Some(true) {
+    if kept.no == Some(true) || limit::over(Limit::Floats, n >= DEPTH && !paid) || n >= DEPTH {
         return Ok(None);
     }
     let plains = p.plains.iter().take(p.n_plains).map(|&x| (x, true));
