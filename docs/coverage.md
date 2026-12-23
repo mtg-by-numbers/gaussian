@@ -4,9 +4,9 @@ Line coverage shows which lines of the engine the scenario corpus and sample gam
 Lines that neither scenarios nor games ever touch mark untested branches, dead code or missing scenarios.
 The history lives in [`coverage.json`](hld/spec/coverage.json), one row per measured commit; the design is [coverage](hld/25-coverage.md).
 
-Latest row: commit `0db655e`, 2026-12-22 19:32; 498 rows of history since `fb1eb43`.
+Latest row: commit `c7fd4c9`, 2026-12-22 19:57; 499 rows of history since `fb1eb43`.
 
-<div class="stats"><a class="stat" href="#how-it-is-measured"><span class="stat-q">Engine lines covered</span><span class="stat-v">108,675</span><span class="stat-u">of 129,187 (84.1%) in 4 core crates</span><span class="stat-c">+535 since <code>45cc748</code></span></a><a class="stat" href="#how-it-is-measured"><span class="stat-q">Ever covered</span><span class="stat-v">200,345</span><span class="stat-u">lines executed on any commit</span><span class="stat-c">+631 since <code>45cc748</code></span></a><a class="stat" href="#biggest-uncovered-areas"><span class="stat-q">Lost coverage</span><span class="stat-v">12,501</span><span class="stat-u">previously covered lines now missed</span><span class="stat-c">vs <code>45cc748</code></span></a><a class="stat" href="#inputs"><span class="stat-q">Crates measured</span><span class="stat-v">18</span><span class="stat-u">187,844 of 286,503 lines (65.6%)</span><span class="stat-c">2 of 2 inputs ran</span></a></div>
+<div class="stats"><a class="stat" href="#how-it-is-measured"><span class="stat-q">Engine lines covered</span><span class="stat-v">108,730</span><span class="stat-u">of 129,253 (84.1%) in 4 core crates</span><span class="stat-c">+55 since <code>0db655e</code></span></a><a class="stat" href="#how-it-is-measured"><span class="stat-q">Ever covered</span><span class="stat-v">200,418</span><span class="stat-u">lines executed on any commit</span><span class="stat-c">+73 since <code>0db655e</code></span></a><a class="stat" href="#biggest-uncovered-areas"><span class="stat-q">Lost coverage</span><span class="stat-v">12,509</span><span class="stat-u">previously covered lines now missed</span><span class="stat-c">vs <code>0db655e</code></span></a><a class="stat" href="#inputs"><span class="stat-q">Crates measured</span><span class="stat-v">18</span><span class="stat-u">187,909 of 286,762 lines (65.5%)</span><span class="stat-c">2 of 2 inputs ran</span></a></div>
 
 ![Line coverage by crate and input](img/coverage-by-crate.svg)
 
@@ -26,7 +26,7 @@ Source files with the most uncovered lines in the latest combined measurement, l
 | <code>crates/<wbr>gx-scenario/<wbr>src/<wbr>vizier/<wbr>payment.rs</code> | 0 | 582 | 582 | 0.0% |
 | <code>crates/<wbr>gx-scenario/<wbr>src/<wbr>run/<wbr>engine/<wbr>payment.rs</code> | 0 | 573 | 573 | 0.0% |
 | <code>crates/<wbr>gx-infer/<wbr>src/<wbr>attn/<wbr>model.rs</code> | 0 | 539 | 539 | 0.0% |
-| <code>crates/<wbr>gx-scenario/<wbr>src/<wbr>vizier/<wbr>choice.rs</code> | 0 | 529 | 529 | 0.0% |
+| <code>crates/<wbr>gx-scenario/<wbr>src/<wbr>vizier/<wbr>choice.rs</code> | 0 | 531 | 531 | 0.0% |
 | <code>crates/<wbr>gx-infer/<wbr>src/<wbr>mlp3/<wbr>eval.rs</code> | 0 | 527 | 527 | 0.0% |
 | <code>crates/<wbr>gx-oracle/<wbr>src/<wbr>vizier/<wbr>case/<wbr>act.rs</code> | 0 | 524 | 524 | 0.0% |
 | <code>crates/<wbr>gx-search/<wbr>src/<wbr>tree/<wbr>select/<wbr>sim.rs</code> | 0 | 521 | 521 | 0.0% |
@@ -41,8 +41,8 @@ Each measurement builds the instrumented binaries once and runs the corpus input
 
 | Input | Status | Lines covered | What it runs |
 |---|---|---|---|
-| `scenarios` | `ok` | 185,319 of 286,335 (64.7%) | `gx-ledger --run-only` over the scenario corpus (`scenarios/**/*.scn`) |
-| `games` | `ok` | 61,174 of 238,652 (25.6%) | `gx-bench --random-game` over fixed seeded four-seat games (skips when the face release is absent) |
+| `scenarios` | `ok` | 185,384 of 286,594 (64.7%) | `gx-ledger --run-only` over the scenario corpus (`scenarios/**/*.scn`) |
+| `games` | `ok` | 61,195 of 238,718 (25.6%) | `gx-bench --random-game` over fixed seeded four-seat games (skips when the face release is absent) |
 
 ## How it is measured
 
