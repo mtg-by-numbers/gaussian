@@ -35,6 +35,7 @@ pub(crate) mod daynight;
 mod pay;
 pub(crate) mod phasing;
 pub mod priority;
+pub mod question;
 pub mod rad;
 pub mod step;
 pub mod turn;

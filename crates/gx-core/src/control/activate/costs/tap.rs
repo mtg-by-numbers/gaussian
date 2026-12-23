@@ -210,7 +210,7 @@ pub(super) fn cant_discard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 
 /// Whether some indexed replacement watches events of `kind`. With none,
 /// [`cant_event`] is false for every object.
-pub(super) fn watched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in super::super) fn watched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     kind: EventKind,
 ) -> bool {

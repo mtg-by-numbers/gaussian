@@ -954,6 +954,16 @@ same thing:
 
 A cost that is one whole or another (a choice of costs, a mode) is one question each.
 
+**The reader** (`control::question::window`) makes the question of the payment a frame stands in:
+the pool, the locked total, what the play's own cost still takes and the seat's mana abilities. A mana ability it cannot hold is left
+out and noted (`question::left`): one that costs mana, has a cost of another kind, adds an amount
+that is not constant, or returns a permanent to the hand, where it could be discarded. It asks
+nothing at all (`question::Skip`) for a cast with convoke, improvise or delve, with a spliced card, a cost of its own of another
+kind, a condition that something leaving could change (CR 602.5b), a replacement of the mana, or
+more objects than the arrays hold.
+Not covered: a permanent
+whose leaving would let another source be used.
+
 **The answer** is yes with a plan, no, or unknown. A window hides an answer only on a no;
 automatic payment steps only on a yes; on unknown the caller does what it does without the
 judge. These are never a no:

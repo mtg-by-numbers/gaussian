@@ -77,6 +77,7 @@ mod others;
 pub(super) mod pay;
 pub(super) mod plain;
 mod potential;
+pub(super) mod question;
 mod room;
 mod sacrifice;
 mod source_cost;

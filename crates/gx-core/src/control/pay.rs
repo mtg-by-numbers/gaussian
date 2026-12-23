@@ -240,6 +240,14 @@ fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(!mana::pays(&s, &t, admit))
 }
 
+/// The seat that pays in frame `f`.
+pub(super) fn payer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u8 {
+    cx.read(f.at as usize + SEAT, 1) as u8
+}
+
 /// Whether `seat`'s pool pays the frame's locked total now (601.2h).
 pub fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
