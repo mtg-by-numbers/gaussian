@@ -168,14 +168,29 @@ pub(super) struct Refs<'a> {
 }
 
 /// The slot a raw object word names when it is an object still in a zone:
-/// not a seat, not an unchosen target entry, not a slot that holds nothing.
+/// not a seat, not an unchosen target entry, not a slot that holds nothing or
+/// another object by now ([`another`]).
 fn held(slots: &[Slot], raw: u32) -> Option<usize> {
     if raw < crate::exec::SEAT_LIMIT || raw == gx_state::event::stack_word::UNCHOSEN {
         return None;
     }
     let o = gx_state::store::ObjRef::from_u32(raw);
     let i = usize::from(o.slot);
-    slots.get(i).filter(|s| s.zone != zone::NONE).map(|_| i)
+    slots
+        .get(i)
+        .filter(|s| s.zone != zone::NONE && !another(s, o.incarnation))
+        .map(|_| i)
+}
+
+/// Whether slot `s`, once named with `incarnation`, holds an object that has nothing to do
+/// with the one it held then. A card keeps its slot in every zone, so a later incarnation of it
+/// is the same card (CR 400.7). A token, a copy and an ability free their slot when they
+/// cease to exist (CR 111.7, 704.5e), and any of them may take it next.
+fn another(s: &Slot, incarnation: u16) -> bool {
+    // Engine point (CR 609.7a): wrong, whatever took the slot is offered as the object.
+    s.incarnation != incarnation
+        && !gx_state::mutant::on("source-pick-reads-a-reused-slot")
+        && (s.stack_source != 0 || s.status & (zone::status::TOKEN | zone::status::COPY) != 0)
 }
 
 /// Whether row `k` of a pool is in use (its bit in `free` is clear).
@@ -188,7 +203,7 @@ fn used(free: &[u32], k: usize) -> bool {
 /// referred to by an object on the stack, by a replacement or prevention effect
 /// waiting to apply, or by a delayed triggered ability waiting to trigger ...
 /// even if that object is no longer in the zone"): the `stack_source` of an
-/// ability on the stack whose incarnation has moved on, each target of a spell
+/// ability on the stack whose incarnation has moved on (its card, not what took a freed slot), each target of a spell
 /// or ability on the stack, the source a "next time" shield names, and the
 /// object a delayed trigger names. A slot may be listed twice.
 pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a {
@@ -199,9 +214,9 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
         let live = a.stack_source != 0 && a.stack_source != gx_state::event::emit::SOURCELESS;
         let o = gx_state::store::ObjRef::from_u32(a.stack_source);
         let moved = live
-            && r.slots
-                .get(usize::from(o.slot))
-                .is_some_and(|s| s.zone != zone::NONE && s.incarnation != o.incarnation);
+            && r.slots.get(usize::from(o.slot)).is_some_and(|s| {
+                s.zone != zone::NONE && s.incarnation != o.incarnation && !another(s, o.incarnation)
+            });
         moved.then_some(usize::from(o.slot))
     });
     let targets = stack.flat_map(|a| {
