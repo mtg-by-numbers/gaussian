@@ -1677,6 +1677,13 @@ fn placed_slots_skip_an_ability_with_no_legal_target() {
     assert_eq!(placed_slots(&['a'], &['c', 'a']), None, "an item before ours");
 }
 
+/// Each trigger is once the first of the order, the one that still has a mode to choose (CR 603.3c).
+#[test]
+fn a_trigger_is_tried_as_the_first_of_the_order() {
+    assert_eq!((0..3).map(|i| order_from(3, i)).collect::<Vec<_>>(), [[0, 1, 2], [1, 0, 2], [2, 0, 1]]);
+    assert_eq!(order_from(1, 0), [0]);
+}
+
 /// What a mana ability's cost takes in a payment: the lowest refs that are no source still to be activated, then
 /// the lowest of those (`canon.rs`, grain rule 2).
 #[test]
