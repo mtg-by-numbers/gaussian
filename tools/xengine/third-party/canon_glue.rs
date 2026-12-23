@@ -1408,6 +1408,8 @@ pub struct Canon {
     /// The `X` announced ahead of the cast's targets (gaussian announces it first, CR 601.2b), for the engine's
     /// announce that comes after them.
     x_announced: Option<u32>,
+    /// The `X` last announced for a cast of the object with this ref (CR 107.3m: what it enters with).
+    pub(crate) cast_x: HashMap<u16, u32>,
     /// The ref of the permanent whose chosen ability taps it: no source while that ability is paid.
     own_tap: Option<u16>,
     /// The ref of the permanent whose chosen ability sacrifices it: none of its self-sacrificing mana abilities pays.
@@ -1486,7 +1488,7 @@ impl Canon {
         }
         let mut sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
         sess.trace_chars = std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1");
-        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, held: Vec::new(), second_way: None, play: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, costed_last: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, both_ways: false, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new(), raise_x: 0 }
+        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, held: Vec::new(), second_way: None, play: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, cast_x: HashMap::new(), flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, costed_last: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, both_ways: false, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new(), raise_x: 0 }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -2565,6 +2567,9 @@ impl Canon {
         }
         let recs: Vec<OptRec> = xs.into_iter().map(|x| OptRec { kind: act::NUMBER, mode: x as u16, ..OptRec::default() }).collect();
         let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game)).unwrap_or(0);
+        if purpose >> 56 == u64::from(act::CAST) && !self.counts_kicks {
+            self.cast_x.insert((purpose >> 40) as u16, u32::from(recs[i].mode));
+        }
         Some(Answer::Announce(u32::from(recs[i].mode)))
     }
 
@@ -4303,6 +4308,7 @@ pub(crate) fn plain_effect(game: &Game, s: ObjectId, hint: &str) -> bool {
         r.hint == hint
             && repl_stateless(&ReplShape {
                 hint: r.hint,
+                text: game.cards.get(game.state.obj(s).card).text,
                 zone_change: matches!(r.kind, ReplacementKind::ZoneChange),
                 optional: r.optional.is_some(),
                 then: r.then.is_some(),

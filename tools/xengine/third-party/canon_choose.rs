@@ -357,13 +357,16 @@ impl Canon {
         self.follow(game);
         // Of one source's shields with the same left, whichever is used changes nothing (CR 615.7): one option. So are the
         // effects of one ability there several times over (CR 616.1), where they are not one already.
-        let kept = without_twins(sources.len(), &|i, j| {
+        let mut kept = without_twins(sources.len(), &|i, j| {
             hints[i] == hints[j]
                 && !optional[i]
-                && (sources[i] == sources[j] && equal_effects(game, sources[i], subject) || named[i] == named[j] && plain_effect(game, sources[i], &hints[i]))
+                && (sources[i] == sources[j] && equal_effects(game, sources[i], subject, me) || named[i] == named[j] && plain_effect(game, sources[i], &hints[i]))
         });
-        if kept.len() == 1 && sources.len() > 1 {
-            return Answer::Index(0);
+        if let Some(idle) = self.idle_own_entry(game, me, sources, subject) {
+            kept.retain(|&i| i != idle);
+        }
+        if kept.len() == 1 && sources.len() > 1 && !optional[kept[0]] {
+            return Answer::Index(kept[0] as u8);
         }
         let b = subject.map_or(seat_ref(me.0), |s| self.r(Some(s)));
         let recs: Vec<_> = self.card_refs(game, &named).into_iter().enumerate().filter(|(i, _)| kept.contains(i)).map(|(_, r)| r).collect();
@@ -377,6 +380,35 @@ impl Canon {
             None => {
                 self.pending_replace = Some(PendingReplace::Decline { seat: me.0, remaining: sources.to_vec() });
                 Answer::Index(0)
+            }
+        }
+    }
+
+    /// Which effect is the entering permanent's own and changes nothing whatever the order, so that it is no option
+    /// (`canon.rs` "Replacement order", CR 616.1): counters for an X of 0, or "enters tapped unless" whose condition is
+    /// met, seen on a copy of the game where it applies last and the permanent is untapped.
+    fn idle_own_entry(&mut self, game: &Game, me: PlayerId, sources: &[ObjectId], subject: Option<ObjectId>) -> Option<usize> {
+        let own = subject?;
+        let mut at = (0..sources.len()).filter(|&i| sources[i] == own);
+        let (Some(i), None) = (at.next(), at.next()) else { return None };
+        if sources.len() < 2 {
+            return None;
+        }
+        match own_entry(game.cards.get(game.state.obj(own).card).text)? {
+            OwnEntry::XCounters => {
+                let r = self.r(Some(own));
+                (self.cast_x.get(&r) == Some(&0)).then_some(i)
+            }
+            OwnEntry::TappedUnless => {
+                let mut copy = game.clone();
+                while let Some((id, j)) = copy.pending().filter(|r| r.player == me).and_then(|r| match &r.kind {
+                    RequestKind::ChooseReplacement { sources, subject, .. } if *subject == Some(own) => Some((r.id, sources.iter().position(|&s| s != own)?)),
+                    _ => None,
+                }) {
+                    copy.answer(id, me, Answer::Index(j as u8)).ok()?;
+                }
+                let now = follow_obj(&copy, own);
+                (copy.state.zone(Zone::BATTLEFIELD).contains(&now) && !copy.state.obj(now).tapped).then_some(i)
             }
         }
     }
@@ -959,9 +991,11 @@ fn answer_next(game: &mut Game, me: PlayerId, a: Answer) -> bool {
 }
 
 /// Whether the effects `source` has made that are still there are all the same: those of the permanent `subject`, or
-/// whatever they protect where the event is about none. What is left of a shield of another permanent is no difference.
-fn equal_effects(game: &Game, source: ObjectId, subject: Option<ObjectId>) -> bool {
-    let mut made = game.state.effects.iter().filter(|e| e.source == source && subject.is_none_or(|s| e.affected == s)).map(|e| format!("{:?}", e.kind));
+/// those that can apply to player `me` where the event is about no permanent. What is left of a shield of another
+/// permanent or player is no difference ([`guards_another`]).
+fn equal_effects(game: &Game, source: ObjectId, subject: Option<ObjectId>, me: PlayerId) -> bool {
+    let of = game.state.effects.iter().filter(|e| e.source == source && subject.is_none_or(|s| e.affected == s));
+    let mut made = of.map(|e| format!("{:?}", e.kind)).filter(|k| subject.is_some() || !guards_another(k, me.0));
     made.next().is_some_and(|first| made.all(|k| k == first))
 }
 
