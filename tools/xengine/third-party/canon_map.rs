@@ -1212,6 +1212,14 @@ pub fn decide_endure(sess: &mut Session, seat: u8, at: &At) -> bool {
     sess.decide(seat, kind::CHOOSE, 0, &[OptRec::new(act::YES), OptRec::new(act::NO)], at).unwrap_or(0) == 0
 }
 
+/// The `X` of a payment asked as something resolves ("you may pay {X}. If you do, ...", CR 107.3, 118.12, 608.2d), as
+/// gaussian asks it after the `YES`: `CHOOSE` over the `NUMBER`s 0 to the greatest that can be paid, purpose 0.
+/// `payable` is asked of each number in turn, to the first no.
+pub fn decide_payment_x(sess: &mut Session, seat: u8, payable: impl FnMut(&u32) -> bool, most: u32, at: &At) -> u32 {
+    let recs: Vec<OptRec> = (0..=most).take_while(payable).map(|x| OptRec { mode: x as u16, ..OptRec::new(act::NUMBER) }).collect();
+    sess.decide(seat, kind::CHOOSE, 0, &recs, at).map_or(0, |i| u32::from(recs[i].mode))
+}
+
 /// Whether a spell's required additional cost pays an `X` no mana symbol shows ("As an additional cost to cast this
 /// spell, pay X life"): the X is announced with the cast (CR 601.2b, 107.3a, 118.3).
 pub fn additional_cost_pays_x(text: &str) -> bool {

@@ -1417,6 +1417,8 @@ pub struct Canon {
     pub(crate) early: std::collections::VecDeque<Answer>,
     /// The cards each entering object has become so far in its entry (CR 707.5): not offered to it again.
     pub(crate) copied: Vec<(ObjectId, CardId)>,
+    /// How many times the X of the payment in progress is still to be raised (`Canon::payment_x`).
+    raise_x: u32,
     /// The spell or ability whose payment needs a source that sacrifices itself (grain rule 2).
     sacrificing: Option<ObjectId>,
     /// The sources (by ref) activated so far for the payment in progress, and what it pays for.
@@ -1450,7 +1452,7 @@ impl Canon {
         }
         let mut sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
         sess.trace_chars = std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1");
-        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, second_way: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new() }
+        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, second_way: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new(), raise_x: 0 }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -2927,9 +2929,50 @@ impl Canon {
         srcs.into_iter().zip(opts).zip(keep).filter(|(_, k)| *k).map(|(p, _)| p).unzip()
     }
 
+    /// Whether `me` can make the payment asked, `remaining` still owed, with what `options` offer.
+    fn unless_payable(&mut self, game: &Game, me: PlayerId, remaining: &ManaCost, options: &[ActionOption]) -> bool {
+        if find(options, ActionKind::PayCost).is_some() {
+            return true;
+        }
+        self.follow(game);
+        let (srcs, opts) = self.unless_sources(game, me, options);
+        let taps = self.tap_costs(game, me, &srcs, &opts, None);
+        let filters = self.unless_filters(game, me, options);
+        let have = i64::from(game.state.player(me).life);
+        owed(remaining, Some(0)).is_some_and(|(base, flex)| has_payable_plan_tapping(&base, &flex, &srcs, &taps, &filters, have))
+    }
+
+    /// The X of the payment `me` just chose to make (CR 107.3, 118.12), 0 where it has none. Partner B offers to raise X
+    /// by one at a time; what each X owes is read off a copy of the game that raises it.
+    fn payment_x(&mut self, game: &Game, me: PlayerId, options: &[ActionOption]) -> u32 {
+        if find(options, ActionKind::IncreaseX).is_none() {
+            return 0;
+        }
+        let mut copy = game.clone();
+        let mut can = 0;
+        while can <= MAX_X {
+            let Some((id, RequestKind::UnlessPays { remaining, options, .. })) = copy.pending().filter(|r| r.player == me).map(|r| (r.id, r.kind.clone())) else { break };
+            if !self.unless_payable(&copy, me, &remaining, &options) {
+                break;
+            }
+            can += 1;
+            let Some(o) = find(&options, ActionKind::IncreaseX) else { break };
+            if copy.answer(id, me, Answer::Act(Action::of(o))).is_err() {
+                break;
+            }
+        }
+        decide_payment_x(&mut self.sess, me.0, |&x| x < can, MAX_X, &at(game))
+    }
+
     /// One step of an unless-pays payment the seat chose to make: the engine's `PayCost` once the pool covers the
     /// cost, else the next source by the canonical rule (grain rule 2); declined when the rule finds none.
     fn unless_pay(&mut self, game: &Game, me: PlayerId, remaining: &ManaCost, options: &[ActionOption]) -> Answer {
+        if self.raise_x > 0
+            && let Some(o) = find(options, ActionKind::IncreaseX)
+        {
+            self.raise_x -= 1;
+            return Answer::Act(Action::of(o));
+        }
         if let Some(o) = find(options, ActionKind::PayCost) {
             self.unless_paying = None;
             return Answer::Act(Action::of(o));
@@ -3425,6 +3468,7 @@ impl Canon {
             RequestKind::Priority { options } => {
                 self.early.clear();
                 self.unless_paying = None;
+                self.raise_x = 0;
                 self.pending_pick = None;
                 self.copied.clear();
                 self.energy_owed = None;
@@ -3794,14 +3838,7 @@ impl Canon {
                 };
                 // gaussian asks a payment only when it can be paid now (CR 118.12; `exec/pay.rs` step 1): otherwise
                 // the decline is the one answer.
-                if find(options, ActionKind::PayCost).is_none() && {
-                    self.follow(game);
-                    let (srcs, opts) = self.unless_sources(game, me, options);
-                    let taps = self.tap_costs(game, me, &srcs, &opts, None);
-                    let filters = self.unless_filters(game, me, options);
-                    let have = i64::from(game.state.player(me).life);
-                    !owed(remaining, Some(0)).is_some_and(|(base, flex)| has_payable_plan_tapping(&base, &flex, &srcs, &taps, &filters, have))
-                } {
+                if !self.unless_payable(game, me, remaining, options) {
                     self.sess.elided += 1;
                     return match find(options, ActionKind::DeclineCost) {
                         Some(o) => Answer::Act(Action::of(o)),
@@ -3822,6 +3859,7 @@ impl Canon {
                 match paid {
                     Some(true) => {
                         self.unless_paying = Some(*source);
+                        self.raise_x = self.payment_x(game, me, options);
                         self.unless_pay(game, me, remaining, options)
                     }
                     Some(false) => match find(options, ActionKind::DeclineCost) {

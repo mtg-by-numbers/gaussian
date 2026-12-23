@@ -1585,6 +1585,22 @@ fn endure_is_asked_as_yes_or_no() {
     assert!(!is_endure("PutCounters", "put a +1/+1 counter on each Plant creature you control?"));
 }
 
+/// The X of "you may pay {X}" (CR 107.3, 118.12) is asked as gaussian asks it: the numbers from 0 to the greatest that
+/// can be paid, up to the first that cannot; the answer is the X, no longer always 0.
+#[test]
+fn the_x_of_a_payment_is_a_number_up_to_what_can_be_paid() {
+    let at = At { turn: 9, step: step::DECLARE_ATTACKERS, active: 1, stack_empty: true };
+    let options = canon::options_hash(&[0, 1, 2, 3].map(|x| pack(act::NUMBER, 0, 0, x, 0)));
+    let mut seen = [0; 4];
+    for seed in 0..32u64 {
+        let mut s = Session::new(PolicyName::Random, 0, seed, 2, false);
+        let x = decide_payment_x(&mut s, 1, |&x| x != 4, 30, &at);
+        assert!(s.lines.starts_with(&format!("D\t0\t0\t1\t{}\t{:016x}\t4\t{options:016x}\t{x}\t", kind::CHOOSE, 0u64)), "{}", s.lines);
+        seen[x as usize] += 1;
+    }
+    assert!(seen.iter().all(|&n| n > 0), "every X is drawn: {seen:?}");
+}
+
 /// Issue #6634 (CR 608.2d, 701.21a): one permanent a player who does not control the resolving item may sacrifice is
 /// `YES` / `NO`, then a pick list without `DONE`; a lone candidate is not asked for, and none asks nothing.
 #[test]
