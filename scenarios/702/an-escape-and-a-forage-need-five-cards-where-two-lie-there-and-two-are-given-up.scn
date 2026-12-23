@@ -1,0 +1,32 @@
+# p1 has a real {2}{R} card with escape in the graveyard, which exiles two other cards (CR
+# 702.138a; Oracle id 46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1). One real creature forages for two
+# mana in any combination of colours, or makes {G} (Oracle id
+# 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5); a forage exiles three cards from the graveyard (CR
+# 701.61a). Two real creatures each tap and are given up for {C}{C} (Oracle id
+# 68ac061a-e4a3-46df-9169-62f6a8481584), and their cards reach the graveyard before costs are paid
+# (CR 601.2g). The graveyard holds two other cards. Only the forage makes {R}. It takes three
+# cards and the escape two, five in all, and there are four (CR 118.3). The card is not listed.
+scenario an-escape-and-a-forage-need-five-cards-where-two-lie-there-and-two-are-given-up
+cites 702.138a
+source cr-rule 702.138a
+seats 2
+format duel
+tag cast mana graveyard sacrifice oracle
+def "Card C" oracle 46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card B" oracle 68ac061a-e4a3-46df-9169-62f6a8481584
+
+[setup]
+card p1 graveyard "Card C" as @spell
+card p1 battlefield "Card A" as @forager
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 battlefield "Card B" as @s1
+card p1 battlefield "Card B" as @s2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @spell escape

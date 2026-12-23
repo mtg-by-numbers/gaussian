@@ -1,0 +1,59 @@
+# p1 casts a real {W}{W}{W} creature (Oracle id 0b3b2fb1-d5fe-4d14-985a-85f13cd60d9c). A real
+# creature adds two mana in any combination of colours for {T} (Oracle id
+# d82618e7-494a-46d0-a19e-9cc647f96cfe). Two more take cards from the graveyard, which holds three:
+# one exiles a card for one mana of any colour (Oracle id 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93), one
+# forages, which exiles three, for two mana in any combination (CR 701.61a; Oracle id
+# 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5). Both would need four cards (CR 118.3), so after them one
+# {W} at least is missing. The first mana is blue: the second can only be white (CR 601.2g, 605.3a).
+scenario a-mana-of-any-colour-lists-only-white-while-two-sources-want-the-same-graveyard-cards
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard oracle
+def "Card A" oracle d82618e7-494a-46d0-a19e-9cc647f96cfe
+def "Card B" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card C" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card D" oracle 0b3b2fb1-d5fe-4d14-985a-85f13cd60d9c
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @one
+card p1 battlefield "Card C" as @forager
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @source ability 0
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered amount 0
+not-offered amount 1
+not-offered amount 2
+not-offered amount 3
+not-offered amount 4
+
+[actions]
+p1 choose 0
+p1 activate @forager ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose 0
+p1 choose 0
+
+[expect]
+zone @spell stack
+zone @g1 exile
+zone @g2 exile
+zone @g3 exile
+decision p1 priority

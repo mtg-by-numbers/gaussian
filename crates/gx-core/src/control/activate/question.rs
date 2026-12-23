@@ -184,6 +184,7 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let mut legs = [NO_LEG; LEGS];
         let rest = without(ab, &mut legs, digs);
         if rest.costs.len() != ab.costs.len() && try_ready(cx, seat, slot, &rest, true)? {
+            counters(cx, ab, a);
             return Ok(true);
         }
         let other = !ab.costs.iter().all(known);
@@ -195,14 +196,23 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         return Ok(false);
     }
-    // Counters put on could pay for another ability, and an effect could read any.
+    counters(cx, ab, a);
+    Ok(true)
+}
+
+/// Notes that the cost of `ab` puts counters on or removes some: those put on could pay for
+/// another ability, and an effect could read any.
+fn counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+    a: &mut Asked,
+) {
     let counted = |k| ab.costs.iter().any(|l| l.kind == k);
     if counted(leg::ADD_COUNTERS_SELF)
         || counted(leg::REMOVE_COUNTERS_SELF) && gx_view::ce::count(&cx.d.view()) != 0
     {
         a.left |= left::OFF;
     }
-    Ok(true)
 }
 
 /// Mana ability `ab`, number `i`, of the object in `slot`, if it can be activated.

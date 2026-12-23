@@ -1,0 +1,34 @@
+# p1 has two cards in the graveyard, one short of a forage (CR 701.61a: exile three cards from the
+# graveyard, or sacrifice a Food). One real creature makes {G}, or forages for two mana in any
+# combination of colours (Oracle id 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5). A real artifact makes
+# {C}{C}{C} (Oracle id 0e2575be-c596-4c8c-bf07-7941ca065721), and another real creature gives up an
+# artifact for {R}{R} (Oracle id 756b4bc9-6f3f-4eae-b6b0-63c94ed8482f).
+# Only a forage makes the {U} of a real {3}{U} spell (Oracle id
+# 0d0c4c91-683a-4563-a0b0-39f3c04f6307). The artifact is a token here: given up for mana
+# it is no card in the graveyard (CR 111.7), so a third one is never there and nothing makes the
+# {U}. The spell is not listed.
+scenario a-forage-takes-no-token-another-mana-ability-gave-up
+cites 701.61a
+source cr-rule 701.61a
+seats 2
+format duel
+tag cast mana graveyard oracle
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card B" oracle 0e2575be-c596-4c8c-bf07-7941ca065721
+def "Card C" oracle 756b4bc9-6f3f-4eae-b6b0-63c94ed8482f
+def "Card D" oracle 0d0c4c91-683a-4563-a0b0-39f3c04f6307
+
+[setup]
+card p1 battlefield "Card A" as @forager
+card p1 battlefield "Card B" as @stone token
+card p1 battlefield "Card C" as @taker
+card p1 hand "Card D" as @spell
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell
