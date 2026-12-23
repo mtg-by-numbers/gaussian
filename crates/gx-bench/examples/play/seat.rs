@@ -24,6 +24,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use gx_core::control::{Decision, Outcome};
 use gx_core::legal::{self, class, class_of};
 use gx_encode::facts::CardFacts;
+use gx_policy::repeat::TurnHistory;
 use gx_policy::seed::decision_seed;
 use gx_policy::{Hbot, WithFacts};
 use gx_search::determinise::St;
@@ -48,6 +49,9 @@ pub struct Memory {
     ord: u64,
     /// The payment plan the tree chose, being played (CR 605.3a, 601.2g-h).
     follow: Follow,
+    /// The seat's turn history: an action that led back to a position seen
+    /// this turn is not searched again there (CR 732.2a, 104.4b; #6578).
+    seen: TurnHistory,
 }
 
 impl Default for Memory {
@@ -57,6 +61,7 @@ impl Default for Memory {
             decl: None,
             ord: 0,
             follow: Follow::NONE,
+            seen: TurnHistory::NEW,
         }
     }
 }
@@ -142,9 +147,11 @@ fn choose(
     let mut stop = live::sims(s.config.sims);
     match s.strategy {
         Strategy::Flat => {
-            let o = flat::Searcher::new(program)
+            let mut t = flat::Searcher::new(program)
                 .with_eval(s.eval.resolve())
-                .run(&root, &cx, &s.config, &mut stop);
+                .guarded_by(d.answerer, m.seen);
+            let o = t.run(&root, &cx, &s.config, &mut stop);
+            m.seen = t.history(d.answerer);
             Some(o.choice)
         }
         Strategy::Tree => {
@@ -154,13 +161,22 @@ fn choose(
                     // Boxed: it carries five copies of the walk policy.
                     let pol = WithFacts::new(Hbot::new(), f);
                     let mut t = Box::new(
-                        tree::Searcher::with_policy(program, pol).with_eval(s.eval.resolve()),
+                        tree::Searcher::with_policy(program, pol)
+                            .with_eval(s.eval.resolve())
+                            .guarded_by(d.answerer, m.seen),
                     );
-                    t.run(&root, &cx, &s.config, &mut stop)
+                    let o = t.run(&root, &cx, &s.config, &mut stop);
+                    m.seen = t.history(d.answerer);
+                    o
                 }
-                _ => tree::Searcher::new(program)
-                    .with_eval(s.eval.resolve())
-                    .run(&root, &cx, &s.config, &mut stop),
+                _ => {
+                    let mut t = tree::Searcher::new(program)
+                        .with_eval(s.eval.resolve())
+                        .guarded_by(d.answerer, m.seen);
+                    let o = t.run(&root, &cx, &s.config, &mut stop);
+                    m.seen = t.history(d.answerer);
+                    o
+                }
             };
             if declaration(d) && o.searched {
                 m.decl = o.variant;

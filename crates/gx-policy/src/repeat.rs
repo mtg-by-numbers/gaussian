@@ -16,6 +16,8 @@ const NEVER: u32 = u32::MAX;
 const SEEN: usize = 16;
 /// `(state_key, action_code)` pairs banned per turn after looping.
 const BANNED: usize = 16;
+/// Optional choices taken per turn and remembered, a ring.
+const TAKEN: usize = 8;
 
 #[inline(always)]
 const fn mix64(mut z: u64) -> u64 {
@@ -114,6 +116,12 @@ pub struct TurnHistory {
     /// `(from_key, code, from_stack_len)` of a non-pass priority action awaiting
     /// resolution or rollback.
     pending: Option<(u64, u32, u16)>,
+    /// `(state_key, priorities)` of each "yes" to an optional choice.
+    taken: [(u64, u32); TAKEN],
+    taken_len: u8,
+    taken_next: u8,
+    /// The seat's priority decisions so far.
+    priorities: u32,
     /// Untracked: [`Self::observe`] hashes no view and nothing is recorded or
     /// dropped. A search's walk policies are untracked (the searcher's own
     /// root history guards the real game); [`Self::clear`] keeps it.
@@ -131,6 +139,10 @@ impl TurnHistory {
         ban_len: 0,
         ban_full: false,
         pending: None,
+        taken: [(0, 0); TAKEN],
+        taken_len: 0,
+        taken_next: 0,
+        priorities: 0,
         off: false,
     };
 
@@ -151,6 +163,38 @@ impl TurnHistory {
         self.ban_len = 0;
         self.ban_full = false;
         self.pending = None;
+        self.taken_len = 0;
+        self.taken_next = 0;
+    }
+
+    /// The seat got priority: what it is asked from here on is a new question.
+    #[inline]
+    pub fn got_priority(&mut self) {
+        self.priorities = self.priorities.wrapping_add(1);
+    }
+
+    /// Whether the seat already took an optional choice at `v` this turn, and
+    /// has had priority since: the choice led back to itself, so taking it
+    /// again is a loop only the seat's own "no" ends (CR 732.2a, 104.4b).
+    /// Remembers the choice as taken when it did not.
+    pub fn taken_before(&mut self, v: &SeatView<'_>) -> bool {
+        !self.off && self.taken_before_key(v.turn(), state_key(v))
+    }
+
+    fn taken_before_key(&mut self, turn: u32, key: u64) -> bool {
+        if self.turn != turn {
+            self.clear();
+            self.turn = turn;
+        }
+        let known = &self.taken[..usize::from(self.taken_len)];
+        if let Some(&(_, at)) = known.iter().find(|t| t.0 == key) {
+            return at != self.priorities;
+        }
+        let at = usize::from(self.taken_next);
+        self.taken[at] = (key, self.priorities);
+        self.taken_next = ((at + 1) % TAKEN) as u8;
+        self.taken_len = (self.taken_len + 1).min(TAKEN as u8);
+        false
     }
 
     /// Whether a chosen non-pass priority action still awaits its outcome.
@@ -273,7 +317,23 @@ impl TurnHistory {
 
 #[cfg(test)]
 mod tests {
-    use super::{BANNED, SEEN, TurnHistory};
+    use super::{BANNED, SEEN, TAKEN, TurnHistory};
+
+    #[test]
+    fn an_optional_choice_is_taken_once_at_a_state_a_priority_later() {
+        let mut h = TurnHistory::NEW;
+        // One effect asks twice in a row: two questions, not a loop.
+        assert!(!h.taken_before_key(1, 10) && !h.taken_before_key(1, 10));
+        h.got_priority();
+        assert!(h.taken_before_key(1, 10), "back at the same state");
+        // Something came of it: a new state each time, however often.
+        for k in 0..(TAKEN * 3) as u64 {
+            h.got_priority();
+            assert!(!h.taken_before_key(1, 100 + k));
+        }
+        h.got_priority();
+        assert!(!h.taken_before_key(2, 100), "a new turn");
+    }
 
     #[test]
     fn rollback_cycle_uncapped_repeats_and_turn_reset() {
