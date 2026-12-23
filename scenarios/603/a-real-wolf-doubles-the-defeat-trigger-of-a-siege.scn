@@ -1,0 +1,38 @@
+# A Siege has a triggered ability of its own for the moment its last defense counter is removed (CR 310.12b).
+# Card A makes triggered abilities of battles its controller controls trigger an additional time, so it triggers
+# twice (CR 603.2d). The first one exiles the Siege and its controller declines the cast; the second finds no
+# such permanent and does nothing.
+scenario a-real-wolf-doubles-the-defeat-trigger-of-a-siege
+cites 603.2d
+source cr-rule 603.2d
+seats 2
+format duel
+tag battle oracle
+def "Card A" oracle bf06d873-08be-4a45-b8fb-fe1dfadc3a39
+def "Card B" oracle 1e5a5a7d-2c34-4e56-96e9-ebcf7745a03c
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @hold counter defense 3
+protector @hold p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op REMOVE_COUNTERS @hold defense 3
+[expect]
+events TriggerPend 2
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 choose no
+p1 pass
+p2 pass
+
+[expect]
+zone @hold exile
+count p1 stack 0
+decision p1 priority main1

@@ -41,8 +41,8 @@ group! {
     /// (CR 603.2d, 611.3a).
     ExtraTriggerIgnoresCondition,
     /// A trigger the engine makes for a keyword or a door is not counted: an
-    /// extra-trigger ability leaves exalted, ward, flanking, decayed and
-    /// enlist at one (CR 603.2d, 702.83a).
+    /// extra-trigger ability leaves exalted, ward, flanking, decayed, enlist,
+    /// a Siege's defeat and the "when you do" of an exerted attacker at one (CR 603.2d, 702.83a).
     ExtraTriggersSkipKeywords,
 }
 
@@ -123,7 +123,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ExtraTriggersSkipKeywords,
         &["603.2d"],
-        &["a-real-creature-doubles-the-exalted-of-a-small-creature"],
+        &[
+            "a-real-creature-doubles-the-exalted-of-a-small-creature",
+            "a-real-creature-doubles-the-when-you-do-trigger-of-an-exerted-attacker",
+            "a-real-wolf-doubles-the-defeat-trigger-of-a-siege",
+        ],
     ),
 ];
 

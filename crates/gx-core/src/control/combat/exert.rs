@@ -184,12 +184,17 @@ pub(super) fn apply_and_pend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         if let Some(ability) = routine
             && !gx_state::mutant::on("exert-attack-no-linked-trigger")
         {
-            crate::trigger::door::pend_row::<J, L, G>(
-                (cx.g, cx.d, cx.log),
-                (obj, seat, ability),
-                b,
-            )
-            .map_err(crate::trigger::step_error)?;
+            // CR 603.2d: as often as it triggers, for the exerted attacker.
+            super::pull(cx)?;
+            let prog = cx.env.derive.prog;
+            for _ in 0..crate::trigger::times(cx.g, &*cx.d, prog, obj, &act) {
+                crate::trigger::door::pend_row::<J, L, G>(
+                    (cx.g, cx.d, cx.log),
+                    (obj, seat, ability),
+                    b,
+                )
+                .map_err(crate::trigger::step_error)?;
+            }
         }
     }
     Ok(())
