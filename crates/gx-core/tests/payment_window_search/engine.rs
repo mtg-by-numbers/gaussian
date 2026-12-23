@@ -163,6 +163,8 @@ impl Program for Book {
         };
         if let Some(card) = c.checked_sub(FIRST).and_then(|i| CARDS.get(usize::from(i))) {
             f.types = card.types;
+            // Black, red and green, of the five colours in order.
+            f.colours = card.hues() << 2;
             if card.types & ty::CREATURE != 0 {
                 (f.power, f.toughness) = (1, 1);
             }

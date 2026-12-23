@@ -1302,10 +1302,16 @@ tapping). The window lists one action, `CHOOSE | convoke::OPEN` (before
 `delve::OPEN` and `DONE`/`ABANDON`), which poses one `OBJECT` `Choose` frame of
 the eligible permanents capped at the payable pips in `PLAN` (offering only
 candidates that keep the pick set assignable, plus `DONE`). Picks change nothing
-until the list closes; on delivery, picks match coloured pips first (maximum
-matching) with remaining picks paying generic, tap in one `act` batch (tap
+until the list closes; on delivery, picks tap in one `act` batch (tap
 replacements and triggers see it; suspended batches hold their delta on the
-`Cast` frame), and lower `PLAN` inside the cast's undo mark. A delivered batch
+`Cast` frame) and lower `PLAN` inside the cast's undo mark. Which pips they pay
+is not asked: the matching with the most coloured pips stands, the other picks
+paying generic, unless only another assignment leaves a rest that can be paid
+(`convoke::split`, #7012). With {W}{W} in the pool and {G}{W}{W} to pay, a
+green and white creature pays {G}. The first assignment whose rest the pool pays
+as it is comes first, then one the judge says yes to, then one the window's
+supply pays. It is settled as the list closes, so among several that can still
+be finished the caster is not asked which. A delivered batch
 also records each tapped permanent on the spell (a `CONVOKED` link row for a
 creature, `TAP_PAID` for any other) and sets a reserve bit. From then on the
 window does not offer a mana ability that sacrifices, exiles or returns one of

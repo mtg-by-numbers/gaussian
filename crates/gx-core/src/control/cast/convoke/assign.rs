@@ -239,7 +239,8 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
         if l.4 == 0 {
             return self.0.pop().map(|_| ());
         }
-        let delta = assign_pips(&l.2, l.3.get(..l.4).ok_or(OOR)?).ok_or(OOR)?;
+        let able = l.3.get(..l.4).ok_or(OOR)?;
+        let first = assign_pips(&l.2, able).ok_or(OOR)?;
         self.0.pop()?;
         let c = &mut *self.0;
         let b = c.env.staged.get(..l.4).ok_or(OOR)?;
@@ -252,9 +253,11 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
             Acted::Done { .. } => {
                 record_convoked(c, cf, l.4)?;
                 super::super::reserve::set_tap_paid(c, cf)?;
+                let delta = split::choose(c, cf, (&l.2, able), first)?;
                 sub_plan_pips(c, cf, &delta)
             }
             Acted::Suspended { .. } => {
+                let delta = split::choose(c, cf, (&l.2, able), first)?;
                 c.set(cf.at as usize + PENDING_PIPS, 8, u64::from_le_bytes(delta))?;
                 super::super::reserve::set_tap_pending(c, cf, true)
             }

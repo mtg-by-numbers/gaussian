@@ -1,0 +1,41 @@
+# A real {X}{G}{W}{W} convoke instant (Oracle id
+# 0c26ab0d-80f6-4e5b-9d0e-af17c1519583) with X of zero; its caster controls two
+# real green and white creatures (8fbdca3a-7aa3-4b5a-98d7-9168856045ac) and one
+# Plains. The land's {W} pays one white symbol, and the two creatures, tapped
+# together, pay the green and the other white one (CR 702.51a, 601.2h).
+scenario two-real-two-coloured-creatures-convoke-for-both-colours-the-pool-leaves
+cites 702.51a 601.2h
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast convoke mana oracle
+def "Stand-in Guide" oracle 8fbdca3a-7aa3-4b5a-98d7-9168856045ac
+def "Stand-in Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Muster" oracle 0c26ab0d-80f6-4e5b-9d0e-af17c1519583
+
+[setup]
+card p1 battlefield "Stand-in Guide" as @g1
+card p1 battlefield "Stand-in Guide" as @g2
+card p1 battlefield "Stand-in Field" as @l1
+card p1 hand "Stand-in Muster" as @muster
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @muster
+
+[actions]
+p1 cast @muster x 0
+p1 activate @l1 ability 0
+p1 convoke
+p1 choose @g1
+p1 choose @g2
+
+[expect]
+zone @muster stack
+pool p1 0
+tapped @g1
+tapped @g2
+tapped @l1

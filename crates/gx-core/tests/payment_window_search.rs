@@ -98,6 +98,16 @@ struct Card {
 const fn card(name: &'static str, types: u16, acts: &'static [Act]) -> Card {
     Card { name, types, acts }
 }
+impl Card {
+    /// The colours it has: black 1, red 2, green 4. Only [`TWINS`] have any.
+    fn hues(&self) -> u8 {
+        match self.name {
+            "TWIN" => 1 | 4,
+            "PAIR" => 1 | 2,
+            _ => 0,
+        }
+    }
+}
 
 const CREATURE: Cost = Cost::Sacrifice(ty::CREATURE);
 const ARTIFACT: Cost = Cost::Sacrifice(ty::ARTIFACT);
@@ -113,7 +123,7 @@ const CC: Pool = [0, 0, 0, 2];
 
 /// The invented cards: those of `payable_search`, then sources that tap one or two others, of
 /// several colours, of restricted mana, and that cost mana.
-static CARDS: [Card; 27] = [
+static CARDS: [Card; DRAWN + 2] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -206,7 +216,13 @@ static CARDS: [Card; 27] = [
         }],
     ),
     card("GROVE", ty::LAND, &[act(true, Cost::None, G)]),
+    card("TWIN", ty::CREATURE, &[]),
+    card("PAIR", ty::CREATURE, &[]),
 ];
+/// The cards [`search`] draws from: all but [`TWINS`].
+const DRAWN: usize = 27;
+/// Creatures of two colours, each of which can help to pay a pip of either.
+const TWINS: [&str; 2] = ["TWIN", "PAIR"];
 
 /// What is paid for: a spell with only its mana, with convoke, with delve, or with "as an
 /// additional cost, sacrifice a creature"; or an ability that also taps an untapped creature.
@@ -611,7 +627,7 @@ fn search(n: usize, seed: u64, from: &[&[&str]]) -> (Vec<Finding>, u64) {
         let mut cards: Vec<usize> = vec![];
         for names in from {
             let c = match names {
-                [] => draw.next(CARDS.len()),
+                [] => draw.next(DRAWN),
                 names => at(names[draw.next(names.len())]),
             };
             cards.insert(draw.next(cards.len() + 1), c);
@@ -779,6 +795,45 @@ fn an_abilitys_own_cost_leaves_what_convoke_and_delve_do_not_pay() {
         let hidden: Vec<_> = found.iter().filter(|f| f.kind == "HIDDEN").collect();
         assert!(hidden.is_empty(), "{cards:?}: {hidden:?}");
     }
+}
+
+/// What is found on `n` boards where some way pays a cast with convoke: one or two of [`TWINS`]
+/// among sources of one colour, of any colour and that cost mana, and up to two pips a colour.
+fn twins(n: usize, seed: u64) -> Vec<Finding> {
+    let sources = ["PRISM", "GROVE", "PEAT", "LENS", "SPIRE", "SLUICE", "SIEVE", "HUSK"];
+    let (mut draw, mut found, mut done) = (Draw(seed), vec![], BTreeSet::new());
+    while done.len() < n {
+        let mut cards: Vec<usize> = (0..1 + draw.next(2)).map(|_| at(TWINS[draw.next(2)])).collect();
+        for _ in 0..1 + draw.next(3) {
+            cards.insert(draw.next(cards.len() + 1), at(sources[draw.next(sources.len())]));
+        }
+        let start = draw.next(2);
+        let mut pips = || draw.next(3) as u8;
+        let cost = (pips(), pips(), pips(), pips() / 2);
+        let bill = Bill {
+            cards: &cards,
+            pips: [cost.0, cost.1, cost.2],
+            mode: Mode::Convoke,
+        };
+        let from = first(&STARTS[start], cost.3);
+        if cost == (0, 0, 0, 0) || !bill.finishes(from)[&(from, Ask::Window)] {
+            continue;
+        }
+        if done.insert((cards.clone(), start, cost)) {
+            found.extend(walk(&cards, &STARTS[start], Mode::Convoke, cost).found);
+        }
+    }
+    found
+}
+
+/// CR 601.2g, 601.2h, 702.51a (#7012): a creature of two colours tapped to help pays the pip that
+/// the pool, the sources and the other creatures leave, so no pick takes the cast back.
+#[test]
+fn two_coloured_creatures_finish_what_they_help_to_pay() {
+    let found = twins(120, 5);
+    let undone = |f: &&Finding| (f.kind, f.question) == ("UNDONE", "convoke");
+    let undone: Vec<_> = found.iter().filter(undone).collect();
+    assert!(undone.is_empty(), "{undone:?}");
 }
 
 /// The larger search, which holds nothing: prints each finding, the smallest board first. Set

@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use super::{Act, CARDS, CREATURE, Cost, Made, Mode, Pool, ty};
 
 /// A position of the player: a bit for each permanent tapped, tapped to help to pay (it can no
-/// more be given up for mana, CR 601.2h) and gone; what else is left; and the generic pips due.
+/// more be given up for mana, CR 601.2h) and gone; what else is left; and the generic pips due,
+/// those that tapped creatures pay among them.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct At {
     pub tapped: u8,
@@ -31,7 +32,7 @@ pub enum Ask {
     Object(u8, u8, u8),
     /// Which colour the ability adds: so many are left to pick.
     Colour(u8, u8, u8),
-    /// Which more creatures to tap for generic mana, these being picked.
+    /// Which more creatures to tap to help to pay, these being picked.
     Convoke(u8),
     /// Which more cards to exile for it, so many being picked.
     Delve(u8),
@@ -71,6 +72,27 @@ impl Bill<'_> {
     }
     pub fn is(&self, p: u8, types: u16) -> bool {
         CARDS[self.cards[usize::from(p)]].types & types != 0
+    }
+    /// Whether `pool` and the permanents `held` (a bit each), tapped to help, pay the coloured
+    /// pips `pips` and `due` more: each permanent pays for one pip of a colour it has or one
+    /// generic pip (CR 702.51a), whichever the player says as the total is paid (CR 601.2h).
+    fn covers(&self, pool: Pool, held: u8, pips: [u8; 3], due: u8) -> bool {
+        if held == 0 {
+            let owed = pips.iter().sum::<u8>() + due;
+            return (0..3).all(|k| pool[k] >= pips[k]) && pool.iter().sum::<u8>() >= owed;
+        }
+        let (p, rest) = (held.trailing_zeros() as u8, held & (held - 1));
+        let hues = CARDS[self.cards[usize::from(p)]].hues();
+        let coloured = |k: usize| {
+            let mut left = pips;
+            left[k] = left[k].wrapping_sub(1);
+            hues & 1 << k != 0 && pips[k] > 0 && self.covers(pool, rest, left, due)
+        };
+        (0..3).any(coloured) || due > 0 && self.covers(pool, rest, pips, due - 1)
+    }
+    /// Whether the permanents `held` can all help to pay, whatever mana joins them.
+    fn helps(&self, held: u8, due: u8) -> bool {
+        self.covers([u8::MAX / 4; 4], held, self.pips, due)
     }
     /// The permanents that pay `cost`, or one object of it, at `at`.
     pub fn payers(&self, at: At, cost: Cost) -> Vec<u8> {
@@ -134,8 +156,12 @@ impl Bill<'_> {
                     0
                 }
         };
-        let pips: u8 = self.pips.iter().sum();
-        (0..3).all(|k| usable(k) >= self.pips[k]) && (0..4).map(usable).sum::<u8>() >= pips + at.due
+        let held = if self.mode == Mode::Convoke {
+            at.held
+        } else {
+            0
+        };
+        self.covers(std::array::from_fn(usable), held, self.pips, at.due)
     }
     /// Every legal answer to `ask` at `at`, and where it leads.
     pub fn moves(&self, at: At, ask: Ask) -> Vec<(Move, At, Ask)> {
@@ -166,7 +192,11 @@ impl Bill<'_> {
                     }
                 }
                 match self.mode {
-                    Mode::Convoke if at.due > 0 && !creatures(0).is_empty() => {
+                    Mode::Convoke
+                        if creatures(0)
+                            .iter()
+                            .any(|q| self.helps(at.held | 1 << q, at.due)) =>
+                    {
                         out.push((Move::Help, at, Ask::Convoke(0)));
                     }
                     Mode::Delve if at.due > 0 && at.yard > 0 => {
@@ -253,22 +283,15 @@ impl Bill<'_> {
                 }
             }
             Ask::Convoke(picked) => {
-                let n = picked.count_ones() as u8;
-                for q in creatures(picked).into_iter().filter(|_| n < at.due) {
-                    out.push((Move::Permanent(q), at, Ask::Convoke(picked | 1 << q)));
+                let all = at.held | picked;
+                for q in creatures(picked) {
+                    if self.helps(all | 1 << q, at.due) {
+                        out.push((Move::Permanent(q), at, Ask::Convoke(picked | 1 << q)));
+                    }
                 }
-                if n > 0 {
-                    let (tapped, held) = (at.tapped | picked, at.held | picked);
-                    out.push((
-                        Move::Done,
-                        At {
-                            tapped,
-                            held,
-                            due: at.due - n,
-                            ..at
-                        },
-                        Ask::Window,
-                    ));
+                if picked != 0 {
+                    let (tapped, held) = (at.tapped | picked, all);
+                    out.push((Move::Done, At { tapped, held, ..at }, Ask::Window));
                 }
             }
             Ask::Delve(n) => {
