@@ -79,6 +79,38 @@ fn refs_for_dealt_and_created_objects() {
     assert_eq!(m.get(404), None);
 }
 
+/// A cast that is taken back (CR 733.1) leaves its stack object's id to the next object made: that one is the card it
+/// was made from, whichever of the two was dealt first, or a token (#6122).
+#[test]
+fn an_object_id_used_again_after_a_cast_is_taken_back_names_the_new_object() {
+    for (first, then) in [(11, 10), (10, 11)] {
+        let mut m: RefMap<u64> = RefMap::default();
+        m.deal(10, 16);
+        m.deal(11, 17);
+        let ref_of = |id: u64| Some(if id == 10 { 16 } else { 17 });
+        m.follow(|id| (id == first).then_some(50));
+        assert_eq!(m.get(50), ref_of(first));
+        // Taken back, and 50 is the other card's cast, which resolves as 51.
+        m.follow(|_| None);
+        assert_eq!(m.get(first), ref_of(first));
+        let other = |id: u64| if id == then { Some(50) } else { (id == 50).then_some(51) };
+        m.follow(other);
+        assert_eq!([m.get(50), m.get(51), m.get(first)], [ref_of(then), ref_of(then), ref_of(first)]);
+        // The same where nothing looked in between, and the first card is still followed when it moves at last.
+        let mut m: RefMap<u64> = RefMap::default();
+        m.deal(10, 16);
+        m.deal(11, 17);
+        m.follow(|id| (id == first).then_some(50));
+        m.follow(|id| other(id).or((id == first).then_some(52)));
+        assert_eq!([m.get(51), m.get(52)], [ref_of(then), ref_of(first)]);
+    }
+    let mut m: RefMap<u64> = RefMap::default();
+    m.deal(10, 16);
+    m.follow(|id| (id == 10).then_some(50));
+    m.follow(|_| None);
+    assert_eq!(m.get_or_create(50, 0), created_ref(0), "a token is no card");
+}
+
 #[test]
 fn options_sort_and_map_back() {
     let land = rec(act::PLAY_LAND, dealt_ref(0, 5), 0, Some(0));
@@ -2562,7 +2594,7 @@ fn a_land_tapped_and_then_sacrificed_is_one_source_with_two_units() {
     let lands = [land(16, 0), land(17, 2)];
     assert_eq!(best_units(&lands, &need(2)).unwrap(), [0, 2]);
     assert_eq!(best_units(&lands, &need(3)), None);
-    let best = |lands: &[PayPermanent], tapped: &[u16], n: usize| best_units_once(lands.to_vec(), tapped, &need(n));
+    let best = |lands: &[PayPermanent], tapped: &[u16], n: usize| best_units_once(lands.to_vec(), tapped, &mut false, &need(n));
     assert_eq!(best(&lands, &[], 2).unwrap(), [0, 2]);
     assert_eq!(best(&lands, &[], 3).unwrap(), [0, 2, 3]);
     assert_eq!(best(&lands, &[], 4).unwrap(), [0, 1, 2, 3]);
@@ -2579,9 +2611,34 @@ fn a_land_tapped_and_then_sacrificed_is_one_source_with_two_units() {
     let lands = [land(14, 0), gone.clone(), land(17, 2)];
     assert_eq!(best(&lands, &[], 4).unwrap(), [0, 1, 2, 3]);
     let sacrifice = PayPermanent { source: 14, used: true, ways: vec![way(1, true)], ..PayPermanent::default() };
-    assert_eq!(best(&[sacrifice, gone, land(17, 2)], &[14], 3).unwrap(), [1, 2, 3]);
+    assert_eq!(best(&[sacrifice, gone.clone(), land(17, 2)], &[14], 3).unwrap(), [1, 2, 3]);
+    // And after it is sacrificed too: the land left is still used both ways, though two lands could now pay one way each.
+    let mut both = false;
+    assert_eq!(best_units_once(lands.to_vec(), &[], &mut both, &need(4)).unwrap(), [0, 1, 2, 3]);
+    assert!(both, "no set of one way each paid");
+    let left = [gone, land(17, 2)];
+    assert_eq!(best_units_once(left.to_vec(), &[], &mut both, &need(2)).unwrap(), [2, 3]);
+    assert_eq!(best(&left, &[], 2).unwrap(), [4, 2], "a payment that begins here uses each one way");
+    // A set that pays one way each leaves the mark alone.
+    let mut both = false;
+    assert_eq!(best_units_once(left.to_vec(), &[], &mut both, &need(1)).unwrap(), [4]);
+    assert!(!both);
     let mut plain = vec![PayPermanent { source: 16, ways: vec![way(0, false)], ..PayPermanent::default() }];
     assert!(!tapped_then_sacrificed(&mut plain));
+}
+
+/// The ability a planned tap activates: a land with "add {C}" and "add {C}{C}, only for colourless spells" (CR 106.6)
+/// taps for the first where the second pays nothing here, though the second adds more (#6122).
+#[test]
+fn a_planned_tap_uses_an_ability_whose_mana_pays() {
+    let way = |adds| TapWay { sacrifices: false, pays: true, makes: true, adds };
+    assert_eq!(way_to_tap(&[way(1), TapWay { pays: false, ..way(2) }]), Some(0));
+    assert_eq!(way_to_tap(&[way(1), way(2)]), Some(1), "the plan counts on all its units");
+    assert_eq!(way_to_tap(&[way(1), way(1)]), Some(0), "the first");
+    assert_eq!(way_to_tap(&[TapWay { makes: false, ..way(2) }, way(1)]), Some(1));
+    assert_eq!(way_to_tap(&[TapWay { sacrifices: true, ..way(3) }, TapWay { makes: false, ..way(1) }]), Some(1));
+    assert_eq!(way_to_tap(&[TapWay { pays: false, ..way(2) }]), Some(0), "the only one there is");
+    assert_eq!(way_to_tap(&[]), None);
 }
 
 /// Floating mana a payment has no use for pays only a costed source's own cost (CR 601.2g, 605.3a, #3906).

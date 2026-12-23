@@ -1037,6 +1037,8 @@ struct CostedRun {
     paying: Option<ManaTap>,
     /// No set without a source that sacrifices itself pays.
     sacrificing: bool,
+    /// What the payment is for (CR 106.6).
+    purpose: PayFor,
 }
 
 impl CostedRun {
@@ -1447,6 +1449,9 @@ pub struct Canon {
     raise_x: u32,
     /// The spell or ability whose payment needs a source that sacrifices itself (grain rule 2).
     sacrificing: Option<ObjectId>,
+    /// The payment in progress uses a source both ways, tapped and then sacrificed: no set of one way each paid when it was
+    /// planned (`canon_map::best_units_once`).
+    both_ways: bool,
     /// The sources (by ref) activated so far for the payment in progress, and what it pays for.
     used: Vec<u16>,
     used_for: Option<ObjectId>,
@@ -1481,13 +1486,14 @@ impl Canon {
         }
         let mut sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
         sess.trace_chars = std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1");
-        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, held: Vec::new(), second_way: None, play: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, costed_last: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new(), raise_x: 0 }
+        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, held: Vec::new(), second_way: None, play: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, costed_last: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, both_ways: false, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new(), raise_x: 0 }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
     /// again) is not followed: the lookup is checked, never indexed.
     pub(crate) fn follow(&mut self, game: &Game) {
-        self.refs.follow(|id| game.state.objects.get(id.index()).and_then(|o| o.became));
+        let objects = &game.state.objects;
+        self.refs.follow(|id| objects.get(id.index()).and_then(|o| o.became).filter(|n| objects.get(n.index()).is_some()));
         self.command_zone.clear();
         self.command_zone.extend(game.state.zone(Zone::COMMAND).iter().copied());
         // The rules' own source of the monarch's or a dungeon room's ability is an object made in no zone (`Zone::GONE`),
@@ -2228,11 +2234,16 @@ impl Canon {
         let t = run.taps.remove(0);
         let at: Vec<&ActionOption> = options.iter().filter(|o| mana_ability(game, o).is_some() && is_costed(game, o) == t.costed && o.source.is_some_and(|s| self.refs.get(s) == Some(t.source))).collect();
         let makes = |o: &ActionOption, c| mana_ability(game, o).is_some_and(|a| produces(a) & bit(c) != 0);
-        // Its ability that makes the symbol, the one that adds the most (the plan counts on all its units), the first.
-        let adds = |o: &ActionOption| mana_ability(game, o).map_or(0, |a| multi_units(game, me, o.source, a));
-        // One that sacrifices it only where the plan needs that (grain rule 2).
-        let spares = |o: &ActionOption| !run.sacrificing && sacrifices(game, o);
-        let o = *at.iter().min_by_key(|o| (spares(o), t.sym.is_some_and(|c| !makes(o, c)), std::cmp::Reverse(adds(o))))?;
+        let ways: Vec<TapWay> = at
+            .iter()
+            .map(|o| TapWay {
+                sacrifices: !run.sacrificing && sacrifices(game, o),
+                pays: restriction_admits(game, o, run.purpose) || pays_filters(game, o, options),
+                makes: t.sym.is_none_or(|c| makes(o, c)),
+                adds: mana_ability(game, o).map_or(0, |a| multi_units(game, me, o.source, a) as usize),
+            })
+            .collect();
+        let o = at[way_to_tap(&ways)?];
         run.paying = t.costed.then_some(t);
         let waits: Vec<u16> = run.taps.iter().map(|t| t.source).collect();
         self.wanted = t.sym;
@@ -3042,7 +3053,7 @@ impl Canon {
             let mut it = lean.iter();
             opts.retain(|_| *it.next().unwrap_or(&true));
         }
-        if (srcs.iter().any(|s| s.source >= EXTRA_REF) || opts.iter().any(|q| q.is_some_and(|q| taps_other(game, q))))
+        if (self.both_ways || srcs.iter().any(|s| s.source >= EXTRA_REF) || opts.iter().any(|q| q.is_some_and(|q| taps_other(game, q))))
             && let Some(keep) = self.plan_set(game, me, remaining, &srcs, &opts)
         {
             let mut it = keep.iter();
@@ -3061,7 +3072,7 @@ impl Canon {
         let costed = self.unless_filters(game, me, options);
         if let Some(taps) = costed_plan(&costed, &srcs, &plan) {
             let sources: Vec<(u16, PaySource)> = permanents(&srcs).into_iter().zip(srcs.iter().copied()).collect();
-            self.costed_run = Some(CostedRun { cost: remaining.clone(), taps, sources, costed, paying: None, sacrificing: true });
+            self.costed_run = Some(CostedRun { cost: remaining.clone(), taps, sources, costed, paying: None, sacrificing: true, purpose: None });
             if let Some(a) = self.costed_step(game, me, options) {
                 return a;
             }
@@ -3183,6 +3194,7 @@ impl Canon {
         }
         if self.used_for != p.paying {
             self.used.clear();
+            self.both_ways = false;
             self.held.clear();
             self.used_for = p.paying;
         }
@@ -3252,7 +3264,7 @@ impl Canon {
                                         taps.push(ManaTap { source: refs[i], sym, costed: false });
                                     }
                                 }
-                                self.costed_run = Some(CostedRun { cost: remaining.clone(), taps, sources: Vec::new(), costed: Vec::new(), paying: None, sacrificing: steps.iter().any(|&(i, _)| opts[i].is_some_and(|q| sacrifices(game, q))) });
+                                self.costed_run = Some(CostedRun { cost: remaining.clone(), taps, sources: Vec::new(), costed: Vec::new(), paying: None, sacrificing: steps.iter().any(|&(i, _)| opts[i].is_some_and(|q| sacrifices(game, q))), purpose });
                             }
                             if mana_ability(game, o).is_some() {
                                 if phase == PayPhase::Mana && o.restriction.is_some() {
@@ -3285,7 +3297,7 @@ impl Canon {
                     // What the tap phase lists later is planned here and tapped there.
                     taps.retain(|t| t.costed || sources.iter().any(|s| s.0 == t.source && s.1.opt));
                     self.sacrificing = None;
-                    self.costed_run = Some(CostedRun { cost: remaining.clone(), taps, sources, costed, paying: None, sacrificing });
+                    self.costed_run = Some(CostedRun { cost: remaining.clone(), taps, sources, costed, paying: None, sacrificing, purpose });
                     if let Some(a) = self.costed_step(game, me, options) {
                         return a;
                     }
@@ -3372,7 +3384,7 @@ impl Canon {
             let sub: Vec<PaySource> = pool.iter().chain(units).map(|&i| srcs[i]).collect();
             matches!(split(game, me, cost, Some(0), &sub), Some(Some(_)))
         };
-        let units = best_units_once(perms, &tapped, &pays)?;
+        let units = best_units_once(perms, &tapped, &mut self.both_ways, &pays)?;
         Some((0..srcs.len()).map(|i| pool.contains(&i) || units.contains(&i)).collect())
     }
 
@@ -3584,6 +3596,7 @@ impl Canon {
                 (self.costed_run, self.costed_last) = (None, None);
                 self.units_for = None;
                 self.sacrificing = None;
+                self.both_ways = false;
                 self.used.clear();
                 self.held.clear();
                 self.priority(game, p, me, options, st)
@@ -3976,6 +3989,7 @@ impl Canon {
                 match paid {
                     Some(true) => {
                         self.unless_paying = Some(*source);
+                        self.both_ways = false;
                         self.raise_x = self.payment_x(game, me, options);
                         self.unless_pay(game, me, remaining, options)
                     }
