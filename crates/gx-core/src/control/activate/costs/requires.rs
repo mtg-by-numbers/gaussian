@@ -37,7 +37,7 @@
 //! [`max_uses`] is a per-turn maximum, a count with
 //! [`spell_legs::MAX_PER_COUNT`].
 
-use gx_prog::filter::cmp;
+use gx_prog::filter::{atom, cmp, sig};
 use gx_prog::spell::{Leg, leg, tally};
 use gx_prog::spell_legs;
 use gx_state::event::chars_field::FieldMask;
@@ -97,6 +97,32 @@ const MODES: u16 = leg::LIFE_ABOVE_START
     | leg::MAX_SPEED
     | spell_legs::FEWER
     | tally::ACT_HISTORY;
+
+/// Whether condition `l`, which does not hold, cannot start to while a payment is open (CR 602.5b,
+/// 601.2g): a count of permanents by what they are (types, subtypes, colours, whose they are). To
+/// pay taps permanents and gives them up, and brings none. What a permanent *is* can still change
+/// with an effect that ends: that is asked about apart.
+pub(in crate::control::activate) fn stays_off(l: &Leg) -> bool {
+    let f = &l.filter;
+    let what = f
+        .clauses
+        .iter()
+        .take(f.n.into())
+        .all(|c| c.mask >> sig::STATUS == 0);
+    let kinds = [
+        atom::SOURCE,
+        atom::SUBTYPE,
+        atom::SUBTYPE_IN,
+        atom::TYPE_ANY,
+    ];
+    let mut atoms = f.atoms.iter().take(f.atoms_n.into());
+    // Engine point (wrong): any condition could start to hold.
+    l.kind == leg::REQUIRES_CONTROL
+        && l.n & MODES == 0
+        && what
+        && atoms.all(|a| kinds.contains(&a.kind))
+        && !gx_state::mutant::on("judge-lost-condition-could-return")
+}
 
 /// [`holds`] for a leg with a mode bit: kept out of line, so the common count
 /// stays as short as it was.

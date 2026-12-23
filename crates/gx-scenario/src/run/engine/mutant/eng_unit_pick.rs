@@ -57,6 +57,9 @@ group! {
     /// The judge tries each colour of a source as an ability of its own, runs out of steps, and an
     /// attack that can be paid for is not offered (wrong, CR 106.1b, 605.3a).
     JudgeColourRowsApart,
+    /// The judge takes "activate only if you control an artifact" for a condition that paying could
+    /// fulfil, so it does not know, and dead colours stay (wrong, CR 602.5b, 601.2g).
+    JudgeLostConditionCouldReturn,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -78,6 +81,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeOwnCostFeedsMana, "judge-own-cost-feeds-mana"),
     (M::JudgeAnyCardIsAKind, "judge-any-card-is-a-kind"),
     (M::JudgeColourRowsApart, "judge-colour-rows-apart"),
+    (M::JudgeLostConditionCouldReturn, "judge-lost-condition-could-return"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -192,6 +196,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3a"],
         &["an-attack-is-offered-beside-many-sources-of-any-colour"],
     ),
+    (
+        M::JudgeLostConditionCouldReturn,
+        &["601.2g", "605.3a"],
+        &["each-mana-of-any-colour-lists-only-blue-beside-a-source-that-needs-an-artifact"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -213,4 +222,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeOwnCostFeedsMana, "gx-core::control::question"),
     (M::JudgeAnyCardIsAKind, "gx-core::control::question"),
     (M::JudgeColourRowsApart, "gx-core::control::activate::question"),
+    (M::JudgeLostConditionCouldReturn, "gx-core::control::activate::costs::requires"),
 ];
