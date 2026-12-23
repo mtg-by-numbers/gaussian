@@ -3,7 +3,7 @@
 //! lane may still refuse it in compile. Moved out of `targets.rs` whole.
 
 use super::{Seen, filter, obj_ref, obj_set, player_ref, player_set, value};
-use gx_ir::effect::{Effect, RestChooser};
+use gx_ir::effect::{ChooseCards, Effect, RestChooser};
 use gx_ir::filter::{ObjRef, ObjSet};
 
 /// CR 610.3a: the returning objects and the object whose leaving returns them.
@@ -146,6 +146,14 @@ fn copy_to(to: &gx_ir::effect::CopyTo, seen: &mut Seen) {
     }
 }
 
+/// The chooser and the set of each pick.
+fn picks(picks: &[ChooseCards], seen: &mut Seen) {
+    for x in picks {
+        player_ref(x.player, seen);
+        obj_set(&x.set, seen);
+    }
+}
+
 /// The planned effects (seams M1T-IR, SK-CHOOSE, M1-IR2), fights and
 /// sacrifices: the players, sets and objects they read, and a delayed
 /// trigger's followed target.
@@ -234,10 +242,8 @@ fn planned(e: &Effect, seen: &mut Seen) {
             obj_set(set, seen);
         }
         // SB-CHOOSE-CARDS: the chooser and the cards chosen among.
-        Effect::ChooseCards(x) => {
-            player_ref(x.player, seen);
-            obj_set(&x.set, seen);
-        }
+        Effect::ChooseCards(x) => picks(core::slice::from_ref(&**x), seen),
+        Effect::ChooseCardsTogether(x) => picks(x, seen),
         // CR 118.9: the linked card is not a target of this instruction; CR
         // 603.12: a reflexive trigger's body is its own routine's; CR
         // 701.34a, 104.3e, 700.2b: these read no target.

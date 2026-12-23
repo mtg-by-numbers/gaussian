@@ -1,0 +1,44 @@
+# A real instant mills four cards, then returns a creature card and a land card.
+# Both leave the graveyard at the same time: the watcher triggers once (CR
+# 603.2c, 700.1).
+scenario a-real-return-of-a-creature-and-a-land-card-is-one-event-for-a-graveyard-watcher
+cites 700.1
+source cr-rule 700.1
+seats 2
+format duel
+tag choose move trigger oracle
+def "Card A" oracle c34dec60-031a-4cd3-b2e5-db7a02a34d96
+def "Card B" oracle 37d48f9b-0286-4c5b-b549-baccb473aea3
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card B"
+card p1 graveyard "Card C" as @bear
+card p1 graveyard "Card D" as @land
+card p1 hand "Card A" as @spell
+mana p1 {3}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p1 choose @bear
+p1 choose @land
+
+[expect]
+zone @bear hand
+zone @land hand
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+decision p1 priority

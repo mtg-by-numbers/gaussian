@@ -367,6 +367,7 @@ pub(crate) fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect
         .or_else(|| super::lanes::meld_chain::triple(ins, i))
         .or_else(|| super::lanes::pick_read::pair(ins, i))
         .or_else(|| super::lanes::each_pick::pair(ins, i))
+        .or_else(|| super::pick_together::run(ins, i))
 }
 
 /// Lowers a slice of `Instruction` values (shared by [`body`] and
@@ -646,10 +647,7 @@ pub(crate) fn keyword_node(v: &Value) -> &Value {
 /// One `Ability`, through any presentation wrapper (CR 207.2c).
 pub fn ability(a: &Value) -> Result<Ability, Refusal> {
     // Two whole-ability rewrites, an M1 lane's ability (SEAM-M1), else today's arms.
-    if let Some(r) = super::arrived::ability(a)
-        .or_else(|| super::two_returns::ability(a))
-        .or_else(|| super::lanes::ability(a))
-    {
+    if let Some(r) = super::arrived::ability(a).or_else(|| super::lanes::ability(a)) {
         return r;
     }
     let mut a = a;
