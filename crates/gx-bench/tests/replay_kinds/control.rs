@@ -213,7 +213,11 @@ fn a_stopped_block_replays() {
             &[],
         );
         let ev = b.emit(|id| Event::new(K::StopBlock, id).with_a(pw), &[]);
-        b.check(3, ev.with_a(att), &[], "object");
+        assert_eq!(b.replays(), 3);
+        assert!(
+            b.tampered(ev.with_a(att), &[]).is_some(),
+            "a row naming an attacker that blocks nothing must not replay"
+        );
     });
 }
 
