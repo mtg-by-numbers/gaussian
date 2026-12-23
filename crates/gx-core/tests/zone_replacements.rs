@@ -723,3 +723,47 @@ fn a_later_commander_redirect_leaves_no_shuffle_row() {
         "some answer order applies the shuffle entry, then the 903.9b redirect"
     );
 }
+
+/// CR 614.1d, 616.1f: "enters tapped" once more changes nothing for what
+/// already enters tapped, unless "enters untapped" may still apply.
+#[test]
+fn a_second_enters_tapped_changes_nothing_unless_one_untaps() {
+    use gx_core::replace::tapped_already;
+    use gx_state::event::emit::enter_face;
+    use gx_state::store::d07_replacement::ReplEntry;
+    let effect = |form, arg| -> ReplEntry {
+        let def = ReplDef {
+            kind: K::ZoneMove,
+            zq: 1,
+            qualifier: 0,
+            class: gx_view::repl_index::class::OTHER,
+            flags: 0,
+            routine: routine::code(form, arg),
+            affected: filter::ANY,
+            source: filter::ANY,
+        };
+        gx_view::repl_index::entry_of(&def, 0, gx_view::repl_index::NIL)
+    };
+    let tap = effect(routine::ZONE_REPL, 2);
+    let untap = effect(routine::ZONE_REPL, 3);
+    let other = effect(routine::ADD, 2);
+    let mv = to_graveyard(ObjRef::NONE, 0, Cause::Effect);
+    let moved = mv.with_b(mv.b | enter_face::TAPPED);
+    let new = to_graveyard(ObjRef::NONE, 0, Cause::Create);
+    let made = new.with_flags(new.flags() | enter_face::CREATE_TAPPED);
+    for (i, (ev, e, all, want)) in [
+        (moved, tap, [tap, other], true),
+        (made, tap, [tap, other], true),
+        (mv, tap, [tap, other], false),
+        (new, tap, [tap, other], false),
+        (moved, tap, [tap, untap], false),
+        (made, tap, [tap, untap], false),
+        (moved, untap, [tap, untap], false),
+        (moved, other, [tap, other], false),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(tapped_already(ev, e, all.iter()), *want, "case {i}");
+    }
+}

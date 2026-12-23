@@ -143,8 +143,16 @@
 //! equal but for their sources, those sources one card under one controller, none optional or for
 //! one use and none spending anything of its source as it applies (a shield's amount, a counter, the
 //! source itself; a rider that makes objects is not), regeneration shields of the event's permanent
-//! counting as one ability (CR 701.19a). Otherwise every effect is an option (`gx-core::replace::alike`). An adapter whose
-//! engine shows identical effects as one option where (b) lists each stops with `X unencodable`.
+//! counting as one ability (CR 701.19a) (`gx-core::replace::alike`). Otherwise the order is asked, and
+//! every effect is an option, but the effects of one ability (b) that is there several times over are
+//! one: whichever of them applies next, the same is left. That option's source is the lowest ref among
+//! the objects that have the ability under that controller, whether or not that one's own effect has
+//! been applied already, and with one of them left too. An effect that changes nothing in this event is
+//! no option, if it changes nothing whatever the order (CR 616.1: which is applied first cannot
+//! matter): "enters with X counters" where X is 0 always, "enters tapped unless" whose condition is met
+//! only where no other effect could change that, "enters tapped" for what already enters tapped while
+//! no applicable effect says "enters untapped". An adapter that cannot tell which effects its engine
+//! shows as one stops with `X unencodable`.
 //!
 //! A prevention shield of an amount (CR 615.7) that damage two or more sources deal one player or
 //! permanent at the same time would use up, without covering all of it, is split by that player

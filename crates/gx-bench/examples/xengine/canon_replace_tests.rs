@@ -16,7 +16,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::zone;
 use gx_view::ce::part::{Face, Program};
-use gx_view::repl_index::stub as repl_stub;
+use gx_view::repl_index::{ReplDef, routine, stub as repl_stub};
 
 use super::super::{CanonKind, CanonRunCfg, play_canon, start_engine};
 use super::tests::test_session;
@@ -554,4 +554,189 @@ fn protection_is_an_option_beside_a_shield() {
             assert_eq!(before - left(sess.g), u32::from(!protection));
         });
     }
+}
+
+/// Several copies of one effect beside another are one option, its source the
+/// copy with the lowest ref (CR 616.1): applying one of them leaves the names
+/// as they are while two different effects are still to be ordered.
+#[test]
+fn copies_of_one_effect_are_one_option_beside_another() {
+    let s0: Vec<u16> = (0..24)
+        .map(|i| [repl_stub::DRAW_TWO, repl_stub::DRAW_TO_LIFE][i % 2])
+        .collect();
+    run_to_first_replacement(&s0, |sess, dec, codes| {
+        assert!(codes.len() > 2, "an effect is there more than once");
+        let mut lowest = [repl_stub::DRAW_TWO, repl_stub::DRAW_TO_LIFE].map(|card| {
+            let r = EmitStore::regions(sess.g);
+            let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)).to_vec();
+            let of_card = field
+                .into_iter()
+                .filter(|&s| sess.g.regions().slots[usize::from(s)].card == card)
+                .collect::<Vec<u16>>();
+            let refs = of_card
+                .iter()
+                .filter_map(|&s| sess.refs.ref_of(sess.g, s))
+                .collect::<Vec<u16>>();
+            refs.into_iter().min().expect("on the battlefield")
+        });
+        lowest.sort_unstable();
+        sess.encode_choose_options(&dec, codes).expect("encode");
+        let named = |sess: &super::super::CanonSession<'_, DrawBook>| {
+            let mut a: Vec<u16> = sess.cands.iter().map(|c| unpack(c.code).a).collect();
+            a.sort_unstable();
+            a
+        };
+        assert_eq!(named(sess), lowest);
+    });
+}
+
+/// Artifacts under which every permanent enters tapped (three different cards)
+/// or untapped (one), CR 614.1d.
+const TAPPERS: [u16; 3] = [30, 31, 32];
+const UNTAPPER: u16 = 33;
+
+struct TapBook {
+    draw: DrawBook,
+    defs: [[ReplDef; 1]; 2],
+}
+
+impl TapBook {
+    fn new() -> TapBook {
+        let def = |arg| {
+            [ReplDef {
+                kind: gx_state::event::EventKind::ZoneMove,
+                zq: 1 << zone::ZoneClass::Enter as u16,
+                qualifier: 0,
+                class: gx_view::repl_index::class::OTHER,
+                flags: 0,
+                routine: routine::code(routine::ZONE_REPL, arg),
+                affected: gx_view::repl_index::filter::ANY,
+                source: gx_view::repl_index::filter::ANY,
+            }]
+        };
+        TapBook {
+            draw: draw_book(),
+            defs: [def(2), def(3)],
+        }
+    }
+}
+
+impl Program for TapBook {
+    fn face(&self, card: u16, face: u8) -> Face {
+        self.draw.face(card, face)
+    }
+
+    fn spell(&self, card: u16, _face: u8) -> Option<Spell<'_>> {
+        (TAPPERS.contains(&card) || card == UNTAPPER).then_some(Spell {
+            timing: Timing::Sorcery,
+            ops: &self.draw.ret,
+            routine: card,
+            ..Spell::EMPTY
+        })
+    }
+
+    fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
+        self.spell(routine, 0)
+    }
+
+    fn has_repl_defs(&self) -> bool {
+        true
+    }
+
+    fn repl_defs(&self, card: u16, _face: u8) -> &[ReplDef] {
+        match card {
+            UNTAPPER => &self.defs[1],
+            c if TAPPERS.contains(&c) => &self.defs[0],
+            _ => &[],
+        }
+    }
+}
+
+/// Once a permanent enters tapped, the other "enters tapped" effects are no
+/// options (CR 614.1d, 616.1f): with nothing else left the order is not asked,
+/// and the board is the one the pick of the first of them leaves.
+#[test]
+fn what_enters_tapped_already_is_not_ordered_again() {
+    let s0: Vec<u16> = (0..24).map(|i| TAPPERS[i % 3]).collect();
+    let mut boards = Vec::new();
+    for picked in [true, false] {
+        run_book(&TapBook::new(), &s0, |sess, dec, codes| {
+            sess.encode_choose_options(&dec, codes).expect("encode");
+            assert!(sess.cands.len() >= 2, "not tapped yet: the order is asked");
+            let first = sess.cands[0].native_idx;
+            let next = sess.apply_native(&dec, first).expect("applied");
+            let Outcome::Decision(dec) = next else {
+                panic!("the engine asks for the rest")
+            };
+            assert_eq!(dec.topic, Topic::Replacement);
+            let elided = sess.elided;
+            if picked {
+                sess.apply_native(&dec, 0).expect("applied");
+            } else {
+                sess.handle_decision(dec).expect("handled");
+                assert_eq!(sess.elided, elided + 1, "nothing is asked");
+            }
+            boards.push(format!("{:?}", sess.g.regions().slots));
+        });
+    }
+    assert!(boards[0] == boards[1], "one board");
+}
+
+/// While an effect that makes it enter untapped may still apply, another
+/// "enters tapped" can be the last word, so the order is asked (CR 616.1f).
+#[test]
+fn enters_tapped_again_is_ordered_with_enters_untapped() {
+    let s0: Vec<u16> = (0..24)
+        .map(|i| [TAPPERS[0], TAPPERS[1], UNTAPPER][i % 3])
+        .collect();
+    let mut asked = false;
+    run_book(&TapBook::new(), &s0, |sess, dec, codes| {
+        let mut dec = dec;
+        let mut n = codes.len();
+        let mut buf = [0u32; 1024];
+        buf[..n].copy_from_slice(codes);
+        for _ in 0..200 {
+            if dec.topic == Topic::Replacement {
+                let f = sess.frame_ref(dec.frame).expect("a frame");
+                let ev = gx_core::control::replace::cursor_event(sess.g, f).expect("a move");
+                let tapped = ev.b & gx_state::event::emit::enter_face::TAPPED != 0;
+                sess.encode_choose_options(&dec, &buf[..n]).expect("encode");
+                let card = |c: &super::super::Cand| {
+                    let a = unpack(c.code).a;
+                    let slots = 0..EmitStore::regions(sess.g).slots.len() as u16;
+                    let at = slots.into_iter().find(|&s| {
+                        sess.g.regions().slots[usize::from(s)].zone != zone::NONE
+                            && sess.refs.ref_of(sess.g, s) == Some(a)
+                    });
+                    at.map(|s| sess.g.regions().slots[usize::from(s)].card)
+                };
+                let cands = sess.cands.clone();
+                let cards: Vec<_> = cands.iter().map(card).collect();
+                let untap = cards.contains(&Some(UNTAPPER));
+                if tapped && untap && cards.iter().any(|c| *c != Some(UNTAPPER)) {
+                    asked = true;
+                    return;
+                }
+                let tap = cards.iter().position(|c| *c != Some(UNTAPPER)).unwrap_or(0);
+                match sess
+                    .apply_native(&dec, cands[tap].native_idx)
+                    .expect("applied")
+                {
+                    Outcome::Decision(d) => dec = d,
+                    _ => return,
+                }
+            } else {
+                match sess.handle_decision(dec).expect("handled") {
+                    Outcome::Decision(d) => dec = d,
+                    _ => return,
+                }
+            }
+            n = if dec.topic == Topic::Replacement {
+                sess.list_codes(&dec, &mut buf)
+            } else {
+                0
+            };
+        }
+    });
+    assert!(asked, "tapped once, one tapper and the untapper are asked");
 }

@@ -44,6 +44,7 @@ mod tokens;
 pub(crate) mod unearth;
 mod values;
 mod zone_redirect;
+pub use alike::{repeated, tapped_already};
 pub use apnap::apnap_order;
 pub(crate) use filters::zone_class_of;
 pub use filters::{Affected, affected, decider, decider_in, source};
