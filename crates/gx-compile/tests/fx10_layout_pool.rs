@@ -288,33 +288,31 @@ fn a_melded_card_has_its_indicator_colours_and_its_identity() {
     }
 }
 
-/// Cards the engine still refuses have the release's colour identity too (CR 903.4): counted
-/// mana in any combination of colours prints no symbol (#6722), and every symbol inside a choice
-/// of costs counts, an activation's or an equip's (#6721).
+/// Every lowered card has the release's colour identity, whether its programs compile or not (CR
+/// 903.4): every symbol the card prints counts, inside a choice of costs, a delayed trigger or an
+/// ability it grants too (#6721), and counted mana in any combination of colours prints none (#6722).
 #[test]
-fn refused_cards_have_the_release_identity() {
-    const IDS: [&str; 8] = [
-        "060e0378-e335-4b3d-82aa-ae36639339f6",
-        "1d725121-e50c-42f0-9128-56802f07c89e",
-        "d08cb402-2138-4e8e-99f4-4a62855dc285",
-        "cd8ccb10-a2c8-4a84-aa41-6ce6018f9bb7",
-        "076fa82d-2a62-4590-bff7-69f0d3bee647",
-        "db81c783-a622-41e1-9dd6-47fab1d76967",
-        "64d4bdc5-ff40-469d-bb25-82de0a49dfa4",
-        "767c82a7-ed42-4ef3-9d79-dd95e48f4326",
-    ];
+fn every_lowered_card_has_the_release_identity() {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let cards = lower::cached_shared(&rel).expect("the faces decode");
     let release = rel.color_identities().expect("the source decodes");
-    let wrong: Vec<_> = IDS
-        .iter()
-        .filter_map(|&id| {
-            let l = cards.iter().find(|l| l.oracle_id == id).expect(id);
-            let all: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
-            let (got, want) = (identity_of(&all), release[id]);
-            (got != want).then(|| format!("{id}: identity {got:05b}, release {want:05b}"))
-        })
-        .collect();
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let mut seen = 0;
+    let mut wrong = Vec::new();
+    for l in cards.iter().filter(|l| !l.is_meld_result()) {
+        let Some(&want) = release.get(&l.oracle_id) else {
+            continue;
+        };
+        let all: Vec<&Card> = std::iter::once(&l.card).chain(&l.faces).collect();
+        let got = identity_of(&all);
+        seen += 1;
+        // CR 903.4c, 903.5d: a land's basic land types are the deck check's own fact, not its
+        // identity; the release counts their reminder text.
+        let land = l.card.types.contains(&CardType::Land);
+        if got != want && !(land && got | basic_type_colours(&l.card.subtypes) == want) {
+            wrong.push(format!("{}: identity {got:05b}, release {want:05b}", l.oracle_id));
+        }
+    }
+    assert!(seen > 10_000, "{seen} cards");
+    assert!(wrong.is_empty(), "{} of {seen}\n{}", wrong.len(), wrong.join("\n"));
 }

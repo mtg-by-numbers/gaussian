@@ -151,12 +151,13 @@ fn bf_card(id: &str, alias: &str, extra: &str) -> String {
 }
 
 #[test]
-fn ambiguous_convoke_without_named_creatures_is_unsupported_with_its_own_reason() {
+fn convoke_without_named_creatures_taps_the_first_legal_set_by_alias() {
     if !have_data() {
         return;
     }
     let convoker = format!("card oracle \"{CONVOKE_WHITE}\" as $convoker {{ owner = A; zone = A.hand; }}\n");
-    // CR 702.51a: two legal sets of creatures to convoke, none named by the case.
+    // CR 702.51a: two legal sets of creatures to convoke, none named by the case;
+    // the player may tap either, and the suite taps the first by alias.
     let four_seat = "player C { life = 20; }\nplayer D { life = 20; }\n\
         turn { number = 1; active = A; phase = precombat_main; step = none; upcoming = [B, C, D, A]; }\n";
     let generic = format!(
@@ -167,8 +168,10 @@ fn ambiguous_convoke_without_named_creatures_is_unsupported_with_its_own_reason(
     );
     for acts in ["A cast $convoker;", "A cast $convoker;\nA payment auto;"] {
         let (code, out) = run_once(&generic, acts);
-        assert_eq!(code, Code::Unsupported, "{acts}\n{out}");
-        assert!(out.contains("action:payment-convoke-choice"), "{acts}\n{out}");
+        assert_eq!(code, Code::Legal, "{acts}\n{out}");
+        for f in ["$h1.tapped = true;", "$h2.tapped = true;", "$h3.tapped = false;"] {
+            assert!(out.contains(f), "{f}\n{out}");
+        }
     }
     let named = "A cast $convoker;\nA payment spend white;\nA payment spend colorless;\n\
         A payment activate $h1;\nA payment activate $h3;\nA payment commit;";
@@ -178,15 +181,15 @@ fn ambiguous_convoke_without_named_creatures_is_unsupported_with_its_own_reason(
         assert!(out.contains(f), "{f}\n{out}");
     }
 
-    // Two white creatures can each pay `{W}` -> ambiguous; one white + one green -> unique.
+    // Either of two white creatures can pay `{W}`: the first by alias does.
     let colour_ambig = format!(
         "mana A = {{ colorless: 3 }};\n{convoker}{}{}",
         bf_card(WHITE_CREATURE, "w1", ""),
         bf_card(WHITE_CREATURE, "w2", ""),
     );
     let (code, out) = run_once(&colour_ambig, "A cast $convoker;");
-    assert_eq!(code, Code::Unsupported, "{out}");
-    assert!(out.contains("action:payment-convoke-choice"), "{out}");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$w1.tapped = true;\n") && out.contains("$w2.tapped = false;\n"), "{out}");
 
     let colour_unique = format!(
         "mana A = {{ colorless: 3 }};\n{convoker}{}{}",
@@ -197,7 +200,7 @@ fn ambiguous_convoke_without_named_creatures_is_unsupported_with_its_own_reason(
     assert_eq!(code, Code::Legal, "{out}");
     assert!(out.contains("$w.tapped = true;\n") && out.contains("$g.tapped = false;\n"), "{out}");
 
-    // Mixed lands + creatures: ambiguous unscripted, legal once one helper is named.
+    // Mixed lands and creatures: the first helper by alias, or the one the case names.
     let mixed = format!(
         "mana A = {{}};\n{convoker}{}{}{}{}{}",
         bf_card(GREEN_LAND, "l1", ""),
@@ -207,8 +210,8 @@ fn ambiguous_convoke_without_named_creatures_is_unsupported_with_its_own_reason(
         bf_card(WHITE_CREATURE, "w", ""),
     );
     let (code, out) = run_once(&mixed, "A cast $convoker;");
-    assert_eq!(code, Code::Unsupported, "{out}");
-    assert!(out.contains("action:payment-convoke-choice"), "{out}");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$g1.tapped = true;\n") && out.contains("$g2.tapped = false;\n"), "{out}");
     let (code, out) = run_once(&mixed, "A cast $convoker;\nA payment activate $g2;\nA payment auto;");
     assert_eq!(code, Code::Legal, "{out}");
     assert!(out.contains("$w.tapped = true;\n") && out.contains("$g2.tapped = true;\n") && out.contains("$g1.tapped = false;\n"), "{out}");
@@ -221,7 +224,7 @@ fn ambiguous_convoke_without_named_creatures_is_unsupported_with_its_own_reason(
     );
     assert_eq!(run_once(&unpayable, "A cast $convoker;").0, Code::Illegal);
 
-    // A later attacker narrows the set: unique with 2 helpers, ambiguous with 3.
+    // A creature that attacks later stays untapped while others can pay.
     let with_atk = format!(
         "mana A = {{ white: 1, colorless: 1 }};\n{convoker}{}{}{}",
         bf_card(GREEN_CREATURE, "atk", " controlled_since = before_current_turn;"),
@@ -231,6 +234,6 @@ fn ambiguous_convoke_without_named_creatures_is_unsupported_with_its_own_reason(
     assert_eq!(run_once(&with_atk, "A cast $convoker;\nA attack [$atk] at B;").0, Code::Legal);
     let with_spare = format!("{with_atk}{}", bf_card(GREEN_CREATURE, "h3", ""));
     let (code, out) = run_once(&with_spare, "A cast $convoker;\nA attack [$atk] at B;");
-    assert_eq!(code, Code::Unsupported, "{out}");
-    assert!(out.contains("action:payment-convoke-choice"), "{out}");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$h3.tapped = false;\n") && out.contains("B.life = 18;\n"), "{out}");
 }

@@ -57,7 +57,7 @@ fn empty(v: Option<&Value>) -> bool {
 }
 
 /// An `Effect` instruction's `(result, operation kind, operation arguments)`.
-pub(super) fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
+pub(in crate::lower) fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
     if kind(inst) != Some("Effect") {
         return None;
     }
@@ -68,14 +68,14 @@ pub(super) fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
 
 /// The pieces of a `ChooseObjects` + `Move` pair this lane takes, before the
 /// object set is lowered.
-pub(super) struct Pair<'a> {
+pub(in crate::lower) struct Pair<'a> {
     objects: &'a Value,
     /// Who chooses (the operation's `player`).
     player: &'a Value,
     /// How many: `(n, up to)`.
     count: (u8, bool),
     /// Cards of the chooser's own zone: `Effect::ChooseCards`.
-    cards: bool,
+    pub(in crate::lower) cards: bool,
     /// Where the move sends the pick: to its owner's hand, onto the
     /// battlefield (tapped or not), or another zone.
     to: To<'a>,
@@ -239,7 +239,7 @@ pub(super) fn attacking_arrival(dest: &Value) -> bool {
 /// Matches the pair at `ins[at]` and `ins[at + 1]`: a choice of exactly the
 /// one object the ability's controller picks from a set, then a move of that
 /// choice to its owner's hand or onto the battlefield.
-pub(super) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
+pub(in crate::lower) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     let (Some(res), "ChooseObjects", ca) = effect_op(ins.get(at)?)? else {
         return None;
     };
@@ -544,7 +544,7 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
 /// A choice of cards from the chooser's own hand or graveyard and their move
 /// (CR 608.2d, 400.3): `Effect::ChooseCards`. The set must be the chooser's
 /// own zone; anything else refuses by shape.
-fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
+pub(in crate::lower) fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
     let since = crate::fields::mark();
     let player = player_ref(p.player)?;
     // CR 110.2a: an arrival's controller matched equal to the chooser is the

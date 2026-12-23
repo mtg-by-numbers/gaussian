@@ -50,55 +50,85 @@ fn produced(c: &Card, choices: bool) -> u8 {
 /// [`produced`] over `abilities`, a created token's included: its printed
 /// mana symbols are part of the card's rules text (CR 903.4).
 fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
-    use gx_ir::effect::{Effect, Mana};
-    let mut out = 0u8;
-    for a in abilities
+    abilities
         .iter()
         .filter(|a| !super::colours::intrinsic(a, lands))
-    {
-        if let Ability::Activated { body, .. }
-        | Ability::Triggered { body, .. }
-        | Ability::Spell(body) = a
-        {
-            for e in crate::walk::all(&body.effects) {
-                let types: Vec<Mana> = match e {
-                    Effect::AddMana(v) => v.iter().map(|(m, _)| *m).collect(),
-                    // CR 903.4: "any color" and "any combination of colors" print no symbol.
-                    Effect::AddManaChoice { colours, .. }
-                    | Effect::AddManaCountedEach { colours, .. }
-                        if choices || colours.len() < 5 =>
-                    {
-                        colours.clone()
-                    }
-                    // A restricted production still prints its symbol (CR
-                    // 106.6, 903.4): "{T}: add {W}, spend only on Angel
-                    // spells" puts W in its commander's identity.
-                    Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
-                    Effect::AddManaRider(x) => x.mana.iter().map(|(m, _)| *m).collect(),
-                    Effect::AddManaWhenSpent(x) => spent_types(x, choices),
-                    Effect::AddManaCounted { mana, .. } => vec![*mana],
-                    // Prints no symbol (CR 903.4): any colour, as a choice of every colour.
-                    Effect::AddManaDifferent(_) | Effect::AddManaDifferentMore(_) if choices => {
-                        vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G]
-                    }
-                    Effect::CreateTokens(t)
-                    | Effect::CreateTokensTapped(t)
-                    | Effect::CreateTokensSized(t, ..) => {
-                        out |= abilities_produced(
-                            &t.face.abilities,
-                            subtype_lands(&t.face.subtypes),
-                            choices,
-                        );
-                        continue;
-                    }
-                    _ => continue,
-                };
-                out |= types
-                    .iter()
-                    .filter(|m| (**m as u8) < 5)
-                    .fold(0, |b, m| b | 1 << (*m as u8));
+        .fold(0, |out, a| {
+            out | match a {
+                Ability::Activated { body, .. }
+                | Ability::Triggered { body, .. }
+                | Ability::Spell(body) => body_produced(body, choices),
+                // An ability this one grants, or has only in some zone, is printed on the card
+                // (CR 903.4); another object may be the one that makes the mana (CR 903.5d).
+                Ability::Scoped(x) if !choices => {
+                    abilities_produced(std::slice::from_ref(&x.ability), 0, false)
+                }
+                Ability::Static(s) if !choices => granted_produced(&s.changes),
+                _ => 0,
             }
+        })
+}
+
+/// The mana symbols printed in the abilities `changes` grant (CR 903.4).
+fn granted_produced(changes: &[gx_ir::change::Change]) -> u8 {
+    changes.iter().fold(0, |out, c| match c {
+        gx_ir::change::Change::GrantAbility(a) => {
+            out | abilities_produced(std::slice::from_ref(&**a), 0, false)
         }
+        _ => out,
+    })
+}
+
+/// [`abilities_produced`] of one body.
+fn body_produced(body: &gx_ir::effect::Body, choices: bool) -> u8 {
+    use gx_ir::effect::{Effect, Mana};
+    let mut out = 0u8;
+    for e in crate::walk::all(&body.effects) {
+        let types: Vec<Mana> = match e {
+            Effect::AddMana(v) => v.iter().map(|(m, _)| *m).collect(),
+            // CR 903.4: "any color" and "any combination of colors" print no symbol.
+            Effect::AddManaChoice { colours, .. } | Effect::AddManaCountedEach { colours, .. }
+                if choices || colours.len() < 5 =>
+            {
+                colours.clone()
+            }
+            // A restricted production still prints its symbol (CR
+            // 106.6, 903.4): "{T}: add {W}, spend only on Angel
+            // spells" puts W in its commander's identity.
+            Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
+            Effect::AddManaRider(x) => x.mana.iter().map(|(m, _)| *m).collect(),
+            Effect::AddManaWhenSpent(x) => spent_types(x, choices),
+            Effect::AddManaCounted { mana, .. } => vec![*mana],
+            // Prints no symbol (CR 903.4): any colour, as a choice of every colour.
+            Effect::AddManaDifferent(_) | Effect::AddManaDifferentMore(_) if choices => {
+                vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G]
+            }
+            Effect::CreateTokens(t)
+            | Effect::CreateTokensTapped(t)
+            | Effect::CreateTokensSized(t, ..) => {
+                out |=
+                    abilities_produced(&t.face.abilities, subtype_lands(&t.face.subtypes), choices);
+                continue;
+            }
+            // CR 903.4: printed inside this ability's text.
+            Effect::DelayedTrigger(d) if !choices => {
+                out |= body_produced(&d.body, false);
+                continue;
+            }
+            Effect::Reflexive { body, .. } if !choices => {
+                out |= body_produced(body, false);
+                continue;
+            }
+            Effect::Continuous(x) if !choices => {
+                out |= granted_produced(&x.changes);
+                continue;
+            }
+            _ => continue,
+        };
+        out |= types
+            .iter()
+            .filter(|m| (**m as u8) < 5)
+            .fold(0, |b, m| b | 1 << (*m as u8));
     }
     out
 }

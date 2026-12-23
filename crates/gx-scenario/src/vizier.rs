@@ -18,6 +18,8 @@ mod choice;
 mod combat;
 mod division;
 mod drive;
+mod ending;
+mod exert;
 mod forms;
 mod library;
 mod meld;
@@ -191,7 +193,7 @@ fn scenario(case: &Case, handles: &BTreeMap<String, String>) -> Result<String, R
     }
     t.push_str("[setup]\n");
     write_players(&mut t, case);
-    for c in &case.cards {
+    for c in setup_order(case) {
         let zone = match c.zone {
             Zone::Library => "library",
             Zone::Hand => "hand",
@@ -255,6 +257,26 @@ fn scenario(case: &Case, handles: &BTreeMap<String, String>) -> Result<String, R
     }
     write_turn(&mut t, case)?;
     Ok(t)
+}
+
+/// The order the cards of `state` are set up in: permanents by alias, in the
+/// places the case wrote permanents, and every other card where it stands (a
+/// library's order is a fact). The engine's own payment takes the first of
+/// several equal sources (CR 601.2g, 605.3a), and the suite's takes the first
+/// by alias.
+fn setup_order(case: &Case) -> Vec<&case::Card> {
+    let on_field = |c: &&case::Card| c.zone == Zone::Battlefield;
+    let mut field: Vec<&case::Card> = case.cards.iter().filter(on_field).collect();
+    field.sort_by(|a, b| a.alias.cmp(&b.alias));
+    let mut field = field.into_iter();
+    let in_place = |c| {
+        if on_field(&c) {
+            field.next().unwrap_or(c)
+        } else {
+            c
+        }
+    };
+    case.cards.iter().map(in_place).collect()
 }
 
 fn write_turn(t: &mut String, case: &Case) -> Result<(), Refusal> {

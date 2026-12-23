@@ -3,6 +3,7 @@
 //! Each fact gaussian cannot state yet refuses the case under its kind.
 
 use super::alias::token_aliases;
+use super::ending::match_end_reason;
 use super::units::mana_units;
 use super::{Driver, STEPS};
 use crate::dsl::Zone;
@@ -128,7 +129,7 @@ impl Driver<'_> {
             let Some(reason) = match_end_reason(seats, conceded) else {
                 return Err(Refusal::unsupported(
                     "fact:result.reason",
-                    "a match ended another way",
+                    "a match ended for several reasons at once",
                 ));
             };
             let draw = seats.iter().all(|s| s.left);
@@ -370,34 +371,6 @@ fn passed_seats(seats: &[SeatRead], n: usize, holder: usize, passes: usize) -> V
     (0..k)
         .map(|i| live[(pos + live.len() - k + i) % live.len()])
         .collect()
-}
-
-/// The protocol `result.reason` word for an ended match when every departed seat
-/// left for the same unambiguous cause (`concession`, `empty_library`, or
-/// `life_total`; CR 104.3a, 704.5a, 704.5b); `None` when another or mixed cause
-/// ended the match.
-fn match_end_reason(seats: &[SeatRead], conceded: &[bool]) -> Option<&'static str> {
-    let mut reason: Option<&'static str> = None;
-    for (i, s) in seats.iter().enumerate().filter(|(_, s)| s.left) {
-        let one = if conceded.get(i).copied().unwrap_or(false) {
-            "concession"
-        } else if s.poison >= gx_view::sba_cand::POISON_LOSS || (s.drew_empty && s.life <= 0) {
-            return None;
-        } else if s.drew_empty {
-            "empty_library"
-        } else if s.life <= 0 {
-            "life_total"
-        } else {
-            return None;
-        };
-        if let Some(prev) = reason
-            && prev != one
-        {
-            return None;
-        }
-        reason = Some(one);
-    }
-    reason
 }
 
 #[cfg(test)]
@@ -662,66 +635,6 @@ mod tests {
             combat_stage("combat", "end_of_combat", Some((0, "priority")), true),
             Some("complete")
         );
-    }
-
-    #[test]
-    fn match_end_reason_classifies_exact_causes_and_refuses_ambiguous() {
-        let alive = SeatRead {
-            life: 20,
-            ..SeatRead::default()
-        };
-        let conceded = SeatRead {
-            life: 19,
-            left: true,
-            ..SeatRead::default()
-        };
-        assert_eq!(
-            match_end_reason(&[alive, conceded], &[false, true]),
-            Some("concession")
-        );
-        let empty = SeatRead {
-            life: 20,
-            left: true,
-            drew_empty: true,
-            ..SeatRead::default()
-        };
-        assert_eq!(
-            match_end_reason(&[empty, alive], &[false, false]),
-            Some("empty_library")
-        );
-        let zero = SeatRead {
-            life: 0,
-            left: true,
-            ..SeatRead::default()
-        };
-        assert_eq!(
-            match_end_reason(&[alive, zero], &[false, false]),
-            Some("life_total")
-        );
-        let poison = SeatRead {
-            life: 20,
-            left: true,
-            poison: 10,
-            ..SeatRead::default()
-        };
-        assert_eq!(match_end_reason(&[alive, poison], &[false, false]), None);
-        let both = SeatRead {
-            life: 0,
-            left: true,
-            drew_empty: true,
-            ..SeatRead::default()
-        };
-        assert_eq!(match_end_reason(&[alive, both], &[false, false]), None);
-        let effect_loss = SeatRead {
-            life: 20,
-            left: true,
-            ..SeatRead::default()
-        };
-        assert_eq!(
-            match_end_reason(&[alive, effect_loss], &[false, false]),
-            None
-        );
-        assert_eq!(match_end_reason(&[alive, alive], &[false, false]), None);
     }
 
     #[test]

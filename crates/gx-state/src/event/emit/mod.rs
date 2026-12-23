@@ -111,9 +111,9 @@ pub use triggers::{
     ability_group_is_named, ability_group_word_offset, ability_host_row, ability_source_host,
     ability_tag_word, bytes_to_words, chain_head, combat_blocked_by, decode_group,
     delayed_from_bytes, delayed_to_bytes, encode_group, group_lki_cause, lki_from_bytes,
-    lki_row_attached, lki_row_blocking, lki_row_counter, lki_row_facts, lki_row_spell,
-    lki_row_spell_retarget, lki_to_bytes, lowest_free, pend, pending_from_bytes, pending_lki,
-    pending_to_bytes, pflag, put as trig_put, source_lki_cause,
+    lki_row_attached, lki_row_blocking, lki_row_counter, lki_row_facts, lki_row_objects_retarget,
+    lki_row_spell, lki_row_spell_retarget, lki_to_bytes, lowest_free, pend, pending_from_bytes,
+    pending_lki, pending_to_bytes, pflag, put as trig_put, source_lki_cause,
 };
 
 /// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).

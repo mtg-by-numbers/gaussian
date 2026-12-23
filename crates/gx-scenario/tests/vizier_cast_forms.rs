@@ -514,6 +514,22 @@ fn an_attackers_exert_is_answered_by_a_list_and_declined_when_not_named() {
     let (code, out) = once(&st, &no);
     assert_eq!(code, Code::Legal, "{out}");
     assert!(out.contains("$s.tapped = false;\n"), "{out}");
+    // Of two, only the one named is exerted, whichever the engine asks first.
+    let twin = "card oracle \"21932be9-cdfb-48d9-87c7-3d62eca98150\" as $r { owner = A; controller = A; zone = battlefield; controlled_since = before_current_turn; } ";
+    let two = format!("{st}{twin}");
+    for (named, other) in [("s", "r"), ("r", "s")] {
+        let one = format!(
+            "A attack [$r, $s] at B hold; A choose for ${named} choice 0 = [${named}]; {tail}"
+        );
+        let (code, out) = once(&two, &one);
+        assert_eq!(code, Code::Legal, "{out}");
+        for want in [
+            format!("${named}.tapped = true;\n"),
+            format!("${other}.tapped = false;\n"),
+        ] {
+            assert!(out.contains(&want), "{want} in {out}");
+        }
+    }
 }
 
 #[test]

@@ -154,11 +154,28 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // An untap cost can be paid once the source is tapped (CR 107.6).
         let off = |l: &Leg| condition(l.kind) || l.kind == spell_legs::UNTAP_SELF;
         a.conditions.1 |= ab.costs.iter().any(off);
-        // The payment could still fill the graveyard.
-        if ab.costs.iter().any(|l| how(l.kind) == Some(How::Yard))
-            && try_ready(cx, seat, slot, &bare, true)?
-        {
-            a.left |= left::LEG;
+        // What the payment could still make payable. `finish` knows whether anything fills the
+        // graveyard; energy comes from no mana ability the question holds.
+        let yard = |k: u8| {
+            how(k) == Some(How::Yard)
+                || matches!(k, spell_legs::FORAGE | spell_legs::COLLECT_EVIDENCE)
+        };
+        let known = |l: &Leg| {
+            let own = [
+                leg::LIFE,
+                leg::SACRIFICE_SELF,
+                spell_legs::MOVE_SELF,
+                spell_legs::MOVE_SELF_EXILE,
+                spell_legs::UNTAP_SELF,
+                spell_legs::PAY_ENERGY,
+            ];
+            how(l.kind).is_some() || passive(l) || yard(l.kind) || own.contains(&l.kind)
+        };
+        let fed = ab.costs.iter().any(|l| yard(l.kind));
+        let other = !ab.costs.iter().all(known);
+        if (fed || other) && try_ready(cx, seat, slot, &bare, true)? {
+            a.unfed |= fed;
+            a.left |= if other { left::LEG } else { 0 };
         }
         return Ok(false);
     }

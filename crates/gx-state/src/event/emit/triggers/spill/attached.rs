@@ -244,6 +244,23 @@ pub fn lki_row_blocking(l: &Lki, spill: &[LkiSpill]) -> ([u32; MAX_BLOCKING], us
     read_words(l, spill, lki_spill_kind::BLOCKING)
 }
 
+/// Rewrites with `f` each object word the `ATTACHED` and `BLOCKING` entries of row `l`
+/// hold, in place: the canonical form renumbers object references (`gx-blob`).
+pub fn lki_row_objects_retarget(l: &Lki, spill: &mut [LkiSpill], f: impl Fn(u32) -> u32) {
+    let (mut at, mut steps, len) = (chain_head(l), 0usize, spill.len());
+    while let Some(e) = spill.get_mut(usize::from(at)).filter(|_| steps <= len) {
+        if matches!(e.kind, lki_spill_kind::ATTACHED | lki_spill_kind::BLOCKING) {
+            let n = usize::from(e.count & !CUT);
+            for pair in e.items.as_chunks_mut::<2>().0.iter_mut().take(n) {
+                let v = f(u32::from(pair[0]) | u32::from(pair[1]) << 16);
+                *pair = [v as u16, (v >> 16) as u16];
+            }
+        }
+        at = e.next;
+        steps += 1;
+    }
+}
+
 fn live_combat<'a>(
     c: &[u8],
     cs: &'a [Combatant],
