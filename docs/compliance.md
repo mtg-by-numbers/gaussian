@@ -307,6 +307,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - the partner's alias names the melded permanent (CR 701.42a) and stays with the first card once they
   separate, the other card taking the next `$materialized_component_N` (CR 713.8); a `choose` that names
   the meld already made is accepted;
+- a list that puts cards on the top or the bottom of a library is one order and one identity epoch
+  however many decisions the engine asks, and may name every card on offer (CR 401.4);
 - an attack first passes on to the actor's declaration and, without `hold`, runs combat past its
   end-of-combat step into the postcombat main phase with no blockers declared; a block passes on to
   declare-blockers and leaves combat open for follow-up actions, finishing combat into the

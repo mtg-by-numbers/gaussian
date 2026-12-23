@@ -30,7 +30,8 @@ pub(super) struct Loop {
     offered: Vec<usize>,
     /// The slots named so far, outermost first.
     named: Vec<usize>,
-    /// How many answers the suite gives (one less than the cards offered).
+    /// How many answers the suite gives: one less than the cards offered, or
+    /// one for each.
     want: usize,
 }
 
@@ -74,7 +75,7 @@ impl Driver<'_> {
     }
 
     /// Opens a loop when the pending decision is a `min = max = 1` library
-    /// pick over cards of which the case names all but one, one by one.
+    /// pick over cards of which the case names all, or all but one, one by one.
     fn start_order_loop(&mut self, by: usize, first: usize) -> Result<bool, Refusal> {
         let Some(p) = self.pending_choice()? else {
             return Ok(false);
@@ -115,8 +116,8 @@ impl Driver<'_> {
             }
             named.push(s);
         }
-        let want = offered.len() - 1;
-        if named.len() != want || !self.stays_in_library(by) {
+        let want = named.len();
+        if want + 1 < offered.len() || !self.stays_in_library(by) {
             return Ok(false);
         }
         self.library.order_loop = Some(Loop {
@@ -266,9 +267,18 @@ impl Driver<'_> {
             && self.order_list_for_top(by, ts)?
         {
             let turned = PickList::Targets(ts.iter().rev().cloned().collect());
-            return self.choose_ordered(by, &turned);
+            return self.choose_one_order(by, &turned);
         }
-        self.choose_ordered(by, picks)
+        self.choose_one_order(by, picks)
+    }
+
+    /// `choose ordered [...]`, answered card by card: the library's order
+    /// changes once (CR 401.4).
+    fn choose_one_order(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
+        self.eng.one_put(true);
+        let done = self.choose_ordered(by, picks);
+        self.eng.one_put(false);
+        done
     }
 
     /// Whether the pending decision is a library ordering loop over exactly
@@ -327,6 +337,7 @@ impl Driver<'_> {
         read.zones.iter().any(|(z, _, os)| {
             *z == crate::dsl::Zone::Library
                 && handles.len() == ts.len()
+                && os.len() >= ts.len()
                 && os
                     .iter()
                     .take(ts.len())

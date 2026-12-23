@@ -29,6 +29,13 @@ const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
 /// A sorcery: look at the top four cards of the library, one goes to the hand
 /// and the rest go into the graveyard (the 404.3 scenario's).
 const LOOK_FOUR_GRAVE: &str = "a6f0dcbc-ca45-4ae8-961e-e42ef8d8a975";
+/// A sorcery: look at the top five cards, two go to the hand and the rest go
+/// on the bottom in any order.
+const LOOK_FIVE_BOTTOM: &str = "2251e34e-4ce8-4452-9dc6-d8cce8583996";
+/// A sorcery: a player's chosen artifact cards go from their graveyard to the
+/// top of their library in any order.
+const RESTORE: &str = "24a78116-d5e0-4e30-b192-d8bffe347a0c";
+const ARTIFACT: &str = "17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24";
 /// Three more distinct cards, for a library of four.
 const LAND_A: &str = "56719f6a-1a6c-4c0a-8d21-18f7d7350b68";
 const LAND_B: &str = "60ba93eb-39e6-4af2-9c66-cd38f72daff2";
@@ -36,6 +43,16 @@ const LAND_B: &str = "60ba93eb-39e6-4af2-9c66-cd38f72daff2";
 /// A game with `library` (bottom to top, `(id, alias)`), `spell` in the hand
 /// of A with two blue and two black and two colourless mana, then `actions`.
 fn run(library: &[(&str, &str)], spell: &str, actions: &str) -> (Code, String) {
+    run_with("", library, spell, actions)
+}
+
+/// [`run`] with `more` declared cards.
+fn run_with(
+    more: &str,
+    library: &[(&str, &str)],
+    spell: &str,
+    actions: &str,
+) -> (Code, String) {
     let cards: String = library
         .iter()
         .map(|(id, a)| format!("card oracle \"{id}\" as ${a};\n"))
@@ -45,7 +62,7 @@ fn run(library: &[(&str, &str)], spell: &str, actions: &str) -> (Code, String) {
          defaults = isolated_action_v3;\nstate {{\nzone A.library bottom_to_top {{\n{cards}}}\n\
          mana A = {{ blue: 2, black: 2, colorless: 2 }};\n\
          card oracle \"{spell}\" as $look {{ owner = A; zone = A.hand; }}\n\
-         }}\nactions {{\n{actions}\n}}\n"
+         {more}}}\nactions {{\n{actions}\n}}\n"
     );
     let (code, out) = answer(src.as_bytes());
     (code, String::from_utf8(out).expect("UTF-8"))
@@ -132,4 +149,85 @@ fn cards_put_into_one_graveyard_together_are_not_ordered() {
     );
     assert_eq!(code, Code::Unsupported, "{out}");
     assert!(out.contains("engine:graveyard-order"), "{out}");
+}
+
+#[test]
+fn a_list_for_the_bottom_goes_from_the_top_down() {
+    if !have_release() {
+        return;
+    }
+    // CR 401.4: the last card of the list is the bottom card, whether or not
+    // the other player has a library.
+    let lib = [
+        (LAND_A, "outside"),
+        (LAND_B, "one"),
+        (LOW, "two"),
+        (MID, "three"),
+        (TOP, "four"),
+        (BEAR, "five"),
+    ];
+    let theirs = format!("card oracle \"{BEAR}\" as $theirs {{ owner = B; zone = B.library; }}\n");
+    for more in ["", theirs.as_str()] {
+        let (code, out) = run_with(
+            more,
+            &lib,
+            LOOK_FIVE_BOTTOM,
+            "A cast $look;\nA choose for $look choice 0 = [$four, $two];\n\
+             A choose for $look choice 0 = ordered [$one, $five, $three];",
+        );
+        assert_eq!(code, Code::Legal, "{out}");
+        assert_eq!(
+            library_of(&out),
+            "A.library.objects = [$three, $five, $one, $outside];",
+            "{out}"
+        );
+    }
+}
+
+#[test]
+fn a_list_put_back_changes_the_library_once() {
+    if !have_release() {
+        return;
+    }
+    // CR 401.4: the cards of one list are one new order of the library,
+    // however many the engine asks about.
+    let (code, out) = run(
+        &four(),
+        LOOK_FIVE,
+        "A cast $look;\nA choose for $look choice 0 = [$bear];\n\
+         A choose for $look choice 0 = ordered [$low, $top, $mid];",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    assert_eq!(
+        library_of(&out),
+        "A.library.objects = [$mid, $top, $low];",
+        "{out}"
+    );
+    assert!(out.contains("A.library.identity_epoch = 1;"), "{out}");
+}
+
+#[test]
+fn a_loop_may_name_every_card() {
+    if !have_release() {
+        return;
+    }
+    // CR 401.4: the owner answers for each card, the last one included; the
+    // first named is the top card.
+    let state = format!(
+        "card oracle \"{ARTIFACT}\" as $first {{ owner = B; zone = B.graveyard; }}\n\
+         card oracle \"{ARTIFACT}\" as $second {{ owner = B; zone = B.graveyard; }}\n\
+         card oracle \"{BEAR}\" as $under {{ owner = B; zone = B.library; }}\n"
+    );
+    let (code, out) = run_with(
+        &state,
+        &[],
+        RESTORE,
+        "A cast $look choosing {\ntarget_group 1 = [B];\ntarget_group 2 = [$first, $second];\n};\n\
+         B choose for $look choice 0 = $second;\nB choose for $look choice 0 = $first;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(
+        out.contains("B.library.objects = [$under, $first, $second];"),
+        "{out}"
+    );
 }
