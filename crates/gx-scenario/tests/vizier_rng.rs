@@ -128,6 +128,42 @@ fn vizier_random_pick_executes_and_replays_cleanly() {
     assert_eq!(facts(&replay), facts(&out));
 }
 
+/// The same random bottom order under the id of a corpus case that states the
+/// order: refused by name, since a match would be luck. With one card there is
+/// nothing to draw and the case is judged (CR 401.4, 702.85a).
+#[test]
+fn a_case_that_states_a_random_library_order_is_unsupported() {
+    if gx_front::ogram::default_dir().is_none() {
+        eprintln!("vizier_rng: no .cards/oracle-grammar; skipped");
+        return;
+    }
+    let run = |id: &str, elk: bool| {
+        let elk = if elk {
+            format!("card oracle \"{ELK}\" as $elk;")
+        } else {
+            String::new()
+        };
+        let src = format!(
+            "compliance = 5; id = \"{id}\"; case = \"r\"; rules = \"r\"; oracle = \"o\"; \
+             defaults = isolated_action_v3; state {{ \
+             mana A = {{ green: 1, blue: 1, colorless: 1 }}; \
+             card oracle \"{CASCADE}\" as $c {{ owner = A; zone = A.hand; }} \
+             zone A.library bottom_to_top {{ card oracle \"{FOX}\" as $fox; {elk} }} }} \
+             actions {{ A cast $c; A choose for $c choice 0 = false; }}"
+        );
+        let (code, out) = answer(src.as_bytes());
+        (code, String::from_utf8(out).expect("UTF-8"))
+    };
+    let listed = "foundation.effects.hideaway_inspect_four";
+    let (code, out) = run(listed, true);
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("rng:library-order"), "{out}");
+    let (code, out) = run(listed, false);
+    assert_eq!(code, Code::Legal, "{out}");
+    let (code, out) = run("gx.rng3", true);
+    assert_eq!(code, Code::Legal, "{out}");
+}
+
 /// An artifact whose activation discards a card at random (`{3}`, target
 /// creature gets +2/+2).
 const RANDOM_DISCARD: &str = "aa2970c8-f2ea-4e06-8b8f-ec89af0012a0";

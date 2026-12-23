@@ -469,7 +469,9 @@ The run adds the kinds only a game shows: `setup:refused` (a card the census doe
 `fact:mana`, `fact:pending_triggers`, `fact:phased_out`,
 `fact:unnamed-object`, `fact:result.reason`, `rng:sha256-case-id` (the observation, or whether the case is legal, changes with the
 seed: the corpus draws with `sha256_case_id_v1`, which is not implemented, so a case whose facts depend on a
-random draw is counted unsupported) and `choice:unscripted-rule` (a replacement or state-based choice left
+random draw is counted unsupported), `rng:library-order` (one of the six cases, listed by id in
+`vizier/random_order.rs`, whose expected result states the order of a library the game shuffled or put in a
+random order, CR 401.4 and 701.24a: a match would be luck) and `choice:unscripted-rule` (a replacement or state-based choice left
 open at the end of a case).
 
 ### Running it
