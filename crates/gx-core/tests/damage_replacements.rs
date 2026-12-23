@@ -284,12 +284,10 @@ impl World {
     fn deal(&mut self, src: ObjRef, to: u32, n: u32, combat: bool, pick: usize) -> Left {
         let mut repl_ev = [Event::ZERO; replace::MAX_ROWS];
         let mut repl_app = [repl_index::EMPTY; replace::MAX_ROWS];
-        let mut rows = Rows {
+        let mut rows = Rows::over(gx_view::derive::ReplBuf {
             ev: &mut repl_ev,
             applied: &mut repl_app,
-            n: 0,
-            result: 0,
-        };
+        });
         let mut ev = Event::new(K::DamageDealt, 0)
             .with_a(src.to_u32())
             .with_b(to)

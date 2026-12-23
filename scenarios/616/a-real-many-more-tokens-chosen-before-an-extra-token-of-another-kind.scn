@@ -1,0 +1,48 @@
+# CR 616.1: Card D (Oracle id 5b2364d7-a811-4595-a1b4-224c70555ffa) creates two creature tokens.
+# Card A (Oracle id 188da0ad-8524-4fb2-915e-1876dc9df89f) adds a Food, first. Then Card B (Oracle
+# id f15b3b76-d38a-48db-bb44-3296183c8641), which adds that many creatures, and Card C (Oracle id
+# 9573c85a-e574-4b4e-aae0-2165c45fd27e), which meets only the Food, are both left, and their
+# controller orders them. Creatures first: three more, and the Map last.
+scenario a-real-many-more-tokens-chosen-before-an-extra-token-of-another-kind
+cites 616.1
+source cr-rule 616.1
+seats 2
+format duel
+tag replace token oracle
+def "Card A" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
+def "Card B" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+def "Card C" oracle 9573c85a-e574-4b4e-aae0-2165c45fd27e
+def "Card D" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+
+[setup]
+card p1 battlefield "Card A" as @food
+card p1 battlefield "Card B" as @many
+card p1 battlefield "Card C" as @map
+card p1 hand "Card D" as @spell
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @food
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @many
+
+[expect]
+tokens p1 5 creature
+tokens p1 2 artifact
+decision p1 priority main1

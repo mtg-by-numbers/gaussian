@@ -1,0 +1,57 @@
+# CR 616.1: Card C (Oracle id 8695c7e2-464e-464c-9d3f-a7cf025f3eb2) has each player create a Food.
+# For each of two players, Card A (Oracle id 188da0ad-8524-4fb2-915e-1876dc9df89f) and Card B
+# (Oracle id f15b3b76-d38a-48db-bb44-3296183c8641) change only the tokens of that player, who
+# orders the two. One counts two tokens, the other one.
+scenario the-tokens-of-two-players-are-two-events-each-player-orders
+cites 616.1
+source cr-rule 616.1
+seats 4
+format commander
+tag replace token oracle multiplayer
+def "Card A" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
+def "Card B" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+def "Card C" oracle 8695c7e2-464e-464c-9d3f-a7cf025f3eb2
+
+[setup]
+card p1 battlefield "Card A" as @food1
+card p1 battlefield "Card B" as @many1
+card p2 battlefield "Card A" as @food2
+card p2 battlefield "Card B" as @many2
+card p1 hand "Card C" as @spell
+mana p1 {2}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @food1
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @many2
+
+[expect]
+tokens p1 2 creature
+tokens p1 2 artifact
+tokens p2 1 creature
+tokens p2 2 artifact
+decision p1 priority main1

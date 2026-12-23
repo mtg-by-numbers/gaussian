@@ -2,7 +2,8 @@
 # 7246d45b-2185-4cdd-981b-5419b7d52bce), each "twice that many tokens", apply
 # one after another to the same creation, in the order its controller picks
 # (CR 616.1), each once: two tokens become eight, not four and not sixteen.
-# The choice is posed again for the copy the first doubler makes.
+# After the first only the other is left for the whole event, so nothing is
+# asked again (CR 616.1f).
 scenario two-token-doublers-apply-once-each-in-the-players-order
 cites 614.1a
 source cr-rule 614.1a
@@ -33,12 +34,6 @@ decision p1 choose
 
 [actions]
 p1 choose @one
-
-[expect]
-decision p1 choose
-
-[actions]
-p1 choose @two
 
 [expect]
 count p1 battlefield 10

@@ -78,12 +78,10 @@ impl World {
         );
         let mut ev = [Event::ZERO; replace::MAX_ROWS];
         let mut app = [repl_index::EMPTY; replace::MAX_ROWS];
-        let mut rows = Rows {
+        let mut rows = Rows::over(gx_view::derive::ReplBuf {
             ev: &mut ev,
             applied: &mut app,
-            n: 0,
-            result: 0,
-        };
+        });
         rows.push(die).unwrap();
         let mut pcx = PullCx::new(&Prog, &mut *self.x);
         let out = replace::phase1(&mut *self.g, &mut *self.d, &mut pcx, &mut rows, 0, None)

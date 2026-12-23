@@ -99,12 +99,10 @@ impl World {
     ) -> (Option<u32>, Vec<u8>, Vec<u32>) {
         let mut ev_buf = [Event::ZERO; replace::MAX_ROWS];
         let mut app = [repl_index::EMPTY; replace::MAX_ROWS];
-        let mut rows = Rows {
+        let mut rows = Rows::over(gx_view::derive::ReplBuf {
             ev: &mut ev_buf,
             applied: &mut app,
-            n: 0,
-            result: 0,
-        };
+        });
         let ev = Event::new(K::DamageDealt, 0)
             .with_a(src.to_u32())
             .with_b(to.to_u32())

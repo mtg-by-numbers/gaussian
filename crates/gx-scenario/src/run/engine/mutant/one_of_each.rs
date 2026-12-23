@@ -66,10 +66,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UsedOnFirstTokenOnly,
         &["614.5"],
-        &[
-            "a-real-extra-food-between-two-one-of-each-replacements-is-added-once",
-            "real-extra-creature-tokens-between-two-one-of-each-replacements-are-added-once",
-        ],
+        &["a-real-extra-food-between-two-one-of-each-replacements-is-added-once"],
     ),
 ];
 

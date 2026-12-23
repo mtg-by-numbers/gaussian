@@ -484,12 +484,10 @@ fn apnap_order_keeps_made_token_follower_after_its_creator_in_mixed_batch() {
 
         let mut evs = [Event::ZERO; MAX_ROWS];
         let mut app: [Bits; MAX_ROWS] = [EMPTY; MAX_ROWS];
-        let mut rows = Rows {
+        let mut rows = Rows::over(gx_view::derive::ReplBuf {
             ev: &mut evs,
             applied: &mut app,
-            n: 0,
-            result: 0,
-        };
+        });
         for ev in [create_tok, enter_p0, mark_p0, follower] {
             rows.push(ev).unwrap();
         }
@@ -560,12 +558,10 @@ fn apnap_order_ranks_existing_object_add_counters_by_own_decider() {
 
     let mut evs = [Event::ZERO; MAX_ROWS];
     let mut app: [Bits; MAX_ROWS] = [EMPTY; MAX_ROWS];
-    let mut rows = Rows {
+    let mut rows = Rows::over(gx_view::derive::ReplBuf {
         ev: &mut evs,
         applied: &mut app,
-        n: 0,
-        result: 0,
-    };
+    });
     for ev in [enter_c1, counters_existing0, enter_p0, mark_p0] {
         rows.push(ev).unwrap();
     }

@@ -112,12 +112,10 @@ impl World {
     fn win(&mut self, winners: u32) -> (Phase1, usize, u8) {
         let mut repl_ev = [Event::ZERO; replace::MAX_ROWS];
         let mut repl_app = [repl_index::EMPTY; replace::MAX_ROWS];
-        let mut rows = Rows {
+        let mut rows = Rows::over(gx_view::derive::ReplBuf {
             ev: &mut repl_ev,
             applied: &mut repl_app,
-            n: 0,
-            result: 0,
-        };
+        });
         rows.push(Event::new(K::GameOver, 0).with_b(winners))
             .expect("push");
         let mut pcx = PullCx::new(&Prog, &mut *self.x);
