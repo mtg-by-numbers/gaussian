@@ -1,0 +1,107 @@
+# A creature declared as an attacker taps (CR 508.1f), and the costs to attack
+# are paid after that (CR 508.1h-508.1j). A mana ability with no tap symbol in
+# its cost still works then, so a taxed creature whose own ability sacrifices it
+# for enough mana may be declared; a chosen creature that has left is not an
+# attacking creature (CR 508.1k). One whose mana ability has the tap symbol
+# cannot pay (CR 605.3a, 602.5a), whether or not it also sacrifices itself.
+scenario an-attacker-pays-its-attack-cost-by-sacrificing-itself-for-mana
+cites 508.1f 508.1i 508.1j 508.1k
+source cr-rule 508.1i
+seats 4
+format commander
+tag combat mana multiplayer
+def "Toll Shard" creature 0/1 attack-cost "{2}" self activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} cost sacrifice this
+def "Toll Lamp" creature 0/1 attack-cost "{2}" self activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}{C}
+def "Toll Fuse" creature 0/1 attack-cost "{2}" self activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} cost sacrifice this
+def "Toll Chip" creature 0/1 attack-cost "{3}" self activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} cost sacrifice this
+def "Raider" creature 2/2
+
+[setup]
+card p1 battlefield "Toll Shard" as @shard
+card p2 battlefield "Toll Lamp" as @lamp
+card p2 battlefield "Raider" as @raider2
+card p3 battlefield "Toll Fuse" as @fuse
+card p3 battlefield "Raider" as @raider3
+card p4 battlefield "Toll Chip" as @chip
+card p4 battlefield "Raider" as @raider4
+card p1 battlefield "Raider" as @raider
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @shard p2
+offered attack @shard p3
+offered attack @shard p4
+
+[actions]
+p1 attack @shard p2
+p1 attack @raider p3
+
+[expect]
+decision p1 choose attackers
+offered activate @shard 0
+tapped @shard
+tapped @raider
+
+[actions]
+p1 activate @shard
+
+[expect]
+zone @shard graveyard
+attacking @raider
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 block done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 40
+life p3 38
+decision p2 attackers attackers
+offered attack @raider2 p1
+not-offered attack @lamp p1
+
+[actions]
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+offered attack @raider3 p1
+not-offered attack @fuse p1
+
+[actions]
+p3 attack done
+p3 pass-to p4 begin-combat
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p4 attackers attackers
+offered attack @raider4 p1
+not-offered attack @chip p1

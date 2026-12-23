@@ -1,7 +1,6 @@
 //! `gx-core::control::activate::bar`: the sources a payment window must not
 //! offer for an `Activate` frame (CR 601.2h, 602.2b, 602.5a).
 
-use gx_prog::spell::Ability;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -9,7 +8,10 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{SLOT_WORDS, ability_of, costs};
+use crate::mana::{self, Supply};
 use core::mem::offset_of;
+use gx_prog::spell::{Ability, Pips};
+use gx_state::event::mana::CELLS;
 
 const OBJ: usize = offset_of!(CastFrame, obj);
 const SEAT: usize = offset_of!(CastFrame, seat);
@@ -189,6 +191,62 @@ impl Bar {
                 .as_ref()
                 .is_some_and(|l| lost_bit(l, 0, slot) || lost_bit(l, 1, slot))
     }
+}
+
+/// The permanents tapped before a payment begins, for reasons other than its
+/// cost: none is left out of a walk as a source or as something to sacrifice.
+#[derive(Clone, Copy)]
+struct TappedFirst<'a>(&'a [u32; SLOT_WORDS]);
+
+impl TappedFirst<'_> {
+    fn has(&self, slot: u16) -> bool {
+        super::SkipSlots::skipped(self.0, slot)
+    }
+}
+
+impl super::SkipSlots for TappedFirst<'_> {
+    fn skipped(&self, slot: u16) -> bool {
+        // Engine point (CR 508.1i, 508.1k): wrong, an attacker makes no mana and
+        // is nothing to sacrifice.
+        gx_state::mutant::on("declared-attacker-pays-nothing") && self.has(slot)
+    }
+    fn tapped(&self, slot: u16) -> bool {
+        self.has(slot)
+    }
+}
+
+/// Whether `seat` can pay `need` once the permanents in `set` are tapped, as
+/// chosen attackers are before their costs are paid (CR 508.1f, 508.1i): their
+/// `{T}` abilities are out and no tap cost takes one, but an ability without
+/// `{T}` still works and a cost can still sacrifice one (CR 605.3a, 701.21a).
+///
+/// The walk claims helpers in one order, so an ability of a permanent in `set`
+/// that taps others can take what makes more mana elsewhere. No ability has to
+/// be used (CR 605.3a): a second walk leaves the permanents of `set` out.
+pub(in crate::control) fn pays_tapped<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    set: &[u32; SLOT_WORDS],
+    (need, admit): (&Pips, u128),
+) -> Result<bool, StepError> {
+    let mut lost: Lost = [0; 2 * SLOT_WORDS];
+    if let Some(taps) = lost.get_mut(SLOT_WORDS..) {
+        taps.copy_from_slice(set);
+    }
+    let mut s = Supply::of([0; CELLS]);
+    super::try_potential_into_without(cx, seat, (TappedFirst(set), Some(&lost)), &mut s)?;
+    // Engine point (CR 508.1i, 605.3a): wrong, only the walk with the attackers in it.
+    if mana::pays(&s, need, admit) || gx_state::mutant::on("declared-attacker-always-taps-others") {
+        return Ok(mana::pays(&s, need, admit));
+    }
+    let mut s = Supply::of([0; CELLS]);
+    super::try_potential_into_without(cx, seat, (*set, None), &mut s)?;
+    Ok(mana::pays(&s, need, admit))
 }
 
 /// The [`Bar`] of the `Activate` frame `f`.

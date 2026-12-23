@@ -1,0 +1,51 @@
+# Under a tax of {2} for each attacking creature, the attacker itself could tap
+# two other creatures for one mana, too little. Another permanent makes one mana
+# for each of those two, itself among them, so the attack is offered and paid;
+# the attacker's own ability is not used (CR 508.1i, 508.1j, 605.3a; #6765).
+scenario an-attacker-need-not-tap-the-creatures-another-source-taps-for-more
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana oracle
+def "Card A" oracle b1266feb-516e-4b44-b750-7988ca6e6e55
+def "Card B" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+def "Card C" oracle 667c5676-7a18-4fa9-b965-b26797538e23
+def "Card D" oracle 48d9747f-f9eb-4f71-93c9-e5151a7ff3ea
+
+[setup]
+card p1 battlefield "Card C" as @helper
+card p1 battlefield "Card A" as @attacker
+card p1 battlefield "Card D" as @source
+card p2 battlefield "Card B" as @tax
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers
+offered attack @attacker p2
+
+[actions]
+p1 attack @attacker p2
+
+[expect]
+decision p1 choose attackers
+
+[actions]
+p1 activate @source
+p1 choose @helper
+p1 activate @source
+p1 choose @source
+
+[expect]
+tapped @attacker
+tapped @helper
+tapped @source
+attacking @attacker
