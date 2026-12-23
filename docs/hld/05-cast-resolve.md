@@ -983,9 +983,10 @@ for no mana, while its own abilities still work (CR 601.2g, 601.2h).
 
 **A mana ability that costs mana** goes in with its cost (`Use::fee`): the total its activation
 locks (`costs::reduce::reduced_total`, CR 601.2f), with the mask of an ability of its source
-(`admit::listing`, CR 106.6), not the spell's. One two-colour symbol is held; left out and noted are
-two or more, one that life or two generic mana pay, and a cost lowered by a count of permanents,
-which the payment could change. A choice of colours is a row for each, joined into one ability
+(`admit::listing`, CR 106.6), not the spell's. Left out and noted are a cost lowered by a count of
+permanents, which the payment could change, and a symbol to announce (CR 107.4e), which a mana
+ability has no step for: the compiler makes one ability of each half of a hybrid symbol
+(`layout::split`), so no compiled card has one. A choice of colours is a row for each, joined into one ability
 that adds any of them (`Asked::join`) where they share a limit (CR 602.5b): "no more than three
 times each turn" is what is left of three. With no `{T}`, limit or object to take it is limited by
 the mana alone. The judge makes the mana for a cost
