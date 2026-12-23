@@ -125,7 +125,12 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     c: &Casting,
 ) -> Result<(bool, bool), StepError> {
     let sac = leg_payable(cx, o, seat, &c.alt)?;
-    let mana = kick::Pay::build(cx, f, seat, spell, o)?.is_some_and(|p| p.pays_extra(c.pips));
+    let mana = match kick::Pay::build(cx, f, seat, spell, o)? {
+        // The wrong engine (scoped point `CostChoiceAskedByOneWalk`) looks once.
+        Some(p) if gx_state::mutant::on("cost-choice-asked-by-one-walk") => p.pays_extra(c.pips),
+        Some(p) => p.pays_total(cx, seat, c.pips)?,
+        None => false,
+    };
     Ok((sac, mana))
 }
 

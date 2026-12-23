@@ -327,7 +327,10 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         None => true,
     };
     let printed = printed_tgts
-        && kick::Pay::build(cx, f, seat, spell, o)?.is_some_and(|p| p.pays_extra([0; 8]));
+        && match kick::Pay::build(cx, f, seat, spell, o)? {
+            Some(p) => p.pays_total(cx, seat, [0; 8])?,
+            None => false,
+        };
     // The wrong engine (scoped point `AltPrintedOfferedUnpayable`) asks
     // whatever the printed cost's payability.
     if gx_state::mutant::on("alt-printed-offered-unpayable") {
@@ -381,7 +384,11 @@ fn alt_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     spell: &Spell<'_>,
 ) -> Result<bool, StepError> {
-    if !kick::Pay::build(cx, f, seat, spell, o)?.is_some_and(|p| p.pays_extra([0; 8])) {
+    let paid = match kick::Pay::build(cx, f, seat, spell, o)? {
+        Some(p) => p.pays_total(cx, seat, [0; 8])?,
+        None => false,
+    };
+    if !paid {
         return Ok(false);
     }
     let prog = cx.env.derive.prog;

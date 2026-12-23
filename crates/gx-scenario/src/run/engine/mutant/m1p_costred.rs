@@ -24,6 +24,14 @@ group! {
     /// The cast asks which cost to pay when the mana cost cannot be paid
     /// (CR 601.2b). Engine point `alt-printed-offered-unpayable`.
     AltPrintedOfferedUnpayable,
+    /// Whether the mana cost can be paid is asked of one walk of the sources, and
+    /// a listed cast is sent to an alternative cost nothing can pay (CR 601.2b,
+    /// 601.2h). Engine point `alt-asked-by-one-walk`.
+    AltAskedByOneWalk,
+    /// Whether the mana way of a required cost can be paid is asked of one walk of
+    /// the sources, so a way the caster can pay is not offered (CR 601.2b, 601.2g).
+    /// Engine point `cost-choice-asked-by-one-walk`.
+    CostChoiceAskedByOneWalk,
     /// The cast asks which cost to pay when only the mana cost can be paid
     /// (CR 601.2b, 601.2f). Engine point `alt-offered-unpayable`.
     AltOfferedUnpayable,
@@ -90,6 +98,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CostConditionIgnored, "cost-condition-ignored"),
     (M::AltCostNotListed, "alt-cost-not-listed"),
     (M::AltPrintedOfferedUnpayable, "alt-printed-offered-unpayable"),
+    (M::AltAskedByOneWalk, "alt-asked-by-one-walk"),
+    (M::CostChoiceAskedByOneWalk, "cost-choice-asked-by-one-walk"),
     (M::AltOfferedUnpayable, "alt-offered-unpayable"),
     (M::AltCostConditionIgnored, "alt-cost-condition-ignored"),
     (M::AltListingTapIgnoresMana, "alt-listing-tap-ignores-mana"),
@@ -147,6 +157,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-spell-payable-only-by-its-alternative-cost-is-listed",
             "a-conditional-alternative-cost-counts-the-battlefield",
         ],
+    ),
+    (
+        M::CostChoiceAskedByOneWalk,
+        &["601.2g"],
+        &["the-mana-way-of-a-cost-choice-is-offered-when-it-can-be-paid"],
+    ),
+    (
+        M::AltAskedByOneWalk,
+        &["601.2g"],
+        &["a-listed-cast-is-not-sent-to-an-alternative-cost-nothing-can-pay"],
     ),
     (
         M::AltPrintedOfferedUnpayable,
@@ -275,6 +295,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CostConditionIgnored, "gx-core::control::cast::affinity"),
     (M::AltCostNotListed, "gx-core::control::cast::origin"),
     (M::AltPrintedOfferedUnpayable, "gx-core::control::cast::origin"),
+    (M::AltAskedByOneWalk, "gx-core::control::cast::kick"),
+    (
+        M::CostChoiceAskedByOneWalk,
+        "gx-core::control::cast::required_cost",
+    ),
     (M::AltOfferedUnpayable, "gx-core::control::cast::origin"),
     (M::AltCostConditionIgnored, "gx-core::control::cast::affinity"),
     (M::AltListingTapIgnoresMana, "gx-core::control::cast::origin"),
