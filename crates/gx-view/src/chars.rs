@@ -367,6 +367,16 @@ struct Walk<'w, 'f> {
 }
 
 impl Walk<'_, '_> {
+    /// After layer 7b, tells a [`base_size`] trace the size its slot has (CR 208.4b).
+    #[inline]
+    fn note_base_after(&mut self, l: u8) {
+        if l == layer::L7B
+            && let Some(trace::Visit::Base(target, out)) = self.visit.as_mut()
+        {
+            trace::note_base(self.walk, *target, out);
+        }
+    }
+
     /// Entry of slot `si`: walked if in R, else committed `chars`.
     #[inline]
     pub(super) fn entry(&self, si: usize) -> Option<ChEntry> {
@@ -740,11 +750,7 @@ fn walk_entries(
         if l == layer::L6 {
             w.keyword_counters(kw_from, u32::MAX);
         }
-        if l == layer::L7B
-            && let Some(trace::Visit::Base(target, out)) = w.visit.as_mut()
-        {
-            trace::note_base(w.walk, *target, out);
-        }
+        w.note_base_after(l);
         if l == layer::L7C {
             w.counter_pt();
         }

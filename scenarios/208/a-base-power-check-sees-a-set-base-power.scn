@@ -3,7 +3,7 @@
 # base, so it is 5/5; a spell that destroys each creature with base power 2 or
 # less destroys it.
 scenario a-base-power-check-sees-a-set-base-power
-cites 208.4b 613.4b
+cites 208.4b
 source cr-rule 208.4b
 seats 3
 format commander
