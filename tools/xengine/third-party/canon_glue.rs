@@ -943,6 +943,11 @@ fn exiled_to_cast(game: &Game, me: PlayerId, source: ObjectId) -> Option<ObjectI
     game.state.zone(Zone::exile(me)).iter().chain(game.state.zone(Zone::exile(opp)).iter()).copied().max()
 }
 
+/// Whether `card` is in an exile zone (a permanent or a spell is not: its `may` is about something else).
+fn in_exile(game: &Game, card: ObjectId) -> bool {
+    game.state.zone(Zone::exile(game.state.obj(card).owner)).contains(&card)
+}
+
 /// Whether answering `request` with yes puts a card into `me`'s hand, on a copy of the game.
 fn yes_fills_hand(game: &Game, me: PlayerId, request: &Request) -> bool {
     let hand = |g: &Game| g.state.zone(Zone::hand(me)).len();
@@ -1410,6 +1415,10 @@ pub struct Canon {
     units_for: Option<(ManaCost, Vec<PaySource>)>,
     /// The answers to the modes and targets of triggers whose order was just chosen (`Canon::order`).
     pub(crate) early: std::collections::VecDeque<Answer>,
+    /// The cards each entering object has become so far in its entry (CR 707.5): not offered to it again.
+    pub(crate) copied: Vec<(ObjectId, CardId)>,
+    /// How many times the X of the payment in progress is still to be raised (`Canon::payment_x`).
+    raise_x: u32,
     /// The spell or ability whose payment needs a source that sacrifices itself (grain rule 2).
     sacrificing: Option<ObjectId>,
     /// The sources (by ref) activated so far for the payment in progress, and what it pays for.
@@ -1443,7 +1452,7 @@ impl Canon {
         }
         let mut sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
         sess.trace_chars = std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1");
-        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, second_way: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new() }
+        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, second_way: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new(), raise_x: 0 }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -2920,9 +2929,50 @@ impl Canon {
         srcs.into_iter().zip(opts).zip(keep).filter(|(_, k)| *k).map(|(p, _)| p).unzip()
     }
 
+    /// Whether `me` can make the payment asked, `remaining` still owed, with what `options` offer.
+    fn unless_payable(&mut self, game: &Game, me: PlayerId, remaining: &ManaCost, options: &[ActionOption]) -> bool {
+        if find(options, ActionKind::PayCost).is_some() {
+            return true;
+        }
+        self.follow(game);
+        let (srcs, opts) = self.unless_sources(game, me, options);
+        let taps = self.tap_costs(game, me, &srcs, &opts, None);
+        let filters = self.unless_filters(game, me, options);
+        let have = i64::from(game.state.player(me).life);
+        owed(remaining, Some(0)).is_some_and(|(base, flex)| has_payable_plan_tapping(&base, &flex, &srcs, &taps, &filters, have))
+    }
+
+    /// The X of the payment `me` just chose to make (CR 107.3, 118.12), 0 where it has none. Partner B offers to raise X
+    /// by one at a time; what each X owes is read off a copy of the game that raises it.
+    fn payment_x(&mut self, game: &Game, me: PlayerId, options: &[ActionOption]) -> u32 {
+        if find(options, ActionKind::IncreaseX).is_none() {
+            return 0;
+        }
+        let mut copy = game.clone();
+        let mut can = 0;
+        while can <= MAX_X {
+            let Some((id, RequestKind::UnlessPays { remaining, options, .. })) = copy.pending().filter(|r| r.player == me).map(|r| (r.id, r.kind.clone())) else { break };
+            if !self.unless_payable(&copy, me, &remaining, &options) {
+                break;
+            }
+            can += 1;
+            let Some(o) = find(&options, ActionKind::IncreaseX) else { break };
+            if copy.answer(id, me, Answer::Act(Action::of(o))).is_err() {
+                break;
+            }
+        }
+        decide_payment_x(&mut self.sess, me.0, |&x| x < can, MAX_X, &at(game))
+    }
+
     /// One step of an unless-pays payment the seat chose to make: the engine's `PayCost` once the pool covers the
     /// cost, else the next source by the canonical rule (grain rule 2); declined when the rule finds none.
     fn unless_pay(&mut self, game: &Game, me: PlayerId, remaining: &ManaCost, options: &[ActionOption]) -> Answer {
+        if self.raise_x > 0
+            && let Some(o) = find(options, ActionKind::IncreaseX)
+        {
+            self.raise_x -= 1;
+            return Answer::Act(Action::of(o));
+        }
         if let Some(o) = find(options, ActionKind::PayCost) {
             self.unless_paying = None;
             return Answer::Act(Action::of(o));
@@ -3418,7 +3468,9 @@ impl Canon {
             RequestKind::Priority { options } => {
                 self.early.clear();
                 self.unless_paying = None;
+                self.raise_x = 0;
                 self.pending_pick = None;
+                self.copied.clear();
                 self.energy_owed = None;
                 self.taking = None;
                 self.costed_run = None;
@@ -3626,6 +3678,11 @@ impl Canon {
                 let is_modal = card.modal.is_some() || card.text.contains('\u{2022}');
                 let paying = self.is_paying(game, p, *source);
                 let text_lo = card.text.to_ascii_lowercase();
+                // "If [condition], you may ... instead" (CR 608.2d): `YES` is the other outcome, partner B's first way.
+                if !paying && !is_modal && *count == 1 && eligible.len() == 2 && may_instead(card.text) {
+                    let yes = matches!(self.may(game, me, 0), Some(Answer::Yes));
+                    return Answer::Modes(vec![eligible[usize::from(!yes)]]);
+                }
                 // Non-modal two-way "unless" resolution asks (CR 118.12: "discard two cards unless you discard...",
                 // "sacrifice this unless you tap...", "loses 3 life unless they sacrifice..."): a single-object
                 // choice by the controller is posed as one `PICK` / `DONE` list (CR 608.2d, 118.12); any other
@@ -3776,20 +3833,17 @@ impl Canon {
                 // "unless" (a payment or a loss); only the latter, worded "pay ..., or ...", is gaussian's
                 // `UNLESS` (CR 118.12), the former its ordinary `YES` / `NO` choose (`canon.rs`).
                 // Extort (CR 702.101a) asks a bare "pay {cost}?" for an effect.
-                let may = pays_for_an_effect(question.ask)
-                    || does_something_then(question.ask, question.detail)
-                    || question.verb == "Extort"
-                    || (remaining.is_zero() && may_then(game.cards.get(game.state.obj(*source).card).text));
+                let may = match declining_costs(question.ask, question.detail) {
+                    Some(costs) => !costs,
+                    None => {
+                        pays_for_an_effect(question.ask)
+                            || question.verb == "Extort"
+                            || (remaining.is_zero() && may_then(game.cards.get(game.state.obj(*source).card).text))
+                    }
+                };
                 // gaussian asks a payment only when it can be paid now (CR 118.12; `exec/pay.rs` step 1): otherwise
                 // the decline is the one answer.
-                if find(options, ActionKind::PayCost).is_none() && {
-                    self.follow(game);
-                    let (srcs, opts) = self.unless_sources(game, me, options);
-                    let taps = self.tap_costs(game, me, &srcs, &opts, None);
-                    let filters = self.unless_filters(game, me, options);
-                    let have = i64::from(game.state.player(me).life);
-                    !owed(remaining, Some(0)).is_some_and(|(base, flex)| has_payable_plan_tapping(&base, &flex, &srcs, &taps, &filters, have))
-                } {
+                if !self.unless_payable(game, me, remaining, options) {
                     self.sess.elided += 1;
                     return match find(options, ActionKind::DeclineCost) {
                         Some(o) => Answer::Act(Action::of(o)),
@@ -3810,6 +3864,7 @@ impl Canon {
                 match paid {
                     Some(true) => {
                         self.unless_paying = Some(*source);
+                        self.raise_x = self.payment_x(game, me, options);
                         self.unless_pay(game, me, remaining, options)
                     }
                     Some(false) => match find(options, ActionKind::DeclineCost) {
@@ -3933,6 +3988,11 @@ impl Canon {
             RequestKind::May { purpose: Purpose::CastFree, source }
                 if game.state.zone(Zone::exile(game.state.obj(*source).owner)).contains(source) =>
             {
+                self.may_object(game, me, *source)
+            }
+            // The same with a cost to pay, and "you may play it" of an exiled land (CR 305.1, 608.2d, #6601).
+            RequestKind::May { purpose: Purpose::Cast, source } if in_exile(game, *source) => self.may_object(game, me, *source),
+            RequestKind::May { purpose: Purpose::Ask(q), source } if q.verb == "PlayLandDuringResolution" && in_exile(game, *source) => {
                 self.may_object(game, me, *source)
             }
             // "Exile the top card of a library. You may cast it" (CR 601.2, 608.2d): partner B asks `Purpose::Cast` with the
