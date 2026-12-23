@@ -553,6 +553,12 @@ impl<P: Program> CanonSession<'_, P> {
         (left & (1 << s) == 0).then_some(s)
     }
 
+    fn in_command_zone(&mut self, slot: u16) -> bool {
+        let r = EmitStore::regions(self.g);
+        let zone = r.slots.get(usize::from(slot)).map(|s| s.zone);
+        zone == Some(zone::command(r.n))
+    }
+
     fn encode_picks(&mut self, codes: &[u32], base: u32) -> Option<()> {
         self.cands.clear();
         for (i, &c) in codes.iter().enumerate() {
@@ -570,7 +576,13 @@ impl<P: Program> CanonSession<'_, P> {
                         self.stop_with(ExceptionClass::Unencodable, "pick slot out of range");
                         return None;
                     };
-                    let Some(r) = self.refs.ref_of(self.g, sl) else {
+                    // An object of the command zone that is no card has no ref
+                    // (canon.rs): its owner names it (CR 114.1, 609.7a).
+                    let mut r = self.refs.ref_of(self.g, sl);
+                    if r.is_none() && self.in_command_zone(sl) {
+                        r = Some(REF_NONE);
+                    }
+                    let Some(r) = r else {
                         self.stop_with(ExceptionClass::Unencodable, "pick object has no ref");
                         return None;
                     };

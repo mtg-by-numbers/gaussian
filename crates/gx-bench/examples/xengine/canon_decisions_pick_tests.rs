@@ -1,8 +1,10 @@
 use gx_bench::transition::n4::{Dv, St};
 use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{class, code};
-use gx_oracle::canon::{StartGame, act, pack, seat_ref, unpack};
+use gx_oracle::canon::{REF_NONE, StartGame, act, owner_flag, pack, seat_ref, unpack};
+use gx_state::event::EmitStore;
 use gx_state::scratch::n4::Scratch;
+use gx_state::zone;
 
 use super::super::{CanonKind, CanonSession};
 use crate::canon_state::RefTable;
@@ -230,4 +232,49 @@ fn declining_a_payment_of_one_or_more_is_the_number_zero() {
         assert_eq!(got, [(act::MODE, 1), (act::MODE, 2), declined]);
         assert_eq!(sess.cands[2].native_code, code(class::DONE, 0));
     }
+}
+
+/// An object of the command zone that is no card (an emblem) is picked by "no
+/// ref" and its owner (`canon.rs` "Refs"; CR 114.1, 609.7a); one with no ref
+/// anywhere else still stops the game, as do two of one owner.
+#[test]
+fn an_emblem_is_picked_by_its_owner() {
+    let picked = |slots: &[(u16, bool, u8)]| {
+        let book = StandInBook::new();
+        let (mut g, mut d, mut x) = (
+            Box::new(St::EMPTY),
+            Box::new(Dv::ZERO),
+            Box::new(Scratch::ZERO),
+        );
+        {
+            let r = EmitStore::regions(&mut *g);
+            for &(slot, command, owner) in slots {
+                let s = &mut r.slots[usize::from(slot)];
+                s.set_owner(owner);
+                s.zone = if command {
+                    zone::command(r.n)
+                } else {
+                    zone::battlefield(r.n)
+                };
+            }
+        }
+        let mut sess = empty_session(&mut g, &mut d, &mut x, &book);
+        let codes: Vec<u32> = slots
+            .iter()
+            .map(|s| code(class::CHOOSE, OBJECT_BASE + u32::from(s.0)))
+            .collect();
+        let ok = sess.encode_picks(&codes, OBJECT_BASE).is_some();
+        ok.then(|| sess.cands.iter().map(|c| c.code).collect::<Vec<u64>>())
+    };
+    let emblem = |owner| pack(act::PICK, REF_NONE, 0, 0, owner_flag(Some(owner)));
+    assert_eq!(
+        picked(&[(5, true, 0), (6, true, 1)]),
+        Some(vec![emblem(0), emblem(1)])
+    );
+    assert_eq!(
+        picked(&[(5, true, 0), (6, true, 0)]),
+        Some(vec![emblem(0), emblem(0)]),
+        "equal codes: posing them stops the game"
+    );
+    assert_eq!(picked(&[(5, false, 0)]), None, "a permanent has a ref");
 }

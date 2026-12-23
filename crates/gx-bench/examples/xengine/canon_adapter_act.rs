@@ -26,8 +26,9 @@ const FREE_HAND: u8 = 14;
 /// `gx_state` `cast_as::FACE_DOWN`: a face-down cast (morph, disguise; CR
 /// 702.37c, 702.168a), the card's one alternative cost, ordinal 1.
 const FACE_DOWN: u8 = 6;
-/// `gx_core::control::cast::origin::YARD` and `TOP` (crate-private).
+/// `gx_core::control::cast::origin::YARD`, `TURN` and `TOP` (crate-private).
 const YARD: u8 = 9;
+const TURN: u8 = 10;
 const TOP: u8 = 13;
 
 /// The contract's `x` of a `CAST` from the operand's face nibble and cast-as
@@ -63,6 +64,23 @@ const fn cast_x(face: u8, mode: u8) -> u16 {
         (0, m) => m as u16,
         (f, m) => ((m as u16) << 4) | f as u16,
     }
+}
+
+/// Whether cast `b` adds nothing to cast `a` of the same card: one is allowed
+/// by the card's own permission and one by an ability until the turn ends (CR
+/// 601.3). Both cost the card's mana cost, neither is used up by the other
+/// nor changes where the spell goes, so the contract's one option stands for
+/// both. Every other pair of permissions is two choices.
+pub(super) fn same_yard_cast(a: u32, b: u32) -> bool {
+    let of = |c| match decode(c) {
+        Action::Cast {
+            slot,
+            face: 0,
+            mode,
+        } => Some((slot, mode)),
+        _ => None,
+    };
+    matches!((of(a), of(b)), (Some((s, YARD)), Some((t, TURN))) if s == t)
 }
 
 impl<P: Program> CanonSession<'_, P> {
@@ -153,6 +171,7 @@ impl<P: Program> CanonSession<'_, P> {
         self.cands.clear();
         for (i, &c) in buf[..n].iter().enumerate() {
             match self.encode_priority_code(c) {
+                Ok(Some(_)) if buf[..i].iter().any(|&p| same_yard_cast(p, c)) => {}
                 Ok(Some(code)) => self.cands.push(Cand {
                     code,
                     native_idx: i as u16,

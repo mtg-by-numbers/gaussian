@@ -520,7 +520,7 @@ fn a_planeswalker_that_left_sends_the_excess_to_its_controller() {
 /// More live blockers than the engine lists (`DIVISION_MAX`): the game stops,
 /// `unencodable "combat division over cap"`, not a plain CHOOSE ask.
 #[test]
-fn more_than_sixteen_blockers_stop_the_game() {
+fn blockers_past_the_cap_stop_the_game() {
     let r = run_at(
         CARD_HUGE,
         &[CARD_BEAR; DIVISION_MAX + 1],
@@ -530,6 +530,17 @@ fn more_than_sixteen_blockers_stop_the_game() {
     assert!(r.stopped, "{}", r.trace);
     assert!(r.trace.contains("combat division over cap"), "{}", r.trace);
     assert!(divisions(&r.trace).is_empty(), "{}", r.trace);
+}
+
+/// An attacker blocked by 24 creatures divides its damage among all of them
+/// (CR 510.1c): every point lists 24 recipients.
+#[test]
+fn twenty_four_blockers_are_all_recipients() {
+    let r = run_at(CARD_HUGE, &[CARD_BEAR; 24], CanonKind::Fixed, (None, None));
+    assert!(!r.stopped, "{}", r.trace);
+    let posed = divisions(&r.trace);
+    assert!(!posed.is_empty(), "{}", r.trace);
+    assert_eq!(options_of(&r.trace, posed[0].k).len(), 24);
 }
 
 /// The engine's combat row of the attacker in `slot`.

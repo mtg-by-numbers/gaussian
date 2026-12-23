@@ -75,8 +75,8 @@ const fn excess_of(dv: &Division) -> Option<u32> {
 /// controller as bit `n + 1`), given the shares so far: the attacked
 /// recipient only once every blocker holds its lethal (CR 702.19b), the
 /// controller only once the planeswalker holds its own (CR 702.19c).
-pub(super) fn offered(dv: &Division, shares: &[u32; DIVISION_MAX + 2]) -> u32 {
-    let mut mask = (1u32 << dv.n) - 1;
+pub(super) fn offered(dv: &Division, shares: &[u32; DIVISION_MAX + 2]) -> u64 {
+    let mut mask = (1u64 << dv.n) - 1;
     if excess_of(dv).is_some() && (0..dv.n).all(|i| shares[i] >= dv.lethal[i]) {
         mask |= 1 << dv.n;
         if dv.walker.is_some_and(|w| shares[dv.n] >= w.lethal) {

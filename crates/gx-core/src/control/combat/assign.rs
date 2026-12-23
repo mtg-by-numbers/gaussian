@@ -510,8 +510,9 @@ pub fn default_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     open(cx, f).ok().flatten().map(|a| a.default)
 }
 
-/// Most live blockers a [`Division`] lists.
-pub const DIVISION_MAX: usize = 16;
+/// Most live blockers a [`Division`] lists. The rules set no such number (CR
+/// 509.1a); past it a client gets no division and stops.
+pub const DIVISION_MAX: usize = 32;
 
 /// Where a blocked attacker's damage may go past its blockers.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

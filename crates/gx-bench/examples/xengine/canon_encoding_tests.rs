@@ -648,6 +648,26 @@ fn flashback_cast_encodes_face_as_x_and_face_down_as_alt_ordinal_1() {
     }
 }
 
+/// A card that its own permission and an ability of this turn both let a seat
+/// cast from the graveyard is one option (CR 601.3); any other pair of
+/// permissions, faces or cards stays two and stops the game.
+#[test]
+fn two_free_permissions_of_one_graveyard_card_are_one_cast() {
+    use crate::canon_adapter::act_enc::same_yard_cast;
+    let cast = |slot, face, mode| code(class::CAST, cast::operand(slot, face, mode));
+    let (own, turn) = (cast(41, 0, 9), cast(41, 0, 10));
+    assert!(same_yard_cast(own, turn));
+    assert!(!same_yard_cast(own, cast(42, 0, 10)), "another card");
+    for face in 1..=3 {
+        let other = cast(41, face, 9);
+        assert!(!same_yard_cast(other, turn), "retrace, jump-start, escape");
+    }
+    for mode in [0, 8, 11, 12, 13] {
+        assert!(!same_yard_cast(cast(41, 0, mode), turn), "mode {mode}");
+        assert!(!same_yard_cast(own, cast(41, 0, mode)), "mode {mode}");
+    }
+}
+
 /// Item 3: bouncing a commander poses a CR 903.9b replacement choice encoded as
 /// `[YES, NO]` (purpose 0); YES moves it to the command zone, NO leaves it in hand.
 #[test]
