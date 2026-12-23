@@ -3864,9 +3864,11 @@ impl Canon {
             // An offer to put targets back into the library, made when none was chosen: there is nothing to do, and
             // gaussian does not ask (CR 608.2d).
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "ShuffleIntoLibrary" && !yes_empties_graveyard(game, me, request) => Answer::No,
-            // Endure (CR 701.63a): a choice between two outcomes, counters or a Spirit token, not a "may"; gaussian's
-            // `CHOOSE` of `MODE` 0 (the counters, printed first) and 1 (the token). Partner B asks it as a yes or no.
-            RequestKind::May { purpose: Purpose::Ask(q), .. } if is_endure(q.verb, q.ask) => self.two_modes(game, me),
+            // Endure (CR 701.63a): the permanent's controller puts the counters on it or does not, and then gets the token:
+            // `YES` (the counters) or `NO`, as gaussian and partner B both ask it. No pick list: nothing is picked.
+            RequestKind::May { purpose: Purpose::Ask(q), .. } if is_endure(q.verb, q.ask) => {
+                if decide_endure(&mut self.sess, me.0, &at(game)) { Answer::Yes } else { Answer::No }
+            }
             // "You may reveal it" of a card looked at, where it is not one that may be: partner B asks either way, gaussian
             // only when there is something to reveal (CR 608.2d).
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "RevealChosenTypeToHand" && !yes_fills_hand(game, me, request) => Answer::No,

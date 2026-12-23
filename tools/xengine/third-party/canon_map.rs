@@ -1202,6 +1202,11 @@ pub fn is_endure(verb: &str, ask: &str) -> bool {
     verb == "PutCounters" && ask.contains("instead of creating a Spirit token")
 }
 
+/// Endure's choice as gaussian asks it (CR 701.63a, #6990): `CHOOSE` `YES` (the counters) / `NO` (the token), purpose 0.
+pub fn decide_endure(sess: &mut Session, seat: u8, at: &At) -> bool {
+    sess.decide(seat, kind::CHOOSE, 0, &[OptRec::new(act::YES), OptRec::new(act::NO)], at).unwrap_or(0) == 0
+}
+
 /// Whether a spell's required additional cost pays an `X` no mana symbol shows ("As an additional cost to cast this
 /// spell, pay X life"): the X is announced with the cast (CR 601.2b, 107.3a, 118.3).
 pub fn additional_cost_pays_x(text: &str) -> bool {

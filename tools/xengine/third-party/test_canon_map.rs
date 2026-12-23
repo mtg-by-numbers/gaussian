@@ -1548,9 +1548,21 @@ fn a_may_if_you_do_non_mana_act_is_a_may() {
     assert!(!may_then("You may pay {1}. If you do, draw a card. You may forage. If you do, gain 2 life."));
 }
 
-/// Endure's yes or no is a two-mode choice (CR 701.63a); another "put counters?" is not.
+/// Issue #6990 (CR 701.63a): endure's question is told from another "put counters?", and is posed as `YES` (the
+/// counters) / `NO`, never as two modes. The golden row is the `D` line of a standing game's decision.
 #[test]
-fn endure_is_two_modes() {
+fn endure_is_asked_as_yes_or_no() {
+    let at = At { turn: 11, step: step::DECLARE_ATTACKERS, active: 1, stack_empty: true };
+    let options = canon::options_hash(&[pack(act::YES, 0, 0, 0, 0), pack(act::NO, 0, 0, 0, 0)]);
+    let mut yes = 0;
+    for seed in 0..32u64 {
+        let mut s = Session::new(PolicyName::Random, 0, seed, 2, false);
+        let said = decide_endure(&mut s, 1, &at);
+        assert!(s.lines.starts_with(&format!("D\t0\t0\t1\t{}\t{:016x}\t2\t{options:016x}\t", kind::CHOOSE, 0u64)), "{}", s.lines);
+        assert_eq!(said, s.lines.lines().next().unwrap().split('\t').nth(8) == Some("0"), "YES is the counters");
+        yes += u32::from(said);
+    }
+    assert!(0 < yes && yes < 32, "both answers are drawn: {yes}");
     assert!(is_endure("PutCounters", "put the +1/+1 counters on it instead of creating a Spirit token?"));
     assert!(!is_endure("PutCounters", "put a +1/+1 counter on each Plant creature you control?"));
 }
