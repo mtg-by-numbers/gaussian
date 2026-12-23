@@ -161,14 +161,48 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
     Ok(())
 }
 
+/// The routine of an "enters tapped" replacement.
+const TAP: u16 = zone_repl(super::zone_redirect::TAPPED);
+
+const fn zone_repl(arg: u16) -> u16 {
+    (routine::ZONE_REPL as u16) << 12 | arg
+}
+
+/// The candidates `cand` of row `ev`, which may create a token tapped: an
+/// "enters tapped" replacement would change nothing on it and is no choice (CR
+/// 614.6, 616.1), so [`rider`] still reads the row's flag as the effect's word.
+/// With an "enters untapped" one among them the order decides the result, and
+/// all stay (CR 616.1f).
+#[cold]
+#[inline(never)]
+pub(super) fn tapped_already(idx: &ReplIndex<'_>, ev: &Event, cand: Bits) -> Bits {
+    // Engine point (CR 614.6, wrong): it applies to a token already tapped.
+    if !is_create(ev) || gx_state::mutant::on("tapping-meets-tapped-token") {
+        return cand;
+    }
+    let (mut rest, mut out) = (cand, EMPTY);
+    while let Some(j) = repl_index::first(&rest) {
+        repl_index::remove(&mut rest, j);
+        let id = idx.entry(j).routine;
+        // Engine point (CR 616.1, wrong): the order is not asked.
+        if id == zone_repl(super::zone_redirect::UNTAPPED)
+            && !gx_state::mutant::on("tapping-skipped-beside-untapping")
+        {
+            return cand;
+        }
+        if id != TAP {
+            repl_index::insert(&mut out, j);
+        }
+    }
+    out
+}
+
 /// The "enters tapped" replacements among the entries `applied`.
 fn tapping(idx: &ReplIndex<'_>, mut applied: Bits) -> Bits {
     let mut out = EMPTY;
     while let Some(j) = repl_index::first(&applied) {
         repl_index::remove(&mut applied, j);
-        let r = idx.entry(j).routine;
-        if routine::form(r) == routine::ZONE_REPL && routine::arg(r) == super::zone_redirect::TAPPED
-        {
+        if idx.entry(j).routine == TAP {
             repl_index::insert(&mut out, j);
         }
     }

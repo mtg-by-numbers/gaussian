@@ -47,6 +47,12 @@ group! {
     /// An "enters tapped" replacement that met the tokens does not meet the
     /// added one (wrong, CR 614.12).
     AddedNotMetByTapping,
+    /// An "enters tapped" replacement applies to a token that already enters
+    /// tapped, and its order with another is asked (wrong, CR 614.6, 616.1).
+    TappingMeetsTapped,
+    /// An "enters tapped" replacement is left out for a token that enters
+    /// tapped though an "enters untapped" one also applies (wrong, CR 616.1).
+    TappingSkippedBesideUntapping,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -65,6 +71,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AddedUntapped, "added-token-untapped"),
     (M::AddedTakesReplacedTapped, "added-token-takes-replaced-tapped"),
     (M::AddedNotMetByTapping, "added-token-not-met-by-tapping"),
+    (M::TappingMeetsTapped, "tapping-meets-tapped-token"),
+    (
+        M::TappingSkippedBesideUntapping,
+        "tapping-skipped-beside-untapping",
+    ),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -159,6 +170,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.1a"],
         &["a-real-added-creature-token-is-tapped-by-the-replacement-that-taps-the-others"],
     ),
+    (
+        M::TappingMeetsTapped,
+        &["614.1a"],
+        &["a-real-added-token-is-tapped-when-the-effect-and-a-replacement-tap-the-others"],
+    ),
+    (
+        M::TappingSkippedBesideUntapping,
+        &["616.1"],
+        &[
+            "a-real-tapped-token-enters-untapped-when-the-untapping-replacement-is-last",
+            "a-real-tapped-token-enters-tapped-when-the-tapping-replacement-is-last",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -177,4 +201,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AddedUntapped, "gx-core::replace"),
     (M::AddedTakesReplacedTapped, "gx-core::replace"),
     (M::AddedNotMetByTapping, "gx-core::replace"),
+    (M::TappingMeetsTapped, "gx-core::replace"),
+    (M::TappingSkippedBesideUntapping, "gx-core::replace"),
 ];

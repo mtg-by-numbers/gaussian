@@ -1,0 +1,43 @@
+# CR 616.1, 616.1f: Card A (Oracle id
+# 9180f77f-c288-4a24-a35d-a16270b3d737) creates a token tapped and attacking as
+# it attacks. Card B (Oracle id 4bba3663-7f3c-4589-88aa-cf0bfe36b171), of the
+# opponent, has it enter tapped; Card C (Oracle id
+# fd19a009-d1ab-4148-a829-3d4c3af1b0b2), untapped, has it enter untapped. The
+# player who controls the token orders the two, and the last one applied decides.
+scenario a-real-tapped-token-enters-untapped-when-the-untapping-replacement-is-last
+cites 616.1
+source cr-rule 616.1
+seats 2
+format duel
+tag replace token oracle
+def "Card A" oracle 9180f77f-c288-4a24-a35d-a16270b3d737
+def "Card B" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+def "Card C" oracle fd19a009-d1ab-4148-a829-3d4c3af1b0b2
+
+[setup]
+card p1 battlefield "Card A" as @maker
+card p1 battlefield "Card C" as @untapper
+card p2 battlefield "Card B" as @tapper
+await @made "Soldier"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @maker p2
+p1 attack done
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @tapper
+
+[expect]
+attacking @made
+untapped @made

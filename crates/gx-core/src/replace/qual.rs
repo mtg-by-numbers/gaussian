@@ -2,6 +2,7 @@
 //! "Algorithms": `qual_test`; CR 614.4, 615.1).
 
 use super::{Bits, EMPTY, ReplIndex, filter, repl_index, slot_of, unpack_dest, you_of};
+use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone;
@@ -84,11 +85,15 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
 }
 
 /// The candidates `cand` of `ev` that may be chosen now: all of them, but for a
-/// destruction ([`destruction_first`]).
+/// destruction ([`destruction_first`]) and a token created tapped
+/// ([`tapped_already`](super::tokens::tapped_already)).
 #[inline(always)]
 pub(super) fn settled(idx: &ReplIndex<'_>, kind: K, ev: &Event, cand: Bits) -> Bits {
     if kind == K::ZoneMove && ev.cause == zone::Cause::Destroy as u8 {
         return destruction_first(idx, cand);
+    }
+    if kind == K::ZoneMove && ev.flags() & enter_face::CREATE_TAPPED != 0 {
+        return super::tokens::tapped_already(idx, ev, cand);
     }
     cand
 }
