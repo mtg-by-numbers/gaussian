@@ -284,6 +284,12 @@ pub mod limit {
         Nodes,
         /// Plans kept (`cast::autopay::plan`).
         Plans,
+        /// Plain sources and filters the filter step looks at (`activate::filter`).
+        FilterCands,
+        /// Units floated to pay one filter's cost (`activate::filter`).
+        Floats,
+        /// Sets of left-out sources a sparing plan searches (`plan::sparing`).
+        Tries,
     }
 
     impl Limit {
@@ -304,11 +310,14 @@ pub mod limit {
             Self::Cands,
             Self::Nodes,
             Self::Plans,
+            Self::FilterCands,
+            Self::Floats,
+            Self::Tries,
         ];
     }
 
     /// How many limits there are.
-    pub const COUNT: usize = 15;
+    pub const COUNT: usize = 18;
 
     #[cfg(debug_assertions)]
     mod live {

@@ -1,0 +1,30 @@
+# A real Equipment makes a token as it enters and nothing is added: one token, so
+# nothing is asked and the Equipment is attached to it (CR 701.3a).
+scenario a-real-equipment-that-makes-one-token-attaches-to-it-and-asks-nothing
+cites 701.3
+source cr-rule 701.3
+seats 2
+format duel
+tag replace token attach oracle
+def "Card A" oracle 1eed017a-342a-47a8-9395-890ef0bd1eb2
+
+[setup]
+card p1 hand "Card A" as @maker
+await @made "Ninja"
+mana p1 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @maker
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+decision p1 priority
+attached @maker @made

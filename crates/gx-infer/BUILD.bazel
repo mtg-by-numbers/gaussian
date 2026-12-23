@@ -20,6 +20,8 @@ gx_tests(
     lib = ":gx_infer",
     card_data = ["attn_net", "mlp3_net", "mlp_game"],
     census_data = ["attn_net", "mlp3_net", "mlp_game"],
+    # Bundled they took 183 s and more of a 180 s limit on a busy CI box: one target each.
+    solo = ["attn_net", "mlp3_net", "mlp_game"],
     oracle = ORACLE,
     deps = [
         "//crates/gx-encode:gx_encode",

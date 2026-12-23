@@ -125,6 +125,25 @@ mod effect_payments {
         assert_ne!(pays[1] & PAY_PHASE | PAY_SCALE, 0);
     }
 
+    /// CR 107.14, 118.12: "one or more" is the same pair with the bit that
+    /// starts the pick at 1.
+    #[test]
+    fn a_payment_of_one_or_more_energy_marks_its_ask() {
+        const PAY_SOME: u16 = 1 << 11;
+        for (part, some) in [
+            (CostPart::PayEnergyAnyAmount, false),
+            (CostPart::PayEnergyOneOrMore, true),
+        ] {
+            let ops = decoded(vec![Effect::Pay(pay(part))]).expect("compiles");
+            let ask = ops.iter().find(|i| i.op == Opcode::PayCost).map(|i| i.args[1]);
+            let Some(Arg::Imm(v)) = ask else {
+                panic!("{ask:?}")
+            };
+            assert_ne!(v & PAY_ANY, 0);
+            assert_eq!(v & PAY_SOME != 0, some);
+        }
+    }
+
     /// CR 107.14, 608.2c: a later instruction of the same body reads the
     /// number paid (`Performed` of the payment). On main it refused
     /// `compile:performed amount`.

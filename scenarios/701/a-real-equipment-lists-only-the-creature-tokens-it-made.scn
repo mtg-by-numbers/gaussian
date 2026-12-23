@@ -1,0 +1,43 @@
+# The same with two creature tokens and one that is no creature: only the two
+# the Equipment can be attached to are listed (CR 701.3a, 608.2d).
+scenario a-real-equipment-lists-only-the-creature-tokens-it-made
+cites 701.3
+source cr-rule 701.3
+seats 2
+format duel
+tag oracle token
+def "equipment" oracle 1eed017a-342a-47a8-9395-890ef0bd1eb2
+def "adder" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
+def "soldiers" oracle 5f04d4b0-2c75-4f2d-97d5-96220b624b17
+
+[setup]
+card p1 hand "equipment" as @eq
+mana p1 {1}{B}
+card p1 battlefield "adder" as @adder
+card p1 battlefield "soldiers" as @soldiers
+await @creature "Ninja"
+await @soldier "Soldier"
+await @other "Food"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @eq
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+[actions]
+p1 choose @soldiers
+[expect]
+decision p1 choose
+not-offered choose @other
+offered choose @creature
+offered choose @soldier
+[actions]
+p1 choose @soldier
+[expect]
+attached @eq @soldier
+decision p1 priority

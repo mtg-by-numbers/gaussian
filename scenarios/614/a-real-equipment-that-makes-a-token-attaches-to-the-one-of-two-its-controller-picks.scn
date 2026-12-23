@@ -1,0 +1,38 @@
+# A real Equipment makes a token as it enters and is attached to it. A
+# replacement adds a second token to the same event (CR 614.1a, 614.6), so "it"
+# is one of two, and the Equipment's controller picks which (CR 608.2d).
+scenario a-real-equipment-that-makes-a-token-attaches-to-the-one-of-two-its-controller-picks
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace token attach oracle
+def "Card A" oracle 1eed017a-342a-47a8-9395-890ef0bd1eb2
+def "Card B" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+
+[setup]
+card p1 hand "Card A" as @maker
+card p1 battlefield "Card B" as @adder
+await @added "Squirrel"
+mana p1 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @maker
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature
+decision p1 choose
+
+[actions]
+p1 choose @added
+
+[expect]
+attached @maker @added

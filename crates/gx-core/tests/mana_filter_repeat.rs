@@ -20,6 +20,7 @@ const MOUNTAIN: u16 = 2; // "{T}: Add {R}"
 const SWAMP: u16 = 3; // "{T}: Add {B}"
 const FOREST: u16 = 4; // "{T}: Add {G}"
 const PRISM: u16 = 5; // "{1}: Add {B}", "{1}: Add {R}"
+const KILN: u16 = 6; // "{3}: Add {G}"
 const LANDS: [u16; 3] = [SWAMP, MOUNTAIN, FOREST];
 
 const fn unit(ty: u8) -> u32 {
@@ -37,7 +38,7 @@ impl Program for Book {
         let mut f = Face::default();
         f.types = match c {
             MOUNTAIN | SWAMP | FOREST => gx_compile::layout::types::LAND,
-            PRISM => gx_compile::layout::types::ARTIFACT,
+            PRISM | KILN => gx_compile::layout::types::ARTIFACT,
             SPELL => gx_compile::layout::types::INSTANT,
             _ => return f,
         };
@@ -61,6 +62,10 @@ impl Program for Book {
             (PRISM, 0 | 1) => {
                 (a.tap, a.cost[GENERIC]) = (false, 1);
                 (a.effect.ops, a.effect.consts) = (&self.one, &CONSTS.get(usize::from(i))?[..1]);
+            }
+            (KILN, 0) => {
+                (a.tap, a.cost[GENERIC]) = (false, 3);
+                (a.effect.ops, a.effect.consts) = (&self.one, &CONSTS[2][..1]);
             }
             (MOUNTAIN | SWAMP | FOREST, 0) => {
                 let k = LANDS.iter().position(|&l| l == card)?;
@@ -306,4 +311,29 @@ fn a_filter_repeated_by_hand_leaves_room_to_pay_or_take_back() {
     let (uses, counted, stack, tapped, units) = by_hand(FOREST, pips(0, 0, 1, 0));
     assert!(uses > 50 && counted > 0, "{uses} uses, counted {counted}");
     assert_eq!((stack, tapped, units), (false, 0, 0), "taken back");
+}
+
+/// Two limits of the filter step are counted when a payment meets them, and not before
+/// (#6653): the sixteen plain sources it looks at, and the two units it floats for one
+/// filter's cost. Past either the step finds nothing and the payer pays by hand.
+#[test]
+fn the_filter_step_counts_the_limits_it_meets() {
+    let counted = |lands: &[u16], cost: Pips| {
+        let mut out = (0, 0);
+        board(lands, cost, true, &mut |g, d, env, dec| {
+            limit::take();
+            let (listed, _) = cast(g, d, env, dec);
+            assert!(listed, "{lands:?}");
+            let hits = limit::take();
+            let at = |l: Limit| hits[l as usize];
+            out = (at(Limit::FilterCands), at(Limit::Floats));
+        });
+        out
+    };
+    let black = pips(1, 0, 0, 0);
+    assert_eq!(counted(&[MOUNTAIN; 16], black), (0, 0));
+    assert!(counted(&[MOUNTAIN; 17], black).0 > 0);
+    // Three units are needed before the only source of {G}: one more than the step floats.
+    let (cands, floats) = counted(&[MOUNTAIN, MOUNTAIN, MOUNTAIN, KILN], pips(0, 0, 1, 0));
+    assert!(cands == 0 && floats > 0, "{cands} {floats}");
 }
