@@ -163,14 +163,21 @@ impl ShuffleScript {
             .map(|r| r.1)
     }
 
-    /// The bottom record of exactly the cards `refs` that `seat` put there
-    /// before decision `k` of `game`: the last, after which nothing moved them.
-    fn bottom(&self, game: u32, seat: u8, k: u32, refs: &[u16]) -> Option<&Supplied> {
-        let same =
-            |s: &Supplied| s.refs.len() == refs.len() && refs.iter().all(|r| s.refs.contains(r));
-        of_key(&self.bottoms, (game, seat, k))
-            .filter(|s| same(s))
-            .last()
+    /// The bottom record of the cards `refs`, listed as `seat`'s library held them, that `seat` put there
+    /// before decision `k` of `game`: the last, after which nothing moved them. A record names the fewest
+    /// cards at the bottom without which the rest of the library lies in its old order, so of a random order
+    /// it can miss the highest: those are put above it, as they lay.
+    fn bottom(&self, game: u32, seat: u8, k: u32, refs: &[u16]) -> Option<Supplied> {
+        let holds = |s: &&Supplied| s.refs.iter().all(|r| refs.contains(r));
+        let rows = || of_key(&self.bottoms, (game, seat, k));
+        let same = rows().filter(|s| s.refs.len() == refs.len() && holds(s));
+        let last = same.last().or_else(|| rows().last().filter(holds))?;
+        let missed = refs.iter().copied().filter(|r| !last.refs.contains(r));
+        let mut whole: Vec<u16> = missed.collect();
+        let n = u16::try_from(whole.len()).ok()?;
+        let perm = (0..n).chain(last.perm.iter().map(|p| p + n)).collect();
+        whole.extend_from_slice(&last.refs);
+        Some(Supplied { perm, refs: whole })
     }
 }
 
@@ -247,6 +254,15 @@ impl ShuffleFollow {
             .collect()
     }
 
+    /// Those of [`Self::shuffles`] that no shuffle has taken yet.
+    pub fn shuffles_left(&self, seat: u8, k: u32) -> Vec<Supplied> {
+        let at = self.script.decision_of(self.game, seat, k);
+        let taken = self.seen.iter().find(|e| e.0 == seat && e.1 == at);
+        let mut left = self.shuffles(seat, k);
+        left.drain(..taken.map_or(0, |e| e.2).min(left.len()));
+        left
+    }
+
     /// The cards of `seat` that went from hand to graveyard before decision `k`,
     /// the first put there first.
     pub fn discards(&self, seat: u8, k: u32) -> Vec<u16> {
@@ -300,7 +316,7 @@ impl ShuffleFollow {
 
     /// The partner's order of the cards `refs` that `seat` put on the bottom
     /// before decision `k`, when the script has one.
-    pub fn bottom(&self, seat: u8, k: u32, refs: &[u16]) -> Option<&Supplied> {
+    pub fn bottom(&self, seat: u8, k: u32, refs: &[u16]) -> Option<Supplied> {
         self.script.bottom(self.game, seat, k, refs)
     }
 }
@@ -426,6 +442,17 @@ pub fn partner_library(
     cards.map(|c| (c, labels))
 }
 
+/// Puts the tokens among `stood`, the cards of a library, under the partner's library `want`: they
+/// are still there when a step ends before they cease to exist, and nobody looks at them (CR 111.7,
+/// 704.5d).
+pub fn tokens_below(want: &mut Vec<u16>, stood: &[u16], token: impl Fn(u16) -> bool) {
+    for &s in stood {
+        if token(s) && !want.contains(&s) {
+            want.push(s);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -442,12 +469,18 @@ mod tests {
         let mut f = armed(7).unwrap();
         assert_eq!(f.take(1, 3).unwrap().perm, [2, 0, 1]);
         assert_eq!(f.take(1, 3).unwrap().perm, [1, 2, 0]);
+        assert!(f.shuffles_left(1, 3).is_empty());
         assert_eq!(f.take(1, 3), None);
         // A bottom order is no shuffle; another decision or game has neither.
         assert_eq!(f.take(0, 3), None);
         assert_eq!(f.bottom(0, 3, &[2, 1]).unwrap().perm, [1, 0]);
         assert_eq!(f.bottom(0, 3, &[1, 5]), None);
         assert_eq!(f.bottom(0, 4, &[1, 2]), None);
+        // The record misses card 7, the highest of the three: it stays above them.
+        assert_eq!(
+            f.bottom(0, 3, &[1, 7, 2]),
+            Some(supplied(&[0, 2, 1], &[7, 1, 2]))
+        );
         assert_eq!(f.take(1, 4), None);
         assert_eq!(armed(8).unwrap().take(1, 3), None);
         // Discarded cards come in the order they were discarded.
@@ -455,6 +488,9 @@ mod tests {
         assert_eq!((f.discards(0, 5), f.discards(1, 3)), (vec![], vec![]));
         assert_eq!(f.take(1, 5), None);
         assert_eq!(f.shuffles(1, 3).len(), 2);
+        let mut again = armed(7).unwrap();
+        again.take(1, 3);
+        assert_eq!(again.shuffles_left(1, 3)[0].perm, [1, 2, 0]);
         assert_eq!([f.any(3), f.any(4), f.any(5)], [true, false, true]);
         install(None);
         assert!(armed(7).is_none());
@@ -505,6 +541,23 @@ mod tests {
         let (want, _) = partner_library(lines, named, Some(&[10, 11, 12]))?;
         let c = o.correction(slots, &want)?;
         Some(c.iter().map(|&i| o.of(slots[usize::from(i)])).collect())
+    }
+
+    /// A token shuffled in lies under the partner's cards, and only a token does.
+    #[test]
+    fn a_token_not_yet_gone_lies_under_the_partner_library() {
+        let o = Origins::default();
+        let (slots, token) = ([10, 50, 11, 12], |s| s == 50);
+        let mut want = vec![12, 10, 11];
+        assert_eq!(o.correction(&slots, &want), None);
+        tokens_below(&mut want, &slots, token);
+        assert_eq!(want, [12, 10, 11, 50]);
+        assert_eq!(o.correction(&slots, &want).unwrap(), [3, 0, 2, 1]);
+        tokens_below(&mut want, &slots, token);
+        assert_eq!(want.len(), 4, "once");
+        let mut short = vec![12, 10];
+        tokens_below(&mut short, &slots, token);
+        assert_eq!(o.correction(&slots, &short), None, "a card is missing");
     }
 
     const NAMED: [(u16, u16); 4] = [(16, 10), (17, 11), (18, 12), (19, 40)];
