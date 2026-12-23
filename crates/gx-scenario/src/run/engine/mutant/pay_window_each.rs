@@ -44,6 +44,9 @@ group! {
     /// The window's test takes a source tapped for its mana as gone, and drops a colour
     /// the rest pays after by sacrificing that source (wrong, CR 118.3, 701.21a).
     TappedSourceIsGone,
+    /// The window's test asks nothing once the pool pays, and lists a source that takes
+    /// the last creature the activation still has to tap (wrong, CR 118.3, 602.2b).
+    PooledTapCostUntested,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -60,6 +63,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ShortWalkUnsaid, "pay-window-short-walk-unsaid"),
     (M::GoneSourceOnlyTapped, "pay-window-gone-source-only-tapped"),
     (M::TappedSourceIsGone, "pay-window-tapped-source-is-gone"),
+    (M::PooledTapCostUntested, "pay-window-pooled-tap-cost-untested"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -90,6 +94,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::LeftOutUnsaid,
         &["601.2g", "605.3a"],
         &["a-colour-that-pays-for-another-source-s-mana-ability-is-listed"],
+    ),
+    (
+        M::PooledTapCostUntested,
+        &["601.2g", "602.2b"],
+        &["a-paying-pool-leaves-the-creature-an-activation-must-tap"],
     ),
     (
         M::OnlyTapSources,
@@ -151,4 +160,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ShortWalkUnsaid, "gx-core::control::activate::tap_cost::pairing"),
     (M::GoneSourceOnlyTapped, "gx-core::control::activate::tap_cost::pairing"),
     (M::TappedSourceIsGone, "gx-core::control::activate::tap_cost::pairing"),
+    (M::PooledTapCostUntested, "gx-core::control::activate::sacrifice"),
 ];

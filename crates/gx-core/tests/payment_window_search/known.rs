@@ -189,7 +189,7 @@ pub const TAPS: &[(u32, &str, &str)] = &[
          Delve PEAT BEACON BEACON BEACON 2001*36, Delve WISP HUSK BEACON CHOIR+B 2011*4, \
          Plain BEACON BEACON DOLL WITCH+r 0110*2, Relic CHOIR MOSS DOLL WITCH+r 0210*2, \
          Relic DOLL HAVEN BEACON PEAT+B 4000*4, Relic HAVEN BEACON WISP NOVICE+r 2211*3, \
-         Relic MOSS BEACON MOSS WITCH+B 1020*9, Relic PEAT MOSS CHOIR WITCH+r 1300*2, \
+         Relic MOSS BEACON MOSS WITCH+B 1020*6, Relic PEAT MOSS CHOIR WITCH+r 1300*2, \
          Sacrifice BEACON HAVEN WISP WITCH 0300*1",
     ),
     (
@@ -325,7 +325,7 @@ pub const THREE: &[(u32, &str, &str)] = &[
          Convoke PRISM FEN MOSS+B 2011*2, Convoke SPIRE PEAT TOMB 0203*2, \
          Convoke VAULT CAIRN SIEVE+B 1121*5, Delve PLINTH MOSS CAIRN+B 2013*3, \
          Delve SIEVE CAIRN WITCH 2011*4, Plain MOSS SLUICE SPIRE+B 5000*1, \
-         Plain SPIRE WITCH BLOOM+r 2310*2, Relic DOLL FEN VAULT 2000*2, \
+         Plain SPIRE WITCH BLOOM+r 2310*2, Relic DOLL FEN VAULT 2000*1, \
          Relic PEAT SPIRE KILN 3000*1, Sacrifice MOSS KILN FEN+B 1020*3",
     ),
     (
@@ -335,7 +335,7 @@ pub const THREE: &[(u32, &str, &str)] = &[
          Delve NOVICE GROVE LOOM+B 0022*6, Delve PEAT BEACON GROVE+B 1102*6, \
          Delve SIEVE CAIRN WITCH 2011*2, Plain BEACON SIEVE SIEVE+B 1000*2, \
          Plain MOSS SLUICE SPIRE+B 5000*1, Plain SEED SIEVE KILN+B 1130*1, \
-         Relic MOSS SLUICE PRISM 0100*1, Sacrifice BEACON SLUICE NOVICE+B 1011*2, \
+         Sacrifice BEACON SLUICE NOVICE+B 1011*2, \
          Sacrifice LOOM SLUICE WISP+r 2010*4, Sacrifice SIEVE SEED HUSK+B 1021*1, \
          Sacrifice WITCH TOMB LOOM+r 0010*1",
     ),

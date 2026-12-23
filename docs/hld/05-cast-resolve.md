@@ -1237,7 +1237,9 @@ pays it (601.2g, 602.2b); one with no mana in its total, and a cast
 that pays no mana cost, go straight to stage 7. A mana cost of `{0}`, printed or
 reduced to it, is paid at the window (118.5). Automatic payment never asks for
 mana the pool has, so with it on a pool that pays skips an activation's window,
-and so does the pool for a cost-only frame (118.12).
+and so does the pool for a cost-only frame (118.12). Beside a pool that pays,
+an activation that still taps other permanents lists only the mana abilities
+that leave it enough of them (`TapCost::due_after`).
 `DONE ABANDON` rolls the activation back to its mark (734.1).
 
 **A tap in the cost comes after the mana (601.2g, 601.2h).** The permanents

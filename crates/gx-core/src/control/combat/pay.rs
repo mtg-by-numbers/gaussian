@@ -166,7 +166,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             let how = (combat_tax(cx), None);
             // Only as `window` lists it (`activate::sacrifice`).
             if !activate::try_activatable(cx, seat, slot, i, true)?
-                || !activate::try_lists(cx, seat, activate::Bar::NONE, &t, how, (slot, i))?
+                || !activate::try_lists(cx, seat, activate::Bar::NONE, &t, how, None, (slot, i))?
             {
                 return Err(StepError::OutOfRange);
             }

@@ -163,11 +163,26 @@ fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let t = cx.read_plan(f.at as usize);
     let admit = super::admit::admit(cx, f)?;
     let tap_pay = super::cast::convoke::tap_pay_face(cx, f)?;
-    activate::try_list_paying_for_tap_pay(cx, seat, bar, &t, (admit, tap_pay), sink)?;
+    let due = due(cx, f, seat)?;
+    activate::try_list_paying_for_tap_pay(cx, seat, bar, &t, (admit, tap_pay), due.as_ref(), sink)?;
     let abilities = sink.count();
     super::cast::convoke::list(cx, f, seat, sink)?;
     super::cast::delve::list(cx, f, seat, sink)?;
     Ok((seat, abilities))
+}
+
+/// The permanents an `Activate` frame's cost still taps (CR 602.2b, 601.2h).
+#[inline]
+fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<Option<activate::TapCost>, StepError> {
+    if f.kind == FrameKind::Activate {
+        activate::TapCost::due(cx, f, seat)
+    } else {
+        Ok(None)
+    }
 }
 
 /// Whether a window the pool cannot pay lists `n` sources and nothing to
@@ -262,7 +277,9 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let t = cx.read_plan(f.at as usize);
             let admit = super::admit::admit(cx, f)?;
             let tap_pay = super::cast::convoke::tap_pay_face(cx, f)?;
-            if !activate::try_lists(cx, seat, bar, &t, (admit, tap_pay), (slot, i))? {
+            let due = due(cx, f, seat)?;
+            let how = (admit, tap_pay);
+            if !activate::try_lists(cx, seat, bar, &t, how, due.as_ref(), (slot, i))? {
                 return Err(StepError::OutOfRange);
             }
             activate::begin(cx, seat, slot, i)
