@@ -35,6 +35,49 @@ pub(crate) struct TapCost {
     n: u32,
 }
 
+/// The cost legs that tap or sacrifice other permanents.
+const TAKES: [u8; 3] = [leg::TAP_UNTAPPED, leg::SACRIFICE, leg::SACRIFICE_OTHER];
+
+/// Whether the cost of `ab` taps or sacrifices other permanents.
+pub(super) fn takes_others(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().any(|l| TAKES.contains(&l.kind))
+}
+
+/// Whether every mana ability of the permanent in `slot` taps or sacrifices other permanents
+/// as a cost and is short of them once `gone` has left (CR 118.3): it makes no mana then.
+pub(crate) fn needs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    gone: u16,
+) -> Result<bool, StepError> {
+    cx.pull(ViewId::Chars)?;
+    let (prog, mut left) = (cx.env.derive.prog, super::mana_mask(cx, slot)?);
+    while left != 0 {
+        let i = left.trailing_zeros() as u8;
+        left &= left - 1;
+        let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+            return Ok(false);
+        };
+        let own = ab.tap.then_some(slot);
+        let who = (seat, slot, costs::removes_self(&ab), None, own);
+        let short = ab.costs.iter().any(|l| {
+            let mut have = 0u16;
+            TAKES.contains(&l.kind) && {
+                costs::each_unordered(cx, l, who, |c| {
+                    have += u16::from(c != gone);
+                    have < l.n
+                });
+                have < l.n
+            }
+        });
+        if !short {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 impl TapCost {
     /// The tap leg of the `Activate` frame `f`, `None` when its cost has none. A
     /// cost with two of them is `None` too: no card of the release has one with a

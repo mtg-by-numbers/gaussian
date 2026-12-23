@@ -922,6 +922,13 @@ signature, name, power and toughness), with no count limit: copies and tokens
 of one card make the same supply for a leg's filter by type, subtype, colour or
 power, so a board of many like creatures costs a few walks.
 
+A test that leaves a source out of the supply (the window's, for an ability that
+gives the source up) reads each candidate's mana without that source too
+(`tap_cost::needs`): a creature whose mana abilities each tap or sacrifice
+others and are short of them then makes no mana, and its convoke tap counts
+(#6952). Not where the ability tested takes others itself: it may take that
+creature.
+
 #### The judge
 
 Built, with no caller yet: every listing and window still answers as described above. The walk

@@ -568,8 +568,14 @@ pub(super) fn listing_pays_granted<
     let tp = super::convoke::TapPay(card, face, prog.has_casting(), grants);
     let (supply, gen_only) = if tp.has(prog, true) {
         with_convoke = *cells;
-        let g = super::convoke::units_without(cx, tp, (seat, admit), Some(slot), &mut with_convoke)
-            .unwrap_or(0);
+        let g = super::convoke::units_without(
+            cx,
+            tp,
+            (seat, admit),
+            (Some(slot), None),
+            &mut with_convoke,
+        )
+        .unwrap_or(0);
         (&with_convoke, g)
     } else {
         (cells, 0)

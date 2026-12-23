@@ -101,25 +101,31 @@ pub(super) fn choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// The mana of `slot` that its tap-pay unit merges with (`merge_slot_tap_pay`):
 /// none when that mana neither taps nor gives up the permanent, which comes
-/// first and taps to pay after (CR 601.2g, 601.2h, 605.3a: `keeps_unit`).
+/// first and taps to pay after (CR 601.2g, 601.2h, 605.3a: `keeps_unit`), or when
+/// each needs `gone`, the source being given up, for its cost (`needs_source`; #6952).
 pub(super) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot): (u8, u16),
+    (seat, slot, gone): (u8, u16, Option<u16>),
     admit: u128,
 ) -> Result<activate::SlotMana, StepError> {
     let sm = activate::slot_mana(cx, seat, slot, admit)?;
-    if sm != activate::SlotMana::None && activate::keeps_unit(cx, slot)? {
+    if sm == activate::SlotMana::None || activate::keeps_unit(cx, slot)? {
         return Ok(activate::SlotMana::None);
     }
-    Ok(sm)
+    // Engine point (CR 601.2g, 702.51a): the source left out counts as still there.
+    let gone = gone.filter(|_| !gx_state::mutant::on("tap-pay-mana-by-source-left-out"));
+    match gone {
+        Some(gone) if activate::needs_source(cx, seat, slot, gone)? => Ok(activate::SlotMana::None),
+        _ => Ok(sm),
+    }
 }
 
 /// The spell's casting records and `(card, face)`, the seat and admission
-/// mask, and the caller's skipped slot and bar.
+/// mask, and the caller's skipped slot, source given up and bar.
 type Spot<'r, 'b> = (
     (&'r [Casting], (u16, u8)),
     (u8, u128),
-    (Option<u16>, &'b activate::Bar),
+    (Option<u16>, Option<u16>, &'b activate::Bar),
 );
 
 /// A candidate's kind: its signature (types, colours and the pips it may pay
@@ -177,7 +183,7 @@ fn first_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// returned with that total.
 fn supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    ((recs, spell), (seat, admit), (skip, bar)): Spot<'_, '_>,
+    ((recs, spell), (seat, admit), (skip, gone, bar)): Spot<'_, '_>,
     (taken, delve): (&[u32; activate::SLOT_WORDS], u8),
     want: Want,
 ) -> Result<Option<(Units, Option<WidePips>)>, StepError> {
@@ -207,7 +213,7 @@ fn supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (mut kept, mut met) = ([0u32; activate::SLOT_WORDS], [0u32; activate::SLOT_WORDS]);
     while let Some(slot) = walk.pop() {
         if (check_tap && tap_prohibited(cx, slot))
-            || slot_mana(cx, (seat, slot), admit)? != activate::SlotMana::None
+            || slot_mana(cx, (seat, slot, gone), admit)? != activate::SlotMana::None
         {
             continue;
         }

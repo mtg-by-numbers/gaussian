@@ -170,11 +170,13 @@ impl SacCache {
         let Some(cf) = self.tap_pay else {
             return Ok(false);
         };
+        // What `ab`'s own cost takes is not there to tap for the spell.
+        let gone = (!super::super::tap_cost::takes_others(ab)).then_some(slot);
         let gen_only = crate::control::cast::convoke::units_without(
             cx,
             cf,
             (seat, self.admit),
-            Some(slot),
+            (Some(slot), gone),
             &mut s,
         )?;
         let mut t = *total;
