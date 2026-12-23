@@ -171,3 +171,63 @@ fn a_mixed_pick_list_encodes_live_seat_codes_as_pick_of_seat_ref() {
     );
     assert!(sess.stopped);
 }
+
+/// CR 107.14, 118.12: a payment of one or more energy lists the numbers from 1 and a decline. The decline is the number 0,
+/// so the list is the contract's `0..=n`, and answers with the engine's own decline. An option list without the mark of
+/// such a payment keeps DONE.
+#[test]
+fn declining_a_payment_of_one_or_more_is_the_number_zero() {
+    use gx_core::control::{Ctx, Decision, DecisionKind, Env, Topic, choose};
+    use gx_state::event::EmitStore;
+    use gx_state::journal::NoJournal;
+    use gx_state::store::d04_control_stack::FrameChoose;
+    use std::mem::offset_of;
+
+    let book = StandInBook::new();
+    let (mut g, mut d, mut x) = (
+        Box::new(St::EMPTY),
+        Box::new(Dv::ZERO),
+        Box::new(Scratch::ZERO),
+    );
+    let mut sess = empty_session(&mut g, &mut d, &mut x, &book);
+    let mut env = Env::new(&mut sess.rng, sess.book, &mut *sess.x);
+    let mut log = ();
+    let mut cx = Ctx::<NoJournal, (), St, _>::new(sess.g, sess.d, &mut log, &mut env);
+    let spec = choose::Spec {
+        kind: choose::kind::OPTION,
+        seat: 0,
+        min: 1,
+        max: 1,
+        apnap: false,
+        dest: 0,
+        reg: 0,
+    };
+    let at = choose::push(&mut cx, &spec).expect("push");
+    let codes = [
+        code(class::CHOOSE, 1),
+        code(class::CHOOSE, 2),
+        code(class::DONE, 0),
+    ];
+    let d = Decision {
+        kind: DecisionKind::Choose,
+        topic: Topic::Plain,
+        frame: at,
+        seat: 0,
+        answerer: 0,
+        count: 3,
+        tag: 0,
+    };
+    // `SOME_FLAG` of `gx-core` `control::choose::option`, and its `MULTI_FLAG`.
+    for (mark, declined) in [(0x04, (act::MODE, 0)), (0x01, (act::DONE, 0))] {
+        let high = usize::from(at) + offset_of!(FrameChoose, filter) + 1;
+        EmitStore::regions(sess.g).frames[high] = mark;
+        sess.encode_plain_choose(&d, &codes).expect("encodable");
+        let got: Vec<_> = sess
+            .cands
+            .iter()
+            .map(|c| (unpack(c.code).act, unpack(c.code).x))
+            .collect();
+        assert_eq!(got, [(act::MODE, 1), (act::MODE, 2), declined]);
+        assert_eq!(sess.cands[2].native_code, code(class::DONE, 0));
+    }
+}
