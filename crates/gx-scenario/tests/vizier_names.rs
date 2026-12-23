@@ -38,6 +38,90 @@ fn illegal(state: &str, acts: &str) {
     }
 }
 
+/// CR 707.10: `$created_copy_1` is the first copy of a spell on the stack.
+#[test]
+fn a_spell_targets_a_created_copy() {
+    legal(
+        "mana B = { blue: 2 }; card oracle \"c6932bcf-d66b-42c1-8ca4-6a4573e0f6bf\" as $subject { \
+         owner = A; controller = A; zone = hand; } card oracle \
+         \"29233aa4-3fa0-4074-ad0f-c8e7101052f3\" as $fodder { owner = A; controller = A; zone = \
+         battlefield; } card oracle \"59edd0e7-37c2-45f9-9f9d-8002be459662\" as $target { owner = \
+         B; controller = B; zone = battlefield; } card oracle \
+         \"cc2b6e58-2d6f-495e-95f3-9496105c4cba\" as $walker { counters = { \"loyalty\": 6 }; \
+         owner = B; controller = B; zone = battlefield; } mana A = { colorless: 1, red: 1 };",
+        "A cast $subject hold choosing { target_group 1 = [$target]; mode_group 1 = [mode 2]; \
+         sacrifice = $fodder; } A pass priority; B pass priority; A choose for $subject choice 0 \
+         = $walker; A pass priority; B cast oracle \"cc187110-1148-4090-bbb8-e205694a39f5\" as \
+         $counter targeting $created_copy_1; A pass priority; B pass priority; A pass priority; B \
+         pass priority;",
+        &[
+            "$target.damage = 2",
+            "$walker.counter[\"loyalty\"] = 6",
+            "$counter.zone = B.graveyard",
+        ],
+    );
+}
+
+/// CR 608.2d: naming the ability that asks takes its "you may".
+#[test]
+fn naming_the_ability_that_asks_says_yes() {
+    legal(
+        "turn { number = 2; active = A; phase = precombat_main; step = none; upcoming = [B, A]; } \
+         priority { holder = A; started_with = A; passed = []; } mana A = { black: 2, colorless: \
+         8 }; card oracle \"1c29ae09-cc93-4a2a-b432-3c78ae01c1ed\" as $scavengers { owner = A; \
+         controller = A; zone = hand; } card oracle \"1c29ae09-cc93-4a2a-b432-3c78ae01c1ed\" as \
+         $scavengers_decline { owner = A; controller = A; zone = hand; } card oracle \
+         \"852edc00-9d98-427c-9869-7d0c8c121118\" as $graf_rats { owner = A; controller = A; zone \
+         = battlefield; controlled_since = before_current_turn; } card oracle \
+         \"2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e\" as $eligible { owner = A; zone = graveyard; } \
+         card oracle \"2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e\" as $declined_target { owner = A; \
+         zone = graveyard; } card oracle \"342199e0-15b6-4824-83da-25caef2592b3\" as \
+         $too_expensive { owner = A; zone = graveyard; } card oracle \
+         \"32c10a3e-85b0-49af-9b23-81d0b7e407df\" as $foreign { owner = B; zone = graveyard; }",
+        "A cast $scavengers hold; A pass priority; B pass priority; A choose for $scavengers \
+         choice 0 = $eligible; A pass priority; B pass priority; A choose for $scavengers choice \
+         0 = $created_ability_1; A cast $scavengers_decline hold; A pass priority; B pass \
+         priority; A choose for $scavengers_decline choice 0 = $declined_target; A pass priority; \
+         B pass priority; A choose for $scavengers_decline choice 0 = []; A pass priority; B pass \
+         priority; A pass priority; B pass priority; A choose for $graf_rats choice 0 = \
+         $scavengers; A pass priority; B pass priority;",
+        &[
+            "$eligible.zone = A.hand",
+            "$declined_target.zone = A.graveyard",
+            "$scavengers.power = 5",
+        ],
+    );
+}
+
+/// CR 111.7: once a token is gone its generated name passes to the next one.
+#[test]
+fn a_token_name_is_used_again() {
+    legal(
+        "mana A = { blue: 1, colorless: 4 }; card oracle \"17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24\" \
+         as $drawn { owner = A; zone = library; }",
+        "A cast oracle \"9dc6281b-08e0-4c66-9aef-abc7184ca36a\" as $pirates; A activate \
+         $created_token_1 ability printed 1 producing blue; A cast oracle \
+         \"c81ca8ff-92f3-481e-82f7-0673b6c74ea0\" as $first_spell; A activate $created_token_1 \
+         ability printed 1 producing red; A cast oracle \"7aa31280-12c3-479d-a6dd-f1c669043083\" \
+         as $second_spell targeting B;",
+        &[
+            "$drawn.zone = A.hand",
+            "B.life = 18",
+            "battlefield.objects = [$pirates]",
+        ],
+    );
+}
+
+/// CR 702.146a: a card without disturb is not cast from the graveyard as its back.
+#[test]
+fn a_back_face_without_disturb_is_illegal() {
+    illegal(
+        "card oracle \"c7b1aaff-e2c3-427c-8478-1fd053f7ffb2\" as $subject { owner = A; zone = \
+         A.graveyard; } mana A = { colorless: 3, red: 1 };",
+        "A cast $subject face back;",
+    );
+}
+
 /// CR 113.10a, 702.21a: a granted ward is the first granted line, the mana
 /// ability after it the second.
 #[test]

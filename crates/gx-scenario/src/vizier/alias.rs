@@ -1,8 +1,11 @@
 //! `gx-scenario::vizier::alias`: the observed aliases of tokens, stack
 //! abilities and cards of a melded permanent that no fixture named ([docs/compliance.md](../../../../docs/compliance.md#observations)).
 
+use super::Driver;
 use crate::dsl::Zone;
 use crate::run::engine::ObjectRead;
+use gx_oracle::vizier::Refusal;
+use gx_oracle::vizier::case::{Act, Target};
 use std::collections::BTreeMap;
 
 /// Deterministic `created_token_N`, `stack_ability_N` and
@@ -47,6 +50,62 @@ pub(super) fn token_aliases(
         number(&mut out, prefix, slots);
     }
     out
+}
+
+/// The number of a generated alias `PREFIX_N`.
+fn number_of(alias: &str, prefix: &str) -> Option<usize> {
+    alias.strip_prefix(prefix)?.strip_prefix('_')?.parse().ok()
+}
+
+impl Driver<'_> {
+    /// Binds the `$created_copy_N` a cast or an activation targets: the N-th
+    /// copy of a spell on the stack, in slot order (CR 707.10).
+    pub(super) fn name_copies(&mut self, a: &Act) -> Result<(), Refusal> {
+        let (Act::Cast { targets, .. } | Act::Activate { targets, .. }) = a else {
+            return Ok(());
+        };
+        for t in targets {
+            let Target::Object(alias) = t else { continue };
+            let Some(n) = number_of(alias, "created_copy") else {
+                continue;
+            };
+            if self.handles.contains_key(alias) {
+                continue;
+            }
+            let r = self.read()?;
+            let mut copies: Vec<usize> = r
+                .zones
+                .iter()
+                .filter(|z| z.0 == Zone::Stack)
+                .flat_map(|z| &z.2)
+                .filter(|o| o.copy() && !o.stack_ability && o.handles.is_empty())
+                .map(|o| o.slot)
+                .collect();
+            copies.sort_unstable();
+            if let Some(&slot) = n.checked_sub(1).and_then(|i| copies.get(i)) {
+                self.bind_created(alias, slot);
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether `value` is `$created_ability_N`, the ability itself: the answer
+    /// that takes its "you may" (CR 608.2d).
+    pub(super) fn names_own_ability(&self, value: &Target) -> bool {
+        matches!(value, Target::Object(a)
+            if !self.handles.contains_key(a) && number_of(a, "created_ability").is_some())
+    }
+
+    /// `$created_token_N` once that token is gone: the suite numbers the tokens
+    /// still there again, so the name passes to the N-th of them.
+    pub(super) fn reuse_token_alias(&mut self, alias: &str) {
+        if self.auto_tokens.iter().any(|a| a == alias)
+            && let Some(h) = self.handles.get(alias)
+            && self.eng.handle_slot(h).is_none()
+        {
+            self.order_tokens_by_slot();
+        }
+    }
 }
 
 #[cfg(test)]

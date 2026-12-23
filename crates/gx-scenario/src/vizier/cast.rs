@@ -34,13 +34,15 @@ fn plan(i: CastInfo, ms: &[u32]) -> (u8, u8, &[u32], Option<bool>) {
 
 /// The modes `plan` reads for a cast that says `face back`: the form `mode 2`
 /// names on an adventure, omen, modal double-faced or prototype card (CR 712.8b,
-/// 715.3, 719.3). A card with one face has no back to cast; a back that is not
-/// cast by name (a transforming card, split, room) stays unsupported.
+/// 715.3, 719.3). A card with one face, or one that transforms, has no back to
+/// cast; a back that is not cast by name (split, room) stays unsupported.
 fn back_modes<'a>(i: CastInfo, ms: &[u32], buf: &'a [u32; 1]) -> Result<&'a [u32], Refusal> {
     match i.0 {
         _ if !ms.is_empty() => Err(Refusal::unsupported("action:face", "face with mode")),
         L::ADVENTURE | L::OMEN | L::PROTOTYPE | L::MODAL => Ok(&buf[..]),
-        L::NORMAL => Err(Refusal::illegal("the card has no back face to cast")),
+        // A card that transforms is cast by its front face (CR 712.8); no card
+        // with an ability that lets its back be cast is in the pool.
+        L::NORMAL | L::TRANSFORMING => Err(Refusal::illegal("the card has no back face to cast")),
         _ => Err(Refusal::unsupported("action:face", "back")),
     }
 }
