@@ -65,6 +65,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "each-mana-of-any-colour-lists-only-the-colours-the-payment-can-still-use",
             "each-mana-of-any-colour-lists-only-the-usable-colours-beside-a-source-with-no-graveyard-left",
             "each-mana-of-any-colour-lists-only-the-usable-colours-beside-a-source-that-costs-mana",
+            "each-mana-of-any-colour-lists-only-the-colours-that-pay-or-turn-into-the-mana-owed",
+            "each-mana-of-any-colour-lists-only-the-colours-a-source-used-once-a-turn-leaves",
         ],
     ),
     (

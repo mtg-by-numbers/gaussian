@@ -1,0 +1,59 @@
+# p1 casts a real creature for {1} and two mana, each white or black (Oracle id
+# d8067f42-68c0-42da-a1d6-859953939555), both announced white, with a real creature that adds two
+# mana in any combination of colours for {T} and three cards of the graveyard (Oracle id
+# 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5) and a real land that adds {W}{W}, {W}{U} or {U}{U} for {T}
+# and one mana that is white or blue (Oracle id e9f5feb2-2c1a-46ce-885a-4f378d7d10af). The land
+# turns a white or a blue mana into two white ones (CR 107.4e), so the first mana may be of any
+# colour, and after a green one the second is white or blue (CR 601.2g, 605.3a).
+scenario each-mana-of-any-colour-lists-only-the-colours-that-pay-or-turn-into-the-mana-owed
+cites 601.2g 605.3a 107.4e
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard oracle
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card B" oracle e9f5feb2-2c1a-46ce-885a-4f378d7d10af
+def "Card C" oracle d8067f42-68c0-42da-a1d6-859953939555
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @land
+card p1 hand "Card C" as @spell
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 0
+p1 choose 0
+p1 activate @source ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+
+[expect]
+decision p1 choose
+offered amount 0..4
+
+[actions]
+p1 choose 4
+
+[expect]
+decision p1 choose
+offered amount 0..1
+not-offered amount 2
+not-offered amount 3
+not-offered amount 4
+
+[actions]
+p1 choose 1
+p1 activate @land ability 4
+
+[expect]
+zone @spell stack
+decision p1 priority
