@@ -1,0 +1,58 @@
+# CR 607.5a: a permanent chose its first word as it entered, for its own two
+# abilities. It then becomes a copy of a permanent whose two abilities are each
+# anchored to a word chosen for that one. No word was chosen for the copied
+# abilities, so at the end step only the original's ability triggers: its
+# controller gains 13 for the second word, and nothing for the copy (CR 607.2m).
+scenario a-copied-anchored-ability-reads-no-word-chosen-for-another-ability
+cites 607.5a
+source cr-rule 607.5a
+seats 2
+format duel
+tag copy choice triggers
+def "Stand-in Siege" enchantment cost {0} enters-choose-word anchored 0 triggered end "GAIN_LIFE ctx.controller, #2; RET" anchored 1 triggered end "GAIN_LIFE ctx.controller, #5; RET"
+def "Stand-in Rival Siege" enchantment cost {0} enters-choose-word anchored 0 triggered end "GAIN_LIFE ctx.controller, #11; RET" anchored 1 triggered end "GAIN_LIFE ctx.controller, #13; RET"
+def "Mirror Rite" instant cost {0} target permanent target permanent copy-of 1 eot
+
+[setup]
+life p1 20
+card p1 hand "Stand-in Siege" as @left
+card p1 hand "Stand-in Rival Siege" as @right
+card p1 hand "Mirror Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @left
+p1 pass
+p2 pass
+p1 choose 0
+p1 cast @right
+p1 pass
+p2 pass
+p1 choose 1
+
+[expect]
+chosen-word @left 0
+chosen-word @right 1
+
+[actions]
+p1 cast @rite target @left target @right
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 33
+count p1 stack 0

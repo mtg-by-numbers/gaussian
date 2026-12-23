@@ -112,7 +112,10 @@ fn row_grants<B: ?Sized>(
             ..FilterCx::default()
         };
         if m.filter.reads_chosen() {
-            crate::chosen::set_cx(&mut fx, crate::chosen::marks_in(r.links, r.links_free, id));
+            crate::chosen::set_cx(
+                &mut fx,
+                crate::chosen::marks_of(&crate::chosen::choices(r), id),
+            );
         }
         let ok = grant_any_spell() || {
             let mut c = chars::candidate(prog, e, o.to_u32(), &m.filter, Some(ss));

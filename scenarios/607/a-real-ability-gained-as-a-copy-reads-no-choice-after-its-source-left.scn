@@ -1,0 +1,61 @@
+# CR 607.5a, 113.7a: as in the case where it stays, but the copy is destroyed
+# with its ability on the stack. The ability was still made with no choice.
+scenario a-real-ability-gained-as-a-copy-reads-no-choice-after-its-source-left
+cites 607.5a
+source cr-rule 607.5a
+seats 2
+format duel
+tag copy choice oracle
+def "Card A" oracle 51d6d164-6e5f-4be3-8f09-433e0b8d4c6b
+def "Card B" oracle 2b4973cc-83b0-4986-a19e-b4252706527e
+def "Card C" oracle cc6e6e16-da2b-4fc0-91ad-b76f0a101306
+def "Card D" oracle 50608184-90d3-43d2-a221-deb186c78323
+
+[setup]
+card p1 hand "Card A" as @shape
+card p1 battlefield "Card B" as @herald
+card p1 hand "Card C" as @forge
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}
+card p1 library "Card D" as @one
+card p1 library "Card D" as @two
+card p1 library "Card D" as @three
+card p2 library "Filler Card" x 5
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @shape
+p1 pass
+p2 pass
+p1 choose Goblin
+
+[expect]
+chosen-type @shape Goblin
+
+[actions]
+p1 cast @forge mode 1 target @herald
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 activate @shape ability 0
+p2 op DESTROY @shape
+
+[expect]
+zone @shape graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+zone @one library
+zone @two library
+count p1 stack 0

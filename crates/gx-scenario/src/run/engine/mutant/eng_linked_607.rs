@@ -22,6 +22,14 @@ group! {
     /// A permanent a copy effect gave other abilities adds mana of the colour
     /// chosen for the abilities it had as it entered (wrong, CR 607.5a).
     ChosenReadThroughACopy,
+    /// An ability put on the stack by a copy whose choice is unlinked carries
+    /// no mark of it, so it reads the choice made for the abilities its source
+    /// had before (wrong, CR 607.5a).
+    AbilityMadeUnlinkedUnmarked,
+    /// An ability on the stack reads its choice by what its source is now, so
+    /// a copy effect after it was activated takes its choice away (wrong,
+    /// CR 607.2d, 113.7a).
+    AbilityReadsSourceAsItIsNow,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -30,6 +38,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BackFaceReadsNoChoice, "back-face-reads-no-choice"),
     (M::LinkedSetEveryExiled, "linked-set-every-exiled"),
     (M::ChosenReadThroughACopy, "chosen-read-through-a-copy"),
+    (
+        M::AbilityMadeUnlinkedUnmarked,
+        "ability-made-unlinked-unmarked",
+    ),
+    (
+        M::AbilityReadsSourceAsItIsNow,
+        "ability-reads-source-as-it-is-now",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -56,7 +72,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ChosenReadThroughACopy,
         &["607.5a"],
-        &["a-copied-mana-ability-reads-no-colour-chosen-for-another-ability"],
+        &[
+            "a-copied-mana-ability-reads-no-colour-chosen-for-another-ability",
+            "a-copied-static-reads-no-type-chosen-for-another-ability",
+            "a-copied-anchored-ability-reads-no-word-chosen-for-another-ability",
+            "a-copy-of-the-same-card-reads-no-type-chosen-before-it-became-the-copy",
+        ],
+    ),
+    (
+        M::AbilityMadeUnlinkedUnmarked,
+        &["607.5a"],
+        &[
+            "a-real-ability-gained-as-a-copy-reads-no-type-chosen-before",
+            "a-real-ability-gained-as-a-copy-reads-no-choice-after-its-source-left",
+            "a-copied-trigger-reads-no-choice-after-its-source-left",
+            "a-copy-of-an-ability-made-with-no-choice-has-none",
+        ],
+    ),
+    (
+        M::AbilityReadsSourceAsItIsNow,
+        &["607.2d"],
+        &["a-real-ability-activated-before-its-source-became-a-copy-reads-its-choice"],
     ),
 ];
 
@@ -66,4 +102,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BackFaceReadsNoChoice, "gx-core::target"),
     (M::LinkedSetEveryExiled, "gx-core::exec::linked"),
     (M::ChosenReadThroughACopy, "gx-core::chosen"),
+    (M::AbilityMadeUnlinkedUnmarked, "gx-core::chosen"),
+    (M::AbilityReadsSourceAsItIsNow, "gx-core::chosen"),
 ];

@@ -4,7 +4,6 @@
 use gx_prog::op::{self as pop, Ctx, Instr, Opcode};
 use gx_state::event::emit::{SHIELD_WORDS, shield_flag, shield_to_words};
 use gx_state::event::{EmitStore, Event, EventKind as K};
-use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::Shield;
 use gx_view::derive::Source;
 use gx_view::repl_index::{filter, permanent};
@@ -109,8 +108,7 @@ impl Exec<'_> {
             .get(Ctx::Source as usize)
             .copied()
             .unwrap_or(0);
-        let slot = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source));
-        let chosen = slot.and_then(|si| crate::chosen::chosen_colour(g, usize::from(si)));
+        let chosen = crate::chosen::marks_resolving(g, self.stack_obj, source).col;
         chosen.map_or(kept, |c| kept | 1 << c)
     }
 

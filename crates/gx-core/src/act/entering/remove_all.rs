@@ -301,7 +301,7 @@ fn part_filter_ok<B: ?Sized>(
     if f.reads_chosen() {
         crate::chosen::set_cx(
             &mut cx,
-            crate::chosen::marks_in(r.links, r.links_free, e.src),
+            crate::chosen::marks_of(&crate::chosen::choices(r), e.src),
         );
     }
     pf::test(f, &cand, &cx)
@@ -604,7 +604,7 @@ fn project_entry<B: ?Sized>(
     (si, ent, multi): (usize, &mut Prospective, &mut MultiTrack),
     (e, part): (&CeEntry, &Part),
 ) -> bool {
-    let Some(part) = chars::chosen::part_of_in(r.links, r.links_free, e.src, part) else {
+    let Some(part) = chars::chosen::part_of_in(&crate::chosen::choices(r), e.src, part) else {
         return false;
     };
     let is_multi = e.flags & ce::flag::MULTI != 0;

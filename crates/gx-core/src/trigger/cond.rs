@@ -551,7 +551,9 @@ fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> boo
     {
         return true;
     }
-    si.and_then(|si| crate::chosen::chosen_word(g, usize::from(si)))
+    // CR 607.5a: no word was chosen for the abilities a copy effect gave it.
+    si.filter(|&si| !crate::chosen::unlinked(g, usize::from(si)))
+        .and_then(|si| crate::chosen::chosen_word(g, usize::from(si)))
         .is_some_and(|w| i16::from(w) == value)
 }
 

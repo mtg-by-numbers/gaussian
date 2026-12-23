@@ -108,7 +108,7 @@ impl Exec<'_> {
         let chosen = {
             let r = g.regions();
             if gx_view::chars::protection(&he) & gx_view::chars::PROTECTION_CHOSEN != 0 {
-                gx_view::chars::chosen::marks_in(r.links, r.links_free, host.to_u32())
+                crate::chosen::choices(&r).marks(host.to_u32())
             } else {
                 gx_view::chars::chosen::Marks::EMPTY
             }

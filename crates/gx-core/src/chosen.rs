@@ -20,9 +20,11 @@
 //! Cost: [`chosen_type`], [`chosen_colour`] and [`chosen_word`] return `None`
 //! in O(1) when no link row is live, else one pass over the live rows.
 
-use gx_state::event::EmitStore;
+use gx_state::event::emit::Regions;
+use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
+use gx_view::chars::chosen::Choices;
 
 /// `LinkSet` link id on an entering permanent holding its chosen creature
 /// type (a subtype id; CR 614.1c, 205.3m), from the engine mark registry.
@@ -41,6 +43,10 @@ pub use crate::marks::link::CHOSEN_WORD as CHOSEN_WORD_LINK;
 /// its controller chose for it (0 first; CR 208.2b, 614.12a), from the engine
 /// mark registry.
 pub use crate::marks::link::CHOSEN_SIZE as CHOSEN_SIZE_LINK;
+
+/// `LinkSet` link id on an ability on the stack made with no choice
+/// (CR 607.5a), from the engine mark registry.
+pub use crate::marks::link::MADE_UNLINKED;
 
 /// `LinkSet` link id on an entering permanent with riot holding the index its
 /// controller chose (0 the +1/+1 counter, 1 haste; CR 702.136a), from the
@@ -182,47 +188,6 @@ fn mark(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32, link: u16) 
         .map(|rec| rec.value)
 }
 
-/// Whether a copy effect has given the permanent in `slot` other abilities
-/// than it chose with as it entered: a colour or type its abilities name is
-/// then undefined (CR 607.5a). Caller pulled `ViewId::Chars` into `v`.
-pub(crate) fn copied_over<G: EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn gx_view::derive::Program,
-    v: &gx_view::derive::View<'_>,
-    slot: usize,
-) -> bool {
-    // Wrong engine (point `chosen-read-through-a-copy`): the choice is read.
-    !gx_state::mutant::on("chosen-read-through-a-copy")
-        && gx_view::chars::copies(v.ce_orders)
-        && other_values(g, prog, v, slot)
-}
-
-/// The body of [`copied_over`], reached only with a copy effect.
-fn other_values<G: EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn gx_view::derive::Program,
-    v: &gx_view::derive::View<'_>,
-    slot: usize,
-) -> bool {
-    let r = g.regions();
-    let Some(s) = r.slots.get(slot) else {
-        return false;
-    };
-    let obj = ObjRef {
-        slot: slot as u16,
-        incarnation: s.incarnation,
-    }
-    .to_u32();
-    gx_view::chars::copied_over(
-        prog,
-        v.ce_orders,
-        (r.ce, r.ce_free),
-        (s, obj),
-        v.chars,
-        slot,
-    )
-}
-
 /// The creature type the permanent in `slot` had chosen as it entered
 /// (a subtype id; CR 614.1c, 614.12, 205.3m), or `None` when it chose none.
 pub fn chosen_type<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u16> {
@@ -250,6 +215,12 @@ pub fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> 
     let r = g.regions();
     let v = mark(r.links, r.links_free, obj, CHOSEN_WORD_LINK)?;
     u8::try_from(v).ok().filter(|&i| i < WORD_COUNT)
+}
+
+/// Whether the choice of the permanent in `slot` was made for none of the
+/// abilities it has now ([`Choices::unlinked`], CR 607.5a).
+pub(crate) fn unlinked<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> bool {
+    obj_of(g, slot).is_some_and(|obj| choices(&g.regions()).unlinked(obj))
 }
 
 /// Whether the permanent in `slot` entered with unleash of its own (CR 702.98a) and has a
@@ -297,16 +268,94 @@ pub(crate) fn read_ahead_of(
 /// creature type it chose (0 for none) and the colour it chose (`None` for
 /// none). One pass over the live rows, and none when no row is live.
 pub fn marks<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Marks {
-    let r = g.regions();
-    marks_in(r.links, r.links_free, obj)
+    marks_of(&choices(&g.regions()), obj)
 }
 
-/// [`marks`] read from the links pool slices, for a caller that borrowed the
-/// regions already (a static's scope filter, a prospective entry).
-pub fn marks_in(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32) -> Marks {
+/// The slices of `r` a choice is read from.
+pub fn choices<'a, B: ?Sized>(r: &'a Regions<'_, B>) -> Choices<'a> {
+    Choices {
+        links: r.links,
+        links_free: r.links_free,
+        ce: r.ce,
+        ce_free: r.ce_free,
+        locked: r.locked,
+        slots: r.slots,
+    }
+}
+
+/// [`marks`] for a caller that borrowed the regions already (a static's scope
+/// filter, a prospective entry): none while a copy effect gives `obj` abilities
+/// its choice was not made for (CR 607.5a).
+pub fn marks_of(from: &Choices<'_>, obj: u32) -> Marks {
+    let m = marks_in(from.links, from.links_free, obj);
+    if m != Marks::EMPTY && from.unlinked(obj) {
+        return borrowed(from, Marks::EMPTY);
+    }
+    borrowed(from, m)
+}
+
+/// The choice an ability of `source` reads as the stack object `stack_obj`
+/// (CR 607.2): what its source was when the ability was made decides, not what
+/// it is now or whether it is still there (CR 113.7a, 607.5a). An ability made
+/// while the choice was unlinked carries [`MADE_UNLINKED`] and reads none; any
+/// other reads the choice its source made. With no such stack object (a static,
+/// a cost, a mana ability), or for another object's choice, [`marks`].
+///
+/// Known limits: a mana ability whose cost sacrificed its source, and a trigger
+/// whose source left before it was put on the stack, read the choice as if the
+/// source had been no copy, as no mark was written and the copy effect is gone.
+pub(crate) fn marks_resolving<G: EmitStore + ?Sized>(
+    g: &mut G,
+    stack_obj: u32,
+    source: u32,
+) -> Marks {
+    let r = g.regions();
+    let from = choices(&r);
+    let own = stack_obj != 0
+        && gx_state::store::resolve(r.slots, ObjRef::from_u32(stack_obj))
+            .and_then(|si| r.slots.get(usize::from(si)))
+            .is_some_and(|s| s.stack_source == source);
+    // Wrong engine: the source as it is now decides.
+    if !own || gx_state::mutant::on("ability-reads-source-as-it-is-now") {
+        return marks_of(&from, source);
+    }
+    let m = if is_made_unlinked(&from, stack_obj) {
+        Marks::EMPTY
+    } else {
+        marks_in(from.links, from.links_free, source)
+    };
+    borrowed(&from, m)
+}
+
+/// Whether the ability on the stack as `stack_obj` carries [`MADE_UNLINKED`].
+pub(crate) fn is_made_unlinked(from: &Choices<'_>, stack_obj: u32) -> bool {
+    mark(from.links, from.links_free, stack_obj, MADE_UNLINKED).is_some()
+}
+
+/// Whether an ability of `source` made now is made with no choice, though its
+/// source made one (CR 607.5a): the stack object then takes [`unlinked_row`].
+/// One bitmap test while no link row is live.
+pub(crate) fn makes_unlinked<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
+    let r = g.regions();
+    let from = choices(&r);
+    marks_in(from.links, from.links_free, source) != Marks::EMPTY
+        && from.unlinked(source)
+        // Wrong engine: the ability is put on the stack with no mark.
+        && !gx_state::mutant::on("ability-made-unlinked-unmarked")
+}
+
+/// The row that marks the stack object `obj` [`MADE_UNLINKED`] in batch `b`. A
+/// full links pool refuses it as a counted stall, so the mark is never lost.
+pub(crate) fn unlinked_row(obj: u32, b: u16) -> Event {
+    Event::new(EventKind::LinkSet, b)
+        .with_a(obj)
+        .with_b(u32::from(MADE_UNLINKED) | 1 << 16)
+}
+
+fn marks_in(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32) -> Marks {
     let ty = mark(links, links_free, obj, CHOSEN_TYPE_LINK)
         .filter(|&v| v < MARK_NONE && v != 0)
-        .unwrap_or_else(|| another_objects_type(links, links_free));
+        .unwrap_or(0);
     let col = mark(links, links_free, obj, CHOSEN_COLOUR_LINK)
         .filter(|&v| v < MARK_NONE)
         .and_then(|v| u8::try_from(v).ok())
@@ -314,18 +363,19 @@ pub fn marks_in(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32) -> 
     Marks { ty, col }
 }
 
-/// Engine point `choice-borrowed-from-another` (a debug build only): an
-/// object with no choice of its own reads the type some other live object
-/// chose. 0 (no choice) otherwise, which is every normal build (CR 607.5a).
+/// `m`, what an object reads of a choice. Engine point
+/// `choice-borrowed-from-another` (a debug build only, CR 607.5a): with no type
+/// in it, the type some other live object chose.
 #[inline(always)]
-fn another_objects_type(links: &[LinkedAbilityRecord], links_free: &[u32]) -> u16 {
-    if !gx_state::mutant::on("choice-borrowed-from-another") {
-        return 0;
+fn borrowed(from: &Choices<'_>, m: Marks) -> Marks {
+    if m.ty != 0 || !gx_state::mutant::on("choice-borrowed-from-another") {
+        return m;
     }
-    crate::marks::used_rows(links_free, links.len())
-        .filter_map(|i| links.get(i))
+    let ty = crate::marks::used_rows(from.links_free, from.links.len())
+        .filter_map(|i| from.links.get(i))
         .find(|rec| rec.link == CHOSEN_TYPE_LINK && rec.value < MARK_NONE && rec.value != 0)
-        .map_or(0, |rec| rec.value)
+        .map_or(0, |rec| rec.value);
+    Marks { ty, ..m }
 }
 
 /// What a filter context reads of a source's choice (CR 607.2): the creature
@@ -358,7 +408,20 @@ pub fn fill_cx<G: EmitStore + ?Sized>(g: &mut G, cx: &mut gx_prog::filter::Filte
     set_cx(cx, marks(g, cx.source));
 }
 
-/// [`fill_cx`] for a routine of the resolving spell or ability `stack_obj`
+/// [`fill_cx`] for a filter of the ability on the stack as `stack_obj`
+/// ([`marks_resolving`]); `stack_obj` 0 names none.
+pub(crate) fn fill_ability<G: EmitStore + ?Sized>(
+    g: &mut G,
+    cx: &mut gx_prog::filter::FilterCx,
+    stack_obj: u32,
+) {
+    if cx.source == 0 {
+        return;
+    }
+    set_cx(cx, marks_resolving(g, stack_obj, cx.source));
+}
+
+/// [`fill_ability`] for a routine of the resolving spell or ability `stack_obj`
 /// (`exec`), when `f` reads a choice: a creature type chosen as it resolves
 /// (CR 608.2d, 205.3m) is a [`CHOSEN_TYPE_LINK`] row on the stack object
 /// (`control::choose::chosen`), and the instructions after the choice read it
@@ -372,7 +435,7 @@ pub(crate) fn fill_resolving<G: EmitStore + ?Sized>(
     if !f.reads_chosen() {
         return;
     }
-    fill_cx(g, cx);
+    fill_ability(g, cx, stack_obj);
     if stack_obj != 0 && stack_obj != cx.source {
         let ty = marks(g, stack_obj).ty;
         if ty != 0 {
@@ -442,4 +505,5 @@ pub const fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
         || rec.link == DEVOUR_LINK
         || rec.link == AMPLIFY_LINK
         || rec.link == TRIBUTE_LINK
+        || rec.link == MADE_UNLINKED
 }

@@ -26,7 +26,6 @@ use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeEntry, CeRecord, ChEntry};
 use gx_state::store::d08_triggers::Pending;
 use gx_state::store::{self, ObjRef};
@@ -344,10 +343,9 @@ pub(crate) struct WardRead<'a> {
     pub(crate) slots: &'a [Slot],
     /// The counter spill pool: keyword counters (CR 122.1b) live there.
     pub(crate) spill: &'a [gx_state::store::d01_store_identity_zones::CounterCell],
-    /// The links pool: a chosen-type or chosen-colour filter atom reads the
-    /// source's entry choice from it (CR 607.2).
-    pub(crate) links: &'a [LinkedAbilityRecord],
-    pub(crate) links_free: &'a [u32],
+    /// What a chosen-type or chosen-colour filter atom reads the source's
+    /// entry choice from (CR 607.2, 607.5a).
+    pub(crate) choices: gx_view::chars::chosen::Choices<'a>,
     pub(crate) ce_recs: &'a [CeRecord],
     pub(crate) locked: &'a [u32],
     pub(crate) v: &'a gx_view::derive::View<'a>,

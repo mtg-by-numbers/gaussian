@@ -1,0 +1,52 @@
+# CR 607.5a, 113.7a: a permanent that chose Goblin is a copy of one whose end
+# step trigger gains 1 life for each creature of "the chosen type". The trigger
+# goes on the stack while its source is the copy, and the source is destroyed
+# in response. No type was chosen for it: two Goblins give no life.
+scenario a-copied-trigger-reads-no-choice-after-its-source-left
+cites 607.5a
+source cr-rule 607.5a
+seats 2
+format duel
+tag copy choice triggers
+def "Card A" enchantment cost {0} enters-choose-type
+def "Card B" enchantment triggered end "COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET" filter "creature chosen-type" activated {0} "COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET" filter "creature chosen-type"
+def "Card C" instant cost {0} target permanent target permanent copy-of 1 eot
+def "Card D" creature 1/1 subtype Goblin
+def "Card E" instant cost {0} filter "in-stack another" does "FOR_EACH_OBJ r0, #0, #2; COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+
+[setup]
+life p1 20
+card p1 hand "Card A" as @a
+card p2 battlefield "Card B" as @b
+card p1 hand "Card C" as @c
+card p1 hand "Card E" as @e
+card p2 battlefield "Card D" as @g1
+card p2 battlefield "Card D" as @g2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p1 choose Goblin
+p1 cast @c target @a target @b
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end
+count p1 stack 1
+
+[actions]
+p2 op DESTROY @a
+p1 pass
+p2 pass
+
+[expect]
+life p1 20

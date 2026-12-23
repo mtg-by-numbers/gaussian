@@ -84,6 +84,10 @@ pub(super) fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         .with_flags(gx_state::event::push_ability::ACTIVATED_FLAG);
     let obj = cx.emit_with(&ev, &[])?;
     save_defender(cx, b, src, obj)?;
+    // CR 607.5a: no choice was made for an ability a copy effect gave.
+    if crate::chosen::makes_unlinked(cx.g, src.to_u32()) {
+        cx.emit_with(&crate::chosen::unlinked_row(obj.to_u32(), b), &[])?;
+    }
     yard_tally(cx, b, seat, src)?;
     activated(cx, b, seat, src)?;
     // CR 702.49b: a hand ability that leaves its card in the hand shows it.

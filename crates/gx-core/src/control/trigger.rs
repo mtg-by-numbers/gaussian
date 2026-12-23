@@ -330,8 +330,10 @@ fn put_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // row is pending, the slot is free, the frame's pc is in range) and they
     // run with no savepoint, which would journal and zero-fill every one
     // (329-F11).
+    // The mark of an ability with no choice can stall on a full pool.
+    let unlinked = crate::chosen::makes_unlinked(cx.g, p.source);
     let r = cx.g.regions();
-    if !r.mb.is_open() && p.group_at == 0 {
+    if !r.mb.is_open() && p.group_at == 0 && !unlinked {
         let used = r
             .pending_free
             .get(row / 32)
@@ -382,6 +384,10 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             0
         });
     let r = cx.emit_with(&push, &[])?;
+    // CR 607.5a: no choice was made for an ability a copy effect gave.
+    if crate::chosen::makes_unlinked(cx.g, p.source) {
+        cx.emit_with(&crate::chosen::unlinked_row(r.to_u32(), b), &[])?;
+    }
     // The row's LKI references pass to the object (D17, CR 608.2h; F14).
     let tp = Event::new(K::TriggerPut, b)
         .with_a(r.to_u32())
