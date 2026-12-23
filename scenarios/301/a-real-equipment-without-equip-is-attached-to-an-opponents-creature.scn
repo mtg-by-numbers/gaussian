@@ -1,0 +1,26 @@
+# Card A is an Equipment with no equip ability. Its own activated ability attaches it to an opponent's creature
+# (CR 301.5, 701.3a), and it stays there when state-based actions are checked (CR 704.5n).
+scenario a-real-equipment-without-equip-is-attached-to-an-opponents-creature
+cites 301.5
+source cr-rule 301.5
+seats 2
+format duel
+tag oracle
+def "Card A" oracle b2747459-05ec-42a6-81be-e97e182bc778
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p2 battlefield "Card B" as @b
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a target @b
+p1 pass
+p2 pass
+[expect]
+attached @a @b

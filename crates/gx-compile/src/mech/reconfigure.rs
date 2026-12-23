@@ -17,7 +17,7 @@
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md),
 //! [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md).
 
-use super::{mark_equipment, subtype, types};
+use super::{subtype, types};
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::{MAX_ABILITIES, Row, ability_row};
 use gx_ir::ability::{ActCond, Limits};
@@ -80,7 +80,6 @@ pub(super) fn keyword(m: &ManaCost, c: &Card, row: &mut Row, st: &Subtypes) -> R
     let mut unattach = ability_row(&cost, &limits, &Body::default(), st, 0)?;
     unattach.ops = crate::routine::assemble_text("UNATTACH ctx.self\nRET")?;
     row.abilities.push(unattach);
-    mark_equipment(row);
     row.mech.enchant = types::CREATURE;
     // CR 702.151b: not a creature while attached.
     if crate::toggle::on("reconfigure-keeps-creature") {
