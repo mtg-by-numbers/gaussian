@@ -60,6 +60,7 @@ pub(super) mod life;
 pub(super) use identity_life::of as identity_amount;
 mod lost;
 mod loyalty;
+pub(super) use loyalty::uses_this_turn;
 mod moved;
 mod outer;
 pub(super) mod pick;
@@ -149,7 +150,9 @@ pub(super) const fn no_payment(k: u8) -> bool {
 /// (`leg::INSTANT_ONLY`, CR 602.5e), so it cannot be activated while paying
 /// a cost (CR 605.3a).
 pub(super) fn instant_only(ab: &Ability<'_>) -> bool {
+    // Engine point (wrong): it can be activated while paying, and the payment judge counts it.
     ab.costs.iter().any(|l| l.kind == leg::INSTANT_ONLY)
+        && !gx_state::mutant::on("instant-only-pays")
 }
 
 /// Whether `seat` can pay every leg of `ab` from source `slot` now (CR
@@ -211,7 +214,7 @@ fn once_ever_key(n: u16, routine: u16) -> u16 {
 /// colour for the rest of the turn (CR 602.5b, 605.1a); a single row keeps its
 /// routine id.
 #[inline]
-fn once_per_turn_key(n: u16, routine: u16) -> u16 {
+pub(super) fn once_per_turn_key(n: u16, routine: u16) -> u16 {
     if n > 1 && !gx_state::mutant::on("once-per-turn-shared-key-ignored") {
         n
     } else {

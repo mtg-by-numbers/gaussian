@@ -18,7 +18,7 @@ use super::potential::{each, yield_chosen};
 use super::*;
 use crate::control::FrameKind;
 use crate::control::question::{self, Asked, Skip};
-use crate::judge::{Answer, Plan, Yield, judge};
+use crate::judge::{Answer, Plan, Yield};
 
 /// The question for one unit, and the mana word each of its options adds, in option order.
 struct Unit {
@@ -76,7 +76,7 @@ pub fn told<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if matches!(top.kind, FrameKind::Cast | FrameKind::Activate) {
         let mut plan = Plan::NONE;
         let asked = question::window(cx, top, Yield::default());
-        return say(asked.map(|q| (judge(&q.question(), &mut plan), q.left, plan.leaves)));
+        return say(asked.map(|q| (q.ask(&mut plan), q.left, plan.leaves)));
     }
     let Some(f) = (top.kind == FrameKind::Choose)
         .then(|| cx.frame(top.below))

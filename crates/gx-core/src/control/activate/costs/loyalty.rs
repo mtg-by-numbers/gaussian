@@ -267,7 +267,11 @@ pub(super) fn spent<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16
 /// [`ACT_COUNT`] ids `0..=7` with that routine as value. The owner is the
 /// object's `ObjRef`, so a new object (CR 400.7) counts none; the sweep frees
 /// the rows when a turn begins.
-pub(super) fn uses_this_turn<G: GameStore>(g: &mut G, slot: u16, routine: u16) -> u16 {
+pub(in crate::control::activate) fn uses_this_turn<G: GameStore>(
+    g: &mut G,
+    slot: u16,
+    routine: u16,
+) -> u16 {
     let r = g.regions();
     let Some(s) = r.slots.get(usize::from(slot)) else {
         return 0;

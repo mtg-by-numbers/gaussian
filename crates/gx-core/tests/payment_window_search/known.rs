@@ -4,7 +4,6 @@
 //! deleted, or their numbers lowered.
 
 pub const TWO: &[(u32, &str, &str)] = &[
-    (6840, "DEAD colour", "Delve SIEVE VAULT+B 2002*12"),
     (
         6939,
         "DEAD convoke",
@@ -236,13 +235,7 @@ pub const TAPS: &[(u32, &str, &str)] = &[
     ),
 ];
 pub const THREE: &[(u32, &str, &str)] = &[
-    (
-        6840,
-        "DEAD colour",
-        "Convoke SLUICE HUSK BLOOM 0101*8, Convoke VAULT CAIRN SIEVE+B 1121*6, \
-         Delve VAULT VAULT SIEVE 0101*8, Plain BEACON SLUICE BLOOM+r 4000*4, \
-         Plain BEACON VAULT SIEVE+B 1101*7, Plain VAULT SLUICE CAIRN+B 1111*5",
-    ),
+    (6840, "DEAD colour", "Convoke VAULT CAIRN SIEVE+B 1121*6"),
     (
         6939,
         "DEAD convoke",

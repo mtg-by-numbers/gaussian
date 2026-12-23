@@ -974,12 +974,28 @@ A cost that is one whole or another (a choice of costs, a mode) is one question 
 the pool, the locked total, what the play's own cost still takes (with the life for symbols
 announced as life, CR 107.4f), the seat's mana abilities, and
 the taps and graveyard cards that help to pay for a spell. A mana ability it cannot hold is left
-out and noted (`question::left`): one that costs mana, has a cost of another kind, adds an amount
+out and noted (`question::left`): one with a cost of another kind, one that adds an amount
 that is not constant, or returns a permanent to the hand, where it could be discarded. It asks
 nothing at all (`question::Skip`) for a cast with a spliced card, a cost of its own of another
 kind, a condition that something leaving could change (CR 602.5b), a replacement of the mana, or
 more objects than the arrays hold. An object the payment already tapped to help pay is given up
 for no mana, while its own abilities still work (CR 601.2g, 601.2h).
+
+**A mana ability that costs mana** goes in with its cost (`Use::fee`): the total its activation
+locks (`costs::reduce::reduced_total`, CR 601.2f), with the mask of an ability of its source
+(`admit::listing`, CR 106.6), not the spell's. One two-colour symbol is held; left out and noted are
+two or more, one that life or two generic mana pay, and a cost lowered by a count of permanents,
+which the payment could change. A choice of colours is a row for each, joined into one ability
+that adds any of them (`Asked::join`) where they share a limit (CR 602.5b): "no more than three
+times each turn" is what is left of three. With no `{T}`, limit or object to take it is limited by
+the mana alone. The judge makes the mana for a cost
+before the activation. The rules also allow the activation first and that mana after, in its own
+window (CR 605.3a), which differs only when that mana gives up the ability's own source (CR
+113.7a): where another ability can, the question is noted (`left::FED`).
+
+Damage a mana ability deals and life it loses besides are not counted: they never help, so a no
+stands. A yes that needs such an ability is unknown where life is paid too (`Asked::sure`, `Why::Hurt`;
+CR 119.4, 120.3a).
 
 A mana ability short of cards in the graveyard, or with a cost of another kind it cannot pay yet, is
 noted when a mana ability in the question could still put a card there, or change that (CR 601.2g).
@@ -996,8 +1012,8 @@ what could change, not whether that helps, so some colours stay listed for nothi
 automatic payment steps only on a yes; on unknown the caller does what it does without the
 judge. These are never a no:
 
-- the caller left out something that could help (`Question::more`): today a mana ability that
-  costs mana, and a "tapped for mana" trigger. What the caller leaves out can only help, so a yes
+- the caller left out something that could help (`Question::more`): the notes above, and a
+  "tapped for mana" trigger. What the caller leaves out can only help, so a yes
   stands. What could also hurt, a replacement of the mana, is not asked at all;
 - only a card the payment itself puts into the graveyard could pay a graveyard cost
   (`Question::fed`);
@@ -1044,7 +1060,8 @@ still put cards there.
 
 **Checked** against a player that makes every activation in every order: `payable_search/judge.rs`
 on the invented cards, from every position the player reaches, and `tests/judge.rs` on dealt
-questions with the shapes those cards leave out. Each plan is played out as well.
+questions with the shapes those cards leave out. Each plan is played out as well. What it says on
+boards of real cards is counted by `offers --boards --windows --judged`.
 
 #### Activation cost parts
 
