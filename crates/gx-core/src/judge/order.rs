@@ -22,6 +22,8 @@ pub(super) struct Left {
     /// Objects not tapped yet for the cost they were given to, and not gone yet.
     tap: u32,
     pub(super) here: u32,
+    /// Cards a mana ability put into the graveyard that a later cost takes.
+    fell: u32,
 }
 
 /// Writes the activations of `s` into `plan` in an order that works; `false` when there is none.
@@ -74,6 +76,7 @@ impl Left {
             reps: s.reps,
             tap: (0..OBJS).filter(helper).fold(0, |m, x| m | 1 << x),
             here: u32::MAX,
+            fell: 0,
         }
     }
 
@@ -90,25 +93,10 @@ impl Left {
         let (mut took, mut tapped, mut gone) = ([0u32; TAKES], 0u32, 0u32);
         for how in [How::Tap, How::Leave, How::Exile, How::Yard] {
             for (k, t) in took.iter_mut().enumerate() {
-                let (n, from, h) = s.take(u, k);
-                if (n > 0, h) != (true, how) {
+                if s.take(u, k).0 == 0 || s.take(u, k).2 != how {
                     continue;
                 }
-                let p = part(u, k);
-                let given = |&x: &usize| match how {
-                    How::Tap => s.tap_of(x) == p && self.tap >> x & 1 != 0,
-                    _ => s.leave_of(x) == p && self.done(s, x, (u, times), tapped),
-                };
-                let [first, then, rest] = self.turns(s, (u, times), how, from & self.here);
-                *t = bits(first)
-                    .chain(bits(then))
-                    .chain(bits(rest))
-                    .filter(given)
-                    .take(n.into())
-                    .fold(0, |m, x| m | 1 << x);
-                if t.count_ones() < n.into() {
-                    return None;
-                }
+                *t = self.taken(s, (u, times), k, tapped)?;
                 (tapped, gone) = if how == How::Tap {
                     (tapped | *t, gone)
                 } else {
@@ -123,7 +111,7 @@ impl Left {
             gone |= 1 << a.obj;
         }
         self.tap &= !tapped;
-        self.here &= !gone;
+        self.leave(s, gone);
         if let Some(r) = self.reps.get_mut(u) {
             *r -= times;
         }
@@ -132,6 +120,29 @@ impl Left {
             times,
             took,
         })
+    }
+
+    /// The objects cost part `k` of ability `u` takes now, `tapped` being taken already; `None` when
+    /// too few are free to go.
+    fn taken(&self, s: &Search<'_>, u: (usize, u8), k: usize, tapped: u32) -> Option<u32> {
+        let ((n, from, how), p) = (s.take(u.0, k), part(u.0, k));
+        let fell = if how == How::Yard { self.fell } else { 0 };
+        let given = |&x: &usize| match how {
+            How::Tap => s.tap_of(x) == p && self.tap >> x & 1 != 0,
+            _ if fell >> x & 1 != 0 => s.yard_of(x) == p,
+            _ => s.leave_of(x) == p && self.done(s, x, u, tapped),
+        };
+        let [first, then, rest] = self.turns(s, u, how, from & (self.here | fell));
+        let turns = bits(first).chain(bits(then)).chain(bits(rest));
+        let t = set(turns.filter(given).take(n.into()));
+        (t.count_ones() >= n.into()).then_some(t)
+    }
+
+    /// The objects `gone` leave; those a later graveyard cost takes are there for it.
+    fn leave(&mut self, s: &Search<'_>, gone: u32) {
+        let later = |&x: &usize| (gone & self.here) >> x & 1 != 0 && s.yard_of(x) != NONE;
+        self.fell = (self.fell & !gone) | set((0..OBJS).filter(later));
+        self.here &= !gone;
     }
 
     /// The objects `from` that ability `u` may take, in the order it takes them: first what stands

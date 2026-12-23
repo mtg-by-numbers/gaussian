@@ -53,13 +53,14 @@ pub enum How {
     Leave,
     /// Moves it away, but not there: an exile from the hand (CR 406.2).
     Exile,
-    /// Moves a graveyard card away (CR 406.2). A card the payment itself puts there counts for
-    /// it too, which the search does not follow ([`Question::fed`]).
+    /// Moves a graveyard card away (CR 406.2), one there or one a mana ability of the same
+    /// payment put there before (CR 601.2g).
     Yard,
 }
 
 /// `n` of the objects `from` (a bit each), taken by one part of a cost: for [`How::Yard`] of
-/// those in the graveyard, else of those that are not.
+/// those in the graveyard and those that go there when they are given up, else of those that are
+/// not there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Take {
     pub from: u32,
@@ -160,8 +161,8 @@ pub struct Question<'a> {
     pub delve: u32,
     /// Whether the total can be paid with delve at all: `delve` is empty too while no card is there.
     pub delves: bool,
-    /// Whether the payment itself can put a card into the graveyard that a [`How::Yard`] take
-    /// could take.
+    /// Whether the payment can put a card into the graveyard that a [`How::Yard`] take could take
+    /// and does not name, or the play's own cost can put one there.
     pub fed: bool,
     /// Whether the question leaves out something that could only help to pay (a
     /// "tapped for mana" trigger). What could also hurt is no question

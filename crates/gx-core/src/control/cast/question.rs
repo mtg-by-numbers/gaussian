@@ -3,6 +3,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
+use gx_prog::filter::Filter;
 use gx_prog::spell::{Leg, leg};
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
@@ -14,7 +15,7 @@ use super::super::question::{Asked, Skip, how, passive};
 use super::super::resolve::splice;
 use super::super::{Ctx, FrameRef, GameStore};
 use super::{convoke, costs, delve, flex};
-use crate::judge::{Take, Use, Yield};
+use crate::judge::{How, Take, Use, Yield};
 
 /// The cast in frame `f`, at its mana window: what its cost still takes, and what still helps.
 pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -68,6 +69,7 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })?;
     room?;
     let n = u8::try_from(l.n).map_err(|_| Skip::Room)?;
+    a.picky |= how == How::Yard && l.filter != Filter::ANY;
     a.add_own(Take { from, n, how })
 }
 
