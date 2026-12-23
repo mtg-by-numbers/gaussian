@@ -23,13 +23,14 @@ impl<G: Layout> Game<G> {
         let got = super::super::oracle::printed::select_printed(
             &self.prog, &v, slot, cf, n, chosen, producing,
         );
-        // An object with something attached may hold a grant we do not compile:
+        // An object with something attached, and no grant from it, may hold one we do not compile:
         // no such line is then a gap of ours, not an illegal activation
         // (CR 113.10a).
         let held = gx_state::event::emit::attached_to(self.g.regions().slots, slot)
             .next()
             .is_some();
-        if got == Printed::Absent && held {
+        let granted = gx_view::chars::grants_at(v.chars, slot).1 != 0;
+        if got == Printed::Absent && held && !granted {
             return Printed::Missing;
         }
         got

@@ -272,6 +272,16 @@ fn companion(prev: &gx_front::ir::ability::Ability, a: &gx_front::ir::ability::A
                 event: TriggerEvent::BecomesBlocked(y),
                 body: b1,
             },
+        )
+        | (
+            Ability::Triggered {
+                event: TriggerEvent::BecomesBlocked(x),
+                body: b0,
+            },
+            Ability::Triggered {
+                event: TriggerEvent::Blocks(y),
+                body: b1,
+            },
         ) => me(x) && me(y) && b0 == b1,
         (Ability::Enter(e), Ability::Triggered { body, .. }) => {
             !e.counters.is_empty()

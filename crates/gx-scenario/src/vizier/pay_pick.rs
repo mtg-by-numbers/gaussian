@@ -5,6 +5,7 @@
 use super::Driver;
 use super::drive::PASSES;
 use crate::dsl::{Arg, Verb};
+use crate::run::engine::Options;
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Payment, Target};
 
@@ -113,6 +114,11 @@ impl Driver<'_> {
         Ok(targs)
     }
 
+    fn asks_one_of(&mut self) -> Result<bool, Refusal> {
+        let asked = self.pending_choice()?;
+        Ok(asked.is_some_and(|p| p.options == Some(Options::OneOf)))
+    }
+
     /// The modes (one-based, CR 700.2) and then the targets (CR 601.2c) a case
     /// names for the activation just made, as the engine poses them.
     pub(super) fn answer_activation(
@@ -121,12 +127,21 @@ impl Driver<'_> {
         modes: &[u32],
         late: &[Arg],
     ) -> Result<(), Refusal> {
-        for m in modes {
+        for (i, m) in modes.iter().enumerate() {
             if self
                 .pending_choice()?
                 .is_some_and(|p| p.topic == "announce")
             {
                 self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(*m) - 1)])?;
+                continue;
+            }
+            // The colour of a mana ability, asked as it resolves (CR 605.3b): once
+            // for each mana of "any combination", all of which take the last one named.
+            while self.asks_one_of()? {
+                self.choose_number(by, i64::from(*m))?;
+                if i + 1 < modes.len() {
+                    break;
+                }
             }
         }
         for t in late.chunks(2) {

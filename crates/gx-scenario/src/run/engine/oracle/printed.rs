@@ -146,6 +146,36 @@ fn pick_in_group(
     }
 }
 
+/// The place among the granted activated abilities of the `offset`-th ability
+/// granted to `slot`, triggers and keywords counted in the order they were
+/// granted (CR 113.10a), and a granted ward before them all (CR 702.21a):
+/// `Some(None)` when that one is not activated, `None` when only activated
+/// abilities are granted or there is no such one.
+fn granted_place(
+    prog: &super::super::Prog,
+    view: &gx_view::derive::View<'_>,
+    (slot, card, face): (usize, u16, u8),
+    offset: usize,
+) -> Option<Option<usize>> {
+    use gx_view::ce::part::Program;
+    let (head, count) = gx_view::chars::grants_at(view.chars, slot);
+    let has = gx_view::chars::keywords(&gx_view::chars::entry_at(view.chars, slot));
+    let gained = has & !prog.face(card, face).keywords;
+    let ward = gained & gx_view::chars::kw::WARD != 0;
+    let mut lines: Vec<Option<usize>> = if ward { vec![None] } else { Vec::new() };
+    let (mut activated, mut other) = (0, ward);
+    for r in gx_view::chars::granted_routines(view.chars_spill, head, count) {
+        if prog.ability_by_routine(r).is_some() {
+            lines.push(Some(activated));
+            activated += 1;
+        } else {
+            lines.push(None);
+            other = true;
+        }
+    }
+    other.then(|| lines.get(offset).copied()).flatten()
+}
+
 /// Resolves the `offset`-th logical granted activated ability on `slot`,
 /// optionally filtered to a mana type `0..6` (CR 113.10a, 605.1a).
 fn select_granted(
@@ -310,6 +340,11 @@ pub(in crate::run::engine) fn select_printed(
             }
         }
         (PrintedLine::Past { end, offset }, None) => {
+            let offset = match granted_place(prog, view, (slot, card, face), offset) {
+                Some(Some(at)) => at,
+                Some(None) => return Printed::Other,
+                None => offset,
+            };
             let Ok(idx) = u8::try_from(end + offset) else {
                 return Printed::Missing;
             };

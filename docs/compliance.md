@@ -311,6 +311,12 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   the meld already made is accepted;
 - a list that puts cards on the top or the bottom of a library is one order and one identity epoch
   however many decisions the engine asks, and may name every card on offer (CR 401.4);
+- a mode named with a mana ability is the colour it asks for as it resolves, the same for each mana of
+  "any combination" (CR 605.3b); `choice N = color C` is read when the case's next number says that colour;
+- `$created_copy_N` is the N-th copy of a spell on the stack (CR 707.10), `$created_ability_N` as an answer
+  takes that ability's "you may" (CR 608.2d), and the name of a token that is gone passes to the next token;
+- an object named for a cost the spell does not have, and a back face nothing allows to be cast, are illegal
+  (CR 601.2h, 712.8);
 - an attack first passes on to the actor's declaration and, without `hold`, runs combat past its
   end-of-combat step into the postcombat main phase with no blockers declared; a block passes on to
   declare-blockers and leaves combat open for follow-up actions, finishing combat into the
@@ -359,9 +365,9 @@ gift and its enters trigger (CR 702.174b), fading's and vanishing's entry counte
 (CR 702.32a, 702.63a), offspring's and squad's cost and the trigger that makes their tokens
 (CR 702.157a, 702.175a), "cast or copy" as a trigger on each (CR 601.2i, 707.10), and keywords joined by a comma or a semicolon, or
 protection from two qualities in one line (CR 702.16a). A prototype inset takes no number
-(CR 719.2). When `N` is past the printed lines and
-the object has no ability there now (nothing granted, nothing attached that might grant one), the
-activation is illegal (CR 113.1, 602.1): with something attached the answer stays unsupported,
+(CR 719.2). Granted lines count granted triggers and, first, a granted ward (CR 113.10a, 702.21a).
+When `N` is past the printed lines and the object has no ability there now, the activation is
+illegal (CR 113.1, 602.1); with something attached and nothing granted the answer stays unsupported,
 since a grant we do not compile cannot be told from none.
 
 The two directives need no answer from a player. `checkpoint` saves and restores the game: the
@@ -416,7 +422,7 @@ or state. The kinds below are found before a game is built.
 | `action:choosing-exile` | an exile cost chosen in a cast |
 | `action:cancel` | backing out of a decision |
 | `state:player` | counters of a kind other than poison, rad and energy (the store holds only those on a player, CR 122.1), tallies, outside-game cards, companions |
-| `action:face` | casting a back face by name on a card that is not an adventure, omen, modal double-faced or prototype card (a transforming card, a split card, a card cast from the graveyard as its back, CR 702.146), or an activation that names a face |
+| `action:face` | casting a back face by name on a card that is not an adventure, omen, modal double-faced or prototype card (a split card), or an activation that names a face |
 | `action:attack-band` | a band |
 | `action:begin_cast` | a `begin_cast` with anything after the card |
 | `action:variables` | a variable answered with a value that is not a number |
