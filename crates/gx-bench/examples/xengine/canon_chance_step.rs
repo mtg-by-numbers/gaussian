@@ -14,6 +14,7 @@ use std::collections::VecDeque;
 
 use gx_bench::transition::n4::St;
 use gx_core::control::{Decision, Env, Outcome, StepError, apply};
+use gx_oracle::canon::REF_NONE;
 use gx_state::event::{EmitStore, Purpose, SourceFlag};
 use gx_state::journal::{Full, FullLog, FullMark};
 use gx_state::rng::{ChanceError, ChanceSource};
@@ -87,31 +88,40 @@ struct Told1 {
     slots: Vec<u16>,
     named: Vec<u16>,
     left: usize,
+    /// How many tokens lie at the bottom, until they cease to exist.
+    tokens: usize,
     line: String,
 }
 
-/// The order that makes the library `have` (by ref, top first) the partner's:
-/// the cards its record no longer holds on top, as they left, then its library
-/// (`theirs`). With the order, the refs the positions take: a card that left
+/// The order that makes the library `have` (by ref, top first; a token has
+/// [`REF_NONE`]) the partner's: the cards its record no longer holds on top, as
+/// they left, then its library (`theirs`), then the tokens, which the partner's
+/// library never holds: they cease to exist before anyone looks (CR 111.7,
+/// 111.8, 704.5d). With the order, the refs the positions take: a card that left
 /// keeps its own, the rest take the partner's. `None` when the cards differ or
 /// not exactly `left` of them are missing.
 fn told_order(have: &[u16], theirs: &Supplied, left: usize) -> Option<(Vec<u16>, Vec<u16>)> {
+    let tokens = have.iter().filter(|&&r| r == REF_NONE).count();
     let end: Vec<u16> = theirs
         .perm
         .iter()
         .map(|&p| theirs.refs.get(usize::from(p)).copied())
         .collect::<Option<_>>()?;
-    let mut cards: Vec<u16> = have.iter().copied().filter(|r| !end.contains(r)).collect();
-    if cards.len() != left || cards.len() + end.len() != have.len() {
+    let gone = |r: &u16| *r != REF_NONE && !end.contains(r);
+    let mut cards: Vec<u16> = have.iter().copied().filter(gone).collect();
+    if cards.len() != left || cards.len() + end.len() + tokens != have.len() {
         return None;
     }
     cards.sort_unstable();
     let mut named = cards.clone();
     cards.extend_from_slice(&end);
     named.extend_from_slice(&theirs.refs);
+    named.resize(have.len(), REF_NONE);
+    let last = (0..have.len()).filter(|&i| have[i] == REF_NONE).map(Some);
     let order = cards
         .iter()
         .map(|c| have.iter().position(|h| h == c))
+        .chain(last)
         .map(|i| i.and_then(|i| u16::try_from(i).ok()))
         .collect::<Option<_>>()?;
     Some((order, named))
@@ -218,9 +228,14 @@ impl<P: Program> CanonSession<'_, P> {
                     let theirs = self.out.chance.follow.as_ref()?.shuffles(*seat, self.k);
                     let own =
                         |w: &&StepDraw| matches!(w, StepDraw::Shuffle { seat: s, .. } if s == seat);
+                    let have: Vec<u16> = before
+                        .iter()
+                        .map(|&s| self.refs.dealt_ref(s).unwrap_or(REF_NONE))
+                        .collect();
+                    let tokens = have.iter().filter(|&&r| r == REF_NONE).count();
                     let gone = theirs
                         .first()
-                        .and_then(|t| before.len().checked_sub(t.perm.len()));
+                        .and_then(|t| (before.len() - tokens).checked_sub(t.perm.len()));
                     let Some(gone) = gone.filter(|&n| n > 0 || !left.is_empty()) else {
                         told.give.push_back(Give::Order(order.clone()));
                         continue;
@@ -228,10 +243,6 @@ impl<P: Program> CanonSession<'_, P> {
                     if theirs.len() != 1 || draws.iter().filter(own).count() != 1 {
                         return None;
                     }
-                    let have: Vec<u16> = before
-                        .iter()
-                        .map(|&s| self.refs.ref_of(self.g, s))
-                        .collect::<Option<_>>()?;
                     let (order, named) = told_order(&have, &theirs[0], gone)?;
                     let rec = ShuffleRec {
                         seat: *seat,
@@ -243,6 +254,7 @@ impl<P: Program> CanonSession<'_, P> {
                         slots: before.clone(),
                         named,
                         left: gone,
+                        tokens,
                         line: r_line(self.out.game_idx, self.k, &rec, Some(&have)),
                     });
                     told.give.push_back(Give::Order(order));
@@ -277,7 +289,11 @@ impl<P: Program> CanonSession<'_, P> {
         // puts a revealed card onto the battlefield.
         let fits = |t: &Told1| {
             let end = libs.get(usize::from(t.seat));
-            end.is_some_and(|l| (0..=t.left).any(|n| *l == t.slots[n..]))
+            let stands = |l: &Vec<u16>, m: usize| {
+                let slots = &t.slots[..t.slots.len() - m];
+                (0..=t.left).any(|n| *l == slots[n..])
+            };
+            end.is_some_and(|l| stands(l, 0) || stands(l, t.tokens))
         };
         let r = EmitStore::regions(self.g);
         let held = |s: &u16| {
@@ -327,6 +343,12 @@ mod tests {
         assert_eq!(named, [17, 19, 16, 18, 20]);
         assert_eq!(told_order(&have, &theirs, 1), None, "one card too many");
         assert_eq!(told_order(&[16, 17, 18, 19, 21], &theirs, 2), None);
+        // A token shuffled in is under the partner's library (CR 111.7).
+        let token = [16, REF_NONE, 18, 19, 20];
+        let (order, named) = told_order(&token, &theirs, 1).unwrap();
+        assert_eq!(order, [3, 4, 0, 2, 1]);
+        assert_eq!(named, [19, 16, 18, 20, REF_NONE]);
+        assert_eq!(told_order(&token, &theirs, 2), None);
     }
 
     #[test]
