@@ -11,8 +11,11 @@ group! {
     /// only those that pass its filter (wrong, CR 601.2f, 113.10).
     CostTargetsFilterIgnored,
     /// A targeting cost modifier applies once however many of the spell's
-    /// distinct targets pass it (wrong, CR 113.10, 118.7).
+    /// distinct targets pass it, also when each has the ability (wrong, CR 113.10, 118.7).
     CostTargetsCountedOnce,
+    /// A cost modifier about the spell applies again for each further target
+    /// that passes it (wrong, CR 601.2f).
+    CostTargetsCountedEach,
     /// The cost a target adds is not looked at when it is offered, nor when a spell
     /// that can target nothing else is listed (wrong, CR 601.2c, 601.2f, 601.2h; #7013).
     TargetTaxUnread,
@@ -25,6 +28,7 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::CostTargetsFilterIgnored, "cost-targets-filter-ignored"),
     (M::CostTargetsCountedOnce, "cost-targets-counted-once"),
+    (M::CostTargetsCountedEach, "cost-targets-counted-each"),
     (M::TargetTaxUnread, "target-tax-unread"),
     (M::TargetTaxInDoubtHides, "target-tax-in-doubt-hides"),
 ];
@@ -43,7 +47,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CostTargetsCountedOnce,
         &["601.2f"],
-        &["a-real-spell-at-two-flying-creatures-costs-two-more-for-each"],
+        &[
+            "a-real-spell-at-two-flying-creatures-costs-two-more-for-each",
+            "a-real-tax-on-the-spell-and-one-each-target-has-add-up-by-their-own-count",
+        ],
+    ),
+    (
+        M::CostTargetsCountedEach,
+        &["601.2f"],
+        &[
+            "a-real-tax-on-the-spell-is-paid-once-for-two-targets-and-the-second-stays-offered",
+            "a-real-tax-on-the-spell-is-paid-once-to-each-of-two-players-who-have-it",
+            "a-real-tax-on-the-spell-and-one-each-target-has-add-up-by-their-own-count",
+            "a-real-tax-on-spells-at-commanders-is-paid-once-for-two-of-them",
+            "a-real-reduction-of-the-spell-is-taken-once-for-two-creature-targets",
+        ],
     ),
     (
         M::TargetTaxUnread,
@@ -68,6 +86,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::CostTargetsFilterIgnored, "gx-core::control::cast::costmods"),
     (M::CostTargetsCountedOnce, "gx-core::control::cast::costmods"),
+    (M::CostTargetsCountedEach, "gx-core::control::cast::costmods"),
     (M::TargetTaxUnread, "gx-core::control::cast::costmods"),
     (M::TargetTaxInDoubtHides, "gx-core::control::cast::costmods"),
 ];

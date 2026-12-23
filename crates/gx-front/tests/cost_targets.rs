@@ -1,15 +1,18 @@
 //! "Spells your opponents cast that target <objects> cost {2} more" (CR 115.1,
 //! 601.2c, 601.2f): the release's `TargetsAny(Objects(set))` spell filter of a
 //! `SpellCost` rule lowers to `Filter::HasTargetMatching`; granted to "creatures you
-//! control with flying" (CR 613.1f, 113.10) it is one row of the granting permanent
-//! over those creatures. A set that is not battlefield objects, and "this" outside
+//! control with flying" (CR 613.1f, 113.10) it is a static that grants the cost rule over
+//! spells that target "this", so the compiler can tell an ability each creature has from one
+//! effect about the spell (CR 601.2f). A set that is not battlefield objects, and "this" outside
 //! a grant, refuse.
 
 gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
+use gx_front::ir::change::Change;
 use gx_front::ir::costred::Who;
-use gx_front::ir::filter::Filter;
+use gx_front::ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use gx_front::ir::statics::Scope;
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
@@ -59,17 +62,25 @@ fn lowered(c: &FaceRec) -> Result<Ability, String> {
     }
 }
 
-/// The granted form is one opponents' cost increase over the grantees' filter.
+/// The granted form is a grant to the grantees of an opponents' cost increase over spells
+/// that target the grantee itself.
 #[test]
-fn a_granted_this_is_the_grantees_filter() {
-    let Ok(Ability::CostMod(m)) = lowered(&card(&rule("Objects", THIS), FLIERS)) else {
-        panic!("a cost modifier expected");
+fn a_granted_this_is_an_ability_of_each_grantee() {
+    let Ok(Ability::Static(s)) = lowered(&card(&rule("Objects", THIS), FLIERS)) else {
+        panic!("a static expected");
+    };
+    let Scope::Objects(ObjSet::Zone { zone: Zone::Battlefield, players: None, filter }) = &s.scope else {
+        panic!("a battlefield set expected, got {:?}", s.scope);
+    };
+    assert_ne!(*filter, Filter::Any, "the grantees are the set of the card");
+    let [Change::GrantAbility(a)] = s.changes.as_slice() else {
+        panic!("one grant expected, got {:?}", s.changes);
+    };
+    let Ability::CostMod(m) = &**a else {
+        panic!("a cost modifier expected, got {a:?}");
     };
     assert_eq!((m.who, m.increase, m.pips.clone()), (Who::Opponents, true, vec![(None, 2)]));
-    let Filter::HasTargetMatching(of) = &m.spells else {
-        panic!("targets filter expected, got {:?}", m.spells);
-    };
-    assert!(matches!(&**of, Filter::AllOf(v) if v.contains(&Filter::Zone(gx_front::ir::filter::Zone::Battlefield))));
+    assert_eq!(m.spells, Filter::HasTargetMatching(Box::new(Filter::SameObject(ObjRef::Source))));
 }
 
 /// Outside a grant a battlefield set lowers as it is, and "this" has no grantee.

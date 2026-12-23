@@ -21,9 +21,10 @@
 //! release spells `TargetsAny(Objects(set))` lowers to [`Filter::HasTargetMatching`]
 //! over the battlefield objects of the set (a cost change for opponents' spells
 //! aimed at your creatures). The form granted to a class of permanents
-//! (CR 613.1f, 113.10) is the same row on the granting permanent with the
-//! grantees as the set: each grantee has its own ability, so the row applies once
-//! for each distinct grantee a spell targets. Any other set (a player, a spell,
+//! (CR 613.1f, 113.10) is a static that grants the cost change over spells that
+//! target "this": each grantee has its own ability, so it applies once for each
+//! distinct grantee a spell targets, where the ungranted form is one effect about
+//! the spell (CR 601.2f). Any other set (a player, a spell,
 //! this object) keeps its refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -33,9 +34,11 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::casting::Pips;
+use gx_ir::change::Change;
 use gx_ir::costred::{CostMod, Scale, Who};
 use gx_ir::effect::{Counter, Mana};
-use gx_ir::filter::{Colour, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::statics::{Scope, StaticAbility};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -54,7 +57,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "costred/7";
+pub const VERSION: &str = "costred/8";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -242,29 +245,25 @@ fn is_this(set: &Value) -> bool {
     kind(set) == Some("One") && kind(args(set)) == Some("Source")
 }
 
-/// The spell filter of a `SpellCost` rule: `TargetsAny` over `grantee` when the
-/// rule is granted and names "this", over its own battlefield set otherwise.
-fn spells_of(v: &Value, grantee: Option<&Filter>) -> Result<Filter, Refusal> {
+/// The spell filter of a `SpellCost` rule: `TargetsAny` over "this", the grantee, when
+/// the rule is `granted` (CR 113.10), over its own battlefield set otherwise.
+fn spells_of(v: &Value, granted: bool) -> Result<Filter, Refusal> {
     let Some(s) = targets_set(v) else {
         return filter(v);
     };
-    let f = match grantee {
-        Some(g) if is_this(s) => g.clone(),
-        Some(_) => return Err(shape("spell targets set")),
-        None => battlefield_set(s)?,
+    let f = match granted {
+        true if is_this(s) => Filter::SameObject(ObjRef::Source),
+        true => return Err(shape("spell targets set")),
+        false => battlefield_set(s)?,
     };
     Ok(Filter::HasTargetMatching(Box::new(f)))
 }
 
 fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
-    lower_with(rule, affected, None)
+    lower_with(rule, affected, false)
 }
 
-fn lower_with(
-    rule: &Value,
-    affected: &Value,
-    grantee: Option<&Filter>,
-) -> Result<Ability, Refusal> {
+fn lower_with(rule: &Value, affected: &Value, granted: bool) -> Result<Ability, Refusal> {
     let m = rule.get("modifier").unwrap_or(&Value::Null);
     let (mk, body) = only(m).ok_or_else(|| shape("cost modifier"))?;
     let increase = mk == "Increase";
@@ -280,7 +279,7 @@ fn lower_with(
     }
     Ok(Ability::CostMod(Box::new(CostMod {
         who,
-        spells: spells_of(rule.get("spells").unwrap_or(&Value::Null), grantee)?,
+        spells: spells_of(rule.get("spells").unwrap_or(&Value::Null), granted)?,
         pips,
         increase,
         scale,
@@ -419,7 +418,7 @@ fn granted_affinity_of(x: &Value, objs: &Value, m: &Value) -> Result<Ability, Re
 }
 
 /// A static that grants its objects a cost rule over spells that target "this"
-/// (CR 613.1f, 113.10): the cost row on the granting permanent, over the grantees.
+/// (CR 613.1f, 113.10): a static of the granting permanent whose one change is the grant.
 fn granted_targeting(x: &Value) -> Option<Result<Ability, Refusal>> {
     let objs = x.get("affected")?.get("Objects")?;
     let [c] = x.get("changes")?.arr()? else {
@@ -442,8 +441,13 @@ fn granted_targeting(x: &Value) -> Option<Result<Ability, Refusal>> {
         if kind(inner) != Some("Ordinary") {
             return Err(shape("cost granted static"));
         }
-        let grantees = battlefield_set(objs)?;
-        lower_with(rule, affected, Some(&grantees))
+        battlefield_set(objs)?;
+        let given = lower_with(rule, affected, true)?;
+        Ok(Ability::Static(StaticAbility {
+            scope: Scope::Objects(set(objs)?),
+            changes: vec![Change::GrantAbility(Box::new(given))],
+            cond: None,
+        }))
     })())
 }
 

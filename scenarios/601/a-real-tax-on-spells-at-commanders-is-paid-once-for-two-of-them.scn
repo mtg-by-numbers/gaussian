@@ -1,0 +1,33 @@
+# A real creature (Oracle id ddf38a32-302a-4658-9eaf-b813ebe275c9) has one effect about the
+# spell: what an opponent casts at a commander its controller controls costs {3} more,
+# however many of the targets are such (CR 601.2f, 903.3). Its controller has two, itself
+# and another. A real {U} spell with two targets (e51680d1-3e6c-4d1b-9705-36f73d7328cf), at
+# both, costs {3}{U}: four of eight mana are left.
+scenario a-real-tax-on-spells-at-commanders-is-paid-once-for-two-of-them
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost target oracle multiplayer
+def "Stand-in Familiar" oracle ddf38a32-302a-4658-9eaf-b813ebe275c9
+def "Stand-in Cub" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Duo" oracle e51680d1-3e6c-4d1b-9705-36f73d7328cf
+
+[setup]
+card p1 battlefield "Stand-in Familiar" commander as @familiar
+card p1 battlefield "Stand-in Cub" commander as @cub
+card p2 hand "Stand-in Duo" as @duo
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+mana p2 {U}{U}{U}{U}{U}{U}{U}{U}
+
+[actions]
+p2 cast @duo target @familiar target @cub
+
+[expect]
+zone @duo stack
+pool p2 4

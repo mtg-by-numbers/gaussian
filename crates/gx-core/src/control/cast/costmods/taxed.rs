@@ -28,7 +28,8 @@ use super::super::candidates::{candidates, listed, upto};
 use super::super::convoke::TapPay;
 use super::super::origin::target_match::records;
 use super::super::{FLAGS, SLOT_BASE, flag, total};
-use super::{Active, Listing, apply_active};
+use super::targeting::Hits;
+use super::{Active, Listing, MAX_ACTIVE, apply_active};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::question::{self, Asked, Skip};
 use crate::control::{Ctx, FrameRef, GameStore, StepError, admit, commander};
@@ -128,11 +129,11 @@ impl Asker {
 }
 
 /// Of the objects in `at`, those whose added cost makes the total one `total_of` gives that
-/// cannot be paid.
+/// cannot be paid. `chosen`: the targets the spell has, which give the hits `before`.
 fn unpayable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     active: &Active,
-    (at, chosen): (&Set, &[u32]),
+    (at, chosen, before): (&Set, &[u32], &Hits),
     ask: &mut Asker,
     mut total_of: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, &Pips) -> Result<Option<Pips>, StepError>,
 ) -> Result<Set, StepError> {
@@ -149,7 +150,7 @@ fn unpayable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if chosen.contains(&v.to_u32()) {
             continue;
         }
-        let more = active.added_by(cx, v)?;
+        let more = active.added_by(cx, v, before)?;
         if more == [0; 8] {
             continue;
         }
@@ -219,7 +220,9 @@ fn refused_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // A cast with a spliced card, whose cost is more yet, is not asked about.
     let mut ask = Asker::new(question::window(cx, f, Yield::default()));
     let chosen = chosen.get(..i).unwrap_or(&[]);
-    let out = unpayable(cx, &active, (&place.objects, chosen), &mut ask, |cx, m| {
+    let before = active.target_hits(cx, o)?;
+    let at = (&place.objects, chosen, &before);
+    let out = unpayable(cx, &active, at, &mut ask, |cx, m| {
         let t = total::locked_with(cx, f, o, spell, &[0; 8], (1, *m))?;
         Ok(t.map(|t| t.saturating_pips()))
     })?;
@@ -346,7 +349,8 @@ fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 ask.insert(Asker::new(question::listed(cx, seat, (slot, tap), admit)))
             }
         };
-        let out = unpayable(cx, active, (&place.objects, &[]), ask, |_, m| {
+        let at = (&place.objects, &[][..], &[0; MAX_ACTIVE]);
+        let out = unpayable(cx, active, at, ask, |_, m| {
             let adds = [spell.additional, *m];
             Ok(Some(crate::cost::total_any(
                 &base,
