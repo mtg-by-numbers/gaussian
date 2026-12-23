@@ -586,7 +586,8 @@ checks a `DamageDealt` row before its probe: a live damaged permanent whose
 plain replacement entries (616.1) cannot change the outcome, and those are
 not probed. A prevention that does something when applied is different: a
 shield is used up (CR 615.7), a static prevention removes or puts counters or
-has another rider (615.5). The row is probed and those entries are the
+has another rider (615.5), and a shield counter's prevention removes the counter
+(122.1c). The row is probed and those entries are the
 candidates of the 616.1 choice, asked of the damaged object's controller.
 Applying one does its work and protection then prevents what is left;
 declining one is protection first, so nothing of it happens (no split amount).

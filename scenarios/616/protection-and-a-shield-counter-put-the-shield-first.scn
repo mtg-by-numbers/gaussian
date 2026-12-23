@@ -1,0 +1,48 @@
+# A shield counter's prevention and protection's are two prevention effects on
+# the same damage (CR 122.1c, 702.16e, 615.1a), so the creature's controller
+# chooses which applies first (CR 616.1, 616.1e). The shield counter's first: the
+# damage is prevented and one counter is removed.
+scenario protection-and-a-shield-counter-put-the-shield-first
+cites 616.1 122.1c 702.16e
+source cr-rule 616.1
+seats 4
+format commander
+tag counters replace damage keyword
+def "Pale Knight" creature 2/2 protection B
+def "Ink Wolf" creature 3/3 colour B
+
+[setup]
+card p1 battlefield "Pale Knight" as @c counter shield 2
+card p2 battlefield "Ink Wolf" as @h
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @h p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @c @h
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c
+
+[expect]
+counter @c shield 1
+damage @c 0
+zone @c battlefield

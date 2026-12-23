@@ -25,6 +25,9 @@ group! {
     /// against protection: protection applies and nobody is asked (wrong,
     /// CR 616.1, 702.16e). A shield still is.
     ShieldsOnlyOrdered,
+    /// A shield counter's prevention is not ordered against protection:
+    /// protection applies and nobody is asked (wrong, CR 616.1, 122.1c).
+    ShieldCounterNotOrdered,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -45,6 +48,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OneChangePerSource, "prevention-rider-per-source"),
     (M::ShieldPerSource, "shield-counter-per-source"),
     (M::ShieldsOnlyOrdered, "protection-orders-shields-only"),
+    (M::ShieldCounterNotOrdered, "protection-passes-over-shield-counter"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -97,6 +101,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-creatures-hit-together-choose-in-turn-order",
         ],
     ),
+    (
+        M::ShieldCounterNotOrdered,
+        &["616.1", "616.1f"],
+        &[
+            "protection-and-a-shield-counter-put-the-shield-first",
+            "protection-and-a-shield-counter-put-protection-first",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -108,4 +120,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OneChangePerSource, "gx-core::replace"),
     (M::ShieldPerSource, "gx-core::replace"),
     (M::ShieldsOnlyOrdered, "gx-core::replace"),
+    (M::ShieldCounterNotOrdered, "gx-core::replace"),
 ];

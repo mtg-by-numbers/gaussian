@@ -72,6 +72,7 @@ pub mod yard_grant;
 pub use bits::{count, first, from_bytes, has, insert, is_empty, remove, to_bytes};
 pub use commander::{COMMANDER_ZQ, commander_def, commander_here};
 pub use commander::{commander_draw_def, commander_drawable};
+pub use counters::defs_of as counter_defs;
 pub use counters::{finality_def, shield_damage_def, shield_destroy_def};
 pub use defs::defs;
 pub use unearth::{unearth_def, unearth_here};

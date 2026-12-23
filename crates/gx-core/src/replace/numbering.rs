@@ -5,13 +5,13 @@ use gx_state::zone::status;
 use gx_view::ce::part::Program;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Source};
-use gx_view::repl_index::{self, NIL, ReplIndex, defs};
+use gx_view::repl_index::{self, NIL, ReplDef, ReplIndex, defs};
 
 /// Whether the current `repl_index` in `d` follows 07's pinned entry
 /// numbering ("Entry numbering"): the battlefield and command-zone emblem
-/// indexed slots in slot order, each slot's definitions in definition order, a
-/// commander's 903.9b rules entry after its slot's own (any zone but the
-/// command zone), an unearthed permanent's 702.84a rules entry after that, then
+/// indexed slots in slot order, each slot's definitions in definition order, its
+/// counters' rules entries (122.1c, 122.1h) after them, a commander's 903.9b
+/// rules entry after those (any zone but the command zone), an unearthed permanent's 702.84a rules entry after that, then
 /// the live shield rows in row order, with nothing else live. A slot is indexed
 /// when it is neither phased out nor face down and its `chars` entry has not
 /// lost all abilities (CR 613.1f; the same test as the refresh). A `Replace` frame's sets and a
@@ -49,15 +49,12 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
             && !lost(si)
             && let Some((card, face)) = chars::ability_face(prog, copies, slot, ch.chars, si)
         {
-            for def in defs(prog, card, face)
-                .iter()
-                .filter(|d| repl_index::everywhere::on_battlefield(d))
-            {
-                if idx.entry(i) != repl_index::entry_of(def, src, NIL) {
-                    return false;
-                }
-                i += 1;
-            }
+            let own = defs(prog, card, face).iter().copied();
+            let own = own.filter(repl_index::everywhere::on_battlefield);
+            let Some(next) = numbered(&idx, i, src, own) else {
+                return false;
+            };
+            i = next;
         } else if (prog.has_repl_defs() || slot.card >= repl_index::stub::FIRST)
             && slot.zone != gx_state::zone::NONE
             && slot.status & hidden == 0
@@ -66,15 +63,12 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
         {
             // CR 113.6, 702.52a: outside the battlefield, definitions that
             // function in every zone or in the owner's graveyard.
-            for def in defs(prog, card, face)
-                .iter()
-                .filter(|d| repl_index::everywhere::active_off_bf(d, slot))
-            {
-                if idx.entry(i) != repl_index::entry_of(def, src, NIL) {
-                    return false;
-                }
-                i += 1;
-            }
+            let own = defs(prog, card, face).iter().copied();
+            let own = own.filter(|d| repl_index::everywhere::active_off_bf(d, slot));
+            let Some(next) = numbered(&idx, i, src, own) else {
+                return false;
+            };
+            i = next;
         }
         // CR 702.52a, 113.10: dredge granted to land cards in their owner's graveyard.
         if let Some(def) = repl_index::yard_grant::def_for(&grants, ch.chars, si, slot) {
@@ -83,6 +77,12 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
             }
             i += 1;
         }
+        // CR 122.1c, 122.1h: its shield and finality counters' rules entries follow.
+        let rules = repl_index::counter_defs(&f, slot);
+        let Some(next) = numbered(&idx, i, src, rules) else {
+            return false;
+        };
+        i = next;
         // A commander's 903.9b rules entry follows its slot's own entries.
         if commanders && repl_index::commander_here(slot, f.n) {
             if idx.entry(i) != repl_index::entry_of(&repl_index::commander_def(), src, NIL) {
@@ -113,6 +113,22 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
         }
     }
     shields_numbered(g, &idx, i)
+}
+
+/// The entry after those of `defs`, sourced by `src`, when they stand in order from entry `i`.
+fn numbered(
+    idx: &ReplIndex<'_>,
+    mut i: usize,
+    src: u32,
+    defs: impl Iterator<Item = ReplDef>,
+) -> Option<usize> {
+    for def in defs {
+        if idx.entry(i) != repl_index::entry_of(&def, src, NIL) {
+            return None;
+        }
+        i += 1;
+    }
+    Some(i)
 }
 
 /// The shield part of [`numbering_ok`] from entry `first`.
