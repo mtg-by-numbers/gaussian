@@ -110,21 +110,24 @@ fn dealt(n: u64, seed: u64, forgets: Option<Cost>) -> Told {
     told
 }
 
-/// CR 119.4: a spell costs 2 life and {B}{G}, and there is 3 life. Once the land that makes {B}{B}
-/// for 2 life is used, 1 is left, and the spell cannot be paid.
+/// CR 119.4: a spell costs 2 life and {B}{G}, and there is 3 life. The land that makes {B}{B} for 2
+/// life would leave 1, too little for the spell: the window does not list it, and the judge knows
+/// that the rest pays.
 #[test]
-fn life_that_a_mana_ability_took_does_not_pay_the_spell_s_own_cost() {
+fn life_that_the_spell_s_own_cost_needs_is_not_offered_to_a_mana_ability() {
     let cards = ["LEECH", "HUSK", "BRIAR"].map(at);
-    let mut told = Told::default();
-    let mut pick = |p: &mut Payment, spot: &Spot, list: &[u32]| {
-        let leech = |&c: &u32| {
-            matches!(operand::decode(c), Action::Mana { slot, .. } if p.place(slot) == Some(0))
-        };
-        (p.seen(spot).tapped == 0).then(|| list.iter().position(leech)).flatten()
+    let (mut told, mut listed) = (Told::default(), vec![]);
+    let mut pick = |p: &mut Payment, _: &Spot, list: &[u32]| {
+        listed.extend(list.iter().filter_map(|&c| match operand::decode(c) {
+            Action::Mana { slot, .. } => p.place(slot),
+            _ => None,
+        }));
+        None
     };
     play((&cards, 1, Mode::Life), (1, 0, 1, 0), None, &mut pick, &mut told);
-    assert_eq!((told.yes, told.no, told.unknown), (1, 1, 0), "{:?}", told.wrong);
+    assert_eq!((told.yes, told.no, told.unknown), (1, 0, 0), "{:?}", told.wrong);
     assert!(told.wrong.is_empty(), "{:?}", told.wrong);
+    assert_eq!(listed, [2], "the creature alone");
 }
 
 /// CR 119.4, 601.2g, 601.2h: no answer on dealt boards is wrong, after any step.

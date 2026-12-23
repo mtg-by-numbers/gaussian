@@ -46,6 +46,8 @@ mod falls;
 mod given;
 #[path = "payment_window_search/known.rs"]
 mod known;
+#[path = "payment_window_search/life.rs"]
+mod life;
 #[path = "payment_window_search/plan.rs"]
 mod plan;
 #[path = "payment_window_search/after.rs"]
@@ -285,7 +287,7 @@ enum Mode {
     Delve,
     Sacrifice,
     Relic,
-    /// A spell with "as an additional cost, pay 2 life": of [`after`] alone.
+    /// A spell with "as an additional cost, pay 2 life": of [`after`] and [`life`] alone.
     Life,
     Given,
 }
@@ -449,7 +451,9 @@ impl Walk<'_> {
             return None;
         }
         let over = spot.asked.kind == DecisionKind::Priority;
-        let paid = over && self.play.committed(&spot);
+        // CR 104.3b, 800.4a: who pays the last life has paid, and leaves the game with the spell.
+        let last = self.bill.mode == Mode::Life && at.life == 2;
+        let paid = over && (self.play.committed(&spot) || last && self.play.seen(&spot).life == 0);
         if over && !paid {
             if self.ends[&(at, ask)] {
                 self.find("UNDONE", (ask, None), &path, "");

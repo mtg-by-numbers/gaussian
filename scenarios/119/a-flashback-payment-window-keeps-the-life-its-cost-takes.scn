@@ -1,0 +1,29 @@
+# A flashback cost of {B} and 2 life, at 2 life. An artifact's mana ability that costs 1 life would
+# leave too little for the cost, so the payment window offers the land only (CR 119.4, 601.2g).
+scenario a-flashback-payment-window-keeps-the-life-its-cost-takes
+cites 119.4 601.2g
+source cr-rule 119.4
+seats 2
+format duel
+tag activate cast flashback mana cost life
+def "Blood Tide" sorcery cost {2}{R} alt-cost "{B}" alt-life 2 does "GAIN_LIFE ctx.controller, #1; RET"
+def "Blood Well" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 1
+def "Dark Fen" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+
+[setup]
+life p1 2
+card p1 battlefield "Blood Well" as @well
+card p1 battlefield "Dark Fen" as @fen
+card p1 graveyard "Blood Tide" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell as flashback
+
+[expect]
+offered activate @fen 0
+not-offered activate @well 0
+decision p1 choose
