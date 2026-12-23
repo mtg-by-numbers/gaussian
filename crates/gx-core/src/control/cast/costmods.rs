@@ -28,6 +28,7 @@ use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 use super::super::{Ctx, FrameRef, GameStore, StepError, stall};
 use super::Listing;
 mod targeting;
+pub(super) mod taxed;
 pub(super) mod typed;
 use super::origin_sig::{listing_origin, with_origin};
 use crate::chosen::Marks;
@@ -72,6 +73,8 @@ pub(super) struct Active {
     /// Some kept modifier spares its own source ([`flag::OTHER`]), so the
     /// candidate names the object a spell is (CR 601.2f).
     others: bool,
+    /// Whether a target can make a spell cost more, and less ([`taxed::kind`]).
+    by_target: u8,
     /// Per row, the spell's distinct targets passing a `flag::TARGETING` filter (CR 601.2f).
     hits: [u8; MAX_ACTIVE],
 }
@@ -142,6 +145,7 @@ impl Active {
         commanders: false,
         cast_from: false,
         others: false,
+        by_target: 0,
         hits: [0; MAX_ACTIVE],
     };
 
@@ -264,6 +268,7 @@ impl Active {
                     a.commanders |= m.filter.reads_commander();
                     a.cast_from |= m.filter.reads_cast_from();
                     a.others |= m.flags & flag::OTHER != 0;
+                    a.by_target |= taxed::kind(m.flags);
                 }
             }
         }

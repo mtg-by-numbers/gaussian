@@ -1086,6 +1086,19 @@ chooses the cast. Ward, Spellskite and Kira, Great Glass-Spinner are abilities
 (a ward trigger, an activated redirect, a counter trigger), not costs of the
 spell: they act after 601.2i and never enter the total.
 
+A static of another player's permanent that makes a spell cost more for a target
+it has (`flag::TARGETING` with `flag::INCREASE`) is asked of the judge (above):
+`costmods::taxed`. The target decision puts the total with that target's added
+cost to it and leaves the target out on a clear no; a place with no other
+candidate that must be filled lists them all, and the cast is taken back as
+before. The listing leaves out a spell when every candidate of a target it needs
+is a clear no. What the judge does not know stays offered. Nothing is asked for a
+target without an added cost, nor while some static could make a target cost less.
+Still as before in the listing: a modal spell, a choice between costs (hybrid,
+Phyrexian), a number of targets chosen first, a target that depends on X or on
+another target, a source with a condition, and a cast for another cost than the
+printed one. CR 601.2c, 601.2f, 601.2h.
+
 #### Total cost (601.2f)
 
 Base (mana cost, or the chosen alternative cost; an unpayable cost stays

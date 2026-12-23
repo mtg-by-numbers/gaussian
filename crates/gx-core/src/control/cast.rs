@@ -106,7 +106,6 @@ use timing::{header_byte, main_phase, stack_empty};
 mod begin;
 mod resolving;
 pub use begin::{Ready, begin, open, prepare, push_spell};
-use candidates::listed;
 pub(in crate::control) use resolving::face_payable;
 pub use resolving::{
     begin_new_targets, begin_resolving, begin_resolving_as, begin_resolving_madness,
@@ -790,9 +789,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if resolving::renews_targets(cx, f.at as usize) {
             resolving::list_keeping(cx, f.at as usize, (o, i), (specs, lookahead, by), sink)?;
         } else {
-            listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
-                sink.push(code(class::CHOOSE, c))
-            })?;
+            // CR 601.2c, 601.2f, 601.2h: not a target whose added cost cannot be paid.
+            let place = (specs, i, lookahead, by);
+            costmods::taxed::list(cx, f, (o, &spell), place, sink)?;
         }
     }
     Ok(())
