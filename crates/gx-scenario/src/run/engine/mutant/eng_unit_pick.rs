@@ -51,6 +51,9 @@ group! {
     /// The judge lets a mana ability exile the card the play's own cost gives up, so colours stay
     /// listed that nobody can finish (wrong, CR 601.2g, 601.2h).
     JudgeOwnCostFeedsMana,
+    /// The judge takes "a card" and "another card" of the graveyard for a kind of card, so it does not
+    /// know whether one given up for mana serves, and dead colours stay (wrong, CR 108.2, 702.138a).
+    JudgeAnyCardIsAKind,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -70,6 +73,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeForageWithoutFood, "judge-forage-without-food"),
     (M::JudgePileIsOneCard, "judge-pile-is-one-card"),
     (M::JudgeOwnCostFeedsMana, "judge-own-cost-feeds-mana"),
+    (M::JudgeAnyCardIsAKind, "judge-any-card-is-a-kind"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -96,7 +100,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-mana-of-any-colour-stays-listed-while-what-stops-the-other-source-can-be-given-up",
             "each-mana-of-any-colour-stays-listed-while-a-tapped-for-mana-trigger-can-pay",
-            "a-forage-lists-every-colour-while-a-card-discarded-for-mana-can-pay-another-source",
         ],
     ),
     (
@@ -154,6 +157,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "605.3a"],
         &[
             "a-mana-of-any-colour-stays-listed-while-a-sacrifice-can-fill-the-graveyard-another-source-needs",
+            "a-forage-lists-every-colour-while-a-card-given-up-for-mana-is-exiled-for-the-escape",
         ],
     ),
     (
@@ -174,6 +178,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "605.3a"],
         &["a-forage-lists-only-blue-while-the-artifact-given-up-for-the-ability-comes-too-late"],
     ),
+    (
+        M::JudgeAnyCardIsAKind,
+        &["601.2g", "605.3a"],
+        &["a-forage-lists-only-red-while-an-escape-and-another-source-want-the-cards-left"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -193,4 +202,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeForageWithoutFood, "gx-core::control::activate::question"),
     (M::JudgePileIsOneCard, "gx-core::control::question"),
     (M::JudgeOwnCostFeedsMana, "gx-core::control::question"),
+    (M::JudgeAnyCardIsAKind, "gx-core::control::question"),
 ];
