@@ -7,7 +7,7 @@ use gx_core::control::question::{self, Skip};
 use gx_core::judge::{Answer, Plan};
 use gx_core::legal::{self, class, class_of};
 use gx_prog::casting::{Casting, flag};
-use gx_prog::filter::{self as pf, Filter};
+use gx_prog::filter::{self as pf, Atom, Filter, atom, cmp};
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
 use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, leg, mana_bit};
 use gx_prog::spell_legs::EXILE_FROM_GRAVEYARD;
@@ -39,6 +39,14 @@ static SAC_ARTIFACT: [Leg; 1] = [of(leg::SACRIFICE, 1, ty::ARTIFACT)];
 static TAP_CREATURE: [Leg; 1] = [of(leg::TAP_UNTAPPED, 1, ty::CREATURE)];
 static DISCARD: [Leg; 1] = [of(leg::DISCARD, 1, 0)];
 static YARD: [Leg; 1] = [of(EXILE_FROM_GRAVEYARD, 1, 0)];
+/// "Two other cards" (CR 109.2).
+static TWO_OTHERS: [Leg; 1] = {
+    let mut l = of(EXILE_FROM_GRAVEYARD, 2, 0);
+    l.filter.n = 1;
+    l.filter.atoms_n = 1;
+    l.filter.atoms[0] = Atom { kind: atom::SOURCE, cmp: cmp::NE, value: 1, clauses: 1 };
+    [l]
+};
 static LIFE: [Leg; 1] = [of(leg::LIFE, 2, 0)];
 
 fn legs(cost: Cost) -> &'static [Leg] {
@@ -56,6 +64,17 @@ fn legs(cost: Cost) -> &'static [Leg] {
 
 /// The colour index of each place of a [`Pool`]: black, red, green, colourless.
 const COLOUR: [u8; 4] = [2, 3, 4, 5];
+
+/// The face and the mode of the cast the action names (`cast::operand`), and whether the spell is in
+/// the graveyard.
+fn action(mode: Mode) -> (u32, bool) {
+    match mode {
+        Mode::Plain | Mode::Convoke | Mode::Sacrifice => (0, false),
+        Mode::Flashback | Mode::FlashbackSacrifice => (0x80, true),
+        Mode::Escape => (0x93, true),
+        Mode::Half => (0x12, false),
+    }
+}
 
 /// The invented cards and the spell, for one question.
 struct Book {
@@ -79,7 +98,20 @@ impl Book {
         let mut cost = [0; 8];
         (cost[2], cost[3], cost[4], cost[GENERIC]) = (b, r, g, n);
         let casting = match mode {
-            Mode::Plain => None,
+            Mode::Plain | Mode::Half => None,
+            Mode::Flashback => Some(Casting { flags: flag::FLASHBACK, pips: cost, ..Casting::NONE }),
+            Mode::FlashbackSacrifice => Some(Casting {
+                flags: flag::FLASHBACK,
+                pips: cost,
+                alt: SAC_CREATURE[0],
+                ..Casting::NONE
+            }),
+            Mode::Escape => Some(Casting {
+                flags: flag::ESCAPE,
+                pips: cost,
+                alt: TWO_OTHERS[0],
+                ..Casting::NONE
+            }),
             Mode::Convoke => Some(Casting {
                 flags: flag::TAP_PAY,
                 pips: [1, 1, 1, 1, 1, 0, 0, 1],
@@ -197,8 +229,9 @@ impl Table {
         (mode, flex): (Mode, bool),
         (hand, yard): (u8, u8),
     ) -> Result<(Answer, u16), Skip> {
+        let (way, _) = action(mode);
         self.put(cards, cost, (mode, flex), (hand, yard), |cx, dec, slot| {
-            let a = question::play(cx, dec.seat, legal::code(class::CAST, u32::from(slot) << 8), 0)?;
+            let a = question::play(cx, dec.seat, legal::code(class::CAST, u32::from(slot) << 8 | way), 0)?;
             let mut plan = Plan::NONE;
             Ok((a.ask(&mut plan), plan.leaves))
         })
@@ -232,7 +265,8 @@ impl Table {
         let bf = cards.iter().map(|&c| (zone::battlefield(4), FIRST + c as u16));
         let held = (0..hand).map(|_| (zone::hand(s), FILL));
         let gone = (0..yard).map(|_| (zone::graveyard(s), FILL));
-        let spell = [(zone::hand(s), SPELL)];
+        let from = if action(mode).1 { zone::graveyard(s) } else { zone::hand(s) };
+        let spell = [(from, SPELL)];
         for (k, (z, card)) in bf.chain(spell).chain(held).chain(gone).enumerate() {
             let (b, to) = (cx.batch().unwrap(), pack_dest(z, Pos::Bottom));
             let ev = Event::zone_move(b, 300 + k as u32, to, Cause::Create).with_b(card.into());
@@ -243,7 +277,7 @@ impl Table {
                 sl.status &= !(status::SICK | status::TAPPED | status::TOKEN);
             }
         }
-        let slot = cx.g.slots.iter().position(|x| x.zone == zone::hand(s) && x.card == SPELL);
+        let slot = cx.g.slots.iter().position(|x| x.zone == from && x.card == SPELL);
         let slot = slot.unwrap() as u16;
         let armed = gx_alloc::check::arm();
         let out = f(&mut cx, &self.asked, slot);

@@ -26,6 +26,8 @@ use gx_view::repl_index;
 
 mod listed;
 pub use listed::play;
+#[cfg(test)]
+mod tests;
 
 use super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast};
 use crate::judge::{Answer, FEES, Fee, How, OBJS, OWN, Plan, Question};
@@ -49,6 +51,8 @@ pub mod left {
     pub const FED: u8 = 32;
     /// Another way to cast the card (CR 118.9).
     pub const WAY: u8 = 64;
+    /// A lower total by the targets, which a listed cast has not chosen yet (CR 601.2c, 601.2f).
+    pub const TARGET: u8 = 128;
 }
 
 /// Why a payment is not asked about.
@@ -269,7 +273,8 @@ pub(super) fn any_card(f: &Filter, cast: bool) -> bool {
         return *f == Filter::ANY;
     }
     let card = 1u128 << (sig::STATUS + is::CARD);
-    let any = |c: &Clause| (c.mask & !card, c.want & !card, c.patch) == (0, 0, patch::NONE);
+    // The card bit is wanted where it is read: "not a card" is a kind of its own.
+    let any = |c: &Clause| (c.mask & !card, c.want, c.patch) == (0, c.mask, patch::NONE);
     let other = |a: &Atom| cast && (a.kind, a.cmp, a.value) == (atom::SOURCE, cmp::NE, 1);
     let clauses = f.clauses.get(..usize::from(f.n)).unwrap_or(&f.clauses);
     let atoms = f.atoms.get(..usize::from(f.atoms_n)).unwrap_or(&f.atoms);
