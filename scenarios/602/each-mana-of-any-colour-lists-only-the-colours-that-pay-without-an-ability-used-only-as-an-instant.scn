@@ -1,0 +1,57 @@
+# An ability activated only as an instant needs priority (CR 602.5e), and who pays a cost has
+# none (CR 601.2g). A {U}{R} spell is paid for with two mana in any combination of white, blue and red, the
+# first one blue. An artifact would turn {1} into {R}, but only as an instant: it is not offered,
+# and the second mana has to be red (CR 605.3a). With the spell on the stack its controller has
+# priority again, and the ability is offered.
+scenario each-mana-of-any-colour-lists-only-the-colours-that-pay-without-an-ability-used-only-as-an-instant
+cites 602.5e 601.2g
+source cr-rule 602.5e
+seats 2
+format duel
+tag cast mana
+def "Stand-in Bard" artifact activated {T} "CHOOSE_VALUE r0, #259, ctx.controller; EQ r1, r0, #0; JUMP_IF_NOT r1, #5; ADD_MANA ctx.controller, k0; JUMP #12; EQ r1, r0, #1; JUMP_IF_NOT r1, #9; ADD_MANA ctx.controller, k1; JUMP #12; EQ r1, r0, #2; JUMP_IF_NOT r1, #12; ADD_MANA ctx.controller, k2; CHOOSE_VALUE r0, #259, ctx.controller; EQ r1, r0, #0; JUMP_IF_NOT r1, #17; ADD_MANA ctx.controller, k0; JUMP #24; EQ r1, r0, #1; JUMP_IF_NOT r1, #21; ADD_MANA ctx.controller, k1; JUMP #24; EQ r1, r0, #2; JUMP_IF_NOT r1, #24; ADD_MANA ctx.controller, k2; RET" adds {W} adds {U} adds {R}
+def "Green Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Quick Prism" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {R} as-instant
+def "Storm Ritual" sorcery cost {U}{R} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Stand-in Bard" as @bard
+card p1 battlefield "Quick Prism" as @quick
+card p1 battlefield "Green Land" as @land
+card p1 hand "Storm Ritual" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @bard 0
+not-offered activate @quick 0
+
+[actions]
+p1 activate @bard ability 0
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered amount 2
+not-offered amount 1
+
+[actions]
+p1 choose 2
+p1 choose done
+
+[expect]
+zone @spell stack
+pool p1 0
+
+[actions]
+p1 activate @land ability 0
+
+[expect]
+count p1 stack 1
+offered activate @quick 0

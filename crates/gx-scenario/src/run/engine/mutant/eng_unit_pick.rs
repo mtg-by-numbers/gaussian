@@ -24,6 +24,9 @@ group! {
     /// without delve, so a colour goes that a card given up for mana helps to pay for
     /// (wrong, CR 702.66a, 601.2g, 601.2h).
     JudgeDelveNeedsACardNow,
+    /// The judge's question counts a mana ability that is activated only as an instant (wrong, CR
+    /// 602.5e, 601.2g).
+    JudgeInstantOnlyPays,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,6 +37,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeOffStaysOff, "judge-off-stays-off"),
     (M::JudgeSymbolLifeForgotten, "judge-symbol-life-forgotten"),
     (M::JudgeDelveNeedsACardNow, "judge-delve-needs-a-card-now"),
+    (M::JudgeInstantOnlyPays, "judge-instant-only-pays"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -83,6 +87,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-spell-whose-only-target-adds-a-cost-is-castable-while-delve-can-exile-what-is-given-up-for-mana",
         ],
     ),
+    (
+        M::JudgeInstantOnlyPays,
+        &["602.5e", "601.2g"],
+        &["each-mana-of-any-colour-lists-only-the-colours-that-pay-without-an-ability-used-only-as-an-instant"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -93,4 +102,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeOffStaysOff, "gx-core::control::question"),
     (M::JudgeSymbolLifeForgotten, "gx-core::control::cast::question"),
     (M::JudgeDelveNeedsACardNow, "gx-core::control::question"),
+    (M::JudgeInstantOnlyPays, "gx-core::control::activate::question"),
 ];

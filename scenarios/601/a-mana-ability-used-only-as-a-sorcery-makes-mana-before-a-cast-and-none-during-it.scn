@@ -1,0 +1,59 @@
+# An ability activated only as a sorcery needs priority and an empty stack (CR 602.5d), and who
+# pays for a spell has no priority (CR 601.2g). One creature makes one mana of any colour (Oracle
+# id 08377424-619e-48ae-bc3c-fb199cd77cf9), another makes {C}{C}{R} for {R} and its return to
+# hand, only as a sorcery (Oracle id eca27964-accc-46cc-8aff-a06183e61e9c). A {3} spell (Oracle
+# id eb44b65d-6b56-4f20-a4fb-c5dd147a54c4) is no cast. Before a cast the ability can be
+# activated: its mana stays in the pool, and the spell can be cast with it. With
+# the spell on the stack a second creature that could pay for the ability does not make it legal.
+scenario a-mana-ability-used-only-as-a-sorcery-makes-mana-before-a-cast-and-none-during-it
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 08377424-619e-48ae-bc3c-fb199cd77cf9
+def "Card B" oracle eca27964-accc-46cc-8aff-a06183e61e9c
+def "Card C" oracle eb44b65d-6b56-4f20-a4fb-c5dd147a54c4
+
+[setup]
+card p1 battlefield "Card A" as @any
+card p1 battlefield "Card B" as @once
+card p1 battlefield "Card A" as @more
+card p1 battlefield "Card B" as @late
+card p1 hand "Card C" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 activate @any ability 3
+
+[expect]
+offered activate @once 0
+
+[actions]
+p1 activate @once ability 0
+
+[expect]
+zone @once hand
+pool p1 3
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+zone @spell stack
+pool p1 0
+
+[actions]
+p1 activate @more ability 3
+
+[expect]
+pool p1 1
+count p1 stack 1
+not-offered activate @late 0
