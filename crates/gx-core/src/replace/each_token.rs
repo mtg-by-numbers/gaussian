@@ -9,8 +9,8 @@
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md).
 
-use super::{Bits, ReplEntry, ReplError, Rows, affected_ok, narrow, probe};
-use crate::act::entering::{create_owner, own::create_patch};
+use super::{ReplEntry, ReplError, Rows, affected_ok};
+use crate::act::entering::create_owner;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone::Cause;
 use gx_view::ce::part::Program;
@@ -18,9 +18,14 @@ use gx_view::derive::{Source, View};
 use gx_view::repl_index::{self, ReplIndex, flags, routine};
 
 /// The player who creates the token of row `ev`, when it is a creation row.
-fn creator(ev: &Event) -> Option<u8> {
-    let create = ev.event_kind() == Some(K::ZoneMove) && ev.cause == Cause::Create as u8;
-    create.then(|| create_owner(ev))
+pub(super) fn creator(ev: &Event) -> Option<u8> {
+    creates(ev).then(|| create_owner(ev))
+}
+
+/// Whether row `ev` creates a token or a copy.
+#[inline(always)]
+pub(super) fn creates(ev: &Event) -> bool {
+    ev.kind == K::ZoneMove as u8 && ev.cause == Cause::Create as u8
 }
 
 /// The index of entry `e`.
@@ -69,70 +74,6 @@ pub(super) fn used(idx: &ReplIndex<'_>, rows: &mut Rows<'_>, at: usize, i: usize
             done.iter_mut().zip(&spent).for_each(|(w, s)| *w |= *s);
         }
     }
-}
-
-/// Whether another effect competes for the event with entry `e`, the lowest of the candidates
-/// `sub` of creation row `at` that need no choice there (CR 616.1). The effect takes the whole
-/// event, so the choice belongs before it: a later row of the event that has more candidates,
-/// this entry among them, comes before row `at`, and the loop looks again.
-#[inline(always)]
-pub(super) fn contested<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
-    prog: &dyn Program,
-    ic: (&ReplIndex<'_>, &View<'_>),
-    rows: &mut Rows<'_>,
-    at: usize,
-    (e, first, sub): (&ReplEntry, usize, &Bits),
-) -> bool {
-    routine::each_faces(e.routine).is_some() && trade(g, prog, ic, rows, at, (first, sub))
-}
-
-#[cold]
-#[inline(never)]
-fn trade<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
-    prog: &dyn Program,
-    (idx, ch): (&ReplIndex<'_>, &View<'_>),
-    rows: &mut Rows<'_>,
-    at: usize,
-    (first, sub): (usize, &Bits),
-) -> bool {
-    let whose = rows.rows().get(at).and_then(creator);
-    // Engine point (CR 616.1, wrong): only the effects on the first token are ordered.
-    if whose.is_none() || gx_state::mutant::on("one-of-each-goes-first") {
-        return false;
-    }
-    let taken = rows.applied_of(at);
-    for i in at + 1..rows.n {
-        let Some(row) = rows.rows().get(i).copied() else {
-            continue;
-        };
-        if creator(&row) != whose {
-            continue;
-        }
-        let done = rows.applied_of(i);
-        let cand = probe(g, prog, idx, ch, &row, &done, rows.rows());
-        let (more, _) = narrow(idx, &cand);
-        // What row `at` has already taken was chosen for the event, on whichever row.
-        let new = more
-            .iter()
-            .zip(sub.iter().zip(&taken))
-            .any(|(m, (s, t))| m & !(s | t) != 0);
-        if new && repl_index::has(&more, first) {
-            // The patch a copy holds is made before it (CR 707.9b).
-            let id = u32::from(create_patch(&row));
-            let patch = (at..i).find(|&p| {
-                let r = rows.rows().get(p);
-                id != 0 && r.is_some_and(|r| r.kind == K::PatchAdd as u8 && r.c() == id)
-            });
-            if let Some(p) = patch {
-                rows.lift(p, at);
-            }
-            rows.lift(i, at + usize::from(patch.is_some()));
-            return true;
-        }
-    }
-    false
 }
 
 /// After entry `e`, a [`routine::TOKEN_EACH`] rider whose faces are `faces` (the first and how

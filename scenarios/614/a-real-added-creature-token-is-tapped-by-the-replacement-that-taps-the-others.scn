@@ -1,11 +1,11 @@
 # CR 614.1a, 614.12: an effect that makes an opponent's creatures enter tapped
 # meets the added creature token too, a new object, though it has applied to the
-# event already. p2 has Card C (Oracle id
+# event already. The token is added first and nobody is asked (CR 616.1g). p2 has Card C (Oracle id
 # 4bba3663-7f3c-4589-88aa-cf0bfe36b171); p1 casts Card A (Oracle id
 # 5b2364d7-a811-4595-a1b4-224c70555ffa) beside Card B (Oracle id
-# 2acb15bd-6c89-4ff3-ab32-beac67e9c88a) and has it apply second.
+# 2acb15bd-6c89-4ff3-ab32-beac67e9c88a).
 scenario a-real-added-creature-token-is-tapped-by-the-replacement-that-taps-the-others
-cites 614.1a
+cites 614.1a 616.1g
 source cr-rule 614.1a
 seats 2
 format duel
@@ -27,7 +27,7 @@ priority p1
 p1 cast @maker
 p1 pass
 p2 pass
-p1 choose 1
 
 [expect]
+decision p1 priority
 tapped @added

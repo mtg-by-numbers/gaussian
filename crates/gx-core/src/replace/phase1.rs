@@ -9,7 +9,7 @@
 
 use super::{
     Chosen, DECLINE, Phase1, PullCx, Reads, ReplEntry, ReplError, Rows, advance, advance_plain,
-    alike, apply_entry, each_token, narrow, owner_of, probe, protection, result, rider,
+    alike, apply_entry, creation, each_token, narrow, owner_of, probe, protection, result, rider,
     shield_answer_ok,
 };
 use crate::act::shuffle::ShuffleSource;
@@ -23,7 +23,7 @@ use gx_view::repl_index::{self, Bits, ReplIndex, flags};
 /// applies with no choice only when it is mandatory, and so does the first of
 /// several that are one ability over again ([`super::alike`]; 07 "Replace
 /// frame step").
-pub fn phase1<G: EmitStore + Source + ?Sized>(
+pub fn phase1<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
@@ -42,10 +42,12 @@ enum Pass {
     Done,
     Choose(Phase1),
     Damage(usize),
+    /// The row creates a token: the effects on the creation come first (CR 616.1g).
+    Creation(usize, Option<Chosen>),
 }
 
 /// [`phase1`] with an optional chance source for die rerolls (CR 706.2b).
-pub fn phase1_via<G: EmitStore + Source + ?Sized>(
+pub fn phase1_via<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
@@ -63,15 +65,25 @@ where
         }
         rows.result &= !(result::OWN_DEFERRED | result::OWN_APPLIED);
     } else {
+        let mut settled = creation::NONE;
         while cursor < rows.n {
             // The pull refreshes `chars` first; both are then read shared.
             repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
             let dv: &G::Derived = d;
             let ic = (repl_index::read(dv)?, dv.view());
-            match phase1_pass(g, pcx, ic, rows, (cursor, chosen.take(), shuf))? {
+            let from = (cursor, chosen.take(), shuf);
+            match phase1_pass(g, pcx, ic, rows, from, settled)? {
                 Pass::Done => break,
                 Pass::Choose(choose) => return Ok(choose),
                 Pass::Damage(at) => cursor = advance(g, d, pcx, rows, at)?,
+                Pass::Creation(at, answer) => {
+                    (cursor, chosen) = (at, answer);
+                    if let Some(ask) = creation::settle((g, d, pcx), rows, (at, &mut chosen), shuf)?
+                    {
+                        return Ok(ask);
+                    }
+                    settled = creation::made(rows, at);
+                }
             }
         }
     }
@@ -88,6 +100,7 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
     (idx, ch): (ReplIndex<'_>, View<'_>),
     rows: &mut Rows<'_>,
     (mut cursor, mut chosen, shuf): (usize, Option<Chosen>, Option<&dyn ShuffleSource>),
+    settled: u32,
 ) -> Result<Pass, ReplError> {
     while cursor < rows.n {
         let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
@@ -98,6 +111,9 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
                 Prot::Done => continue,
                 Prot::Ask(p) => return Ok(Pass::Choose(p)),
             }
+        }
+        if each_token::creates(&ev) && settled != creation::slot(&ev) {
+            return Ok(Pass::Creation(cursor, chosen));
         }
         let ev = name_draw(g, &idx, rows, cursor, ev);
         let (ap, rs) = (rows.applied_of(cursor), rows.rows());
@@ -134,9 +150,6 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
             prog: pcx.prog,
         };
         if cant || unasked(reads, (&idx, &ch), rows, cursor, (first, &e, &sub, n)) {
-            if each_token::contested(g, pcx.prog, (&idx, &ch), rows, cursor, (&e, first, &sub)) {
-                continue;
-            }
             apply_one(g, (&idx, &ch), rows, (cursor, first, 0), shuf)?;
             rider::after(g, pcx.prog, &ch, (&idx, rows), cursor, &e)?;
             continue;
@@ -161,7 +174,7 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
 /// lowest, leave nothing to choose (CR 616.1): one mandatory effect, or one over again
 /// ([`super::alike`]).
 #[inline(always)]
-fn unasked<G: EmitStore + Source + ?Sized>(
+pub(super) fn unasked<G: EmitStore + Source + ?Sized>(
     reads: &mut Reads<'_, G>,
     (idx, ch): (&ReplIndex<'_>, &View<'_>),
     rows: &Rows<'_>,
@@ -283,7 +296,7 @@ fn protected<G: EmitStore + Source + ?Sized>(
 /// tapped / counters modifier (`result::OWN_DEFERRED`; CR 614.1c, 616.1e).
 #[cold]
 #[inline(never)]
-fn phase1_own<G: EmitStore + Source + ?Sized>(
+fn phase1_own<G: EmitStore + Source>(
     (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
     rows: &mut Rows<'_>,
     (mut cursor, mut chosen, shuf): (usize, Option<Chosen>, Option<&dyn ShuffleSource>),
@@ -292,6 +305,7 @@ where
     G::Derived: Buffer,
 {
     let mut stale = true;
+    let mut settled = creation::NONE;
     while cursor < rows.n {
         if stale {
             repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
@@ -302,6 +316,14 @@ where
             rows.remove(cursor);
             rows.result = (rows.result & !result::OWN_APPLIED) | result::PREVENTED;
             chosen = None;
+            continue;
+        }
+        if each_token::creates(&ev) && settled != creation::slot(&ev) {
+            let at = (cursor, &mut chosen);
+            if let Some(ask) = creation::settle((g, d, pcx), rows, at, shuf)? {
+                return Ok(Some(ask));
+            }
+            settled = creation::made(rows, cursor);
             continue;
         }
         let own_cand = rows.result & result::OWN_APPLIED == 0
@@ -429,7 +451,7 @@ fn prune_orphan_patches(rows: &mut Rows<'_>) {
 /// The decider's answer `c` for row `at` among candidates `cand`: apply
 /// the entry (with split amount for a contested finite shield), or decline an
 /// optional entry or declinable contested shield (it joins the applied set).
-fn answer_row<G: EmitStore + Source + ?Sized>(
+pub(super) fn answer_row<G: EmitStore + Source + ?Sized>(
     reads: &mut Reads<'_, G>,
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
@@ -464,7 +486,7 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
 
 /// [`apply_entry`], or its chance twin for a coin or die roll when `shuf` is given (CR 705.3, 706.2).
 #[inline(always)]
-fn apply_one<G: EmitStore + Source + ?Sized>(
+pub(super) fn apply_one<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     (idx, ch): (&ReplIndex<'_>, &View<'_>),
     rows: &mut Rows<'_>,

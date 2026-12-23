@@ -119,17 +119,10 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
     } else {
         1
     };
+    // The row is tapped only when the effect's own words say so: another effect's "enters tapped"
+    // meets the row and the added token later, each by itself (CR 616.1g, 614.12).
     // Engine point (CR 614.6, wrong): the added token is never tapped.
-    // The event's flag is read as the effect's own word only while no
-    // replacement has tapped the row: another's "enters tapped" may not meet
-    // the added token (CR 614.6, 614.12).
-    let tapping = tapping(idx, rows.applied_of(at));
-    let replaced = tapping != EMPTY
-        // Engine point (CR 614.6, wrong): a replacement's "enters tapped" is
-        // read as the effect's.
-        && !gx_state::mutant::on("added-token-takes-replaced-tapped");
-    // Engine point (CR 614.6, wrong): the added token is never tapped.
-    let tapped = if replaced || gx_state::mutant::on("added-token-untapped") {
+    let tapped = if gx_state::mutant::on("added-token-untapped") {
         0
     } else {
         ev.flags() & enter_face::CREATE_TAPPED
@@ -145,34 +138,8 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
         .with_b(u32::from(token) | u32::from(seat) << 24)
         .with_flags(CREATE_EXTRA | tapped);
         rows.insert_child(at, make)?;
-        // Each of those meets the added token itself, a new object (CR
-        // 614.12): what taps the row may or may not tap it.
-        // Engine point (CR 614.12, wrong): what met the row does not meet the
-        // added token.
-        if gx_state::mutant::on("added-token-not-met-by-tapping") {
-            continue;
-        }
-        let mut open = rows.applied_of(at + 1);
-        open.iter_mut()
-            .zip(tapping.iter())
-            .for_each(|(w, t)| *w &= !*t);
-        rows.set_applied(at + 1, open)?;
     }
     Ok(())
-}
-
-/// The "enters tapped" replacements among the entries `applied`.
-fn tapping(idx: &ReplIndex<'_>, mut applied: Bits) -> Bits {
-    let mut out = EMPTY;
-    while let Some(j) = repl_index::first(&applied) {
-        repl_index::remove(&mut applied, j);
-        let r = idx.entry(j).routine;
-        if routine::form(r) == routine::ZONE_REPL && routine::arg(r) == super::zone_redirect::TAPPED
-        {
-            repl_index::insert(&mut out, j);
-        }
-    }
-    out
 }
 
 /// The other optional swap faces of entry `e`'s source: one replacement

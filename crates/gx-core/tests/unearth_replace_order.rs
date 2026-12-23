@@ -173,12 +173,10 @@ impl World {
     fn run_phase1(&mut self, ev: Event, chosen: Option<Chosen>) -> (Phase1, Vec<Event>, u8) {
         let mut repl_ev = [Event::ZERO; replace::MAX_ROWS];
         let mut repl_app = [repl_index::EMPTY; replace::MAX_ROWS];
-        let mut rows = Rows {
+        let mut rows = Rows::over(gx_view::derive::ReplBuf {
             ev: &mut repl_ev,
             applied: &mut repl_app,
-            n: 0,
-            result: 0,
-        };
+        });
         rows.push(ev).expect("push");
         let mut pcx = PullCx::new(&Prog, &mut *self.x);
         let out = replace::phase1(&mut *self.g, &mut *self.d, &mut pcx, &mut rows, 0, chosen)
@@ -203,12 +201,10 @@ fn unearth_with_other_replacement_poses_cr616_choice() {
     let guard = gx_alloc::check::arm();
     let mut repl_ev = [Event::ZERO; replace::MAX_ROWS];
     let mut repl_app = [repl_index::EMPTY; replace::MAX_ROWS];
-    let mut rows = Rows {
+    let mut rows = Rows::over(gx_view::derive::ReplBuf {
         ev: &mut repl_ev,
         applied: &mut repl_app,
-        n: 0,
-        result: 0,
-    };
+    });
     rows.push(die).unwrap();
     let mut pcx = PullCx::new(&Prog, &mut *w.x);
     let out = replace::phase1(&mut *w.g, &mut *w.d, &mut pcx, &mut rows, 0, None).unwrap();
@@ -410,12 +406,10 @@ fn unearth_with_remove_all_still_exiles_and_numbering_ok() {
     let die = Event::zone_move(0, brute.to_u32(), pack_dest(gy0, Pos::Top), Cause::Destroy);
     let mut repl_ev = [Event::ZERO; replace::MAX_ROWS];
     let mut repl_app = [repl_index::EMPTY; replace::MAX_ROWS];
-    let mut rows = Rows {
+    let mut rows = Rows::over(gx_view::derive::ReplBuf {
         ev: &mut repl_ev,
         applied: &mut repl_app,
-        n: 0,
-        result: 0,
-    };
+    });
     rows.push(die).unwrap();
     let mut pcx = PullCx::new(&Prog, &mut *w.x);
     let out = replace::phase1(&mut *w.g, &mut *w.d, &mut pcx, &mut rows, 0, None).unwrap();
