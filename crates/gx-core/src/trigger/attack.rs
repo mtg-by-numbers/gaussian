@@ -418,10 +418,51 @@ where
     if pcx.prog.has_ascend() {
         crate::control::ascend::grant_before_triggers::<J, L, G>(g, d, log, pcx, batch)?;
     }
-    let mut matches = super::Matches::new();
+    // A batch whose matches outgrew the in-place list starts again over the larger one, as
+    // `act::commit` does: `collect` emits nothing and `pend_batch` rolls its guard back, so
+    // the second run sees the store and log the first one did.
+    let mut body = |matches: &mut super::Matches<'_>| {
+        pend_batch::<J, L, G>(
+            (&mut *g, &mut *d, &mut *log, &mut *pcx),
+            rows,
+            (batch, inherent),
+            matches,
+        )
+    };
+    match super::with_matches(rows.len(), &mut body) {
+        Err(super::TrigError::Matches(cap)) if (cap as usize) < super::MAX_MATCHES => {
+            // Engine point (CR 603.2): wrong, such a batch triggers nothing.
+            if gx_state::mutant::on("attack-overflow-triggers-nothing") {
+                return Ok(());
+            }
+            super::with_spill(body)
+        }
+        r => r,
+    }
+}
+
+/// One run of [`observe_batch`] over the list `matches`: collects, then pends under a guard.
+fn pend_batch<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: EmitStore + Source + ?Sized,
+>(
+    (g, d, log, pcx): (
+        &mut G,
+        &mut G::Derived,
+        &mut L,
+        &mut gx_view::derive::PullCx<'_>,
+    ),
+    rows: &[Event],
+    (batch, inherent): (u16, bool),
+    matches: &mut super::Matches<'_>,
+) -> Result<(), super::TrigError>
+where
+    G::Derived: Buffer,
+{
     pcx.pull(&*g, &mut *d, gx_view::derive::ViewId::TrigIndex)
         .map_err(super::TrigError::Derive)?;
-    super::collect(g, &*d, pcx.prog, rows, batch, false, &mut matches)?;
+    super::collect(g, &*d, pcx.prog, rows, batch, false, matches)?;
     if matches.as_slice().is_empty() && !inherent {
         return Ok(());
     }
@@ -432,7 +473,7 @@ where
             gx_state::event::next_batch(g)?;
         }
         if !matches.as_slice().is_empty() {
-            super::pend::<J, L, G>(g, d, log, (rows, &[]), batch, &matches)?;
+            super::pend::<J, L, G>(g, d, log, (rows, &[]), batch, matches)?;
         }
         if inherent {
             super::inherent::combat_damage::<J, L, G>(g, d, log, pcx.prog, rows, batch)?;
