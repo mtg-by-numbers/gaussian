@@ -34,6 +34,10 @@ COPY crates crates
 COPY tools/gen tools/gen
 COPY docs/hld/layouts docs/hld/layouts
 COPY docs/hld/spec docs/hld/spec
+# The commit the image is built from: a game record names it as its engine build
+# (docs/hld/18-production-service.md, "Version pins"). Without it: "unpinned".
+ARG GX_BUILD_ID=
+ENV GX_BUILD_ID=${GX_BUILD_ID}
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/gaussian/target \
     cargo build --release --locked -p gx-web --bin gx-web \

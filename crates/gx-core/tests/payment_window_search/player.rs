@@ -1,0 +1,396 @@
+//! The player of `payment_window_search`: what the rules allow at each question of a payment, and
+//! from which positions some way pays. It knows nothing of the engine.
+
+use std::collections::BTreeMap;
+
+use super::{Act, CARDS, CREATURE, Cost, Made, Mode, Pool, ty};
+
+/// A position of the player: a bit for each permanent tapped, tapped to help to pay (it can no
+/// more be given up for mana, CR 601.2h) and gone; what else is left; and the generic pips due.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct At {
+    pub tapped: u8,
+    pub held: u8,
+    pub gone: u8,
+    pub hand: u8,
+    pub yard: u8,
+    pub life: u8,
+    pub free: Pool,
+    pub bound: Pool,
+    pub due: u8,
+}
+
+/// The question a payment stands at. A mana ability is a permanent and its place there.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Ask {
+    /// Which mana ability, whether to get help, or to pay now.
+    Window,
+    /// Which mana pays the ability's own cost.
+    Unit(u8, u8),
+    /// Which object pays it: so many are left to pick.
+    Object(u8, u8, u8),
+    /// Which colour the ability adds: so many are left to pick.
+    Colour(u8, u8, u8),
+    /// Which more creatures to tap for generic mana, these being picked.
+    Convoke(u8),
+    /// Which more cards to exile for it, so many being picked.
+    Delve(u8),
+    /// Which creature to sacrifice or tap for the rest of the cost.
+    Leg,
+    Paid,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Move {
+    Ability(u8, u8),
+    /// The mana at this place, from the restricted half of the pool or not.
+    Unit(bool, u8),
+    Permanent(u8),
+    /// A card in hand or in the graveyard: they are all alike.
+    Card,
+    Colour(u8),
+    Help,
+    Done,
+    /// Give the payment up. No move of the player's: the way out of a window that cannot pay.
+    Leave,
+}
+
+/// What is paid: the board's cards, the coloured pips, and the mode.
+pub struct Bill<'a> {
+    pub cards: &'a [usize],
+    pub pips: [u8; 3],
+    pub mode: Mode,
+}
+
+impl Bill<'_> {
+    pub fn all(&self) -> std::ops::Range<u8> {
+        0..self.cards.len() as u8
+    }
+    pub fn act(&self, p: u8, i: u8) -> &'static Act {
+        &CARDS[self.cards[usize::from(p)]].acts[usize::from(i)]
+    }
+    pub fn is(&self, p: u8, types: u16) -> bool {
+        CARDS[self.cards[usize::from(p)]].types & types != 0
+    }
+    /// The permanents that pay `cost`, or one object of it, at `at`.
+    pub fn payers(&self, at: At, cost: Cost) -> Vec<u8> {
+        let fit = |&p: &u8| match cost {
+            Cost::Sacrifice(t) => self.is(p, t) && (at.gone | at.held) & 1 << p == 0,
+            Cost::Tap(_) => self.is(p, ty::CREATURE) && (at.gone | at.tapped) & 1 << p == 0,
+            _ => false,
+        };
+        self.all().filter(fit).collect()
+    }
+    /// The position after ability `i` of `p` began and `{T}`, life and the source itself are
+    /// paid, if every part of its cost can be paid (CR 118.3).
+    pub fn begin(&self, at: At, p: u8, i: u8) -> Option<At> {
+        let (a, me, mut s) = (self.act(p, i), 1 << p, at);
+        if at.gone & me != 0 || a.tap && at.tapped & me != 0 {
+            return None;
+        }
+        if a.tap {
+            s.tapped |= me;
+        }
+        let can = match a.cost {
+            Cost::None => true,
+            Cost::Itself => at.held & me == 0,
+            Cost::Sacrifice(_) => !self.payers(s, a.cost).is_empty(),
+            Cost::Tap(n) => self.payers(s, a.cost).len() >= n.into(),
+            Cost::Discard => at.hand > 0,
+            Cost::Exile => at.yard > 0,
+            Cost::TwoLife => at.life >= 2,
+        };
+        let mana: u8 = at.free.iter().chain(&at.bound).sum();
+        (can && mana >= a.pay).then_some(s)
+    }
+    /// `at` and the next question of ability `i` of `p`, whose mana and `{T}` are paid.
+    pub fn costs(&self, mut at: At, p: u8, i: u8) -> (At, Ask) {
+        match self.act(p, i).cost {
+            Cost::Sacrifice(_) | Cost::Discard | Cost::Exile => return (at, Ask::Object(p, i, 1)),
+            Cost::Tap(n) => return (at, Ask::Object(p, i, n)),
+            Cost::None => {}
+            Cost::Itself => (at.gone, at.yard) = (at.gone | 1 << p, at.yard + 1),
+            Cost::TwoLife => at.life -= 2,
+        }
+        self.adds(at, p, i)
+    }
+    /// The same with every cost paid: the ability adds its mana (CR 605.3b).
+    pub fn adds(&self, mut at: At, p: u8, i: u8) -> (At, Ask) {
+        let (pool, made) = match self.act(p, i).made {
+            Made::Any(n) => return (at, Ask::Colour(p, i, n)),
+            Made::Of(m) => (&mut at.free, m),
+            Made::Bound(m) => (&mut at.bound, m),
+        };
+        (0..4).for_each(|k| pool[k] += made[k]);
+        (at, Ask::Window)
+    }
+    /// Whether the pool pays what is due (CR 601.2h); restricted mana pays for an ability only.
+    pub fn pays(&self, at: At) -> bool {
+        let usable = |k: usize| {
+            at.free[k]
+                + if self.mode == Mode::Relic {
+                    at.bound[k]
+                } else {
+                    0
+                }
+        };
+        let pips: u8 = self.pips.iter().sum();
+        (0..3).all(|k| usable(k) >= self.pips[k]) && (0..4).map(usable).sum::<u8>() >= pips + at.due
+    }
+    /// Every legal answer to `ask` at `at`, and where it leads.
+    pub fn moves(&self, at: At, ask: Ask) -> Vec<(Move, At, Ask)> {
+        let creatures = |no: u8| {
+            self.payers(
+                At {
+                    tapped: at.tapped | no,
+                    ..at
+                },
+                Cost::Tap(1),
+            )
+        };
+        let mut out = vec![];
+        match ask {
+            Ask::Paid => {}
+            Ask::Window => {
+                for p in self.all() {
+                    for i in 0..CARDS[self.cards[usize::from(p)]].acts.len() as u8 {
+                        let Some(s) = self.begin(at, p, i) else {
+                            continue;
+                        };
+                        let (s, next) = if self.act(p, i).pay > 0 {
+                            (s, Ask::Unit(p, i))
+                        } else {
+                            self.costs(s, p, i)
+                        };
+                        out.push((Move::Ability(p, i), s, next));
+                    }
+                }
+                match self.mode {
+                    Mode::Convoke if at.due > 0 && !creatures(0).is_empty() => {
+                        out.push((Move::Help, at, Ask::Convoke(0)));
+                    }
+                    Mode::Delve if at.due > 0 && at.yard > 0 => {
+                        out.push((Move::Help, at, Ask::Delve(0)));
+                    }
+                    _ => {}
+                }
+                if self.pays(at) {
+                    let more = matches!(self.mode, Mode::Sacrifice | Mode::Relic);
+                    out.push((Move::Done, at, if more { Ask::Leg } else { Ask::Paid }));
+                }
+            }
+            Ask::Unit(p, i) => {
+                for (bound, k) in [false, true]
+                    .iter()
+                    .flat_map(|&b| (0..4).map(move |k| (b, k)))
+                {
+                    let mut s = at;
+                    let pool = if bound { &mut s.bound } else { &mut s.free };
+                    if pool[k] > 0 {
+                        pool[k] -= 1;
+                        let (s, next) = self.costs(s, p, i);
+                        out.push((Move::Unit(bound, k as u8), s, next));
+                    }
+                }
+            }
+            Ask::Object(p, i, left) => {
+                let cost = self.act(p, i).cost;
+                let mut push = |m, s| {
+                    let (s, next) = match left {
+                        1 => self.adds(s, p, i),
+                        n => (s, Ask::Object(p, i, n - 1)),
+                    };
+                    out.push((m, s, next));
+                };
+                match cost {
+                    Cost::Discard => {
+                        push(
+                            Move::Card,
+                            At {
+                                hand: at.hand - 1,
+                                yard: at.yard + 1,
+                                ..at
+                            },
+                        );
+                    }
+                    Cost::Exile => push(
+                        Move::Card,
+                        At {
+                            yard: at.yard - 1,
+                            ..at
+                        },
+                    ),
+                    _ => {
+                        for q in self.payers(at, cost) {
+                            push(
+                                Move::Permanent(q),
+                                match cost {
+                                    Cost::Tap(_) => At {
+                                        tapped: at.tapped | 1 << q,
+                                        ..at
+                                    },
+                                    _ => At {
+                                        gone: at.gone | 1 << q,
+                                        yard: at.yard + 1,
+                                        ..at
+                                    },
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+            Ask::Colour(p, i, left) => {
+                for k in 0..3 {
+                    let mut s = at;
+                    s.free[usize::from(k)] += 1;
+                    let next = if left == 1 {
+                        Ask::Window
+                    } else {
+                        Ask::Colour(p, i, left - 1)
+                    };
+                    out.push((Move::Colour(k), s, next));
+                }
+            }
+            Ask::Convoke(picked) => {
+                let n = picked.count_ones() as u8;
+                for q in creatures(picked).into_iter().filter(|_| n < at.due) {
+                    out.push((Move::Permanent(q), at, Ask::Convoke(picked | 1 << q)));
+                }
+                if n > 0 {
+                    let (tapped, held) = (at.tapped | picked, at.held | picked);
+                    out.push((
+                        Move::Done,
+                        At {
+                            tapped,
+                            held,
+                            due: at.due - n,
+                            ..at
+                        },
+                        Ask::Window,
+                    ));
+                }
+            }
+            Ask::Delve(n) => {
+                if n < at.due.min(at.yard) {
+                    out.push((Move::Card, at, Ask::Delve(n + 1)));
+                }
+                if n > 0 {
+                    out.push((
+                        Move::Done,
+                        At {
+                            yard: at.yard - n,
+                            due: at.due - n,
+                            ..at
+                        },
+                        Ask::Window,
+                    ));
+                }
+            }
+            Ask::Leg if self.mode == Mode::Sacrifice => {
+                for q in self.payers(at, CREATURE) {
+                    let s = At {
+                        gone: at.gone | 1 << q,
+                        yard: at.yard + 1,
+                        ..at
+                    };
+                    out.push((Move::Permanent(q), s, Ask::Paid));
+                }
+            }
+            Ask::Leg => {
+                for q in creatures(0) {
+                    let s = At {
+                        tapped: at.tapped | 1 << q,
+                        ..at
+                    };
+                    out.push((Move::Permanent(q), s, Ask::Paid));
+                }
+            }
+        }
+        out
+    }
+    /// Every position the payment reaches from `start`, and whether some way from it pays.
+    pub fn finishes(&self, start: At) -> BTreeMap<(At, Ask), bool> {
+        let first = (start, Ask::Window);
+        let mut from: BTreeMap<(At, Ask), Vec<(At, Ask)>> = BTreeMap::from([(first, vec![])]);
+        let mut open = vec![first];
+        while let Some(at) = open.pop() {
+            for (_, s, ask) in self.moves(at.0, at.1) {
+                let before = from.entry((s, ask)).or_insert_with(|| {
+                    open.push((s, ask));
+                    vec![]
+                });
+                before.push(at);
+            }
+        }
+        let mut out: BTreeMap<_, _> = from.keys().map(|&k| (k, false)).collect();
+        open = from.keys().copied().filter(|k| k.1 == Ask::Paid).collect();
+        while let Some(at) = open.pop() {
+            if !out.insert(at, true).unwrap() {
+                open.extend(&from[&at]);
+            }
+        }
+        out
+    }
+    /// Whether `a` and `b` are one answer: they name permanents that nothing tells apart.
+    pub fn alike(&self, at: At, ask: Ask, a: Move, b: Move) -> bool {
+        let same = |p: u8, q: u8| {
+            let picked = if let Ask::Convoke(m) = ask { m } else { 0 };
+            let asks = |x: u8| matches!(ask, Ask::Object(s, ..) if s == x);
+            let bits = |x: u8| [at.tapped, at.held, at.gone, picked].map(|m| m >> x & 1);
+            self.cards[usize::from(p)] == self.cards[usize::from(q)]
+                && bits(p) == bits(q)
+                && asks(p) == asks(q)
+        };
+        match (a, b) {
+            (Move::Ability(p, i), Move::Ability(q, j)) => i == j && same(p, q),
+            (Move::Permanent(p), Move::Permanent(q)) => same(p, q),
+            _ => a == b,
+        }
+    }
+    pub fn name(&self, p: u8) -> String {
+        format!("{}@{p}", CARDS[self.cards[usize::from(p)]].name)
+    }
+    pub fn say(&self, m: Move) -> String {
+        match m {
+            Move::Ability(p, i) => format!("{}.{i}", self.name(p)),
+            Move::Permanent(p) => self.name(p),
+            Move::Unit(bound, k) => {
+                format!(
+                    "{}{}",
+                    if bound { "bound " } else { "" },
+                    "BRGC".as_bytes()[k as usize] as char
+                )
+            }
+            Move::Colour(k) => ["B", "R", "G"][usize::from(k)].into(),
+            m => format!("{m:?}").to_lowercase(),
+        }
+    }
+    /// The question in words, for the reader and for the rows of [`known`]; in a window, what the
+    /// answer `m` there is.
+    pub fn question(&self, ask: Ask, m: Option<Move>) -> &'static str {
+        match ask {
+            Ask::Window => match m {
+                None => "window",
+                Some(Move::Ability(p, i)) => match self.act(p, i).cost {
+                    Cost::Tap(_) => "tapping-source",
+                    Cost::Sacrifice(_) => "sacrificing-source",
+                    _ => "source",
+                },
+                Some(Move::Help) => "help",
+                Some(_) => "pay-now",
+            },
+            Ask::Unit(..) => "unit",
+            Ask::Object(p, i, _) => match self.act(p, i).cost {
+                Cost::Tap(_) => "tap",
+                Cost::Sacrifice(_) => "sacrifice",
+                _ => "card",
+            },
+            Ask::Colour(..) => "colour",
+            Ask::Convoke(_) => "convoke",
+            Ask::Delve(_) => "delve",
+            Ask::Leg => "leg",
+            Ask::Paid => "play",
+        }
+    }
+}

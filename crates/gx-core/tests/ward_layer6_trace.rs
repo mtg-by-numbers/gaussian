@@ -340,6 +340,14 @@ impl World {
     }
 
     fn trigger_ward_on(&mut self, target: ObjRef, caster: u8) -> Result<Vec<Pips>, StepError> {
+        self.trigger_ward_on_all(&[target], caster)
+    }
+
+    fn trigger_ward_on_all(
+        &mut self,
+        targets: &[ObjRef],
+        caster: u8,
+    ) -> Result<Vec<Pips>, StepError> {
         let slot = self.next_slot;
         self.next_slot += 1;
         self.with(|cx| {
@@ -347,11 +355,13 @@ impl World {
             let to = pack_dest(zone::stack(4), Pos::Top);
             let ev = Event::zone_move(b, slot, to, Cause::Create).with_b(u32::from(STACK_BOLT));
             let o = cx.emit_with(&ev, &[]).unwrap();
-            let tw = Event::new(K::StackWord, b)
-                .with_a(o.to_u32())
-                .with_b(target.to_u32())
-                .with_c(stack_word::c(stack_word::TARGETS, 0, 1));
-            cx.emit_with(&tw, &[]).unwrap();
+            for (i, target) in targets.iter().enumerate() {
+                let tw = Event::new(K::StackWord, b)
+                    .with_a(o.to_u32())
+                    .with_b(target.to_u32())
+                    .with_c(stack_word::c(stack_word::TARGETS, i as u8, targets.len() as u8));
+                cx.emit_with(&tw, &[]).unwrap();
+            }
             ward_on_targets(cx, o, caster)
         })?;
         Ok((0..self.g.pending.len())
@@ -457,5 +467,20 @@ fn seventeen_granting_sources_fire_or_stall_never_drop() {
             matches!(e, StepError::Stall(_)),
             "a full ward list is a counted stall, got {e:?}"
         ),
+    }
+}
+
+/// CR 702.21a, 113.7, #6576: a spell with as many targets as a run holds fires the ward
+/// of each of them, its source that permanent. One list for all targets was full at the
+/// seventeenth, and the game ended as the spell was cast.
+#[test]
+fn every_one_of_thirty_two_targets_fires_its_ward() {
+    for n in [1, 16, 17, 32] {
+        let mut w = World::new();
+        let cats: Vec<ObjRef> = (0..n).map(|_| w.put_bf(WARD2_CREATURE, 1)).collect();
+        assert_eq!(w.trigger_ward_on_all(&cats, 0), Ok(vec![ward(2); n]), "{n} targets");
+        let sources: Vec<u32> = (0..n).map(|i| w.g.pending[i].source).collect();
+        let want: Vec<u32> = cats.iter().map(|c| c.to_u32()).collect();
+        assert_eq!(sources, want, "{n} targets: each trigger's source");
     }
 }
