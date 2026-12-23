@@ -89,8 +89,8 @@ pub fn names_in_order(seat: &SeatDeal, deck: &[String]) -> Result<Vec<String>, S
 #[derive(Debug)]
 pub struct RefMap<K> {
     refs: HashMap<K, u16>,
-    /// The latest object of each dealt card: the ones whose next move is still to be followed.
-    live: Vec<(K, u16)>,
+    /// The objects each dealt card has been, the one it is now last: the ones whose next move is still to be followed.
+    live: Vec<(Vec<K>, u16)>,
     created: u16,
 }
 
@@ -104,17 +104,24 @@ impl<K: Copy + Eq + Hash> RefMap<K> {
     /// Records a dealt object at its canonical ref.
     pub fn deal(&mut self, id: K, r: u16) {
         self.refs.insert(id, r);
-        self.live.push((id, r));
+        self.live.push((vec![id], r));
     }
 
-    /// Follows every dealt card to the object it is now: `became(id)` is the object `id` turned into.
+    /// Follows every dealt card to the object it is now: `became(id)` is the object `id` turned into. A move the engine
+    /// has taken back since (a cast that could not be paid, CR 733.1) is taken back here first: the engine gives the
+    /// object's id to the next object it makes, which would otherwise pass for two cards (#6122).
     pub fn follow(&mut self, became: impl Fn(K) -> Option<K>) {
-        for (id, r) in self.live.iter_mut() {
-            while let Some(next) = became(*id) {
-                if next == *id {
-                    break;
+        for (ids, r) in self.live.iter_mut() {
+            let kept = ids.windows(2).take_while(|w| became(w[0]) == Some(w[1])).count() + 1;
+            for gone in ids.drain(kept..) {
+                if self.refs.get(&gone) == Some(r) {
+                    self.refs.remove(&gone);
                 }
-                *id = next;
+            }
+        }
+        for (ids, r) in self.live.iter_mut() {
+            while let Some(next) = ids.last().and_then(|&id| became(id)).filter(|n| !ids.contains(n)) {
+                ids.push(next);
                 self.refs.insert(next, *r);
             }
         }
@@ -148,7 +155,7 @@ impl<K: Copy + Eq + Hash> RefMap<K> {
     pub fn relabel(&mut self, ids: &[K], refs: &[u16]) {
         for (&id, &r) in ids.iter().zip(refs) {
             self.refs.insert(id, r);
-            if let Some(e) = self.live.iter_mut().find(|e| e.0 == id) {
+            if let Some(e) = self.live.iter_mut().find(|e| e.0.last() == Some(&id)) {
                 e.1 = r;
             }
         }
@@ -1496,6 +1503,24 @@ pub struct ManaTap {
     pub costed: bool,
 }
 
+/// One ability of the source of a planned tap ([`way_to_tap`]).
+#[derive(Clone, Copy, Debug)]
+pub struct TapWay {
+    /// It sacrifices a permanent, and the plan needs no source that does.
+    pub sacrifices: bool,
+    /// Its mana may pay for this, or a costed source's own cost (CR 106.6): the plan counts no other.
+    pub pays: bool,
+    /// It makes the symbol the tap is for.
+    pub makes: bool,
+    pub adds: usize,
+}
+
+/// Which of the abilities `ways` a planned tap activates: one that sacrifices nothing, whose mana pays, that makes the
+/// symbol, that adds the most (the plan counts on all its units), the first.
+pub fn way_to_tap(ways: &[TapWay]) -> Option<usize> {
+    (0..ways.len()).min_by_key(|&i| (ways[i].sacrifices, !ways[i].pays, !ways[i].makes, std::cmp::Reverse(ways[i].adds)))
+}
+
 /// The most costed activations of one payment (gaussian's bound), and the states a search visits.
 const MAX_COSTED: usize = 4;
 const COSTED_BUDGET: u32 = 2000;
@@ -2601,17 +2626,22 @@ pub fn in_order(perms: &mut [PayPermanent]) {
 
 /// [`best_units`] where a permanent is tapped and then sacrificed only if no set that uses each permanent one way pays
 /// (`canon.rs`, grain rule 2). `tapped`: those the payment has tapped already, whose sacrifice is that second way.
-pub fn best_units_once(mut perms: Vec<PayPermanent>, tapped: &[u16], pays: &dyn Fn(&[usize]) -> bool) -> Option<Vec<usize>> {
-    if !tapped.is_empty() {
+/// `both` says that an earlier step of this payment found no such set, and is set when this one finds none: later steps
+/// see less to pay and fewer permanents, and would take a further land where the plan uses one both ways.
+pub fn best_units_once(mut perms: Vec<PayPermanent>, tapped: &[u16], both: &mut bool, pays: &dyn Fn(&[usize]) -> bool) -> Option<Vec<usize>> {
+    if !*both {
         let fresh: Vec<PayPermanent> = perms.iter().filter(|p| !tapped.contains(&p.source)).cloned().collect();
         if let Some(units) = best_units(&fresh, pays) {
             return Some(units);
         }
-        // No set of one way each was left when that tap was made: the rest of the plan is the smallest set with both ways.
-        tapped_then_sacrificed(&mut perms);
-        return best_units(&perms, pays);
     }
-    best_units(&perms, pays).or_else(|| tapped_then_sacrificed(&mut perms).then(|| best_units(&perms, pays))?)
+    let two_ways = tapped_then_sacrificed(&mut perms);
+    if !two_ways && tapped.is_empty() && !*both {
+        return None;
+    }
+    let units = best_units(&perms, pays)?;
+    *both = true;
+    Some(units)
 }
 
 /// Adds to each permanent with a way that taps it and a way that sacrifices it without a tap the two together, the tap
