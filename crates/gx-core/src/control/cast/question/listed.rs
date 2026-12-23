@@ -4,6 +4,7 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
 use gx_prog::casting::flag as record;
+use gx_prog::spell::{Leg, Spell};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -63,22 +64,41 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         (None, 0) => {}
         _ => return Err(Skip::NoPlay),
     }
-    // The total as `costmods::pays_with` locks it (CR 601.2f, 903.8, 118.7).
-    let mut mods = costmods::Active::NONE;
-    costmods::Active::collect(cx, seat, &mut mods)?;
     let tax = if command {
         commander::tax(cx.g, slot)
     } else {
         0
     };
+    priced(cx, seat, (slot, card, face), (&spell, tax), own, a)
+}
+
+/// The total of `spell`, `tax` more, as `costmods::pays_with` locks it (CR 601.2f, 903.8, 118.7),
+/// the part `own` of its cost, and what helps to pay it.
+pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    (spell, tax): (&Spell<'_>, u8),
+    own: Option<Leg>,
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    let mut mods = costmods::Active::NONE;
+    costmods::Active::collect(cx, seat, &mut mods)?;
+    let (more, less) = mods.by_targets();
+    if more {
+        return Err(Skip::Special);
+    }
+    if less {
+        a.left |= left::TARGET;
+    }
     let base = total::with_generic(spell.cost, tax);
-    let less = if cx.env.has_casting {
+    let off = if cx.env.has_casting {
         origin::listed_reduction(cx, seat, slot, (card, face))?
     } else {
         [0; 8]
     };
     let id = (slot, card, face);
-    let (inc, red, only, grants) = costmods::apply_active(cx, Some(&mods), seat, id, None, less);
+    let (inc, red, only, grants) = costmods::apply_active(cx, Some(&mods), seat, id, None, off);
     let t = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
     a.set_total(t, admit::listing_spell(cx, (card, face), None));
     if let Some(l) = own {

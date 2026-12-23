@@ -11,7 +11,9 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 
 mod listed;
+mod modes;
 pub(in crate::control) use listed::listed;
+pub(in crate::control) use modes::other;
 
 use super::super::question::{Asked, Skip, any_card, how, passive};
 use super::super::resolve::splice;

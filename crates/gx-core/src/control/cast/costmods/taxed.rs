@@ -79,6 +79,12 @@ pub(super) fn kind(flags: u16) -> u8 {
 }
 
 impl Active {
+    /// Whether the targets, not chosen before the cast is begun, could make it cost more, and less
+    /// (CR 601.2c, 601.2f).
+    pub(in crate::control::cast) fn by_targets(&self) -> (bool, bool) {
+        (self.by_target & MORE != 0, self.by_target & LESS != 0)
+    }
+
     /// Whether a clear no about one target stays one whatever else the cast chooses: some row
     /// makes a target cost more, and none could make this one or a later one cost less (CR
     /// 601.2f).

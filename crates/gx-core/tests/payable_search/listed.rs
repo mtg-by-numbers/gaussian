@@ -34,12 +34,12 @@ fn ask(table: &engine::Table, cards: &[usize], mode: Mode, said: &mut Said) -> V
     wrong
 }
 
-/// `boards`, for each [`Mode`].
-fn run(boards: &[Vec<usize>]) -> (Said, Vec<String>) {
+/// `boards`, for each of `modes`.
+fn run(boards: &[Vec<usize>], modes: &[Mode]) -> (Said, Vec<String>) {
     let table = engine::Table::new(LIFE.into());
     let (mut said, mut wrong) = (Said::new(), vec![]);
     for cards in boards {
-        for mode in [Mode::Plain, Mode::Convoke, Mode::Sacrifice] {
+        for &mode in modes {
             wrong.extend(ask(&table, cards, mode, &mut said));
         }
     }
@@ -49,9 +49,26 @@ fn run(boards: &[Vec<usize>]) -> (Said, Vec<String>) {
 /// CR 601.2g, 601.2h, 605.3a, 118.3, 119.4: a yes is payable and a no is not, on any two sources.
 #[test]
 fn the_judge_is_right_about_a_spell_not_begun_yet() {
-    let (said, wrong) = run(&pairs());
+    let (said, wrong) = run(&pairs(), &[Mode::Plain, Mode::Convoke, Mode::Sacrifice]);
     assert!(wrong.is_empty(), "{wrong:#?}");
     let right = |what: &str| said.keys().any(|k| k.contains(what));
     // The listing's own wrong answers are among them.
     assert!(right("listed=false payable=true judge=yes"), "{said:#?}");
+}
+
+/// CR 709.3, 702.34a, 702.138a, 118.9, 601.2a, 118.3: the same for one half of a split card, and
+/// for a flashback and an escape, whose cards are on the stack while they are paid for; and none is
+/// left without an answer.
+#[test]
+fn the_judge_is_right_about_a_half_a_flashback_and_an_escape() {
+    let modes = [Mode::Half, Mode::Flashback, Mode::FlashbackSacrifice, Mode::Escape];
+    let (said, wrong) = run(&pairs(), &modes);
+    assert!(wrong.is_empty(), "{} {:#?}\n{said:#?}", wrong.len(), &wrong[..wrong.len().min(9)]);
+    for m in modes {
+        for answer in ["payable=true judge=yes", "payable=false judge=no"] {
+            let of = |k: &String| k.starts_with(&format!("{m:?} ")) && k.contains(answer);
+            assert!(said.keys().any(of), "{m:?} {answer}: {said:#?}");
+        }
+    }
+    assert!(!said.keys().any(|k| k.contains("judge=skip")), "{said:#?}");
 }

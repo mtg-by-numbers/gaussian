@@ -103,6 +103,13 @@ enum Mode {
     Plain,
     Convoke,
     Sacrifice,
+    /// From the graveyard for this cost (CR 702.34a), and with a creature to sacrifice besides.
+    Flashback,
+    FlashbackSacrifice,
+    /// From the graveyard for this cost and two other cards there, exiled (CR 702.138a).
+    Escape,
+    /// The second half of a split card (CR 709.3).
+    Half,
 }
 
 /// What each board has besides its permanents: one other card in hand, one card in the graveyard,
@@ -189,9 +196,10 @@ fn pools_from(cards: &[usize], start: At, mode: Mode) -> BTreeSet<(Pool, u8)> {
     };
     let all = reach_from(cards, start);
     let way = |at: &At| match mode {
-        Mode::Plain => Some((at.pool, 0)),
+        Mode::Plain | Mode::Flashback | Mode::Half => Some((at.pool, 0)),
+        Mode::Escape => (at.yard >= 2).then_some((at.pool, 0)),
         Mode::Convoke => Some((at.pool, left(at, at.gone | at.tapped))),
-        Mode::Sacrifice => (left(at, at.gone) > 0).then_some((at.pool, 0)),
+        Mode::Sacrifice | Mode::FlashbackSacrifice => (left(at, at.gone) > 0).then_some((at.pool, 0)),
     };
     all.iter().filter_map(way).collect()
 }

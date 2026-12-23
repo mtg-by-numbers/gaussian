@@ -30,7 +30,11 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             finish(cx, seat, &mut a)?;
             a.cast(slot);
         }
-        Action::Cast { .. } => return Err(Skip::Special),
+        Action::Cast { slot, face, mode } if way == 0 => {
+            cast::question::other(cx, seat, (slot, face, mode), &mut a)?;
+            finish(cx, seat, &mut a)?;
+            a.cast(slot);
+        }
         Action::Activate { slot, ability } if way == 0 => {
             activate::question_listed::listed(cx, seat, (slot, ability), &mut a)?;
             finish(cx, seat, &mut a)?;

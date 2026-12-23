@@ -98,6 +98,7 @@ fn parts(l: u8) -> String {
         (left::AMOUNT, "amount"),
         (left::OFF, "off"),
         (left::WAY, "way"),
+        (left::TARGET, "target"),
         (left::FED, "fed"),
     ];
     let v: Vec<&str> = names.iter().filter(|p| l & p.0 != 0).map(|p| p.1).collect();
