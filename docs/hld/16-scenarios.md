@@ -723,7 +723,7 @@ the same first `[expect]` fact with the same value read (`gx-ledger --alike`; ea
 a candidate pair is also run on the other's scenarios, up to the first on which the
 two differ). Alike is a suspicion: a copy (the same mistake at the same place) is
 taken out, and the ids only it proved go back to `partial` or `not-impl`; two mistakes
-that show one fact are one line each in `scenarios/alike.txt` (both names, what each does). The `alike_check`
+that show one fact are one line each in `scenarios/alike.txt` (both names, what each does). The `corpus::alike`
 test of `gx-scenario` fails on an alike pair that is not listed and on a listed pair
 that is not alike any more.
 
