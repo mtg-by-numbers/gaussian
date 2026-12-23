@@ -8,6 +8,7 @@
 //! arguments (`Ctx::<Full, dyn FullLog, St, StoreRng>`, `emit::<J, dyn FullLog, St>`). The
 //! engine is compiled again for every log type it is given: with one type per file this
 //! program took 16.5 GB and five minutes to build, with one shared type 5 GB and two.
+//! `shared_log_type.rs` fails on a new file that does it.
 
 // A helper module (`tests/common/mod.rs`) is each including file's own copy, as it was when every
 // file was its own binary, and as it is in Bazel's bundles, which hold only some of the files.
@@ -383,6 +384,7 @@ files! {
     self_sac_shared_cost = "self_sac_shared_cost.rs",
     set_ops = "set_ops.rs",
     several_modes = "several_modes.rs",
+    shared_log_type = "shared_log_type.rs",
     shares_name_fill = "shares_name_fill.rs",
     shield_add = "shield_add.rs",
     shield_cleanup_walk = "shield_cleanup_walk.rs",

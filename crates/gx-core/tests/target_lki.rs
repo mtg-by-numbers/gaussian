@@ -231,7 +231,7 @@ struct World<J: Journal = Full, L: FullLog = Log> {
     _j: PhantomData<J>,
 }
 
-impl<J: Journal, L: FullLog + Default> World<J, L> {
+impl<J: Journal, L: FullLog + 'static + Default> World<J, L> {
     /// A world whose log is `L`'s default.
     fn new(book: Book) -> Self {
         let mut w = Self {
@@ -259,25 +259,25 @@ impl<J: Journal, L: FullLog + Default> World<J, L> {
     }
 }
 
-impl<J: Journal, L: FullLog + Default> World<J, L> {
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, L, St, StoreRng>) -> R) -> R {
+impl<J: Journal, L: FullLog + 'static + Default> World<J, L> {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, L, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
         f(&mut cx)
     }
 
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<J, L, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
+        step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<J, L, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i)
+        apply::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i)
             .unwrap()
     }
 

@@ -342,7 +342,7 @@ impl World {
         {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &book, &mut *x);
-            let mut cx = Ctx::<J, Log, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+            let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut *log, &mut env);
             game::start(
                 &mut cx,
                 &Setup {
@@ -360,7 +360,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         let slot = (0..cx.g.slots.len())
             .find(|&i| zone::bit(&cx.g.free, i))
             .expect("free slot") as u16;
@@ -375,7 +375,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         let b = cx.batch().unwrap();
         let ev = Event::new(K::TurnFaceDown, b)
             .with_a(o.to_u32())
@@ -389,10 +389,10 @@ impl World {
     }
 
     fn drive_to(&mut self, mut stop: impl FnMut(&St, &Decision) -> bool) -> Decision {
-        let mut o = step::<J, Log, St, StoreRng>(
+        let mut o = step::<J, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
-            &mut self.log,
+            &mut *self.log,
             &mut Env::new(&mut StoreRng, &self.book, &mut *self.x),
         )
         .unwrap();
@@ -405,10 +405,10 @@ impl World {
             }
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-            o = apply::<J, Log, St, StoreRng>(
+            o = apply::<J, dyn FullLog, St, StoreRng>(
                 &mut self.g,
                 &mut self.d,
-                &mut self.log,
+                &mut *self.log,
                 &mut env,
                 dec.tag,
                 0,
@@ -436,10 +436,10 @@ impl World {
             .unwrap_or_else(|| panic!("action {want:#x} not in legal list {:?}", self.legal(dec)));
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        match apply::<J, Log, St, StoreRng>(
+        match apply::<J, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
-            &mut self.log,
+            &mut *self.log,
             &mut env,
             dec.tag,
             idx as u16,
@@ -455,7 +455,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         let posing = cx.frame(dec.frame).unwrap();
         legal::check(&mut cx, posing, dec.kind)
     }
@@ -476,7 +476,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         cx.pull(ViewId::Chars).unwrap();
         chars::get(&cx.d.view(), usize::from(slot)).unwrap().power
     }

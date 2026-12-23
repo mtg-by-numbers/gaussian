@@ -151,22 +151,22 @@ impl World {
         w.with(|cx| game::start(cx, &setup).unwrap());
         w
     }
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Rec, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        let mut cx = Ctx::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, _, _>::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
         f(&mut cx)
     }
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<Full, Rec, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i).unwrap()
+        apply::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i).unwrap()
     }
     /// Passes until a priority decision lists a cast, adding mana for all.
     fn until_cast(&mut self) -> Decision {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        let mut o = step::<Full, Rec, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap();
+        let mut o = step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap();
         for _ in 0..2000 {
             let d = decision(o);
             if d.kind == DecisionKind::Priority {

@@ -84,7 +84,7 @@ struct World<L> {
     choose: u32,
 }
 
-fn started<J: Journal, L: FullLog>(seed: u64, mut log: L) -> World<L> {
+fn started<J: Journal, L: FullLog + 'static>(seed: u64, mut log: L) -> World<L> {
     let mut g = Box::new(St::EMPTY);
     g.set_rng(&Xoshiro256::from_seed(seed));
     let mut d = Box::new(Dv::ZERO);
@@ -94,7 +94,7 @@ fn started<J: Journal, L: FullLog>(seed: u64, mut log: L) -> World<L> {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *x);
-        let mut cx = Ctx::<J, L, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -116,16 +116,16 @@ fn started<J: Journal, L: FullLog>(seed: u64, mut log: L) -> World<L> {
     }
 }
 
-impl<L: FullLog> World<L> {
+impl<L: FullLog + 'static> World<L> {
     /// Answers every decision with entry 0 (keep, pass, the first card)
     /// until `stop` holds at a decision, which is returned unanswered;
     /// `hook` runs at each decision first.
     fn drive<J: Journal>(
         &mut self,
         mut stop: impl FnMut(&St, &Decision) -> bool,
-        mut hook: impl FnMut(&mut Ctx<'_, '_, J, L, St, StoreRng>, &Decision),
+        mut hook: impl FnMut(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>, &Decision),
     ) -> Decision {
-        let mut o = step::<J, L, St, StoreRng>(
+        let mut o = step::<J, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -142,7 +142,7 @@ impl<L: FullLog> World<L> {
             {
                 let mut src = StoreRng;
                 let mut env = Env::new(&mut src, &NoProgram, &mut *self.x);
-                let mut cx = Ctx::<J, L, St, StoreRng>::new(
+                let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(
                     &mut self.g,
                     &mut self.d,
                     &mut self.log,
@@ -155,7 +155,7 @@ impl<L: FullLog> World<L> {
                 DecisionKind::Choose => self.choose += 1,
                 _ => {}
             }
-            o = apply::<J, L, St, StoreRng>(
+            o = apply::<J, dyn FullLog, St, StoreRng>(
                 &mut self.g,
                 &mut self.d,
                 &mut self.log,
@@ -169,7 +169,7 @@ impl<L: FullLog> World<L> {
     }
 }
 
-fn emit<J: Journal, L: FullLog>(cx: &mut Ctx<'_, '_, J, L, St, StoreRng>, ev: Event) -> ObjRef {
+fn emit<J: Journal>(cx: &mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>, ev: Event) -> ObjRef {
     cx.emit_with(&ev, &[]).unwrap()
 }
 
@@ -353,7 +353,7 @@ fn an_extra_turn_and_added_steps_run_from_the_plan() {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         let b = cx.batch().unwrap();
         emit(&mut cx, Event::new(K::AddTurn, b).with_seat(s0));
         let combat = gx_core::control::step::PHASE | gx_core::control::step::phase::COMBAT;
@@ -399,7 +399,7 @@ fn a_skipped_step_does_not_run() {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         let b = cx.batch().unwrap();
         for bit in [1u32, 2, 3] {
             emit(
@@ -504,7 +504,7 @@ fn entering_mid_turn_resumes_the_plan_at_that_step() {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         gx_core::control::turn::enter(&mut cx, id::END).unwrap();
     }
     let mut w = World {
@@ -557,7 +557,7 @@ fn entering_gives_priority_to_the_named_holder_and_checks_the_active_seat() {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         let r = gx_core::control::turn::enter(&mut cx, id::MAIN1);
         assert_eq!(r, Err(gx_core::control::StepError::BadSetup));
     }
@@ -569,7 +569,7 @@ fn entering_gives_priority_to_the_named_holder_and_checks_the_active_seat() {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         gx_core::control::turn::enter(&mut cx, id::MAIN1).unwrap();
     }
     let mut w = World {
@@ -616,7 +616,7 @@ fn a_skipped_turn_passes_to_the_seat_after() {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         let b = cx.batch().unwrap();
         let bit = gx_core::control::turn::skip::TURN as u32;
         emit(
