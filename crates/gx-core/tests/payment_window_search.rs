@@ -460,6 +460,14 @@ impl Walk<'_> {
     fn visit(&mut self, mut node: Node, from: Option<usize>, met: &mut Met) -> Vec<Node> {
         let list = self.listed(&mut node.spot);
         let (at, ask) = (node.at, node.ask);
+        // A question nobody can answer stands still for good (#7083).
+        assert!(
+            !list.is_empty(),
+            "{} {:?}: {ask:?} has no answer after {:?}",
+            self.board,
+            self.cost,
+            node.path
+        );
         let (id, new) = (met.ids.len(), format!("{at:?}{ask:?}{list:?}"));
         let id = *met.ids.entry(new).or_insert(id);
         if id < met.from.len() {

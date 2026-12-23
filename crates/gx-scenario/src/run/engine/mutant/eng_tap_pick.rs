@@ -11,12 +11,16 @@ group! {
     /// The question drops a permanent on a walk that counts a cost of two taps
     /// short, though the rest of the board pays after it (wrong, CR 118.3).
     TapPickShortWalkUnsaid,
+    /// The question counts the source that the enclosing ability taps itself as a way of going
+    /// on, though it never lists it, and can be left with no answer (wrong, CR 118.3; #7083).
+    OwnSourceIsAPick,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::TapPickListsEveryPermanent, "tap-pick-lists-every-permanent"),
     (M::TapPickShortWalkUnsaid, "tap-pick-short-walk-unsaid"),
+    (M::OwnSourceIsAPick, "tap-pick-counts-the-source"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -38,10 +42,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.3", "601.2g"],
         &["a-creature-is-listed-to-be-tapped-for-mana-while-two-others-can-be-tapped-for-its-colour"],
     ),
+    (
+        M::OwnSourceIsAPick,
+        &["601.2g"],
+        &["a-second-creature-to-tap-is-always-offered-after-the-first"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::TapPickListsEveryPermanent, "gx-core::control::activate::tap_cost::pick"),
     (M::TapPickShortWalkUnsaid, "gx-core::control::activate::tap_cost::pick"),
+    (M::OwnSourceIsAPick, "gx-core::control::activate::tap_cost::pick"),
 ];

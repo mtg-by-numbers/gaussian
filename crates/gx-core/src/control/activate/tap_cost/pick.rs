@@ -8,7 +8,7 @@
 //! ([`another::judge`]). The question that follows asks the same of each candidate: some
 //! set the cost can still tap that holds it must leave a payment. What a set leaves is
 //! judged from above ([`More`]), so a candidate is dropped only when no way of going on
-//! pays; in doubt all are listed, and so they are when none pays.
+//! pays; in doubt all are listed, and so they are when none pays: the question has an answer.
 
 use super::super::potential::{life_cost, manatrig, pays_for_taps};
 use super::super::*;
@@ -65,6 +65,20 @@ pub(in crate::control::activate) fn dead<
     of_payment(cx, (f, parent), ab, done)
 }
 
+impl TapCost {
+    /// Leaves out the source `bar`'s activation keeps for its own cost. The question never lists
+    /// it, so it is no way of going on either: were it the only one that pays, no answer would be
+    /// left (CR 118.3). Engine point (wrong): it is one.
+    fn spare_source(&mut self, bar: &Bar) {
+        if let Some(kept) = bar.outer_reserved()
+            && !gx_state::mutant::on("tap-pick-counts-the-source")
+            && let Some(w) = self.cands.get_mut(usize::from(kept) / 32)
+        {
+            *w &= !(1 << (kept % 32));
+        }
+    }
+}
+
 /// [`dead`] for a question asked inside the payment of `parent`.
 #[cold]
 #[inline(never)]
@@ -75,9 +89,11 @@ fn of_payment<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     done: u16,
 ) -> Result<Option<[u32; SLOT_WORDS]>, StepError> {
     let (seat, slot) = costs::payer(cx, f);
-    let Some(cost) = TapCost::of(cx, (seat, slot), ab)? else {
+    let Some(mut cost) = TapCost::of(cx, (seat, slot), ab)? else {
         return Ok(None);
     };
+    let bar = crate::control::pay::bar(cx, parent)?;
+    cost.spare_source(&bar);
     let n = (cost.n as usize).saturating_sub(usize::from(done));
     let (mut held, mut k) = ([0u16; GUARD_MAX], 0usize);
     for c in bits(&cost.cands) {
@@ -100,7 +116,6 @@ fn of_payment<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(None);
     }
-    let bar = crate::control::pay::bar(cx, parent)?;
     let total = cx.read_plan(usize::from(parent.at));
     let admit = crate::control::admit::admit(cx, parent)?;
     let made = made_of(cx, (seat, slot), (0, ab), false)?;
