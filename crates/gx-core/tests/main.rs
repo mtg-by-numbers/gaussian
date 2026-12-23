@@ -391,6 +391,7 @@ files! {
     shield_add = "shield_add.rs",
     shield_cleanup_walk = "shield_cleanup_walk.rs",
     shield_durations = "shield_durations.rs",
+    shield_matching = "shield_matching.rs",
     shield_split = "shield_split.rs",
     siege_sba = "siege_sba.rs",
     siege_watch = "siege_watch.rs",
