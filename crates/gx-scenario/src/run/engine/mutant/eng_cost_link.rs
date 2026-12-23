@@ -7,10 +7,16 @@ group! {
     EngCostLink;
     /// A card exiled to pay a cost is given no link row, so nothing finds it.
     CostExileUnlinked,
+    /// A paid card that left exile ends the carry: the cards after it are not found
+    /// (wrong, CR 607.2q, 400.7).
+    CarryEndsAtGoneCard,
 }
 
 /// The name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::CostExileUnlinked, "cost-exile-unlinked")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::CostExileUnlinked, "cost-exile-unlinked"),
+    (M::CarryEndsAtGoneCard, "cost-link-ends-at-a-gone-card"),
+];
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -26,7 +32,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-permanents-each-find-only-their-own-paid-cards",
         ],
     ),
+    (
+        M::CarryEndsAtGoneCard,
+        &["607.2q"],
+        &["a-delved-card-that-left-exile-does-not-hide-the-others"],
+    ),
 ];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(M::CostExileUnlinked, "gx-core::control::cast::cost_link")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::CostExileUnlinked, "gx-core::control::cast::cost_link"),
+    (M::CarryEndsAtGoneCard, "gx-core::control::cast::cost_link"),
+];
