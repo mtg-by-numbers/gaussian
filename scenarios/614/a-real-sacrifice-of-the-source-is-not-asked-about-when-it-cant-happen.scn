@@ -1,0 +1,45 @@
+# An ability of a land mills two cards, then its controller may sacrifice the land. While permanents can't be sacrificed
+# a yes could do nothing (CR 608.2d, 614.17b), so nobody is asked. Once that effect is gone, the question is back.
+scenario a-real-sacrifice-of-the-source-is-not-asked-about-when-it-cant-happen
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag trigger choice replace oracle
+def "Card A" oracle 84856b92-5ce8-47f3-9a1c-78d6a3e26aca
+
+[setup]
+card p2 battlefield "Stub Cant Sacrifice" as @guard
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card A" as @b
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+zone @a battlefield
+count p1 graveyard 2
+count p1 stack 0
+
+[actions]
+p1 op EXILE @guard
+p1 activate @b ability 1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @b graveyard

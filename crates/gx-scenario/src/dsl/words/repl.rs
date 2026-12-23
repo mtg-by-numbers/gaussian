@@ -257,20 +257,7 @@ fn created(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return err(line, "too many created replacements on one routine");
     }
     let first = c.word("a replacement kind")?;
-    if first == "die-exile" {
-        // "If it would die this turn, exile it instead" (CR 614.1a, 614.6):
-        // the recipient's battlefield-to-graveyard move goes to exile
-        // (`gx_compile::replace`'s `DieExileThisTurn` definition).
-        let def = ReplDef {
-            kind: EventKind::ZoneMove,
-            zq: 1 << ZoneClass::Die as u16,
-            qualifier: qual::ANY,
-            class: class::OTHER,
-            flags: 0,
-            routine: routine::code(routine::REDIRECT, 5),
-            affected: filter::SELF,
-            source: filter::ANY,
-        };
+    if let Some(def) = whole(first) {
         d.repl.routines.push(RoutineRepl {
             owner,
             def,
@@ -323,6 +310,41 @@ fn created(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         excludes,
     });
     Ok(())
+}
+
+/// A created replacement that its one word says in full.
+fn whole(word: &str) -> Option<ReplDef> {
+    let (to, qualifier, class, routine, affected) = match word {
+        // "If it would die this turn, exile it instead" (CR 614.1a, 614.6):
+        // the recipient's battlefield-to-graveyard move goes to exile
+        // (`gx_compile::replace`'s `DieExileThisTurn` definition).
+        "die-exile" => (
+            ZoneClass::Die,
+            qual::ANY,
+            class::OTHER,
+            routine::code(routine::REDIRECT, 5),
+            filter::SELF,
+        ),
+        // "Cards can't be discarded" (CR 614.17b, 701.9a, 611.2a), as the test card "Stub Cant Discard" says it.
+        "cant-discard" => (
+            ZoneClass::ToGraveyard,
+            qual::DISCARDED,
+            class::CANT,
+            routine::code(routine::DROP, 0),
+            filter::ANY,
+        ),
+        _ => return None,
+    };
+    Some(ReplDef {
+        kind: EventKind::ZoneMove,
+        zq: 1 << to as u16,
+        qualifier,
+        class,
+        flags: 0,
+        routine,
+        affected,
+        source: filter::ANY,
+    })
 }
 
 /// The general form after its first word.

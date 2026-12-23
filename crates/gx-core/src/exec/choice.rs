@@ -41,6 +41,7 @@ use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 mod library;
 pub(in crate::exec) use library::posed_instr;
+mod forbidden;
 mod name;
 mod objs;
 pub mod option;
@@ -580,6 +581,12 @@ fn flow_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(exec_error(e, last));
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    // CR 608.2d, 614.17b: nobody is asked whether to do what can't happen; the register reads no.
+    if kind == crate::control::choose::kind::FLOW
+        && forbidden::only_a_forbidden_move(cx, f, pc, reg)
+    {
+        return Ok(Flow::Continue);
+    }
     // CR 608.2d, 702.75a: "you may play the exiled card" is one pick list of
     // that card with `DONE` declining, never `YES` / `NO` first.
     if kind == crate::control::choose::kind::FLOW

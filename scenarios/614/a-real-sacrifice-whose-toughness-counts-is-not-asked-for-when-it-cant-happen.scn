@@ -1,0 +1,33 @@
+# A player sacrifices a creature and gains life equal to its toughness. While permanents can't be sacrificed there is
+# nothing to choose, and no toughness counts (CR 608.2d, 614.17b).
+scenario a-real-sacrifice-whose-toughness-counts-is-not-asked-for-when-it-cant-happen
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag choice replace oracle
+def "Card A" oracle 6c40f825-836e-4b76-8e43-267b4abf013b
+def "Card B" oracle 426fa8e8-b0f9-4b6c-b22b-04ec2073187a
+
+[setup]
+card p2 battlefield "Stub Cant Sacrifice" as @guard
+card p1 battlefield "Card B" as @a
+card p1 battlefield "Card B" as @b
+card p1 hand "Card A" as @s
+mana p1 {1}{B}
+life p1 20
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+zone @a battlefield
+zone @b battlefield
+life p1 20

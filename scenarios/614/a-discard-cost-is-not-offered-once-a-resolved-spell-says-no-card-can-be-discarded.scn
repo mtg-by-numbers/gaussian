@@ -1,0 +1,33 @@
+# A spell says as it resolves that cards can't be discarded this turn (CR 611.2a). An ability whose cost is to discard a
+# card was offered before, and is not offered now (CR 614.17b).
+scenario a-discard-cost-is-not-offered-once-a-resolved-spell-says-no-card-can-be-discarded
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag cost
+def "Card A" instant cost {0} does "SHIELD #0, #65535, #0; RET" replacement-routine cant-discard
+def "Card B" creature 2/2
+def "Card C" artifact activated {0} "GAIN_LIFE ctx.controller, #2; RET" cost discard 1
+
+[setup]
+card p1 hand "Card B" as @a
+card p1 battlefield "Card C" as @s
+card p1 hand "Card A" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @s
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+decision p1 priority main1
+not-offered activate @s
