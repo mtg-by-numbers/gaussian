@@ -417,6 +417,15 @@ where
     G::Derived: Buffer,
 {
     if ev.cause == Cause::Create as u8 {
+        // The effect's own "tapped" is noted before the token's joins it: a
+        // token that a replacement adds takes the first only (CR 614.1d).
+        // Engine point (CR 614.1a, wrong): the note is not made.
+        if ev.flags() & enter_face::CREATE_TAPPED != 0
+            && may_tap_itself(pcx.prog, ev)
+            && !gx_state::mutant::on("effect-tapped-beside-own-lost")
+        {
+            rows.result |= crate::replace::result::EFFECT_TAPS;
+        }
         if tap && let Some(r) = rows.ev.get_mut(i) {
             *r = r.with_flags(r.flags() | enter_face::CREATE_TAPPED);
         }

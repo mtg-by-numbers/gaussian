@@ -99,6 +99,9 @@ pub mod result {
     pub(crate) const OWN_DEFERRED: u8 = 0x40;
     /// Internal flag: `cursor` applied its deferred own entry (cleared on advance / `Phase1::Done`).
     pub(crate) const OWN_APPLIED: u8 = 0x20;
+    /// Internal flag: the effect makes its tokens tapped and one of them could also tap itself, so
+    /// the row's tapped flag is the effect's word (CR 614.1a, 614.1d; cleared on `Phase1::Done`).
+    pub(crate) const EFFECT_TAPS: u8 = 0x10;
 }
 
 /// A self-replacement of the proposing effect (CR 614.15): `routine` runs on

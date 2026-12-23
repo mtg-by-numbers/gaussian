@@ -119,17 +119,19 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
     } else {
         1
     };
-    // Engine point (CR 614.6, wrong): the added token is never tapped.
     // The event's flag is read as the effect's own word only while nothing else
     // has tapped the row: another's "enters tapped" may not meet the added
     // token, and the made token's own affects that token alone (CR 614.1d,
-    // 614.6, 614.12).
+    // 614.6, 614.12). An effect that says "tapped" of a token that could tap
+    // itself is noted as the batch is staged ([`result::EFFECT_TAPS`]).
     let tapping = tapping(idx, rows.applied_of(at));
-    let replaced = tapping != EMPTY
+    let replaced = if own_tap(prog, &ev) {
+        rows.result & result::EFFECT_TAPS == 0
+    } else {
         // Engine point (CR 614.6, wrong): a replacement's "enters tapped" is
         // read as the effect's.
-        && !gx_state::mutant::on("added-token-takes-replaced-tapped")
-        || own_tap(prog, &ev);
+        tapping != EMPTY && !gx_state::mutant::on("added-token-takes-replaced-tapped")
+    };
     // Engine point (CR 614.6, wrong): the added token is never tapped.
     let tapped = if replaced || gx_state::mutant::on("added-token-untapped") {
         0

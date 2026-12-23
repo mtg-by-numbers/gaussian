@@ -56,6 +56,9 @@ group! {
     /// The "enters tapped" of the token itself is read as the effect's word, so
     /// the added token enters tapped too (wrong, CR 614.1d, 614.12).
     AddedTakesOwnTapped,
+    /// An effect that makes a token tapped is not heard for the added token
+    /// when the made one also has "enters tapped" itself (wrong, CR 614.1a).
+    EffectTappedBesideOwnLost,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -80,6 +83,10 @@ pub const POINTS: &[(M, &str)] = &[
         "tapping-skipped-beside-untapping",
     ),
     (M::AddedTakesOwnTapped, "added-token-takes-own-tapped"),
+    (
+        M::EffectTappedBesideOwnLost,
+        "effect-tapped-beside-own-lost",
+    ),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -189,6 +196,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::EffectTappedBesideOwnLost,
+        &["614.1a"],
+        &["a-real-added-token-is-tapped-when-the-effect-taps-a-copy-that-enters-tapped"],
+    ),
+    (
         M::AddedTakesOwnTapped,
         &["614.12"],
         &[
@@ -217,4 +229,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TappingMeetsTapped, "gx-core::replace"),
     (M::TappingSkippedBesideUntapping, "gx-core::replace"),
     (M::AddedTakesOwnTapped, "gx-core::replace"),
+    (M::EffectTappedBesideOwnLost, "gx-core::act::entering"),
 ];

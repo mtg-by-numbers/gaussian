@@ -1,0 +1,50 @@
+# CR 614.1a, 614.1d: Card D (Oracle id
+# a91b8eb4-d4f7-4e24-ae49-1f51e610c7ca) makes a tapped token that is a copy of a
+# token, here of a copy of Card A (Oracle id
+# 6048fc70-0dcc-4b54-977d-16e240225f82), which also enters tapped by its own
+# words. Card B (Oracle id 188da0ad-8524-4fb2-915e-1876dc9df89f) adds a token of
+# another kind to the same event, and the effect's word taps that one too.
+scenario a-real-added-token-is-tapped-when-the-effect-taps-a-copy-that-enters-tapped
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace token oracle
+def "Card A" oracle 6048fc70-0dcc-4b54-977d-16e240225f82
+def "Card B" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
+def "Card C" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+def "Card D" oracle a91b8eb4-d4f7-4e24-ae49-1f51e610c7ca
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @adder
+card p1 battlefield "Card D" as @maker
+card p1 hand "Card C" as @copier
+await-copy @first @source
+await @plain "Food"
+await-copy @second @source
+await @added "Food"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {3}{U}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copier target @source
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+tapped @first
+
+[actions]
+p1 activate @maker target @first
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+tapped @second
+tapped @added

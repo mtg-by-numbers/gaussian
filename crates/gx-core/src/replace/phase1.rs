@@ -74,6 +74,7 @@ where
             }
         }
     }
+    rows.result &= !result::EFFECT_TAPS;
     if rows.result & result::HAS_PATCH != 0 {
         prune_orphan_patches(rows);
     }
