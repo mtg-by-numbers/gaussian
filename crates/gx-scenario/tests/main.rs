@@ -127,6 +127,7 @@ files! {
     vizier_edges = "vizier_edges.rs",
     vizier_library = "vizier_library.rs",
     vizier_mana_source = "vizier_mana_source.rs",
+    vizier_meld = "vizier_meld.rs",
     vizier_numbers = "vizier_numbers.rs",
     vizier_observe = "vizier_observe.rs",
     vizier_payment = "vizier_payment.rs",
@@ -144,6 +145,7 @@ files! {
     vizier_splice = "vizier_splice.rs",
     vizier_state = "vizier_state.rs",
     vizier_tokens = "vizier_tokens.rs",
+    vizier_trigger_order = "vizier_trigger_order.rs",
     vizier_turn_up = "vizier_turn_up.rs",
     word_claims = "word_claims.rs",
 }

@@ -304,6 +304,13 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   the first for a card from outside the game, which is never on offer (CR 701.48a); `false` takes the
   first pile (CR 700.3); naming the card looked at says yes to acting on it (CR 608.2d);
 - an attack names one defender for each attacker (`[$a -> $walker, $b] at B`; an attacker without `->` attacks the `at` target); the defending players are each attacked player once, a planeswalker's controller standing for it (CR 508.1b, 508.5);
+- `choose ... = ordered [2, 1]` for a player's waiting triggers numbers them by their source, the
+  cards of `state` by alias and then what the game created (abilities of one source in the engine's order), the last of the list resolving first (CR 603.3b);
+- the partner's alias names the melded permanent (CR 701.42a) and stays with the first card once they
+  separate, the other card taking the next `$materialized_component_N` (CR 713.8); a `choose` that names
+  the meld already made is accepted;
+- a list that puts cards on the top or the bottom of a library is one order and one identity epoch
+  however many decisions the engine asks, and may name every card on offer (CR 401.4);
 - an attack first passes on to the actor's declaration and, without `hold`, runs combat past its
   end-of-combat step into the postcombat main phase with no blockers declared; a block passes on to
   declare-blockers and leaves combat open for follow-up actions, finishing combat into the
@@ -349,7 +356,8 @@ mana abilities of one printed line merged into one) and then any granted or intr
 honouring `producing`. A printed ability that compiled to two rows is one line: bushido's two
 triggers (CR 702.45a), graft's entry counters and its enters trigger (CR 702.58a), a permanent's
 gift and its enters trigger (CR 702.174b), fading's and vanishing's entry counters and triggers
-(CR 702.32a, 702.63a), "cast or copy" as a trigger on each (CR 601.2i, 707.10), and keywords joined by a comma or a semicolon, or
+(CR 702.32a, 702.63a), offspring's and squad's cost and the trigger that makes their tokens
+(CR 702.157a, 702.175a), "cast or copy" as a trigger on each (CR 601.2i, 707.10), and keywords joined by a comma or a semicolon, or
 protection from two qualities in one line (CR 702.16a). A prototype inset takes no number
 (CR 719.2). When `N` is past the printed lines and
 the object has no ability there now (nothing granted, nothing attached that might grant one), the

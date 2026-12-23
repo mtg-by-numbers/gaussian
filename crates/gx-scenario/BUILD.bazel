@@ -194,6 +194,7 @@ gx_tests(
         "vizier_edges",
         "vizier_library",
         "vizier_mana_source",
+        "vizier_meld",
         "vizier_numbers",
         "vizier_observe",
         "vizier_payment",
@@ -211,6 +212,7 @@ gx_tests(
         "vizier_splice",
         "vizier_state",
         "vizier_tokens",
+        "vizier_trigger_order",
         "vizier_turn_up",
     ],
     census_data = [
@@ -283,6 +285,7 @@ gx_tests(
         "vizier_edges",
         "vizier_library",
         "vizier_mana_source",
+        "vizier_meld",
         "vizier_numbers",
         "vizier_observe",
         "vizier_payment",
@@ -300,6 +303,7 @@ gx_tests(
         "vizier_splice",
         "vizier_state",
         "vizier_tokens",
+        "vizier_trigger_order",
         "vizier_turn_up",
     ],
     # One run of every wrong engine over the corpus: a target of its own.

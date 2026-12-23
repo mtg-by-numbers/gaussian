@@ -6,6 +6,7 @@
 //! undone) takes its rows back out of the counts: `events KIND N` counts
 //! only the events the game kept.
 
+use super::{CoreEngine, Either};
 use gx_state::event::{Event, EventKind, Purpose, emit::leave_cause};
 use gx_state::journal::{FullLog, FullLogError, FullMark};
 use gx_state::store::ObjRef;
@@ -48,6 +49,9 @@ pub struct Counts {
     pick_batch: [Option<u16>; 8],
     /// The batch of the latest put counted into `puts` for each seat.
     put_batch: [Option<u16>; 8],
+    /// While one ordered list is put on a library card by card: a bit per seat
+    /// whose put is counted, as the list is one order (CR 401.4).
+    one_put: Option<u8>,
     /// The seats of the game, to tell a graveyard from another zone.
     seats: u8,
     /// The cards of the last any-number library choice over all its cards (a
@@ -78,6 +82,7 @@ impl Default for Counts {
             puts: [0; 8],
             pick_batch: [None; 8],
             put_batch: [None; 8],
+            one_put: None,
             seats: 0,
             scry_offered: None,
             sba_drew: None,
@@ -165,6 +170,12 @@ impl Counts {
         if many { s } else { s | BOTTOM_ONE }
     }
 
+    /// Counts the puts from here on as one for each seat (`on`), or each as its
+    /// own again.
+    pub(super) fn one_put(&mut self, on: bool) {
+        self.one_put = on.then_some(0);
+    }
+
     /// The marker of an effect's move onto a library, counted once for the
     /// effect's batch and seat.
     fn library_marker(&mut self, ev: &Event) -> u16 {
@@ -174,9 +185,11 @@ impl Counts {
             || !ev.c[0].is_multiple_of(3)
             || seat >= usize::from(self.seats).min(8)
             || self.put_batch[seat] == Some(ev.batch)
+            || self.one_put.is_some_and(|m| m & (1 << seat) != 0)
         {
             return 0;
         }
+        self.one_put = self.one_put.map(|m| m | 1 << seat);
         self.put_batch[seat] = Some(ev.batch);
         self.puts[seat] = self.puts[seat].saturating_add(1);
         MOVE_LIB | seat as u16
@@ -238,6 +251,7 @@ impl Counts {
         self.puts = [0; 8];
         self.pick_batch = [None; 8];
         self.put_batch = [None; 8];
+        self.one_put = None;
         self.sba_drew = None;
         self.drew_empty_lost = 0;
         self.resolutions = 0;
@@ -257,6 +271,19 @@ impl Counts {
 
     fn at(&self, t: u64) -> Option<usize> {
         usize::try_from(t % RING as u64).ok()
+    }
+}
+
+impl CoreEngine {
+    /// Counts the cards put on a library from here on as one order (`on`), or
+    /// each batch as its own again ([`Counts::epoch_of`]).
+    pub fn one_put(&mut self, on: bool) {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.log.one_put(on),
+            Some(Either::N4(g)) => g.log.one_put(on),
+            Some(Either::N8(g)) => g.log.one_put(on),
+            None => {}
+        }
     }
 }
 
@@ -376,6 +403,7 @@ impl FullLog for Counts {
             {
                 *c = c.saturating_sub(1);
                 self.put_batch[usize::from(slot & 7)] = None;
+                self.one_put = self.one_put.map(|m| m & !(1 << (slot & 7)));
             }
         }
         Ok(())
@@ -491,6 +519,39 @@ mod tests {
         log.restore(m).expect("restore");
         assert_eq!(log.epoch_of(0), 4);
         assert_eq!(log.epoch_of(1), 0);
+    }
+
+    #[test]
+    fn a_list_put_card_by_card_is_one_order() {
+        let mut log = Counts::with_seats(2);
+        let put = |batch, seat| {
+            let obj = ObjRef {
+                slot: batch,
+                incarnation: 1,
+            };
+            Event::zone_move(
+                batch,
+                obj.to_u32(),
+                u32::from(zone::library(seat)),
+                Cause::Effect,
+            )
+        };
+        log.append(&put(1, 0));
+        log.one_put(true);
+        let m = log.mark();
+        log.append(&put(2, 0));
+        log.append(&put(3, 0));
+        log.append(&put(4, 1));
+        assert_eq!((log.epoch_of(0), log.epoch_of(1)), (2, 1));
+        // A rolled-back list counts again when it is put again.
+        log.restore(m).expect("restore");
+        assert_eq!((log.epoch_of(0), log.epoch_of(1)), (1, 0));
+        log.append(&put(5, 0));
+        log.append(&put(6, 0));
+        assert_eq!(log.epoch_of(0), 2);
+        log.one_put(false);
+        log.append(&put(7, 0));
+        assert_eq!(log.epoch_of(0), 3);
     }
 
     #[test]

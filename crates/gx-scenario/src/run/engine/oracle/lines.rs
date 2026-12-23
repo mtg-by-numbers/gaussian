@@ -247,11 +247,13 @@ fn next_group(skip: &mut usize, groups: &mut core::slice::Iter<'_, usize>) {
 /// its enters trigger (CR 702.58a), and a permanent's gift with its enters
 /// trigger (CR 702.174b); also a keyword that follows the row of its own
 /// effect: kicker's casting option (CR 702.33a), cumulative upkeep's and
-/// prowess's trigger (CR 702.24a, 702.108a). Fading and vanishing are their
+/// prowess's trigger (CR 702.24a, 702.108a), and the optional cost of squad and
+/// offspring with its token copies (CR 702.157a, 702.175a). Fading and vanishing are their
 /// entry counters and triggers ([`counts_down`]), and "cast or copy" one
 /// trigger for each event ([`cast_or_copy`]).
 fn companion(prev: &gx_front::ir::ability::Ability, a: &gx_front::ir::ability::Ability) -> bool {
     use gx_front::ir::ability::{Ability, Step, TriggerEvent};
+    use gx_front::ir::casting::Casting;
     use gx_front::ir::effect::Effect;
     use gx_front::ir::filter::{Filter, ObjRef};
     use gx_front::ir::flow::Cond;
@@ -279,6 +281,13 @@ fn companion(prev: &gx_front::ir::ability::Ability, a: &gx_front::ir::ability::A
                     .any(|f| matches!(f, Effect::MoveCounters { from: ObjRef::Source, .. }) || matches!(f, Effect::May(v) if v.iter().any(|g| matches!(g, Effect::MoveCounters { from: ObjRef::Source, .. }))))
         }
         (Ability::Casting(_), Ability::Keyword(Keyword::Kicker)) => true,
+        (Ability::Casting(c), Ability::Triggered { body, .. }) => {
+            matches!(**c, Casting::Kicker(_) | Casting::Multikicker(_))
+                && matches!(
+                    body.effects.as_slice(),
+                    [Effect::Intervening(Cond::Kicked), Effect::CreateTokenCopies(_)]
+                )
+        }
         (
             Ability::Triggered {
                 event: TriggerEvent::Step { step: Step::Upkeep, .. },

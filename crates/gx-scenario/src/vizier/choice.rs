@@ -687,7 +687,10 @@ impl Driver<'_> {
     pub(super) fn choose_ordered(&mut self, by: usize, picks: &PickList) -> Result<(), Refusal> {
         match picks {
             PickList::Targets(targets) => self.choose_targets(by, targets, true),
-            PickList::Ordinals(ordinals) => self.apply_choose_ordinals(by, ordinals, true),
+            PickList::Ordinals(ordinals) => {
+                let ordinals = self.trigger_ordinals(ordinals)?;
+                self.apply_choose_ordinals(by, &ordinals, true)
+            }
         }
     }
 

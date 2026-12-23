@@ -122,7 +122,8 @@ impl<G: Layout> Game<G> {
     }
 
     /// Maps each live slot to its handles, resolving duplicate cards across shuffles.
-    pub(super) fn handles_by_slot(&mut self) -> BTreeMap<usize, Vec<String>> {
+    pub(in crate::run::engine) fn handles_by_slot(&mut self) -> BTreeMap<usize, Vec<String>> {
+        self.follow_melds();
         let r = self.g.regions();
         let (mut by_slot, mut claimed): (BTreeMap<usize, Vec<String>>, BTreeSet<usize>) =
             Default::default();
