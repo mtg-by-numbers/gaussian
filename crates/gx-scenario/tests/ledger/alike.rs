@@ -193,3 +193,46 @@ fn a_planted_copy_in_each_thread_group_is_found() {
     assert_eq!(ws, seq, "the same runs, in whatever order");
 }
 
+/// `pairs_stopping` finds the pairs `pairs_par` finds and makes no run it does not,
+/// over 40 wrong engines whose facts on 12 scenarios often agree; the decoys cost it less.
+#[test]
+fn stopping_at_the_first_difference_finds_the_same_pairs() {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    // Engine `e` fails scenario `s` on a fact that engines of one `e % 7` share, but every
+    // fifth engine also differs on the last scenarios.
+    let row = |w: &str, p: &str| {
+        let e: usize = w[1..].parse().expect("engine number");
+        let s: usize = p[2..].parse().expect("scenario number");
+        let odd = usize::from(e.is_multiple_of(5) && s > 8);
+        (!(e % 7 + s).is_multiple_of(3)).then(|| format!("f={}", (e % 7) * s + odd))
+    };
+    let build = || {
+        let one = |e: usize| {
+            let name = format!("E{e:02}");
+            let ran: Vec<(String, Option<String>)> = (0..12)
+                .filter(|s| *s == 1 || (e + s).is_multiple_of(4))
+                .map(|s| (format!("s/{s:02}"), row(&name, &format!("s/{s:02}"))))
+                .collect();
+            let ran: Vec<(&str, Option<&str>)> =
+                ran.iter().map(|(p, f)| (p.as_str(), f.as_deref())).collect();
+            wrong(&name, &[&name], &ran)
+        };
+        (0..40).map(one).collect::<Vec<Wrong>>()
+    };
+    let (all, few) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let counted = |n: &AtomicUsize, w: &str, p: &str| {
+        n.fetch_add(1, Relaxed);
+        row(w, p)
+    };
+    let (mut a, mut b) = (build(), build());
+    let whole = alike::pairs_par(&mut a, 4, |w, p| counted(&all, w, p));
+    let stopped = alike::pairs_stopping(&mut b, 4, |w, p| counted(&few, w, p));
+    assert!(!whole.is_empty(), "some engines are alike");
+    assert_eq!(whole, stopped);
+    assert!(few.load(Relaxed) < all.load(Relaxed), "{few:?} of {all:?} runs");
+    for (x, y) in b.iter().zip(&a) {
+        for (p, f) in &x.ran {
+            assert_eq!(y.ran.get(p), Some(f), "{} on {p}", x.name);
+        }
+    }
+}
