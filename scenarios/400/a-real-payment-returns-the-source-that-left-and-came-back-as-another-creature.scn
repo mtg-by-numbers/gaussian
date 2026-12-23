@@ -1,0 +1,35 @@
+# The upkeep trigger of Card A returns another creature its controller controls. Card A left and came back before the
+# trigger resolves, so it is a new object (CR 400.7) and the only "another creature": it is offered and returned.
+scenario a-real-payment-returns-the-source-that-left-and-came-back-as-another-creature
+cites 400.7
+source cr-rule 400.7
+seats 2
+format duel
+tag oracle
+def "Card A" oracle bf9221f5-a4b2-4074-901c-0fa3c2bda80c
+
+[setup]
+card p1 battlefield "Card A" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+
+[actions]
+p2 pass
+p1 pass
+[expect]
+decision p1 priority upkeep
+events TriggerPend 1
+[actions]
+p1 op MOVE @e exile
+p1 op MOVE @e battlefield
+p1 pass
+p2 pass
+[expect]
+decision p1 choose
+offered choose @e
+[actions]
+p1 choose @e
+[expect]
+zone @e hand
+decision p1 priority upkeep

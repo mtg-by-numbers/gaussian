@@ -790,9 +790,15 @@ pub(super) fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Who {
     let at = f.at as usize;
     let src = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
+    // CR 400.7: a payment a resolving ability makes may outlive its source.
+    let slot = if cx.read(at + super::FLAGS, 1) as u8 & super::flag::COST_ONLY != 0 {
+        super::cost_only::place(cx, src)
+    } else {
+        src.slot
+    };
     (
         cx.read(at + SEAT, 1) as u8,
-        src.slot,
+        slot,
         removes_self(ab),
         outer::reserved(cx, f, ab),
         None,

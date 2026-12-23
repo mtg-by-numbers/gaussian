@@ -1,0 +1,28 @@
+# The upkeep trigger of Card A returns another creature its controller controls. With no other creature the source
+# itself, which never left, is not returned for it (CR 118.12); its controller may return it by the second choice.
+scenario a-real-payment-never-takes-its-own-source-as-another-creature
+cites 118.12
+source cr-rule 118.12
+seats 2
+format duel
+tag oracle
+def "Card A" oracle bf9221f5-a4b2-4074-901c-0fa3c2bda80c
+
+[setup]
+card p1 battlefield "Card A" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+
+[actions]
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+[expect]
+zone @e battlefield
+decision p1 choose
+[actions]
+p1 choose no
+[expect]
+zone @e battlefield
