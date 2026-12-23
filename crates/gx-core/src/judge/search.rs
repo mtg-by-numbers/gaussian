@@ -107,6 +107,8 @@ pub(super) struct Search<'q> {
     open: u32,
     pub(super) tap: [Pick; OBJS],
     pub(super) leave: [Pick; OBJS],
+    /// The graveyard cost each object pays after a mana ability put it there.
+    pub(super) yard: [Pick; OBJS],
     /// How often each ability is activated, once settled.
     pub(super) reps: [u8; USES],
     /// How many objects each part of a cost was given.
@@ -162,6 +164,7 @@ pub(super) fn run(q: &Question<'_>, loose: bool, plan: &mut Plan) -> Answer {
         open: 0,
         tap: [NONE; OBJS],
         leave: [NONE; OBJS],
+        yard: [NONE; OBJS],
         reps: [0; USES],
         got: [[0; TAKES]; USES],
         play: [0; OWN],
@@ -233,7 +236,7 @@ impl Search<'_> {
         let from = from & !self.q.gone;
         match how {
             How::Yard if self.loose => (0, 0, how),
-            How::Yard => (n, from & self.q.yard, how),
+            How::Yard => (n, from, how),
             How::Tap => (n, from & !self.q.yard & !self.q.tapped, how),
             _ => (n, from & !self.q.yard, how),
         }
@@ -347,11 +350,12 @@ impl Search<'_> {
         );
         let of = |p: Pick| user(p).map(|u| usize::from(at(self.q.uses, u.into()).obj));
         let names = |p: Pick| of(p).is_some_and(|o| o == x || o == y);
+        let named = |o: usize| [self.tap_of(o), self.leave_of(o), self.yard_of(o)].map(names);
         let before = self.order.get(..k - 1).unwrap_or(&[]);
         if before
             .iter()
             .map(|&o| usize::from(o))
-            .any(|o| names(self.tap_of(o)) || names(self.leave_of(o)))
+            .any(|o| named(o).contains(&true))
         {
             return true;
         }
@@ -362,8 +366,10 @@ impl Search<'_> {
             _ => p,
         };
         // Nothing sorts first for leaving and last for tapping, as they are tried.
-        let rank = |tap: Pick, leave: Pick| (leave.wrapping_add(1), tap);
-        rank(swap(self.tap_of(y)), swap(self.leave_of(y))) >= rank(self.tap_of(x), self.leave_of(x))
+        let of = |o: usize| [self.leave_of(o), self.yard_of(o), self.tap_of(o)];
+        let rank =
+            |[leave, yard, tap]: [Pick; 3]| (leave.wrapping_add(1), yard.wrapping_add(1), tap);
+        rank(of(y).map(swap)) >= rank(of(x))
     }
 
     pub(super) fn tap_of(&self, x: usize) -> Pick {
@@ -371,6 +377,47 @@ impl Search<'_> {
     }
     pub(super) fn leave_of(&self, x: usize) -> Pick {
         self.leave.get(x).copied().unwrap_or(NONE)
+    }
+
+    pub(super) fn yard_of(&self, x: usize) -> Pick {
+        self.yard.get(x).copied().unwrap_or(NONE)
+    }
+
+    /// Whether pick `l` puts its object into the graveyard for a mana ability, so before any cost
+    /// of the play itself (CR 601.2g, 601.2h).
+    fn buries(&self, l: Pick) -> bool {
+        user(l).is_some_and(|u| {
+            l == own(u.into()) || self.take(u.into(), usize::from(l % 4)).2 == How::Leave
+        })
+    }
+
+    /// Every graveyard cost object `x`, put there for a mana ability, can pay, one at a time:
+    /// the next after `p`; nothing comes first.
+    fn buried(&self, x: usize, p: Pick) -> Option<Pick> {
+        let end = (self.q.uses.len() * 4) as u8;
+        let from = p.wrapping_add(1);
+        (from..end)
+            .chain(from.max(PLAY)..PLAY + OWN as u8)
+            .find(|&p| self.asks(x, p))
+    }
+    fn asks(&self, x: usize, p: Pick) -> bool {
+        let (n, from, how, got, on) = match user(p) {
+            None => {
+                let k = usize::from(p - PLAY);
+                let (n, from, how) = self.play_take(k);
+                (u16::from(n), from, how, at(&self.play, k), true)
+            }
+            Some(u) => {
+                let (u, k) = (usize::from(u), usize::from(p % 4));
+                let a = at(self.q.uses, u);
+                let (n, from, how) = self.take(u, k);
+                let most = if a.tap || a.leaves { 1 } else { a.most };
+                let got = at(&at(&self.got, u), k);
+                let on = p % 4 != SELF && self.works(a.obj.into());
+                (u16::from(most) * u16::from(n), from, how, got, on)
+            }
+        };
+        on && how == How::Yard && from >> x & 1 != 0 && u16::from(got) < n
     }
 
     /// Every pick of `x` for `leave` or for a tap, in the order they are tried, one at a time:
@@ -392,7 +439,9 @@ impl Search<'_> {
         let Some(u) = user(p) else {
             let k = usize::from(p - PLAY);
             let (n, from, how) = self.play_take(k);
-            return from >> x & 1 != 0 && at(&self.play, k) < n && (how != How::Tap) == leaves;
+            let there = how != How::Yard || self.q.yard >> x & 1 != 0;
+            let on = from >> x & 1 != 0 && at(&self.play, k) < n;
+            return on && there && (how != How::Tap) == leaves;
         };
         let (u, k) = (usize::from(u), usize::from(p % 4));
         let a = at(self.q.uses, u);
@@ -414,6 +463,7 @@ impl Search<'_> {
             u16::from(a.most)
         };
         from >> x & 1 != 0
+            && (how != How::Yard || self.q.yard >> x & 1 != 0)
             && (how != How::Tap) == leaves
             && u16::from(at(&at(&self.got, u), k)) < most * u16::from(n)
     }
@@ -471,9 +521,9 @@ impl Search<'_> {
             let mut tap = self.next(x, false, None);
             while let Some(t) = tap {
                 put(&mut self.tap, x, t);
-                if self.agree(t, l) && self.in_turn(k) {
+                if self.agree(t, l) {
                     self.mark(t, true);
-                    if self.object(k + 1, plan) {
+                    if self.after(k, x, plan) {
                         return true;
                     }
                     self.mark(t, false);
@@ -486,6 +536,26 @@ impl Search<'_> {
         put(&mut self.tap, x, NONE);
         put(&mut self.leave, x, NONE);
         self.open |= 1 << x;
+        false
+    }
+
+    /// Gives object `x`, number `k` of the order, each graveyard cost it can pay once its other
+    /// uses put it there, and the rest theirs.
+    fn after(&mut self, k: usize, x: usize, plan: &mut Plan) -> bool {
+        let there = self.buries(self.leave_of(x));
+        let mut yard = Some(NONE);
+        while let Some(y) = yard {
+            put(&mut self.yard, x, y);
+            if self.in_turn(k) {
+                self.mark(y, true);
+                if self.object(k + 1, plan) {
+                    return true;
+                }
+                self.mark(y, false);
+            }
+            yard = self.buried(x, y).filter(|_| there && self.stop.is_none());
+        }
+        put(&mut self.yard, x, NONE);
         false
     }
 
@@ -585,15 +655,12 @@ impl Search<'_> {
     pub(super) fn dug(&self) -> u32 {
         let there = |&x: &usize| {
             let l = self.leave_of(x);
-            self.open >> x & 1 != 0
-                || match (l, user(l)) {
-                    (NONE, _) => self.q.yard >> x & 1 != 0,
-                    (_, Some(u)) => {
-                        l == own(u.into())
-                            || self.take(u.into(), usize::from(l % 4)).2 == How::Leave
-                    }
-                    _ => self.loose,
-                }
+            let there = match l {
+                NONE => self.q.yard >> x & 1 != 0,
+                _ if user(l).is_some() => self.buries(l),
+                _ => self.loose,
+            };
+            self.open >> x & 1 != 0 || (there && self.yard_of(x) == NONE)
         };
         bits(self.q.delve & !self.q.gone).filter(there).count() as u32
     }
@@ -642,7 +709,7 @@ impl Search<'_> {
             let u = user(self.leave_of(x)).map(usize::from);
             u.is_some_and(|u| at(&self.reps, u) == 0)
         };
-        if self.q.delves && (0..OBJS).any(idle) {
+        if (0..OBJS).any(idle) {
             return false;
         }
         if self.fees && fees::asked(self) {
@@ -682,7 +749,7 @@ impl Search<'_> {
     fn write(&self, plan: &mut Plan) -> bool {
         let of = |k: usize| {
             let p = PLAY + k as u8;
-            let has = |&x: &usize| self.tap_of(x) == p || self.leave_of(x) == p;
+            let has = |&x: &usize| [self.tap_of(x), self.leave_of(x), self.yard_of(x)].contains(&p);
             (0..OBJS).filter(has).fold(0, |s, x| s | 1u32 << x)
         };
         plan.own = core::array::from_fn(of);
@@ -724,7 +791,7 @@ fn matched(q: &Question<'_>, s: &Supply, generic: u32) -> bool {
 pub(super) fn pays(q: &Question<'_>, steps: &[Step], own: &[u32]) -> bool {
     let (mut s, mut generic) = (Supply::of(q.pool), 0);
     let mut fee = false;
-    let mut there = q.yard & !q.gone & !own.iter().fold(0, |a, b| a | b);
+    let mut there = q.yard & !q.gone;
     for t in steps {
         let u = super::use_of(q, t.by);
         generic += u32::from(u.add.generic) * u32::from(t.times);
@@ -736,10 +803,18 @@ pub(super) fn pays(q: &Question<'_>, steps: &[Step], own: &[u32]) -> bool {
         for (part, took) in u.takes.iter().zip(t.took) {
             match part.how {
                 How::Leave => there |= took,
+                // What an earlier step left out would have put there.
+                How::Yard if took & !there != 0 => return false,
                 How::Yard => there &= !took,
                 _ => {}
             }
         }
+    }
+    for (part, took) in q.own.iter().zip(own) {
+        if part.how == How::Yard && took & !there != 0 {
+            return false;
+        }
+        there &= !took;
     }
     generic += (there & q.delve).count_ones();
     if fee {

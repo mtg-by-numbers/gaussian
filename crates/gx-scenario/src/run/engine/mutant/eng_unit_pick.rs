@@ -39,6 +39,12 @@ group! {
     /// The judge's question waits for a card that is exiled instead of going to the graveyard, so
     /// colours stay that delve cannot finish (wrong, CR 614.1a, 702.66a).
     JudgeDelveAwaitsWhatIsExiled,
+    /// The judge's question lets no cost take a card a mana ability puts into the
+    /// graveyard, so a colour goes that such a card pays for (wrong, CR 601.2g, 605.3a).
+    JudgeFallenCardUnused,
+    /// The judge's question holds a forage as the exile of cards alone, so a colour goes
+    /// that a Food pays for (wrong, CR 701.61a, 601.2g).
+    JudgeForageWithoutFood,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -54,6 +60,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeFedSourceForgotten, "judge-fed-source-forgotten"),
     (M::JudgeEndlessSourceOnce, "judge-endless-source-once"),
     (M::JudgeDelveAwaitsWhatIsExiled, "judge-delve-awaits-what-is-exiled"),
+    (M::JudgeFallenCardUnused, "judge-fallen-card-unused"),
+    (M::JudgeForageWithoutFood, "judge-forage-without-food"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -71,13 +79,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "each-mana-of-any-colour-lists-only-the-usable-colours-beside-a-source-that-costs-mana",
             "each-mana-of-any-colour-lists-only-the-colours-that-pay-or-turn-into-the-mana-owed",
             "each-mana-of-any-colour-lists-only-the-colours-a-source-used-once-a-turn-leaves",
+            "each-mana-of-any-colour-lists-only-the-usable-colours-beside-a-source-that-cannot-forage",
         ],
     ),
     (
         M::UnitPickInDoubtHides,
         &["601.2g", "605.3a"],
         &[
-            "a-mana-of-any-colour-stays-listed-while-a-sacrifice-can-fill-the-graveyard-another-source-needs",
+            "a-mana-of-any-colour-stays-listed-while-what-stops-the-other-source-can-be-given-up",
+            "each-mana-of-any-colour-stays-listed-while-a-tapped-for-mana-trigger-can-pay",
         ],
     ),
     (
@@ -130,6 +140,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "605.3a"],
         &["each-mana-of-any-colour-lists-only-black-while-delve-waits-for-cards-that-are-exiled-instead"],
     ),
+    (
+        M::JudgeFallenCardUnused,
+        &["601.2g", "605.3a"],
+        &[
+            "a-mana-of-any-colour-stays-listed-while-a-sacrifice-can-fill-the-graveyard-another-source-needs",
+        ],
+    ),
+    (
+        M::JudgeForageWithoutFood,
+        &["601.2g", "605.3a"],
+        &["each-mana-of-any-colour-stays-listed-beside-a-source-that-can-forage-with-a-food"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -145,4 +167,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeFedSourceForgotten, "gx-core::control::question"),
     (M::JudgeEndlessSourceOnce, "gx-core::control::activate::question"),
     (M::JudgeDelveAwaitsWhatIsExiled, "gx-core::control::question"),
+    (M::JudgeFallenCardUnused, "gx-core::control::question"),
+    (M::JudgeForageWithoutFood, "gx-core::control::activate::question"),
 ];

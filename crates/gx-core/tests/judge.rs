@@ -230,7 +230,11 @@ fn deal(d: &mut Dice, most: u64, paid: bool) -> Dealt {
     let some = |d: &mut Dice| of(d.of(3)) | if d.one_in(2) { of(d.of(3)) } else { 0 };
     let part = |d: &mut Dice| {
         let how = [How::Tap, How::Leave, How::Leave, How::Exile, How::Yard][d.of(5) as usize];
-        let from = if how == How::Yard { of(3) } else { some(d) };
+        // Half of the graveyard costs take what a mana ability puts there too.
+        let from = match how {
+            How::Yard => of(3) | if d.one_in(2) { some(d) } else { 0 },
+            _ => some(d),
+        };
         Take { from, n: 1 + u8::from(d.one_in(4)), how }
     };
     let mana_of = |d: &mut Dice| {
@@ -332,7 +336,7 @@ fn search(boards: u64, seed: u64, most: u64, paid_for: bool) -> (Vec<String>, BT
             yard: b.yard,
             delve: b.delve,
             delves: b.delve != 0,
-            fed: false,
+            fed: b.own.iter().any(|t| t.how == How::Leave),
             more: false,
         };
         let all: Vec<At> = reach(&q).into_iter().collect();
@@ -357,7 +361,7 @@ fn search(boards: u64, seed: u64, most: u64, paid_for: bool) -> (Vec<String>, BT
                     want && played(&q, &plan) && played(&q, &thin)
                 }
                 Answer::No => !want,
-                Answer::Unknown(w) => matches!(w, Why::Budget | Why::Order) || (w == Why::Fed && b.delve != 0),
+                Answer::Unknown(w) => matches!(w, Why::Budget | Why::Order) || (w == Why::Fed && (b.delve != 0 || q.fed)),
             };
             if !ok {
                 wrong.push(format!("judge {got:?}, by hand {want}: {q:?}\n  {:?} {:?}", plan.steps(), plan.own));

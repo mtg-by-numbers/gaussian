@@ -3,6 +3,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
+use gx_prog::filter::Filter;
 use gx_prog::op::Opcode;
 use gx_prog::spell::{Ability, Leg, Timing, leg};
 use gx_prog::spell_legs;
@@ -15,7 +16,7 @@ use gx_view::derive::Buffer;
 use super::super::admit;
 use super::super::question::{Asked, Skip, condition, how, left, passive};
 use super::costs::{self, pick, tap};
-use super::potential::{chosen_ty, each as units, yield_chosen};
+use super::potential::{chosen_ty, each as units, ways, yield_chosen};
 use super::{Ctx, FrameRef, GameStore, StepError};
 use super::{ability_of, each, flag, flex, frame_ability, mana_mask, try_ready};
 use crate::judge::{Fee, How, NO_LIMIT, OBJS, Take, Use, Yield};
@@ -95,6 +96,7 @@ fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         room.is_ok()
     });
     room?;
+    a.picky |= how == How::Yard && l.filter != Filter::ANY;
     Ok(Take {
         from,
         n: u8::try_from(l.n).map_err(|_| Skip::Room)?,
@@ -143,6 +145,11 @@ fn barred(ab: &Ability<'_>) -> bool {
     costs::instant_only(ab) || ab.effect.timing != Timing::Instant
 }
 
+/// Whether cost part `l` can take cards of the graveyard.
+fn digs(l: &Leg) -> bool {
+    how(l.kind) == Some(How::Yard) || l.kind == spell_legs::FORAGE
+}
+
 /// Whether `ab` of the object in `slot`, its mana cost left out, can be activated now; what could
 /// still help when it cannot is noted.
 fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -160,10 +167,7 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a.conditions.1 |= ab.costs.iter().any(off);
         // What the payment could still make payable. `finish` knows whether anything fills the
         // graveyard; energy comes from no mana ability the question holds.
-        let yard = |k: u8| {
-            how(k) == Some(How::Yard)
-                || matches!(k, spell_legs::FORAGE | spell_legs::COLLECT_EVIDENCE)
-        };
+        let evidence = |l: &Leg| l.kind == spell_legs::COLLECT_EVIDENCE;
         let known = |l: &Leg| {
             let own = [
                 leg::LIFE,
@@ -173,9 +177,15 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 spell_legs::UNTAP_SELF,
                 spell_legs::PAY_ENERGY,
             ];
-            how(l.kind).is_some() || passive(l) || yard(l.kind) || own.contains(&l.kind)
+            how(l.kind).is_some() || passive(l) || digs(l) || own.contains(&l.kind) || evidence(l)
         };
-        let fed = ab.costs.iter().any(|l| yard(l.kind));
+        let fed = ab.costs.iter().any(evidence);
+        // Too few cards in the graveyard now: a mana ability can put more there (CR 601.2g).
+        let mut legs = [NO_LEG; LEGS];
+        let rest = without(ab, &mut legs, digs);
+        if rest.costs.len() != ab.costs.len() && try_ready(cx, seat, slot, &rest, true)? {
+            return Ok(true);
+        }
         let other = !ab.costs.iter().all(known);
         // Without the parts of its cost that could be payable later.
         let bare = Ability { costs: &[], ..*ab };
@@ -242,7 +252,47 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..Use::default()
     };
     a.hurts |= u32::from(hurts) << (u.obj & 31);
-    let Some((u, limit)) = legs_of(cx, (seat, slot), &rest, u, a)? else {
+    // CR 701.61a: a forage is one of two costs, each an ability here. They share the `{T}`, a
+    // source given up and an amount of life; not another limit.
+    let Some(at) = rest.costs.iter().position(|l| l.kind == spell_legs::FORAGE) else {
+        return add_use(cx, (seat, slot), &rest, u, a);
+    };
+    let whole = u.tap || costs::removes_self(ab);
+    let mut both = [NO_LEG; LEGS];
+    let n = rest.costs.len();
+    let limits = |l: &Leg| {
+        matches!(
+            l.kind,
+            leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN
+        )
+    };
+    if n > LEGS || !whole && rest.costs.iter().any(limits) {
+        a.left |= left::LEG;
+        return Ok(());
+    }
+    both.iter_mut().zip(rest.costs).for_each(|(b, l)| *b = *l);
+    let forage = both.get(at).copied().unwrap_or(NO_LEG);
+    // Engine point (wrong): a forage is the exile of cards alone.
+    let food = !gx_state::mutant::on("judge-forage-without-food");
+    for way in ways(&forage).into_iter().take(1 + usize::from(food)) {
+        if let Some(l) = both.get_mut(at) {
+            *l = way;
+        }
+        let costs = both.get(..n).unwrap_or(&[]);
+        add_use(cx, (seat, slot), &Ability { costs, ..rest }, u, a)?;
+    }
+    Ok(())
+}
+
+/// Adds `u` with what the cost parts of `ab` take, or notes that the judge does not hold them.
+fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    ab: &Ability<'_>,
+    u: Use,
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    let Some((u, limit)) = legs_of(cx, at, ab, u, a)? else {
         a.left |= left::LEG;
         return Ok(());
     };
@@ -310,6 +360,30 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// The name of a limit for [`Asked::join`]: the key the engine marks a use with (CR 602.5b).
 fn shared(key: u16) -> u32 {
     1 << 16 | u32::from(key)
+}
+
+/// Cost parts of one ability at most (`costs::NIBBLE`: one with more is never payable).
+const LEGS: usize = 15;
+const NO_LEG: Leg = Leg {
+    kind: 0,
+    n: 0,
+    filter: Filter::ANY,
+};
+
+/// `ab` without the cost parts `out` picks, written into `legs`; as it is with too many.
+fn without<'a>(ab: &Ability<'a>, legs: &'a mut [Leg; LEGS], out: fn(&Leg) -> bool) -> Ability<'a> {
+    if ab.costs.len() > LEGS {
+        return *ab;
+    }
+    let mut n = 0;
+    let kept = ab.costs.iter().filter(|l| !out(l));
+    for (to, l) in legs.iter_mut().zip(kept) {
+        (*to, n) = (*l, n + 1);
+    }
+    Ability {
+        costs: legs.get(..n).unwrap_or(&[]),
+        ..*ab
+    }
 }
 
 /// The mana `ab` of the object in `slot` costs, as [`Use::fee`] names it (0 for none); `None` when

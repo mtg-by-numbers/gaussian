@@ -34,7 +34,7 @@ use crate::exec::zone_code;
 
 /// The legs forage leg `l` stands for: the exile of `l.n` graveyard cards,
 /// and the sacrifice of one permanent its filter passes (CR 701.61a).
-fn ways(l: &Leg) -> [Leg; 2] {
+pub(crate) fn ways(l: &Leg) -> [Leg; 2] {
     let (k, any) = (spell_legs::EXILE_FROM_GRAVEYARD, Filter::ANY);
     let yard = Leg {
         kind: k,

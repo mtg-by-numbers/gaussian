@@ -998,8 +998,13 @@ Damage a mana ability deals and life it loses besides are not counted: they neve
 stands. A yes that needs such an ability is unknown where life is paid too (`Asked::sure`, `Why::Hurt`;
 CR 119.4, 120.3a).
 
-A mana ability short of cards in the graveyard, or with a cost of another kind it cannot pay yet, is
-noted when a mana ability in the question could still put a card there, or change that (CR 601.2g).
+A card a mana ability sacrifices or discards is there for a graveyard cost paid after it (CR 601.2g,
+601.2h): the cost names it (`Take::from`) although it is not in the graveyard yet, so a mana
+ability short of cards now is in the question too. Named are the caster's own nontoken cards whose
+move nothing replaces (CR 404.2, 111.7, 614.1a). A forage is two abilities of one source, the exile
+and the Food (CR 701.61a); without `{T}` and with a limit it is left out and noted.
+
+A mana ability with a cost of another kind it cannot pay yet is noted when it could be paid later.
 
 What an activation could switch on is noted too (`question::frees`, `left::OFF`), so a no is
 unknown then. After any activation: a mana ability whose condition fails now (CR 602.5b), a
@@ -1016,8 +1021,11 @@ judge. These are never a no:
 - the caller left out something that could help (`Question::more`): the notes above, and a
   "tapped for mana" trigger. What the caller leaves out can only help, so a yes
   stands. What could also hurt, a replacement of the mana, is not asked at all;
-- only a card the payment itself puts into the graveyard could pay a graveyard cost
+- a card the payment puts into the graveyard and no cost names could pay a graveyard cost: one the
+  play's own cost gives up, one a replacement may move, any when a cost takes only some cards
   (`Question::fed`);
+- the order of two activations of abilities that feed each other's graveyard cost is open
+  (`Why::Order`);
 - the search asked for `BUDGET` payments (256) or visited 16 times as many nodes;
 - a mana ability only its mana cost limits adds two or more units, so nothing says how often it is
   worth activating, or two objects with such abilities leave for one cost (`Why::Order`);
@@ -1025,7 +1033,7 @@ judge. These are never a no:
 
 **The search.** Each object is given at most one tap (its own `{T}`, a part of another source's
 cost, a part of the play's, or convoke and improvise) and at most one way to leave (its own
-sacrifice, another source's cost, the play's), CR 118.3. Four things keep it small and right:
+sacrifice, another source's cost, the play's), CR 118.3. Five things keep it small and right:
 
 - *A bound from above.* Before each object, the most mana every ability could still add, objects
   without their uses counted for everything at once. When even that does not pay, the branch is
@@ -1033,6 +1041,7 @@ sacrifice, another source's cost, the play's), CR 118.3. Four things keep it sma
 - *Equal objects in one order.* Two objects that can change places in every payment (the same
   abilities, takers, state) are given their uses in one order. An object given its uses before
   both, and used by one of them, switches this off: the change would move its use too.
+- *A second use.* A card given up for a mana ability may also be the card of a later graveyard cost.
 - *An order at the end* (`judge::order`). An object leaves after everything else it is used for,
   and what is tapped to pay the total does not leave for mana before it (CR 601.2g, 601.2h). An
   activation never takes what another one needs but by such a leaving, so the plan is found by

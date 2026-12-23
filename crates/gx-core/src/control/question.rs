@@ -98,6 +98,8 @@ pub struct Asked {
     pub(super) unfed: bool,
     /// The objects a mana ability's own cost moves elsewhere than into the graveyard.
     pub(super) strays: u32,
+    /// A graveyard cost takes only some cards.
+    pub(super) picky: bool,
 }
 
 impl Asked {
@@ -137,6 +139,7 @@ impl Asked {
             conditions: (false, false),
             unfed: false,
             strays: 0,
+            picky: false,
         }
     }
 
@@ -415,9 +418,10 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let made = a.uses.iter().fold(0, |m, u| {
         m | dies(&u.takes) | u32::from(u.leaves) << (u.obj & 31)
     });
-    a.q.fed = (made | own) & cards != 0;
+    a.q.fed = own & cards != 0;
     // Engine point (wrong): with nothing in the graveyard yet a spell has no delve.
     a.q.delves &= a.q.delve != 0 || !gx_state::mutant::on("judge-delve-needs-a-card-now");
+    digs(cx, seat, made & cards, a)?;
     // CR 601.2g, 601.2h: only another mana ability puts a card there in time for a mana ability.
     if a.unfed && made & cards != 0 {
         a.left |= left::LEG;
@@ -425,6 +429,14 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if a.outlives() {
         a.left |= left::FED;
     }
+    holds(cx, a)
+}
+
+/// Notes what the costs could change for a condition or for another ability.
+fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &mut Asked,
+) -> Result<(), Skip> {
     // CR 602.5b: a condition holds on for as long as nothing leaves its zone.
     let away = |t: &Take| t.n != 0 && t.how != How::Tap;
     let mut goes = a.own.iter().any(away);
@@ -435,21 +447,52 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if frees(cx, a)? || (goes && a.conditions.1) {
         a.left |= left::OFF;
     }
-    digs(cx, seat, (made | own) & cards, a)
+    Ok(())
 }
 
-/// Lets delve exile those of `cards` that go to the graveyard of `seat` when they are given up for
-/// mana or for the spell's own cost (CR 404.2, 601.2h, 702.66a), and notes that others could go
-/// there (CR 614.1a).
+/// Lets delve and every graveyard cost take those of `cards` that go to the graveyard of `seat`
+/// when they are given up for mana (CR 404.2, 601.2g, 601.2h, 702.66a), and notes that others could
+/// go there (CR 614.1a).
 fn digs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     cards: u32,
     a: &mut Asked,
 ) -> Result<(), Skip> {
-    if !a.q.delves || cards == 0 {
+    let q = a.question();
+    let mut takes = q.uses.iter().flat_map(|u| &u.takes).chain(q.own);
+    let asks = takes.any(|t| t.n != 0 && t.how == How::Yard);
+    if (!a.q.delves && !asks) || cards == 0 {
         return Ok(());
     }
+    let (falls, could) = fallen(cx, seat, cards, a)?;
+    a.q.fed |= could || (a.picky && falls != 0);
+    if a.q.delves {
+        a.q.delve |= falls;
+        a.left |= if could { left::LEG } else { 0 };
+    }
+    // Engine point (wrong): what a mana ability puts there pays no other cost. A cost that takes
+    // only some cards could refuse one: then none is named, and `fed` says so.
+    if a.picky || gx_state::mutant::on("judge-fallen-card-unused") {
+        return Ok(());
+    }
+    let takes = a.uses.iter_mut().flat_map(|u| &mut u.takes);
+    for t in takes.chain(&mut a.own) {
+        if t.n != 0 && t.how == How::Yard {
+            t.from |= falls;
+        }
+    }
+    Ok(())
+}
+
+/// Of `cards`, the objects of `a` that go to the graveyard of `seat` when they are given up, and
+/// whether others could (CR 404.2, 614.1a).
+fn fallen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cards: u32,
+    a: &Asked,
+) -> Result<(u32, bool), Skip> {
     let moves = activate::zone_moves_replaced(cx)?;
     let (mut falls, mut could) = (0, false);
     for (i, &slot) in a.slots().iter().enumerate() {
@@ -470,9 +513,7 @@ fn digs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             could = true;
         }
     }
-    a.q.delve |= falls;
-    a.left |= if could { left::LEG } else { 0 };
-    Ok(())
+    Ok((falls, could))
 }
 
 /// Whether a mana ability the question does not have, or has with other mana, could come once

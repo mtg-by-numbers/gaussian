@@ -195,13 +195,21 @@ fn twins(s: &Search<'_>, v: usize, u: usize) -> bool {
     a == named && alone(&a) && alone(&b)
 }
 
-/// Whether an ability made more than once taps and gives up objects for one cost: which goes
-/// with which was tried one way only.
+/// Whether which objects of a cost go together was tried one way only: an ability made more than
+/// once taps and gives up objects for one cost, or a card one use puts into the graveyard pays
+/// another, and one of the two is made more than once or they are one.
 pub(super) fn paired(s: &Search<'_>) -> bool {
-    let part = |u: usize, tap: bool| {
+    let part = |u: usize, how: fn(How) -> bool| {
         let mut parts = (0..TAKES).map(|k| s.take(u, k));
-        parts.any(|(n, _, how)| n > 0 && (how == How::Tap) == tap)
+        parts.any(|(n, _, h)| n > 0 && how(h))
     };
-    let mut uses = s.reps.iter().enumerate();
-    uses.any(|(u, &r)| r > 1 && part(u, true) && part(u, false))
+    let often = |u: usize| s.reps.get(u).is_some_and(|&r| r > 1);
+    let both = |u| part(u, |h| h == How::Tap) && part(u, |h| h != How::Tap);
+    let fed = |x: usize| {
+        let by = user(s.leave_of(x)).map(usize::from);
+        let to = user(s.yard_of(x)).map(usize::from);
+        let more = to.is_some_and(|u| often(u) && part(u, |h| h != How::Yard));
+        s.yard_of(x) != NONE && (by == to || by.is_some_and(often) || more)
+    };
+    (0..s.reps.len()).any(|u| often(u) && both(u)) || (0..OBJS).any(fed)
 }
