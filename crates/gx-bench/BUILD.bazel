@@ -302,7 +302,12 @@ gx_tests(
     heavy = ["play_evidence", "play_policy_seats", "play_suites", "search_tree"],
     # Files whose every test lowers only the cards it names (tests/pinned_cards): their own process
     # never lowers the whole release, which a bundle with any other card test would.
-    solo = ["play_standin_stock"],
+    # `offers_complete` alone takes as long as the rest of its bundle, which went over the
+    # slow-test limit with it.
+    solo = [
+        "offers_complete",
+        "play_standin_stock",
+    ],
     deps = DEPS + DEV_DEPS,
     compile_data = ["src/lib.rs", "tests/stream_hash.pins"] + glob(["src/*.rs"], exclude = ["src/lib.rs"]) + ["src/real/casting.rs", "src/real/mana.rs", "src/real/modal.rs", "src/real/rows.rs", "src/real/rule.rs", "src/real/upto.rs"] + [
         "//crates/gx-view:src/ce/part.rs",
