@@ -45,6 +45,9 @@ group! {
     /// The judge's question holds a forage as the exile of cards alone, so a colour goes
     /// that a Food pays for (wrong, CR 701.61a, 601.2g).
     JudgeForageWithoutFood,
+    /// The judge counts a melded permanent given up for mana as one card in the graveyard, so a
+    /// colour goes that its second card pays for (wrong, CR 713.8, 601.2g).
+    JudgePileIsOneCard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -62,6 +65,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeDelveAwaitsWhatIsExiled, "judge-delve-awaits-what-is-exiled"),
     (M::JudgeFallenCardUnused, "judge-fallen-card-unused"),
     (M::JudgeForageWithoutFood, "judge-forage-without-food"),
+    (M::JudgePileIsOneCard, "judge-pile-is-one-card"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -152,6 +156,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "605.3a"],
         &["each-mana-of-any-colour-stays-listed-beside-a-source-that-can-forage-with-a-food"],
     ),
+    (
+        M::JudgePileIsOneCard,
+        &["601.2g", "713.8"],
+        &[
+            "a-mana-of-any-colour-stays-listed-while-a-melded-permanent-given-up-is-two-cards",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -169,4 +180,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeDelveAwaitsWhatIsExiled, "gx-core::control::question"),
     (M::JudgeFallenCardUnused, "gx-core::control::question"),
     (M::JudgeForageWithoutFood, "gx-core::control::activate::question"),
+    (M::JudgePileIsOneCard, "gx-core::control::question"),
 ];

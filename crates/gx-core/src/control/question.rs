@@ -413,7 +413,8 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if a.spent != 0 && cast::convoke::spent::has(&r, a.spent, usize::from(slot)) {
             spent |= bit;
         }
-        if s.status & (status::TOKEN | status::COPY) == 0 {
+        // CR 731.2c, 713.8: a merged permanent with a token on top has cards too.
+        if s.status & (status::TOKEN | status::COPY) == 0 || s.pile != 0 {
             cards |= bit;
         }
     }
@@ -508,8 +509,10 @@ fn fallen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (mut falls, mut could) = (0, false);
     for (i, &slot) in a.slots().iter().enumerate() {
         let bit = cards & 1u32 << i;
-        let s = cx.g.regions().slots.get(usize::from(slot));
-        if bit == 0 || s.is_none_or(|s| s.owner() != seat) {
+        let Some(&s) = cx.g.regions().slots.get(usize::from(slot)) else {
+            continue;
+        };
+        if bit == 0 || s.owner() != seat {
             continue;
         }
         // Engine point (wrong): a card that is exiled instead may still come.
@@ -518,11 +521,15 @@ fn fallen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if sure && activate::never_falls(cx, (seat, slot), |by| !a.slots().contains(&by)) {
             continue;
         }
-        if a.strays & bit == 0 && activate::falls(cx, (seat, slot), moves) {
+        let token = s.status & status::TOKEN != 0;
+        if a.strays & bit == 0 && !token && activate::falls(cx, (seat, slot), moves) {
             falls |= bit;
         } else {
             could = true;
         }
+        // CR 713.8, 731.3: a melded or merged permanent puts each of its cards there, and has one
+        // bit. Engine point (wrong): it is one card.
+        could |= s.pile != 0 && !gx_state::mutant::on("judge-pile-is-one-card");
     }
     Ok((falls, could))
 }
