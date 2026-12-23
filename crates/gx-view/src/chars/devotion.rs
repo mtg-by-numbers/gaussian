@@ -5,8 +5,8 @@
 //! caster's devotion, `gx-core::control::cast::affinity`).
 //!
 //! A mana cost is a copiable value (CR 707.2), so a copy counts the symbols
-//! of the cost it took. A hybrid or Phyrexian symbol counts once for each of
-//! its colours in the mask (CR 700.5a); a generic or colourless symbol never
+//! of the cost it took. A symbol counts once when it is of any colour in the
+//! mask, a hybrid symbol of two of them too (CR 700.5); a generic or colourless symbol never
 //! counts; a face-down permanent and a token with no cost count none (CR
 //! 708.2).
 //!
@@ -42,9 +42,12 @@ pub fn symbols(prog: &dyn Program, f: &Facts<'_>, e: &ChEntry, si: usize, mask: 
     let mut n: u32 = (0..5u8)
         .map(|k| has(k) * spell.cost.get(usize::from(k)).map_or(0, |&n| u32::from(n)))
         .sum();
+    // Wrong rule the scenario crate turns on: a hybrid symbol counts for each colour.
+    let twice = gx_state::mutant::on("devotion-counts-hybrid-twice");
     for p in prog.flex_pips(card, face) {
         n += match p.kind {
-            FlexKind::Hybrid | FlexKind::HybridPhyrexian => has(p.a) + has(p.b),
+            FlexKind::Hybrid | FlexKind::HybridPhyrexian if twice => has(p.a) + has(p.b),
+            FlexKind::Hybrid | FlexKind::HybridPhyrexian => has(p.a) | has(p.b),
             FlexKind::TwoGeneric | FlexKind::Phyrexian => has(p.a),
         };
     }

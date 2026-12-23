@@ -243,3 +243,63 @@ pub mod monitor {
         }
     }
 }
+
+/// The engine's own limits, counted when one changes an answer: what a list leaves
+/// out, or a search gives up on, because an array or a budget is full. Live only with
+/// debug assertions, as the engine points are: without them [`hit`](limit::hit)
+/// compiles away and [`take`](limit::take) is all zero. Each thread counts its own.
+pub mod limit {
+    /// A limit that can change what a player is offered or how a cost is paid.
+    #[repr(u8)]
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Limit {
+        /// No object slot is free: a listing left out the activated abilities.
+        ObjectSlot,
+    }
+
+    impl Limit {
+        /// Every limit.
+        pub const ALL: [Self; COUNT] = [Self::ObjectSlot];
+    }
+
+    /// How many limits there are.
+    pub const COUNT: usize = 1;
+
+    #[cfg(debug_assertions)]
+    mod live {
+        extern crate std;
+        std::thread_local! {
+            pub(super) static HITS: core::cell::Cell<[u32; super::COUNT]> =
+                const { core::cell::Cell::new([0; super::COUNT]) };
+        }
+    }
+
+    /// Counts one time `l` was reached.
+    #[inline(always)]
+    pub fn hit(l: Limit) {
+        #[cfg(debug_assertions)]
+        {
+            let mut h = live::HITS.get();
+            if let Some(n) = h.get_mut(l as usize) {
+                *n = n.saturating_add(1);
+            }
+            live::HITS.set(h);
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = l;
+        }
+    }
+
+    /// How often each limit was reached since the last call, in [`Limit::ALL`]'s order.
+    pub fn take() -> [u32; COUNT] {
+        #[cfg(debug_assertions)]
+        {
+            live::HITS.replace([0; COUNT])
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            [0; COUNT]
+        }
+    }
+}
