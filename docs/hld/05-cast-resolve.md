@@ -1009,7 +1009,7 @@ its line, and asks a `Partial` unless the last column says "nothing".
 | the colour of one unit (`activate::unit_pick`) | no | nothing |
 | the pips a creature's tap pays (`cast::convoke::split`) | yes, no | nothing; where an effect replaces a tap, what is chosen but not tapped yet could be counted twice: `Partial` then |
 | a listed target, with what it adds to the total (`cast::costmods::taxed`) | no | what the cast's own cost takes besides mana: `Partial` |
-| the mana that a mana ability's own cost takes (`activate::filter::judged`) | yes, no | nothing where the ability's cost takes at most one object: that object, the life and the use are in the question (`question::used`), and a loss of life besides counts for a yes and not for a no. Where it takes more: `Partial`, and the count's units stand. After 32 questions for one pick: not known |
+| the mana that a mana ability's own cost takes (`activate::filter::judged`) | yes, no | nothing: the objects its cost takes, the life and the use are in the question (`question::used`), and a loss of life besides counts for a yes and not for a no. Where it takes graveyard cards: `Partial`, and the count's units stand. After 32 questions for one pick: not known |
 | an attacker, with its attack cost (`combat::afford`) | yes, no | nothing for a cost of mana alone, the only kind there is: one payable with life has to go into the question. Where a tap could turn off a mana ability in it (CR 602.5b): `Partial` |
 
 **The reader** (`control::question::window`) makes the question of the payment a frame stands in:

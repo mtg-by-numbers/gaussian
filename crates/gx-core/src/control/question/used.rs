@@ -12,6 +12,15 @@ use crate::judge::{Answer, How, MANY, TAKES, Take, Use, Why};
 /// Questions one choice of mana may take ([`Used::steps`]).
 const ASKS: u32 = 32;
 
+/// The sets of objects that a cost could take, as bits: tapped, gone. Of sets that differ only in
+/// objects that are alike, one.
+struct Sets {
+    sets: [(u32, u32); ASKS as usize],
+    n: usize,
+    /// There are more.
+    more: bool,
+}
+
 /// A payment and one of its mana abilities, activated once.
 pub(in crate::control) struct Used {
     /// The ability's mana is to come, its use counted against its limit.
@@ -19,13 +28,8 @@ pub(in crate::control) struct Used {
     /// The life its cost takes, and what its effect takes besides, at most.
     life: u32,
     lost: u32,
-    /// Its own object, as bits: tapped, gone.
-    me: (u32, u32),
-    /// The objects its cost could take, one of each kind, and what it does to one.
-    objs: [u8; OBJS],
-    n: usize,
-    takes: Option<How>,
-    /// Its cost takes more than is held here: a yes says nothing.
+    sets: Sets,
+    /// Its cost takes graveyard cards, which are not held here: a yes says nothing.
     partial: bool,
     asks: Cell<u32>,
 }
@@ -53,23 +57,20 @@ impl Asked {
         let asked = self.spent(at, &u)?;
         let bit = 1u32 << (u.obj & 31);
         let me = (if u.tap { bit } else { 0 }, if u.leaves { bit } else { 0 });
-        let mut parts = u.takes.iter().filter(|t| t.n != 0);
-        let (first, more) = (parts.next(), parts.next().is_some());
-        let single = first.filter(|t| t.n == 1 && !more && t.how != How::Yard);
+        let yard = u.takes.iter().any(|t| t.n != 0 && t.how == How::Yard);
         let buries = u.leaves || u.takes.iter().any(|t| t.n != 0 && t.how != How::Tap);
         if buries && self.digs() {
             return None;
         }
-        let (mut objs, mut n) = ([0u8; OBJS], 0);
-        for o in single.into_iter().flat_map(|t| self.open(t, me)) {
-            let kept = objs.get(..n).unwrap_or(&[]);
-            if !kept.iter().any(|&p| self.alike(o, p))
-                && let Some(x) = objs.get_mut(n)
-            {
-                (*x, n) = (o, n + 1);
-            }
-        }
-        if single.is_some() && n == 0 {
+        let forgets = gx_state::mutant::on("judge-forgets-the-object-in-hand");
+        let mut sets = Sets {
+            sets: [(0, 0); ASKS as usize],
+            n: 0,
+            more: false,
+        };
+        let takes: &[Take] = if yard || forgets { &[] } else { &u.takes };
+        self.fill(takes, (0, 0), me, &mut sets);
+        if sets.n == 0 {
             return None;
         }
         // A loss needs no life to be there (CR 119.3), unless the play still owes some.
@@ -80,18 +81,44 @@ impl Asked {
         // for the rest of the payment (CR 119.4, 602.2b); so is the life that it loses.
         let no_life = gx_state::mutant::on("judge-forgets-the-life-in-hand");
         let no_loss = gx_state::mutant::on("judge-forgets-the-loss-in-hand");
-        let forgets = gx_state::mutant::on("judge-forgets-the-object-in-hand");
         Some(Used {
             asked,
             life: if no_life { 0 } else { u.life.into() },
             lost: if no_loss { 0 } else { lost },
-            me,
-            objs,
-            n: if forgets { 0 } else { n },
-            takes: single.map(|t| t.how).filter(|_| !forgets),
-            partial: !forgets && first.is_some() && single.is_none(),
+            sets,
+            partial: yard && !forgets,
             asks: Cell::new(0),
         })
+    }
+
+    /// Adds to `out` the ways to take what `takes` ask for, once `did` is tapped and gone: of the
+    /// first of them `got` are taken already, all of them objects before `from`.
+    fn fill(&self, takes: &[Take], (got, from): (u8, u8), did: (u32, u32), out: &mut Sets) {
+        let Some((t, rest)) = takes.split_first() else {
+            match out.sets.get_mut(out.n) {
+                Some(x) => (*x, out.n) = (did, out.n + 1),
+                None => out.more = true,
+            }
+            return;
+        };
+        // Engine point (wrong): of several objects only the first is given.
+        let one = got > 0 && gx_state::mutant::on("judge-gives-one-object-of-several");
+        if got >= t.n || one {
+            return self.fill(rest, (0, 0), did, out);
+        }
+        for o in self.open(t, did).filter(|&o| o >= from) {
+            // An object like it that is left out before: that set has been.
+            let same = |p: u8| did.0 >> p & 1 == did.0 >> o & 1 && self.alike(o, p);
+            if out.more || self.open(t, did).any(|p| p < o && same(p)) {
+                continue;
+            }
+            let bit = 1u32 << (o & 31);
+            let did = match t.how {
+                How::Tap => (did.0 | bit, did.1),
+                _ => (did.0, did.1 | bit),
+            };
+            self.fill(takes, (got + 1, o + 1), did, out);
+        }
     }
 
     /// The row of ability `i` of the permanent in `slot`.
@@ -166,30 +193,27 @@ impl Asked {
 }
 
 impl Used {
-    /// [`Asked::to_do`] once the mana for the ability's cost is `take`, with the first object to
+    /// [`Asked::to_do`] once the mana for the ability's cost is `take`, with the first objects to
     /// give for it after which the payment can be finished. Not known past [`ASKS`] questions.
     pub(in crate::control) fn steps(&self, take: &[u16; CELLS]) -> Result<u32, Answer> {
         let mut out = Err(Answer::No);
-        for k in 0..self.n.max(1) {
-            match self.given(take, k) {
+        for &set in self.sets.sets.iter().take(self.sets.n) {
+            match self.given(take, set) {
                 Ok(_) if self.partial => out = Err(Answer::Unknown(Why::Partial)),
                 Ok(n) => return Ok(n),
                 Err(Answer::No) => {}
                 Err(a) => out = Err(a),
             }
         }
+        if self.sets.more && out == Err(Answer::No) {
+            return Err(Answer::Unknown(Why::Budget));
+        }
         out
     }
 
-    /// The same with the `k`th object. What the ability loses is at most `lost` (a shield can
+    /// The same with one set, which is with its own object. What the ability loses is at most `lost` (a shield can
     /// prevent damage, CR 615.1a), so a no has to stand without it.
-    fn given(&self, take: &[u16; CELLS], k: usize) -> Result<u32, Answer> {
-        let bit = self.objs.get(k).map_or(0, |&o| 1u32 << (o & 31));
-        let (tapped, gone) = match self.takes {
-            None => (0, 0),
-            Some(How::Tap) => (bit, 0),
-            Some(_) => (0, bit),
-        };
+    fn given(&self, take: &[u16; CELLS], (tapped, gone): (u32, u32)) -> Result<u32, Answer> {
         let ask = |lost: u32| {
             if self.asks.get() >= ASKS {
                 return Err(Answer::Unknown(Why::Budget));
@@ -198,8 +222,8 @@ impl Used {
             self.asked.to_do(&Change {
                 take: Some(take),
                 life: self.life.saturating_add(lost),
-                tapped: self.me.0 | tapped,
-                gone: self.me.1 | gone,
+                tapped,
+                gone,
                 ..Change::default()
             })
         };

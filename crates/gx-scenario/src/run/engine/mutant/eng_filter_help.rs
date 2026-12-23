@@ -23,6 +23,9 @@ group! {
     JudgeForgetsTheLossInHand,
     /// The creature that the ability's own cost taps still makes mana (wrong, CR 601.2g, 602.2b).
     JudgeForgetsTheObjectInHand,
+    /// Of the creatures that the ability's own cost takes, only the first is given: the others
+    /// still make mana (wrong, CR 601.2g, 602.2b).
+    JudgeGivesOneObjectOfSeveral,
     /// Automatic payment activates no mana ability without a limit when there is a choice of mana
     /// to pay for it, and leaves the payment open (wrong, CR 601.2g, 605.3a).
     AutopayLeavesAChoiceOfMana,
@@ -37,6 +40,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeForgetsTheLifeInHand, "judge-forgets-the-life-in-hand"),
     (M::JudgeForgetsTheLossInHand, "judge-forgets-the-loss-in-hand"),
     (M::JudgeForgetsTheObjectInHand, "judge-forgets-the-object-in-hand"),
+    (M::JudgeGivesOneObjectOfSeveral, "judge-gives-one-object-of-several"),
     (M::AutopayLeavesAChoiceOfMana, "autopay-leaves-a-choice-of-mana"),
 ];
 
@@ -60,6 +64,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-mana-of-one-kind-pay-a-mana-ability-while-the-creature-given-up-could-make-mana",
             "a-mana-ability-turns-the-mana-the-spell-does-not-need-until-the-spell-is-paid",
             "a-mana-ability-that-gives-up-another-creature-leaves-the-mana-that-creature-could-make",
+            "a-mana-ability-that-gives-up-two-creatures-leaves-the-mana-the-second-could-make",
         ],
     ),
     (
@@ -83,6 +88,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-mana-ability-that-taps-a-creature-leaves-the-mana-that-creature-could-make"],
     ),
     (
+        M::JudgeGivesOneObjectOfSeveral,
+        &["601.2g", "602.2b"],
+        &["a-mana-ability-that-taps-two-creatures-leaves-the-mana-the-second-could-make"],
+    ),
+    (
         M::FilterChoiceNotRefusedWillDo,
         &["601.2g", "605.3a"],
         &["a-mana-ability-turns-the-mana-the-spell-does-not-need-until-the-spell-is-paid"],
@@ -103,5 +113,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeForgetsTheLifeInHand, "gx-core::control::question::used"),
     (M::JudgeForgetsTheLossInHand, "gx-core::control::question::used"),
     (M::JudgeForgetsTheObjectInHand, "gx-core::control::question::used"),
+    (M::JudgeGivesOneObjectOfSeveral, "gx-core::control::question::used"),
     (M::AutopayLeavesAChoiceOfMana, "gx-core::control::activate::filter::judged"),
 ];
