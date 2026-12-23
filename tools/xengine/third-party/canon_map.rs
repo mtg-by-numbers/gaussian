@@ -1815,6 +1815,13 @@ pub fn decide_may_object(sess: &mut Session, seat: u8, subject: (u16, Option<u8>
     decide_optional_pick(sess, seat, 0, &[subject], at).is_some()
 }
 
+/// The permanents an entering object may still copy (CR 707.5, 614.12): those of `which`, each with the card it is now,
+/// whose card it has not become already in this entry. Copying that card again changes nothing, so gaussian does not
+/// offer it (CR 733.2).
+pub fn not_copied_yet<K: Copy + Eq, C: Copy + Eq>(entering: K, which: &[(K, C)], copied: &[(K, C)]) -> Vec<(K, C)> {
+    which.iter().copied().filter(|&(_, card)| !copied.contains(&(entering, card))).collect()
+}
+
 /// One object already chosen in a collapsed optional or unless pick list, waiting to answer partner B's
 /// follow-up `ChooseCards` request without posing a second decision (CR 608.2d, 118.12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

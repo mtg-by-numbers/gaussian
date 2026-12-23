@@ -943,6 +943,11 @@ fn exiled_to_cast(game: &Game, me: PlayerId, source: ObjectId) -> Option<ObjectI
     game.state.zone(Zone::exile(me)).iter().chain(game.state.zone(Zone::exile(opp)).iter()).copied().max()
 }
 
+/// Whether `card` is in an exile zone (a permanent or a spell is not: its `may` is about something else).
+fn in_exile(game: &Game, card: ObjectId) -> bool {
+    game.state.zone(Zone::exile(game.state.obj(card).owner)).contains(&card)
+}
+
 /// Whether answering `request` with yes puts a card into `me`'s hand, on a copy of the game.
 fn yes_fills_hand(game: &Game, me: PlayerId, request: &Request) -> bool {
     let hand = |g: &Game| g.state.zone(Zone::hand(me)).len();
@@ -1410,6 +1415,8 @@ pub struct Canon {
     units_for: Option<(ManaCost, Vec<PaySource>)>,
     /// The answers to the modes and targets of triggers whose order was just chosen (`Canon::order`).
     pub(crate) early: std::collections::VecDeque<Answer>,
+    /// The cards each entering object has become so far in its entry (CR 707.5): not offered to it again.
+    pub(crate) copied: Vec<(ObjectId, CardId)>,
     /// The spell or ability whose payment needs a source that sacrifices itself (grain rule 2).
     sacrificing: Option<ObjectId>,
     /// The sources (by ref) activated so far for the payment in progress, and what it pays for.
@@ -1443,7 +1450,7 @@ impl Canon {
         }
         let mut sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
         sess.trace_chars = std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1");
-        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, second_way: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new() }
+        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, second_way: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new() }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -3419,6 +3426,7 @@ impl Canon {
                 self.early.clear();
                 self.unless_paying = None;
                 self.pending_pick = None;
+                self.copied.clear();
                 self.energy_owed = None;
                 self.taking = None;
                 self.costed_run = None;
@@ -3933,6 +3941,11 @@ impl Canon {
             RequestKind::May { purpose: Purpose::CastFree, source }
                 if game.state.zone(Zone::exile(game.state.obj(*source).owner)).contains(source) =>
             {
+                self.may_object(game, me, *source)
+            }
+            // The same with a cost to pay, and "you may play it" of an exiled land (CR 305.1, 608.2d, #6601).
+            RequestKind::May { purpose: Purpose::Cast, source } if in_exile(game, *source) => self.may_object(game, me, *source),
+            RequestKind::May { purpose: Purpose::Ask(q), source } if q.verb == "PlayLandDuringResolution" && in_exile(game, *source) => {
                 self.may_object(game, me, *source)
             }
             // "Exile the top card of a library. You may cast it" (CR 601.2, 608.2d): partner B asks `Purpose::Cast` with the

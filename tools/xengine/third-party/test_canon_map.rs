@@ -1078,6 +1078,17 @@ fn may_on_one_known_object_is_a_pick_list() {
     assert!(0 < yes && yes < 32, "both answers are drawn: {yes}");
 }
 
+/// Issue #6601 (CR 707.5, 614.12, 733.2): a copy of a copier is asked again, without the permanent it already copied;
+/// another entering object still has it. With none left nothing is asked, and the answer is no.
+#[test]
+fn a_copier_is_not_offered_the_permanent_it_copied_again() {
+    assert_eq!(not_copied_yet(9, &[(1, 'a'), (2, 'b'), (3, 'a')], &[(9, 'a'), (8, 'b')]), vec![(2, 'b')]);
+    assert_eq!(not_copied_yet(9, &[(1, 'a')], &[(9, 'a')]), vec![]);
+    let at = At { turn: 3, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: true };
+    let mut s = Session::new(PolicyName::Random, 0, 7, 2, false);
+    assert_eq!((decide_optional_pick(&mut s, 0, 0, &[], &at), s.k), (None, 0));
+}
+
 /// Issue #4186 repro 1 (CR 608.2d, 701.21a): permanent with an enters trigger "you may sacrifice another
 /// creature", one other creature in play (plus multi-candidate order and zero candidates). Poses one
 /// `CHOOSE` pick list (`PICK.. ; DONE`, purpose 0), remembers the pick for partner B's follow-up
