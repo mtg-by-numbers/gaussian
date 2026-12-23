@@ -4,7 +4,7 @@
 //! |---|---|---|
 //! | `Effect::Attach { what, to }`, neither the event's object | `ATTACH_TO what, to` | 701.3a |
 //! | either one `ObjRef::EventSubject`, in a trigger body | `FOR_EACH_OBJ m, #group, #end`; `ATTACH_TO` with `m` in its place; `NEXT` | 603.2, 608.2h |
-//! | `Effect::AttachToChosen { what, player, set }` | `CHOOSE_OBJS m, f, seat+count word` (one pick of any controller's permanent, the set's filter names the controller); `FOR_EACH_IN m, s, #end`; `ATTACH_TO what, m`; `NEXT` (one pick list, an empty pick attaches nothing) | 608.2d, 701.3a |
+//! | `Effect::AttachToChosen { what, player, set }` | the set's members into `s` (`FOR_EACH_OBJ`, `SET_ADD`); `SET_OP s, s, #5` (`#6 + r` for the object of register `r`) keeps those `what` can be attached to; `CHOOSE_HAND` among `s`; `FOR_EACH_IN m, s, #end`; `ATTACH_TO what, m`; `NEXT` (one pick list, an empty pick attaches nothing) | 608.2d, 701.3a |
 //! | `EventSubject` outside a trigger | refused `engine:event subject outside a trigger` | 603.2 |
 //!
 //! `ATTACH_TO` (`gx-core::exec::attach`) does nothing when either object is
@@ -17,11 +17,11 @@ pub(super) mod picked;
 use super::sacrifice::CHOOSE_OBJ_UPTO;
 use super::{
     Compiled, Refusal, Text, each_obj, emit_choose_objs_word, event_group_filter_ref,
-    filter_ref_regs, player, resolve_obj,
+    filter_ref_regs, operand::emit_choose_hand_word, player, resolve_obj,
 };
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Zone};
-use gx_prog::op::choose_objs;
+use gx_prog::op::{choose_hand, choose_objs};
 
 /// Compiles `Effect::Attach { what, to }`.
 pub(super) fn line(
@@ -56,11 +56,12 @@ pub(super) fn line(
 }
 
 /// Compiles `Effect::AttachToChosen { what, player, set }` (CR 608.2d, 701.3a):
-/// one `CHOOSE_OBJS` pick list over the battlefield set for `player` (`upto`:
-/// "you may", the chooser may decline with no yes or no first), then the
-/// attach of `what` to the pick. Whose permanents are offered is the set's
-/// filter's business, read from the ability's controller (CR 608.2d), not the
-/// chooser's. An empty pick attaches nothing.
+/// the members of the battlefield set that `what` can be attached to go into a
+/// set register, `player` picks one of them (`upto`: "you may", the chooser may
+/// decline with no yes or no first), and `what` is attached to the pick. A
+/// permanent it cannot be attached to is no choice (608.2d). Whose permanents are
+/// offered is the set's filter's business, read from the ability's controller, not
+/// the chooser's. With none to pick nothing is asked and nothing is attached.
 pub(super) fn choose_host(
     e: &Effect,
     upto: bool,
@@ -92,38 +93,40 @@ pub(super) fn choose_host(
     if *what == ObjRef::EventSubject {
         return Err("engine:choose host attachment".into());
     }
-    let pick = super::sacrifice::free_set(t, "choose host")?;
-    // `CHOOSE_OBJS` always delivers to `s0`: an earlier set there is parked in
-    // `pick` and the picks go to the next free register.
-    let set_reg = if pick == 0 {
-        0
-    } else {
-        t.lines.push(format!("SET_OP s{pick}, s0, #1"));
-        super::sacrifice::free_set(t, "choose host")?
-    };
+    let s = super::sacrifice::free_set(t, "choose host")?;
     let mark = t.next;
-    let f = filter_ref_regs(c, filter, t)?;
-    let seat = player(who, t)?;
-    let k = t.reg()?;
+    let a = resolve_obj(*what, t)?;
     if crate::toggle::on("choose-host-chooser-only") {
         // Test-only wrong compile (CR 701.3a): the pick of a sacrifice, only
         // permanents the chooser controls.
+        let f = filter_ref_regs(c, filter, t)?;
+        let seat = player(who, t)?;
+        let k = t.reg()?;
         let up = if upto { CHOOSE_OBJ_UPTO } else { 0 };
         t.lines.push(format!("ADD r{k}, {seat}, #{up}"));
-        t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, r{k}"));
+        t.lines.push(format!("CHOOSE_OBJ r{s}, {f}, r{k}"));
     } else {
-        // One pick of any controller's permanent (CR 608.2d, 701.3a): the
-        // set's own filter, read from the ability's controller, says whose.
-        let min = u8::from(!upto);
-        let mask = t.reg()?;
-        emit_choose_objs_word(k, &seat, min, 1, choose_objs::PLAIN, c, t);
-        t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
-        if pick != 0 {
-            t.lines.push(format!("SET_OP s{set_reg}, s0, #1"));
-            t.lines.push(format!("SET_OP s0, s{pick}, #1"));
+        // The set's own filter, read from the ability's controller, says whose.
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        let f = filter_ref_regs(c, filter, t)?;
+        let m = t.reg()?;
+        let head = t.pc();
+        t.lines
+            .push(format!("FOR_EACH_OBJ r{m}, {f}, #{}", head + 3));
+        t.lines.push(format!("SET_ADD s{s}, r{m}, #0"));
+        t.lines.push(format!("NEXT #{head}"));
+        // Wrong compile (CR 608.2d): a permanent it cannot be attached to is a
+        // choice too, and picking it does nothing.
+        if !crate::toggle::on("choose-host-offers-what-it-cannot-enchant") {
+            t.lines
+                .push(format!("SET_OP s{s}, s{s}, #{}", hosts_code(&a)?));
         }
+        let seat = player(who, t)?;
+        let k = t.reg()?;
+        let min = u8::from(!upto);
+        emit_choose_hand_word(k, &seat, min, 1, choose_hand::AMONG, c, t);
+        t.lines.push(format!("CHOOSE_HAND r{s}, #0, r{k}"));
     }
-    let a = resolve_obj(*what, t)?;
     let host = t.reg()?;
     let head = t.pc();
     t.lines.push(String::new());
@@ -131,10 +134,23 @@ pub(super) fn choose_host(
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_IN r{host}, s{set_reg}, #{end}");
+        *l = format!("FOR_EACH_IN r{host}, s{s}, #{end}");
     }
     t.next = mark;
     Ok(())
+}
+
+/// `SET_OP`'s code that keeps the permanents `what` can be attached to
+/// (`gx-core::exec::sets::set_op::HOSTS`): the source, or a scalar register's
+/// object.
+fn hosts_code(what: &str) -> Result<u8, Refusal> {
+    if what == "ctx.self" {
+        return Ok(5);
+    }
+    what.strip_prefix('r')
+        .and_then(|r| r.parse::<u8>().ok())
+        .map(|r| 6 + r)
+        .ok_or_else(|| "engine:choose host attachment".into())
 }
 
 /// The pick list of one battlefield `set` for `who`, `min..=max` picks, as

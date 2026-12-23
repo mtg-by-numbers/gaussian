@@ -149,6 +149,9 @@ group! {
     /// A real card's "attach this to a land of your choice" offers only the
     /// lands the chooser controls (wrong, CR 701.3a, 608.2d: any land is a host).
     ChooseHostChooserOnly,
+    /// A player who moves an Aura may choose a permanent it cannot be attached
+    /// to, and choosing it does nothing (wrong, CR 701.3a, 608.2d).
+    ChooseHostOffersWhatItCannotEnchant,
     /// A returned card's register is not written by the return, so a delayed
     /// ability that holds what the target became finds the object it was
     /// before the exile (wrong, CR 400.7j).
@@ -606,6 +609,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-aura-moves-to-a-land-another-player-controls"],
     ),
     (
+        M::ChooseHostOffersWhatItCannotEnchant,
+        &["701.3"],
+        &["a-real-aura-is-not-moved-to-a-creature-it-cannot-enchant"],
+    ),
+    (
         M::PutReturnLeavesTargetRegister,
         &["400.7j"],
         &["the-returned-permanent-is-the-one-exiled-at-the-next-end-step"],
@@ -699,6 +707,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RenownIfDropped, "gx-front::lower::mech::renown"),
     (M::RenownCompiledUndesignated, "gx-compile::routine::renowned"),
     (M::ChooseHostChooserOnly, "gx-compile::routine::attach"),
+    (M::ChooseHostOffersWhatItCannotEnchant, "gx-compile::routine::attach"),
     (M::PutReturnLeavesTargetRegister, "gx-compile::routine::library"),
     (M::DelayedHoldsCardLeftInExile, "gx-compile::routine::mill_this_way"),
     (M::PayMoveYoursOnly, "gx-compile::routine::pay_chosen"),
@@ -781,6 +790,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::RenownIfDropped => "renown-if-dropped",
         M::RenownCompiledUndesignated => "renown-compiled-undesignated",
         M::ChooseHostChooserOnly => "choose-host-chooser-only",
+        M::ChooseHostOffersWhatItCannotEnchant => "choose-host-offers-what-it-cannot-enchant",
         M::PutReturnLeavesTargetRegister => "put-return-leaves-target-register",
         M::DelayedHoldsCardLeftInExile => "delayed-holds-card-left-in-exile",
         M::PayMoveYoursOnly => "pay-move-yours-only",

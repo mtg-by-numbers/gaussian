@@ -1,5 +1,6 @@
-//! Compiling `Effect::AttachToChosen` (CR 608.2d, 701.3a): one `CHOOSE_OBJS`
-//! pick list for the chooser, then `ATTACH_TO` of the attachment to each pick.
+//! Compiling `Effect::AttachToChosen` (CR 608.2d, 701.3a): the members the
+//! attachment can be attached to, one `CHOOSE_HAND` pick list among them for the
+//! chooser, then `ATTACH_TO` of the attachment to each pick.
 
 gx_alloc::install!();
 
@@ -37,8 +38,9 @@ fn text(e: Effect) -> String {
     format!("{:?}", got.ops)
 }
 
-/// The controller's choice is one pick list, then the attach of the source to
-/// each pick; an empty pick runs the loop zero times.
+/// The set's members the source can be attached to (`SET_OP` 5) are one pick list
+/// for the controller, then the source is attached to each pick; an empty pick
+/// runs the loop zero times.
 #[test]
 fn a_choice_compiles_to_one_pick_list_and_an_attach_loop() {
     let got = routine::compile(
@@ -47,7 +49,9 @@ fn a_choice_compiles_to_one_pick_list_and_an_attach_loop() {
     )
     .expect("compiles");
     let want = assemble_text(
-        "ADD r0, ctx.controller, k10\nCHOOSE_OBJS r1, #0, r0\nFOR_EACH_IN r2, s0, #5\nATTACH_TO ctx.self, r2\nNEXT #2\nRET",
+        "SET_OP s0, s0, #0\nFOR_EACH_OBJ r0, #0, #4\nSET_ADD s0, r0, #0\nNEXT #1\nSET_OP s0, s0, #5\n\
+         ADD r1, ctx.controller, k10\nCHOOSE_HAND r0, #0, r1\nFOR_EACH_IN r2, s0, #10\n\
+         ATTACH_TO ctx.self, r2\nNEXT #7\nRET",
     )
     .expect("expected text assembles");
     assert_eq!(format!("{:?}", got.ops), format!("{want:?}"));

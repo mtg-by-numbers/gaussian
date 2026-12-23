@@ -1,0 +1,39 @@
+# Card B is an Aura that enchants any creature, so a player who moves it may choose each creature but the one it is on,
+# their own included (CR 701.3a, 608.2d).
+scenario a-real-aura-that-enchants-any-creature-is-moved-to-any-other-creature
+cites 701.3
+source cr-rule 701.3
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 0b772ef2-b760-400b-8e5b-f4b98e6c935d
+def "Card B" oracle 9357de36-f8be-4f49-b2c8-9fe9eaf82b07
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c
+card p1 battlefield "Card C" as @mine
+card p2 battlefield "Card C" as @a
+card p2 battlefield "Card C" as @b
+card p2 battlefield "Card C" as @d
+card p2 battlefield "Card B" as @u attached @a
+mana p1 {4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c target @u
+p1 pass
+p2 pass
+[expect]
+decision p1 choose
+offered choose @b
+offered choose @d
+not-offered choose @a
+offered choose @mine
+[actions]
+p1 choose @b
+[expect]
+attached @u @b
