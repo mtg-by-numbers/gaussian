@@ -70,7 +70,7 @@ fn map_eng(r: Option<Result<(), RunRefusal>>, ill: bool) -> Result<(), Refusal> 
 }
 
 impl Driver<'_> {
-    fn pay_state(&mut self) -> Result<PaymentPending, Refusal> {
+    pub(super) fn pay_state(&mut self) -> Result<PaymentPending, Refusal> {
         match self.eng.payment_state() {
             Some(Ok(s)) => Ok(s),
             Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
@@ -422,13 +422,7 @@ impl Driver<'_> {
             Payment::Activate { source, sacrifice } => {
                 self.pay_activate(by, source, sacrifice.as_deref())
             }
-            // CR 602.2b: an activation's cost stage still open is backed out of;
-            // the cost that follows a payment nobody could make is not one.
-            Payment::Cancel
-                if !self.auto_declined && self.pay_none()? && self.cost_stage_pending()? =>
-            {
-                self.back_out(by)
-            }
+            Payment::Cancel if self.backs_out(by)? => self.back_out(by),
             Payment::Commit | Payment::Auto | Payment::Cancel => self.pay_finish(at, by, kind),
         }
     }

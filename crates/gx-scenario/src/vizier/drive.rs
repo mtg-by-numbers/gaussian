@@ -359,7 +359,7 @@ impl Driver<'_> {
             Act::ChooseWords { by, words } => {
                 words.iter().try_for_each(|w| self.choose_word(at, *by, w))
             }
-            Act::Payment { by, kind } => self.payment(at, *by, kind),
+            Act::Payment { by, kind } => self.payment_made(at, *by, kind),
             Act::Cancel(by) => self.cancel_or_decline(*by),
             Act::Cast { .. } => self.cast(at, a),
             Act::BeginCast { by, card } => self.begin_cast(at, *by, card),
@@ -447,10 +447,10 @@ impl Driver<'_> {
         let before_stack = creating.is_some().then(|| self.stack_slots()).transpose()?;
         self.mana_floor = None;
         let before = self.stack_count()?;
-        let prep = self.begin_pay(at, *by)?;
         let index = self.printed(source, *ability, producing.as_deref())?;
         let src = self.handle(source)?;
         let mana = matches!(&src, Arg::Handle(h) if self.eng.is_mana_ability(h, index));
+        let prep = self.begin_activation_pay(at, *by, mana)?;
         let made = mana.then(|| self.pool_of(*by)).transpose()?;
         // CR 605.3b: a mana ability never uses the stack, so it preserves held
         // stack items and leaves any trigger it caused for the case's passes.

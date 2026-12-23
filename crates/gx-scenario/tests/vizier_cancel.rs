@@ -163,3 +163,25 @@ fn a_tax_at_resolution_is_paid_with_a_counter_ability() {
         ],
     );
 }
+
+/// A land: {T} for {C}, or {1} and {T} for one mana of any colour.
+const PAID_LAND: &str = "f15fb0cc-8e96-4f03-94d0-b51410415afd";
+const ISLAND: &str = "b2c6aa39-2d2a-459c-a555-fb48ba993373";
+
+/// CR 605.3a, 602.2b, 734.1: a mana ability that costs mana opens a payment with
+/// an empty pool; cancelling it leaves both lands untapped, and paying it taps both.
+#[test]
+fn a_paid_mana_abilitys_payment_is_cancelled_or_paid() {
+    let state = card(PAID_LAND, "paid", "A", "battlefield") + &card(ISLAND, "land", "A", "battlefield");
+    let open = "A activate $paid ability printed 3 producing red;";
+    legal(
+        &state,
+        &format!("{open} checkpoint; A payment cancel;"),
+        &["$paid.tapped = false", "$land.tapped = false"],
+    );
+    legal(
+        &state,
+        &format!("{open} A payment cancel; {open} A payment activate $land; A payment commit;"),
+        &["$paid.tapped = true", "$land.tapped = true", "A.mana[0].kind = red", "A.mana[0].source = $paid"],
+    );
+}
