@@ -77,7 +77,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PlusForEachRow,
         &["614.1a"],
-        &["an-extra-token-replacement-adds-one-token-to-the-event"],
+        &[
+            "an-extra-token-replacement-adds-one-token-to-the-event",
+            "real-tokens-for-two-deaths-get-one-additional-token",
+            "real-tokens-for-damage-prevented-to-three-players-get-one-additional-token",
+        ],
     ),
     (
         M::CopyNotMade,

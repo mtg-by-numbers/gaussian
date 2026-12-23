@@ -1,0 +1,61 @@
+# CR 616.1, 101.4: Card D (Oracle id 99915b5a-5092-4900-8824-6de2aab1b2c1) kills a creature of p2 and
+# one of p3 at once. Each of them has Card A (Oracle id e1cfd1cb-44a5-429f-a5c1-e6d29bad1c71), which
+# makes a token in place of the other's death, and two effects on that token to put in order: Card B
+# (Oracle id f15b3b76-d38a-48db-bb44-3296183c8641) and Card E (Oracle id
+# 188da0ad-8524-4fb2-915e-1876dc9df89f). On p1's turn p2 is asked first, then p3.
+# p2 takes Card B first, which adds one token for one; p3 takes Card E first, so Card B adds two.
+scenario real-tokens-for-deaths-of-two-players-are-asked-about-in-turn-order
+cites 616.1 101.4
+source cr-rule 616.1
+seats 4
+format commander
+tag replace token oracle multiplayer
+def "Card A" oracle e1cfd1cb-44a5-429f-a5c1-e6d29bad1c71
+def "Card B" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 99915b5a-5092-4900-8824-6de2aab1b2c1
+def "Card E" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
+
+[setup]
+card p2 battlefield "Card A" as @a2
+card p2 battlefield "Card B" as @b2
+card p2 battlefield "Card E" as @e2
+card p2 battlefield "Card C" as @c2
+card p3 battlefield "Card A" as @a3
+card p3 battlefield "Card B" as @b3
+card p3 battlefield "Card E" as @e3
+card p3 battlefield "Card C" as @c3
+card p1 hand "Card D" as @spell
+mana p1 {1}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b2
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @e3
+
+[expect]
+decision p1 priority main1
+tokens p2 2 creature
+tokens p2 1 artifact
+tokens p3 3 creature
+tokens p3 1 artifact

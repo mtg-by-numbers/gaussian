@@ -5,7 +5,7 @@
 # Card B (Oracle id 188da0ad-8524-4fb2-915e-1876dc9df89f) adds one
 # Food: one for the event, not one for each.
 scenario real-tokens-for-two-deaths-get-one-additional-token
-cites 614.5 700.1
+cites 614.5 700.1 614.1a
 source cr-rule 614.5
 seats 4
 format commander
