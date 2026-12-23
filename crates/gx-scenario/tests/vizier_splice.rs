@@ -187,3 +187,35 @@ fn a_splice_not_offered_is_illegal() {
         assert_eq!(code, Code::Illegal, "{actions}\n{out}");
     }
 }
+
+/// CR 601.2b-c, 702.47a: a target named before the splice and again after it is
+/// one announcement.
+#[test]
+fn a_target_said_again_after_the_splice_is_one_target() {
+    if !have_release() {
+        return;
+    }
+    legal(
+        "mana A = { red: 2, colorless: 2 }; card oracle \"09f75f28-09b9-4a6e-a1b0-671208d274d3\" \
+         as $host { owner = A; zone = hand; } card oracle \
+         \"2447f1f4-3569-4afb-a119-2ad9778eaf39\" as $text { owner = A; zone = hand; } card \
+         oracle \"14c8f55d-d177-4c25-a931-ebeb9e6062a0\" as $victim { owner = B; zone = \
+         battlefield; } card oracle \"14c8f55d-d177-4c25-a931-ebeb9e6062a0\" as $one { owner = A; \
+         zone = graveyard; } card oracle \"14c8f55d-d177-4c25-a931-ebeb9e6062a0\" as $two { owner \
+         = A; zone = graveyard; } card oracle \"14c8f55d-d177-4c25-a931-ebeb9e6062a0\" as $three \
+         { owner = A; zone = graveyard; } card oracle \"14c8f55d-d177-4c25-a931-ebeb9e6062a0\" as \
+         $four { owner = A; zone = graveyard; } card oracle \
+         \"56719f6a-1a6c-4c0a-8d21-18f7d7350b68\" as $foreign { owner = A; controller = A; zone = \
+         battlefield; }",
+        "A begin_cast $host; A choose for $host choice 0 = [$foreign]; A payment splice $text; A \
+         choose for $host choice 0 = [$foreign]; A choose for $host choice 1 = [$victim]; A \
+         choose for $host choice 0 = [$one, $two, $three, $four]; A payment auto; A pass \
+         priority; B pass priority;",
+        &[
+            "$foreign.zone = A.graveyard",
+            "$victim.zone = battlefield",
+            "$one.zone = exile",
+            "$text.zone = A.hand",
+        ],
+    );
+}

@@ -45,6 +45,24 @@ impl Driver<'_> {
         Ok(())
     }
 
+    /// Whether the case only says again, after its `payment splice`, a target it
+    /// chose before it: the suite announces the targets anew with the spliced
+    /// text, the engine once (CR 601.2b-c, 702.47a).
+    pub(super) fn said_before_splice(&self, at: usize, a: &Act) -> bool {
+        let Some(&splice) = self.spliced.last().filter(|&&i| i < at) else {
+            return false;
+        };
+        if !self.begun || !matches!(a, Act::Choose { .. } | Act::ChooseMany { .. }) {
+            return false;
+        }
+        let acts = &self.case.actions;
+        let begun = acts[..splice]
+            .iter()
+            .rposition(|b| matches!(b, Act::BeginCast { .. }));
+        let count = |r: core::ops::Range<usize>| acts[r].iter().filter(|b| *b == a).count();
+        begun.is_some_and(|b| count(b..splice) > count(splice..at))
+    }
+
     fn splice_asked(&mut self) -> Result<bool, Refusal> {
         Ok(self.pending_choice()?.is_some_and(|p| p.splice))
     }

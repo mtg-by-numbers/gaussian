@@ -4,10 +4,9 @@
 use super::Driver;
 use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
-use crate::run::engine::{CastInfo, CastPending as CP};
+use crate::run::engine::{CastInfo, CastPending as CP, rank_flex_options};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, CastChoice as CC, Payment, Target};
-use gx_prog::spell::{FlexPip, GENERIC, Pips};
 use gx_view::ce::part::layout as L;
 
 fn plan(i: CastInfo, ms: &[u32]) -> (u8, u8, &[u32], Option<bool>) {
@@ -600,82 +599,5 @@ fn unused_spell_choice(modes: bool, targets: bool, x: bool) -> Result<(), Refusa
         )),
         (false, false) => Ok(()),
         _ => Err(Refusal::illegal("extra spell choice")),
-    }
-}
-
-/// Ranks legal flex-pip options to prefer floating surplus mana over options
-/// draining later-needed colours or battlefield sources, then engine order.
-fn rank_flex_options(
-    pip: FlexPip,
-    committed: &Pips,
-    legal: &[u8],
-    pool: &[u32; 6],
-    later: &[u32; 6],
-) -> Vec<u8> {
-    let avail: [u32; 6] = core::array::from_fn(|t| pool[t].saturating_sub(u32::from(committed[t])));
-    let gen_c = u32::from(committed[GENERIC]);
-    let avail_all = avail.iter().sum::<u32>().saturating_sub(gen_c);
-    let sur_all = (0..6)
-        .map(|t| avail[t].saturating_sub(later[t]))
-        .sum::<u32>()
-        .saturating_sub(gen_c);
-    let mut ranked = legal.to_vec();
-    ranked.sort_by_key(|&opt| {
-        if pip.is_life(opt) {
-            return (3u8, 0u32, 0i64, opt);
-        }
-        let (mut add, mut life) = ([0u8; 8], 0u16);
-        pip.apply(opt, &mut add, &mut life);
-        let (need, has_pool, surplus, is_sur) = match (0..5).find(|&t| add[t] > 0) {
-            Some(c) => {
-                let (n, s) = (u32::from(add[c]), i64::from(avail[c]) - i64::from(later[c]));
-                (n, avail[c] >= n, s, s >= i64::from(n))
-            }
-            None => {
-                let n = u32::from(add[GENERIC]);
-                (
-                    n,
-                    avail_all >= n,
-                    i64::from(sur_all) - i64::from(n),
-                    sur_all >= n,
-                )
-            }
-        };
-        let tier = u8::from(!has_pool) + u8::from(!is_sur);
-        (tier, need, -surplus, opt)
-    });
-    ranked
-}
-
-#[cfg(test)]
-mod tests {
-    use super::rank_flex_options;
-    use gx_prog::spell::FlexPip;
-
-    #[test]
-    fn rank_flex_prefers_floating_surplus_over_sacrifice_and_scarce_colours() {
-        let cases = [
-            (FlexPip::hybrid(3, 4), [0, 0, 0, 0, 1, 0], [0; 6], [1, 0]),
-            (
-                FlexPip::hybrid(2, 3),
-                [0, 0, 2, 2, 0, 0],
-                [0, 0, 2, 0, 0, 0],
-                [1, 0],
-            ),
-            (FlexPip::two_generic(0), [1, 0, 0, 0, 0, 4], [0; 6], [0, 1]),
-            (
-                FlexPip::two_generic(0),
-                [1, 0, 0, 0, 0, 2],
-                [1, 0, 0, 0, 0, 0],
-                [1, 0],
-            ),
-            (FlexPip::phyrexian(4), [0; 6], [0; 6], [0, 1]),
-        ];
-        for (pip, pool, later, want) in cases {
-            assert_eq!(
-                rank_flex_options(pip, &[0; 8], &[0, 1], &pool, &later),
-                want
-            );
-        }
     }
 }

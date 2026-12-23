@@ -252,6 +252,28 @@ pub(super) fn plan_and_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 }
 
 impl<G: Layout> Game<G> {
+    /// The listed mana ability to activate when the rule of `gx-core` names
+    /// none, a cost it leaves to the player (a counter removed, say): one that
+    /// adds a type `plan` still lacks before any other (CR 601.2g), a permanent
+    /// outside `avoid` first.
+    pub(super) fn any_mana_pick(
+        &mut self,
+        seat: u8,
+        plan: Option<&Pips>,
+        legal: &[u32],
+        avoid: &[u16],
+    ) -> Option<u32> {
+        let short = plan.map_or(0, |p| short_types(p, &self.pool_by_colour(seat)));
+        let mana = legal.iter().filter(|&&c| class_of(c) == class::MANA);
+        mana.copied().min_by_key(|&c| {
+            let (slot, i) = activate::split(arg_of(c));
+            let adds = self.mana_ability(slot, i).map_or(0, |(_, all, _)| all);
+            // An ability whose types are unknown keeps its place.
+            let useless = short != 0 && adds != 0 && adds & short == 0;
+            (useless, avoid.contains(&slot))
+        })
+    }
+
     /// Prefers a free `{T}` ability before a sacrifice ability (non-avoided
     /// first), and swaps an avoided pick for an equivalent non-avoided source.
     pub(super) fn order_mana_pick(

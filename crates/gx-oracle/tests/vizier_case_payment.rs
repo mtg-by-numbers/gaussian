@@ -22,7 +22,7 @@ fn supported_payment_forms_read() {
     let mut acts = String::from(
         "A payment auto;\nB payment cancel;\nA payment commit;\n\
          A payment activate $src;\nB payment activate $src sacrificing $vic;\n\
-         A payment spend red from $src;\nB cancel decision;\n",
+         A payment spend red from $src;\nA payment spend white for 1;\nB cancel decision;\n",
     );
     for c in COLOURS {
         acts.push_str(&format!("A payment spend {c};\n"));
@@ -37,6 +37,7 @@ fn supported_payment_forms_read() {
         pay(0, Payment::Activate { source: "src".into(), sacrifice: None }),
         pay(1, Payment::Activate { source: "src".into(), sacrifice: Some("vic".into()) }),
         pay(0, Payment::SpendFrom("red".into(), "src".into())),
+        pay(0, Payment::SpendFor("white".into(), 1)),
         Act::Cancel(1),
     ];
     want.extend(COLOURS.iter().map(|c| pay(0, Payment::Spend((*c).into()))));
@@ -47,7 +48,7 @@ fn supported_payment_forms_read() {
 fn unsupported_payment_subforms_refuse_by_specific_kind() {
     for (act, kind) in [
         ("A payment activate $src extra;", "action:payment-activate"),
-        ("A payment spend white for 1;", "action:payment-spend-for"),
+        ("A payment spend white for;", "action:payment-form"),
         ("A payment assist B;", "action:payment-assist"),
         ("A payment contribute 2;", "action:payment-assist"),
         ("A payment activate_special;", "action:payment-special"),

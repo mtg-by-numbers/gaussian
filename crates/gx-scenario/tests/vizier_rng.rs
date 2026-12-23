@@ -167,3 +167,33 @@ fn a_random_discard_that_picks_between_cards_is_unsupported() {
     let (code, out) = discard(1).expect("release");
     assert_eq!(code, Code::Legal, "{out}");
 }
+
+/// A discard at random that takes the card the case casts next under one seed
+/// and not another decides whether the case is legal: refused by name, as an
+/// observation a draw decides is (CR 701.9a).
+#[test]
+fn an_illegal_answer_a_random_draw_decides_is_refused() {
+    if gx_front::ogram::default_dir().is_none() {
+        eprintln!("vizier_rng: no .cards/oracle-grammar; skipped");
+        return;
+    }
+    // Several ids, so the seeds differ: whichever card goes, no answer is
+    // the plain `illegal` of a card that is not in hand.
+    for id in ["a", "b", "c", "d", "e", "f"] {
+        let src = format!(
+            "compliance = 5; id = \"gx.{id}\"; case = \"{id}\"; rules = \"r\"; oracle = \"o\"; \
+             defaults = isolated_action_v3; state {{ mana A = {{ colorless: 3, black: 2 }}; \
+             card oracle \"0880b36a-6141-4955-b532-cf88daca0869\" as $source {{ owner = A; \
+             controller = A; zone = battlefield; }} \
+             card oracle \"32c10a3e-85b0-49af-9b23-81d0b7e407df\" as $target {{ owner = A; \
+             controller = A; zone = battlefield; }} \
+             card oracle \"17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24\" as $first {{ owner = A; \
+             zone = hand; }} }} actions {{ A activate $source ability printed 1 targeting $target; \
+             A cast oracle \"938b4e2c-88d9-4637-bc00-e228920c9a78\" as $kill targeting $target; }}"
+        );
+        let (code, out) = answer(src.as_bytes());
+        let out = String::from_utf8(out).expect("UTF-8");
+        assert_eq!(code, Code::Unsupported, "{id}: {out}");
+        assert!(out.contains("rng:sha256-case-id"), "{id}: {out}");
+    }
+}

@@ -186,3 +186,49 @@ fn one_blocker_for_a_menace_attacker_stays_illegal() {
         assert_eq!(code, Code::Illegal, "{pairs}\n{out}");
     }
 }
+
+/// A creature whose controller sacrifices it each upkeep unless they pay for it.
+const UPKEEP: &str = "92cdcafc-ffeb-436d-b2bd-d6ad895d0e08";
+
+fn end_step(of: &str, next: &str) -> String {
+    format!(
+        "turn {{ number = 1; active = {of}; phase = ending; step = end; upcoming = [{next}, {of}]; }}\n\
+         priority {{ holder = {of}; started_with = {of}; passed = []; }}\n"
+    )
+}
+
+/// An attack that first reaches the attacker's own payment stops there, and
+/// the case pays it (CR 503.1, 603.2, 118.12).
+#[test]
+fn an_attack_stops_at_the_actors_upkeep_payment() {
+    if !have_release() {
+        return;
+    }
+    let state = end_step("B", "A")
+        + "mana A = { black: 2, colorless: 2 };\n"
+        + &card(UPKEEP, "up", "A", "")
+        + &card(BEAR, "a", "A", "");
+    let (code, out) = once(&state, "A attack [$a] at B; A payment auto;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$up.zone = battlefield", "$a.tapped = false", "B.life = 20"]);
+}
+
+/// A payment nobody can make is declined on the way (CR 118.3): the attack
+/// the case repeats after its `payment cancel` is the one declaration.
+#[test]
+fn an_attack_repeated_after_a_declined_payment_declares_once() {
+    if !have_release() {
+        return;
+    }
+    let state = end_step("A", "B")
+        + "mana B = { black: 1 };\n"
+        + &format!("card oracle \"{BEAR}\" as $drawn {{ owner = B; zone = library; }}\n")
+        + &card(UPKEEP, "up", "B", "")
+        + &card(BEAR, "b", "B", "");
+    let (code, out) = once(
+        &state,
+        "B attack [$b] at A; B payment cancel; B attack [$b] at A;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$up.zone = B.graveyard", "A.life = 18", "turn.number = 2"]);
+}

@@ -12,6 +12,7 @@
 mod alias;
 mod answers;
 mod assign;
+mod cancels;
 mod cast;
 mod choice;
 mod combat;
@@ -67,22 +68,27 @@ fn rules() -> String {
 /// Runs one case: its observation text, or why there is none.
 pub fn run(src: &str) -> Result<String, Refusal> {
     let case = case::read(src)?;
-    let (obs, drew) = run_seeded(&case, 0)?;
-    if drew {
-        // The corpus draws with `sha256_case_id_v1`, which the adapter cannot
-        // reproduce, so an observation that another seed changes is a result
-        // the corpus did not mean: counted unsupported, never a mismatch.
+    let (ran, drew) = run_seeded(&case, 0)?;
+    // The corpus draws with `sha256_case_id_v1`, which the adapter cannot
+    // reproduce, so an answer that another seed changes is a result the corpus
+    // did not mean: counted unsupported, never a mismatch.
+    let judged = !matches!(&ran, Err(e) if e.code != Code::Illegal);
+    if drew && judged {
         for salt in 1..=RNG_PROBES {
-            if run_seeded(&case, salt).is_ok_and(|(o, _)| canon(&o) == canon(&obs)) {
-                continue;
+            let same = match (&ran, run_seeded(&case, salt)) {
+                (Ok(obs), Ok((Ok(o), _))) => canon(&o) == canon(obs),
+                (Err(_), Ok((Err(e), _))) => e.code == Code::Illegal,
+                _ => false,
+            };
+            if !same {
+                return Err(Refusal::unsupported(
+                    "rng:sha256-case-id",
+                    "the answer depends on a random draw the corpus's generator decides",
+                ));
             }
-            return Err(Refusal::unsupported(
-                "rng:sha256-case-id",
-                "the observation depends on a random draw the corpus's generator decides",
-            ));
         }
     }
-    Ok(obs)
+    ran
 }
 
 /// An observation with its facts in sorted order and each library's object
@@ -107,19 +113,17 @@ fn canon(obs: &str) -> Vec<String> {
 /// Extra seeds a case that drew at random is re-run under.
 const RNG_PROBES: u64 = 3;
 
-/// One run of a case under the seed `salt` selects: its observation, and
-/// whether the engine's own generator answered a draw with several results.
-fn run_seeded(case: &Case, salt: u64) -> Result<(String, bool), Refusal> {
+/// One run of a case under the seed `salt` selects: its observation or why
+/// there is none, and whether the engine's own generator answered a draw with
+/// several results.
+fn run_seeded(case: &Case, salt: u64) -> Result<(Result<String, Refusal>, bool), Refusal> {
     let mut d = Driver::new(case, salt)?;
-    let ran = drive_case(&mut d, case);
-    match ran {
+    let ran = match drive_case(&mut d, case) {
         Err(e) if e.code == Code::Illegal => Err(d.classify_skew(e)),
         Err(e) => Err(e),
-        Ok(()) => {
-            let obs = d.observe()?;
-            Ok((obs, d.eng.fallback_draws() != (0, 0)))
-        }
-    }
+        Ok(()) => d.observe(),
+    };
+    Ok((ran, d.eng.fallback_draws() != (0, 0)))
 }
 
 fn drive_case(d: &mut Driver<'_>, case: &Case) -> Result<(), Refusal> {

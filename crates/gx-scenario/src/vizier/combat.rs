@@ -1,6 +1,7 @@
 //! Declaring attackers and blockers (docs/compliance.md#driving).
 
 use super::Driver;
+use super::drive::Reached;
 use crate::dsl::{Arg, Verb};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::Target;
@@ -39,7 +40,15 @@ impl Driver<'_> {
         self.blockers_declared = false;
         self.forced_assigns = None;
         let mut manual = false;
-        if self.pass_until(by, "attackers")? {
+        let reached = self.pass_until(by, "attackers")?;
+        if reached == Reached::Payment
+            || (reached == Reached::Declaration
+                && self.auto_declined
+                && self.attack_follows_cancel(idx, by))
+        {
+            return Ok(());
+        }
+        if reached == Reached::Declaration {
             // The engine's attacker cursor only moves forward (CR 508.1a), so
             // declare in ascending slot order whatever order the case wrote.
             let mut order: Vec<&(String, Option<Target>)> = attackers.iter().collect();
@@ -143,7 +152,7 @@ impl Driver<'_> {
         by: usize,
         pairs: &[(String, String)],
     ) -> Result<(), Refusal> {
-        if self.pass_until(by, "blockers")? {
+        if self.pass_until(by, "blockers")? == Reached::Declaration {
             for (b, at) in self.block_order(pairs) {
                 let args = vec![self.handle(b)?, self.handle(at)?];
                 self.apply(by, Verb::Block, args)?;

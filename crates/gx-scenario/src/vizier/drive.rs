@@ -276,6 +276,10 @@ impl Driver<'_> {
 
     fn prepare_act(&mut self, a: &Act) -> Result<Option<usize>, Refusal> {
         self.eng.rebind_handles();
+        if let Act::Activate { by, .. } = a {
+            let later = self.later_pips(self.at, *by);
+            self.eng.set_flex_later(later);
+        }
         let directive = matches!(a, Act::Checkpoint | Act::AssertReplay);
         if !directive && !matches!(a, Act::Assign { .. }) {
             self.forced_assigns = None;
@@ -343,6 +347,7 @@ impl Driver<'_> {
                 }
                 self.apply(*by, Verb::Play, args)
             }
+            _ if self.said_before_splice(at, a) => Ok(()),
             // The one card that could meld was taken with no question asked.
             Act::Choose { value, .. } if self.melded_already(value)? => Ok(()),
             Act::Choose { by, value } => self.library_choose(*by, value),
@@ -626,19 +631,19 @@ impl Driver<'_> {
     }
 
     /// Passes priority until `by` is asked for its `kind` combat declaration.
-    /// Returns `Ok(true)` when that decision is posed, or `Ok(false)` once the
-    /// declare step passes without offering it (CR 508.8, 509.1).
-    pub(super) fn pass_until(&mut self, by: usize, kind: &str) -> Result<bool, Refusal> {
+    pub(super) fn pass_until(&mut self, by: usize, kind: &str) -> Result<Reached, Refusal> {
         let mut window = DeclareStep::new(by, kind);
         for _ in 0..PASSES {
             self.answer_unscripted()?;
             let r = self.read()?;
             window.observe(r.turn, r.active, r.step);
             match r.decision {
-                Some((p, k)) if usize::from(p) == by && k == kind => return Ok(true),
+                Some((p, k)) if usize::from(p) == by && k == kind => {
+                    return Ok(Reached::Declaration);
+                }
                 Some((p, "priority")) => {
                     if window.passed(r.turn, r.step)? {
-                        return Ok(false);
+                        return Ok(Reached::Passed);
                     }
                     let before = self.pass_snapshot()?;
                     self.apply(usize::from(p), Verb::Pass, Vec::new())?;
@@ -647,6 +652,16 @@ impl Driver<'_> {
                     if self.pass_started_resolution(before)? {
                         self.auto_declined = true;
                     }
+                }
+                // The attack only led up to the actor's own payment (CR 118.12):
+                // the case answers it next.
+                Some((p, "choose"))
+                    if kind == "attackers"
+                        && usize::from(p) == by
+                        && self.pay_ask_for(by)?
+                        && self.next_pays_or_cancels(self.at, by) =>
+                {
+                    return Ok(Reached::Payment);
                 }
                 // The other side's empty declaration on the way (a block step with no blocks).
                 Some((p, "blockers")) if kind == "attackers" => {
@@ -665,6 +680,17 @@ impl Driver<'_> {
             "no {kind} declaration for that player"
         )))
     }
+}
+
+/// Where [`Driver::pass_until`] stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Reached {
+    /// The declaration is asked.
+    Declaration,
+    /// The declare step passed without offering it (CR 508.8, 509.1).
+    Passed,
+    /// A payment of the player's own is asked first.
+    Payment,
 }
 
 /// Whether `a` ends the payment window a `begin_cast` left open. A splice

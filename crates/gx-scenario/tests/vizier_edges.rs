@@ -48,11 +48,10 @@ const OUTLET: &str = "f82a4e85-526d-4456-b700-7760043a31be";
 const FODDER: &str = "7663ac7c-1de3-4250-b96a-fae9dbd66a27";
 
 #[test]
-fn a_cancel_after_an_activation_names_why_its_open_cost_cannot_be_backed_out_of() {
+fn a_cancel_backs_an_activation_out_of_its_open_cost() {
     if !have_data() {
         return;
     }
-    // CR 602.2b, 601.2h: a cost not yet paid can be backed out of.
     let mut state = format!(
         "card oracle \"{OUTLET}\" as $outlet {{ owner = A; controller = A; zone = battlefield; }}\n"
     );
@@ -61,11 +60,17 @@ fn a_cancel_after_an_activation_names_why_its_open_cost_cannot_be_backed_out_of(
             "card oracle \"{FODDER}\" as $f{i} {{ owner = A; controller = A; zone = battlefield; }}\n"
         );
     }
-    // The engine has no way to back out of an activation's open cost pick: the
-    // case is unsupported with a named reason, no longer a wrong answer.
+    // CR 602.2b, 734.1: a cost not yet paid is backed out of, and the
+    // activation is taken back whole.
     let (code, out) = run_once(&state, "A activate $outlet ability printed 1;\nA payment cancel;");
-    assert_eq!(code, Code::Unsupported, "{out}");
-    assert!(out.contains("action:cancel"), "{out}");
+    assert_eq!(code, Code::Legal, "{out}");
+    for f in [
+        "$outlet.zone = battlefield",
+        "$f1.zone = battlefield",
+        "stack.objects = []",
+    ] {
+        assert!(out.contains(&format!("{f};\n")), "{f} missing from\n{out}");
+    }
     // Without the cancel the unpaid cost stays an error.
     let (code, out) = run_once(&state, "A activate $outlet ability printed 1;");
     assert_eq!(code, Code::Illegal, "{out}");
