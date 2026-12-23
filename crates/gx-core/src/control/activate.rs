@@ -85,6 +85,7 @@ mod stages;
 mod tap_cost;
 mod tapping;
 mod targets;
+pub(crate) mod unit_pick;
 mod walk;
 mod xcost;
 

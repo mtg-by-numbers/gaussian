@@ -10,6 +10,7 @@ use gx_state::event::{EventKind, mana as unit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
+use gx_view::derive::Buffer;
 
 use super::super::question::{Asked, Skip, condition, how, left, passive};
 use super::costs::{self, pick, tap};
@@ -150,7 +151,9 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..*ab
     };
     if !try_ready(cx, seat, slot, if costly { &bare } else { ab }, true)? {
-        a.conditions.1 |= ab.costs.iter().any(|l| condition(l.kind));
+        // An untap cost can be paid once the source is tapped (CR 107.6).
+        let off = |l: &Leg| condition(l.kind) || l.kind == spell_legs::UNTAP_SELF;
+        a.conditions.1 |= ab.costs.iter().any(off);
         // The payment could still fill the graveyard.
         if ab.costs.iter().any(|l| how(l.kind) == Some(How::Yard))
             && try_ready(cx, seat, slot, &bare, true)?
@@ -163,6 +166,13 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a.left |= left::COSTS_MANA;
         return Ok(false);
     }
+    // Counters put on could pay for another ability, and an effect could read any.
+    let counted = |k| ab.costs.iter().any(|l| l.kind == k);
+    if counted(leg::ADD_COUNTERS_SELF)
+        || counted(leg::REMOVE_COUNTERS_SELF) && gx_view::ce::count(&cx.d.view()) != 0
+    {
+        a.left |= left::OFF;
+    }
     Ok(true)
 }
 
@@ -174,6 +184,12 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a: &mut Asked,
 ) -> Result<(), Skip> {
     if !ab.mana {
+        return Ok(());
+    }
+    // Engine point (wrong): a source that taps others is left out, and nothing says so.
+    if gx_state::mutant::on("judge-tapping-source-left-out")
+        && ab.costs.iter().any(|l| l.kind == leg::TAP_UNTAPPED)
+    {
         return Ok(());
     }
     if !now(cx, (seat, slot), ab, a)? {

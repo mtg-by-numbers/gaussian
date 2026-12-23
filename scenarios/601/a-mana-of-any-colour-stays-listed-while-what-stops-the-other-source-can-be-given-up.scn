@@ -1,0 +1,56 @@
+# p1 casts a real {G}{U} creature (Oracle id 69fd4ddf-9ed8-4c56-bef3-9944daf05e4f). A real
+# creature adds two mana in any combination of colours for {T} and three cards of the
+# graveyard (Oracle id 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5). A real artifact adds {U} for
+# {T} (Oracle id 2224b6e0-c5ff-45d0-84e3-83758c5fc99f), but while another real creature is on
+# the battlefield no artifact's abilities can be activated (Oracle id
+# 0c4bc9ea-a5fd-4f44-96a1-5448eee228c4). A real land adds {B}{B} for {T} and a creature given
+# up (Oracle id 1861e642-21d5-4232-89f3-b5557f2946c1). After a red mana and a green one that
+# creature is given up for mana, the artifact works again and the spell is paid, so red is
+# listed for the first mana (CR 601.2g, 605.3a).
+scenario a-mana-of-any-colour-stays-listed-while-what-stops-the-other-source-can-be-given-up
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard oracle
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card B" oracle 2224b6e0-c5ff-45d0-84e3-83758c5fc99f
+def "Card C" oracle 0c4bc9ea-a5fd-4f44-96a1-5448eee228c4
+def "Card D" oracle 1861e642-21d5-4232-89f3-b5557f2946c1
+def "Card E" oracle 69fd4ddf-9ed8-4c56-bef3-9944daf05e4f
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @stopped
+card p1 battlefield "Card C" as @stopper
+card p1 battlefield "Card D" as @land
+card p1 hand "Card E" as @spell
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @source ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+
+[expect]
+decision p1 choose
+offered amount 0..4
+
+[actions]
+p1 choose 3
+p1 choose 4
+p1 activate @land ability 1
+p1 choose @stopper
+p1 activate @stopped ability 0
+
+[expect]
+zone @stopper graveyard
+zone @spell stack

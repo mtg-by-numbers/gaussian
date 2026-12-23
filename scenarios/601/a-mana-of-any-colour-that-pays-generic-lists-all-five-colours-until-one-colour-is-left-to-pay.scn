@@ -1,0 +1,52 @@
+# p1 casts a real {1}{W} creature (Oracle id 18fe834f-4417-4df8-a49c-98e9bf2f87d2) with
+# nothing but a real creature that adds two mana in any combination of colours for {T}
+# and three cards of the graveyard (Oracle id 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5). One
+# mana must be white and the other pays the {1} in any colour, so the first question
+# lists all five colours. After blue only white is left to pay (CR 601.2g, 605.3a).
+scenario a-mana-of-any-colour-that-pays-generic-lists-all-five-colours-until-one-colour-is-left-to-pay
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard oracle
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card B" oracle 18fe834f-4417-4df8-a49c-98e9bf2f87d2
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 hand "Card B" as @spell
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @source ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+
+[expect]
+decision p1 choose
+offered amount 0..4
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered amount 0
+not-offered amount 1
+not-offered amount 2
+not-offered amount 3
+not-offered amount 4
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @spell stack

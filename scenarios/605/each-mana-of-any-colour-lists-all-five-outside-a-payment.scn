@@ -1,0 +1,43 @@
+# A real creature adds two mana in any combination of colours for {T} and three cards of
+# the graveyard (Oracle id 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5). p1 activates it with priority
+# and no cost to pay, so each mana may be any of the five colours (CR 605.3a).
+scenario each-mana-of-any-colour-lists-all-five-outside-a-payment
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana graveyard oracle
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @source ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+
+[expect]
+decision p1 choose
+offered amount 0..4
+
+[actions]
+p1 choose 3
+
+[expect]
+decision p1 choose
+offered amount 0..4
+
+[actions]
+p1 choose 1
+
+[expect]
+pool p1 2

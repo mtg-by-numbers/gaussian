@@ -5,7 +5,8 @@
 //!
 //! [`window`] asks about the payment a frame stands in, at its mana window: the pool, the locked
 //! total, what the play's own cost still takes (`cast::question`, `activate::question`), the
-//! seat's mana abilities. It has no caller yet.
+//! seat's mana abilities, and what helps to pay for a spell. Its caller is the question for one
+//! unit's colour (`activate::unit_pick`).
 //!
 //! What the judge cannot hold is told apart by what it can do to the answer. Left out of the
 //! question ([`left`]), it could only have helped: a yes stands and a no is unknown. A
@@ -16,6 +17,10 @@ use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone::{self, status};
+use gx_view::ce::{self, part::static_cond as cond};
+use gx_view::chars;
+use gx_view::derive::{Buffer, ViewId};
+use gx_view::repl_index;
 
 use super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast};
 use crate::judge::{Answer, How, OBJS, OWN, Plan, Question, Take, USES, Use, Yield, judge};
@@ -30,6 +35,9 @@ pub mod left {
     pub const LEG: u8 = 4;
     /// A mana ability whose mana is not read (counted, or a condition's).
     pub const AMOUNT: u8 = 8;
+    /// A mana ability that is off now, and could be on once something is tapped, leaves or
+    /// changes (CR 602.5, 611.3).
+    pub const OFF: u8 = 16;
 }
 
 /// Why a payment is not asked about.
@@ -37,8 +45,6 @@ pub mod left {
 pub enum Skip {
     /// The play's own cost has a part of this kind.
     Leg(u8),
-    /// A cast that convoke, improvise or delve helps to pay.
-    Helped,
     /// A cast with a spliced card (CR 702.47a).
     Spliced,
     /// A mana ability in use has a condition the payment could change (CR 602.5b).
@@ -71,6 +77,8 @@ pub struct Asked {
     k: usize,
     /// What the question leaves out ([`left`]).
     pub left: u8,
+    /// The spell whose payment tapped permanents to help pay; 0 for none.
+    pub(super) spent: u32,
     /// A mana ability in it has a condition, or one is left out for its condition.
     pub(super) conditions: (bool, bool),
 }
@@ -101,6 +109,7 @@ impl Asked {
             objs: [0; OBJS],
             k: 0,
             left: 0,
+            spent: 0,
             conditions: (false, false),
         }
     }
@@ -241,7 +250,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     a: &mut Asked,
 ) -> Result<(), Skip> {
-    cx.pull(gx_view::derive::ViewId::Chars)?;
+    cx.pull(ViewId::Chars)?;
     a.q.pool = crate::mana::pool(cx.g, seat);
     let life = cx.g.regions().seats.get(usize::from(seat));
     let life = life.map_or(0, |s| s.life).max(0);
@@ -262,7 +271,7 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a.sort();
     let r = cx.g.regions();
     let yard = zone::graveyard(usize::from(seat));
-    let mut cards = 0u32;
+    let (mut cards, mut spent) = (0u32, 0u32);
     let objs = a.objs;
     for (i, &slot) in objs.iter().enumerate().take(a.k) {
         let Some(s) = r.slots.get(usize::from(slot)) else {
@@ -275,9 +284,15 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if s.status & status::TAPPED != 0 {
             a.q.tapped |= bit;
         }
+        if a.spent != 0 && cast::convoke::spent::has(&r, a.spent, usize::from(slot)) {
+            spent |= bit;
+        }
         if s.status & (status::TOKEN | status::COPY) == 0 {
             cards |= bit;
         }
+    }
+    for i in (0..OBJS as u8).filter(|i| spent >> i & 1 != 0) {
+        a.kept(i);
     }
     // What a cost could put into the graveyard.
     let dies = |t: &[Take]| {
@@ -291,19 +306,108 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a.q.fed = (made | own) & cards != 0;
     // CR 602.5b: a condition holds on for as long as nothing leaves its zone.
     let away = |t: &Take| t.n != 0 && t.how != How::Tap;
-    let goes = a.uses.iter().any(|u| u.leaves || u.takes.iter().any(away));
-    if goes || a.own.iter().any(away) {
-        if a.conditions.0 {
-            return Err(Skip::Condition);
-        }
-        if a.conditions.1 {
-            a.left |= left::LEG;
-        }
+    let mut goes = a.own.iter().any(away);
+    goes |= a.uses.iter().any(|u| u.leaves || u.takes.iter().any(away));
+    if goes && a.conditions.0 {
+        return Err(Skip::Condition);
+    }
+    if frees(cx, a)? || (goes && a.conditions.1) {
+        a.left |= left::OFF;
+    }
+    if a.q.delve != 0 {
+        a.q.delve |= made & cards;
     }
     Ok(())
 }
 
+/// Whether a mana ability the question does not have, or has with other mana, could come once
+/// others are activated: a condition starts to hold (CR 602.5b, 611.3a), or what forbids,
+/// removes or changes abilities or keeps a cost from being paid leaves (CR 611.3b, 613.1f,
+/// 614.17). Broad: it asks what could change, not whether that helps.
+fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &Asked,
+) -> Result<bool, Skip> {
+    let uses = || a.uses.iter().filter(|u| u.most != 0);
+    let slot = |i: u8| a.slots().get(usize::from(i)).copied().unwrap_or(u16::MAX);
+    // Engine point (wrong): what is off now stays off.
+    let steps = a.q.delve != 0 || uses().any(|u| slot(u.obj) != u16::MAX);
+    if !steps || gx_state::mutant::on("judge-off-stays-off") {
+        return Ok(false);
+    }
+    cx.pull(ViewId::ReplIndex)?;
+    if a.conditions.1 || conditional(cx) {
+        return Ok(true);
+    }
+    // What can leave its zone for mana, and the effects that end or change with it.
+    let mut gone = a.q.delve;
+    for u in uses() {
+        let takes = u.takes.iter().filter(|t| t.n != 0 && t.how != How::Tap);
+        gone |= takes.fold(u32::from(u.leaves) << (u.obj & 31), |m, t| m | t.from);
+    }
+    if gone == 0 {
+        return Ok(false);
+    }
+    let goes = |src: u32| (0..OBJS as u8).any(|i| gone >> i & 1 != 0 && slot(i) == src as u16);
+    let full = |f: u8| f & ce::flag::FULL_WALK != 0;
+    if ce::entries(&cx.d.view()).any(|e| full(e.flags) || goes(e.src)) {
+        return Ok(true);
+    }
+    let idx = repl_index::read(&*cx.d).map_err(|_| Skip::Stall)?;
+    let live = idx.live();
+    let rows = (0..idx.capacity()).filter(|&i| repl_index::has(&live, i));
+    let mut rows = rows.map(|i| idx.entry(i));
+    Ok(rows.any(|e| e.class() == repl_index::class::CANT && goes(e.source)))
+}
+
+/// Whether a permanent has a static ability or a prohibition with a condition paying could
+/// change, met or not (CR 611.3a), or an effect reads what is tapped.
+fn conditional<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    let (v, prog) = (cx.d.view(), cx.env.derive.prog);
+    let copies = chars::copies(v.ce_orders);
+    let reads = |c: u8| {
+        c >= cond::DYNAMIC && !matches!(c, cond::UNLESS_OTHER_POWER | cond::DURING_YOUR_TURN)
+    };
+    let r = cx.g.regions();
+    let has = |&si: &u16| {
+        let at = usize::from(si);
+        let s = r.slots.get(at)?;
+        let (card, face) = chars::ability_face(prog, copies, s, v.chars, at)?;
+        let mut statics = 0..prog.statics(card, face).len() as u8;
+        let mut defs = prog.repl_defs(card, face).iter();
+        let cant = repl_index::class::CANT;
+        let row = |f| repl_index::program::cond_row(f).is_some();
+        let is = statics.any(|i| reads(prog.static_cond(card, face, i)))
+            || defs.any(|d| d.class == cant && row(d.affected));
+        is.then_some(())
+    };
+    let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+    ce::status_scoped(&v) || field.iter().any(|si| has(si).is_some())
+}
+
 impl Asked {
+    /// Lets the graveyard card in `slot` pay one generic pip (CR 702.66a).
+    pub(super) fn delves(&mut self, slot: u16) -> Result<(), Skip> {
+        let i = self.obj(slot)?;
+        self.q.delve |= 1 << i;
+        Ok(())
+    }
+
+    /// Lets no mana ability give up object `obj`: a payment that tapped it to help pay does not
+    /// give it up for mana after (CR 601.2g, 601.2h); its own abilities still work.
+    fn kept(&mut self, obj: u8) {
+        let me = 1u32 << (obj & 31);
+        for u in self.uses.iter_mut().filter(|u| u.obj == obj && u.leaves) {
+            u.most = 0;
+        }
+        let takes = self.uses.iter_mut().flat_map(|u| &mut u.takes);
+        for t in takes.filter(|t| matches!(t.how, How::Leave | How::Exile)) {
+            t.from &= !me;
+        }
+    }
+
     /// Puts the abilities of one object together.
     fn sort(&mut self) {
         let uses = self.uses.get_mut(..self.n).unwrap_or(&mut []);

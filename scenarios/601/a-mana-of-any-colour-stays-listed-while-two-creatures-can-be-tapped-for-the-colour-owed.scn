@@ -1,0 +1,55 @@
+# p1 casts a real creature for {1} and two mana, each white or black (Oracle id
+# d8067f42-68c0-42da-a1d6-859953939555), both announced white. A real creature adds two
+# mana in any combination of colours for {T} and three cards of the graveyard (Oracle id
+# 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5); a tapped creature taps two creatures of a type for
+# one mana of any colour (Oracle id 667c5676-7a18-4fa9-b965-b26797538e23), and two of that
+# type add {G} for {T} (Oracle id 68954295-54e3-4303-a6bc-fc4547a4e3a3). Blue for the
+# first mana pays the {1}: the second is white, and so is what the two creatures are
+# tapped for (CR 118.3). All five colours are listed (CR 601.2g, 605.3a).
+scenario a-mana-of-any-colour-stays-listed-while-two-creatures-can-be-tapped-for-the-colour-owed
+cites 601.2g 605.3a 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard oracle
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card B" oracle 667c5676-7a18-4fa9-b965-b26797538e23
+def "Card C" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card D" oracle d8067f42-68c0-42da-a1d6-859953939555
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" tapped as @pair
+card p1 battlefield "Card C" as @first
+card p1 battlefield "Card C" as @second
+card p1 hand "Card D" as @spell
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 0
+p1 choose 0
+p1 activate @source ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+
+[expect]
+decision p1 choose
+offered amount 0..4
+
+[actions]
+p1 choose 1
+p1 choose 0
+p1 activate @pair ability 0
+p1 choose @first
+p1 choose @second
+
+[expect]
+zone @spell stack

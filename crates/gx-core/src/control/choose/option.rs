@@ -181,21 +181,46 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     let at = usize::from(f.at);
     let n = count(cx, at);
     if !multi(cx, at) {
-        sink.push_range(code(class::CHOOSE, 0), n);
-        return;
+        match paying(cx, at)? {
+            None => {
+                sink.push_range(code(class::CHOOSE, 0), n);
+            }
+            Some(open) => {
+                for i in (0..n.min(32)).filter(|i| open >> i & 1 != 0) {
+                    sink.push(code(class::CHOOSE, i));
+                }
+            }
+        }
+        return Ok(());
     }
     let mask = cx.read(at + SET, 4) as u32;
     for i in 0..n.min(32) {
         if mask >> i & 1 == 0 && !sink.push(code(class::CHOOSE, i)) {
-            return;
+            return Ok(());
         }
     }
     if byte(cx.g, at + PICKED) >= byte(cx.g, at + MIN) {
         sink.push(code(class::DONE, 0));
+    }
+    Ok(())
+}
+
+/// The options a mana ability's question lists while a cost is being paid, when not all
+/// (`activate::unit_pick`; CR 601.2g, 605.3a).
+fn paying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Result<Option<u32>, StepError> {
+    let dest = cx.read(at + DEST, 2) as u16;
+    match cx.frame(dest) {
+        Some(d) if d.kind == FrameKind::Activate => {
+            crate::control::activate::unit_pick::open(cx, d)
+        }
+        _ => Ok(None),
     }
 }
 
@@ -210,7 +235,12 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let at = usize::from(f.at);
     let n = count(cx, at);
     if !multi(cx, at) {
-        if class_of(action) != class::CHOOSE || arg_of(action) >= n {
+        let i = arg_of(action);
+        // An answer the question does not list is refused.
+        if class_of(action) != class::CHOOSE
+            || i >= n
+            || paying(cx, at)?.is_some_and(|open| open.checked_shr(i).unwrap_or(0) & 1 == 0)
+        {
             return Err(StepError::OutOfRange);
         }
         cx.set(at + SET, 4, u64::from(arg_of(action)))?;

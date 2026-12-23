@@ -4,22 +4,7 @@
 //! deleted, or their numbers lowered.
 
 pub const TWO: &[(u32, &str, &str)] = &[
-    (
-        6840,
-        "DEAD colour",
-        "Convoke BLOOM BLOOM+r 1021*28, Convoke BLOOM LOOM+B 2001*4, Convoke BLOOM PEAT 1011*13, \
-         Convoke DOLL BLOOM+r 1011*10, Convoke VAULT BLOOM 3001*24, Convoke VAULT DOLL 0011*8, \
-         Convoke VAULT DOLL+B 3001*8, Delve BLOOM FEN+B 0021*8, Delve FEN BLOOM 1011*10, \
-         Delve FEN BLOOM+B 1201*8, Delve HAVEN VAULT 1001*4, Delve KILN VAULT+B 1101*8, \
-         Delve LENS BLOOM+B 2003*24, Delve MOSS VAULT+B 2101*20, Delve PRISM VAULT+B 1121*22, \
-         Delve SIEVE VAULT+B 2002*12, Delve VAULT LENS+B 0113*20, Delve WISP BLOOM 1011*16, \
-         Plain BLOOM LENS+B 0201*8, Plain BLOOM VAULT+B 1310*22, Plain CAIRN BLOOM+r 2000*4, \
-         Plain DOLL VAULT 0101*4, Plain HAVEN VAULT 1100*5, Plain MOSS VAULT+B 0121*10, \
-         Plain PLINTH BLOOM 0110*5, Plain VAULT LENS 0021*8, Plain VAULT MOSS 2001*8, \
-         Plain VAULT NOVICE 0200*8, Plain WITCH BLOOM+B 0020*4, Relic VAULT MOSS 2000*4, \
-         Sacrifice BLOOM BEACON 0110*5, Sacrifice KILN VAULT+B 1011*4, \
-         Sacrifice MOSS BLOOM+B 3001*8, Sacrifice VAULT KILN+B 2100*5",
-    ),
+    (6840, "DEAD colour", "Delve SIEVE VAULT+B 2002*12"),
     (
         6939,
         "DEAD convoke",
@@ -254,24 +239,9 @@ pub const THREE: &[(u32, &str, &str)] = &[
     (
         6840,
         "DEAD colour",
-        "Convoke BLOOM FEN LOOM+B 1101*4, Convoke BLOOM SPIRE HUSK 1002*12, \
-         Convoke HUSK FEN VAULT+B 0121*10, Convoke MOSS CENSER BLOOM+B 3101*15, \
-         Convoke SLUICE HUSK BLOOM 0101*8, Convoke VAULT CAIRN SIEVE+B 1121*11, \
-         Convoke WISP PEAT BLOOM+r 1111*36, Delve BLOOM BEACON VAULT+B 2211*52, \
-         Delve CAIRN BLOOM SPIRE+r 1002*8, Delve DOLL BLOOM KILN 0211*16, \
-         Delve HUSK BLOOM LENS 1003*16, Delve PLINTH NOVICE BLOOM+r 0103*24, \
-         Delve VAULT VAULT SIEVE 0101*8, Plain BEACON CHOIR BLOOM+r 0020*4, \
-         Plain BEACON SLUICE BLOOM+r 4000*8, Plain BEACON VAULT SIEVE+B 1101*7, \
-         Plain CAIRN CAIRN VAULT+B 1010*4, Plain CAIRN VAULT LENS+B 0021*8, \
-         Plain CENSER GROVE BLOOM+B 2101*10, Plain CHOIR BLOOM HAVEN 1000*4, \
-         Plain GROVE BLOOM PEAT 1110*16, Plain LENS CAIRN BLOOM+r 2001*8, \
-         Plain MOSS MOSS BLOOM 0030*16, Plain SPIRE CHOIR BLOOM 0111*10, \
-         Plain SPIRE WITCH BLOOM+r 2310*15, Plain VAULT DOLL CHOIR 0010*4, \
-         Plain VAULT SLUICE CAIRN+B 1111*10, Plain WISP BLOOM BEACON+B 0040*12, \
-         Plain WISP BLOOM WISP+r 0211*16, Relic BEACON NOVICE BLOOM 1201*8, \
-         Relic BLOOM CHOIR KILN+B 2010*5, Relic DOLL FEN VAULT 2000*4, \
-         Relic PRISM BLOOM DOLL 0030*8, Sacrifice BEACON VAULT BEACON+B 2110*12, \
-         Sacrifice NOVICE CHOIR VAULT+B 0110*10",
+        "Convoke SLUICE HUSK BLOOM 0101*8, Convoke VAULT CAIRN SIEVE+B 1121*6, \
+         Delve VAULT VAULT SIEVE 0101*8, Plain BEACON SLUICE BLOOM+r 4000*4, \
+         Plain BEACON VAULT SIEVE+B 1101*7, Plain VAULT SLUICE CAIRN+B 1111*5",
     ),
     (
         6939,
