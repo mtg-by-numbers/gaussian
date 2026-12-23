@@ -2541,7 +2541,15 @@ fn a_land_tapped_and_then_sacrificed_is_one_source_with_two_units() {
     let sacrifice = PayPermanent { source: 16, used: true, ways: vec![way(0, true)], ..PayPermanent::default() };
     let left = [sacrifice, land(17, 1)];
     assert_eq!(best(&left, &[16], 1).unwrap(), [1]);
-    assert_eq!(best(&left, &[16], 2).unwrap(), [0, 1]);
+    // Three from two such lands is 16 tapped and 17 both ways: that stays the plan after the first tap.
+    let left = [left[0].clone(), land(17, 1)];
+    assert_eq!(best(&left, &[16], 2).unwrap(), [1, 2]);
+    // Two lands used both ways are a smaller set than three, and stay the plan after the first of them is tapped.
+    let gone = PayPermanent { source: 16, ways: vec![way(4, true)], ..PayPermanent::default() };
+    let lands = [land(14, 0), gone.clone(), land(17, 2)];
+    assert_eq!(best(&lands, &[], 4).unwrap(), [0, 1, 2, 3]);
+    let sacrifice = PayPermanent { source: 14, used: true, ways: vec![way(1, true)], ..PayPermanent::default() };
+    assert_eq!(best(&[sacrifice, gone, land(17, 2)], &[14], 3).unwrap(), [1, 2, 3]);
     let mut plain = vec![PayPermanent { source: 16, ways: vec![way(0, false)], ..PayPermanent::default() }];
     assert!(!tapped_then_sacrificed(&mut plain));
 }
@@ -2569,6 +2577,7 @@ fn a_play_taken_back_is_one_line_with_the_questions_in_between() {
     assert_eq!(play.taken_back(3, false), Some(format!("T\t3\t7\t1\t{}\t150\tglue\t{steps}", act::CAST)));
     (0..2 * Play::STEPS).for_each(|_| play.step("PayCosts", "Pass"));
     assert_eq!(play.steps.len(), Play::STEPS);
+}
 
 /// Two shields of one source with the same left are one option of a replacement order (CR 615.7); others stay.
 #[test]

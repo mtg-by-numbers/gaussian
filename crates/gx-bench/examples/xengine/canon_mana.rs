@@ -157,9 +157,14 @@ fn tap_only(ab: &Ability<'_>, sacrifice: bool) -> bool {
         })
 }
 
+/// Whether the cost of `ab` gives up its source.
+fn gives_up_self(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().any(|l| leaves_self(l.kind))
+}
+
 /// Whether `ab` is a mana ability whose only cost is to give up its source.
 fn sacrifices_alone(ab: &Ability<'_>) -> bool {
-    !ab.tap && tap_only(ab, true) && ab.costs.iter().any(|l| leaves_self(l.kind))
+    !ab.tap && tap_only(ab, true) && gives_up_self(ab)
 }
 
 /// Whether `op` is control flow: a jump, or a loop (which may run zero times).

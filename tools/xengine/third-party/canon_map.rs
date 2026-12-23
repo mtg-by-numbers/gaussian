@@ -2565,6 +2565,9 @@ pub fn best_units_once(mut perms: Vec<PayPermanent>, tapped: &[u16], pays: &dyn 
         if let Some(units) = best_units(&fresh, pays) {
             return Some(units);
         }
+        // No set of one way each was left when that tap was made: the rest of the plan is the smallest set with both ways.
+        tapped_then_sacrificed(&mut perms);
+        return best_units(&perms, pays);
     }
     best_units(&perms, pays).or_else(|| tapped_then_sacrificed(&mut perms).then(|| best_units(&perms, pays))?)
 }

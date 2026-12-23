@@ -712,6 +712,13 @@ fn a_land_is_tapped_and_then_sacrificed_only_where_nothing_else_pays() {
     assert_eq!(pay(SP_3, &[BOG, BOG], false), paid(&[0], &[], 0));
 }
 
+/// `{1}{W}` from two lands that make the `{W}` only when sacrificed: one is, and the other is tapped for `{1}` (`canon.rs`,
+/// grain rule 2: the ability that sacrifices nothing comes first; CR 601.2g).
+#[test]
+fn a_land_is_not_sacrificed_for_mana_a_tap_gives() {
+    assert_eq!(pay(SP_HERD, &[BOG, BOG], false), paid(&[0], &[], 0));
+}
+
 /// The colour a triggered mana ability asks while a cast is paid carries the
 /// cast's purpose, never its own source's (grain rule 10; CR 605.4a, 601.2g).
 #[test]
