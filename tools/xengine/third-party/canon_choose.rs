@@ -215,21 +215,27 @@ impl Canon {
     /// Each of the asked seat's waiting triggers' event key (`canon_map::event_key`, CR 603.2), in the request's order:
     /// the seat its event names when partner B keeps that player, else the ref of the object it keeps. The request names
     /// no event and partner B's waiting list is gone by then, so the triggers are put on the stack of a copy in the
-    /// request's order and each new item's subject read. A trigger that asks for its modes or targets before it is
-    /// placed, or one the copy does not place, hides the rest: then a trace exception and event order.
+    /// request's order and each new item's subject read. Modes and targets asked on the way (CR 603.3c, 603.3d) get
+    /// their first legal answer there: they do not change which event a trigger is of. An ability none of whose
+    /// triggers has a legal target needs no key; where only some have, which is not known: a trace exception.
     fn event_subjects(&mut self, game: &Game, request: &Request, sources: &[ObjectId], abilities: &[AbilityRef]) -> Vec<u32> {
         let n = sources.len();
         let before = game.state.stack.len();
         let mut copy = game.clone();
-        let placed = copy.answer(request.id, request.player, Answer::Order((0..n as u32).collect())).is_ok()
-            && copy.state.stack.len() >= before + n
-            && copy.state.stack[before..before + n].iter().zip(sources.iter().zip(abilities)).all(|(item, (&s, &a))| item.object == s && item.ability == a);
-        if !placed {
-            self.sess.exception(ExceptionClass::Unencodable, "trigger order: an instance asks before the event objects show");
-            return vec![0; n];
+        let mut answered = copy.answer(request.id, request.player, Answer::Order((0..n as u32).collect())).is_ok();
+        while answered && copy.state.stack.len() < before + n {
+            let Some(a) = copy.pending().filter(|r| r.player == request.player).and_then(|r| first_placement(&copy, r)) else { break };
+            answered = answer_next(&mut copy, request.player, a);
         }
-        let subjects: Vec<Target> = copy.state.stack[before..before + n].iter().map(|item| item.subject).collect();
-        subjects.into_iter().map(|t| match t { Target::Object(o) => event_key(0, self.r(Some(o))), Target::Player(p) => event_key(p.0 + 1, 0), _ => 0 }).collect()
+        let want: Vec<(ObjectId, AbilityRef)> = sources.iter().copied().zip(abilities.iter().copied()).collect();
+        let put = copy.state.stack.get(before..).unwrap_or_default();
+        let got: Vec<(ObjectId, AbilityRef)> = put.iter().map(|item| (item.object, item.ability)).collect();
+        let Some(slots) = placed_slots(&want, &got).filter(|_| answered) else {
+            self.sess.exception(ExceptionClass::Unencodable, "trigger order: some triggers of one ability are not placed");
+            return vec![0; n];
+        };
+        let subjects: Vec<Option<Target>> = slots.into_iter().map(|slot| slot.map(|k| put[k].subject)).collect();
+        subjects.into_iter().map(|t| match t { Some(Target::Object(o)) => event_key(0, self.r(Some(o))), Some(Target::Player(p)) => event_key(p.0 + 1, 0), _ => 0 }).collect()
     }
 
     /// The order one seat's triggers go on the stack (CR 603.3b) as gaussian's: one `ORDER` decision per trigger still
@@ -558,6 +564,16 @@ impl Canon {
         }
     }
 
+    /// "That player may sacrifice a land. If they do, ..." asked of a player who does not control the resolving item:
+    /// partner B asks for up to one card at once, gaussian `YES` / `NO` and then the card (`decide_anothers_pick`).
+    pub(crate) fn anothers_sacrifice(&mut self, game: &Game, me: PlayerId, request: &Request) -> Answer {
+        let Some((cards, v)) = selection_verdict(game, request, &[]) else { return Answer::Cards(Vec::new()) };
+        let cands: Vec<ObjectId> = cards.into_iter().enumerate().filter(|&(i, _)| v.addable.get(i)).map(|(_, c)| c).collect();
+        self.follow(game);
+        let recs = self.card_refs(game, &cands);
+        Answer::Cards(decide_anothers_pick(&mut self.sess, me.0, &recs, &at(game)).map(|i| cands[i]).into_iter().collect())
+    }
+
     /// Whether `a` and `b` leave the game asking the same thing in the same state: an "unless you discard an artifact
     /// card" with none in hand asks for the two cards either way. Such a choice is none, and gaussian poses none.
     pub(crate) fn same_outcome(game: &Game, request: &Request, a: Answer, b: Answer) -> bool {
@@ -781,6 +797,23 @@ fn replacement_is_optional(game: &Game, request: &Request, me: PlayerId, idx: us
     probe.answer(request.id, me, Answer::Index(idx as u8)).is_ok()
         && !state_mutated(game, &probe)
         && matches!(probe.pending(), Some(r) if r.player == me && matches!(&r.kind, RequestKind::May { source: s, .. } if *s == source))
+}
+
+/// The first legal modes or targets for a trigger being put on the stack, `None` for any other request: each answer
+/// moves the placement on, so a caller's loop over it ends.
+fn first_placement(game: &Game, request: &Request) -> Option<Answer> {
+    Some(match &request.kind {
+        RequestKind::ChooseModes { eligible, count, .. } => Answer::Modes(eligible.iter().take(*count as usize).copied().collect()),
+        RequestKind::ChooseTarget { source, candidates, least, count, together, .. } => {
+            let n = (*least as usize).max(1.min(*count as usize)).min(candidates.len());
+            match together {
+                None => Answer::Targets(candidates.iter().take(n).copied().collect()),
+                some => Answer::Targets(select::first_targets(game, some.as_ref(), request.player, *source, candidates, n)?),
+            }
+        }
+        RequestKind::ChooseDividedTargets { candidates, total, .. } => Answer::Divided(vec![(*candidates.first()?, *total)]),
+        _ => return None,
+    })
 }
 
 /// Answers the pending request of `me`; whether the engine took it.

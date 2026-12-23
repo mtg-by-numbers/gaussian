@@ -1548,11 +1548,70 @@ fn a_may_if_you_do_non_mana_act_is_a_may() {
     assert!(!may_then("You may pay {1}. If you do, draw a card. You may forage. If you do, gain 2 life."));
 }
 
-/// Endure's yes or no is a two-mode choice (CR 701.63a); another "put counters?" is not.
+/// Issue #6990 (CR 701.63a): endure's question is told from another "put counters?", and is posed as `YES` (the
+/// counters) / `NO`, never as two modes. The golden row is the `D` line of a standing game's decision.
 #[test]
-fn endure_is_two_modes() {
+fn endure_is_asked_as_yes_or_no() {
+    let at = At { turn: 11, step: step::DECLARE_ATTACKERS, active: 1, stack_empty: true };
+    let options = canon::options_hash(&[pack(act::YES, 0, 0, 0, 0), pack(act::NO, 0, 0, 0, 0)]);
+    let mut yes = 0;
+    for seed in 0..32u64 {
+        let mut s = Session::new(PolicyName::Random, 0, seed, 2, false);
+        let said = decide_endure(&mut s, 1, &at);
+        assert!(s.lines.starts_with(&format!("D\t0\t0\t1\t{}\t{:016x}\t2\t{options:016x}\t", kind::CHOOSE, 0u64)), "{}", s.lines);
+        assert_eq!(said, s.lines.lines().next().unwrap().split('\t').nth(8) == Some("0"), "YES is the counters");
+        yes += u32::from(said);
+    }
+    assert!(0 < yes && yes < 32, "both answers are drawn: {yes}");
     assert!(is_endure("PutCounters", "put the +1/+1 counters on it instead of creating a Spirit token?"));
     assert!(!is_endure("PutCounters", "put a +1/+1 counter on each Plant creature you control?"));
+}
+
+/// Issue #6634 (CR 608.2d, 701.21a): one permanent a player who does not control the resolving item may sacrifice is
+/// `YES` / `NO`, then a pick list without `DONE`; a lone candidate is not asked for, and none asks nothing.
+#[test]
+fn another_players_sacrifice_is_yes_or_no_then_the_pick() {
+    let at = At { turn: 8, step: step::DECLARE_ATTACKERS, active: 1, stack_empty: false };
+    let lands: Vec<(u16, Option<u8>)> = (3..5).map(|i| (dealt_ref(0, i), Some(0))).collect();
+    let row = |s: &str, k: usize| s.lines().nth(k).map(|l| l.split('\t').map(str::to_owned).collect::<Vec<_>>());
+    let ask = format!("{:016x}", canon::options_hash(&[pack(act::YES, 0, 0, 0, 0), pack(act::NO, 0, 0, 0, 0)]));
+    let which = format!("{:016x}", canon::options_hash(&lands.iter().map(|l| pack(act::PICK, l.0, 0, 0, owner_flag(l.1))).collect::<Vec<_>>()));
+    let (mut yes, mut no) = (0, 0);
+    for seed in 0..32u64 {
+        let mut s = Session::new(PolicyName::Random, 0, seed, 2, false);
+        let picked = decide_anothers_pick(&mut s, 0, &lands, &at);
+        assert_eq!(row(&s.lines, 0).unwrap()[7], ask, "the first question is YES / NO");
+        match picked {
+            Some(i) => {
+                assert!(i < 2 && s.k == 2);
+                assert_eq!(row(&s.lines, 1).unwrap()[7], which, "then which one, with no DONE");
+                yes += 1;
+            }
+            None => {
+                assert_eq!(s.k, 1);
+                no += 1;
+            }
+        }
+        let mut lone = Session::new(PolicyName::Random, 0, seed, 2, false);
+        assert_eq!(decide_anothers_pick(&mut lone, 0, &lands[..1], &at), picked.map(|_| 0));
+        assert_eq!((lone.k, lone.elided), (1, u32::from(picked.is_some()) as _));
+    }
+    assert!(yes > 0 && no > 0, "both answers are drawn: {yes} {no}");
+    let mut none = Session::new(PolicyName::Random, 0, 1, 2, false);
+    assert_eq!((decide_anothers_pick(&mut none, 0, &[], &at), none.k), (None, 0));
+}
+
+/// Issue #6675 (CR 603.3d): which placed item each waiting trigger became. An ability whose triggers all lack a legal
+/// target needs no item; one with only some placed cannot be told apart.
+#[test]
+fn placed_slots_skip_an_ability_with_no_legal_target() {
+    assert_eq!(placed_slots(&['a', 'b', 'a'], &['a', 'b', 'a']), Some(vec![Some(0), Some(1), Some(2)]));
+    assert_eq!(placed_slots(&['a', 'b', 'a'], &['b']), Some(vec![None, Some(0), None]));
+    assert_eq!(placed_slots(&['a', 'a'], &[]), Some(vec![None, None]));
+    assert_eq!(placed_slots(&['a', 'a', 'b'], &['a', 'b']), None, "one of the two is missing");
+    assert_eq!(placed_slots(&['a', 'b'], &['b', 'a']), None, "another order");
+    assert_eq!(placed_slots(&['a', 'a'], &['a', 'a', 'c']), Some(vec![Some(0), Some(1)]), "another player's trigger follows");
+    assert_eq!(placed_slots(&['a'], &['c', 'a']), None, "an item before ours");
 }
 
 /// What a mana ability's cost takes in a payment: the lowest refs that are no source still to be activated, then

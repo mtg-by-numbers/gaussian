@@ -905,6 +905,11 @@ fn drops_trigger(game: &Game, request: &Request, t: Target) -> bool {
         && copy.state.stack.len() <= game.state.stack.len()
 }
 
+/// Whether `source` is a spell or ability on the stack that a player other than `me` controls (CR 113.8, 608.2d).
+fn anothers_item(game: &Game, me: PlayerId, source: ObjectId) -> bool {
+    game.state.stack.iter().any(|i| i.object == source && i.controller != me)
+}
+
 /// Whether "yes" to `request` takes cards out of `me`'s graveyard, on a copy of the game.
 fn yes_empties_graveyard(game: &Game, me: PlayerId, request: &Request) -> bool {
     let mut copy = game.clone();
@@ -3498,6 +3503,12 @@ impl Canon {
             RequestKind::ChooseCards { rule, .. } if rule.goal.as_ref().is_some_and(|g| g.of == "mana value" || g.of.ends_with("mana symbols")) => {
                 self.native_unless(game, p, request, st, |c| c.picks(game, me, 0, request))
             }
+            // One permanent a player other than the resolving item's controller may sacrifice (CR 608.2d, 701.21a).
+            RequestKind::ChooseCards { source, rule, purpose, .. }
+                if matches!(rule.count, Count::UpTo(1)) && format!("{purpose:?}") == "Sacrifice" && anothers_item(game, me, *source) =>
+            {
+                self.anothers_sacrifice(game, me, request)
+            }
             RequestKind::ChooseCards { source, .. } | RequestKind::SearchLibrary { source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
                 self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request))
@@ -3864,9 +3875,11 @@ impl Canon {
             // An offer to put targets back into the library, made when none was chosen: there is nothing to do, and
             // gaussian does not ask (CR 608.2d).
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "ShuffleIntoLibrary" && !yes_empties_graveyard(game, me, request) => Answer::No,
-            // Endure (CR 701.63a): a choice between two outcomes, counters or a Spirit token, not a "may"; gaussian's
-            // `CHOOSE` of `MODE` 0 (the counters, printed first) and 1 (the token). Partner B asks it as a yes or no.
-            RequestKind::May { purpose: Purpose::Ask(q), .. } if is_endure(q.verb, q.ask) => self.two_modes(game, me),
+            // Endure (CR 701.63a): the permanent's controller puts the counters on it or does not, and then gets the token:
+            // `YES` (the counters) or `NO`, as gaussian and partner B both ask it. No pick list: nothing is picked.
+            RequestKind::May { purpose: Purpose::Ask(q), .. } if is_endure(q.verb, q.ask) => {
+                if decide_endure(&mut self.sess, me.0, &at(game)) { Answer::Yes } else { Answer::No }
+            }
             // "You may reveal it" of a card looked at, where it is not one that may be: partner B asks either way, gaussian
             // only when there is something to reveal (CR 608.2d).
             RequestKind::May { purpose: Purpose::Ask(q), .. } if q.verb == "RevealChosenTypeToHand" && !yes_fills_hand(game, me, request) => Answer::No,

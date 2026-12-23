@@ -1202,6 +1202,11 @@ pub fn is_endure(verb: &str, ask: &str) -> bool {
     verb == "PutCounters" && ask.contains("instead of creating a Spirit token")
 }
 
+/// Endure's choice as gaussian asks it (CR 701.63a, #6990): `CHOOSE` `YES` (the counters) / `NO` (the token), purpose 0.
+pub fn decide_endure(sess: &mut Session, seat: u8, at: &At) -> bool {
+    sess.decide(seat, kind::CHOOSE, 0, &[OptRec::new(act::YES), OptRec::new(act::NO)], at).unwrap_or(0) == 0
+}
+
 /// Whether a spell's required additional cost pays an `X` no mana symbol shows ("As an additional cost to cast this
 /// spell, pay X life"): the X is announced with the cast (CR 601.2b, 107.3a, 118.3).
 pub fn additional_cost_pays_x(text: &str) -> bool {
@@ -1857,6 +1862,26 @@ pub fn decide_optional_pick(
     (i < candidates.len()).then_some(i)
 }
 
+/// One object another player than the resolving item's controller may give up (CR 608.2d, 701.21a), as the contract
+/// poses it: `YES` / `NO`, then, on yes, which one, a `PICK` per candidate without `DONE` (none asked for a lone
+/// one: `elided`). The index in `candidates`, `None` when declined; no decision without a candidate.
+pub fn decide_anothers_pick(sess: &mut Session, seat: u8, candidates: &[(u16, Option<u8>)], at: &At) -> Option<usize> {
+    if candidates.is_empty() {
+        return None;
+    }
+    let ask = [OptRec::new(act::YES), OptRec::new(act::NO)];
+    if sess.decide(seat, kind::CHOOSE, 0, &ask, at)? != 0 {
+        return None;
+    }
+    if candidates.len() == 1 {
+        sess.elided += 1;
+        return Some(0);
+    }
+    let recs: Vec<OptRec> =
+        candidates.iter().map(|&(source, owner)| OptRec { kind: act::PICK, source, owner, ..OptRec::default() }).collect();
+    sess.decide(seat, kind::CHOOSE, 0, &recs, at)
+}
+
 /// A prototyped spell's `x` in `CAST` (CR 718.3): its second face, as gaussian's adapter writes it.
 pub const PROTOTYPED: u16 = 65;
 
@@ -2264,6 +2289,27 @@ pub fn printed_line(card: &str, ability: &str) -> usize {
 /// the object it names (0 for none), as gaussian's adapter keys it, so keys sort seat first.
 pub const fn event_key(seat_plus_one: u8, obj_ref: u16) -> u32 {
     ((seat_plus_one as u32) << 16) | obj_ref as u32
+}
+
+/// Where in `got`, the triggers put on the stack in order, each trigger of `want` is: `None` for one that was removed
+/// for want of a legal target (CR 603.3d). `None` for the whole when only some triggers of one ability were placed (which
+/// ones cannot be told) or when `got` does not begin with `want` without the removed ones; what follows is another
+/// player's (CR 603.3b).
+pub fn placed_slots<T: Copy + Eq>(want: &[T], got: &[T]) -> Option<Vec<Option<usize>>> {
+    let count = |of: &[T], t: T| of.iter().filter(|&&x| x == t).count();
+    let mut next = 0;
+    let mut slots = Vec::with_capacity(want.len());
+    for &t in want {
+        match count(got, t) {
+            0 => slots.push(None),
+            n if n == count(want, t) && got.get(next) == Some(&t) => {
+                slots.push(Some(next));
+                next += 1;
+            }
+            _ => return None,
+        }
+    }
+    Some(slots)
 }
 
 /// The order trigger `0..places.len()` are numbered in before `order_occurrences` counts them (`canon.rs` grain rule 6,
