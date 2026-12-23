@@ -14,7 +14,7 @@ use gx_state::zone;
 use gx_view::derive::Buffer;
 
 use super::super::admit;
-use super::super::question::{Asked, Skip, condition, how, left, passive};
+use super::super::question::{Asked, Skip, any_card, condition, how, left, passive};
 use super::costs::{self, pick, tap};
 use super::potential::{chosen_ty, each as units, ways, yield_chosen};
 use super::{Ctx, FrameRef, GameStore, StepError};
@@ -96,7 +96,7 @@ fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         room.is_ok()
     });
     room?;
-    a.picky |= how == How::Yard && l.filter != Filter::ANY;
+    a.picky |= how == How::Yard && !any_card(&l.filter, false);
     Ok(Take {
         from,
         n: u8::try_from(l.n).map_err(|_| Skip::Room)?,

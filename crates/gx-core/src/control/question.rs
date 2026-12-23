@@ -12,6 +12,7 @@
 //! question ([`left`]), it could only have helped: a yes stands and a no is unknown. A
 //! [`Skip`] is a payment that is not asked about at all.
 
+use gx_prog::filter::{Atom, Clause, Filter, atom, cmp, patch, sig, status as is};
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::mana;
@@ -257,6 +258,22 @@ fn unit(y: &Yield) -> Option<(u16, u8)> {
     let k = mana::key_of(if mana::count(w) == 0 { second } else { w });
     let mask = crate::mana::type_mask(k);
     (mask != 0).then(|| (mana::key(mana::class(k), 0, mana::attr(k)), mask))
+}
+
+/// Whether a cost that takes cards `f` from the graveyard takes any card there: "a card", which no
+/// token is (CR 108.2), and for a spell `cast` "another card" too, since the card cast is on the
+/// stack while its cost is paid (CR 601.2a, 702.138a). A card given up for mana then serves as well.
+pub(super) fn any_card(f: &Filter, cast: bool) -> bool {
+    // Engine point (wrong): "a card" is a kind of card, which one given up could fail to be.
+    if gx_state::mutant::on("judge-any-card-is-a-kind") {
+        return *f == Filter::ANY;
+    }
+    let card = 1u128 << (sig::STATUS + is::CARD);
+    let any = |c: &Clause| (c.mask & !card, c.want & !card, c.patch) == (0, 0, patch::NONE);
+    let other = |a: &Atom| cast && (a.kind, a.cmp, a.value) == (atom::SOURCE, cmp::NE, 1);
+    let clauses = f.clauses.get(..usize::from(f.n)).unwrap_or(&f.clauses);
+    let atoms = f.atoms.get(..usize::from(f.atoms_n)).unwrap_or(&f.atoms);
+    clauses.iter().all(any) && atoms.iter().all(other)
 }
 
 /// What leg kind `k` does to the objects it takes; `None` for a kind that takes none, or takes

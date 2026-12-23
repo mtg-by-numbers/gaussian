@@ -1,0 +1,64 @@
+# p1 casts a real card with escape: {2}{R} and two other cards of the graveyard (CR 702.138a; Oracle
+# id 46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1). A real creature forages for two mana in any combination of
+# colours (CR 701.61a; Oracle id 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5), another exiles a graveyard
+# card for one mana of any colour (Oracle id 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93), and a third is
+# given up for {C}{C} (Oracle id 68ac061a-e4a3-46df-9169-62f6a8481584). Of the five
+# other cards the forage exiles three. The one given up is one of the two the escape exiles, whatever
+# kind of card it is, so one of the two left pays the second creature for the red mana: both mana of
+# the forage may be green.
+scenario a-forage-lists-every-colour-while-a-card-given-up-for-mana-is-exiled-for-the-escape
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard sacrifice oracle
+def "Card A" oracle 46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1
+def "Card B" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card C" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card D" oracle 68ac061a-e4a3-46df-9169-62f6a8481584
+
+[setup]
+card p1 graveyard "Card A" as @satyr
+card p1 battlefield "Card B" as @forager
+card p1 battlefield "Card C" as @late
+card p1 battlefield "Card D" as @given
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 graveyard "Filler Card" as @g4
+card p1 graveyard "Filler Card" as @g5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @satyr as escape
+p1 activate @forager ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose 4
+
+[expect]
+decision p1 choose
+offered amount 3
+offered amount 0
+offered amount 1
+offered amount 2
+offered amount 4
+
+[actions]
+p1 choose 4
+p1 activate @given ability 0
+p1 activate @late ability 4
+p1 choose @g4
+p1 choose @g5
+p1 choose @given
+
+[expect]
+decision p1 priority
+count p1 stack 1
+zone @g4 exile
+zone @g5 exile
+zone @given exile

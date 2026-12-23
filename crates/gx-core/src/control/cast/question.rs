@@ -3,7 +3,6 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
-use gx_prog::filter::Filter;
 use gx_prog::spell::{Leg, leg};
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
@@ -14,7 +13,7 @@ use gx_state::zone::{self, status};
 mod listed;
 pub(in crate::control) use listed::listed;
 
-use super::super::question::{Asked, Skip, how, passive};
+use super::super::question::{Asked, Skip, any_card, how, passive};
 use super::super::resolve::splice;
 use super::super::{Ctx, FrameRef, GameStore};
 use super::{convoke, costs, delve, flex};
@@ -72,7 +71,7 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })?;
     room?;
     let n = u8::try_from(l.n).map_err(|_| Skip::Room)?;
-    a.picky |= how == How::Yard && l.filter != Filter::ANY;
+    a.picky |= how == How::Yard && !any_card(&l.filter, true);
     a.add_own(Take { from, n, how })
 }
 
