@@ -327,7 +327,7 @@ struct Met {
     from: Vec<Vec<usize>>,
     out: BTreeSet<usize>,
     /// The windows that cannot pay and list no way to leave.
-    shut: Vec<(usize, Vec<String>)>,
+    shut: Vec<(usize, Vec<String>, (String, bool))>,
     at: usize,
 }
 
@@ -341,6 +341,12 @@ struct Walk<'a> {
     found: Vec<Finding>,
     /// Questions met and answers played.
     asked: u64,
+    /// Where a finding is made: the position without the order of its mana, and what was played.
+    here: String,
+    /// Whether that position was met before with its mana in another order.
+    again: bool,
+    /// The positions met so far, and what was found at each.
+    told: BTreeSet<String>,
 }
 
 impl Walk<'_> {
@@ -352,14 +358,20 @@ impl Walk<'_> {
         more: &str,
     ) {
         let (b, r, g, n) = self.cost;
-        self.found.push(Finding {
+        let finding = Finding {
             board: self.board.clone(),
             kind,
             question: self.bill.question(ask, m),
             cost: format!("{b}{r}{g}{n}"),
             path: path.join(", "),
             answer: m.map(|m| self.bill.say(m)).unwrap_or_default() + more,
-        });
+        };
+        // Wrong in the same way in each order of the mana is one finding.
+        let what = (kind, &finding.question, &finding.answer);
+        let new = self.told.insert(format!("{} {what:?}", self.here));
+        if new || !self.again {
+            self.found.push(finding);
+        }
     }
 
     /// The moves the engine lists at `spot`, each with the place of its answer.
@@ -486,7 +498,9 @@ impl Walk<'_> {
             self.cost,
             node.path
         );
-        let (id, new) = (met.ids.len(), format!("{at:?}{ask:?}{list:?}"));
+        // The same mana made in another order is another position.
+        let pool = self.play.pool(&node.spot);
+        let (id, new) = (met.ids.len(), format!("{at:?}{ask:?}{pool:?}{list:?}"));
         let id = *met.ids.entry(new).or_insert(id);
         if id < met.from.len() {
             met.from[id].extend(from);
@@ -494,6 +508,9 @@ impl Walk<'_> {
         }
         met.from.push(from.into_iter().collect());
         self.asked += 1;
+        let here = format!("{at:?}{ask:?}{list:?}");
+        self.again = !self.told.insert(here.clone());
+        self.here.clone_from(&here);
         let legal = self.bill.moves(at, ask);
         let alive = self.ends[&(at, ask)];
         let next = |m: Move| legal.iter().find(|x| x.0 == m).map(|x| (x.1, x.2));
@@ -510,7 +527,7 @@ impl Walk<'_> {
                 }
             }
         } else if ask == Ask::Window && list.iter().all(|x| x.0 != Move::Leave) {
-            met.shut.push((id, node.path.clone()));
+            met.shut.push((id, node.path.clone(), (here.clone(), self.again)));
         }
         let mut out = vec![];
         met.at = id;
@@ -521,6 +538,7 @@ impl Walk<'_> {
                 met.out.insert(id);
             } else if let Some((s, q)) = next(m) {
                 let path = [&node.path[..], &[self.bill.say(m)]].concat();
+                self.here = format!("{here}{m:?}");
                 let node = self.settle(spot, s, q, path);
                 if node.is_none() {
                     met.out.insert(id);
@@ -560,6 +578,9 @@ fn walk_as<'a>(bill: Bill<'a>, start: &'a Start, cost: Pips) -> Walk<'a> {
         cost,
         found: vec![],
         asked: 0,
+        here: String::new(),
+        again: false,
+        told: BTreeSet::new(),
     };
     let Some(i) = i else {
         if w.ends[&(at, Ask::Window)] {
@@ -582,7 +603,8 @@ fn walk_as<'a>(bill: Bill<'a>, start: &'a Start, cost: Pips) -> Walk<'a> {
     while let Some(id) = out.pop() {
         out.extend(met.from[id].iter().copied().filter(|&f| met.out.insert(f)));
     }
-    for (id, path) in met.shut {
+    for (id, path, place) in met.shut {
+        (w.here, w.again) = place;
         let kind = if met.out.contains(&id) {
             "STUCK"
         } else {
@@ -911,6 +933,17 @@ fn a_colour_is_listed_while_delve_can_exile_what_is_given_up_for_mana() {
     }
     assert!(asked > 100, "{asked}");
     assert!(hidden.is_empty(), "{}: {:?}", hidden.len(), hidden.first());
+}
+
+/// CR 601.2g, 605.3a: the same mana made in another order is walked on from too. {B}, {G} and {C}
+/// from three sources: none yet, three ways to begin and two to go on from each. With the last mana
+/// the pool pays and nothing more is asked.
+#[test]
+fn mana_made_in_another_order_is_another_position() {
+    let cards = ["PEAT", "GROVE", "LENS"].map(at);
+    let w = walk(&cards, &STARTS[0], Mode::Plain, (1, 0, 1, 1));
+    assert!(w.found.is_empty(), "{:?}", w.found.first());
+    assert_eq!(w.asked, 1 + 3 + 6);
 }
 
 /// The larger search, which holds nothing: prints each finding, the smallest board first. Set
