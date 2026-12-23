@@ -14,12 +14,16 @@ group! {
     /// A cost reduction by devotion counts the mana symbols of every
     /// player's permanents, not only its caster's (CR 700.5).
     DevotionReadsAnyController,
+    /// Devotion to two colours counts a hybrid symbol of both once for each
+    /// colour, not once (CR 700.5; #6681).
+    HybridDevotionCountsTwice,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::DevotionReductionIgnored, "devotion-reduction-ignored"),
     (M::DevotionReadsAnyController, "devotion-reads-any-controller"),
+    (M::HybridDevotionCountsTwice, "devotion-counts-hybrid-twice"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -32,6 +36,11 @@ const OWN: &str = "a-real-devotion-cost-reduction-takes-one-generic-for-each-sym
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::DevotionReductionIgnored, &["700.5"], &[OWN]),
     (M::DevotionReadsAnyController, &["700.5"], &[OWN]),
+    (
+        M::HybridDevotionCountsTwice,
+        &["700.5"],
+        &["devotion-to-two-colours-counts-a-hybrid-symbol-of-both-once"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -41,4 +50,5 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::cast::affinity",
     ),
     (M::DevotionReadsAnyController, "gx-view::chars::devotion"),
+    (M::HybridDevotionCountsTwice, "gx-view::chars::devotion"),
 ];
