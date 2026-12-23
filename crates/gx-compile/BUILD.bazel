@@ -1,5 +1,6 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
 load("//tools/build:card_data.bzl", "ORACLE")
+load("//tools/build:opt.bzl", "TEST_OPT")
 load("//tools/build:tests.bzl", "gx_tests")
 load("//tools/gen:gen.bzl", "gx_sources")
 
@@ -21,6 +22,7 @@ rust_library(
         "//crates/gx-ir:gx_ir",
         "//crates/gx-prog:gx_prog",
     ],
+    rustc_flags = TEST_OPT,
     visibility = ["//visibility:public"],
 )
 

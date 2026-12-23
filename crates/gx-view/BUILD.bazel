@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:opt.bzl", "TEST_OPT")
 load("//tools/build:tests.bzl", "gx_tests")
 
 # The trait's sources, read by `gx-bench`'s `real_program_defaults` test.
@@ -23,6 +24,7 @@ rust_library(
         "//crates/gx-state:gx_state",
         "//crates/gx-prog:gx_prog",
     ],
+    rustc_flags = TEST_OPT,
     visibility = ["//visibility:public"],
 )
 
