@@ -7,10 +7,13 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use gx_core::legal::operand::{Action, decode};
+use gx_encode::Board;
+use gx_encode::view::SeatView;
 use gx_front::json::parse;
 use gx_server::sbagent::msg::{parse_choose, parse_game_start};
 use gx_server::shadow::{ShadowCatalog, map::CandidateMap, stage};
 use gx_view::ce::part::NoProgram;
+use gx_view::derive::Buffer;
 
 fn load_real_or_skip() -> Option<ShadowCatalog> {
     match ShadowCatalog::load_real() {
@@ -212,6 +215,20 @@ fn bug_b_predefined_tokens_stage_with_real_abilities() {
         })
         .collect();
     assert_eq!(treas_colors, BTreeSet::from([0, 1, 2, 3, 4]));
+
+    // Taking a candidate adds one mana of the colour it states (CR 106.1a, 605.3b; #6640).
+    for (colour, cid) in (5..=9).enumerate() {
+        let mut s = stage::stage_observation(&sess, &req, 99).unwrap();
+        let idx = cmap.to_code(cid).expect("mapped");
+        let view = |s: &stage::StagedState| {
+            let v = SeatView::new(Board::from_ref(&s.buf.0, Some(s.buf.1.view())), 0);
+            v.seat_facts(v.rel(0)).mana
+        };
+        let mut want = view(&s);
+        want[colour] += 1;
+        s.apply(idx).expect("the ability is taken");
+        assert_eq!(view(&s), want, "candidate {cid}");
+    }
 }
 
 #[test]
