@@ -586,6 +586,43 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, Touched::default()))
     }
 
+    /// `StopBlock` (CR 506.4d): `a` is an attacked planeswalker or battle that
+    /// also blocks and is no creature now. Its block pairs and `BLOCKING` status
+    /// go; its `ATTACKED` row stays, and the attackers it blocked stay blocked
+    /// (CR 509.1h).
+    pub(super) fn fold_stop_block(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::StopBlock;
+        let si = self.live(ev.a)?;
+        let row = self.row_of(si).ok_or(EmitError::BadOperand(k))?;
+        let flags = self.combatants.get(row).map_or(0, |c| c.flags);
+        if flags & role::MASK != role::ATTACKED || self.status_of(si) & status::BLOCKING == 0 {
+            return Err(EmitError::BadOperand(k));
+        }
+        for i in 0..self.n_pairs() {
+            if self
+                .block_pairs
+                .get(i)
+                .is_some_and(|p| usize::from(p.blocker) == row)
+            {
+                self.save_pair(i, ev.batch)?;
+                if let Some(p) = self.block_pairs.get_mut(i) {
+                    p.blocker = NO_ROW;
+                }
+            }
+        }
+        self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+        self.set_status(si, 0, status::BLOCKING);
+        let seat = self.controller_of(si);
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(si as u16),
+                seats: if seat < self.n { 1 << seat } else { 0 },
+                ..Touched::default()
+            },
+        ))
+    }
+
     /// A combat phase begins (`StepBegin` of [`BEGIN_COMBAT`], CR 507.1,
     /// 506.8c-506.8d): `phase_ix` advances by one and any prior combat's
     /// declared flags and `defending` return to 0, journalled. Returns whether

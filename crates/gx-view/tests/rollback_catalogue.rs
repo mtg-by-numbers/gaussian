@@ -359,6 +359,18 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
             pre(g, d, attack, &[]);
             Event::new(k, 1).with_a(objs[0]).with_b(2)
         }
+        // CR 506.4d: the attacked permanent that blocks stops blocking.
+        K::StopBlock => {
+            let hit = Event::new(K::DeclareAttacker, 1)
+                .with_a(objs[0])
+                .with_b(objs[1]);
+            pre(g, d, hit, &[]);
+            let block = Event::new(K::DeclareBlocker, 1)
+                .with_a(objs[1])
+                .with_b(objs[0]);
+            pre(g, d, block, &[]);
+            Event::new(k, 1).with_a(objs[1])
+        }
         // CR 508.1e: the attacker joins band 1.
         K::BandJoin => {
             pre(g, d, attack, &[]);

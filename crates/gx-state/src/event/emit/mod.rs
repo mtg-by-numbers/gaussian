@@ -497,6 +497,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::CombatSnap => self.fold_combat_snap(ev),
             K::ReselectAttack => self.fold_reselect_attack(ev),
             K::BandJoin => self.fold_band(ev),
+            K::StopBlock => self.fold_stop_block(ev),
             K::Attach => self.fold_attach(ev),
             K::Unattach => self.fold_unattach(ev),
             K::ControlChange => self.fold_control_change(ev),

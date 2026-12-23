@@ -12,7 +12,7 @@ use gx_state::event::{
 
 /// Every ordinal and name, written out from 03's catalogue. Renumbering,
 /// renaming or inserting a kind fails here (03 "Kind numbering").
-const GOLDEN: [(u8, &str); 95] = [
+const GOLDEN: [(u8, &str); 96] = [
     (0, "ZoneMove"),
     (1, "Draw"),
     (2, "Shuffle"),
@@ -108,6 +108,7 @@ const GOLDEN: [(u8, &str); 95] = [
     (129, "PatchRef"),
     (130, "BandJoin"),
     (131, "SetLki"),
+    (132, "StopBlock"),
 ];
 
 /// Every ordinal names the kind 03 gives it, and nothing else is defined.
@@ -282,8 +283,8 @@ fn internal_kinds_follow_the_write_set_rules() {
     );
     // PatchAdd (128) is the first internal kind: empty mask, writes CHARS_BASE, no bucket.
     assert_eq!(EventKind::INTERNAL_FROM, 128);
-    assert_eq!(EventKind::INTERNAL_COUNT, 4);
-    assert_eq!(INTERNAL_USED, 15);
+    assert_eq!(EventKind::INTERNAL_COUNT, 5);
+    assert_eq!(INTERNAL_USED, 31);
     assert!(EventKind::PatchAdd.is_internal());
     assert_eq!(EventKind::PatchAdd.mask(), 0);
     assert_eq!(EventKind::PatchAdd.writes(), facet::CHARS_BASE);
@@ -297,7 +298,7 @@ fn internal_kinds_follow_the_write_set_rules() {
     }
     // A row whose kind byte is internal and undefined has an empty write-set and no kind.
     let mut e = Event::new(EventKind::Tap, 0);
-    e.kind = 132;
+    e.kind = 133;
     assert_eq!(e.write_set(), 0);
     assert_eq!(e.event_kind(), None);
     assert_eq!(armed.disarm(), 0);

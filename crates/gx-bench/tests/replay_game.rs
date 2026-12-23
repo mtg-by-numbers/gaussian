@@ -101,6 +101,7 @@ const NEVER_LOGGED: &[&str] = &[
     "PatchAdd",
     "PatchRef",
     "BandJoin",
+    "StopBlock",
     "SetLki",
 ];
 

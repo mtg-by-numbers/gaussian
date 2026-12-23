@@ -1019,3 +1019,4 @@ E event_kind PatchAdd 128
 E event_kind PatchRef 129
 E event_kind BandJoin 130
 E event_kind SetLki 131
+E event_kind StopBlock 132

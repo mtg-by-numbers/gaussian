@@ -95,11 +95,18 @@ group! {
     /// one unit per class, though its one `{T}` makes only one (CR 605.3a,
     /// 106.6).
     OneTapCountsEachClass,
+    /// An attacked planeswalker or battle that stops being a creature goes on
+    /// blocking (CR 506.4d).
+    AttackedBlockerKeepsBlocking,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::AttackedBlockerLeavesCombat, "attacked-blocker-leaves-combat"),
+    (
+        M::AttackedBlockerKeepsBlocking,
+        "attacked-blocker-keeps-blocking",
+    ),
     (M::BlockerRoleRejectsAttackedRow, "blocker-role-rejects-attacked-row"),
     (M::AnnounceXUnfiltered, "announce-x-unfiltered"),
     (M::FillFrameSkipsRegisters, "fill-frame-skips-registers"),
@@ -266,11 +273,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3a", "601.2g"],
         &["a-land-taps-once-for-one-of-its-two-mana-abilities"],
     ),
+    (
+        M::AttackedBlockerKeepsBlocking,
+        &["506.4d"],
+        &["a-blocker-that-is-only-a-planeswalker-now-takes-no-damage-from-the-blocked-attacker"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::AttackedBlockerLeavesCombat, "gx-core::control::combat"),
+    (M::AttackedBlockerKeepsBlocking, "gx-core::control::combat"),
     (M::BlockerRoleRejectsAttackedRow, "gx-core::control::combat"),
     (M::AnnounceXUnfiltered, "gx-core::control::cast::announce"),
     (M::FillFrameSkipsRegisters, "gx-core::filter_cx::regs"),

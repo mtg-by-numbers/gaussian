@@ -233,7 +233,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 64 | stack | `StackWord` | a stack object, b value, c index, count, release and pool | `STACK` | a stack object's targets and choice pools: 601.2b, 601.2c, 601.2d, 115.7, 707.10c |
 | 65 | turn | `DropTurn` | seat, the newest queued extra turn's | `TURN_PLAN` | 500.11, 800.4j: the newest queued extra turn leaves the queue with no `TurnBegin` (skipped, or its seat has left) |
 | 66 to 69 | none | free | | | ordinary growth |
-| 70 | combat | `CombatSnap` | a obj or 0 | `COMBAT` | 510.4: as the first combat damage step begins, sets the combatant row's `fs_snap` bit (a obj) and the header's first-step flag |
+| 70 | combat | `CombatSnap` | a obj or 0 | `COMBAT` | 510.4: as the first combat damage step begins, sets the combatant row's `fs_snap` bit (a obj) and the header's first-step flag. |
 | 71 to 75 | none | free | | | ordinary growth |
 | 76 | stack | `CopyStack` | a new obj (a free slot), b the copied stack object, seat the copy's controller, c the LKI row that holds its image, cause bit 0 when it has left the stack (608.2h) | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `KNOWN`, `CONTROLLER`, `CONTROL`, `CHARS_BASE`, `LKI`, `DESIGNATION` | 707.10, 707.10b: a copy of a spell or ability on the stack with the original's card, face, cast-as mode, X, modes and targets; it is not cast (707.10), and its `base` is the original's copiable values; a copied triggered ability takes its own reference to each LKI row it names (D17); the copy takes `COPY_MASK` of the original's facts word, `alt`, `opt` and `ref_seat`, the choices made casting it, not the cast-from zone nor the mana spent (707.10, [01](01-store-identity-zones.md#facts-word)) |
 | 77 to 79 | none | free | | | ordinary growth |
@@ -267,6 +267,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 129 | effect | `PatchRef` | c patch record id (1-based), cause 0 hold (+1) or 1 release (-1) | `CHARS_BASE` | 608.2h, 603.10a, 800.4a; internal (D5): a batch that ceases a token or copy holds its patch across the batch's `TriggerPend` rows |
 | 130 | combat | `BandJoin` | a attacker obj, b band id (1 to 15) | `COMBAT` | 508.1e, 702.22c, 702.22d: one declared attacker joins a band, set in its combatant row's `band`, which the row keeps until it goes (702.22e, 702.22f); internal (D5); owner decision 12-15: a kind of its own, not a flag on `CombatSnap` |
 | 131 | effect | `SetLki` | a payload offset of the staged 36-word `Lki` image, b entry index i, c run length n (1 to 32), cause 0 capture or 1 free | `STACK`, `LKI`, `CONTROL` | 608.2h, 400.7j: the last-known images of a `MOVE_SET` batch's members are held in a targets-pool run the `Resolve` frame's set tail names (`run`); entry 0 allocates it, a full pool is a capacity stall, cause 1 and the frame's `FramePop` free it; internal (D5) |
+| 132 | combat | `StopBlock` | a obj | `COMBAT` | 506.4d, 509.1h: an attacked planeswalker or battle that also blocks and is no creature now loses its block pairs and `BLOCKING` status and keeps its `ATTACKED` row; the attackers it blocked stay blocked; internal (D5) |
 
 </details>
 
