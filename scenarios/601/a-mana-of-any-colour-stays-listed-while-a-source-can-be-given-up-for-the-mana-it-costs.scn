@@ -1,0 +1,52 @@
+# p1 casts a real {W}{W} creature (Oracle id 29233aa4-3fa0-4074-ad0f-c8e7101052f3) and gets two
+# mana in any combination of colours from a real artifact for {2}, {T} and the artifact (Oracle id
+# 9e7ade56-ab68-42ab-8a6f-bc38957f1563). The only creature p1 controls adds one mana of any colour
+# for {B} and 1 life (Oracle id 695ce90b-a5a2-4d8c-ac05-07f04010603e), and a real land adds {B}{B}
+# for {T} and a creature given up (Oracle id 1861e642-21d5-4232-89f3-b5557f2946c1). The creature's
+# ability is activated first and its cost paid with the mana for that same creature: it still adds
+# its mana (CR 605.3a). So a white mana comes without the artifact, and green is listed.
+scenario a-mana-of-any-colour-stays-listed-while-a-source-can-be-given-up-for-the-mana-it-costs
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card B" oracle 9e7ade56-ab68-42ab-8a6f-bc38957f1563
+def "Card C" oracle 695ce90b-a5a2-4d8c-ac05-07f04010603e
+def "Card D" oracle 1861e642-21d5-4232-89f3-b5557f2946c1
+def "Card E" oracle 29233aa4-3fa0-4074-ad0f-c8e7101052f3
+
+[setup]
+card p1 battlefield "Card A" as @l1
+card p1 battlefield "Card A" as @l2
+card p1 battlefield "Card B" as @source
+card p1 battlefield "Card C" as @turner
+card p1 battlefield "Card D" as @altar
+card p1 hand "Card E" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+p1 activate @source ability 0
+
+[expect]
+decision p1 choose
+offered amount 0..4
+
+[actions]
+p1 choose 4
+p1 choose 0
+p1 activate @turner ability 0
+p1 activate @altar ability 1
+p1 choose @turner
+
+[expect]
+zone @turner graveyard
+zone @spell stack
+decision p1 priority

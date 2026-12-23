@@ -60,7 +60,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TargetTaxInDoubtHides,
         &["601.2f"],
-        &["a-real-target-whose-added-cost-a-source-that-costs-mana-pays-is-offered"],
+        &["a-real-target-whose-added-cost-a-tapped-for-mana-trigger-pays-is-offered"],
     ),
 ];
 

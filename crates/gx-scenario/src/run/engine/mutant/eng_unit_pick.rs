@@ -8,8 +8,8 @@ group! {
     /// The question for one unit lists every colour, also those after which the
     /// cost cannot be paid (wrong, CR 601.2g, 605.3a).
     UnitPickListsEveryColour,
-    /// The question drops a colour the judge has no answer for, though a source
-    /// that costs mana pays after it (wrong, CR 601.2g, 605.3a).
+    /// The question drops a colour the judge has no answer for, though a way to pay
+    /// is left after it (wrong, CR 601.2g, 605.3a).
     UnitPickInDoubtHides,
     /// The judge's question leaves out a source that taps other permanents, so
     /// a colour goes after which the board still pays (wrong, CR 118.3, 601.2g).
@@ -17,16 +17,25 @@ group! {
     /// The judge's question says nothing of a source that is off now and works
     /// once what stops it is given up, so its colours go (wrong, CR 601.2g, 605.3a).
     JudgeOffStaysOff,
-    /// The judge's question leaves the life owed for a symbol announced as life to a mana
-    /// ability, so colours stay that no payment follows (wrong, CR 107.4f, 119.4).
-    JudgeSymbolLifeForgotten,
     /// The judge's question holds a delve spell whose caster has an empty graveyard as one
     /// without delve, so a colour goes that a card given up for mana helps to pay for
     /// (wrong, CR 702.66a, 601.2g, 601.2h).
     JudgeDelveNeedsACardNow,
-    /// The judge's question counts a mana ability that is activated only as an instant (wrong, CR
-    /// 602.5e, 601.2g).
-    JudgeInstantOnlyPays,
+    /// A mana ability that is activated only as an instant can be activated while paying, and
+    /// the judge's question counts it (wrong, CR 602.5e, 601.2g).
+    InstantOnlyPays,
+    /// The judge's question leaves the life owed for a symbol announced as life to a mana
+    /// ability, so colours stay that no payment follows (wrong, CR 107.4f, 119.4).
+    JudgeSymbolLifeForgotten,
+    /// The mana cost of a mana ability takes the restricted mana the spell being cast
+    /// takes, so a colour goes that mana for abilities makes room for (wrong, CR 106.6).
+    JudgeFeeAdmitsAsTheSpell,
+    /// The judge's question forgets that a mana ability can be activated before its source
+    /// is given up for the mana it costs, so a colour goes (wrong, CR 605.3a, 113.7a).
+    JudgeFedSourceForgotten,
+    /// The judge's question holds a mana ability only its mana cost limits as one to use
+    /// once, so a colour goes that a second use pays for (wrong, CR 602.2b, 605.3a).
+    JudgeEndlessSourceOnce,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -35,9 +44,12 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UnitPickInDoubtHides, "unit-pick-in-doubt-hides"),
     (M::JudgeTappingSourceLeftOut, "judge-tapping-source-left-out"),
     (M::JudgeOffStaysOff, "judge-off-stays-off"),
-    (M::JudgeSymbolLifeForgotten, "judge-symbol-life-forgotten"),
     (M::JudgeDelveNeedsACardNow, "judge-delve-needs-a-card-now"),
-    (M::JudgeInstantOnlyPays, "judge-instant-only-pays"),
+    (M::InstantOnlyPays, "instant-only-pays"),
+    (M::JudgeSymbolLifeForgotten, "judge-symbol-life-forgotten"),
+    (M::JudgeFeeAdmitsAsTheSpell, "judge-fee-admits-as-the-spell"),
+    (M::JudgeFedSourceForgotten, "judge-fed-source-forgotten"),
+    (M::JudgeEndlessSourceOnce, "judge-endless-source-once"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -52,13 +64,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "each-mana-of-any-colour-lists-only-the-colours-the-payment-can-still-use",
             "each-mana-of-any-colour-lists-only-the-usable-colours-beside-a-source-with-no-graveyard-left",
+            "each-mana-of-any-colour-lists-only-the-usable-colours-beside-a-source-that-costs-mana",
         ],
     ),
     (
         M::UnitPickInDoubtHides,
         &["601.2g", "605.3a"],
         &[
-            "a-mana-of-any-colour-stays-listed-beside-a-source-that-costs-mana",
             "a-mana-of-any-colour-stays-listed-while-a-sacrifice-can-fill-the-graveyard-another-source-needs",
         ],
     ),
@@ -73,11 +85,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-mana-of-any-colour-stays-listed-while-what-stops-the-other-source-can-be-given-up"],
     ),
     (
-        M::JudgeSymbolLifeForgotten,
-        &["107.4f", "601.2g"],
-        &["each-mana-of-any-colour-lists-only-the-colours-the-life-owed-for-a-symbol-leaves"],
-    ),
-    (
         M::JudgeDelveNeedsACardNow,
         &["601.2g", "605.3a"],
         &[
@@ -88,9 +95,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::JudgeInstantOnlyPays,
+        M::InstantOnlyPays,
         &["602.5e", "601.2g"],
         &["each-mana-of-any-colour-lists-only-the-colours-that-pay-without-an-ability-used-only-as-an-instant"],
+    ),
+    (
+        M::JudgeSymbolLifeForgotten,
+        &["107.4f", "601.2g"],
+        &["each-mana-of-any-colour-lists-only-the-colours-the-life-owed-for-a-symbol-leaves"],
+    ),
+    (
+        M::JudgeFeeAdmitsAsTheSpell,
+        &["106.6", "601.2g"],
+        &["a-mana-of-any-colour-stays-listed-while-mana-for-abilities-only-pays-another-source"],
+    ),
+    (
+        M::JudgeFedSourceForgotten,
+        &["601.2g", "605.3a"],
+        &["a-mana-of-any-colour-stays-listed-while-a-source-can-be-given-up-for-the-mana-it-costs"],
+    ),
+    (
+        M::JudgeEndlessSourceOnce,
+        &["602.2b", "605.3a"],
+        &["each-mana-of-any-colour-stays-listed-beside-a-source-only-its-mana-cost-limits"],
     ),
 ];
 
@@ -100,7 +127,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnitPickInDoubtHides, "gx-core::control::activate::unit_pick"),
     (M::JudgeTappingSourceLeftOut, "gx-core::control::activate::question"),
     (M::JudgeOffStaysOff, "gx-core::control::question"),
-    (M::JudgeSymbolLifeForgotten, "gx-core::control::cast::question"),
     (M::JudgeDelveNeedsACardNow, "gx-core::control::question"),
-    (M::JudgeInstantOnlyPays, "gx-core::control::activate::question"),
+    (M::InstantOnlyPays, "gx-core::control::activate::costs"),
+    (M::JudgeSymbolLifeForgotten, "gx-core::control::cast::question"),
+    (M::JudgeFeeAdmitsAsTheSpell, "gx-core::control::activate::question"),
+    (M::JudgeFedSourceForgotten, "gx-core::control::question"),
+    (M::JudgeEndlessSourceOnce, "gx-core::control::activate::question"),
 ];

@@ -1,0 +1,54 @@
+# p1 casts a real {B}{B} creature (Oracle id 1c145f2d-8345-4902-b869-afb70145dec7) with a real
+# creature that adds two mana in any combination of colours for {T} and three cards of the
+# graveyard (Oracle id 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5) and a real creature that adds {B} for
+# {1} (Oracle id 23f93411-f83c-4ed2-abed-99cf905f7d7f). Nothing limits that ability but the mana it
+# costs, so it can be activated twice and turns both mana black: every colour is listed.
+scenario each-mana-of-any-colour-stays-listed-beside-a-source-only-its-mana-cost-limits
+cites 601.2g 605.3a 602.2b
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard oracle
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card B" oracle 23f93411-f83c-4ed2-abed-99cf905f7d7f
+def "Card C" oracle 1c145f2d-8345-4902-b869-afb70145dec7
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @again
+card p1 hand "Card C" as @spell
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @source ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+
+[expect]
+decision p1 choose
+offered amount 0..4
+
+[actions]
+p1 choose 4
+
+[expect]
+decision p1 choose
+offered amount 0..4
+
+[actions]
+p1 choose 4
+p1 activate @again ability 0
+p1 activate @again ability 0
+p1 choose done
+
+[expect]
+zone @spell stack
+decision p1 priority

@@ -81,7 +81,7 @@ pub struct Yield {
 
 impl Yield {
     /// The units of mana it adds.
-    fn units(&self) -> u32 {
+    pub(crate) fn units(&self) -> u32 {
         let words = self.words.iter().map(|&w| u32::from(mana::count(w)));
         words.sum::<u32>() + u32::from(self.n)
     }
@@ -111,7 +111,8 @@ impl Fee {
 pub struct Use {
     /// The object whose ability it is.
     pub obj: u8,
-    /// The caller's name for it (an ability index); the judge does not read it.
+    /// The caller's name for it (an ability index, the first where a row for each colour is one
+    /// ability here); the judge does not read it.
     pub tag: u8,
     /// Its cost has `{T}`.
     pub tap: bool,
@@ -182,6 +183,9 @@ pub enum Why {
     Order,
     /// Too many objects, abilities or kinds of mana for the fixed arrays.
     Room,
+    /// The caller's (`control::question`): the plan pays life and takes mana from an ability that
+    /// also loses life or deals damage.
+    Hurt,
 }
 
 /// The judge's answer.

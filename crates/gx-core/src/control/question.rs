@@ -14,6 +14,7 @@
 
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
+use gx_state::event::mana;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone::{self, status};
@@ -23,11 +24,12 @@ use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
 use super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast};
-use crate::judge::{Answer, How, OBJS, OWN, Plan, Question, Take, USES, Use, Yield, judge};
+use crate::judge::{Answer, FEES, Fee, How, OBJS, OWN, Plan, Question};
+use crate::judge::{Step, Take, USES, Use, Why, Yield, judge};
 
 /// What a question leaves out that could only help to pay ([`Asked::left`], a bit each).
 pub mod left {
-    /// A mana ability that costs mana (CR 605.3a, 602.2b).
+    /// A mana ability whose mana cost the judge does not hold (CR 605.3a, 602.2b).
     pub const COSTS_MANA: u8 = 1;
     /// A "tapped for mana" trigger (CR 106.12a).
     pub const TRIGGER: u8 = 2;
@@ -38,6 +40,9 @@ pub mod left {
     /// A mana ability that is off now, and could be on once something is tapped, leaves or
     /// changes (CR 602.5, 611.3).
     pub const OFF: u8 = 16;
+    /// The order that activates a mana ability first and makes the mana it costs by giving up its
+    /// source (CR 605.3a, 601.2g, 113.7a).
+    pub const FED: u8 = 32;
 }
 
 /// Why a payment is not asked about.
@@ -73,8 +78,16 @@ pub struct Asked {
     n: usize,
     own: [Take; OWN],
     m: usize,
+    fees: [Fee; FEES],
+    f: usize,
     objs: [u16; OBJS],
     k: usize,
+    /// The object and the limit of the last ability that costs mana ([`Self::join`]).
+    limit: (u8, u32),
+    /// The objects with a mana ability that also deals damage or loses life, and whether the play
+    /// itself costs life ([`Self::sure`]).
+    pub(super) hurts: u32,
+    owes: bool,
     /// What the question leaves out ([`left`]).
     pub left: u8,
     /// The spell whose payment tapped permanents to help pay; 0 for none.
@@ -110,8 +123,13 @@ impl Asked {
             n: 0,
             own: [Take::default(); OWN],
             m: 0,
+            fees: [Fee::default(); FEES],
+            f: 0,
             objs: [0; OBJS],
             k: 0,
+            limit: (u8::MAX, 0),
+            hurts: 0,
+            owes: false,
             left: 0,
             spent: 0,
             conditions: (false, false),
@@ -124,6 +142,7 @@ impl Asked {
         Question {
             uses: self.uses.get(..self.n).unwrap_or(&[]),
             own: self.own.get(..self.m).unwrap_or(&[]),
+            fees: self.fees.get(..self.f).unwrap_or(&[]),
             more: self.left != 0,
             ..self.q
         }
@@ -150,6 +169,47 @@ impl Asked {
         Ok(())
     }
 
+    /// Adds `u`, limited by `limit` (0 for no limit, else the name of the one its rows may
+    /// share), or lets the ability before it add the unit of `u` in its place when they differ in
+    /// that alone. `false` when `u` shares its limit with one before and could not be joined: it
+    /// is left out.
+    pub(super) fn join(&mut self, u: Use, limit: u32) -> Result<bool, Skip> {
+        let me = (u.obj, limit);
+        let was = core::mem::replace(&mut self.limit, me);
+        let last = self.n.checked_sub(1).and_then(|i| self.uses.get_mut(i));
+        if let Some(v) = last.filter(|v| was == me && v.fee == u.fee) {
+            let (mine, theirs) = (unit(&u.add), unit(&v.add));
+            let same = Use {
+                add: v.add,
+                tag: v.tag,
+                ..u
+            } == *v;
+            match (mine, theirs) {
+                (Some((k, m)), Some((l, n))) if same && k == l => {
+                    v.add = Yield {
+                        key: k,
+                        mask: m | n,
+                        n: 1,
+                        ..Yield::default()
+                    };
+                    return Ok(true);
+                }
+                _ if limit != 0 && !(u.tap || u.leaves) => return Ok(false),
+                _ => {}
+            }
+        }
+        self.add_use(u).map(|()| true)
+    }
+
+    /// The place of `fee` among the mana costs, counted from 1; `None` when they are too many.
+    pub(super) fn add_fee(&mut self, fee: Fee) -> Option<u8> {
+        let held = self.fees.get(..self.f)?.iter().position(|f| *f == fee);
+        let at = held.unwrap_or(self.f);
+        *self.fees.get_mut(at)? = fee;
+        self.f = self.f.max(at + 1);
+        Some(at as u8 + 1)
+    }
+
     pub(super) fn add_own(&mut self, t: Take) -> Result<(), Skip> {
         if t.n != 0 {
             *self.own.get_mut(self.m).ok_or(Skip::Room)? = t;
@@ -161,7 +221,22 @@ impl Asked {
     /// Takes `n` life off what is there for mana; more than there is leaves none.
     pub(super) fn owes_life(&mut self, n: u16) {
         self.q.life = self.q.life.saturating_sub(u32::from(n));
+        self.owes |= n != 0;
     }
+}
+
+/// The key without its type and the types of the one unit `y` adds; `None` for any other mana.
+fn unit(y: &Yield) -> Option<(u16, u8)> {
+    let [w, second] = y.words;
+    if y.generic != 0 || y.units() != 1 {
+        return None;
+    }
+    if y.n == 1 {
+        return Some((y.key, y.mask));
+    }
+    let k = mana::key_of(if mana::count(w) == 0 { second } else { w });
+    let mask = crate::mana::type_mask(k);
+    (mask != 0).then(|| (mana::key(mana::class(k), 0, mana::attr(k)), mask))
 }
 
 /// What leg kind `k` does to the objects it takes; `None` for a kind that takes none, or takes
@@ -333,6 +408,9 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if a.unfed && made & cards != 0 {
         a.left |= left::LEG;
     }
+    if a.outlives() {
+        a.left |= left::FED;
+    }
     // CR 602.5b: a condition holds on for as long as nothing leaves its zone.
     let away = |t: &Take| t.n != 0 && t.how != How::Tap;
     let mut goes = a.own.iter().any(away);
@@ -442,6 +520,26 @@ impl Asked {
         }
     }
 
+    /// Whether a mana ability that costs mana could be activated and then lose its source to
+    /// another that makes that mana (CR 605.3a, 113.7a): one with no `{T}` whose source another
+    /// ability can move away. The judge pays a cost only from mana made before the activation.
+    fn outlives(&self) -> bool {
+        // Engine point (wrong): that order is not thought of.
+        if gx_state::mutant::on("judge-fed-source-forgotten") {
+            return false;
+        }
+        let uses = || self.question().uses.iter();
+        let moves = |by: &Use, x: u8| {
+            let takes = by.takes.iter().filter(|t| t.n != 0 && t.how != How::Tap);
+            let from = takes.fold(0, |m, t| m | t.from);
+            by.most != 0 && (from >> (x & 31) & 1 != 0 || (by.leaves && by.obj == x))
+        };
+        let shaped = |u: &&Use| u.fee != 0 && u.most != 0 && !u.tap && !u.leaves;
+        uses()
+            .filter(shaped)
+            .any(|u| uses().any(|by| moves(by, u.obj)))
+    }
+
     /// Puts the abilities of one object together.
     fn sort(&mut self) {
         let uses = self.uses.get_mut(..self.n).unwrap_or(&mut []);
@@ -456,12 +554,41 @@ impl Asked {
 
     /// Whether the payment can be finished with the mana word `w` in the pool besides.
     pub fn with(&self, w: u32, plan: &mut Plan) -> Answer {
-        let mut a = *self;
-        crate::mana::merge(&mut a.q.pool, w);
+        let mut q = self.question();
+        crate::mana::merge(&mut q.pool, w);
         // A pool with no cell for it (`mana::merge`) says nothing.
-        if a.q.pool == self.q.pool {
-            return Answer::Unknown(crate::judge::Why::Room);
+        if q.pool == self.q.pool {
+            return Answer::Unknown(Why::Room);
         }
-        judge(&a.question(), plan)
+        self.sure(&q, plan)
+    }
+
+    /// Whether the payment can be finished as it stands.
+    pub fn ask(&self, plan: &mut Plan) -> Answer {
+        self.sure(&self.question(), plan)
+    }
+
+    /// The judge's answer to `q`. It counts the life costs take, not what an ability loses or
+    /// deals besides, which can only hurt: a yes that needs such an ability is not known where
+    /// life is paid too (CR 119.4, 120.3a).
+    fn sure(&self, q: &Question<'_>, plan: &mut Plan) -> Answer {
+        let a = judge(q, plan);
+        if a != Answer::Yes || self.hurts == 0 {
+            return a;
+        }
+        let doubt = |p: &Plan| {
+            let by = |s: &Step| q.uses.get(usize::from(s.by));
+            let used = || p.steps().iter().filter_map(by);
+            let pays = self.owes || used().any(|u| u.life != 0);
+            pays && used().any(|u| self.hurts >> (u.obj & 31) & 1 != 0)
+        };
+        if doubt(plan) {
+            plan.thin(q);
+        }
+        if doubt(plan) {
+            Answer::Unknown(Why::Hurt)
+        } else {
+            a
+        }
     }
 }
