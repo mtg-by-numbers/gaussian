@@ -2715,3 +2715,23 @@ fn tokens_of_one_event_are_numbered_by_kind() {
     assert_eq!(canon_map::creation_order(&made(&[1, 2, 4, 5], "CFCF")), [0, 1, 2, 3]);
     assert_eq!(canon_map::creation_order(&[]), [0usize; 0]);
 }
+
+/// CR 615.7: one source shields a permanent of each player. The split asked about is that of the permanent which the
+/// first of the asked cards damages, not of the one whose damage is prevented first.
+#[test]
+fn a_shield_is_split_for_the_permanent_that_the_asked_cards_damage() {
+    let hits = |rows: &[(u32, u32, u32, bool)]| {
+        rows.iter().map(|&(source, target, amount, shielded)| ShieldHit { source, target, amount, shielded }).collect::<Vec<_>>()
+    };
+    // 31 damages 41 of the other player; 76 (one prevented, one dealt) and 33 (two dealt) damage 38.
+    let mut rows = vec![(31, 41, 1, true), (76, 38, 1, true), (76, 38, 1, false), (41, 31, 2, false), (33, 38, 2, false)];
+    assert_eq!(shield_split(&hits(&rows), &[76, 33]), Some(vec![2, 2]));
+    // An asked card whose own damage is prevented by the same source too.
+    let back = [(69, 65, 1, true), (69, 45, 1, true), (65, 69, 1, true), (65, 69, 7, false), (45, 69, 2, false)];
+    assert_eq!(shield_split(&hits(&back), &[65, 45]), Some(vec![8, 2]));
+    // Not known: a card whose damage is missing, no prevented damage, and two permanents that fit.
+    assert_eq!(shield_split(&hits(&rows), &[76, 33, 50]), None);
+    assert_eq!(shield_split(&hits(&[(76, 38, 2, false), (33, 38, 2, false)]), &[76, 33]), None);
+    rows.extend([(76, 39, 1, true), (33, 39, 3, false)]);
+    assert_eq!(shield_split(&hits(&rows), &[76, 33]), None);
+}
