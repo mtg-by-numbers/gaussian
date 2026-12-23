@@ -302,10 +302,7 @@ gx_tests(
     heavy = ["play_evidence", "play_policy_seats", "play_suites", "search_tree"],
     # Files whose every test lowers only the cards it names (tests/pinned_cards): their own process
     # never lowers the whole release, which a bundle with any other card test would.
-    # `offers_complete` alone takes as long as the rest of its bundle, which went over the
-    # slow-test limit with it.
     solo = [
-        "offers_complete",
         "play_standin_stock",
     ],
     deps = DEPS + DEV_DEPS,
@@ -367,6 +364,8 @@ gx_tests(
         ],
     },
     shards = {
+        # Its seeded boards are half of its time: it took 203 s of 300 s on a busy machine.
+        "offers_complete": ["a"],
         "m1_standins": ["a", "b", "c", "d", "e", "f", "g", "h"],
         "cmdr_set": ["a", "b"],
         "real_attached": ["a", "b"],
