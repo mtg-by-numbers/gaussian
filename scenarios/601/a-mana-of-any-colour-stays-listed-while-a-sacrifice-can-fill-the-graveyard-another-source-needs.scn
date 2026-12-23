@@ -1,0 +1,59 @@
+# p1 casts a real creature for {1} and two mana, each white or black (Oracle id
+# d8067f42-68c0-42da-a1d6-859953939555), both announced white. Two copies of a real creature add
+# two mana in any combination of colours for {T} and three cards of the graveyard (Oracle id
+# 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5), and a real land adds {B}{B} for {T} and a creature given
+# up (Oracle id 1861e642-21d5-4232-89f3-b5557f2946c1). The first copy leaves two cards in the
+# graveyard, too few for the other, but the land puts the first copy there: then the other adds
+# {W}{W} and the land's mana pays the {1}. So every colour is listed (CR 601.2g, 605.3a, 118.3).
+scenario a-mana-of-any-colour-stays-listed-while-a-sacrifice-can-fill-the-graveyard-another-source-needs
+cites 601.2g 605.3a 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard oracle
+def "Card B" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card C" oracle d8067f42-68c0-42da-a1d6-859953939555
+def "Card D" oracle 1861e642-21d5-4232-89f3-b5557f2946c1
+
+[setup]
+card p1 battlefield "Card B" as @source
+card p1 battlefield "Card B" as @other
+card p1 battlefield "Card D" as @land
+card p1 hand "Card C" as @spell
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 graveyard "Filler Card" as @g4
+card p1 graveyard "Filler Card" as @g5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 0
+p1 choose 0
+p1 activate @source ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+
+[expect]
+decision p1 choose
+offered amount 0..4
+
+[actions]
+p1 choose 1
+p1 choose 1
+p1 activate @land ability 1
+p1 choose @source
+p1 activate @other ability 1
+p1 choose @g4
+p1 choose @g5
+p1 choose @source
+p1 choose 0
+p1 choose 0
+
+[expect]
+zone @spell stack
