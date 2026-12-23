@@ -2551,6 +2551,35 @@ pub fn in_order(perms: &mut [PayPermanent]) {
     }
 }
 
+/// [`best_units`] where a permanent is tapped and then sacrificed only if no set that uses each permanent one way pays
+/// (`canon.rs`, grain rule 2). `tapped`: those the payment has tapped already, whose sacrifice is that second way.
+pub fn best_units_once(mut perms: Vec<PayPermanent>, tapped: &[u16], pays: &dyn Fn(&[usize]) -> bool) -> Option<Vec<usize>> {
+    if !tapped.is_empty() {
+        let fresh: Vec<PayPermanent> = perms.iter().filter(|p| !tapped.contains(&p.source)).cloned().collect();
+        if let Some(units) = best_units(&fresh, pays) {
+            return Some(units);
+        }
+    }
+    best_units(&perms, pays).or_else(|| tapped_then_sacrificed(&mut perms).then(|| best_units(&perms, pays))?)
+}
+
+/// Adds to each permanent with a way that taps it and a way that sacrifices it without a tap the two together, the tap
+/// first (CR 601.2g, 605.1a). `false`: no permanent has the two.
+pub fn tapped_then_sacrificed(perms: &mut [PayPermanent]) -> bool {
+    let mut any = false;
+    for p in perms {
+        let tap = p.ways.iter().find(|w| w.taps && !w.order.0 && w.tapping.is_none());
+        let gone = p.ways.iter().find(|w| !w.taps && w.order.0 && w.tapping.is_none());
+        if let (Some(t), Some(g)) = (tap, gone) {
+            let units = t.units.iter().chain(&g.units).copied().collect();
+            let both = PayWay { units, pain: t.pain + g.pain, taps: true, tapping: None, order: (true, u32::MAX) };
+            p.ways.push(both);
+            any = true;
+        }
+    }
+    any
+}
+
 /// Most ways tried for one set of permanents.
 const MAX_WAYS: usize = 64;
 

@@ -169,7 +169,9 @@
 //!    with. Surplus mana a multi-mana source adds stays in the pool. A source
 //!    whose mana ability costs `{T}` and sacrificing itself (CR 605.1a, 701.21a)
 //!    is a candidate only when no set without one pays, and a set uses each
-//!    such source once (CR 601.2g-h). "Untapped sources" includes a permanent
+//!    such source once (CR 601.2g-h). A permanent tapped for mana by one ability and then sacrificed
+//!    for more by another is one source, used both ways only when no set that uses each source one
+//!    way pays. "Untapped sources" includes a permanent
 //!    that the same cost will sacrifice: its mana ability may be activated
 //!    before costs are paid (CR 601.2g before 601.2h; 602.2b).
 //!    A hybrid pip (CR 107.4e) takes its first listed way that a set without a source that

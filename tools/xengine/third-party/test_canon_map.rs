@@ -2519,6 +2519,31 @@ fn station_threshold_names_the_striation_an_ability_is_printed_under() {
     let plain = "{1}, {T}: Draw a card.";
     assert_eq!(station_threshold(plain, 0), None, "one above any striation");
 }
+
+/// `canon.rs`, grain rule 2: a land with "{T}: add" and "sacrifice this: add" can be tapped and then sacrificed (CR
+/// 601.2g, 605.1a, #6602). It is asked for both only after no set that uses each one way pays.
+#[test]
+fn a_land_tapped_and_then_sacrificed_is_one_source_with_two_units() {
+    let way = |unit: usize, sacrifice: bool| PayWay { units: vec![unit], taps: !sacrifice, order: (sacrifice, u32::from(sacrifice)), ..PayWay::default() };
+    let land = |source: u16, tap: usize| PayPermanent { source, ways: vec![way(tap, false), way(tap + 1, true)], ..PayPermanent::default() };
+    let need = |n: usize| move |u: &[usize]| u.len() >= n;
+    let lands = [land(16, 0), land(17, 2)];
+    assert_eq!(best_units(&lands, &need(2)).unwrap(), [0, 2]);
+    assert_eq!(best_units(&lands, &need(3)), None);
+    let best = |lands: &[PayPermanent], tapped: &[u16], n: usize| best_units_once(lands.to_vec(), tapped, &need(n));
+    assert_eq!(best(&lands, &[], 2).unwrap(), [0, 2]);
+    assert_eq!(best(&lands, &[], 3).unwrap(), [0, 2, 3]);
+    assert_eq!(best(&lands, &[], 4).unwrap(), [0, 1, 2, 3]);
+    assert_eq!(best(&lands, &[], 5), None);
+    // After the first tap: land 16 can only be sacrificed now, and is not while another land pays.
+    let sacrifice = PayPermanent { source: 16, used: true, ways: vec![way(0, true)], ..PayPermanent::default() };
+    let left = [sacrifice, land(17, 1)];
+    assert_eq!(best(&left, &[16], 1).unwrap(), [1]);
+    assert_eq!(best(&left, &[16], 2).unwrap(), [0, 1]);
+    let mut plain = vec![PayPermanent { source: 16, ways: vec![way(0, false)], ..PayPermanent::default() }];
+    assert!(!tapped_then_sacrificed(&mut plain));
+}
+
 /// Floating mana a payment has no use for pays only a costed source's own cost (CR 601.2g, 605.3a, #3906).
 #[test]
 fn idle_floating_mana_pays_only_a_filter() {

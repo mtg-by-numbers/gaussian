@@ -105,7 +105,8 @@ first printed (`next_pay_decision`; what each takes is read off a copy of the ga
 A mana ability that sacrifices or taps other permanents ("Sacrifice an artifact: Add {C}{C}") counts as often as there
 are such permanents, and one that sacrifices is used only when nothing else pays. Partner B lets the action name those
 permanents and asks nothing: `canon_map::given_up` picks them by the contract's rule, and each is a `G` record.
-Floating mana the payment has no use for pays only the
+A land with "{T}: add" and "Sacrifice this: add" is tapped and then sacrificed in one payment only when no set that uses
+each permanent one way pays (`canon_map::tapped_then_sacrificed`). Floating mana the payment has no use for pays only the
 cost of a source that costs mana (`idle_floats`). Restricted mana made for a convoke, improvise or delve cast is in neither
 the pool row nor the engine's remaining cost before the tap phase, so the glue counts it itself (`Canon::held`).
 Of an additional cost with two ways, one that is a behold is taken only when there is something to behold: partner B offers

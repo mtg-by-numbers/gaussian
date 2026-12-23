@@ -183,6 +183,11 @@ fn mana_spent(a: &ActivatedDef) -> u32 {
     m.generic + m.symbols.iter().sum::<u32>() + m.hybrid.iter().count() as u32 + m.twobrid.iter().sum::<u32>() + m.phyrexian.iter().sum::<u32>()
 }
 
+/// Whether `o` is a mana ability that taps its own permanent and does not sacrifice it.
+fn taps_only(game: &Game, o: &ActionOption) -> bool {
+    mana_ability(game, o).is_some_and(|a| a.cost.taps() && !a.cost.sacrifices_self())
+}
+
 /// What a payment is for, as a restriction on mana reads it (CR 106.6): the kind of action and its source.
 type PayFor = Option<(ActionKind, ObjectId)>;
 
@@ -1894,7 +1899,11 @@ impl Canon {
                             }
                         }
                         let creature = o.source.is_some_and(|s| is_creature(game, s));
-                        srcs.push(PaySource { source, produces: made, opt: true, creature });
+                        // "Sacrifice this: add {B}" beside a {T} ability of the same permanent (CR 605.1a, 601.2g): it can
+                        // be tapped and then sacrificed, so this unit is one more of that permanent's.
+                        let after_tap = a.cost.sacrifices_self() && !a.cost.taps() && permanents(&srcs).last() == Some(&source) && opts.last().is_some_and(|q| q.is_some_and(|q| taps_only(game, q)));
+                        extra += u16::from(after_tap);
+                        srcs.push(PaySource { source: if after_tap { EXTRA_REF + extra } else { source }, produces: made, opt: true, creature });
                         opts.push(Some(o));
                         // A tap that adds two or more (a land sacrificed for two, CR 605.3a) is one unit per
                         // mana: the units past the first take refs of their own, after every permanent's.
@@ -3286,6 +3295,8 @@ impl Canon {
         let pains = pains(game, me, srcs, opts);
         let mut perms: Vec<PayPermanent> = Vec::new();
         let mut keys: Vec<(u16, Option<(ActionKind, u32)>)> = Vec::new();
+        // The permanents this payment has tapped that can still be sacrificed for more.
+        let mut tapped: Vec<u16> = Vec::new();
         for (i, (s, o)) in srcs.iter().zip(opts).enumerate() {
             // The permanent or card by ref, also one no option lists yet; a pool unit is none.
             let o = o.filter(|o| o.kind != ActionKind::AssignMana);
@@ -3315,6 +3326,9 @@ impl Canon {
                         Some((refs, n, acts))
                     });
                     let taps = ability.is_none_or(|a| a.cost.taps());
+                    if perms[at].used && !taps && ability.is_some_and(|a| a.cost.sacrifices_self()) {
+                        tapped.push(source);
+                    }
                     let pain = pains.get(i).copied().unwrap_or(0);
                     let order = (o.is_some_and(|o| sacrifices(game, o)), o.map_or(0, |o| o.index as u32));
                     perms[at].ways.push(PayWay { units: Vec::new(), pain, taps, tapping, order });
@@ -3335,7 +3349,7 @@ impl Canon {
             let sub: Vec<PaySource> = pool.iter().chain(units).map(|&i| srcs[i]).collect();
             matches!(split(game, me, cost, Some(0), &sub), Some(Some(_)))
         };
-        let units = best_units(&perms, &pays)?;
+        let units = best_units_once(perms, &tapped, &pays)?;
         Some((0..srcs.len()).map(|i| pool.contains(&i) || units.contains(&i)).collect())
     }
 
