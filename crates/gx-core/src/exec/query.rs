@@ -17,7 +17,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
-use gx_view::ce::part::zone_bit;
+use gx_view::ce::part::{layer, zone_bit};
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
@@ -54,6 +54,37 @@ impl Exec<'_> {
     {
         let si = live(g, v)?;
         gx_view::chars::get(&d.view(), si)
+    }
+
+    /// The base power and toughness of the object in slot `si` (CR 208.4b): the
+    /// value effects set it to, with no counter and no other change.
+    fn base_size<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        si: usize,
+        pc: u16,
+    ) -> Result<(i16, i16), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        self.pull_chars(g, d, pc)?;
+        let set =
+            gx_view::ce::entries(&d.view()).any(|e| matches!(e.layer, layer::L7A | layer::L7B));
+        // Without such an effect the base size is the copied face's. Engine point
+        // (CR 208.4b): it is read so whatever effects set it to.
+        if (set || self.work.derive.prog.has_entry_sizes())
+            && !gx_state::mutant::on("base-size-printed")
+        {
+            let cx = &mut self.work.derive;
+            let base = gx_view::chars::base_size(&*g, d, &cx.prog, &mut cx.work, si)
+                .map_err(derive_err(pc))?;
+            return Ok(base.unwrap_or((0, 0)));
+        }
+        let cv = gx_view::chars::get(&d.view(), si).map_or(0, |e| e.copy);
+        let r = g.regions();
+        let face = gx_view::chars::face_of_patched(self.work.derive.prog, r.patches, cv);
+        Ok((face.power, face.toughness))
     }
 
     /// Sets `a` to 1 or 0, or leaves it dead.
@@ -529,30 +560,14 @@ impl Exec<'_> {
                 let n = self.count_distinct(g, d, &f, Self::imm(c) as u8, pc, bad)?;
                 self.set(a, n);
             }
-            // CR 208.1: the printed power (index 0) or toughness (1) of the
-            // object's face, ignoring what effects changed.
-            Opcode::BasePt => {
-                let e = match x {
-                    Some(o) => {
-                        self.pull_chars(g, d, pc)?;
-                        self.query_entry(g, d, o)
-                    }
-                    None => None,
-                };
-                let Some(e) = e else {
-                    self.query_set(a, None);
-                    return Ok(());
-                };
-                let cv = e.copy;
-                let face =
-                    gx_view::chars::face_of_patched(self.work.derive.prog, g.regions().patches, cv);
-                let v = if Self::imm(c) == 0 {
-                    face.power
-                } else {
-                    face.toughness
-                };
-                self.set(a, v as i32 as u32);
-            }
+            // CR 208.4b: the base power (index 0) or toughness (1) of the object.
+            Opcode::BasePt => match x.and_then(|o| live(g, o)) {
+                Some(si) => {
+                    let (p, t) = self.base_size(g, d, si, pc)?;
+                    self.set(a, if Self::imm(c) == 0 { p } else { t } as i32 as u32);
+                }
+                None => self.query_set(a, None),
+            },
             // CR 115.9a: how many times targets were chosen.
             Opcode::TargetCount => match x.and_then(|o| self.query_targets(g, o)) {
                 Some((_, n)) => self.set(a, n as u32),

@@ -36,6 +36,19 @@ pub struct L6Step {
     pub ts: u32,
 }
 
+/// What a trace reads off the walk.
+pub enum Visit<'a> {
+    /// Each layer-6 entry applied, with whether it reaches the slot.
+    Layer6(usize, &'a mut dyn FnMut(L6Step)),
+    /// The slot's power and toughness after layer 7b (CR 208.4b).
+    Base(usize, &'a mut Option<(i16, i16)>),
+}
+
+/// Writes the size slot `target` has now in the walk to `out`.
+pub(super) fn note_base(walk: &[ChEntry], target: usize, out: &mut Option<(i16, i16)>) {
+    *out = walk.get(target).map(|x| (x.power, x.toughness));
+}
+
 impl L6Step {
     /// The step of part `p` of the entry made at timestamp `ts`.
     pub(super) fn new(p: &crate::ce::part::Part, reaches: bool, ts: u32) -> Self {
@@ -58,7 +71,7 @@ impl L6Step {
 fn probe_walk<'a>(
     r: &'a mut Refresh<'_, '_, '_>,
     face_up: Option<usize>,
-    visit: Option<(usize, &'a mut dyn FnMut(L6Step))>,
+    visit: Option<Visit<'a>>,
 ) -> Result<(), DeriveError> {
     let hi = r.parts.dr.high();
     if hi == 0 {
@@ -125,7 +138,7 @@ where
         take_seat: 0,
         take_slot: 0,
     };
-    probe_walk(&mut r, None, Some((target, visit)))
+    probe_walk(&mut r, None, Some(Visit::Layer6(target, visit)))
 }
 
 /// The characteristics slot `target` would have if it were face up (CR 702.37e,
@@ -169,6 +182,49 @@ where
     };
     probe_walk(&mut r, Some(target), None)?;
     Ok(r.work.walk.get(target).copied())
+}
+
+/// The base power and toughness of slot `target` (CR 208.4b): what it has after
+/// the characteristic-defining abilities of layer 7a and the effects of layer 7b
+/// that set it (CR 613.4a, 613.4b), before counters and every other change.
+/// `None` for a slot past `derived`'s mark.
+///
+/// `chars` is pulled first. The walk restarts from zero over the caller's work
+/// buffers and commits nothing, as [`layer6_trace`].
+#[cold]
+pub fn base_size<G, D, P, W>(
+    g: &G,
+    d: &mut D,
+    p: &P,
+    w: &mut W,
+    target: usize,
+) -> Result<Option<(i16, i16)>, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    super::pull(g, d, p, w)?;
+    let facts = g.facts();
+    let mut parts = d.parts();
+    if target >= parts.dr.high() {
+        return Ok(None);
+    }
+    let prog: &dyn Program = p;
+    let mut work = w.walk_parts();
+    let mut r = Refresh {
+        facts: &facts,
+        parts: &mut parts,
+        prog,
+        work: &mut work,
+        full: true,
+        take_seat: 0,
+        take_slot: 0,
+    };
+    let mut base = None;
+    probe_walk(&mut r, None, Some(Visit::Base(target, &mut base)))?;
+    Ok(base)
 }
 
 /// Whether `chars` and `ce` hold a layer-6 entry the walk would report: with

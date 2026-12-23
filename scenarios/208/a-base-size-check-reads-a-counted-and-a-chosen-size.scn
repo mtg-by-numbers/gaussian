@@ -1,0 +1,56 @@
+# A check of base power sees the size a characteristic-defining ability counts
+# (CR 208.4b, 613.4a) and the size a creature's controller chose as it entered
+# (CR 208.2b), and no counter. The counting creature is 1/1 at base for the one
+# artifact its controller has, itself, and 3/3 with two counters; the other is
+# printed 3/3, chose 5/5 and is 6/6 with one counter.
+scenario a-base-size-check-reads-a-counted-and-a-chosen-size
+cites 208.4b 208.2b
+source cr-rule 208.4b
+seats 2
+format duel
+tag size query layers
+def "Count Golem" artifact creature 0/0 cda-pt-count artifact yours
+def "Stand-in Shifter" creature 3/3 cost {0} enters-as-size 2/2 5/5 activated {0} "ADD_COUNTERS ctx.self, #1, #1; RET"
+def "Size Probe" instant cost {0} target creature does "BASE_PT r1, r0, #0; GAIN_LIFE ctx.controller, r1; RET"
+
+[setup]
+life p1 20
+card p1 battlefield "Count Golem" as @golem counter +1/+1 2
+card p1 hand "Stand-in Shifter" as @shifter
+card p1 hand "Size Probe" as @first
+card p1 hand "Size Probe" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @golem 3
+
+[actions]
+p1 cast @first target @golem
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+
+[actions]
+p1 cast @shifter
+p1 pass
+p2 pass
+p1 choose 1
+p1 activate @shifter
+p1 pass
+p2 pass
+
+[expect]
+power @shifter 6
+
+[actions]
+p1 cast @second target @shifter
+p1 pass
+p2 pass
+
+[expect]
+life p1 26
