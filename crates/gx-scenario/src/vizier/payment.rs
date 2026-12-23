@@ -156,17 +156,6 @@ impl Driver<'_> {
         false
     }
 
-    /// Whether `by`'s next action (checkpoints aside) is a `payment cancel`.
-    pub(super) fn next_cancels(&self, at: usize, by: usize) -> bool {
-        self.case
-            .actions
-            .get(at + 1..)
-            .unwrap_or(&[])
-            .iter()
-            .find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay))
-            .is_some_and(|a| matches!(a, Act::Payment { by: p, kind: Payment::Cancel } if *p == by))
-    }
-
     /// Slots of permanents referenced by `by`'s later `attack`, `block`,
     /// `activate`, `cast` cost, or `payment activate` actions (CR 508.1,
     /// 602.2, 605.3a, 702.51a).
@@ -335,7 +324,7 @@ impl Driver<'_> {
                 Act::Payment { by: p, kind } if *p == by => {
                     match kind {
                         Payment::Activate { .. } => act = true,
-                        Payment::Spend(c) | Payment::SpendFrom(c, _) => {
+                        Payment::Spend(c) | Payment::SpendFrom(c, _) | Payment::SpendFor(c, _) => {
                             sp = true;
                             if let Some(i) = COLOURS.iter().position(|&k| k == c) {
                                 pl[i] += 1;
@@ -434,11 +423,20 @@ impl Driver<'_> {
                 let _ = self.handle(src)?;
                 self.pay_spend(by, colour)
             }
+            Payment::SpendFor(colour, n) => {
+                self.pays_requirement(at, by, colour, *n)?;
+                self.pay_spend(by, colour)
+            }
             Payment::Activate { source, sacrifice } => {
                 self.pay_activate(by, source, sacrifice.as_deref())
             }
-            // CR 602.2b: an activation's cost stage still open is backed out of.
-            Payment::Cancel if self.pay_none()? && self.cost_stage_pending()? => self.cancel(by),
+            // CR 602.2b: an activation's cost stage still open is backed out of;
+            // the cost that follows a payment nobody could make is not one.
+            Payment::Cancel
+                if !self.auto_declined && self.pay_none()? && self.cost_stage_pending()? =>
+            {
+                self.back_out(by)
+            }
             Payment::Commit | Payment::Auto | Payment::Cancel => self.pay_finish(at, by, kind),
         }
     }
@@ -540,15 +538,6 @@ impl Driver<'_> {
             && self.pay_none()?
             && self.at_priority()?
             && self.stack_count()? > 0)
-    }
-
-    /// After a commit, a cost leg with one possible object, such as revealing
-    /// the card itself, is paid with the rest (CR 602.2b, 601.2h).
-    fn close_sole_legs(&mut self, by: usize, kind: &Payment) -> Result<(), Refusal> {
-        if *kind == Payment::Commit && self.cost_stage_pending()? {
-            self.close_cost_stage(by, true)?;
-        }
-        Ok(())
     }
 
     fn pay_finish_inner(

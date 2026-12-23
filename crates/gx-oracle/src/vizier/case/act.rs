@@ -259,10 +259,10 @@ impl Reader<'_> {
             {
                 Payment::SpendFrom(c.clone(), src.clone())
             }
-            [Tok::Word(w), Tok::Word(c), Tok::Word(f), Tok::Int(_)]
-                if w == "spend" && col(c) && f == "for" =>
+            [Tok::Word(w), Tok::Word(c), Tok::Word(f), Tok::Int(n)]
+                if w == "spend" && col(c) && f == "for" && *n >= 0 =>
             {
-                return Err(Refusal::unsupported("action:payment-spend-for", "for"));
+                Payment::SpendFor(c.clone(), small(*n, "requirement")?)
             }
             [Tok::Word(w), Tok::Alias(src)] if w == "activate" => Payment::Activate {
                 source: src.clone(),

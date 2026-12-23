@@ -317,6 +317,10 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   takes that ability's "you may" (CR 608.2d), and the name of a token that is gone passes to the next token;
 - an object named for a cost the spell does not have, and a back face nothing allows to be cast, are illegal
   (CR 601.2h, 712.8);
+- `payment cancel` while an activation still asks for its cost takes the activation back whole
+  (CR 602.2b, 734.1), and `cancel decision` at a copy's new target keeps the one it has (CR 707.10c);
+- `payment spend C for N` has the unit pay symbol `N` of the spell's cost, from 0 in printed order
+  (CR 107.4a, 601.2h);
 - a hybrid symbol of an activation or a turning face up is paid with the colour the rest of the case
   needs least (CR 107.4e, 602.2b), and a mana ability the payment picks by itself adds a colour the
   cost still lacks (CR 601.2g);
@@ -415,7 +419,7 @@ or state. The kinds below are found before a game is built.
 | Kind | What it is |
 |---|---|
 | `action:choose-value` | an answer that is a number, an ordinal list, a word or yes/no |
-| `action:payment-*` | payment sub-forms not driven (`activate`, `spend-from`, `spend-for`, `assist`, `special`, `spend-choice`) |
+| `action:payment-*` | payment sub-forms not driven (`activate`, `spend-from`, `spend-for` a symbol of a cost with two or more generic mana, `assist`, `special`, `spend-choice`) |
 | `action:producing` | the colour a mana ability makes |
 | `action:assign-form` | an `assign` form other than `combat_damage from $src = [...]` |
 | `action:choosing-choice` | a numbered choice inside a cast |

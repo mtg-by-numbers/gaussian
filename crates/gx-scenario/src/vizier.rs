@@ -12,6 +12,7 @@
 mod alias;
 mod answers;
 mod assign;
+mod cancels;
 mod cast;
 mod choice;
 mod combat;

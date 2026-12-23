@@ -67,6 +67,8 @@ pub enum Payment {
     Commit,
     Spend(String),
     SpendFrom(String, String),
+    /// `spend C for N`: the unit pays symbol `N` of the cost, from 0.
+    SpendFor(String, u32),
     Activate {
         source: String,
         sacrifice: Option<String>,

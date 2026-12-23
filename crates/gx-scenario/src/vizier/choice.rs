@@ -69,7 +69,7 @@ fn is_pick_list(p: &PendingChoice) -> bool {
 }
 
 /// A tap / untap / decline list: the fixture answers it with two booleans.
-fn three_way(p: &PendingChoice) -> bool {
+pub(super) fn three_way(p: &PendingChoice) -> bool {
     p.options == Some(Options::OneOf) && p.choices == [0, 1, 2]
 }
 
@@ -524,19 +524,6 @@ impl Driver<'_> {
             self.case.actions.get(at + 1),
             Some(Act::ChooseWord { by: b, .. }) if *b == by
         )
-    }
-
-    /// `cancel decision`: at a three-way option list the decline arm answers
-    /// it, at an amount to pay `0` does, and anywhere else the engine's own
-    /// cancel applies (CR 608.2d, 118.12).
-    pub(super) fn cancel_or_decline(&mut self, by: usize) -> Result<(), Refusal> {
-        match self.pending_choice()? {
-            Some(p) if three_way(&p) => self.apply(by, Verb::Choose, vec![Arg::Int(2)]),
-            Some(p) if p.options == Some(Options::Payment) => {
-                self.apply(by, Verb::Choose, vec![Arg::Int(0)])
-            }
-            _ => self.cancel(by),
-        }
     }
 }
 

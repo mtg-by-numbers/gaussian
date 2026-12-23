@@ -39,6 +39,64 @@ fn card(id: &str, alias: &str, owner: &str, zone: &str) -> String {
 const BODY: &str = "b193a6df-da22-4e3c-a086-5b02c604089e";
 /// An artifact, never the answer here.
 const PROP: &str = "17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24";
+/// A 5/4 that has its controller blight 2 unless they pay for it.
+const BLIGHTER: &str = "77217a66-4ba8-443f-b915-178cfcc233e1";
+
+/// CR 118.12: cancelling the payment nobody can make leaves the choice after
+/// it to the case.
+#[test]
+fn a_declined_entry_payment_leaves_the_choice_after_it_open() {
+    let state = card(BODY, "body", "A", "battlefield")
+        + &card(BODY, "enemy", "B", "battlefield")
+        + &card(PROP, "prop", "A", "battlefield")
+        + "mana A = { red: 3 };";
+    legal(
+        &state,
+        &format!("A cast oracle \"{BLIGHTER}\" as $s; A payment cancel; A choose for $s choice 0 = $body;"),
+        &["$s.zone = battlefield", "$s.power = 5", "$body.counter[\"-1/-1\"] = 2"],
+    );
+}
+
+const FIRST: &str = "df702285-3577-47cc-aa1e-868921cdf6f2";
+/// A storm spell with one target.
+const STORM: &str = "2145329d-49df-4f4a-b7d7-3cc2f64639d3";
+const TARGET: &str = "a3fb7228-e76b-4e96-a40e-20b5fed75685";
+
+/// CR 702.40a, 707.10c: cancelling the choice of new targets keeps the copy's.
+#[test]
+fn a_copy_keeps_its_target_when_the_choice_is_cancelled() {
+    let state = String::from("mana A = { colorless: 5, red: 2, white: 1 };")
+        + &card(STORM, "storm", "A", "hand")
+        + &card(FIRST, "first", "A", "hand")
+        + &card(TARGET, "original", "B", "battlefield")
+        + &card(TARGET, "other", "B", "battlefield");
+    let both = "A pass priority; B pass priority; ";
+    legal(
+        &state,
+        &format!(
+            "A cast $first hold; {both} A cast $storm targeting $original hold; {both} \
+             A cancel decision; {both} {both}"
+        ),
+        &["$original.zone = B.graveyard", "$other.zone = battlefield", "stack.objects = []"],
+    );
+}
+
+/// A two-mana creature: one red, one of anything.
+const ONE_RED: &str = "50608184-90d3-43d2-a221-deb186c78323";
+
+/// CR 107.4a, 601.2h: the case names the symbol each unit pays.
+#[test]
+fn a_unit_pays_the_symbol_the_case_names() {
+    let state = card(ONE_RED, "s", "A", "hand") + "mana A = { white: 1, red: 1 };";
+    let pay = |white: u8, red: u8| {
+        format!("A cast $s; A payment spend white for {white}; A payment spend red for {red}; A payment commit;")
+    };
+    legal(&state, &pay(0, 1), &["$s.zone = battlefield"]);
+    if let Some((code, out)) = run(&state, &pay(1, 0)) {
+        assert_eq!(code, Code::Illegal, "{out}");
+    }
+}
+
 /// An artifact: {2}: a charge counter; a charge counter: one mana of any colour.
 const ARRAY: &str = "91303465-4b98-4ecc-82f4-cfd2f9a0f8a7";
 const BLUE_ONE: &str = "381fa2a9-69fc-4558-a0ac-fb99c6f8d77f";
