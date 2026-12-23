@@ -130,8 +130,11 @@
 //! option `DONE` (`act::DONE`, sorting after every `REPLACE`) declines all of them so none applies
 //! to the event; a lone optional effect is posed as `REPLACE` and `DONE`. Two regeneration shields
 //! of one source (CR 701.19a) are one option: whichever is used up, the same is left; so are two of
-//! its prevention shields that have the same left to prevent (CR 615.7). Two other
-//! applicable effects of one source have no form yet: the adapter stops with `X unencodable`. The
+//! its prevention shields that have the same left to prevent (CR 615.7). Protection that prevents
+//! the damage is an effect too, its source the damaged permanent (CR 702.16e): it is an option
+//! wherever another prevention of that damage does more than prevent it (a shield that would be
+//! used, a counter removed, something that follows), and chosen it leaves nothing for the others.
+//! Two other applicable effects of one source have no form yet: the adapter stops with `X unencodable`. The
 //! commander's return (CR 903.9a) stays the `YES` / `NO` choose.
 //!
 //! Nothing is asked, and the lowest-numbered effect applies, when two or more effects are left after

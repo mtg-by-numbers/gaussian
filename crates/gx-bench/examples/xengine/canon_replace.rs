@@ -12,22 +12,37 @@
 //!   `DONE`. A shield's source is the object that made it (its row's `source`),
 //!   not its recipient; two regeneration shields of one source are one option
 //!   (CR 701.19a), and so are two of its prevention shields with the same left
-//!   (CR 615.7). A non-optional decline (a contested one-use shield, CR
-//!   615.7) or two other candidates of one source still stop the game
+//!   (CR 615.7). Protection that prevents the damage is one more option, its
+//!   source the damaged permanent (CR 702.16e). Any other non-optional
+//!   decline (a contested one-use shield, CR 615.7) or two other candidates of one source still stop the game
 //!   `X unencodable`; a shield's amount split (CR 615.7) is `canon_shield.rs`.
 
 use gx_core::control::{Decision, DecisionKind, FrameKind, Outcome, StepError, Topic, replace};
 use gx_core::legal::operand::{Action, decode};
-use gx_core::replace::{Affected, DECLINE, affected};
+use gx_core::replace::{Affected, DECLINE, MAX_ROWS, affected};
 use gx_oracle::canon::{REF_NONE, act, owner_flag, pack, seat_ref};
 use gx_oracle::trace::ExceptionClass;
-use gx_state::event::EmitStore;
+use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::{ReplEntry, Shield};
 use gx_view::ce::part::Program;
+use gx_view::derive::Buffer;
 use gx_view::repl_index::{self, NIL, flags as repl_flags, routine};
 
 use super::super::{Cand, CanonSession};
+
+/// Per code of a replacement choice: its entry, whether it declines, and the
+/// entering object that is its source.
+type OrderCodes<'a> = (
+    &'a mut [Option<ReplEntry>],
+    &'a mut [bool],
+    &'a mut [ObjRef],
+);
+
+/// Whether `code` declines an effect.
+pub(super) fn declines(code: u32) -> bool {
+    matches!(decode(code), Action::Choose { n } if n >> 16 == 0 && n & u32::from(DECLINE) != 0)
+}
 
 /// Whether `a` and `b` are shields that differ in nothing: which one is used
 /// changes nothing (CR 615.7).
@@ -108,7 +123,9 @@ impl<P: Program> CanonSession<'_, P> {
             return None;
         }
         let mut entries = [None; 64];
-        self.decode_order_codes(f, codes, &mut entries, &mut decline, &mut sources);
+        let protection = self.protection_first(f);
+        let mut scratch = (&mut entries[..], &mut decline[..], &mut sources[..]);
+        self.decode_order_codes(f, codes, protection, &mut scratch);
         for (((s, r), &dec), e) in sources
             .iter_mut()
             .zip(&mut regen)
@@ -167,6 +184,9 @@ impl<P: Program> CanonSession<'_, P> {
                 native_code: c,
             });
         }
+        if protection && let Some((native_idx, native_code)) = first_decline {
+            return self.push_protection(f, b, native_idx, native_code);
+        }
         if all_optional && let Some((native_idx, native_code)) = first_decline {
             self.cands.push(Cand {
                 code: pack(act::DONE, 0, 0, 0, 0),
@@ -177,21 +197,106 @@ impl<P: Program> CanonSession<'_, P> {
         Some(())
     }
 
+    /// Whether the damaged permanent's protection is one of the effects to
+    /// order (CR 616.1, 702.16e): each decline is then protection first.
+    fn protection_first(&mut self, f: gx_core::control::FrameRef) -> bool {
+        if repl_index::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).is_err() {
+            return false;
+        }
+        replace::protection_ordered(&mut *self.g, self.book, &self.d.view(), f)
+    }
+
+    /// Protection as an option of the order (CR 702.16e): its source is the
+    /// damaged permanent, and choosing it declines every other effect
+    /// ([`Self::apply_protection`]).
+    fn push_protection(
+        &mut self,
+        f: gx_core::control::FrameRef,
+        b: u16,
+        native_idx: u16,
+        native_code: u32,
+    ) -> Option<()> {
+        let obj = replace::cursor_event(self.g, f).map(|ev| affected(&ev));
+        let named = match obj {
+            Some(Affected::Obj(v)) => self
+                .refs
+                .ref_and_owner_of_objref(self.g, ObjRef::from_u32(v)),
+            _ => None,
+        };
+        let Some((a, owner)) = named else {
+            self.stop_with(ExceptionClass::Unencodable, "replacement order: protection");
+            return None;
+        };
+        let code = pack(act::REPLACE, a, b, 0, owner_flag(owner));
+        if self.cands.iter().any(|k| k.code == code) {
+            self.stop_with(ExceptionClass::Unencodable, "replacement order: one source");
+            return None;
+        }
+        self.cands.push(Cand {
+            code,
+            native_idx,
+            native_code,
+        });
+        Some(())
+    }
+
+    /// Applies protection first (CR 616.1, 702.16e): it prevents all of the
+    /// damage, so every other effect of this damage is declined, and none of
+    /// the next damage of the batch.
+    pub(super) fn apply_protection(
+        &mut self,
+        d: &Decision,
+        ch: Cand,
+    ) -> Result<Outcome, StepError> {
+        let at = self.replace_cursor(d);
+        let mut out = self.apply_native(d, ch.native_idx)?;
+        let mut buf = [0u32; 1024];
+        while let Outcome::Decision(nd) = out {
+            let same = nd.kind == DecisionKind::Choose
+                && nd.topic == Topic::Replacement
+                && nd.frame == d.frame
+                && self.replace_cursor(&nd) == at;
+            let n = if same {
+                self.list_codes(&nd, &mut buf)
+            } else {
+                0
+            };
+            let Some(i) = buf[..n].iter().position(|&c| declines(c)) else {
+                return Ok(Outcome::Decision(nd));
+            };
+            out = self.apply_native(&nd, i as u16)?;
+        }
+        Ok(out)
+    }
+
+    /// The batch and the row a replacement decision is about.
+    fn replace_cursor(&mut self, d: &Decision) -> Option<(u16, usize)> {
+        let f = self.frame_ref(d.frame)?;
+        let mut rows = [Event::ZERO; MAX_ROWS];
+        let (cursor, _) = replace::batch_rows(self.g, f, &mut rows)?;
+        Some((rows[cursor].batch, cursor))
+    }
+
     /// Decodes each `Replace` legal code into its `repl_index` entry, optional
     /// decline flag, or entering-object source (`OWN_ENTRY`, CR 614.1c, 616.1e).
+    /// With `protection`, every decline is one (protection first).
     fn decode_order_codes(
         &mut self,
         f: gx_core::control::FrameRef,
         codes: &[u32],
-        entries: &mut [Option<ReplEntry>],
-        decline: &mut [bool],
-        sources: &mut [ObjRef],
+        protection: bool,
+        (entries, decline, sources): &mut OrderCodes<'_>,
     ) {
         let cursor_ev = replace::cursor_event(self.g, f);
         let Ok(idx) = repl_index::pull(&*self.g, &mut *self.d, self.book, &mut *self.x) else {
             return;
         };
-        for (((e, dec), s), &c) in entries.iter_mut().zip(decline).zip(sources).zip(codes) {
+        for (((e, dec), s), &c) in entries
+            .iter_mut()
+            .zip(decline.iter_mut())
+            .zip(sources.iter_mut())
+            .zip(codes)
+        {
             let Action::Choose { n } = decode(c) else {
                 continue;
             };
@@ -208,7 +313,7 @@ impl<P: Program> CanonSession<'_, P> {
             }
             let entry = idx.entry(usize::from(raw & !DECLINE));
             if raw & DECLINE != 0 {
-                if entry.flags() & repl_flags::OPTIONAL != 0 {
+                if protection || entry.flags() & repl_flags::OPTIONAL != 0 {
                     (*dec, *e) = (true, Some(entry));
                 }
             } else {

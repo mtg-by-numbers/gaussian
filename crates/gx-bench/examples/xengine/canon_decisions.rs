@@ -456,6 +456,9 @@ impl<P: Program> CanonSession<'_, P> {
         if d.topic == Topic::Replacement && unpack(ch.code).act == act::DONE {
             return self.apply_replacement_decline(&d, &buf[..n], ch);
         }
+        if k == kind::REPLACE && replace_order::declines(ch.native_code) {
+            return self.apply_protection(&d, ch);
+        }
         self.apply_native(&d, ch.native_idx)
     }
 

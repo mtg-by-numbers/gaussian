@@ -42,7 +42,7 @@ mod rebuild;
 mod stage;
 pub(super) use buried::translate_buried;
 use decode::Frame;
-pub use decode::{batch_rows, cursor_event, load};
+pub use decode::{batch_rows, cursor_event, load, protection_ordered};
 pub(super) use entry::ahead_chapters;
 pub(super) use entry::answer as entry_answer;
 pub(super) use entry::devour::picked as entry_picked;
