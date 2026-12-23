@@ -93,8 +93,18 @@ pub(super) fn sacrifice_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if taken && !gx_state::mutant::on("payment-sacrifices-taken-source") {
         return false;
     }
-    !(super::tap::cant_event(cx, usize::from(slot), EventKind::ZoneMove, sacrifice_event)
-        && !gx_state::mutant::on("cant-sacrifice-cost-payable"))
+    !cant_sacrifice(cx, usize::from(slot))
+}
+
+/// Whether a `class::CANT` replacement drops the sacrifice of the permanent in
+/// `si` (CR 614.17b, 614.17c). Expects `Chars` pulled.
+pub(super) fn cant_sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+) -> bool {
+    // Engine point (CR 614.17b): wrong, such a cost is payable.
+    super::tap::cant_event(cx, si, EventKind::ZoneMove, sacrifice_event)
+        && !gx_state::mutant::on("cant-sacrifice-cost-payable")
 }
 
 /// CR 701.21a: the object moves to its owner's graveyard, cause sacrifice.

@@ -1,0 +1,37 @@
+# Nobody can choose to pay a cost that includes an event that can't happen (CR 614.17b). A spell exiles a creature
+# card from its caster's graveyard as an additional cost (CR 118.8): while nothing can be exiled it cannot be cast.
+scenario a-real-spells-exile-cost-cannot-use-a-card-that-cant-be-exiled
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag cost replace oracle
+def "Card A" oracle 200bbf1d-835d-4d61-a6ab-a0b2abfbed79
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stub Cant Exile" as @guard
+card p1 hand "Card A" as @a
+card p1 graveyard "Card B" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {R}{R}{U}{U}
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @a
+
+[actions]
+p1 op DESTROY @guard
+
+[expect]
+castable @a
+
+[actions]
+p1 cast @a
+p1 choose @b
+
+[expect]
+zone @b exile
+zone @a stack

@@ -6,7 +6,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, assemble_text};
-use gx_ir::effect::{Body, Effect};
+use gx_ir::effect::{Body, Effect, KeywordAct};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
 
 fn lands() -> ObjSet {
@@ -79,4 +79,24 @@ fn another_set_refuses_by_name() {
     )
     .expect_err("refuses");
     assert_eq!(err, "engine:choose host set");
+}
+
+/// "Attach any number of them to it" (CR 701.3a, 608.2d) as the first thing a routine does: the pick of
+/// the host is left in one set register and what is attached to it is gathered in another.
+#[test]
+fn hosts_and_attachments_are_kept_in_two_sets() {
+    let e = Effect::KeywordAct(Box::new(KeywordAct::AttachAnyToChosen {
+        what: lands(),
+        player: PlayerRef::You,
+        host: lands(),
+    }));
+    let got = routine::compile(&body(vec![e]), &Subtypes::default()).expect("compiles");
+    let mut t = String::new();
+    gx_prog::op::disassemble(&got.ops, &mut t).expect("disassembles");
+    let loops: Vec<&str> = t
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("FOR_EACH_IN ")?.split(", ").nth(1))
+        .collect();
+    assert_eq!(loops.len(), 2, "{t}");
+    assert_ne!(loops.first(), loops.last(), "{t}");
 }

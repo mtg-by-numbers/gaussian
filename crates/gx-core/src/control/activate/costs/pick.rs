@@ -21,7 +21,7 @@ use gx_view::derive::{Buffer, View, ViewId};
 use super::super::super::combat::{SlotSet, members};
 use super::super::super::{Ctx, GameStore};
 use super::super::SLOT_WORDS;
-use super::{POOL_LEGS, power_x, tap, yard};
+use super::{POOL_LEGS, moved, power_x, tap, yard};
 
 /// Who pays: the activator, the source slot, whether the source is removed
 /// as "this" (no candidate for another leg, [`removes_self`]), and a slot to
@@ -35,7 +35,6 @@ struct FitCtx {
     n: usize,
     exclude_me: bool,
     taps: bool,
-    exiles: bool,
     /// The spell whose payment tapped permanents for convoke or improvise,
     /// none of which a leg that gives its objects up may take (0: none,
     /// `cast::convoke::spent`, CR 601.2g, 601.2h).
@@ -95,11 +94,11 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.filter.reads_x() && !gx_state::mutant::on("cost-x-unread") {
         fx.x = cx.cost_x;
     }
-    let (taps, exiles) = (tap::taps(l.kind), exiles(l.kind));
+    let taps = tap::taps(l.kind);
     let watched = if taps {
         tap::watched(cx, EventKind::Tap)
     } else {
-        (exiles || l.kind == leg::DISCARD) && tap::watched(cx, EventKind::ZoneMove)
+        gives_watched(cx, l.kind)
     };
     // CR 601.2g, 601.2h: a leg that gives its objects up takes none a payment
     // open below tapped for convoke or improvise (a counter leg keeps them).
@@ -122,7 +121,6 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             || spell_legs::taps_power(l.kind)
             || power_x::records(l.kind).is_some_and(|(_, other)| other),
         taps,
-        exiles,
         watched,
     }
 }
@@ -166,21 +164,7 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return false;
     }
-    // Engine point (CR 614.17b): a cost holding a discard that can't happen is payable.
-    if fcx.watched
-        && l.kind == leg::DISCARD
-        && tap::cant_discard(cx, si, who.0)
-        && !gx_state::mutant::on("cant-discard-cost-payable")
-    {
-        return false;
-    }
-    // CR 614.17b: an exile cost whose exile can't happen is no cost to pay with
-    // this object. Engine point: such a cost is still payable.
-    if fcx.watched
-        && fcx.exiles
-        && cant_exile(cx, si)
-        && !gx_state::mutant::on("cant-exile-cost-payable")
-    {
+    if fcx.watched && !fcx.taps && cant_give(cx, l.kind, si, who.0) {
         return false;
     }
     let prog = cx.env.derive.prog;
@@ -323,6 +307,53 @@ const fn exiles(k: u8) -> bool {
             | spell_legs::COLLECT_EVIDENCE
             | spell_legs::CRAFT_EXILE
     )
+}
+
+/// Whether leg kind `k` pays by sacrificing the chosen permanent (CR 701.21a).
+const fn sacrifices(k: u8) -> bool {
+    matches!(k, leg::SACRIFICE | leg::SACRIFICE_OTHER)
+}
+
+/// Whether leg kind `k` discards, sacrifices or exiles what is chosen and some
+/// replacement watches zone moves, so that [`cant_give`] has to be asked. A
+/// program without a card that forbids such a move (`Program::has_cant_move`)
+/// does not pull the index for it.
+pub(in crate::control) fn gives_watched<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    k: u8,
+) -> bool {
+    (exiles(k) || sacrifices(k) || k == leg::DISCARD)
+        && cx.env.derive.prog.has_cant_move()
+        && tap::watched(cx, EventKind::ZoneMove)
+}
+
+/// Whether the discard, sacrifice or exile by which `seat` would pay leg kind
+/// `k` with the object in `si` can't happen, so that it is no candidate
+/// (CR 614.17b, 601.2h). Expects `Chars` pulled.
+pub(in crate::control) fn cant_give<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    k: u8,
+    si: usize,
+    seat: u8,
+) -> bool {
+    // Engine points (CR 614.17b): such a cost is payable.
+    if k == leg::DISCARD {
+        tap::cant_discard(cx, si, seat) && !gx_state::mutant::on("cant-discard-cost-payable")
+    } else if sacrifices(k) {
+        moved::cant_sacrifice(cx, si)
+    } else {
+        exiles(k) && cant_exile(cx, si) && !gx_state::mutant::on("cant-exile-cost-payable")
+    }
 }
 
 /// Whether a `class::CANT` replacement drops the exile of the object in `si`

@@ -30,6 +30,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
+use super::super::activate::costs;
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, CURSOR, FLAGS, SEAT, abandon, ask, flag, obj, stage};
 use crate::act::Acted;
@@ -130,16 +131,16 @@ pub(in crate::control) fn cost_leg<
 
 /// The permanent in `si` as a candidate for leg `l` (CR 602.2b, 601.2h): on
 /// the battlefield, untapped (a tap leg only), not phased out, controlled by
-/// `seat`, passing the leg's filter, and not kept untapped by a `class::CANT`
-/// tap replacement (CR 101.2, 614.17c). Expects `Chars` pulled, and
-/// `ReplIndex` for a tap leg.
+/// `seat`, passing the leg's filter, and with `check` ([`watched`]) not one
+/// whose tap, discard, sacrifice or exile can't happen (CR 101.2, 614.17b).
+/// Expects `Chars` pulled, and `ReplIndex` for a tap leg.
 fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     seat: u8,
     l: &Leg,
     si: usize,
-    check_tap: bool,
+    check: bool,
 ) -> Option<ObjRef> {
     if super::behold_leg::auto_leg(l.kind) {
         return None;
@@ -184,7 +185,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return None;
     }
-    if check_tap && super::convoke::tap_prohibited(cx, si as u16) {
+    if check && cant_happen(cx, l, (si, non_bf), seat) {
         return None;
     }
     let obj = ObjRef {
@@ -220,6 +221,37 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     pf::test(&l.filter, &cand, &fx).then_some(obj)
 }
 
+/// Whether what leg `l` does with the object in `si`, which `off` says is a card in a hand or graveyard, can't happen
+/// (CR 101.2, 614.17b).
+fn cant_happen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    (si, off): (usize, bool),
+    seat: u8,
+) -> bool {
+    // A forage gives a graveyard card to exile, a Food to sacrifice (CR 701.61a).
+    let gives = match l.kind {
+        leg::TAP_UNTAPPED => return super::convoke::tap_prohibited(cx, si as u16),
+        spell_legs::FORAGE if off => spell_legs::EXILE_FROM_GRAVEYARD,
+        spell_legs::FORAGE => leg::SACRIFICE,
+        k => k,
+    };
+    costs::cant_give(cx, gives, si, seat)
+}
+
+/// Whether some replacement watches the event that pays leg `l`, so that
+/// [`fits`] has to ask whether it can happen (CR 614.17b).
+fn watched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+) -> Result<bool, StepError> {
+    match l.kind {
+        leg::TAP_UNTAPPED => super::convoke::pull_tap_repl(cx),
+        spell_legs::FORAGE => Ok(costs::gives_watched(cx, leg::SACRIFICE)),
+        k => Ok(costs::gives_watched(cx, k)),
+    }
+}
+
 /// Calls `f` with each candidate slot for leg `l`, ascending, until it
 /// returns false. Pulls `Chars` once and `ReplIndex` once.
 pub(in crate::control) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -233,7 +265,7 @@ pub(in crate::control) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         return Ok(());
     }
     cx.pull(ViewId::Chars)?;
-    let check_tap = l.kind == leg::TAP_UNTAPPED && super::convoke::pull_tap_repl(cx)?;
+    let check = watched(cx, l)?;
     let mut walk = if matches!(l.kind, leg::DISCARD | spell_legs::EXILE_FROM_HAND) {
         super::SlotWalk::hand(cx.g, seat)
     } else if matches!(
@@ -264,7 +296,7 @@ pub(in crate::control) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         w
     };
     while let Some(si) = walk.pop() {
-        if let Some(obj) = fits(cx, o, seat, l, usize::from(si), check_tap)
+        if let Some(obj) = fits(cx, o, seat, l, usize::from(si), check)
             && !f(obj)
         {
             return Ok(());
@@ -471,8 +503,8 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         .and_then(|s| u16::try_from(s).ok())
         .ok_or(StepError::OutOfRange)?;
     cx.pull(ViewId::Chars)?;
-    let check_tap = l.kind == leg::TAP_UNTAPPED && super::convoke::pull_tap_repl(cx)?;
-    let obj = fits(cx, o, seat, &l, usize::from(si), check_tap).ok_or(StepError::OutOfRange)?;
+    let check = watched(cx, &l)?;
+    let obj = fits(cx, o, seat, &l, usize::from(si), check).ok_or(StepError::OutOfRange)?;
     let (si, obj) = super::required_cost::first_instead(cx, o, seat, &l, (si, obj))?;
     if l.kind == spell_legs::BEHOLD {
         return super::behold_leg::behold(cx, f, obj);

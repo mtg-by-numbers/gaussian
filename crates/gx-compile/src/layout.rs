@@ -435,6 +435,19 @@ pub struct Row {
 }
 
 impl Row {
+    /// Whether some replacement of this face says that an object can't move out of the zone it is in
+    /// (`Program::has_cant_move`, CR 614.17): a printed one, or one its spell, an activated or a triggered ability
+    /// creates as it resolves.
+    pub fn cant_move(&self) -> bool {
+        let abilities = self.abilities.iter().map(|a| &a.created);
+        [&self.repl, &self.created]
+            .into_iter()
+            .chain(abilities)
+            .chain(self.triggers.iter().map(|t| &t.created))
+            .flatten()
+            .any(crate::replace::ReplDef::cant_move)
+    }
+
     /// What the loop fingerprint keeps of each this-turn tally for this card:
     /// the caps of its spell, abilities and triggers together
     /// (`Program::tally_clamp`; CR 104.4b, 733.4).

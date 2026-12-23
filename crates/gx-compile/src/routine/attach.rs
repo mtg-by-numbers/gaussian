@@ -228,11 +228,12 @@ pub(super) fn attach_any(
     else {
         return Err("engine:choose host set".into());
     };
-    let things = super::sacrifice::free_set(t, "choose host")?;
     let mark = t.next;
     let (h, w) = (t.reg()?, t.reg()?);
     let outer = t.pc();
-    t.lines.push(String::new());
+    // Names the hosts' set before `free_set` looks for another; its end follows below.
+    t.lines.push(format!("FOR_EACH_IN r{h}, s{hosts}, #0"));
+    let things = super::sacrifice::free_set(t, "choose host")?;
     members(filter, things, c, t)?;
     // Wrong compile (CR 608.2d): what cannot be attached to the host is a choice too.
     if !crate::toggle::on("attach-any-offers-what-cannot-be-attached") {

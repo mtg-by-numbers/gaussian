@@ -531,6 +531,9 @@ macro_rules! forward_program {
         fn name_count(&$s) -> u32 {
             $inner.name_count()
         }
+        fn has_cant_move(&$s) -> bool {
+            $inner.has_cant_move()
+        }
         fn has_repl_defs(&$s) -> bool {
             $inner.has_repl_defs()
         }

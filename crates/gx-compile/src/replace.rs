@@ -339,6 +339,14 @@ pub struct ReplDef {
     pub source: u16,
 }
 
+impl ReplDef {
+    /// Whether it says that an object can't move out of the zone it is in
+    /// ("can't be sacrificed", CR 614.17), and not only that it can't enter.
+    pub fn cant_move(&self) -> bool {
+        self.kind == kind::ZONE_MOVE && self.class == class::CANT && self.zq != ENTER
+    }
+}
+
 /// The zone-move class bit of battlefield to graveyard (`ZoneClass::Die`,
 /// CR 700.4).
 pub const DIE: u16 = 1 << 1;

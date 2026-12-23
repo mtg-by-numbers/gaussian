@@ -10,7 +10,8 @@ gx_alloc::install!();
 use gx_bench::real::RealBook;
 use gx_front::ir::ability::{Ability, Repl};
 use gx_front::ir::card::Card;
-use gx_front::ir::filter::CardType;
+use gx_front::ir::effect::Destination;
+use gx_front::ir::filter::{CardType, Filter, ObjRef, Zone};
 use gx_front::lower::{self, Lowered};
 use gx_front::ogram;
 use gx_state::event::EventKind;
@@ -326,4 +327,27 @@ fn ability_and_trigger_created_shields_prevent_expire_and_rollback() {
         assert_eq!(armed.disarm(), 0);
         assert!(*g == snap);
     }
+}
+
+/// CR 614.17b, 614.1a: a card that is exiled instead of dying, and one that says what can't enter, forbid no move out of a zone, so the costs of their game ask nothing before they take an object (`Program::has_cant_move`). No card of the
+/// bench decks forbids one either.
+#[test]
+fn a_program_that_only_redirects_moves_forbids_none() {
+    let b = book(&[
+        card(Repl::DiesInstead {
+            objects: Filter::SameObject(ObjRef::Source),
+            to: Destination::Exile,
+        }),
+        card(Repl::CantEnter {
+            cards: Filter::Type(CardType::Creature),
+            from: Some(Zone::Graveyard),
+        }),
+    ]);
+    assert!([1, 2].iter().all(|&c| b.repl_defs(c, 0)[0].kind == EventKind::ZoneMove));
+    assert!(!b.has_cant_move());
+    let Ok(real) = gx_bench::real_cmdr::load_fixed() else {
+        println!("bench decks: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    assert!(!real.book.has_cant_move());
 }

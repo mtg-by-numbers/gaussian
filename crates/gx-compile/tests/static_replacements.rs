@@ -495,3 +495,52 @@ fn a_prevention_during_your_turn_gates_its_recipient_code() {
     let host = inner(Filter::SameObject(ObjRef::AttachedToSource), None);
     assert!(compile_repl(Repl::OnYourTurn(Box::new(host))).is_err());
 }
+
+/// CR 614.17, 614.17b: a face says "can't move" with a printed definition or one its spell, an activated or a triggered
+/// ability creates. A card that exiles instead and one that can't enter say no such thing.
+#[test]
+fn a_row_knows_whether_it_forbids_a_move() {
+    use gx_compile::replace::{DIE, ENTER};
+    use gx_ir::ability::TriggerEvent;
+    let def = |class, zq| ReplDef {
+        kind: kind::ZONE_MOVE,
+        zq,
+        qualifier: qual::ANY,
+        class,
+        flags: 0,
+        routine: routine::code(routine::DROP, 0),
+        affected: filter::ANY,
+        source: filter::ANY,
+    };
+    let card = Card {
+        types: vec![CardType::Creature],
+        pt: Some((2, 2)),
+        abilities: vec![
+            Ability::Activated {
+                cost: Default::default(),
+                limits: Default::default(),
+                body: Default::default(),
+            },
+            Ability::Triggered {
+                event: TriggerEvent::BecomesBlocked(Filter::SameObject(ObjRef::Source)),
+                body: Default::default(),
+            },
+        ],
+        ..Card::default()
+    };
+    let plain = compile(&card, &Subtypes::default()).expect("the card compiles");
+    assert!(!plain.cant_move());
+    for (d, want) in [
+        (def(class::CANT, DIE), true),
+        (def(class::CANT, DIE | ENTER), true),
+        (def(class::CANT, ENTER), false),
+        (def(class::OTHER, DIE), false),
+    ] {
+        let mut rows = [plain.clone(), plain.clone(), plain.clone(), plain.clone()];
+        rows[0].repl.push(d);
+        rows[1].created.push(d);
+        rows[2].abilities[0].created.push(d);
+        rows[3].triggers[0].created.push(d);
+        assert!(rows.iter().all(|r| r.cant_move() == want), "{d:?}");
+    }
+}

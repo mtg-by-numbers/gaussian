@@ -67,6 +67,8 @@ pub struct OracleBook {
     /// each printed ability compiles to (`gx_compile::layout::ability_rows`);
     /// `None` when the face does not compile alone.
     printed: Vec<Vec<Option<Vec<lines::Line>>>>,
+    /// A stub card in the game forbids a move out of a zone (`Program::has_cant_move`): the book holds real cards only.
+    stub_cant_move: bool,
 }
 
 /// What the printed ability at a position of a face is.
@@ -200,10 +202,14 @@ impl Prog {
     }
 
     /// Notes that card id `card` is in the game (`ScenarioProgram::note_card`); an all-`oracle`
-    /// scenario has no coin or die stub.
+    /// scenario has no coin or die stub, but it may have one that forbids a move.
     pub fn note_card(&mut self, card: u16) {
-        if let Prog::Scen(p) = self {
-            p.note_card(card);
+        match self {
+            Prog::Scen(p) => p.note_card(card),
+            Prog::Real(b) => {
+                let defs = gx_view::repl_index::stub::defs(card);
+                b.stub_cant_move |= defs.iter().any(gx_view::repl_index::ReplDef::cant_move);
+            }
         }
     }
 
@@ -574,6 +580,7 @@ pub(super) fn build(
             subtypes,
             face_names,
             printed_loyalty,
+            stub_cant_move: false,
         })
     })
 }

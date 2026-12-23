@@ -277,6 +277,11 @@ impl Program for OracleBook {
         Some(def)
     }
 
+    /// As a real game answers it, so that scenarios on real cards take the same short way.
+    fn has_cant_move(&self) -> bool {
+        self.stub_cant_move || self.book.has_cant_move()
+    }
+
     fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef] {
         if matches!(
             self.mutation,
