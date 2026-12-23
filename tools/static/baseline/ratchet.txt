@@ -44,7 +44,6 @@ fn-complexity	gx-core	crates/gx-core/src/control/cast/candidates.rs	candidates_w
 fn-complexity	gx-core	crates/gx-core/src/control/cast/castable.rs	printed
 fn-complexity	gx-core	crates/gx-core/src/control/cast/convoke.rs	merge_slot_tap_pay
 fn-complexity	gx-core	crates/gx-core/src/control/cast/costmods.rs	Active::collect
-fn-complexity	gx-core	crates/gx-core/src/control/cast/costs.rs	list
 fn-complexity	gx-core	crates/gx-core/src/control/cast/origin/top_permit.rs	push
 fn-complexity	gx-core	crates/gx-core/src/control/choose.rs	enumerate
 fn-complexity	gx-core	crates/gx-core/src/control/combat/assign.rs	attacker
@@ -186,13 +185,11 @@ fn-length	gx-core	crates/gx-core/src/exec/effect.rs	Exec::add_effect_step
 fn-length	gx-core	crates/gx-core/src/exec/library.rs	Exec::put_onto_battlefield
 fn-length	gx-core	crates/gx-core/src/exec/library/scry.rs	Exec::scry_step
 fn-length	gx-core	crates/gx-core/src/exec/pay.rs	Exec::pay_step
-fn-length	gx-core	crates/gx-core/src/exec/query.rs	Exec::query_step
 fn-length	gx-core	crates/gx-core/src/exec/route.rs	Exec::family_step
 fn-length	gx-core	crates/gx-core/src/exec/sets/cast.rs	Exec::cast
 fn-length	gx-core	crates/gx-core/src/trigger/cond.rs	holds
 fn-length	gx-core	crates/gx-core/src/trigger/inherent.rs	combat_damage
 fn-length	gx-core	crates/gx-core/src/trigger/inherent.rs	resolve_effect
-fn-length	gx-core	crates/gx-core/src/trigger/keyword.rs	ward_on_targets
 fn-length	gx-core	crates/gx-core/src/trigger/program.rs	event_ok
 fn-length	gx-encode	crates/gx-encode/src/kit/decode.rs	decodes
 fn-length	gx-encode	crates/gx-encode/src/rows/v2.rs	<Rows2 as SeatEncoder>::encode
@@ -209,7 +206,6 @@ fn-length	gx-infer	crates/gx-infer/src/mlp/view.rs	Mlp::eval_view_impl
 fn-length	gx-log	crates/gx-log/src/replay/words.rs	apply
 fn-length	gx-oracle	crates/gx-oracle/src/vizier/case.rs	Reader::card
 fn-length	gx-oracle	crates/gx-oracle/src/vizier/case.rs	read
-fn-length	gx-oracle	crates/gx-oracle/src/vizier/case/act.rs	Reader::action
 fn-length	gx-oracle	crates/gx-oracle/src/vizier/text.rs	lex
 fn-length	gx-prog	crates/gx-prog/src/filter/eval.rs	lhs
 fn-length	gx-run	crates/gx-run/src/pair/census.rs	Census::decision
