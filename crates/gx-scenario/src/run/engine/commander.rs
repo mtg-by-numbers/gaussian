@@ -125,6 +125,7 @@ impl<G: Layout> Game<G> {
     /// Re-binds every handle to its card's current object (CR 400.7), for
     /// harnesses whose aliases name the physical card across zone changes.
     pub(super) fn rebind_handles(&mut self) {
+        self.follow_melds();
         let names: Vec<String> = self.handles.keys().cloned().collect();
         self.rebind_named(&names);
     }

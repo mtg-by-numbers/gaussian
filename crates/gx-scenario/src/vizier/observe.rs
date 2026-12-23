@@ -56,22 +56,17 @@ impl Driver<'_> {
             labels: self.case.labels.clone(),
             ..Obs::default()
         };
-        let gen_alias = token_aliases(&r.zones, &self.primary, &self.named_handles());
+        let loose = self.eng.loose_meld_cards();
+        let gen_alias = token_aliases(&r.zones, &self.primary, &self.named_handles(), &loose);
         for (z, seat, objs) in &r.zones {
             let mut names = Vec::new();
             for o in objs {
-                let alias = match o.handles.iter().find_map(|h| self.primary.get(h)) {
-                    Some(a) => a.clone(),
-                    None if o.token() || (*z == Zone::Stack && o.stack_ability) => gen_alias
-                        .get(&o.slot)
-                        .cloned()
-                        .ok_or_else(|| Refusal::fault("missing generated alias"))?,
-                    None => {
-                        return Err(Refusal::unsupported(
-                            "fact:unnamed-object",
-                            format!("{z:?}"),
-                        ));
-                    }
+                let named = o.handles.iter().find_map(|h| self.primary.get(h));
+                let Some(alias) = named.or_else(|| gen_alias.get(&o.slot)).cloned() else {
+                    return Err(Refusal::unsupported(
+                        "fact:unnamed-object",
+                        format!("{z:?}"),
+                    ));
                 };
                 obs.objects
                     .push(object(&alias, o, *z, *seat, &self.case.labels, r.turn));

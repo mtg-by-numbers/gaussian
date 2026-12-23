@@ -342,6 +342,8 @@ impl Driver<'_> {
                 }
                 self.apply(*by, Verb::Play, args)
             }
+            // The one card that could meld was taken with no question asked.
+            Act::Choose { value, .. } if self.melded_already(value)? => Ok(()),
             Act::Choose { by, value } => self.library_choose(*by, value),
             Act::ChooseMany { by, picks } => self.library_choose_many(at, *by, picks),
             Act::ChooseOrdered { by, picks } => self.choose_ordered_library(*by, picks),

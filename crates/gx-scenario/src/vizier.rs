@@ -19,6 +19,7 @@ mod division;
 mod drive;
 mod forms;
 mod library;
+mod meld;
 mod moot;
 mod observe;
 mod pay_pick;

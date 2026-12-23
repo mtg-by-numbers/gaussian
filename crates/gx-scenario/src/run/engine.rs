@@ -31,6 +31,7 @@ mod ext;
 mod flags;
 mod follow;
 mod may;
+mod meld;
 mod mutant;
 mod observe;
 mod ops;
@@ -177,6 +178,8 @@ pub struct Game<G: Layout> {
     /// abilities): once their object ceases to exist, they never follow
     /// another slot with the same card id (CR 111.7, 400.7).
     pinned_handles: BTreeSet<String>,
+    /// Handles that name a melded permanent ([`meld`]).
+    melds: BTreeMap<String, meld::Meld>,
     /// The last card id given out: one id per setup card (a stub keeps its own).
     cards: u16,
     counters: BTreeMap<String, u8>,
@@ -453,30 +456,6 @@ impl<G: Layout> Game<G> {
     fn live_slot(&mut self, h: &str) -> Option<usize> {
         let o = self.bound(h)?.obj;
         store::resolve(self.g.regions().slots, o).map(usize::from)
-    }
-
-    /// The slot that holds the handle's card now, wherever it went. A move
-    /// keeps the slot (it bumps the incarnation, CR 400.7), so the setup
-    /// slot still holding the card is it; after a shuffle permuted library
-    /// slots (D20) the card is found by its id, and two cards sharing one
-    /// (copies of a stub) are then ambiguous: no answer.
-    fn follow(&mut self, h: &str) -> Option<usize> {
-        if self.pinned_handles.contains(h) {
-            return self.live_slot(h);
-        }
-        let b = self.bound(h)?;
-        if b.obj.incarnation == ext::AWAITED {
-            return None;
-        }
-        let r = self.g.regions();
-        let held =
-            |i: usize| !zone::bit(r.free, i) && r.slots.get(i).is_some_and(|s| s.card == b.card);
-        let at = usize::from(b.obj.slot);
-        if held(at) {
-            return Some(at);
-        }
-        let all: Vec<usize> = (0..r.slots.len()).filter(|&i| held(i)).collect();
-        self.unclaimed(h, &all)
     }
 
     /// An `op` action as a one-op routine through `exec`.
