@@ -34,4 +34,5 @@ files! {
     seat_fair = "seat_fair.rs",
     train_record = "train_record.rs",
     two_seat_net = "two_seat_net.rs",
+    watched_games = "watched_games.rs",
 }

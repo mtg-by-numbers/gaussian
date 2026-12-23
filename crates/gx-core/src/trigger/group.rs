@@ -7,8 +7,8 @@ use super::{
 use gx_state::event::emit::{
     TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend as pbit, pending_to_bytes,
 };
-use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
-use gx_state::journal::{FullLog, Journal};
+use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, emit, stack_word};
+use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::store::d08_triggers::{Pending, TrigEntry};
 use gx_view::derive::{Buffer, Program, Source};
 use gx_view::trig_index::{self, ABILITY_RECORD, TrigIndex, flags};
@@ -52,6 +52,13 @@ fn same_key(idx: &TrigIndex<'_>, x: u16, entry: u16) -> bool {
     x == entry || same_ability(&idx.entry(x as usize), &idx.entry(entry as usize))
 }
 
+/// Engine point (CR 603.2d): wrong, each extra copy of a match counts as a member of its
+/// own, and takes a real member's room. Debug builds only.
+#[inline]
+fn copies_count() -> bool {
+    gx_state::mutant::on("extra-copies-count-as-members")
+}
+
 /// Counts members already recorded in `m` for batch entry `entry`'s ability
 /// and reports whether `subject` is already among them.
 pub(super) fn count_in(
@@ -68,10 +75,9 @@ pub(super) fn count_in(
             // An extra copy of a match (CR 603.2d) repeats its subject: one member.
             // `again::repeat` puts the copies directly behind their match, and a
             // later member goes to the end, so the neighbour tells a copy.
-            // Engine point (CR 603.2d): each copy counts as a member of its own.
             let copy = before
                 .is_some_and(|y| (y.entry, y.row, y.subject) == (x.entry, x.row, x.subject))
-                && !gx_state::mutant::on("extra-copies-count-as-members");
+                && !copies_count();
             if !copy {
                 n += 1;
             }
@@ -91,19 +97,19 @@ type Member = (u32, u8, bool);
 
 /// Collects up to `stack_word::MAX_RUN` (32) distinct members for `leader` and
 /// its continuations in `m`: every `BATCH_CONT` match of the leader's ability,
-/// whichever of its index entries matched (CR 603.2c, 603.10c). Beyond 32
-/// distinct objects in one batch, members past the 32nd are dropped rather
-/// than stalling the batch.
+/// whichever of its index entries matched (CR 603.2c, 603.10c). The effect acts on
+/// every member (CR 608.2c), so a group past 32, more than one `targets` run holds,
+/// is a counted stall, never a short group.
 fn collect_members(
     idx: &TrigIndex<'_>,
     rows: &[Event],
     m: &Matches,
     leader: usize,
-) -> ([Member; stack_word::MAX_RUN], usize) {
+) -> Result<([Member; stack_word::MAX_RUN], usize), TrigError> {
     let slice = m.as_slice();
     let mut members = [(0u32, 0u8, false); stack_word::MAX_RUN];
     let Some(&head) = slice.get(leader) else {
-        return (members, 0);
+        return Ok((members, 0));
     };
     let mut count = 0usize;
     let head_row = rows.get(head.row as usize);
@@ -141,7 +147,11 @@ fn collect_members(
             break;
         }
         let Some(dst) = members.get_mut(count) else {
-            break;
+            return Err(TrigError::Emit(EmitError::Capacity(CapacityExceeded {
+                what: Capacity::Pool,
+                need: stack_word::MAX_RUN as u32 + 1,
+                free: stack_word::MAX_RUN as u32,
+            })));
         };
         let ev = rows.get(x.row as usize).copied().unwrap_or(Event::ZERO);
         *dst = (
@@ -151,7 +161,7 @@ fn collect_members(
         );
         count += 1;
     }
-    (members, count)
+    Ok((members, count))
 }
 
 fn stage_head_lki<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
@@ -212,7 +222,7 @@ where
     };
     let (members, count) = {
         let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
-        collect_members(&idx, rows, m, leader)
+        collect_members(&idx, rows, m, leader)?
     };
     if count == 0 {
         return Ok(());
@@ -280,8 +290,8 @@ where
 }
 
 /// Appends a continuation member for a `GROUP` batch entry that already has a
-/// leader in `m`, deduplicating by `subject` and capping at 32 distinct members
-/// without stalling.
+/// leader in `m`, deduplicating by `subject`. It counts no limit: these members may
+/// belong to several leaders, and [`collect_members`] sizes each leader's own group.
 pub(super) fn append_continuation(
     idx: &TrigIndex<'_>,
     m: &mut Matches,
@@ -295,7 +305,10 @@ pub(super) fn append_continuation(
     }
     let (entry, row) = (entry as u16, row as u16);
     let (n, seen) = count_in(idx, m, entry, subject);
-    if seen || n >= stack_word::MAX_RUN {
+    // Engine points (wrong): the last members are dropped once the members of every
+    // attacked player (CR 508.3b), or those and the extra copies (CR 603.2d), are 32.
+    let shared = || gx_state::mutant::on("attack-groups-share-one-room") || copies_count();
+    if seen || (n >= stack_word::MAX_RUN && shared()) {
         return Ok(());
     }
     m.push(Match {

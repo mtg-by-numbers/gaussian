@@ -227,6 +227,21 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         self
     }
 
+    /// [`Self::with_repeat_guard`] for a driver that builds a searcher per
+    /// decision: `hist` is what [`Self::history`] gave for `seat` after its
+    /// last run. Without it the guard forgets the game with the searcher (#6578).
+    pub fn guarded_by(mut self, seat: u8, hist: TurnHistory) -> Self {
+        if let Some(h) = self.repeat.get_mut(usize::from(seat)) {
+            *h = hist;
+        }
+        self.with_repeat_guard()
+    }
+
+    /// `seat`'s turn history after the last run ([`Self::guarded_by`]).
+    pub fn history(&self, seat: u8) -> TurnHistory {
+        self.repeat[usize::from(seat) % SEATS]
+    }
+
     /// The evaluator `Leaf::Mix` scores with ([`Evaluator::default`], the
     /// played leaf, until set).
     pub fn with_eval(mut self, eval: Evaluator) -> Self {

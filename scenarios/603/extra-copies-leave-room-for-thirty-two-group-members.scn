@@ -1,8 +1,7 @@
 # Four seats, p1 controls a watcher of one or more creatures entering and a
 # permanent that makes it trigger an additional time. One spell returns
-# thirty-three creatures at once. A group holds 32 members, and the extra copy
-# of the leader is not a member: each of the two triggers counts 32, so p1
-# gains 64 (CR 603.2c, 603.2d).
+# thirty-two creatures at once. The extra copy of the leader is not a member:
+# each of the two triggers counts all 32, so p1 gains 64 (CR 603.2c, 603.2d).
 scenario extra-copies-leave-room-for-thirty-two-group-members
 cites 603.2c 603.2d
 source cr-rule 603.2d
@@ -17,7 +16,7 @@ def "Marsh Vole" creature 2/2
 [setup]
 card p1 battlefield "Hearth Tally"
 card p1 battlefield "Echo Banner"
-card p1 graveyard "Marsh Vole" x 33
+card p1 graveyard "Marsh Vole" x 32
 card p1 hand "Mass Return" as @ret
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
@@ -34,7 +33,7 @@ p3 pass
 p4 pass
 
 [expect]
-count p1 battlefield 35
+count p1 battlefield 34
 events TriggerPend 2
 decision p1 trigger-order
 

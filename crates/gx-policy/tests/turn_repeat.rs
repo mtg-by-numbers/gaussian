@@ -7,7 +7,7 @@ gx_alloc::install!();
 
 use gx_compile::layout::types::{ARTIFACT, SORCERY};
 use gx_core::control::game::{self, Options, Setup};
-use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step};
 use gx_core::legal::operand::{Action, decode};
 use gx_core::legal::{self, class, class_of};
 use gx_encode::facts::CardFacts;
@@ -207,4 +207,48 @@ fn rolled_back_cast_via_wrong_colour_filter_does_not_loop() {
     assert!(done_h && casts_h == 1, "hbot: done={done_h} casts={casts_h}");
     let (done_v, _, casts_v, _) = run_seat0(&setup, core::array::from_fn(|_| Heuristic::new()));
     assert!(done_v && casts_v == 1, "heuristic: done={done_v} casts={casts_v}");
+}
+
+/// Asks a fresh `hbot` one optional yes/no per entry of `lives`, at that life
+/// total and with a priority decision before each: its answers.
+fn optional(lives: &[i32]) -> Vec<u16> {
+    let book = Book::new();
+    let facts = CardFacts::build(&book, 10);
+    let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+    let mut x = Box::new(Scratch::ZERO);
+    g.set_rng(&Xoshiro256::from_seed(7));
+    let decks: [&[u16]; 4] = [&DECK; 4];
+    let (mut src, mut log) = (StoreRng, ());
+    let mut env = Env::new(&mut src, &book, &mut *x);
+    let mut cx = Ctx::<J, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+    let setup = Setup { decks: &decks, life: 20, format: 0 };
+    game::start_with(&mut cx, &setup, Options { autopay: true }).unwrap();
+    let o = step::<J, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut Env::new(&mut StoreRng, &book, &mut *x)).unwrap();
+    let Outcome::Decision(mut dec) = o else { panic!("a decision") };
+    gx_view::chars::pull(&*g, &mut *d, &book, &mut *x).expect("chars");
+    let mut hbot = Hbot::new();
+    hbot.reset(7, dec.answerer);
+    let mut ask = |g: &mut St, kind, topic, codes: &[u32]| {
+        (dec.kind, dec.topic, dec.count) = (kind, topic, codes.len() as u16);
+        let cx = gx_policy::Ctx { seed: 7, seat: dec.answerer, ordinal: 0, turn: g.turn_plan.turn_no };
+        let attach = Attach { names: &[], facts: Some(&facts) };
+        gx_policy::answer_with_facts(&mut hbot, g, Some(d.view()), &dec, codes, &cx, attach)
+    };
+    lives
+        .iter()
+        .map(|&life| {
+            g.seats[0].life = life;
+            ask(&mut g, DecisionKind::Priority, Topic::Plain, &[legal::code(class::PASS, 0)]);
+            let yes_no = [legal::code(class::CHOOSE, 0), legal::code(class::CHOOSE, 1)];
+            ask(&mut g, DecisionKind::Choose, Topic::YesNo, &yes_no)
+        })
+        .collect()
+}
+
+/// #6577: a loop of optional triggers and state-based choices ends only when
+/// its owner says no (CR 732.2a, 104.4b).
+#[test]
+fn an_optional_choice_that_led_back_to_its_state_is_declined() {
+    assert_eq!(optional(&[20, 20, 20]), [1, 0, 0]);
+    assert_eq!(optional(&[20, 21, 22, 23]), [1; 4], "each yes changed something");
 }

@@ -60,6 +60,7 @@ pub mod registry;
 pub mod repeat;
 pub mod replay;
 pub mod seed;
+pub mod watch;
 pub mod with_facts;
 
 use gx_core::control::{Decision, DecisionKind};

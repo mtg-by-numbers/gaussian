@@ -9,6 +9,7 @@
 //! | Rule | Answer | Reason | CR |
 //! |---|---|---|---|
 //! | an optional trigger | yes: the listed `CHOOSE \| 1` | an offered effect that costs nothing is taken; a "you may pay" ask is only posed when the payer can pay it | 603.3b, 608.2d, 118.12 |
+//! | an optional choice taken before at this very state, this turn | no: the listed `CHOOSE \| 0` | taking it led back to itself, and only the seat's own "no" ends a loop of optional choices (#6577) | 732.2a, 104.4b |
 //! | a commander's return | the command zone: the listed `CHOOSE \| 1` | the offer is posed only for a commander in a graveyard or exile (903.9a), and the command zone is where it is castable from | 903.9a, 903.8 |
 //! | the legend rule | the first listed | the rule keeps one of the seat's own; nothing here distinguishes them, and nothing draws | 704.5j |
 //! | a mode or a share | the first listed | gorge answers the first of `Min` options in offer order | 700.2, 601.2b |
@@ -40,9 +41,12 @@ use gx_core::legal::{class, class_of};
 use gx_encode::{Pending, SeatView};
 
 use super::board::Board;
+use crate::repeat::TurnHistory;
 
 /// The `CHOOSE` argument of "yes" (`control/choose::flow`).
 const YES: u32 = 1;
+/// The `CHOOSE` argument of "no".
+const NO: u32 = 0;
 
 /// The listed number a 903.9a answer puts the commander in the command zone
 /// with (`control/commander.rs`: `CHOOSE | 0` stays, `CHOOSE | 1` moves).
@@ -61,14 +65,25 @@ fn trigger_order(b: &Board) -> Option<usize> {
     best.map(|(_, i)| i)
 }
 
-/// Yes (CR 608.2d, 118.12): the listed `CHOOSE | 1`.
-fn yes(p: &Pending<'_>) -> Option<usize> {
-    // `CHOOSE | 0` is no and `CHOOSE | 1` is yes (`control/choose::flow`).
-    let o = p
-        .codes
+/// The listed `CHOOSE | arg`.
+fn listed(p: &Pending<'_>, arg: u32) -> Option<usize> {
+    p.codes
         .iter()
-        .position(|&c| class_of(c) == class::CHOOSE && gx_core::legal::arg_of(c) == YES)?;
-    Some(o)
+        .position(|&c| class_of(c) == class::CHOOSE && gx_core::legal::arg_of(c) == arg)
+}
+
+/// An optional choice: yes (CR 608.2d, 118.12), unless the yes already led
+/// back to this state this turn (CR 732.2a, 104.4b).
+pub(super) fn optional(
+    v: &SeatView<'_>,
+    p: &Pending<'_>,
+    repeat: &mut TurnHistory,
+) -> Option<usize> {
+    let yes = listed(p, YES)?;
+    if repeat.taken_before(v) {
+        return listed(p, NO).or(Some(yes));
+    }
+    Some(yes)
 }
 
 /// A state-based choice: a commander's return goes to the command zone
@@ -97,7 +112,6 @@ pub(super) fn choose(v: &SeatView<'_>, p: &Pending<'_>, b: &Board) -> Option<usi
         return trigger_order(b);
     }
     match p.topic {
-        Topic::YesNo => yes(p),
         Topic::StateBased => state_based(v, p),
         Topic::Announce => first_listed(p),
         Topic::Permanent => super::price::choose(v, p),
