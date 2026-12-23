@@ -61,6 +61,27 @@ fn take(at: &At, how: How, set: u32) -> At {
     }
 }
 
+/// Every pool after `fee` is paid from `pool`, one unit for each pip.
+fn spent(fee: &Fee, pool: Pool) -> BTreeSet<Pool> {
+    let mut pips: Vec<u8> = (0..6).flat_map(|t| vec![1 << t; fee.pips[t].into()]).collect();
+    pips.extend(vec![63; fee.pips[7].into()]);
+    pips.extend((fee.either != 0).then_some(fee.either));
+    let cells = if fee.admit & 1 << LIMITED != 0 { 12 } else { 6 };
+    pips.iter().fold(BTreeSet::from([pool]), |all, mask| {
+        let one = |p: &Pool| {
+            let p = *p;
+            let from = (0..cells).filter(|k| mask >> (k % 6) & 1 != 0 && p[*k] > 0);
+            from.map(|k| {
+                let mut q = p;
+                q[k] -= 1;
+                q
+            })
+            .collect::<Vec<_>>()
+        };
+        all.iter().flat_map(one).collect()
+    })
+}
+
 /// Every position after one activation of ability `i` of `q`.
 fn activate(q: &Question<'_>, at: &At, i: usize) -> Vec<At> {
     let (u, me) = (q.uses[i], 1u32 << q.uses[i].obj);
@@ -70,11 +91,15 @@ fn activate(q: &Question<'_>, at: &At, i: usize) -> Vec<At> {
     }
     let mut s = *at;
     s.life -= u32::from(u.life);
-    s.done[i] += 1;
+    s.done[i] += u8::from(u.most != NO_LIMIT);
     s.late |= u.late;
     s.help += u.add.generic;
     s.tapped |= if u.tap { me } else { 0 };
     let mut out = vec![s];
+    if u.fee > 0 {
+        let pools = spent(&q.fees[usize::from(u.fee) - 1], at.pool);
+        out = pools.into_iter().map(|pool| At { pool, ..s }).collect();
+    }
     for t in u.takes.iter().filter(|t| t.n > 0) {
         // This source is given to `{T}` or to its own sacrifice, not to a second part.
         let own = u.leaves && t.how != How::Tap;
@@ -189,6 +214,7 @@ impl Dice {
 /// the question with no total yet. Objects of one kind have the same abilities.
 struct Dealt {
     uses: Vec<Use>,
+    fees: Vec<Fee>,
     own: Vec<Take>,
     yard: u32,
     tapped: u32,
@@ -197,7 +223,7 @@ struct Dealt {
     pool: [u32; mana::CELLS],
 }
 
-fn deal(d: &mut Dice, most: u64) -> Dealt {
+fn deal(d: &mut Dice, most: u64, paid: bool) -> Dealt {
     let n = 2 + d.of(most - 1) as usize;
     let kinds: Vec<u64> = (0..n).map(|_| d.of(4)).collect();
     let of = |k: u64| (0..n).filter(|&i| kinds[i] == k).fold(0u32, |s, i| s | 1 << i);
@@ -218,6 +244,18 @@ fn deal(d: &mut Dice, most: u64) -> Dealt {
         }
         y
     };
+    // Up to three mana costs of one to three pips: a type, a hybrid of two, or generic.
+    let fee = |d: &mut Dice| {
+        let mut f = Fee { admit: if d.one_in(3) { 1 << LIMITED } else { 0 }, ..Fee::default() };
+        f.pips[[2, 3, 4, 5, 7, 7, 7][d.of(7) as usize]] += 1 + u8::from(d.one_in(4));
+        match d.of(8) {
+            0 => f.pips[2] += 1,
+            1 | 2 => (f.pips, f.either) = ([0; 8], if d.one_in(2) { 0b1100 } else { 0b10100 }),
+            _ => {}
+        }
+        f
+    };
+    let fees: Vec<Fee> = if paid { (0..3).map(|_| fee(d)).collect() } else { vec![] };
     // Kinds 0 to 2 are permanents with zero to two abilities, kind 3 a card in the graveyard.
     let mut made = vec![vec![]; 4];
     for acts in made.iter_mut().take(3) {
@@ -233,7 +271,23 @@ fn deal(d: &mut Dice, most: u64) -> Dealt {
             u.life = if d.one_in(5) { 1 + d.of(2) as u16 } else { 0 };
             u.most = if d.one_in(4) { 1 } else { 6 };
             u.add = mana_of(d);
+            u.fee = if paid && d.of(5) < 3 { 1 + d.of(3) as u8 } else { 0 };
             acts.push(u);
+        }
+        // Mana for mana, as often as wanted.
+        if paid && d.one_in(4) {
+            let mut add = mana_of(d);
+            (add.words[1], add.n) = (0, add.n.min(1));
+            if add.words[0] != 0 {
+                add.words[0] = mana::word(mana::key_of(add.words[0]), 1);
+            }
+            let life = u16::from(d.one_in(5));
+            let fee = 1 + d.of(3) as u8;
+            let most = if d.one_in(3) { 1 + d.of(2) as u8 } else { NO_LIMIT };
+            if most != NO_LIMIT {
+                add = mana_of(d);
+            }
+            acts.push(Use { fee, most, life, add, ..Use::default() });
         }
         if d.one_in(4) {
             let add = Yield { generic: 1, ..Yield::default() };
@@ -254,15 +308,16 @@ fn deal(d: &mut Dice, most: u64) -> Dealt {
     }
     let tapped = if d.one_in(3) { 1 << d.of(n as u64) } else { 0 };
     let delve = if d.one_in(4) { of(3) } else { 0 };
-    Dealt { uses, own, yard: of(3), tapped, delve, life: d.of(5) as u32, pool }
+    Dealt { uses, fees, own, yard: of(3), tapped, delve, life: d.of(5) as u32, pool }
 }
 
 /// Asks `boards` dealt positions about the totals near what they reach: the disagreements, and how
 /// often each answer was given.
-fn search(boards: u64, seed: u64, most: u64) -> (Vec<String>, BTreeMap<String, u32>) {
+fn search(boards: u64, seed: u64, most: u64, paid_for: bool) -> (Vec<String>, BTreeMap<String, u32>) {
     let (mut d, mut wrong, mut by) = (Dice(seed), vec![], BTreeMap::new());
+    let mut largest = 0;
     for _ in 0..boards {
-        let b = deal(&mut d, most);
+        let b = deal(&mut d, most, paid_for);
         let admit = if d.one_in(2) { 1 << LIMITED } else { 0 };
         let mut q = Question {
             pool: b.pool,
@@ -270,7 +325,7 @@ fn search(boards: u64, seed: u64, most: u64) -> (Vec<String>, BTreeMap<String, u
             total: [0; 8],
             admit,
             uses: &b.uses,
-            fees: &[],
+            fees: &b.fees,
             own: &b.own,
             tapped: b.tapped & !b.yard,
             gone: 0,
@@ -292,6 +347,7 @@ fn search(boards: u64, seed: u64, most: u64) -> (Vec<String>, BTreeMap<String, u
             q.total = t;
             let mut plan = Plan::NONE;
             let (got, want) = (judge(&q, &mut plan), all.iter().any(|a| paid(&q, a)));
+            largest = largest.max(plan.leaves.into());
             *by.entry(format!("{got:?} {want}")).or_default() += 1;
             let ok = match got {
                 Answer::Yes => {
@@ -307,16 +363,26 @@ fn search(boards: u64, seed: u64, most: u64) -> (Vec<String>, BTreeMap<String, u
             }
         }
     }
+    by.insert("largest".into(), largest);
     (wrong, by)
 }
 
 /// CR 601.2g, 601.2h, 602.2b, 605.3a, 118.3, 119.4: dealt questions, every order played out.
 #[test]
 fn dealt_questions_are_answered_as_they_play_out() {
-    let (wrong, by) = search(3_000, 11, 5);
+    let (wrong, by) = search(3_000, 11, 5, false);
     println!("{by:?}");
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong[..wrong.len().min(5)].join("\n"));
     assert!(by["Yes true"] > 5_000 && by["No false"] > 2_000, "{by:?}");
+}
+
+/// CR 601.2g, 602.2b, 605.3a, 107.4e, 106.6: the same where mana abilities cost mana.
+#[test]
+fn dealt_questions_with_mana_costs_are_answered_as_they_play_out() {
+    let (wrong, by) = search(1_500, 21, 5, true);
+    println!("{by:?}");
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong[..wrong.len().min(5)].join("\n"));
+    assert!(by["Yes true"] > 2_500 && by["No false"] > 1_000, "{by:?}");
 }
 
 /// [`dealt_questions_are_answered_as_they_play_out`] on `GX_PAY_BOARDS` questions of up to
@@ -326,7 +392,7 @@ fn dealt_questions_are_answered_as_they_play_out() {
 fn more_dealt_questions() {
     let var = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
     let (n, seed) = (var("GX_PAY_BOARDS", 50_000), var("GX_PAY_SEED", 12));
-    let (wrong, by) = search(n, seed, var("GX_PAY_MAX", 6));
+    let (wrong, by) = search(n, seed, var("GX_PAY_MAX", 6), var("GX_PAY_FEES", 1) != 0);
     println!("{by:?}");
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong[0]);
 }
@@ -447,6 +513,63 @@ fn what_helps_to_pay_comes_after_the_mana() {
     let exile = Use { takes: costs(0b10, How::Exile), ..outlet };
     assert_eq!(delve(&[exile], 2), Answer::Yes);
     assert_eq!(delve(&[exile], 3), Answer::No);
+}
+
+/// CR 601.2g, 602.2b, 605.3a: mana made pays for more mana, never for itself or in a circle, and
+/// in the order that works.
+#[test]
+fn mana_pays_for_mana_made_after_it() {
+    let one = Fee { pips: generic(1), ..Fee::default() };
+    let black = Fee { pips: PAY_B, ..one };
+    let snow = Fee { pips: [0, 0, 0, 0, 0, 0, 1, 0], ..one };
+    let hybrid = Fee { pips: [0; 8], either: 1 << B | 1 << G, ..one };
+    let limited = Fee { admit: 1 << LIMITED, ..one };
+    let fees = [one, black, snow, hybrid, limited];
+    let ask = |uses: &[Use], total| {
+        let q = Question {
+            pool: [0; mana::CELLS],
+            life: 1,
+            total,
+            admit: 0,
+            uses,
+            fees: &fees,
+            own: &[],
+            tapped: 0,
+            gone: 0,
+            yard: 0,
+            delve: 0,
+            fed: false,
+            more: false,
+        };
+        let mut plan = Plan::NONE;
+        let a = judge(&q, &mut plan);
+        assert!(a != Answer::Yes || played(&q, &plan), "{:?}", plan.steps());
+        a
+    };
+    let paid = |fee, u: Use| Use { fee, ..u };
+    // {1}, {T}: two mana. Alone, or two in a circle, it adds nothing.
+    let (rock, other) = (paid(1, taps(0, B, 2)), paid(1, taps(1, G, 2)));
+    assert_eq!(ask(&[rock], generic(1)), Answer::No);
+    assert_eq!(ask(&[rock, other], generic(1)), Answer::No);
+    let land = taps(2, G, 1);
+    assert_eq!(ask(&[rock, land], generic(2)), Answer::Yes);
+    assert_eq!(ask(&[rock, land], generic(3)), Answer::No);
+    assert_eq!(ask(&[rock, other, land], generic(3)), Answer::Yes);
+    assert_eq!(ask(&[rock, other, land], generic(4)), Answer::No);
+    // Of two with typed costs only one can go first.
+    let second = paid(2, taps(1, G, 2));
+    assert_eq!(ask(&[second, rock, land], [0, 0, 0, 0, 2, 0, 0, 1]), Answer::Yes);
+    assert_eq!(ask(&[second, rock, land], [0, 0, 2, 0, 1, 0, 0, 0]), Answer::No);
+    // A cost of its own kind: snow, a hybrid symbol, restricted mana.
+    let unit_of = |key| Use { add: Yield { words: [mana::word(key, 1), 0], ..Yield::default() }, ..land };
+    let cold = unit_of(mana::key(0, G, mana::GENERIC | mana::SNOW));
+    let bound = unit_of(unit(G, 1));
+    assert_eq!(ask(&[paid(3, rock), cold], PAY_B), Answer::Yes);
+    assert_eq!(ask(&[paid(3, rock), land], PAY_B), Answer::No);
+    assert_eq!(ask(&[paid(4, rock), land], PAY_B), Answer::Yes);
+    assert_eq!(ask(&[paid(4, rock), taps(2, 5, 1)], PAY_B), Answer::No);
+    assert_eq!(ask(&[paid(5, rock), bound], PAY_B), Answer::Yes);
+    assert_eq!(ask(&[rock, bound], PAY_B), Answer::No);
 }
 
 /// CR 602.2b, 605.3a: an ability only its mana cost limits turns as much mana as there is, and a

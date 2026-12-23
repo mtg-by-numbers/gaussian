@@ -447,6 +447,14 @@ impl Hand {
         f(&mut Ctx::new(&mut self.g, &mut self.d, &mut log, &mut env))
     }
 
+    /// What the payment judge says of the payment this game stands in, or of each option of its question
+    /// (`--judged`); nothing for any other question.
+    pub fn told(&mut self) -> Vec<activate::Said> {
+        let mut out = vec![];
+        self.cx(|cx| activate::told(cx, &mut |s| out.push(s)));
+        out
+    }
+
     /// The mana abilities seat 1's sources print, as `code:shape` (`--windows`): `t` for `{T}`,
     /// `c` for a mana cost, then the kind of each other cost.
     pub fn mana_shapes(&self) -> Vec<String> {

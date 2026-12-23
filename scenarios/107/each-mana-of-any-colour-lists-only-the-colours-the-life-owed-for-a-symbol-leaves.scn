@@ -1,0 +1,63 @@
+# p1 at 4 life casts a real instant for {3} and two symbols, each {R} or 2 life (Oracle id
+# 9d7624ea-ffff-470b-928b-bbac66ddbd1c), one announced as life and one as mana, with two basic
+# lands that add {G}, a real creature that adds two mana in any combination of colours for {T} and
+# three cards of the graveyard (Oracle id 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5), and a real creature
+# that adds {R} for 3 life (Oracle id 826d4279-1576-4898-a1c2-26fd547fb0d0). Of the 4 life 2 are owed
+# for the symbol, so 3 cannot be paid (CR 107.4f, 119.4): the red mana comes from the first creature
+# alone. After a blue one only red is listed (CR 601.2g).
+scenario each-mana-of-any-colour-lists-only-the-colours-the-life-owed-for-a-symbol-leaves
+cites 107.4f 601.2g
+source cr-rule 107.4f
+seats 2
+format duel
+tag cast mana graveyard oracle
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle 826d4279-1576-4898-a1c2-26fd547fb0d0
+def "Card D" oracle 9d7624ea-ffff-470b-928b-bbac66ddbd1c
+def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @l1
+card p1 battlefield "Card B" as @l2
+card p1 battlefield "Card C" as @lifer
+card p2 battlefield "Card E" as @target
+card p1 hand "Card D" as @spell
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+life p1 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 1
+p1 choose 0
+p1 choose @target
+p1 activate @source ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose 1
+
+[expect]
+decision p1 choose
+not-offered amount 0
+not-offered amount 1
+not-offered amount 2
+offered amount 3
+not-offered amount 4
+
+[actions]
+p1 choose 3
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+p1 choose done
+
+[expect]
+zone @spell stack
+life p1 2

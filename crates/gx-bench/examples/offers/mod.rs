@@ -783,7 +783,7 @@ fn boards_cli(
     };
     if has("--windows") {
         let seeds = first..first + get("--seeds", 64);
-        windows::run(&pool, cards, seeds, budget);
+        windows::run(&pool, cards, seeds, budget, has("--judged"));
         return std::process::ExitCode::SUCCESS;
     }
     boards::run(

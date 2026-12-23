@@ -13,7 +13,7 @@ use gx_state::zone::{self, status};
 use super::super::question::{Asked, Skip, how, passive};
 use super::super::resolve::splice;
 use super::super::{Ctx, FrameRef, GameStore};
-use super::{convoke, costs, delve};
+use super::{convoke, costs, delve, flex};
 use crate::judge::{Take, Use, Yield};
 
 /// The cast in frame `f`, at its mana window: what its cost still takes, and what still helps.
@@ -26,6 +26,11 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let o = super::obj(cx, f);
     if splice::count(cx.g, o) != 0 {
         return Err(Skip::Spliced);
+    }
+    // CR 107.4f, 119.4: the life for its symbols is paid last, so no mana ability takes it. Engine
+    // point (wrong): it is there for one.
+    if !gx_state::mutant::on("judge-symbol-life-forgotten") {
+        a.owes_life(flex::owed_life(cx, f));
     }
     if let Some(l) = costs::cost_leg(cx, f, o) {
         own(cx, seat, o, &l, a)?;

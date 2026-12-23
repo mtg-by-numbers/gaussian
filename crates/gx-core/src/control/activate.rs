@@ -124,6 +124,7 @@ pub(crate) use sacrifice::{
 };
 pub(crate) use tap_cost::{TapCost, needs as needs_source};
 pub(crate) use tapping::try_first_tapping;
+pub use unit_pick::{Said, told};
 use walk::walk;
 pub(crate) use walk::{controlled, each, mana_mask, try_controlled};
 

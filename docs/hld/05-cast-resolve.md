@@ -963,7 +963,8 @@ intended ones (the listing and automatic payment, #6704) ask the same thing:
 A cost that is one whole or another (a choice of costs, a mode) is one question each.
 
 **The reader** (`control::question::window`) makes the question of the payment a frame stands in:
-the pool, the locked total, what the play's own cost still takes, the seat's mana abilities, and
+the pool, the locked total, what the play's own cost still takes (with the life for symbols
+announced as life, CR 107.4f), the seat's mana abilities, and
 the taps and graveyard cards that help to pay for a spell. A mana ability it cannot hold is left
 out and noted (`question::left`): one that costs mana, has a cost of another kind, adds an amount
 that is not constant, or returns a permanent to the hand, where it could be discarded. It asks

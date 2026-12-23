@@ -54,6 +54,12 @@ struct Flow {
     l: usize,
     d: usize,
     took: [[u8; LOTS]; NEEDS],
+    /// The lots that pay each need, the needs that took of each lot, and what is left of it.
+    from: [u64; NEEDS],
+    takers: [u64; LOTS],
+    room: [u16; LOTS],
+    /// The lots with something left.
+    open: u64,
     /// Something did not fit.
     full: bool,
 }
@@ -74,6 +80,10 @@ pub(super) fn fits(
         l: 0,
         d: 0,
         took: [[0; LOTS]; NEEDS],
+        from: [0; NEEDS],
+        takers: [0; LOTS],
+        room: [0; LOTS],
+        open: 0,
         full: false,
     };
     for w in q.pool {
@@ -218,20 +228,50 @@ impl Flow {
 
     /// Whether every pip finds a unit.
     fn fill(&mut self) -> bool {
+        for (l, (lot, room)) in self
+            .lots
+            .iter()
+            .zip(&mut self.room)
+            .enumerate()
+            .take(self.l)
+        {
+            *room = lot.n;
+            self.open |= u64::from(lot.n > 0) << l;
+            let needs = self.needs.iter().zip(&mut self.from).take(self.d);
+            needs.for_each(|(d, from)| *from |= u64::from(d.from(lot)) << l);
+        }
         (0..self.d).all(|d| {
-            let n = self.needs.get(d).map_or(0, |d| d.n);
+            let mut n = self.needs.get(d).map_or(0, |d| d.n);
+            for l in bits(at(&self.from, d)) {
+                let k = at(&self.room, l).min(n.into()) as u8;
+                self.give(d, l, k);
+                n -= k;
+            }
             (0..n).all(|_| self.augment(d))
         })
     }
 
-    fn taken(&self, d: usize, l: usize) -> u8 {
-        let row = self.took.get(d);
-        row.and_then(|t| t.get(l)).copied().unwrap_or(0)
+    /// Need `d` takes `k` units of `l`, which has them.
+    fn give(&mut self, d: usize, l: usize, k: u8) {
+        let took = self.took.get_mut(d).and_then(|t| t.get_mut(l));
+        let lot = self.room.get_mut(l).zip(self.takers.get_mut(l));
+        if let (Some(took), Some((room, takers)), true) = (took, lot, k > 0) {
+            *took += k;
+            *room -= u16::from(k);
+            *takers |= 1 << d;
+            self.open &= !(u64::from(*room == 0) << l);
+        }
     }
 
-    fn give(&mut self, d: usize, l: usize, up: bool) {
-        if let Some(t) = self.took.get_mut(d).and_then(|t| t.get_mut(l)) {
-            *t = if up { *t + 1 } else { t.saturating_sub(1) };
+    /// Need `d` gives a unit of `l` back.
+    fn back(&mut self, d: usize, l: usize) {
+        let took = self.took.get_mut(d).and_then(|t| t.get_mut(l));
+        let lot = self.room.get_mut(l).zip(self.takers.get_mut(l));
+        if let (Some(took), Some((room, takers))) = (took, lot) {
+            *took -= 1;
+            *room += 1;
+            *takers &= !(u64::from(*took == 0) << d);
+            self.open |= 1 << l;
         }
     }
 
@@ -245,24 +285,18 @@ impl Flow {
             *first = d as u8;
         }
         while head < tail {
-            let i = usize::from(queue.get(head).copied().unwrap_or(0));
+            let i = usize::from(at(&queue, head));
             head += 1;
-            let need = self.needs.get(i).copied().unwrap_or_default();
-            for l in 0..self.l {
-                let lot = self.lots.get(l).copied().unwrap_or_default();
-                if met >> l & 1 != 0 || !need.from(&lot) {
-                    continue;
-                }
-                met |= 1 << l;
-                let used: u16 = (0..self.d).map(|j| u16::from(self.taken(j, l))).sum();
-                if used < lot.n {
-                    self.shift(&prev, (d, i), l);
-                    return true;
-                }
-                let others = |&j: &usize| seen >> j & 1 == 0 && self.taken(j, l) > 0;
-                let new = (0..self.d).filter(others).fold(0u64, |m, j| m | 1 << j);
+            let lots = at(&self.from, i) & !met;
+            if let Some(l) = bits(lots & self.open).next() {
+                self.shift(&prev, (d, i), l);
+                return true;
+            }
+            met |= lots;
+            for l in bits(lots) {
+                let new = at(&self.takers, l) & !seen;
                 seen |= new;
-                for j in (0..self.d).filter(|j| new >> j & 1 != 0) {
+                for j in bits(new) {
                     if let (Some(p), Some(q)) = (prev.get_mut(j), queue.get_mut(tail)) {
                         (*p, *q) = ((i as u8, l as u8), j as u8);
                         tail += 1;
@@ -275,12 +309,25 @@ impl Flow {
 
     /// Gives need `i` a unit of `l`, and each need on the way to `d` what the one after it had.
     fn shift(&mut self, prev: &[(u8, u8); NEEDS], (d, mut i): (usize, usize), l: usize) {
-        self.give(i, l, true);
+        self.give(i, l, 1);
         while i != d {
             let (p, l) = prev.get(i).copied().unwrap_or((d as u8, 0));
-            self.give(i, l.into(), false);
+            self.back(i, l.into());
             i = p.into();
-            self.give(i, l.into(), true);
+            self.give(i, l.into(), 1);
         }
     }
+}
+
+fn at<T: Copy + Default>(of: &[T], i: usize) -> T {
+    of.get(i).copied().unwrap_or_default()
+}
+
+/// The places of the bits set.
+fn bits(mut set: u64) -> impl Iterator<Item = usize> {
+    core::iter::from_fn(move || {
+        let at = (set != 0).then(|| set.trailing_zeros() as usize);
+        set &= set.wrapping_sub(1);
+        at
+    })
 }

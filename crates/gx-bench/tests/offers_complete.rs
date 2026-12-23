@@ -479,7 +479,7 @@ fn a_cast_window_lists_a_tap_of_another_only_where_the_cast_can_be_finished() {
     let (mut boards, mut kept) = (0, 0);
     for &seed in TAP_WINDOWS {
         let Some((shapes, windows)) =
-            offers::windows::of_board(&pool, &offers::taps::TAPS, seed, 300)
+            offers::windows::of_board(&pool, &offers::taps::TAPS, seed, (300, false))
         else {
             continue;
         };
@@ -508,7 +508,7 @@ fn an_undone_cast_is_no_completion() {
         return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
     };
     let (_, windows) =
-        offers::windows::of_board(&pool, &offers::corpus::CORPUS, 416, 300).expect("a board");
+        offers::windows::of_board(&pool, &offers::corpus::CORPUS, 416, (300, false)).expect("a board");
     let (white, green) = (0x2000_2800, 0x2000_2804);
     let first = |(p, w): &&(u32, offers::windows::Window)| *p == 0x3000_2e00 && w.path.is_empty();
     let (_, w) = windows.iter().find(first).expect("the cast's first window");

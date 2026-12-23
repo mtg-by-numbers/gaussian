@@ -17,6 +17,9 @@ group! {
     /// The judge's question says nothing of a source that is off now and works
     /// once what stops it is given up, so its colours go (wrong, CR 601.2g, 605.3a).
     JudgeOffStaysOff,
+    /// The judge's question leaves the life owed for a symbol announced as life to a mana
+    /// ability, so colours stay that no payment follows (wrong, CR 107.4f, 119.4).
+    JudgeSymbolLifeForgotten,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +28,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UnitPickInDoubtHides, "unit-pick-in-doubt-hides"),
     (M::JudgeTappingSourceLeftOut, "judge-tapping-source-left-out"),
     (M::JudgeOffStaysOff, "judge-off-stays-off"),
+    (M::JudgeSymbolLifeForgotten, "judge-symbol-life-forgotten"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -59,6 +63,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "605.3a"],
         &["a-mana-of-any-colour-stays-listed-while-what-stops-the-other-source-can-be-given-up"],
     ),
+    (
+        M::JudgeSymbolLifeForgotten,
+        &["107.4f", "601.2g"],
+        &["each-mana-of-any-colour-lists-only-the-colours-the-life-owed-for-a-symbol-leaves"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -67,4 +76,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnitPickInDoubtHides, "gx-core::control::activate::unit_pick"),
     (M::JudgeTappingSourceLeftOut, "gx-core::control::activate::question"),
     (M::JudgeOffStaysOff, "gx-core::control::question"),
+    (M::JudgeSymbolLifeForgotten, "gx-core::control::cast::question"),
 ];

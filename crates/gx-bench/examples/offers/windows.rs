@@ -8,9 +8,22 @@
 //! [`WINDOWS`] of them, and each answer is searched with the budget. Each window is one line,
 //! named by the codes that lead to it, so the output of two engines is compared line by line: a
 //! `done` code of the one that the other does not list is a payment lost.
+//!
+//! `--judged` adds what the payment judge says of the payment in each `WINDOW` and of each option
+//! of each `QUESTION` (05, "The judge"), each once, however often the search meets it. An answer
+//! the search contradicts is a line `WRONG` before its window: a no that some answer completes, a
+//! yes that none does. The run ends with one line `JUDGED WHERE/WHAT COUNT` for each answer, where
+//! `WHERE` is `window` or `option`: `yes`, `no`, `unknown/WHY/LEFT` with the bits of
+//! `question::left`, `skip/WHY` for a question not asked; and `JUDGED most N`, the most payments
+//! one search asked about. Runs over different seeds add up (`most` does not):
+//! `awk '/^JUDGED/{n[$2]+=$3}END{for(k in n)print n[k],k}'`.
+
+use std::collections::BTreeMap;
 
 use gx_bench::real_cmdr::link::Pool;
+use gx_core::control::activate::Said;
 use gx_core::control::{Decision, DecisionKind, Outcome, Topic};
+use gx_core::judge::Answer;
 use gx_core::legal::{class, class_of, operand};
 
 use super::boards::{Corpus, board, start};
@@ -32,6 +45,8 @@ pub struct Window {
     pub dead: Vec<u32>,
     /// The budget ended the search, or only a forbidden order completes it.
     pub open: Vec<u32>,
+    /// What the judge says of the payment, or of each option of a question about one unit.
+    pub said: Vec<Said>,
 }
 
 /// Whether the engine undoes answer `k` of the window `d`, which `at` stands in and which lists
@@ -45,13 +60,13 @@ fn undone(at: &Hand, work: &mut Hand, (d, list): (&Decision, &[u32]), k: u16) ->
 }
 
 /// The mana windows of the listed play `i` of `live`'s decision `d0`; `work` and `here` are
-/// copies of `live` to play on.
+/// copies of `live` to play on. `judged` asks the payment judge too.
 pub fn of_play(
     live: &Hand,
     (work, here): (&mut Hand, &mut Hand),
     d0: &Decision,
     i: u16,
-    budget: u32,
+    (budget, judged): (u32, bool),
 ) -> Vec<Window> {
     let (mut out, mut queue, mut at) = (vec![], vec![(vec![i], vec![])], 0);
     let mut windows = 0;
@@ -83,6 +98,11 @@ pub fn of_play(
             done: vec![],
             dead: vec![],
             open: vec![],
+            said: if judged && (mana || question) {
+                here.told()
+            } else {
+                vec![]
+            },
         };
         for (k, &c) in list.iter().enumerate() {
             if matches!(operand::decode(c), operand::Action::Abandon) {
@@ -121,7 +141,12 @@ pub type Windows = Vec<(u32, Window)>;
 
 /// The mana abilities the sources of `seed`'s board print (`Hand::mana_shapes`), and the mana
 /// windows of each cast and activation it lists; `None` when the board does not link.
-pub fn of_board(pool: &Pool, c: &Corpus, seed: u64, budget: u32) -> Option<(Vec<String>, Windows)> {
+pub fn of_board(
+    pool: &Pool,
+    c: &Corpus,
+    seed: u64,
+    budget: (u32, bool),
+) -> Option<(Vec<String>, Windows)> {
     let (zones, life) = board(seed, c);
     let mut copies = start(pool, &zones, life, (false, false), 3)?.into_iter();
     let ((mut live, d), (mut work, _), (mut here, _)) =
@@ -137,16 +162,23 @@ pub fn of_board(pool: &Pool, c: &Corpus, seed: u64, budget: u32) -> Option<(Vec<
 }
 
 /// Prints one line a window for the boards of `seeds`, then the counts.
-pub fn run(pool: &Pool, c: &Corpus, seeds: impl IntoIterator<Item = u64>, budget: u32) {
+pub fn run(
+    pool: &Pool,
+    c: &Corpus,
+    seeds: impl IntoIterator<Item = u64>,
+    budget: u32,
+    judged: bool,
+) {
     let hex = |v: &[u32]| {
         v.iter()
             .map(|c| format!("{c:x}"))
             .collect::<Vec<_>>()
             .join(",")
     };
+    let (mut tally, mut most) = (BTreeMap::<String, u64>::new(), 0);
     let (mut boards, mut windows, mut n) = (0u64, 0u64, [0u64; 3]);
     for seed in seeds {
-        let Some((shapes, found)) = of_board(pool, c, seed, budget) else {
+        let Some((shapes, found)) = of_board(pool, c, seed, (budget, judged)) else {
             continue;
         };
         boards += 1;
@@ -157,6 +189,17 @@ pub fn run(pool: &Pool, c: &Corpus, seeds: impl IntoIterator<Item = u64>, budget
                 *n += v.len() as u64;
             }
             let kind = if w.question { "QUESTION" } else { "WINDOW" };
+            for (k, s) in w.said.iter().enumerate() {
+                most = most.max(s.map_or(0, |(.., asked)| asked));
+                *tally.entry(name(w.question, s)).or_default() += 1;
+                if wrong(&w, k, s) {
+                    println!(
+                        "WRONG {} {k}: {kind} {seed} {play:x} [{}]",
+                        name(w.question, s),
+                        hex(&w.path)
+                    );
+                }
+            }
             println!(
                 "{kind} {seed} {play:x} [{}] done={} dead={} open={}",
                 hex(&w.path),
@@ -170,4 +213,35 @@ pub fn run(pool: &Pool, c: &Corpus, seeds: impl IntoIterator<Item = u64>, budget
         "offers --windows: boards={boards} windows={windows} done={} dead={} open={}",
         n[0], n[1], n[2]
     );
+    if judged {
+        for (what, n) in tally {
+            println!("JUDGED {what} {n}");
+        }
+        println!("JUDGED most {most}");
+    }
+}
+
+/// Whether the search contradicts what the judge says of option `k` of a question, or of the
+/// payment in a window: the option, or any answer of the window, completes the play or none does.
+fn wrong(w: &Window, k: usize, s: &Said) -> bool {
+    let of = |v: &[u32]| {
+        let this = |&c: &u32| c == u32::from(class::CHOOSE) << 24 | k as u32;
+        v.iter().any(|c| !w.question || this(c))
+    };
+    match s {
+        Ok((Answer::Yes, ..)) => of(&w.dead) && !of(&w.done) && !of(&w.open),
+        Ok((Answer::No, ..)) => of(&w.done),
+        _ => false,
+    }
+}
+
+/// The line of the count an answer of the judge belongs to.
+fn name(question: bool, s: &Said) -> String {
+    let at = if question { "option" } else { "window" };
+    match s {
+        Ok((Answer::Yes, ..)) => format!("{at}/yes"),
+        Ok((Answer::No, ..)) => format!("{at}/no"),
+        Ok((Answer::Unknown(why), left, _)) => format!("{at}/unknown/{why:?}/{left}"),
+        Err(why) => format!("{at}/skip/{why:?}"),
+    }
 }

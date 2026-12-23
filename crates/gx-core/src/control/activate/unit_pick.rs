@@ -17,8 +17,15 @@ use gx_state::rng::ChanceSource;
 use super::potential::{each, yield_chosen};
 use super::*;
 use crate::control::FrameKind;
-use crate::control::question;
-use crate::judge::{Answer, Plan, Yield};
+use crate::control::question::{self, Asked, Skip};
+use crate::judge::{Answer, Plan, Yield, judge};
+
+/// The question for one unit, and the mana word each of its options adds, in option order.
+struct Unit {
+    asked: Result<Asked, Skip>,
+    words: [u32; unit::TYPES],
+    n: usize,
+}
 
 /// The options, as a mask, of the question the mana ability in frame `f` stopped for that
 /// leave its payment payable; `None` when all are to be listed.
@@ -28,29 +35,93 @@ pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Option<u32>, StepError> {
-    let Some(parent) = cx.frame(f.below) else {
+    if gx_state::mutant::on("unit-pick-lists-every-colour") {
+        return Ok(None);
+    }
+    let Some(u) = read(cx, f) else {
         return Ok(None);
     };
+    let Ok(q) = &u.asked else {
+        return Ok(None);
+    };
+    let (mut open, mut all) = (0u32, 0u32);
+    for (i, &w) in u.words.iter().enumerate().take(u.n) {
+        let mut plan = Plan::NONE;
+        let a = q.with(w, &mut plan);
+        // Engine point (wrong): what the judge does not know is a no.
+        let no = a == Answer::No
+            || (a != Answer::Yes && gx_state::mutant::on("unit-pick-in-doubt-hides"));
+        all |= 1 << i;
+        open |= u32::from(!no) << i;
+    }
+    Ok(Some(open).filter(|&m| m != 0 && m != all))
+}
+
+/// What the judge says of one option, for a count over many boards (`offers --windows
+/// --judged`): its answer, what the question left out ([`question::left`]) and the payments it
+/// was asked about.
+pub type Said = Result<(Answer, u8, u16), Skip>;
+
+/// Gives `say` what the judge says of the payment whose mana window the top frame stands in, or
+/// of each option of the question it poses, when that is one of a mana ability's units while a
+/// cost is being paid; one [`Skip`] where it is not asked. Reads only.
+#[cold]
+pub fn told<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    say: &mut dyn FnMut(Said),
+) {
+    let Some(top) = cx.top() else {
+        return;
+    };
+    if matches!(top.kind, FrameKind::Cast | FrameKind::Activate) {
+        let mut plan = Plan::NONE;
+        let asked = question::window(cx, top, Yield::default());
+        return say(asked.map(|q| (judge(&q.question(), &mut plan), q.left, plan.leaves)));
+    }
+    let Some(f) = (top.kind == FrameKind::Choose)
+        .then(|| cx.frame(top.below))
+        .flatten()
+    else {
+        return;
+    };
+    let Some(u) = (f.kind == FrameKind::Activate)
+        .then(|| read(cx, f))
+        .flatten()
+    else {
+        return;
+    };
+    match &u.asked {
+        Err(e) => say(Err(*e)),
+        Ok(q) => u.words.iter().take(u.n).for_each(|&w| {
+            let mut plan = Plan::NONE;
+            let a = q.with(w, &mut plan);
+            say(Ok((a, q.left, plan.leaves)));
+        }),
+    }
+}
+
+/// The question the mana ability in frame `f` stopped for, when it is one for a unit's type and
+/// a cost is being paid.
+fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<Unit> {
+    let parent = cx.frame(f.below)?;
     // Outside a payment every colour is as good (CR 605.3a). A "tapped for mana" row's
     // own question (`stage::FOR_MANA`) is not read here.
     let window = match parent.kind {
         FrameKind::Cast => crate::control::cast::stage::MANA,
         FrameKind::Activate => stage::MANA,
-        _ => return Ok(None),
+        _ => return None,
     };
-    let paying = parent.pc == window && f.pc == stage::COMMIT;
-    if !paying || gx_state::mutant::on("unit-pick-lists-every-colour") {
-        return Ok(None);
+    if parent.pc != window || f.pc != stage::COMMIT {
+        return None;
     }
     let at = usize::from(f.at);
     let flags = cx.read(at + FLAGS, 1) as u8;
-    let Some(ab) = frame_ability(cx, f).filter(|_| flags & flag::NO_STACK != 0) else {
-        return Ok(None);
-    };
+    let ab = frame_ability(cx, f).filter(|_| flags & flag::NO_STACK != 0)?;
     let snow = flags & flag::SOURCE_SNOW != 0;
-    let Some(e) = each::shape(&ab, snow) else {
-        return Ok(None);
-    };
+    let e = each::shape(&ab, snow)?;
     // `CURSOR` is past the question asked: the choices after it are the units to come, the
     // mana ops up to the next are what each option adds, in option order.
     let next = usize::from(cx.read(at + CURSOR, 1) as u8);
@@ -62,20 +133,12 @@ pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         ..Yield::default()
     };
     let src = (u16::from(unit::NO_TYPE), snow);
-    let Ok(q) = question::window(cx, parent, to_come) else {
-        return Ok(None);
-    };
+    let asked = question::window(cx, parent, to_come);
     let ops = rest.iter().take_while(|o| !o.is(Opcode::ChooseValue));
-    let words = ops.filter_map(|&o| yield_chosen(o, ab.effect.consts, src));
-    let (mut open, mut all) = (0u32, 0u32);
-    for (i, w) in words.enumerate() {
-        let mut plan = Plan::NONE;
-        let a = q.with(w, &mut plan);
-        // Engine point (wrong): what the judge does not know is a no.
-        let no = a == Answer::No
-            || (a != Answer::Yes && gx_state::mutant::on("unit-pick-in-doubt-hides"));
-        all |= 1 << i;
-        open |= u32::from(!no) << i;
+    let of = ops.filter_map(|&o| yield_chosen(o, ab.effect.consts, src));
+    let (mut words, mut n) = ([0; unit::TYPES], 0);
+    for (to, w) in words.iter_mut().zip(of) {
+        (*to, n) = (w, n + 1);
     }
-    Ok(Some(open).filter(|&m| m != 0 && m != all))
+    Some(Unit { asked, words, n })
 }
