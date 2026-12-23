@@ -1,0 +1,72 @@
+# A real land (Oracle id 42bf259d-4bb9-49c3-b4ec-223dca62f4d6) adds two mana for
+# {W} and {T}, activated with an empty pool. A real creature (Oracle id
+# 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5) adds two mana in any combination of colours
+# for {T} and three cards of the graveyard; both are chosen green, and the one other
+# source (Oracle id 7d881c57-0bd9-4c57-aa4a-b10808b86143) makes no white, so the {W}
+# can no longer be paid. The activation is reversed whole: every source is untapped,
+# the cards are back in the graveyard and the pool is empty (CR 734.1, 602.2b,
+# 605.3a). With one of the two chosen white it pays.
+scenario a-paid-mana-ability-given-up-takes-its-payment-back
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag mana rollback graveyard oracle
+def "Card C" oracle 42bf259d-4bb9-49c3-b4ec-223dca62f4d6
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card B" oracle 7d881c57-0bd9-4c57-aa4a-b10808b86143
+
+[setup]
+card p1 battlefield "Card C" as @lens
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @filter
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @lens ability 1
+p1 activate @source ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose 4
+p1 choose 4
+
+[expect]
+decision p1 choose
+pool p1 2
+tapped @source
+
+[actions]
+p1 choose abandon
+
+[expect]
+decision p1 priority main1
+untapped @lens
+untapped @source
+zone @g1 graveyard
+zone @g2 graveyard
+zone @g3 graveyard
+pool p1 0
+
+[actions]
+p1 activate @lens ability 1
+p1 activate @source ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose 0
+p1 choose 4
+p1 choose done
+
+[expect]
+decision p1 priority main1
+tapped @lens
+tapped @source
+untapped @filter
+pool p1 3

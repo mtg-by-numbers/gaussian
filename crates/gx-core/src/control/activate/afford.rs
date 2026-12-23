@@ -47,6 +47,9 @@ pub(in crate::control) struct Afford {
     pub(super) crew: Option<costs::Crew>,
     /// Plain mana-source memo shared across `MANA` listing and potential walks.
     pub(in crate::control) plain: Option<super::plain::Memo>,
+    /// The ability asked about is a mana ability begun with priority, whose
+    /// mana cost is paid in a window of its own ([`fed::first`]).
+    window: bool,
 }
 
 impl Afford {
@@ -59,6 +62,7 @@ impl Afford {
             tried: false,
             crew: None,
             plain: None,
+            window: false,
         }
     }
 
@@ -85,9 +89,10 @@ impl Afford {
 }
 
 /// Whether `seat` pays `ab`'s mana cost for the permanent in `slot`: the
-/// pool pays it (today's test, first); else, for a non-mana ability only,
-/// the seat's potential pays it (a mana ability's mana cost is paid from the
-/// pool alone: paying it would need a window inside a window).
+/// pool pays it (the first test); else, for a non-mana ability and for a mana
+/// ability begun with priority ([`fed::first`]), the seat's potential pays it.
+/// Inside a payment a mana ability's mana cost is paid from the pool alone:
+/// the payer floats that mana first, so no window opens inside a window.
 #[inline]
 pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -104,21 +109,27 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 
 /// [`pays`], but a mana ability with a mana cost and no `{T}` is tested where
 /// it stands ([`fed::pays`], CR 605.3a, 113.7a): a payment window may let one
-/// in that its own window pays.
+/// in that its own window pays. `paying`: the ability is asked about to pay for
+/// something else.
 #[inline]
 pub(super) fn pays_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
+    paying: bool,
     af: &mut Afford,
 ) -> Result<bool, StepError> {
     if ab.cost == [0; 8] {
         return Ok(true);
     }
-    if fed::shaped(ab) {
-        return fed::pays(cx, (seat, slot), ab, af);
-    }
-    pays_non_zero(cx, seat, slot, ab, af)
+    af.window = ab.mana && !paying && fed::first(cx);
+    let ok = if fed::shaped(ab) {
+        fed::pays(cx, (seat, slot), ab, af)
+    } else {
+        pays_non_zero(cx, seat, slot, ab, af)
+    };
+    af.window = false;
+    ok
 }
 
 #[inline(never)]
@@ -294,7 +305,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if own {
         return Ok(true);
     }
-    if ab.mana {
+    if ab.mana && !af.window {
         return Ok(false);
     }
     // The largest supply the seat has: a cost it cannot pay no supply with
@@ -319,7 +330,10 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // A source its own `{T}` needs, or one a chosen cost leg needs as a
     // candidate (CR 601.2h, 602.2b), is left out of the potential.
     let lost = costs::lost_with(cx, seat, slot, ab, &mut af.barrable, af.plain.as_ref())?;
-    let reserved = (ab.tap && (is_source(cx, seat, slot)? || met.took_slot(slot))).then_some(slot);
+    // Nor is a mana ability without `{T}` mana for its own cost.
+    let own = ab.mana && !ab.tap;
+    let taps = ab.tap && (is_source(cx, seat, slot)? || met.took_slot(slot));
+    let reserved = (own || taps).then_some(slot);
     let outer = (ab.tap || costs::removes_self(ab)).then_some(slot);
     // The energy the ability's own cost takes is not there for a mana
     // ability to pay (CR 118.10, 107.14): its supply is walked without it.
@@ -337,22 +351,14 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             pays_held(cx, (seat, slot, ab), (&t, admit), barred, met)
         });
     }
-    let ok = (!unpaid
-        && pays_less(
-            cx,
-            (seat, &t, admit),
-            (pot, met, af.exact),
-            barred,
-            af.plain.as_mut(),
-        )?)
-        || (met.taps_again()
-            && super::potential::pays_for_taps(
-                cx,
-                (seat, [reserved, None], lost.as_ref(), outer),
-                (0, energy),
-                met,
-                &mut |s| mana::pays(s, &t, admit),
-            )?);
+    let ok = pays_barred(
+        cx,
+        (seat, &t, admit),
+        (pot, met, af.exact),
+        barred,
+        af.plain.as_mut(),
+        (unpaid, own),
+    )?;
     // A permanent the cost leg takes is no mana for it too (CR 601.2h, 118.3):
     // asked only of a yes, and walked only where the mana could take a
     // candidate ([`kept::uncontested`]).
@@ -368,6 +374,36 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         ),
         _ => Ok(ok),
     }
+}
+
+/// Whether the potential `pot` less `barred` pays `t`: as walked, unless `unpaid`
+/// says it cannot, by a walk where a tap leg chooses otherwise, or, for a mana
+/// ability without `{T}` (`own`), by its permanent's other mana abilities.
+fn pays_barred<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, t, admit): (u8, &gx_prog::spell::Pips, u128),
+    (pot, met, exact): (&Supply, &Met, bool),
+    barred: kept::Barred<'_>,
+    plain: Option<&mut super::plain::Memo>,
+    (unpaid, own): (bool, bool),
+) -> Result<bool, StepError> {
+    let (reserved, lost, outer, energy) = barred;
+    if !unpaid && pays_less(cx, (seat, t, admit), (pot, met, exact), barred, plain)? {
+        return Ok(true);
+    }
+    if met.taps_again()
+        && super::potential::pays_for_taps(
+            cx,
+            (seat, [reserved, None], lost, outer),
+            (0, energy),
+            met,
+            &mut |s| mana::pays(s, t, admit),
+        )?
+    {
+        return Ok(true);
+    }
+    let beside = own && (outer, energy) == (None, 0) && lost.is_none();
+    Ok(beside && mana::pays(&fed::units(pot), t, admit))
 }
 
 /// [`pays_with_admit`]'s answer while `Env::hand_kept` keeps hand cards the full
