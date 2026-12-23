@@ -11,6 +11,12 @@
 //! ascending (source ref, ability index) order, so a tie goes to the lowest
 //! ability on the lowest ref, as the pay-minimum search on the other side
 //! does. Every table here is a fixed array: a planned window allocates nothing.
+//!
+//! An ability that can pay nothing of the cost that another ability of the same
+//! source can't pay too is left out of the combinations ([`SlotYield::prune`]):
+//! that changes neither whether a set of sources pays nor its rank. Which ability
+//! each source of the best set uses is then settled over all of them
+//! ([`Search::settle`]), so the answer is the one that every combination gives.
 
 use gx_core::control::activate::proved_yield;
 use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS, MAX_WORDS};
@@ -56,6 +62,29 @@ impl Alt {
     };
 }
 
+impl Alt {
+    /// Whether everything of the cost `pips` that this alternative can pay, `b` can pay too, for as many permanents or
+    /// fewer: of each kind of unit (CR 106.6) `b` adds as many in all, and as many of each type that a pip asks for.
+    fn within(&self, b: &Self, pips: &[u8; 8]) -> bool {
+        let type_bits = unit::key(0, 0x0f, 0);
+        let count = |a: &Self, kind: u16, t: Option<u8>| {
+            let of = a.words[..usize::from(a.len)].iter().filter(|&&w| {
+                let k = unit::key_of(w);
+                k & !type_bits == kind && t.is_none_or(|t| unit::ty(k) == t)
+            });
+            of.map(|&w| u32::from(units(w))).sum::<u32>()
+        };
+        b.taps <= self.taps
+            && self.words[..usize::from(self.len)].iter().all(|&w| {
+                let (k, t) = (unit::key_of(w), unit::ty(unit::key_of(w)));
+                let kind = k & !type_bits;
+                let asked = pips[..GENERIC].get(usize::from(t)).is_some_and(|&n| n > 0);
+                count(self, kind, None) <= count(b, kind, None)
+                    && (!asked || count(self, kind, Some(t)) <= count(b, kind, Some(t)))
+            })
+    }
+}
+
 /// How many units word `w` adds.
 fn units(w: u32) -> u8 {
     u8::try_from(unit::count(w)).unwrap_or(u8::MAX)
@@ -80,6 +109,8 @@ pub(super) struct SlotYield {
     /// The abilities that tap the source and keep it, and those that sacrifice
     /// it without a tap, a bit each.
     one_then: (u64, u64),
+    /// The alternatives that pay no more than another, a bit each ([`Self::prune`]).
+    left_out: u16,
 }
 
 impl SlotYield {
@@ -93,6 +124,7 @@ impl SlotYield {
             taken: Taken::EMPTY,
             tap: false,
             one_then: (0, 0),
+            left_out: 0,
         }
     }
 
@@ -112,6 +144,23 @@ impl SlotYield {
         let bit = 1u64.checked_shl(u32::from(abil)).unwrap_or(0);
         self.one_then.0 |= if tap && !leaves { bit } else { 0 };
         self.one_then.1 |= if leaves && !tap { bit } else { 0 };
+    }
+
+    /// Marks each alternative that can pay no more of the cost `pips` than another one, which takes no more permanents:
+    /// of ten equal abilities granted to one source, and of "two mana of one colour" in a colour the cost doesn't ask
+    /// for, one is enough. No change without `pips`: a source that costs mana may ask for any colour.
+    pub(super) fn prune(&mut self, pips: Option<&[u8; 8]>) {
+        let Some(pips) = pips else { return };
+        let alts = &self.alts[..self.n];
+        for (i, a) in alts.iter().enumerate() {
+            let less = alts.iter().enumerate().any(|(k, b)| {
+                self.left_out & (1 << k) == 0
+                    && k != i
+                    && a.within(b, pips)
+                    && (k < i || !b.within(a, pips))
+            });
+            self.left_out |= u16::from(less) << i;
+        }
     }
 
     /// Adds, for each ability that taps the source and each that then
@@ -318,6 +367,8 @@ pub(super) struct Multi {
     at: [usize; MAX_MULTI],
     na: [usize; MAX_MULTI],
     cand: [[PlanCand; MAX_ALTS]; MAX_MULTI],
+    /// The alternatives the combinations leave out, a bit each.
+    left_out: [u16; MAX_MULTI],
     combos: u32,
     /// The sources that tap other permanents as their cost, by candidate.
     pub(super) tappers: [Option<Tapper>; MAX_TAPPERS],
@@ -334,6 +385,7 @@ impl Multi {
             at: [0; MAX_MULTI],
             na: [0; MAX_MULTI],
             cand: [[PlanCand::EMPTY; MAX_ALTS]; MAX_MULTI],
+            left_out: [0; MAX_MULTI],
             combos: 1,
             tappers: [None; MAX_TAPPERS],
             idle: 0,
@@ -348,12 +400,40 @@ impl Multi {
     }
 
     pub(super) fn instantiate(&self, combo: u32, cands: &mut [PlanCand]) {
-        let mut order = [0, 1, 2, 3, 4, 5, 6, 7];
+        let pick = self.pick(combo, &self.order(cands)[..self.n]);
+        self.set(&pick, cands);
+    }
+
+    /// The multi sources by ascending ref.
+    fn order(&self, cands: &[PlanCand]) -> [usize; MAX_MULTI] {
+        let mut order = [0; MAX_MULTI];
+        for (i, o) in order.iter_mut().enumerate() {
+            *o = i;
+        }
         order[..self.n].sort_unstable_by_key(|&i| cands[self.at[i]].key);
-        let mut rem = combo as usize;
-        for &i in order[..self.n].iter().rev() {
-            cands[self.at[i]] = self.cand[i][rem % self.na[i]];
-            rem /= self.na[i];
+        order
+    }
+
+    /// The alternatives of multi source `i` that the combinations hold.
+    fn kept(&self, i: usize) -> impl Iterator<Item = usize> + '_ {
+        (0..self.na[i]).filter(move |&a| self.left_out[i] & (1 << a) == 0)
+    }
+
+    /// The alternative of each multi source in combination `combo`: the first
+    /// of `order` is the slowest digit.
+    fn pick(&self, combo: u32, order: &[usize]) -> [usize; MAX_MULTI] {
+        let (mut rem, mut pick) = (combo as usize, [0; MAX_MULTI]);
+        for &i in order.iter().rev() {
+            let n = self.kept(i).count().max(1);
+            pick[i] = self.kept(i).nth(rem % n).unwrap_or(0);
+            rem /= n;
+        }
+        pick
+    }
+
+    fn set(&self, pick: &[usize; MAX_MULTI], cands: &mut [PlanCand]) {
+        for (i, &a) in pick[..self.n].iter().enumerate() {
+            cands[self.at[i]] = self.cand[i][a];
         }
     }
 
@@ -379,26 +459,13 @@ impl Multi {
         self.tappers.iter().flatten().any(|t| t.at == at)
     }
 
-    /// The alternative candidate `at` stands for in combination `combo`, whose
-    /// multi sources by ascending ref are `order`.
-    fn alternative(&self, at: usize, combo: u32, order: &[usize]) -> Option<usize> {
-        let mut rem = combo as usize;
-        for &i in order.iter().rev() {
-            if self.at[i] == at {
-                return Some(rem % self.na[i]);
-            }
-            rem /= self.na[i];
-        }
-        None
-    }
-
-    /// How many permanents each tapper taps in combination `combo`.
-    fn needs(&self, combo: u32, order: &[usize]) -> [u8; MAX_TAPPERS] {
+    /// How many permanents each tapper taps with the alternatives of `pick`.
+    fn needs(&self, pick: &[usize; MAX_MULTI]) -> [u8; MAX_TAPPERS] {
         let mut out = [0; MAX_TAPPERS];
         for (to, t) in out.iter_mut().zip(self.tappers.iter().flatten()) {
-            *to = match self.alternative(t.at, combo, order) {
+            *to = match self.at[..self.n].iter().position(|&at| at == t.at) {
                 // An alternative way to pay (`push_alt`) is not in the list.
-                Some(i) => t.taps.get(i).copied().unwrap_or(0),
+                Some(i) => t.taps.get(pick[i]).copied().unwrap_or(0),
                 None => t.least,
             };
         }
@@ -412,7 +479,8 @@ impl Multi {
     pub(super) fn push_alt(&mut self, idx: usize, base: PlanCand, alt: PlanCand) {
         if let Some(m) = self.at[..self.n].iter().position(|&a| a == idx) {
             let old = self.na[m];
-            let next = (self.combos / old as u32).saturating_mul((old + 1) as u32);
+            let kept = self.kept(m).count() as u32;
+            let next = (self.combos / kept).saturating_mul(kept + 1);
             if old >= MAX_ALTS || next > MAX_COMBOS {
                 self.over = true;
             } else {
@@ -481,40 +549,120 @@ pub(super) fn best_over(
     if multi.n == 0 && multi.tappers[0].is_none() {
         return plan::best_admit(pool, pips, cands, admit, chosen);
     }
-    // The multi sources by ascending ref: the first is the slowest digit.
-    let mut order = [0usize; MAX_MULTI];
-    for (i, o) in order.iter_mut().enumerate() {
-        *o = i;
-    }
-    order[..multi.n].sort_unstable_by_key(|&i| cands[multi.at[i]].key);
-    let mut best: Option<(Rank, usize, [PlanCand; MAX_CANDS], [bool; MAX_CANDS])> = None;
-    let mut tries = tap_once::MAX_TRIES;
-    for combo in 0..multi.combos {
-        let mut rem = combo as usize;
-        for &i in order[..multi.n].iter().rev() {
-            let na = multi.na[i];
-            cands[multi.at[i]] = multi.cand[i][rem % na];
-            rem /= na;
-        }
-        let mut search = TapOnce {
-            pay: (pool, pips, admit),
-            multi,
-            need: multi.needs(combo, &order[..multi.n]),
-            bound: best.as_ref().map(|b| b.0),
-            found: None,
-            tries: &mut tries,
-        };
-        search.run(cands);
-        if let Some((rank, k, set)) = search.found {
-            let mut cs = [PlanCand::EMPTY; MAX_CANDS];
-            cs[..cands.len()].copy_from_slice(cands);
-            best = Some((rank, k, cs, set));
-        }
-    }
-    let (_, k, cs, set) = best?;
-    cands.copy_from_slice(&cs[..cands.len()]);
+    let order = multi.order(cands);
+    let mut search = Search {
+        pay: (pool, pips, admit),
+        multi,
+        order: &order[..multi.n],
+        tries: tap_once::MAX_TRIES,
+    };
+    let (k, pick, set) = search.best(cands)?;
+    let pick = search.settle(cands, &set[..cands.len()], pick);
+    multi.set(&pick, cands);
     chosen.copy_from_slice(&set[..cands.len()]);
     Some(k)
+}
+
+/// The search over the combinations of one window.
+struct Search<'a> {
+    pay: (&'a [u32; unit::CELLS], &'a [u8; 8], u128),
+    multi: &'a Multi,
+    order: &'a [usize],
+    tries: u32,
+}
+
+impl Search<'_> {
+    /// The best set of `cands` with the alternatives of `pick`, if it is better than `bound`.
+    fn one(
+        &mut self,
+        cands: &mut [PlanCand],
+        pick: &[usize; MAX_MULTI],
+        bound: Option<Rank>,
+    ) -> Option<(Rank, usize, [bool; MAX_CANDS])> {
+        self.multi.set(pick, cands);
+        let mut search = TapOnce {
+            pay: self.pay,
+            multi: self.multi,
+            need: self.multi.needs(pick),
+            bound,
+            found: None,
+            tries: &mut self.tries,
+        };
+        search.run(cands);
+        search.found
+    }
+
+    /// The first combination with a set of the best rank: the set's size, the combination and the set.
+    fn best(
+        &mut self,
+        cands: &mut [PlanCand],
+    ) -> Option<(usize, [usize; MAX_MULTI], [bool; MAX_CANDS])> {
+        let (mut bound, mut best) = (None, None);
+        for combo in 0..self.multi.combos {
+            let pick = self.multi.pick(combo, self.order);
+            if let Some((rank, k, set)) = self.one(cands, &pick, bound) {
+                (bound, best) = (Some(rank), Some((k, pick, set)));
+            }
+        }
+        best
+    }
+
+    /// The first combination of all alternatives, those left out too, with which the sources of `set` pay: for each
+    /// source of the set in turn the lowest alternative that the later ones can still complete. A source outside the
+    /// set stands at its first. `pick` is a combination that pays.
+    fn settle(
+        &mut self,
+        cands: &[PlanCand],
+        set: &[bool],
+        mut pick: [usize; MAX_MULTI],
+    ) -> [usize; MAX_MULTI] {
+        let multi = self.multi;
+        for (i, p) in pick[..multi.n].iter_mut().enumerate() {
+            *p = if set[multi.at[i]] { *p } else { 0 };
+        }
+        if multi.left_out == [0; MAX_MULTI] {
+            return pick;
+        }
+        let mut only = [PlanCand::EMPTY; MAX_CANDS];
+        for (at, &i) in self
+            .order
+            .iter()
+            .enumerate()
+            .filter(|&(_, &i)| set[multi.at[i]])
+        {
+            for alt in 0..pick[i] {
+                let done = (0..multi.combos).find_map(|combo| {
+                    let mut p = multi.pick(combo, self.order);
+                    for &earlier in &self.order[..at] {
+                        p[earlier] = pick[earlier];
+                    }
+                    p[i] = alt;
+                    only[..cands.len()].copy_from_slice(cands);
+                    multi.set(&p, &mut only[..cands.len()]);
+                    for (c, _) in only.iter_mut().zip(set).filter(|&(_, &on)| !on) {
+                        *c = PlanCand::EMPTY;
+                    }
+                    let mut search = TapOnce {
+                        pay: self.pay,
+                        multi,
+                        need: multi.needs(&p),
+                        bound: None,
+                        found: None,
+                        tries: &mut self.tries,
+                    };
+                    search.run(&mut only[..cands.len()]);
+                    (search.found?.2[..set.len()] == *set).then_some(p)
+                });
+                if let Some(p) = done {
+                    for &m in self.order.iter().filter(|&&m| set[multi.at[m]]) {
+                        pick[m] = p[m];
+                    }
+                    break;
+                }
+            }
+        }
+        pick
+    }
 }
 
 impl<P: Program> CanonSession<'_, P> {
@@ -553,17 +701,23 @@ impl<P: Program> CanonSession<'_, P> {
         *out.get_mut(*n)? = cands[0];
         multi.note_taps(*n, y);
         if y.n > 1 {
-            if multi.n >= MAX_MULTI || multi.combos.saturating_mul(y.n as u32) > MAX_COMBOS {
+            let kept = y.n as u32 - y.left_out.count_ones();
+            if multi.n >= MAX_MULTI || multi.combos.saturating_mul(kept) > MAX_COMBOS {
                 multi.over = true;
             } else {
                 multi.at[multi.n] = *n;
                 multi.na[multi.n] = y.n;
                 multi.cand[multi.n] = cands;
+                multi.left_out[multi.n] = y.left_out;
                 multi.n += 1;
-                multi.combos *= y.n as u32;
+                multi.combos *= kept;
             }
         }
         *n += 1;
         Some(())
     }
 }
+
+#[cfg(test)]
+#[path = "canon_mana_multi_tests.rs"]
+mod tests;
