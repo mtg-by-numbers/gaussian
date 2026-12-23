@@ -53,6 +53,9 @@ group! {
     /// An "enters tapped" replacement is left out for a token that enters
     /// tapped though an "enters untapped" one also applies (wrong, CR 616.1).
     TappingSkippedBesideUntapping,
+    /// The "enters tapped" of the token itself is read as the effect's word, so
+    /// the added token enters tapped too (wrong, CR 614.1d, 614.12).
+    AddedTakesOwnTapped,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -76,6 +79,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::TappingSkippedBesideUntapping,
         "tapping-skipped-beside-untapping",
     ),
+    (M::AddedTakesOwnTapped, "added-token-takes-own-tapped"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -158,6 +162,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-added-token-of-another-kind-enters-tapped-like-the-tokens-the-effect-makes",
             "a-real-added-token-attacks-and-is-tapped-like-the-tokens-the-effect-makes",
+            "a-real-added-token-is-tapped-when-the-effect-and-a-replacement-tap-the-others",
         ],
     ),
     (
@@ -183,6 +188,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-tapped-token-enters-tapped-when-the-tapping-replacement-is-last",
         ],
     ),
+    (
+        M::AddedTakesOwnTapped,
+        &["614.12"],
+        &[
+            "a-real-added-token-is-untapped-beside-a-token-copy-that-enters-tapped",
+            "a-real-added-token-is-untapped-beside-a-token-copy-tapped-twice",
+        ],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -203,4 +216,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AddedNotMetByTapping, "gx-core::replace"),
     (M::TappingMeetsTapped, "gx-core::replace"),
     (M::TappingSkippedBesideUntapping, "gx-core::replace"),
+    (M::AddedTakesOwnTapped, "gx-core::replace"),
 ];

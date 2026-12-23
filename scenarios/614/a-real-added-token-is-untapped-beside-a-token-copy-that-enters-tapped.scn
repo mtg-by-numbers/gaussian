@@ -1,0 +1,37 @@
+# CR 614.1d, 614.12: Card A (Oracle id
+# 6048fc70-0dcc-4b54-977d-16e240225f82) enters tapped by its own words; Card C
+# (Oracle id 9e2adca5-f39c-4a09-bcce-8238ebac2c4a) makes a token that is a copy
+# of it; Card B (Oracle id 188da0ad-8524-4fb2-915e-1876dc9df89f) adds a token of
+# another kind. The copy's own words tap the copy alone, so the added token
+# enters untapped.
+scenario a-real-added-token-is-untapped-beside-a-token-copy-that-enters-tapped
+cites 614.12
+source cr-rule 614.12
+seats 2
+format duel
+tag replace token oracle
+def "Card A" oracle 6048fc70-0dcc-4b54-977d-16e240225f82
+def "Card B" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
+def "Card C" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @adder
+card p1 hand "Card C" as @copier
+await-copy @copy @source
+await @added "Food"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {1}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copier target @source
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+tapped @copy
+untapped @added

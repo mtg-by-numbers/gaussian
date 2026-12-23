@@ -6,6 +6,7 @@ use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone;
+use gx_view::ce::part::Program;
 use gx_view::derive::View;
 use gx_view::repl_index::qual;
 
@@ -88,12 +89,17 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
 /// destruction ([`destruction_first`]) and a token created tapped
 /// ([`tapped_already`](super::tokens::tapped_already)).
 #[inline(always)]
-pub(super) fn settled(idx: &ReplIndex<'_>, kind: K, ev: &Event, cand: Bits) -> Bits {
+pub(super) fn settled(
+    (idx, prog): (&ReplIndex<'_>, &dyn Program),
+    kind: K,
+    ev: &Event,
+    cand: Bits,
+) -> Bits {
     if kind == K::ZoneMove && ev.cause == zone::Cause::Destroy as u8 {
         return destruction_first(idx, cand);
     }
     if kind == K::ZoneMove && ev.flags() & enter_face::CREATE_TAPPED != 0 {
-        return super::tokens::tapped_already(idx, ev, cand);
+        return super::tokens::tapped_already(idx, prog, ev, cand);
     }
     cand
 }

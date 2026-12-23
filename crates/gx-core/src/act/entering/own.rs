@@ -168,6 +168,18 @@ pub(super) fn create_entry(prog: &dyn Program, ev: &Event) -> Option<Entry> {
     (prog.has_entries() && face & copy_val::PROFILE == 0).then(|| active_entry(prog, card, face))?
 }
 
+/// Whether the own entry of the token that creation `ev` makes can tap it: an
+/// "enters tapped" of its own touches that token alone (CR 614.1d, 614.12). A
+/// condition is not read; an entry with one counts.
+#[cold]
+#[inline(never)]
+pub(crate) fn may_tap_itself(prog: &dyn Program, ev: &Event) -> bool {
+    create_entry(prog, ev).is_some_and(|e| {
+        e.flags & (flags::TAPPED | flags::TAPPED_IF) != 0
+            || e.reveal.kind != gx_prog::spell::cond::NONE
+    })
+}
+
 /// The slot and optional own entry of the object `ev` moves onto the
 /// battlefield (CR 614.1c, 614.12): non-`Create` moves check `entry_for` when
 /// `has_entries` is set; both `Create` and non-`Create` moves pass when

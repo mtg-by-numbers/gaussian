@@ -325,7 +325,7 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
             repl_index::insert(&mut out, i);
         }
     }
-    qual::settled(idx, kind, ev, out)
+    qual::settled((idx, prog), kind, ev, out)
 }
 
 /// Whether an engine point drops candidate `e` for `ev` (never in release).

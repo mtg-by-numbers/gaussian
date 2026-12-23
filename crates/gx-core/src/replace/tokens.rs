@@ -120,14 +120,16 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
         1
     };
     // Engine point (CR 614.6, wrong): the added token is never tapped.
-    // The event's flag is read as the effect's own word only while no
-    // replacement has tapped the row: another's "enters tapped" may not meet
-    // the added token (CR 614.6, 614.12).
+    // The event's flag is read as the effect's own word only while nothing else
+    // has tapped the row: another's "enters tapped" may not meet the added
+    // token, and the made token's own affects that token alone (CR 614.1d,
+    // 614.6, 614.12).
     let tapping = tapping(idx, rows.applied_of(at));
     let replaced = tapping != EMPTY
         // Engine point (CR 614.6, wrong): a replacement's "enters tapped" is
         // read as the effect's.
-        && !gx_state::mutant::on("added-token-takes-replaced-tapped");
+        && !gx_state::mutant::on("added-token-takes-replaced-tapped")
+        || own_tap(prog, &ev);
     // Engine point (CR 614.6, wrong): the added token is never tapped.
     let tapped = if replaced || gx_state::mutant::on("added-token-untapped") {
         0
@@ -168,16 +170,32 @@ const fn zone_repl(arg: u16) -> u16 {
     (routine::ZONE_REPL as u16) << 12 | arg
 }
 
-/// The candidates `cand` of row `ev`, which may create a token tapped: an
-/// "enters tapped" replacement would change nothing on it and is no choice (CR
-/// 614.6, 616.1), so [`rider`] still reads the row's flag as the effect's word.
-/// With an "enters untapped" one among them the order decides the result, and
-/// all stay (CR 616.1f).
+/// Whether the token of creation row `ev` may be tapped by its own "enters
+/// tapped" (CR 614.1d), which the row's flag does not tell from the effect's.
+fn own_tap(prog: &dyn Program, ev: &Event) -> bool {
+    // Engine point (CR 614.12, wrong): the token's own "enters tapped" is read
+    // as the effect's.
+    !gx_state::mutant::on("added-token-takes-own-tapped")
+        && crate::act::entering::may_tap_itself(prog, ev)
+}
+
+/// The candidates `cand` of creation row `ev`, whose tapped flag is set. When
+/// the effect set it, an "enters tapped" replacement changes nothing on the
+/// token and is no choice (CR 614.6, 616.1), so [`rider`] still reads the flag
+/// as the effect's word. All candidates stay in two cases: the token may tap
+/// itself ([`own_tap`]), where the flag is not the effect's word and an added
+/// token may still be tapped by the replacement (CR 614.1d, 614.12); and an
+/// "enters untapped" one is among them, where the order decides (CR 616.1f).
 #[cold]
 #[inline(never)]
-pub(super) fn tapped_already(idx: &ReplIndex<'_>, ev: &Event, cand: Bits) -> Bits {
+pub(super) fn tapped_already(
+    idx: &ReplIndex<'_>,
+    prog: &dyn Program,
+    ev: &Event,
+    cand: Bits,
+) -> Bits {
     // Engine point (CR 614.6, wrong): it applies to a token already tapped.
-    if !is_create(ev) || gx_state::mutant::on("tapping-meets-tapped-token") {
+    if !is_create(ev) || own_tap(prog, ev) || gx_state::mutant::on("tapping-meets-tapped-token") {
         return cand;
     }
     let (mut rest, mut out) = (cand, EMPTY);

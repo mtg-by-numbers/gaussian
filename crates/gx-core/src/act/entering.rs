@@ -97,7 +97,7 @@ pub(crate) mod stamps;
 pub(crate) mod turn;
 
 use own::entry_seat;
-pub(crate) use own::{create_owner, deferred_own};
+pub(crate) use own::{create_owner, deferred_own, may_tap_itself};
 use spell_entry::is_spell_entry;
 
 /// What [`any`] saw in a single pass over a proposed batch.
