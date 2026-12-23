@@ -2,7 +2,8 @@
 # kind would be created under its controller's control, one of each of several
 # kinds is created instead for each such token (CR 614.1a, 111.2). A real
 # instant (Oracle id 1b9ec782-0ba1-41f1-bc39-d3302494ecb3) destroys p2's creature and p1 creates a Food token:
-# p1 ends with the lender, a Food and a Treasure.
+# p1 ends with the lender, a Food and a Treasure. It is one effect, so nobody is
+# asked which applies first (CR 616.1).
 scenario a-token-replacement-adds-one-of-each-kind-for-each-token
 cites 614.1a
 source cr-rule 614.1a
@@ -31,12 +32,6 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-
-[expect]
-decision p1 choose
-
-[actions]
-p1 choose @lender
 
 [expect]
 zone @bear graveyard

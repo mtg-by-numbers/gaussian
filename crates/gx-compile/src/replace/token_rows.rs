@@ -17,7 +17,10 @@ pub(super) fn token_rider(
     that_many: bool,
     out: &[ReplDef],
 ) -> Result<ReplDef, Refusal> {
-    let rider = out.iter().filter(|d| routine::is_rider(d.routine)).count();
+    let rider = out
+        .iter()
+        .map(|d| routine::riders(d.routine))
+        .sum::<usize>();
     let rider = u16::try_from(rider).map_err(|_| "engine:replacement riders")?;
     if rider >= routine::TOKEN_THAT_MANY {
         return Err("engine:replacement riders".into());
@@ -92,10 +95,9 @@ pub(super) fn tokens_may(faces: usize, out: &mut Vec<ReplDef>) -> Result<(), Ref
     Ok(())
 }
 
-/// A [`Repl::TokensEach`] of `faces` faces: the first takes the place of each
-/// token of `kind` the controller creates, every other adds one token for each
-/// the event makes of that kind (CR 614.1a, 111.1, 111.2). One rider row for
-/// each face, in the order the faces are listed.
+/// A [`Repl::TokensEach`] of `faces` faces: one row, as the sentence is one replacement
+/// effect (CR 614.1a, 614.5). Each token of `kind` the controller creates becomes the first
+/// face, and one token of every other face is added for it (CR 111.1, 111.2).
 pub(super) fn tokens_each(
     kind: &Filter,
     faces: usize,
@@ -107,10 +109,15 @@ pub(super) fn tokens_each(
         kind.clone(),
         Filter::Controller(Relation::You),
     ]);
-    let affected = pf.code(&limit)?;
-    for i in 0..faces {
-        let def = token_rider(i == 0, i != 0, out)?;
-        out.push(ReplDef { affected, ..def });
-    }
+    let mut def = token_rider(true, false, out)?;
+    let first = def.routine & (routine::TOKEN_THAT_MANY - 1);
+    let more = faces
+        .checked_sub(1)
+        .and_then(|n| u16::try_from(n).ok())
+        .filter(|&n| n < 8 && first < 1 << routine::EACH_MORE)
+        .ok_or("engine:replacement riders")?;
+    def.routine |= routine::TOKEN_EACH | more << routine::EACH_MORE;
+    def.affected = pf.code(&limit)?;
+    out.push(def);
     Ok(())
 }

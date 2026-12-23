@@ -267,6 +267,13 @@ permanent are the exception to "no shield row": they are exact copies that end
 together, each a state of its own, so they are not asked either (a damage
 shield with an amount left stays a choice).
 
+"Instead create one of each" of several tokens is one effect and one entry
+(`gx-core::replace::each_token`; CR 614.1a). When it applies, it takes every
+creation row of the event it meets, not only the one at the cursor, and is spent
+for all rows that player creates (CR 614.5). Because it takes the whole event,
+an effect that competes with it on a later row is ordered against it first
+(CR 616.1).
+
 **Decider** (CR 616.1):
 
 ![Who decides a replacement: player, entering controller, controller or owner, then APNAP](img/07-repl-decider.svg)

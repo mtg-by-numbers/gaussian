@@ -172,11 +172,10 @@ fn optional_token_replacement_compiles_one_optional_row_for_each_face() {
     assert!(defs[1..].iter().all(|d| d.flags == 1 && d.affected == filter::YOU));
 }
 
-/// CR 614.1a, 111.1, 111.2: a "one of each" replacement is one rider row for
-/// each face: the first swaps the token, every other adds one for each the
-/// event makes, all meeting the same kind under you.
+/// CR 614.1a, 614.5, 111.2: a "one of each" replacement is one row, which names its first face
+/// and how many follow it; the next rider of the card takes the index past all of them.
 #[test]
-fn one_of_each_token_replacement_compiles_a_swap_then_that_many_riders() {
+fn one_of_each_token_replacement_compiles_one_row() {
     let face = || {
         Box::new(gx_ir::tokens::CreateTokens {
             count: gx_ir::value::Value::Fixed(1),
@@ -184,17 +183,21 @@ fn one_of_each_token_replacement_compiles_a_swap_then_that_many_riders() {
             face: gx_ir::tokens::TokenFace::default(),
         })
     };
-    let defs = row(vec![Ability::Replacement(Repl::TokensEach {
-        kind: Box::new(gx_ir::filter::Filter::Subtype("Food".into())),
-        tokens: vec![face(), face(), face()],
-    })]);
-    assert_eq!(defs.len(), 3);
-    let code = |mode: u16, rider: u16| routine::code(routine::REPEAT, mode | rider);
-    let many = routine::TOKEN_PLUS | routine::TOKEN_THAT_MANY;
-    assert_eq!(defs[0].routine, code(routine::TOKEN_SWAP, 0));
-    assert_eq!(defs[1].routine, code(many, 1));
-    assert_eq!(defs[2].routine, code(many, 2));
-    assert!(defs.iter().all(|d| d.affected == defs[0].affected && d.affected != filter::YOU));
+    let each = |n: usize| {
+        Ability::Replacement(Repl::TokensEach {
+            kind: Box::new(gx_ir::filter::Filter::Subtype("Food".into())),
+            tokens: (0..n).map(|_| face()).collect(),
+        })
+    };
+    let defs = row(vec![each(3), each(2)]);
+    assert_eq!(defs.len(), 2);
+    let code = |first: u16, more: u16| {
+        let arg = routine::TOKEN_EACH | more << routine::EACH_MORE | first;
+        routine::code(routine::REPEAT, arg)
+    };
+    assert_eq!(defs[0].routine, code(0, 2));
+    assert_eq!(defs[1].routine, code(3, 1));
+    assert!(defs.iter().all(|d| d.affected != filter::YOU));
 }
 
 /// A face keeps its definitions in printed order and a face with none keeps

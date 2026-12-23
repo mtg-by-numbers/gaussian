@@ -212,6 +212,23 @@ pub mod routine {
     pub const TOKEN_THAT_MANY: u16 = 0x200;
     /// The bits of a token rider's argument that are the rider index.
     pub const TOKEN_INDEX: u16 = 0x1FF;
+    /// [`TOKEN_SWAP`] with [`TOKEN_THAT_MANY`]: "instead create one of each" of several faces,
+    /// one replacement effect (CR 614.1a, 614.5). The row becomes the first face, and one token
+    /// of every other face is added to it. The low six bits are the rider index of the first
+    /// face, the three above them how many faces follow it.
+    pub const TOKEN_EACH: u16 = TOKEN_SWAP | TOKEN_THAT_MANY;
+    /// The bits of a [`TOKEN_EACH`] argument above the first face's rider index.
+    pub const EACH_MORE: u16 = 6;
+    /// The rider index of the first face of routine id `id` and how many follow it, when it is
+    /// a [`TOKEN_EACH`] rider.
+    pub const fn each_faces(id: u16) -> Option<(u16, u16)> {
+        let (at, low) = (arg(id) & TOKEN_INDEX, (1 << EACH_MORE) - 1);
+        if is_token_rider(id) && arg(id) & TOKEN_EACH == TOKEN_EACH {
+            Some((at & low, at >> EACH_MORE))
+        } else {
+            None
+        }
+    }
     /// Whether routine id `id` is a [`REPEAT`] token rider.
     pub const fn is_token_rider(id: u16) -> bool {
         form(id) == REPEAT && arg(id) & 0x800 != 0

@@ -74,6 +74,9 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     if super::then_from::is_from(e.routine) {
         return super::then_from::after(g, prog, ch, rows, at, e);
     }
+    if let Some(faces) = routine::each_faces(e.routine) {
+        return super::each_token::after(g, prog, ch, (idx, rows), (at, e, faces));
+    }
     if routine::is_token_rider(e.routine) {
         return super::tokens::rider(g, prog, ch, (idx, rows), at, e);
     }
