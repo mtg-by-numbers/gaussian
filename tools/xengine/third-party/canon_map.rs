@@ -2865,6 +2865,8 @@ pub fn divide_combat_damage(
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ReplShape<'a> {
     pub hint: &'a str,
+    /// The card's text.
+    pub text: &'a str,
     /// A zone-change effect (CR 614.6).
     pub zone_change: bool,
     pub optional: bool,
@@ -2877,16 +2879,57 @@ pub struct ReplShape<'a> {
 /// Whether the ability spends nothing of its source and asks nothing, as gaussian's `replace::alike::stateless` forms
 /// (CR 616.1; `canon.rs` "Replacement order" (b)): plain, or adding tokens to the creation (`plus`, ADD), or an exile that
 /// also makes tokens (`then`, EXILE_RIDER; the engine's `then` is a function, so its hint, which names what it does, tells
-/// a token rider from another one). "You may", damage and any other rider stay options.
+/// a token rider from another one, or where the hint leaves the token out, the card's text does, [`exile_makes_token`]).
+/// "You may", damage and any other rider stay options.
 pub fn repl_stateless(s: &ReplShape) -> bool {
     let h = s.hint;
-    let makes_tokens = s.zone_change && h.contains("exile") && h.contains("create") && h.contains("token");
+    let makes_tokens = s.zone_change && h.contains("exile") && (h.contains("create") && h.contains("token") || exile_makes_token(s.text));
     !s.optional && !s.damage && !s.afterward && match (s.then, s.plus) {
         (false, false) => true,
         (false, true) => true,
         (true, false) => makes_tokens,
         (true, true) => false,
     }
+}
+
+/// Whether the one replacement in `text` exiles, and what follows is that tokens are created and nothing else.
+pub fn exile_makes_token(text: &str) -> bool {
+    let text = text.to_ascii_lowercase();
+    let mut lines = text.lines().filter(|l| l.contains("instead"));
+    let Some((line, None)) = lines.next().map(|l| (l, lines.next())) else { return false };
+    let Some((_, then)) = line.split_once("exile it instead. when you do, create ") else { return false };
+    then.strip_suffix("token.").or_else(|| then.strip_suffix("tokens.")).is_some_and(|t| !t.contains(['.', ',', ';']) && !t.contains(" and ") && !t.contains(" then "))
+}
+
+/// Whether the shield or prevention with the debug text `kind` guards an object, or a player other than `me`: it is
+/// none of the effects a choice about damage to player `me` is between.
+pub fn guards_another(kind: &str, me: u8) -> bool {
+    kind.contains("to: Object(") || kind.contains("to: Player(") && !kind.contains(&format!("to: Player(PlayerId({me}))"))
+}
+
+/// What a permanent's own text says about how it enters (CR 614.1c, 614.1d), where that is all it says about it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnEntry {
+    /// "Enters with X counters", the X of its cost (CR 107.3m).
+    XCounters,
+    /// "Enters tapped unless" and a condition that asks nothing.
+    TappedUnless,
+}
+
+/// The [`OwnEntry`] of `text`; `None` for any other text, or one with a second clause about entering.
+pub fn own_entry(text: &str) -> Option<OwnEntry> {
+    let text = text.to_ascii_lowercase();
+    let mut about = text.lines().filter(|l| {
+        l.contains(" enters with ") || l.contains(" enters tapped") || l.contains(" enters as ") || l.contains("enter as ") || l.starts_with("as ") && l.contains(" enters")
+    });
+    let Some((line, None)) = about.next().map(|l| (l, about.next())) else { return None };
+    if let Some((_, rest)) = line.split_once(" enters with x ") {
+        let end = [" counters on it.", " counters on him.", " counters on her."].iter().find_map(|e| rest.strip_suffix(e))?;
+        return (!end.contains(['.', ',', '('])).then_some(OwnEntry::XCounters);
+    }
+    let (_, unless) = line.split_once(" enters tapped unless ")?;
+    let asks = ["you may", "you pay", "you reveal", "you discard", "you sacrifice", "you exile", "you return"];
+    (unless.ends_with('.') && !asks.iter().any(|a| unless.contains(a))).then_some(OwnEntry::TappedUnless)
 }
 
 /// Follow-up `May` / `ChooseReplacement` answers owed to partner B after a `REPLACE` decision with

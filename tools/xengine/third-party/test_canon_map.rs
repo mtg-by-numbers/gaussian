@@ -2336,6 +2336,55 @@ fn alike_forms_follow_gaussian_stateless() {
     assert!(!repl_stateless(&ReplShape { plus: true, ..rider }));
 }
 
+/// An exile whose hint leaves the token out is read from the card's text: only a token, and nothing else, follows (CR 616.1).
+#[test]
+fn a_token_rider_is_read_from_the_text() {
+    let text = "Haste\nIf a creature you own would die, exile it instead. When you do, create a 1/1 red Goblin creature token.";
+    let rider = ReplShape { hint: "exiles it and makes a Goblin", text, zone_change: true, then: true, ..ReplShape::default() };
+    assert!(repl_stateless(&rider));
+    for other in [
+        "If a creature you own would die, exile it instead. When you do, create a 1/1 red Goblin creature token and you lose 1 life.",
+        "If a creature you own would die, exile it instead. When you do, create a Food token. Sacrifice this creature.",
+        "If a creature you own would die, exile it instead. When you do, draw a card.",
+        "If a creature you own would die, exile it instead. When you do, create a Food token.\nIf you would draw a card, skip that draw instead.",
+        "",
+    ] {
+        assert!(!repl_stateless(&ReplShape { text: other, ..rider }), "{other}");
+    }
+    assert!(!repl_stateless(&ReplShape { optional: true, ..rider }));
+}
+
+/// Of the shields one source made, only those that may apply to the damaged player are compared (CR 615.7, 616.1).
+#[test]
+fn a_shield_of_another_is_no_difference() {
+    let on = |to: &str| format!("Prevention {{ card: CardId(7), index: 0, to: {to}, shield: Next(1) }}");
+    assert!(guards_another(&on("Object(ObjectId(23))"), 0));
+    assert!(guards_another(&on("Player(PlayerId(1))"), 0));
+    assert!(!guards_another(&on("Player(PlayerId(0))"), 0));
+    assert!(guards_another(&on("Player(PlayerId(10))"), 1), "player 10 is not player 1");
+    assert!(!guards_another(&on("None"), 0), "one that guards anything may apply too");
+}
+
+/// The texts whose own entering effect can be told to change nothing (CR 614.1c, 614.1d, 616.1); any other is asked.
+#[test]
+fn own_entry_reads_only_a_lone_clause() {
+    use OwnEntry::*;
+    for (text, want) in [
+        ("Trample\nThis creature enters with X +1/+1 counters on it.", Some(XCounters)),
+        ("This creature enters with X +1/+1 counters on it, where X is your life total.", None),
+        ("This creature enters with X +1/+1 counters on it. If X is 5 or more, draw a card.", None),
+        ("This creature enters with two +1/+1 counters on it.", None),
+        ("This land enters tapped unless you control a Forest.\n{T}: Add {G}.", Some(TappedUnless)),
+        ("This land enters tapped unless you pay 2 life.", None),
+        ("This land enters tapped.", None),
+        ("As this land enters, choose a color.\nThis land enters tapped unless you control a Forest.", None),
+        ("This creature enters with X +1/+1 counters on it.\nThis creature enters tapped.", None),
+        ("Draw a card.", None),
+    ] {
+        assert_eq!(own_entry(text), want, "{text}");
+    }
+}
+
 /// CR 508.1e, 702.22c, 702.22d: the attacking band choice poses `PICK` (ref, owner flag) per possible
 /// bandmate plus `DONE`, purpose `0`, sorted ascending ref, matching `band-pick` in `decisions.tsv`.
 #[test]
