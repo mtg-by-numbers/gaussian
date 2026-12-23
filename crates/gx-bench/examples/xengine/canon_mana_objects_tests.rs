@@ -782,3 +782,23 @@ fn a_planned_payment_is_made_where_abandoning_is_listed() {
         paid(&[0, 1, 2], &[2], 0)
     );
 }
+
+/// CR 605.3a: a source that makes only {C} is no help for a cost of two colours, and the lands pay it.
+#[test]
+fn a_source_that_pays_none_of_the_cost_is_left_out() {
+    assert_eq!(
+        pay_with(SP_WR, &[SHELL, VIAL, STOKER], false, 3),
+        paid(&[1, 2], &[], 0)
+    );
+}
+
+/// CR 601.2g: a source that costs mana is found among more permanents than a small table holds.
+#[test]
+fn a_source_that_costs_mana_is_found_on_a_large_board() {
+    let mut board = [FILLER; 140];
+    for at in [0, 138] {
+        board[at..at + 2].copy_from_slice(&[WASTE, SLUICE]);
+        assert_eq!(pay(SP_2, &board, false).tapped, [at, at + 1]);
+        board = [FILLER; 140];
+    }
+}

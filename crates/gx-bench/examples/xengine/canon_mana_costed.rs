@@ -380,35 +380,32 @@ impl Search<'_> {
 }
 
 impl<P: Program> CanonSession<'_, P> {
+    /// Permanent `at` of the battlefield, where `seat` controls it and it may have abilities; `None` past the last.
+    fn source_at(&mut self, seat: u8, at: usize) -> Option<Option<u16>> {
+        let (v, r) = (self.d.view(), EmitStore::regions(self.g));
+        let &si = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)).get(at)?;
+        let i = usize::from(si);
+        let live = r.slots.get(i)?.status & status::PHASED_OUT == 0;
+        let mine = chars::get(&v, i).is_some_and(|e| {
+            e.controller() == seat && (e.flags & chars::ch_flag::LOST_ALL == 0 || e.granted != 0)
+        });
+        Some((mine && live).then_some(si))
+    }
+
     fn collect_costed(
         &mut self,
         (seat, sac, admit, pips): (u8, bool, u128, &[u8; 8]),
         out: &mut [Costed; MAX_C],
     ) -> usize {
-        let (mut slots, mut ns) = ([0u16; 128], 0);
-        {
-            let (v, r) = (self.d.view(), EmitStore::regions(self.g));
-            for &si in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
-                let i = usize::from(si);
-                let live = r
-                    .slots
-                    .get(i)
-                    .is_some_and(|s| s.status & status::PHASED_OUT == 0);
-                let mine = chars::get(&v, i).is_some_and(|e| {
-                    e.controller() == seat
-                        && (e.flags & chars::ch_flag::LOST_ALL == 0 || e.granted != 0)
-                });
-                if live && mine && ns < slots.len() {
-                    (slots[ns], ns) = (si, ns + 1);
-                }
-            }
-        }
         let (mut want, mut nc) = (
             (0..unit::TYPES).fold(0u8, |m, t| m | (u8::from(pips[t] > 0) << t)),
             0,
         );
-        for &si in &slots[..ns] {
-            let Some(rf) = self.refs.ref_of(self.g, si) else {
+        for at in 0.. {
+            let Some(si) = self.source_at(seat, at) else {
+                break;
+            };
+            let Some((si, rf)) = si.and_then(|si| Some((si, self.refs.ref_of(self.g, si)?))) else {
                 continue;
             };
             let cr = self.slot_is_creature(si);

@@ -102,9 +102,11 @@ impl<P: Program> CanonSession<'_, P> {
                 all.push(unit::word(unit::key_of(c), more))?;
             }
         }
-        // What was paid for is done: the pool holds only what was left over of what the entry added (CR 601.2h).
+        // What was paid for is done, or asks for the rest of its cost: the pool holds only what was left over of what
+        // the entry added (CR 601.2h).
         if let Ok(Outcome::Decision(next)) = &done
-            && next.kind == DecisionKind::Priority
+            && (next.kind == DecisionKind::Priority
+                || (next.frame == d.frame && next.topic != d.topic))
             && let Some(paid) = self.paid_by(d, &before, admit)
         {
             for w in paid.words {

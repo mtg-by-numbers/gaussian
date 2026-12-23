@@ -68,7 +68,7 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     /// Matches `gx_core::control::admit::admit_slow`: handles `FrameKind::Cast`
-    /// (face-down and changeling) and non-`COST_ONLY` `FrameKind::Activate`.
+    /// (face-down and changeling) and `FrameKind::Activate`.
     pub(super) fn cast_admit(&mut self, d: &Decision) -> u128 {
         if !self.book.has_restricted_mana() {
             return 0;
@@ -103,7 +103,9 @@ impl<P: Program> CanonSession<'_, P> {
                 let entry = chars::get(&self.d.view(), usize::from(slot));
                 admit::spell_mask(self.book, &sl, entry.as_ref()).unwrap_or(0)
             }
-            FrameKind::Activate if !cost_only => {
+            // A cost an instruction makes is no spell and no activation (CR 118.12, 106.6).
+            FrameKind::Activate if cost_only => admit::cost_only_mask(self.book.mana_subtypes()),
+            FrameKind::Activate => {
                 let on_bf = {
                     let r = EmitStore::regions(self.g);
                     r.slots
