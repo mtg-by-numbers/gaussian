@@ -26,8 +26,8 @@ pub(crate) use energy::{own_spend, spend};
 use legs::Budget;
 pub(in crate::control) use legs::held::{self, HandFor};
 pub(crate) use legs::{
-    SkipSlots, claimed_pools, has_pool_leg_source, has_tap_pool, shares, takes_hand,
-    takes_untapped, to_come,
+    SkipSlots, claimed_pools, falls, has_pool_leg_source, has_tap_pool, never_falls, shares,
+    takes_hand, takes_untapped, to_come, zone_moves_replaced,
 };
 pub(crate) use met::{Met, try_potential_met};
 pub(crate) use one_pay::{pays_again, pays_for_life, pays_for_taps};

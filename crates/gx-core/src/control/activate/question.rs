@@ -3,9 +3,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
-use gx_prog::filter::Filter;
 use gx_prog::op::Opcode;
-use gx_prog::spell::{Ability, FlexKind, FlexPip, Leg, Timing, leg};
+use gx_prog::spell::{Ability, Leg, Timing, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EventKind, mana as unit};
 use gx_state::journal::{FullLog, Journal};
@@ -212,13 +211,16 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(());
     }
-    let none = Leg {
-        kind: 0,
-        n: 0,
-        filter: Filter::ANY,
+    // A symbol with a choice is announced (CR 107.4e, 601.2b), which a mana ability has no step
+    // for: the compiler makes one ability of each half, so none is read here.
+    if flex::any(ab) {
+        a.left |= left::COSTS_MANA;
+        return Ok(());
+    }
+    let rest = Ability {
+        cost: [0; 8],
+        ..*ab
     };
-    let mut legs = [none; LEGS];
-    let rest = unpriced(ab, &mut legs);
     if !now(cx, (seat, slot), &rest, a)? {
         return Ok(());
     }
@@ -244,7 +246,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a.left |= left::LEG;
         return Ok(());
     };
-    if u.fee == 0 {
+    if u.fee == 0 && (limit == 0 || u.tap || u.leaves) {
         return a.add_use(u);
     }
     // A choice of colours is a row for each (CR 106.1b): they are one ability, with one limit.
@@ -269,6 +271,7 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         match l.kind {
             leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {
                 (u.leaves, u.most) = (true, 1);
+                a.strays |= u32::from(l.kind != leg::SACRIFICE_SELF) << (u.obj & 31);
             }
             leg::ONCE_PER_TURN | spell_legs::ONCE_EVER => {
                 (u.most, limit) = (1, shared(costs::once_per_turn_key(l.n, ab.effect.routine)));
@@ -309,39 +312,15 @@ fn shared(key: u16) -> u32 {
     1 << 16 | u32::from(key)
 }
 
-/// Cost parts of one ability at most (`costs::NIBBLE`: one with more is never payable).
-const LEGS: usize = 15;
-
-/// `ab` with no mana in its cost: its hybrid and Phyrexian symbols left out into `legs`.
-fn unpriced<'a>(ab: &Ability<'a>, legs: &'a mut [Leg; LEGS]) -> Ability<'a> {
-    let bare = Ability {
-        cost: [0; 8],
-        ..*ab
-    };
-    if !flex::any(ab) || ab.costs.len() > LEGS {
-        return bare;
-    }
-    let mut n = 0;
-    let kept = ab.costs.iter().filter(|l| l.kind != leg::FLEX_PIP);
-    for (to, l) in legs.iter_mut().zip(kept) {
-        (*to, n) = (*l, n + 1);
-    }
-    Ability {
-        costs: legs.get(..n).unwrap_or(&[]),
-        ..bare
-    }
-}
-
 /// The mana `ab` of the object in `slot` costs, as [`Use::fee`] names it (0 for none); `None` when
-/// the judge does not hold it: more than one symbol with a choice, one that takes life or two
-/// generic mana (CR 107.4e, 107.4f), or its source's mana cost (CR 118.6).
+/// the judge holds no more of them.
 fn fee<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
     a: &mut Asked,
 ) -> Result<Option<u8>, Skip> {
-    if ab.cost == [0; 8] && !flex::any(ab) {
+    if ab.cost == [0; 8] {
         return Ok(Some(0));
     }
     let mut fee = Fee {
@@ -354,19 +333,6 @@ fn fee<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // Engine point (wrong): the cost takes the mana the spell being cast takes.
     if gx_state::mutant::on("judge-fee-admits-as-the-spell") {
         fee.admit = a.question().admit;
-    }
-    for l in ab.costs {
-        match l.kind {
-            leg::FLEX_PIP => {
-                let p = FlexPip::unpack(l.n);
-                if p.kind != FlexKind::Hybrid || fee.either != 0 {
-                    return Ok(None);
-                }
-                fee.either = p.colour_mask();
-            }
-            spell_legs::MANA_COST_OF_SOURCE => return Ok(None),
-            _ => {}
-        }
     }
     Ok(a.add_fee(fee))
 }

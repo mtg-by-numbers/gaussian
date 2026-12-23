@@ -24,12 +24,13 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, ViewId};
-use gx_view::repl_index;
+use gx_view::repl_index::{self, filter, routine};
 
 use super::super::{Ctx, GameStore, StepError};
 use super::{Pools, Skip, claim_leg};
 use crate::control::activate::bar::{self, Lost};
 use crate::control::activate::{costs, each, mana_mask, plain, try_ready};
+use crate::exec::zone_code;
 
 /// The legs forage leg `l` stands for: the exile of `l.n` graveyard cards,
 /// and the sacrifice of one permanent its filter passes (CR 701.61a).
@@ -141,10 +142,7 @@ pub(crate) fn to_come<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let (prog, mut n) = (cx.env.derive.prog, 0u16);
     let moves = zone_moves_replaced(cx)?;
     each(cx, seat, true, |cx, slot| {
-        let card = cx.g.regions().slots.get(usize::from(slot));
-        if !card.is_some_and(|s| s.owner() == seat && s.status & status::TOKEN == 0)
-            || (moves && replaced(cx, (seat, slot)))
-        {
+        if !falls(cx, (seat, slot), moves) {
             return Ok(true);
         }
         let (at, mut want) = (
@@ -168,8 +166,27 @@ pub(crate) fn to_come<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(n)
 }
 
+/// Whether the object in `slot` is a card that goes to the graveyard of `seat` when it is given
+/// up: a nontoken one it owns whose move no replacement changes (CR 111.7, 404.2, 614.1a).
+/// `moves` is [`zone_moves_replaced`].
+pub(crate) fn falls<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    moves: bool,
+) -> bool {
+    let card = cx.g.regions().slots.get(usize::from(slot));
+    let ours =
+        card.is_some_and(|s| s.owner() == seat && s.status & (status::TOKEN | status::COPY) == 0);
+    ours && !(moves && replaced(cx, (seat, slot)))
+}
+
 /// Whether some replacement effect replaces a zone move (`repl_index`).
-fn zone_moves_replaced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn zone_moves_replaced<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
     cx.pull(ViewId::Chars)?;
@@ -179,28 +196,75 @@ fn zone_moves_replaced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Ok(idx.kinds() & EventKind::ZoneMove.mask() != 0)
 }
 
+/// Whether the object in `slot` never reaches the graveyard of `seat`: an effect exiles every card
+/// that would go there, and `stays` says that its source is there for the whole payment (CR 614.1a,
+/// 614.6). An effect that catches some cards only, or that a player may decline, says nothing here.
+pub(crate) fn never_falls<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    stays: impl Fn(u16) -> bool,
+) -> bool {
+    let mut all = meets(cx, (seat, slot)).unwrap_or(repl_index::EMPTY);
+    let Ok(idx) = repl_index::read(&*cx.d) else {
+        return false;
+    };
+    while let Some(i) = repl_index::first(&all) {
+        repl_index::remove(&mut all, i);
+        let e = idx.entry(i);
+        let every = e.routine == routine::code(routine::REDIRECT, u16::from(zone_code::EXILE))
+            && e.affected_filter == filter::ANY
+            && e.flags() == 0
+            && e.shield == repl_index::NIL;
+        if every && stays(ObjRef::from_u32(e.source).slot) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Whether a replacement applies to the sacrifice of `slot` into `seat`'s
 /// graveyard (CR 614.1a), as `cast::delve` probes an exile.
 fn replaced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot): (u8, u16),
+    at: (u8, u16),
 ) -> bool {
-    let Ok(idx) = repl_index::read(&*cx.d) else {
-        return true;
-    };
-    let inc =
+    meets(cx, at).is_none_or(|c| !repl_index::is_empty(&c))
+}
+
+/// The replacements that apply to that move, a discard for a card in hand; `None` when the index
+/// does not read.
+fn meets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+) -> Option<repl_index::Bits> {
+    let idx = repl_index::read(&*cx.d).ok()?;
+    let (inc, held) =
         cx.g.regions()
             .slots
             .get(usize::from(slot))
-            .map_or(0, |s| s.incarnation);
+            .map_or((0, false), |s| {
+                (s.incarnation, s.zone == zone::hand(usize::from(seat)))
+            });
     let obj = ObjRef {
         slot,
         incarnation: inc,
     };
     let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
-    let ev = Event::zone_move(0, obj.to_u32(), to, Cause::Sacrifice);
+    let cause = if held {
+        Cause::Discard
+    } else {
+        Cause::Sacrifice
+    };
+    let ev = Event::zone_move(0, obj.to_u32(), to, cause);
     let ch = cx.d.view();
     let prog = cx.env.derive.prog;
-    let cand = crate::replace::probe(cx.g, prog, &idx, &ch, &ev, &repl_index::EMPTY, &[]);
-    !repl_index::is_empty(&cand)
+    Some(crate::replace::probe(
+        cx.g,
+        prog,
+        &idx,
+        &ch,
+        &ev,
+        &repl_index::EMPTY,
+        &[],
+    ))
 }

@@ -82,8 +82,8 @@ pub struct Asked {
     f: usize,
     objs: [u16; OBJS],
     k: usize,
-    /// The object and the limit of the last ability that costs mana ([`Self::join`]).
-    limit: (u8, u32),
+    /// The limit of each ability ([`Self::join`]); 0 for none.
+    limits: [u32; USES],
     /// The objects with a mana ability that also deals damage or loses life, and whether the play
     /// itself costs life ([`Self::sure`]).
     pub(super) hurts: u32,
@@ -96,6 +96,8 @@ pub struct Asked {
     pub(super) conditions: (bool, bool),
     /// A mana ability is left out for want of cards in the graveyard.
     pub(super) unfed: bool,
+    /// The objects a mana ability's own cost moves elsewhere than into the graveyard.
+    pub(super) strays: u32,
 }
 
 impl Asked {
@@ -127,13 +129,14 @@ impl Asked {
             f: 0,
             objs: [0; OBJS],
             k: 0,
-            limit: (u8::MAX, 0),
+            limits: [0; USES],
             hurts: 0,
             owes: false,
             left: 0,
             spent: 0,
             conditions: (false, false),
             unfed: false,
+            strays: 0,
         }
     }
 
@@ -170,33 +173,36 @@ impl Asked {
     }
 
     /// Adds `u`, limited by `limit` (0 for no limit, else the name of the one its rows may
-    /// share), or lets the ability before it add the unit of `u` in its place when they differ in
-    /// that alone. `false` when `u` shares its limit with one before and could not be joined: it
-    /// is left out.
+    /// share), or lets one before it add the unit of `u` in its place when they differ in that
+    /// alone. `false` when `u` shares its limit with one before and could not be joined: it is
+    /// left out.
     pub(super) fn join(&mut self, u: Use, limit: u32) -> Result<bool, Skip> {
-        let me = (u.obj, limit);
-        let was = core::mem::replace(&mut self.limit, me);
-        let last = self.n.checked_sub(1).and_then(|i| self.uses.get_mut(i));
-        if let Some(v) = last.filter(|v| was == me && v.fee == u.fee) {
-            let (mine, theirs) = (unit(&u.add), unit(&v.add));
+        let rows = self.uses.iter_mut().zip(&self.limits).take(self.n);
+        let mut shared = false;
+        for (v, _) in rows.filter(|(v, l)| (v.obj, **l) == (u.obj, limit)) {
+            shared |= limit != 0 && !(u.tap || u.leaves);
             let same = Use {
                 add: v.add,
                 tag: v.tag,
                 ..u
             } == *v;
-            match (mine, theirs) {
-                (Some((k, m)), Some((l, n))) if same && k == l => {
-                    v.add = Yield {
-                        key: k,
-                        mask: m | n,
-                        n: 1,
-                        ..Yield::default()
-                    };
-                    return Ok(true);
-                }
-                _ if limit != 0 && !(u.tap || u.leaves) => return Ok(false),
-                _ => {}
+            if let (true, Some((k, m)), Some((l, n))) = (same, unit(&u.add), unit(&v.add))
+                && k == l
+            {
+                v.add = Yield {
+                    key: k,
+                    mask: m | n,
+                    n: 1,
+                    ..Yield::default()
+                };
+                return Ok(true);
             }
+        }
+        if shared {
+            return Ok(false);
+        }
+        if let Some(l) = self.limits.get_mut(self.n) {
+            *l = limit;
         }
         self.add_use(u).map(|()| true)
     }
@@ -326,8 +332,9 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The payment of a spell in `slot` that `seat` has not begun to cast, as a question with no
 /// total: the caller puts it in ([`Question::total`]). `tap` is what helps to pay for it, `admit`
-/// the restricted mana it admits. What the cast's own cost takes besides mana is not in it, which
-/// could only hurt: a no stands, a yes may be too good.
+/// the restricted mana it admits. What the cast's own cost takes besides mana is not in it: a yes
+/// may be too good. A no stands, but for a spell with delve whose own cost could put a card into
+/// the graveyard, where delve finds it (CR 601.2h, 702.66a): that is noted.
 pub(super) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -337,8 +344,15 @@ pub(super) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let mut a = Asked::new();
     begin(cx, seat, &mut a)?;
     a.q.admit = admit;
+    let recs = cx.env.derive.prog.casting(tap.0, tap.1);
+    let costs = recs
+        .iter()
+        .any(|c| c.choice() || how(c.alt.kind) == Some(How::Leave));
     cast::question::help(cx, seat, (slot, tap), &mut a)?;
     finish(cx, seat, &mut a)?;
+    if a.q.delves && costs {
+        a.left |= left::LEG;
+    }
     Ok(a)
 }
 
@@ -421,9 +435,43 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if frees(cx, a)? || (goes && a.conditions.1) {
         a.left |= left::OFF;
     }
-    if a.q.delves {
-        a.q.delve |= (made | own) & cards;
+    digs(cx, seat, (made | own) & cards, a)
+}
+
+/// Lets delve exile those of `cards` that go to the graveyard of `seat` when they are given up for
+/// mana or for the spell's own cost (CR 404.2, 601.2h, 702.66a), and notes that others could go
+/// there (CR 614.1a).
+fn digs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cards: u32,
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    if !a.q.delves || cards == 0 {
+        return Ok(());
     }
+    let moves = activate::zone_moves_replaced(cx)?;
+    let (mut falls, mut could) = (0, false);
+    for (i, &slot) in a.slots().iter().enumerate() {
+        let bit = cards & 1u32 << i;
+        let s = cx.g.regions().slots.get(usize::from(slot));
+        if bit == 0 || s.is_none_or(|s| s.owner() != seat) {
+            continue;
+        }
+        // Engine point (wrong): a card that is exiled instead may still come.
+        let sure = moves && !gx_state::mutant::on("judge-delve-awaits-what-is-exiled");
+        // The effect ends when its source goes, which only an object of the question can.
+        if sure && activate::never_falls(cx, (seat, slot), |by| !a.slots().contains(&by)) {
+            continue;
+        }
+        if a.strays & bit == 0 && activate::falls(cx, (seat, slot), moves) {
+            falls |= bit;
+        } else {
+            could = true;
+        }
+    }
+    a.q.delve |= falls;
+    a.left |= if could { left::LEG } else { 0 };
     Ok(())
 }
 

@@ -55,8 +55,8 @@ fn sets(t: &Take, at: &At) -> Vec<u32> {
 fn take(at: &At, how: How, set: u32) -> At {
     match how {
         How::Tap => At { tapped: at.tapped | set, ..*at },
-        // Nothing the payment moves counts as a card a graveyard cost takes: `Question::fed` is off.
-        How::Leave | How::Exile => At { gone: at.gone | set, ..*at },
+        How::Leave => At { yard: at.yard | set, ..*at },
+        How::Exile => At { gone: at.gone | set, ..*at },
         How::Yard => At { yard: at.yard & !set, gone: at.gone | set, ..*at },
     }
 }
@@ -85,7 +85,7 @@ fn spent(fee: &Fee, pool: Pool) -> BTreeSet<Pool> {
 /// Every position after one activation of ability `i` of `q`.
 fn activate(q: &Question<'_>, at: &At, i: usize) -> Vec<At> {
     let (u, me) = (q.uses[i], 1u32 << q.uses[i].obj);
-    let shut = at.gone & me != 0 || u.tap && at.tapped & me != 0 || at.late && !u.late;
+    let shut = (at.gone | at.yard) & me != 0 || u.tap && at.tapped & me != 0 || at.late && !u.late;
     if shut || at.done[i] >= u.most || at.life < u.life.into() {
         return vec![];
     }
@@ -107,7 +107,7 @@ fn activate(q: &Question<'_>, at: &At, i: usize) -> Vec<At> {
         out = out.iter().flat_map(|a| sets(&t, a).into_iter().map(move |s| take(a, t.how, s))).collect();
     }
     if u.leaves {
-        out.iter_mut().for_each(|a| a.gone |= me);
+        out.iter_mut().for_each(|a| a.yard |= me);
     }
     for w in u.add.words.into_iter().filter(|&w| mana::count(w) > 0) {
         let k = mana::key_of(w);
@@ -180,7 +180,7 @@ fn played(q: &Question<'_>, plan: &Plan) -> bool {
         }
         for _ in 0..s.times {
             let next = ats.iter().flat_map(|a| activate(q, a, s.by.into()).into_iter().map(|b| (*a, b)));
-            let right = |(a, b): &(At, At)| a.tapped ^ b.tapped == taps && a.gone ^ b.gone == goes;
+            let right = |(a, b): &(At, At)| a.tapped ^ b.tapped == taps && (a.gone ^ b.gone | a.yard ^ b.yard) == goes;
             let next: BTreeSet<At> = next.filter(right).map(|(_, b)| b).collect();
             ats = next.into_iter().collect();
         }
@@ -307,7 +307,7 @@ fn deal(d: &mut Dice, most: u64, paid: bool) -> Dealt {
         pool[0] = mana::word(unit(2 + d.of(4) as u8, 0), 1);
     }
     let tapped = if d.one_in(3) { 1 << d.of(n as u64) } else { 0 };
-    let delve = if d.one_in(4) { of(3) } else { 0 };
+    let delve = if d.one_in(4) { of(3) | if d.one_in(2) { some(d) } else { 0 } } else { 0 };
     Dealt { uses, fees, own, yard: of(3), tapped, delve, life: d.of(5) as u32, pool }
 }
 
@@ -515,6 +515,11 @@ fn what_helps_to_pay_comes_after_the_mana() {
     let exile = Use { takes: costs(0b10, How::Exile), ..outlet };
     assert_eq!(delve(&[exile], 2), Answer::Yes);
     assert_eq!(delve(&[exile], 3), Answer::No);
+    // One that gives itself up for 2 life does so at 2 life only: at 1 it is not there to delve.
+    let dear = Use { tap: false, leaves: true, life: 2, ..taps(0, B, 1) };
+    let at = |life, n| asked(&[dear], &[], generic(n), (life, 0b1000, false));
+    assert_eq!((at(2, 3), at(2, 4)), (Answer::Yes, Answer::No));
+    assert_eq!((at(1, 1), at(1, 2)), (Answer::Yes, Answer::No));
 }
 
 /// CR 601.2g, 602.2b, 605.3a: mana made pays for more mana, never for itself or in a circle, and

@@ -36,6 +36,9 @@ group! {
     /// The judge's question holds a mana ability only its mana cost limits as one to use
     /// once, so a colour goes that a second use pays for (wrong, CR 602.2b, 605.3a).
     JudgeEndlessSourceOnce,
+    /// The judge's question waits for a card that is exiled instead of going to the graveyard, so
+    /// colours stay that delve cannot finish (wrong, CR 614.1a, 702.66a).
+    JudgeDelveAwaitsWhatIsExiled,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -50,6 +53,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeFeeAdmitsAsTheSpell, "judge-fee-admits-as-the-spell"),
     (M::JudgeFedSourceForgotten, "judge-fed-source-forgotten"),
     (M::JudgeEndlessSourceOnce, "judge-endless-source-once"),
+    (M::JudgeDelveAwaitsWhatIsExiled, "judge-delve-awaits-what-is-exiled"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -65,6 +69,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "each-mana-of-any-colour-lists-only-the-colours-the-payment-can-still-use",
             "each-mana-of-any-colour-lists-only-the-usable-colours-beside-a-source-with-no-graveyard-left",
             "each-mana-of-any-colour-lists-only-the-usable-colours-beside-a-source-that-costs-mana",
+            "each-mana-of-any-colour-lists-only-the-colours-that-pay-or-turn-into-the-mana-owed",
+            "each-mana-of-any-colour-lists-only-the-colours-a-source-used-once-a-turn-leaves",
         ],
     ),
     (
@@ -119,6 +125,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.2b", "605.3a"],
         &["each-mana-of-any-colour-stays-listed-beside-a-source-only-its-mana-cost-limits"],
     ),
+    (
+        M::JudgeDelveAwaitsWhatIsExiled,
+        &["601.2g", "605.3a"],
+        &["each-mana-of-any-colour-lists-only-black-while-delve-waits-for-cards-that-are-exiled-instead"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -133,4 +144,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeFeeAdmitsAsTheSpell, "gx-core::control::activate::question"),
     (M::JudgeFedSourceForgotten, "gx-core::control::question"),
     (M::JudgeEndlessSourceOnce, "gx-core::control::activate::question"),
+    (M::JudgeDelveAwaitsWhatIsExiled, "gx-core::control::question"),
 ];
