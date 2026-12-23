@@ -24,9 +24,10 @@ pub(super) struct ShieldSnap {
 impl Driver<'_> {
     /// A named player at a yes/no question asked for one opponent: the
     /// opponent it is about is yes, any other player is not a legal answer.
-    /// A planeswalker named for the copy to attack is unsupported: the copy
-    /// attacks the player (CR 508.4, 702.116a). `Ok(false)` when no such
-    /// question is open or the answer is any other object.
+    /// A planeswalker says yes for its controller; the copy attacks it, which
+    /// the engine asks once the copies are made ([`Driver::answer_copies`]; CR
+    /// 508.4, 702.116a). `Ok(false)` when no such question is open or the
+    /// answer is any other object.
     pub(super) fn answer_opponent(&mut self, by: usize, who: &Target) -> Result<bool, Refusal> {
         let Some(asked) = self.pending_choice()?.and_then(|c| c.seat) else {
             return Ok(false);
@@ -44,20 +45,17 @@ impl Driver<'_> {
                     .iter()
                     .filter(|z| z.0 == crate::dsl::Zone::Battlefield)
                     .flat_map(|z| &z.2)
-                    .any(|o| slots.contains(&o.slot) && o.types & (1 << 11) != 0);
-                return if walker {
-                    Err(Refusal::unsupported(
-                        "answer:myriad-planeswalker",
-                        "the copy attacks the player, not a planeswalker",
-                    ))
-                } else {
-                    Ok(false)
+                    .find(|o| slots.contains(&o.slot) && o.types & (1 << 11) != 0);
+                let Some(walker) = walker else {
+                    return Ok(false);
                 };
+                usize::from(walker.controller)
             }
         };
         if named != usize::from(asked) {
             return Err(Refusal::illegal("not the opponent the question is about"));
         }
+        self.copies.push((by, asked, who.clone()));
         self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
         Ok(true)
     }

@@ -44,7 +44,7 @@ pub use types::creature_types;
 use crate::dsl::{self, Action, Arg, Seat, Verb};
 use crate::run::engine::{CombatDivision, ForcedAssign, GameRead, NOT_IN_RELEASE, OUTSIDE_POOL};
 use crate::run::{CoreEngine, Engine, Refusal as RunRefusal};
-use gx_oracle::vizier::case::{self, Act, Case, Zone};
+use gx_oracle::vizier::case::{self, Act, Case, Target, Zone};
 use gx_oracle::vizier::{Code, Refusal};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -366,6 +366,9 @@ struct Driver<'a> {
     /// The stack depth a settling stopped short of at a non-priority decision (a
     /// trigger's target); the choice that answers it resumes settling to it.
     resume_to: Option<usize>,
+    /// Who said yes to a copy for which seat, and what the copy attacks
+    /// (CR 702.116a), since the last action that is no answer.
+    copies: Vec<(usize, u8, Target)>,
     /// The index of the fixture action being driven.
     at: usize,
     /// Forced single-recipient combat damage assignments snapshotted for the
@@ -456,6 +459,7 @@ impl<'a> Driver<'a> {
             option_false: false,
             mana_floor: None,
             resume_to: None,
+            copies: Vec::new(),
             at: 0,
             forced_assigns: None,
             held_assigns: Vec::new(),

@@ -293,6 +293,7 @@ impl Driver<'_> {
             self.resume_to.take()
         };
         if !directive && !matches!(a, Act::Choose { .. } | Act::ChooseMany { .. }) {
+            self.copies.clear();
             self.snapshot_auto_choice()?;
         }
         if !directive
@@ -383,7 +384,8 @@ impl Driver<'_> {
             self.begun = false;
             self.eng.set_autopay(true);
         }
-        res.and_then(|()| self.settle_choose_mana(at, a))
+        res.and_then(|()| self.answer_copies())
+            .and_then(|()| self.settle_choose_mana(at, a))
             .and_then(|()| self.resume_settling(at, a, resume))?;
         self.bind_unnamed_tokens();
         Ok(())
