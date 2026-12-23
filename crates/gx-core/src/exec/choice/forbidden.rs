@@ -1,7 +1,7 @@
 //! `gx-core::exec::choice::forbidden`: what an instruction can't do is no choice (CR 608.2d, 614.17b).
 //!
 //! An instruction that sacrifices, discards or exiles what a player picks names the move only after the pick, so the
-//! op that asks reads on from its own place to the `MOVE_SET` of the same set register: [`leave_out`] takes the objects
+//! op that asks reads on from its own place to a `MOVE_SET` of the same set register: [`leave_out`] takes the objects
 //! that can't make that move off the pick list. "You may sacrifice this" and "you may exile it" are a yes or no
 //! (`CHOOSE_MAY`) with the move below it: [`only_a_forbidden_move`] says that a yes could do nothing.
 //!
@@ -21,8 +21,10 @@ use super::library::{posed_filter, posed_instr};
 use crate::control::choose::object;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 
-/// Takes the objects that can't make the move off the pick list of the choice at `frame`. The move is the first
-/// `MOVE_SET` of set register `reg` from `pc` on in the routine of `f`; one that branches before it is not read further.
+/// Takes the objects that can't make the move off the pick list of the choice at `frame`: the `MOVE_SET` of set register
+/// `reg` that follows at `pc` in the routine of `f`. Before it only ops that read a value into a scalar register may
+/// stand. After any other op the list stays whole: "choose a creature, put a counter on it, then sacrifice it" is a
+/// legal pick for the counter alone. After the move the register holds what moved, so nothing there reads the pick.
 pub(super) fn leave_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -38,14 +40,17 @@ pub(super) fn leave_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             break;
         };
         match ins.op {
-            Opcode::Jump | Opcode::JumpIf | Opcode::JumpIfNot | Opcode::Ret => break,
             Opcode::MoveSet if Exec::imm(ins.args[0]) == u16::from(reg) => {
                 if let Some(cause) = cause(&ins) {
                     object::leave_out_forbidden(cx, frame, cause)?;
                 }
                 break;
             }
-            _ => {}
+            // "Its toughness", read of the picks into a scalar register before they move. These write scalar registers
+            // and nothing else. A new op stays off this list until somebody shows that it changes nothing in the game.
+            Opcode::Load | Opcode::ForEachIn | Opcode::Get | Opcode::Add | Opcode::Next => {}
+            _ if gx_state::mutant::on("pick-reads-past-an-effect") => {}
+            _ => break,
         }
     }
     Ok(())

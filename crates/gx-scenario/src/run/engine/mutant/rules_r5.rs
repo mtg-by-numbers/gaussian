@@ -66,6 +66,10 @@ group! {
     /// A shield against a chosen source with certain properties does not
     /// recheck them as the damage would be dealt (CR 615.9).
     ChosenShieldKeepsNoProperties,
+    /// A pick is taken for the first move of its set, whatever stands before
+    /// the move: an object that can't be sacrificed can't be picked for the
+    /// counter either (CR 608.2d).
+    PickReadsPastAnEffect,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -91,6 +95,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::ChosenShieldKeepsNoProperties,
         "chosen-source-shield-keeps-no-properties",
     ),
+    (M::PickReadsPastAnEffect, "pick-reads-past-an-effect"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -131,6 +136,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-optional-sacrifice-is-not-offered-when-nothing-may-be-sacrificed",
             "a-sacrifice-chosen-as-a-spell-resolves-offers-only-what-may-be-sacrificed",
             "a-real-sacrifice-of-the-source-is-not-asked-about-when-it-cant-happen",
+            "a-real-sacrifice-whose-toughness-counts-is-not-asked-for-when-it-cant-happen",
         ],
     ),
     (
@@ -233,6 +239,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-chosen-colour-shield-rechecks-the-chosen-colour",
         ],
     ),
+    (
+        M::PickReadsPastAnEffect,
+        &["614.17b"],
+        &["a-pick-that-does-something-before-the-sacrifice-offers-every-creature"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -255,4 +266,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SourceQualityIgnored, "gx-core::replace::source"),
     (M::HostReadsAnyObject, "gx-core::replace::damage_amount"),
     (M::ChosenShieldKeepsNoProperties, "gx-core::replace::source"),
+    (M::PickReadsPastAnEffect, "gx-core::exec::choice::forbidden"),
 ];
