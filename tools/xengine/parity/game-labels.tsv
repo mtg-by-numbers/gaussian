@@ -1,0 +1,8 @@
+# game-labels.tsv: games of a lockstep batch whose first difference a named issue explains, for `game_labels.py`.
+# Columns: issue, shape, oracle (the Oracle id of the card partner B's side of the difference names). Shapes:
+#   pick   partner B asks a CHOOSE whose options are all PICKs of that card, and gaussian offers none of them
+#   cast   partner B asks at priority with extra options, each a CAST of that card, gaussian having none extra (or
+#          not asking there, for want of anything but a pass)
+# A label names a cause; the game stays counted as different. Remove a row when its issue is closed.
+6129	pick	2111588d-9af5-4a33-989e-b074d83f0463
+6130	cast	cf631c93-b7fb-4e4f-b405-3778c15b1117

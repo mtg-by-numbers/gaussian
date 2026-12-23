@@ -6,7 +6,6 @@ mod copy;
 mod one_of;
 mod ordered;
 
-pub use convoke::AMBIGUOUS_CONVOKE;
 pub use one_of::OneOfAsk;
 
 use super::verbs::{Answer, Kind};
@@ -554,7 +553,7 @@ impl<G: Layout> Game<G> {
                 .collect()
         };
         let picks = if strict && has_convoke {
-            convoke::plan_unique(&cands, (&info.1, info.2, &info.3), info.5.as_ref(), avoid)?
+            convoke::plan_first(&cands, (&info.1, info.2, &info.3), info.5.as_ref(), avoid)
         } else {
             plan_convoke(&mut cands, &info.1, info.2, &info.3, avoid)
         };

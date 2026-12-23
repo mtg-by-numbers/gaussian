@@ -653,19 +653,10 @@ impl Driver<'_> {
                         self.auto_declined = true;
                     }
                 }
-                // The attack only led up to the actor's own payment (CR 118.12):
-                // the case answers it next.
-                Some((p, "choose"))
-                    if kind == "attackers"
-                        && usize::from(p) == by
-                        && self.pay_ask_for(by)?
-                        && self.next_pays_or_cancels(self.at, by) =>
-                {
-                    return Ok(Reached::Payment);
-                }
-                // The other side's empty declaration on the way (a block step with no blocks).
-                Some((p, "blockers")) if kind == "attackers" => {
-                    self.apply(usize::from(p), Verb::Block, vec![Arg::Word("done".into())])?;
+                Some((p, k)) if kind == "attackers" => {
+                    if let Some(end) = self.on_the_way_to_attack(by, usize::from(p), k)? {
+                        return Ok(end);
+                    }
                 }
                 Some((_, k)) => {
                     return Err(Refusal::unsupported(
@@ -691,6 +682,8 @@ pub(super) enum Reached {
     Passed,
     /// A payment of the player's own is asked first.
     Payment,
+    /// A choice of the player's own is asked first.
+    Question,
 }
 
 /// Whether `a` ends the payment window a `begin_cast` left open. A splice

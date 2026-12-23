@@ -627,6 +627,8 @@ impl Canon {
     /// "You may have this enter as a copy of" a permanent (CR 614.1c, 707.2): partner B asks whether, then which, and not
     /// which when there is one. gaussian's is the optional pick of one object (`canon.rs`): the candidates are read off a
     /// copy of the game that says yes, and the one picked answers the second question. `None` where they cannot be read.
+    /// A copy of a card with the same ability is asked again (CR 707.5, 614.12); the permanent already copied would change
+    /// nothing, so gaussian does not offer it a second time (CR 733.2), and asks nothing when no other is left.
     pub(crate) fn enter_as_copy(&mut self, game: &Game, request: &Request, source: ObjectId) -> Option<Answer> {
         let me = request.player;
         let mut probe = game.clone();
@@ -636,9 +638,17 @@ impl Canon {
                 candidates.iter().filter_map(|t| t.object()).collect()
             }
             _ => {
-                // One candidate: the permanent whose card the copy now has.
+                // One candidate: the permanent whose card the copy now has, once what that card asks as it enters is answered.
                 let before = game.state.zone(Zone::BATTLEFIELD);
-                let entered = probe.state.zone(Zone::BATTLEFIELD).iter().copied().find(|o| !before.contains(o))?;
+                let new = |g: &Game| g.state.zone(Zone::BATTLEFIELD).iter().copied().find(|o| !before.contains(o));
+                for _ in 0..4 {
+                    if new(&probe).is_some() {
+                        break;
+                    }
+                    let a = first_entry(probe.pending().filter(|r| r.player == me)?)?;
+                    answer_next(&mut probe, me, a);
+                }
+                let entered = new(&probe)?;
                 let card = probe.chars(entered).card;
                 before.iter().copied().filter(|&o| game.chars(o).card == card).collect::<Vec<_>>()
             }
@@ -646,11 +656,14 @@ impl Canon {
         if which.is_empty() {
             return None;
         }
+        let which: Vec<(ObjectId, CardId)> = which.into_iter().map(|w| (w, game.chars(w).card)).collect();
+        let which = not_copied_yet(source, &which, &self.copied);
         self.follow(game);
-        let recs = self.card_refs(game, &which);
+        let recs = self.card_refs(game, &which.iter().map(|w| w.0).collect::<Vec<_>>());
         Some(match decide_optional_pick(&mut self.sess, me.0, 0, &recs, &at(game)) {
             Some(i) => {
-                self.pending_pick = Some(PendingPick { seat: me.0, source, card: which[i] });
+                self.pending_pick = Some(PendingPick { seat: me.0, source, card: which[i].0 });
+                self.copied.push((source, which[i].1));
                 Answer::Yes
             }
             None => Answer::No,
@@ -812,6 +825,21 @@ fn first_placement(game: &Game, request: &Request) -> Option<Answer> {
             }
         }
         RequestKind::ChooseDividedTargets { candidates, total, .. } => Answer::Divided(vec![(*candidates.first()?, *total)]),
+        _ => return None,
+    })
+}
+
+/// An answer to what a permanent asks as it enters (CR 614.12a), its card staying what it is: no further copy, the first
+/// type, colour or number. `None` for any other request.
+fn first_entry(request: &Request) -> Option<Answer> {
+    Some(match &request.kind {
+        RequestKind::May { .. } => Answer::No,
+        RequestKind::ChooseSubtype { choices, .. } => Answer::Subtype(*choices.first()?),
+        RequestKind::ChooseColors { choices, count, .. } => {
+            let first = choices.iter().next()?;
+            Answer::Colors((0..*count).map(|_| first).collect())
+        }
+        RequestKind::ChooseNumber { least, .. } => Answer::Announce(*least),
         _ => return None,
     })
 }

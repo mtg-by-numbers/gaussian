@@ -36,12 +36,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UnitPickListsEveryColour,
         &["601.2g", "605.3a"],
-        &["each-mana-of-any-colour-lists-only-the-colours-the-payment-can-still-use"],
+        &[
+            "each-mana-of-any-colour-lists-only-the-colours-the-payment-can-still-use",
+            "each-mana-of-any-colour-lists-only-the-usable-colours-beside-a-source-with-no-graveyard-left",
+        ],
     ),
     (
         M::UnitPickInDoubtHides,
         &["601.2g", "605.3a"],
-        &["a-mana-of-any-colour-stays-listed-beside-a-source-that-costs-mana"],
+        &[
+            "a-mana-of-any-colour-stays-listed-beside-a-source-that-costs-mana",
+            "a-mana-of-any-colour-stays-listed-while-a-sacrifice-can-fill-the-graveyard-another-source-needs",
+        ],
     ),
     (
         M::JudgeTappingSourceLeftOut,

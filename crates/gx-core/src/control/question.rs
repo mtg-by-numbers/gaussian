@@ -81,6 +81,8 @@ pub struct Asked {
     pub(super) spent: u32,
     /// A mana ability in it has a condition, or one is left out for its condition.
     pub(super) conditions: (bool, bool),
+    /// A mana ability is left out for want of cards in the graveyard.
+    pub(super) unfed: bool,
 }
 
 impl Asked {
@@ -111,6 +113,7 @@ impl Asked {
             left: 0,
             spent: 0,
             conditions: (false, false),
+            unfed: false,
         }
     }
 
@@ -304,6 +307,10 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         m | dies(&u.takes) | u32::from(u.leaves) << (u.obj & 31)
     });
     a.q.fed = (made | own) & cards != 0;
+    // CR 601.2g, 601.2h: only another mana ability puts a card there in time for a mana ability.
+    if a.unfed && made & cards != 0 {
+        a.left |= left::LEG;
+    }
     // CR 602.5b: a condition holds on for as long as nothing leaves its zone.
     let away = |t: &Take| t.n != 0 && t.how != How::Tap;
     let mut goes = a.own.iter().any(away);

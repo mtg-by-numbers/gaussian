@@ -129,6 +129,21 @@ impl Driver<'_> {
         )
     }
 
+    /// Whether the next fixture action is a choice of `by`'s own.
+    pub(super) fn next_chooses(&self, by: usize) -> bool {
+        let later = self.case.actions.get(self.at + 1..).unwrap_or(&[]);
+        let next = later
+            .iter()
+            .find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay));
+        matches!(
+            next,
+            Some(Act::Choose { by: p, .. } | Act::ChooseMany { by: p, .. }
+                | Act::ChooseOrdered { by: p, .. } | Act::ChooseNumber { by: p, .. }
+                | Act::ChooseWord { by: p, .. } | Act::ChooseWords { by: p, .. })
+                if *p == by
+        )
+    }
+
     /// Whether the next non-directive fixture action after `at` explicitly names
     /// the card(s) just auto-discarded since `log_before` (CR 101.3, 702.35a),
     /// so [`Driver::resolve`] stops before auto-resolving any trigger it stacked.

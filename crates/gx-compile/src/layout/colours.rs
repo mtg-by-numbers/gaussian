@@ -67,7 +67,7 @@ fn is_extort(event: &gx_ir::ability::TriggerEvent, body: &Body) -> bool {
 
 /// The colours of the mana symbols in an ability's cost and inline pays (CR 903.4).
 pub(super) fn ability_colours(a: &Ability) -> u8 {
-    let pay = |b: &Body| {
+    fn pay(b: &Body) -> u8 {
         crate::walk::all(&b.effects).iter().fold(0, |id, e| {
             let extra = match e {
                 gx_ir::effect::Effect::Pay(p) => parts_colours(&p.cost.parts),
@@ -82,11 +82,14 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
                     .iter()
                     .fold(cost_colours(&w.pick.surcharge), |m, c| m | cost_colours(c)),
                 gx_ir::effect::Effect::Continuous(x) => granted_colours(&x.changes),
+                // CR 903.4: the text of a trigger this ability makes is the card's.
+                gx_ir::effect::Effect::DelayedTrigger(d) => pay(&d.body),
+                gx_ir::effect::Effect::Reflexive { body, .. } => pay(body),
                 _ => 0,
             };
             id | extra | effect_mana_spent_colours(e)
         })
-    };
+    }
     match a {
         Ability::Activated { cost, body, .. } => parts_colours(&cost.parts) | pay(body),
         // CR 903.4c: extort's symbol is reminder text, so the lowering's payment

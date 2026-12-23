@@ -679,6 +679,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(x.player, seen);
             obj_set(&x.set, seen);
         }
+        Effect::ChooseCardsTogether(picks) => picks.iter().for_each(|x| {
+            player_ref(x.player, seen);
+            obj_set(&x.set, seen);
+        }),
         Effect::AttachToChosen { what, player, set } => {
             obj_ref(*what, seen);
             player_ref(*player, seen);

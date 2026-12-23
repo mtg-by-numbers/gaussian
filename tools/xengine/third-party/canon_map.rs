@@ -1160,10 +1160,15 @@ pub fn pays_for_an_effect(ask: &str) -> bool {
     !(rest.is_empty() || rest == "?" || rest.starts_with("to avoid ") || ask.contains(", or "))
 }
 
-/// Whether partner B's payment question `ask`, of no mana ("remove a vitality counter from this Aura?"), is a "you may;
-/// if you do" by its `detail`: `YES` / `NO`, as [`pays_for_an_effect`].
-pub fn does_something_then(ask: &str, detail: &str) -> bool {
-    !ask.contains("pay ") && ["If you do, ", "When you do, "].iter().any(|w| detail.starts_with(w))
+/// What partner B's own words say of declining a payment (CR 118.12, #6614): `Some(true)` where it has a consequence
+/// (`UNLESS`: "If you don't, ...", "pay {cost} so that you don't ...", a ward's, also where the spell can't be countered,
+/// CR 702.21a), `Some(false)` where paying only gains something
+/// (`YES` / `NO`: "If you do, ...", "When you do, ..."), `None` where they do not say.
+pub fn declining_costs(ask: &str, detail: &str) -> Option<bool> {
+    if detail.starts_with("If you don't, ") || ask.contains(" so that you don't ") || ask.ends_with(" can't be countered") {
+        return Some(true);
+    }
+    ["If you do, ", "When you do, "].iter().any(|w| detail.starts_with(w)).then_some(false)
 }
 
 /// Whether a card's text offers its one optional non-mana act — forage, collect evidence, or tapping untapped
@@ -1202,9 +1207,24 @@ pub fn is_endure(verb: &str, ask: &str) -> bool {
     verb == "PutCounters" && ask.contains("instead of creating a Spirit token")
 }
 
+/// Whether a card's text offers another outcome under a condition ("If [condition], you may ... instead.", CR 608.2d):
+/// gaussian asks `YES` (the other outcome) / `NO`, partner B which of the two. A replacement effect ("would", CR 614.1a)
+/// is another question.
+pub fn may_instead(text: &str) -> bool {
+    text.split(['.', '\n']).any(|s| s.trim_start().starts_with("If ") && s.contains(", you may ") && s.ends_with(" instead") && !s.contains(" would "))
+}
+
 /// Endure's choice as gaussian asks it (CR 701.63a, #6990): `CHOOSE` `YES` (the counters) / `NO` (the token), purpose 0.
 pub fn decide_endure(sess: &mut Session, seat: u8, at: &At) -> bool {
     sess.decide(seat, kind::CHOOSE, 0, &[OptRec::new(act::YES), OptRec::new(act::NO)], at).unwrap_or(0) == 0
+}
+
+/// The `X` of a payment asked as something resolves ("you may pay {X}. If you do, ...", CR 107.3, 118.12, 608.2d), as
+/// gaussian asks it after the `YES`: `CHOOSE` over the `NUMBER`s 0 to the greatest that can be paid, purpose 0.
+/// `payable` is asked of each number in turn, to the first no.
+pub fn decide_payment_x(sess: &mut Session, seat: u8, payable: impl FnMut(&u32) -> bool, most: u32, at: &At) -> u32 {
+    let recs: Vec<OptRec> = (0..=most).take_while(payable).map(|x| OptRec { mode: x as u16, ..OptRec::new(act::NUMBER) }).collect();
+    sess.decide(seat, kind::CHOOSE, 0, &recs, at).map_or(0, |i| u32::from(recs[i].mode))
 }
 
 /// Whether a spell's required additional cost pays an `X` no mana symbol shows ("As an additional cost to cast this
@@ -1813,6 +1833,13 @@ pub fn decide_madness_may(sess: &mut Session, seat: u8, purpose: u64, payable: b
 /// (purpose 0, never `YES` / `NO`), `DONE` meaning no. `true` on the pick.
 pub fn decide_may_object(sess: &mut Session, seat: u8, subject: (u16, Option<u8>), at: &At) -> bool {
     decide_optional_pick(sess, seat, 0, &[subject], at).is_some()
+}
+
+/// The permanents an entering object may still copy (CR 707.5, 614.12): those of `which`, each with the card it is now,
+/// whose card it has not become already in this entry. Copying that card again changes nothing, so gaussian does not
+/// offer it (CR 733.2).
+pub fn not_copied_yet<K: Copy + Eq, C: Copy + Eq>(entering: K, which: &[(K, C)], copied: &[(K, C)]) -> Vec<(K, C)> {
+    which.iter().copied().filter(|&(_, card)| !copied.contains(&(entering, card))).collect()
 }
 
 /// One object already chosen in a collapsed optional or unless pick list, waiting to answer partner B's

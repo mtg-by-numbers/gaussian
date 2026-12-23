@@ -1,0 +1,51 @@
+# A real sorcery picks up to one creature card, then up to one other land card,
+# and then returns both. They leave the graveyard at the same time, so "one or
+# more cards leave your graveyard" triggers once (CR 603.2c, 700.1).
+scenario a-real-return-of-two-cards-picked-apart-is-one-event-for-a-graveyard-watcher
+cites 700.1
+source cr-rule 700.1
+seats 2
+format duel
+tag choose move trigger oracle
+def "Card A" oracle 79edf527-2de1-433a-9cac-c91f461b1ebf
+def "Card B" oracle 37d48f9b-0286-4c5b-b549-baccb473aea3
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card B"
+card p1 graveyard "Card C" as @bear
+card p1 graveyard "Card D" as @land
+card p1 hand "Card A" as @spell
+mana p1 {2}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p1 choose no
+p1 choose @bear
+
+[expect]
+zone @bear graveyard
+decision p1 choose
+
+[actions]
+p1 choose @land
+
+[expect]
+zone @bear hand
+zone @land hand
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+decision p1 priority
