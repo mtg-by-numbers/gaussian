@@ -31,6 +31,7 @@ use crate::zone::END;
 mod attached;
 pub use attached::{
     MAX_ATTACHED, MAX_BLOCKING, combat_blocked_by, lki_row_attached, lki_row_blocking,
+    lki_row_objects_retarget,
 };
 
 /// Most spill entries one fold takes: a subject, a source and one per group
