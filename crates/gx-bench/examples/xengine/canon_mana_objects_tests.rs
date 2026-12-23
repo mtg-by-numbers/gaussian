@@ -2,21 +2,18 @@
 //! choice of those objects (`canon.rs` grain rule 2; CR 601.2g, 602.2b, 605.1a).
 
 use gx_compile::layout::types;
-use gx_core::control::{Ctx, DecisionKind, Env, Outcome};
+use gx_core::control::{DecisionKind, Outcome};
 use gx_prog::casting::{self, Casting};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, On, Spell, Timing, Trigger, leg, seat, this};
 use gx_prog::spell_legs::MOVE_SELF_EXILE;
-use gx_state::event::{EmitStore, Event, EventKind, mana as unit};
-use gx_state::journal::NoJournal;
-use gx_state::store::ObjRef;
+use gx_state::event::{EmitStore, mana as unit};
 use gx_state::zone::status;
 use gx_view::ce::part::{Face, Program, features::Features};
 
-use super::super::tests::with_book_cast;
-use crate::canon_adapter::St;
+use super::super::tests::{put_counters, with_book_cast};
 
 const SP_1: u16 = 2;
 const SP_2: u16 = 3;
@@ -65,6 +62,14 @@ const VIAL: u16 = 24;
 const SHELL: u16 = 25;
 /// Land: `{T}`: add `{C}` for each counter of that kind on this.
 const HOARD: u16 = 32;
+/// Land: `{T}`, forage: add `{G}{G}`; any artifact is a Food (CR 701.61a).
+const GLEANER: u16 = 38;
+/// Land: `{T}`, forage: add two mana, each `{W}` or `{U}`; any artifact is a Food.
+const ORCHARD: u16 = 40;
+/// Land: `{T}`: add `{G}{G}`, or with a counter of that kind on this `{G}{G}{G}` instead.
+const CAVERN: u16 = 39;
+/// Its routine, as `gx-compile` lays out a conditional amount.
+const INSTEAD: &str = "COUNT_COUNTERS r0, ctx.self, #9\nJUMP_IF r0, #4\nADD_MANA ctx.controller, k0\nJUMP #5\nADD_MANA ctx.controller, k1\nRET";
 /// The kind of those counters.
 const CHARGE: u32 = 9;
 /// Two picks between `k0` and `k1`, as `gx-compile` lays out a free pick for each mana.
@@ -115,6 +120,7 @@ const U: [u32; 1] = made(1, 1);
 const R: [u32; 1] = made(3, 1);
 const G: [u32; 1] = made(4, 1);
 const GG: [u32; 1] = made(4, 2);
+const GG_OR_GGG: [u32; 2] = [made(4, 2)[0], made(4, 3)[0]];
 const UR: [u32; 2] = [made(1, 1)[0], made(3, 1)[0]];
 const U_ABILITIES: [u32; 1] = [unit::word(unit::key(1, 1, unit::GENERIC), 1)];
 const C: [u32; 1] = made(5, 1);
@@ -138,6 +144,8 @@ struct Book {
     tap_two: [Leg; 1],
     tap_power: [Leg; 1],
     counters: [Leg; 2],
+    forage: [Leg; 1],
+    instead: [Op; 6],
 }
 
 impl Book {
@@ -163,7 +171,10 @@ impl Book {
             &mut pick,
         )
         .unwrap();
+        let mut instead = [Op::ZERO; 6];
+        assemble(INSTEAD, &mut instead).unwrap();
         Self {
+            instead,
             ret,
             add,
             each,
@@ -187,6 +198,10 @@ impl Book {
                 n: n | (CHARGE as u16) << 8,
                 ..takes(leg::REMOVE_COUNTERS_SELF, 0)
             }),
+            forage: [Leg {
+                n: 3,
+                ..takes(gx_prog::spell_legs::FORAGE, types::ARTIFACT)
+            }],
         }
     }
 }
@@ -318,15 +333,19 @@ impl Program for Book {
             (VIAL, 1) => (true, &self.counters[1..], &CC),
             (HOARD, 0) => (true, &[], &PER_COUNTER),
             (SHELL, 0) => (false, &self.counters[..1], &CC),
+            (CAVERN, 0) => (true, &[], &GG_OR_GGG),
+            (GLEANER, 0) => (true, &self.forage, &GG),
+            (ORCHARD, 0) => (true, &self.forage, &WU),
             (PIT, 0) => (false, &self.sac_creature, &[]),
             (WAGON, 0) => (false, &self.tap_power, &[]),
             _ => return None,
         };
         let mana = !consts.is_empty();
         let ops: &[Op] = match c {
-            BRAID => &self.each,
+            BRAID | ORCHARD => &self.each,
             CONFLUX => &self.add_two,
             HOARD => &self.per_counter,
+            CAVERN => &self.instead,
             _ if mana => &self.add,
             _ => &self.ret,
         };
@@ -380,16 +399,8 @@ fn pay_with(sp: u16, board: &[u16], activate: bool, n: u32) -> Paid {
         &placed,
         (activate, true),
         |s, _, b| {
-            let slot = b.slots[0];
-            let incarnation = EmitStore::regions(s.g).slots[usize::from(slot)].incarnation;
-            let at = ObjRef { slot, incarnation };
-            let mut env = Env::new(&mut s.rng, s.book, &mut *s.x);
-            let mut log = ();
-            let mut cx = Ctx::<NoJournal, (), St, _>::new(s.g, s.d, &mut log, &mut env);
-            let ev = Event::new(EventKind::AddCounters, cx.batch().expect("batch"));
-            let ev = ev.with_a(at.to_u32()).with_c(CHARGE | n << 8);
             if n > 0 {
-                cx.emit_with(&ev, &[]).expect("counters");
+                put_counters(s, b.slots[0], CHARGE, n);
             }
         },
         |s, mut o, b| {
@@ -465,6 +476,41 @@ fn another_planned_source_is_not_given_up() {
     );
     // Tapped first, it is a source already used: the lowest ref that fits.
     assert_eq!(pay(SP_WR, &[STOKER, PYRE, DRONE], false).given, [0]);
+}
+
+/// A source of two mana, or three under a condition: it counts for what it adds now (CR 605.3b).
+#[test]
+fn a_source_with_another_amount_instead_counts_what_it_adds_now() {
+    let board = [CAVERN, WASTE, WASTE];
+    assert_eq!(pay(SP_3, &board, false), paid(&[0, 1], &[], 0));
+    assert_eq!(pay_with(SP_3, &board, false, 1), paid(&[0], &[], 0));
+}
+
+/// More sources than a plan holds: the lowest refs of those that are alike pay (grain rule 2), beside the one that is not.
+#[test]
+fn sources_past_the_most_a_plan_holds_are_spare() {
+    let mut board = [WASTE; 30];
+    assert_eq!(pay(SP_3, &board, false), paid(&[0, 1, 2], &[], 0));
+    board[29] = DEPTH;
+    assert_eq!(pay(SP_3, &board, false), paid(&[0, 29], &[], 0));
+}
+
+/// `{T}`, forage: one source of two mana, a smaller set than two lands. One Food pays it, the lowest ref (CR 701.61a).
+#[test]
+fn a_source_pays_by_foraging() {
+    let board = [GLEANER, WASTE, FILLER, WASTE, FILLER];
+    assert_eq!(pay(SP_2, &board, false), paid(&[0], &[2], 0));
+}
+
+/// The same where the two mana are of any combination: what is given is picked by the rule before the types are, though
+/// there are as many Foods as types, and neither is a decision (CR 602.2b, 605.3b, 701.61a).
+#[test]
+fn a_source_of_any_combination_pays_by_foraging() {
+    for foods in 1..=3 {
+        let board = [&[ORCHARD, WASTE, WASTE, WASTE][..], &[FILLER; 3][..foods]].concat();
+        let want = paid(&[0, 1, 2, 3], &[4], 0);
+        assert_eq!(pay(SP_3WU, &board, false), want, "{foods} Foods");
+    }
 }
 
 /// An ability that removes counters from its own source pays like any other: two mana from one source are a smaller set
@@ -664,6 +710,13 @@ fn a_land_is_tapped_and_then_sacrificed_only_where_nothing_else_pays() {
     assert_eq!(pay(SP_3, &three, false), paid(&[0, 1, 2], &[], 0));
     assert_eq!(pay(SP_3, &[BOG, WASTE], false), paid(&[1], &[], 0));
     assert_eq!(pay(SP_3, &[BOG, BOG], false), paid(&[0], &[], 0));
+}
+
+/// `{1}{W}` from two lands that make the `{W}` only when sacrificed: one is, and the other is tapped for `{1}` (`canon.rs`,
+/// grain rule 2: the ability that sacrifices nothing comes first; CR 601.2g).
+#[test]
+fn a_land_is_not_sacrificed_for_mana_a_tap_gives() {
+    assert_eq!(pay(SP_HERD, &[BOG, BOG], false), paid(&[0], &[], 0));
 }
 
 /// The colour a triggered mana ability asks while a cast is paid carries the

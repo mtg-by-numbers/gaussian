@@ -11,7 +11,8 @@
 //!   to decline every optional effect; a lone optional effect is `REPLACE` /
 //!   `DONE`. A shield's source is the object that made it (its row's `source`),
 //!   not its recipient; two regeneration shields of one source are one option
-//!   (CR 701.19a). A non-optional decline (a contested one-use shield, CR
+//!   (CR 701.19a), and so are two of its prevention shields with the same left
+//!   (CR 615.7). A non-optional decline (a contested one-use shield, CR
 //!   615.7) or two other candidates of one source still stop the game
 //!   `X unencodable`; a shield's amount split (CR 615.7) is `canon_shield.rs`.
 
@@ -22,11 +23,23 @@ use gx_oracle::canon::{REF_NONE, act, owner_flag, pack, seat_ref};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
-use gx_state::store::d07_replacement::ReplEntry;
+use gx_state::store::d07_replacement::{ReplEntry, Shield};
 use gx_view::ce::part::Program;
 use gx_view::repl_index::{self, NIL, flags as repl_flags, routine};
 
 use super::super::{Cand, CanonSession};
+
+/// Whether `a` and `b` are shields that differ in nothing: which one is used
+/// changes nothing (CR 615.7).
+pub(super) fn twins(rows: &[Shield], a: &ReplEntry, b: &ReplEntry) -> bool {
+    let row = |e: &ReplEntry| rows.get(usize::from(e.shield)).filter(|_| e.shield != NIL);
+    let same = row(a).zip(row(b)).is_some_and(|(x, y)| x == y);
+    let as_b = ReplEntry {
+        shield: b.shield,
+        ..*a
+    };
+    same && as_b == *b
+}
 
 impl<P: Program> CanonSession<'_, P> {
     pub(super) fn encode_replacement(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
@@ -110,7 +123,7 @@ impl<P: Program> CanonSession<'_, P> {
             }
         }
         self.cands.clear();
-        let mut kept_regen = [false; 64];
+        let mut kept = [0usize; 64];
         let mut all_optional = true;
         let mut first_decline: Option<(u16, u32)> = None;
         for (i, ((&c, &src), (&dec, &entry))) in codes
@@ -137,14 +150,17 @@ impl<P: Program> CanonSession<'_, P> {
             let code = pack(act::REPLACE, a, b, 0, owner_flag(owner));
             if let Some(at) = self.cands.iter().position(|k| k.code == code) {
                 // Whichever of one source's regeneration shields is used up,
-                // the same is left (CR 701.19a): the first one stands for all.
-                if regen[i] && kept_regen[at] {
+                // the same is left (CR 701.19a), and so of its prevention
+                // shields with the same left (CR 615.7): the first stands for all.
+                let rows = &EmitStore::regions(self.g).shields;
+                let pair = entry.zip(entries[kept[at]]);
+                if (regen[i] && regen[kept[at]]) || pair.is_some_and(|(e, o)| twins(rows, &e, &o)) {
                     continue;
                 }
                 self.stop_with(ExceptionClass::Unencodable, "replacement order: one source");
                 return None;
             }
-            kept_regen[self.cands.len()] = regen[i];
+            kept[self.cands.len()] = i;
             self.cands.push(Cand {
                 code,
                 native_idx: i as u16,

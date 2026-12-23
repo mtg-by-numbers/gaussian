@@ -204,16 +204,24 @@ impl RefTable {
         Some(r)
     }
 
+    /// The dealt ref of `slot`, whatever is in it now; `None` for a slot no card
+    /// was dealt to.
+    pub fn dealt_ref(&self, slot: u16) -> Option<u16> {
+        let r = self.dealt.get(usize::from(slot)).copied();
+        r.filter(|&r| r != REF_NONE)
+    }
+
     /// Gives each of `slots`, a shuffled library, the ref beside it (a followed
     /// partner's names; `canon_chance`'s rule). `false`, and nothing changed,
-    /// unless `refs` are the refs those slots carry, in any order.
+    /// unless `refs` are the refs those slots carry, in any order. The place of
+    /// a token has [`REF_NONE`] (CR 111.7): the shuffle moves it like any other.
     pub fn relabel(&mut self, slots: &[u16], refs: &[u16]) -> bool {
         let held = |t: &Self, s: u16| t.dealt.get(usize::from(s)).copied();
         let mut old: Vec<Option<u16>> = slots.iter().map(|&s| held(self, s)).collect();
         let mut new: Vec<Option<u16>> = refs.iter().map(|&r| Some(r)).collect();
         old.sort_unstable();
         new.sort_unstable();
-        if old != new || new.contains(&Some(REF_NONE)) {
+        if old != new {
             return false;
         }
         for (&s, &r) in slots.iter().zip(refs) {

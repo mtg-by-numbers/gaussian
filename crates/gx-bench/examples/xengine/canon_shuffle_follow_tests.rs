@@ -3,12 +3,13 @@
 //! `crate::canon_shuffle_follow`).
 
 use gx_bench::transition::n4::St;
-use gx_core::control::{DecisionKind, Outcome};
+use gx_core::control::{DecisionKind, Outcome, StepError};
 use gx_core::legal::operand::{Action, decode};
-use gx_state::event::{EmitStore, Event, Purpose, SourceFlag, emit};
+use gx_state::event::emit::{CREATE_TOKEN, set_decision};
+use gx_state::event::{EmitStore, Event, EventKind, Purpose, SourceFlag, emit};
 use gx_state::journal::Full;
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, Cause, Pos};
+use gx_state::zone::{self, Cause, Pos, status};
 
 use super::CanonKind;
 use super::arrange_tests::{library, with_session};
@@ -257,6 +258,26 @@ fn a_list_that_no_longer_holds_is_posed_again() {
     });
 }
 
+/// CR 701.24a: a shuffle's row can make the decision posed after it stale and
+/// leave its list as it was; it is posed again all the same, or its answer is
+/// refused.
+#[test]
+fn a_decision_gone_stale_with_the_same_list_is_posed_again() {
+    with_session(CanonKind::Fixed, 7, |sess, o| {
+        let Outcome::Decision(d) = o else {
+            panic!("no decision: {o:?}");
+        };
+        let (a, b) = set_decision(d.seat, d.answerer, d.kind as u8, 0, d.frame, d.count);
+        let ev = Event::new(EventKind::SetDecision, 0).with_a(a).with_b(b);
+        emit::<Full, ChanceLog, St>(sess.g, sess.d, &mut sess.out.chance, &ev, &[])
+            .expect("a control row");
+        assert_eq!(sess.apply_native(&d, 0), Err(StepError::Stale));
+        let now = sess.pose_again(d);
+        assert_eq!((now.kind, now.count), (d.kind, d.count));
+        sess.apply_native(&now, 0).expect("the new tag answers");
+    });
+}
+
 /// CR 401.4: all three cards left in a library went to its bottom at random.
 /// They take the order of the partner's record; without one the partner saw no
 /// change, so they lie as before; with no partner gaussian's draw stands.
@@ -357,6 +378,77 @@ fn a_shuffle_the_step_settled_is_not_followed_again() {
         assert_eq!(library(sess, 1), before);
         assert!(sess.out.chance.settled.is_empty());
         assert!(sess.out.trace.lines().any(|l| l == settled));
+    });
+}
+
+/// A token shuffled into its owner's library (CR 111.8, 701.24a) ceases to exist
+/// before the next decision (CR 111.7, 704.5d), and the partner's record is of
+/// the cards alone. gaussian's shuffle moved the token to a card's slot and a
+/// card to the token's, so the cards are found by the slots they were dealt to,
+/// and the library takes the partner's order and names.
+#[test]
+fn a_shuffle_with_a_token_in_the_library_follows_the_partner() {
+    with_session(CanonKind::Fixed, 7, |sess, _o| {
+        let seat = 1u8;
+        let lib = library(sess, seat);
+        let name = |sess: &mut super::CanonSession<'_, _>, s: u16| sess.refs.ref_of(sess.g, s);
+        let names: Vec<u16> = lib.iter().map(|&s| name(sess, s).unwrap()).collect();
+        let card = |g: &mut St, s: u16| EmitStore::regions(g).slots[usize::from(s)].card;
+        let cards: Vec<u16> = lib.iter().map(|&s| card(sess.g, s)).collect();
+        sess.out.chance.clear();
+        let (n, k) = (lib.len(), sess.k);
+        let csv = |v: &mut dyn Iterator<Item = u16>| v.map(|i| i.to_string()).collect::<Vec<_>>();
+        let perm = csv(&mut (0..n as u16).rev()).join(",");
+        let refs = csv(&mut names.iter().copied()).join(",");
+        let line = format!("R\t0\t{k}\t{seat}\t{n}\t{perm}\t{refs}");
+        install(Some(ShuffleScript::parse(&line).expect("script")));
+        sess.out.chance.follow = armed(0);
+
+        // The token, made and shuffled in.
+        let r = EmitStore::regions(sess.g);
+        let free = r.slots.iter().skip(1).position(|s| s.card == 0);
+        let slot = free.expect("a free slot") as u16 + 1;
+        let bf = zone::pack_dest(zone::battlefield(r.n), Pos::Top);
+        let made = Event::zone_move(0, u32::from(slot), bf, Cause::Create)
+            .with_b(u32::from(cards[0]) | u32::from(seat) << 24)
+            .with_flags(CREATE_TOKEN);
+        let run = |sess: &mut super::CanonSession<'_, _>, ev: Event| {
+            emit::<Full, ChanceLog, St>(sess.g, sess.d, &mut sess.out.chance, &ev, &[])
+                .expect("row");
+        };
+        run(sess, made);
+        let libs = sess.library_slots();
+        sess.out.chance.set_baseline(libs);
+        let at = |g: &mut St, slot: u16| {
+            let incarnation = EmitStore::regions(g).slots[usize::from(slot)].incarnation;
+            ObjRef { slot, incarnation }.to_u32()
+        };
+        let to = zone::pack_dest(zone::library(usize::from(seat)), Pos::Top);
+        let token = at(sess.g, slot);
+        run(sess, Event::zone_move(0, token, to, Cause::Effect));
+        run(sess, Event::shuffle(0, seat, 0, SourceFlag::Rng));
+        let is_token = |g: &mut St, s: u16| {
+            EmitStore::regions(g).slots[usize::from(s)].status & status::TOKEN != 0
+        };
+        let with_token = library(sess, seat);
+        assert_eq!(with_token.len(), n + 1);
+        let ended = with_token
+            .into_iter()
+            .find(|&s| is_token(sess.g, s))
+            .unwrap();
+        assert_ne!(ended, slot, "the shuffle put a card where the token stood");
+        let gone = zone::pack_dest(zone::NONE, Pos::Top);
+        let token = at(sess.g, ended);
+        run(sess, Event::zone_move(0, token, gone, Cause::Cease));
+
+        sess.check_chance();
+        install(None);
+        assert!(!sess.chance_noted, "{}", sess.out.trace);
+        let after = library(sess, seat);
+        let now: Vec<u16> = after.iter().map(|&s| card(sess.g, s)).collect();
+        assert_eq!(now, cards.iter().rev().copied().collect::<Vec<_>>());
+        let called: Vec<u16> = after.iter().map(|&s| name(sess, s).unwrap()).collect();
+        assert_eq!(called, names, "a library is named by position");
     });
 }
 

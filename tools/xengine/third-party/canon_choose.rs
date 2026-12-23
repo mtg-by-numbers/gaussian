@@ -83,19 +83,26 @@ impl Canon {
                 _ => {
                     let (cards, v) = selection_verdict(game, request, &chosen)?;
                     let add: Vec<bool> = (0..cards.len()).map(|i| v.addable.get(i)).collect();
-                    let mut tapped: Vec<bool> = cards.iter().zip(&add).map(|(&c, &a)| a && (!untaps || game.state.obj(c).tapped)).collect();
+                    let is_tapped: Vec<bool> = cards.iter().map(|&c| !untaps || game.state.obj(c).tapped).collect();
+                    let mut open = match untap_picks(&add, &is_tapped, v.complete) {
+                        Ok(open) => open,
+                        Err(i) => {
+                            chosen.push(cards[i]);
+                            continue;
+                        }
+                    };
                     // A splice card whose cost the spell's total cost could not pay with it is not offered (CR 702.47a, 601.2f-h),
                     // as gaussian lists it (`control/cast/splice.rs`): with none left, no decision.
                     if let RequestKind::ChooseCards { source, purpose: Purpose::Splice, .. } = &request.kind {
-                        let before = tapped.iter().filter(|&&t| t).count();
+                        let before = open.iter().filter(|&&t| t).count();
                         for (i, &c) in cards.iter().enumerate() {
-                            tapped[i] = tapped[i] && self.splice_payable(game, me, *source, &chosen, c);
+                            open[i] = open[i] && self.splice_payable(game, me, *source, &chosen, c);
                         }
-                        if before > 0 && !tapped.contains(&true) {
+                        if before > 0 && !open.contains(&true) {
                             self.sess.elided += 1;
                         }
                     }
-                    (cards, if v.complete || tapped.contains(&true) { tapped } else { add }, v.complete)
+                    (cards, if v.complete || open.contains(&true) { open } else { add }, v.complete)
                 }
             };
             let mut recs = Vec::new();
@@ -320,9 +327,14 @@ impl Canon {
         let optional: Vec<bool> = sources.iter().enumerate().map(|(i, &s)| replacement_is_optional(game, request, me, i, s)).collect();
         let all_optional = !optional.is_empty() && optional.iter().all(|&o| o);
         self.follow(game);
+        // Of one source's shields with the same left, whichever is used changes nothing (CR 615.7): one option.
+        let kept = without_twins(sources.len(), &|i, j| sources[i] == sources[j] && hints[i] == hints[j] && !optional[i] && equal_effects(game, sources[i]));
+        if kept.len() == 1 && sources.len() > 1 {
+            return Answer::Index(0);
+        }
         let b = subject.map_or(seat_ref(me.0), |s| self.r(Some(s)));
-        let recs = self.card_refs(game, sources);
-        match decide_replace(&mut self.sess, me.0, &recs, b, all_optional, &at(game)) {
+        let recs: Vec<_> = self.card_refs(game, sources).into_iter().enumerate().filter(|(i, _)| kept.contains(i)).map(|(_, r)| r).collect();
+        match decide_replace(&mut self.sess, me.0, &recs, b, all_optional, &at(game)).map(|i| kept[i]) {
             Some(i) => {
                 if optional[i] {
                     self.pending_replace = Some(PendingReplace::Apply { seat: me.0, source: sources[i] });
@@ -848,6 +860,12 @@ fn first_entry(request: &Request) -> Option<Answer> {
 fn answer_next(game: &mut Game, me: PlayerId, a: Answer) -> bool {
     let Some(id) = game.pending().filter(|r| r.player == me).map(|r| r.id) else { return false };
     game.answer(id, me, a).is_ok()
+}
+
+/// Whether the effects `source` has made that are still there are all the same, whatever they protect.
+fn equal_effects(game: &Game, source: ObjectId) -> bool {
+    let mut made = game.state.effects.iter().filter(|e| e.source == source).map(|e| format!("{:?}", e.kind));
+    made.next().is_some_and(|first| made.all(|k| k == first))
 }
 
 /// Whether accepting a two-step optional or unless prompt mutated game state before the follow-up request

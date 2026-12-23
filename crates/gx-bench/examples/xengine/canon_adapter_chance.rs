@@ -6,8 +6,9 @@
 //! (`canon_chance_step.rs`); any other random result excludes the game.
 
 use gx_bench::transition::n4::St;
-use gx_core::control::{Ctx, Decision, Env};
+use gx_core::control::{Ctx, Decision, Env, control_generation};
 use gx_core::legal;
+use gx_oracle::canon::REF_NONE;
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::emit::set_decision;
 use gx_state::event::{EmitStore, Event, EventKind, SourceFlag, emit};
@@ -70,14 +71,25 @@ impl<P: Program> CanonSession<'_, P> {
             .iter()
             .map(|&s| self.out.chance.origins.of(s))
             .collect();
-        let mut named = Vec::with_capacity(stood.len());
-        for s in stood {
-            named.extend(self.refs.ref_of(self.g, s).map(|r| (r, s)));
-        }
+        // By the slot each card was dealt to or last named for: the card may
+        // have left that slot for one a token stood in.
+        let name = |s: u16| Some((self.refs.dealt_ref(s)?, s));
+        let named: Vec<(u16, u16)> = stood.into_iter().filter_map(name).collect();
         let (want, labels) = partner_library(lines, &named, first)?;
         let c = self.out.chance.origins.correction(slots, &want)?;
-        if labels.is_some_and(|l| !self.refs.relabel(slots, &l)) {
-            return None;
+        if let Some(mut labels) = labels {
+            // A token shuffled in has ceased to exist (CR 111.7, 704.5d), and
+            // the slot it ended in is empty: its ref goes to the token's own.
+            let r = EmitStore::regions(self.g);
+            let ended = |s: &&u16| {
+                !slots.contains(s) && r.slots.get(usize::from(**s)).is_some_and(|o| o.card == 0)
+            };
+            let was = rec.before.iter().flatten().filter(ended);
+            let all: Vec<u16> = slots.iter().chain(was).copied().collect();
+            labels.resize(all.len(), REF_NONE);
+            if !self.refs.relabel(&all, &labels) {
+                return None;
+            }
         }
         let ev = Event::shuffle(0, rec.seat, 0, SourceFlag::Tape);
         emit::<NoJournal, (), St>(self.g, self.d, &mut (), &ev, &c).ok()?;
@@ -148,7 +160,7 @@ impl<P: Program> CanonSession<'_, P> {
                 let refs = rec.before.as_ref().filter(|_| sound).and_then(|slots| {
                     slots
                         .iter()
-                        .map(|&s| self.refs.ref_of(self.g, s))
+                        .map(|&s| self.refs.dealt_ref(s))
                         .collect::<Option<Vec<u16>>>()
                 });
                 let settled = &mut self.out.chance.settled;
@@ -241,7 +253,9 @@ impl<P: Program> CanonSession<'_, P> {
     /// The pending decision `d` as it is after a library took the partner's
     /// order. The engine fills a decision's list as it poses it, so a list that
     /// reads a library (a permission to cast its top card, CR 601.3b) is from
-    /// the order before; one that differs now is posed again.
+    /// the order before; one that differs now is posed again. So is one whose
+    /// tag the shuffle's own row made stale, as it does in mid-resolution
+    /// (a card revealed after its library was shuffled, CR 701.24a).
     pub(super) fn pose_again(&mut self, d: Decision) -> Decision {
         let (mut old, mut new) = ([0u32; legal::LIST], [0u32; legal::LIST]);
         let n = self.list_codes(&d, &mut old);
@@ -255,7 +269,8 @@ impl<P: Program> CanonSession<'_, P> {
         let Ok(count) = u16::try_from(m) else {
             return d;
         };
-        if m > new.len() || old[..n] == new[..m] {
+        let live = control_generation(cx.d) == d.tag;
+        if m > new.len() || (live && old[..n] == new[..m]) {
             return d;
         }
         let (a, b) = set_decision(d.seat, d.answerer, d.kind as u8, 0, d.frame, count);

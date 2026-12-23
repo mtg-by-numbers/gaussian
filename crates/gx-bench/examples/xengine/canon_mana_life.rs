@@ -14,8 +14,8 @@ use gx_view::ce::part::Program;
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
-use super::CanonSession;
 use super::objects::object_cost;
+use super::{CanonSession, gives_up_self};
 use crate::canon_adapter::St;
 use crate::canon_state::CountingRng;
 
@@ -168,7 +168,7 @@ impl<'a, P: Program> CanonSession<'a, P> {
             for t in types() {
                 let of = self.ability_at(codes, c.key, abil[t]);
                 cost[i][t] = of.as_ref().map_or(0, pain);
-                let object = of.is_some_and(|ab| object_cost(&ab, true));
+                let object = of.is_some_and(|ab| object_cost(&ab, true) || gives_up_self(&ab));
                 (takes, plain) = (takes || object, plain || !object);
             }
             let least = types().map(|t| cost[i][t]).min().unwrap_or(0);

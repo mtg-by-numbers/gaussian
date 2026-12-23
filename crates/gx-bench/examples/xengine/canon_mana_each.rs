@@ -10,6 +10,7 @@
 use gx_core::control::activate::each_unit;
 use gx_core::control::cast::autopay::plan::{Cand as PlanCand, Yield};
 use gx_core::control::{Decision, DecisionKind, Topic};
+use gx_core::legal::operand::{Action, decode};
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
 use gx_view::ce::part::Program;
@@ -156,22 +157,34 @@ impl<P: Program> CanonSession<'_, P> {
         want
     }
 
-    /// Whether `d` asks for the type of a unit the payment step just taken adds.
+    /// Whether `d` asks for the type of a unit the payment step just taken adds. What the
+    /// ability's cost takes is asked before (CR 602.2b) and is not a type.
     pub(super) fn choosing_units(&self, d: &Decision) -> bool {
         let now = self.mana_plan.each.now;
         now.is_some_and(|(f, _, left)| f != d.frame && left != [0; unit::TYPES])
             && d.kind == DecisionKind::Choose
-            && d.topic != Topic::Mana
+            && !matches!(d.topic, Topic::Mana | Topic::Permanent)
     }
 
-    /// The entry of the list of `d`, one per type on offer, that the plan picks.
+    /// The entry of the list of `d` that the plan picks: an option's number is the place of
+    /// its type among those the ability adds, and the list may leave out types that cannot
+    /// finish the payment (CR 601.2g).
     pub(super) fn unit_pick(&mut self, codes: &[u32]) -> Option<u16> {
         let (_, mask, left) = self.mana_plan.each.now.as_mut()?;
-        if codes.len() != mask.count_ones() as usize {
-            return None;
-        }
-        let t = left.iter().position(|&n| n > 0)?;
+        let entry = |t: usize| {
+            let n = (*mask & ((1u8 << t) - 1)).count_ones();
+            codes
+                .iter()
+                .position(|&c| matches!(decode(c), Action::Choose { n: i } if i == n))
+        };
+        let wanted = (0..unit::TYPES).filter(|&t| left[t] > 0);
+        let listed = wanted.clone().find_map(|t| Some((t, entry(t)?)));
+        // No planned type is listed: the first listed one, and one unit fewer to pick.
+        let (t, at) = match listed {
+            Some(found) => found,
+            None => (wanted.min()?, 0),
+        };
         left[t] -= 1;
-        u16::try_from((*mask & ((1u8 << t) - 1)).count_ones()).ok()
+        u16::try_from(at).ok()
     }
 }

@@ -1145,15 +1145,21 @@ pub enum PayPhase {
 }
 
 impl PayPhase {
-    /// `two_phase`: the spell has convoke, improvise or delve; `mana_left`: a mana ability is on offer;
-    /// `confirm`: confirming is.
-    pub fn of(two_phase: bool, mana_left: bool, confirm: bool) -> PayPhase {
-        match (two_phase && confirm, mana_left) {
+    /// `keyword`: the spell has convoke, improvise or delve; `lists_taps`: a tap or an exile is on offer, as it also is
+    /// where another permanent gives the spell improvise; `mana_left`: a mana ability is; `confirm`: confirming is.
+    pub fn of(keyword: bool, lists_taps: bool, mana_left: bool, confirm: bool) -> PayPhase {
+        match ((keyword || lists_taps) && confirm, mana_left) {
             (false, _) => PayPhase::Net,
             (true, true) => PayPhase::Mana,
             (true, false) => PayPhase::Tap,
         }
     }
+}
+
+/// How many units of one kind of mana the pool holds for a payment. Partner B's pool row (`shown`) leaves out mana with a
+/// restriction (CR 106.6), which has a payment option of its own beside that of the mana shown: with two, `takes` counts them.
+pub fn pool_units(shown: u32, options: usize, takes: impl FnOnce() -> u32) -> u32 {
+    if shown > 0 && options > 1 { takes().max(shown) } else { shown }
 }
 
 /// Next step of a payment plan (`canon.rs`, grain rule 2).
@@ -2559,6 +2565,9 @@ pub fn best_units_once(mut perms: Vec<PayPermanent>, tapped: &[u16], pays: &dyn 
         if let Some(units) = best_units(&fresh, pays) {
             return Some(units);
         }
+        // No set of one way each was left when that tap was made: the rest of the plan is the smallest set with both ways.
+        tapped_then_sacrificed(&mut perms);
+        return best_units(&perms, pays);
     }
     best_units(&perms, pays).or_else(|| tapped_then_sacrificed(&mut perms).then(|| best_units(&perms, pays))?)
 }
@@ -2845,6 +2854,27 @@ impl<K: Copy + Eq> PendingReplace<K> {
         *slot = None;
         None
     }
+}
+
+/// What a pick of permanents to untap offers of those partner B would take: the tapped ones, since no other can be untapped
+/// (CR 701.26b, 608.2d). `Err`: it must take one and none is tapped, so that one is taken unasked and nothing changes.
+pub fn untap_picks(addable: &[bool], tapped: &[bool], complete: bool) -> Result<Vec<bool>, usize> {
+    let open: Vec<bool> = addable.iter().zip(tapped).map(|(&a, &t)| a && t).collect();
+    match addable.iter().position(|&a| a) {
+        Some(first) if !complete && !open.contains(&true) => Err(first),
+        _ => Ok(open),
+    }
+}
+
+/// The first of each group of twins among `n` items, in order.
+pub fn without_twins(n: usize, twins: &dyn Fn(usize, usize) -> bool) -> Vec<usize> {
+    let mut kept: Vec<usize> = Vec::new();
+    for i in 0..n {
+        if !kept.iter().any(|&j| twins(j, i)) {
+            kept.push(i);
+        }
+    }
+    kept
 }
 
 /// Poses a `REPLACE` decision (CR 616.1, 614.1, 702.52a, 121.6): one `act::REPLACE` per candidate

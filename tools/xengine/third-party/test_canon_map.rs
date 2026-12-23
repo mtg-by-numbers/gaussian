@@ -1296,7 +1296,7 @@ fn two_phase_payment(owed: Owed, lands: &[PaySource], later: &[PaySource]) -> Ve
         let left = |v: &[PaySource]| -> Vec<PaySource> { v.iter().copied().filter(|s| !used.contains(&s.source)).collect() };
         let abilities = if mana_done { Vec::new() } else { left(lands) };
         mana_done |= abilities.is_empty();
-        let phase = PayPhase::of(true, !abilities.is_empty(), true);
+        let phase = PayPhase::of(true, false, !abilities.is_empty(), true);
         // As `Canon::pay` builds it: what is listed can be acted on, what the tap phase will list cannot yet.
         let (ow, mut srcs, unlisted) = match phase {
             PayPhase::Mana => (net, abilities, left(later)),
@@ -1328,11 +1328,13 @@ fn two_phase_payment(owed: Owed, lands: &[PaySource], later: &[PaySource]) -> Ve
 /// Which prompts are which phase: an ordinary cast never counts its pool again, whatever it is offered.
 #[test]
 fn pay_phase_of_each_prompt() {
-    assert_eq!(PayPhase::of(false, true, false), PayPhase::Net);
-    assert_eq!(PayPhase::of(false, false, true), PayPhase::Net);
-    assert_eq!(PayPhase::of(true, true, false), PayPhase::Net);
-    assert_eq!(PayPhase::of(true, true, true), PayPhase::Mana);
-    assert_eq!(PayPhase::of(true, false, true), PayPhase::Tap);
+    assert_eq!(PayPhase::of(false, false, true, false), PayPhase::Net);
+    assert_eq!(PayPhase::of(false, false, false, true), PayPhase::Net);
+    assert_eq!(PayPhase::of(true, false, true, false), PayPhase::Net);
+    assert_eq!(PayPhase::of(true, false, true, true), PayPhase::Mana);
+    assert_eq!(PayPhase::of(true, false, false, true), PayPhase::Tap);
+    // A permanent that gives the spell improvise (CR 613.1f): nothing on the card says so, only what is listed.
+    assert_eq!(PayPhase::of(false, true, false, true), PayPhase::Tap);
 }
 
 /// Convoke (CR 702.51a, 601.2g-h): `{3}` with one land and two creatures ends the mana phase and taps both; with
@@ -2539,7 +2541,15 @@ fn a_land_tapped_and_then_sacrificed_is_one_source_with_two_units() {
     let sacrifice = PayPermanent { source: 16, used: true, ways: vec![way(0, true)], ..PayPermanent::default() };
     let left = [sacrifice, land(17, 1)];
     assert_eq!(best(&left, &[16], 1).unwrap(), [1]);
-    assert_eq!(best(&left, &[16], 2).unwrap(), [0, 1]);
+    // Three from two such lands is 16 tapped and 17 both ways: that stays the plan after the first tap.
+    let left = [left[0].clone(), land(17, 1)];
+    assert_eq!(best(&left, &[16], 2).unwrap(), [1, 2]);
+    // Two lands used both ways are a smaller set than three, and stay the plan after the first of them is tapped.
+    let gone = PayPermanent { source: 16, ways: vec![way(4, true)], ..PayPermanent::default() };
+    let lands = [land(14, 0), gone.clone(), land(17, 2)];
+    assert_eq!(best(&lands, &[], 4).unwrap(), [0, 1, 2, 3]);
+    let sacrifice = PayPermanent { source: 14, used: true, ways: vec![way(1, true)], ..PayPermanent::default() };
+    assert_eq!(best(&[sacrifice, gone, land(17, 2)], &[14], 3).unwrap(), [1, 2, 3]);
     let mut plain = vec![PayPermanent { source: 16, ways: vec![way(0, false)], ..PayPermanent::default() }];
     assert!(!tapped_then_sacrificed(&mut plain));
 }
@@ -2567,4 +2577,32 @@ fn a_play_taken_back_is_one_line_with_the_questions_in_between() {
     assert_eq!(play.taken_back(3, false), Some(format!("T\t3\t7\t1\t{}\t150\tglue\t{steps}", act::CAST)));
     (0..2 * Play::STEPS).for_each(|_| play.step("PayCosts", "Pass"));
     assert_eq!(play.steps.len(), Play::STEPS);
+}
+
+/// Two shields of one source with the same left are one option of a replacement order (CR 615.7); others stay.
+#[test]
+fn a_twin_of_an_earlier_replacement_is_left_out() {
+    let kinds = ["shield 1", "other", "shield 1", "shield 2"];
+    assert_eq!(without_twins(4, &|i, j| kinds[i] == kinds[j]), [0, 1, 3]);
+}
+
+/// "Untap a creature you control" offers tapped creatures only; with none tapped nobody is asked (CR 701.26b, 608.2d).
+#[test]
+fn an_untap_that_must_take_one_asks_only_among_tapped_ones() {
+    let all = [true, true, true];
+    assert_eq!(untap_picks(&all, &[false, true, true], false), Ok(vec![false, true, true]));
+    assert_eq!(untap_picks(&all, &[false; 3], false), Err(0));
+    assert_eq!(untap_picks(&[false, true, true], &[false; 3], false), Err(1));
+    assert_eq!(untap_picks(&all, &[false; 3], true), Ok(vec![false; 3]), "up to N: it may stop");
+    assert_eq!(untap_picks(&[false; 3], &[true; 3], false), Ok(vec![false; 3]), "nothing can be added");
+}
+
+/// {R} from a land that makes it for some creatures only is not in partner B's pool row: with {R} in the row too, the second
+/// payment option tells (CR 106.6).
+#[test]
+fn restricted_mana_of_a_colour_the_pool_shows_counts() {
+    assert_eq!(pool_units(1, 2, || 2), 2);
+    assert_eq!(pool_units(2, 1, || unreachable!()), 2);
+    assert_eq!(pool_units(0, 1, || unreachable!()), 0, "counted from its option, not here");
+    assert_eq!(pool_units(2, 2, || 1), 2, "the cost needs one only");
 }

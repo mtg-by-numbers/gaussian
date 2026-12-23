@@ -1801,7 +1801,9 @@ impl Canon {
             if o.is_none() && paying {
                 continue;
             }
-            for _ in 0..(*n as usize) {
+            // The row leaves out mana with a restriction (CR 106.6). Of a colour it shows, a second option is such mana.
+            let kinds = options.iter().filter(|o| o.kind == ActionKind::AssignMana && o.mana.is_some_and(|m| m as usize == i)).count();
+            for _ in 0..pool_units(u32::from(*n), kinds, || o.map_or(0, |o| uses_on_a_copy(game, me, o, None))) {
                 srcs.push(PaySource { source: POOL_REF, produces: bit(i), opt: o.is_some(), creature: false });
                 opts.push(o);
             }
@@ -3078,8 +3080,11 @@ impl Canon {
         // A convoke, improvise or delve cast is paid in two phases (`canon_map::PayPhase`).
         let cast = p.paying.filter(|_| p.paying_act == act::CAST);
         let with = cast.map(|s| game.cards.get(game.state.obj(s).card).pay_with);
+        // Another permanent can give the spell improvise: only what the tap phase lists tells (CR 702.126a, 613.1f).
+        let lists_taps = options.iter().any(|o| matches!(o.kind, ActionKind::TapToPay | ActionKind::ExileToPay));
         let phase = PayPhase::of(
             with.is_some_and(|w| w.convoke || w.improvise || w.delve),
+            lists_taps,
             options.iter().any(|o| mana_ability(game, o).is_some()),
             find(options, ActionKind::ConfirmCasting).is_some(),
         );

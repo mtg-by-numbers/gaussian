@@ -16,7 +16,7 @@
 //! A source whose offered abilities each prove one yield on this board and one
 //! proves two units or more is read at the proved amounts (`canon_mana_multi.rs`,
 //! CR 605.3a); any other branched source counts the unit both arms guarantee
-//! (`branch_unit_of`). A source whose ability sacrifices itself (with or without
+//! (`branch_unit_of`), or, where they guarantee no one unit, what it adds now. A source whose ability sacrifices itself (with or without
 //! `{T}`) is a candidate only in a second pass, tried when the first
 //! finds no set (CR 605.1a, 601.2g); so is one that sacrifices other permanents.
 //! Abilities that take other objects are in `canon_mana_objects.rs`.
@@ -157,9 +157,14 @@ fn tap_only(ab: &Ability<'_>, sacrifice: bool) -> bool {
         })
 }
 
+/// Whether the cost of `ab` gives up its source.
+fn gives_up_self(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().any(|l| leaves_self(l.kind))
+}
+
 /// Whether `ab` is a mana ability whose only cost is to give up its source.
 fn sacrifices_alone(ab: &Ability<'_>) -> bool {
-    !ab.tap && tap_only(ab, true) && ab.costs.iter().any(|l| leaves_self(l.kind))
+    !ab.tap && tap_only(ab, true) && gives_up_self(ab)
 }
 
 /// Whether `op` is control flow: a jump, or a loop (which may run zero times).
@@ -475,9 +480,11 @@ impl<P: Program> CanonSession<'_, P> {
             return gx_core::mana::admits(admit, k)
                 .then(|| (Some(k), Some(LinearYield::single(k, 1))));
         }
-        if !ab.effect.ops.iter().any(|&op| is_flow(op)) {
-            let read = self.read_yield(seat, slot, ab, admit);
-            let read = read.or_else(|| self.tried_yield(idx, ab, admit));
+        // No one unit both arms add ("add {G}{G}; if ..., six {G} instead"): what it adds now.
+        let flow = ab.effect.ops.iter().any(|&op| is_flow(op));
+        if !flow || branch_unit_only(ab).is_none() {
+            let read = (!flow).then(|| self.read_yield(seat, slot, ab, admit));
+            let read = read.flatten().or_else(|| self.tried_yield(idx, ab, admit));
             return read
                 .filter(|y| y.len > 0)
                 .map(|ly| (ly.single_unit(), Some(ly)));
@@ -509,10 +516,14 @@ impl<P: Program> CanonSession<'_, P> {
         let mut cur: Option<SlotMech> = None;
         let mut cy = SlotYield::new();
         let mut slot_life = 0u32;
+        let spare = self.spare_sources(codes, pips);
         for (idx, &c) in codes.iter().enumerate() {
             let Action::Mana { slot, ability } = decode(c) else {
                 continue;
             };
+            if spare.has(slot) {
+                continue;
+            }
             if let Some(cm) = cur.as_ref()
                 && cm.slot != slot
             {
@@ -749,6 +760,9 @@ mod extra;
 
 #[path = "canon_mana_slot.rs"]
 mod slot;
+
+#[path = "canon_mana_spare.rs"]
+mod spare;
 
 #[path = "canon_mana_chosen.rs"]
 mod chosen;
