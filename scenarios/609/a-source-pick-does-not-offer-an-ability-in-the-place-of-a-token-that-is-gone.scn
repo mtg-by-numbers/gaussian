@@ -1,0 +1,34 @@
+# "Choose a source of damage" (CR 609.7a): p1 sacrifices two tokens for their own abilities.
+# Both abilities are on the stack and both tokens have ceased to exist (CR 111.7). p2's spell
+# asks for another source on the stack, and there is none, so there is nothing to choose.
+# The object that took the first token's place in the engine is the second ability, which is
+# no source of damage: offering it would make this a choice.
+scenario a-source-pick-does-not-offer-an-ability-in-the-place-of-a-token-that-is-gone
+cites 609.7a
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage token
+def "Stand-in Ward" instant cost {0} filter "in-stack another" does "LOAD r1, #513; MUL r1, r1, #256; ADD r1, r1, #1; MUL r1, r1, #256; ADD r1, r1, ctx.controller; CHOOSE_OBJS r0, #0, r1; BATCH_OPEN; FOR_EACH_IN r2, s0, #10; SHIELD #0, r2, #130; NEXT #7; BATCH_CLOSE; RET"
+def "Stand-in Snack" artifact activated {0} "GAIN_LIFE ctx.controller, #2; RET" cost sacrifice this
+
+[setup]
+card p1 battlefield "Stand-in Snack" as @snack token
+card p1 battlefield "Stand-in Snack" as @other token
+card p2 hand "Stand-in Ward" as @ward
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @snack
+p1 activate @other
+p1 pass
+p2 cast @ward
+p2 pass
+p1 pass
+
+[expect]
+decision p1 priority
+zone @ward graveyard
