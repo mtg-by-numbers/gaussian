@@ -157,6 +157,8 @@ pub struct Question<'a> {
     /// cost can put there.
     pub yard: u32,
     pub delve: u32,
+    /// Whether the total can be paid with delve at all: `delve` is empty too while no card is there.
+    pub delves: bool,
     /// Whether the payment itself can put a card into the graveyard that a [`How::Yard`] take
     /// could take.
     pub fed: bool,
@@ -304,7 +306,7 @@ pub fn judge(q: &Question<'_>, plan: &mut Plan) -> Answer {
     // A no stands when even a graveyard with a card for every cost does not pay.
     let yard = |t: &Take| t.n > 0 && t.how == How::Yard;
     let asks = q.own.iter().any(yard) || q.uses.iter().any(|u| u.takes.iter().any(yard));
-    if !(asks && q.fed) && (q.delve == 0 || q.own.is_empty()) {
+    if !(asks && q.fed) && (!q.delves || q.own.is_empty()) {
         return a;
     }
     match search::run(q, true, plan) {

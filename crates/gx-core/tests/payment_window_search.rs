@@ -867,6 +867,24 @@ fn what_the_most_coloured_pips_pay_is_never_lost() {
     assert!(lost.is_empty(), "{} {lost:?}", lost.len());
 }
 
+/// CR 702.66a, 601.2g, 601.2h, 605.3a (#7038): a creature given up for mana is a card to delve, also
+/// when the graveyard is empty as a colour is chosen. A source exiles the graveyard's last card for
+/// two mana of any colours; two others can take the same creature, one for {C}{C} and one for {B}.
+/// At every cost of up to one coloured pip.
+#[test]
+fn a_colour_is_listed_while_delve_can_exile_what_is_given_up_for_mana() {
+    let (cards, mut hidden, mut asked) = (["VAULT", "PLINTH", "CENSER", "HUSK"].map(at), vec![], 0);
+    for cost in costs(&cards, &STARTS[0], Mode::Delve) {
+        if cost.0 + cost.1 + cost.2 <= 1 {
+            let w = walk(&cards, &STARTS[0], Mode::Delve, cost);
+            asked += w.asked;
+            hidden.extend(w.found.into_iter().filter(|f| f.kind == "HIDDEN"));
+        }
+    }
+    assert!(asked > 100, "{asked}");
+    assert!(hidden.is_empty(), "{}: {:?}", hidden.len(), hidden.first());
+}
+
 /// The larger search, which holds nothing: prints each finding, the smallest board first. Set
 /// `GX_WINDOW_N`, `GX_WINDOW_SEED` and `GX_WINDOW_CARDS` (cards on a board).
 #[test]

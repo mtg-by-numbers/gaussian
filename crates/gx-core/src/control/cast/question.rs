@@ -110,6 +110,7 @@ pub(in crate::control) fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if !tp.2 || !delve::has_delve(cx.env.derive.prog, tp.0, tp.1) {
         return Ok(());
     }
+    a.has_delve();
     for s in 0..cx.g.regions().slots.len() as u16 {
         let r = cx.g.regions();
         let there = r.slots.get(usize::from(s)).is_some_and(|c| {

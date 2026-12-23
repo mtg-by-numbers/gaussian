@@ -20,6 +20,10 @@ group! {
     /// The judge's question leaves the life owed for a symbol announced as life to a mana
     /// ability, so colours stay that no payment follows (wrong, CR 107.4f, 119.4).
     JudgeSymbolLifeForgotten,
+    /// The judge's question holds a delve spell whose caster has an empty graveyard as one
+    /// without delve, so a colour goes that a card given up for mana helps to pay for
+    /// (wrong, CR 702.66a, 601.2g, 601.2h).
+    JudgeDelveNeedsACardNow,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeTappingSourceLeftOut, "judge-tapping-source-left-out"),
     (M::JudgeOffStaysOff, "judge-off-stays-off"),
     (M::JudgeSymbolLifeForgotten, "judge-symbol-life-forgotten"),
+    (M::JudgeDelveNeedsACardNow, "judge-delve-needs-a-card-now"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -68,6 +73,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.4f", "601.2g"],
         &["each-mana-of-any-colour-lists-only-the-colours-the-life-owed-for-a-symbol-leaves"],
     ),
+    (
+        M::JudgeDelveNeedsACardNow,
+        &["601.2g", "605.3a"],
+        &[
+            "a-mana-of-any-colour-stays-listed-while-delve-can-exile-what-is-given-up-for-mana",
+            "each-mana-of-any-colour-stays-listed-while-delve-can-exile-the-first-card-of-an-empty-graveyard",
+            "a-target-that-adds-a-cost-is-offered-while-delve-can-exile-what-is-given-up-for-mana",
+            "a-spell-whose-only-target-adds-a-cost-is-castable-while-delve-can-exile-what-is-given-up-for-mana",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -77,4 +92,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeTappingSourceLeftOut, "gx-core::control::activate::question"),
     (M::JudgeOffStaysOff, "gx-core::control::question"),
     (M::JudgeSymbolLifeForgotten, "gx-core::control::cast::question"),
+    (M::JudgeDelveNeedsACardNow, "gx-core::control::question"),
 ];

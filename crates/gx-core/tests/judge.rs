@@ -331,6 +331,7 @@ fn search(boards: u64, seed: u64, most: u64, paid_for: bool) -> (Vec<String>, BT
             gone: 0,
             yard: b.yard,
             delve: b.delve,
+            delves: b.delve != 0,
             fed: false,
             more: false,
         };
@@ -413,6 +414,7 @@ fn asked(uses: &[Use], own: &[Take], total: [u8; 8], (life, yard, more): (u32, u
         gone: 0,
         yard,
         delve,
+        delves: delve != 0,
         fed: true,
         more,
     };
@@ -538,6 +540,7 @@ fn mana_pays_for_mana_made_after_it() {
             gone: 0,
             yard: 0,
             delve: 0,
+            delves: false,
             fed: false,
             more: false,
         };
@@ -591,6 +594,7 @@ fn mana_turned_into_other_mana_is_never_more() {
             gone: 0,
             yard: 0,
             delve: 0,
+            delves: false,
             fed: false,
             more: false,
         };
@@ -641,6 +645,7 @@ fn a_question_too_large_is_unknown() {
         gone: 0,
         yard: 0,
         delve: 0,
+        delves: false,
         fed: false,
         more: false,
     };

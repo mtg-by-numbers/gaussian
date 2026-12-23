@@ -1030,7 +1030,9 @@ ability for what it adds past its cost. Where one is used the order and the paym
   by other means. An object with one leaves only after the others a cost could take.
 
 Delve takes the cards in the graveyard that no cost took, and what a mana ability sacrificed or
-discarded before (CR 702.66a, 601.2h).
+discarded before (CR 702.66a, 601.2h). Whether the spell has delve is a fact of its own
+(`Question::delves`): with an empty graveyard the set of cards is empty too, and mana abilities can
+still put cards there.
 
 **Checked** against a player that makes every activation in every order: `payable_search/judge.rs`
 on the invented cards, from every position the player reaches, and `tests/judge.rs` on dealt

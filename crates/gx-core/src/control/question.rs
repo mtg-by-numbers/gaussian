@@ -100,6 +100,7 @@ impl Asked {
             gone: 0,
             yard: 0,
             delve: 0,
+            delves: false,
             fed: false,
             more: false,
         };
@@ -326,6 +327,8 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         m | dies(&u.takes) | u32::from(u.leaves) << (u.obj & 31)
     });
     a.q.fed = (made | own) & cards != 0;
+    // Engine point (wrong): with nothing in the graveyard yet a spell has no delve.
+    a.q.delves &= a.q.delve != 0 || !gx_state::mutant::on("judge-delve-needs-a-card-now");
     // CR 601.2g, 601.2h: only another mana ability puts a card there in time for a mana ability.
     if a.unfed && made & cards != 0 {
         a.left |= left::LEG;
@@ -340,8 +343,8 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if frees(cx, a)? || (goes && a.conditions.1) {
         a.left |= left::OFF;
     }
-    if a.q.delve != 0 {
-        a.q.delve |= made & cards;
+    if a.q.delves {
+        a.q.delve |= (made | own) & cards;
     }
     Ok(())
 }
@@ -357,7 +360,7 @@ fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let uses = || a.uses.iter().filter(|u| u.most != 0);
     let slot = |i: u8| a.slots().get(usize::from(i)).copied().unwrap_or(u16::MAX);
     // Engine point (wrong): what is off now stays off.
-    let steps = a.q.delve != 0 || uses().any(|u| slot(u.obj) != u16::MAX);
+    let steps = a.q.delves || uses().any(|u| slot(u.obj) != u16::MAX);
     if !steps || gx_state::mutant::on("judge-off-stays-off") {
         return Ok(false);
     }
@@ -414,6 +417,11 @@ fn conditional<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 impl Asked {
+    /// Notes that cards in the graveyard help to pay (CR 702.66a), also when none is there yet.
+    pub(super) fn has_delve(&mut self) {
+        self.q.delves = true;
+    }
+
     /// Lets the graveyard card in `slot` pay one generic pip (CR 702.66a).
     pub(super) fn delves(&mut self, slot: u16) -> Result<(), Skip> {
         let i = self.obj(slot)?;

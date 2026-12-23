@@ -129,6 +129,7 @@ fn ask(cards: &[usize], told: &[usize], at: At, spell: Spell, c: &mut Count) -> 
             gone: went & !there,
             yard: there,
             delve: if spell == Spell::Delve { u32::MAX >> (32 - cards.len() as u32) | hand | yard } else { 0 },
+            delves: spell == Spell::Delve,
             fed: true,
             more: false,
         };

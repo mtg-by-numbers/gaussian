@@ -1,0 +1,60 @@
+# p1 casts a real {6}{B} creature with delve (Oracle id 315772f2-abd2-4681-b8c8-1db4b0ccbbcd) with
+# an empty graveyard. A real creature adds two mana in any combination of colours for {T} (Oracle
+# id d82618e7-494a-46d0-a19e-9cc647f96cfe), a basic land adds {G}, one real artifact is given up
+# for one mana of any colour (Oracle id 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5) and another gives up
+# an artifact for {C}{C} (Oracle id 68e1f7e0-a9b3-437f-8086-0c0cb85f2880). After a red and a green
+# mana the artifacts give {C}{C} and {B}: six mana, and delve exiles one of them for the seventh
+# (CR 601.2g, 601.2h, 702.66a). So every colour is listed for each of the two (CR 605.3a).
+scenario each-mana-of-any-colour-stays-listed-while-delve-can-exile-the-first-card-of-an-empty-graveyard
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard oracle
+def "Card A" oracle d82618e7-494a-46d0-a19e-9cc647f96cfe
+def "Card B" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+def "Card C" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Card D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card E" oracle 315772f2-abd2-4681-b8c8-1db4b0ccbbcd
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @one
+card p1 battlefield "Card C" as @two
+card p1 battlefield "Card D" as @land
+card p1 hand "Card E" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @source ability 0
+
+[expect]
+decision p1 choose
+offered amount 0..4
+
+[actions]
+p1 choose 3
+
+[expect]
+decision p1 choose
+offered amount 0..4
+
+[actions]
+p1 choose 4
+p1 activate @land ability 0
+p1 activate @two ability 0
+p1 choose @two
+p1 activate @one ability 2
+p1 delve
+p1 choose @one
+p1 choose done
+p1 choose done
+
+[expect]
+zone @spell stack
+zone @one exile
+decision p1 priority
