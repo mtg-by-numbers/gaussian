@@ -317,6 +317,9 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   takes that ability's "you may" (CR 608.2d), and the name of a token that is gone passes to the next token;
 - an object named for a cost the spell does not have, and a back face nothing allows to be cast, are illegal
   (CR 601.2h, 712.8);
+- an attack that first reaches a payment asked of the attacking player stops there when the case pays or
+  cancels it next (CR 118.12), and one the case repeats after cancelling a payment nobody could
+  make is declared once, at the repeat;
 - `payment cancel` while an activation still asks for its cost takes the activation back whole
   (CR 602.2b, 734.1), and `cancel decision` at a copy's new target keeps the one it has (CR 707.10c);
 - `payment spend C for N` has the unit pay symbol `N` of the spell's cost, from 0 in printed order

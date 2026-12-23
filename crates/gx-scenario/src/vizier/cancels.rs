@@ -22,6 +22,14 @@ impl Driver<'_> {
         self.later(at).next().is_some_and(|a| cancels(a, by))
     }
 
+    /// Whether the case cancels a payment of `by`'s and then has them attack:
+    /// the attack at `at` only led up to that payment (CR 118.12).
+    pub(super) fn attack_follows_cancel(&self, at: usize, by: usize) -> bool {
+        let mut next = self.later(at);
+        next.next().is_some_and(|a| cancels(a, by))
+            && matches!(next.next(), Some(Act::Attack { by: b, .. }) if *b == by)
+    }
+
     /// After a commit, a cost leg with one possible object, such as revealing
     /// the card itself, is paid with the rest (CR 602.2b, 601.2h).
     pub(super) fn close_sole_legs(&mut self, by: usize, kind: &Payment) -> Result<(), Refusal> {
