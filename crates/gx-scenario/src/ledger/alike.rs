@@ -191,6 +191,64 @@ pub fn pairs_par(
     pairs(wrongs, |w, p| done[&(w.to_string(), p.to_string())].clone())
 }
 
+/// The pairs of [`pairs_par`], found with fewer runs: a pair is dropped at the first
+/// scenario its two wrong engines differ on, where [`pairs_par`] runs both on every
+/// scenario of the other first. Which scenarios judge a pair does not depend on a
+/// fact, so a dry pass of [`pairs`] lists them; an alike pair still runs them all.
+/// `wrongs` gains the runs that were made.
+pub fn pairs_stopping(
+    wrongs: &mut [Wrong],
+    n: usize,
+    run: impl Fn(&str, &str) -> Option<String> + Sync,
+) -> Vec<Pair> {
+    let mut dry = wrongs.to_vec();
+    let judged: Vec<((usize, usize), Vec<String>)> = candidates(wrongs)
+        .into_iter()
+        .map(|c| {
+            cross_run(&mut dry, c, &mut |_, _| None);
+            let both: BTreeSet<&String> = dry[c.0].ran.keys().chain(dry[c.1].ran.keys()).collect();
+            // A scenario one of the two is known to fail is where they likely differ.
+            let known = |p: &str| {
+                [c.0, c.1]
+                    .iter()
+                    .any(|&i| matches!(wrongs[i].ran.get(p), Some(Some(_))))
+            };
+            let mut paths: Vec<String> = both.into_iter().cloned().collect();
+            paths.sort_by_key(|p| !known(p));
+            (c, paths)
+        })
+        .collect();
+    type Cell = std::sync::Arc<std::sync::OnceLock<Option<String>>>;
+    let made: std::sync::Mutex<BTreeMap<(usize, String), Cell>> = Default::default();
+    let fact = |i: usize, p: &String| -> Option<String> {
+        if let Some(f) = wrongs[i].ran.get(p) {
+            return f.clone();
+        }
+        let cell = {
+            let mut made = made.lock().expect("no run panics here");
+            made.entry((i, p.clone())).or_default().clone()
+        };
+        cell.get_or_init(|| run(&wrongs[i].name, p)).clone()
+    };
+    let found = crate::run::par_map(&judged, n, |((i, j), paths)| {
+        let mut fails = 0;
+        for p in paths {
+            let x = fact(*i, p);
+            if x != fact(*j, p) {
+                return None;
+            }
+            fails += usize::from(x.is_some());
+        }
+        (fails > 0).then_some(((*i, *j), fails))
+    });
+    for ((i, p), cell) in made.into_inner().expect("no run panics here") {
+        if let Some(f) = cell.get() {
+            wrongs[i].ran.insert(p, f.clone());
+        }
+    }
+    found.into_iter().flatten().collect()
+}
+
 /// One report line per group: size, scenarios failed, then the first failed scenario and fact, then each member with its ids.
 pub fn lines(wrongs: &[Wrong], groups: &[Group]) -> Vec<String> {
     groups
@@ -339,7 +397,7 @@ pub fn scan(root: &Path, pin: &Pin, results: &[RunResult]) -> (Vec<Wrong>, Vec<P
             )
         });
     let mut wrongs = collect(rows, seen);
-    let pairs = pairs_par(&mut wrongs, run::threads(), |name, path| {
+    let pairs = pairs_stopping(&mut wrongs, run::threads(), |name, path| {
         let m = Mutation::by_name(name)?;
         run::run_mutant(root, pin, path, m).1
     });
