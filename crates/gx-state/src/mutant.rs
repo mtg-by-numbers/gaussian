@@ -255,15 +255,18 @@ pub mod limit {
     pub enum Limit {
         /// No object slot is free: a listing left out the activated abilities.
         ObjectSlot,
+        /// The undo buffer keeps its last room for the rest of a payment: a window left
+        /// out a mana ability that nothing but mana limits.
+        UndoRoom,
     }
 
     impl Limit {
         /// Every limit.
-        pub const ALL: [Self; COUNT] = [Self::ObjectSlot];
+        pub const ALL: [Self; COUNT] = [Self::ObjectSlot, Self::UndoRoom];
     }
 
     /// How many limits there are.
-    pub const COUNT: usize = 1;
+    pub const COUNT: usize = 2;
 
     #[cfg(debug_assertions)]
     mod live {

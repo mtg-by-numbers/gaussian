@@ -5,11 +5,12 @@
 gx_alloc::install!();
 
 use gx_core::control::game::{self, Options};
-use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{self, class, class_of};
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
 use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing, mana_bit};
 use gx_state::event::{Event, mana};
+use gx_state::mutant::limit::{self, Limit};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_state::{journal::Undo, rng::Xoshiro256, scratch::n4::Scratch, store::n4};
 use gx_view::ce::part::{Face, Program, features::Features};
@@ -94,10 +95,10 @@ fn payable(lands: &[u16], cost: Pips) -> bool {
     usize::from(cost[4]) <= green && usize::from(all) <= lands.len()
 }
 
-/// `(offered, cast)`: whether a cast of the spell is listed on the board of
-/// the filter and `lands`, and whether it ends on the stack with the game's
-/// automatic payment.
-fn run(lands: &[u16], cost: Pips) -> (bool, Result<bool, String>) {
+type Stop<'a> = &'a mut dyn FnMut(&mut St, &mut n4::Derived, &mut Env<'_, StoreRng>, Decision);
+
+/// Seat 0's first main phase on the board of the filter and `lands`, given to `then`.
+fn board(lands: &[u16], cost: Pips, autopay: bool, then: Stop<'_>) {
     let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(n4::Derived::ZERO));
     let (mut x, mut one, mut done) = (Box::new(Scratch::ZERO), [Op::ZERO; 2], [Op::ZERO; 1]);
     assemble("ADD_MANA ctx.controller, k0\nRET", &mut one).unwrap();
@@ -113,7 +114,7 @@ fn run(lands: &[u16], cost: Pips) -> (bool, Result<bool, String>) {
             life: 20,
             format: 0,
         };
-        game::start_with(&mut cx, &setup, Options { autopay: true }).unwrap();
+        game::start_with(&mut cx, &setup, Options { autopay }).unwrap();
     }
     {
         let mut cx = Ctx::<Undo, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
@@ -142,8 +143,29 @@ fn run(lands: &[u16], cost: Pips) -> (bool, Result<bool, String>) {
         }
         o = apply::<Undo, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env, dec.tag, 0).unwrap();
     };
+    then(&mut g, &mut d, &mut env, dec);
+}
+
+/// `(offered, cast)`: whether a cast of the spell is listed on the board of
+/// the filter and `lands`, and whether it ends on the stack with the game's
+/// automatic payment.
+fn run(lands: &[u16], cost: Pips) -> (bool, Result<bool, String>) {
+    let mut out = (false, Ok(false));
+    board(lands, cost, true, &mut |g, d, env, dec| {
+        out = cast(g, d, env, dec)
+    });
+    out
+}
+
+fn cast(
+    g: &mut St,
+    d: &mut n4::Derived,
+    env: &mut Env<'_, StoreRng>,
+    dec: Decision,
+) -> (bool, Result<bool, String>) {
+    let mut log = ();
     let armed = gx_alloc::check::arm();
-    let mut cx = Ctx::<Undo, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+    let mut cx = Ctx::<Undo, (), St, StoreRng>::new(g, d, &mut log, env);
     let (f, k) = (cx.frame(dec.frame).unwrap(), dec.kind);
     let count = legal::fill(&mut cx, f, k);
     let cast = (0..count)
@@ -156,12 +178,10 @@ fn run(lands: &[u16], cost: Pips) -> (bool, Result<bool, String>) {
     let i = (0..count)
         .find(|&i| legal::nth(&mut cx, f, k, i) == Some(want))
         .unwrap();
-    let o =
-        match apply::<Undo, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env, dec.tag, i as u16)
-        {
-            Ok(o) => o,
-            Err(e) => return (true, Err(format!("{e:?}"))),
-        };
+    let o = match apply::<Undo, (), St, StoreRng>(g, d, &mut (), env, dec.tag, i as u16) {
+        Ok(o) => o,
+        Err(e) => return (true, Err(format!("{e:?}"))),
+    };
     let on_stack = g.slots.iter().any(|s| s.zone == zone::stack(4));
     let at_priority = matches!(o, Outcome::Decision(n) if n.kind == DecisionKind::Priority);
     (true, Ok(on_stack && at_priority))
@@ -209,4 +229,81 @@ fn a_filter_without_a_limit_pays_and_ends() {
         wrong[..wrong.len().min(12)].join("\n")
     );
     assert!(offered > 100 && tried > offered, "{offered} of {tried}");
+}
+
+/// Seat 0 casts the spell by hand from one land and answers with the filter for as long as a
+/// window lists it, then taps what is left, then pays or takes the cast back. Gives the uses
+/// of the filter, the times the room was counted, whether the spell is on the stack, the
+/// tapped lands and seat 0's units.
+fn by_hand(land: u16, cost: Pips) -> (u32, u32, bool, usize, u32) {
+    let mut out = (0, 0, false, 0, 0);
+    let there = |g: &St, tapped: bool| {
+        let bf = zone::battlefield(4);
+        g.slots
+            .iter()
+            .filter(|s| s.zone == bf && s.card == land)
+            .filter(|s| (s.status & status::TAPPED != 0) == tapped)
+            .count()
+    };
+    board(&[land], cost, false, &mut |g, d, env, first| {
+        limit::take();
+        let (mut dec, mut uses, mut begun) = (first, 0, false);
+        while !(begun && dec.kind == DecisionKind::Priority) {
+            let codes: Vec<u32> = {
+                let mut log = ();
+                let mut cx = Ctx::<Undo, (), St, StoreRng>::new(g, d, &mut log, env);
+                let f = cx.frame(dec.frame).unwrap();
+                let n = legal::fill(&mut cx, f, dec.kind);
+                (0..n)
+                    .map(|i| legal::nth(&mut cx, f, dec.kind, i).unwrap())
+                    .collect()
+            };
+            // The slots follow the order the cards came in: the land, then the filter.
+            let mana = |last: bool| {
+                let mut it = (0..codes.len()).filter(|&i| class_of(codes[i]) == class::MANA);
+                if last { it.next_back() } else { it.next() }
+            };
+            let at = |c: u8| codes.iter().position(|&x| class_of(x) == c);
+            let land_up = there(g, false) == 1;
+            let i = if !begun {
+                at(class::CAST).expect("the cast is listed")
+            } else if land_up {
+                mana(false).expect("the land is listed")
+            } else if let Some(i) = mana(true) {
+                uses += 1;
+                i
+            } else {
+                at(class::DONE).expect("a way out")
+            };
+            begun = true;
+            let r = apply::<Undo, (), St, StoreRng>(g, d, &mut (), env, dec.tag, i as u16);
+            let Ok(Outcome::Decision(next)) = r else {
+                panic!("after {uses} uses: {r:?}")
+            };
+            dec = next;
+        }
+        let units = (0..mana::CELLS)
+            .map(|i| u32::from(mana::count(mana::cell(&g.seats[0].mana_pool, i))))
+            .sum();
+        out = (
+            uses,
+            limit::take()[Limit::UndoRoom as usize],
+            g.slots.iter().any(|s| s.zone == zone::stack(4)),
+            there(g, true),
+            units,
+        );
+    });
+    out
+}
+
+/// Repeating the filter by hand ends before the undo buffer is full: the window then leaves
+/// it out, counts that, and the payer still pays or takes the cast back (CR 601.2g, 734.1).
+#[test]
+fn a_filter_repeated_by_hand_leaves_room_to_pay_or_take_back() {
+    let (uses, counted, stack, tapped, units) = by_hand(MOUNTAIN, pips(0, 0, 0, 1));
+    assert!(uses > 50 && counted > 0, "{uses} uses, counted {counted}");
+    assert_eq!((stack, tapped, units), (true, 1, 0), "paid");
+    let (uses, counted, stack, tapped, units) = by_hand(FOREST, pips(0, 0, 1, 0));
+    assert!(uses > 50 && counted > 0, "{uses} uses, counted {counted}");
+    assert_eq!((stack, tapped, units), (false, 0, 0), "taken back");
 }

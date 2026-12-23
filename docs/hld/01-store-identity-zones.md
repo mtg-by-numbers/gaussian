@@ -653,7 +653,7 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 ### Failure modes
 
 <details>
-<summary>Full numbers: failure modes, 8 rows</summary>
+<summary>Full numbers: failure modes, 10 rows</summary>
 
 | Case | CR | Handling |
 |---|---|---|
@@ -663,6 +663,7 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 | Token in a zone other than the battlefield | 111.7, 111.8 | `ZoneMove{cause Cease}` at the next SBA check; any other move of it from there does nothing |
 | LKI table full | 400.7, 608.2h | capacity stall, counted and reported; raise the const |
 | Incarnation wraps at 65,536 moves of one slot | 400.7 | `verify` asserts no stored ObjRef is more than 32,768 incarnations behind; a game never reaches it in practice |
+| A mana ability that only mana limits, repeated in one payment | 601.2g, 605.3a | declared, counted limit (#6666): each use writes records under the cast's undo mark, and no rule ends the repeats. While fewer than 16 KiB of the mark buffer are free (about three times the largest whole payment measured on the seeded offer boards), a payment window lists every source but an ability with no `{T}` and nothing but mana in its cost; the payer still pays or takes the cast back. Counted (`mutant::limit`, `UndoRoom`). A rest that needs more is the counted stall `Capacity::Undo` |
 | More than S objects | 111.1 | capacity stall `Capacity::Slots`, counted (not `Record`) |
 | A token swarm that doubles each turn under the uniform test policy | 111.1 | declared, counted limit (#1994, D-CAP-1994b): S stays 640 and the 128 KB ceiling stays, since the first step of 64 more slots alone passes that ceiling by 6,336 B; at e2cddfb21 it is 23 of 5,400 uniform games (seeds 1 to 2,700, orders 3012 and 2301, `runs/m1-soak.toml`'s decks), stopping as a slot, staging, pending, SBA-row or combatant stall; and 21 of 10,000 uniform games at b236028f (cyclic orders, seeds 1 to 2,500; 12 `Staging`, 9 `Record`); commander-policy games show 1 of 48,000 at 1e76c98a (orders `all`, seeds 1 to 2,000; `Staging`, need 1, free 0, a 54-item batch; #3217, owner decision 12-07, revisit with the M3 lists) |
 | One combat of 119 combatants needing 321 trigger matches in one phase | - | declared, counted limit beside D-CAP-1994b (#1994): the record table holds 320; the measured case is commander policy, order 0123, seed 5376 (`Record`, need 321, free 320); declared, not fixed |

@@ -34,6 +34,7 @@ use gx_state::rng::ChanceSource;
 use super::{
     Afford, Bar, Ctx, GameStore, StepError, ability_of, mana_mask, operand, pay, plain,
     potential::{chosen_ty, free, life_cost, manatrig, merge_all},
+    room,
     tap_cost::{TapCost, another, pairing},
     try_potential_into_without_life, try_ready, try_ready_in, walk,
 };
@@ -57,6 +58,9 @@ struct Lister<'a> {
     /// Abilities of the source being read that the first supply does not pay after, where
     /// a tap cost could take another permanent.
     retry: u64,
+    /// The undo buffer is short of room: `room::withholds` is asked. Not for an answer,
+    /// which names what was listed.
+    short: bool,
     /// Whether some cost can take a permanent that is tapped ([`pairing::takes_tapped`]),
     /// read once, when an ability with `{T}` fails.
     taken: Option<bool>,
@@ -81,6 +85,7 @@ impl<'a> Lister<'a> {
             pooled: mana::plan(&mana::pool(cx.g, seat), total, admit).is_some(),
             heard: None,
             retry: 0,
+            short: room::short(cx.g),
             taken: None,
             af: Afford::new(),
             cache: SacCache::new(admit, tap_pay),
@@ -128,6 +133,7 @@ impl<'a> Lister<'a> {
                 if !(own && plain::is_plain(prog, &ab)) {
                     if !ab.mana
                         || self.bar.bars(slot, &ab)
+                        || (self.short && room::withholds(&ab))
                         || !try_ready_in(cx, seat, slot, &ab, true, &mut self.af, 0)?
                     {
                         continue;
@@ -400,6 +406,7 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
     let total = total.wide();
     let mut l = Lister::new(cx, seat, &bar, &total, how, due);
+    l.short = false;
     Ok(l.source(cx, seat, slot, want)? & bit != 0)
 }
 
