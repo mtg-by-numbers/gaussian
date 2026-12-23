@@ -64,6 +64,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::filter::{Filter, ObjRef, Relation, Zone};
 use gx_ir::keyword::Keyword;
@@ -333,7 +334,6 @@ fn equip_where(
         ..Default::default()
     };
     let r = crate::layout::ability_row(cost, &limits, &body, st, 0)?;
-    mark_equipment(row);
     if crate::toggle::on("equip-falls-off-without-the-quality") {
         // Wrong (CR 702.6c): the limit is the attachment's own, tested every
         // time state-based actions are checked.
@@ -349,11 +349,26 @@ fn equip_where(
     Ok(())
 }
 
-/// The face is an Equipment (CR 301.5), unless a wrong compile of an earlier
-/// equip ability made it another kind.
-fn mark_equipment(row: &mut Row) {
-    if row.mech.attach != attach::AURA {
-        row.mech.attach = attach::EQUIPMENT;
+/// The attachment kind a card's subtypes give it: an Equipment (CR 301.5) or a
+/// Fortification (CR 301.6) is one with or without an equip or fortify ability.
+/// An Aura's kind comes from its enchant ability ([`Keyword::Enchant`]).
+pub(crate) fn attach_kind(c: &Card) -> u8 {
+    // Wrong (CR 301.5): only an equip ability makes a card an Equipment.
+    let bare = crate::toggle::on("equipment-only-with-an-equip-ability")
+        && !c.abilities.iter().any(|a| {
+            matches!(
+                a,
+                Ability::Keyword(
+                    Keyword::Equip(_) | Keyword::EquipWhere { .. } | Keyword::Reconfigure(_)
+                )
+            )
+        });
+    if subtype(c, "Equipment") && !bare {
+        attach::EQUIPMENT
+    } else if subtype(c, "Fortification") {
+        attach::FORTIFICATION
+    } else {
+        attach::NONE
     }
 }
 
@@ -674,10 +689,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         }
         Keyword::Enchant(h) => return enchant(h, c, row, st),
         Keyword::EnchantPlayer(r) => return enchant_player(*r, c, row),
-        Keyword::Equip(m) if subtype(c, "Equipment") => {
-            mark_equipment(row);
-            attach_row(m, types::CREATURE, false, st)?
-        }
+        Keyword::Equip(m) if subtype(c, "Equipment") => attach_row(m, types::CREATURE, false, st)?,
         Keyword::Fortify(m) if subtype(c, "Fortification") => {
             row.mech.attach = attach::FORTIFICATION;
             attach_row(m, types::LAND, true, st)?

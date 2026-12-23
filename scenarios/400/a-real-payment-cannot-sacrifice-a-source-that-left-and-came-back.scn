@@ -1,0 +1,33 @@
+# The combat damage trigger of Card A offers to sacrifice Card A itself. It left and came back before the trigger
+# resolves, so the object the trigger means is gone (CR 400.7): nothing is offered or sacrificed, and nothing counts as
+# paid, so its controller draws no card (CR 118.12).
+scenario a-real-payment-cannot-sacrifice-a-source-that-left-and-came-back
+cites 400.7 118.12
+source cr-rule 400.7
+seats 2
+format duel
+tag oracle
+def "Card A" oracle db98ee99-d4e5-4623-8446-5cce5d11dca0
+
+[setup]
+card p1 battlefield "Card A" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @e p2
+p1 pass-to p1 damage
+[expect]
+count p1 stack 1
+[actions]
+p1 op MOVE @e exile
+p1 op MOVE @e battlefield
+p1 pass
+p2 pass
+[expect]
+zone @e battlefield
+count p1 hand 0
+decision p1 priority damage

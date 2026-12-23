@@ -1,0 +1,24 @@
+# Exalted triggers once for each instance when a creature attacks alone and nothing makes it trigger again (CR 702.83a).
+scenario a-real-exalted-creature-triggers-once-for-a-lone-attacker
+cites 702.83a
+source cr-rule 702.83a
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 01518a87-6b16-4b7b-805d-b652404c6356
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card B" as @l
+card p1 battlefield "Card B" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @b p2
+[expect]
+events TriggerPend 1

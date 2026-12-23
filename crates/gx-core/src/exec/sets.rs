@@ -41,6 +41,10 @@ pub mod set_op {
     /// `a` = the members of `b` the source (`ctx.self`) can be attached to now
     /// (CR 301.5, 701.3a); none when it has left the battlefield.
     pub const HOSTS: u16 = 5;
+    /// `HOSTS_OF + r`: as [`HOSTS`], for the object of scalar register `r`.
+    pub const HOSTS_OF: u16 = 6;
+    /// One past the last code.
+    pub const END: u16 = HOSTS_OF + 16;
 }
 
 /// `CAST`'s `b` flags (02 "Planned ops": free, may, copy, any number).
@@ -350,11 +354,9 @@ impl Exec<'_> {
                 let (t, left) = self.set_reg(g, a, pc, op)?;
                 let (_, right) = self.set_reg(g, b, pc, op)?;
                 let code = Self::imm(c);
-                if code == set_op::HOSTS {
-                    return self.keep_hosts::<J, L, G>(g, d, log, (t, left, right), pc);
-                }
                 if code > set_op::INTERSECTION {
-                    return Err(bad);
+                    let what = self.attaching(routine, code, pc)?;
+                    return self.keep_hosts::<J, L, G>(g, d, log, (what, t, left, right), pc);
                 }
                 for w in (0..t.len).step_by(8) {
                     let (x, y) = (Self::word(g, left + w), Self::word(g, right + w));
@@ -375,8 +377,27 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// [`set_op::HOSTS`]: register `left` holds the members of `right` the
-    /// source can be attached to, by its and their characteristics now.
+    /// The object a [`set_op::HOSTS`] or [`set_op::HOSTS_OF`] code asks about:
+    /// the source, or the one register `r` holds, if any.
+    fn attaching(
+        &self,
+        routine: &Routine<'_>,
+        code: u16,
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError> {
+        let op = Opcode::SetOp;
+        match code {
+            set_op::HOSTS => Ok(Some(self.ctx_of(gx_prog::op::Ctx::Source))),
+            set_op::HOSTS_OF..set_op::END => {
+                self.val(routine, Arg::Reg((code - set_op::HOSTS_OF) as u8), pc, op)
+            }
+            _ => Err(ExecError::Operand { pc, op }),
+        }
+    }
+
+    /// [`set_op::HOSTS`], [`set_op::HOSTS_OF`]: register `left` holds the
+    /// members of `right` that `what` can be attached to, by its and their
+    /// characteristics now; none when `what` is no live permanent.
     #[cold]
     #[inline(never)]
     fn keep_hosts<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -384,13 +405,13 @@ impl Exec<'_> {
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
-        (t, left, right): (Tail, usize, usize),
+        (what, t, left, right): (Option<u32>, Tail, usize, usize),
         pc: u16,
     ) -> Result<(), ExecError>
     where
         G::Derived: Buffer,
     {
-        let me = live_existing(g, self.ctx_of(gx_prog::op::Ctx::Source));
+        let me = what.and_then(|o| live_existing(g, o));
         for w in (0..t.len).step_by(8) {
             let mut rest = Self::word(g, right + w);
             let mut v = 0u64;

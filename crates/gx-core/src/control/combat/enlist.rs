@@ -188,8 +188,17 @@ pub(super) fn pend_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             .find(|&(obj, _)| crate::trigger::link::tag(obj) == val)
             .map(|(obj, _)| obj);
         if let Some(att) = att {
-            crate::trigger::keyword::pend_enlist::<J, L, G>(cx.g, cx.d, cx.log, seat, att, owner)
-                .map_err(crate::trigger::step_error)?;
+            super::pull(cx)?;
+            let prog = cx.env.derive.prog;
+            crate::trigger::keyword::pend_enlist::<J, L, G>(
+                cx.g,
+                cx.d,
+                cx.log,
+                prog,
+                seat,
+                (att, owner),
+            )
+            .map_err(crate::trigger::step_error)?;
         }
     }
 }

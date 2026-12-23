@@ -1,0 +1,28 @@
+# Card A is an Equipment with no equip ability. As it enters it cloaks a card, a creature, and is attached to it
+# (CR 301.5, 701.3a, 701.58a).
+scenario a-real-equipment-without-equip-is-attached-to-the-card-it-cloaks
+cites 301.5
+source cr-rule 301.5
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 73b8adea-1786-44fc-b190-bf240b07f5b6
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 library "Filler Card" as @top
+mana p1 {2}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+[expect]
+zone @top battlefield
+attached @a @top

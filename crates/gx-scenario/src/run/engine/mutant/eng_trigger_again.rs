@@ -40,6 +40,10 @@ group! {
     /// makes the trigger happen again while the condition is false too
     /// (CR 603.2d, 611.3a).
     ExtraTriggerIgnoresCondition,
+    /// A trigger the engine makes for a keyword or a door is not counted: an
+    /// extra-trigger ability leaves exalted, ward, flanking, decayed and
+    /// enlist at one (CR 603.2d, 702.83a).
+    ExtraTriggersSkipKeywords,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -54,6 +58,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ExtraTriggerCastAnySeat, "extra-trigger-cast-any-seat"),
     (M::ExtraTriggerFaceUpHearsTransform, "extra-trigger-face-up-hears-set-face"),
     (M::ExtraTriggerIgnoresCondition, "extra-trigger-ignores-condition"),
+    (M::ExtraTriggersSkipKeywords, "extra-triggers-skip-keywords"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -115,6 +120,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2d"],
         &["a-real-unequipped-creature-does-not-make-its-own-trigger-happen-again"],
     ),
+    (
+        M::ExtraTriggersSkipKeywords,
+        &["603.2d"],
+        &["a-real-creature-doubles-the-exalted-of-a-small-creature"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -129,4 +139,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExtraTriggerCastAnySeat, "gx-core::trigger::again"),
     (M::ExtraTriggerFaceUpHearsTransform, "gx-core::trigger::again"),
     (M::ExtraTriggerIgnoresCondition, "gx-core::trigger::again"),
+    (M::ExtraTriggersSkipKeywords, "gx-core::trigger::again"),
 ];

@@ -15,6 +15,7 @@ use gx_prog::spell::Ability;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_state::zone;
 
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 
@@ -100,6 +101,32 @@ pub(crate) fn source_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 ) -> bool {
     super::costs::removes_self(ab) && gx_state::store::resolve(cx.g.regions().slots, src).is_none()
 }
+
+/// The slot of the source `src` for the legs of a cost-only payment, or
+/// [`NO_SLOT`] when a permanent that is no longer that object is in its place
+/// (CR 400.7): the same card come back is "another" permanent, and none of what
+/// it has or is attached to is the source's. A source that went to a graveyard
+/// or exile keeps its slot: "this card" is the card there (CR 400.7e, 406.2).
+pub(crate) fn place<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    src: gx_state::store::ObjRef,
+) -> u16 {
+    let r = cx.g.regions();
+    let back = r
+        .slots
+        .get(usize::from(src.slot))
+        .is_some_and(|s| s.incarnation != src.incarnation && s.zone == zone::battlefield(r.n));
+    // Engine point (CR 400.7, 109.2): wrong, "another" compares the place.
+    if back && !gx_state::mutant::on("cost-another-compares-the-place") {
+        NO_SLOT
+    } else {
+        src.slot
+    }
+}
+
+/// No object's slot: every reader of [`super::costs::who`] looks its slot up
+/// with `get` or compares it with a candidate's, and finds nothing.
+const NO_SLOT: u16 = u16::MAX;
 
 /// The synthetic cost ability of the cost-only frame `f`.
 pub(super) fn ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

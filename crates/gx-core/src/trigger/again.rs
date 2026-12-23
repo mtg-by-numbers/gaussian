@@ -10,7 +10,7 @@
 use super::observe::Seen;
 use super::{Match, Matches, TrigError, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_state::event::{EmitStore, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::{self, status};
 use gx_view::chars::{self, ch_flag};
@@ -36,6 +36,35 @@ pub(super) fn repeat<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         out.push(m)?;
     }
     Ok(())
+}
+
+/// How many times (CR 603.2d) the ability of `source` that the engine itself
+/// pends for event `ev` triggers: a keyword's trigger (`trigger::keyword`) or a
+/// Room's door trigger, which no index entry stands for. Once, and once more
+/// for each effect that says so ([`extra`]). Expects fresh `chars`.
+pub(crate) fn times<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    source: u32,
+    ev: &Event,
+) -> usize {
+    // Engine point (CR 603.2d, 702.83a): a keyword's trigger is not counted.
+    if !prog.has_trigger_again() || gx_state::mutant::on("extra-triggers-skip-keywords") {
+        return 1;
+    }
+    let e = TrigEntry {
+        source,
+        ..TrigEntry::ZERO
+    };
+    let at = Seen {
+        ev,
+        later: &[],
+        subject: ev.a,
+        from: 0,
+        ri: 0,
+    };
+    1 + extra(g, d, prog, &e, &at)
 }
 
 /// How many additional times entry `e` triggers for the event at `at`

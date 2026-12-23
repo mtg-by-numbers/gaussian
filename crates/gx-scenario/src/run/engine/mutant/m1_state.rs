@@ -25,6 +25,10 @@ group! {
     /// the first of two wards countered it, and the second never asks its
     /// controller to pay (wrong, CR 702.21a, 118.12a).
     WardGoneNoAsk,
+    /// The cost a resolving ability asks for leaves out what lies in its
+    /// source's place now: a source that left and came back is not "another"
+    /// creature (wrong, CR 400.7, 109.2).
+    CostAnotherComparesThePlace,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -33,6 +37,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MovesGoneSource, "pay-moves-gone-source"),
     (M::StateAtPriorityOnly, "state-trigger-only-at-priority"),
     (M::WardGoneNoAsk, "ward-gone-no-ask"),
+    (
+        M::CostAnotherComparesThePlace,
+        "cost-another-compares-the-place",
+    ),
 ];
 
 /// The `gx_compile::toggle` name of the wrong compile (`cr_compile`'s
@@ -40,7 +48,11 @@ pub const POINTS: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::StateCountKeepsSource => Some("state-count-keeps-source"),
-        M::StateRepends | M::MovesGoneSource | M::StateAtPriorityOnly | M::WardGoneNoAsk => None,
+        M::StateRepends
+        | M::MovesGoneSource
+        | M::StateAtPriorityOnly
+        | M::WardGoneNoAsk
+        | M::CostAnotherComparesThePlace => None,
     }
 }
 
@@ -77,7 +89,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MovesGoneSource,
         &["400.7"],
-        &["a-state-trigger-whose-source-left-in-response-gains-nothing"],
+        &[
+            "a-state-trigger-whose-source-left-in-response-gains-nothing",
+            "a-real-payment-cannot-sacrifice-a-source-that-left-and-came-back",
+        ],
+    ),
+    (
+        M::CostAnotherComparesThePlace,
+        &["400.7"],
+        &["a-real-payment-returns-the-source-that-left-and-came-back-as-another-creature"],
     ),
 ];
 
@@ -88,6 +108,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MovesGoneSource, "gx-core::exec::pay::pay_resolve"),
     (M::StateCountKeepsSource, "gx-compile::layout::statetrig"),
     (M::WardGoneNoAsk, "gx-core::exec::pay::pay_step"),
+    (
+        M::CostAnotherComparesThePlace,
+        "gx-core::control::activate::cost_only",
+    ),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

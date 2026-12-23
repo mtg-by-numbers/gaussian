@@ -443,7 +443,8 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     // CR 118.12, 119.4: "pay life equal to ...", the amount read as the payment
     // is made; more life than the payer has is not offered.
     let short = !activate::cost_only::life_value_ready(cx, seat, &ab, n.unwrap_or(0));
-    if gone || short || !activate::cost_only::ready_any(cx, seat, src.slot, &ab)? {
+    let me = activate::cost_only::place(cx, src);
+    if gone || short || !activate::cost_only::ready_any(cx, seat, me, &ab)? {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         // Engine point (CR 400.7): a payment that moves a source that left
         // counts as made, though nothing moved.
@@ -495,7 +496,10 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let behold =
         max == 0 && unless == 0 && lone_behold(ab) && !gx_state::mutant::on("behold-asked-first");
     let alt = match prog.cost_ability(entry_key(r, 1)).filter(|_| max == 3) {
-        Some(alt) => activate::cost_only::ready_any(cx, seat, src.slot, &alt)?,
+        Some(alt) => {
+            let me = activate::cost_only::place(cx, src);
+            activate::cost_only::ready_any(cx, seat, me, &alt)?
+        }
         None => false,
     };
     let now = behold || (max == 3 && !alt);
@@ -565,6 +569,7 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (src, ab): (ObjRef, Ability<'_>),
 ) -> Result<Flow, StepError> {
     cx.pull(gx_view::derive::ViewId::Chars)?;
+    let me = activate::cost_only::place(cx, src);
     // Payable amounts only shrink as the count grows: bisect the most.
     let (mut lo, mut hi) = (0, ANY_MOST);
     // CR 107.14: an energy unit is paid out of the count held, which the mana
@@ -582,7 +587,7 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             scaled(ab, mid)
         };
         let ok = match units {
-            Some(s) => activate::cost_only::ready(cx, seat, src.slot, &s)?,
+            Some(s) => activate::cost_only::ready(cx, seat, me, &s)?,
             None => false,
         };
         if ok {

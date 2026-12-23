@@ -71,17 +71,19 @@ fn row_of(k: Keyword) -> Result<Row, String> {
 }
 
 /// CR 702.6a, 702.6c: a limit on the target is one more condition on the
-/// target of the one ability row, which stays sorcery speed; the Equipment's
-/// face is an Equipment all the same.
+/// target of the one ability row, which stays sorcery speed.
 #[test]
 fn an_equip_limit_is_a_condition_on_the_one_target() {
     let mana = CostPart::Mana(ManaCost {
         generic: 3,
         ..ManaCost::default()
     });
-    let limited = row_of(equip_where(vec![mana.clone()], Filter::Subtype("Hero".into()))).unwrap();
+    let limited = row_of(equip_where(
+        vec![mana.clone()],
+        Filter::Subtype("Hero".into()),
+    ))
+    .unwrap();
     let anyone = row_of(equip_where(vec![mana], Filter::AllOf(vec![]))).unwrap();
-    assert_eq!(limited.mech.attach, gx_compile::mech::attach::EQUIPMENT);
     let [l] = limited.abilities.as_slice() else {
         panic!("one ability row");
     };
@@ -90,7 +92,10 @@ fn an_equip_limit_is_a_condition_on_the_one_target() {
     };
     assert!(l.sorcery && l.targets.len() == 1 && l.legs.is_empty());
     assert_eq!(l.cost, a.cost, "the mana is the same");
-    assert_ne!(l.targets[0].filter, a.targets[0].filter, "the limit is read");
+    assert_ne!(
+        l.targets[0].filter, a.targets[0].filter,
+        "the limit is read"
+    );
 }
 
 /// CR 702.6a, 602.2b, 118.3: a cost with more than mana has a leg for each part.
