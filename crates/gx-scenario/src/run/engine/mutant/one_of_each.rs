@@ -17,6 +17,9 @@ group! {
     /// The effect takes the whole event before an effect that meets a later token is ordered against
     /// it (wrong, CR 616.1).
     GoesFirst,
+    /// An effect that adds a token to the event is used up only for the token it was taken at, so
+    /// it is asked again once another token comes first (wrong, CR 614.5).
+    UsedOnFirstTokenOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +28,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AskedAlone, "one-of-each-asked-alone"),
     (M::TakenForEachToken, "one-of-each-for-each-token"),
     (M::GoesFirst, "one-of-each-goes-first"),
+    (M::UsedOnFirstTokenOnly, "one-of-each-first-token-counts"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -59,6 +63,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.5"],
         &["a-real-one-of-each-replacement-is-used-once-for-the-whole-event"],
     ),
+    (
+        M::UsedOnFirstTokenOnly,
+        &["614.5"],
+        &[
+            "a-real-extra-food-between-two-one-of-each-replacements-is-added-once",
+            "real-extra-creature-tokens-between-two-one-of-each-replacements-are-added-once",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -67,4 +79,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AskedAlone, "gx-core::replace"),
     (M::TakenForEachToken, "gx-core::replace"),
     (M::GoesFirst, "gx-core::replace"),
+    (M::UsedOnFirstTokenOnly, "gx-core::replace"),
 ];

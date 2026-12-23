@@ -446,6 +446,9 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
         if let Some(a) = rows.applied.get_mut(at) {
             repl_index::insert(a, i);
         }
+        if repl_index::routine::is_token_rider(idx.entry(i).routine) {
+            each_token::used(idx, rows, at, i);
+        }
         // Engine point (CR 614.1a, 616.1, wrong): a declined optional token
         // replacement still makes its token.
         if gx_state::mutant::on("token-may-declined-applies")

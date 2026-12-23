@@ -1,0 +1,42 @@
+# CR 614.5: a replacement effect gets one opportunity to affect an event. p1 makes one token of
+# the second of three kinds and has two effects of Card E, "one of each of the three instead",
+# one of Card A that adds as many creature tokens as there are tokens, and one of Card B that
+# adds a token of the third kind to one of the second. In the order E (3), A (3 and 3 creatures),
+# B (4 and 3), E (12 and 3), the effect of A is used up for the whole event after the second step.
+scenario real-extra-creature-tokens-between-two-one-of-each-replacements-are-added-once
+cites 614.5
+source cr-rule 614.5
+seats 4
+format commander
+tag replace token oracle multiplayer
+def "Card E" oracle f36d1d8b-8303-44a9-ab56-531931641ea2
+def "Card A" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+def "Card B" oracle d273f87d-1271-49d2-a628-2d1bd888f56c
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card S" oracle 1b9ec782-0ba1-41f1-bc39-d3302494ecb3
+
+[setup]
+card p1 battlefield "Card E" as @first
+card p1 battlefield "Card E" as @second
+card p1 battlefield "Card A" as @creatures
+card p1 battlefield "Card B" as @treasure
+card p2 battlefield "Card C" as @target
+card p1 hand "Card S" as @spell
+mana p1 {2}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @target
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @first
+p1 choose @creatures
+p1 choose @treasure
+
+[expect]
+decision p1 priority main1
+tokens p1 12 artifact
+tokens p1 3 creature

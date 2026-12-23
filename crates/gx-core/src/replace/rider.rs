@@ -78,7 +78,7 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
         return super::each_token::after(g, prog, ch, (idx, rows), (at, e, faces));
     }
     if routine::is_token_rider(e.routine) {
-        return super::tokens::rider(g, prog, ch, (idx, rows), at, e);
+        return super::each_token::rider(g, prog, ch, (idx, rows), at, e);
     }
     if routine::form(e.routine) != routine::EXILE_RIDER {
         return Ok(());

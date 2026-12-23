@@ -194,6 +194,19 @@ impl<'a> Rows<'a> {
         self.n -= 1;
     }
 
+    /// Moves row `from` to `to`, before it; the rows between keep their order, so a row stays
+    /// behind the creation it names.
+    fn lift(&mut self, from: usize, to: usize) {
+        if from < self.n {
+            if let Some(t) = self.ev.get_mut(to..=from) {
+                t.rotate_right(1);
+            }
+            if let Some(t) = self.applied.get_mut(to..=from) {
+                t.rotate_right(1);
+            }
+        }
+    }
+
     /// Inserts `ev` after row `at`, inheriting its applied set (CR 614.5).
     fn insert_child(&mut self, at: usize, ev: Event) -> Result<(), ReplError> {
         // Engine point (CR 616.1f, 614.5): a child starts with nothing applied.
