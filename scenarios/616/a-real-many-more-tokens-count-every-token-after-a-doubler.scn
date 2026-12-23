@@ -1,0 +1,48 @@
+# CR 616.1f: Card D (Oracle id c34c17c7-3827-49a2-be25-67f44fdfe150) creates one Treasure. Card A
+# (Oracle id 9573c85a-e574-4b4e-aae0-2165c45fd27e) adds a Map, Card B (Oracle id
+# 84dc94b2-95fb-4d53-aaa2-191cb645639f) doubles both, and Card C (Oracle id
+# f15b3b76-d38a-48db-bb44-3296183c8641) then adds that many creatures: four, one for each token of
+# the event as it is then.
+scenario a-real-many-more-tokens-count-every-token-after-a-doubler
+cites 616.1f
+source cr-rule 616.1f
+seats 2
+format duel
+tag replace token oracle
+def "Card A" oracle 9573c85a-e574-4b4e-aae0-2165c45fd27e
+def "Card B" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def "Card C" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+def "Card D" oracle c34c17c7-3827-49a2-be25-67f44fdfe150
+
+[setup]
+card p1 battlefield "Card A" as @map
+card p1 battlefield "Card B" as @double
+card p1 battlefield "Card C" as @many
+card p1 hand "Card D" as @spell
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @map
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @double
+
+[expect]
+tokens p1 4 creature
+tokens p1 4 artifact
+decision p1 priority main1

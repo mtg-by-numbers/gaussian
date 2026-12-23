@@ -31,6 +31,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-many-more-tokens-chosen-before-an-extra-token-of-another-kind",
             "a-real-extra-token-of-another-kind-chosen-before-many-more-tokens",
+            "a-real-many-more-tokens-count-every-token-after-a-doubler",
         ],
     ),
     (
