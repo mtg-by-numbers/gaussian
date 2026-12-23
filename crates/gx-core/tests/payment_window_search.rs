@@ -40,6 +40,8 @@ mod attack;
 mod engine;
 #[path = "payment_window_search/known.rs"]
 mod known;
+#[path = "payment_window_search/plan.rs"]
+mod plan;
 #[path = "payment_window_search/player.rs"]
 mod player;
 
@@ -125,7 +127,7 @@ const CC: Pool = [0, 0, 0, 2];
 
 /// The invented cards: those of `payable_search`, then sources that tap one or two others, of
 /// several colours, of restricted mana, and that cost mana.
-static CARDS: [Card; DRAWN + 2] = [
+static CARDS: [Card; DRAWN + 4] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -220,8 +222,24 @@ static CARDS: [Card; DRAWN + 2] = [
     card("GROVE", ty::LAND, &[act(true, Cost::None, G)]),
     card("TWIN", ty::CREATURE, &[]),
     card("PAIR", ty::CREATURE, &[]),
+    // One mana of any colour, a row for each, and two in any combination, each for {1}.
+    card(
+        "KEY",
+        ty::ARTIFACT,
+        &[paid(Made::Of(B)), paid(Made::Of(R)), paid(Made::Of(G))],
+    ),
+    card("COMBO", ty::LAND, &[paid(Made::Any(2))]),
 ];
-/// The cards [`search`] draws from: all but [`TWINS`].
+/// "{1}, {T}: Add `made`."
+const fn paid(made: Made) -> Act {
+    Act {
+        tap: true,
+        pay: 1,
+        cost: Cost::None,
+        made,
+    }
+}
+/// The cards [`search`] draws from: all but [`TWINS`] and those of [`plan`].
 const DRAWN: usize = 27;
 /// Creatures of two colours, each of which can help to pay a pip of either.
 const TWINS: [&str; 2] = ["TWIN", "PAIR"];

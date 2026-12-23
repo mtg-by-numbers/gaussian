@@ -968,6 +968,12 @@ intended ones (the listing and automatic payment, #6704) ask the same thing:
 - automatic payment takes the first step of the plan that comes with a yes (`Plan::steps`, after
   `Plan::thin` has left out what the payment does not need).
 
+A step of a plan is carried out through `control::question::Asked::act` only. It names the one
+ability to activate and the mana that is to add, with a type for each unit the player picks (CR
+106.1b, 605.3a). The judge counts a source with a row for each colour as one ability, whose name is
+`judge::MANY`: the row that adds the type the plan needs is found by paying with each type in turn.
+Where none is found the caller has nothing to do, which says nothing of the payment.
+
 A cost that is one whole or another (a choice of costs, a mode) is one question each.
 
 **The reader** (`control::question::window`) makes the question of the payment a frame stands in:

@@ -102,7 +102,7 @@ pub(in crate::control) fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         let one = a.obj(s).and_then(|obj| {
             a.add_use(Use {
                 obj,
-                tag: u8::MAX,
+                tag: crate::judge::MANY,
                 tap: true,
                 late: true,
                 most: 1,
