@@ -27,7 +27,7 @@ use crate::routine;
 mod abilities;
 mod again;
 mod chapter;
-mod colours;
+pub(crate) mod colours;
 mod faces;
 pub mod fused;
 pub mod granted;
@@ -627,27 +627,6 @@ pub(crate) fn compile_with(
     compile_rows(c, st, on_ability)
 }
 
-/// The colours of a face, with the "more than one" bit (CR 105.2, 202.2, 204.2).
-fn face_colours(c: &Card) -> u8 {
-    // CR 204.2, 202.2: a colour indicator's colours are the face's colours;
-    // without one they are its cost's.
-    let indicator = c.abilities.iter().find_map(|a| match a {
-        Ability::ColourIndicator(b) => Some(*b & 0x1F),
-        _ => None,
-    });
-    let mut colours = indicator.unwrap_or_else(|| c.cost.as_ref().map_or(0, cost_colours));
-    // Wrong compiles for the rule-wide colour mutants (CR 105.2, 105.2c, 202.2).
-    if crate::toggle::on("face-colours-dropped") {
-        colours = 0;
-    } else if colours == 0 && crate::toggle::on("colourless-is-white") {
-        colours = 1;
-    }
-    if colours.count_ones() > 1 {
-        colours |= 1 << 6;
-    }
-    colours
-}
-
 /// [`compile_with`] of a card with no graveyard-scoped trigger.
 fn compile_rows(
     c: &Card,
@@ -679,7 +658,7 @@ fn compile_rows(
     let mut row = Row {
         types: t,
         supertypes,
-        colours: face_colours(c),
+        colours: colours::of_face(c),
         power: c.pt.map_or(0, |p| p.0),
         toughness: c.pt.map_or(0, |p| p.1),
         mana_value: c.cost.map_or(0, colours::mana_value),

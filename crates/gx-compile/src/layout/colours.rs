@@ -40,6 +40,60 @@ pub(super) fn mana_value(m: ManaCost) -> u8 {
     m.value()
 }
 
+/// The colours of a face and its multicoloured bit: those the card sets for
+/// itself, else its colour indicator's, else its cost's (CR 604.3, 204.2, 202.2).
+pub(super) fn of_face(c: &gx_ir::card::Card) -> u8 {
+    let indicator = c.abilities.iter().find_map(|a| match a {
+        Ability::ColourIndicator(b) => Some(*b & 0x1F),
+        _ => None,
+    });
+    let mut colours = set_by_itself(&c.abilities)
+        .or(indicator)
+        .unwrap_or_else(|| c.cost.as_ref().map_or(0, cost_colours));
+    // Wrong compiles for the rule-wide colour mutants (CR 105.2, 105.2c, 202.2).
+    if crate::toggle::on("face-colours-dropped") {
+        colours = 0;
+    } else if colours == 0 && crate::toggle::on("colourless-is-white") {
+        colours = 1;
+    }
+    if colours.count_ones() > 1 {
+        colours |= 1 << 6;
+    }
+    colours
+}
+
+/// The WUBRG bits a card sets as its own colours by a characteristic-defining
+/// ability (CR 604.3, 105.2), 0 for "is colorless"; `None` with no such ability.
+/// It works in every zone and outside the game and nothing earlier in layer 5
+/// can override it (613.1e, 613.3), so its colours are the face's own.
+pub(crate) fn set_by_itself(abilities: &[Ability]) -> Option<u8> {
+    // Wrong compile (CR 604.3): the ability is dropped, the cost's colours stay.
+    if crate::toggle::on("card-set-colours-dropped") {
+        return None;
+    }
+    abilities.iter().find_map(|a| match a {
+        Ability::Static(s) => card_colours(s),
+        _ => None,
+    })
+}
+
+/// [`set_by_itself`] of one static ability.
+pub(crate) fn card_colours(s: &gx_ir::statics::StaticAbility) -> Option<u8> {
+    use gx_ir::cda::{CdaChange, Mode};
+    match (&s.scope, s.changes.as_slice(), &s.cond) {
+        (gx_ir::statics::Scope::This, [gx_ir::change::Change::Cda(x)], None) if x.cda => {
+            match &x.change {
+                CdaChange::Colors {
+                    mode: Mode::Set,
+                    colours,
+                } => Some(crate::cda::colour_mask(colours)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn parts_colours(parts: &[CostPart]) -> u8 {
     parts
         .iter()
@@ -135,7 +189,12 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
         Ability::Prototype { cost, .. } => cost_colours(cost),
         // CR 204.2, 903.4: a colour indicator's colours count.
         Ability::ColourIndicator(bits) => *bits & 0x1F,
-        Ability::Static(s) => granted_colours(&s.changes),
+        // CR 903.4: the colours the card sets for itself count.
+        Ability::Static(s) => match card_colours(s) {
+            Some(_) if crate::toggle::on("card-set-colours-outside-identity") => 0,
+            Some(bits) => bits,
+            None => granted_colours(&s.changes),
+        },
         _ => 0,
     }
 }

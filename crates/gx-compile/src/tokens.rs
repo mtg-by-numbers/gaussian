@@ -136,8 +136,11 @@ fn made(f: &TokenFace, tapped: bool, st: &Subtypes) -> Result<Face, Refusal> {
         paragraphs: Vec::new(),
     };
     let mut row = layout::compile(&card, st).map_err(|_| "engine:token ability".to_owned())?;
-    // A printed devoid keeps the row colourless (CR 702.114a, 604.3).
-    if !f.abilities.contains(&Ability::Keyword(Keyword::Devoid)) {
+    // A printed devoid keeps the row colourless (CR 702.114a, 604.3), and
+    // colours the token sets for itself stay.
+    if !f.abilities.contains(&Ability::Keyword(Keyword::Devoid))
+        && layout::colours::set_by_itself(&f.abilities).is_none()
+    {
         row.colours = colours(f);
     }
     // CR 707.2, 110.5: "tapped" belongs to the making effect, not to the face.

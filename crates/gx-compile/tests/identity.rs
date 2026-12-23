@@ -7,12 +7,16 @@
 
 gx_alloc::install!();
 
-use gx_compile::layout::{deck_facts, identity, identity_of};
+use gx_compile::filter::Subtypes;
+use gx_compile::layout::{compile, deck_facts, identity, identity_of};
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::Card;
+use gx_ir::cda::{Cda, CdaChange, Mode};
+use gx_ir::change::Change;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Effect, Mana};
-use gx_ir::filter::{CardType, Supertype};
+use gx_ir::filter::{CardType, Colour, Supertype};
+use gx_ir::statics::{Scope, StaticAbility};
 use gx_prog::card::Identity;
 use gx_prog::table::NameId;
 
@@ -150,4 +154,40 @@ fn spell_colourless_and_any_colour_add_none() {
     assert_eq!(identity(&c), 0);
     let any = spell(CardType::Sorcery, vec![], Some(vec![W, U, B, R, G]));
     assert_eq!(identity(&any), 0, "a choice of every colour");
+}
+
+/// "[This card] is `colours`" as a characteristic-defining ability (CR 604.3).
+fn sets_its_colours(pips: [u8; 6], colours: Vec<Colour>) -> Card {
+    let mut c = card(vec![CardType::Creature], pips, vec![]);
+    c.abilities.push(Ability::Static(StaticAbility {
+        scope: Scope::This,
+        changes: vec![Change::Cda(Box::new(Cda {
+            change: CdaChange::Colors {
+                mode: Mode::Set,
+                colours,
+            },
+            cda: true,
+        }))],
+        cond: None,
+    }));
+    c
+}
+
+/// CR 604.3, 105.2, 903.4: the colours a card sets for itself replace its
+/// cost's as the face's colours, leave no layer part behind, and join the
+/// identity beside the cost's symbols.
+#[test]
+fn colours_a_card_sets_for_itself_are_its_faces_and_its_identitys() {
+    let all = vec![Colour::W, Colour::U, Colour::B, Colour::R, Colour::G];
+    let red = [0, 0, 0, 1, 0, 0];
+    const MULTICOLOURED: u8 = 1 << 6;
+    for (c, face, id) in [
+        (sets_its_colours([0; 6], all), 0x1F | MULTICOLOURED, 0x1F),
+        (sets_its_colours(red, vec![]), 0, 0b0_1000),
+        (sets_its_colours(red, vec![Colour::G]), 0b1_0000, 0b1_1000),
+    ] {
+        let row = compile(&c, &Subtypes::default()).expect("the card compiles");
+        assert_eq!((row.colours, row.statics.len()), (face, 0));
+        assert_eq!(identity(&c), id);
+    }
 }

@@ -1,0 +1,57 @@
+# Two real cards define their own colours (CR 604.3a, 105.2). An artifact creature
+# with no coloured symbol in its cost (Oracle id 86f94f8e-f45e-42fc-8ad6-e9bdfaaa997d)
+# is all colours, on the battlefield, in a hand and in a graveyard; an instant with a
+# red cost (Oracle id 3479a4e6-c67d-4958-8a47-43d3a2f69bb1) is colourless, so it can
+# target a creature with protection from red, which a red spell cannot (CR 702.16b).
+scenario real-cards-set-their-own-colours-in-every-zone
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag colour cda oracle
+def "Five Banner Golem" oracle 86f94f8e-f45e-42fc-8ad6-e9bdfaaa997d
+def "Pale Blaze" oracle 3479a4e6-c67d-4958-8a47-43d3a2f69bb1
+def "Red Blaze" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Ash Knight" oracle 9a484eb3-ae4a-465b-9dbc-f7a42a036e07
+
+[setup]
+card p1 battlefield "Five Banner Golem" as @golem
+card p1 hand "Five Banner Golem" as @held
+card p2 graveyard "Five Banner Golem" as @dead
+card p1 hand "Pale Blaze" as @blaze
+card p1 hand "Red Blaze" as @red
+card p2 battlefield "Ash Knight" as @knight
+mana p1 {R}{R}{R}{R}
+turn p1 main1
+priority p1
+
+[expect]
+colour @golem W U B R G
+colour @held W U B R G
+colour @dead W U B R G
+colourless @blaze
+colour @red R
+
+[actions]
+p1 cast @red
+
+[expect]
+not-offered target @knight
+offered target @golem
+
+[actions]
+p1 choose target @golem
+p1 pass
+p2 pass
+p1 cast @blaze
+
+[expect]
+offered target @knight
+
+[actions]
+p1 choose target @knight
+p1 pass
+p2 pass
+
+[expect]
+zone @knight graveyard

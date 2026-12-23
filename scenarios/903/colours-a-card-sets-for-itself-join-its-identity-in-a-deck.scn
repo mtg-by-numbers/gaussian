@@ -1,0 +1,28 @@
+# The colours a characteristic-defining ability gives a card are part of its colour
+# identity (CR 903.4): an artifact creature with no coloured symbol whose own ability
+# makes it all colours (Oracle id 86f94f8e-f45e-42fc-8ad6-e9bdfaaa997d) is outside a
+# white commander's identity, so the deck is refused; the same deck without it is legal.
+scenario colours-a-card-sets-for-itself-join-its-identity-in-a-deck
+cites 903.4
+source cr-rule 903.4
+seats 4
+format commander
+tag commander deck oracle
+def "White Adventurer" oracle 8a0e35ac-6c03-4922-b3b4-e419419fe3d7
+def "Five Banner Golem" oracle 86f94f8e-f45e-42fc-8ad6-e9bdfaaa997d
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+commander p1 "White Adventurer"
+card p1 library "Pale Field" x 98
+card p1 library "Five Banner Golem"
+commander p2 "White Adventurer"
+card p2 library "Pale Field" x 99
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 identity
+deck p2 legal

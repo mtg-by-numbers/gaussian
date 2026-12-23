@@ -284,6 +284,7 @@ impl super::Mutation {
             Self::Deck096A(m) => super::deck_096_a::toggle(m),
             Self::Deck098A(m) => super::deck_098_a::toggle(m),
             Self::ThisWaySet(m) => Some(super::this_way_set::toggle(m)),
+            Self::CardSetColours(m) => Some(super::card_set_colours::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }

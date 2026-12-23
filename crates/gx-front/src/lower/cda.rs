@@ -11,7 +11,8 @@
 //! (CR 604.3) whose size is a count: base power and toughness each become
 //! that count in layer 7a (CR 604.3a, 613.4a); a static whose only change
 //! sets power alone to a count (a `*/N` card) lowers to
-//! `CdaChange::SetPowerCount` (CR 208.2a, 604.3). `Keyword::Changeling`
+//! `CdaChange::SetPowerCount` (CR 208.2a, 604.3); one whose only change sets
+//! its colours lowers to `CdaChange::Colors` ([`own_colours`], CR 604.3, 613.1e). `Keyword::Changeling`
 //! (702.73a) is asked for by another seam, not this hook: see the handoff.
 //!
 //! Refused by name: a size that is not a constant (`shape:variable cda`: it
@@ -26,7 +27,7 @@
 //!
 //! Every CDA lowered here and in the changeling and devoid lane reads its
 //! `contributes_to_color_identity` flag ([`identity`], CR 903.4): a CDA that
-//! sets a colour and contributes it refuses `shape:cda colour identity`.
+//! sets a colour and does not contribute it refuses `shape:cda colour identity`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -65,7 +66,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/14";
+pub const VERSION: &str = "cda/15";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -236,12 +237,11 @@ pub fn size_count(x: &Value) -> Option<Result<Ability, Refusal>> {
 }
 
 /// CR 903.4: the colours a characteristic-defining ability sets are part of
-/// its card's colour identity when the release says the ability contributes
-/// them (`contributes_to_color_identity`). The identity the deck check counts
-/// (`gx-compile`'s `layout::identity`) holds a face's mana symbols and colour
-/// indicator and no colour a static sets, so a CDA that sets a colour and
-/// contributes it refuses (`shape:cda colour identity`). One that sets none (a
-/// size, creature types, devoid's empty list, a colour chosen as the permanent
+/// its card's colour identity, and `gx-compile`'s `layout::identity` counts them.
+/// The IR has no place for "does not contribute", so a CDA that sets a colour
+/// the release says is no part of the identity (`contributes_to_color_identity`
+/// false) refuses (`shape:cda colour identity`). One that sets none (a size,
+/// creature types, an empty list of colours, a colour chosen as the permanent
 /// enters, CR 105.4) adds nothing to the identity whichever the flag says.
 pub(crate) fn identity(x: &Value) -> Result<(), Refusal> {
     let flag = x
@@ -261,7 +261,7 @@ pub(crate) fn identity(x: &Value) -> Result<(), Refusal> {
                     .and_then(Value::arr)
                     .is_none_or(|cs| !cs.is_empty())
         });
-    if contributes && sets_colour {
+    if !contributes && sets_colour {
         return Err(shape("cda colour identity"));
     }
     Ok(())
@@ -271,6 +271,9 @@ pub(crate) fn identity(x: &Value) -> Result<(), Refusal> {
 /// identity flag is read ([`identity`]).
 fn counted_cda(x: &Value) -> Option<Result<Ability, Refusal>> {
     if let Some(a) = chosen_type_static(x) {
+        return Some(a);
+    }
+    if let Some(a) = own_colours(x) {
         return Some(a);
     }
     if let Some(sides) = split_sides(x) {
@@ -293,6 +296,41 @@ fn counted_cda(x: &Value) -> Option<Result<Ability, Refusal>> {
     );
     // TC1-I363: an unread key would lower as an unconditional all-zone count.
     Some(statics::check_keys(x, &["kind", "affected", "changes"]).and_then(|()| counted(size)))
+}
+
+/// The ability of a characteristic-defining static, named by no keyword, whose
+/// subject is its own source and whose only change sets that source's colours
+/// (CR 604.3, 613.1e): "is all colors", "is colorless". `None` for any other shape.
+fn own_colours(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let cda = x.get("kind")?.get("CharacteristicDefining")?;
+    let affected = x.get("affected").unwrap_or(&Value::Null);
+    if !super::null(cda.get("keyword")) || statics::scope(affected).ok()? != Scope::This {
+        return None;
+    }
+    let [c] = x.get("changes").and_then(Value::arr)? else {
+        return None;
+    };
+    if kind(c)? != "Colors" || args(c).get("mode").and_then(Value::str) != Some("Set") {
+        return None;
+    }
+    let set = args(c).get("colors").unwrap_or(&Value::Null);
+    Some(
+        statics::check_keys(x, &["kind", "affected", "changes"])
+            .and_then(|()| colours(set))
+            .map(|colours| {
+                Ability::Static(StaticAbility {
+                    scope: Scope::This,
+                    changes: vec![Change::Cda(Box::new(Cda {
+                        change: CdaChange::Colors {
+                            mode: Mode::Set,
+                            colours,
+                        },
+                        cda: true,
+                    }))],
+                    cond: None,
+                })
+            }),
+    )
 }
 
 /// The power value of a `CharacteristicDefining` static whose subject is its
@@ -600,8 +638,12 @@ pub(super) fn cda_size(f: &FaceRec) -> Sized {
 
 #[cfg(test)]
 mod tests {
-    use super::identity;
+    use super::{identity, size_count};
     use crate::json::{Value, parse};
+    use gx_ir::ability::Ability;
+    use gx_ir::cda::{CdaChange, Mode};
+    use gx_ir::change::Change;
+    use gx_ir::filter::Colour;
 
     /// A characteristic-defining static with `changes` and the flag `flag`.
     fn cda(flag: bool, changes: &str) -> Value {
@@ -617,19 +659,45 @@ mod tests {
     const NONE: &str = r#"{"kind":"Colors","args":{"colors":[],"mode":"Set"}}"#;
     const TYPES: &str = r#"{"kind":"AllCreatureTypes"}"#;
 
-    /// CR 903.4: a colour a CDA sets and contributes is not in the identity the
-    /// deck check counts, so it refuses; one it does not contribute is not part
-    /// of the identity, and a CDA that sets no colour adds none either way.
+    /// CR 903.4: a colour a CDA sets and contributes is in the identity the deck
+    /// check counts; one it does not contribute has no place there and refuses,
+    /// and a CDA that sets no colour adds none either way.
     #[test]
-    fn a_contributed_cda_colour_refuses() {
+    fn a_cda_colour_outside_the_identity_refuses() {
+        assert_eq!(identity(&cda(true, WHITE)), Ok(()));
         assert_eq!(
-            identity(&cda(true, WHITE)),
+            identity(&cda(false, WHITE)),
             Err("shape:cda colour identity".into())
         );
-        assert_eq!(identity(&cda(false, WHITE)), Ok(()));
         for flag in [true, false] {
             assert_eq!(identity(&cda(flag, NONE)), Ok(()));
             assert_eq!(identity(&cda(flag, TYPES)), Ok(()));
+        }
+    }
+
+    /// CR 604.3, 613.1e: a card that sets its own colours keeps them as a
+    /// characteristic-defining change, no colour included; an added colour and a
+    /// second change are not this shape.
+    #[test]
+    fn a_static_that_sets_its_own_cards_colours_lowers() {
+        let set = |x: &Value| match size_count(x) {
+            Some(Ok(Ability::Static(s))) => match s.changes.as_slice() {
+                [Change::Cda(c)] if c.cda => match &c.change {
+                    CdaChange::Colors {
+                        mode: Mode::Set,
+                        colours,
+                    } => Some(colours.clone()),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        };
+        assert_eq!(set(&cda(true, WHITE)), Some(vec![Colour::W]));
+        assert_eq!(set(&cda(true, NONE)), Some(vec![]));
+        let add = WHITE.replace("Set", "Add");
+        for other in [add, format!("{WHITE},{TYPES}")] {
+            assert!(size_count(&cda(true, &other)).is_none(), "{other}");
         }
     }
 }
