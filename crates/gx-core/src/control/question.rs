@@ -82,8 +82,8 @@ pub struct Asked {
     f: usize,
     objs: [u16; OBJS],
     k: usize,
-    /// The object and the limit of the last ability that costs mana ([`Self::join`]).
-    limit: (u8, u32),
+    /// The limit of each ability ([`Self::join`]); 0 for none.
+    limits: [u32; USES],
     /// The objects with a mana ability that also deals damage or loses life, and whether the play
     /// itself costs life ([`Self::sure`]).
     pub(super) hurts: u32,
@@ -127,7 +127,7 @@ impl Asked {
             f: 0,
             objs: [0; OBJS],
             k: 0,
-            limit: (u8::MAX, 0),
+            limits: [0; USES],
             hurts: 0,
             owes: false,
             left: 0,
@@ -170,33 +170,36 @@ impl Asked {
     }
 
     /// Adds `u`, limited by `limit` (0 for no limit, else the name of the one its rows may
-    /// share), or lets the ability before it add the unit of `u` in its place when they differ in
-    /// that alone. `false` when `u` shares its limit with one before and could not be joined: it
-    /// is left out.
+    /// share), or lets one before it add the unit of `u` in its place when they differ in that
+    /// alone. `false` when `u` shares its limit with one before and could not be joined: it is
+    /// left out.
     pub(super) fn join(&mut self, u: Use, limit: u32) -> Result<bool, Skip> {
-        let me = (u.obj, limit);
-        let was = core::mem::replace(&mut self.limit, me);
-        let last = self.n.checked_sub(1).and_then(|i| self.uses.get_mut(i));
-        if let Some(v) = last.filter(|v| was == me && v.fee == u.fee) {
-            let (mine, theirs) = (unit(&u.add), unit(&v.add));
+        let rows = self.uses.iter_mut().zip(&self.limits).take(self.n);
+        let mut shared = false;
+        for (v, _) in rows.filter(|(v, l)| (v.obj, **l) == (u.obj, limit)) {
+            shared |= limit != 0 && !(u.tap || u.leaves);
             let same = Use {
                 add: v.add,
                 tag: v.tag,
                 ..u
             } == *v;
-            match (mine, theirs) {
-                (Some((k, m)), Some((l, n))) if same && k == l => {
-                    v.add = Yield {
-                        key: k,
-                        mask: m | n,
-                        n: 1,
-                        ..Yield::default()
-                    };
-                    return Ok(true);
-                }
-                _ if limit != 0 && !(u.tap || u.leaves) => return Ok(false),
-                _ => {}
+            if let (true, Some((k, m)), Some((l, n))) = (same, unit(&u.add), unit(&v.add))
+                && k == l
+            {
+                v.add = Yield {
+                    key: k,
+                    mask: m | n,
+                    n: 1,
+                    ..Yield::default()
+                };
+                return Ok(true);
             }
+        }
+        if shared {
+            return Ok(false);
+        }
+        if let Some(l) = self.limits.get_mut(self.n) {
+            *l = limit;
         }
         self.add_use(u).map(|()| true)
     }

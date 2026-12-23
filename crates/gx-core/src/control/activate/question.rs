@@ -244,7 +244,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a.left |= left::LEG;
         return Ok(());
     };
-    if u.fee == 0 {
+    if u.fee == 0 && (limit == 0 || u.tap || u.leaves) {
         return a.add_use(u);
     }
     // A choice of colours is a row for each (CR 106.1b): they are one ability, with one limit.

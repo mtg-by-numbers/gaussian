@@ -17,7 +17,7 @@ use gx_core::legal::{self, class, class_of, code};
 use gx_prog::casting::{Casting, flag};
 use gx_prog::filter::{self as pf, Filter};
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
-use gx_prog::spell::{Ability, Leg, Spell, leg, mana_bit};
+use gx_prog::spell::{Ability, GENERIC, Leg, Spell, leg, mana_bit};
 use gx_prog::spell_legs;
 use gx_state::event::{Event, mana};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
@@ -47,6 +47,10 @@ const TRIPLE: u16 = 10;
 const PEAK: u16 = 11;
 /// A sorcery with delve costing `{4}{R}`.
 const DELVER: u16 = 12;
+/// A land: "Add {R}" and "Add {R}", with one limit of once each turn, and [`URN`]'s ability between.
+const ONCE: u16 = 15;
+/// A land: "Add {R}" and "{1}: Add {R}{R}", with one limit of once each turn.
+const ONCE_COSTS: u16 = 16;
 
 const fn leg_of(kind: u8, n: u16, bits: u16) -> Leg {
     let mut f = Filter::ANY;
@@ -58,6 +62,7 @@ const fn leg_of(kind: u8, n: u16, bits: u16) -> Leg {
 }
 const ANY_CARD: [Leg; 1] = [leg_of(spell_legs::EXILE_FROM_GRAVEYARD, 1, 0)];
 const ITSELF: [Leg; 1] = [leg_of(leg::SACRIFICE_SELF, 1, 0)];
+const ONCE_A_TURN: [Leg; 1] = [leg_of(leg::ONCE_PER_TURN, 2, 0)];
 const AN_ARTIFACT: [Leg; 1] = [leg_of(leg::TAP_UNTAPPED, 1, ty::ARTIFACT)];
 const FORAGE: [Leg; 1] = [leg_of(spell_legs::FORAGE, 3, ty::ENCHANTMENT)];
 const ESCAPE: [Casting; 1] = [Casting {
@@ -83,7 +88,7 @@ impl Program for Book {
             BODY | SAC | SAC_TOKEN | FORAGER => ty::CREATURE,
             FOOD => ty::ENCHANTMENT,
             ESC | TRIPLE | DELVER => ty::SORCERY,
-            PEAK => ty::LAND,
+            PEAK | ONCE | ONCE_COSTS => ty::LAND,
             _ => return f,
         };
         (f.power, f.toughness, f.name) = (1, 1, u32::from(c));
@@ -116,7 +121,8 @@ impl Program for Book {
         self.spell(r, 0)
     }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
-        self.ability(r.checked_sub(100)?, 0, 0)
+        let r = r.checked_sub(100)?;
+        self.ability(r % 100, 0, (r / 100) as u8)
     }
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         let (costs, made): (&'static [Leg], &'static [u32]) = match (card, i) {
@@ -125,11 +131,16 @@ impl Program for Book {
             (HELPER, 0) => (&AN_ARTIFACT, &RED),
             (FORAGER, 0) => (&FORAGE, &TWO_RED),
             (PEAK, 0) => (&[], &RED),
+            (ONCE, 0 | 2) | (ONCE_COSTS, 0) => (&ONCE_A_TURN, &RED),
+            (ONCE, 1) => (&ANY_CARD, &RED),
+            (ONCE_COSTS, 1) => (&ONCE_A_TURN, &TWO_RED),
             _ => return None,
         };
         let mut a = Ability::default();
-        (a.tap, a.mana, a.costs) = (true, mana_bit(false, true, false, false), costs);
-        (a.effect.ops, a.effect.consts, a.effect.routine) = (&self.0, made, 100 + card);
+        let tap = card != ONCE_COSTS && (card, i % 2) != (ONCE, 0);
+        (a.tap, a.mana, a.costs) = (tap, mana_bit(false, true, false, false), costs);
+        a.cost[GENERIC] = u8::from((card, i) == (ONCE_COSTS, 1));
+        (a.effect.ops, a.effect.consts, a.effect.routine) = (&self.0, made, 100 + card + 100 * u16::from(i));
         Some(a)
     }
 }
@@ -349,4 +360,19 @@ fn forage_mana_shares_the_graveyard_with_other_exiles() {
 fn delve_counts_the_cards_given_up_for_mana_when_the_graveyard_is_empty() {
     let ask = |bf: &[u16]| run(bf, &[DELVER], &[BODY; 2], Until::Window(2)).2.expect("a window");
     assert_eq!((ask(&[SAC; 3]), ask(&[SAC, PEAK, PEAK])), (Answer::Yes, Answer::No));
+}
+
+/// CR 602.5b: abilities that share a limit of once each turn give their mana once, whatever stands
+/// between them and also when one of them costs mana. `{4}{R}` with delve needs four cards beside
+/// them; with three it is one short.
+#[test]
+fn abilities_with_one_limit_are_used_once() {
+    for card in [ONCE, ONCE_COSTS] {
+        let ask = |gone| run(&[card], &[DELVER], &[BODY; 5], Until::Window(gone)).2.unwrap();
+        assert_eq!(ask(1), Answer::Yes, "{card}");
+        // What could not be told apart is left out with its mark: no certain answer then.
+        assert_ne!(ask(2), Answer::Yes, "{card}");
+    }
+    let ask = |gone| run(&[ONCE], &[DELVER], &[BODY; 5], Until::Window(gone)).2.unwrap();
+    assert_eq!(ask(2), Answer::No);
 }
