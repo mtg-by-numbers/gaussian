@@ -31,6 +31,7 @@ mod sole;
 mod source;
 mod special;
 mod splice;
+mod triggers;
 mod turns;
 mod types;
 mod units;

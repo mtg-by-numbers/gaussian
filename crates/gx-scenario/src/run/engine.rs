@@ -46,6 +46,7 @@ mod seatview;
 mod setup;
 mod snapshot;
 mod tape;
+mod trigger_order;
 mod verbs;
 pub mod views;
 

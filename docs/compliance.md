@@ -304,6 +304,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   the first for a card from outside the game, which is never on offer (CR 701.48a); `false` takes the
   first pile (CR 700.3); naming the card looked at says yes to acting on it (CR 608.2d);
 - an attack names one defender for each attacker (`[$a -> $walker, $b] at B`; an attacker without `->` attacks the `at` target); the defending players are each attacked player once, a planeswalker's controller standing for it (CR 508.1b, 508.5);
+- `choose ... = ordered [2, 1]` for a player's waiting triggers numbers them by their source, the
+  cards of `state` by alias and then what the game created (abilities of one source in the engine's order), the last of the list resolving first (CR 603.3b);
 - the partner's alias names the melded permanent (CR 701.42a) and stays with the first card once they
   separate, the other card taking the next `$materialized_component_N` (CR 713.8); a `choose` that names
   the meld already made is accepted;
