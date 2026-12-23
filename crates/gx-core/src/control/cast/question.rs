@@ -10,6 +10,9 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 
+mod listed;
+pub(in crate::control) use listed::listed;
+
 use super::super::question::{Asked, Skip, how, passive};
 use super::super::resolve::splice;
 use super::super::{Ctx, FrameRef, GameStore};

@@ -455,6 +455,62 @@ impl Hand {
         out
     }
 
+    /// The payment judge's question for the play `code` at priority decision `d` (`shadow.rs`).
+    pub fn ask(
+        &mut self,
+        d: &Decision,
+        code: u32,
+        way: u8,
+    ) -> Result<gx_core::control::question::Asked, gx_core::control::question::Skip> {
+        self.cx(|cx| gx_core::control::question::play(cx, d.seat, code, way))
+    }
+
+    /// Whether `code` is listed with mana for the locked total `pips` in the pool: when not,
+    /// something else than its cost keeps it out.
+    pub fn with_total(&self, d: &Decision, code: u32, pips: &[u8; 8]) -> bool {
+        let mut units = [0u8; gx_state::event::mana::TYPES];
+        for (i, &n) in pips.iter().enumerate() {
+            let at = if i < 6 { i } else { 5 };
+            units[at] = units[at].saturating_add(n);
+        }
+        super::under::with_pool(&self.g, &self.d, &*self.book, d, units).contains(&code)
+    }
+
+    /// A game over the position of another one of the program `book`.
+    pub fn at(book: Box<dyn Program>, (g, d): (&St, &Dv)) -> Self {
+        Self {
+            g: Box::new(*g),
+            d: Box::new(*d),
+            x: Box::new(Scratch::ZERO),
+            book,
+        }
+    }
+
+    /// Takes the position of another game of the same program.
+    pub fn take(&mut self, (g, d): (&St, &Dv)) {
+        (*self.g, *self.d) = (*g, *d);
+    }
+
+    /// Taps the first permanent of card `card`.
+    pub fn tap(&mut self, card: u16) {
+        self.cx(|cx| {
+            let mut on = cx.g.slots.iter();
+            let field = zone::battlefield(4);
+            let Some(i) = on.position(|s| s.zone == field && s.card == card) else {
+                return;
+            };
+            let obj = u32::from(cx.g.slots[i].incarnation) << 16 | i as u32;
+            cx.emit_with(&Event::tap(0, obj), &[]).unwrap();
+        });
+    }
+
+    /// Turns automatic payment on.
+    pub fn autopay(&mut self) {
+        use gx_state::event::verify;
+        let f = &mut self.g.regions().header.seat_fields;
+        f[offset_of!(gx_state::store::d13_multiplayer::SeatHeader, flags)] |= verify::AUTOPAY;
+    }
+
     /// The mana abilities seat 1's sources print, as `code:shape` (`--windows`): `t` for `{T}`,
     /// `c` for a mana cost, then the kind of each other cost.
     pub fn mana_shapes(&self) -> Vec<String> {

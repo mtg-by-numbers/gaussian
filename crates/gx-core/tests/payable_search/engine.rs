@@ -3,6 +3,8 @@
 
 use gx_compile::layout::types as ty;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, game, step};
+use gx_core::control::question::{self, Skip};
+use gx_core::judge::{Answer, Plan};
 use gx_core::legal::{self, class, class_of};
 use gx_prog::casting::{Casting, flag};
 use gx_prog::filter::{self as pf, Filter};
@@ -179,6 +181,38 @@ impl Table {
         (mode, flex): (Mode, bool),
         (hand, yard): (u8, u8),
     ) -> bool {
+        self.put(cards, cost, (mode, flex), (hand, yard), |cx, dec, _| {
+            let f = cx.frame(dec.frame).unwrap();
+            let count = legal::fill(cx, f, dec.kind);
+            (0..count).any(|i| class_of(legal::nth(cx, f, dec.kind, i).unwrap()) == class::CAST)
+        })
+    }
+
+    /// What the payment judge says of the spell on the same board, asked before it is begun, and
+    /// how often it called the matcher; an error where it is not asked.
+    pub fn judged(
+        &self,
+        cards: &[usize],
+        cost: (u8, u8, u8, u8),
+        (mode, flex): (Mode, bool),
+        (hand, yard): (u8, u8),
+    ) -> Result<(Answer, u16), Skip> {
+        self.put(cards, cost, (mode, flex), (hand, yard), |cx, dec, slot| {
+            let a = question::play(cx, dec.seat, legal::code(class::CAST, u32::from(slot) << 8), 0)?;
+            let mut plan = Plan::NONE;
+            Ok((a.ask(&mut plan), plan.leaves))
+        })
+    }
+
+    /// Deals the board and calls `f` with the decision and the spell's slot; `f` allocates nothing.
+    fn put<T>(
+        &self,
+        cards: &[usize],
+        cost: (u8, u8, u8, u8),
+        (mode, flex): (Mode, bool),
+        (hand, yard): (u8, u8),
+        f: impl FnOnce(&mut Cx<'_, '_>, &Decision, u16) -> T,
+    ) -> T {
         let (mut g, mut d) = (self.store.clone(), self.derived.clone());
         let x = &mut *Box::new(Scratch::ZERO);
         let book = Book::new(cost, mode, flex);
@@ -209,13 +243,12 @@ impl Table {
                 sl.status &= !(status::SICK | status::TAPPED | status::TOKEN);
             }
         }
+        let slot = cx.g.slots.iter().position(|x| x.zone == zone::hand(s) && x.card == SPELL);
+        let slot = slot.unwrap() as u16;
         let armed = gx_alloc::check::arm();
-        let (f, k) = (cx.frame(self.asked.frame).unwrap(), self.asked.kind);
-        let count = legal::fill(&mut cx, f, k);
-        let hit =
-            (0..count).any(|i| class_of(legal::nth(&mut cx, f, k, i).unwrap()) == class::CAST);
+        let out = f(&mut cx, &self.asked, slot);
         assert_eq!(armed.disarm(), 0);
-        hit
+        out
     }
 }
 

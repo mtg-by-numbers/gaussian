@@ -73,7 +73,7 @@ pub struct Corpus {
 }
 
 /// The deck of both seats: one basic land (seat 1 holds seven, to discard or exile for a cost).
-const BASIC: &str = "56719f6a-1a6c-4c0a-8d21-18f7d7350b68";
+pub(super) const BASIC: &str = "56719f6a-1a6c-4c0a-8d21-18f7d7350b68";
 
 /// A board: (battlefield, hand, graveyard) Oracle ids and seat 1's life.
 pub type Board = ([Vec<&'static str>; 3], u32);

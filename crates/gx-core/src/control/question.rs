@@ -23,6 +23,9 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
+mod listed;
+pub use listed::play;
+
 use super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast};
 use crate::judge::{Answer, FEES, Fee, How, OBJS, OWN, Plan, Question};
 use crate::judge::{Step, Take, USES, Use, Why, Yield, judge};
@@ -43,6 +46,8 @@ pub mod left {
     /// The order that activates a mana ability first and makes the mana it costs by giving up its
     /// source (CR 605.3a, 601.2g, 113.7a).
     pub const FED: u8 = 32;
+    /// Another way to cast the card (CR 118.9).
+    pub const WAY: u8 = 64;
 }
 
 /// Why a payment is not asked about.
@@ -62,6 +67,12 @@ pub enum Skip {
     Room,
     /// A view did not fit.
     Stall,
+    /// A listed play: a hybrid symbol still to be announced (CR 601.2b).
+    Hybrid,
+    /// A listed play: cast from elsewhere, or with a record the reader does not hold.
+    Special,
+    /// No such play.
+    NoPlay,
 }
 
 impl From<StepError> for Skip {

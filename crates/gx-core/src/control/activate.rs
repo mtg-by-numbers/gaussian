@@ -78,6 +78,7 @@ pub(super) mod pay;
 pub(super) mod plain;
 mod potential;
 pub(super) mod question;
+pub(in crate::control) mod question_listed;
 mod room;
 mod sacrifice;
 mod source_cost;

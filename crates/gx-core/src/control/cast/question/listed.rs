@@ -1,0 +1,97 @@
+//! `gx-core::control::cast::question::listed`: a cast that is not begun yet, its total and its own
+//! cost read into a question for the payment judge (CR 601.2b, 601.2f, 118.8).
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "The judge".
+
+use gx_prog::casting::flag as record;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::zone;
+
+use super::super::super::question::{Asked, Skip, left};
+use super::super::super::{Ctx, GameStore, admit, commander};
+use super::super::{convoke, costmods, mode_cost, origin, required_cost, total};
+
+/// Casting records that are another way to cast the card: they only add to what can be paid.
+const OTHER_WAY: u32 = record::FLASHBACK
+    | record::ALTERNATIVE
+    | record::RETRACE
+    | record::JUMP_START
+    | record::ESCAPE
+    | record::YARD_COST;
+
+/// The cast of face `face` of the card in `slot`, where it is, its cost paid the `way`-th way.
+pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face, way): (u16, u8, u8),
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    let prog = cx.env.derive.prog;
+    let s = cx.g.regions().slots.get(usize::from(slot)).copied();
+    let s = s.ok_or(Skip::NoPlay)?;
+    let (card, command) = (s.card, commander::from_command(cx.g, seat, slot));
+    if s.zone != zone::hand(usize::from(seat)) && !command {
+        return Err(Skip::Special);
+    }
+    let recs = prog.casting(card, face);
+    let spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
+    if !prog.flex_pips(card, face).is_empty() {
+        return Err(Skip::Hybrid);
+    }
+    let special = record::FLASH_FOR | record::PER_TARGET;
+    if recs.iter().any(|c| c.flags & special != 0)
+        || (cx.env.has_mode_costs && mode_cost::face(prog, card, face))
+        || prog.face(card, face).no_cost
+    {
+        return Err(Skip::Special);
+    }
+    if recs.iter().any(|c| c.flags & OTHER_WAY != 0) {
+        a.left |= left::WAY;
+    }
+    let choice = recs.iter().find(|c| c.choice());
+    let mut spell = spell;
+    let mut own = required_cost::additional_leg(prog, cx.g, slot, face);
+    match (choice, way) {
+        (Some(c), 0) => own = Some(c.alt),
+        (Some(c), 1) => {
+            for (p, m) in spell.additional.iter_mut().zip(c.pips) {
+                *p = p.saturating_add(m);
+            }
+        }
+        (None, 0) => {}
+        _ => return Err(Skip::NoPlay),
+    }
+    // The total as `costmods::pays_with` locks it (CR 601.2f, 903.8, 118.7).
+    let mut mods = costmods::Active::NONE;
+    costmods::Active::collect(cx, seat, &mut mods)?;
+    let tax = if command {
+        commander::tax(cx.g, slot)
+    } else {
+        0
+    };
+    let base = total::with_generic(spell.cost, tax);
+    let less = if cx.env.has_casting {
+        origin::listed_reduction(cx, seat, slot, (card, face))?
+    } else {
+        [0; 8]
+    };
+    let id = (slot, card, face);
+    let (inc, red, only, grants) = costmods::apply_active(cx, Some(&mods), seat, id, None, less);
+    let t = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
+    a.set_total(t, admit::listing_spell(cx, (card, face), None));
+    if let Some(l) = own {
+        let o = at(cx.g, slot);
+        super::own(cx, seat, o, &l, a)?;
+    }
+    let tp = convoke::TapPay(card, face, true, grants);
+    super::help(cx, seat, (slot, tp), a)
+}
+
+/// The object in `slot`.
+fn at<G: GameStore>(g: &mut G, slot: u16) -> ObjRef {
+    let s = g.regions().slots.get(usize::from(slot));
+    let incarnation = s.map_or(0, |s| s.incarnation);
+    ObjRef { slot, incarnation }
+}
