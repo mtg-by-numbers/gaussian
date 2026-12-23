@@ -1,6 +1,10 @@
+# The tokens a real Equipment makes are doubled (CR 614.1a), and an opponent took
+# the Equipment while its trigger waited. The two tokens are the trigger
+# controller's; the Equipment's controller, now the opponent, picks which one it
+# is attached to (CR 301.5c, last sentence).
 scenario a-real-equipment-that-changed-hands-asks-its-new-controller-which-token
-cites 301.5c
-source cr-rule 301.5c
+cites 614.1a
+source cr-rule 614.1a
 seats 2
 format duel
 tag oracle token

@@ -1,6 +1,8 @@
+# The same with two creature tokens and one that is no creature: only the two
+# the Equipment can be attached to are listed (CR 701.3a, 608.2d).
 scenario a-real-equipment-lists-only-the-creature-tokens-it-made
-cites 301.5c
-source cr-rule 301.5c
+cites 701.3
+source cr-rule 701.3
 seats 2
 format duel
 tag oracle token

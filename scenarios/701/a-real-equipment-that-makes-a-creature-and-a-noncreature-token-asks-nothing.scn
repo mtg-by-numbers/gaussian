@@ -1,6 +1,10 @@
+# A real Equipment makes a creature token as it enters, and a replacement adds a
+# token that is no creature. The Equipment can't be attached to that one (CR
+# 701.3a, 301.5), so there is one choice left, nothing is asked, and it is
+# attached to the creature.
 scenario a-real-equipment-that-makes-a-creature-and-a-noncreature-token-asks-nothing
-cites 301.5c
-source cr-rule 301.5c
+cites 701.3
+source cr-rule 701.3
 seats 2
 format duel
 tag oracle token

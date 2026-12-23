@@ -1,6 +1,9 @@
+# The tokens a real Equipment makes are doubled (CR 614.1a), and the Equipment was
+# destroyed while its trigger waited. Both tokens are made (CR 113.7a), and there
+# is nothing to attach, so nothing is asked (CR 608.2d).
 scenario a-real-equipment-that-left-the-battlefield-asks-for-no-token
-cites 301.5c
-source cr-rule 301.5c
+cites 614.1a
+source cr-rule 614.1a
 seats 2
 format duel
 tag oracle token

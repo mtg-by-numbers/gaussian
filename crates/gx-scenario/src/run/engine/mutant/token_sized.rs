@@ -17,7 +17,7 @@ group! {
     /// replacement added another, and nobody is asked (CR 614.6, 608.2d).
     AttachIgnoresAdded,
     /// An Equipment that makes a token also lists the tokens that are no
-    /// creature (CR 301.5, 608.2d).
+    /// creature (CR 701.3a, 608.2d).
     AttachKeepsNoncreature,
     /// The controller of the ability picks the token, not the Equipment's
     /// controller (CR 301.5c).
@@ -49,8 +49,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::OnlyOneMade, &["608.2h"], &[TWO, SWARM]),
     (M::OneTokenShort, &["608.2h"], &[SWARM]),
     (M::AttachIgnoresAdded, &["614.1a"], &[ADDED, DOUBLED]),
-    (M::AttachKeepsNoncreature, &["301.5c"], &[ONE_FITS, TWO_FIT, LEFT]),
-    (M::AttachAbilityControllerPicks, &["301.5c"], &[STOLEN]),
+    (
+        M::AttachKeepsNoncreature,
+        &["701.3", "614.1a"],
+        &[ONE_FITS, TWO_FIT, LEFT],
+    ),
+    (M::AttachAbilityControllerPicks, &["614.1a"], &[STOLEN]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
