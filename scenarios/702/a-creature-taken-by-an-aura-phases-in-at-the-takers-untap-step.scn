@@ -1,0 +1,55 @@
+# A player takes another player's creature with phasing with a control Aura (Oracle ids
+# e11926bf and cd0d7141). It phases out in the taker's untap step, with the Aura. In its
+# owner's untap step it stays out: it phased out under the taker's control (CR 702.26a). In
+# the taker's next untap step it phases in, still under the taker's control (CR 702.26d).
+scenario a-creature-taken-by-an-aura-phases-in-at-the-takers-untap-step
+cites 702.26 702.26a 702.26d
+source cr-rule 702.26a
+seats 2
+format duel
+tag keyword status control aura oracle
+def "Fading Beast" oracle e11926bf-ca14-4e1e-aca5-9ffedb91868c
+def "Mind Leash" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+
+[setup]
+card p2 battlefield "Fading Beast" as @beast
+card p1 hand "Mind Leash" as @leash
+mana p1 {2}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @leash target @beast
+p1 pass
+p2 pass
+
+[expect]
+controller @beast p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+phased-in @beast
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+phased-out @beast
+events PhaseOut 2
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+phased-out @beast
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+phased-in @beast
+controller @beast p1

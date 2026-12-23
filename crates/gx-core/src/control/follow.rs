@@ -16,6 +16,9 @@
 //! control the same way (the fold keeps the base in `ctl_base`); when the base
 //! controller has left the game the permanent is exiled instead (CR 800.4c).
 //!
+//! A phased-out permanent keeps its store controller, the one it phased out under
+//! (CR 702.26a, 702.26d): `phasing::untap` reads it.
+//!
 //! The turn start calls [`sync_as_turn_begins`] once the seat's "until your next
 //! turn" durations have ended (CR 611.2b): the returns it makes happen as the
 //! turn begins, before the turn's first step, so the returned permanent has been
@@ -94,11 +97,9 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         first = false;
         let mut rows = [(0u32, 0u8); ROWS];
-        let n = gather(cx, &mut rows);
+        let (n, waits) = gather(cx, &mut rows);
         let Some(found) = rows.get(..n).filter(|r| !r.is_empty()) else {
-            // Nothing to move: the next pass can trust these generations.
-            let stamp = follow_seen::now(&*cx.d);
-            follow_seen::set(cx.d, stamp);
+            settled(cx.d, waits);
             return Ok(false);
         };
         let mut changes = [Event::ZERO; ROWS];
@@ -139,6 +140,15 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if exiles > 0 && exile(cx, exiles)? {
             return Ok(true);
         }
+    }
+}
+
+/// Nothing to move: the next pass can trust these generations. Not while a phased-out
+/// permanent waits, for phasing in moves neither of them.
+fn settled<D: Buffer + ?Sized>(d: &mut D, waits: bool) {
+    if !waits {
+        let stamp = follow_seen::now(&*d);
+        follow_seen::set(d, stamp);
     }
 }
 
@@ -241,15 +251,16 @@ fn echo_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Fills `rows` with (object, layer-2 controller) for permanents whose
-/// store controller differs, in ascending slot order; returns how many.
+/// store controller differs, in ascending slot order; returns how many, and whether a
+/// phased-out one differs, which moves once it is phased in (CR 702.26a).
 fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     rows: &mut [(u32, u8); ROWS],
-) -> usize {
+) -> (usize, bool) {
     let bf = zone::battlefield(cx.layout_seats());
     let view = cx.d.view();
     let r = cx.g.regions();
-    let mut n = 0;
+    let (mut n, mut waits) = (0, false);
     for &slot in zone::segment(r.order, r.zones, r.index, bf) {
         let si = usize::from(slot);
         let Some(s) = r.slots.get(si) else {
@@ -268,13 +279,23 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if ctl == s.controller() {
             continue;
         }
+        // CR 702.26a, 702.26d: a phased-out permanent keeps the controller it phased out
+        // under, whatever happens to the effect that gave the control: its untap step
+        // reads it. Once it is phased in, this walk gives it its layer-2 controller.
+        // Engine point: it goes back to the controller it has with no effect.
+        if s.status & zone::status::PHASED_OUT != 0
+            && !gx_state::mutant::on("phased-out-control-reverts")
+        {
+            waits = true;
+            continue;
+        }
         let obj = ObjRef {
             slot,
             incarnation: s.incarnation,
         };
         insert_sorted(rows, &mut n, (obj.to_u32(), ctl));
     }
-    n
+    (n, waits)
 }
 
 /// Keeps up to `ROWS` hits in ascending slot order (matching the

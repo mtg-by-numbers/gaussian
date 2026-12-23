@@ -1,5 +1,6 @@
 //! CR 800.4m: a departed seat's "until your next turn" effects last until
-//! that turn would have begun.
+//! that turn would have begun; what phased out under its control waits for the
+//! same point (CR 702.26n).
 //!
 //! The `Game` frame chooses every turn. Where it passes over a seat that has
 //! left, that seat's turn would have begun: either a queued extra turn of the
@@ -96,6 +97,7 @@ fn end_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: u16,
     seat: u8,
 ) -> Result<bool, StepError> {
+    super::super::phasing::leaver_turn_passed(cx, seat)?;
     let (_, ended) = step::end_turn_start(cx, f, seat)?;
     if cx.top().map(|t| t.at) != Some(f) {
         return Ok(true);

@@ -1,0 +1,43 @@
+# p2 gains control of p1's creature until end of turn with a real instant (Oracle id
+# 634d6357), and it phases out that turn. The effect ends while it is out. It phased out
+# under p2's control, so it phases in during p2's untap step (CR 702.26a), and p1 controls
+# it again from then on (CR 702.26f).
+scenario a-creature-borrowed-until-end-of-turn-phases-in-for-the-borrower
+cites 702.26 702.26a
+source cr-rule 702.26a
+seats 2
+format duel
+tag keyword status control oracle
+def "Sudden Seizure" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Plain Cub" as @cub
+card p2 hand "Sudden Seizure" as @grab
+mana p2 {R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @grab target @cub
+p2 pass
+p1 pass
+
+[expect]
+controller @cub p2
+
+[actions]
+p1 op PHASE_OUT @cub
+
+[expect]
+phased-out @cub
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+phased-in @cub
+controller @cub p1

@@ -1,0 +1,63 @@
+# Four seats. p2 takes p1's creature with phasing by a real ability. It phases out in p2's
+# untap step, and p2 leaves during p1's turn. It phases in during the next untap step after
+# p2's next turn would have begun, which is p3's, and not only in p1's own (CR 702.26n). Its
+# owner controls it again.
+scenario a-phased-out-permanent-returns-after-its-controller-leaves
+cites 702.26n
+source cr-rule 702.26n
+seats 4
+format commander
+tag keyword status control multiplayer leave oracle
+def "Stand-in Usurper" oracle a6c5c5ea-0bd0-4d5a-bd3f-6217f14c9939
+def "Stand-in Cub" oracle d6ee6cc1-902d-4f56-afa5-6fa4813bfbbc
+def "Stand-in Drake" oracle 3605c5ac-3b35-41a5-9266-286fb1d11716
+
+[setup]
+card p1 battlefield "Stand-in Drake" as @dr
+card p2 battlefield "Stand-in Usurper" as @p
+card p2 battlefield "Stand-in Cub" as @r1
+card p2 battlefield "Stand-in Cub" as @r2
+card p2 battlefield "Stand-in Cub" as @r3
+mana p2 {2}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @p ability 1 target @dr sacrifice @r1 sacrifice @r2 sacrifice @r3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+controller @dr p2
+[actions]
+p1 pass-to p2 upkeep
+[expect]
+phased-out @dr
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+[expect]
+phased-out @dr
+[actions]
+p2 concede
+[expect]
+lost p2
+phased-out @dr
+[actions]
+p1 pass-to p3 upkeep
+
+[expect]
+phased-in @dr
+controller @dr p1
+events PhaseIn 1
