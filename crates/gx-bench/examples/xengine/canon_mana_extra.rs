@@ -102,6 +102,15 @@ impl<P: Program> CanonSession<'_, P> {
                 all.push(unit::word(unit::key_of(c), more))?;
             }
         }
+        // What was paid for is done: the pool holds only what was left over of what the entry added (CR 601.2h).
+        if let Ok(Outcome::Decision(next)) = &done
+            && next.kind == DecisionKind::Priority
+            && let Some(paid) = self.paid_by(d, &before, admit)
+        {
+            for w in paid.words {
+                all.push(w)?;
+            }
+        }
         Some((done, all))
     }
 
@@ -117,16 +126,8 @@ impl<P: Program> CanonSession<'_, P> {
         if !ab.effect.targets.is_empty() {
             return None;
         }
-        let before = gx_core::mana::pool(self.g, d.seat);
         let (done, all) = self.try_source(&d, idx, admit)?;
-        match done {
-            Ok(_) if all.total > 0 => Some(all),
-            // It paid all that was owed, and what was paid for is done.
-            Ok(Outcome::Decision(next)) if next.kind == DecisionKind::Priority => {
-                self.paid_by(&d, &before, admit)
-            }
-            _ => None,
-        }
+        (done.is_ok() && all.total > 0).then_some(all)
     }
 
     /// The mana the pool `before` left owed for the locked cost of `d`, as one yield; `None` for none, or for a snow
