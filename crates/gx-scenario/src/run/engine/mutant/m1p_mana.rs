@@ -432,6 +432,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "paid-and-repeatable-mana-filters-pay-a-cast",
             "a-paid-source-of-three-colours-pays-a-cast-net-of-its-cost",
+            "a-source-that-costs-mana-pays-for-the-next-source",
+            "a-source-that-costs-mana-pays-for-the-next-source-in-the-other-order",
+            "two-lands-pay-a-source-of-two-mana-in-any-combination",
         ],
     ),
     (
@@ -516,6 +519,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-land-with-a-restricted-second-ability-pays-a-filters-cost",
             "a-land-with-a-restricted-second-ability-pays-a-creatures-filter",
+            "one-source-s-three-mana-pay-another-source-and-the-spell",
+            "one-source-s-three-mana-pay-another-source-and-the-spell-in-the-other-order",
         ],
     ),
     (
