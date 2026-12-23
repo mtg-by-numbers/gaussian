@@ -24,6 +24,7 @@ use gx_prog::spell::{Ability, Timing, leg};
 use gx_prog::spell_legs;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::limit::{self, Limit};
 use gx_state::rng::ChanceSource;
 
 use super::super::{class, costs, flex, hand, identity, pay, plain};
@@ -512,6 +513,9 @@ fn bundle_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (mut seen, mut len, mut rest, mut total) =
         ([[0u8; unit::TYPES]; BUNDLES], 0usize, None, 0u8);
     let mut one = |ab: &Ability<'_>| -> Option<()> {
+        if limit::over(Limit::Bundles, len == BUNDLES) {
+            return None;
+        }
         let v = seen.get_mut(len)?;
         let mut sum = 0u8;
         for w in const_words(ab, src)? {

@@ -43,7 +43,7 @@ use gx_bench::real_cmdr::link::{self, List, Pool};
 use gx_compile::layout::{self, types};
 use gx_core::control::{Decision, Outcome, Topic};
 use gx_core::legal::{class, class_of, operand};
-use gx_state::zone;
+use gx_state::{mutant::limit, zone};
 
 #[path = "listed.rs"]
 pub mod listed;
@@ -190,6 +190,8 @@ pub struct Boards {
     pub bare: bool,
     /// What the rules monitors saw broken on the boards and their copies (`monitors.rs`).
     pub monitors: super::monitors::Monitors,
+    /// The engine limits each board reached, with its seed (debug builds; `gx_state::mutant::limit`).
+    pub limits: Vec<(u64, limit::Limit)>,
 }
 
 /// Checks the board of each seed of `seeds` with the search budget `budget`.
@@ -204,9 +206,15 @@ pub fn run(
     for seed in seeds {
         let (zones, life) = board(seed, c);
         super::monitors::start();
+        limit::take();
         b.seed = seed;
         let checked = check(pool, &zones, life, budget, b);
         b.monitors.drain(seed, 0, "forced");
+        let hits = limit::take();
+        let hit = limit::Limit::ALL
+            .into_iter()
+            .filter(|&l| hits[l as usize] > 0);
+        b.limits.extend(hit.map(|l| (seed, l)));
         match checked {
             Some(f) => {
                 b.played += 1;
@@ -642,6 +650,9 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
     }
     let n = |k| b.found.iter().filter(|(_, f)| f.kind == k).count();
     let ctx: Vec<String> = b.context.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    for (seed, l) in &b.limits {
+        println!("offers --boards: seed {seed}: limit {l:?}");
+    }
     println!(
         "offers --boards: one option under automatic payment, not findings: {}",
         ctx.join(" ")

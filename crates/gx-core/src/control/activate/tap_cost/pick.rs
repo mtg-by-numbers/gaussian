@@ -18,6 +18,7 @@ use super::*;
 use crate::control::FrameKind;
 use crate::mana::Supply;
 use gx_state::event::mana as unit;
+use gx_state::mutant::limit::{self, Limit};
 
 /// What is tapped once a set is: another cost can still give it up (CR 701.21a).
 #[derive(Clone, Copy)]
@@ -87,7 +88,7 @@ fn of_payment<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let held = held.get(..k).unwrap_or(&[]);
     // No choice is left, or too many sets to try.
-    if n == 0 || n > TAP_SET_MAX || k <= n || sets(k, n) > SETS_MAX {
+    if n == 0 || k <= n || limit::over(Limit::Sets, n > TAP_SET_MAX || sets(k, n) > SETS_MAX) {
         return Ok(None);
     }
     // What a walk does not decide: help beside mana (convoke, improvise, delve), mana a

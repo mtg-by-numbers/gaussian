@@ -32,6 +32,7 @@
 use gx_prog::spell::Pips;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::limit::{self, Limit};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, ViewId};
 
@@ -293,6 +294,9 @@ pub(super) fn collect_steady<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         };
         let creature = gx_view::chars::get(&cx.d.view(), usize::from(slot))
             .is_some_and(|e| gx_view::chars::types(&e) & crate::control::combat::ty::CREATURE != 0);
+        if limit::over(Limit::Cands, n == MAX_CANDS) {
+            return None;
+        }
         *out.get_mut(n)? = Cand {
             key: u32::from(slot),
             creature,

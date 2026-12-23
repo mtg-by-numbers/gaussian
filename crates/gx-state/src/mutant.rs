@@ -258,15 +258,57 @@ pub mod limit {
         /// The undo buffer keeps its last room for the rest of a payment: a window left
         /// out a mana ability that nothing but mana limits.
         UndoRoom,
+        /// Abilities with a tap cost kept for a second look (`potential::legs`).
+        Starved,
+        /// Sources that sacrifice themselves, kept with who took them (`potential::legs`).
+        Sackers,
+        /// Permanents tried both as mana and as a tap cost (`potential::one_pay`).
+        Tried,
+        /// Whole bundles of one source compared (`potential::coupled`).
+        Bundles,
+        /// Sets of permanents a cost may take, each walked (`afford::kept`, `tap_cost`).
+        Sets,
+        /// Abilities of one cost judged together (`tap_cost::another`).
+        Peers,
+        /// Walks where another tap cost can choose otherwise (`tap_cost::another`).
+        Walks,
+        /// Tap costs read for the bound (`tap_cost::more`).
+        Costs,
+        /// Mana creatures a cost may tap, told apart (`tap_cost::more`).
+        Helpers,
+        /// Choices of how often each cost is used, and their walks (`tap_cost::more`).
+        Ways,
+        /// Sources automatic payment plans over (`cast::autopay::plan`).
+        Cands,
+        /// Search nodes of one plan (`cast::autopay::plan`).
+        Nodes,
+        /// Plans kept (`cast::autopay::plan`).
+        Plans,
     }
 
     impl Limit {
         /// Every limit.
-        pub const ALL: [Self; COUNT] = [Self::ObjectSlot, Self::UndoRoom];
+        pub const ALL: [Self; COUNT] = [
+            Self::ObjectSlot,
+            Self::UndoRoom,
+            Self::Starved,
+            Self::Sackers,
+            Self::Tried,
+            Self::Bundles,
+            Self::Sets,
+            Self::Peers,
+            Self::Walks,
+            Self::Costs,
+            Self::Helpers,
+            Self::Ways,
+            Self::Cands,
+            Self::Nodes,
+            Self::Plans,
+        ];
     }
 
     /// How many limits there are.
-    pub const COUNT: usize = 2;
+    pub const COUNT: usize = 15;
 
     #[cfg(debug_assertions)]
     mod live {
@@ -292,6 +334,15 @@ pub mod limit {
         {
             let _ = l;
         }
+    }
+
+    /// `reached`, counted as one [`hit`] of `l` when true.
+    #[inline(always)]
+    pub fn over(l: Limit, reached: bool) -> bool {
+        if reached {
+            hit(l);
+        }
+        reached
     }
 
     /// How often each limit was reached since the last call, in [`Limit::ALL`]'s order.
