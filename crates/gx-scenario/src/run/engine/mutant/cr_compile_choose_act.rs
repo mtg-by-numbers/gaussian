@@ -48,6 +48,12 @@ group! {
     /// A pick of permanents to untap offers untapped ones too, and a pick to
     /// tap offers tapped ones (wrong, CR 701.26b, 608.2d).
     ChooseActOffersAnyState,
+    /// Cards picked one after the other and then moved together move one pick at
+    /// a time (wrong, CR 603.2c, 608.2c).
+    PickedTogetherMoveApart,
+    /// A later pick offers a card an earlier pick of the same instruction took
+    /// (wrong, CR 608.2c, 608.2d).
+    PickedTogetherOfferedAgain,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -148,6 +154,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-untap-one-at-an-opponents-upkeep-with-nothing-tapped-asks-nothing",
         ],
     ),
+    (
+        M::PickedTogetherMoveApart,
+        &["700.1"],
+        &[
+            "a-real-return-of-two-cards-picked-apart-is-one-event-for-a-graveyard-watcher",
+            "a-real-return-of-a-creature-and-a-land-card-is-one-event-for-a-graveyard-watcher",
+        ],
+    ),
+    (
+        M::PickedTogetherOfferedAgain,
+        &["608.2d"],
+        &["a-real-card-of-two-types-picked-first-is-not-offered-for-the-second-pick"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -167,6 +186,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::YardsOwnOnly, "gx-compile::routine::put_from_hand"),
     (M::YoursPutUnderChooser, "gx-compile::routine::put_from_hand"),
     (M::ChooseActOffersAnyState, "gx-compile::routine::choose_act"),
+    (M::PickedTogetherMoveApart, "gx-compile::routine::pick_together"),
+    (M::PickedTogetherOfferedAgain, "gx-compile::routine::pick_together"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -187,5 +208,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::YardsOwnOnly => "yards-own-only",
         M::YoursPutUnderChooser => "yours-put-under-chooser",
         M::ChooseActOffersAnyState => "choose-act-offers-any-state",
+        M::PickedTogetherMoveApart => "cards-picked-together-move-apart",
+        M::PickedTogetherOfferedAgain => "cards-picked-together-again",
     }
 }

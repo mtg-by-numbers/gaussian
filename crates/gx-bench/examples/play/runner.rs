@@ -21,6 +21,7 @@ use super::policy_seat::PolicySeat;
 use super::rows::Row;
 use super::search::{Strategy, Walk};
 use super::trace::Trace;
+use super::watched;
 
 /// One game to play: its place in the run's canonical order, the seat order
 /// (an index into the run's orders) and the seed.
@@ -212,7 +213,9 @@ fn work(sh: &Shared, items: &[Item], next: &AtomicUsize, tx: &mpsc::Sender<(usiz
             break;
         }
         let Some(it) = items.get(pos) else { break };
-        let row = row_of(sh, it, one_game(sh, &mut cache, it, None));
+        let played = one_game(sh, &mut cache, it, None);
+        watched::add(&played.watched);
+        let row = row_of(sh, it, played);
         if tx.send((pos, row)).is_err() {
             break;
         }

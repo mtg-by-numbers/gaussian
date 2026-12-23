@@ -354,7 +354,7 @@ fn check_limits(set: &str, b: &Boards) {
 /// pay for in one action is listed (`offers --boards`). A finding not in [`KNOWN`] fails, and so
 /// does a known one that is gone, so the list only shrinks. Skips, saying so, without the release.
 #[test]
-fn the_seeded_boards_list_what_they_can_pay() {
+fn the_seeded_boards_list_what_they_can_pay_shard_a() {
     let pool = match gx_bench::real_cmdr::link::Pool::load() {
         Ok(p) => p,
         Err(gx_bench::real::Missing::Absent) => {

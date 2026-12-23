@@ -16,9 +16,12 @@ group! {
     /// Damage-pair reader matches the slot alone and ignores incarnation bits
     /// after a zone change (wrong, CR 400.7, 120.3).
     PairIgnoresIncarnation,
-    /// `toxic::seat_results` never stages a `DAMAGE_SEAT_ANY` row, so damage to
+    /// `toxic::any_record` never writes a `DAMAGE_SEAT_ANY` row, so damage to
     /// a player that is not combat damage is never recorded (wrong, CR 120.3a).
     SeatAnyNeverWritten,
+    /// The record of the players a source dealt damage to keeps only the last one
+    /// (wrong, CR 120.3a).
+    SeatAnyKeepsTheLast,
     /// A combat-only read of the seats a source dealt damage to reads the
     /// any-damage row (wrong, CR 510.2, 120.3a).
     CombatSeatsReadAny,
@@ -37,6 +40,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PairSurvivesTurn, "damage-pair-survives-turn"),
     (M::PairIgnoresIncarnation, "damage-pair-ignores-incarnation"),
     (M::SeatAnyNeverWritten, "damage-seat-any-never-written"),
+    (M::SeatAnyKeepsTheLast, "damage-seat-any-keeps-the-last"),
     (M::CombatSeatsReadAny, "damage-seat-combat-reads-any"),
     (M::PairEventReversed, "damage-pair-event-reversed"),
     (M::PairEventIgnoresRecipient, "damage-pair-ignores-recipient"),
@@ -49,6 +53,7 @@ const DIES: &str = "creature-dealt-damage-by-source-this-turn-dies-triggers";
 const BLINK: &str = "creature-returned-after-damage-by-source-does-not-trigger";
 const SEAT_ANY: &str = "a-real-instant-exiles-only-a-creature-that-dealt-damage-to-you-this-turn";
 const SEAT_OPP: &str = "a-real-end-step-trigger-grows-only-a-creature-that-dealt-damage-to-an-opponent";
+const SEAT_EACH: &str = "damage-to-each-opponent-at-once-is-recorded-for-the-first";
 const RESET: &str = "a-dying-creature-resets-only-the-creatures-that-damaged-it-this-turn";
 const SEAT_COMBAT: &str = "a-real-trigger-sacrifices-only-a-creature-that-dealt-combat-damage-to-you";
 
@@ -60,6 +65,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::PairSurvivesTurn, &["120.3"], &[DIES]),
     (M::PairIgnoresIncarnation, &["400.7", "120.3"], &[BLINK]),
     (M::SeatAnyNeverWritten, &["120.3a"], &[SEAT_ANY, SEAT_OPP]),
+    (M::SeatAnyKeepsTheLast, &["120.4"], &[SEAT_EACH]),
     (M::CombatSeatsReadAny, &["510.2"], &[SEAT_COMBAT]),
     (M::PairEventReversed, &["120.3"], &[RESET]),
     (M::PairEventIgnoresRecipient, &["120.3"], &[RESET]),
@@ -72,6 +78,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PairSurvivesTurn, "gx-core::control::activate::costs"),
     (M::PairIgnoresIncarnation, "gx-core::facts"),
     (M::SeatAnyNeverWritten, "gx-core::act"),
+    (M::SeatAnyKeepsTheLast, "gx-core::act"),
     (M::CombatSeatsReadAny, "gx-core::facts"),
     (M::PairEventReversed, "gx-core::facts"),
     (M::PairEventIgnoresRecipient, "gx-core::facts"),

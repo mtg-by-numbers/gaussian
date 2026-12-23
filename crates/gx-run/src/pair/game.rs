@@ -22,13 +22,14 @@ use gx_encode::facts::{CardFacts, card_key};
 use gx_encode::view::{Board, FullView};
 use gx_policy::Ctx as PolCtx;
 use gx_policy::seed::{NUMBERED, decision_seed, game_seed};
+use gx_policy::watch::{self, Seen, Watch};
 use gx_prog::format::{FORMATS, FormatId};
 use gx_state::journal::{FullLog, Journal, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::n4;
-use gx_view::derive::Buffer;
+use gx_view::derive::{Buffer, View};
 
 use crate::pair::arm::{Arm, Pos};
 use crate::pair::record::Tape;
@@ -537,10 +538,20 @@ impl Live {
         f: impl for<'a> FnOnce(&FullView<'a>, &Decision) -> R,
     ) -> R {
         let dec = self.dec;
+        self.with_board(t, |g, chars| {
+            f(&FullView::new(Board::new(g, chars), dec.answerer), &dec)
+        })
+    }
+
+    /// Runs `f` over the store and the derived `chars`, pulled when they can be.
+    pub(crate) fn with_board<R>(
+        &mut self,
+        t: &Tables,
+        f: impl for<'a> FnOnce(&'a mut St, Option<View<'a>>) -> R,
+    ) -> R {
         let pulled = gx_view::chars::pull(&*self.g, &mut *self.d, &t.book, &mut *self.x).is_ok();
         let chars = pulled.then(|| self.d.view());
-        let v = FullView::new(Board::new(&mut *self.g, chars), dec.answerer);
-        f(&v, &dec)
+        f(&mut self.g, chars)
     }
 
     /// Asks `arm` for the posed decision over `codes`, with the decision seed
@@ -671,11 +682,13 @@ pub fn play_rotated(
     if let Some(tp) = tape.as_deref_mut() {
         tp.after(&live.g, 0);
     }
+    let mut watch = Watch::NEW;
     let r = steps(
         t,
         arms,
         cap,
         &mut live,
+        &mut watch,
         tape.as_deref_mut(),
         train.as_deref_mut(),
     );
@@ -683,6 +696,7 @@ pub fn play_rotated(
         tp.end(&live.g);
     }
     let r = r.map(|()| live.played());
+    tally::watched(&watch.counts());
     tally::done(match &r {
         Err(why) => super::stall::end(why),
         Ok(p) if p.over => End::Ended,
@@ -703,6 +717,7 @@ fn steps(
     arms: &mut [Box<dyn Arm + '_>],
     cap: u64,
     live: &mut Live,
+    watch: &mut Watch,
     mut tape: Option<&mut Tape>,
     mut train: Option<&mut Trainer>,
 ) -> Result<(), String> {
@@ -711,6 +726,7 @@ fn steps(
     while live.decisions < cap && live.g.turn_plan.turn_no <= t.max_turns {
         let codes = meter.listing(live.decisions + 1, || live.codes(t));
         if codes.is_empty() {
+            saw(watch, live, t, &codes, 0);
             return Err(format!(
                 "no legal answer at decision {} ({} posed)",
                 live.decisions, live.dec.count
@@ -723,6 +739,7 @@ fn steps(
             .take(t.seats)
             .for_each(|a| a.saw(&live.g, &live.dec, &codes, i));
         let answered = lv::answered(&probe, &live.dec);
+        saw(watch, live, t, &codes, i);
         if let Some(tr) = train.as_deref_mut() {
             let asked = Asked {
                 dec: &live.dec,
@@ -746,4 +763,24 @@ fn steps(
         }
     }
     Ok(())
+}
+
+/// The [`watch::key`] of the posed decision's position.
+pub(crate) fn position_key(live: &mut Live, t: &Tables) -> u64 {
+    let seat = live.dec.answerer;
+    live.with_board(t, |g, chars| watch::key(g, chars, seat))
+}
+
+/// Shows `watch` the posed decision and its answer `codes[i]`.
+pub(crate) fn saw(
+    watch: &mut Watch,
+    live: &mut Live,
+    t: &Tables,
+    codes: &[u32],
+    i: u16,
+) -> [Option<Seen>; 2] {
+    let turn = live.g.turn_plan.turn_no;
+    let dec = live.dec;
+    let c = codes.get(usize::from(i)).copied();
+    watch.choice(turn, &dec, codes.len(), c, || position_key(live, t))
 }

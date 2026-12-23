@@ -229,7 +229,7 @@ pub(super) fn cards_into(
     }
     // CR 608.2d, 400.3: a card of a graveyard that is not the chooser's own.
     match other_yards(x) {
-        Some(from) => yards(x, from, gather, c, t),
+        Some(from) => yards(x, from, (gather, None), c, t),
         None => own_cards(x, gather, c, t),
     }
 }
@@ -383,7 +383,7 @@ fn other_yards(x: &ChooseCards) -> Option<(&PlayerSet, &Filter)> {
 fn yards(
     x: &ChooseCards,
     (whose, filter): (&PlayerSet, &Filter),
-    gather: Option<u8>,
+    (gather, without): (Option<u8>, Option<u8>),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -419,6 +419,9 @@ fn yards(
     super::each_obj(&zone, true, false, t, c, |o| {
         format!("SET_ADD s{pool}, {o}, #0")
     })?;
+    if let Some(taken) = without {
+        t.lines.push(format!("SET_OP s{pool}, s{taken}, #3"));
+    }
     t.release(mark, c);
     let f = filter_ref_regs(c, filter, t)?;
     let seat = player(&x.player, t)?;
@@ -431,6 +434,40 @@ fn yards(
         return Ok(());
     }
     finish_cards((pool, k), to, x, (&seat, &seat), c, t)
+}
+
+/// One pick of `Effect::ChooseCardsTogether` ([`super::pick_together`]): the
+/// chooser's own graveyard without the cards of `all`, whose pick joins `all`.
+pub(super) fn pick_into(
+    x: &ChooseCards,
+    all: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(whose),
+        filter,
+    } = &x.set
+    else {
+        return Err("engine:choose cards set".into());
+    };
+    // Scoped wrong compile (CR 608.2c): a card already picked is offered again.
+    let without = (!crate::toggle::on("cards-picked-together-again")).then_some(all);
+    yards(x, (whose, filter), (Some(all), without), c, t)
+}
+
+/// The one move of the cards picked into `all`, all going where `x` says.
+pub(super) fn move_picked(
+    all: u8,
+    x: &ChooseCards,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let to = zone_move(x, c)?;
+    let seat = player(&x.player, t)?;
+    // The register is for a library's order alone, which `pick_together` refuses.
+    finish_cards((all, 0), to, x, (&seat, &seat), c, t)
 }
 
 /// Compiles [`ChooseCards`] over the cards exiled with the source under

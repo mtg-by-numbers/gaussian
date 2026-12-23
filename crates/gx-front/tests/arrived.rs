@@ -1,7 +1,7 @@
 //! "Exiled this way" and "put into a graveyard this way" (`lower::arrived`; CR 608.2c, 614.6): the
 //! release writes the objects that reached a zone as `TransitionWhere { from, to, phase, result }`.
 //! One that names an earlier move to exile or an earlier mill is that instruction's moved set; every
-//! other keeps its refusal. Also the one pair of returns `lower::two_returns` reads apart (#6988).
+//! other keeps its refusal. Also picks one after the other and their one move (`lower::pick_together`).
 
 gx_alloc::install!();
 
@@ -126,20 +126,39 @@ fn both() -> String {
     )
 }
 
-/// Known wrong, two moves instead of one (#6988): one shape lowers so, and any other pair of picks
-/// moved together refuses.
+/// Two picks and then one move of both are one effect (CR 608.2c, 608.2d), whatever the counts and
+/// kinds; the later pick's "another" part is the effect's own and not in its filter.
 #[test]
-fn only_one_pair_of_returns_is_read_apart() {
-    let ins = |first: String, count: &str, second: &str| {
-        [first, pick(count, CREATURE, 0), pick("UpTo", &other(second), 1), both()]
-    };
-    spell(&ins(may_mill(), "UpTo", "Land")).expect("the one shape lowers");
-    for bad in [
-        ins(mill(), "UpTo", "Land"),
-        ins(may_mill(), "Exactly", "Land"),
-        ins(may_mill(), "UpTo", "Artifact"),
+fn picks_moved_together_are_one_effect() {
+    for (first, count, second) in [
+        (may_mill(), "UpTo", "Land"),
+        (mill(), "AsManyAsCan", "Land"),
+        (mill(), "UpTo", "Artifact"),
     ] {
-        let why = spell(&bad).expect_err("another pair refuses");
+        let ins = [first, pick(count, CREATURE, 0), pick(count, &other(second), 1), both()];
+        let got = spell(&ins).unwrap_or_else(|e| panic!("{count} {second}: {e}"));
+        assert_eq!(got.matches("ChooseCardsTogether([").count(), 1, "{got}");
+        assert_eq!(got.matches("ChooseCards {").count(), 2, "{got}");
+        assert_eq!(got.matches("to: Some(Hand)").count(), 2, "{got}");
+        assert!(!got.contains("Not("), "{got}");
+    }
+}
+
+/// A later pick that may name the earlier card again, a move of the picks in another order, and a
+/// pick after the move keep the refusal.
+#[test]
+fn picks_that_are_not_one_move_refuse() {
+    let swapped = both().replace(
+        r#"{"kind":"Selected","args":0},{"kind":"Selected","args":1}"#,
+        r#"{"kind":"Selected","args":1},{"kind":"Selected","args":0}"#,
+    );
+    let land = r#"{"kind":"CardType","args":"Land"}"#;
+    for ins in [
+        vec![pick("UpTo", CREATURE, 0), pick("UpTo", land, 1), both()],
+        vec![pick("UpTo", CREATURE, 0), pick("UpTo", &other("Land"), 1), swapped],
+        vec![pick("UpTo", CREATURE, 0), both(), pick("UpTo", &other("Land"), 1)],
+    ] {
+        let why = spell(&ins).expect_err("not one move of the picks");
         assert_eq!(why, "Operation::ChooseObjects");
     }
 }

@@ -668,6 +668,7 @@ impl Policy for Hbot {
         self.m.overflow = false;
         self.m.acts.spill = false;
         self.m.attacking = false;
+        self.m.repeat.got_priority();
         true
     }
 
@@ -679,6 +680,9 @@ impl Policy for Hbot {
         let fallback = fallback_mutates_state(p).then(|| self.fallback.choose(v, p, cx));
         self.m.overflow = false;
         self.m.acts.spill = false;
+        if p.kind == DecisionKind::Priority {
+            self.m.repeat.got_priority();
+        }
         let i = match p.kind {
             DecisionKind::Mulligan => self.mulligan(v, p),
             DecisionKind::Priority if !self.priority_needs_board(v, p) => {
@@ -687,6 +691,9 @@ impl Policy for Hbot {
             }
             DecisionKind::DeclareAttackers if self.m.no_attack == v.turn() => first(p, class::DONE),
             DecisionKind::Choose if p.topic == Topic::Mana => self.window(p, v.turn()),
+            DecisionKind::Choose if p.topic == Topic::YesNo => {
+                choose::optional(v, p, &mut self.m.repeat)
+            }
             DecisionKind::Choose if p.topic != Topic::Target => choose::choose(v, p, &EMPTY_BOARD),
             _ => self.choose_with_board(v, p),
         };

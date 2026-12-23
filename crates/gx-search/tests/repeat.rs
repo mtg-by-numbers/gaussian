@@ -14,6 +14,7 @@ use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::operand::{Action, decode};
 use gx_core::legal::{self, class, class_of};
 use gx_encode::facts::CardFacts;
+use gx_policy::repeat::TurnHistory;
 use gx_policy::{Attach, Heuristic};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -96,7 +97,12 @@ impl Program for Book {
 enum Arm {
     Flat,
     Tree,
+    /// A searcher per decision, handed the turn history of the last (#6578).
+    FlatEach,
+    TreeEach,
 }
+
+const ARMS: [Arm; 4] = [Arm::Flat, Arm::Tree, Arm::FlatEach, Arm::TreeEach];
 
 /// Plays until seat 0's first turn ends; returns (finished, activations seat 0 chose, its life).
 fn play(card: u16, arm: Arm) -> (bool, u32, i32) {
@@ -125,6 +131,7 @@ fn play(card: u16, arm: Arm) -> (bool, u32, i32) {
     }
     let cfg = Config { sims: 12, ..Config::DEFAULT };
     let mut flat_s = flat::Searcher::new(&book).with_repeat_guard();
+    let mut seen = TurnHistory::NEW;
     let mut tree_s = tree::Searcher::new(&book).with_repeat_guard();
     let mut o = step::<J, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut Env::new(&mut StoreRng, &book, &mut *x)).unwrap();
     let (mut acts, mut seat0_turn) = (0u32, None);
@@ -146,6 +153,18 @@ fn play(card: u16, arm: Arm) -> (bool, u32, i32) {
             match arm {
                 Arm::Flat => flat_s.run(&root, &cx, &cfg, &mut Never).choice,
                 Arm::Tree => tree_s.run(&root, &cx, &cfg, &mut Never).choice,
+                Arm::FlatEach => {
+                    let mut s = flat::Searcher::new(&book).guarded_by(0, seen);
+                    let choice = s.run(&root, &cx, &cfg, &mut Never).choice;
+                    seen = s.history(0);
+                    choice
+                }
+                Arm::TreeEach => {
+                    let mut s = tree::Searcher::new(&book).guarded_by(0, seen);
+                    let choice = s.run(&root, &cx, &cfg, &mut Never).choice;
+                    seen = s.history(0);
+                    choice
+                }
             }
         } else if dec.kind == DecisionKind::Mulligan {
             codes.iter().position(|&c| class_of(c) == class::KEEP).unwrap_or(0) as u16
@@ -167,7 +186,7 @@ fn play(card: u16, arm: Arm) -> (bool, u32, i32) {
 
 #[test]
 fn noop_free_ability_is_tried_once_then_passed_over() {
-    for arm in [Arm::Flat, Arm::Tree] {
+    for arm in ARMS {
         let (done, acts, _) = play(NOOP_ART, arm);
         assert!(done, "the turn finishes without the decision cap");
         assert!(acts <= 2, "a no-op ability is not repeated: {acts} activations");
