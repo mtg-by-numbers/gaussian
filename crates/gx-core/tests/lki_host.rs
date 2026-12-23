@@ -224,7 +224,7 @@ impl Program for Book {
     }
 }
 
-struct World<'a, J: Journal, L: FullLog> {
+struct World<'a, J: Journal, L: FullLog + 'static> {
     g: Box<St>,
     d: Box<Dv>,
     x: Box<Scratch>,
@@ -233,7 +233,7 @@ struct World<'a, J: Journal, L: FullLog> {
     _j: core::marker::PhantomData<J>,
 }
 
-impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
+impl<'a, J: Journal, L: FullLog + 'static> World<'a, J, L> {
     fn new(seed: u64, book: &'a Book, mut log: L) -> Self {
         let mut g = Box::new(St::EMPTY);
         g.set_rng(&Xoshiro256::from_seed(seed));
@@ -242,7 +242,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
         let decks: [&[u16]; 4] = [&DECK, &DECK, &DECK, &DECK];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, book, &mut *x);
-        let mut cx = Ctx::<J, L, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -263,7 +263,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
     }
 
     fn apply_zero(&mut self, tag: u32) -> Decision {
-        match apply::<J, L, St, StoreRng>(
+        match apply::<J, dyn FullLog, St, StoreRng>(
             &mut *self.g,
             &mut *self.d,
             &mut self.log,
@@ -282,7 +282,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
         let mut rng = StoreRng;
         let mut env = Env::new(&mut rng, self.book, &mut *self.x);
         let Outcome::Decision(mut d) =
-            step::<J, L, St, StoreRng>(&mut *self.g, &mut *self.d, &mut self.log, &mut env)
+            step::<J, dyn FullLog, St, StoreRng>(&mut *self.g, &mut *self.d, &mut self.log, &mut env)
                 .expect("step")
         else {
             panic!("expected decision");
@@ -303,7 +303,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
 
     fn act_evs(&mut self, evs: &[Event]) -> Result<(), ActError> {
         let mut pcx = PullCx::new(self.book, &mut *self.x);
-        act::act::<J, L, St>(
+        act::act::<J, dyn FullLog, St>(
             &mut *self.g,
             &mut *self.d,
             &mut self.log,
@@ -374,7 +374,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
     }
 
     fn put_pending_on_stack(&mut self) -> Decision {
-        let Outcome::Decision(mut d) = step::<J, L, St, StoreRng>(
+        let Outcome::Decision(mut d) = step::<J, dyn FullLog, St, StoreRng>(
             &mut *self.g,
             &mut *self.d,
             &mut self.log,
@@ -407,7 +407,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
         let mut rng = StoreRng;
         let mut env = Env::new(&mut rng, self.book, &mut *self.x);
         let Outcome::Decision(mut d) =
-            step::<J, L, St, StoreRng>(&mut *self.g, &mut *self.d, &mut self.log, &mut env)
+            step::<J, dyn FullLog, St, StoreRng>(&mut *self.g, &mut *self.d, &mut self.log, &mut env)
                 .expect("step")
         else {
             panic!("expected decision");
@@ -419,7 +419,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
                     .iter()
                     .position(|&c| c == want)
                     .expect("activate action offered");
-                return match apply::<J, L, St, StoreRng>(
+                return match apply::<J, dyn FullLog, St, StoreRng>(
                     &mut *self.g,
                     &mut *self.d,
                     &mut self.log,
@@ -433,7 +433,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
                     other => panic!("unexpected outcome {other:?}"),
                 };
             }
-            let Outcome::Decision(next) = apply::<J, L, St, StoreRng>(
+            let Outcome::Decision(next) = apply::<J, dyn FullLog, St, StoreRng>(
                 &mut *self.g,
                 &mut *self.d,
                 &mut self.log,
@@ -526,14 +526,14 @@ fn rollback_restores_lki_row_byte_equal() {
     let free_before = w.g.lki_free;
 
     let armed = gx_alloc::check::arm();
-    let mark = open_mark::<Full, NullLog, St>(&mut *w.g, &w.log).expect("open mark");
+    let mark = open_mark::<Full, dyn FullLog, St>(&mut *w.g, &w.log).expect("open mark");
     w.destroy_all(&[gear]).expect("destroy gear");
 
     assert_eq!(w.pending_count(), 1);
     let lki_idx = usize::from(w.first_pending().source_lki);
     assert_eq!(w.g.lki[lki_idx].attached, host.to_u32());
 
-    rollback::<Full, NullLog, St>(&mut *w.g, &mut *w.d, &mut w.log, mark, &mut [], &[])
+    rollback::<Full, dyn FullLog, St>(&mut *w.g, &mut *w.d, &mut w.log, mark, &mut [], &[])
         .expect("rollback");
     assert_eq!(armed.disarm(), 0);
 

@@ -271,7 +271,7 @@ struct World<'a, J, L> {
     _j: core::marker::PhantomData<J>,
 }
 
-impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
+impl<'a, J: Journal, L: FullLog + 'static> World<'a, J, L> {
     fn new(seed: u64, book: &'a Book, mut log: L) -> Self {
         let mut g = Box::new(St::EMPTY);
         g.set_rng(&Xoshiro256::from_seed(seed));
@@ -280,7 +280,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
         let decks: [&[u16]; 4] = [&DECK, &DECK, &DECK, &DECK];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, book, &mut *x);
-        let mut cx = Ctx::<J, L, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -312,11 +312,11 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
             Cause::Create,
         )
         .with_b(card as u32 | (owner as u32) << 24);
-        emit::<J, L, St>(&mut *self.g, &mut *self.d, &mut self.log, &ev, &[]).unwrap()
+        emit::<J, dyn FullLog, St>(&mut *self.g, &mut *self.d, &mut self.log, &ev, &[]).unwrap()
     }
 
     fn drive(&mut self, mut stop: impl FnMut(&St, &Decision) -> bool) -> Decision {
-        let mut o = step::<J, L, St, StoreRng>(
+        let mut o = step::<J, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -330,7 +330,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
             if stop(&self.g, &dec) {
                 return dec;
             }
-            o = apply::<J, L, St, StoreRng>(
+            o = apply::<J, dyn FullLog, St, StoreRng>(
                 &mut self.g,
                 &mut self.d,
                 &mut self.log,
@@ -350,7 +350,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, self.book, &mut *self.x);
             let mut cx =
-                Ctx::<J, L, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+                Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
             let f = cx.frame(dec.frame).expect("posing frame");
             legal::enumerate(&mut cx, f, dec.kind, &mut sink);
         }
@@ -359,7 +359,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
             .iter()
             .position(|&c| c == want)
             .unwrap_or_else(|| panic!("action {want:#x} not in {:?}", &buf[..n]));
-        let o = apply::<J, L, St, StoreRng>(
+        let o = apply::<J, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -385,7 +385,7 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
 
     fn pass_round(&mut self, mut dec: Decision) -> Decision {
         for _ in 0..4 {
-            let o = apply::<J, L, St, StoreRng>(
+            let o = apply::<J, dyn FullLog, St, StoreRng>(
                 &mut self.g,
                 &mut self.d,
                 &mut self.log,
@@ -552,7 +552,7 @@ fn end_turn_during_cleanup_begins_new_cleanup_step() {
     assert_eq!(w.g.turn_plan.turn_no, turn_before);
     assert_eq!(w.log.cleanup_begins, 2);
     assert_eq!(w.g.slots[bear.slot as usize].damage, 1);
-    let Outcome::Decision(next) = apply::<Full, CleanupCount, St, StoreRng>(
+    let Outcome::Decision(next) = apply::<Full, dyn FullLog, St, StoreRng>(
         &mut w.g,
         &mut w.d,
         &mut w.log,

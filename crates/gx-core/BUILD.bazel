@@ -64,8 +64,14 @@ gx_tests(
         "watched_history": ["tests/combat_support/mod.rs"],
         "wear_off_skip": ["tests/step_end_support/mod.rs"],
     },
-    data = {"marks_registry": CRATE_SRC_FILES},
-    solo = ["marks_registry"],
+    data = {
+        "marks_registry": CRATE_SRC_FILES,
+        "shared_log_type": [":test_sources"],
+    },
+    solo = [
+        "marks_registry",
+        "shared_log_type",
+    ],
     deps = [
         "//crates/gx-compile:gx_compile",
         "//crates/gx-front:gx_front",

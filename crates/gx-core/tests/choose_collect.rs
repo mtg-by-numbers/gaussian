@@ -82,7 +82,7 @@ struct World<L> {
     choose: u32,
 }
 
-fn started<J: Journal, L: FullLog>(seed: u64, mut log: L) -> World<L> {
+fn started<J: Journal, L: FullLog + 'static>(seed: u64, mut log: L) -> World<L> {
     let mut g = Box::new(St::EMPTY);
     g.set_rng(&Xoshiro256::from_seed(seed));
     let mut d = Box::new(Dv::ZERO);
@@ -92,7 +92,7 @@ fn started<J: Journal, L: FullLog>(seed: u64, mut log: L) -> World<L> {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *x);
-        let mut cx = Ctx::<J, L, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -114,16 +114,16 @@ fn started<J: Journal, L: FullLog>(seed: u64, mut log: L) -> World<L> {
     }
 }
 
-impl<L: FullLog> World<L> {
+impl<L: FullLog + 'static> World<L> {
     /// Answers every decision with entry 0 (keep, pass, the first card)
     /// until `stop` holds at a decision, which is returned unanswered;
     /// `hook` runs at each decision first.
     fn drive<J: Journal>(
         &mut self,
         mut stop: impl FnMut(&St, &Decision) -> bool,
-        mut hook: impl FnMut(&mut Ctx<'_, '_, J, L, St, StoreRng>, &Decision),
+        mut hook: impl FnMut(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>, &Decision),
     ) -> Decision {
-        let mut o = step::<J, L, St, StoreRng>(
+        let mut o = step::<J, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -140,7 +140,7 @@ impl<L: FullLog> World<L> {
             {
                 let mut src = StoreRng;
                 let mut env = Env::new(&mut src, &NoProgram, &mut *self.x);
-                let mut cx = Ctx::<J, L, St, StoreRng>::new(
+                let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(
                     &mut self.g,
                     &mut self.d,
                     &mut self.log,
@@ -153,7 +153,7 @@ impl<L: FullLog> World<L> {
                 DecisionKind::Choose => self.choose += 1,
                 _ => {}
             }
-            o = apply::<J, L, St, StoreRng>(
+            o = apply::<J, dyn FullLog, St, StoreRng>(
                 &mut self.g,
                 &mut self.d,
                 &mut self.log,
@@ -169,11 +169,11 @@ impl<L: FullLog> World<L> {
 
 fn ctx_do<R>(
     w: &mut World<Log>,
-    f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R,
+    f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R,
 ) -> R {
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, &NoProgram, &mut *w.x);
-    let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+    let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
     f(&mut cx)
 }
 
@@ -185,7 +185,7 @@ fn answer(w: &mut World<Log>, dec: &Decision, want: u32) -> Outcome {
             .find(|&i| gx_core::legal::nth(cx, f, dec.kind, i) == Some(want))
             .unwrap()
     });
-    apply::<Full, Log, St, StoreRng>(
+    apply::<Full, dyn FullLog, St, StoreRng>(
         &mut w.g,
         &mut w.d,
         &mut w.log,
@@ -281,7 +281,7 @@ fn a_picked_card_is_not_offered_again_and_done_follows_the_minimum() {
         dest,
         reg: 0,
     });
-    let o = step::<Full, Log, St, StoreRng>(
+    let o = step::<Full, dyn FullLog, St, StoreRng>(
         &mut w.g,
         &mut w.d,
         &mut w.log,
@@ -381,7 +381,7 @@ fn a_phased_out_permanent_is_not_a_candidate() {
         dest,
         reg: 0,
     });
-    let o = step::<Full, Log, St, StoreRng>(
+    let o = step::<Full, dyn FullLog, St, StoreRng>(
         &mut w.g,
         &mut w.d,
         &mut w.log,
