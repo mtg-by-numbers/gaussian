@@ -27,6 +27,8 @@ const S_COUNTED_G: u16 = 23;
 const S_SAC_NOTAP: u16 = 24;
 /// Creature of power 2: `{T}`: add `{G}` for each of its power.
 const S_POWER_G: u16 = 25;
+/// The same with power 3.
+const S_POWER_3G: u16 = 28;
 /// A land whose `{T}` ability costs `{1}` and adds `{R}` (CR 605.1a).
 const S_FILTER_R: u16 = 26;
 /// An instant costing `{1}{R}{R}`.
@@ -137,6 +139,7 @@ impl Program for YieldBook {
                 (types::INSTANT, 0)
             }
             S_POWER_G => (types::CREATURE, 2),
+            S_POWER_3G => (types::CREATURE, 3),
             S_CREATURE | S_SAC_NOTAP => (types::CREATURE, 1),
             S_LAND_W | S_LAND_G | S_FILTER_R | S_RIDER_CC | S_RIDER_FLEX | S_RIDER_UB
             | S_COUNTED_G => (types::LAND, 0),
@@ -211,7 +214,9 @@ impl Program for YieldBook {
             (S_RIDER_FLEX, 1) => mana_ab(&self.life_ops, &[BLUE_1], &[], true, r),
             (S_RIDER_UB, 0) => mana_ab(&self.two_life_ops, &[BLUE_1, B_1], &[], true, r),
             (S_COUNTED_G, 0) => mana_ab(&self.counted_ops, &self.counted_consts, &[], true, r),
-            (S_POWER_G, 0) => mana_ab(&self.power_ops, &self.counted_consts, &[], true, r),
+            (S_POWER_G | S_POWER_3G, 0) => {
+                mana_ab(&self.power_ops, &self.counted_consts, &[], true, r)
+            }
             (S_SAC_NOTAP, 0) => mana_ab(&self.add_ops, &[C_1], &SAC_SELF, false, r),
             _ => return None,
         })
@@ -328,13 +333,17 @@ fn the_hybrid_cost_of_a_modal_spell_is_settled_after_its_mode() {
 /// CR 106.4, 605.3b: an amount the planner does not read off the ops is read off a copy of the game.
 #[test]
 fn an_amount_equal_to_its_power_plans_without_fallback() {
-    let res = run_yield(S_SPELL_1G, &[(300, S_POWER_G), (301, S_LAND_W)]);
-    assert!(
-        !res.stopped && !res.trace.contains("mana plan fallback"),
-        "{}",
-        res.trace
-    );
-    assert_eq!(res.tapped, [true, false]);
+    // The copy pays the whole cost: with power 3 only the one mana left over is still in its pool.
+    let boards: [&[(u32, u16)]; 2] = [&[(300, S_POWER_G), (301, S_LAND_W)], &[(300, S_POWER_3G)]];
+    for (board, tapped) in boards.into_iter().zip([&[true, false][..], &[true]]) {
+        let res = run_yield(S_SPELL_1G, board);
+        assert!(
+            !res.stopped && !res.trace.contains("mana plan fallback"),
+            "{}",
+            res.trace
+        );
+        assert_eq!(res.tapped, tapped);
+    }
 }
 
 /// CR 601.2g before 601.2h: the land that pays the mana is no choice for the cost that taps two, and the two others are
