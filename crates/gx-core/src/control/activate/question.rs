@@ -4,7 +4,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
 use gx_prog::op::Opcode;
-use gx_prog::spell::{Ability, Leg, leg};
+use gx_prog::spell::{Ability, Leg, Timing, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EventKind, mana as unit};
 use gx_state::journal::{FullLog, Journal};
@@ -135,6 +135,15 @@ pub(in crate::control) fn sources<
     skip
 }
 
+/// Whether `ab` can be activated only with priority: as a sorcery or as an instant (CR 602.5d,
+/// 602.5e). Who pays a cost has none (CR 601.2g, 605.3a) and gets none while paying, so it is no
+/// use now or later, though a question asked before the play begins would find it ready.
+fn barred(ab: &Ability<'_>) -> bool {
+    // Engine point (wrong): an ability activated only as an instant counts in a payment.
+    let instant = costs::instant_only(ab) && !gx_state::mutant::on("judge-instant-only-pays");
+    instant || ab.effect.timing != Timing::Instant
+}
+
 /// Whether `ab` of the object in `slot` can be activated now by a cost the judge holds; what could
 /// still help when it cannot is noted.
 fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -143,6 +152,9 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ab: &Ability<'_>,
     a: &mut Asked,
 ) -> Result<bool, Skip> {
+    if barred(ab) {
+        return Ok(false);
+    }
     let costly = ab.cost != [0; 8] || flex::any(ab);
     // Without its mana and the parts of its cost that could be payable later.
     let bare = Ability {

@@ -11,6 +11,8 @@ gx_alloc::install!();
 use gx_compile::layout::types as ty;
 use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, game, step};
 use gx_core::control::activate::operand;
+use gx_core::control::question;
+use gx_core::judge::{Answer, Plan, Yield, judge};
 use gx_core::legal::{self, class, class_of, code};
 use gx_prog::casting::{Casting, flag};
 use gx_prog::filter::{self as pf, Filter};
@@ -138,19 +140,30 @@ type St = n4::Store;
 /// (owned by it; [`SAC_TOKEN`] a token), `hand` in its hand and `gy` in its
 /// graveyard, each in slot order.
 fn listed(bf: &[u16], hand: &[u16], gy: &[u16]) -> bool {
-    run(bf, hand, gy, false).0
+    run(bf, hand, gy, Until::Listed).0
 }
 
 /// Whether the window offered [`SAC`]'s ability, and the zones of [`ESC`],
 /// [`BODY`] and [`SAC`] once the cast is on the stack ([`run`]).
 type Paid = (bool, [Vec<u8>; 3]);
 
-/// [`listed`], and with `play` the first listed cast played through its
+/// How far [`run`] plays: to the listing, to the first payment window, or to the end of the cast.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Until {
+    Listed,
+    /// So many cards leave the graveyard there.
+    Window(usize),
+    Cast,
+}
+
+/// [`listed`], and past [`Until::Listed`] the first listed cast played through its
 /// payment window: a [`SAC`] mana ability first when the window offers one,
-/// then any other, then `DONE`, and each card choice's first option. Gives
+/// then any other, then `DONE`, and each card choice's first option. With [`Until::Window`]
+/// cards leave the graveyard at the first window, and the judge's answer to
+/// that payment is the end. Gives
 /// whether the window offered [`SAC`]'s ability and, once the caster has
 /// priority again, the zones of the cards [`ESC`], [`BODY`] and [`SAC`] are in.
-fn run(bf: &[u16], hand: &[u16], gy: &[u16], play: bool) -> (bool, Option<Paid>) {
+fn run(bf: &[u16], hand: &[u16], gy: &[u16], until: Until) -> (bool, Option<Paid>, Option<Answer>) {
     let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(n4::Derived::ZERO));
     let (mut x, mut add) = (Box::new(Scratch::ZERO), [Op::ZERO; 2]);
     assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
@@ -207,8 +220,8 @@ fn run(bf: &[u16], hand: &[u16], gy: &[u16], play: bool) -> (bool, Option<Paid>)
         assert_eq!(armed.disarm(), 0);
         hit
     };
-    if !(play && hit) {
-        return (hit, None);
+    if until == Until::Listed || !hit {
+        return (hit, None, None);
     }
     // The board was set after the decision was posed: pose it again (as `sba7`).
     g.control.flags &= !gx_state::event::emit::DECISION_PENDING;
@@ -222,11 +235,31 @@ fn run(bf: &[u16], hand: &[u16], gy: &[u16], play: bool) -> (bool, Option<Paid>)
             let count = legal::fill(&mut cx, f, k);
             (0..count).map(|i| legal::nth(&mut cx, f, k, i).unwrap()).collect()
         };
+        if let Until::Window(n) = until
+            && cast
+            && codes.iter().any(|&c| class_of(c) == class::MANA)
+        {
+            let yard = zone::graveyard(usize::from(seat));
+            let gone = g.slots.iter().enumerate().filter(|(_, s)| s.zone == yard).take(n);
+            let gone: Vec<u32> =
+                gone.map(|(i, s)| u32::from(s.incarnation) << 16 | i as u32).collect();
+            let mut cx = Ctx::<Undo, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+            for id in gone {
+                let (b, to) = (cx.batch().unwrap(), pack_dest(zone::exile(4), Pos::Top));
+                cx.emit_with(&Event::zone_move(b, id, to, Cause::Exile), &[]).unwrap();
+            }
+            let f = cx.frame(dec.frame).unwrap();
+            let Ok(asked) = question::window(&mut cx, f, Yield::default()) else {
+                panic!("the payment is no question")
+            };
+            let mut plan = Plan::NONE;
+            return (hit, None, Some(judge(&asked.question(), &mut plan)));
+        }
         if cast && dec.kind == DecisionKind::Priority {
             let zones = |card: u16| -> Vec<u8> {
                 g.slots.iter().filter(|s| s.card == card).map(|s| s.zone).collect()
             };
-            return (hit, Some((offered, [zones(ESC), zones(BODY), zones(SAC)])));
+            return (hit, Some((offered, [zones(ESC), zones(BODY), zones(SAC)])), None);
         }
         let sac = g.slots.iter().enumerate().find_map(|(i, s)| {
             (s.card == SAC && s.zone == zone::battlefield(4))
@@ -276,7 +309,7 @@ fn an_escape_short_of_cards_now_counts_the_card_a_mana_sacrifice_brings() {
     assert!(!listed(&[SAC_TOKEN, PEAK], &[], &[ESC, BODY]));
     assert!(!listed(&[PEAK, PEAK], &[], &[ESC, BODY]));
     assert!(!listed(&[SAC, PEAK], &[], &[ESC]));
-    let (hit, paid) = run(&[SAC, PEAK], &[], &[ESC, BODY], true);
+    let (hit, paid, _) = run(&[SAC, PEAK], &[], &[ESC, BODY], Until::Cast);
     let (offered, [esc, body, sac]) = paid.expect("listed and played");
     assert!(hit && offered, "the window offers the sacrifice");
     assert_eq!(esc.last(), Some(&zone::stack(4)), "{esc:?}");
@@ -308,4 +341,12 @@ fn forage_mana_shares_the_graveyard_with_other_exiles() {
     assert!(listed(&[FORAGER, FOOD, PEAK], &[TRIPLE], &[]));
     assert!(listed(&[FORAGER, PEAK], &[DELVER], &four));
     assert!(!listed(&[FORAGER, PEAK], &[DELVER], &four[..3]));
+}
+
+/// CR 702.66a, 601.2g, 601.2h: `{4}{R}` with an empty graveyard. Three creatures give {R} each and
+/// are three cards to exile after that, enough; one of them beside two lands gives four in all.
+#[test]
+fn delve_counts_the_cards_given_up_for_mana_when_the_graveyard_is_empty() {
+    let ask = |bf: &[u16]| run(bf, &[DELVER], &[BODY; 2], Until::Window(2)).2.expect("a window");
+    assert_eq!((ask(&[SAC; 3]), ask(&[SAC, PEAK, PEAK])), (Answer::Yes, Answer::No));
 }
