@@ -1145,15 +1145,21 @@ pub enum PayPhase {
 }
 
 impl PayPhase {
-    /// `two_phase`: the spell has convoke, improvise or delve; `mana_left`: a mana ability is on offer;
-    /// `confirm`: confirming is.
-    pub fn of(two_phase: bool, mana_left: bool, confirm: bool) -> PayPhase {
-        match (two_phase && confirm, mana_left) {
+    /// `keyword`: the spell has convoke, improvise or delve; `lists_taps`: a tap or an exile is on offer, as it also is
+    /// where another permanent gives the spell improvise; `mana_left`: a mana ability is; `confirm`: confirming is.
+    pub fn of(keyword: bool, lists_taps: bool, mana_left: bool, confirm: bool) -> PayPhase {
+        match ((keyword || lists_taps) && confirm, mana_left) {
             (false, _) => PayPhase::Net,
             (true, true) => PayPhase::Mana,
             (true, false) => PayPhase::Tap,
         }
     }
+}
+
+/// How many units of one kind of mana the pool holds for a payment. Partner B's pool row (`shown`) leaves out mana with a
+/// restriction (CR 106.6), which has a payment option of its own beside that of the mana shown: with two, `takes` counts them.
+pub fn pool_units(shown: u32, options: usize, takes: impl FnOnce() -> u32) -> u32 {
+    if shown > 0 && options > 1 { takes().max(shown) } else { shown }
 }
 
 /// Next step of a payment plan (`canon.rs`, grain rule 2).
