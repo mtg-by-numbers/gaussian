@@ -354,7 +354,8 @@ mana abilities of one printed line merged into one) and then any granted or intr
 honouring `producing`. A printed ability that compiled to two rows is one line: bushido's two
 triggers (CR 702.45a), graft's entry counters and its enters trigger (CR 702.58a), a permanent's
 gift and its enters trigger (CR 702.174b), fading's and vanishing's entry counters and triggers
-(CR 702.32a, 702.63a), "cast or copy" as a trigger on each (CR 601.2i, 707.10), and keywords joined by a comma or a semicolon, or
+(CR 702.32a, 702.63a), offspring's and squad's cost and the trigger that makes their tokens
+(CR 702.157a, 702.175a), "cast or copy" as a trigger on each (CR 601.2i, 707.10), and keywords joined by a comma or a semicolon, or
 protection from two qualities in one line (CR 702.16a). A prototype inset takes no number
 (CR 719.2). When `N` is past the printed lines and
 the object has no ability there now (nothing granted, nothing attached that might grant one), the

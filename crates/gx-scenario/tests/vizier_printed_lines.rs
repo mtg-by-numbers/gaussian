@@ -15,6 +15,8 @@ const RIPPER: &str = "d0653734-9eb7-48c6-9042-65ffdd50fd2a";
 const ENGINE: &str = "dc8cca38-df2a-4cef-973c-a482505be66f";
 /// A "cast or copy" creature with a counter-doubling ability.
 const ELITE: &str = "9bc966b3-1b6e-4bea-ab1d-321bc03d2bc7";
+/// An offspring creature: any-colour mana, then a counter on itself.
+const OFFSPRING: &str = "74868bc0-6081-4f46-a2c6-9521cd5465aa";
 const ARTIFACT: &str = "17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24";
 const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
 
@@ -116,5 +118,24 @@ fn cast_or_copy_is_one_line() {
         &state,
         &format!("A activate $source ability printed 2 hold;\n{RESOLVE}"),
         &["$source.counter[\"+1/+1\"] = 4"],
+    );
+}
+
+/// CR 702.175a: offspring is one printed line, though it is an optional cost
+/// and a trigger; the third line is the second tap ability.
+#[test]
+fn offspring_is_one_line() {
+    if !have_release() {
+        return;
+    }
+    legal(
+        &card("source", OFFSPRING, 'A', ""),
+        &format!("A activate $source ability printed 3 hold;\n{RESOLVE}"),
+        &["$source.counter[\"+1/+1\"] = 1"],
+    );
+    legal(
+        &card("source", OFFSPRING, 'A', ""),
+        "A activate $source ability printed 2 producing blue;",
+        &["$source.tapped = true"],
     );
 }
