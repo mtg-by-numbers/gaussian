@@ -9,36 +9,45 @@
 use super::search::{NONE, Search, bits, own, part, user};
 use super::{How, OBJS, Plan, Step, TAKES, USES};
 
+/// The objects `xs` as a set.
+fn set(xs: impl Iterator<Item = usize>) -> u32 {
+    xs.fold(0, |m, x| m | 1 << x)
+}
+
 /// What is still to be done.
-struct Left {
+#[derive(Clone, Copy)]
+pub(super) struct Left {
     /// Activations of each ability.
-    reps: [u8; USES],
+    pub(super) reps: [u8; USES],
     /// Objects not tapped yet for the cost they were given to, and not gone yet.
     tap: u32,
-    here: u32,
+    pub(super) here: u32,
 }
 
 /// Writes the activations of `s` into `plan` in an order that works; `false` when there is none.
 pub(super) fn steps(s: &Search<'_>, plan: &mut Plan) -> bool {
-    let helper = |&x: &usize| {
-        let p = s.tap_of(x);
-        p != NONE && user(p).is_some_and(|u| p != own(u.into()))
-    };
-    let mut left = Left {
-        reps: s.reps,
-        tap: (0..OBJS).filter(helper).fold(0, |m, x| m | 1 << x),
-        here: u32::MAX,
-    };
+    let mut left = Left::of(s);
     // What is done as the total is paid comes after every mana ability (CR 601.2g, 601.2h).
     mana(s, plan, &mut left, false) && mana(s, plan, &mut left, true)
 }
 
 /// The activations left, those made as the total is paid or the others.
-fn mana(s: &Search<'_>, plan: &mut Plan, left: &mut Left, late: bool) -> bool {
-    let turn = |u: &usize| super::use_of(s.q, *u as u8).late == late;
+pub(super) fn mana(s: &Search<'_>, plan: &mut Plan, left: &mut Left, late: bool) -> bool {
+    let turn = |u: usize| super::use_of(s.q, u as u8).late == late;
+    make(s, plan, left, turn) && (0..s.q.uses.len()).all(|u| !turn(u) || left.reps(u) == 0)
+}
+
+/// Makes the activations left of the abilities `turn` picks, as far as they can go; `false` when
+/// the plan is full.
+pub(super) fn make(
+    s: &Search<'_>,
+    plan: &mut Plan,
+    left: &mut Left,
+    turn: impl Fn(usize) -> bool,
+) -> bool {
     loop {
         let mut moved = false;
-        for u in (0..s.q.uses.len()).filter(turn) {
+        for u in (0..s.q.uses.len()).filter(|&u| turn(u)) {
             while left.reps.get(u).is_some_and(|&r| r > 0)
                 && let Some(step) = left.next(s, u)
             {
@@ -49,19 +58,32 @@ fn mana(s: &Search<'_>, plan: &mut Plan, left: &mut Left, late: bool) -> bool {
             }
         }
         if !moved {
-            return (0..s.q.uses.len()).filter(turn).all(|u| left.reps(u) == 0);
+            return true;
         }
     }
 }
 
 impl Left {
-    fn reps(&self, u: usize) -> u8 {
+    /// Everything `s` settled on.
+    pub(super) fn of(s: &Search<'_>) -> Self {
+        let helper = |&x: &usize| {
+            let p = s.tap_of(x);
+            p != NONE && user(p).is_some_and(|u| p != own(u.into()))
+        };
+        Self {
+            reps: s.reps,
+            tap: (0..OBJS).filter(helper).fold(0, |m, x| m | 1 << x),
+            here: u32::MAX,
+        }
+    }
+
+    pub(super) fn reps(&self, u: usize) -> u8 {
         self.reps.get(u).copied().unwrap_or(0)
     }
 
     /// Makes one activation of `u` (all of them when it takes no object), if what it takes is
     /// free to go.
-    fn next(&mut self, s: &Search<'_>, u: usize) -> Option<Step> {
+    pub(super) fn next(&mut self, s: &Search<'_>, u: usize) -> Option<Step> {
         let a = super::use_of(s.q, u as u8);
         let takes = (0..TAKES).any(|k| s.take(u, k).0 > 0);
         let times = if takes { 1 } else { self.reps(u) };
@@ -69,7 +91,7 @@ impl Left {
         for how in [How::Tap, How::Leave, How::Exile, How::Yard] {
             for (k, t) in took.iter_mut().enumerate() {
                 let (n, from, h) = s.take(u, k);
-                if n == 0 || h != how {
+                if (n > 0, h) != (true, how) {
                     continue;
                 }
                 let p = part(u, k);
@@ -77,7 +99,10 @@ impl Left {
                     How::Tap => s.tap_of(x) == p && self.tap >> x & 1 != 0,
                     _ => s.leave_of(x) == p && self.done(s, x, (u, times), tapped),
                 };
-                *t = bits(from & self.here)
+                let [first, then, rest] = self.turns(s, (u, times), how, from & self.here);
+                *t = bits(first)
+                    .chain(bits(then))
+                    .chain(bits(rest))
                     .filter(given)
                     .take(n.into())
                     .fold(0, |m, x| m | 1 << x);
@@ -107,6 +132,20 @@ impl Left {
             times,
             took,
         })
+    }
+
+    /// The objects `from` that ability `u` may take, in the order it takes them: first what stands
+    /// in the way of the least. Tapped: what then leaves for this same cost, then what leaves at
+    /// all, then the rest.
+    fn turns(&self, s: &Search<'_>, u: (usize, u8), how: How, from: u32) -> [u32; 3] {
+        if how != How::Tap {
+            return [from, 0, 0];
+        }
+        let away = |x: &usize| user(s.leave_of(*x));
+        let soon = |x: &usize| away(x) == Some(u.0 as u8) && self.done(s, *x, u, 1 << x);
+        let first = set(bits(from).filter(soon));
+        let leaves = set(bits(from).filter(|x| away(x).is_some()));
+        [first, leaves & !first, from & !leaves & !first]
     }
 
     /// Whether `x` is used for nothing more once `now` (an ability and how often) is activated,
