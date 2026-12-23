@@ -409,3 +409,24 @@ fn mandatory_and_optional_draw_replacement_omits_done() {
         );
     });
 }
+
+/// Two shields of one source that prevent the same are one option; one that has less left is not (CR 615.7).
+#[test]
+fn shields_with_the_same_left_are_twins() {
+    use gx_state::store::d07_replacement::{ReplEntry, Shield};
+    let row = |remaining| Shield {
+        source: 9,
+        remaining,
+        ..Shield::ZERO
+    };
+    let rows = [row(1), row(1), row(2)];
+    let entry = |shield| ReplEntry {
+        shield,
+        ..ReplEntry::ZERO
+    };
+    let twins = |a, b| super::replace_order::twins(&rows, &entry(a), &entry(b));
+    assert!(twins(0, 1));
+    assert!(!twins(0, 2));
+    let none = gx_view::repl_index::NIL;
+    assert!(!twins(none, none), "two effects that are no shields");
+}

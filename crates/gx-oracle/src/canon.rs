@@ -129,7 +129,8 @@
 //! `purpose` is `0`. When every applicable effect is optional (CR 614.1, 702.52a, 121.6), one more
 //! option `DONE` (`act::DONE`, sorting after every `REPLACE`) declines all of them so none applies
 //! to the event; a lone optional effect is posed as `REPLACE` and `DONE`. Two regeneration shields
-//! of one source (CR 701.19a) are one option: whichever is used up, the same is left. Two other
+//! of one source (CR 701.19a) are one option: whichever is used up, the same is left; so are two of
+//! its prevention shields that have the same left to prevent (CR 615.7). Two other
 //! applicable effects of one source have no form yet: the adapter stops with `X unencodable`. The
 //! commander's return (CR 903.9a) stays the `YES` / `NO` choose.
 //!

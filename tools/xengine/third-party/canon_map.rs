@@ -2847,6 +2847,27 @@ impl<K: Copy + Eq> PendingReplace<K> {
     }
 }
 
+/// What a pick of permanents to untap offers of those partner B would take: the tapped ones, since no other can be untapped
+/// (CR 701.26b, 608.2d). `Err`: it must take one and none is tapped, so that one is taken unasked and nothing changes.
+pub fn untap_picks(addable: &[bool], tapped: &[bool], complete: bool) -> Result<Vec<bool>, usize> {
+    let open: Vec<bool> = addable.iter().zip(tapped).map(|(&a, &t)| a && t).collect();
+    match addable.iter().position(|&a| a) {
+        Some(first) if !complete && !open.contains(&true) => Err(first),
+        _ => Ok(open),
+    }
+}
+
+/// The first of each group of twins among `n` items, in order.
+pub fn without_twins(n: usize, twins: &dyn Fn(usize, usize) -> bool) -> Vec<usize> {
+    let mut kept: Vec<usize> = Vec::new();
+    for i in 0..n {
+        if !kept.iter().any(|&j| twins(j, i)) {
+            kept.push(i);
+        }
+    }
+    kept
+}
+
 /// Poses a `REPLACE` decision (CR 616.1, 614.1, 702.52a, 121.6): one `act::REPLACE` per candidate
 /// `(source_ref, owner)` targeting `affected` (`b`), plus `act::DONE` when `all_optional` is true.
 /// Returns `Some(i)` for the chosen candidate index, or `None` for `DONE`.

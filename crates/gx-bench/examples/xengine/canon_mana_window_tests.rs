@@ -198,7 +198,11 @@ fn tap_reserve_bar_excludes_source_from_mana_plan() {
 #[test]
 fn cap_exceeded_falls_back_and_notes_exception_without_stopping() {
     let board: Vec<(u32, u16)> = (0..25u32).map(|k| (300 + k, CARD_GLADE)).collect();
-    let res = run_edge(CARD_G_BOLT, &board, false, true, false);
+    // A source with a counter is like no other, so none is spare.
+    let how = (false, true, false);
+    let res = run_book_after(&EdgeBook::new(), CARD_G_BOLT, &board, how, |s, _, b| {
+        b.slots.iter().for_each(|&slot| put_counters(s, slot, 9, 1));
+    });
     assert!(
         !res.stopped,
         "mana plan cap fallback must be a note, not a stop"

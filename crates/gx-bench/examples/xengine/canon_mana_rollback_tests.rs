@@ -130,7 +130,8 @@ fn unpayable_mana_window_stops_once_with_mana_plan_unpayable() {
 
 #[test]
 fn reposed_cast_after_a_greedy_fallback_stops_once() {
-    // 26 lands exceed the planner's 24-source cap, so the window takes the
+    // 26 lands exceed the planner's 24-source cap (a counter on each: a source
+    // with counters is like no other, so none is spare), so the window takes the
     // greedy fallback. A rolled-back cast (601.2h) leaves the state at its mark,
     // which poses the identical priority decision again; the driver must stop
     // instead of re-answering it until the decision cap.
@@ -141,7 +142,9 @@ fn reposed_cast_after_a_greedy_fallback_stops_once() {
         &board,
         false,
         true,
-        |sess, dec, _| {
+        |sess, dec, board| {
+            let slots = board.slots.iter();
+            slots.for_each(|&slot| put_counters(sess, slot, 9, 1));
             let mut s = saved.borrow_mut();
             s.prio = Some(dec);
             s.state = Some((Box::new(*sess.g), Box::new(*sess.d), Box::new(*sess.x)));
@@ -187,13 +190,11 @@ struct Saved {
 }
 
 #[test]
-fn greedy_fallback_pays_a_branched_source_in_the_needed_colour() {
+fn a_branched_source_pays_in_the_colour_it_adds_now() {
     // A {R}{G} spell with one {G} land and one land whose single ability
-    // branches between a red and a green arm. The plan can name a branch's unit
-    // only when both arms add the same type (CR 605.3a), so this source is the
-    // greedy payment's: it must name the colour the locked total needs, because
-    // tapping that source for the other colour strands it, the payment fails
-    // and the cast rolls back.
+    // branches between a red and a green arm. The arms guarantee no one unit
+    // (CR 605.3a), so the plan reads what the source adds on this board, off a
+    // copy of the game, and pays without the greedy fallback.
     let (stopped, trace, cast, tapped, fallbacks) = with_edge_cast(
         CARD_RG_BOLT,
         &[(300, CARD_SPLIT), (301, CARD_GLADE)],
@@ -213,7 +214,7 @@ fn greedy_fallback_pays_a_branched_source_in_the_needed_colour() {
             (sess.stopped, trace, stack_busy(sess), tapped, fallbacks)
         },
     );
-    assert!(!stopped, "the fallback must pay, not stop:\n{trace}");
+    assert!(!stopped, "the plan must pay, not stop:\n{trace}");
     assert!(
         cast,
         "expected the cast to commit and sit on the stack:\n{trace}"
@@ -221,11 +222,11 @@ fn greedy_fallback_pays_a_branched_source_in_the_needed_colour() {
     assert_eq!(
         unencodable_records(&trace, "mana plan unpayable"),
         0,
-        "a payable fallback is not unpayable:\n{trace}"
+        "a payable window is not unpayable:\n{trace}"
     );
     assert_eq!(
-        fallbacks, 1,
-        "the plan refuses a cross-colour branch, so one fallback note:\n{trace}"
+        fallbacks, 0,
+        "the plan reads the arm the board takes:\n{trace}"
     );
     assert!(
         tapped[0] && tapped[1],

@@ -8,10 +8,11 @@ use gx_prog::filter::Filter;
 use gx_prog::format::FormatId;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, FlexPip, Leg, Spell, Timing, leg};
-use gx_state::event::{EmitStore, Event, mana as unit};
+use gx_state::event::{EmitStore, Event, EventKind, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
+use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program};
@@ -712,14 +713,37 @@ fn run_book<P: Program>(
     book: &P,
     spell_card: u16,
     board: &[(u32, u16)],
+    how: (bool, bool, bool),
+) -> EdgeRun {
+    run_book_after(book, spell_card, board, how, |_, _, _| {})
+}
+
+/// Puts `n` counters of `kind` on the permanent in `slot`.
+pub(super) fn put_counters<P: Program>(s: &mut CanonSession<'_, P>, slot: u16, kind: u32, n: u32) {
+    let incarnation = EmitStore::regions(s.g).slots[usize::from(slot)].incarnation;
+    let at = ObjRef { slot, incarnation };
+    let mut env = Env::new(&mut s.rng, s.book, &mut *s.x);
+    let mut log = ();
+    let mut cx = Ctx::<NoJournal, (), St, _>::new(s.g, s.d, &mut log, &mut env);
+    let ev = Event::new(EventKind::AddCounters, cx.batch().expect("batch"));
+    let ev = ev.with_a(at.to_u32()).with_c(kind | n << 8);
+    cx.emit_with(&ev, &[]).expect("counters");
+}
+
+/// [`run_book`] with `pre` run on the board before the cast.
+fn run_book_after<P: Program>(
+    book: &P,
+    spell_card: u16,
+    board: &[(u32, u16)],
     (activate, record_trace, arm_alloc): (bool, bool, bool),
+    pre: impl FnOnce(&mut CanonSession<'_, P>, Decision, &EdgeBoard),
 ) -> EdgeRun {
     with_book_cast(
         book,
         spell_card,
         board,
         (activate, record_trace),
-        |_, _, _| {},
+        pre,
         move |sess, mut o, b| {
             let armed = arm_alloc.then(gx_alloc::check::arm);
             for _ in 0..64 {

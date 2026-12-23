@@ -2567,4 +2567,21 @@ fn a_play_taken_back_is_one_line_with_the_questions_in_between() {
     assert_eq!(play.taken_back(3, false), Some(format!("T\t3\t7\t1\t{}\t150\tglue\t{steps}", act::CAST)));
     (0..2 * Play::STEPS).for_each(|_| play.step("PayCosts", "Pass"));
     assert_eq!(play.steps.len(), Play::STEPS);
+
+/// Two shields of one source with the same left are one option of a replacement order (CR 615.7); others stay.
+#[test]
+fn a_twin_of_an_earlier_replacement_is_left_out() {
+    let kinds = ["shield 1", "other", "shield 1", "shield 2"];
+    assert_eq!(without_twins(4, &|i, j| kinds[i] == kinds[j]), [0, 1, 3]);
+}
+
+/// "Untap a creature you control" offers tapped creatures only; with none tapped nobody is asked (CR 701.26b, 608.2d).
+#[test]
+fn an_untap_that_must_take_one_asks_only_among_tapped_ones() {
+    let all = [true, true, true];
+    assert_eq!(untap_picks(&all, &[false, true, true], false), Ok(vec![false, true, true]));
+    assert_eq!(untap_picks(&all, &[false; 3], false), Err(0));
+    assert_eq!(untap_picks(&[false, true, true], &[false; 3], false), Err(1));
+    assert_eq!(untap_picks(&all, &[false; 3], true), Ok(vec![false; 3]), "up to N: it may stop");
+    assert_eq!(untap_picks(&[false; 3], &[true; 3], false), Ok(vec![false; 3]), "nothing can be added");
 }

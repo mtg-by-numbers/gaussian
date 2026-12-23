@@ -44,6 +44,7 @@ pub(super) fn object_cost(ab: &Ability<'_>, sacrifice: bool) -> bool {
             leg::TAP_UNTAPPED
                 | leg::DISCARD
                 | spell_legs::EXILE_FROM_GRAVEYARD
+                | spell_legs::FORAGE
                 | leg::REMOVE_COUNTERS_SELF
         ) || (sacrifice && sacrifices(k))
     };
@@ -82,7 +83,10 @@ impl<P: Program> CanonSession<'_, P> {
                 taken.set.push(r);
             }
         }
-        reps
+        // One Food pays a forage as three cards do (CR 701.61a), and the engine
+        // offers no ability whose cost cannot be paid.
+        let forage = ab.costs.iter().any(|l| l.kind == spell_legs::FORAGE);
+        reps.max(u8::from(forage))
     }
 
     /// Remembers that `code`, the step about to be taken in payment window `d`,
