@@ -104,6 +104,35 @@ pub struct RefTable {
     dealt: Vec<u16>,
     created: BTreeMap<(u16, u16), (u16, u8)>,
     next_created: u16,
+    /// The batch that made the object in each slot, for objects that have no ref yet.
+    made: BTreeMap<u16, u16>,
+}
+
+/// Puts the objects one event made (the same batch, side by side) together by kind, the kinds in
+/// the order it first made them; everything else keeps its place. The tokens of one event enter
+/// at the same time, and only their timestamps have an order, which neither engine asks for (CR
+/// 613.7m), so the contract names one.
+fn group_kinds<T: Copy>(
+    objs: &mut [T],
+    batch: impl Fn(&T) -> Option<u16>,
+    kind: impl Fn(&T) -> u32,
+) {
+    let mut at = 0;
+    while at < objs.len() {
+        let b = batch(&objs[at]);
+        let run = objs[at..].iter().take_while(|o| batch(o) == b).count();
+        if b.is_some() {
+            let of = &mut objs[at..at + run];
+            let mut first: Vec<u32> = Vec::new();
+            for o in of.iter() {
+                if !first.contains(&kind(o)) {
+                    first.push(kind(o));
+                }
+            }
+            of.sort_by_key(|o| first.iter().position(|&k| k == kind(o)));
+        }
+        at += run;
+    }
 }
 
 /// A triggered or activated ability on the stack (CR 113): a slot with no card
@@ -120,14 +149,21 @@ impl RefTable {
             dealt: vec![REF_NONE; n_slots],
             created: BTreeMap::new(),
             next_created: 0,
+            made: BTreeMap::new(),
         }
     }
 
+    /// Notes the batch that made the object in each slot.
+    pub fn note_made(&mut self, made: impl Iterator<Item = (u16, u16)>) {
+        self.made.extend(made);
+    }
+
     /// Scans live non-dealt objects on battlefield and stack and assigns
-    /// `0x4000 + n` in ascending `(timestamp, slot)` creation order.
+    /// `0x4000 + n` in ascending `(timestamp, slot)` creation order, the objects one event made
+    /// together by kind ([`group_kinds`]).
     pub fn sync_created(&mut self, g: &mut St) {
         let r = EmitStore::regions(g);
-        let mut fresh: Vec<(u32, u16, u16, u8)> = Vec::new();
+        let mut fresh: Vec<(u32, u16, u16, u8, u32)> = Vec::new();
         for z in [zone::battlefield(r.n), zone::stack(r.n)] {
             for &slot in zone::segment(r.order, r.zones, r.index, z) {
                 let Some(sl) = r.slots.get(usize::from(slot)) else {
@@ -140,12 +176,15 @@ impl RefTable {
                 }
                 let key = (slot, sl.incarnation);
                 if !self.created.contains_key(&key) {
-                    fresh.push((sl.timestamp, slot, sl.incarnation, sl.owner()));
+                    let kind = u32::from(sl.card) | u32::from(sl.face) << 16;
+                    fresh.push((sl.timestamp, slot, sl.incarnation, sl.owner(), kind));
                 }
             }
         }
         fresh.sort_unstable();
-        for (_, slot, inc, owner) in fresh {
+        group_kinds(&mut fresh, |o| self.made.get(&o.1).copied(), |o| o.4);
+        self.made.clear();
+        for (_, slot, inc, owner, _) in fresh {
             let key = (slot, inc);
             if !self.created.contains_key(&key) && self.next_created < (REF_NONE - CREATED_BASE) {
                 self.created

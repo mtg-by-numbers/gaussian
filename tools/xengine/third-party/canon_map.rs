@@ -769,6 +769,17 @@ pub fn taps_untapped(text: &str) -> bool {
     text.lines().filter_map(|l| l.split_once(": ")).any(|(cost, _)| !cost.contains(['"', '(']) && cost.to_ascii_lowercase().contains(" untapped "))
 }
 
+/// Whether `text`, of one ability, is a mana ability whose cost has a forage (CR 701.61a, 605.1a).
+pub fn forages_for_mana(text: &str) -> bool {
+    text.split_once(": ").is_some_and(|(cost, effect)| effect.starts_with("Add ") && cost.split(", ").any(|c| c.eq_ignore_ascii_case("forage")))
+}
+
+/// Whether a forage can be paid by a player with `foods` Foods free for it and `cards` cards in the graveyard: it
+/// sacrifices one Food or exiles three cards (CR 701.61a).
+pub fn can_forage(foods: usize, cards: usize) -> bool {
+    foods > 0 || cards >= 3
+}
+
 /// Whether a split ability line is one [`printed_cost`] counts: a station line, or an activated non-mana ability.
 fn is_printed(&(cost, effect): &(&str, &str)) -> bool {
     // A station line is an activated ability (CR 702.184a), its cost in its reminder text.
@@ -2854,6 +2865,23 @@ impl<K: Copy + Eq> PendingReplace<K> {
         *slot = None;
         None
     }
+}
+
+/// The order in which objects made during play take their refs (`canon.rs` "Object ref"), as places in `made`: `(object id,
+/// name)`, ids rising. Objects with ids next to each other were made by one event (anything put on the stack in between
+/// takes an id of its own); they are numbered kind by kind, the kinds in the order they were first made.
+pub fn creation_order(made: &[(u32, String)]) -> Vec<usize> {
+    let mut order: Vec<usize> = Vec::with_capacity(made.len());
+    let mut at = 0;
+    while at < made.len() {
+        let run = (at + 1..made.len()).take_while(|&i| made[i].0 == made[i - 1].0 + 1).count() + 1;
+        let first = |i: usize| (at..i).find(|&j| made[j].1 == made[i].1).unwrap_or(i);
+        let mut of: Vec<usize> = (at..at + run).collect();
+        of.sort_by_key(|&i| first(i));
+        order.extend(of);
+        at += run;
+    }
+    order
 }
 
 /// What a pick of permanents to untap offers of those partner B would take: the tapped ones, since no other can be untapped

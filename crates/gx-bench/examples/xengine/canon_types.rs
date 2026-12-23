@@ -17,6 +17,10 @@ use super::{Cand, CanonSession};
 use crate::canon_adapter::St;
 use crate::canon_state::CountingRng;
 
+/// The bit of an `OPTION` frame's upper `filter` byte that marks a payment of one or more (`gx-core`
+/// `control::choose::option`, `SOME_FLAG`).
+const PAY_SOME: u8 = 0x04;
+
 impl<P: Program> CanonSession<'_, P> {
     /// A chosen creature type (CR 205.3m, 614.1c) as `MODE` over its place in
     /// the contract's creature-type list (`creature_types.tsv`: the names in
@@ -134,7 +138,7 @@ impl<P: Program> CanonSession<'_, P> {
     /// A plain choose (CR 608.2d) by its kind: a damage or object count, an
     /// object pick, a colour, a creature type or an attacking band choice.
     pub(super) fn encode_plain_choose(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
-        let (fkind, fpc, ckind) = {
+        let (fkind, fpc, ckind, some) = {
             let r = EmitStore::regions(self.g);
             let f = frame_at(r.frames, r.control.used, d.frame)?;
             let ckind = (f.kind == FrameKind::Choose)
@@ -144,7 +148,11 @@ impl<P: Program> CanonSession<'_, P> {
                         .map(|&c| c & 0x0f)
                 })
                 .flatten();
-            (f.kind, f.pc, ckind)
+            let some = r
+                .frames
+                .get(usize::from(f.at) + offset_of!(FrameChoose, filter) + 1)
+                .is_some_and(|b| b & PAY_SOME != 0);
+            (f.kind, f.pc, ckind, some)
         };
         if fkind == FrameKind::DeclareAttackers && fpc == combat::attack::pc::BAND {
             return self.encode_band(codes);
@@ -157,6 +165,19 @@ impl<P: Program> CanonSession<'_, P> {
             // enumerated ask, its ordinal as a mode.
             // Which defender a creature put onto the battlefield attacking attacks (CR 508.4, 508.7).
             Some(choose::kind::OPTION) if self.asks_defender(d) => self.encode_defenders(codes),
+            // A payment of one or more (CR 107.14, 118.12): paying nothing is the number 0, as the contract
+            // writes a payment of any amount.
+            Some(choose::kind::OPTION) if some => {
+                self.encode_modes(codes)?;
+                for c in self
+                    .cands
+                    .iter_mut()
+                    .filter(|c| unpack(c.code).act == act::DONE)
+                {
+                    c.code = pack(act::MODE, 0, 0, 0, 0);
+                }
+                Some(())
+            }
             // One or more of the numbered options (CR 608.2d, 105.1) is one pick list: the unchosen
             // options as modes, then done once enough are picked.
             Some(choose::kind::OPTION) if codes.iter().any(|&c| decode(c) == Action::Done) => {

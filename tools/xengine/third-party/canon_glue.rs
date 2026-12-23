@@ -425,7 +425,18 @@ fn sacrifices_activated(game: &Game, me: PlayerId, q: &ActionOption, o: &ActionO
         && game.chars(active).abilities().nth(o.index as usize).is_some_and(
             |ab| matches!(game.cards.ability(ab), AbilityDef::Activated(d) if sacrifices_another(game, active, d) && activations(game, me, d, active, Some(qs)) == 0),
         );
-    taken || (own && ((a.cost.sacrifices_self() && qs == active) || (sacrifices_another(game, qs, a) && activations(game, me, a, qs, Some(active)) == 0)))
+    taken || (own && ((a.cost.sacrifices_self() && qs == active) || (sacrifices_another(game, qs, a) && activations(game, me, a, qs, Some(active)) == 0) || forages_only(game, me, a, active)))
+}
+
+/// Whether mana ability `a` costs a forage `me` could pay with nothing but `but` (CR 701.61a).
+fn forages_only(game: &Game, me: PlayerId, a: &ActivatedDef, but: ObjectId) -> bool {
+    if !crate::canon_map::forages_for_mana(a.text) {
+        return false;
+    }
+    let card = |o: ObjectId| game.cards.get(game.state.obj(o).card);
+    let food = |&&p: &&ObjectId| p != but && game.state.obj(p).controller == me && format!("{:?}", card(p).subtypes).contains("Food");
+    let foods = game.state.zone(Zone::BATTLEFIELD).iter().filter(food).count();
+    !crate::canon_map::can_forage(foods, game.state.zone(Zone::graveyard(me)).len())
 }
 
 /// Whether ability `a` of `source` costs the sacrifice of a permanent its controller chooses. Partner B marks a cost that
@@ -1595,8 +1606,8 @@ impl Canon {
     }
 
     /// Gives each permanent made during play that has no ref yet the next created ref, in the order the engine
-    /// made them (object ids rise), before a request names any: a token that is not shown at once still takes
-    /// its place in creation order (`0x4000 + n`, as gaussian counts).
+    /// made them (object ids rise), those of one event kind by kind ([`creation_order`]), before a request names any: a
+    /// token that is not shown at once still takes its place in creation order (`0x4000 + n`, as gaussian counts).
     fn mint_created(&mut self, game: &Game) {
         self.follow(game);
         // A copy of a spell is made on the stack (CR 707.10), and is one too.
@@ -1604,8 +1615,10 @@ impl Canon {
         let made = game.state.zone(Zone::BATTLEFIELD).iter().chain(copies);
         let mut fresh: Vec<ObjectId> = made.copied().filter(|&o| self.refs.get(o).is_none()).collect();
         fresh.sort_by_key(|o| o.0);
-        for o in fresh {
-            self.refs.get_or_create(o, 0);
+        let kinds: Vec<(u32, String)> =
+            fresh.iter().map(|&o| (o.0, game.cards.get(game.state.obj(o).card).name.to_string())).collect();
+        for i in creation_order(&kinds) {
+            self.refs.get_or_create(fresh[i], 0);
         }
     }
 
@@ -3111,7 +3124,9 @@ impl Canon {
         // Nor does a permanent sacrificed for the ability's own cost pay via a self-sacrificing mana ability (CR 601.2g-h).
         if let Some(own) = self.own_sac {
             let self_sac: Vec<bool> = opts.iter().map(|q| q.is_some_and(|q| mana_ability(game, q).is_some_and(|a| a.cost.sacrifices_self()))).collect();
-            let keep = sources_without_double_sacrifice(&srcs, &self_sac, Some(own));
+            let mut keep = sources_without_double_sacrifice(&srcs, &self_sac, Some(own));
+            let forages = |q: &ActionOption| mana_ability(game, q).zip(p.paying).is_some_and(|(a, active)| forages_only(game, me, a, active));
+            keep.iter_mut().zip(&opts).for_each(|(k, q)| *k &= !q.is_some_and(forages));
             let mut it = keep.iter();
             srcs.retain(|_| *it.next().unwrap_or(&true));
             let mut it = keep.iter();

@@ -78,6 +78,8 @@ pub(super) struct ManaPlan {
     pub(super) trial: Option<Decision>,
     /// The payment window being planned, to try a source in (`canon_mana_extra.rs`).
     pub(super) window: Option<Decision>,
+    /// The payment window the plan is made for (`canon_mana_objects.rs`).
+    pub(super) pays_for: Option<Decision>,
     /// The types of the units its sources choose (`canon_mana_each.rs`).
     pub(super) each: each::Choosing,
 }
@@ -95,6 +97,7 @@ impl ManaPlan {
             expect: u32::MAX,
             trial: None,
             window: None,
+            pays_for: None,
             each: each::Choosing::NONE,
         }
     }
@@ -540,7 +543,10 @@ impl<P: Program> CanonSession<'_, P> {
                 continue;
             };
             let objects = object_cost(&ab, sacrifice);
-            if !(objects || tap_only(&ab, sacrifice)) || !ab.effect.targets.is_empty() {
+            if !(objects || tap_only(&ab, sacrifice))
+                || !ab.effect.targets.is_empty()
+                || !self.forages(seat, slot, &ab)
+            {
                 continue;
             }
             let life = life_cost(&ab);

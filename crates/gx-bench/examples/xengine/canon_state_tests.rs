@@ -84,3 +84,25 @@ fn command_zone_object_takes_no_created_ref() {
     // The marker still has none afterwards (a trigger's source is REF_NONE).
     assert_eq!(refs.ref_and_owner_of_objref(&mut g, marker), None);
 }
+
+/// The objects one event made are put together by kind, in the order the kinds were first made; objects of different
+/// events, and those whose event is not known, keep their order.
+#[test]
+fn tokens_of_one_event_are_numbered_by_kind() {
+    let order = |objs: &[(Option<u16>, u32)]| {
+        let mut v: Vec<(usize, Option<u16>, u32)> = objs
+            .iter()
+            .enumerate()
+            .map(|(i, o)| (i, o.0, o.1))
+            .collect();
+        super::group_kinds(&mut v, |o| o.1, |o| o.2);
+        v.iter().map(|o| o.0).collect::<Vec<_>>()
+    };
+    let set = |b| [(b, 7), (b, 5), (b, 9)];
+    let one = [set(Some(1)), set(Some(1))].concat();
+    assert_eq!(order(&one), [0, 3, 1, 4, 2, 5]);
+    let two = [set(Some(1)), set(Some(2))].concat();
+    assert_eq!(order(&two), [0, 1, 2, 3, 4, 5]);
+    let unknown = [set(None), set(None)].concat();
+    assert_eq!(order(&unknown), [0, 1, 2, 3, 4, 5]);
+}
