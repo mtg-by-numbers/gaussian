@@ -406,7 +406,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         // A mana ability splits per type first ([`mana_choices`]); else chosen on resolution.
         e if mana::is_line(e) => mana::line_of(e, c, t)?,
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
-        Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
+        Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, c, t)?,
         Effect::Continuous(x) => crate::effects::line(x, c, t)?,
         Effect::If { .. }
         | Effect::May(_)

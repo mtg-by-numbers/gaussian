@@ -35,6 +35,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::RevealHand
             | CostPart::PayEnergy(_)
             | CostPart::PayEnergyAnyAmount
+            | CostPart::PayEnergyOneOrMore
             | CostPart::CollectEvidence(_)
             | CostPart::Blight(_) => {}
             // Counters on the source name no target (CR 118.3).
