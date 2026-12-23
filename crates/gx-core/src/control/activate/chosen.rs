@@ -116,7 +116,7 @@ fn units_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             bar.lost.as_ref(),
             bar.outer_reserved(),
         ),
-        (0, 0),
+        bar.spends(0),
         (&mut s, None, None),
     )?;
     Ok(s.units())
@@ -329,7 +329,7 @@ fn try_first_chosen_body<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                     after.lost.as_ref(),
                     bar.outer_reserved(),
                 ),
-                (0, 0),
+                bar.spends(0),
                 (&mut s, None, None),
             )?;
             let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));

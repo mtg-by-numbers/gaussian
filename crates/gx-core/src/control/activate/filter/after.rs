@@ -48,7 +48,7 @@ impl After {
             cx,
             p.seat,
             without,
-            (life_cost(ab), 0),
+            p.bar.spends(life_cost(ab)),
             (&mut to.s, None, None),
         )?;
         let prog = cx.env.derive.prog;

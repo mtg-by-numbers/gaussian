@@ -185,7 +185,7 @@ fn keeps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut sup = Supply::of([0; unit::CELLS]);
     let skip = [Some(slot), Some(s), win.bar.reserved(), None];
     let without = (skip, win.bar.lost.as_ref(), win.bar.outer_reserved());
-    try_potential_into_without_life(cx, seat, without, (0, 0), (&mut sup, None, None))?;
+    try_potential_into_without_life(cx, seat, without, win.bar.spends(0), (&mut sup, None, None))?;
     let src = (chosen_ty(cx, s), mana::slot_is_snow(&*cx.d, s));
     merge_all(cx, &mut sup.cells, other, seat, Some(s), src);
     let mut adds = [0u32; unit::CELLS];

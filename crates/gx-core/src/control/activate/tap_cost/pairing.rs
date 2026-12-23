@@ -92,13 +92,23 @@ pub(in crate::control::activate) fn again<
         let skip = Tapped([bar.reserved(), (!stays).then_some(slot)], &tapped);
         let how = (skip, Some(&lost), bar.outer_reserved());
         let (mut s, mut met) = (Supply::of([0; unit::CELLS]), Met::new());
-        try_potential_into_without_life(cx, seat, how, (life, 0), (&mut s, Some(&mut met), None))?;
+        try_potential_into_without_life(
+            cx,
+            seat,
+            how,
+            bar.spends(life),
+            (&mut s, Some(&mut met), None),
+        )?;
         let (made, m) = made_by(cx, seat, (slot, at, group), true)?;
         let (made, mut rest) = (made.get(..m).unwrap_or(&[]), group);
         if !strike(made, &mut rest, &s, (total, admit)) {
-            pays_for_taps(cx, (seat, how.0, how.1, how.2), (life, 0), &met, &mut |s| {
-                strike(made, &mut rest, s, (total, admit))
-            })?;
+            pays_for_taps(
+                cx,
+                (seat, how.0, how.1, how.2),
+                bar.spends(life),
+                &met,
+                &mut |s| strike(made, &mut rest, s, (total, admit)),
+            )?;
         }
         if rest != 0 && !gx_state::mutant::on("pay-window-short-walk-unsaid") {
             // A walk can count a tap cost short, and no pairing then shows it: what the

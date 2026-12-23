@@ -83,7 +83,7 @@ pub(crate) fn try_first_tapping<J: Journal, L: FullLog + ?Sized, G: GameStore, C
                     bar.lost.as_ref(),
                     bar.outer_reserved(),
                 ),
-                (0, 0),
+                bar.spends(0),
                 (&mut s, None, None),
             )?;
             let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));

@@ -67,7 +67,7 @@ impl SacCache {
                     bar.lost.as_ref(),
                     bar.outer_reserved(),
                 ),
-                (extra_life, 0),
+                bar.spends(extra_life),
                 (&mut sup, Some(&mut self.met), None),
             )?;
             self.cached = Some((slot, extra_life, sup));
@@ -89,7 +89,7 @@ impl SacCache {
                         bar.lost.as_ref(),
                         bar.outer_reserved(),
                     ),
-                    (0, 0),
+                    bar.spends(0),
                     (&mut s, Some(&mut self.met), None),
                 )?;
                 s

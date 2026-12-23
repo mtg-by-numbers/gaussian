@@ -1,0 +1,39 @@
+# An ability costs {G} and 2 life, and a land pays the {G}. At 3 life its payment window does not offer
+# the mana ability that costs 2 life: after it 1 life is left, and the cost can no longer be paid
+# (CR 119.4, 601.2g, 601.2h, 602.2b). The land pays, and 1 life is left.
+scenario a-payment-window-keeps-the-life-its-own-cost-takes
+cites 119.4 601.2g
+source cr-rule 119.4
+seats 2
+format duel
+tag activate mana cost life
+def "Blood Altar" artifact activated {G} "GAIN_LIFE ctx.controller, #1; RET" cost pay life 2 activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 2
+def "Fern Meadow" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Green Sieve" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+life p1 3
+card p1 battlefield "Blood Altar" as @altar
+card p1 battlefield "Fern Meadow" as @land
+card p1 battlefield "Green Sieve" as @sieve
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @altar 0
+
+[actions]
+p1 activate @altar ability 0
+
+[expect]
+not-offered activate @altar 1
+offered activate @land 0
+
+[actions]
+p1 activate @land ability 0
+p1 choose done
+
+[expect]
+life p1 1

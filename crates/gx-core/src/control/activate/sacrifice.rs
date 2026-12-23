@@ -488,7 +488,7 @@ fn lazy_base<'b, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                 cx,
                 seat,
                 ([bar.reserved(), None], Some(all), bar.outer_reserved()),
-                (0, 0),
+                bar.spends(0),
                 (&mut sup, None, None),
             )?;
             Ok(base.insert(sup))
