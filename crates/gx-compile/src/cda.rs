@@ -7,7 +7,9 @@
 //! size ([`Op::SetPtCount`], CR 604.3a), counted over the battlefield, the
 //! ability controller's hand, the graveyards, or the battlefield plus every graveyard
 //! ([`crate::count`], CR 107.1a); the other characteristic-defining parts
-//! keep their named refusals to size each remaining CDA piece in the census:
+//! keep their named refusals to size each remaining CDA piece in the census.
+//! The colours a card sets for itself never come here: they are its face's
+//! colours (`crate::layout`, CR 604.3, 105.2):
 //!
 //! | Change | Static (`!cda`) | CDA (`cda`) refusal | Layer |
 //! |---|---|---|---|
@@ -44,7 +46,7 @@ fn type_mask(v: &[CardType]) -> u16 {
 /// `gx_view::ce::part::Part::CHOSEN_COLOUR`.
 pub const CHOSEN_COLOUR: u8 = 1 << 7;
 
-fn colour_mask(v: &[Colour]) -> u8 {
+pub(crate) fn colour_mask(v: &[Colour]) -> u8 {
     v.iter().fold(0, |m, c| m | 1u8 << (*c as u8))
 }
 

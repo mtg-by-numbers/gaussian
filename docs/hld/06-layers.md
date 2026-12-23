@@ -700,6 +700,11 @@ count of one quality), and refuses the remaining CDA shapes by part
 `engine:cda count` for a count of any other shape, `engine:cda count colour`, `engine:cda count chosen colour`
 (a count that reads a colour) and `engine:cda count all hands` (every seat's hand), `engine:cda abilities`).
 
+The colours a card sets for itself ("is all colors", "is colorless"; CR 604.3, 105.2) are no layer part: they
+hold in every zone and nothing in layer 5 comes before them, so `gx-compile::layout` makes them the face's colours
+in place of its cost's, as for a printed devoid, and `layout::identity` counts them (CR 903.4). A card whose
+colours are no part of its identity is refused (`shape:cda colour identity`): the IR has no place for it.
+
 #### Static conditions (CR 611.3a, 604.1)
 
 A static ability may apply only while a condition holds. `ce` tests it once per

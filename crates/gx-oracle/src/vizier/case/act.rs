@@ -111,7 +111,8 @@ impl Reader<'_> {
             tail @ ..,
         ] = rest
         else {
-            return Err(uns("action:activate-form", s));
+            return Err(super::named::granted_ability(rest)
+                .unwrap_or_else(|| uns("action:activate-form", s)));
         };
         if w != "ability" || p != "printed" || *n < 1 {
             return Err(uns("action:activate-form", s));

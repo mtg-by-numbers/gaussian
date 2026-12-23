@@ -348,6 +348,8 @@ pub(super) fn abilities<'a>(
             {
                 crate::player_rule::seat_static(s, st, row)?;
             }
+            // CR 604.3: the face's own colours (`compile_rows`), no layer part.
+            Ability::Static(s) if super::colours::card_colours(s).is_some() => {}
             // CR 113.10, 614.1c: a granted riot, unleash or read ahead is an
             // entry grant of this face, not a layer part.
             Ability::Static(s) => static_row(s, st, row, granted)?,
