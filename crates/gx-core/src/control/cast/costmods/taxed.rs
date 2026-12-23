@@ -236,6 +236,12 @@ pub(in crate::control::cast) fn list<
     (specs, i, lookahead, by): (&[Target], usize, bool, u8),
     sink: &mut Sink,
 ) -> Result<(), StepError> {
+    // No card with a cost modifier: no candidate is asked about, and none is looked up.
+    if !cx.env.derive.prog.has_cost_mods() {
+        return listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
+            sink.push(code(class::CHOOSE, c))
+        });
+    }
     let done = sink.count() != 0;
     let out = refused(cx, f, (o, spell), (specs, i, lookahead), done)?;
     let held = |c: u32| {
