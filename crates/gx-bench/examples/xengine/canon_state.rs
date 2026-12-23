@@ -22,6 +22,8 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::{self, status};
 
+use crate::canon_created::Made;
+
 /// A copy of the store, `derived` and `Scratch`, on the heap.
 ///
 /// Each buffer is copied by a function of its own, so a debug build keeps one buffer-sized
@@ -106,6 +108,8 @@ pub struct RefTable {
     next_created: u16,
     /// The batch that made the object in each slot, for objects that have no ref yet.
     made: BTreeMap<u16, u16>,
+    /// The objects that left before they had a ref (slot, incarnation) and their owners, in the order they were made.
+    gone: Vec<((u16, u16), u8)>,
 }
 
 /// Puts the objects one event made (the same batch, side by side) together by kind, the kinds in
@@ -150,12 +154,35 @@ impl RefTable {
             created: BTreeMap::new(),
             next_created: 0,
             made: BTreeMap::new(),
+            gone: Vec::new(),
         }
     }
 
-    /// Notes the batch that made the object in each slot.
-    pub fn note_made(&mut self, made: impl Iterator<Item = (u16, u16)>) {
-        self.made.extend(made);
+    /// Notes the objects an answer made: the batch of each, and those that have left already.
+    pub fn note_made(&mut self, made: impl Iterator<Item = Made>) {
+        for m in made {
+            self.made.insert(m.slot, m.batch);
+            if let Some(incarnation) = m.gone() {
+                self.gone.push(((m.slot, incarnation), m.owner));
+            }
+        }
+    }
+
+    /// Gives a ref to each of `named` that left before it had one (a token that died before any
+    /// decision, CR 111.7), in the order they were made. One that no decision names gets none: the
+    /// other engine never sees it.
+    pub fn name_gone(&mut self, g: &mut St, named: &[ObjRef]) {
+        self.sync_created(g);
+        for &(key, owner) in &self.gone {
+            if named.iter().any(|o| (o.slot, o.incarnation) == key)
+                && !self.created.contains_key(&key)
+                && self.next_created < (REF_NONE - CREATED_BASE)
+            {
+                self.created
+                    .insert(key, (created_ref(self.next_created), owner));
+                self.next_created += 1;
+            }
+        }
     }
 
     /// Scans live non-dealt objects on battlefield and stack and assigns
@@ -241,6 +268,17 @@ impl RefTable {
         self.next_created += 1;
         self.created.insert(key, (r, owner));
         Some(r)
+    }
+
+    /// The owner of `obj` when it is an object of the command zone that has no ref: an emblem, whose
+    /// owner is the player who got it, or a dungeon (CR 114.1, 114.2, 309.4).
+    pub fn owner_of_nameless(&mut self, g: &mut St, obj: ObjRef) -> Option<u8> {
+        let r = EmitStore::regions(g);
+        let command = zone::command(r.n);
+        let slot = resolve(r.slots, obj)?;
+        let s = r.slots.get(usize::from(slot))?;
+        let owner = (s.zone == command).then(|| s.owner())?;
+        self.ref_of(g, slot).is_none().then_some(owner)
     }
 
     /// The dealt ref of `slot`, whatever is in it now; `None` for a slot no card

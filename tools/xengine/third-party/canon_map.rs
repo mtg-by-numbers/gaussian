@@ -2403,6 +2403,12 @@ pub fn placed_slots<T: Copy + Eq>(want: &[T], got: &[T]) -> Option<Vec<Option<us
     Some(slots)
 }
 
+/// The order of `n` triggers with trigger `i` first, the others as they are.
+pub fn order_from(n: usize, i: usize) -> Vec<u32> {
+    let (n, i) = (n as u32, i as u32);
+    std::iter::once(i).chain((0..n).filter(|&j| j != i)).collect()
+}
+
 /// The order trigger `0..places.len()` are numbered in before `order_occurrences` counts them (`canon.rs` grain rule 6,
 /// CR 603.3b, 603.2): by place among the source's triggers, then by event key (`subjects`, [`event_key`]), then by
 /// event order, which is the index. One source's instances of one printed ability so get the same index gaussian

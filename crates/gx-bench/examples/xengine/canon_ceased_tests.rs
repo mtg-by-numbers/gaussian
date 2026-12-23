@@ -18,6 +18,7 @@ use gx_state::event::{EmitStore, Event};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
+use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program};
@@ -363,5 +364,80 @@ fn a_stack_ability_takes_no_created_ref() {
             Some(0x4000),
             "the first token is the first created object"
         );
+    });
+}
+
+/// `#6675` (CR 114.1, 114.2): an emblem's trigger names no object either, but the emblem has an
+/// owner, and its option says so.
+#[test]
+fn an_emblems_trigger_orders_as_ref_none_with_its_owner() {
+    use gx_oracle::canon::REF_NONE;
+    let book = DiesBook::new();
+    with_session(&book, |sess, o| {
+        ceased_token_board(sess);
+        let dec: Decision = advance_to(sess, o, |_, d| d.kind == DecisionKind::TriggerOrder);
+        let emblem = {
+            let mut env = Env::new(&mut sess.rng, sess.book, &mut *sess.x);
+            let mut log = ();
+            let mut cx =
+                Ctx::<NoJournal, (), St, CountingRng>::new(sess.g, sess.d, &mut log, &mut env);
+            let b = cx.batch().expect("batch");
+            let to = pack_dest(zone::command(usize::from(SEATS)), Pos::Bottom);
+            let ev =
+                Event::zone_move(b, 310, to, Cause::Create).with_b(u32::from(CARD_PLAIN) | 2 << 24);
+            cx.emit_with(&ev, &[]).expect("create emblem")
+        };
+        {
+            let r = EmitStore::regions(sess.g);
+            for p in r.pending.iter_mut().filter(|p| p.source != 0) {
+                p.source = emblem.to_u32();
+            }
+        }
+        // As above, the engine refuses the answer to rows written by hand.
+        let _ = sess.handle_trigger_order(dec);
+        assert!(!sess.stopped, "no stop: {}", sess.out.trace);
+        let orders = posed(&sess.out.trace, kind::ORDER);
+        let first = orders.first().expect("an ORDER decision is posed");
+        let mut got: Vec<_> = opts_of(&sess.out.trace, first.k)
+            .into_iter()
+            .map(unpack)
+            .map(|u| (u.a, u.x, flag_owner(u.flags)))
+            .collect();
+        got.sort_unstable();
+        assert_eq!(got, [(REF_NONE, 0, Some(2)), (REF_NONE, 1, Some(2))]);
+    });
+}
+
+/// `#6675` (CR 111.7): a token that left before any decision has a ref only when a trigger names it,
+/// and those named together are numbered in the order they were made.
+#[test]
+fn a_token_that_is_gone_is_numbered_only_when_it_is_named() {
+    use crate::canon_created::Births;
+    let book = DiesBook::new();
+    with_session(&book, |sess, _| {
+        let gone = |slot| ObjRef {
+            slot,
+            incarnation: 6,
+        };
+        let mut births = Births::default();
+        let to = pack_dest(zone::battlefield(usize::from(SEATS)), Pos::Top);
+        let left = pack_dest(zone::graveyard(1), Pos::Top);
+        for (slot, at) in [(330, 0), (331, 1), (332, 2)] {
+            let made = Event::zone_move(4, u32::from(slot), to, Cause::Create).with_b(1 << 24);
+            births.zone_move(&made, at);
+            let dies = Event::zone_move(5, gone(slot).to_u32(), left, Cause::Sba);
+            births.zone_move(&dies, at + 3);
+        }
+        sess.refs.note_made(births.drain());
+        sess.refs.sync_created(sess.g);
+        let next = |sess: &mut CanonSession<'_, DiesBook>, slot| {
+            sess.refs.ref_and_owner_of_objref(sess.g, gone(slot))
+        };
+        assert_eq!(next(sess, 331), None);
+        sess.refs.name_gone(sess.g, &[gone(332), gone(330)]);
+        let (first, owner) = next(sess, 330).expect("named");
+        assert_eq!(owner, Some(1));
+        assert_eq!(next(sess, 332), Some((first + 1, Some(1))));
+        assert_eq!(next(sess, 331), None);
     });
 }

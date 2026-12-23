@@ -1383,7 +1383,7 @@ fn mana_action(o: &ActionOption, want: Option<usize>) -> Action {
 /// One game's canonical state: the session (policies, `k`, trace) and the refs the deal gave.
 pub struct Canon {
     pub sess: Session,
-    refs: RefMap<ObjectId>,
+    pub(crate) refs: RefMap<ObjectId>,
     /// The objects in the command zone as of the last [`Self::follow`] (a request's entry): see [`Self::r`].
     command_zone: Vec<ObjectId>,
     /// Objects of the rules' own made in no zone, and how many objects [`Self::follow`] has scanned for them.

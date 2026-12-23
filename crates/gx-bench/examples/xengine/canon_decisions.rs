@@ -197,7 +197,8 @@ impl<P: Program> CanonSession<'_, P> {
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
         self.cands.clear();
-        for (i, &c) in buf[..n].iter().enumerate() {
+        let mut pending = Vec::with_capacity(n);
+        for &c in &buf[..n] {
             let Action::Order { row } = decode(c) else {
                 self.stop_with(ExceptionClass::Unencodable, "non-order in TriggerOrder");
                 return Ok(Outcome::Decision(d));
@@ -206,6 +207,11 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "trigger row out of range");
                 return Ok(Outcome::Decision(d));
             };
+            pending.push((c, row, src_obj));
+        }
+        let sources: Vec<ObjRef> = pending.iter().map(|p| p.2).collect();
+        self.refs.name_gone(self.g, &sources);
+        for (i, &(c, row, src_obj)) in pending.iter().enumerate() {
             // An inherent trigger of a designation (CR 726.2, 727.2) has no
             // source object (CR 113.8): `REF_NONE` stands for it with no owner
             // flag, the way the other engine's option for it reads (its option
@@ -215,6 +221,9 @@ impl<P: Program> CanonSession<'_, P> {
             // table, not its reused slot (canon grain rule 10).
             let found = if src_obj == ObjRef::NONE {
                 Some((REF_NONE, None))
+            } else if let Some(owner) = self.refs.owner_of_nameless(self.g, src_obj) {
+                // An emblem has no ref either, but it has an owner (CR 114.2).
+                Some((REF_NONE, Some(owner)))
             } else {
                 self.refs.ref_and_owner_of_objref(self.g, src_obj)
             };
@@ -222,13 +231,29 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "trigger source has no ref");
                 return Ok(Outcome::Decision(d));
             };
-            let key = self.pending_event_key(row);
-            rows.push((src_ref, self.trigger_place(row), key));
+            rows.push((src_ref, self.trigger_place(row), 0));
             self.cands.push(Cand {
                 code: pack(act::ORDER, src_ref, 0, 0, owner_flag(owner)),
                 native_idx: i as u16,
                 native_code: c,
             });
+        }
+        // The objects the events name are read only where two triggers share a source and a place,
+        // the one case they order: reading one can give it a ref.
+        let tied = |i: usize| {
+            rows[..i]
+                .iter()
+                .any(|r| (r.0, r.1) == (rows[i].0, rows[i].1))
+        };
+        if (0..rows.len()).any(tied) {
+            let subjects: Vec<ObjRef> = pending
+                .iter()
+                .filter_map(|p| self.pending_subject(p.1))
+                .collect();
+            self.refs.name_gone(self.g, &subjects);
+            for (r, p) in rows.iter_mut().zip(&pending) {
+                r.2 = self.pending_event_key(p.1);
+            }
         }
         for (i, c) in self.cands.iter_mut().enumerate() {
             let before = order_index(rows, i);
@@ -238,6 +263,12 @@ impl<P: Program> CanonSession<'_, P> {
             return Ok(Outcome::Decision(d));
         };
         self.apply_native(&d, ch.native_idx)
+    }
+
+    /// The object the event of pending `row` names.
+    fn pending_subject(&mut self, row: u32) -> Option<ObjRef> {
+        let p = EmitStore::regions(self.g).pending.get(row as usize)?;
+        Some(ObjRef::from_u32(p.subject)).filter(|&o| o != ObjRef::NONE)
     }
 
     fn pending_source(&mut self, row: u32) -> Option<ObjRef> {

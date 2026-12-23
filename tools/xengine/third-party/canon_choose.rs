@@ -224,25 +224,39 @@ impl Canon {
     /// no event and partner B's waiting list is gone by then, so the triggers are put on the stack of a copy in the
     /// request's order and each new item's subject read. Modes and targets asked on the way (CR 603.3c, 603.3d) get
     /// their first legal answer there: they do not change which event a trigger is of. An ability none of whose
-    /// triggers has a legal target needs no key; where only some have, which is not known: a trace exception.
+    /// triggers has a legal target needs no key. Where only some were put there, each is tried once as the first of the
+    /// order: with fewer unchosen modes than triggers the rest have none to choose (CR 603.3c), and the first always has
+    /// one. Where that does not tell either (some without a legal target), a trace exception.
     fn event_subjects(&mut self, game: &Game, request: &Request, sources: &[ObjectId], abilities: &[AbilityRef]) -> Vec<u32> {
         let n = sources.len();
-        let before = game.state.stack.len();
-        let mut copy = game.clone();
-        let mut answered = copy.answer(request.id, request.player, Answer::Order((0..n as u32).collect())).is_ok();
-        while answered && copy.state.stack.len() < before + n {
-            let Some(a) = copy.pending().filter(|r| r.player == request.player).and_then(|r| first_placement(&copy, r)) else { break };
-            answered = answer_next(&mut copy, request.player, a);
-        }
         let want: Vec<(ObjectId, AbilityRef)> = sources.iter().copied().zip(abilities.iter().copied()).collect();
-        let put = copy.state.stack.get(before..).unwrap_or_default();
-        let got: Vec<(ObjectId, AbilityRef)> = put.iter().map(|item| (item.object, item.ability)).collect();
-        let Some(slots) = placed_slots(&want, &got).filter(|_| answered) else {
+        let subjects: Option<Vec<Option<Target>>> = put_on_stack(game, request, (0..n as u32).collect()).and_then(|(put, _)| {
+            let got: Vec<(ObjectId, AbilityRef)> = put.iter().map(|&(t, _)| t).collect();
+            if let Some(slots) = placed_slots(&want, &got) {
+                return Some(slots.into_iter().map(|slot| slot.map(|k| put[k].1)).collect());
+            }
+            let as_first = |i| {
+                let (put, by_mode) = put_on_stack(game, request, order_from(n, i))?;
+                put.first().filter(|(t, _)| by_mode && *t == want[i]).map(|&(_, subject)| Some(subject))
+            };
+            (0..n).map(as_first).collect()
+        });
+        let Some(subjects) = subjects else {
             self.sess.exception(ExceptionClass::Unencodable, "trigger order: some triggers of one ability are not placed");
             return vec![0; n];
         };
-        let subjects: Vec<Option<Target>> = slots.into_iter().map(|slot| slot.map(|k| put[k].subject)).collect();
+        self.name_made(subjects.iter().filter_map(|t| match t { Some(Target::Object(o)) => Some(*o), _ => None }));
         subjects.into_iter().map(|t| match t { Some(Target::Object(o)) => event_key(0, self.r(Some(o))), Some(Target::Player(p)) => event_key(p.0 + 1, 0), _ => 0 }).collect()
+    }
+
+    /// Gives refs to those of `named` that have none, in the order they were made: a token that died before any
+    /// request is numbered when a trigger names it (CR 111.7), as gaussian does.
+    fn name_made(&mut self, named: impl Iterator<Item = ObjectId>) {
+        let mut fresh: Vec<ObjectId> = named.filter(|&o| self.refs.get(o).is_none()).collect();
+        fresh.sort_by_key(|o| o.0);
+        for o in fresh {
+            self.r(Some(o));
+        }
     }
 
     /// The order one seat's triggers go on the stack (CR 603.3b) as gaussian's: one `ORDER` decision per trigger still
@@ -255,6 +269,7 @@ impl Canon {
         self.follow(game);
         let at = at(game);
         let mut rows: Vec<(u16, Option<u8>)> = Vec::with_capacity(sources.len());
+        self.name_made(sources.iter().copied().filter(|&s| s != ObjectId::NONE && game.cards.get(game.state.obj(s).card).name != "(rules)"));
         for &s in sources {
             // A trigger of a designation (the monarch's, CR 725.2) has no source: partner B names its rules object.
             let (r, owner) = if s == ObjectId::NONE || game.cards.get(game.state.obj(s).card).name == "(rules)" { (REF_NONE, None) } else { (self.r(Some(s)), owner_of(game, s)) };
@@ -822,6 +837,21 @@ fn replacement_is_optional(game: &Game, request: &Request, me: PlayerId, idx: us
     probe.answer(request.id, me, Answer::Index(idx as u8)).is_ok()
         && !state_mutated(game, &probe)
         && matches!(probe.pending(), Some(r) if r.player == me && matches!(&r.kind, RequestKind::May { source: s, .. } if *s == source))
+}
+
+/// The waiting triggers put on the stack of a copy of the game in `order`, each with the subject of its event, and
+/// whether the first of them asked for its modes. `None` when an answer is refused.
+fn put_on_stack(game: &Game, request: &Request, order: Vec<u32>) -> Option<(Vec<((ObjectId, AbilityRef), Target)>, bool)> {
+    let (n, before) = (order.len(), game.state.stack.len());
+    let mut copy = game.clone();
+    let mut answered = copy.answer(request.id, request.player, Answer::Order(order)).is_ok();
+    let by_mode = matches!(copy.pending(), Some(r) if copy.state.stack.len() == before && matches!(r.kind, RequestKind::ChooseModes { .. }));
+    while answered && copy.state.stack.len() < before + n {
+        let Some(a) = copy.pending().filter(|r| r.player == request.player).and_then(|r| first_placement(&copy, r)) else { break };
+        answered = answer_next(&mut copy, request.player, a);
+    }
+    let put = copy.state.stack.get(before..).unwrap_or_default();
+    answered.then(|| (put.iter().map(|item| ((item.object, item.ability), item.subject)).collect(), by_mode))
 }
 
 /// The first legal modes or targets for a trigger being put on the stack, `None` for any other request: each answer

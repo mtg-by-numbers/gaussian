@@ -36,6 +36,7 @@ use gx_state::journal::{FullLog, FullLogError, FullMark, StagedLog};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Pos};
 
+use crate::canon_created::{Births, Made};
 use crate::canon_shuffle_follow::{Origins, ShuffleFollow};
 
 /// One shuffle result: the seat whose library was shuffled and its order.
@@ -152,8 +153,8 @@ pub struct ChanceLog {
     /// The shuffles of this window that already took the partner's result
     /// inside the step (`canon_chance_step.rs`): the seat and its `R` line.
     pub settled: Vec<(u8, String)>,
-    /// The slot and batch of each creation since the last [`Self::take_made`].
-    made: Vec<(u16, u16)>,
+    /// The creations since the last [`Self::take_made`].
+    made: Births,
 }
 
 thread_local! {
@@ -202,7 +203,7 @@ impl Default for ChanceLog {
             follow: None,
             origins: Origins::default(),
             settled: Vec::new(),
-            made: Vec::new(),
+            made: Births::default(),
         }
     }
 }
@@ -257,6 +258,7 @@ impl ChanceLog {
         self.one_draws = 0;
         self.taken.clear();
         self.settled.clear();
+        self.made.clear();
     }
 
     /// Keeps the order buffers of a dropped row.
@@ -461,9 +463,7 @@ impl FullLog for ChanceLog {
             Some(EventKind::ZoneMove) => {
                 let (to, pos) = zone::unpack_dest(ev.c());
                 let slot = ObjRef::from_u32(ev.a).slot;
-                if ev.cause == zone::Cause::Create as u8 {
-                    self.made.push((slot, ev.batch));
-                }
+                self.made.zone_move(ev, self.base + self.rows.len() as u64);
                 self.rows.push(Row::Lib(LibOp::Move(slot, to, pos)));
                 if pos == Pos::Bottom {
                     self.placed_rows(to);
@@ -527,15 +527,16 @@ impl FullLog for ChanceLog {
             }
             self.recycle_row(r);
         }
+        self.made.restore(mark.ring_tail);
         self.drop_staged();
         Ok(())
     }
 }
 
 impl ChanceLog {
-    /// The slot and batch of each object created since the last call, in order.
-    pub fn take_made(&mut self) -> std::vec::Drain<'_, (u16, u16)> {
-        self.made.drain(..)
+    /// Each object created since the last call, in order.
+    pub fn take_made(&mut self) -> std::vec::Drain<'_, Made> {
+        self.made.drain()
     }
 }
 
