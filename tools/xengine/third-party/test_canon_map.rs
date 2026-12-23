@@ -1089,6 +1089,22 @@ fn a_copier_is_not_offered_the_permanent_it_copied_again() {
     assert_eq!((decide_optional_pick(&mut s, 0, 0, &[], &at), s.k), (None, 0));
 }
 
+/// Issue #6614 (CR 118.12, 608.2d): partner B's words for the payments of the standing games, in both directions. A
+/// consequence of declining makes it `PAY` / `DECLINE`; a gain from paying alone is `YES` / `NO`.
+#[test]
+fn a_payment_is_unless_only_where_declining_costs() {
+    assert_eq!(declining_costs("pay {cost} to create a token that's a copy of {subject}?", "If you don't, you create a token"), Some(true));
+    assert_eq!(declining_costs("pay {cost} so that you don't blight 2?", ""), Some(true));
+    assert_eq!(declining_costs("pay {cost}? {subject} can't be countered", "Declining counters nothing"), Some(true), "a ward");
+    assert_eq!(declining_costs("pay {X}?", "If you do, reveal the top X cards"), Some(false));
+    assert_eq!(declining_costs("pay {cost}?", "When you do, target creature you control deals damage"), Some(false));
+    assert_eq!(declining_costs("pay {2}?", "If you do, put a counter on it"), Some(false), "a bare payment too");
+    assert_eq!(declining_costs("remove a vitality counter from this Aura?", "If you do, you gain 1 life"), Some(false));
+    assert_eq!(declining_costs("remove a counter?", "Otherwise it is destroyed"), None);
+    assert_eq!(declining_costs("pay {cost}, or sacrifice {subject}?", "Echo: it came under your control"), None);
+    assert_eq!(declining_costs("pay {cost} to untap {subject}?", ""), None);
+}
+
 /// Issue #4186 repro 1 (CR 608.2d, 701.21a): permanent with an enters trigger "you may sacrifice another
 /// creature", one other creature in play (plus multi-candidate order and zero candidates). Poses one
 /// `CHOOSE` pick list (`PICK.. ; DONE`, purpose 0), remembers the pick for partner B's follow-up
@@ -1511,15 +1527,6 @@ fn a_payment_for_an_effect_is_a_may() {
     for unless in ["pay {cost}?", "pay {1}{W}?", "pay {cost}, or sacrifice it?", "pay {cost} to avoid 2 damage?", "tap a permanent, or sacrifice {subject}?"] {
         assert!(!pays_for_an_effect(unless), "{unless}");
     }
-}
-
-/// A payment of no mana that does something when made ("remove a counter? If you do, you gain 1 life") is a `YES` / `NO`.
-#[test]
-fn a_payment_of_no_mana_for_an_effect_is_a_may() {
-    assert!(does_something_then("remove a vitality counter from this Aura?", "If you do, you gain 1 life"));
-    assert!(does_something_then("sacrifice a creature?", "When you do, draw a card"));
-    assert!(!does_something_then("remove a counter?", "Otherwise it is destroyed"));
-    assert!(!does_something_then("pay {2}?", "If you do, draw a card"));
 }
 
 /// A card whose one optional non-mana act (forage, collect evidence, or tapping untapped permanents) is followed by

@@ -1160,10 +1160,15 @@ pub fn pays_for_an_effect(ask: &str) -> bool {
     !(rest.is_empty() || rest == "?" || rest.starts_with("to avoid ") || ask.contains(", or "))
 }
 
-/// Whether partner B's payment question `ask`, of no mana ("remove a vitality counter from this Aura?"), is a "you may;
-/// if you do" by its `detail`: `YES` / `NO`, as [`pays_for_an_effect`].
-pub fn does_something_then(ask: &str, detail: &str) -> bool {
-    !ask.contains("pay ") && ["If you do, ", "When you do, "].iter().any(|w| detail.starts_with(w))
+/// What partner B's own words say of declining a payment (CR 118.12, #6614): `Some(true)` where it has a consequence
+/// (`UNLESS`: "If you don't, ...", "pay {cost} so that you don't ...", a ward's, also where the spell can't be countered,
+/// CR 702.21a), `Some(false)` where paying only gains something
+/// (`YES` / `NO`: "If you do, ...", "When you do, ..."), `None` where they do not say.
+pub fn declining_costs(ask: &str, detail: &str) -> Option<bool> {
+    if detail.starts_with("If you don't, ") || ask.contains(" so that you don't ") || ask.ends_with(" can't be countered") {
+        return Some(true);
+    }
+    ["If you do, ", "When you do, "].iter().any(|w| detail.starts_with(w)).then_some(false)
 }
 
 /// Whether a card's text offers its one optional non-mana act — forage, collect evidence, or tapping untapped
