@@ -62,7 +62,6 @@ pub const TWO: &[(u32, &str, &str)] = &[
         "DEAD tapping-source",
         "Convoke BEACON MOSS 0002*3, Delve MOSS BEACON+B 1011*4, Delve PEAT LOOM 1001*2",
     ),
-    (6953, "HIDDEN unit", "Delve SIEVE VAULT+B 2002*2"),
     (
         6938,
         "STUCK window",
@@ -339,11 +338,6 @@ pub const THREE: &[(u32, &str, &str)] = &[
         6734,
         "DEAD tapping-source",
         "Relic HAVEN KILN BEACON 1000*1, Relic HUSK CHOIR WITCH+r 0201*1",
-    ),
-    (
-        6953,
-        "HIDDEN unit",
-        "Convoke LENS NOVICE SLUICE+r 1003*1, Delve WISP SLUICE SPIRE+B 3002*1",
     ),
     (
         6763,

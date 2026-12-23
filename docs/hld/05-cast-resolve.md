@@ -1385,7 +1385,9 @@ answering the window with those abilities in slot order, less the
   the rest needs fewer uses of it: else it would turn a unit into its like, or
   two filters a unit back and forth, until the undo mark is full (CR 601.2g,
   605.3a, #6666). The filter's payers are floated before it, so its own
-  payment (the pool, which pays by the same matching) spends exactly them. A
+  payment (the pool, which pays by the same matching) spends exactly them. While
+  a spell with convoke, improvise or delve is paid, the units its cost takes
+  also leave what those cannot pay (CR 702.51a, 702.66a, #6953). A
   cost past two units or sixteen candidates, or a surplus whose spent unit the matching picks wrongly for the rest gives no
   step: the window is posed as without the option, and the cast stays payable
   by hand. A board with no coupled entry runs one potential walk and nothing

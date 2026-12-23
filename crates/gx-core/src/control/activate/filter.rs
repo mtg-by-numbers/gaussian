@@ -32,8 +32,6 @@
 //! posed as without the option. A restricted unit in the pool pays a cost that
 //! admits it like any other, and stays in the pool else (CR 106.6; #6921).
 
-use core::cmp::Ordering;
-
 use gx_prog::spell::{Ability, GENERIC, Pips, SNOW, leg};
 use gx_prog::spell_legs;
 use gx_state::event::mana as unit;
@@ -50,6 +48,9 @@ use crate::control::cast::autopay::pure_ops_admit;
 use crate::control::{FrameKind, FrameRef};
 use crate::cost::WidePips;
 use crate::mana::{self, Supply};
+
+mod after;
+use after::After;
 
 /// Most units of one filter's cost the rule floats before it.
 const DEPTH: usize = 2;
@@ -79,6 +80,9 @@ struct Probe<'a> {
     /// Whether a filter without a limit must bring the payment nearer
     /// ([`After::nearer`]): not once the seat has activated it.
     nearer: bool,
+    /// The cast whose convoke, improvise or delve may pay a part of the total
+    /// ([`After::pays`]); `None` counts mana alone.
+    help: Option<FrameRef>,
 }
 
 /// The question [`refuted`] asks, kept over the filters of one step.
@@ -131,6 +135,7 @@ pub(crate) fn try_first_filter_with<
         n_costs: 0,
         apart: !super::potential::manatrig::in_play(cx)?,
         nearer: true,
+        help: None,
     };
     let mut filters = [(0u16, 0u8, 0u8); CANDS];
     let Some(n_filters) = candidates(cx, &mut p, &mut filters)? else {
@@ -443,145 +448,6 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(None)
 }
 
-/// What is left to pay the locked total with once a filter is activated, before
-/// its cost is taken from the pool: the same whichever units pay it, so one
-/// walk of the board answers every way to pay the cost.
-struct After {
-    /// The pool with the floated sources' mana, and every source left.
-    s: Supply,
-    /// What the filter adds.
-    added: [u32; unit::CELLS],
-    /// Whether the filter can be activated any number of times, and has to bring
-    /// the payment nearer.
-    again: bool,
-}
-
-impl After {
-    /// With the plain sources in `floated` floated and the filter `ab` of `slot`
-    /// activated.
-    fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-        cx: &mut Ctx<'_, '_, J, L, G, C>,
-        p: &Probe<'_>,
-        (slot, ab, cap): (u16, &Ability<'_>, u8),
-        floated: &[At],
-    ) -> Result<Self, StepError> {
-        let mut to = Self {
-            s: Supply::of([0; unit::CELLS]),
-            added: [0; unit::CELLS],
-            again: p.nearer && cap == mana::coupled::REPEAT,
-        };
-        let without = (
-            skipped(p, (slot, cap), floated),
-            p.bar.lost.as_ref(),
-            p.bar.outer_reserved(),
-        );
-        try_potential_into_without_life(
-            cx,
-            p.seat,
-            without,
-            (life_cost(ab), 0),
-            (&mut to.s, None, None),
-        )?;
-        let prog = cx.env.derive.prog;
-        for &(fs, fi) in floated {
-            if let Some(xab) = ability_of(cx.g, &*cx.d, prog, fs, fi) {
-                let src = (chosen_ty(cx, fs), mana::slot_is_snow(&*cx.d, fs));
-                merge_all(cx, &mut to.s.cells, &xab, p.seat, Some(fs), src);
-            }
-        }
-        let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-        merge_all(cx, &mut to.added, ab, p.seat, Some(slot), src);
-        Ok(to)
-    }
-
-    /// Whether the total is paid when the cost took `take` units from each cell
-    /// of `pool`, and where it is asked, a filter without a limit brings it
-    /// nearer ([`After::nearer`]).
-    fn pays(&self, p: &Probe<'_>, pool: &[u32; unit::CELLS], take: &[u16; unit::CELLS]) -> bool {
-        let mut s = self.s;
-        for (c, &t) in pool.iter().zip(take) {
-            let key = unit::key_of(*c);
-            if let Some(cell) = s
-                .cells
-                .iter_mut()
-                .find(|e| unit::count(**e) > 0 && unit::key_of(**e) == key)
-            {
-                let left = unit::count(*cell).saturating_sub(t);
-                *cell = u32::from(key) | u32::from(left) << 16;
-            }
-        }
-        let added = self.added.iter().filter(|&&w| unit::count(w) > 0);
-        added.for_each(|&w| mana::merge(&mut s.cells, w));
-        mana::pays(&s, p.total, p.admit) && self.nearer(p, (pool, take), &s)
-    }
-
-    /// Whether the activation, which leaves the supply `then`, brings the payment
-    /// nearer: the pool covers more of the locked total's typed pips, else as many
-    /// of those and more of all, else as many of both and the rest needs fewer uses
-    /// of a filter without a limit ([`Self::uses`]). Asked of a filter that no `{T}`
-    /// or limit stops, which would otherwise turn one unit into its like, or two
-    /// filters a unit back and forth, until the undo mark is full (CR 601.2g,
-    /// 605.3a: a payment ends).
-    /// No float lowers what the pool covers, so the steps of one payment are few.
-    fn nearer(
-        &self,
-        p: &Probe<'_>,
-        (pool, take): (&[u32; unit::CELLS], &[u16; unit::CELLS]),
-        then: &Supply,
-    ) -> bool {
-        if !self.again {
-            return true;
-        }
-        let mut kept = *pool;
-        for (c, &t) in kept.iter_mut().zip(take) {
-            let left = unit::count(*c).saturating_sub(t);
-            *c = if left == 0 {
-                0
-            } else {
-                u32::from(unit::key_of(*c)) | u32::from(left) << 16
-            };
-        }
-        let added = self.added.iter().filter(|&&w| unit::count(w) > 0);
-        added.for_each(|&w| mana::merge(&mut kept, w));
-        let all = p.total.saturating_pips();
-        let mut typed = all;
-        typed[GENERIC] = 0;
-        let owed = |cells: &[u32; unit::CELLS]| {
-            let of = |pips: &Pips| {
-                let left = mana::owed(cells, pips, p.admit);
-                left.iter().map(|&n| u32::from(n)).sum::<u32>()
-            };
-            (of(&typed), of(&all))
-        };
-        match owed(&kept).cmp(&owed(pool)) {
-            Ordering::Less => true,
-            // Engine point (wrong): only what the pool covers counts, so a unit is not
-            // turned while the pool still holds one as good.
-            Ordering::Equal if gx_state::mutant::on("filter-uses-left-not-compared") => false,
-            Ordering::Equal => Self::uses(then, p) < Self::uses(&self.s, p),
-            Ordering::Greater => false,
-        }
-    }
-
-    /// The fewest uses of each filter without a limit with which `s` pays the
-    /// locked total; one more than [`Self::USES`] when that many do not.
-    fn uses(s: &Supply, p: &Probe<'_>) -> u8 {
-        let mut s = *s;
-        let repeat = s.coupled.count.map(|c| c == mana::coupled::REPEAT);
-        (0..=Self::USES)
-            .find(|&n| {
-                for (c, _) in s.coupled.count.iter_mut().zip(repeat).filter(|x| x.1) {
-                    *c = n;
-                }
-                mana::pays(&s, p.total, p.admit)
-            })
-            .unwrap_or(Self::USES + 1)
-    }
-
-    /// Most uses [`Self::uses`] tells apart.
-    const USES: u8 = 8;
-}
-
 /// The units the cost of filter `ab` takes from `pool` (own units admitted by
 /// `admit`) so that the state after it pays the locked total, or `None` when
 /// no way does (CR 601.2g, 605.3a): what [`mana::plan`] takes when that
@@ -733,6 +599,7 @@ pub(super) fn spare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         n_costs: 0,
         apart: false,
         nearer: true,
+        help: None,
     };
     let cap = if coupled::shaped(ab) {
         coupled_ready(cx, seat, slot, ab)
@@ -742,6 +609,15 @@ pub(super) fn spare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let none = [(0u16, 0u8); DEPTH];
     let (f, state) = ((slot, ab, cap), (&cells, admit));
     let mut w = way(cx, &p, f, state, (&none, 0))?;
+    // Mana alone does not pay the rest: a creature or a card may still help
+    // (CR 702.51a, 702.66a; #6953). Engine point (wrong): that is not counted.
+    if w.is_none()
+        && crate::control::cast::convoke::tap_pay_face(cx, parent)?.is_some()
+        && !gx_state::mutant::on("filter-choice-forgets-help")
+    {
+        p.help = Some(parent);
+        w = way(cx, &p, f, state, (&none, 0))?;
+    }
     // Automatic payment counts on the units that bring it nearer; a seat may
     // also activate the filter for no gain, and then keeps what pays.
     if w.is_none() && cap == mana::coupled::REPEAT {
