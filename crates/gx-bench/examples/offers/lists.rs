@@ -86,6 +86,16 @@ fn world(pool: &Pool, group: &[(String, String)]) -> Result<(RealWorld, Decks), 
     ))
 }
 
+/// The program of one table, and its cards' ids.
+pub fn book(
+    pool: &Pool,
+    group: &[(String, String)],
+) -> Result<(gx_bench::real::RealBook, Vec<String>), String> {
+    let lists: [link::List; N] = core::array::from_fn(|k| list_of(&group[k].1));
+    let l = link::link(pool, &lists).map_err(|r| format!("link refused: {:?}", r.by_reason))?;
+    Ok((l.book, l.names))
+}
+
 /// Links one table.
 pub fn table(pool: &Pool, group: &[(String, String)]) -> Result<Table, String> {
     let (live, (libraries, commanders)) = world(pool, group)?;

@@ -27,14 +27,25 @@ pub const POOL: u8 = 50;
 /// `d`'s legal list over a copy of the position with `POOL` units of every type of mana (that
 /// may pay generic costs) added to the pool of `d`'s seat.
 pub fn flood(g: &n4::Store, d: &n4::Derived, prog: &dyn Program, dec: &Decision) -> Vec<u32> {
+    with_pool(g, d, prog, dec, [POOL; m::TYPES])
+}
+
+/// [`flood`] with `units` of each type.
+pub fn with_pool(
+    g: &n4::Store,
+    d: &n4::Derived,
+    prog: &dyn Program,
+    dec: &Decision,
+    units: [u8; m::TYPES],
+) -> Vec<u32> {
     let (mut g, mut d) = (Box::new(*g), Box::new(*d));
     let mut x = Box::new(Scratch::ZERO);
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, prog, &mut *x);
     let mut log = ();
     let mut cx = Ctx::<NoJournal, (), n4::Store, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
-    for ty in 0..m::TYPES as u8 {
-        if mana::add(&mut cx, dec.seat, m::key(0, ty, m::GENERIC), POOL).is_err() {
+    for (ty, n) in (0..).zip(units).filter(|u| u.1 != 0) {
+        if mana::add(&mut cx, dec.seat, m::key(0, ty, m::GENERIC), n).is_err() {
             return vec![];
         }
     }

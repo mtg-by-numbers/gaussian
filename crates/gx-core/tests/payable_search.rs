@@ -23,6 +23,8 @@ mod engine;
 mod judge;
 #[path = "payable_search/known.rs"]
 mod known;
+#[path = "payable_search/listed.rs"]
+mod listed;
 
 /// Mana by colour: black, red, green, colourless.
 type Pool = [u8; 4];

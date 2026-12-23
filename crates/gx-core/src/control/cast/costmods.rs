@@ -603,7 +603,7 @@ pub(super) struct PayOpt {
 }
 
 #[inline(always)]
-fn apply_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn apply_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     active: Option<&Active>,
     seat: u8,

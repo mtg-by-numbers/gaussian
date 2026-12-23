@@ -23,6 +23,7 @@ mod lists;
 #[path = "../monitors.rs"]
 pub mod monitors;
 pub mod order;
+pub mod shadow;
 pub mod taps;
 pub mod under;
 pub mod windows;
@@ -697,6 +698,12 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
             };
             let table = has("--table").then(|| get("--table", 0) as usize);
             let seeds = (get("--first", 1), get("--seeds", 4), table);
+            if has("--judge") {
+                let mut n = shadow::Count::default();
+                shadow::games(&pool, &groups, seeds, (knobs.1, knobs.2), &mut n)?;
+                n.print();
+                return Ok(true);
+            }
             let seeds = (only.map_or(seeds.0, |_| get("--seed", 1)), seeds.1, seeds.2);
             run_tables(&pool, &groups, seeds, knobs, only, &mut r)?;
             Ok(true)
@@ -760,6 +767,16 @@ fn boards_cli(
             .and_then(|l| l.trim().parse().ok())
             .unwrap_or(20);
         b.bare = has("--hands");
+        if has("--judge") {
+            let zones = ([ids(0), ids(1), ids(2)], life);
+            let mut n = shadow::Count::default();
+            let i = args.iter().position(|a| a == "--tapped");
+            n.tapped = i.and_then(|i| args.get(i + 1)).cloned();
+            let at = (0, get("--orders", 1));
+            shadow::one(&pool, &zones, at, (b.bare, budget), &mut n);
+            n.print();
+            return std::process::ExitCode::SUCCESS;
+        }
         monitors::start();
         match boards::check(&pool, &[ids(0), ids(1), ids(2)], life, budget, &mut b) {
             Some(found) => found
@@ -781,6 +798,13 @@ fn boards_cli(
     } else {
         &corpus::CORPUS
     };
+    if has("--judge") {
+        let seeds = first..first + get("--seeds", 64);
+        let mut n = shadow::Count::default();
+        shadow::run(&pool, cards, seeds, (get("--orders", 1), budget), &mut n);
+        n.print();
+        return std::process::ExitCode::SUCCESS;
+    }
     if has("--windows") {
         let seeds = first..first + get("--seeds", 64);
         windows::run(&pool, cards, seeds, budget, has("--judged"));
