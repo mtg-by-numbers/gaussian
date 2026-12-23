@@ -94,6 +94,7 @@ impl Asked {
             total: [0; 8],
             admit: 0,
             uses: &[],
+            fees: &[],
             own: &[],
             tapped: 0,
             gone: 0,

@@ -123,6 +123,7 @@ fn ask(cards: &[usize], told: &[usize], at: At, spell: Spell, c: &mut Count) -> 
             total: [0, 0, b, r, g, 0, 0, n],
             admit: 0,
             uses: &uses,
+            fees: &[],
             own: if mode == Mode::Sacrifice { &own } else { &[] },
             tapped: at.tapped.into(),
             gone: went & !there,

@@ -7,7 +7,9 @@ gx_alloc::install!();
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use gx_core::judge::{Answer, How, OBJS, Plan, Question, Take, USES, Use, Why, Yield, judge};
+use gx_core::judge::{
+    Answer, Fee, How, NO_LIMIT, OBJS, Plan, Question, Take, USES, Use, Why, Yield, judge,
+};
 use gx_state::event::mana;
 
 /// Restriction class 1: only a total that admits it takes its mana (CR 106.6).
@@ -268,6 +270,7 @@ fn search(boards: u64, seed: u64, most: u64) -> (Vec<String>, BTreeMap<String, u
             total: [0; 8],
             admit,
             uses: &b.uses,
+            fees: &[],
             own: &b.own,
             tapped: b.tapped & !b.yard,
             gone: 0,
@@ -338,6 +341,7 @@ fn asked(uses: &[Use], own: &[Take], total: [u8; 8], (life, yard, more): (u32, u
         total,
         admit: 0,
         uses,
+        fees: &[],
         own,
         tapped: 0,
         gone: 0,
@@ -445,6 +449,46 @@ fn what_helps_to_pay_comes_after_the_mana() {
     assert_eq!(delve(&[exile], 3), Answer::No);
 }
 
+/// CR 602.2b, 605.3a: an ability only its mana cost limits turns as much mana as there is, and a
+/// creature with one turns it before it is given up.
+#[test]
+fn mana_turned_into_other_mana_is_never_more() {
+    let fees = [Fee { pips: generic(1), ..Fee::default() }];
+    let ask = |uses: &[Use], total| {
+        let mut plan = Plan::NONE;
+        let q = Question {
+            pool: [0; mana::CELLS],
+            life: 0,
+            total,
+            admit: 0,
+            uses,
+            fees: &fees,
+            own: &[],
+            tapped: 0,
+            gone: 0,
+            yard: 0,
+            delve: 0,
+            fed: false,
+            more: false,
+        };
+        judge(&q, &mut plan)
+    };
+    let filter = Use { tap: false, fee: 1, most: NO_LIMIT, ..taps(0, B, 1) };
+    let lands = |n: u8| (1..=n).map(|i| taps(i, G, 1)).chain([filter]).collect::<Vec<_>>();
+    let mut five = lands(5);
+    five.sort_by_key(|u| u.obj);
+    assert_eq!(ask(&five, [0, 0, 5, 0, 0, 0, 0, 0]), Answer::Yes);
+    assert_eq!(ask(&five, [0, 0, 5, 0, 1, 0, 0, 0]), Answer::No);
+    assert_eq!(ask(&five, [0, 0, 1, 1, 0, 0, 0, 0]), Answer::No);
+    // The outlet takes two: the filter goes last, after it turned the first one's mana.
+    let outlet = Use { obj: 1, tap: false, most: 2, takes: costs(0b101, How::Leave), ..taps(1, G, 1) };
+    assert_eq!(ask(&[filter, outlet], [0, 0, 1, 0, 1, 0, 0, 0]), Answer::Yes);
+    assert_eq!(ask(&[filter, outlet], [0, 0, 2, 0, 0, 0, 0, 0]), Answer::No);
+    // One that adds more than one unit has no limit the judge knows.
+    let grows = Use { tap: false, fee: 1, most: NO_LIMIT, ..taps(0, B, 2) };
+    assert_eq!(ask(&[grows, taps(1, G, 1)], PAY_B), Answer::Unknown(Why::More));
+}
+
 /// CR 118.3, 601.2h: a cost that taps one creature and sacrifices one, made three times, taps each
 /// before it goes, its own source last.
 #[test]
@@ -468,6 +512,7 @@ fn a_question_too_large_is_unknown() {
         total: [0, 0, 0, 0, 0, 0, 0, 1],
         admit: 0,
         uses: &[one; USES + 1],
+        fees: &[],
         own: &[],
         tapped: 0,
         gone: 0,

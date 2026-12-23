@@ -81,11 +81,11 @@ impl Left {
         self.reps.get(u).copied().unwrap_or(0)
     }
 
-    /// Makes one activation of `u` (all of them when it takes no object), if what it takes is
-    /// free to go.
+    /// Makes one activation of `u` (all of them when it takes no object and costs no mana), if
+    /// what it takes is free to go.
     pub(super) fn next(&mut self, s: &Search<'_>, u: usize) -> Option<Step> {
         let a = super::use_of(s.q, u as u8);
-        let takes = (0..TAKES).any(|k| s.take(u, k).0 > 0);
+        let takes = a.fee != 0 || (0..TAKES).any(|k| s.take(u, k).0 > 0);
         let times = if takes { 1 } else { self.reps(u) };
         let (mut took, mut tapped, mut gone) = ([0u32; TAKES], 0u32, 0u32);
         for how in [How::Tap, How::Leave, How::Exile, How::Yard] {
@@ -136,10 +136,10 @@ impl Left {
 
     /// The objects `from` that ability `u` may take, in the order it takes them: first what stands
     /// in the way of the least. Tapped: what then leaves for this same cost, then what leaves at
-    /// all, then the rest.
+    /// all, then the rest. Moved: what turns no mana any more, then the rest.
     fn turns(&self, s: &Search<'_>, u: (usize, u8), how: How, from: u32) -> [u32; 3] {
         if how != How::Tap {
-            return [from, 0, 0];
+            return [from & !s.turners, 0, from & s.turners];
         }
         let away = |x: &usize| user(s.leave_of(*x));
         let soon = |x: &usize| away(x) == Some(u.0 as u8) && self.done(s, *x, u, 1 << x);

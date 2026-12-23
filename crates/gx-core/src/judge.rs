@@ -13,12 +13,16 @@
 //! source's cost, or for the play's own cost. The search gives each object its two uses, cuts a
 //! branch when a bound from above no longer pays, tries equal objects in one order, checks that
 //! the uses can be put in an order (an object leaves after everything else it is used for), and
-//! asks [`crate::mana::pays`] at the end. What the question leaves out ([`Question::more`]) and a
-//! search past [`BUDGET`] turn a no into [`Answer::Unknown`], never the other way.
+//! asks [`crate::mana::pays`] at the end. An ability that costs mana ([`Fee`]) is paid with mana
+//! made before it, so where one is used the order is searched with the mana (`judge::fees`). What
+//! the question leaves out ([`Question::more`]) and a search past [`BUDGET`] turn a no into
+//! [`Answer::Unknown`], never the other way.
 
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
 
+mod fees;
+mod flow;
 mod order;
 mod search;
 
@@ -30,6 +34,10 @@ pub const USES: usize = 48;
 pub const TAKES: usize = 2;
 /// The most parts of the play's own cost that take objects.
 pub const OWN: usize = 4;
+/// Different mana costs of mana abilities a question may name.
+pub const FEES: usize = 16;
+/// [`Use::most`] of an ability nothing but its mana cost limits.
+pub const NO_LIMIT: u8 = u8::MAX;
 /// Payments one search asks the matcher about before it gives up.
 pub const BUDGET: u16 = 256;
 /// Steps a plan may hold.
@@ -71,6 +79,32 @@ pub struct Yield {
     pub generic: u8,
 }
 
+impl Yield {
+    /// The units of mana it adds.
+    fn units(&self) -> u32 {
+        let words = self.words.iter().map(|&w| u32::from(mana::count(w)));
+        words.sum::<u32>() + u32::from(self.n)
+    }
+}
+
+/// The mana one activation of a mana ability costs (CR 602.1a, 602.2b).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Fee {
+    pub pips: Pips,
+    /// The types of one more pip that any of them pays (a hybrid symbol, CR 107.4e); 0 for none.
+    pub either: u8,
+    /// The restricted mana it admits (CR 106.6).
+    pub admit: u128,
+}
+
+impl Fee {
+    /// The units it takes.
+    fn units(&self) -> u32 {
+        let pips = self.pips.iter().map(|&n| u32::from(n));
+        pips.sum::<u32>() + u32::from(self.either != 0)
+    }
+}
+
 /// A mana ability of an object, or a way to help pay with it. Those of one object stand together
 /// in [`Question::uses`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -88,8 +122,10 @@ pub struct Use {
     pub late: bool,
     /// The life it costs.
     pub life: u16,
+    /// The mana it costs: a place in [`Question::fees`], counted from 1; 0 for none.
+    pub fee: u8,
     /// How often it can be activated: 1 for an ability limited to once, more for counters to
-    /// remove. Two abilities that share one limit are no question for the judge.
+    /// remove, [`NO_LIMIT`] when only the mana it costs limits it. Two abilities that share one limit are no question for the judge.
     pub most: u8,
     /// What its cost takes besides its source (`n` 0: nothing).
     pub takes: [Take; TAKES],
@@ -108,6 +144,8 @@ pub struct Question<'a> {
     pub admit: u128,
     /// The mana abilities the seat can activate, those of one object together.
     pub uses: &'a [Use],
+    /// The mana costs of those abilities ([`Use::fee`]).
+    pub fees: &'a [Fee],
     /// What the play's own cost takes, a source its `{T}` taps or its cost sacrifices included.
     pub own: &'a [Take],
     /// The objects that cannot be tapped (any more), and those that are gone.
@@ -122,8 +160,8 @@ pub struct Question<'a> {
     /// Whether the payment itself can put a card into the graveyard that a [`How::Yard`] take
     /// could take.
     pub fed: bool,
-    /// Whether the question leaves out something that could only help to pay (a mana ability that
-    /// costs mana, a "tapped for mana" trigger). What could also hurt is no question
+    /// Whether the question leaves out something that could only help to pay (a
+    /// "tapped for mana" trigger). What could also hurt is no question
     /// for the judge: the caller does not ask.
     pub more: bool,
 }
@@ -226,19 +264,41 @@ fn use_of(q: &Question<'_>, i: u8) -> Use {
     q.uses.get(usize::from(i)).copied().unwrap_or_default()
 }
 
+impl Question<'_> {
+    /// Whether the object of `u` is not where its abilities work.
+    fn shut(&self, u: &Use) -> bool {
+        (self.gone | self.yard) >> (u.obj & 31) & 1 != 0
+    }
+}
+
+/// The mana ability `u` of `q` costs, if it costs any.
+fn fee_of(q: &Question<'_>, u: &Use) -> Option<Fee> {
+    let i = usize::from(u.fee).checked_sub(1)?;
+    q.fees.get(i).copied().filter(|f| f.units() > 0)
+}
+
+/// Whether nothing but its mana cost limits `u`: no object and no use of its own.
+fn endless(q: &Question<'_>, u: &Use) -> bool {
+    let bound = u.tap || u.leaves || u.most != NO_LIMIT || u.takes.iter().any(|t| t.n > 0);
+    !bound && fee_of(q, u).is_some()
+}
+
 /// Whether `q` can be paid, and into `plan` how (CR 601.2g, 601.2h, 605.3a). `plan` is only
 /// meaningful after a yes, but for [`Plan::leaves`].
 pub fn judge(q: &Question<'_>, plan: &mut Plan) -> Answer {
     (plan.len, plan.own, plan.leaves) = (0, [0; OWN], 0);
-    let fits = |u: &Use| usize::from(u.obj) < OBJS;
-    if q.uses.len() > USES || q.own.len() > OWN || !q.uses.iter().all(fits) {
+    let fits = |u: &Use| usize::from(u.obj) < OBJS && usize::from(u.fee) <= q.fees.len();
+    let long = q.uses.len() > USES || q.own.len() > OWN || q.fees.len() > FEES;
+    if long || !q.uses.iter().all(fits) {
         return Answer::Unknown(Why::Room);
     }
     let a = search::run(q, false, plan);
     if a != Answer::No {
         return a;
     }
-    if q.more {
+    // The search has no limit for one that adds two or more units, and leaves it out.
+    let grows = |u: &Use| endless(q, u) && u.add.units() > 1;
+    if q.more || q.uses.iter().any(grows) {
         return Answer::Unknown(Why::More);
     }
     // A no stands when even a graveyard with a card for every cost does not pay.
