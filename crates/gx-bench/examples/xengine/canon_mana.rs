@@ -340,7 +340,10 @@ impl<P: Program> CanonSession<'_, P> {
         // payer could still activate pay the locked total, so the payment can
         // only fail and roll the frame back (732.1). Say so once and stop the
         // game rather than answer the same window to the decision cap.
-        if codes.iter().any(|&c| matches!(decode(c), Action::Abandon)) {
+        // The engine's count is a lower bound (it can miss a source that taps
+        // another object too), so a payment this driver plans is made.
+        let abandon = |&c: &u32| matches!(decode(c), Action::Abandon);
+        if codes.iter().any(abandon) && !self.plans(&d, codes) {
             // XPAY2a: a window that rolls back pays nothing and writes no `M`.
             self.pay_discard();
             self.stop_with(ExceptionClass::Unencodable, "mana plan unpayable");
@@ -362,14 +365,10 @@ impl<P: Program> CanonSession<'_, P> {
             self.pay_left(&d, &out);
             return Ok(out);
         }
-        if self.mana_plan.frame != d.frame {
-            self.mana_plan.clear();
-            self.mana_plan.window = Some(d);
-            let planned = self.compute_mana_plan(&d, codes);
-            self.mana_plan.window = None;
-            if let Err(stage) = planned {
-                self.note_mana_fallback(d.frame, stage);
-            }
+        if self.mana_plan.frame != d.frame
+            && let Err(stage) = self.plan_window(&d, codes)
+        {
+            self.note_mana_fallback(d.frame, stage);
         }
         if !self.mana_plan.fallback {
             if let Some(idx) = self.next_step(&d, codes) {
@@ -390,6 +389,23 @@ impl<P: Program> CanonSession<'_, P> {
             .position(|&c| matches!(decode(c), Action::Abandon))
             .unwrap_or(0) as u16;
         self.pay_step(&d, fallback, codes)
+    }
+
+    /// Plans payment window `d` anew.
+    fn plan_window(&mut self, d: &Decision, codes: &[u32]) -> Result<(), &'static str> {
+        self.mana_plan.clear();
+        self.mana_plan.window = Some(*d);
+        let planned = self.compute_mana_plan(d, codes);
+        self.mana_plan.window = None;
+        planned
+    }
+
+    /// Whether window `d` has a plan, made now where it has none yet.
+    fn plans(&mut self, d: &Decision, codes: &[u32]) -> bool {
+        if self.mana_plan.frame == d.frame {
+            return !self.mana_plan.fallback;
+        }
+        self.plan_window(d, codes).is_ok()
     }
 
     /// `stage` names the planning step that refused (`pips`, `cands`, `best`,

@@ -772,3 +772,13 @@ fn a_triggered_mana_colour_in_a_payment_carries_the_casts_purpose() {
         "{colour}"
     );
 }
+
+/// CR 601.2g: the creature whose own mana may not pay for a spell is the one the source taps, and the other makes its
+/// mana. The engine's count misses that and lists "abandon" too; the driver has a plan and pays.
+#[test]
+fn a_planned_payment_is_made_where_abandoning_is_listed() {
+    assert_eq!(
+        pay(SP_2, &[HARNESS, STOKER, SAGE], false),
+        paid(&[0, 1, 2], &[2], 0)
+    );
+}
