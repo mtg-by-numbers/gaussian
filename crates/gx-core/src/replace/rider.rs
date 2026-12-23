@@ -136,8 +136,34 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     )
     .with_b(u32::from(token) | u32::from(seat) << 24)
     .with_flags(CREATE_TOKEN);
-    rows.insert_child(at, make)?;
-    rows.set_applied(at + 1, EMPTY)
+    let place = behind_the_deaths(rows, at);
+    crate::act::entering::insert(rows, place, make)
+}
+
+/// Where the token made in place of the move at row `at` joins the batch: behind the last other move
+/// of the batch and the tokens already there.
+///
+/// Objects that die at the same time are replaced one after the other, and each may make a token. An
+/// effect on "one or more tokens" that would be created looks for one event, the creation of all of
+/// them (CR 700.1), and has one opportunity to affect it (CR 614.5), so the first creation is reached
+/// when every token is known. A reading: no rule names this case.
+fn behind_the_deaths(rows: &Rows<'_>, at: usize) -> usize {
+    // Engine point (CR 700.1, 614.5, wrong): the first token is settled before the next is known.
+    if gx_state::mutant::on("death-token-settled-alone") {
+        return at + 1;
+    }
+    let creates = super::each_token::creates;
+    let moves = |r: &Event| r.kind == K::ZoneMove as u8 && !creates(r);
+    let mut place = rows
+        .rows()
+        .iter()
+        .rposition(moves)
+        .map_or(at, |i| i.max(at))
+        + 1;
+    while rows.rows().get(place).is_some_and(creates) {
+        place += 1;
+    }
+    place
 }
 
 /// After a `routine::MADNESS` entry applied to row `at` (CR 702.35a): a
