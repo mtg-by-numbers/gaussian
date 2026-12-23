@@ -164,20 +164,63 @@ pub fn repeated<G: EmitStore + ?Sized>(
 /// tapped, and none of the applicable effects `all` says "enters untapped"
 /// (CR 614.1d, 616.1f): it changes nothing whatever the order, so a client may
 /// leave it out of the order.
-pub fn tapped_already<'a>(
+pub fn tapped_already<E: core::borrow::Borrow<ReplEntry>>(
     ev: &Event,
     e: &ReplEntry,
-    mut all: impl Iterator<Item = &'a ReplEntry>,
+    mut all: impl Iterator<Item = E>,
 ) -> bool {
     let is = |e: &ReplEntry, arg| {
         routine::form(e.routine) == routine::ZONE_REPL && routine::arg(e.routine) == arg
     };
-    let tapped = if ev.cause == gx_state::zone::Cause::Create as u8 {
+    // Engine point (CR 616.1f, wrong): an effect that says "enters untapped" is passed over.
+    is(e, TAPPED)
+        && enters_tapped(ev)
+        && (gx_state::mutant::on("tapped-already-ignores-untapped")
+            || !all.any(|o| is(o.borrow(), UNTAPPED)))
+}
+
+/// Whether the move `ev` has its object enter tapped as it stands.
+const fn enters_tapped(ev: &Event) -> bool {
+    if ev.cause == gx_state::zone::Cause::Create as u8 {
         ev.flags() & enter_face::CREATE_TAPPED != 0
     } else {
         ev.b & enter_face::TAPPED != 0
+    }
+}
+
+/// The candidates `cand` of the move `ev` that can still change it: without those that make tapped
+/// what enters tapped already ([`tapped_already`]). They are left out of the order and not applied;
+/// one that can matter again, after an "enters untapped", is found again then (CR 616.1f).
+#[inline(always)]
+pub(super) fn still(idx: &ReplIndex<'_>, ev: &Event, cand: Bits) -> Bits {
+    if ev.kind != gx_state::event::EventKind::ZoneMove as u8 || !enters_tapped(ev) {
+        return cand;
+    }
+    still_slow(idx, ev, cand)
+}
+
+#[cold]
+#[inline(never)]
+fn still_slow(idx: &ReplIndex<'_>, ev: &Event, cand: Bits) -> Bits {
+    // Engine point (CR 616.1f, wrong): a second "enters tapped" is ordered too.
+    if gx_state::mutant::on("tapped-already-is-ordered") {
+        return cand;
+    }
+    let each = || {
+        let mut m = cand;
+        core::iter::from_fn(move || {
+            let i = repl_index::first(&m)?;
+            repl_index::remove(&mut m, i);
+            Some((i, idx.entry(i)))
+        })
     };
-    is(e, TAPPED) && tapped && !all.any(|o| is(o, UNTAPPED))
+    let mut out = cand;
+    for (i, e) in each() {
+        if tapped_already(ev, &e, each().map(|(_, o)| o)) {
+            repl_index::remove(&mut out, i);
+        }
+    }
+    out
 }
 
 /// The card and the controller of the object at `source`.

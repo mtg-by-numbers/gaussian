@@ -267,6 +267,10 @@ permanent are the exception to "no shield row": they are exact copies that end
 together, each a state of its own, so they are not asked either (a damage
 shield with an amount left stays a choice).
 
+"Enters tapped" about a permanent that enters tapped already changes nothing, so it is
+left out of the order and not applied (`gx-core::replace::alike`; CR 616.1f). It stays while an
+"enters untapped" effect applies, since the last of them decides.
+
 "Instead create one of each" of several tokens is one effect and one entry
 (`gx-core::replace::each_token`; CR 614.1a). When it applies, it takes every
 creation row of the event it meets, not only the one at the cursor, and is spent

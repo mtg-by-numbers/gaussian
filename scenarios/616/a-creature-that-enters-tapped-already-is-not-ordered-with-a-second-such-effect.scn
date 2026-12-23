@@ -1,0 +1,41 @@
+# CR 616.1f, 614.1d: a creature with stun counters of its own that enters tapped, under two different
+# effects of an opponent that make it enter tapped. Its controller is asked once. After the first
+# "enters tapped" the second changes nothing, so the creature's own counters are all that is left and
+# nobody is asked again.
+scenario a-creature-that-enters-tapped-already-is-not-ordered-with-a-second-such-effect
+cites 616.1f
+source cr-rule 616.1f
+seats 2
+format duel
+tag replace choose oracle
+def "Stand-in Sprite" oracle a17633aa-b1a7-4ae5-b051-6747975d8a2f
+def "Stand-in Noble" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+def "Stand-in Edict" oracle 5d998c09-7d89-4265-ada4-6d80cbf56dae
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p2 battlefield "Stand-in Noble" as @noble
+card p2 battlefield "Stand-in Edict" as @edict
+card p1 hand "Stand-in Sprite" as @sprite
+card p1 library "Blue Shore" x 5
+card p2 library "Blue Shore" x 5
+mana p1 {U}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sprite
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @edict
+
+[expect]
+zone @sprite battlefield
+tapped @sprite
+counter @sprite stun 3
+decision p1 priority main1
