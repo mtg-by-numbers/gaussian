@@ -153,7 +153,8 @@ pub(super) fn bits(mut set: u32) -> impl Iterator<Item = usize> {
     })
 }
 
-/// Searches `q`; with `loose`, as if the graveyard had a card for every cost.
+/// Searches `q`; with `loose`, as if the graveyard had a card for every cost that could get one:
+/// the play's own, and with [`Question::fed`] those of the mana abilities.
 pub(super) fn run(q: &Question<'_>, loose: bool, plan: &mut Plan) -> Answer {
     let mut s = Search {
         q,
@@ -226,16 +227,17 @@ impl Search<'_> {
             How::Leave if a.leaves => me,
             _ => 0,
         };
-        self.free(t.n, t.from & !not, t.how)
+        self.free(t.n, t.from & !not, t.how, self.loose && self.q.fed)
     }
     fn play_take(&self, k: usize) -> (u8, u32, How) {
         let t = at(self.q.own, k);
-        self.free(t.n, t.from, t.how)
+        self.free(t.n, t.from, t.how, self.loose)
     }
-    fn free(&self, n: u8, from: u32, how: How) -> (u8, u32, How) {
+    /// `loose`: the graveyard has a card for this cost.
+    fn free(&self, n: u8, from: u32, how: How, loose: bool) -> (u8, u32, How) {
         let from = from & !self.q.gone;
         match how {
-            How::Yard if self.loose => (0, 0, how),
+            How::Yard if loose => (0, 0, how),
             How::Yard => (n, from, how),
             How::Tap => (n, from & !self.q.yard & !self.q.tapped, how),
             _ => (n, from & !self.q.yard, how),
@@ -568,7 +570,7 @@ impl Search<'_> {
         }
         let open = self.open >> (me & 31) & 1 != 0;
         let mut n = u32::from(a.most);
-        if self.loose && a.takes.iter().any(|t| t.n > 0 && t.how == How::Yard) {
+        if self.loose && self.q.fed && a.takes.iter().any(|t| t.n > 0 && t.how == How::Yard) {
             // A graveyard cost took something once, and there are no more objects than this.
             n = n.min(OBJS as u32);
         }

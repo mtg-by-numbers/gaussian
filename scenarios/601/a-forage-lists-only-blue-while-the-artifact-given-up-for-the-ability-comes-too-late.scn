@@ -1,0 +1,59 @@
+# p1 activates a real artifact: {1}{U} and its sacrifice, draw two cards (Oracle id
+# 53bfffae-b99e-44bd-8954-6cf236f93f26). A real creature forages for two mana in any combination of
+# colours (CR 701.61a; Oracle id 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5), which exiles all three cards
+# of the graveyard. Another real creature exiles a graveyard card for one mana of any colour (Oracle
+# id 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93). The artifact is given up as a cost, after every mana
+# ability (CR 601.2g, 601.2h, 602.2b), so its card comes too late for that creature. The first mana
+# is red: the second can only be blue.
+scenario a-forage-lists-only-blue-while-the-artifact-given-up-for-the-ability-comes-too-late
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag activated mana graveyard sacrifice oracle
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card B" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card C" oracle 53bfffae-b99e-44bd-8954-6cf236f93f26
+
+[setup]
+card p1 battlefield "Card A" as @forager
+card p1 battlefield "Card B" as @late
+card p1 battlefield "Card C" as @relic
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @relic ability 0
+p1 activate @forager ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose 3
+
+[expect]
+decision p1 choose
+offered amount 1
+not-offered amount 0
+not-offered amount 2
+not-offered amount 3
+not-offered amount 4
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @relic graveyard
+decision p1 priority
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 2

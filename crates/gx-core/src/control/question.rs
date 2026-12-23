@@ -430,10 +430,16 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let made = a.uses.iter().fold(0, |m, u| {
         m | dies(&u.takes) | u32::from(u.leaves) << (u.obj & 31)
     });
-    a.q.fed = own & cards != 0;
+    // CR 601.2h: what the play's own cost puts there comes after every mana ability. Engine point
+    // (wrong): a mana ability's cost could take it.
+    a.q.fed = own & cards != 0 && gx_state::mutant::on("judge-own-cost-feeds-mana");
     // Engine point (wrong): with nothing in the graveyard yet a spell has no delve.
     a.q.delves &= a.q.delve != 0 || !gx_state::mutant::on("judge-delve-needs-a-card-now");
     digs(cx, seat, made & cards, a)?;
+    // Delve could exile what the play's own cost gives up first (CR 601.2h, 702.66a): not named.
+    if a.q.delves && own & cards != 0 {
+        a.left |= left::LEG;
+    }
     // CR 601.2g, 601.2h: only another mana ability puts a card there in time for a mana ability.
     if a.unfed && made & cards != 0 {
         a.left |= left::LEG;

@@ -48,6 +48,9 @@ group! {
     /// The judge counts a melded permanent given up for mana as one card in the graveyard, so a
     /// colour goes that its second card pays for (wrong, CR 713.8, 601.2g).
     JudgePileIsOneCard,
+    /// The judge lets a mana ability exile the card the play's own cost gives up, so colours stay
+    /// listed that nobody can finish (wrong, CR 601.2g, 601.2h).
+    JudgeOwnCostFeedsMana,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -66,6 +69,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeFallenCardUnused, "judge-fallen-card-unused"),
     (M::JudgeForageWithoutFood, "judge-forage-without-food"),
     (M::JudgePileIsOneCard, "judge-pile-is-one-card"),
+    (M::JudgeOwnCostFeedsMana, "judge-own-cost-feeds-mana"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -92,6 +96,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-mana-of-any-colour-stays-listed-while-what-stops-the-other-source-can-be-given-up",
             "each-mana-of-any-colour-stays-listed-while-a-tapped-for-mana-trigger-can-pay",
+            "a-forage-lists-every-colour-while-a-card-discarded-for-mana-can-pay-another-source",
         ],
     ),
     (
@@ -161,7 +166,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "713.8"],
         &[
             "a-mana-of-any-colour-stays-listed-while-a-melded-permanent-given-up-is-two-cards",
+            "a-mana-of-any-colour-stays-listed-while-a-melded-permanent-is-two-cards-beside-a-discard",
         ],
+    ),
+    (
+        M::JudgeOwnCostFeedsMana,
+        &["601.2g", "605.3a"],
+        &["a-forage-lists-only-blue-while-the-artifact-given-up-for-the-ability-comes-too-late"],
     ),
 ];
 
@@ -181,4 +192,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeFallenCardUnused, "gx-core::control::question"),
     (M::JudgeForageWithoutFood, "gx-core::control::activate::question"),
     (M::JudgePileIsOneCard, "gx-core::control::question"),
+    (M::JudgeOwnCostFeedsMana, "gx-core::control::question"),
 ];

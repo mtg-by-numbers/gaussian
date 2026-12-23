@@ -315,6 +315,12 @@ fn deal(d: &mut Dice, most: u64, paid: bool) -> Dealt {
     Dealt { uses, fees, own, yard: of(3), tapped, delve, life: d.of(5) as u32, pool }
 }
 
+/// Whether the play's own cost could take from the graveyard what it gives up itself.
+fn late(own: &[Take]) -> bool {
+    let any = |how: How| own.iter().any(|t| t.n > 0 && t.how == how);
+    any(How::Yard) && any(How::Leave)
+}
+
 /// Asks `boards` dealt positions about the totals near what they reach: the disagreements, and how
 /// often each answer was given.
 fn search(boards: u64, seed: u64, most: u64, paid_for: bool) -> (Vec<String>, BTreeMap<String, u32>) {
@@ -336,7 +342,7 @@ fn search(boards: u64, seed: u64, most: u64, paid_for: bool) -> (Vec<String>, BT
             yard: b.yard,
             delve: b.delve,
             delves: b.delve != 0,
-            fed: b.own.iter().any(|t| t.how == How::Leave),
+            fed: false,
             more: false,
         };
         let all: Vec<At> = reach(&q).into_iter().collect();
@@ -361,7 +367,7 @@ fn search(boards: u64, seed: u64, most: u64, paid_for: bool) -> (Vec<String>, BT
                     want && played(&q, &plan) && played(&q, &thin)
                 }
                 Answer::No => !want,
-                Answer::Unknown(w) => matches!(w, Why::Budget | Why::Order) || (w == Why::Fed && (b.delve != 0 || q.fed)),
+                Answer::Unknown(w) => matches!(w, Why::Budget | Why::Order) || (w == Why::Fed && (b.delve != 0 || late(&b.own))),
             };
             if !ok {
                 wrong.push(format!("judge {got:?}, by hand {want}: {q:?}\n  {:?} {:?}", plan.steps(), plan.own));
@@ -635,6 +641,50 @@ fn a_cost_that_taps_and_sacrifices_takes_the_same_creature_for_both() {
     let ask = |n| asked(&altar, &[], [0, 0, n, 0, 0, 0, 0, 0], NO_MORE);
     assert_eq!(ask(6), Answer::Yes);
     assert_eq!(ask(7), Answer::No);
+}
+
+/// CR 601.2g, 601.2h, 602.2b, 118.3: a card the play's own cost gives up reaches the graveyard after
+/// every mana ability, so none can exile it; what a mana ability gives up or discards is there for
+/// another one, and for the rest of its own cost, which is paid in any order.
+#[test]
+fn a_card_given_up_pays_only_what_is_paid_after_it() {
+    let ask = |uses: &[Use], own: &[Take], fed: bool| {
+        let q = Question {
+            pool: [0; mana::CELLS],
+            life: 0,
+            total: PAY_B,
+            admit: 0,
+            uses,
+            fees: &[],
+            own,
+            tapped: 0,
+            gone: 0,
+            yard: 0,
+            delve: 0,
+            delves: false,
+            fed,
+            more: false,
+        };
+        let mut plan = Plan::NONE;
+        judge(&q, &mut plan)
+    };
+    let take = |from, how| Take { from, n: 1, how };
+    let land = Use { takes: costs(0b100, How::Yard), ..taps(0, B, 1) };
+    assert_eq!(ask(&[land], &[take(0b100, How::Leave)], false), Answer::No);
+    // Unless a mana ability could bring a card that is not named, or the play itself exiles one.
+    assert_eq!(ask(&[land], &[], true), Answer::Unknown(Why::Fed));
+    let both = [take(0b100, How::Leave), take(0, How::Yard)];
+    assert_eq!(ask(&[taps(0, B, 1)], &both, false), Answer::Unknown(Why::Fed));
+    assert_eq!(ask(&[land], &both, false), Answer::No);
+    // Another source gives up object 2, or discards it.
+    let outlet = Use { takes: costs(0b100, How::Leave), ..taps(1, G, 1) };
+    assert_eq!(ask(&[land, outlet], &[], false), Answer::Yes);
+    // One cost gives up its own source, or a creature, and exiles a card.
+    let me = Use { leaves: true, takes: costs(0b1, How::Yard), ..taps(0, B, 1) };
+    let takes = [take(0b110, How::Leave), take(0b110, How::Yard)];
+    for one in [me, Use { takes, ..taps(0, B, 1) }] {
+        assert_ne!(ask(&[one], &[], false), Answer::No);
+    }
 }
 
 /// What does not fit is unknown, never a no.

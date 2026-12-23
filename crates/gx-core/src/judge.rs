@@ -161,8 +161,9 @@ pub struct Question<'a> {
     pub delve: u32,
     /// Whether the total can be paid with delve at all: `delve` is empty too while no card is there.
     pub delves: bool,
-    /// Whether the payment can put a card into the graveyard that a [`How::Yard`] take could take
-    /// and does not name, or the play's own cost can put one there.
+    /// Whether a mana ability can put a card into the graveyard that a [`How::Yard`] take could
+    /// take and does not name. What the play's own cost puts there comes after every mana ability
+    /// (CR 601.2g, 601.2h): only that cost and delve can take it.
     pub fed: bool,
     /// Whether the question leaves out something that could only help to pay (a
     /// "tapped for mana" trigger). What could also hurt is no question
@@ -308,10 +309,11 @@ pub fn judge(q: &Question<'_>, plan: &mut Plan) -> Answer {
     if q.more || q.uses.iter().any(grows) {
         return Answer::Unknown(Why::More);
     }
-    // A no stands when even a graveyard with a card for every cost does not pay.
-    let yard = |t: &Take| t.n > 0 && t.how == How::Yard;
-    let asks = q.own.iter().any(yard) || q.uses.iter().any(|u| u.takes.iter().any(yard));
-    if !(asks && q.fed) && (!q.delves || q.own.is_empty()) {
+    // A no stands when even a graveyard with a card for every cost that could get one does not pay.
+    let any = |t: &[Take], how: How| t.iter().any(|t| t.n > 0 && t.how == how);
+    let sources = q.fed && q.uses.iter().any(|u| any(&u.takes, How::Yard));
+    let own = any(q.own, How::Yard) && (q.fed || any(q.own, How::Leave));
+    if !sources && !own && (!q.delves || q.own.is_empty()) {
         return a;
     }
     match search::run(q, true, plan) {
