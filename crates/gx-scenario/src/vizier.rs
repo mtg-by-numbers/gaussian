@@ -27,6 +27,7 @@ mod moot;
 mod observe;
 mod pay_pick;
 mod payment;
+mod random_order;
 mod reserve;
 mod settle;
 mod skew;
@@ -75,10 +76,16 @@ pub fn run(src: &str) -> Result<String, Refusal> {
     // reproduce, so an answer that another seed changes is a result the corpus
     // did not mean: counted unsupported, never a mismatch.
     let judged = !matches!(&ran, Err(e) if e.code != Code::Illegal);
+    if drew && ran.is_ok() && random_order::pinned(&case.id) {
+        return Err(Refusal::unsupported(
+            "rng:library-order",
+            "the case states an order of a library its game randomised",
+        ));
+    }
     if drew && judged {
         for salt in 1..=RNG_PROBES {
             let same = match (&ran, run_seeded(&case, salt)) {
-                (Ok(obs), Ok((Ok(o), _))) => canon(&o) == canon(obs),
+                (Ok(obs), Ok((Ok(o), _))) => random_order::canon(&o) == random_order::canon(obs),
                 (Err(_), Ok((Err(e), _))) => e.code == Code::Illegal,
                 _ => false,
             };
@@ -91,25 +98,6 @@ pub fn run(src: &str) -> Result<String, Refusal> {
         }
     }
     ran
-}
-
-/// An observation with its facts in sorted order and each library's object
-/// list sorted too: a shuffle reorders a hidden library without changing any
-/// fact a case can check, so only the facts themselves are compared.
-fn canon(obs: &str) -> Vec<String> {
-    let mut lines: Vec<String> = obs
-        .lines()
-        .map(|l| match l.split_once(".library.objects = [") {
-            Some((seat, rest)) => {
-                let mut items: Vec<&str> = rest.trim_end_matches("];").split(", ").collect();
-                items.sort_unstable();
-                format!("{seat}.library.objects = [{}];", items.join(", "))
-            }
-            None => l.to_string(),
-        })
-        .collect();
-    lines.sort_unstable();
-    lines
 }
 
 /// Extra seeds a case that drew at random is re-run under.
