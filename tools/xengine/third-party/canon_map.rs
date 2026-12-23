@@ -172,6 +172,38 @@ pub fn left_out_line(game: u32, k: u32, turn: u16, seat: u8, rec: &OptRec, found
     format!("N\t{game}\t{k}\t{turn}\t{seat}\t{}\t{}\t{}\t{}\t{}", rec.kind, rec.source, rec.ability, u8::from(rec.kicked), u8::from(found))
 }
 
+/// A cast or activation being made: what is asked and answered until the next priority decision, for the `T` record of
+/// one that is taken back (#6122).
+#[derive(Clone, Debug, Default)]
+pub struct Play {
+    pub k: u32,
+    pub seat: u8,
+    pub act: u8,
+    pub source: u16,
+    /// The glue's payment rule found no plan and gave the play up.
+    pub no_plan: bool,
+    pub steps: Vec<String>,
+}
+
+impl Play {
+    /// The steps kept: a play answered more often than that is a loop, whose start says enough.
+    pub const STEPS: usize = 60;
+
+    /// One question partner B asked during the play (its kind, and what a payment still owes) and the answer.
+    pub fn step(&mut self, asked: &str, answer: &str) {
+        if self.steps.len() < Self::STEPS {
+            let clean = |s: &str| s.replace(|c: char| c.is_whitespace(), "");
+            self.steps.push(format!("{}={}", clean(asked), clean(answer)));
+        }
+    }
+
+    /// The `T` line, `None` for a play that was made. `undone`: its card is still where it was cast from.
+    pub fn taken_back(&self, game: u32, undone: bool) -> Option<String> {
+        let by = if self.no_plan { "glue" } else { "engine" };
+        (self.no_plan || undone).then(|| format!("T\t{game}\t{}\t{}\t{}\t{}\t{by}\t{}", self.k, self.seat, self.act, self.source, self.steps.join(" ")))
+    }
+}
+
 /// The `R` line of a library shuffle the engine made (CR 701.24a), in gaussian's format (`canon_chance.rs`
 /// `r_line`), for gaussian to follow (`--shuffles`; #3733): `before` is the seat's library by ref, top first,
 /// before the answer that shuffled it, and `after` the same library after it; [`shuffled_cards`] gives the old
@@ -1445,7 +1477,7 @@ const MAX_COSTED: usize = 4;
 const COSTED_BUDGET: u32 = 2000;
 
 /// Floating mana as sources of a plan.
-fn floating(units: impl IntoIterator<Item = u8>) -> Vec<PaySource> {
+pub fn floating(units: impl IntoIterator<Item = u8>) -> Vec<PaySource> {
     units.into_iter().map(|u| PaySource { source: POOL_REF, produces: u & !FOR_COSTS, opt: false, creature: false }).collect()
 }
 
@@ -1801,6 +1833,14 @@ pub fn costed_plan(costed: &[CostedSource], plain: &[PaySource], plan: Plan) -> 
         }
         (_, found) => found,
     }
+}
+
+/// The floating mana (`pool`, `W, U, B, R, G, C`) that is no source of a payment among `srcs`, as sources that pay only a
+/// costed source's own cost ([`FOR_COSTS`]).
+pub fn idle_floats(pool: &[u32; 6], srcs: &[PaySource]) -> Vec<PaySource> {
+    let listed = |b: u8| srcs.iter().filter(|s| s.source == POOL_REF && s.produces == b).count();
+    let idle = (0..6).map(|i| 1u8 << i).zip(pool).flat_map(|(b, &n)| std::iter::repeat_n(b, (n as usize).saturating_sub(listed(b))));
+    idle.map(|b| PaySource { source: POOL_REF, produces: b | FOR_COSTS, opt: false, creature: false }).collect()
 }
 
 /// Which floating mana (an index into `pool`, `W, U, B, R, G, C`) pays a costed source's own cost: the first of
@@ -2509,6 +2549,35 @@ pub fn in_order(perms: &mut [PayPermanent]) {
     for p in perms {
         p.ways.sort_by_key(|w| w.order);
     }
+}
+
+/// [`best_units`] where a permanent is tapped and then sacrificed only if no set that uses each permanent one way pays
+/// (`canon.rs`, grain rule 2). `tapped`: those the payment has tapped already, whose sacrifice is that second way.
+pub fn best_units_once(mut perms: Vec<PayPermanent>, tapped: &[u16], pays: &dyn Fn(&[usize]) -> bool) -> Option<Vec<usize>> {
+    if !tapped.is_empty() {
+        let fresh: Vec<PayPermanent> = perms.iter().filter(|p| !tapped.contains(&p.source)).cloned().collect();
+        if let Some(units) = best_units(&fresh, pays) {
+            return Some(units);
+        }
+    }
+    best_units(&perms, pays).or_else(|| tapped_then_sacrificed(&mut perms).then(|| best_units(&perms, pays))?)
+}
+
+/// Adds to each permanent with a way that taps it and a way that sacrifices it without a tap the two together, the tap
+/// first (CR 601.2g, 605.1a). `false`: no permanent has the two.
+pub fn tapped_then_sacrificed(perms: &mut [PayPermanent]) -> bool {
+    let mut any = false;
+    for p in perms {
+        let tap = p.ways.iter().find(|w| w.taps && !w.order.0 && w.tapping.is_none());
+        let gone = p.ways.iter().find(|w| !w.taps && w.order.0 && w.tapping.is_none());
+        if let (Some(t), Some(g)) = (tap, gone) {
+            let units = t.units.iter().chain(&g.units).copied().collect();
+            let both = PayWay { units, pain: t.pain + g.pain, taps: true, tapping: None, order: (true, u32::MAX) };
+            p.ways.push(both);
+            any = true;
+        }
+    }
+    any
 }
 
 /// Most ways tried for one set of permanents.

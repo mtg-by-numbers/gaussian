@@ -68,6 +68,10 @@ game also carries `left_out_at_k`, for each side the plays left out at the diver
 payable, when there are any; a tally counts the games where either side has one found payable as
 `left_out_payable_at_divergence` (the glue's own plan, not the engines, is the first difference there).
 
+A `T` record (`T game k seat act source by steps`, verbose) is a play chosen at decision `k` that was taken back before
+the next priority decision: `by` is `glue` where the adapter's payment rule found no plan and gave it up, `engine` where
+the engine did (a cast whose card is back where it was); `steps` are the questions in between, each `kind=answer`.
+
 A game is excluded from a pair (never a pass) when an X record of class chance, stall,
 unencodable, error or panic sits at or before the divergence (or anywhere in an identical game)
 on either side, when an `error` X detail starts with `refused` (class `refused`: a refused deck),
@@ -334,6 +338,13 @@ def _left_out(f):
             _int(f[4], 0, 255), _int(f[5], 0, 65535), _int(f[6], 0, 65535)) + flags
 
 
+def _taken_back(f):
+    if f[5] not in ("glue", "engine"):
+        raise ValueError("bad taker-back")
+    return ("T", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), _int(f[2], 0, 255), _int(f[3], 0, 255),
+            _int(f[4], 0, 65535), f[5], f[6])
+
+
 # tag -> (field counts after the tag, constructor). A tag whose count is a one
 # element tuple has exactly that many; a longer tuple allows the record's
 # optional trailing fields (`M`'s `offer`).
@@ -342,7 +353,7 @@ RECORDS = {"D": (9, _decision), "S": (3, _sync), "E": (6, _end), "X": (4, _excep
            "C": (3, _chars_hash), "F": (3, _chars_bytes),
            "M": ((8, 9), _pay), "R": ((5, 6, 7), _shuffle),
            "Y": (tuple(range(3, 11)), _pools), "L": (tuple(range(3, 11)), _zones),
-           "G": (5, _given), "N": (9, _left_out)}
+           "G": (5, _given), "N": (9, _left_out), "T": (7, _taken_back)}
 
 
 def parse_line(line):
@@ -399,7 +410,7 @@ def parse_trace(path, text=None):
             raise ParseError(f"{path}:{no}: {e}") from None
         game = games.setdefault(rec[1], {
             "stream": [], "O": {}, "P": {}, "U": {}, "O_at": {}, "P_at": {}, "U_at": {},
-            "M": {}, "Y": {}, "L": {}, "R": [], "G": [], "N": [], "C": {}, "F": {}, "C_at": {}, "F_at": {}, "C_seq": [], "F_seq": [],
+            "M": {}, "Y": {}, "L": {}, "R": [], "G": [], "N": [], "T": [], "C": {}, "F": {}, "C_at": {}, "F_at": {}, "C_seq": [], "F_seq": [],
         })
         if rec[0] == "M":
             # Side data like O, P and U: the payment a leader made, never part of the pair stream.
@@ -413,9 +424,9 @@ def parse_trace(path, text=None):
             # Side data: the seats' hands and libraries at the sync point of k, read only to name what differs.
             game["L"][rec[2]] = rec[3]
             continue
-        if rec[0] in ("R", "G", "N"):
-            # Side data too: a shuffle the leader made after the deal, an object a payment gave up, or a play left
-            # out of an option list, in order.
+        if rec[0] in ("R", "G", "N", "T"):
+            # Side data too: a shuffle the leader made after the deal, an object a payment gave up, a play left out
+            # of an option list, or a play taken back, in order.
             game[rec[0]].append(rec)
             continue
         pend, tag = pending.setdefault(rec[1], {}), rec[0]

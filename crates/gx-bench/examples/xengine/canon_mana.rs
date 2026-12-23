@@ -133,6 +133,15 @@ fn branch_unit_only(ab: &Ability<'_>) -> Option<u16> {
     branch_unit_of(ab)
 }
 
+/// Which abilities that sacrifice a permanent a pass of the plan counts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sacrifice {
+    No,
+    Yes,
+    /// And a source tapped by one ability, then sacrificed by another.
+    AfterTap,
+}
+
 /// Whether the ability costs nothing past `{T}` except conditions or
 /// fixed life payments (CR 118.3, 119.4, 605.1a); one that sacrifices itself
 /// (with or without `{T}`; CR 701.21a) is admitted only when `sacrifice` is set
@@ -146,6 +155,11 @@ fn tap_only(ab: &Ability<'_>, sacrifice: bool) -> bool {
         && ab.costs.iter().all(|l| {
             l.kind == leg::LIFE || never_paid(l.kind) || (sacrifice && leaves_self(l.kind))
         })
+}
+
+/// Whether `ab` is a mana ability whose only cost is to give up its source.
+fn sacrifices_alone(ab: &Ability<'_>) -> bool {
+    !ab.tap && tap_only(ab, true) && ab.costs.iter().any(|l| leaves_self(l.kind))
 }
 
 /// Whether `op` is control flow: a jump, or a loop (which may run zero times).
@@ -450,9 +464,38 @@ impl<P: Program> CanonSession<'_, P> {
         Some(())
     }
 
+    /// What `ab` of `slot`, entry `idx` of the window, adds for this plan: its one unit, if it names one, and the
+    /// yield. `None` when nothing it adds may pay.
+    fn adds_now(
+        &mut self,
+        (idx, slot, ab): (usize, u16, &Ability<'_>),
+        (seat, sacrifice, admit): (u8, bool, u128),
+    ) -> Option<(Option<u16>, Option<LinearYield>)> {
+        if let Some(k) = self.chosen_unit(slot, ab, sacrifice) {
+            return gx_core::mana::admits(admit, k)
+                .then(|| (Some(k), Some(LinearYield::single(k, 1))));
+        }
+        if !ab.effect.ops.iter().any(|&op| is_flow(op)) {
+            let read = self.read_yield(seat, slot, ab, admit);
+            let read = read.or_else(|| self.tried_yield(idx, ab, admit));
+            return read
+                .filter(|y| y.len > 0)
+                .map(|ly| (ly.single_unit(), Some(ly)));
+        }
+        let k = branch_unit_only(ab)
+            .and_then(|k| self.resolve_type_key(slot, k))
+            .map(|k| k | self.snow_bit(slot))
+            .filter(|&k| gx_core::mana::admits(admit, k))?;
+        let y = self
+            .proved(seat, slot, ab)
+            .filter(|&(pk, _)| gx_core::mana::admits(admit, pk))
+            .map(|(pk, amt)| LinearYield::single(pk, amt));
+        Some((Some(k), y))
+    }
+
     fn collect_window_cands(
         &mut self,
-        (seat, sacrifice, admit): (u8, bool, u128),
+        (seat, sacrifice, admit): (u8, Sacrifice, u128),
         (again, pips): (Option<&[u8; 8]>, &[u8; 8]),
         codes: &[u32],
         out: &mut [PlanCand; MAX_CANDS],
@@ -460,6 +503,8 @@ impl<P: Program> CanonSession<'_, P> {
         budget: &mut LifeBudget,
     ) -> Option<usize> {
         chars::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).ok()?;
+        let both = sacrifice == Sacrifice::AfterTap;
+        let sacrifice = sacrifice != Sacrifice::No;
         let mut n = 0usize;
         let mut cur: Option<SlotMech> = None;
         let mut cy = SlotYield::new();
@@ -473,6 +518,9 @@ impl<P: Program> CanonSession<'_, P> {
             {
                 budget.charge(slot_life);
                 cy.repeat(again);
+                if both {
+                    self.after_tap((seat, cm.slot, admit), codes, &mut cy);
+                }
                 self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
                 cy.copies(again, out, &mut n);
                 (cur, cy, slot_life) = (None, SlotYield::new(), 0);
@@ -496,30 +544,9 @@ impl<P: Program> CanonSession<'_, P> {
                 slot_life = slot_life.max(life);
                 continue;
             }
-            let (unit_key, y) = if let Some(k) = self.chosen_unit(slot, &ab, sacrifice) {
-                if !gx_core::mana::admits(admit, k) {
-                    continue;
-                }
-                (Some(k), Some(LinearYield::single(k, 1)))
-            } else if !ab.effect.ops.iter().any(|&op| is_flow(op)) {
-                let read = self.read_yield(seat, slot, &ab, admit);
-                let read = read.or_else(|| self.tried_yield(idx, &ab, admit));
-                let Some(ly) = read.filter(|y| y.len > 0) else {
-                    continue;
-                };
-                (ly.single_unit(), Some(ly))
-            } else {
-                let k = branch_unit_only(&ab)
-                    .and_then(|k| self.resolve_type_key(slot, k))
-                    .map(|k| k | self.snow_bit(slot));
-                let Some(k) = k.filter(|&k| gx_core::mana::admits(admit, k)) else {
-                    continue;
-                };
-                let y = self
-                    .proved(seat, slot, &ab)
-                    .filter(|&(pk, _)| gx_core::mana::admits(admit, pk))
-                    .map(|(pk, amt)| LinearYield::single(pk, amt));
-                (Some(k), y)
+            let Some((unit_key, y)) = self.adds_now((idx, slot, &ab), (seat, sacrifice, admit))
+            else {
+                continue;
             };
             let (own, y) = (y, self.with_extra(idx, y, admit));
             let unit_key = match (own, y) {
@@ -539,6 +566,9 @@ impl<P: Program> CanonSession<'_, P> {
         if let Some(cm) = cur.as_ref() {
             budget.charge(slot_life);
             cy.repeat(again);
+            if both {
+                self.after_tap((seat, cm.slot, admit), codes, &mut cy);
+            }
             self.push_slot_cand(cm, &cy, out, &mut n, multi)?;
             cy.copies(again, out, &mut n);
         }
@@ -559,13 +589,20 @@ impl<P: Program> CanonSession<'_, P> {
         let mut found = None;
         let mut n = 0;
         let mut budget = LifeBudget::default();
-        for (sacrifice, costed) in [(false, false), (true, false), (false, true), (true, true)] {
+        for (pass, costed) in [
+            (Sacrifice::No, false),
+            (Sacrifice::Yes, false),
+            (Sacrifice::AfterTap, false),
+            (Sacrifice::No, true),
+            (Sacrifice::Yes, true),
+        ] {
+            let sacrifice = pass != Sacrifice::No;
             let mut multi = Multi::new();
             budget = LifeBudget::default();
             budget.budgeted = budgeted;
             n = self
                 .collect_window_cands(
-                    (d.seat, sacrifice, costed::widest(admit, costed)),
+                    (d.seat, pass, costed::widest(admit, costed)),
                     ((!costed).then_some(&pips), &pips),
                     codes,
                     &mut cands,
@@ -585,6 +622,9 @@ impl<P: Program> CanonSession<'_, P> {
             }
             n = self.add_altpay((d, codes, &pips), (&mut cands, &mut multi), n, &[]);
             if multi.over {
+                if pass == Sacrifice::AfterTap {
+                    continue;
+                }
                 return Err("multi");
             }
             chosen = [false; MAX_CANDS];
@@ -668,7 +708,8 @@ impl<P: Program> CanonSession<'_, P> {
         if k == 0 {
             return false;
         }
-        pairs[..k].sort_unstable_by_key(|&(r, _)| r);
+        // Stable: of one source `repeat_steps` puts the tap before the sacrifice.
+        pairs[..k].sort_by_key(|&(r, _)| r);
         self.mana_plan.frame = frame;
         self.mana_plan.fallback = false;
         self.mana_plan.len = k as u8;

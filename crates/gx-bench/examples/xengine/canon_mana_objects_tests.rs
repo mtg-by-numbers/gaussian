@@ -72,6 +72,8 @@ const EACH: &str = "CHOOSE_VALUE r0, #258, ctx.controller\nEQ r1, r0, #0\nJUMP_I
 const ECHO_ROUTINE: u16 = 0x6100;
 /// Artifact: sacrifice this: add `{C}`.
 const FUSE: u16 = 30;
+/// Land: `{T}`: add `{C}`; sacrifice this: add `{W}`.
+const BOG: u16 = 37;
 /// Artifact: `{T}`, exile this: add `{W}` (CR 605.1a).
 const TORCH: u16 = 35;
 /// Artifact: whenever you sacrifice an artifact, add `{C}` (CR 605.1b).
@@ -297,6 +299,8 @@ impl Program for Book {
         let (tap, costs, consts): (bool, &[Leg], &[u32]) = match (c, i) {
             (SMELTER, 0) => (false, &self.sac_artifact, &CC),
             (FUSE, 0) => (false, &self.sac_self, &C),
+            (BOG, 0) => (true, &[], &C),
+            (BOG, 1) => (false, &self.sac_self, &W),
             (TORCH, 0) => (true, &self.exile_self, &W),
             (PYRE, 0) => (false, &self.sac_creature, &W),
             (PYRE, 1) => (false, &self.sac_creature, &U),
@@ -650,6 +654,16 @@ fn a_source_that_exiles_itself_pays() {
 #[test]
 fn a_creature_tapped_for_mana_is_then_sacrificed() {
     assert_eq!(pay(SP_WR, &[PYRE, STOKER], false), paid(&[], &[1], 0));
+}
+
+/// A land tapped for mana can then be sacrificed for more (CR 601.2g, 605.1a), but only where no set that uses each
+/// land one way pays (`canon.rs`, grain rule 2): not at all with three lands, one of the two sacrificed with two. A land that is gone is not in the list of the tapped ones.
+#[test]
+fn a_land_is_tapped_and_then_sacrificed_only_where_nothing_else_pays() {
+    let three = [BOG, BOG, WASTE];
+    assert_eq!(pay(SP_3, &three, false), paid(&[0, 1, 2], &[], 0));
+    assert_eq!(pay(SP_3, &[BOG, WASTE], false), paid(&[1], &[], 0));
+    assert_eq!(pay(SP_3, &[BOG, BOG], false), paid(&[0], &[], 0));
 }
 
 /// The colour a triggered mana ability asks while a cast is paid carries the
