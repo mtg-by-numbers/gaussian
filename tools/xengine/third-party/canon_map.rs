@@ -2382,25 +2382,43 @@ pub const fn event_key(seat_plus_one: u8, obj_ref: u16) -> u32 {
     ((seat_plus_one as u32) << 16) | obj_ref as u32
 }
 
-/// Where in `got`, the triggers put on the stack in order, each trigger of `want` is: `None` for one that was removed
-/// for want of a legal target (CR 603.3d). `None` for the whole when only some triggers of one ability were placed (which
-/// ones cannot be told) or when `got` does not begin with `want` without the removed ones; what follows is another
-/// player's (CR 603.3b).
-pub fn placed_slots<T: Copy + Eq>(want: &[T], got: &[T]) -> Option<Vec<Option<usize>>> {
+/// What became of a trigger that was to be put on the stack ([`placed_slots`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placed {
+    /// It is there, at this place among the placed ones.
+    At(usize),
+    /// It was removed, as every trigger of its ability was.
+    Removed,
+    /// Some triggers of its ability are there and some are not, and which ones cannot be told.
+    Unclear,
+}
+
+/// Where in `got`, the triggers put on the stack in order, each trigger of `want` is. One is removed for want of a legal
+/// target or of a mode still to choose (CR 603.3c, 603.3d). `None` when `got` does not begin with `want` without the
+/// removed ones; what follows is another player's (CR 603.3b).
+pub fn placed_slots<T: Copy + Eq>(want: &[T], got: &[T]) -> Option<Vec<Placed>> {
     let count = |of: &[T], t: T| of.iter().filter(|&&x| x == t).count();
     let mut next = 0;
     let mut slots = Vec::with_capacity(want.len());
     for &t in want {
-        match count(got, t) {
-            0 => slots.push(None),
-            n if n == count(want, t) && got.get(next) == Some(&t) => {
-                slots.push(Some(next));
-                next += 1;
-            }
+        let here = got.get(next) == Some(&t);
+        slots.push(match count(got, t) {
+            0 => Placed::Removed,
+            n if n != count(want, t) => Placed::Unclear,
+            _ if here => Placed::At(next),
             _ => return None,
-        }
+        });
+        next += usize::from(here);
     }
     Some(slots)
+}
+
+/// Whether the events of one ability's triggers are told apart by trying each as the first of the order: `tries` has
+/// the event each try showed, and whether the first trigger was asked for its modes. A trigger that asks is there
+/// itself: with modes left the first one always has one (CR 603.3c). Without that question a try may show another trigger
+/// in place of one that was removed, and then two tries show the same event.
+pub fn events_told_apart<T: PartialEq>(tries: &[(T, bool)]) -> bool {
+    tries.iter().all(|t| t.1) || (0..tries.len()).all(|i| tries[..i].iter().all(|t| t.0 != tries[i].0))
 }
 
 /// The order of `n` triggers with trigger `i` first, the others as they are.
