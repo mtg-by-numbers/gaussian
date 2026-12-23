@@ -1,0 +1,35 @@
+# An activated ability becomes an object on the stack as it is activated (CR 602.2a), and
+# this board holds as many objects as the engine's store can (640). The ability is left
+# out of the list, a counted limit; the mana ability of the same source uses no stack (CR
+# 605.3b) and is offered, and passing goes on with the game.
+scenario an-activated-ability-is-not-offered-while-the-store-has-no-free-slot
+cites 602.2a
+source cr-rule 602.2a
+seats 4
+tag activate
+def "Glass Spring" artifact activated {0} "GAIN_LIFE ctx.controller, #1; RET" activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+life p1 20
+life p2 20
+life p3 20
+life p4 20
+card p1 battlefield "Glass Spring" as @spring
+card p1 library "Filler Card" x 160
+card p2 library "Filler Card" x 160
+card p3 library "Filler Card" x 160
+card p4 library "Filler Card" x 159
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @spring 0
+offered activate @spring 1
+
+[actions]
+p1 activate @spring ability 1
+p1 pass
+
+[expect]
+pool p1 1
+decision p2 priority

@@ -113,7 +113,7 @@ address.
 | `R-TRG-1` | two waiting triggers are not the same in every field (CR 603.2c); report only | every check |
 | `R-TRG-2` | no trigger waits (CR 603.3b) | a priority decision |
 | `R-CAP-1` | no capacity stall | after every `step` and `apply` |
-| `R-CAP-1a` | the call approximated no mana answer (a declared, counted limit of the payment search; the detail is how many this call added, not the `Env`'s total); report only | after every `step` and `apply` |
+| `R-CAP-1a` | the call approximated no mana answer (a declared, counted limit of the payment search; the detail is how many this call added, not the `Env`'s total), and no listing left out an activated ability because no object slot was free (clause 2); report only | after every `step` and `apply` |
 | `R-DOM-1` | stored values are in their domain: seats in range, no wrapped count, no timestamp from the future, attachments name a live host that lists them back | every check (a host that is gone: a priority decision) |
 | `R-CMB-1` | what is attacking or blocking is a creature on its side of the combat (CR 506.4) | a priority decision with `chars` fresh (else `R-MON-1`) |
 | `R-MON-1` | a priority check could read fresh `chars`; report only | a priority decision |
