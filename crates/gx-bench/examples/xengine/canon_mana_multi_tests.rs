@@ -34,8 +34,11 @@ fn source(d: &mut Dice) -> SlotYield {
     y
 }
 
+/// What one source does in a plan: the ability it uses and the mana that makes; `None` when it is not used.
+type Used = Option<(u8, Vec<u32>)>;
+
 /// The set of sources that pay for `pips` and the mana each of them makes, with alternatives left out or not.
-fn answer(ys: &[SlotYield], pips: &[u8; 8], prune: bool) -> Option<Vec<Option<(u8, Vec<u32>)>>> {
+fn answer(ys: &[SlotYield], pips: &[u8; 8], prune: bool) -> Option<Vec<Used>> {
     let (mut multi, mut cands) = (Multi::new(), Vec::new());
     for (i, y) in ys.iter().enumerate() {
         let mut y = *y;
