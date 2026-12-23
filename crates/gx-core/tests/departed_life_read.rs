@@ -83,7 +83,7 @@ impl World {
 
     fn leave(&mut self, seat: u8) {
         let ev = Event::new(EventKind::SeatLeaves, 0).with_b(1u32 << seat);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut Log, &ev, &[]).expect("seat leaves");
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Log, &ev, &[]).expect("seat leaves");
     }
 
     fn run(&mut self, text: &str, regs: &[u32]) -> Result<[u32; 8], ExecError> {
@@ -106,7 +106,7 @@ impl World {
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        let r = ex.run::<Full, Log, St, NoChance>(
+        let r = ex.run::<Full, dyn FullLog, St, NoChance>(
             &mut self.g,
             &mut self.d,
             &mut Log,

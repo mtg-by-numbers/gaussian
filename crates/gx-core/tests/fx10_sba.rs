@@ -160,10 +160,10 @@ impl W {
         w
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
             &mut *self.log,
@@ -175,13 +175,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -229,7 +229,7 @@ impl W {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
     }
 
     /// Puts `card` into zone `to`, owned (and, on the battlefield,
@@ -277,7 +277,7 @@ impl W {
         let mut p = [0u16; RECORD_WORDS];
         assert!(record_to_words(&r, &mut p));
         let ev = Event::new(K::CeAdd, 0).with_c(k);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &p).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &p).unwrap();
     }
 
     fn zone(&self, o: ObjRef) -> u8 {

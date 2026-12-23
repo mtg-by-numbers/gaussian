@@ -135,7 +135,7 @@ impl Game {
             rows: [Event::ZERO; 64],
             n: 0,
         };
-        emit::<NoJournal, Rows, St>(&mut self.g, &mut self.d, &mut quiet, ev, &[]).unwrap()
+        emit::<NoJournal, dyn FullLog, St>(&mut self.g, &mut self.d, &mut quiet, ev, &[]).unwrap()
     }
 
     /// A shield row protecting `recipient` from the next `remaining` damage.
@@ -169,7 +169,7 @@ impl Game {
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        let r = ex.run::<Full, Rows, St, Rng>(
+        let r = ex.run::<Full, dyn FullLog, St, Rng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -329,7 +329,7 @@ fn combat_damage_is_one_act_call() {
     let armed = gx_alloc::check::arm();
     let mut pcx = PullCx::new(&Faces, &mut *t.x);
     let r =
-        act::act::<NoJournal, Rows, St>(&mut t.g, &mut t.d, &mut t.log, &mut pcx, &rows, &[], &[]);
+        act::act::<NoJournal, dyn FullLog, St>(&mut t.g, &mut t.d, &mut t.log, &mut pcx, &rows, &[], &[]);
     assert_eq!(armed.disarm(), 0, "act allocated");
     // Six members: three damage rows and their results. Seat 1's row also writes
     // its per-turn combat-damage record (D-M1S-1), a seventh row of the batch that

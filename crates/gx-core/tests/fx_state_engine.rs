@@ -143,7 +143,7 @@ impl W {
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -166,13 +166,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &gx_core::control::Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -188,12 +188,12 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         game::leave(&mut cx, mask).unwrap()
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
     }
 
     /// Puts a bear into zone `z` owned by `owner`, its store controller `ctl`.
@@ -226,7 +226,7 @@ impl W {
         let mut p = [0u16; RECORD_WORDS];
         assert!(record_to_words(&r, &mut p));
         let ev = Event::new(K::CeAdd, 0).with_c(k);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &p).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &p).unwrap();
     }
 
     /// The layer-2 controller of `o` (D12).
@@ -336,15 +336,15 @@ fn undo_across_a_split_departure_is_exact() {
     let mut g0 = Box::new(St::EMPTY);
     let mut d0 = Box::new(Dv::ZERO);
     gx_state::fork::n4::fork(&w.g, &w.d, &mut g0, &mut d0);
-    let h = open_mark::<Full, Log, St>(&mut w.g, &*w.log).expect("mark");
+    let h = open_mark::<Full, dyn FullLog, St>(&mut w.g, &*w.log).expect("mark");
     let r = {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::leave(&mut cx, 1 << 1)
     };
     assert!(r.is_ok(), "{r:?}");
-    let rb = rollback::<Full, Log, St>(&mut w.g, &mut w.d, &mut *w.log, h, &mut [], &[]);
+    let rb = rollback::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut *w.log, h, &mut [], &[]);
     assert!(rb.is_ok());
     assert!(
         gx_state::fork::n4::live_eq(&w.g, &g0),
@@ -407,7 +407,7 @@ fn a_dead_token_with_two_auras_leaves_a_clean_slot() {
 fn act_rows(w: &mut W, rows: &[Event]) -> gx_core::act::Acted {
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-    gx_core::act::act::<Full, Log, St>(
+    gx_core::act::act::<Full, dyn FullLog, St>(
         &mut w.g,
         &mut w.d,
         &mut *w.log,
@@ -527,7 +527,7 @@ fn a_split_departure_keeps_its_tail() {
 fn target_ok(w: &mut W, spec: gx_prog::spell::Target, o: ObjRef, by: u8) -> bool {
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-    let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+    let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
     gx_core::target::legal(&mut cx, &spec, o.to_u32(), (by, 0), 0).unwrap()
 }
 

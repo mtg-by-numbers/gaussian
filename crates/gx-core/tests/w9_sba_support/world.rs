@@ -254,11 +254,11 @@ macro_rules! world {
 
                 pub fn with<R>(
                     &mut self,
-                    f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R,
+                    f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R,
                 ) -> R {
                     let mut src = StoreRng;
                     let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-                    let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+                    let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
                         &mut *self.g,
                         &mut *self.d,
                         &mut *self.log,
@@ -270,14 +270,14 @@ macro_rules! world {
                 pub fn step(&mut self) -> Outcome {
                     let mut src = StoreRng;
                     let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-                    step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env)
+                    step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env)
                         .unwrap()
                 }
 
                 pub fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
                     let mut src = StoreRng;
                     let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-                    apply::<Full, Log, St, StoreRng>(
+                    apply::<Full, dyn FullLog, St, StoreRng>(
                         &mut self.g,
                         &mut self.d,
                         &mut *self.log,
@@ -327,7 +327,7 @@ macro_rules! world {
                 }
 
                 pub fn em(&mut self, ev: Event) -> ObjRef {
-                    emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[])
+                    emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[])
                         .unwrap()
                 }
 
@@ -376,7 +376,7 @@ macro_rules! world {
                     let mut p = [0u16; RECORD_WORDS];
                     assert!(record_to_words(&r, &mut p));
                     let ev = Event::new(K::CeAdd, 0).with_c(k);
-                    emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &p)
+                    emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &p)
                         .unwrap();
                 }
 

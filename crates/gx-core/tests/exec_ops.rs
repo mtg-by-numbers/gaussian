@@ -121,7 +121,7 @@ impl Game {
         self.next += 1;
         let ev = Event::zone_move(0, slot as u32, pack_dest(to, Pos::Bottom), Cause::Create)
             .with_b(7 | (owner as u32) << 24);
-        let r = emit::<Full, Count, St>(&mut self.g, &mut self.d, &mut Count::new(), &ev, &[]);
+        let r = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Count::new(), &ev, &[]);
         r.unwrap()
     }
 
@@ -160,7 +160,7 @@ impl Game {
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        let r = ex.run::<Full, Count, St, C>(
+        let r = ex.run::<Full, dyn FullLog, St, C>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -579,7 +579,7 @@ fn dead_registers_skip() {
         ops: &ops[..n],
         consts: &[],
     };
-    ex.run::<Full, Count, St, Queue>(&mut t.g, &mut t.d, &mut t.log, &mut tape(), &routine, 10)
+    ex.run::<Full, dyn FullLog, St, Queue>(&mut t.g, &mut t.d, &mut t.log, &mut tape(), &routine, 10)
         .unwrap();
     assert!(t.live(b));
 }
@@ -693,7 +693,7 @@ fn manifest_stops_when_entering_is_prohibited() {
         Cause::Create,
     )
     .with_b(u32::from(gx_view::repl_index::stub::CANT_ENTER));
-    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &put, &[]).unwrap();
+    emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &put, &[]).unwrap();
     t.library(1, 2);
     let top = t.g.zone_slots(zone::library(1))[0];
     let inc = t.g.slots[top as usize].incarnation;

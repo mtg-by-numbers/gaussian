@@ -244,10 +244,10 @@ impl W {
         (w, decision(d))
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
             &mut *self.log,
@@ -259,13 +259,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -313,7 +313,7 @@ impl W {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
     }
 
     /// A card of `owner` created in zone `z`, marked as commander `k` (0 or
@@ -392,7 +392,7 @@ fn a_seat_that_concedes_at_its_commander_offer_is_asked_nothing() {
     assert_eq!(w.left() & 0b10, 0b10, "seat 1 has left");
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, &*BOOK, &mut *w.x);
-    let o = step::<Full, Log, St, StoreRng>(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+    let o = step::<Full, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, &mut *w.log, &mut env);
     assert_eq!(armed.disarm(), 0);
     let next = decision(o.expect("the game goes on after the departure"));
     assert_ne!(next.answerer, 1, "the departed seat is asked nothing");

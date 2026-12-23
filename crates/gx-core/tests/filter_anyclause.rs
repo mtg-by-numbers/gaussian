@@ -109,7 +109,7 @@ impl W {
         let decks: [&[u16]; 4] = [&deck; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -132,13 +132,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &gx_core::control::Decision) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -156,7 +156,7 @@ impl W {
         let to = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
         let ev = Event::zone_move(0, u32::from(slot), to, Cause::Create)
             .with_b(u32::from(card) | u32::from(seat) << 24);
-        let r = emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
+        let r = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
         self.g.slots[r.slot as usize].set_controller(seat);
         r
     }
@@ -165,7 +165,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         gx_core::target::legal(&mut cx, spec, o.to_u32(), (by, 0), 0).unwrap()
     }
 }

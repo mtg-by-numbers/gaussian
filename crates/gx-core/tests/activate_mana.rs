@@ -201,23 +201,23 @@ impl World {
         });
         w
     }
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut log = NoLog;
         let mut cx =
-            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
         f(&mut cx)
     }
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
+        step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
     }
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
+        apply::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
             .unwrap()
     }
     fn code(&mut self, d: &Decision, i: u16) -> u32 {
@@ -394,7 +394,7 @@ fn an_ability_that_draws_uses_the_stack() {
 /// the reference `activate::list` must equal, code for code (CR 602.2,
 /// 605.3a). `list` walks only the battlefield's segment; this walks all S.
 fn naive(
-    cx: &mut Ctx<'_, '_, J, NoLog, St, StoreRng>,
+    cx: &mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>,
     seat: u8,
     cls: u8,
     out: &mut [u32],
@@ -644,7 +644,7 @@ fn a_full_links_pool_stalls_an_ability_with_no_choice() {
     });
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, &w.book, &mut *w.x);
-    let r = step::<J, NoLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env);
+    let r = step::<J, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env);
     let Err(StepError::Stall(c)) = r else {
         panic!("not a stall: {r:?}");
     };

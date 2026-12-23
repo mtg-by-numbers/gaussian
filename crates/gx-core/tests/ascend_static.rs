@@ -318,7 +318,7 @@ impl World {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &book, &mut *x);
             let mut cx =
-                Ctx::<J, BlessingLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+                Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
             game::start(
                 &mut cx,
                 &Setup {
@@ -343,7 +343,7 @@ impl World {
     fn put_zone(&mut self, card: u16, owner: u8, to: u8) -> ObjRef {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        let mut cx = Ctx::<J, BlessingLog, St, StoreRng>::new(
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -361,7 +361,7 @@ impl World {
     fn destroy(&mut self, obj: ObjRef, owner: u8) {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        let mut cx = Ctx::<J, BlessingLog, St, StoreRng>::new(
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -376,7 +376,7 @@ impl World {
     fn phase(&mut self, obj: ObjRef, out: bool) {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        let mut cx = Ctx::<J, BlessingLog, St, StoreRng>::new(
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -411,7 +411,7 @@ impl World {
 
     fn step_armed(&mut self) -> Decision {
         let armed = gx_alloc::check::arm();
-        let o = step::<J, BlessingLog, St, StoreRng>(
+        let o = step::<J, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -427,7 +427,7 @@ impl World {
 
     fn apply_armed(&mut self, dec: &Decision, choice: u16) -> Decision {
         let armed = gx_alloc::check::arm();
-        let o = apply::<J, BlessingLog, St, StoreRng>(
+        let o = apply::<J, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -697,7 +697,7 @@ fn face_down_ascend_inert_and_layer2_control_counts() {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.book, &mut *w.x);
         let mut cx =
-            Ctx::<J, BlessingLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         let b = cx.batch().unwrap();
         let ev = Event::new(K::Attach, b)
             .with_a(aura.to_u32())

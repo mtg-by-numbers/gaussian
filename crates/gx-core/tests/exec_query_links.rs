@@ -75,7 +75,7 @@ impl Game {
         self.next += 1;
         let ev = Event::zone_move(0, slot as u32, pack_dest(to, Pos::Bottom), Cause::Create)
             .with_b(7 | (owner as u32) << 24);
-        emit::<Full, Count, St>(&mut self.g, &mut self.d, &mut Count([0; 128]), &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Count([0; 128]), &ev, &[]).unwrap()
     }
 
     fn run(&mut self, text: &str, regs: &[u32]) -> Result<(), ExecError> {
@@ -97,7 +97,7 @@ impl Game {
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        let r = ex.run::<Full, Count, St, Never>(
+        let r = ex.run::<Full, dyn FullLog, St, Never>(
             &mut self.g,
             &mut self.d,
             &mut self.log,

@@ -136,7 +136,7 @@ impl W {
     }
 
     fn em(&mut self, ev: Event) -> Result<ObjRef, gx_state::event::emit::EmitError> {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[])
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[])
     }
 
     fn create(&mut self, card: u16, owner: u8) -> ObjRef {
@@ -183,7 +183,7 @@ impl W {
             .with_a(aura.to_u32())
             .with_b(bear.to_u32());
         let mut pcx = PullCx::new(&PROG, &mut *self.x);
-        act::act::<Full, Log, St>(
+        act::act::<Full, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -237,7 +237,7 @@ fn a_stalled_removal_row_rolls_the_whole_batch_back() {
     };
     let scene = |n: usize| {
         let (mut w, bear, aura) = W::scene();
-        open_mark::<Full, Log, St>(&mut *w.g, &w.log).unwrap();
+        open_mark::<Full, dyn FullLog, St>(&mut *w.g, &w.log).unwrap();
         for k in 0..n {
             assert!(fill(&mut w, k));
         }
@@ -279,7 +279,7 @@ impl W {
             .with_c(n);
         let mut pcx = PullCx::new(&PROG, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let r = act::act::<Full, Log, St>(
+        let r = act::act::<Full, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut self.log,

@@ -171,7 +171,7 @@ impl Game {
         self.next += 1;
         let ev = Event::zone_move(0, u32::from(slot), pack_dest(to, Pos::Bottom), Cause::Create)
             .with_b(u32::from(card) | u32::from(owner) << 24);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut Log(0), &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Log(0), &ev, &[]).unwrap()
     }
 
     /// The shuffler in zone `to` of seat 0.
@@ -197,7 +197,7 @@ impl Game {
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        ex.run::<Full, Log, St, Tape>(
+        ex.run::<Full, dyn FullLog, St, Tape>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -254,7 +254,7 @@ fn every_moving_op_draws_the_shuffle_from_its_chance_source() {
             let ev = Event::zone_move(0, u32::from(t.next), pack_dest(from, Pos::Top), Cause::Create)
                 .with_b(u32::from(SHUFFLER));
             t.next += 1;
-            emit::<Full, Log, St>(&mut t.g, &mut t.d, &mut Log(0), &ev, &[]).unwrap()
+            emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Log(0), &ev, &[]).unwrap()
         } else {
             t.shuffler(from)
         };

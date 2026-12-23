@@ -250,12 +250,12 @@ impl World {
         w
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut log = NoLog;
         let mut cx =
-            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
         f(&mut cx)
     }
 
@@ -275,7 +275,7 @@ impl World {
     fn step(&mut self) -> Decision {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        match step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env)
+        match step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env)
             .unwrap()
         {
             Outcome::Decision(dec) => dec,
@@ -286,7 +286,7 @@ impl World {
     fn apply_idx(&mut self, dec: &Decision, idx: u16) -> Decision {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        match apply::<J, NoLog, St, StoreRng>(
+        match apply::<J, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut NoLog,
@@ -435,7 +435,7 @@ fn a_prism_is_followed_for_its_own_controller() {
 }
 
 /// Whether `o`'s ability 0 is offered, asked in the context `cx`.
-fn offered(cx: &mut Ctx<'_, '_, J, NoLog, St, StoreRng>, dec: &Decision, o: ObjRef) -> bool {
+fn offered(cx: &mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>, dec: &Decision, o: ObjRef) -> bool {
     let f = cx.frame(dec.frame).unwrap();
     let want = code(class::MANA, activate::operand(o.slot, 0));
     (0..300).any(|i| legal::nth(cx, f, dec.kind, i) == Some(want))
@@ -474,13 +474,13 @@ fn an_answer_kept_in_a_step_follows_a_colour_chosen_later() {
 }
 
 /// Puts a new `card` owned by `seat` on the battlefield, inside the call.
-fn put_in(cx: &mut Ctx<'_, '_, J, NoLog, St, StoreRng>, seat: u8, card: u16) -> ObjRef {
+fn put_in(cx: &mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>, seat: u8, card: u16) -> ObjRef {
     put_at(cx, seat, card, zone::battlefield(4))
 }
 
 /// Puts a new `card` owned by `seat` in `to`, inside the call.
 fn put_at(
-    cx: &mut Ctx<'_, '_, J, NoLog, St, StoreRng>,
+    cx: &mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>,
     seat: u8,
     card: u16,
     to: u8,
@@ -562,14 +562,14 @@ fn an_answer_kept_in_a_step_counts_a_tapped_land() {
 fn an_answer_kept_in_a_step_follows_an_undo() {
     let (mut w, [prism, mtn, ..], dec) = at_main(&[(0, PRISM_OPP), (1, MTN)], &[]);
     w.with(|cx| {
-        let h = open_mark::<J, NoLog, St>(cx.g, &*cx.log).unwrap();
+        let h = open_mark::<J, dyn FullLog, St>(cx.g, &*cx.log).unwrap();
         assert!(offered(cx, &dec, prism));
         let b = cx.batch().unwrap();
         let to = pack_dest(zone::graveyard(1), Pos::Top);
         cx.emit_with(&Event::zone_move(b, mtn.to_u32(), to, Cause::Destroy), &[])
             .unwrap();
         assert!(!offered(cx, &dec, prism), "the land left");
-        rollback::<J, NoLog, St>(cx.g, cx.d, cx.log, h, &mut [], &[]).unwrap();
+        rollback::<J, dyn FullLog, St>(cx.g, cx.d, cx.log, h, &mut [], &[]).unwrap();
         assert!(offered(cx, &dec, prism), "the land is back");
     });
 }

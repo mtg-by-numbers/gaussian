@@ -98,7 +98,7 @@ impl<'a> Rig<'a> {
         };
         let armed = gx_alloc::check::arm();
         {
-            let mut cx = Ctx::<Full, Log, St, Fixed>::new(&mut g, &mut d, &mut log, &mut env);
+            let mut cx = Ctx::<Full, dyn FullLog, St, Fixed>::new(&mut g, &mut d, &mut log, &mut env);
             if choosing {
                 game::start_choosing(&mut cx, &setup, game::Options::DEFAULT).unwrap();
             } else {
@@ -112,7 +112,7 @@ impl<'a> Rig<'a> {
     fn step(&mut self) -> Decision {
         let armed = gx_alloc::check::arm();
         let o =
-            step::<Full, Log, St, Fixed>(&mut self.g, &mut self.d, &mut self.log, &mut self.env)
+            step::<Full, dyn FullLog, St, Fixed>(&mut self.g, &mut self.d, &mut self.log, &mut self.env)
                 .unwrap();
         assert_eq!(armed.disarm(), 0);
         self.env.stalls = 0;
@@ -121,7 +121,7 @@ impl<'a> Rig<'a> {
 
     fn ans(&mut self, dec: &Decision, index: u16) -> Decision {
         let armed = gx_alloc::check::arm();
-        let o = apply::<Full, Log, St, Fixed>(
+        let o = apply::<Full, dyn FullLog, St, Fixed>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -137,7 +137,7 @@ impl<'a> Rig<'a> {
     fn leave(&mut self, mask: u8) {
         let armed = gx_alloc::check::arm();
         {
-            let mut cx = Ctx::<Full, Log, St, Fixed>::new(
+            let mut cx = Ctx::<Full, dyn FullLog, St, Fixed>::new(
                 &mut self.g,
                 &mut self.d,
                 &mut self.log,
@@ -395,7 +395,7 @@ fn start_derives_format_life_when_zero_and_honours_override() {
             format,
         };
         let armed = gx_alloc::check::arm();
-        let mut cx = Ctx::<Full, Log, St, Fixed>::new(&mut g, &mut d, &mut log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, Fixed>::new(&mut g, &mut d, &mut log, &mut env);
         game::start(&mut cx, &setup).unwrap();
         drop(armed);
         for s in 0..seats {

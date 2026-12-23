@@ -110,7 +110,7 @@ impl Game {
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
         ex.regs.dead = dead;
-        let r = ex.run::<Full, Count, St, Never>(
+        let r = ex.run::<Full, dyn FullLog, St, Never>(
             &mut self.g,
             &mut self.d,
             &mut self.log,

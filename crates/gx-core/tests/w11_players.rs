@@ -149,7 +149,7 @@ impl World {
         let decks: [&[u16]; 4] = [&a, &a, &a, &a];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.book, &mut *w.x);
-        let mut cx = Ctx::<J, Rec, St, StoreRng>::new(&mut *w.g, &mut *w.d, &mut w.log, &mut env);
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *w.g, &mut *w.d, &mut w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -172,7 +172,7 @@ impl World {
             let a = self.active();
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-            let mut cx = Ctx::<J, Rec, St, StoreRng>::new(
+            let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(
                 &mut *self.g,
                 &mut *self.d,
                 &mut self.log,
@@ -187,7 +187,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         decision(
-            step::<J, Rec, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env)
+            step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env)
                 .unwrap(),
         )
     }
@@ -195,7 +195,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         decision(
-            apply::<J, Rec, St, StoreRng>(
+            apply::<J, dyn FullLog, St, StoreRng>(
                 &mut self.g,
                 &mut self.d,
                 &mut self.log,
@@ -379,7 +379,7 @@ fn a_rollback_across_the_loop_restores_the_store() {
     assert_eq!(armed.disarm(), 0, "no allocation");
     let before = Box::new(*w.g);
     let armed = gx_alloc::check::arm();
-    let h = open_mark::<J, Rec, St>(&mut *w.g, &w.log).unwrap();
+    let h = open_mark::<J, dyn FullLog, St>(&mut *w.g, &w.log).unwrap();
     d = w.apply(&d, 1);
     for _ in 0..100 {
         if w.stack_len() == 0 && d.kind == DecisionKind::Priority && w.lives() != [20; 4] {
@@ -389,7 +389,7 @@ fn a_rollback_across_the_loop_restores_the_store() {
     }
     assert_ne!(w.lives(), [20; 4], "the loop ran");
     let mut keeps = [Event::ZERO; 4];
-    rollback::<J, Rec, St>(&mut w.g, &mut w.d, &mut w.log, h, &mut keeps, &[]).unwrap();
+    rollback::<J, dyn FullLog, St>(&mut w.g, &mut w.d, &mut w.log, h, &mut keeps, &[]).unwrap();
     assert!(*w.g == *before, "byte-equal after the rollback");
     assert_eq!(armed.disarm(), 0, "no allocation");
 }

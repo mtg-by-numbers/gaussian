@@ -122,7 +122,7 @@ impl Game {
         self.next += 1;
         let ev = Event::zone_move(0, slot as u32, pack_dest(to, Pos::Bottom), Cause::Create)
             .with_b(7 | (owner as u32) << 24);
-        let r = emit::<Full, Count, St>(&mut self.g, &mut self.d, &mut Count::new(), &ev, &[]);
+        let r = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Count::new(), &ev, &[]);
         r.unwrap()
     }
 
@@ -161,7 +161,7 @@ impl Game {
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        let r = ex.run::<Full, Count, St, C>(
+        let r = ex.run::<Full, dyn FullLog, St, C>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -246,13 +246,13 @@ fn rng_follows_the_store_across_a_rollback() {
         },
     );
     let mut src = Rng::new(Xoshiro256::from_seed(1));
-    let m = open_mark::<Full, Count, St>(&mut t.g, &t.log).unwrap();
-    ex.run::<Full, Count, St, Rng>(&mut t.g, &mut t.d, &mut t.log, &mut src, &routine, 10)
+    let m = open_mark::<Full, dyn FullLog, St>(&mut t.g, &t.log).unwrap();
+    ex.run::<Full, dyn FullLog, St, Rng>(&mut t.g, &mut t.d, &mut t.log, &mut src, &routine, 10)
         .unwrap();
     let first = ex.regs.r[0];
-    rollback::<Full, Count, St>(&mut t.g, &mut t.d, &mut t.log, m, &mut [], &[]).unwrap();
+    rollback::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut t.log, m, &mut [], &[]).unwrap();
     ex.pc = 0;
-    ex.run::<Full, Count, St, Rng>(&mut t.g, &mut t.d, &mut t.log, &mut src, &routine, 10)
+    ex.run::<Full, dyn FullLog, St, Rng>(&mut t.g, &mut t.d, &mut t.log, &mut src, &routine, 10)
         .unwrap();
     assert_eq!(
         ex.regs.r[0], first,
@@ -493,7 +493,7 @@ fn damage_to_a_land_is_not_dealt() {
         },
     );
     ex.regs.r[0] = land.to_u32();
-    ex.run::<Full, Count, St, Queue>(&mut t.g, &mut t.d, &mut t.log, &mut tape(), &routine, 10)
+    ex.run::<Full, dyn FullLog, St, Queue>(&mut t.g, &mut t.d, &mut t.log, &mut tape(), &routine, 10)
         .unwrap();
     assert_eq!(armed.disarm(), 0, "exec allocated");
     assert_eq!(t.g.slots[land.slot as usize].damage, 0);

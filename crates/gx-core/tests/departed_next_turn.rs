@@ -104,10 +104,10 @@ impl W {
         w
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
             &mut self.log,

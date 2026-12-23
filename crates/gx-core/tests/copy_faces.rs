@@ -214,7 +214,7 @@ impl Game {
         self.next += 1;
         let ev = Event::zone_move(0, slot as u32, pack_dest(to, Pos::Bottom), Cause::Create)
             .with_b(u32::from(self.card_id) | (owner as u32) << 24);
-        let r = emit::<Full, Count, St>(&mut self.g, &mut self.d, &mut Count::new(), &ev, &[]);
+        let r = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Count::new(), &ev, &[]);
         r.unwrap()
     }
 
@@ -249,7 +249,7 @@ impl Game {
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        let r = ex.run::<Full, Count, St, C>(
+        let r = ex.run::<Full, dyn FullLog, St, C>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -360,7 +360,7 @@ fn face_down_is_a_plain_two_two_until_turned_up() {
     let a = t.bf(0);
     let mut ops = [Event::ZERO; 1];
     ops[0] = Event::new(K::TurnFaceDown, 0).with_a(a.to_u32());
-    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &ops[0], &[]).unwrap();
+    emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &ops[0], &[]).unwrap();
     let (p, tg, copy) = t.chars(a);
     assert_eq!((p, tg), (2, 2));
     assert_eq!(
@@ -384,7 +384,7 @@ fn cloaked_profile_grants_ward_and_instant_stays_face_down() {
     let ev = Event::new(K::TurnFaceDown, 0)
         .with_a(a.to_u32())
         .with_cause(gx_view::ce::part::face_down::CLOAK);
-    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &ev, &[]).unwrap();
+    emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &ev, &[]).unwrap();
     gx_view::chars::pull(&*t.g, &mut *t.d, &Faces, &mut *t.x).unwrap();
     let e = gx_view::chars::get(&gx_view::derive::Buffer::view(&*t.d), a.slot as usize).unwrap();
     assert!(gx_view::chars::has(&e, gx_view::chars::kw::WARD));
@@ -401,7 +401,7 @@ fn cloaked_profile_grants_ward_and_instant_stays_face_down() {
     let down = Event::new(K::TurnFaceDown, 0)
         .with_a(b.to_u32())
         .with_cause(gx_view::ce::part::face_down::CLOAK);
-    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &down, &[]).unwrap();
+    emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &down, &[]).unwrap();
     assert_eq!(t.g.slots[b.slot as usize].known, 1 << 0);
     t.log = Count::new();
     t.run("TURN_FACE_UP r0", &[b.to_u32()]).unwrap();
@@ -429,7 +429,7 @@ fn disguised_profile_grants_ward_via_push_spell_and_clears_on_turn_up() {
         .with_c(c)
         .with_seat(0);
     let on_stack =
-        emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &push, &[]).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &push, &[]).unwrap();
     gx_view::chars::pull(&*t.g, &mut *t.d, &Faces, &mut *t.x).unwrap();
     let e =
         gx_view::chars::get(&gx_view::derive::Buffer::view(&*t.d), on_stack.slot as usize).unwrap();
@@ -442,7 +442,7 @@ fn disguised_profile_grants_ward_via_push_spell_and_clears_on_turn_up() {
         pack_dest(zone::battlefield(4), Pos::Bottom),
         Cause::Resolve,
     );
-    let on_bf = emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &res, &[]).unwrap();
+    let on_bf = emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &res, &[]).unwrap();
     assert_eq!(t.g.slots[on_bf.slot as usize].down, face_down::DISGUISE);
     gx_view::chars::pull(&*t.g, &mut *t.d, &Faces, &mut *t.x).unwrap();
     let e =
@@ -507,7 +507,7 @@ fn turn_face_up_reveals_and_leaves_instant_or_sorcery_face_down() {
         t.card_id = card;
         let a = t.bf(0);
         let down = Event::new(K::TurnFaceDown, 0).with_a(a.to_u32());
-        emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &down, &[]).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &down, &[]).unwrap();
         assert_eq!(t.g.slots[a.slot as usize].known, 1 << 0);
         t.run("TURN_FACE_UP r0", &[a.to_u32()]).unwrap();
         let s = t.g.slots[a.slot as usize];
@@ -546,7 +546,7 @@ fn token_copy_preserves_patch_chain() {
         Event::zone_move(1, 13u32 << 16, pack_dest(zone::battlefield(4), Pos::Top), Cause::Create)
             .with_b(13 | (1 << 24)).with_seat(0).with_flags(CREATE_TOKEN | CREATE_PATCH),
     ];
-    emit_batch::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &mut rows, &pay, &mut out).unwrap();
+    emit_batch::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &mut rows, &pay, &mut out).unwrap();
     let (_, r) = t.run("CREATE_TOKEN_COPY r1, r0, ctx.controller\nRET", &[out[1].to_u32()]).unwrap();
     let copy = ObjRef::from_u32(r[1]);
     assert_eq!(copy_val::patch(t.g.slots[copy.slot as usize].base), 1);
@@ -563,10 +563,10 @@ fn copy_exceptions_lki_chain_layer1a_and_batch() {
     t.card_id = 8;
     let clone = t.bf(0);
     let ab = Event::new(K::PushAbility, 0).with_a(2).with_b(card.to_u32()).with_c(99).with_seat(0);
-    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &ab, &[]).unwrap();
+    emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &ab, &[]).unwrap();
     let ex = Event::zone_move(0, card.to_u32(), pack_dest(zone::exile(4), Pos::Top), Cause::Cost);
     let mut pcx = PullCx::new(&Faces, &mut *t.x);
-    act::act::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &mut pcx, &[ex], &[], &[]).unwrap();
+    act::act::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &mut pcx, &[ex], &[], &[]).unwrap();
     t.source = card.to_u32();
     let p = |r, id| copy_ex::pack_op(r, false, id);
     let text = format!(
@@ -594,7 +594,7 @@ fn copy_exceptions_lki_chain_layer1a_and_batch() {
         let tok = ObjRef::from_u32(raw);
         t2.check_patched(tok, (4, 4, 0, BLACK), &[GOBLIN, ZOMBIE]);
         let cease = Event::zone_move(0, tok.to_u32(), pack_dest(zone::NONE, Pos::Top), Cause::Cease);
-        emit::<Full, Count, St>(&mut t2.g, &mut t2.d, &mut Count::new(), &cease, &[]).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut t2.g, &mut t2.d, &mut Count::new(), &cease, &[]).unwrap();
     }
     assert_eq!((t2.g.patches[0].refs, t2.g.patches_free[0] & 1, t2.g.check_patches()), (0, 1, Ok(())));
 }
@@ -694,7 +694,7 @@ fn a_sized_token_ceasing_frees_its_row() {
     let tok = ObjRef::from_u32(r[1]);
     assert_eq!((t.g.patches[0].power, t.g.patches[0].flags), (6, 1));
     let cease = Event::zone_move(0, tok.to_u32(), pack_dest(zone::NONE, Pos::Top), Cause::Cease);
-    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &cease, &[]).unwrap();
+    emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &cease, &[]).unwrap();
     assert_eq!(t.g.patches[0], gx_state::store::d11_copy_faces::Patch::ZERO);
     assert_eq!(t.g.check_patches(), Ok(()));
 }
@@ -729,7 +729,7 @@ fn a_size_patch_and_a_colour_patch_apply_in_chain_order() {
                 .with_b(13 | (2 << 24)).with_seat(0).with_flags(CREATE_TOKEN | CREATE_PATCH),
         ];
         let mut out = [ObjRef::NONE; 3];
-        emit_batch::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &mut rows, &pay, &mut out).unwrap();
+        emit_batch::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &mut rows, &pay, &mut out).unwrap();
         t.check_patched(out[2], want, &[]);
     }
 }
@@ -768,7 +768,7 @@ fn a_single_faced_mark_is_not_added_twice() {
     let (first, second) = (t.bf(0), t.bf(0));
     t.source = dfc.to_u32();
     let ab = Event::new(K::PushAbility, 0).with_a(3).with_b(dfc.to_u32()).with_c(99).with_seat(0);
-    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &ab, &[]).unwrap();
+    emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &ab, &[]).unwrap();
     let copy = "COPY_VALUE r6, r0\nADD_EFFECT #0, r1, #0\nCREATE_TOKEN_COPY r2, r1, ctx.controller\nRET";
     let (_, r) = t.run(copy, &[dfc.to_u32(), first.to_u32()]).unwrap();
     let tok = ObjRef::from_u32(r[2]);

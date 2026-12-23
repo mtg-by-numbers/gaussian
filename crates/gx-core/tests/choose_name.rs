@@ -565,7 +565,7 @@ fn choose_value_rejects_batch_nested_and_non_name_choice() {
                 derive: PullCx::new(&NoProgram, &mut *x),
             },
         );
-        ex.run::<Full, NoLog, St, Never>(&mut g, &mut d, &mut NoLog, &mut Never, &routine, 16)
+        ex.run::<Full, dyn FullLog, St, Never>(&mut g, &mut d, &mut NoLog, &mut Never, &routine, 16)
             .map(|_| ())
     };
 

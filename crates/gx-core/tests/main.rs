@@ -3,6 +3,11 @@
 //! (`cargo test -p gx-core --test tests <name>::`). A new file gets its line below, in
 //! order (`tools/static/test_binaries.py`); Bazel finds the files itself and bundles
 //! them (`gx_tests`, tools/build/tests.bzl).
+//!
+//! A file may have a log type of its own, but names it `dyn FullLog` in the engine's type
+//! arguments (`Ctx::<Full, dyn FullLog, St, StoreRng>`, `emit::<J, dyn FullLog, St>`). The
+//! engine is compiled again for every log type it is given: with one type per file this
+//! program took 16.5 GB and five minutes to build, with one shared type 5 GB and two.
 
 // A helper module (`tests/common/mod.rs`) is each including file's own copy, as it was when every
 // file was its own binary, and as it is in Bazel's bundles, which hold only some of the files.

@@ -167,7 +167,7 @@ impl W {
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -185,13 +185,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -220,7 +220,7 @@ impl W {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
     }
 
     fn create(&mut self, card: u16, owner: u8) -> ObjRef {
@@ -270,7 +270,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         let f = cx.frame(d.frame).unwrap();
         gx_core::legal::nth(&mut cx, f, d.kind, i as u32).unwrap()
     }
@@ -460,7 +460,7 @@ fn a_departed_sources_combat_damage_is_refused() {
         .with_b(src.to_u32())
         .with_c(1);
     let mut pcx = PullCx::new(&PROG, &mut *w.x);
-    act::act::<Full, Log, St>(&mut w.g, &mut w.d, &mut *w.log, &mut pcx, &[push], &[], &[])
+    act::act::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut *w.log, &mut pcx, &[push], &[], &[])
         .unwrap();
     let leave = Event::zone_move(
         0,
@@ -468,7 +468,7 @@ fn a_departed_sources_combat_damage_is_refused() {
         pack_dest(zone::graveyard(a as usize), Pos::Top),
         Cause::Destroy,
     );
-    act::act::<Full, Log, St>(
+    act::act::<Full, dyn FullLog, St>(
         &mut w.g,
         &mut w.d,
         &mut *w.log,
@@ -481,7 +481,7 @@ fn a_departed_sources_combat_damage_is_refused() {
     assert!(gx_state::store::resolve(&w.g.slots, src).is_none());
     let armed = gx_alloc::check::arm();
     let dmg = exec::damage(src.to_u32(), u32::from(def), 2, true);
-    let r = act::act::<Full, Log, St>(&mut w.g, &mut w.d, &mut *w.log, &mut pcx, &[dmg], &[], &[]);
+    let r = act::act::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut *w.log, &mut pcx, &[dmg], &[], &[]);
     assert!(
         matches!(
             r,

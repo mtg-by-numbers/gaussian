@@ -118,7 +118,7 @@ impl World {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Sink, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap()
     }
 
     fn create_siege(&mut self, owner: u8, defense: u32, protector: u8) -> ObjRef {
@@ -147,7 +147,7 @@ impl World {
 
     fn act_batch(&mut self, rows: &[Event]) -> Result<(), ActError> {
         let mut pcx = PullCx::new(&PROG, &mut *self.x);
-        act::act::<Full, Sink, St>(
+        act::act::<Full, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut self.log,

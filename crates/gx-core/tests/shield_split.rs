@@ -128,7 +128,7 @@ impl Game {
             payload: &[],
         };
         let armed = gx_alloc::check::arm();
-        let r = act::act_observed::<Full, Log, St, _>(
+        let r = act::act_observed::<Full, dyn FullLog, St, _>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -197,7 +197,7 @@ impl Game {
 
     fn answer_chosen(&mut self, chosen: Chosen) -> Result<Acted, ActError> {
         let armed = gx_alloc::check::arm();
-        let r = rframe::answer_chosen::<Full, Log, St, StoreRng>(
+        let r = rframe::answer_chosen::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,

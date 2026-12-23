@@ -181,7 +181,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.book, &mut *w.x);
         let mut log = NoLog;
-        let mut cx = Ctx::<J, NoLog, St, StoreRng>::new(&mut *w.g, &mut *w.d, &mut log, &mut env);
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *w.g, &mut *w.d, &mut log, &mut env);
         let setup = Setup {
             decks: &decks,
             life: 20,
@@ -209,23 +209,23 @@ impl World {
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut log = NoLog;
         let mut cx =
-            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
         activate::activatable(&mut cx, 0, o.slot, i, false)
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut log = NoLog;
         let mut cx =
-            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
         f(&mut cx)
     }
 
     fn apply_idx(&mut self, dec: &Decision, idx: u16) -> Decision {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        match apply::<J, NoLog, St, StoreRng>(
+        match apply::<J, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut NoLog,
@@ -276,7 +276,7 @@ impl World {
     fn start(&mut self) {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        let out = step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env);
+        let out = step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env);
         assert!(matches!(out, Ok(Outcome::Decision(_))));
     }
 }
@@ -322,7 +322,7 @@ fn saddle_designates_until_cleanup() {
     let d = {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.book, &mut *w.x);
-        match step::<J, NoLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env).unwrap() {
+        match step::<J, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env).unwrap() {
             Outcome::Decision(d) => d,
             o => panic!("{o:?}"),
         }

@@ -154,7 +154,7 @@ impl World {
         self.next_slot += 1;
         let ev = Event::zone_move(0, u32::from(slot), pack_dest(to, pos), Cause::Create)
             .with_b(u32::from(card) | (u32::from(owner) << 24));
-        emit::<Full, CaptureLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[])
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[])
             .expect("create")
     }
 
@@ -174,14 +174,14 @@ impl World {
         let mut words = [0u16; RECORD_WORDS];
         assert!(record_to_words(&rec, &mut words));
         let ev = Event::new(K::CeAdd, 0).with_c(k);
-        emit::<Full, CaptureLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &words)
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &words)
             .expect("ce add");
     }
 
     fn sync(&mut self) {
         let mut rng = StoreRng;
         let mut env = Env::new(&mut rng, &BOOK, &mut *self.x);
-        let mut cx = Ctx::<Full, CaptureLog, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -193,7 +193,7 @@ impl World {
     fn sync_oracle(&mut self) {
         let mut rng = StoreRng;
         let mut env = Env::new(&mut rng, &BOOK, &mut *self.x);
-        let mut cx = Ctx::<Full, CaptureLog, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -603,7 +603,7 @@ fn sync_reaches_a_fixed_point_on_a_chained_control_change() {
     let att = Event::new(K::Attach, 0)
         .with_a(aura.to_u32())
         .with_b(a.to_u32());
-    emit::<Full, CaptureLog, St>(&mut w.g, &mut w.d, &mut w.log, &att, &[]).expect("attach");
+    emit::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut w.log, &att, &[]).expect("attach");
     // Put `sick_stealer` after `Attach` so its timestamp is newer than `aura` (CR 613.7e).
     let _sick_stealer = w.put(CARD_STEAL_SICK, 2, bf, Pos::Bottom);
     // Turn 1: `ControlChange` marks the moved creature summoning-sick (CR 302.6).
@@ -614,7 +614,7 @@ fn sync_reaches_a_fixed_point_on_a_chained_control_change() {
         let mut rng = StoreRng;
         let mut env = Env::new(&mut rng, &CHAIN_BOOK, &mut *w.x);
         let mut cx =
-            Ctx::<Full, CaptureLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         follow::sync(&mut cx).expect("follow sync");
     }
     assert_eq!(armed.disarm(), 0, "chained follow::sync allocated");

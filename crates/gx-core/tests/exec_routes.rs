@@ -79,7 +79,7 @@ fn ends_with(op: Opcode) -> Result<(), ExecError> {
             derive: PullCx::new(&NoProgram, &mut *x),
         },
     );
-    ex.run::<Full, Quiet, n4::Store, Never>(&mut g, &mut d, &mut Quiet, &mut Never, &routine, 10)
+    ex.run::<Full, dyn FullLog, n4::Store, Never>(&mut g, &mut d, &mut Quiet, &mut Never, &routine, 10)
         .map(|_| ())
 }
 

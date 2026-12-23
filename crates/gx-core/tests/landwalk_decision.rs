@@ -181,7 +181,7 @@ impl W {
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -199,13 +199,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -234,7 +234,7 @@ impl W {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
     }
 
     fn create(&mut self, card: u16, owner: u8) -> ObjRef {
@@ -290,7 +290,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         let f = cx.frame(d.frame).unwrap();
         gx_core::legal::nth(&mut cx, f, d.kind, i as u32).unwrap()
     }
@@ -314,7 +314,7 @@ impl W {
         let ev = Event::new(K::CeAdd, 0).with_a(0).with_c(k as u32);
         let mut pcx = PullCx::new(&PROG, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let res = act::act::<Full, Log, St>(
+        let res = act::act::<Full, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -658,7 +658,7 @@ fn no_landwalker_attacking_reads_no_land_subtypes() {
     };
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, &prog, &mut *w.x);
-    let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+    let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
     let f = cx.frame(d.frame).unwrap();
     let armed = gx_alloc::check::arm();
     let n = gx_core::legal::fill(&mut cx, f, d.kind) as usize;

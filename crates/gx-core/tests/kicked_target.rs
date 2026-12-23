@@ -283,25 +283,25 @@ impl World {
         w
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut log = NoLog;
         let mut cx =
-            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
         f(&mut cx)
     }
 
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
+        step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
+        apply::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
             .unwrap()
     }
 
@@ -514,10 +514,10 @@ fn a_kicked_only_target_before_an_always_target_is_abandoned() {
     let prio = w.until_cast(&[(3, 1), (5, 2)]);
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, &w.book, &mut *w.x);
-    let r = apply::<J, NoLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env, prio.tag, 1);
+    let r = apply::<J, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env, prio.tag, 1);
     // The frame is pushed by the answer; the program error surfaces when it runs.
     let r =
-        r.and_then(|_| step::<J, NoLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env));
+        r.and_then(|_| step::<J, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env));
     assert!(r.is_err(), "{r:?}");
 }
 
@@ -610,7 +610,7 @@ fn an_unkicked_only_target_before_a_plain_target_is_abandoned() {
     let prio = w.until_cast(&[(3, 1), (5, 2)]);
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, &w.book, &mut *w.x);
-    let r = apply::<J, NoLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env, prio.tag, 1)
-        .and_then(|_| step::<J, NoLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env));
+    let r = apply::<J, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env, prio.tag, 1)
+        .and_then(|_| step::<J, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env));
     assert!(r.is_err(), "{r:?}");
 }

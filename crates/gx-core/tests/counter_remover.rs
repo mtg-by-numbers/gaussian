@@ -100,7 +100,7 @@ fn run_op(text: &str, setup: impl FnOnce(&mut St, &mut Dv) -> (u32, [u32; 2])) -
     );
     ex.regs.r[..2].copy_from_slice(&regs);
     let mut log = Rows::new();
-    ex.run::<Full, Rows, St, StoreRng>(&mut g, &mut d, &mut log, &mut StoreRng, &routine, 100)
+    ex.run::<Full, dyn FullLog, St, StoreRng>(&mut g, &mut d, &mut log, &mut StoreRng, &routine, 100)
         .unwrap();
     (log, source, regs)
 }
@@ -288,10 +288,10 @@ impl World {
         w.log = Rows::new();
         w
     }
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Rows, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        let mut cx = Ctx::<Full, Rows, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
             &mut self.log,
@@ -302,12 +302,12 @@ impl World {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<Full, Rows, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
     }
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<Full, Rows, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i)
+        apply::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i)
             .unwrap()
     }
     fn codes(&mut self, d: &Decision) -> Vec<u32> {

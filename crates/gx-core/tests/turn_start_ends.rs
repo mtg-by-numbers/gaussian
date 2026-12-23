@@ -191,24 +191,24 @@ impl World {
         w
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, Log, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, Log, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
         f(&mut cx)
     }
 
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<J, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
+        step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<J, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i)
+        apply::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i)
             .unwrap()
     }
 
@@ -414,12 +414,12 @@ fn the_ce_header_keeps_the_next_turn_seat_mask() {
         "a clock record of another kind adds none"
     );
     // Roll back across the end of seat 1's record.
-    let m = Some(gx_state::event::open_mark::<J, Log, St>(&mut w.g, &w.log).unwrap());
+    let m = Some(gx_state::event::open_mark::<J, dyn FullLog, St>(&mut w.g, &w.log).unwrap());
     end_record(&mut w, one);
     assert_eq!(mask(&mut w), 0b1000);
     if let Some(m) = m {
         let mut staged = [];
-        gx_state::event::rollback::<J, Log, St>(
+        gx_state::event::rollback::<J, dyn FullLog, St>(
             &mut w.g,
             &mut w.d,
             &mut w.log,

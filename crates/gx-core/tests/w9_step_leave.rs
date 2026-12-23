@@ -296,10 +296,10 @@ impl W {
         (w, d)
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
             &mut *self.log,
@@ -311,13 +311,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -352,7 +352,7 @@ impl W {
         self.next += 1;
         let ev = Event::zone_move(0, slot as u32, pack_dest(z, Pos::Top), Cause::Create)
             .with_b(card as u32 | (owner as u32) << 24);
-        let r = emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
+        let r = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
         self.g.slots[r.slot as usize].set_controller(owner);
         r
     }
@@ -477,14 +477,14 @@ impl W {
         let mut p = [0u16; RECORD_WORDS];
         assert!(record_to_words(&r, &mut p));
         let ev = Event::new(K::CeAdd, 0).with_c(k);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &p).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &p).unwrap();
     }
 
     fn attach(&mut self, aura: ObjRef, host: ObjRef) {
         let ev = Event::new(K::Attach, 0)
             .with_a(aura.to_u32())
             .with_b(host.to_u32());
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
     }
 
     fn zone(&self, o: ObjRef) -> u8 {

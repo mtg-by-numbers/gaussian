@@ -198,10 +198,10 @@ impl W {
         (w, decision(d))
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
             &mut self.log,
@@ -213,14 +213,14 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let o = apply::<Full, Log, St, StoreRng>(
+        let o = apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -267,7 +267,7 @@ impl W {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]).unwrap()
     }
 
     /// A card `card` owned and controlled by `owner`, created in `z`.
@@ -564,14 +564,14 @@ fn rollback_across_the_resolution_restores_the_hands() {
     let q = to_hand_choice(&mut w, o);
     let hand = w.hand(t);
     let slots = w.g.slots.to_vec();
-    let h = open_mark::<Full, Log, St>(&mut w.g, &w.log).unwrap();
+    let h = open_mark::<Full, dyn FullLog, St>(&mut w.g, &w.log).unwrap();
     let q2 = decision(w.apply(&q, 0));
     let o = w.apply(&q2, 0);
     resolve_fully(&mut w, o);
     assert_ne!(w.hand(t), hand, "the hand changed");
     let mut keeps = [Event::ZERO; 8];
     let armed = gx_alloc::check::arm();
-    rollback::<Full, Log, St>(&mut w.g, &mut w.d, &mut w.log, h, &mut keeps, &[]).unwrap();
+    rollback::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut w.log, h, &mut keeps, &[]).unwrap();
     assert_eq!(armed.disarm(), 0);
     assert_eq!(w.hand(t), hand, "the hand is back");
     assert_eq!(w.g.slots.to_vec(), slots, "every slot is back");

@@ -95,14 +95,14 @@ fn start(choosing: bool) -> (Started, Fixed) {
         let mut env = Env::new(&mut src, &NoProgram, &mut *x);
         let armed = gx_alloc::check::arm();
         {
-            let mut cx = Ctx::<Full, Log, St, Fixed>::new(&mut g, &mut d, &mut log, &mut env);
+            let mut cx = Ctx::<Full, dyn FullLog, St, Fixed>::new(&mut g, &mut d, &mut log, &mut env);
             if choosing {
                 commander::start_choosing(&mut cx, &setup, &cmdrs, Options::DEFAULT).unwrap();
             } else {
                 commander::start_with(&mut cx, &setup, &cmdrs, Options::DEFAULT).unwrap();
             }
         }
-        let o = step::<Full, Log, St, Fixed>(&mut g, &mut d, &mut log, &mut env).unwrap();
+        let o = step::<Full, dyn FullLog, St, Fixed>(&mut g, &mut d, &mut log, &mut env).unwrap();
         assert_eq!(armed.disarm(), 0, "no allocation");
         match o {
             Outcome::Decision(dec) => dec,
@@ -164,7 +164,7 @@ fn the_choice_is_posed_and_the_commanders_are_created_as_start_with_does() {
     let mut log = asked.log;
     let mut x = Box::new(Scratch::ZERO);
     let mut env = Env::new(&mut src, &NoProgram, &mut *x);
-    let o = apply::<Full, Log, St, Fixed>(&mut g, &mut dv, &mut log, &mut env, d.tag, 1).unwrap();
+    let o = apply::<Full, dyn FullLog, St, Fixed>(&mut g, &mut dv, &mut log, &mut env, d.tag, 1).unwrap();
     let Outcome::Decision(m) = o else {
         panic!("expected the first mulligan")
     };

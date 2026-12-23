@@ -125,7 +125,7 @@ impl World {
         let to = pack_dest(zone::battlefield(4), Pos::Bottom);
         let ev = Event::zone_move(0, u32::from(slot), to, Cause::Create)
             .with_b(u32::from(power) | u32::from(owner) << 24);
-        let r = emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut Log, &ev, &[]).unwrap();
+        let r = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Log, &ev, &[]).unwrap();
         self.g.slots[r.slot as usize].set_controller(owner);
         r
     }
@@ -165,7 +165,7 @@ impl World {
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        let r = ex.run::<Full, Log, St, NoChance>(
+        let r = ex.run::<Full, dyn FullLog, St, NoChance>(
             &mut self.g,
             &mut self.d,
             &mut Log,

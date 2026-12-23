@@ -156,7 +156,7 @@ impl World {
         );
         ex.group = self.group;
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        let r = ex.run::<Full, Log, St, NoChance>(
+        let r = ex.run::<Full, dyn FullLog, St, NoChance>(
             &mut self.g,
             &mut self.d,
             &mut Log,

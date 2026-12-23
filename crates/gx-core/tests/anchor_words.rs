@@ -174,10 +174,10 @@ impl W {
         w
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
             &mut self.log,
@@ -189,14 +189,14 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let o = apply::<Full, Log, St, StoreRng>(
+        let o = apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -214,7 +214,7 @@ impl W {
         self.next += 1;
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut *self.g,
             &mut *self.d,
             &mut self.log,
@@ -236,7 +236,7 @@ impl W {
         let bf = zone::battlefield(self.g.regions().n);
         let ev = Event::zone_move(0, o.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect);
         let mut pcx = PullCx::new(&*BOOK, &mut *self.x);
-        act::act::<Full, Log, St>(
+        act::act::<Full, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -389,7 +389,7 @@ fn the_anchored_condition_reads_its_own_mark() {
         let ev = Event::zone_move(0, now.to_u32(), pack_dest(gy, Pos::Top), Cause::Destroy);
         let mut pcx = PullCx::new(&book, &mut *w.x);
         let armed = gx_alloc::check::arm();
-        act::act::<Full, Log, St>(&mut *w.g, &mut *w.d, &mut w.log, &mut pcx, &[ev], &[], &[])
+        act::act::<Full, dyn FullLog, St>(&mut *w.g, &mut *w.d, &mut w.log, &mut pcx, &[ev], &[], &[])
             .unwrap();
         assert_eq!(armed.disarm(), 0, "the condition allocated");
         let r = w.g.regions();

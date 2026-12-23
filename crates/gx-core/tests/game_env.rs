@@ -264,9 +264,9 @@ fn choice_made_carries_the_code_before_the_effects() {
         n: 0,
     });
     let dec =
-        decision(step::<Full, Log, St, StoreRng>(&mut g, &mut d, &mut *log, &mut env).unwrap());
+        decision(step::<Full, dyn FullLog, St, StoreRng>(&mut g, &mut d, &mut *log, &mut env).unwrap());
     let from = log.n;
-    apply::<Full, Log, St, StoreRng>(&mut g, &mut d, &mut *log, &mut env, dec.tag, 1).unwrap();
+    apply::<Full, dyn FullLog, St, StoreRng>(&mut g, &mut d, &mut *log, &mut env, dec.tag, 1).unwrap();
     let first = log.ev[from];
     assert_eq!(first.kind, K::ChoiceMade as u8);
     assert_eq!(first.a, code(class::MULLIGAN, 0));

@@ -142,7 +142,7 @@ fn three_damage_rows_with_optional_replacement_matches_origin_main() {
     {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
         cx.push(FrameKind::Melee, 0, &[]).unwrap();
     }
 
@@ -157,7 +157,7 @@ fn three_damage_rows_with_optional_replacement_matches_origin_main() {
             Cause::Create,
         )
         .with_b(u32::from(card) | u32::from(owner) << 24);
-        let r = emit::<Full, Log, St>(&mut g, &mut d, &mut log, &ev, &[]).unwrap();
+        let r = emit::<Full, dyn FullLog, St>(&mut g, &mut d, &mut log, &ev, &[]).unwrap();
         g.slots[r.slot as usize].set_controller(owner);
         r
     };
@@ -185,7 +185,7 @@ fn three_damage_rows_with_optional_replacement_matches_origin_main() {
         payload: &[],
     };
     let armed = gx_alloc::check::arm();
-    let acted0 = act::act_observed::<Full, Log, St, _>(
+    let acted0 = act::act_observed::<Full, dyn FullLog, St, _>(
         &mut g,
         &mut d,
         &mut log,
@@ -225,7 +225,7 @@ fn three_damage_rows_with_optional_replacement_matches_origin_main() {
         chosen: Chosen,
     ) -> Acted {
         let armed = gx_alloc::check::arm();
-        let out = rframe::answer_chosen::<Full, Log, St, StoreRng>(
+        let out = rframe::answer_chosen::<Full, dyn FullLog, St, StoreRng>(
             g,
             d,
             log,

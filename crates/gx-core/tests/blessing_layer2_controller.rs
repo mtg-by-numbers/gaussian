@@ -167,7 +167,7 @@ impl World {
         {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &book, &mut *x);
-            let mut cx = Ctx::<J, NoopLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+            let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
             game::start(
                 &mut cx,
                 &Setup {
@@ -185,7 +185,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, NoopLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
         let slot = (0..cx.g.slots.len())
             .find(|&i| zone::bit(&cx.g.free, i))
             .expect("free slot") as u16;
@@ -204,7 +204,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, NoopLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
         let b = cx.batch().unwrap();
         let ev = Event::new(K::Designate, b)
             .with_seat(seat)
@@ -216,7 +216,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut cx =
-            Ctx::<J, NoopLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
         let b = cx.batch().unwrap();
         let ev = Event::new(K::Attach, b)
             .with_a(aura.to_u32())

@@ -82,10 +82,10 @@ impl World {
         panic!("seat 0 never received priority");
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, NoLog, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *self.x);
-        let mut cx = Ctx::<Full, NoLog, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -97,14 +97,14 @@ impl World {
     fn step_once(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *self.x);
-        step::<Full, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env)
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env)
             .unwrap()
     }
 
     fn apply_idx(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &NoProgram, &mut *self.x);
-        apply::<Full, NoLog, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,

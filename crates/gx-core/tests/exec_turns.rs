@@ -64,7 +64,7 @@ fn run(g: &mut n4::Store, ops: &[Instr]) -> Result<(), ExecError> {
         },
     );
     ex.regs.r[0] = 1;
-    ex.run::<Full, Quiet, n4::Store, Never>(g, &mut d, &mut Quiet, &mut Never, &routine, 10)
+    ex.run::<Full, dyn FullLog, n4::Store, Never>(g, &mut d, &mut Quiet, &mut Never, &routine, 10)
         .map(|_| ())
 }
 

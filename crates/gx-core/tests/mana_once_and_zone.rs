@@ -240,10 +240,10 @@ impl World {
         w
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R) -> R {
         let (mut src, mut log) = (StoreRng, NoLog);
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        let mut cx = Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
         f(&mut cx)
     }
 
@@ -260,7 +260,7 @@ impl World {
     fn step(&mut self) -> Decision {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        match step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap() {
+        match step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap() {
             Outcome::Decision(d) => d,
             other => panic!("expected decision, got {other:?}"),
         }
@@ -269,7 +269,7 @@ impl World {
     fn apply_idx(&mut self, dec: &Decision, idx: u16) -> Decision {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        match apply::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, dec.tag, idx).unwrap() {
+        match apply::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, dec.tag, idx).unwrap() {
             Outcome::Decision(d) => d,
             other => panic!("expected decision, got {other:?}"),
         }

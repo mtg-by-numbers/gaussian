@@ -92,7 +92,7 @@ impl Mini {
     }
 
     fn emit_ev(&mut self, ev: &Event) -> ObjRef {
-        emit::<Full, NoLog, St>(&mut self.g, &mut self.d, &mut NoLog, ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut NoLog, ev, &[]).unwrap()
     }
 
     fn bf_card(&mut self, card: u32) -> ObjRef {
@@ -148,7 +148,7 @@ impl Mini {
         ex.regs.r[0] = regs[0];
         ex.regs.r[1] = regs[1];
         ex.regs.dead = dead;
-        let res = ex.run::<Full, NoLog, St, NoChance>(
+        let res = ex.run::<Full, dyn FullLog, St, NoChance>(
             &mut self.g,
             &mut self.d,
             &mut NoLog,

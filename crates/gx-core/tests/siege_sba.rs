@@ -305,7 +305,7 @@ impl W {
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -335,13 +335,13 @@ impl W {
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
+        apply::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -356,7 +356,7 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &PROG, &mut *self.x);
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
         let f = cx.frame(d.frame).unwrap();
         let n = legal::fill(&mut cx, f, d.kind) as usize;
         cx.env.legal[..n].to_vec()
@@ -392,12 +392,12 @@ impl W {
     }
 
     fn em(&mut self, ev: Event) -> ObjRef {
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap()
     }
 
     fn act_events(&mut self, rows: &[Event]) {
         let mut pcx = PullCx::new(&PROG, &mut *self.x);
-        act::act::<Full, Log, St>(
+        act::act::<Full, dyn FullLog, St>(
             &mut self.g,
             &mut self.d,
             &mut *self.log,
@@ -733,12 +733,12 @@ fn non_last_defense_removal_does_not_trigger_and_rollback_is_exact() {
     assert_eq!(w.stack_len(), 0);
 
     let snap = w.g.slots[siege.slot as usize];
-    let mark = open_mark::<Full, Log, St>(&mut w.g, &*w.log).unwrap();
+    let mark = open_mark::<Full, dyn FullLog, St>(&mut w.g, &*w.log).unwrap();
     w.act_events(&[Event::new(K::RemoveCounters, 0)
         .with_a(siege.to_u32())
         .with_c(u32::from(counter::DEFENSE) | 2 << 8)]);
     assert_eq!(w.defense(siege.slot), 0);
-    rollback::<Full, Log, St>(&mut w.g, &mut w.d, &mut *w.log, mark, &mut [], &[]).unwrap();
+    rollback::<Full, dyn FullLog, St>(&mut w.g, &mut w.d, &mut *w.log, mark, &mut [], &[]).unwrap();
     assert_eq!(w.g.slots[siege.slot as usize], snap);
     assert_eq!(w.defense(siege.slot), 2);
 }

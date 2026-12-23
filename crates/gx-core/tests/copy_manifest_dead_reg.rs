@@ -114,7 +114,7 @@ impl Game {
         };
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &Faces, &mut *game.x);
-        let mut cx = Ctx::<Full, Count, St, StoreRng>::new(
+        let mut cx = Ctx::<Full, dyn FullLog, St, StoreRng>::new(
             &mut game.g,
             &mut game.d,
             &mut game.log,
@@ -134,13 +134,13 @@ impl Game {
             Cause::Create,
         )
         .with_b(u32::from(card) | u32::from(owner) << 24);
-        emit::emit::<Full, Count, St>(&mut self.g, &mut self.d, &mut Count::new(), &ev, &[])
+        emit::emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Count::new(), &ev, &[])
             .unwrap()
     }
 
     fn cease(&mut self, o: ObjRef) {
         let ev = Event::zone_move(0, o.to_u32(), pack_dest(zone::NONE, Pos::Top), Cause::Cease);
-        emit::emit::<Full, Count, St>(&mut self.g, &mut self.d, &mut Count::new(), &ev, &[])
+        emit::emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Count::new(), &ev, &[])
             .unwrap();
     }
 
@@ -193,7 +193,7 @@ impl Game {
         ex.aux = aux;
         ex.regs = regs;
         ex.sets = sets;
-        let res = ex.run::<Full, Count, St, _>(
+        let res = ex.run::<Full, dyn FullLog, St, _>(
             &mut self.g,
             &mut self.d,
             &mut self.log,
@@ -209,7 +209,7 @@ impl Game {
     fn answer_replace(&mut self, answer: u16) {
         *self.x = gx_state::scratch::n4::Scratch::ZERO;
         let armed = gx_alloc::check::arm();
-        let ans = rframe::answer::<Full, Count, St, StoreRng>(
+        let ans = rframe::answer::<Full, dyn FullLog, St, StoreRng>(
             &mut self.g,
             &mut self.d,
             &mut self.log,

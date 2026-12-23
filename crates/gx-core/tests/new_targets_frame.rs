@@ -140,7 +140,7 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.book, &mut *w.x);
         let mut log = NoLog;
-        let mut cx = Ctx::<J, NoLog, St, StoreRng>::new(&mut *w.g, &mut *w.d, &mut log, &mut env);
+        let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut *w.g, &mut *w.d, &mut log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -156,14 +156,14 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         decision(
-            step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap(),
+            step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap(),
         )
     }
     fn apply(&mut self, d: &Decision, i: u16) -> Decision {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         decision(
-            apply::<J, NoLog, St, StoreRng>(
+            apply::<J, dyn FullLog, St, StoreRng>(
                 &mut self.g,
                 &mut self.d,
                 &mut NoLog,

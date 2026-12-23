@@ -259,23 +259,23 @@ impl W {
         let d = decision(w.step());
         (w, d)
     }
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, dyn FullLog, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let mut log = Log;
         let mut cx =
-            Ctx::<Full, Log, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
         f(&mut cx)
     }
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut Log, &mut env).unwrap()
+        step::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut Log, &mut env).unwrap()
     }
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut Log, &mut env, d.tag, i)
+        apply::<Full, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut Log, &mut env, d.tag, i)
             .unwrap()
     }
     fn active(&mut self) -> u8 {
@@ -303,7 +303,7 @@ impl W {
         let to = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
         let ev = Event::zone_move(0, slot, to, Cause::Create)
             .with_b(u32::from(card) | u32::from(owner) << 24);
-        let r = emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut Log, &ev, &[]).unwrap();
+        let r = emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Log, &ev, &[]).unwrap();
         self.g.slots[r.slot as usize].set_controller(owner);
         r
     }
@@ -312,7 +312,7 @@ impl W {
         let owner = self.g.slots[o.slot as usize].owner();
         let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
         let ev = Event::zone_move(0, o.to_u32(), to, Cause::Effect);
-        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut Log, &ev, &[]).unwrap();
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut Log, &ev, &[]).unwrap();
     }
     /// Answers entry 0 from `d` until a priority decision that lists a cast.
     fn until_cast(&mut self, mut d: Decision) -> Decision {
@@ -571,7 +571,7 @@ fn may_inside_an_open_batch_is_refused() {
     let mut o = Ok(Outcome::Decision(p));
     for _ in 0..20 {
         let Ok(Outcome::Decision(x)) = o else { break };
-        o = apply::<Full, Log, St, StoreRng>(&mut w.g, &mut w.d, &mut Log, &mut env, x.tag, 0);
+        o = apply::<Full, dyn FullLog, St, StoreRng>(&mut w.g, &mut w.d, &mut Log, &mut env, x.tag, 0);
     }
     assert!(o.is_err(), "the open batch is refused: {o:?}");
 }

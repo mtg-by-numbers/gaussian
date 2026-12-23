@@ -70,24 +70,24 @@ fn run_snapshot(masked: bool, with_rules: bool) -> (Vec<u32>, bool, u8) {
     g.set_rng(&Xoshiro256::from_seed(7));
     let (decks, mut src, mut log) = ([&DECK[..]; 2], StoreRng, NoLog);
     let mut env = Env::new(&mut src, &book, &mut *x);
-    game::start(&mut Ctx::<NoJournal, NoLog, n4::Store, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env), &Setup { decks: &decks, life: 40, format: 0 }).unwrap();
+    game::start(&mut Ctx::<NoJournal, dyn FullLog, n4::Store, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env), &Setup { decks: &decks, life: 40, format: 0 }).unwrap();
     let (mut next, bf) = (500u16, pack_dest(zone::battlefield(n4::N), Pos::Top));
     let (gy, hd) = (pack_dest(zone::graveyard(0), Pos::Top), pack_dest(zone::hand(0), Pos::Top));
     let mut put = |g: &mut n4::Store, d: &mut n4::Derived, card: u16, dest: u32, ctl: u8| {
         let ev = Event::zone_move(0, u32::from(next), dest, Cause::Create).with_b(u32::from(card) | u32::from(ctl) << 24);
         next += 1;
-        emit::<NoJournal, NoLog, n4::Store>(g, d, &mut NoLog, &ev, &[]).unwrap();
+        emit::<NoJournal, dyn FullLog, n4::Store>(g, d, &mut NoLog, &ev, &[]).unwrap();
     };
     for (c, z, p) in [(FOREST, bf, 0), (COST_MOD, bf, 0), (VANILLA, bf, 0), (ANY_P, bf, 1), (VANILLA, bf, 1), (FLASHBACK, gy, 0), (VANILLA, gy, 0), (SUSPEND, hd, 0), (VANILLA, hd, 0)] {
         put(&mut g, &mut d, c, z, p);
     }
     if with_rules { put(&mut g, &mut d, RULE_LOOK, bf, 0); }
-    let Outcome::Decision(mut dec) = step::<NoJournal, NoLog, n4::Store, StoreRng>(&mut g, &mut d, &mut log, &mut env).unwrap() else { panic!() };
+    let Outcome::Decision(mut dec) = step::<NoJournal, dyn FullLog, n4::Store, StoreRng>(&mut g, &mut d, &mut log, &mut env).unwrap() else { panic!() };
     while !(dec.kind == DecisionKind::Priority && dec.seat == 0 && g.turn_plan.active == 0 && g.turn_plan.cursor == gx_core::control::step::id::MAIN1) {
-        let Outcome::Decision(next_d) = apply::<NoJournal, NoLog, n4::Store, StoreRng>(&mut g, &mut d, &mut log, &mut env, dec.tag, 0).unwrap() else { panic!() };
+        let Outcome::Decision(next_d) = apply::<NoJournal, dyn FullLog, n4::Store, StoreRng>(&mut g, &mut d, &mut log, &mut env, dec.tag, 0).unwrap() else { panic!() };
         dec = next_d;
     }
-    let mut cx = Ctx::<NoJournal, NoLog, n4::Store, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+    let mut cx = Ctx::<NoJournal, dyn FullLog, n4::Store, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
     let (mut buf, f) = ([0u32; 128], cx.frame(dec.frame).unwrap());
     let mut sink = legal::Sink::all(&mut buf);
     legal::enumerate(&mut cx, f, dec.kind, &mut sink);

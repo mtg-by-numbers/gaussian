@@ -82,7 +82,7 @@ fn put(g: &mut n4::Store, d: &mut n4::Derived, card: u16, to: u8) -> ObjRef {
         Cause::Create,
     )
     .with_b(card as u32);
-    emit::<Full, Quiet, n4::Store>(g, d, &mut Quiet, &ev, &[]).unwrap()
+    emit::<Full, dyn FullLog, n4::Store>(g, d, &mut Quiet, &ev, &[]).unwrap()
 }
 
 fn zone_len(g: &mut n4::Store, z: u8) -> usize {
@@ -113,7 +113,7 @@ fn run_end_op(g: &mut n4::Store, d: &mut n4::Derived, op: Opcode, staged_cap: us
             derive: PullCx::new(&NoProgram, &mut *x),
         },
     );
-    ex.run::<Full, Quiet, n4::Store, Never>(g, d, &mut Quiet, &mut Never, &routine, 16)
+    ex.run::<Full, dyn FullLog, n4::Store, Never>(g, d, &mut Quiet, &mut Never, &routine, 16)
         .expect("end op should flush stack in chunks without staging error");
 }
 

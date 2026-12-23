@@ -285,7 +285,7 @@ impl World {
 
     fn emit_one(&mut self, ev: Event) {
         let mut log = CountingLog { events: 0 };
-        emit::<Full, CountingLog, St>(&mut self.g, &mut self.d, &mut log, &ev, &[]).expect("emit");
+        emit::<Full, dyn FullLog, St>(&mut self.g, &mut self.d, &mut log, &ev, &[]).expect("emit");
     }
 
     fn run_chance<C: ChanceSource>(
@@ -314,7 +314,7 @@ impl World {
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
-        let r = ex.run::<Full, CountingLog, St, C>(
+        let r = ex.run::<Full, dyn FullLog, St, C>(
             &mut self.g,
             &mut self.d,
             &mut log,

@@ -216,7 +216,7 @@ impl World {
 
     fn with<R>(
         &mut self,
-        f: impl FnOnce(&mut Ctx<'_, '_, NoJournal, NoLog, Store, StoreRng>) -> R,
+        f: impl FnOnce(&mut Ctx<'_, '_, NoJournal, dyn FullLog, Store, StoreRng>) -> R,
     ) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &Book, &mut *self.x);

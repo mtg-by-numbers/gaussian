@@ -227,12 +227,12 @@ macro_rules! suite {
 
                 fn with<R>(
                     &mut self,
-                    f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R,
+                    f: impl FnOnce(&mut Ctx<'_, '_, J, dyn FullLog, St, StoreRng>) -> R,
                 ) -> R {
                     let mut src = StoreRng;
                     let mut env = Env::new(&mut src, &self.book, &mut *self.x);
                     let mut log = NoLog;
-                    let mut cx = Ctx::<J, NoLog, St, StoreRng>::new(
+                    let mut cx = Ctx::<J, dyn FullLog, St, StoreRng>::new(
                         &mut *self.g,
                         &mut *self.d,
                         &mut log,
