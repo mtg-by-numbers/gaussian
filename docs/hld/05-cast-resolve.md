@@ -76,7 +76,8 @@ the cast's undo mark. It asks only when both ways can be paid; whether the
 printed cost can is tested as the listing tests it, a walk for this payment alone
 included (`kick::Pay::pays_total`), so a listed cast is never sent to an
 alternative nothing can pay; the mana way of a required cost choice
-(`cast::required_cost`) is tested the same way. Stage `TOTAL` then locks the record's `pips` through
+(`cast::required_cost`), a kicker, each further multikicker and each further mode
+with a cost are tested the same way. Stage `TOTAL` then locks the record's `pips` through
 `origin::base` (CR 118.9, so every later cost modifier works on the
 replacement), and stage `COSTS`, after `PAY` (601.2g), pays the record's `alt` leg: a
 `leg::TAP_UNTAPPED` leg offers one `Choose` per pick among the untapped

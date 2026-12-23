@@ -32,6 +32,18 @@ group! {
     /// the sources, so a way the caster can pay is not offered (CR 601.2b, 601.2g).
     /// Engine point `cost-choice-asked-by-one-walk`.
     CostChoiceAskedByOneWalk,
+    /// Whether a kicker can be paid is asked of one walk of the sources, so one the
+    /// caster can pay is not offered (CR 601.2b, 601.2g).
+    /// Engine point `kicker-asked-by-one-walk`.
+    KickerAskedByOneWalk,
+    /// How often a multikicker can be paid is asked of one walk of the sources, so
+    /// the last time the caster can pay is not offered (CR 601.2b, 601.2g).
+    /// Engine point `multikicker-asked-by-one-walk`.
+    MultikickerAskedByOneWalk,
+    /// Whether one more mode with a cost can be paid is asked of one walk of the
+    /// sources, so one the caster can pay is not offered (CR 601.2b, 601.2g).
+    /// Engine point `mode-cost-asked-by-one-walk`.
+    ModeCostAskedByOneWalk,
     /// The cast asks which cost to pay when only the mana cost can be paid
     /// (CR 601.2b, 601.2f). Engine point `alt-offered-unpayable`.
     AltOfferedUnpayable,
@@ -100,6 +112,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AltPrintedOfferedUnpayable, "alt-printed-offered-unpayable"),
     (M::AltAskedByOneWalk, "alt-asked-by-one-walk"),
     (M::CostChoiceAskedByOneWalk, "cost-choice-asked-by-one-walk"),
+    (M::KickerAskedByOneWalk, "kicker-asked-by-one-walk"),
+    (M::MultikickerAskedByOneWalk, "multikicker-asked-by-one-walk"),
+    (M::ModeCostAskedByOneWalk, "mode-cost-asked-by-one-walk"),
     (M::AltOfferedUnpayable, "alt-offered-unpayable"),
     (M::AltCostConditionIgnored, "alt-cost-condition-ignored"),
     (M::AltListingTapIgnoresMana, "alt-listing-tap-ignores-mana"),
@@ -157,6 +172,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-spell-payable-only-by-its-alternative-cost-is-listed",
             "a-conditional-alternative-cost-counts-the-battlefield",
         ],
+    ),
+    (
+        M::KickerAskedByOneWalk,
+        &["601.2g"],
+        &["a-kicker-is-offered-when-it-can-be-paid"],
+    ),
+    (
+        M::MultikickerAskedByOneWalk,
+        &["601.2g"],
+        &["a-multikicker-is-offered-as-often-as-it-can-be-paid"],
+    ),
+    (
+        M::ModeCostAskedByOneWalk,
+        &["601.2g"],
+        &["a-further-mode-with-a-cost-is-offered-when-it-can-be-paid"],
     ),
     (
         M::CostChoiceAskedByOneWalk,
@@ -296,6 +326,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AltCostNotListed, "gx-core::control::cast::origin"),
     (M::AltPrintedOfferedUnpayable, "gx-core::control::cast::origin"),
     (M::AltAskedByOneWalk, "gx-core::control::cast::kick"),
+    (M::KickerAskedByOneWalk, "gx-core::control::cast::kick"),
+    (M::MultikickerAskedByOneWalk, "gx-core::control::cast::kick"),
+    (M::ModeCostAskedByOneWalk, "gx-core::control::cast::modes::several"),
     (
         M::CostChoiceAskedByOneWalk,
         "gx-core::control::cast::required_cost",

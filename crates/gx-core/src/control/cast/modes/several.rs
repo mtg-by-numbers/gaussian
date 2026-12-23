@@ -167,7 +167,14 @@ fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if extra == [0; 8] {
         return Ok(true);
     }
-    Ok(Pay::build(cx, f, seat, spell, o)?.is_none_or(|pay| pay.pays_extra(extra)))
+    let Some(pay) = Pay::build(cx, f, seat, spell, o)? else {
+        return Ok(true);
+    };
+    // The wrong engine (scoped point `ModeCostAskedByOneWalk`) looks once.
+    if gx_state::mutant::on("mode-cost-asked-by-one-walk") {
+        return Ok(pay.pays_extra(extra));
+    }
+    pay.pays_total(cx, seat, extra)
 }
 
 /// Lists the next mode choice (CR 601.2b, 700.2d): each mode not yet
