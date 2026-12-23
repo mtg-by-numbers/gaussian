@@ -232,3 +232,59 @@ fn an_attack_repeated_after_a_declined_payment_declares_once() {
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["$up.zone = B.graveyard", "A.life = 18", "turn.number = 2"]);
 }
+
+/// An Aura that gives the enchanted creature an upkeep trigger making a token.
+const TOKEN_AURA: &str = "57bc1106-81a0-4d91-94db-25e3a5f989cb";
+
+/// An attack that first reaches the attacking player's own trigger order stops
+/// there: the case orders the two abilities, then attacks (CR 503.1, 603.3b).
+#[test]
+fn an_attack_stops_at_the_actors_own_trigger_order() {
+    if !have_release() {
+        return;
+    }
+    let state = end_step("A", "B").replace("phase = ending; step = end", "phase = postcombat_main; step = none")
+        + "mana A = { white: 2, colorless: 8 };\n"
+        + &format!("card oracle \"{BEAR}\" as $drawn {{ owner = B; zone = library; }}\n")
+        + &format!("card oracle \"{TOKEN_AURA}\" as $aura1 {{ owner = A; zone = hand; }}\n")
+        + &format!("card oracle \"{TOKEN_AURA}\" as $aura2 {{ owner = A; zone = hand; }}\n")
+        + &card(BEAR, "host", "B", "");
+    let auras = "A cast $aura1 targeting $host; A cast $aura2 targeting $host;";
+    let (code, out) = once(
+        &state,
+        &format!(
+            "{auras} B attack [] at A; B choose for $host choice 0 = ordered [1, 2]; \
+             B attack [$host] at A;"
+        ),
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(
+        &out,
+        &[
+            "$created_token_1.controller = B",
+            "$created_token_2.controller = B",
+            "A.life = 18",
+            "B.attacks_declared = 1",
+        ],
+    );
+    // The case that does not order them leaves the engine's question open.
+    let (code, out) = once(&state, &format!("{auras} B attack [$host] at A;"));
+    assert_eq!(code, Code::Unsupported, "{out}");
+    assert!(out.contains("trigger-order before attackers"), "{out}");
+}
+
+/// The other player's attack step on the way holds no attack, since the case
+/// writes none (CR 508.1a, 508.8): the attack is made on the actor's own turn.
+#[test]
+fn the_other_players_attack_step_on_the_way_is_empty() {
+    if !have_release() {
+        return;
+    }
+    let state = end_step("A", "B").replace("phase = ending; step = end", "phase = precombat_main; step = none")
+        + &format!("card oracle \"{BEAR}\" as $drawn {{ owner = B; zone = library; }}\n")
+        + &card(BEAR, "a", "A", "")
+        + &card(BEAR, "b", "B", "");
+    let (code, out) = once(&state, "B attack [$b] at A;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["A.life = 18", "B.life = 20", "$a.tapped = false", "turn.number = 2"]);
+}

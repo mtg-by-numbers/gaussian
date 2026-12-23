@@ -297,6 +297,45 @@ fn match_end_reason_reports_concession_life_total_and_empty_library() {
     );
 }
 
+/// A loss the suite's end reasons have no word of their own for is `rule`
+/// (CR 104.3d, 704.6c).
+#[test]
+fn match_end_reason_reports_poison_and_commander_damage_as_rule() {
+    if !have_release() {
+        return;
+    }
+    let lost = ["result.ended = true", "result.reason = rule", "result.A = win", "result.B = loss"];
+    // A target player draws three cards, loses 3 life and gets three poison counters.
+    let mut state = String::from("mana A = { black: 6, colorless: 9 };\n");
+    for i in 0..9 {
+        state += &format!("card oracle \"{ELIGIBLE}\" as $d{i} {{ owner = B; zone = library; }}\n");
+    }
+    let poison = |n: u32| format!("player B {{ life = 20; counters = {{\"poison\": {n}}}; }}\n{state}");
+    let cast = "A cast oracle \"8253fcac-0c07-41e8-afa4-34021f9ef6f4\" as $s targeting B;";
+    let (code, out) = run(&poison(7), cast);
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &lost);
+    has(&out, &["B.life = 17", "B.participation = lost"]);
+    let (code, out) = run(&poison(6), cast);
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["result.ended = false"]);
+
+    let leader = |n: u32| {
+        format!(
+            "player B {{ life = 40; }}\ncard oracle \"ed66cd31-958f-4b28-82a3-e04acc819afc\" as $leader \
+             {{ owner = A; controller = A; zone = battlefield; controlled_since = before_current_turn; \
+             commander = A; counters = {{ \"+1/+1\": {n} }}; }}"
+        )
+    };
+    let (code, out) = run(&leader(12), "A attack [$leader] at B hold; B block [];");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &lost);
+    has(&out, &["B.life = 19", "B.participation = lost"]);
+    let (code, out) = run(&leader(11), "A attack [$leader] at B hold; B block [];");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["result.ended = false", "B.life = 20"]);
+}
+
 #[test]
 fn created_tokens_are_numbered_in_object_arena_order() {
     if !have_release() {

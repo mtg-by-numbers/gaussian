@@ -29,8 +29,8 @@ pub struct PendingChoice {
     /// The opponent a per-opponent yes/no question is about (myriad asks once
     /// for each, CR 702.116a), when the open decision is one.
     pub seat: Option<u8>,
-    /// Whether the decision is an attacker's optional exert (CR 508.1g, 701.43d).
-    pub exert: bool,
+    /// The slot of the attacker an optional exert is asked of (CR 508.1g, 701.43d).
+    pub exert: Option<usize>,
     /// Whether the decision is a spell's optional splice picks (CR 702.47a).
     pub splice: bool,
     /// What an `OPTION` decision's numbers stand for; `None` for another kind.
@@ -384,12 +384,7 @@ impl<G: Layout> Game<G> {
             .and_then(|d| self.choose_frame_bounds(&d))
             .map_or(0, |(min, _, picked)| min.saturating_sub(picked));
         let seat = self.asked_seat(&dec);
-        let exert = {
-            let r = self.g.regions();
-            ctl::frame_at(r.frames, r.control.used, dec.frame).is_some_and(|f| {
-                f.kind == FrameKind::DeclareAttackers && f.pc == ctl::combat::attack::pc::EXERT
-            })
-        };
+        let exert = self.exert_asked(&dec);
         let splice = self.splice_picks(&dec);
         let options = (ckind == Some(ckind::OPTION) || ckind == Some(ckind::FLOW))
             .then(|| self.options_of(&dec));

@@ -22,7 +22,7 @@ use gx_state::event::EmitStore;
 use gx_state::event::emit::{combat_at, combat_flag, combat_header_flag, combat_role};
 use gx_state::journal::Full;
 use gx_state::store::d04_control_stack::FrameChoose;
-use gx_state::store::d10_combat::{Combatant, FrameDamage};
+use gx_state::store::d10_combat::{Combatant, FrameAttackers, FrameDamage};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::status;
 use gx_view::chars;
@@ -623,4 +623,25 @@ fn forced_attacker<G: Layout>(
         ExcessTarget::Slot(usize::from(b.obj.slot)),
         power,
     ))
+}
+
+impl<G: Layout> Game<G> {
+    /// The slot of the attacker `dec` asks an optional exert of, `None` for any
+    /// other decision (CR 508.1g, 701.43d).
+    pub(super) fn exert_asked(&mut self, dec: &gx_core::control::Decision) -> Option<usize> {
+        let row = {
+            let r = self.g.regions();
+            let f =
+                gx_core::control::frame_at(r.frames, r.control.used, dec.frame).filter(|f| {
+                    f.kind == FrameKind::DeclareAttackers && f.pc == cb::attack::pc::EXERT
+                })?;
+            let at = usize::from(f.at) + offset_of!(FrameAttackers, cursor);
+            let &[lo, hi] = r.frames.get(at..at + 2)? else {
+                return None;
+            };
+            u16::from_le_bytes([lo, hi])
+        };
+        let c = cb::row(&mut *self.g, usize::from(row))?;
+        Some(usize::from(ObjRef::from_u32(c.obj).slot))
+    }
 }

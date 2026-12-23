@@ -551,7 +551,7 @@ impl Driver<'_> {
             let rule = order
                 || p.topic == "replacement"
                 // An exert the case does not name is declined (CR 508.1g, 701.43d).
-                || p.exert
+                || p.exert.is_some()
                 || (p.topic == "statebased" && p.choices == [0, 1])
                 || (p.topic == "announce" && !p.mode && !p.done && p.choices.len() == 1);
             let forced = p.topic == "permanent"
