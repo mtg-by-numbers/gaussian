@@ -66,6 +66,9 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
         }
         PlayerRef::EnchantedBy(_) => return Err("engine:enchanted player read".into()),
         PlayerRef::DefendingPlayerOf(o) => return defending(*o, t),
+        PlayerRef::OwnerOf(ObjRef::AttachedToSource | ObjRef::AttachedToSourceLki) => {
+            return host_owner(t);
+        }
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
             let k = if matches!(p, PlayerRef::OwnerOf(_)) {
                 prop::OWNER
@@ -122,6 +125,16 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
             format!("r{r}")
         }
     })
+}
+
+/// The owner of the object the source is or was attached to. It may have left while the ability
+/// waited, and its owner is still known (CR 108.3, 608.2h): "shuffle enchanted creature into its
+/// owner's library" shuffles that library (CR 701.24c).
+fn host_owner(t: &mut Text<'_>) -> Result<String, Refusal> {
+    let r = t.reg()?;
+    t.lines
+        .push(format!("GET r{r}, ctx.self, #{}", prop::HOST_OWNER));
+    Ok(format!("r{r}"))
 }
 
 /// The filter of a counted set: a meld card's own partner name compiles to the

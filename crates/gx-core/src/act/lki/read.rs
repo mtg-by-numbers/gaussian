@@ -453,6 +453,20 @@ pub(crate) fn departed_host<G: EmitStore + ?Sized>(g: &mut G) -> Option<(u32, Ch
     Some((l.old, chars::from_bytes(&l.chars_copy)))
 }
 
+/// The owner of the object the resolving ability's source was attached to, once it left the
+/// battlefield while the ability waited (CR 108.3, 608.2h): see [`departed_host`].
+pub(crate) fn departed_host_owner<G: EmitStore + ?Sized>(g: &mut G) -> Option<u32> {
+    // Engine point (CR 701.24c): wrong, a host that left has no owner.
+    if gx_state::mutant::on("departed-host-owner-unread") {
+        return None;
+    }
+    let top = resolving_stack_slot(g)?;
+    let r = g.regions();
+    let row = ability_host_row(r.slots.get(top)?)?;
+    let l = r.lki.get(row).filter(|_| !lki_is_free(r.lki_free, row))?;
+    Some(u32::from(l.owner()))
+}
+
 /// The host word `host` when it resolves and is phased in now (CR 400.7,
 /// 702.26b); `None` when it is gone or phased out.
 fn resolve_phased_in_host<G: EmitStore + ?Sized>(g: &mut G, host: u32) -> Option<u32> {
