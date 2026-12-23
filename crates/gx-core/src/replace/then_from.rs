@@ -11,7 +11,7 @@
 //! is for; one who has left the game gets none (CR 800.4b). Damage that can't
 //! be prevented is never prevented, so nothing follows it (CR 615.12).
 
-use super::then::{put, top_rows};
+use super::then::top_rows;
 use super::{Affected, Event, K, ReplEntry, ReplError, Rows, affected, amount, controller_of};
 use super::{shield, slot_of, tokens};
 use gx_state::event::EmitStore;
@@ -60,11 +60,11 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
         return Ok(());
     };
     let arg = routine::arg(e.routine);
-    let k = if arg < TOKENS_END {
-        make_tokens(g, prog, rows, (at, &ev), (e, seat, n))?
-    } else {
-        mills(g, rows, (at, &ev), (seat, n, arg - OPP_MILL))?
-    };
+    if arg < TOKENS_END {
+        rows.remove(at);
+        return make_tokens(g, prog, rows, (at, &ev), (e, seat, n));
+    }
+    let k = mills(g, rows, (at, &ev), (seat, n, arg - OPP_MILL))?;
     if k == 0 {
         rows.remove(at);
     }
@@ -96,19 +96,20 @@ fn mills<G: EmitStore + ?Sized>(
     Ok(k)
 }
 
-/// The creation of `n` tokens of the rider face the entry names, for `seat`;
-/// returns how many were staged.
+/// The creation of `n` tokens of the rider face the entry names, for `seat`, in place of the damage
+/// that was row `at`. They join those made for other damage prevented at the same time
+/// ([`super::rider::join`]).
 fn make_tokens<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     rows: &mut Rows<'_>,
     (at, ev): (usize, &Event),
     (e, seat, n): (&ReplEntry, u8, u32),
-) -> Result<usize, ReplError> {
+) -> Result<(), ReplError> {
     let card = slot_of(g, e.source).map_or(0, |si| g.regions().slots.get(si).map_or(0, |s| s.card));
     let token = prog.repl_token(card, routine::arg(e.routine) - TOKENS);
     if token == 0 {
-        return Ok(0);
+        return Ok(());
     }
     // Engine point (CR 615.5, wrong): one token however much was prevented.
     let n = if gx_state::mutant::on("prevention-from-token-once") {
@@ -117,14 +118,12 @@ fn make_tokens<G: EmitStore + Source + ?Sized>(
         n
     };
     let dest = pack_dest(zone::battlefield(g.regions().n), Pos::Top);
-    let mut k = 0;
     for _ in 0..n {
         let slot = tokens::fresh_slot(g, rows, *ev)?.a & 0xFFFF;
         let make = Event::zone_move(ev.batch, slot | u32::from(token) << 16, dest, Cause::Create)
             .with_b(u32::from(token) | u32::from(seat) << 24)
             .with_flags(CREATE_TOKEN);
-        put(rows, at, k, make)?;
-        k += 1;
+        super::rider::join(g, rows, at, make)?;
     }
-    Ok(k)
+    Ok(())
 }

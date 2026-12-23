@@ -136,34 +136,45 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     )
     .with_b(u32::from(token) | u32::from(seat) << 24)
     .with_flags(CREATE_TOKEN);
-    let place = behind_the_deaths(rows, at);
-    crate::act::entering::insert(rows, place, make)
+    join(g, rows, at + 1, make)
 }
 
-/// Where the token made in place of the move at row `at` joins the batch: behind the last other move
-/// of the batch and the tokens already there.
+/// Puts `make`, the creation of a token in place of a death or of damage, into the batch at row
+/// `from` or later: behind the last move and the last damage, whose own effects may still make
+/// tokens, and in turn order of the players who create the tokens.
 ///
-/// Objects that die at the same time are replaced one after the other, and each may make a token. An
+/// Objects that die, or are dealt damage, at the same time are replaced one after the other. An
 /// effect on "one or more tokens" that would be created looks for one event, the creation of all of
 /// them (CR 700.1), and has one opportunity to affect it (CR 614.5), so the first creation is reached
-/// when every token is known. A reading: no rule names this case.
-fn behind_the_deaths(rows: &Rows<'_>, at: usize) -> usize {
+/// when every token is known. A reading: no rule names this case. Two players then choose for their
+/// tokens at the same time, the active player first (CR 616.1, 101.4).
+pub(super) fn join<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    from: usize,
+    make: Event,
+) -> Result<(), ReplError> {
+    use super::each_token::{creates, creator};
     // Engine point (CR 700.1, 614.5, wrong): the first token is settled before the next is known.
     if gx_state::mutant::on("death-token-settled-alone") {
-        return at + 1;
+        return crate::act::entering::insert(rows, from, make);
     }
-    let creates = super::each_token::creates;
-    let moves = |r: &Event| r.kind == K::ZoneMove as u8 && !creates(r);
-    let mut place = rows
-        .rows()
-        .iter()
-        .rposition(moves)
-        .map_or(at, |i| i.max(at))
-        + 1;
-    while rows.rows().get(place).is_some_and(creates) {
+    let open = |r: &Event| matches!(r.event_kind(), Some(K::ZoneMove | K::DamageDealt));
+    let last = rows.rows().iter().rposition(|r| open(r) && !creates(r));
+    let mut place = last.map_or(from, |i| from.max(i + 1));
+    // Engine point (CR 101.4, wrong): the tokens keep the order of what they were made for.
+    let unsorted = gx_state::mutant::on("tokens-not-in-turn-order");
+    let rank = |g: &mut G, r: &Event| {
+        creator(r).map(|seat| crate::act::entering::stamps::rank_of(g, seat))
+    };
+    let mine = rank(g, &make);
+    while let Some(r) = rows.rows().get(place).filter(|r| creates(r)) {
+        if !unsorted && rank(g, r) > mine {
+            break;
+        }
         place += 1;
     }
-    place
+    crate::act::entering::insert(rows, place, make)
 }
 
 /// After a `routine::MADNESS` entry applied to row `at` (CR 702.35a): a
