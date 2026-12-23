@@ -231,15 +231,68 @@ pub(super) fn line_sized(
 }
 
 /// Compiles creating one token and attaching the source to it (CR 702.92a).
-pub(super) fn line_and_attach(k: &CreateTokens, t: &mut Text<'_>) -> Result<(), Refusal> {
+///
+/// A replacement can add to the tokens the instruction makes (CR 614.1a,
+/// 614.6): the creation collects them into a set register, those the source
+/// cannot be attached to as it resolves leave it (CR 301.5, 701.3a, 608.2d), and
+/// with two or more left the source's controller, not the ability's, picks the
+/// one it is attached to (CR 301.5c). One asks nothing; none, or a source that
+/// has left, attaches nothing.
+///
+/// Limitation of this compile, not a rule: inside a batch, which a choice would
+/// split, the source goes to the token of the instruction itself.
+pub(super) fn line_and_attach(
+    k: &CreateTokens,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     if k.count != Value::Fixed(1) {
         return Err("engine:living weapon count".into());
     }
     let j = made(t);
     let who = player(&k.who, t)?;
     let d = t.reg()?;
-    t.lines.push(format!("CREATE_TOKEN r{d}, #{j}, {who}"));
+    let make = format!("CREATE_TOKEN r{d}, #{j}, {who}");
+    // Scoped wrong compile (CR 614.6, 608.2d): the source goes to the token of
+    // the instruction itself, and nothing is asked.
+    if t.batched || crate::toggle::on("token-attach-ignores-added") {
+        t.lines.push(make);
+        t.lines.push(format!("ATTACH_TO ctx.self, r{d}"));
+        return Ok(());
+    }
+    let s = super::sacrifice::free_set(t, "token attach")?;
+    t.lines.push(format!("COLLECT_NEXT s{s}"));
+    t.lines.push(make);
+    // Scoped wrong compile (CR 301.5, 608.2d): a token that is no creature is a
+    // choice too.
+    if !crate::toggle::on("token-attach-keeps-noncreature") {
+        t.lines.push(format!("SET_OP s{s}, s{s}, #5"));
+    }
+    t.lines.push(format!("COUNT_SET r{d}, s{s}, #0"));
+    t.lines.push(format!("LE r{d}, r{d}, #1"));
+    let one = t.pc();
+    t.lines.push(String::new());
+    // Scoped wrong compile (CR 301.5c): the ability's controller picks.
+    let seat = if crate::toggle::on("token-attach-ability-controller-picks") {
+        "ctx.controller".to_owned()
+    } else {
+        t.lines
+            .push(format!("GET r{d}, ctx.self, #{}", prop::CONTROLLER));
+        format!("r{d}")
+    };
+    super::operand::emit_choose_hand_word(d, &seat, 1, 1, gx_prog::op::choose_hand::AMONG, c, t);
+    t.lines.push(format!("CHOOSE_HAND r{s}, #0, r{d}"));
+    let head = t.pc();
+    t.lines.push(String::new());
     t.lines.push(format!("ATTACH_TO ctx.self, r{d}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(one) {
+        *l = format!("JUMP_IF r{d}, #{head}");
+    }
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{d}, s{s}, #{end}");
+    }
     Ok(())
 }
 

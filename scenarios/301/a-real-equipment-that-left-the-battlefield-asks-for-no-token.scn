@@ -1,0 +1,37 @@
+scenario a-real-equipment-that-left-the-battlefield-asks-for-no-token
+cites 301.5c
+source cr-rule 301.5c
+seats 2
+format duel
+tag oracle token
+def "equipment" oracle 1eed017a-342a-47a8-9395-890ef0bd1eb2
+def "doubler" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def "destroy" oracle 84d32e68-72b9-432d-a023-7bc6a26b8ad0
+
+[setup]
+card p1 hand "equipment" as @eq
+mana p1 {1}{B}
+card p1 battlefield "doubler" as @doubler
+card p2 hand "destroy" as @destroy
+mana p2 {1}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @eq
+p1 pass
+p2 pass
+p1 pass
+p2 cast @destroy target @eq
+p2 pass
+p1 pass
+[expect]
+zone @eq graveyard
+[actions]
+p1 pass
+p2 pass
+[expect]
+tokens p1 2 creature
+decision p1 priority

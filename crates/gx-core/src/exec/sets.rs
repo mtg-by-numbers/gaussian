@@ -20,7 +20,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, Source};
 
-use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, position, zone_of};
+use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing, position, zone_of};
 
 mod cast;
 mod random;
@@ -38,6 +38,9 @@ pub mod set_op {
     pub const DIFFERENCE: u16 = 3;
     /// `a` = `a` & `b`.
     pub const INTERSECTION: u16 = 4;
+    /// `a` = the members of `b` the source (`ctx.self`) can be attached to now
+    /// (CR 301.5, 701.3a); none when it has left the battlefield.
+    pub const HOSTS: u16 = 5;
 }
 
 /// `CAST`'s `b` flags (02 "Planned ops": free, may, copy, any number).
@@ -347,6 +350,9 @@ impl Exec<'_> {
                 let (t, left) = self.set_reg(g, a, pc, op)?;
                 let (_, right) = self.set_reg(g, b, pc, op)?;
                 let code = Self::imm(c);
+                if code == set_op::HOSTS {
+                    return self.keep_hosts::<J, L, G>(g, d, log, (t, left, right), pc);
+                }
                 if code > set_op::INTERSECTION {
                     return Err(bad);
                 }
@@ -365,6 +371,40 @@ impl Exec<'_> {
             Opcode::TakeTop => self.take_top::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::Cast => self.cast::<J, L, G>(g, d, log, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
+        }
+        Ok(())
+    }
+
+    /// [`set_op::HOSTS`]: register `left` holds the members of `right` the
+    /// source can be attached to, by its and their characteristics now.
+    #[cold]
+    #[inline(never)]
+    fn keep_hosts<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        (t, left, right): (Tail, usize, usize),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let me = live_existing(g, self.ctx_of(gx_prog::op::Ctx::Source));
+        for w in (0..t.len).step_by(8) {
+            let mut rest = Self::word(g, right + w);
+            let mut v = 0u64;
+            while rest != 0 {
+                let bit = rest.isolate_lowest_one();
+                rest ^= bit;
+                let h = w * 8 + bit.trailing_zeros() as usize;
+                if let Some(x) = me
+                    && self.can_attach(g, d, (x, h), pc)?
+                {
+                    v |= bit;
+                }
+            }
+            Self::put_word::<J, L, G>(g, d, log, left + w, v, pc)?;
         }
         Ok(())
     }

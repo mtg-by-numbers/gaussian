@@ -1,0 +1,47 @@
+scenario a-real-equipment-that-changed-hands-asks-its-new-controller-which-token
+cites 301.5c
+source cr-rule 301.5c
+seats 2
+format duel
+tag oracle token
+def "equipment" oracle 1eed017a-342a-47a8-9395-890ef0bd1eb2
+def "doubler" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def "steal" oracle b80d2841-03b0-42d3-ac9b-51e793b1dc24
+
+[setup]
+card p1 hand "equipment" as @eq
+mana p1 {1}{B}
+card p1 battlefield "doubler" as @doubler
+await @a "Ninja"
+await @b "Ninja"
+card p2 hand "steal" as @steal
+mana p2 {3}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @eq
+p1 pass
+p2 pass
+p1 pass
+p2 cast @steal target @eq
+p2 pass
+p1 pass
+[expect]
+controller @eq p2
+[actions]
+p1 pass
+p2 pass
+[expect]
+tokens p1 2 creature
+decision p2 choose
+offered choose @a
+offered choose @b
+[actions]
+p2 choose @b
+[expect]
+attached @eq @b
+controller @b p1
+decision p1 priority
