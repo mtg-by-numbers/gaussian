@@ -1,0 +1,30 @@
+# p1 has two cards in the graveyard, one short of a forage (CR 701.61a). One real creature makes
+# {G}, or forages for two mana in any combination of colours (Oracle id
+# 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5). A real land makes {U} for {T}, or {W}{B} for {T} and its
+# sacrifice (Oracle id 2160849a-184f-4a49-8931-fd021e16f7cb). A real spell costs {U}{R}{R} (Oracle id
+# 7c3171da-7a95-4f8e-ba30-c31af21c1828). Given up, the land is the third card of the forage, but then
+# it made no {U}, and the forage alone makes two of the three mana. Tapped for {U} it stays, and there
+# is no forage (CR 605.3a). So nothing pays and the spell is not listed (CR 601.2g).
+scenario a-forage-takes-no-land-that-is-tapped-for-its-other-mana
+cites 701.61a
+source cr-rule 701.61a
+seats 2
+format duel
+tag cast mana graveyard oracle
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card B" oracle 2160849a-184f-4a49-8931-fd021e16f7cb
+def "Card C" oracle 7c3171da-7a95-4f8e-ba30-c31af21c1828
+
+[setup]
+card p1 battlefield "Card A" as @r
+card p1 battlefield "Card B" as @t
+card p1 hand "Card C" as @s
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @s

@@ -1,0 +1,83 @@
+# p1 casts a real instant for {2}{R}{R} and a discarded card, which
+# comes after every mana ability (CR 601.2h; Oracle id 498c10c9-253d-4b15-b48c-1509381b17e8). A real creature makes
+# two mana in any combination of colours (Oracle id d82618e7-494a-46d0-a19e-9cc647f96cfe): the first is
+# red. A real land makes {B}{B} for a creature given up (Oracle id
+# 1861e642-21d5-4232-89f3-b5557f2946c1). The creature is two melded cards, and both go to the graveyard
+# (CR 713.8), where one card lies: enough for another creature to forage for two red mana before the
+# total is paid (CR 601.2g, 701.61a; Oracle id 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5). So the second
+# mana may have any colour, and white pays.
+scenario a-mana-of-any-colour-stays-listed-while-a-melded-permanent-is-two-cards-beside-a-discard
+cites 601.2g 713.8
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard sacrifice oracle
+def "Card A" oracle d82618e7-494a-46d0-a19e-9cc647f96cfe
+def "Card B" oracle 1861e642-21d5-4232-89f3-b5557f2946c1
+def "Card C" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card D" oracle 852edc00-9d98-427c-9869-7d0c8c121118
+def "Card E" oracle 1c29ae09-cc93-4a2a-b432-3c78ae01c1ed
+def "Card F" oracle 6923cf6b-7d3e-4d95-abaf-1df1a04ac7c1
+def "Card G" oracle 498c10c9-253d-4b15-b48c-1509381b17e8
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @land
+card p1 battlefield "Card C" as @forager
+card p1 battlefield "Card D" as @left
+card p1 battlefield "Card E" as @right
+await @melded "Card F"
+card p1 hand "Card G" as @sp
+card p1 hand "Filler Card" as @h
+card p1 graveyard "Filler Card" as @g1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose @right
+p1 cast @sp
+p1 activate @source ability 0
+p1 choose 3
+
+[expect]
+decision p1 choose
+offered amount 0
+offered amount 1
+offered amount 2
+offered amount 3
+offered amount 4
+
+[actions]
+p1 choose 0
+p1 activate @land ability 1
+p1 choose @melded
+
+[expect]
+count p1 graveyard 3
+
+[actions]
+p1 activate @forager ability 1
+p1 choose @left
+p1 choose @right
+p1 choose @g1
+p1 choose 3
+p1 choose 3
+
+[expect]
+count p1 graveyard 0
+zone @sp stack
+decision p1 choose
+offered choose @h
+
+[actions]
+p1 choose @h
+
+[expect]
+zone @h graveyard
+zone @sp stack

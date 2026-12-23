@@ -413,7 +413,8 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if a.spent != 0 && cast::convoke::spent::has(&r, a.spent, usize::from(slot)) {
             spent |= bit;
         }
-        if s.status & (status::TOKEN | status::COPY) == 0 {
+        // CR 731.2c, 713.8: a merged permanent with a token on top has cards too.
+        if s.status & (status::TOKEN | status::COPY) == 0 || s.pile != 0 {
             cards |= bit;
         }
     }
@@ -429,10 +430,16 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let made = a.uses.iter().fold(0, |m, u| {
         m | dies(&u.takes) | u32::from(u.leaves) << (u.obj & 31)
     });
-    a.q.fed = own & cards != 0;
+    // CR 601.2h: what the play's own cost puts there comes after every mana ability. Engine point
+    // (wrong): a mana ability's cost could take it.
+    a.q.fed = own & cards != 0 && gx_state::mutant::on("judge-own-cost-feeds-mana");
     // Engine point (wrong): with nothing in the graveyard yet a spell has no delve.
     a.q.delves &= a.q.delve != 0 || !gx_state::mutant::on("judge-delve-needs-a-card-now");
     digs(cx, seat, made & cards, a)?;
+    // Delve could exile what the play's own cost gives up first (CR 601.2h, 702.66a): not named.
+    if a.q.delves && own & cards != 0 {
+        a.left |= left::LEG;
+    }
     // CR 601.2g, 601.2h: only another mana ability puts a card there in time for a mana ability.
     if a.unfed && made & cards != 0 {
         a.left |= left::LEG;
@@ -508,8 +515,10 @@ fn fallen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (mut falls, mut could) = (0, false);
     for (i, &slot) in a.slots().iter().enumerate() {
         let bit = cards & 1u32 << i;
-        let s = cx.g.regions().slots.get(usize::from(slot));
-        if bit == 0 || s.is_none_or(|s| s.owner() != seat) {
+        let Some(&s) = cx.g.regions().slots.get(usize::from(slot)) else {
+            continue;
+        };
+        if bit == 0 || s.owner() != seat {
             continue;
         }
         // Engine point (wrong): a card that is exiled instead may still come.
@@ -518,11 +527,15 @@ fn fallen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if sure && activate::never_falls(cx, (seat, slot), |by| !a.slots().contains(&by)) {
             continue;
         }
-        if a.strays & bit == 0 && activate::falls(cx, (seat, slot), moves) {
+        let token = s.status & status::TOKEN != 0;
+        if a.strays & bit == 0 && !token && activate::falls(cx, (seat, slot), moves) {
             falls |= bit;
         } else {
             could = true;
         }
+        // CR 713.8, 731.3: a melded or merged permanent puts each of its cards there, and has one
+        // bit. Engine point (wrong): it is one card.
+        could |= s.pile != 0 && !gx_state::mutant::on("judge-pile-is-one-card");
     }
     Ok((falls, could))
 }
