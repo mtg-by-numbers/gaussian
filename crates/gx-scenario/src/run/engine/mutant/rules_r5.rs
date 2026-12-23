@@ -125,17 +125,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-sacrifice-cost-cannot-use-a-permanent-that-cant-be-sacrificed",
             "a-real-cost-that-sacrifices-all-your-lands-is-not-offered-while-they-cannot-be-sacrificed",
+            "a-real-spells-sacrifice-cost-cannot-use-a-permanent-that-cant-be-sacrificed",
+            "a-real-ability-that-sacrifices-a-creature-is-not-offered-while-none-can-be-sacrificed",
+            "a-real-forage-cost-offers-no-food-that-cant-be-sacrificed",
         ],
     ),
     (
         M::CantDiscardCostPayable,
         &["614.17b"],
-        &["a-discard-cost-cannot-use-a-card-that-cant-be-discarded"],
+        &[
+            "a-discard-cost-cannot-use-a-card-that-cant-be-discarded",
+            "a-real-spells-discard-cost-cannot-use-a-card-that-cant-be-discarded",
+        ],
     ),
     (
         M::CantExileCostPayable,
         &["614.17b"],
-        &["an-exile-cost-cannot-use-a-permanent-that-cant-be-exiled"],
+        &[
+            "an-exile-cost-cannot-use-a-permanent-that-cant-be-exiled",
+            "a-real-spells-exile-cost-cannot-use-a-card-that-cant-be-exiled",
+        ],
     ),
     (
         M::CantEnterIgnored,

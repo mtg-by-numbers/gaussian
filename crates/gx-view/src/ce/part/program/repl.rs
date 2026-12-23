@@ -14,6 +14,15 @@ macro_rules! items {
         fn has_repl_defs(&self) -> bool {
             false
         }
+        /// Whether some replacement may say that an object can't move out of the zone it is in
+        /// ([`ReplDef::cant_move`](crate::repl_index::ReplDef::cant_move), CR 614.17). When false, a cost asks nothing
+        /// before it takes an object (CR 614.17b). It counts what the index can list from: [`Self::repl_defs`] of
+        /// every face, back and token faces too; [`Self::repl_routine_at`], which a spell or ability creates as it
+        /// resolves; and the stub cards of tests. A debug build of the index checks each definition against it.
+        /// True by default: a program that doesn't know is only slower.
+        fn has_cant_move(&self) -> bool {
+            true
+        }
         /// Whether any card of the program grants graveyard-land dredge
         /// (`GRANT_GRAVEYARD_LAND`, CR 702.52a): `repl_index` skips graveyard-grant
         /// scans when false. Defaults to [`Self::has_repl_defs`].

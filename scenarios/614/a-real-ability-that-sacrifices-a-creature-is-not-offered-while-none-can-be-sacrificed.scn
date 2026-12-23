@@ -1,0 +1,36 @@
+# Nobody can choose to pay a cost that includes an event that can't happen (CR 614.17b). The cost of an ability is
+# "sacrifice a creature", chosen by its controller: while permanents can't be sacrificed it is not offered.
+scenario a-real-ability-that-sacrifices-a-creature-is-not-offered-while-none-can-be-sacrificed
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag cost replace oracle
+def "Card A" oracle 0dcefc00-9425-43e3-bd47-1e34fff8b0e2
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stub Cant Sacrifice" as @guard
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {R}{R}{U}{U}
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @a
+
+[actions]
+p1 op EXILE @guard
+
+[expect]
+offered activate @a
+
+[actions]
+p1 activate @a sacrifice @b
+
+[expect]
+zone @b graveyard
+count p1 stack 1

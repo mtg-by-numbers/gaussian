@@ -513,6 +513,9 @@ impl Program for RealBook {
     fn has_repl_defs(&self) -> bool {
         self.replace.any()
     }
+    fn has_cant_move(&self) -> bool {
+        self.replace.cant_move()
+    }
     fn repl_token(&self, card: u16, rider: u16) -> u16 {
         self.replace.token(card, rider)
     }

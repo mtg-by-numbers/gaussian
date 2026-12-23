@@ -69,6 +69,8 @@ pub struct Replaces {
     any: bool,
     /// Some card serves a created shield (`Program::has_repl_routines`).
     routines: bool,
+    /// Some definition says that a move can't happen (`Program::has_cant_move`).
+    cant_move: bool,
 }
 
 impl Replaces {
@@ -97,6 +99,7 @@ impl Replaces {
             )?);
         }
         Ok(Self {
+            cant_move: rows.iter().any(Row::cant_move),
             by_card,
             created,
             ability_created,
@@ -143,6 +146,11 @@ impl Replaces {
             .get(usize::from(i))?
             .get(idx)
             .copied()
+    }
+
+    /// Whether some definition says that a move can't happen (`Program::has_cant_move`, CR 614.17).
+    pub fn cant_move(&self) -> bool {
+        self.cant_move
     }
 
     /// Whether any card serves a definition.

@@ -381,6 +381,7 @@ fn add_slot(
             if yard_grant::is_grant(def) {
                 granter = true;
             } else if everywhere::on_battlefield(def) {
+                known(prog, def);
                 b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
             }
         }
@@ -388,10 +389,12 @@ fn add_slot(
         // CR 113.6, 702.52a: definitions that function outside the battlefield.
         for def in everywhere::defs_of(prog, copies, slot, ch, si) {
             if everywhere::active_off_bf(def, slot) {
+                known(prog, def);
                 b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
             }
         }
         if let Some(def) = yard_grant::def_for(&b.grants, ch, si, slot) {
+            known(prog, &def);
             b.add(&entry_of(&def, src, NIL), def.zq, Some(si))?;
         }
         granter = yard_grant::has_grant_def(prog, facts, (ch, copies), si, slot);
@@ -408,6 +411,14 @@ fn add_slot(
     }
     put_bit(b.buf, sources_at(&b.lay), si, b.n > first || granter);
     Ok(())
+}
+
+/// A program that says no move can be forbidden (`Program::has_cant_move`)
+/// serves no definition that forbids one, printed, granted, created or a stub:
+/// a cost would no longer ask about it (CR 614.17b).
+#[inline]
+fn known(prog: &dyn Program, def: &ReplDef) {
+    debug_assert!(!def.cant_move() || prog.has_cant_move(), "{def:?}");
 }
 
 /// The replacement definition for one live shield row, or `None` when inert.
@@ -465,6 +476,7 @@ fn finish(
                 break;
             };
             if let Some(def) = shield_def_of(prog, sh) {
+                known(prog, &def);
                 b.add(&entry_of(&def, sh.recipient, row as u16), def.zq, None)?;
             }
         }
