@@ -993,6 +993,8 @@ judge. These are never a no:
 - only a card the payment itself puts into the graveyard could pay a graveyard cost
   (`Question::fed`);
 - the search asked for `BUDGET` payments (256) or visited 16 times as many nodes;
+- a mana ability only its mana cost limits adds two or more units, so nothing says how often it is
+  worth activating, or two objects with such abilities leave for one cost (`Why::Order`);
 - the question does not fit the fixed arrays, or its mana the supply's.
 
 **The search.** Each object is given at most one tap (its own `{T}`, a part of another source's
@@ -1011,6 +1013,20 @@ sacrifice, another source's cost, the play's), CR 118.3. Four things keep it sma
   making any activation that can be made next; if some are left, they form a circle.
 - *The exact matcher at the end.* `mana::pays` decides over the pool and the mana made, so
   restricted mana, snow and mana of any colour are matched as everywhere.
+
+**Mana that costs mana** (`Use::fee`, `Question::fees`; CR 602.2b, 605.3a). The bound counts such an
+ability for what it adds past its cost. Where one is used the order and the payment are one search
+(`judge::fees`):
+
+- what is made without mana goes first, since it takes nothing another activation needs;
+- then each ability with a mana cost that could be made next is tried. After each step
+  `judge::flow` matches every unit to a pip: a cost already paid takes only units made before it,
+  one still to come takes any but its own mana, the total takes any. While something is still to
+  come this says no only when no way of going on pays; at the end it is exact;
+- an ability with no `{T}`, no object and no limit of its own ("{1}: Add {G}") is tried after every
+  step. With `c` units in and one out, `units / c` uses are enough: in a shortest payment no use
+  goes back to an earlier one through such abilities alone, so each has `c` units of its own made
+  by other means. An object with one leaves only after the others a cost could take.
 
 Delve takes the cards in the graveyard that no cost took, and what a mana ability sacrificed or
 discarded before (CR 702.66a, 601.2h).

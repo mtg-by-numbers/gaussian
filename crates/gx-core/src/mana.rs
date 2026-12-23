@@ -154,7 +154,7 @@ pub(crate) fn type_mask(key: u16) -> u8 {
 }
 
 /// Whether a unit of `key` and type mask `mask` can pay a pip of group `g`.
-fn accepts(g: usize, key: u16, mask: u8) -> bool {
+pub(crate) fn accepts(g: usize, key: u16, mask: u8) -> bool {
     match g {
         G_SNOW => gx_state::mutant::on("any-mana-pays-snow") || mana::attr(key) & mana::SNOW != 0,
         G_GENERIC => mana::attr(key) & mana::GENERIC != 0,

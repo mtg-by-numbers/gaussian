@@ -6,6 +6,7 @@ use gx_prog::spell::{GENERIC, SNOW};
 use gx_state::event::mana;
 
 use super::{Answer, BUDGET, How, OBJS, OWN, Plan, Question, Step, TAKES, USES, Use, Why, Yield};
+use super::{endless, fee_of, fees, flow};
 use crate::mana::{Supply, admits, pays as supply_pays};
 
 /// What an object is tapped for, or leaves for: ability `u` with its own source (`u * 4 + SELF`)
@@ -32,21 +33,29 @@ pub(super) const fn user(p: Pick) -> Option<u8> {
 /// Nodes one search visits before it gives up: a node costs one bound, less than a payment.
 const NODES: u32 = 16 * BUDGET as u32;
 
-/// The most mana of each type (snow last) and in all that an ability's one activation adds.
+/// The most mana of each type (snow last) and in all that an ability's one activation adds for
+/// the total, past what it costs.
 #[derive(Clone, Copy, Default)]
 struct Gain {
     of: [u32; mana::TYPES + 1],
     all: u32,
+    /// Every unit it adds, and those the total does not admit: they may pay a mana cost.
+    raw: u32,
+    bound: u32,
 }
 impl Gain {
     fn read(y: &Yield, admit: u128) -> Self {
-        let mut g = Self::default();
+        let mut g = Self {
+            raw: y.units(),
+            ..Self::default()
+        };
         for w in y.words {
             let k = mana::key_of(w);
             let ty = 1u8.checked_shl(mana::ty(k).into()).unwrap_or(0);
             g.unit(k, ty, u32::from(mana::count(w)), admit);
         }
         g.unit(y.key, y.mask, y.n.into(), admit);
+        g.bound = g.raw - g.all;
         g.all += u32::from(y.generic);
         g
     }
@@ -70,6 +79,8 @@ impl Gain {
             .zip(g.of)
             .for_each(|(a, b)| *a += b * times);
         self.all += g.all * times;
+        self.raw += g.raw * times;
+        self.bound += g.bound * times;
     }
     fn most(&mut self, g: &Self) {
         self.of
@@ -77,6 +88,8 @@ impl Gain {
             .zip(g.of)
             .for_each(|(a, b)| *a = (*a).max(b));
         self.all = self.all.max(g.all);
+        self.raw = self.raw.max(g.raw);
+        self.bound = self.bound.max(g.bound);
     }
 }
 
@@ -104,12 +117,16 @@ pub(super) struct Search<'q> {
     block: [(u8, u8); OBJS],
     /// The mana of the pool.
     pool: Gain,
+    /// An ability that costs mana is in it.
+    fees: bool,
+    /// The objects with an ability [`fees::turns`] picks.
+    pub(super) turners: u32,
+    /// An order was given up that a choice not tried could have made work.
+    pub(super) doubt: bool,
     leaves: u16,
     nodes: u32,
-    /// An order was given up that a choice not tried could have made work.
-    doubt: bool,
     /// The search ended before it was done.
-    stop: Option<Why>,
+    pub(super) stop: Option<Why>,
 }
 
 fn at<T: Copy + Default>(a: &[T], i: usize) -> T {
@@ -151,13 +168,20 @@ pub(super) fn run(q: &Question<'_>, loose: bool, plan: &mut Plan) -> Answer {
         gain: [Gain::default(); USES],
         block: [(0, 0); OBJS],
         pool: Gain::default(),
+        fees: false,
+        turners: 0,
+        doubt: false,
         leaves: 0,
         nodes: 0,
-        doubt: false,
         stop: None,
     };
     for (i, (g, u)) in s.gain.iter_mut().zip(q.uses).enumerate() {
         *g = Gain::read(&u.add, q.admit);
+        if let Some(f) = fee_of(q, u) {
+            g.all = g.all.saturating_sub(f.units());
+            s.fees |= !q.shut(u);
+            s.turners |= u32::from(fees::turns(q, u)) << (u.obj & 31);
+        }
         if let Some((first, n)) = s.block.get_mut(usize::from(u.obj)) {
             *first = if *n == 0 { i as u8 } else { *first };
             *n += 1;
@@ -474,7 +498,7 @@ impl Search<'_> {
         }
         let open = self.open >> (me & 31) & 1 != 0;
         let mut n = u32::from(a.most);
-        if self.loose {
+        if self.loose && a.takes.iter().any(|t| t.n > 0 && t.how == How::Yard) {
             // A graveyard cost took something once, and there are no more objects than this.
             n = n.min(OBJS as u32);
         }
@@ -515,6 +539,9 @@ impl Search<'_> {
                 (tap, of) = (Gain::default(), a.obj.into());
             }
             let g = at(&self.gain, u);
+            if endless(self.q, &a) {
+                continue;
+            }
             if !a.tap {
                 sum.add(&g, n);
             } else if n > 0 {
@@ -525,15 +552,37 @@ impl Search<'_> {
             }
         }
         sum.add(&tap, 1);
+        if self.fees {
+            // Mana the total does not admit can pay the mana costs in place of other mana.
+            sum.all += sum.bound;
+            self.turned(&mut sum);
+        }
         sum.all += self.dug();
         let t = &self.q.total;
         let typed = (0..=SNOW).all(|i| at(&sum.of, i) >= u32::from(at(t, i)));
         typed && sum.all >= t.iter().map(|&n| u32::from(n)).sum()
     }
 
+    /// Adds what the abilities only their mana cost limits can turn the units of `sum` into: no
+    /// more units, of other types.
+    fn turned(&self, sum: &mut Gain) {
+        for (u, a) in self.q.uses.iter().enumerate() {
+            if endless(self.q, a) && self.works(a.obj.into()) {
+                let g = Gain {
+                    all: 0,
+                    raw: 0,
+                    bound: 0,
+                    ..at(&self.gain, u)
+                };
+                let each = fee_of(self.q, a).map_or(1, |f| f.units());
+                sum.add(&g, self.most(u).min(sum.raw / each));
+            }
+        }
+    }
+
     /// The generic pips delve pays (CR 702.66a): the graveyard cards given to no cost, and what a
     /// mana ability's cost put there before.
-    fn dug(&self) -> u32 {
+    pub(super) fn dug(&self) -> u32 {
         let there = |&x: &usize| {
             let l = self.leave_of(x);
             self.open >> x & 1 != 0
@@ -549,23 +598,16 @@ impl Search<'_> {
         bits(self.q.delve & !self.q.gone).filter(there).count() as u32
     }
 
-    /// Whether an ability made more than once taps and gives up objects for one cost: which goes
-    /// with which was tried one way only.
-    fn paired(&self) -> bool {
-        let part = |u: usize, tap: bool| {
-            let mut parts = (0..TAKES).map(|k| self.take(u, k));
-            parts.any(|(n, _, how)| n > 0 && (how == How::Tap) == tap)
-        };
-        let mut uses = self.reps.iter().enumerate();
-        uses.any(|(u, &r)| r > 1 && part(u, true) && part(u, false))
-    }
-
     /// Settles how often each ability from `u` on is activated, then asks whether that pays.
     fn times(&mut self, u: usize, plan: &mut Plan) -> bool {
         if u == self.q.uses.len() {
             return self.leaf(plan);
         }
         let (a, n) = (at(self.q.uses, u), self.most(u).min(u8::MAX.into()) as u8);
+        if endless(self.q, &a) {
+            // `fees` finds how often.
+            return self.times(u + 1, plan);
+        }
         let whole = |k: usize| {
             let (each, ..) = self.take(u, k);
             each == 0 || at(&at(&self.got, u), k) == each.saturating_mul(n)
@@ -573,8 +615,9 @@ impl Search<'_> {
         if !(0..TAKES).all(whole) {
             return false;
         }
-        // Life that pays for mana the total does not need is life another ability lacks.
-        let low = if a.life > 0 && self.unbound(u) { 0 } else { n };
+        // Life or mana that pays for mana the total does not need is what another ability lacks.
+        let costs = a.life > 0 || a.fee > 0;
+        let low = if costs && self.unbound(u) { 0 } else { n };
         for r in (low..=n).rev() {
             put(&mut self.reps, u, r);
             if self.times(u + 1, plan) {
@@ -589,8 +632,12 @@ impl Search<'_> {
 
     fn leaf(&mut self, plan: &mut Plan) -> bool {
         let life = |(u, &r): (&Use, &u8)| u32::from(u.life) * u32::from(r);
-        if self.q.uses.iter().zip(&self.reps).map(life).sum::<u32>() > self.q.life {
+        let life = self.q.uses.iter().zip(&self.reps).map(life).sum::<u32>();
+        if life > self.q.life {
             return false;
+        }
+        if self.fees && fees::asked(self) {
+            return fees::settle(self, self.q.life - life, plan) && self.write(plan);
         }
         if !self.ask() {
             return false;
@@ -608,7 +655,7 @@ impl Search<'_> {
             return false;
         }
         let ok = super::order::steps(self, plan);
-        self.doubt |= !ok && self.paired();
+        self.doubt |= !ok && fees::paired(self);
         ok && self.write(plan)
     }
 
@@ -667,10 +714,12 @@ fn matched(q: &Question<'_>, s: &Supply, generic: u32) -> bool {
 /// Whether the pool and `steps` pay `q`'s total, its own costs taking `own`.
 pub(super) fn pays(q: &Question<'_>, steps: &[Step], own: &[u32]) -> bool {
     let (mut s, mut generic) = (Supply::of(q.pool), 0);
+    let mut fee = false;
     let mut there = q.yard & !q.gone & !own.iter().fold(0, |a, b| a | b);
     for t in steps {
         let u = super::use_of(q, t.by);
         generic += u32::from(u.add.generic) * u32::from(t.times);
+        fee |= u.fee != 0;
         if !fill(&mut s, &u.add, t.times) {
             return false;
         }
@@ -683,5 +732,9 @@ pub(super) fn pays(q: &Question<'_>, steps: &[Step], own: &[u32]) -> bool {
             }
         }
     }
-    matched(q, &s, generic + (there & q.delve).count_ones())
+    generic += (there & q.delve).count_ones();
+    if fee {
+        return flow::fits(q, steps, &[], false, generic) == Some(true);
+    }
+    matched(q, &s, generic)
 }
