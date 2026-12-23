@@ -335,7 +335,9 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - an object named for a cost the spell does not have, and a back face nothing allows to be cast, are illegal
   (CR 601.2h, 712.8);
 - an attack that first reaches a payment asked of the attacking player stops there when the case pays or
-  cancels it next (CR 118.12), and one the case repeats after cancelling a payment nobody could
+  cancels it next (CR 118.12), and at a choice or trigger order of that player's when the case answers it
+  next (CR 603.3b, 608.2d); the attack step of another player on the way holds no attack, since the case
+  writes none (CR 508.1a, 508.8); an attack the case repeats after cancelling a payment nobody could
   make is declared once, at the repeat;
 - `payment cancel` while an activation still asks for its cost takes the activation back whole
   (CR 602.2b, 734.1), and `cancel decision` at a copy's new target keeps the one it has (CR 707.10c);
