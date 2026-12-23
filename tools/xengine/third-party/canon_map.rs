@@ -2955,6 +2955,33 @@ pub fn untap_picks(addable: &[bool], tapped: &[bool], complete: bool) -> Result<
     }
 }
 
+/// Damage of one source to one target, dealt or prevented; `shielded` where the shield asked about prevents it.
+pub struct ShieldHit<S, T> {
+    pub source: S,
+    pub target: T,
+    pub amount: u32,
+    pub shielded: bool,
+}
+
+/// The damage each of `cards` deals to the target whose shield is split among them (CR 615.7), where the first of them was
+/// answered: the shield prevents that one's damage there, and all of them damage it. One source can shield several
+/// permanents, of several players too, so what it prevents first may be another's. `None` where no target fits, or two do.
+pub fn shield_split<S: Copy + Eq, T: Copy + Eq>(hits: &[ShieldHit<S, T>], cards: &[S]) -> Option<Vec<u32>> {
+    let first = *cards.first()?;
+    let mut found: Option<(T, Vec<u32>)> = None;
+    for h in hits.iter().filter(|h| h.shielded && h.source == first) {
+        let dealt = |c: S| hits.iter().filter(|o| o.source == c && o.target == h.target).map(|o| o.amount).sum::<u32>();
+        let all: Vec<u32> = cards.iter().map(|&c| dealt(c)).collect();
+        if all.contains(&0) || found.as_ref().is_some_and(|f| f.0 == h.target) {
+            continue;
+        }
+        if found.replace((h.target, all)).is_some() {
+            return None;
+        }
+    }
+    found.map(|f| f.1)
+}
+
 /// The first of each group of twins among `n` items, in order.
 pub fn without_twins(n: usize, twins: &dyn Fn(usize, usize) -> bool) -> Vec<usize> {
     let mut kept: Vec<usize> = Vec::new();

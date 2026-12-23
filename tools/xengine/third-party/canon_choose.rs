@@ -356,7 +356,7 @@ impl Canon {
         let all_optional = !optional.is_empty() && optional.iter().all(|&o| o);
         self.follow(game);
         // Of one source's shields with the same left, whichever is used changes nothing (CR 615.7): one option.
-        let kept = without_twins(sources.len(), &|i, j| sources[i] == sources[j] && hints[i] == hints[j] && !optional[i] && equal_effects(game, sources[i]));
+        let kept = without_twins(sources.len(), &|i, j| sources[i] == sources[j] && hints[i] == hints[j] && !optional[i] && equal_effects(game, sources[i], subject));
         if kept.len() == 1 && sources.len() > 1 {
             return Answer::Index(0);
         }
@@ -806,30 +806,35 @@ impl Canon {
 
 /// The damage each of `cards` would deal to what shield source `by` protects, read from a copy of the game that answers
 /// this ask and the shield's next ones with their first source (CR 615.7: what is dealt and what is prevented of it).
+/// Another player's choice of which effect applies first can come in between, and takes its first option: that player
+/// chooses for the damage to them and theirs (CR 616.1), which is not the damage read here. What is prevented is logged
+/// before that, the damage itself only when all is dealt at once (CR 510.2), so it is read on until then.
+/// [`shield_split`] tells which of it the ask is about.
 fn shield_damage(game: &Game, request: &Request, by: ObjectId, cards: &[ObjectId]) -> Option<Vec<u32>> {
-    let (mut g, mut id, mut who, mut pick) = (game.clone(), request.id, request.player, *cards.first()?);
+    let (mut g, mut id, mut who, mut answer) = (game.clone(), request.id, request.player, Answer::Cards(vec![*cards.first()?]));
     let from = g.log.len();
-    loop {
-        g.answer(id, who, Answer::Cards(vec![pick])).ok()?;
-        match g.pending().map(|r| (r.id, r.player, &r.kind)) {
-            Some((i, p, RequestKind::ChooseCards { purpose: Purpose::PreventDamageFrom(_), cards: c, .. })) => (id, who, pick) = (i, p, *c.first()?),
+    let done = |g: &Game| g.log.iter().skip(from).any(|r| matches!(r.event, Event::Damage { .. }));
+    // The questions about one step's damage are few; the bound only ends a copy that asks without end.
+    for _ in 0..64 {
+        g.answer(id, who, answer).ok()?;
+        let next = g.pending().map(|r| (r.id, r.player, &r.kind));
+        (id, who, answer) = match next {
+            Some((i, p, RequestKind::ChooseCards { purpose: Purpose::PreventDamageFrom(_), cards: c, .. })) => (i, p, Answer::Cards(vec![*c.first()?])),
+            Some((i, p, RequestKind::ChooseReplacement { .. })) if p != request.player && !done(&g) => (i, p, Answer::Index(0)),
             _ => break,
-        }
+        };
     }
-    let log = g.log.get(from..)?;
-    let to = log.iter().find_map(|r| match &r.event {
-        Event::DamagePrevented { target, by: b, .. } if *b == by => Some(*target),
-        _ => None,
-    })?;
-    let dealt = |c: ObjectId| -> u32 {
-        log.iter()
-            .map(|r| match &r.event {
-                Event::Damage { source, target, amount, .. } | Event::DamagePrevented { source, target, amount, .. } if *source == c && *target == to => *amount,
-                _ => 0,
-            })
-            .sum()
-    };
-    Some(cards.iter().map(|&c| dealt(c)).collect())
+    let hits: Vec<ShieldHit<ObjectId, Target>> = g
+        .log
+        .iter()
+        .skip(from)
+        .filter_map(|r| match &r.event {
+            Event::Damage { source, target, amount, .. } => Some(ShieldHit { source: *source, target: *target, amount: *amount, shielded: false }),
+            Event::DamagePrevented { source, target, amount, by: b, .. } => Some(ShieldHit { source: *source, target: *target, amount: *amount, shielded: *b == by }),
+            _ => None,
+        })
+        .collect();
+    shield_split(&hits, cards)
 }
 
 /// Follows `id` through zone-change object links (`Object::became`, CR 400.7) to its current id in `game`.
@@ -922,9 +927,10 @@ fn answer_next(game: &mut Game, me: PlayerId, a: Answer) -> bool {
     game.answer(id, me, a).is_ok()
 }
 
-/// Whether the effects `source` has made that are still there are all the same, whatever they protect.
-fn equal_effects(game: &Game, source: ObjectId) -> bool {
-    let mut made = game.state.effects.iter().filter(|e| e.source == source).map(|e| format!("{:?}", e.kind));
+/// Whether the effects `source` has made that are still there are all the same: those of the permanent `subject`, or
+/// whatever they protect where the event is about none. What is left of a shield of another permanent is no difference.
+fn equal_effects(game: &Game, source: ObjectId, subject: Option<ObjectId>) -> bool {
+    let mut made = game.state.effects.iter().filter(|e| e.source == source && subject.is_none_or(|s| e.affected == s)).map(|e| format!("{:?}", e.kind));
     made.next().is_some_and(|first| made.all(|k| k == first))
 }
 
