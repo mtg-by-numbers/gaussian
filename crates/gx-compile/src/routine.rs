@@ -97,6 +97,7 @@ pub mod pay;
 mod pay_any;
 mod pay_chosen;
 mod pay_object;
+mod pick_together;
 pub(in crate::routine) mod players;
 mod populate;
 pub mod prepared;
@@ -430,6 +431,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
+        Effect::ChooseCardsTogether(picks) => pick_together::line(picks, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
         e if choose_act::takes(e) => choose_act::line(e, c, t)?,
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
