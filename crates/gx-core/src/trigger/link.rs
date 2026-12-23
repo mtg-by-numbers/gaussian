@@ -118,6 +118,14 @@ pub fn clear<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     Ok(())
 }
 
+/// Whether delayed record `d` is an "until" return that happens by itself: a one-shot effect right
+/// after its event, not a triggered ability that waits to trigger (CR 610.3). A return at the
+/// beginning of a step is a delayed triggered ability (CR 603.7).
+#[inline]
+pub(crate) const fn returns_alone(d: &Delayed) -> bool {
+    d.flags & UNTIL != 0 && d.kind != K::StepBegin as u8
+}
+
 /// The object `rec` names (CR 610.3), setting `p.subject` to it; `0` for a
 /// record that names none or a pending row that is not a delayed record's.
 #[inline]
@@ -138,9 +146,8 @@ pub(super) fn named_of<G: EmitStore + Source + ?Sized>(
         // other returns, in one batch. A return at the beginning of a step
         // is a delayed triggered ability (CR 603.7), so it waits as a
         // trigger and its controller orders it (CR 603.3b).
-        if d.is_some_and(|d| d.flags & UNTIL != 0)
-            && (e.kind != K::StepBegin as u8 || gx_state::mutant::on("step-return-is-one-shot"))
-        {
+        let step = || gx_state::mutant::on("step-return-is-one-shot");
+        if d.is_some_and(|d| returns_alone(&d) || d.flags & UNTIL != 0 && step()) {
             p.flags |= pflag::ONE_SHOT;
         }
     }

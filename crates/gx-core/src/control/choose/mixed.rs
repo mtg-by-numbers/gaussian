@@ -205,7 +205,8 @@ fn used(free: &[u32], k: usize) -> bool {
 /// even if that object is no longer in the zone"): the `stack_source` of an
 /// ability on the stack whose incarnation has moved on (its card, not what took a freed slot), each target of a spell
 /// or ability on the stack, the source a "next time" shield names, and the
-/// object a delayed trigger names. A slot may be listed twice.
+/// object a delayed trigger names. An "until" return is no trigger (CR 610.3), so what it
+/// returns is no choice. A slot may be listed twice.
 pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a {
     let on = !gx_state::mutant::on("source-pick-ignores-stack-refs");
     let n = r.n;
@@ -235,7 +236,10 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
             .flatten()
     });
     let delayed = r.delayed.iter().enumerate().filter_map(|(k, d)| {
-        used(r.delayed_free, k)
+        // Engine point (CR 610.3): wrong, a card exiled "until this leaves" is offered.
+        let waits = !crate::trigger::link::returns_alone(d)
+            || gx_state::mutant::on("source-pick-offers-an-until-return");
+        (waits && used(r.delayed_free, k))
             .then(|| held(r.slots, d.named))
             .flatten()
     });
