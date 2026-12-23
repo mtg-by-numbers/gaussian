@@ -1,0 +1,42 @@
+# Two seats. A real instant (Oracle id 70c96b50-ac2b-493d-bd15-fc66eb767111): its controller may sacrifice an artifact or
+# discard a card, and draws two cards if they do. Here both ways are declined: nothing is paid
+# and nothing is drawn (CR 118.12, 608.2d).
+scenario a-real-may-pay-one-of-two-costs-declined-does-nothing
+cites 118.12
+source cr-rule 118.12
+seats 2
+format duel
+tag cast choice oracle
+def "Either Or" oracle 70c96b50-ac2b-493d-bd15-fc66eb767111
+def "Plain Relic" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Either Or" as @spell
+card p1 battlefield "Plain Relic" as @relic
+card p1 hand "Ash Bear" as @h1
+mana p1 {1}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+p1 choose no
+
+[expect]
+zone @spell graveyard
+zone @relic battlefield
+zone @h1 hand
+count p1 hand 1
+count p1 library 5
+decision p1 priority
