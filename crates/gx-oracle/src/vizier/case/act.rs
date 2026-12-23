@@ -17,6 +17,8 @@ struct Tail {
     choices: Vec<(u32, CastChoice)>,
     x: Option<u32>,
     divisions: Vec<u32>,
+    /// `choice N = color C` of an activation: the colour it will be given.
+    colour: Option<String>,
     costs: Vec<(&'static str, String)>,
     producing: Option<String>,
     hold: bool,
@@ -99,6 +101,46 @@ impl Reader<'_> {
         Ok(())
     }
 
+    /// `activate $x ability printed N ...`.
+    fn activate(&self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
+        let [
+            Tok::Alias(src),
+            Tok::Word(w),
+            Tok::Word(p),
+            Tok::Int(n),
+            tail @ ..,
+        ] = rest
+        else {
+            return Err(uns("action:activate-form", s));
+        };
+        if w != "ability" || p != "printed" || *n < 1 {
+            return Err(uns("action:activate-form", s));
+        }
+        let t = self.tail(tail, s.block.as_deref())?;
+        if t.back.is_some() {
+            return Err(Refusal::unsupported("action:face", src.clone()));
+        }
+        if t.as_alias.is_some() {
+            return Err(Refusal::unsupported("action:activate-as", src.clone()));
+        }
+        if !t.choices.is_empty() {
+            return Err(Refusal::unsupported("action:choosing-choice", "choice"));
+        }
+        Ok(Act::Activate {
+            by,
+            source: src.clone(),
+            ability: small(*n, "ability")?,
+            creating: t.creating,
+            targets: t.targets,
+            modes: t.modes,
+            costs: t.costs,
+            producing: t.producing,
+            x: t.x,
+            colour: t.colour,
+            hold: t.hold,
+        })
+    }
+
     pub(super) fn action(&mut self, s: &Stmt) -> Result<(), Refusal> {
         let a = &s.atoms;
         if let (Some(d @ ("checkpoint" | "assert_replay")), 1) = (s.word(0), a.len()) {
@@ -119,39 +161,7 @@ impl Reader<'_> {
             Some("mulligan") if rest.is_empty() => Act::Mulligan(by),
             Some("variables") => Self::variables(by, rest, s)?,
             Some("cast") => self.cast(by, rest, s)?,
-            Some("activate") => match rest {
-                [
-                    Tok::Alias(src),
-                    Tok::Word(w),
-                    Tok::Word(p),
-                    Tok::Int(n),
-                    tail @ ..,
-                ] if w == "ability" && p == "printed" && *n >= 1 => {
-                    let t = self.tail(tail, s.block.as_deref())?;
-                    if t.back.is_some() {
-                        return Err(Refusal::unsupported("action:face", src.clone()));
-                    }
-                    if t.as_alias.is_some() {
-                        return Err(Refusal::unsupported("action:activate-as", src.clone()));
-                    }
-                    if !t.choices.is_empty() {
-                        return Err(Refusal::unsupported("action:choosing-choice", "choice"));
-                    }
-                    Act::Activate {
-                        by,
-                        source: src.clone(),
-                        ability: small(*n, "ability")?,
-                        creating: t.creating,
-                        targets: t.targets,
-                        modes: t.modes,
-                        costs: t.costs,
-                        producing: t.producing,
-                        x: t.x,
-                        hold: t.hold,
-                    }
-                }
-                _ => return Err(uns("action:activate-form", s)),
-            },
+            Some("activate") => self.activate(by, rest, s)?,
             Some("play") => match rest {
                 [Tok::Alias(c)] => Act::Play {
                     by,
@@ -415,6 +425,9 @@ impl Reader<'_> {
         if t.creating.is_some() {
             return Err(Refusal::unsupported("action:creating", card));
         }
+        if t.colour.is_some() {
+            return Err(Refusal::unsupported("action:choosing-choice", "choice"));
+        }
         Ok(Act::Cast {
             by,
             card,
@@ -600,26 +613,10 @@ impl Reader<'_> {
             (Some("variable"), [Tok::Word(x), Tok::Sym("="), Tok::Int(n)]) if x == "x" => {
                 out.x = Some(small(*n, "x")?)
             }
-            (Some(k @ ("sacrifice" | "discard" | "exile")), [Tok::Sym("="), Tok::Alias(o)]) => {
-                out.costs.push((cost_key(k), o.clone()));
-            }
             (
-                Some(k @ ("sacrifice" | "discard" | "exile")),
-                [Tok::Sym("="), Tok::Group('[', l)],
-            ) => {
-                let key = cost_key(k);
-                let kind = if k == "exile" {
-                    "action:choosing-exile"
-                } else {
-                    "action:choosing"
-                };
-                for it in items(l) {
-                    match it {
-                        [Tok::Alias(o)] => out.costs.push((key, o.clone())),
-                        _ => return Err(Refusal::unsupported(kind, k.to_string())),
-                    }
-                }
-            }
+                Some(k @ ("sacrifice" | "discard" | "exile" | "return")),
+                [Tok::Sym("="), what @ (Tok::Alias(_) | Tok::Group('[', _))],
+            ) => named_costs(k, what, &mut out.costs)?,
             (Some("choice"), [Tok::Int(idx), Tok::Sym("="), rest @ ..]) if *idx >= 0 => {
                 let n = small(*idx, "choice")?;
                 match rest {
@@ -636,6 +633,13 @@ impl Reader<'_> {
                     [Tok::Int(k)] if *k >= 0 => {
                         out.choices
                             .push((n, CastChoice::Count(small(*k, "choice")?)));
+                    }
+                    [Tok::Word(m), Tok::Word(c)]
+                        if m == "color" && super::COLOURS[..5].contains(&c.as_str()) =>
+                    {
+                        if out.colour.replace(c.clone()).is_some() {
+                            return Err(Refusal::invalid("duplicate `color`"));
+                        }
                     }
                     [Tok::Word(p)] if (self.seat)(p).is_some() => {
                         out.choices
@@ -658,10 +662,37 @@ impl Reader<'_> {
     }
 }
 
+/// The objects `what` names to pay the cost `k`: one alias or a list.
+fn named_costs(
+    k: &str,
+    what: &Tok,
+    costs: &mut Vec<(&'static str, String)>,
+) -> Result<(), Refusal> {
+    let key = cost_key(k);
+    let one = [what.clone()];
+    let named = match what {
+        Tok::Group(_, l) => items(l),
+        _ => vec![&one[..]],
+    };
+    let kind = if k == "exile" {
+        "action:choosing-exile"
+    } else {
+        "action:choosing"
+    };
+    for it in named {
+        match it {
+            [Tok::Alias(o)] => costs.push((key, o.clone())),
+            _ => return Err(Refusal::unsupported(kind, k.to_string())),
+        }
+    }
+    Ok(())
+}
+
 fn cost_key(k: &str) -> &'static str {
     match k {
         "sacrifice" => "sacrifice",
         "discard" => "discard",
+        "return" => "return",
         _ => "exile",
     }
 }

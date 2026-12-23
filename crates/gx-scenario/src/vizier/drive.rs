@@ -307,6 +307,7 @@ impl Driver<'_> {
     pub(super) fn act(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         self.at = at;
         let resume = self.prepare_act(a)?;
+        self.name_copies(a)?;
         let res = match a {
             _ if self.answer_form(a)? => Ok(()),
             Act::Pass(p) => {
@@ -386,6 +387,9 @@ impl Driver<'_> {
     /// `choose for $x choice 0 = $v` (CR 101.3, 608.2d, 701.25a, 702.35a).
     pub(super) fn choose_one(&mut self, by: usize, value: &Target) -> Result<(), Refusal> {
         let one = std::slice::from_ref(value);
+        if self.names_own_ability(value) && self.yes_no_pending()? {
+            return self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())]);
+        }
         if self.already_auto_chosen(by, one)? || self.sole_opponent_named(by, value)? {
             return Ok(());
         }
@@ -421,11 +425,14 @@ impl Driver<'_> {
             costs,
             producing,
             x,
+            colour,
             hold,
         } = a
         else {
             return Ok(());
         };
+        self.reuse_token_alias(source);
+        self.colour_given_later(at, *by, colour.as_deref())?;
         if self.pay_ask_for(*by)? {
             return self.activate_during_pay_ask(at, a);
         }

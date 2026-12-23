@@ -60,6 +60,10 @@ impl ObjectRead {
     pub fn token(&self) -> bool {
         self.status & status::TOKEN != 0
     }
+    /// A copy of a spell on the stack (CR 707.10).
+    pub fn copy(&self) -> bool {
+        self.status & status::COPY != 0
+    }
     pub fn face_down(&self) -> bool {
         self.status & (status::FACE_DOWN | status::PILE_DOWN) != 0
     }

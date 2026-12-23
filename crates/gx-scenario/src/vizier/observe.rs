@@ -62,11 +62,18 @@ impl Driver<'_> {
             let mut names = Vec::new();
             for o in objs {
                 let named = o.handles.iter().find_map(|h| self.primary.get(h));
-                let Some(alias) = named.or_else(|| gen_alias.get(&o.slot)).cloned() else {
-                    return Err(Refusal::unsupported(
-                        "fact:unnamed-object",
-                        format!("{z:?}"),
-                    ));
+                let alias = match named.or_else(|| gen_alias.get(&o.slot)) {
+                    Some(alias) => alias.clone(),
+                    // `token_aliases` names every one of these.
+                    None if o.token() || (*z == Zone::Stack && o.stack_ability) => {
+                        return Err(Refusal::fault("missing generated alias"));
+                    }
+                    None => {
+                        return Err(Refusal::unsupported(
+                            "fact:unnamed-object",
+                            format!("{z:?}"),
+                        ));
+                    }
                 };
                 obs.objects
                     .push(object(&alias, o, *z, *seat, &self.case.labels, r.turn));

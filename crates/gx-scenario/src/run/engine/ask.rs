@@ -87,12 +87,16 @@ impl<G: Layout> Game<G> {
     /// suspended `Resolve` frame ([`asked_options`]).
     pub(super) fn options_of(&mut self, dec: &ctl::Decision) -> Options {
         use gx_prog::op::Instr;
+        let mana = self.asked_by_activation(dec);
         let r = self.g.regions();
         let multi = ctl::frame_at(r.frames, r.control.used, dec.frame).is_some_and(|f| {
             gx_core::control::choose::option::is_multi(r.frames, usize::from(f.at))
         });
         if multi {
             return Options::SomeOf;
+        }
+        if mana {
+            return Options::OneOf;
         }
         let asked = resolve_dest(r.frames, r.control.used, dec.frame).and_then(|res| {
             let o = resolve_obj(r.frames, res)?;
@@ -131,6 +135,19 @@ impl<G: Layout> Game<G> {
             ..none
         };
         super::snapshot::source_slot(r.slots, obj)
+    }
+
+    /// Whether `dec` is a mana ability's own question, which type of mana it
+    /// adds: it never uses the stack, so its `Activate` frame asks (CR 605.3b).
+    fn asked_by_activation(&mut self, dec: &ctl::Decision) -> bool {
+        use gx_state::store::d04_control_stack::FrameChoose;
+        let r = self.g.regions();
+        let dest = usize::from(dec.frame) + core::mem::offset_of!(FrameChoose, dest);
+        let Some(&[lo, hi]) = r.frames.get(dest..dest + 2) else {
+            return false;
+        };
+        ctl::frame_at(r.frames, r.control.used, u16::from_le_bytes([lo, hi]))
+            .is_some_and(|f| f.kind == ctl::FrameKind::Activate)
     }
 
     fn regen_shields(&mut self) -> Vec<ShieldGroup> {

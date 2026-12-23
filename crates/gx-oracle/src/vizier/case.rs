@@ -124,6 +124,8 @@ pub enum Act {
         costs: Vec<(&'static str, String)>,
         producing: Option<String>,
         x: Option<u32>,
+        /// `choice N = color C`: the colour a later `choose` gives it.
+        colour: Option<String>,
         hold: bool,
     },
     Play {
