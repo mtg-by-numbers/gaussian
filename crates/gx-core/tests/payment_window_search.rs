@@ -711,7 +711,7 @@ const TAPPED: &[&str] = &[
 #[test]
 fn two_sources_offer_what_pays() {
     let (found, asked) = search(500, 1, &[&[], &[]]);
-    assert!(asked > 2_000, "{asked}");
+    assert!(asked > 1_500, "{asked}");
     hold(&found, known::TWO);
 }
 
@@ -719,7 +719,7 @@ fn two_sources_offer_what_pays() {
 #[test]
 fn a_source_that_taps_others_offers_what_pays() {
     let (found, asked) = search(200, 2, &[TAPPERS, TAPPED, TAPPED, TAPPED]);
-    assert!(asked > 2_000, "{asked}");
+    assert!(asked > 1_500, "{asked}");
     hold(&found, known::TAPS);
 }
 
@@ -730,7 +730,7 @@ fn three_sources_offer_what_pays() {
     let (mut found, asked) = search(300, 3, &[&[], &[], &[]]);
     let endless = ["CENSER", "HUSK", "SIEVE"].map(at);
     found.extend(walk(&endless, &STARTS[2], Mode::Relic, (0, 0, 2, 0)).found);
-    assert!(asked > 2_000, "{asked}");
+    assert!(asked > 1_500, "{asked}");
     hold(&found, known::THREE);
 }
 

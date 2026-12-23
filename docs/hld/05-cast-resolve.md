@@ -531,6 +531,13 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   improvise or delve, beside a "tapped for mana" trigger, when a mana ability of the
   seat costs life or gives up a card or permanent, and outside a payment. Automatic
   payment asks no such question and picks by its own rule.
+- **The question for one unit's colour asks the judge.** "Two mana in any combination of
+  colours" asks once for each unit. In a mana window a colour is left out only when the
+  judge (below) says no: with the unit in the pool in that colour and the units still to
+  come in any colour, the payment cannot be finished (`activate::unit_pick`; CR 601.2g,
+  605.3a, 106.1b; #6840). An answer the question does not list is refused. All colours are
+  listed when every one is a no, when the judge does not know, for units that must differ,
+  and outside a payment.
 - **The potential less an activation's own sources is read off the full one
   where both walks take the same steps.** An exact full potential that pays
   answers for every permanent left out that is no mana source and that no cost
@@ -936,7 +943,8 @@ creature.
 
 #### The judge
 
-Built, with no caller yet: every listing and window still answers as described above. The walk
+One caller: the question for one unit's colour (above). Every other listing and window still
+answers as described there. The walk
 gives each object one use before it knows the total, and second tries repair the boards where
 that was the wrong one. `gx-core::judge` answers for such a board in one place: with these
 objects, this pool and this life, can this total with the play's own object costs still be paid?
@@ -955,14 +963,22 @@ same thing:
 A cost that is one whole or another (a choice of costs, a mode) is one question each.
 
 **The reader** (`control::question::window`) makes the question of the payment a frame stands in:
-the pool, the locked total, what the play's own cost still takes and the seat's mana abilities. A mana ability it cannot hold is left
+the pool, the locked total, what the play's own cost still takes, the seat's mana abilities, and
+the taps and graveyard cards that help to pay for a spell. A mana ability it cannot hold is left
 out and noted (`question::left`): one that costs mana, has a cost of another kind, adds an amount
 that is not constant, or returns a permanent to the hand, where it could be discarded. It asks
-nothing at all (`question::Skip`) for a cast with convoke, improvise or delve, with a spliced card, a cost of its own of another
+nothing at all (`question::Skip`) for a cast with a spliced card, a cost of its own of another
 kind, a condition that something leaving could change (CR 602.5b), a replacement of the mana, or
-more objects than the arrays hold.
-Not covered: a permanent
-whose leaving would let another source be used.
+more objects than the arrays hold. An object the payment already tapped to help pay is given up
+for no mana, while its own abilities still work (CR 601.2g, 601.2h).
+
+What an activation could switch on is noted too (`question::frees`, `left::OFF`), so a no is
+unknown then. After any activation: a mana ability whose condition fails now (CR 602.5b), a
+permanent with a conditional static ability or prohibition (CR 611.3a), an effect that reads what
+is tapped, an untap cost, a counter put on as a cost. When something can leave its zone for mana:
+an effect or a prohibition whose source is among it (CR 611.3b, 614.17; "can't be activated", a
+loss of abilities, a change of types), or one that is worked out anew from other objects. It asks
+what could change, not whether that helps, so some colours stay listed for nothing.
 
 **The answer** is yes with a plan, no, or unknown. A window hides an answer only on a no;
 automatic payment steps only on a yes; on unknown the caller does what it does without the

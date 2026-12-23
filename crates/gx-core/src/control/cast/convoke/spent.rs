@@ -28,7 +28,12 @@ use crate::marks::link::{CONVOKED, TAP_PAID, tag};
 
 /// The spell whose open payment `cf` has tapped permanents for convoke or
 /// improvise, as its object id; 0 when `cf` is no such `Cast` frame.
-fn frame_owner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn frame_owner<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     cf: FrameRef,
 ) -> u32 {

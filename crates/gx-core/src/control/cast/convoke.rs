@@ -185,6 +185,40 @@ fn sub_plan_pips<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     cx.write_plan(f.at as usize, plan)
 }
 
+/// Calls `f` with each permanent of `seat` a tap of which could help to pay for `tp`, and the
+/// pips `0..8` it may pay (CR 702.51a, 702.126a); for the judge's question (`cast::question`).
+pub(super) fn each_help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    tp: TapPay,
+    seat: u8,
+    mut f: impl FnMut(u16, u8),
+) -> Result<(), StepError> {
+    let (records, n) = grant::collect(cx.env.derive.prog, tp);
+    let recs = records.get(..n).unwrap_or(&[]);
+    if recs.is_empty() {
+        return Ok(());
+    }
+    let check_tap = pull_tap_repl(cx)?;
+    cx.pull(ViewId::Chars)?;
+    for slot in 0..cx.g.regions().slots.len() as u16 {
+        let i = usize::from(slot);
+        let r = cx.g.regions();
+        let open = r.slots.get(i).is_some_and(|s| {
+            s.zone == zone::battlefield(r.n)
+                && s.status & (status::TAPPED | status::PHASED_OUT) == 0
+        });
+        let v = cx.d.view();
+        let pips = match chars::get(&v, i).filter(|e| open && e.controller() == seat) {
+            Some(e) => allowed_pips(recs, chars::types(&e), chars::colours(&e)),
+            None => 0,
+        };
+        if pips != 0 && !(check_tap && tap_prohibited(cx, slot)) {
+            f(slot, pips);
+        }
+    }
+    Ok(())
+}
+
 /// Bitmask of pips `0..8` that a permanent of `types` and `colours` may pay
 /// under `records` (CR 702.51a, 702.126a).
 fn allowed_pips(records: &[Casting], types: u16, colours: u8) -> u8 {

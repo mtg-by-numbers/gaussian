@@ -1,20 +1,22 @@
-//! `gx-core::control::cast::question`: a cast's own cost, read into a question for the payment
-//! judge (CR 601.2b, 601.2h, 118.8).
+//! `gx-core::control::cast::question`: a cast's own cost and what helps to pay it, read into a
+//! question for the payment judge (CR 601.2b, 601.2h, 118.8, 702.51a, 702.66a).
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
 use gx_prog::spell::{Leg, leg};
+use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::zone::{self, status};
 
 use super::super::question::{Asked, Skip, how, passive};
 use super::super::resolve::splice;
 use super::super::{Ctx, FrameRef, GameStore};
-use super::{convoke, costs};
-use crate::judge::Take;
+use super::{convoke, costs, delve};
+use crate::judge::{Take, Use, Yield};
 
-/// The cast in frame `f`, at its mana window: what its cost still takes.
+/// The cast in frame `f`, at its mana window: what its cost still takes, and what still helps.
 pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -28,11 +30,11 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     if let Some(l) = costs::cost_leg(cx, f, o) {
         own(cx, seat, o, &l, a)?;
     }
-    // What helps to pay beside the mana is not read yet (CR 702.51a, 702.66a, 702.126a).
-    if convoke::tap_pay_face(cx, f)?.is_some() {
-        return Err(Skip::Helped);
+    a.spent = convoke::spent::frame_owner(cx, f);
+    match convoke::tap_pay_face(cx, f)? {
+        Some(tp) => help(cx, seat, (o.slot, tp), a),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 /// What the cast's required cost part `l` takes.
@@ -62,4 +64,56 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     room?;
     let n = u8::try_from(l.n).map_err(|_| Skip::Room)?;
     a.add_own(Take { from, n, how })
+}
+
+/// The permanents that help to pay for `tp` with a tap, and the cards delve exiles (CR 702.51a,
+/// 702.66a, 702.126a), never the card in `slot` itself.
+fn help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, tp): (u16, convoke::TapPay),
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    let mut room = Ok(());
+    convoke::each_help(cx, tp, seat, |s, pips| {
+        let add = match pips & 0x3f {
+            0 => Yield {
+                generic: 1,
+                ..Yield::default()
+            },
+            mask => Yield {
+                key: unit::key(0, 0, if pips >> 7 != 0 { unit::GENERIC } else { 0 }),
+                mask,
+                n: 1,
+                ..Yield::default()
+            },
+        };
+        let one = a.obj(s).and_then(|obj| {
+            a.add_use(Use {
+                obj,
+                tag: u8::MAX,
+                tap: true,
+                late: true,
+                most: 1,
+                add,
+                ..Use::default()
+            })
+        });
+        room = room.and(one);
+    })?;
+    room?;
+    if !tp.2 || !delve::has_delve(cx.env.derive.prog, tp.0, tp.1) {
+        return Ok(());
+    }
+    for s in 0..cx.g.regions().slots.len() as u16 {
+        let r = cx.g.regions();
+        let there = r.slots.get(usize::from(s)).is_some_and(|c| {
+            c.zone == zone::graveyard(usize::from(seat))
+                && c.status & (status::TOKEN | status::COPY) == 0
+        });
+        if there && s != slot {
+            a.delves(s)?;
+        }
+    }
+    Ok(())
 }

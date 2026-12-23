@@ -647,8 +647,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return Ok(());
     }
     if ckind(cx, f) & 0x0f == kind::OPTION {
-        option::list(cx, f, sink);
-        return Ok(());
+        return option::list(cx, f, sink);
     }
     if ckind(cx, f) & 0x0f == kind::PLAYER {
         player::list(cx, f, sink);

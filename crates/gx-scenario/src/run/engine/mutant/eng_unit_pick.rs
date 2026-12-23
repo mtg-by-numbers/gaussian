@@ -1,0 +1,64 @@
+// group: EngUnitPick + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::eng_unit_pick`: the engine points for the
+//! colours a mana ability's question lists while a cost is being paid (CR
+//! 601.2g, 605.3a, 106.1b; #6840). Compiled in a debug build only.
+
+group! {
+    EngUnitPick;
+    /// The question for one unit lists every colour, also those after which the
+    /// cost cannot be paid (wrong, CR 601.2g, 605.3a).
+    UnitPickListsEveryColour,
+    /// The question drops a colour the judge has no answer for, though a source
+    /// that costs mana pays after it (wrong, CR 601.2g, 605.3a).
+    UnitPickInDoubtHides,
+    /// The judge's question leaves out a source that taps other permanents, so
+    /// a colour goes after which the board still pays (wrong, CR 118.3, 601.2g).
+    JudgeTappingSourceLeftOut,
+    /// The judge's question says nothing of a source that is off now and works
+    /// once what stops it is given up, so its colours go (wrong, CR 601.2g, 605.3a).
+    JudgeOffStaysOff,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::UnitPickListsEveryColour, "unit-pick-lists-every-colour"),
+    (M::UnitPickInDoubtHides, "unit-pick-in-doubt-hides"),
+    (M::JudgeTappingSourceLeftOut, "judge-tapping-source-left-out"),
+    (M::JudgeOffStaysOff, "judge-off-stays-off"),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::UnitPickListsEveryColour,
+        &["601.2g", "605.3a"],
+        &["each-mana-of-any-colour-lists-only-the-colours-the-payment-can-still-use"],
+    ),
+    (
+        M::UnitPickInDoubtHides,
+        &["601.2g", "605.3a"],
+        &["a-mana-of-any-colour-stays-listed-beside-a-source-that-costs-mana"],
+    ),
+    (
+        M::JudgeTappingSourceLeftOut,
+        &["118.3", "601.2g"],
+        &["a-mana-of-any-colour-stays-listed-while-two-creatures-can-be-tapped-for-the-colour-owed"],
+    ),
+    (
+        M::JudgeOffStaysOff,
+        &["601.2g", "605.3a"],
+        &["a-mana-of-any-colour-stays-listed-while-what-stops-the-other-source-can-be-given-up"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::UnitPickListsEveryColour, "gx-core::control::activate::unit_pick"),
+    (M::UnitPickInDoubtHides, "gx-core::control::activate::unit_pick"),
+    (M::JudgeTappingSourceLeftOut, "gx-core::control::activate::question"),
+    (M::JudgeOffStaysOff, "gx-core::control::question"),
+];
