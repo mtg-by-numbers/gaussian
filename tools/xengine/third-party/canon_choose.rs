@@ -224,22 +224,29 @@ impl Canon {
     /// no event and partner B's waiting list is gone by then, so the triggers are put on the stack of a copy in the
     /// request's order and each new item's subject read. Modes and targets asked on the way (CR 603.3c, 603.3d) get
     /// their first legal answer there: they do not change which event a trigger is of. An ability none of whose
-    /// triggers has a legal target needs no key. Where only some were put there, each is tried once as the first of the
-    /// order: with fewer unchosen modes than triggers the rest have none to choose (CR 603.3c), and the first always has
-    /// one. Where that does not tell either (some without a legal target), a trace exception.
+    /// triggers has a legal target needs no key. Where only some were put there, each of that ability is tried once as
+    /// the first of the order: with fewer unchosen modes than triggers the rest have none to choose (CR 603.3c), and the
+    /// first always has one. Where that does not tell either ([`events_told_apart`]), a trace exception.
     fn event_subjects(&mut self, game: &Game, request: &Request, sources: &[ObjectId], abilities: &[AbilityRef]) -> Vec<u32> {
         let n = sources.len();
         let want: Vec<(ObjectId, AbilityRef)> = sources.iter().copied().zip(abilities.iter().copied()).collect();
         let subjects: Option<Vec<Option<Target>>> = put_on_stack(game, request, (0..n as u32).collect()).and_then(|(put, _)| {
             let got: Vec<(ObjectId, AbilityRef)> = put.iter().map(|&(t, _)| t).collect();
-            if let Some(slots) = placed_slots(&want, &got) {
-                return Some(slots.into_iter().map(|slot| slot.map(|k| put[k].1)).collect());
+            let slots = placed_slots(&want, &got)?;
+            let mut subjects: Vec<Option<Target>> = slots.iter().map(|s| match s { Placed::At(k) => Some(put[*k].1), _ => None }).collect();
+            for i in (0..n).filter(|&i| slots[i] == Placed::Unclear && !want[..i].contains(&want[i])) {
+                let same: Vec<usize> = (i..n).filter(|&j| want[j] == want[i]).collect();
+                let as_first = |&j: &usize| {
+                    let (put, by_mode) = put_on_stack(game, request, order_from(n, j))?;
+                    put.first().filter(|(t, _)| *t == want[j]).map(|&(_, subject)| (subject, by_mode))
+                };
+                let tries: Vec<(Target, bool)> = same.iter().map(as_first).collect::<Option<_>>()?;
+                if !events_told_apart(&tries.iter().map(|t| (subject_id(&t.0), t.1)).collect::<Vec<_>>()) {
+                    return None;
+                }
+                same.iter().zip(&tries).for_each(|(&j, t)| subjects[j] = Some(t.0));
             }
-            let as_first = |i| {
-                let (put, by_mode) = put_on_stack(game, request, order_from(n, i))?;
-                put.first().filter(|(t, _)| by_mode && *t == want[i]).map(|&(_, subject)| Some(subject))
-            };
-            (0..n).map(as_first).collect()
+            Some(subjects)
         });
         let Some(subjects) = subjects else {
             self.sess.exception(ExceptionClass::Unencodable, "trigger order: some triggers of one ability are not placed");
@@ -288,6 +295,9 @@ impl Canon {
         let mut left = order_by_event_ref(&places, &subjects);
         let mut placed = Vec::with_capacity(rows.len());
         let mut early: Vec<Answer> = Vec::new();
+        // The stack while the next trigger's own choices are made (CR 603.3c, 603.3d): grown by those placed before it, and
+        // not by one that had no mode or target to choose and was removed.
+        let mut before = game.state.stack.len();
         while left.len() > 1 {
             // gaussian renumbers each source's unplaced triggers from 0 at every decision
             let occs = order_occurrences(&refs, &left);
@@ -302,15 +312,16 @@ impl Canon {
             let j = self.sess.decide(me.0, kind::ORDER, 0, &recs, &at).unwrap_or(0);
             let i = left.remove(j);
             placed.push(i);
-            // Each trigger joins the stack once its own choices are made: while this one's are asked, the stack has
-            // grown by those placed before it.
-            let before = game.state.stack.len() + placed.len() - 1;
             let mut copy = game.clone();
             let order = placed.iter().chain(&left).copied().collect();
             if copy.answer(request.id, me, Answer::Order(order)).is_err() || !early.iter().all(|a| answer_next(&mut copy, me, a.clone())) {
+                before += 1;
                 continue;
             }
-            while let Some(asked) = copy.pending().filter(|r| r.player == me && copy.state.stack.len() == before).cloned() {
+            // With this one removed the stack is the same when the next one asks: only its own source's question is its.
+            let (source, ability) = (sources[i as usize], abilities.get(i as usize).copied());
+            let asks = move |copy: &Game| copy.pending().filter(|r| r.player == me && copy.state.stack.len() == before && placement_source(r).is_none_or(|s| s == source)).cloned();
+            while let Some(asked) = asks(&copy) {
                 if !matches!(asked.kind, RequestKind::ChooseTarget { .. } | RequestKind::ChooseModes { .. }) {
                     break;
                 }
@@ -320,6 +331,8 @@ impl Canon {
                 }
                 early.push(a);
             }
+            let there = copy.state.stack.get(before).is_some_and(|item| item.object == source && ability.is_none_or(|a| a == item.ability));
+            before += usize::from(there || asks(&copy).is_some());
         }
         placed.extend(left);
         self.early = early.into();
@@ -852,6 +865,23 @@ fn put_on_stack(game: &Game, request: &Request, order: Vec<u32>) -> Option<(Vec<
     }
     let put = copy.state.stack.get(before..).unwrap_or_default();
     answered.then(|| (put.iter().map(|item| ((item.object, item.ability), item.subject)).collect(), by_mode))
+}
+
+/// What a trigger's event names, to compare: the player or the object. Anything else counts as one and the same.
+fn subject_id(t: &Target) -> (u8, u32) {
+    match t {
+        Target::Player(p) => (1, u32::from(p.0)),
+        Target::Object(o) => (2, o.0),
+        _ => (0, 0),
+    }
+}
+
+/// The object whose trigger asks for its modes or targets, when the request names it.
+fn placement_source(request: &Request) -> Option<ObjectId> {
+    match &request.kind {
+        RequestKind::ChooseModes { source, .. } | RequestKind::ChooseTarget { source, .. } => Some(*source),
+        _ => None,
+    }
 }
 
 /// The first legal modes or targets for a trigger being put on the stack, `None` for any other request: each answer

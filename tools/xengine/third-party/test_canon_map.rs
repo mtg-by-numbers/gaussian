@@ -1668,13 +1668,24 @@ fn another_players_sacrifice_is_yes_or_no_then_the_pick() {
 /// target needs no item; one with only some placed cannot be told apart.
 #[test]
 fn placed_slots_skip_an_ability_with_no_legal_target() {
-    assert_eq!(placed_slots(&['a', 'b', 'a'], &['a', 'b', 'a']), Some(vec![Some(0), Some(1), Some(2)]));
-    assert_eq!(placed_slots(&['a', 'b', 'a'], &['b']), Some(vec![None, Some(0), None]));
-    assert_eq!(placed_slots(&['a', 'a'], &[]), Some(vec![None, None]));
-    assert_eq!(placed_slots(&['a', 'a', 'b'], &['a', 'b']), None, "one of the two is missing");
+    use Placed::{At, Removed, Unclear};
+    assert_eq!(placed_slots(&['a', 'b', 'a'], &['a', 'b', 'a']), Some(vec![At(0), At(1), At(2)]));
+    assert_eq!(placed_slots(&['a', 'b', 'a'], &['b']), Some(vec![Removed, At(0), Removed]));
+    assert_eq!(placed_slots(&['a', 'a'], &[]), Some(vec![Removed, Removed]));
+    assert_eq!(placed_slots(&['a', 'a', 'b'], &['a', 'b']), Some(vec![Unclear, Unclear, At(1)]), "one of the two is missing");
+    assert_eq!(placed_slots(&['a', 'b', 'a'], &['b', 'a']), Some(vec![Unclear, At(0), Unclear]));
     assert_eq!(placed_slots(&['a', 'b'], &['b', 'a']), None, "another order");
-    assert_eq!(placed_slots(&['a', 'a'], &['a', 'a', 'c']), Some(vec![Some(0), Some(1)]), "another player's trigger follows");
+    assert_eq!(placed_slots(&['a', 'a'], &['a', 'a', 'c']), Some(vec![At(0), At(1)]), "another player's trigger follows");
     assert_eq!(placed_slots(&['a'], &['c', 'a']), None, "an item before ours");
+}
+
+/// With one mode left nothing is asked, and the events still tell the tries apart (CR 603.3c).
+#[test]
+fn events_are_told_apart_by_the_mode_question_or_by_themselves() {
+    assert!(events_told_apart(&[('x', true), ('x', true)]));
+    assert!(events_told_apart(&[('x', false), ('y', false)]));
+    assert!(!events_told_apart(&[('x', false), ('x', false)]), "the second try may show the first trigger");
+    assert!(!events_told_apart(&[('x', true), ('x', false)]));
 }
 
 /// Each trigger is once the first of the order, the one that still has a mode to choose (CR 603.3c).
