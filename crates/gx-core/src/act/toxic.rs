@@ -92,6 +92,43 @@ pub(super) fn seat_record<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Optio
     )
 }
 
+/// Both records of the damage row `ev` just written: [`seat_record`] and [`any_record`].
+#[inline]
+pub(super) fn seat_records<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ev: &Event,
+) -> [Option<Event>; 2] {
+    [seat_record(g, ev), any_record(g, prog, ev)]
+}
+
+/// The record of damage of any kind to a seat (CR 120.3a), [`link::DAMAGE_SEAT_ANY`]:
+/// [`seat_record`]'s twin for a permanent source, written only where some filter reads it
+/// (`Program::has_damage_pairs`).
+#[inline]
+fn any_record<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, ev: &Event) -> Option<Event> {
+    if ev.b >= crate::exec::SEAT_LIMIT
+        || ev.c() == 0
+        || !prog.has_damage_pairs()
+        || gx_state::mutant::on("damage-seat-any-never-written")
+        || !permanent_source(g, ev.a)
+    {
+        return None;
+    }
+    // Engine point (CR 120.3a): wrong, the record keeps only the last player.
+    let before = if gx_state::mutant::on("damage-seat-any-keeps-the-last") {
+        0
+    } else {
+        any_seats(g, ev.a)
+    };
+    let mask = before | 1u16 << (ev.b & 15);
+    Some(
+        Event::new(K::LinkSet, ev.batch)
+            .with_a(ev.a)
+            .with_b(u32::from(link::DAMAGE_SEAT_ANY) | u32::from(mask) << 16),
+    )
+}
+
 /// Results of a `DamageDealt` row whose recipient is a seat (CR 120.3a,
 /// 120.3b, 120.3f, 120.3g, 800.4a).
 #[inline(always)]
@@ -148,18 +185,6 @@ where
             k += 1;
         }
     };
-    // Damage of any kind (CR 120.3a): the twin row of a permanent source,
-    // written only where some filter reads it (`Program::has_damage_pairs`).
-    if n != 0
-        && pcx.prog.has_damage_pairs()
-        && !gx_state::mutant::on("damage-seat-any-never-written")
-        && permanent_source(g, src)
-    {
-        let mask = any_seats(g, src) | 1u16 << (to & 15);
-        put(Event::new(K::LinkSet, ev.batch)
-            .with_a(src)
-            .with_b(u32::from(link::DAMAGE_SEAT_ANY) | u32::from(mask) << 16));
-    }
     // Engine point (CR 120.3g): a toxic source's combat damage gives poison
     // instead of its other results (no life lost).
     if kw & chars::kw::TOXIC == 0 || !gx_state::mutant::on("toxic-damage-loses-no-life") {
