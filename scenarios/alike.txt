@@ -3,7 +3,7 @@
 # (docs/hld/16-scenarios.md, One id per kill). One pair per line: the two names, then what
 # each does in a few words. A pair that is not alike any more is an error: remove its line.
 # A new wrong engine alike to another is a copy until it is shown to be one more mistake:
-# take it out or give the pair a line here (the alike_check test).
+# take it out or give the pair a line here (the corpus::alike test).
 ActivationTimeTriggersAreLost CastTimeTriggersAreLost ActivationTimeTriggersAreLost: triggers put on stack by an activation are popped; CastTimeTriggersAreLost: triggers put on stack by a cast are popped
 AdventureInsetTakesMainTypes InsetSpellKeepsCardFace AdventureInsetTakesMainTypes: compile gives the inset the main face types; InsetSpellKeepsCardFace: inset spell on the stack reads face 0
 AirbendOnlyExiles AirbentPaysManaCost AirbendOnlyExiles: the compile only exiles the permanent and gives no permission; AirbentPaysManaCost: the engine lists the cast at the card's own mana cost

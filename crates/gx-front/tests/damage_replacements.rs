@@ -8,6 +8,9 @@
 
 gx_alloc::install!();
 
+#[path = "named_faces/mod.rs"]
+mod named_faces;
+
 use gx_front::census::Schema;
 use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 use gx_front::json::{Value, parse};
@@ -27,24 +30,27 @@ fn replacements(card: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// The pinned release, or `None` when it is absent.
+fn release() -> Option<ogram::Release> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("damage_replacements: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    Some(ogram::Release::open(&dir).expect("the pinned release checks"))
+}
+
 /// Runs `each` over the faces whose Oracle id starts with `prefix`; false with
 /// no release.
 fn visit(prefix: &str, mut each: impl FnMut(&Schema, &ogram::FaceRec)) -> bool {
-    let Some(dir) = ogram::default_dir() else {
-        println!("damage_replacements: SKIP: {}", ogram::ABSENT);
+    let Some((schema, faces)) = named_faces::faces(release, include_str!("damage_replacements.rs")) else {
         return false;
     };
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema types");
     let mut seen = 0;
-    rel.faces(|f, _| {
-        if f.oracle_id.starts_with(prefix) {
-            seen += 1;
-            each(&schema, f);
-        }
-    })
-    .expect("faces read");
-    assert!(seen > 0, "{prefix} is in the release");
+    for f in faces.iter().filter(|f| f.oracle_id.starts_with(prefix)) {
+        seen += 1;
+        each(&schema, f);
+    }
+    assert!(seen > 0, "{prefix} is in the release and in this file");
     true
 }
 

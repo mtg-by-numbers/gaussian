@@ -76,10 +76,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CreatureLeftUntallied, &["701.8a"], &["a-real-lesson-counts-only-a-creature-you-controlled-leaving"]),
     (
         M::AttackGroupLeaderOnly,
-        &["508.1k"],
+        &["508.1k", "608.2h"],
         &[
             "each-attacker-takes-damage-equal-to-the-number-attacking",
             "one-treasure-for-each-attacking-dinosaur-and-none-for-others",
+            "a-real-count-of-the-tokens-that-entered-reads-each-of-them",
+            "a-real-count-of-the-tokens-that-entered-keeps-those-that-are-gone",
         ],
     ),
     (

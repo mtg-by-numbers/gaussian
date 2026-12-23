@@ -43,7 +43,7 @@ impl<P: Program> CanonSession<'_, P> {
         let mut multi = Multi::new();
         let mut budget = LifeBudget::default();
         let Some(k) = self.collect_window_cands(
-            (d.seat, false, admit),
+            (d.seat, super::Sacrifice::No, admit),
             (Some(&pips), &pips),
             &codes[..n],
             &mut cands,

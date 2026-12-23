@@ -6,9 +6,20 @@
 
 gx_alloc::install!();
 
-use gx_front::census::Schema;
+#[path = "named_faces/mod.rs"]
+mod named_faces;
+
 use gx_front::lower;
 use gx_front::ogram;
+
+/// The pinned release, or `None` when it is absent.
+fn release() -> Option<ogram::Release> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("any_number_real: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    Some(ogram::Release::open(&dir).expect("the pinned release checks"))
+}
 
 /// Four cards whose triggered ability creates a Vehicle token with crew.
 const CREWED: [&str; 4] = [
@@ -43,16 +54,13 @@ const MODAL_TOTALED: &str = "85aa53e8-f062-4d02-bc69-1413f7f0dcf1";
 /// Cap rows the capped words lower to (CR 601.2c): none are dropped.
 #[test]
 fn real_totaled_cards_lower_with_their_caps() {
-    let Some(dir) = ogram::default_dir() else {
-        println!("any_number_real: SKIP: {}", ogram::ABSENT);
+    let Some((schema, faces)) = named_faces::faces(release, include_str!("any_number_real.rs")) else {
         return;
     };
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema types");
     let (mut seen, mut modal) = (0, 0);
-    rel.faces(|f, _| {
+    for f in faces {
         if !f.pool || f.status != "unique" {
-            return;
+            continue;
         }
         let id = f.oracle_id.as_str();
         if TOTALED.contains(&id) {
@@ -65,8 +73,7 @@ fn real_totaled_cards_lower_with_their_caps() {
             let rs = lower::judge(&schema, f).expect_err("a capped modal word is refused");
             assert!(rs.iter().any(|r| r == "Count::AnyNumber"), "{id}: {rs:?}");
         }
-    })
-    .expect("faces decode");
+    }
     assert_eq!((seen, modal), (4, 1), "all five cards are in the release");
 }
 
@@ -80,39 +87,32 @@ const CREW_GIVEN: [&str; 2] = [
 
 #[test]
 fn real_crew_given_beside_other_changes_drops_the_count() {
-    let Some(dir) = ogram::default_dir() else {
-        println!("any_number_real: SKIP: {}", ogram::ABSENT);
+    let Some((schema, faces)) = named_faces::faces(release, include_str!("any_number_real.rs")) else {
         return;
     };
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema types");
     let mut seen = 0;
-    rel.faces(|f, _| {
+    for f in faces {
         if !f.pool || f.status != "unique" || !CREW_GIVEN.contains(&f.oracle_id.as_str()) {
-            return;
+            continue;
         }
         seen += 1;
         let id = f.oracle_id.as_str();
         let rs = lower::judge(&schema, f).expect_err("the type change refuses");
         assert!(!rs.iter().any(|r| r == "Count::AnyNumber"), "{id}: {rs:?}");
         assert!(rs.iter().any(|r| r == "SubtypeReplacement::Artifact"), "{id}: {rs:?}");
-    })
-    .expect("faces decode");
+    }
     assert_eq!(seen, 2, "both cards are in the release");
 }
 
 #[test]
 fn real_any_number_cards_lower() {
-    let Some(dir) = ogram::default_dir() else {
-        println!("any_number_real: SKIP: {}", ogram::ABSENT);
+    let Some((schema, faces)) = named_faces::faces(release, include_str!("any_number_real.rs")) else {
         return;
     };
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema types");
     let (mut seen, mut exempt) = (0, 0);
-    rel.faces(|f, _| {
+    for f in faces {
         if !f.pool || f.status != "unique" {
-            return;
+            continue;
         }
         let id = f.oracle_id.as_str();
         if CREWED.contains(&id) || id == SAGA || id == KICKED {
@@ -129,8 +129,7 @@ fn real_any_number_cards_lower() {
                 assert!(!rs.iter().any(|r| r == "Count::AnyNumber"), "{id}: {rs:?}");
             }
         }
-    })
-    .expect("faces decode");
+    }
     assert_eq!((seen, exempt), (6, 3), "all nine cards are in the release");
 }
 
@@ -143,16 +142,13 @@ const CAST_ANY_SEARCH: &str = "2274c7ae-5a40-4fd4-a4ac-6f56b23034e4";
 
 #[test]
 fn real_cast_of_any_number_lowers() {
-    let Some(dir) = ogram::default_dir() else {
-        println!("any_number_real: SKIP: {}", ogram::ABSENT);
+    let Some((schema, faces)) = named_faces::faces(release, include_str!("any_number_real.rs")) else {
         return;
     };
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema types");
     let mut seen = 0;
-    rel.faces(|f, _| {
+    for f in faces {
         if !f.pool || f.status != "unique" {
-            return;
+            continue;
         }
         let id = f.oracle_id.as_str();
         if id == CAST_ANY {
@@ -165,7 +161,6 @@ fn real_cast_of_any_number_lowers() {
             let rs = lower::judge(&schema, f).expect_err("the other library's search refuses");
             assert!(!rs.iter().any(|r| r == "Count::AnyNumber"), "{id}: {rs:?}");
         }
-    })
-    .expect("faces decode");
+    }
     assert_eq!(seen, 2, "both cards are in the release");
 }

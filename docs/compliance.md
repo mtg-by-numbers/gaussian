@@ -318,7 +318,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   `cancel decision` at an amount to pay pays 0; a colour set still open at the case's end is
   answered only when another answer would leave the same state (CR 105.3, 608.2d, 118.12);
 - where the suite words an answer unlike the engine's question it is translated: the defender of a
-  creature put onto the battlefield attacking is given by name (CR 508.4); "learn" is two booleans,
+  creature put onto the battlefield attacking is given by name (CR 508.4), for a myriad copy with
+  the yes that makes it (CR 702.116a); "learn" is two booleans,
   the first for a card from outside the game, which is never on offer (CR 701.48a); `false` takes the
   first pile (CR 700.3); naming the card looked at says yes to acting on it (CR 608.2d);
 - an attack names one defender for each attacker (`[$a -> $walker, $b] at B`; an attacker without `->` attacks the `at` target); the defending players are each attacked player once, a planeswalker's controller standing for it (CR 508.1b, 508.5);

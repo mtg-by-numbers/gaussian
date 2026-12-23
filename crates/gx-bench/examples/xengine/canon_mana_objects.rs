@@ -23,8 +23,9 @@ use gx_state::event::{EmitStore, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_view::ce::part::Program;
 
-use super::CanonSession;
+use super::multi::{MAX_ALTS, SlotYield};
 use super::tap_once::{self, Taken};
+use super::{CanonSession, sacrifices_alone};
 use crate::canon_adapter::St;
 use crate::canon_state::CountingRng;
 
@@ -145,6 +146,56 @@ impl<P: Program> CanonSession<'_, P> {
         Some(native)
     }
 
+    /// The mana abilities of the source in `slot` a plan can use, those with
+    /// `{T}` first: the offered ones, and any that sacrifices the source, which
+    /// the engine offers only once the source is tapped if both are needed.
+    pub(super) fn mana_abilities(&mut self, slot: u16, codes: &[u32]) -> ([u8; MAX_ALTS], usize) {
+        let (mut out, mut n) = ([0u8; MAX_ALTS], 0);
+        let offered = |i: u8| {
+            let of = |&c: &u32| matches!(decode(c), Action::Mana { slot: s, ability } if s == slot && ability == i);
+            codes.iter().any(of)
+        };
+        for tap in [true, false] {
+            for i in 0..=u8::MAX {
+                let Some(ab) = self.slot_ability(slot, i) else {
+                    break;
+                };
+                if ab.tap == tap
+                    && (offered(i) || sacrifices_alone(&ab))
+                    && let Some(to) = out.get_mut(n)
+                {
+                    (*to, n) = (i, n + 1);
+                }
+            }
+        }
+        (out, n)
+    }
+
+    /// Makes `cy`, the yields of the source in `slot`, count both a tap and the
+    /// sacrifice after it (CR 601.2g, 605.1a).
+    pub(super) fn after_tap(
+        &mut self,
+        (seat, slot, admit): (u8, u16, u128),
+        codes: &[u32],
+        cy: &mut SlotYield,
+    ) {
+        let (abils, n) = self.mana_abilities(slot, codes);
+        for &i in &abils[..n] {
+            let Some(ab) = self.slot_ability(slot, i) else {
+                continue;
+            };
+            let alone = sacrifices_alone(&ab);
+            if alone && !cy.noted(i) {
+                let Some(y) = self.read_yield(seat, slot, &ab, admit) else {
+                    continue;
+                };
+                cy.note(i, Some(y));
+            }
+            cy.legs(i, ab.tap, alone);
+        }
+        cy.tap_then_sacrifice();
+    }
+
     /// Writes the activations of each chosen [`ABIL_REPEAT`] candidate to `out`
     /// as `(ref, ability)`, takes it out of `chosen`, and returns how many there
     /// are: an ability makes the units of its own type. `None` when they do not
@@ -172,13 +223,15 @@ impl<P: Program> CanonSession<'_, P> {
             }
             *on = false;
             let owed = &mut words[..usize::from(len)];
-            for &code in codes {
-                let Action::Mana { slot, ability } = decode(code) else {
-                    continue;
-                };
-                if self.refs.ref_of(self.g, slot).map(u32::from) != Some(c.key) {
-                    continue;
+            let slot = codes.iter().find_map(|&code| match decode(code) {
+                Action::Mana { slot, .. } => {
+                    let r = self.refs.ref_of(self.g, slot).map(u32::from);
+                    (r == Some(c.key)).then_some(slot)
                 }
+                _ => None,
+            })?;
+            let (abils, n) = self.mana_abilities(slot, codes);
+            for &ability in &abils[..n] {
                 let Some(ab) = self.slot_ability(slot, ability) else {
                     continue;
                 };

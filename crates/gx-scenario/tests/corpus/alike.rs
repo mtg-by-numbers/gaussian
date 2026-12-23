@@ -2,19 +2,15 @@
 //! the same first facts is listed in `scenarios/alike.txt` with a reason, and every
 //! listed pair still is one (docs/hld/16-scenarios.md, One id per kill; `gx-ledger --alike`).
 
-gx_alloc::install!();
+use gx_scenario::ledger::alike;
 
-use gx_scenario::ledger::{self, alike};
-use gx_scenario::run;
+use super::runs;
 
-/// One run of every wrong engine over the corpus (about the cost of `gx-ledger`), a
-/// Bazel shard of its own for its four threads (`BUILD.bazel`, `shard_cpus`).
+/// Every wrong engine over the corpus, then each suspected pair on one another's scenarios.
 #[test]
-fn no_wrong_engine_is_an_unlisted_copy_of_another_shard_a() {
-    let root = ledger::root().expect("repo root");
-    let inputs = ledger::inputs(&root).expect("ledger inputs");
-    let results = run::run_real_par(&root, &inputs.pin);
-    let (wrongs, pairs) = alike::scan(&root, &inputs.pin, &results);
+fn no_wrong_engine_is_an_unlisted_copy_of_another() {
+    let (root, _, results) = runs::clean();
+    let (wrongs, pairs) = alike::scan_with(results, runs::shown);
     let ran: usize = wrongs.iter().map(|w| w.ran.len()).sum();
     println!(
         "alike: {} scenarios, {} wrong engines, {ran} runs, {} alike pairs",
@@ -22,7 +18,7 @@ fn no_wrong_engine_is_an_unlisted_copy_of_another_shard_a() {
         wrongs.len(),
         pairs.len()
     );
-    let (listed, mut problems) = alike::read_listed(&root);
+    let (listed, mut problems) = alike::read_listed(root);
     let (open, stale) = alike::unlisted(&wrongs, &pairs, &listed);
     problems.extend(stale);
     problems.extend(alike::lines(&wrongs, &open).into_iter().map(|l| {
