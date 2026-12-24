@@ -104,7 +104,8 @@ pub fn hit<'v>(v: &View<'v>, seat: usize, k: Key) -> Option<(&'v [u8], usize)> {
 /// Emits up to `total` cached action codes from `codes_bytes`, stopping when `push` returns `false`.
 #[inline]
 pub fn emit_codes(codes_bytes: &[u8], total: usize, mut push: impl FnMut(u32) -> bool) {
-    for chunk in codes_bytes.as_chunks::<4>().0.iter().take(total) {
+    let codes = codes_bytes.as_chunks::<4>().0;
+    for chunk in codes.get(..total).unwrap_or(codes) {
         if !push(u32::from_le_bytes(*chunk)) {
             break;
         }
