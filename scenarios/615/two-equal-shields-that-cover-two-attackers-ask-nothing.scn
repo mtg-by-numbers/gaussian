@@ -1,0 +1,34 @@
+# Two shields of 1 on p2 and two attackers that deal 1 each. The shields cover all of the
+# damage, so p2 has nothing to choose: no damage is dealt and both shields are used up (CR 615.3, 615.7).
+scenario two-equal-shields-that-cover-two-attackers-ask-nothing
+cites 615.3
+source cr-rule 615.3
+seats 2
+format duel
+tag replace combat damage
+def "First Bear" creature 1/1
+def "Second Bear" creature 1/1
+
+[setup]
+card p1 battlefield "First Bear" as @first
+card p1 battlefield "Second Bear" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+shield p2 1
+shield p2 1
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @first p2
+p1 attack @second p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 20
+events ShieldUse 2
+decision p1 priority damage

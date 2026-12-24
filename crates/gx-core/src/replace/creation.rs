@@ -152,7 +152,7 @@ fn step<G: EmitStore + Source + ?Sized>(
         };
         let n = repl_index::count(&cand);
         let e = ic.0.entry(first);
-        if !unasked(reads, ic, rows, at, (first, &e, &cand, n)) {
+        if unasked(reads, ic, rows, at, (first, &e, &cand, n)).is_none() {
             let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
             return Ok(Step::Ask(Phase1::Choose {
                 cursor: at,

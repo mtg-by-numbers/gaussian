@@ -142,7 +142,7 @@ fn enumerate_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// Whether static prevention `e` of the open frame `f` is ordered against the
 /// protection of the permanent its row damages (CR 616.1, 702.16e): it can
 /// then be declined, which is protection first. A shield is the shielded
-/// listing's ([`classify_candidate`]).
+/// listing's ([`repl::offered`]).
 #[cold]
 #[inline(never)]
 fn against_protection<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -163,10 +163,10 @@ fn against_protection<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     out
 }
 
-/// Shield-aware listing: contested finite shields with `1 <= max_a <= 255` omit
-/// the plain apply code, list `DECLINE | i` only when later rows can absorb the
-/// remaining shield, and list `i | a << 16` for `a in min_a..=max_a` so the
-/// whole list stays strictly ascending.
+/// Shield-aware listing: a candidate that can take several amounts omits the
+/// plain apply code and lists `i | a << 16` for each, and `DECLINE | i` is listed
+/// only when the shield can be used up on later rows, with every other shield of
+/// the batch weighed (`replace::contest`). The whole list stays strictly ascending.
 #[cold]
 fn enumerate_shielded<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -203,6 +203,11 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let dv: &G::Derived = &*cx.d;
     let idx = repl_index::read(dv).map_err(crate::control::derive_error)?;
     let ch = dv.view();
+    let mut reads = Reads {
+        g: &mut *cx.g,
+        prog: cx.env.derive.prog,
+    };
+    let contest = repl::Contest::weigh(&mut reads, &idx, &ch, rows, at, &cand);
     let mut declines = repl_index::EMPTY;
     let mut splits = [(0u16, 0u8, 0u8); MAX_SHIELDS];
     let mut n_splits = 0usize;
@@ -210,18 +215,19 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let mut m = cand;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
-        let (split, decline) =
-            classify_candidate(&mut *cx.g, cx.env.derive.prog, &idx, &ch, rows, at, i);
+        let (apply, decline) =
+            repl::offered(&mut reads, (&idx, &ch), rows, at, contest.as_ref(), i);
         if decline {
             repl_index::insert(&mut declines, i);
         }
-        if let Some((min_a, max_a)) = split {
+        if let repl::Apply::Split(min_a, max_a) = apply {
             if let Some(slot) = splits.get_mut(n_splits) {
                 *slot = (i as u16, min_a, max_a);
                 n_splits += 1;
                 max_amount = max_amount.max(max_a);
             }
-        } else if repl::chance::mana_pays(cx.g, seat, chance::mana_cost(&idx.entry(i)))
+        } else if apply == repl::Apply::Full
+            && repl::chance::mana_pays(reads.g, seat, chance::mana_cost(&idx.entry(i)))
             && !sink.push(code(class::CHOOSE, i as u32))
         {
             return Ok(());
@@ -235,30 +241,6 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     }
     push_split_amounts(splits.get(..n_splits).unwrap_or(&[]), max_amount, sink);
     Ok(())
-}
-
-fn classify_candidate<G: EmitStore + gx_view::derive::Source + ?Sized>(
-    g: &mut G,
-    prog: &dyn gx_view::ce::part::Program,
-    idx: &repl_index::ReplIndex<'_>,
-    ch: &gx_view::derive::View<'_>,
-    rows: &Rows<'_>,
-    at: usize,
-    i: usize,
-) -> (Option<(u8, u8)>, bool) {
-    let e = idx.entry(i);
-    let is_shield = e.shield != repl_index::NIL && at < rows.n;
-    // CR 616.1, 702.16e: protection prevents the row, so another prevention of
-    // it is applied or declined (protection first), never split.
-    if repl::protection::matters(&e) && repl::protection::contests(g, prog, ch, rows.rows(), at) {
-        return (None, true);
-    }
-    let sc = is_shield
-        .then(|| repl::shield_choice(&mut Reads { g, prog }, idx, ch, rows, at, i))
-        .flatten();
-    let split = sc.and_then(|s| s.split);
-    let decline = e.flags() & flags::OPTIONAL != 0 || sc.is_some_and(|s| s.can_decline);
-    (split, decline)
 }
 
 fn push_split_amounts(splits: &[(u16, u8, u8)], max_amount: u8, sink: &mut Sink) {
@@ -344,7 +326,11 @@ pub(super) fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
                 chosen.entry,
             )));
         }
-        return Ok(());
+        // Another effect can be barred too: it would leave damage that a
+        // shield passed over before was to prevent (CR 615.7).
+        if decline || !any_shield(&*cx.g) {
+            return Ok(());
+        }
     }
     check_shield_entry(cx, f, i, chosen)
 }
@@ -401,6 +387,7 @@ fn check_shield_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     rows: &mut Rows<'_>,
 ) -> Result<(), act::ActError> {
     let (_, at) = load(cx, f, rows).map_err(act::ActError::Frame)?;
+    let cand = cand_of(cx.g, f);
     let dv: &G::Derived = &*cx.d;
     let idx = repl_index::read(dv).map_err(|e| act::ActError::Replace(ReplError::Derive(e)))?;
     let ch = dv.view();
@@ -412,7 +399,7 @@ fn check_shield_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         &idx,
         &ch,
         rows,
-        at,
+        (at, &cand),
         i,
         chosen,
     ) {

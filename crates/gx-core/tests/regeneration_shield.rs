@@ -466,7 +466,7 @@ fn regeneration_flag_clear_row_is_still_a_prevention_shield() {
     assert!(!w.shield_free(row2), "prevention shield was not spent");
 }
 
-/// A regeneration shield never takes part in `shield_contested`, even when a
+/// A regeneration shield never is weighed with the prevention shields (`replace::contest`), even when a
 /// `DamageDealt` row follows in the same batch: it applies without asking and
 /// does not prevent the damage.
 #[test]
@@ -486,7 +486,7 @@ fn regeneration_shield_is_never_contested() {
 
     assert!(
         matches!(out, Acted::Done { result: r, .. } if r & result::INSTEAD != 0 && r & result::PREVENTED == 0),
-        "must not suspend for shield_contested and must not prevent damage: {out:?}"
+        "must not suspend for a shield contest and must not prevent damage: {out:?}"
     );
     assert_eq!(w.zone(unit), zone::battlefield(n4::N));
     assert_eq!(w.g.slots[usize::from(unit.slot)].damage, 1);

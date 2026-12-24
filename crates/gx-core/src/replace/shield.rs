@@ -3,8 +3,8 @@
 //! for one shield that its affected player decides.
 
 use super::{
-    Chosen, DECLINE, Event, K, NIL, Reads, ReplEntry, ReplError, ReplIndex, Rows, SHIELD_ALL, View,
-    amount, flags, probe, repl_index, result, source, with_amount,
+    Apply, Chosen, Contest, DECLINE, Event, K, NIL, Reads, ReplEntry, ReplError, ReplIndex, Rows,
+    SHIELD_ALL, View, amount, flags, result, source, with_amount,
 };
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{DEALT_UNPREVENTABLE, SHIELD_WORDS, shield_flag, shield_to_words};
@@ -200,129 +200,56 @@ pub(super) fn use_shield_as<G: Source + ?Sized>(
     Ok(result::PREVENTED)
 }
 
-/// Split and decline bounds for a contested prevention shield on row `at` (CR 615.7).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct ShieldChoice {
-    /// Whether `DECLINE` (0 prevented on row `at`) is legal: always true for a
-    /// contested `ONCE` shield; for a finite non-`ONCE` shield, true only when
-    /// later applicable damage can absorb the entire remaining shield (`later_total >= left`).
-    pub(crate) can_decline: bool,
-    /// Mandatory inclusive split bounds `(min_a, max_a)` (`1 <= min_a <= max_a <= 255`)
-    /// when the shield is a finite non-`ONCE` shield whose `max_a` fits in `u8`.
-    /// `None` for `ONCE` shields or when `max_a == 0 || max_a > u8::MAX` (greedy fallback).
-    pub(crate) split: Option<(u8, u8)>,
-}
-
-/// Contested-shield split and decline bounds for entry `i` on row `at`
-/// (CR 615.7; 07 "Shields"). Returns `None` when entry `i` is not a
-/// contested prevention shield on row `at`.
-pub(crate) fn shield_choice<G: EmitStore + Source + ?Sized>(
+/// What candidate entry `i` may do on row `at` (CR 614.1, 615.7, 616.1): apply
+/// or not, for which amounts, and whether it can be declined. `contest` is the
+/// row's ([`Contest::weigh`]), `None` when there are no shields to weigh.
+pub(crate) fn offered<G: EmitStore + ?Sized>(
     reads: &mut Reads<'_, G>,
-    idx: &ReplIndex<'_>,
-    ch: &View<'_>,
+    (idx, ch): (&ReplIndex<'_>, &View<'_>),
     rows: &Rows<'_>,
     at: usize,
+    contest: Option<&Contest>,
     i: usize,
-) -> Option<ShieldChoice> {
+) -> (Apply, bool) {
     let e = idx.entry(i);
-    let left = shield_left(reads.g, &e, rows.rows())?;
-    let once = shield_once(reads.g, &e);
-    if left == 0 || (left == SHIELD_ALL && !once) {
-        return None;
+    let optional = e.flags() & flags::OPTIONAL != 0;
+    if let Some(c) = contest {
+        let o = c.offer(idx, i, &e);
+        return (o.apply, optional || o.decline);
     }
-    let ev = rows.rows().get(at)?;
-    if unpreventable(Some(ev)) {
-        return None;
-    }
-    let (src, here) = (source(ev), amount(ev));
-    let mut other_source = false;
-    let mut later_total = 0u32;
-    for (j, r) in rows.rows().iter().enumerate().skip(at + 1) {
-        if r.event_kind() != Some(K::DamageDealt)
-            || (once && source(r) == src)
-            || unpreventable(Some(r))
-        {
-            continue;
-        }
-        let c = probe(
-            reads.g,
-            reads.prog,
-            idx,
-            ch,
-            r,
-            &rows.applied_of(j),
-            rows.rows(),
-        );
-        if !repl_index::has(&c, i) {
-            continue;
-        }
-        if once {
-            return Some(ShieldChoice {
-                can_decline: true,
-                split: None,
-            });
-        }
-        other_source |= source(r) != src;
-        later_total = later_total.saturating_add(amount(r));
-    }
-    if !other_source || here.saturating_add(later_total) <= u32::from(left) {
-        return None;
-    }
-    let min_floor = u32::from(left).saturating_sub(later_total);
-    let max_a = here.min(u32::from(left));
-    let split =
-        (max_a > 0 && max_a <= u32::from(u8::MAX)).then_some((min_floor.max(1) as u8, max_a as u8));
-    // Neither a decline nor a split is legal: the one action left is the
-    // greedy apply, so there is no choice to pose (CR 615.7).
-    if min_floor > 0 && split.is_none() {
-        return None;
-    }
-    Some(ShieldChoice {
-        can_decline: min_floor == 0,
-        split,
-    })
+    // CR 616.1, 702.16e: declining a prevention that is ordered against
+    // protection is protection first.
+    let decline = optional
+        || (super::protection::matters(&e)
+            && super::protection::contests(reads.g, reads.prog, ch, rows.rows(), at));
+    (Apply::Full, decline)
 }
 
-/// Whether shield entry `i`, a candidate of row `at`, is contested by a row
-/// of another source later in the batch (CR 615.7): the shield's affected
-/// player then chooses how the shield applies.
-pub(crate) fn shield_contested<G: EmitStore + Source + ?Sized>(
-    reads: &mut Reads<'_, G>,
-    idx: &ReplIndex<'_>,
-    ch: &View<'_>,
-    rows: &Rows<'_>,
-    at: usize,
-    i: usize,
-) -> bool {
-    shield_choice(reads, idx, ch, rows, at, i).is_some()
-}
-
-/// Whether decider answer `c` for candidate entry `i` on row `at` satisfies
-/// optional-decline and contested-shield split/floor rules (CR 614.1, 615.7).
+/// Whether decider answer `c` for entry `i`, one of the candidates `sub` of row
+/// `at`, is one the row offers ([`offered`]).
 pub(crate) fn shield_answer_ok<G: EmitStore + Source + ?Sized>(
     reads: &mut Reads<'_, G>,
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
     rows: &Rows<'_>,
-    at: usize,
+    (at, sub): (usize, &super::Bits),
     i: usize,
     c: Chosen,
 ) -> bool {
-    // CR 616.1, 702.16e: a prevention against protection is apply (a shield
-    // greedy) or decline (protection first); no split.
-    if super::protection::matters(&idx.entry(i))
-        && super::protection::contests(reads.g, reads.prog, ch, rows.rows(), at)
-    {
-        return c.amount == 0;
+    // Only damage is weighed or ordered against protection.
+    if rows.rows().get(at).and_then(Event::event_kind) != Some(K::DamageDealt) {
+        let optional = c.entry & DECLINE == 0 || idx.entry(i).flags() & flags::OPTIONAL != 0;
+        return c.amount == 0 && optional;
     }
+    let contest = Contest::weigh(reads, idx, ch, rows, at, sub);
+    let (apply, decline) = offered(reads, (idx, ch), rows, at, contest.as_ref(), i);
     if c.entry & DECLINE != 0 {
-        return c.amount == 0
-            && (idx.entry(i).flags() & flags::OPTIONAL != 0
-                || shield_choice(reads, idx, ch, rows, at, i).is_some_and(|s| s.can_decline));
+        return c.amount == 0 && decline;
     }
-    match shield_choice(reads, idx, ch, rows, at, i).and_then(|s| s.split) {
-        Some((lo, hi)) => c.amount >= lo && c.amount <= hi,
-        None => c.amount == 0,
+    match apply {
+        Apply::No => false,
+        Apply::Full => c.amount == 0,
+        Apply::Split(lo, hi) => (lo..=hi).contains(&c.amount),
     }
 }
 

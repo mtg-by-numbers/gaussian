@@ -8,9 +8,9 @@
 //! fresh-mask test when nothing moved.
 
 use super::{
-    Chosen, DECLINE, Phase1, PullCx, Reads, ReplEntry, ReplError, Rows, advance, advance_plain,
-    alike, apply_entry, creation, each_token, narrow, owner_of, probe, protection, result, rider,
-    shield_answer_ok,
+    Chosen, Contest, DECLINE, Phase1, PullCx, Reads, ReplEntry, ReplError, Rows, advance,
+    advance_plain, alike, apply_entry, creation, each_token, narrow, owner_of, probe, protection,
+    result, rider, shield_answer_ok,
 };
 use crate::act::shuffle::ShuffleSource;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -150,9 +150,10 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
             g: &mut *g,
             prog: pcx.prog,
         };
-        if cant || unasked(reads, (&idx, &ch), rows, cursor, (first, &e, &sub, n)) {
-            apply_one(g, (&idx, &ch), rows, (cursor, first, 0), shuf)?;
-            rider::after(g, pcx.prog, &ch, (&idx, rows), cursor, &e)?;
+        let ic = (&idx, &ch);
+        if let Some((i, amount)) = lone(reads, ic, rows, cursor, (first, &e, &sub, n), cant) {
+            apply_one(g, (&idx, &ch), rows, (cursor, i, amount), shuf)?;
+            rider::after(g, pcx.prog, &ch, (&idx, rows), cursor, &idx.entry(i))?;
             continue;
         }
         // A lone entry its affected object's owner decides (903.9b) asks
@@ -171,9 +172,27 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
     Ok(Pass::Done)
 }
 
-/// Whether the candidates `sub` of row `cursor`, `n` of them and `first` with entry `e` the
-/// lowest, leave nothing to choose (CR 616.1): one mandatory effect, or one over again
-/// ([`super::alike`]).
+/// [`unasked`], where a "can't" effect is applied first of all (CR 614.17).
+#[inline(always)]
+fn lone<G: EmitStore + Source + ?Sized>(
+    reads: &mut Reads<'_, G>,
+    ic: (&ReplIndex<'_>, &View<'_>),
+    rows: &Rows<'_>,
+    cursor: usize,
+    of: (usize, &ReplEntry, &Bits, u32),
+    cant: bool,
+) -> Option<(usize, u8)> {
+    if cant {
+        return Some((of.0, 0));
+    }
+    unasked(reads, ic, rows, cursor, of)
+}
+
+/// The entry that applies unasked, and the amount of a shield (0 for as much as it can), when
+/// the candidates `sub` of row `cursor`, `n` of them and `first` with entry `e` the lowest,
+/// leave nothing to choose (CR 616.1): one mandatory effect, or one over again
+/// ([`super::alike`]). A shield that sources contend for, or several shields, are its player's
+/// choice as far as they leave one (CR 615.7; [`Contest`]).
 #[inline(always)]
 pub(super) fn unasked<G: EmitStore + Source + ?Sized>(
     reads: &mut Reads<'_, G>,
@@ -181,16 +200,33 @@ pub(super) fn unasked<G: EmitStore + Source + ?Sized>(
     rows: &Rows<'_>,
     cursor: usize,
     (first, e, sub, n): (usize, &ReplEntry, &Bits, u32),
-) -> bool {
-    if n > 1 {
-        return alike::all(reads.g, idx, ch, sub, (first, e));
+) -> Option<(usize, u8)> {
+    if n > 1 && alike::all(reads.g, idx, ch, sub, (first, e)) {
+        return Some((first, 0));
     }
-    // A shield two sources contend for is the shield's player's choice
-    // (CR 615.7), even when it is the lone candidate.
-    n == 1
-        && e.flags() & flags::OPTIONAL == 0
-        && !each_token::asked(e)
-        && !super::shield_contested(reads, idx, ch, rows, cursor, first)
+    if n == 1 && (e.flags() & flags::OPTIONAL != 0 || each_token::asked(e)) {
+        return None;
+    }
+    let one = (n == 1).then_some((first, 0));
+    // Only damage is weighed; the contest is large, so every other event passes it by.
+    if rows.ev.get(cursor).and_then(Event::event_kind) != Some(K::DamageDealt) {
+        return one;
+    }
+    weighed(reads, (idx, ch), rows, cursor, sub, one)
+}
+
+/// [`unasked`] for a damage row: what the shields leave, or `one` where there is nothing to weigh.
+#[cold]
+#[inline(never)]
+fn weighed<G: EmitStore + Source + ?Sized>(
+    reads: &mut Reads<'_, G>,
+    (idx, ch): (&ReplIndex<'_>, &View<'_>),
+    rows: &Rows<'_>,
+    cursor: usize,
+    sub: &Bits,
+    one: Option<(usize, u8)>,
+) -> Option<(usize, u8)> {
+    Contest::weigh(reads, idx, ch, rows, cursor, sub).map_or(one, |c| c.forced(reads.g, idx, sub))
 }
 
 /// The row `ev` at `cursor`, a `Draw` naming the card it would take, so the
@@ -401,16 +437,17 @@ fn decide_own<G: EmitStore + Source + ?Sized>(
     let n = repl_index::count(&sub);
     let e = idx.entry(first);
     let own_in_sub = own_cand && e.class() == repl_index::class::OTHER;
-    let lone = n == 1
-        && !own_in_sub
-        && e.flags() & flags::OPTIONAL == 0
-        && !super::shield_contested(reads, idx, ch, rows, cursor, first);
-    let collapse = (!own_in_sub && n > 1 && alike::all(reads.g, idx, ch, &sub, (first, &e)))
-        || (own_in_sub && alike::never_ordered());
-    if cant || lone || collapse {
+    let lone = if cant || (own_in_sub && alike::never_ordered()) {
+        Some((first, 0))
+    } else if own_in_sub {
+        None
+    } else {
+        unasked(reads, (idx, ch), rows, cursor, (first, &e, &sub, n))
+    };
+    if let Some((i, amount)) = lone {
         let n0 = rows.n;
-        apply_one(reads.g, (idx, ch), rows, (cursor, first, 0), shuf)?;
-        rider::after(reads.g, reads.prog, ch, (idx, rows), cursor, &e)?;
+        apply_one(reads.g, (idx, ch), rows, (cursor, i, amount), shuf)?;
+        rider::after(reads.g, reads.prog, ch, (idx, rows), cursor, &idx.entry(i))?;
         if rows.n < n0 {
             rows.result &= !result::OWN_APPLIED;
         }
@@ -465,7 +502,7 @@ pub(super) fn answer_row<G: EmitStore + Source + ?Sized>(
 ) -> Result<Option<usize>, ReplError> {
     let (sub, _) = narrow(idx, cand);
     let i = usize::from(c.entry & !DECLINE);
-    if !repl_index::has(&sub, i) || !shield_answer_ok(reads, idx, ch, rows, at, i, c) {
+    if !repl_index::has(&sub, i) || !shield_answer_ok(reads, idx, ch, rows, (at, &sub), i, c) {
         return Err(ReplError::NotCandidate(c.entry));
     }
     if c.entry & DECLINE != 0 {
