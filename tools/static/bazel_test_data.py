@@ -25,13 +25,17 @@ Bazel shard (both shipped on 12-04):
   test skips, and it does that in the sandbox too (the ones on main that do are
   listed in tools/static/README.md).
 
+And every target, the `rust_binary`, `rust_library`, `rust_test` and `rust_proc_macro` rules and
+each `gx_tests` file: a module file that a listed source declares (`mod x;`, `#[path = "X"]`) is in
+that target's `srcs` too. A `srcs` this reader cannot follow is not checked by that rule.
+
 A tools/gate.sh step (`bazel-test-data`, beside `typebits`) and a
 tools/orch/preflight.sh check. Exit 1 on any miss. Tests:
 tools/static/test_bazel_test_data.py.
 
-The `#[path]` rule reads a crate-root `tests/*.rs`: a child module's attribute is
-relative to that module's own directory, and the child reaches a target through its
-parent's entry, which is where this check looks.
+The first `#[path]` rule above reads a crate-root `tests/*.rs` and says which `extra_srcs` line to
+add; the module rule reads every listed source, resolving a child's attribute from that child's own
+directory.
 
 BUILD files are read by a small tolerant parser: the literals `gx_tests` takes
 are lists, dicts, strings, `glob(...)` and names of top-level assignments. It
@@ -256,6 +260,8 @@ class _Parser:
 def _add(left, right):
     if isinstance(left, list) and isinstance(right, list):
         return left + right
+    if isinstance(left, (list, Glob)) and isinstance(right, (list, Glob)):
+        return [left, right]
     if isinstance(left, dict) and isinstance(right, dict):
         merged = dict(left)
         merged.update(right)
@@ -450,15 +456,95 @@ def _entry_names(value):
     return set(_strings(value))
 
 
+# A `mod` item, with its `#[path]` when it has one; other attributes may sit between.
+MOD = re.compile(
+    r"(?:#\s*\[\s*path\s*=\s*\"([^\"]+)\"\s*\]\s*(?:#\s*\[[^\]]*\]\s*)*)?"
+    r"\b(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;"
+)
+RULES = ("rust_binary", "rust_library", "rust_test", "rust_proc_macro")
+
+
+def _candidates(rel, path, name, root):
+    """Where the module `name` declared in `rel` can live (the package-relative paths). `root`: the
+    file may be its target's crate root, whose modules sit beside it; a test file is never one (it
+    is a module of the bundle's root)."""
+    here = posixpath.dirname(rel)
+    if path:
+        return [posixpath.normpath(posixpath.join(here, path))]
+    stem = posixpath.basename(rel)[: -len(".rs")]
+    nested = posixpath.join(here, stem)
+    dirs = [here] if stem in ("lib", "main", "mod") else ([here, nested] if root else [nested])
+    found = [posixpath.join(d, c) for d in dirs for c in (name + ".rs", name + "/mod.rs")]
+    return [c for c in found if c != rel]
+
+
+def _modules(crate):
+    """[(package-relative path, [(`#[path]` or "", module name)])] for the files that declare one."""
+    out = []
+    for file in sorted(crate.rglob("*.rs")):
+        found = MOD.findall(_strip_comments(file.read_text()))
+        if found:
+            out.append((file.relative_to(crate).as_posix(), found))
+    return out
+
+
+def _unlisted(crate, modules, srcs, root):
+    """(file, module name, the file it is, whether by `#[path]`) for every module a source in `srcs`
+    declares whose file `srcs` does not hold."""
+    for rel, found in modules:
+        if not _covers(srcs, rel):
+            continue
+        for path, name in found:
+            there = [c for c in _candidates(rel, path, name, root) if (crate / c).is_file()]
+            if there and not any(_covers(srcs, c) for c in there):
+                yield rel, name, there[0], bool(path)
+
+
+def unlisted_modules(crate, build_rel, items, env):
+    """Every module file a Bazel target's listed sources declare and its `srcs` do not hold (#6694).
+
+    Bazel puts in the sandbox what `srcs` lists and no more, while Cargo follows `#[path]` and
+    `mod` anywhere, so such a file builds locally and breaks only the Bazel group. The targets are
+    the `rust_*` rules and, for `gx_tests`, each test file with its own directory and `extra_srcs`.
+    """
+    targets = []
+    for call in (c for item in items for rule in RULES for c in _calls(item, rule)):
+        srcs = _resolve(call.kwargs.get("srcs"), env)
+        if srcs is not None:
+            targets.append((call.kwargs.get("name"), srcs, True))
+    for call in (c for item in items for c in _calls(item, "gx_tests")):
+        extra = _resolve(call.kwargs.get("extra_srcs"), env)
+        for test in sorted(crate.glob("tests/*.rs")):
+            if test.name == "main.rs":  # Cargo's root; Bazel never compiles it
+                continue
+            own = Glob([f"tests/{test.name}", f"tests/{test.stem}/**/*.rs"])
+            targets.append((test.stem, [own, _get(extra, test.stem)], False))
+    misses = []
+    modules = _modules(crate)
+    for target, srcs, root in targets:
+        for rel, name, there, by_path in _unlisted(crate, modules, srcs, root):
+            # `_problems` already names a `#[path]` of a crate-root test file.
+            if not root and by_path and posixpath.dirname(rel) == "tests":
+                continue
+            misses.append(
+                f"{(crate / rel).relative_to(crate.parent.parent)}: module `{name}` is "
+                f"{there}, which is not in the srcs of \"{target}\" in {build_rel}"
+            )
+    return misses
+
+
 def scan(root):
     """Return `file: missing <listing> in <BUILD>` for every miss under root."""
     root = Path(root)
     misses = []
     for build in sorted(root.glob("crates/*/BUILD.bazel")):
-        call, _env = _build(build.read_text())
+        text = build.read_text()
+        crate = build.parent
+        items = _Parser(_tokenize(text)).file()
+        call, _env = _build(text)
+        misses.extend(unlisted_modules(crate, build.relative_to(root), items, _env))
         if call is None:
             continue
-        crate = build.parent
         entries = {key: _resolve(value, _env) for key, value in call.kwargs.items()}
         for test in sorted(crate.glob("tests/*.rs")):
             misses.extend(
