@@ -585,16 +585,9 @@ fn merge_own_counters<G: EmitStore + ?Sized>(
     Ok(())
 }
 
-/// Where the entering object is: its slot, meld face, ref, the next mark row,
+/// Where the entering object is: its slot, ref, the next mark row,
 /// the face it enters down as, and whether its own entry has unleash.
-type Where = (
-    usize,
-    Option<(u16, u8)>,
-    u32,
-    usize,
-    Option<u8>,
-    Option<Entry>,
-);
+type Where = (usize, u32, usize, Option<u8>, Option<Entry>);
 
 /// Whether the move `ev` has the "may enter as a copy" of `entry` to ask (CR 614.1c, 707.2): its
 /// grants are read once the copy is answered, for the card it enters as (CR 616.1c;
@@ -614,7 +607,7 @@ pub(super) fn granted<G: EmitStore + Source>(
         &mut grant::Granters<'_>,
         &mut grant::Counters,
     ),
-    (si, mf, me, at, down, own): Where,
+    (si, me, at, down, own): Where,
     ev: &Event,
 ) -> Result<(usize, bool), ReplError>
 where
@@ -627,7 +620,7 @@ where
     let Some(mut ent) = grant::entering_info(g, pcx.prog, rows.rows(), si, ev, down) else {
         return Ok((at, false));
     };
-    super::retype::project(g, d, pcx, &mut ent, (si, mf), ev)?;
+    super::retype::project(g, d, pcx, &mut ent, si, ev)?;
     // Read ahead is redundant (CR 702.155c): an object that asks it already is
     // not asked again. Each instance of riot or unleash works separately
     // (CR 702.136b, 702.98a).

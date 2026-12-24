@@ -619,14 +619,7 @@ where
         return Ok(at);
     }
     let mut granters = grant::Granters::read(g, d, pcx)?;
-    let k = (
-        si,
-        super::meld::face(rows.rows(), mv),
-        me,
-        at,
-        None,
-        Some(*own),
-    );
+    let k = (si, me, at, None, Some(*own));
     Ok(own::granted((g, d, pcx), (rows, &mut granters, acc), k, mv)?.0)
 }
 

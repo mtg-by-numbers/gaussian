@@ -10,7 +10,7 @@ use gx_prog::filter::{self as pf, Candidate, FilterCx};
 use gx_state::event::Regions;
 use gx_state::zone;
 use gx_view::ce;
-use gx_view::ce::part::{Program, Rel, layer, static_cond, zone_bit};
+use gx_view::ce::part::{Program, Rel, copy_val, layer, static_cond, zone_bit};
 use gx_view::chars;
 use gx_view::derive::View;
 
@@ -29,6 +29,9 @@ pub(super) fn project_own<B: ?Sized>(
     ent: &mut Prospective,
     left: u8,
 ) {
+    if ent.face & copy_val::PROFILE != 0 {
+        return; // CR 708.2a: a face-down permanent has no static of its own.
+    }
     for (idx, st) in prog.statics(ent.card, ent.face).iter().enumerate() {
         if st.zones != 0 && st.zones & zone_bit::BATTLEFIELD == 0 {
             continue;
