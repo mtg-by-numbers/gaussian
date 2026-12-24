@@ -11,11 +11,12 @@ seats 4
 format commander
 tag damage history multiplayer oracle
 def "Cinder Vault" oracle 690c7f8e-fea2-4920-afa7-02ff120701a1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
 card p1 hand "Cinder Vault" as @vault
 card p1 battlefield "Cinder Vault" as @mana
-card p1 library "Filler Card" as @w
+card p1 library "Stand-in Bear" as @w
 card p1 library "Filler Card" x 8
 tape pick 3 0
 tape pick 2 0

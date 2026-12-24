@@ -77,12 +77,7 @@ pub fn begin_resolving_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 /// Whether `seat` can legally and affordably cast `card` as `(face, mode)`
 /// during a resolution under `flags` (`exec::cast_flag`, CR 601.2, 608.2g,
 /// 118.6, 118.9d, 205.4e, 702.35a, 702.61a).
-pub(in crate::control) fn face_payable<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
+pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     card: ObjRef,

@@ -42,6 +42,7 @@ use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 mod library;
 pub(in crate::exec) use library::posed_instr;
 mod forbidden;
+mod gone;
 mod name;
 mod objs;
 pub mod option;
@@ -138,6 +139,10 @@ impl Exec<'_> {
                 // CR 305.2a, 305.2b, 608.2d: likewise for a hidden land when
                 // no land can be played.
                 if self.skip_unplayable_hidden(g, d, routine, a, seat, pc) {
+                    return Ok(());
+                }
+                // CR 608.2d, 701.26a: likewise for a tap of a permanent that has left.
+                if self.skip_tap_of_gone(g, routine, a, pc) {
                     return Ok(());
                 }
                 return Err(ExecError::Choose {
@@ -592,6 +597,10 @@ fn flow_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if kind == crate::control::choose::kind::FLOW
         && let Some(slot) = super::route::hidden_pick_slot(cx, f, last, reg)
     {
+        // CR 608.2d, 601.2c: a card that cannot be cast is not asked about.
+        if super::route::hidden_uncastable(cx, seat, slot)? {
+            return Ok(Flow::Continue);
+        }
         let spec = crate::control::choose::Spec {
             kind: crate::control::choose::kind::SET | crate::control::choose::set::BOOL_REG,
             seat,

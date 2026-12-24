@@ -2,8 +2,8 @@
 # as it is played, so the spell is the coloured card, and the check that it has
 # a target reads that same spell, not the colourless face-down card (CR 406.3a,
 # 601.2c, 708.4): the black spell has no legal target when the only creature has
-# protection from black, so it is not cast and the card stays in exile, where a
-# face-down read would begin the cast and strand it with no target to list.
+# protection from black, so it can't be cast, nobody is asked (CR 608.2d) and the
+# card stays in exile. A face-down read finds a target and asks.
 scenario a-face-down-exiled-card-is-checked-and-targeted-as-the-spell
 cites 406.3a
 source cr-rule 406.3a
@@ -42,12 +42,7 @@ p3 pass
 p4 pass
 
 [expect]
-decision p1 choose
-
-[actions]
-p1 choose yes
-
-[expect]
+decision p1 priority main1
 zone @blight exile
 face-down @blight
 zone @knight battlefield
