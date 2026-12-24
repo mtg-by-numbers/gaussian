@@ -17,6 +17,7 @@ use gx_bench::real::{Missing, Real};
 use gx_bench::real_cmdr::{self, link};
 use gx_bench::transition::n4;
 use gx_prog::card::CardId;
+use gx_view::derive::Program as _;
 use gx_prog::format::{DeckError, FIELDS, FORMATS, Format, LegalityField, Status};
 
 /// Turns a game may take (as `real_commander`'s test).
@@ -624,6 +625,57 @@ fn census_verdict(l: &gx_front::lower::Lowered, st: &gx_compile::filter::Subtype
         .err()
         .into_iter()
         .collect()
+}
+
+/// The program of one list with one copy of each of `ids`.
+fn linked(p: &link::Pool, ids: &[&str]) -> link::Linked {
+    let main = ids.iter().map(|c| ((*c).to_owned(), 1)).collect();
+    let list = link::List {
+        main,
+        commanders: Vec::new(),
+    };
+    link::link(p, &[list]).unwrap_or_else(|e| panic!("{ids:?}: {e:?}"))
+}
+
+/// Lists that hold both halves of a meld pair link the card they make, after the lists' cards
+/// (CR 701.42a, 713.1): each half then names its partner and that card. One half alone, or a
+/// pair whose melded card is not supported, links the lists' cards and nothing else.
+#[test]
+fn both_halves_of_a_meld_pair_bring_the_card_they_make() {
+    const PAIR: [&str; 2] = [
+        "0e735ba6-7fd1-4d12-b20c-21525dc1e2b5",
+        "7cb29569-48e1-4782-9906-fad155ebfafe",
+    ];
+    const MADE: &str = "f4905c40-003e-4992-b8d7-3f07ba09c686";
+    // Its halves compile; the card they make does not.
+    const NO_CARD: [&str; 2] = [
+        "df2af646-3e5b-43a3-8f3e-50565889f456",
+        "c396db03-bf11-4e20-b630-4f9aa8fd78da",
+    ];
+    let Some(p) = pool() else { return skip() };
+    let meld = |l: &link::Linked, c: u16| l.book.meld_pair(c);
+    let both = linked(p, &PAIR);
+    assert_eq!(both.oracle_ids, [PAIR[0], PAIR[1], MADE]);
+    assert_eq!(both.decks, [[1, 2]], "no deck holds the melded card");
+    assert_eq!((meld(&both, 1), meld(&both, 2)), (Some((2, 3)), Some((1, 3))));
+    assert_eq!(meld(&both, 3), None);
+    assert_eq!(both.facts.len(), 4);
+    for half in PAIR {
+        let one = linked(p, &[half]);
+        assert_eq!(one.oracle_ids, [half]);
+        assert_eq!(meld(&one, 1), None);
+    }
+    let none = linked(p, &NO_CARD);
+    assert_eq!(none.oracle_ids.len(), 2);
+    assert_eq!((meld(&none, 1), meld(&none, 2)), (None, None));
+    // Two seats with a half each hold the pair between them; the card is linked once.
+    let list = |c: &str| link::List {
+        main: vec![(c.to_owned(), 2)],
+        commanders: Vec::new(),
+    };
+    let two = link::link(p, &[list(PAIR[1]), list(PAIR[0]), list(PAIR[1])]).expect("links");
+    assert_eq!(two.oracle_ids, both.oracle_ids);
+    assert_eq!(two.decks, [[2, 2], [1, 1], [2, 2]]);
 }
 
 /// A card whose reasons differ from the census: `(oracle id, reasons, census)`.
