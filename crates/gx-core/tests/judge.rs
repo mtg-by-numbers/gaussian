@@ -431,6 +431,23 @@ fn asked(uses: &[Use], own: &[Take], total: [u8; 8], (life, yard, more): (u32, u
     let mut plan = Plan::NONE;
     judge(&q, &mut plan)
 }
+/// Nothing there and nothing to pay.
+const EMPTY: Question<'static> = Question {
+    pool: [0; mana::CELLS],
+    life: 0,
+    total: [0; 8],
+    admit: 0,
+    uses: &[],
+    fees: &[],
+    own: &[],
+    tapped: 0,
+    gone: 0,
+    yard: 0,
+    delve: 0,
+    delves: false,
+    fed: false,
+    more: false,
+};
 const NO_MORE: (u32, u32, bool) = (0, 0, false);
 
 /// `{T}` of object `obj` for `n` mana of colour `ty`.
@@ -442,6 +459,7 @@ fn costs(from: u32, how: How) -> [Take; 2] {
     [Take { from, n: 1, how }, Take::default()]
 }
 const B: u8 = 2;
+const R: u8 = 3;
 const G: u8 = 4;
 const PAY_B: [u8; 8] = [0, 0, 1, 0, 0, 0, 0, 0];
 const fn generic(n: u8) -> [u8; 8] {
@@ -714,7 +732,9 @@ fn sources_that_cost_only_life_end_within_the_limit() {
         };
         let mut plan = Plan::NONE;
         let said = judge(&q, &mut plan);
-        assert!(plan.nodes <= 4 * 4_097, "{} steps for {n} at {life} life", plan.nodes);
+        // Four searches, each of nodes and of numbers of times.
+        let work = plan.nodes * uses.len() as u32;
+        assert!(work <= 4 * 2 * 4_200, "{} steps for {n} at {life} life", plan.nodes);
         (said, plan.nodes)
     };
     let none = [Take::default(); 2];
@@ -725,6 +745,37 @@ fn sources_that_cost_only_life_end_within_the_limit() {
     assert_eq!(ask(&pays(3, NO_LIMIT, yard), 14, 40).0, Answer::Unknown(Why::Budget));
     let (said, steps) = ask(&pays(1, 40, none), 3, 40);
     assert!(said == Answer::Yes && steps < 20, "{said:?} after {steps} steps");
+}
+
+/// `{T}`, and tapping one of `from`, of object `obj` for one mana of colour `ty`.
+fn with_another(obj: u8, from: u32, ty: u8) -> Use {
+    let me = 1 << obj;
+    Use { takes: costs(from & !me, How::Tap), ..taps(obj, ty, 1) }
+}
+
+/// CR 118.3, 601.2h, 602.2b: a play that taps two creatures itself, beside creatures that tap for
+/// mana, creatures that tap with another one and artifacts that tap a creature. A yes that takes
+/// all of them, and a no by one, are both known after a few steps.
+#[test]
+fn a_cost_that_taps_two_of_the_mana_creatures_is_known_at_once() {
+    let creatures = 0b111111;
+    let uses: Vec<Use> = (0..3)
+        .map(|i| taps(i, G, 1))
+        .chain((3..6).map(|i| with_another(i, creatures, G)))
+        .chain((6..9).map(|i| with_another(i, creatures, R)))
+        .collect();
+    let own = [Take { from: creatures, n: 2, how: How::Tap }];
+    let ask = |generic: u8| {
+        let mut total = [0; 8];
+        (total[4], total[7]) = (1, generic);
+        let q = Question { life: 20, total, uses: &uses, own: &own, ..EMPTY };
+        let mut plan = Plan::NONE;
+        let said = judge(&q, &mut plan);
+        (said, plan.nodes)
+    };
+    assert_eq!(ask(4).0, Answer::No);
+    let (said, steps) = ask(3);
+    assert!(said == Answer::Yes && steps < 40, "{said:?} after {steps} steps");
 }
 
 /// CR 602.5b, 106.1b: a source of any colour that may be used once a turn makes one mana, not one

@@ -382,7 +382,7 @@ fn endless(q: &Question<'_>, u: &Use) -> bool {
 /// Whether `q` can be paid, and into `plan` how (CR 601.2g, 601.2h, 605.3a). `plan` is only
 /// meaningful after a yes, but for [`Plan::leaves`] and [`Plan::nodes`].
 pub fn judge(q: &Question<'_>, plan: &mut Plan) -> Answer {
-    match once(q, plan) {
+    match once(q, search::WORK, plan) {
         Answer::Unknown(w @ (Why::Budget | Why::Order)) => by_colour(q, plan, w),
         a => a,
     }
@@ -411,7 +411,7 @@ fn by_colour(q: &Question<'_>, plan: &mut Plan, why: Why) -> Answer {
         return Answer::Unknown(why);
     }
     let uses = uses.get(..n).unwrap_or(&[]);
-    let a = once(&Question { uses, ..*q }, plan);
+    let a = once(&Question { uses, ..*q }, search::WORK / 2, plan);
     plan.leaves = plan.leaves.saturating_add(leaves);
     plan.nodes = plan.nodes.saturating_add(nodes);
     let len = usize::from(plan.len);
@@ -434,7 +434,7 @@ fn eats(u: &Use) -> bool {
 }
 
 /// [`judge`] for the abilities as they stand.
-fn once(q: &Question<'_>, plan: &mut Plan) -> Answer {
+fn once(q: &Question<'_>, work: u32, plan: &mut Plan) -> Answer {
     (plan.len, plan.own) = (0, [0; OWN]);
     (plan.leaves, plan.nodes) = (0, 0);
     let fits = |u: &Use| usize::from(u.obj) < OBJS && usize::from(u.fee) <= q.fees.len();
@@ -442,7 +442,7 @@ fn once(q: &Question<'_>, plan: &mut Plan) -> Answer {
     if long || !q.uses.iter().all(fits) {
         return Answer::Unknown(Why::Room);
     }
-    let a = search::run(q, false, plan);
+    let a = search::run(q, false, work, plan);
     if a != Answer::No {
         return a;
     }
@@ -458,7 +458,7 @@ fn once(q: &Question<'_>, plan: &mut Plan) -> Answer {
     if !sources && !own && (!q.delves || q.own.is_empty()) {
         return a;
     }
-    match search::run(q, true, plan) {
+    match search::run(q, true, work, plan) {
         Answer::Yes => Answer::Unknown(Why::Fed),
         a => a,
     }
