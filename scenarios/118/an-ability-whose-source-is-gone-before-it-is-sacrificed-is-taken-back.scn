@@ -1,0 +1,27 @@
+# CR 118.3, 601.2h, 602.2b, 734.1: a creature's ability costs {1} and its own sacrifice. Its mana
+# ability adds {R} and then sacrifices it, as an effect. The {R} is there to pay {1}, but the
+# creature is not, so its sacrifice cannot be paid: the activation and the mana are taken back.
+scenario an-ability-whose-source-is-gone-before-it-is-sacrificed-is-taken-back
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost
+def "Card A" creature 1/1 activated {1} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this activated {0} "ADD_MANA ctx.controller, k0; SACRIFICE ctx.self; RET" adds {R}
+
+[setup]
+card p1 battlefield "Card A" as @given
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 0
+p1 activate @given ability 1
+
+[expect]
+decision p1 priority
+zone @given battlefield
+pool p1 0
+life p1 20

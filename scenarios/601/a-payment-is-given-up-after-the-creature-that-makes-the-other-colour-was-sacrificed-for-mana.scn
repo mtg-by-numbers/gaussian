@@ -1,0 +1,44 @@
+# CR 601.2g, 602.2b, 734.1: an ability costs {G}{B}. A land makes {G} for the sacrifice of a creature,
+# and one of the three creatures makes {B}. That creature is sacrificed, so nothing makes {B} any more.
+# Another land still could make {R} for two tapped creatures, which pays nothing here. The window
+# lists the way out, and the activation and the sacrifice are taken back.
+scenario a-payment-is-given-up-after-the-creature-that-makes-the-other-colour-was-sacrificed-for-mana
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost
+def "Card A" artifact activated {G}{B} "GAIN_LIFE ctx.controller, #3; RET"
+def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "creature"
+def "Card C" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Card D" creature 1/1
+def "Card E" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost tap 2 "creature"
+
+[setup]
+card p1 battlefield "Card A" as @paid
+card p1 battlefield "Card B" as @land
+card p1 battlefield "Card C" as @black
+card p1 battlefield "Card D" as @other
+card p1 battlefield "Card D" as @third
+card p1 battlefield "Card E" as @red
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @paid ability 0
+p1 activate @land ability 0
+p1 choose @black
+
+[expect]
+decision p1 choose
+offered choose abandon
+
+[actions]
+p1 choose abandon
+
+[expect]
+decision p1 priority
+zone @black battlefield
+untapped @land

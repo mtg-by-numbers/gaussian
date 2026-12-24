@@ -43,6 +43,23 @@ group! {
     /// Automatic payment lets the first cost that taps a creature have it, also where another
     /// source needs it (CR 118.3, 601.2g broken).
     FirstTapTakesTheCreature,
+    /// A cost that sacrifices its source counts as paid when the source is gone by then
+    /// (CR 118.3, 602.2b broken).
+    GoneSourceIsFree,
+    /// A payment window lists a mana ability that only the sacrifice of its own source could pay,
+    /// though the cost the window pays still has to give that source up (CR 118.3 broken).
+    KeptSourceFed,
+    /// A payment inside a payment keeps what the ability next to it needs, and not what the play
+    /// around both needs (CR 118.3, 601.2g broken).
+    OuterPaymentForgotten,
+    /// A payment inside a payment does not count what the play around both still gives up for a
+    /// condition or a cost reduction (CR 602.5b, 601.2f broken).
+    OuterSourceCountsForNothing,
+    /// A payment inside a payment gives up a creature that is tapped for convoke further out
+    /// (CR 601.2g, 118.3 broken).
+    OuterTapForgotten,
+    /// A payment window that cannot be paid lists no way to give up (CR 601.2g broken).
+    WayOutHidden,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -59,6 +76,12 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FinishablePaymentLeft, "pay-window-given-source-can-leave"),
     (M::WayOutHiddenBesideAFee, "pay-window-yes-beside-a-fee"),
     (M::FirstTapTakesTheCreature, "autopay-given-source-unplanned"),
+    (M::GoneSourceIsFree, "cost-of-a-gone-source-is-free"),
+    (M::KeptSourceFed, "sac-fed-filter-of-a-kept-source"),
+    (M::OuterPaymentForgotten, "outer-source-one-payment-deep"),
+    (M::OuterSourceCountsForNothing, "outer-source-counts-for-nothing"),
+    (M::OuterTapForgotten, "convoke-spent-one-payment-deep"),
+    (M::WayOutHidden, "pay-window-no-way-out"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -136,6 +159,39 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g"],
         &["the-payer-taps-the-source-that-pays-and-leaves-the-one-that-does-not"],
     ),
+    (
+        M::GoneSourceIsFree,
+        &["118.3", "602.2b"],
+        &["an-ability-whose-source-is-gone-before-it-is-sacrificed-is-taken-back"],
+    ),
+    (
+        M::KeptSourceFed,
+        &["118.3"],
+        &["a-source-the-cost-gives-up-does-not-pay-for-its-own-mana-ability"],
+    ),
+    (
+        M::OuterPaymentForgotten,
+        &["118.3", "601.2g"],
+        &["a-payment-inside-a-payment-does-not-give-up-the-outer-source"],
+    ),
+    (
+        M::OuterSourceCountsForNothing,
+        &["602.5", "601.2f"],
+        &[
+            "a-condition-counts-the-source-that-the-play-around-the-payment-gives-up",
+            "a-cost-reduction-counts-the-source-that-the-play-around-the-payment-gives-up",
+        ],
+    ),
+    (
+        M::OuterTapForgotten,
+        &["118.3", "601.2g"],
+        &["a-creature-tapped-for-convoke-is-not-given-up-two-payments-further-in"],
+    ),
+    (
+        M::WayOutHidden,
+        &["601.2g"],
+        &["a-payment-is-given-up-after-the-creature-that-makes-the-other-colour-was-sacrificed-for-mana"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -152,4 +208,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FinishablePaymentLeft, "gx-core::control::pay"),
     (M::WayOutHiddenBesideAFee, "gx-core::control::question"),
     (M::FirstTapTakesTheCreature, "gx-core::control::activate::tap_cost::given"),
+    (M::GoneSourceIsFree, "gx-core::control::activate::costs"),
+    (M::KeptSourceFed, "gx-core::control::activate::afford"),
+    (M::OuterPaymentForgotten, "gx-core::control::activate::costs"),
+    (M::OuterSourceCountsForNothing, "gx-core::control::activate::costs"),
+    (M::OuterTapForgotten, "gx-core::control::cast::convoke"),
+    (M::WayOutHidden, "gx-core::control::pay"),
 ];
