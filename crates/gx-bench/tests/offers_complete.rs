@@ -959,3 +959,77 @@ fn the_seeded_boards_record_what_they_list() {
     assert_eq!(b.plays.values().map(|p| p.len() as u64).sum::<u64>(), b.listed);
     assert!(b.listed > 0);
 }
+
+/// A game that counts: answer 0 adds one, answer 1 changes nothing, answer 2 is refused.
+struct Count(u32);
+
+impl Arena for Count {
+    fn restore(&mut self, from: &Self) {
+        self.0 = from.0;
+    }
+    fn list(&mut self, _: &Decision) -> Vec<u32> {
+        [0, 1, 2].map(|n| code(class::CHOOSE, n)).to_vec()
+    }
+    fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
+        self.0 += u32::from(i == 0);
+        if i == 2 {
+            return Err("toy fault".into());
+        }
+        Ok(Outcome::Decision(Decision { tag: d.tag + 1, ..*d }))
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+    fn card(&self, _: u16) -> u16 {
+        0
+    }
+    fn board(&self) -> String {
+        self.0.to_string()
+    }
+}
+
+/// The walk of `offers --boards --answers` names each answer that changes nothing and each that is
+/// refused, by the way to it, and goes on from the others only.
+#[test]
+fn the_walk_names_an_answer_that_changes_nothing() {
+    let mut w = offers::answers::Walk::default();
+    w.visit(&mut [0, 0, 0].map(Count), &dec(1));
+    let c = |n| code(class::CHOOSE, n);
+    assert_eq!((w.asked, w.answers), (2, 6));
+    assert_eq!(w.still, [vec![c(0), c(1)], vec![c(1)]]);
+    let refused: Vec<_> = w.refused.iter().map(|r| r.0.clone()).collect();
+    assert_eq!(refused, [vec![c(0), c(2)], vec![c(2)]]);
+}
+
+/// Boards whose mana windows listed a mana ability with no object left for its cost (#6705): of the
+/// seeds of `offers --boards --answers` up to 10,000, the one with the fewest answers for each of the
+/// twelve cards that did.
+const STILL_SEEDS: &[u64] = &[37, 528, 1921, 4036, 4095, 4610, 6016, 6346, 8481, 8538, 8924, 8939];
+
+/// Every answer listed there, three deep, is taken by the engine and changes something (CR 118.3,
+/// 601.2g, 605.3a): one that does not is picked again for ever by who sees only the position.
+#[test]
+fn no_listed_answer_leaves_everything_as_it_was_shard_b() {
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => {
+            return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    let mut boards = 0;
+    for &seed in STILL_SEEDS {
+        let board = boards::board(seed, &offers::corpus::CORPUS);
+        let Some((w, names)) = offers::answers::of(&pool, &board, false) else {
+            continue;
+        };
+        boards += 1;
+        assert!(w.answers > 100, "seed {seed}: {} answers", w.answers);
+        assert!(
+            names.is_empty() && w.refused.is_empty(),
+            "replay: offers --boards --answers --first {seed} --seeds 1: {names:?} {:?}",
+            w.refused
+        );
+    }
+    assert!(boards >= STILL_SEEDS.len() * 3 / 4, "{boards} boards played");
+}

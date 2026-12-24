@@ -558,6 +558,8 @@ impl Arena for Hand {
     fn restore(&mut self, from: &Self) {
         *self.g = *from.g;
         *self.d = *from.d;
+        // The list it holds is of another position, whose tag can be the same number.
+        legal::clear_tag(&mut self.x.legal_tag);
         super::monitors::copied();
     }
     fn list(&mut self, d: &Decision) -> Vec<u32> {
