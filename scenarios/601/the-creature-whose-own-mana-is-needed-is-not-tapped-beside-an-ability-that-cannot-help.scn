@@ -1,0 +1,35 @@
+# CR 601.2g, 602.2b, 118.3: a creature's ability costs {1}{R}{B}{B} and its own sacrifice, and it taps for
+# {C}. A land taps itself and one untapped creature for {B}{B}, another land taps for {R}. A third
+# needs a creature card in the graveyard to exile, and there is none. The {C} is needed, so the first land
+# takes the other creature.
+scenario the-creature-whose-own-mana-is-needed-is-not-tapped-beside-an-ability-that-cannot-help
+cites 601.2g 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost
+def "Card A" creature 1/1 activated {1}{R}{B}{B} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost tap 1 "creature"
+def "Card C" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Card D" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost exile-from-graveyard 1 "creature"
+def "Card E" creature 1/1
+
+[setup]
+card p1 battlefield "Card A" as @given
+card p1 battlefield "Card B" as @hall
+card p1 battlefield "Card C" as @land
+card p1 battlefield "Card D" as @tomb
+card p1 battlefield "Card E" as @idle
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 0
+p1 activate @hall ability 0
+
+[expect]
+decision p1 choose
+offered choose @idle
+not-offered choose @given

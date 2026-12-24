@@ -22,7 +22,8 @@ use gx_view::derive::Buffer;
 
 use super::{Extra, Met, SkipSlots, try_potential_into_without_life};
 use crate::control::activate::bar::Lost;
-use crate::control::activate::bits;
+use crate::control::activate::costs::Outer;
+use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::mana::{self, Supply};
 
@@ -94,14 +95,17 @@ pub(crate) fn pays_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 /// caller's `skip`, `lost` and `outer` and with `(life, energy)` spent (module doc):
 /// first its own mana is left out and any tap leg may take it, then no other
 /// source's tap leg takes it and it makes its own (CR 605.3a, 118.3, 601.2g).
-/// Nothing when `met`'s walk claimed for no ability with a tap leg, or when
-/// "tapped for mana" triggers added mana (that walk reads the sources again,
-/// CR 106.12a; [`Met::alts`]).
+/// A source `outer` lets the tap legs take is then kept from them all, in the walk
+/// for every payment and in these: the first tap leg in slot order may have taken
+/// it with the one helper another needs ([`Outer::untouched`], CR 601.2h).
+/// No permanent chooses otherwise when `met`'s walk claimed for no ability with a
+/// tap leg, or when "tapped for mana" triggers added mana (that walk reads the
+/// sources again, CR 106.12a; [`Met::alts`]).
 #[cold]
 #[inline(never)]
 pub(crate) fn pays_for_taps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, S>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, skip, lost, outer): (u8, S, Option<&Lost>, Option<u16>),
+    (seat, skip, lost, outer): (u8, S, Option<&Lost>, Option<Outer>),
     spent: (u32, u32),
     met: &Met,
     pays: &mut impl FnMut(&Supply) -> bool,
@@ -113,11 +117,31 @@ where
     if gx_state::mutant::LIVE && gx_state::mutant::on("tap-alt-never-walked") {
         return Ok(false);
     }
-    let Some(seen) = met.alts() else {
+    let seen = met.alts();
+    if chooses_otherwise(cx, (seat, skip, lost, outer), spent, seen, pays)? {
+        return Ok(true);
+    }
+    let Some(kept) = outer.and_then(|o| o.untouched(met)) else {
         return Ok(false);
     };
+    let who = (seat, skip, lost, Some(kept));
+    let every = Extra::from(spent);
+    Ok(pays_by(cx, who, every, pays)? || chooses_otherwise(cx, who, spent, seen, pays)?)
+}
+
+/// The walks of [`pays_for_taps`] under one `outer`: each permanent of `seen` in turn.
+fn chooses_otherwise<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, S>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, skip, lost, outer): (u8, S, Option<&Lost>, Option<Outer>),
+    spent: (u32, u32),
+    seen: Option<&[u32; SLOT_WORDS]>,
+    pays: &mut impl FnMut(&Supply) -> bool,
+) -> Result<bool, StepError>
+where
+    S: SkipSlots,
+{
     let mut tried = 0;
-    for c in bits(seen) {
+    for c in seen.into_iter().flat_map(|s| bits(s)) {
         if skip.skipped(c) || skip.tapped(c) || !act_sets::has_mana(&cx.d.view(), usize::from(c)) {
             continue;
         }
@@ -144,7 +168,7 @@ where
 /// and `outer`.
 fn pays_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, S: SkipSlots>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, skip, lost, outer): (u8, S, Option<&Lost>, Option<u16>),
+    (seat, skip, lost, outer): (u8, S, Option<&Lost>, Option<Outer>),
     extra: Extra,
     pays: &mut impl FnMut(&Supply) -> bool,
 ) -> Result<bool, StepError> {

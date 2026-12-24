@@ -646,7 +646,7 @@ impl From<(u32, u32)> for Extra {
 impl Extra {
     /// The walk's budget, leaving out the slots `skip` names and `outer`.
     #[inline]
-    fn budget(self, skip: &dyn legs::SkipCheck, outer: Option<u16>) -> Budget<'_> {
+    fn budget(self, skip: &dyn legs::SkipCheck, outer: Option<super::costs::Outer>) -> Budget<'_> {
         let mut b = Budget::with_skip(self.life, skip, outer).spent_energy(self.energy);
         b.life.only = self.only;
         b.alt(self.alt).settles()
@@ -666,7 +666,7 @@ pub(crate) fn try_potential_into_without_life<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (skip, lost, outer): (S, Option<&super::bar::Lost>, Option<u16>),
+    (skip, lost, outer): (S, Option<&super::bar::Lost>, Option<super::costs::Outer>),
     extra: impl Into<Extra>,
     (s, met, memo): (
         &mut Supply,

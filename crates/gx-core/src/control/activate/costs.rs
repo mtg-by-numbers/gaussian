@@ -63,7 +63,8 @@ mod lost;
 mod loyalty;
 pub(super) use loyalty::uses_this_turn;
 mod moved;
-mod outer;
+pub(super) mod outer;
+pub use outer::Outer;
 pub(super) mod pick;
 pub(in crate::control) mod power;
 mod progress;
@@ -241,7 +242,7 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
-    (gone, tapped): (Option<u16>, Option<u16>),
+    (gone, tapped): (Option<Outer>, Option<u16>),
     at: u8,
 ) -> bool {
     if ab.costs.len() > NIBBLE {
@@ -302,8 +303,7 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             | spell_legs::LIFE_VALUE => {}
             // CR 118.13, 118.6: options tested by `flex::pays`; no cost: `source_cost`.
             leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA | spell_legs::MANA_COST_OF_SOURCE => {}
-            // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
-            // it is applied where the total is locked ([`reduce`]).
+            // CR 601.2f, 118.7: no part to pay, it lowers the locked total ([`reduce`]).
             leg::REDUCE_EACH | leg::REDUCE_IF | spell_legs::RECORD_PAID => {}
             // CR 602.1b, 602.5: checked as the activation begins, so a
             // permanent a mana ability sacrifices later (`gone`) still counts.

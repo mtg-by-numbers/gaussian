@@ -310,7 +310,7 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         seat,
         slot,
         super::costs::removes_self(ab),
-        ab.tap.then_some(slot),
+        ab.tap.then_some(super::costs::Outer::gone(slot)),
         None,
     );
     let spell = Spell { x: 1, ..ab.effect };

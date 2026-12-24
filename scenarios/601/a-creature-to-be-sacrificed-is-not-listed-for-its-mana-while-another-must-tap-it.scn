@@ -1,0 +1,40 @@
+# CR 601.2g, 602.2b, 118.3: a creature's ability costs {1}{R} and its own sacrifice, and it taps for
+# {C}. Another creature taps itself and one untapped creature for {R}. A land taps for {G}. Only the
+# creature to be sacrificed is there to be tapped for the {R}. Tapped for its own {C} it leaves
+# nothing for that, so the payment lists the land and the other creature, not its {C}.
+scenario a-creature-to-be-sacrificed-is-not-listed-for-its-mana-while-another-must-tap-it
+cites 601.2g 602.2b
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost
+def "Card A" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} activated {1}{R} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this
+def "Card B" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost tap 1 "creature"
+def "Card C" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Card A" as @given
+card p1 battlefield "Card B" as @tapper
+card p1 battlefield "Card C" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 1
+
+[expect]
+decision p1 choose
+offered activate @tapper 0
+offered activate @land 0
+not-offered activate @given 0
+
+[actions]
+p1 activate @land ability 0
+p1 activate @tapper ability 0
+p1 choose @given
+
+[expect]
+zone @given graveyard
+tapped @tapper

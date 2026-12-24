@@ -1,0 +1,52 @@
+# A tapped artifact can be sacrificed, and mana abilities come before the cost is paid (CR
+# 602.2b, 601.2g, 601.2h). One artifact taps itself and another artifact for {C}; the other's
+# ability costs {1} and its own sacrifice. The first taps the second, whose mana then pays
+# for the ability, and the second is sacrificed. The ability can be activated, and the window
+# offers the artifact that taps the one to be sacrificed.
+scenario an-artifact-is-tapped-for-the-mana-of-its-own-ability-and-then-sacrificed
+cites 602.2b 601.2g
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana cost
+def "Pry Bar" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} cost tap 1 "artifact"
+def "Old Reliquary" artifact activated {1} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this
+
+[setup]
+card p1 battlefield "Pry Bar" as @bar
+card p1 battlefield "Old Reliquary" as @reliquary
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @reliquary 0
+
+[actions]
+p1 activate @reliquary ability 0
+
+[expect]
+decision p1 choose
+offered activate @bar 0
+
+[actions]
+p1 activate @bar ability 0
+
+[expect]
+decision p1 choose
+offered choose @reliquary
+
+[actions]
+p1 choose @reliquary
+
+[expect]
+tapped @bar
+zone @reliquary graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

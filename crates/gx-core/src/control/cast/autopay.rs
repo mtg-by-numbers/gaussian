@@ -44,6 +44,9 @@
 //!    pool, the other sources and what it adds pay the total (lowest slot, then
 //!    lowest index), else if the total stays payable by them and its type is
 //!    one the remaining cost needs; else rule 4.
+//!    Where another source could tap the source the cost gives up, the step of rules 3 to 5
+//!    gives way to one of the payment judge's plan once nothing pays after it
+//!    (`activate::given_step`).
 //! 4. A mana ability that costs mana (`activate::filter`), when the supply
 //!    holds one: the plain sources that pay its cost are activated first, then
 //!    the ability, so the total stays payable at each step.
@@ -130,10 +133,9 @@ pub fn mechanical_admit(ab: &Ability<'_>, admit: u128) -> u8 {
 /// Rule 1's shape: the 605.1a bit, `{T}` and no other cost.
 fn rule_one_shape(ab: &Ability<'_>) -> bool {
     use gx_prog::spell::leg;
-    // Rule 1: `{T}` and no other cost, so no life, sacrifice or discard
-    // part. An "activate only if you control ..."
-    // leg (`REQUIRES_CONTROL`) is a restriction checked by `ready`, not a cost
-    // (CR 602.1b, 605.1a).
+    // Rule 1: `{T}` and no other cost, so no life, sacrifice or discard part. An "activate
+    // only if you control ..." leg (`REQUIRES_CONTROL`) is a restriction checked by `ready`,
+    // not a cost (CR 602.1b, 605.1a).
     ab.mana
         && ab.tap
         && ab.cost == [0; 8]
@@ -262,9 +264,8 @@ pub fn pure_ops_admit(ab: &Ability<'_>, admit: u128) -> u8 {
     types
 }
 
-/// Whether adding a unit of one of the types in `mask` to `cells` helps pay
-/// `pips`: when some type has fewer admitted units than pips, only such
-/// a type does; with none short, any type does (the generic pips).
+/// Whether adding a unit of one of the types in `mask` to `cells` helps pay `pips`: when some
+/// type has fewer admitted units than pips, only such a type does; else any (generic pips).
 pub fn useful(cells: &[u32; unit::CELLS], pips: &impl PipCost, mask: u8, admit: u128) -> bool {
     let pips = pips.wide();
     let short = |t: u8| {
@@ -332,8 +333,7 @@ fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(best.map(|(_, s, i)| (s, i)))
 }
 
-/// The first coloured type whose pips outnumber the admitted units of
-/// that type in `cells`.
+/// The first coloured type whose pips outnumber its admitted units in `cells`.
 fn short_colour(cells: &[u32; unit::CELLS], pips: &WidePips, admit: u128) -> Option<u8> {
     (0..unit::TYPES as u8).find(|&t| {
         let have: u32 = cells
@@ -631,24 +631,39 @@ fn costly_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     first: Auto,
 ) -> Result<Auto, StepError> {
     match first {
-        // After free mechanical sources cannot pay alone, try life-cost mana
-        // sources (CR 118.3, 119.4) before sacrificing a permanent.
+        // Free sources cannot pay alone: life (CR 118.3, 119.4) before a sacrifice.
         Auto::Ask => {
-            if let Some((s, i)) = act_::try_first_life(cx, seat, bar, pips, admit)? {
-                return Ok(Auto::Activate(s, i));
-            }
-            if let Some((s, i)) = act_::try_first_sacrificing(cx, seat, bar, pips, admit)? {
-                return Ok(Auto::Activate(s, i));
-            }
-            // Then a source that costs mana (filter) or gives up a chosen object,
-            // sharing one full potential walk.
-            if let Some((s, i)) = act_::try_first_filter_or_chosen(cx, seat, bar, pips, admit)? {
-                return Ok(Auto::Activate(s, i));
-            }
-            tap_last::step(cx, seat, pips, bar, admit)
+            let rule = costly_rule(cx, seat, pips, (bar, admit))?;
+            let own = match rule {
+                Auto::Activate(s, i) => Some((s, i)),
+                _ => None,
+            };
+            let next = act_::given_step(cx, &bar, own);
+            Ok(next.map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i)))
         }
         a => Ok(a),
     }
+}
+
+/// Rules 3 to 5 themselves.
+fn costly_rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    pips: &WidePips,
+    (bar, admit): (Bar, u128),
+) -> Result<Auto, StepError> {
+    if let Some((s, i)) = act_::try_first_life(cx, seat, bar, pips, admit)? {
+        return Ok(Auto::Activate(s, i));
+    }
+    if let Some((s, i)) = act_::try_first_sacrificing(cx, seat, bar, pips, admit)? {
+        return Ok(Auto::Activate(s, i));
+    }
+    // Then a source that costs mana (filter) or gives up a chosen object,
+    // sharing one full potential walk.
+    if let Some((s, i)) = act_::try_first_filter_or_chosen(cx, seat, bar, pips, admit)? {
+        return Ok(Auto::Activate(s, i));
+    }
+    tap_last::step(cx, seat, pips, bar, admit)
 }
 
 /// Canonical subset payment step (rule 2 of the module doc; D-XPAR1):
@@ -739,8 +754,7 @@ fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if mana::plan(&cells, pips, admit).is_some() {
         return Ok(Auto::Pay);
     }
-    // The canonical plan first, flexible sources included (D-XPAR1); the
-    // flexible step and the greedy loop are its fallback.
+    // The canonical plan first (D-XPAR1); the flexible step and the greedy loop are its fallback.
     if let Some(p) = pips.as_pips()
         && let Some(a) = canonical_step(cx, seat, &p, &cells, reserved, admit)?
     {

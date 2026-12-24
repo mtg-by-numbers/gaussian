@@ -1,0 +1,32 @@
+# CR 601.2g, 118.3: a creature's ability costs {2}{B}{B} and its own sacrifice, and it taps for
+# {C}. A land taps for {C}, or for {B}{B} with the sacrifice of a creature. Another creature taps
+# itself and one more for {B}, and a second land taps for {R}. Only the {B}{B} pays both black
+# symbols, so the first land is no use for {C}.
+scenario a-land-is-not-tapped-for-the-mana-that-leaves-its-ability-to-be-sacrificed-for-unpaid
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost
+def "Card A" creature 1/1 activated {2}{B}{B} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost sacrifice 1 "creature"
+def "Card C" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature"
+def "Card D" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+card p1 battlefield "Card A" as @given
+card p1 battlefield "Card B" as @altar
+card p1 battlefield "Card C" as @tapper
+card p1 battlefield "Card D" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 0
+
+[expect]
+decision p1 choose
+offered activate @altar 1
+not-offered activate @altar 0

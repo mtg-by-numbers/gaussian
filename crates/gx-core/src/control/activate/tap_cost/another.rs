@@ -30,6 +30,7 @@ use super::super::potential::{
 use super::super::{Met, SkipSlots, bar::Lost, plain, try_potential_into_without_life, walk};
 use super::more::More;
 use super::*;
+use crate::judge::Yield;
 use crate::mana::{self, Supply};
 
 /// Whether the cost of `ab` taps other permanents than by its own `{T}` and `ab` stays.
@@ -77,6 +78,18 @@ impl Made {
         cells: [0; unit::CELLS],
         cost: None,
     };
+
+    /// The units it adds: constant cells, and those of a type picked as it resolves.
+    pub(super) fn parts(&self) -> (&[u32; unit::CELLS], Yield) {
+        let (key, mask, n) = self.each.unwrap_or_default();
+        let picked = Yield {
+            key,
+            mask,
+            n,
+            ..Yield::default()
+        };
+        (&self.cells, picked)
+    }
 
     /// Whether `s` with this mana pays `total`; true when `s` has no room for it.
     pub(super) fn pays(&self, s: &Supply, total: &WidePips, admit: u128) -> bool {

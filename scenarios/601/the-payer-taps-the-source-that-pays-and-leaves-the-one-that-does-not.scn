@@ -1,0 +1,44 @@
+# CR 601.2g, 602.2b, 118.3: under automatic payment. A creature's ability costs {2}{B} and its own
+# sacrifice. A land taps for {B}. Another creature taps itself and one untapped creature for {B}, a
+# second land taps itself and one untapped creature for {B}{B}. The first creature may be tapped
+# before it is sacrificed. With the second land the total is paid, and either creature will do. With
+# the other creature it is not: both creatures are tapped then, and the second land has none left. So
+# the payer takes the second land and asks only which creature to tap.
+scenario the-payer-taps-the-source-that-pays-and-leaves-the-one-that-does-not
+cites 601.2g 602.2b
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost
+def "Card A" creature 1/1 activated {2}{B} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this
+def "Card B" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature"
+def "Card C" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost tap 1 "creature"
+def "Card D" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+
+[setup]
+autopay
+card p1 battlefield "Card A" as @given
+card p1 battlefield "Card B" as @tapper
+card p1 battlefield "Card C" as @hall
+card p1 battlefield "Card D" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 0
+
+[expect]
+decision p1 choose
+offered choose @given
+offered choose @tapper
+
+[actions]
+p1 choose @given
+
+[expect]
+zone @given graveyard
+tapped @hall
+tapped @land
+untapped @tapper

@@ -28,7 +28,7 @@ use super::super::bar::{self, Lost};
 use super::super::potential::has_tap_pool;
 use super::super::walk::decode_overflow_slot;
 use super::super::{SLOT_WORDS, bits, plain, try_controlled};
-use super::{Who, each_unordered, needs_candidates, payable_without, removes_self, tap};
+use super::{Outer, Who, each_unordered, needs_candidates, payable_without, removes_self, tap};
 
 mod spare;
 
@@ -216,7 +216,13 @@ fn reserve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     out: &mut Lost,
 ) -> Result<bool, StepError> {
     cx.pull(gx_view::derive::ViewId::Chars)?;
-    let who: Who = (seat, slot, removes_self(ab), ab.tap.then_some(slot), None);
+    let who: Who = (
+        seat,
+        slot,
+        removes_self(ab),
+        ab.tap.then_some(Outer::gone(slot)),
+        None,
+    );
     // Paying `m` units taps at most `m` permanents: `m` spare candidates keep none.
     let (taking, m) = (
         tap_total(ab),
@@ -313,7 +319,11 @@ fn each_asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (mut lost, mut left) = (0, asked);
     while left != 0 {
         let s = Some((i * 32) as u16 + left.trailing_zeros() as u16);
-        let without = if half == 0 { (s, None) } else { (None, s) };
+        let without = if half == 0 {
+            (s.map(Outer::gone), None)
+        } else {
+            (None, s)
+        };
         if !payable_without(cx, seat, slot, ab, without, 0) {
             lost |= left.isolate_lowest_one();
         }
@@ -332,7 +342,13 @@ fn mark_tap_helpers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     out: &mut Lost,
 ) -> Result<bool, StepError> {
     cx.pull(gx_view::derive::ViewId::Chars)?;
-    let who: Who = (seat, slot, removes_self(ab), ab.tap.then_some(slot), None);
+    let who: Who = (
+        seat,
+        slot,
+        removes_self(ab),
+        ab.tap.then_some(Outer::gone(slot)),
+        None,
+    );
     let mut cands = [0u32; SLOT_WORDS];
     for l in ab.costs.iter().filter(|l| tap::taps(l.kind)) {
         each_unordered(cx, l, who, |c| {

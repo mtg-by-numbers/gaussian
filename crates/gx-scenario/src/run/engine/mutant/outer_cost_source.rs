@@ -9,20 +9,147 @@ group! {
     /// ability still has to tap or sacrifice, so the cost is left with nothing to pay it with
     /// (CR 118.3, 601.2g broken).
     OuterSourceOffered,
+    /// The source an ability only sacrifices for its cost cannot be tapped for the mana that
+    /// pays for that ability (CR 601.2g, 601.2h, 602.2b broken).
+    TapBeforeSacrificeRefused,
+    /// The payment window lists a mana ability whose only object to give up is that source: it is
+    /// listed, and taking it changes nothing (CR 118.3 broken).
+    OuterSourceCounted,
+    /// That source is always tapped for a cost that can take it, also when the one source that
+    /// pays then has nothing else to tap (CR 601.2g, 602.2b broken).
+    SacrificedAlwaysTapped,
+    /// That source may be tapped for mana also when the ability's own cost taps a creature, and
+    /// the ability is offered though the mana takes every creature that cost could tap
+    /// (CR 118.3, 602.2b broken).
+    OuterTapLegUnread,
+    /// The question which creature to tap lists that source also when its own mana is needed
+    /// (CR 118.3, 601.2g broken).
+    GivenSourceUnjudged,
+    /// The window lists that source's own mana also when another source must tap it
+    /// (CR 118.3, 601.2g broken).
+    GivenSourceManaListed,
+    /// The window lists that source's own mana also when tapping it costs the life its ability
+    /// still has to pay (CR 119.4, 601.2g broken).
+    GivenSourceLossUnread,
+    /// A source's other ability is hidden because one of its abilities may tap that source, though
+    /// the window lists it while the source is kept (CR 601.2g broken).
+    LoneSiblingHidden,
+    /// The window offers to give up a payment that a tap of that source can still finish
+    /// (CR 601.2g, 602.2b broken).
+    FinishablePaymentLeft,
+    /// The window hides the way out on the judge's yes also beside a mana ability that costs mana,
+    /// whose payment can take the unit the total needs (CR 601.2g broken).
+    WayOutHiddenBesideAFee,
+    /// Automatic payment lets the first cost that taps a creature have it, also where another
+    /// source needs it (CR 118.3, 601.2g broken).
+    FirstTapTakesTheCreature,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::OuterSourceOffered, "outer-source-offered")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::OuterSourceOffered, "outer-source-offered"),
+    (M::TapBeforeSacrificeRefused, "outer-source-never-tapped"),
+    (M::OuterSourceCounted, "outer-source-counted"),
+    (M::SacrificedAlwaysTapped, "outer-source-always-a-helper"),
+    (M::OuterTapLegUnread, "outer-tap-leg-unread"),
+    (M::GivenSourceUnjudged, "tap-pick-given-source-unjudged"),
+    (M::GivenSourceManaListed, "pay-window-given-source-unjudged"),
+    (M::GivenSourceLossUnread, "pay-window-given-source-loss-unread"),
+    (M::LoneSiblingHidden, "pay-window-lone-sibling-hidden"),
+    (M::FinishablePaymentLeft, "pay-window-given-source-can-leave"),
+    (M::WayOutHiddenBesideAFee, "pay-window-yes-beside-a-fee"),
+    (M::FirstTapTakesTheCreature, "autopay-given-source-unplanned"),
+];
 
-/// No engine point is rule-wide: it is claim-scoped to its scenario.
+/// No engine point is rule-wide: each is claim-scoped to its scenario.
 pub const ALL: &[(M, &[&str])] = &[];
 
-/// Claim-scoped engine points: CR ids and the scenario stems each must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::OuterSourceOffered,
-    &["118.3"],
-    &["a-real-mana-ability-cannot-sacrifice-the-source-it-pays-for"],
-)];
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::OuterSourceOffered,
+        &["118.3"],
+        &["a-real-mana-ability-sacrifices-another-object-than-the-source-it-pays-for"],
+    ),
+    (
+        M::OuterSourceCounted,
+        &["118.3"],
+        &[
+            "a-real-mana-ability-cannot-sacrifice-the-source-it-pays-for",
+            "a-mana-ability-cannot-tap-the-source-it-pays-for",
+        ],
+    ),
+    (
+        M::TapBeforeSacrificeRefused,
+        &["602.2b"],
+        &["an-artifact-is-tapped-for-the-mana-of-its-own-ability-and-then-sacrificed"],
+    ),
+    (
+        M::SacrificedAlwaysTapped,
+        &["602.2b"],
+        &["a-creature-that-is-sacrificed-does-not-take-the-one-tap-that-pays"],
+    ),
+    (
+        M::OuterTapLegUnread,
+        &["602.2b"],
+        &["an-ability-that-taps-a-creature-is-not-offered-when-its-mana-taps-them-all"],
+    ),
+    (
+        M::GivenSourceUnjudged,
+        &["601.2g"],
+        &[
+            "a-creature-to-be-sacrificed-is-not-listed-to-tap-while-its-own-mana-is-needed",
+            "the-creature-whose-own-mana-is-needed-is-not-tapped-beside-an-ability-that-cannot-help",
+        ],
+    ),
+    (
+        M::GivenSourceManaListed,
+        &["601.2g"],
+        &[
+            "a-creature-to-be-sacrificed-is-not-listed-for-its-mana-while-another-must-tap-it",
+            "a-land-is-not-tapped-for-the-mana-that-leaves-its-ability-to-be-sacrificed-for-unpaid",
+        ],
+    ),
+    (
+        M::GivenSourceLossUnread,
+        &["601.2g"],
+        &["a-creature-to-be-sacrificed-is-not-tapped-for-mana-that-costs-the-life-its-ability-pays"],
+    ),
+    (
+        M::LoneSiblingHidden,
+        &["601.2g"],
+        &["a-land-is-still-listed-for-its-own-mana-beside-an-ability-that-taps-the-creature-to-be-sacrificed"],
+    ),
+    (
+        M::FinishablePaymentLeft,
+        &["601.2g"],
+        &["a-payment-that-can-be-finished-by-tapping-the-creature-to-be-sacrificed-is-not-given-up"],
+    ),
+    (
+        M::WayOutHiddenBesideAFee,
+        &["601.2g"],
+        &["a-payment-can-be-given-up-while-a-source-that-costs-mana-may-take-the-wrong-unit"],
+    ),
+    (
+        M::FirstTapTakesTheCreature,
+        &["601.2g"],
+        &["the-payer-taps-the-source-that-pays-and-leaves-the-one-that-does-not"],
+    ),
+];
 
-/// Where each wrong engine's branch lives.
-pub const HOMES: &[(M, &str)] = &[(M::OuterSourceOffered, "gx-core::control::activate::costs")];
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::OuterSourceOffered, "gx-core::control::activate::costs"),
+    (M::OuterSourceCounted, "gx-core::control::activate::costs"),
+    (M::TapBeforeSacrificeRefused, "gx-core::control::activate::costs"),
+    (M::SacrificedAlwaysTapped, "gx-core::control::activate::costs"),
+    (M::OuterTapLegUnread, "gx-core::control::activate::costs"),
+    (M::GivenSourceUnjudged, "gx-core::control::activate::tap_cost::given"),
+    (M::GivenSourceManaListed, "gx-core::control::activate::tap_cost::given"),
+    (M::GivenSourceLossUnread, "gx-core::control::activate::tap_cost::given"),
+    (M::LoneSiblingHidden, "gx-core::control::activate::sacrifice"),
+    (M::FinishablePaymentLeft, "gx-core::control::pay"),
+    (M::WayOutHiddenBesideAFee, "gx-core::control::question"),
+    (M::FirstTapTakesTheCreature, "gx-core::control::activate::tap_cost::given"),
+];

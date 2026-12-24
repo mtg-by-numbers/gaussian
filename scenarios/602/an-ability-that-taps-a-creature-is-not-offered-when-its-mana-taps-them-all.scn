@@ -1,0 +1,24 @@
+# An ability costs {G}{G}, "tap an untapped creature" and "sacrifice this". One creature taps itself
+# and another for {G}, and one taps itself for {G}. With the ability's own source that is three
+# creatures, all tapped for the mana, and none is left for its own cost (CR 602.2b, 118.3, 601.2h).
+scenario an-ability-that-taps-a-creature-is-not-offered-when-its-mana-taps-them-all
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana cost tap sacrifice
+def "Moss Hermit" creature 1/1 activated {G}{G} "GAIN_LIFE ctx.controller, #3; RET" cost tap 1 "creature" cost sacrifice this
+def "Pair Drummer" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature"
+def "Moss Elf" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Pair Drummer" as @drummer
+card p1 battlefield "Moss Hermit" as @hermit
+card p1 battlefield "Moss Elf" as @elf
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @hermit 0

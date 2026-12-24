@@ -62,7 +62,8 @@ pub(in crate::control::activate) fn dead<
     if parent.pc != window {
         return Ok(None);
     }
-    of_payment(cx, (f, parent), ab, done)
+    let dead = of_payment(cx, (f, parent), ab, done)?;
+    super::given::dead(cx, (f, parent), ab, done, dead)
 }
 
 impl TapCost {
@@ -70,11 +71,12 @@ impl TapCost {
     /// it, so it is no way of going on either: were it the only one that pays, no answer would be
     /// left (CR 118.3). Engine point (wrong): it is one.
     fn spare_source(&mut self, bar: &Bar) {
-        if let Some(kept) = bar.outer_reserved()
-            && !gx_state::mutant::on("tap-pick-counts-the-source")
-            && let Some(w) = self.cands.get_mut(usize::from(kept) / 32)
-        {
-            *w &= !(1 << (kept % 32));
+        if gx_state::mutant::on("tap-pick-counts-the-source") {
+            return;
+        }
+        for (i, w) in (0u16..).zip(&mut self.cands) {
+            let kept = |b: &u16| bar.outer_keeps(i * 32 + b, true);
+            (0..32).filter(kept).for_each(|b| *w &= !(1 << b));
         }
     }
 }

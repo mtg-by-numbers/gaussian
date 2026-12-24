@@ -204,7 +204,7 @@ impl Bill<'_> {
     pub fn pays(&self, at: At) -> bool {
         let usable = |k: usize| {
             at.free[k]
-                + if self.mode == Mode::Relic {
+                + if self.mode.ability() {
                     at.bound[k]
                 } else {
                     0
@@ -251,7 +251,9 @@ impl Bill<'_> {
                     }
                     _ => {}
                 }
-                if self.pays(at) {
+                // The source a cost gives up is still there to be given up (CR 118.3, 601.2h).
+                let there = self.mode != Mode::Given || at.gone >> (self.cards.len() - 1) & 1 == 0;
+                if self.pays(at) && there {
                     let more = matches!(self.mode, Mode::Sacrifice | Mode::Relic);
                     out.push((Move::Done, at, if more { Ask::Leg } else { Ask::Paid }));
                 }
