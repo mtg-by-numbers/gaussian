@@ -27,7 +27,7 @@
 //! colour), and a `COUNT` whose filter would need a resolving frame's context
 //! (an event group). Never a `then` arm without a proof.
 
-use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::filter::{self as pf, FilterCx, parts};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Ctx as OpCtx, Instr, Opcode, Slot as OpSlot};
 use gx_state::event::EventKind;
@@ -486,7 +486,10 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mut each: impl FnMut(&ChEntry),
 ) -> Option<()> {
     let f = pf::Filter::decode(consts.get(k..)?)?;
-    if reads_context(&f) {
+    // A filter that reads a part this count does not fill would be answered
+    // from an empty default: it is not known (`gx-prog::filter::parts`).
+    let unnamed = if me.is_none() { parts::SOURCE_NAME } else { 0 };
+    if f.parts() & (!parts::MANA_COUNT | unnamed) != 0 {
         return None;
     }
     // A stalled pull (D5) only costs the proof: the caller keeps its minimum,
@@ -571,21 +574,4 @@ pub(super) fn steady_count(ab: &gx_prog::spell::Ability<'_>) -> bool {
                     .is_some_and(|f| steady(&f))
             })
         })
-}
-
-/// Whether `f` reads what only a resolving frame holds: an event group, or an
-/// atom about the ability rather than the candidate (its source, the object it
-/// is attached to, the object its source became, the type or colour it chose).
-/// None of these can be answered from `chars` and the seat alone.
-fn reads_context(f: &pf::Filter) -> bool {
-    f.is_event_group()
-        || f.reads_attached()
-        || f.reads_source_card()
-        || f.reads_chosen()
-        // CR 122.1: the count is read from the slot's counter cells, not `chars`.
-        || f.reads_counters()
-        || f.atoms
-            .iter()
-            .take(usize::from(f.atoms_n))
-            .any(|a| a.kind == pf::atom::SOURCE)
 }
