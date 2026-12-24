@@ -25,6 +25,9 @@ pub const MADNESS: u32 = 1 << 6;
 pub const SUSPEND: u32 = 1 << 7;
 /// Some card is a Room (CR 709.5): its door triggers and unlock action.
 pub const ROOM: u32 = 1 << 8;
+/// Some permanent says that players can't cast some spells (CR 101.2, 601.3), or
+/// the program has player rules and cannot say which.
+pub const CAST_BAN: u32 = 1 << 9;
 
 /// The bits whose rule reads the rows of a batch.
 pub const ROWS: u32 = DUNGEON | NAMED | SIEGE | MADNESS | SUSPEND | ROOM;

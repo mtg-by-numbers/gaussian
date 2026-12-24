@@ -33,11 +33,11 @@ pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub struct Ready {
     seat: u8,
     obj: ObjRef,
-    from: u8,
+    pub(super) from: u8,
     /// The frame's first `flags` (05-cast-frame.toml), written with the
     /// frame so no write follows the mark (F24).
     pub(super) flags: u8,
-    face: u8,
+    pub(super) face: u8,
     /// The cast-as mode the frame and then `PushSpell` write (`faces::split`'s,
     /// or a mode past the operand's nibble such as `origin::MADNESS`).
     pub(super) cast_as: u8,

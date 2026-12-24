@@ -30,6 +30,15 @@ impl CardMasks<'_> {
         bits.get(k / 64)
             .is_some_and(|w| w & (1u64 << (k % 64)) != 0)
     }
+
+    /// Every face of every card with a player rule, a face it does not have
+    /// included (its rules are none): a whole program read once.
+    pub(crate) fn cards_with_rules(&self) -> impl Iterator<Item = (u16, u8)> + '_ {
+        (0..=u16::MAX)
+            .take(self.player_rules.len() * 64)
+            .filter(|&c| Self::has(self.player_rules, c))
+            .flat_map(|c| (0..3).map(move |f| (c, f)))
+    }
 }
 
 /// Forwards every [`Program`] method to the program `$inner` names, so a

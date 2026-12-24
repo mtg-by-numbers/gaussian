@@ -1875,6 +1875,20 @@ copy's decision lists, beside the legal candidates, the target the copy has,
 even one that became illegal (707.10c, 115.7d), and a target so kept is not
 judged again; a changed target (115.7a) is only ever offered legal ones.
 
+**"Can't cast" rules (CR 101.2, 601.3, 601.3a).** A permanent that says a player
+can't cast some spells is a `CANT_CAST` row among its face's player rules. "Can't"
+beats every permission, so `cast::ban` is asked where all casts meet and by no single
+permission: over the finished priority listing, in the test of a cast during a
+resolution (608.2g), when a card is suspended (702.62a), and at 601.2e over the
+finished spell. A program without such a card reads one bit of `Program::rare`.
+
+A spell with `{X}` can escape such a rule by its X (601.3a, 202.3e). The rule is one
+more bound on X in `candidates::feasible::x`, beside the targets and the cost legs, so
+one question decides the listing, the modes, the choice of an alternative cost and the X
+offered: is there an X that all of them leave, and can it be paid? `ban::list` asks it
+by running the listing again with `Ctx::ban_for` set to that one spell, so with the
+permission, the mana and the costs of the cast itself. What cannot be told is offered.
+
 **Rollback (CR 734, 601.2e).** At 601.2a the frame asks the journal for an
 undo mark and stores it in `mark`; every event since then sits in the
 journal's fixed mark buffer in every mode ([03](03-events-journal.md)).
@@ -2863,6 +2877,7 @@ it, traced at f44d59f4d (the cited lines were re-checked on 1a206676c's tree).
 | 7 | turn bound | `cast.rs`, `cast/turn_bound.rs` | the seat's `turns_taken` (CR 601.3) | rebuild at `TurnBegin` |
 | 8 | legendary spell | `cast.rs`, `cast/legend.rs` | the seat's legendary creatures and planeswalkers (CR 205.4e) | source (own, other permanents) |
 | 9 | sorcery timing, flash grants | `cast.rs`, `cast/flash.rs`, `player_rules.rs` | active seat, step, stack (CR 307.5); the seat's permanents' player rules (CR 702.8a) | the timing gate; rebuild for a player rule's source |
+| 9a | "can't cast" rules | `cast/ban.rs`, `player_rules.rs` | every seat's permanents' `CANT_CAST` rows and the spell's types, colours and mana value (CR 101.2, 601.3), and the X that make a mana value (601.3a), only when `Program::rare` has `CAST_BAN` | none: a program with such a card filters the finished listing |
 | 10 | targets | `cast.rs`, `../target.rs`, `crates/gx-prog/src/filter.rs` | candidates' zone, incarnation, phasing, controller, `chars`; each filter's reads; the live seats; hexproof player rules (CR 601.2c, 115.1) | target; rebuild at `SeatLeaves` and for a player rule's source |
 | 11 | cost modifiers | `cast.rs`, `cast/costmods.rs` | battlefield statics: phasing, card and face, Class level, `chars` controller and `LOST_ALL`, counters, chosen values (CR 601.2f) | rebuild of every seat for a modifier's source |
 | 12 | potential and pool | `cast.rs`, `activate/potential.rs`, `activate/potential/manatrig.rs` | the seat's mana sources and pool; its mana-trigger rows (CR 601.2g, 605.1b) | mana; rebuild with mana triggers |

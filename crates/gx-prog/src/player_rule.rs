@@ -81,6 +81,11 @@ pub mod kind {
     /// `1 + subtype_id` (`2..=255`) for spells of one subtype.
     pub const CAST_FROM_GRAVE: u8 = 15;
 
+    /// Players can't cast the spells [`PlayerRule::filter`] passes, whichever
+    /// way they would (CR 101.2, 601.3): [`ban`](super::ban) in `n` says which
+    /// players, relative to the permanent's controller.
+    pub const CANT_CAST: u8 = 16;
+
     /// A row of `ATTACK_NEXT_TURN`: the seat's creatures attack the object that owns the row
     /// during the seat's next turn if able (CR 508.1d, 611.2a). It has the kind [`NONE`], the
     /// one no face's rule has (every other kind is taken), so no reader of a rule sees it.
@@ -92,6 +97,27 @@ pub mod kind {
         (k >= PLAY_FROM_TOP && k <= SPEND_ANY_TYPE)
             || k == PLAY_LANDS_FROM_GRAVE
             || k == PLAY_LIMITED
+    }
+}
+
+/// The players a [`kind::CANT_CAST`] rule's `n` names. None of them is 0, so a
+/// rule without one binds nobody.
+pub mod ban {
+    /// The controller of the permanent with the rule.
+    pub const YOU: u8 = 1;
+    /// That player's opponents (CR 102.3).
+    pub const OPPONENTS: u8 = 2;
+    /// Every player.
+    pub const EACH: u8 = 3;
+
+    /// Whether a rule for `who` of a permanent `controller` controls binds `caster`.
+    pub const fn binds(who: u8, controller: u8, caster: u8) -> bool {
+        match who {
+            YOU => controller == caster,
+            OPPONENTS => controller != caster,
+            EACH => true,
+            _ => false,
+        }
     }
 }
 
@@ -141,9 +167,10 @@ pub struct PlayerRule {
     /// What it grants ([`kind`]).
     pub kind: u8,
     /// Its count: lands for [`kind::EXTRA_LANDS`], the mana type for
-    /// [`kind::RETAIN_MANA`], 0 for every other kind.
+    /// [`kind::RETAIN_MANA`], the players for [`kind::CANT_CAST`] ([`ban`]),
+    /// 0 for every other kind.
     pub n: u8,
-    /// The spells it covers ([`kind::FLASH_FOR`]), tested on their printed
+    /// The spells it covers ([`kind::FLASH_FOR`], [`kind::CANT_CAST`]), tested on their printed
     /// characteristics: [`Filter::ANY`] for every other kind.
     pub filter: Filter,
 }
@@ -161,6 +188,11 @@ impl Default for PlayerRule {
     fn default() -> Self {
         Self::NONE
     }
+}
+
+/// Whether `rules` hold a [`kind::CANT_CAST`] (CR 101.2, 601.3).
+pub fn bans(rules: &[PlayerRule]) -> bool {
+    rules.iter().any(|r| r.kind == kind::CANT_CAST)
 }
 
 /// `GRANT_RULE`'s kind operand with this bit set: the rule lasts until its

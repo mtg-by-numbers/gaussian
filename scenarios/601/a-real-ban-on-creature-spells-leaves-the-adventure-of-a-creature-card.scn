@@ -1,0 +1,30 @@
+# Four seats. p1 controls a real artifact creature with "you can't cast creature spells". The
+# creature face of a real Adventurer card is not offered and its Adventure, a sorcery, is (CR
+# 601.3a, 716.3). A creature card with flash is not offered: "can't" beats the permission of the
+# keyword (CR 101.2).
+scenario a-real-ban-on-creature-spells-leaves-the-adventure-of-a-creature-card
+cites 601.3a 101.2
+source cr-rule 601.3a
+seats 4
+format commander
+tag cast prohibition adventure oracle multiplayer
+def "Card A" oracle b947b9a7-7a42-447d-b3fd-e20dba8a8f41
+def "Card B" oracle fff28b30-9903-4a0a-a723-31216abd457d
+def "Card C" oracle 1d5e32b1-1a2d-4b3d-80f2-f8c688b90587
+
+[setup]
+card p1 battlefield "Card A" as @ban
+card p1 hand "Card B" as @adventurer
+card p1 hand "Card C" as @flash
+mana p1 {4}{U}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-face @adventurer 0
+castable-face @adventurer 1 inset
+not-castable @flash

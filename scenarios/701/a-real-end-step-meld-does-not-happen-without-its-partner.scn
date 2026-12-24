@@ -1,0 +1,34 @@
+# Four seats. p1 has one real card of a meld pair and another creature; the named partner is there
+# but p2 has it. At the beginning of p1's end step nothing is exiled and nothing melds: p1 does not
+# own and control both cards (CR 701.42b, 603.4).
+scenario a-real-end-step-meld-does-not-happen-without-its-partner
+cites 701.42a 701.42b
+source cr-rule 701.42b
+seats 4
+format commander
+tag meld oracle multiplayer
+def "Card A" oracle f3e23d5e-bd88-4e7c-a3fb-db2a8cb05b22
+def "Card B" oracle bce7e45d-b2c5-43aa-91a6-3a3c24f30850
+def "Card C" oracle b23587e0-9fb7-492e-8bb4-f218e8e4ce6c
+def "Card D" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Card A" as @front
+card p1 battlefield "Card D" as @other
+card p2 battlefield "Card B" as @partner
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+zone @front battlefield
+zone @other battlefield
+zone @partner battlefield
+count p1 exile 0
+count p2 exile 0

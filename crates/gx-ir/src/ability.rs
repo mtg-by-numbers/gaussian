@@ -549,6 +549,17 @@ pub enum Repl {
         /// Where the card goes instead.
         to: crate::effect::Destination,
     },
+    // SIGN (#6808): appended last.
+    /// "`who` can't cast `spells`" (CR 101.2, 601.3): a "can't" rule of a
+    /// player that works while its permanent is on the battlefield (CR 113.6,
+    /// 611.3a), whichever way the spell would be cast. `who` is relative to
+    /// the permanent's controller: that player, their opponents, or everyone.
+    CantCast {
+        /// The players it binds.
+        who: crate::filter::PlayerSet,
+        /// The spells they can't cast, as each would be on the stack.
+        spells: Filter,
+    },
 }
 
 /// One ability of a face.

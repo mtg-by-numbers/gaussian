@@ -688,6 +688,9 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         | Repl::SelfDiscardedInstead { .. }
         | Repl::RegenerateSelf
         | Repl::CantEnter { .. } => return crate::routine::m1p::zonerepl::row(r, out, pf),
+        // A player's rule, not an event's (`player_rule::ban`): a face compiles it
+        // itself, so one that comes here is inside another ability.
+        Repl::CantCast { .. } => return Err("engine:cast ban site".into()),
         Repl::RedirectDamage {
             sources,
             objects,

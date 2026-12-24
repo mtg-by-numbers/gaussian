@@ -91,7 +91,7 @@ pub(crate) fn combat_window_ok<G: GameStore>(g: &mut G, seat: u8, code: u8) -> b
 #[inline(never)]
 fn attacked_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
     let r = g.regions();
-    let any_step = gx_state::mutant::on("cast-when-attacked-any-step");
+    let any_step = unrestricted();
     if r.turn_plan.cursor != id::ATTACKERS && !any_step {
         return false;
     }
@@ -196,4 +196,10 @@ where
     C: ChanceSource,
 {
     gx_view::derive::fresh_or_answered(&*cx.d, gx_view::derive::ViewId::Chars)
+}
+
+/// Wrong on purpose under a mutant: no restriction on casting applies (CR
+/// 601.3), neither a named step nor a permanent's "can't cast" ([`super::ban`]).
+pub(super) fn unrestricted() -> bool {
+    gx_state::mutant::on("cast-when-attacked-any-step")
 }

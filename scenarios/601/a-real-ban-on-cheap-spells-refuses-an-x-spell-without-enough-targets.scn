@@ -1,0 +1,28 @@
+# Four seats. p2 controls a real permanent with "opponents can't cast spells of mana value 3 or
+# less" and one other nonland permanent. p1 has six mana and a real {X}{U} instant with X targets,
+# each a nonland permanent. X = 3 or more escapes the ban and has too few targets; X = 0 to 2 has
+# them and is banned (CR 601.2c, 601.3a). No cast could be finished, so none is offered.
+scenario a-real-ban-on-cheap-spells-refuses-an-x-spell-without-enough-targets
+cites 601.3a 601.3
+source cr-rule 601.3a
+seats 4
+format commander
+tag cast prohibition x oracle multiplayer
+def "Card A" oracle b23587e0-9fb7-492e-8bb4-f218e8e4ce6c
+def "Card B" oracle b5cd9c55-34ad-4e1f-92b2-527c9babc4d4
+def "Card C" oracle 049e9963-1b74-476f-9a81-dbfae543e1c5
+
+[setup]
+card p2 battlefield "Card A"
+card p2 battlefield "Card B"
+card p1 hand "Card C" as @x
+mana p1 {5}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @x

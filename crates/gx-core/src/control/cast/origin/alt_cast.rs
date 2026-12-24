@@ -372,7 +372,7 @@ fn printed_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     spell: &Spell<'_>,
 ) -> Result<bool, StepError> {
     use candidates::feasible::x;
-    if !x::moves(cx, spell, o.slot)? {
+    if !x::varies(cx, spell, o.slot)? {
         return Ok(true);
     }
     let Some(least) = x::first(cx, spell, (o.slot, seat, 0), (false, false))? else {
@@ -390,7 +390,7 @@ fn alt_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     spell: &Spell<'_>,
 ) -> Result<bool, StepError> {
     use candidates::feasible::x;
-    Ok(!x::moves(cx, spell, o.slot)?
+    Ok(!x::varies(cx, spell, o.slot)?
         || x::completable(cx, spell, (o.slot, seat, 0), (false, true))?)
 }
 

@@ -65,6 +65,7 @@ files! {
     cascade = "cascade.rs",
     cascade_given = "cascade_given.rs",
     case_layout = "case_layout.rs",
+    cast_ban = "cast_ban.rs",
     cast_from = "cast_from.rs",
     cast_given = "cast_given.rs",
     cast_this_turn = "cast_this_turn.rs",

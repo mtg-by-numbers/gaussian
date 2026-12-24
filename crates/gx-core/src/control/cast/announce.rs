@@ -336,7 +336,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             Some(Announce::X) => {
                 // CR 601.2b, 601.2c, 734: only an X that leaves every target
                 // spec and X-reading cost leg a legal candidate; the rest would be reversed.
-                let most = x_max(cx, f, seat, &spell, o)?;
+                let most = x_top(cx, f, seat, &spell, o)?;
                 let hi = super::count::held_to_room(cx, &spell, most);
                 if !x::needs(cx, &spell, o.slot, alt)
                     || gx_state::mutant::on("announce-x-unfiltered")
@@ -447,7 +447,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                         (stack_word::CHOICES, 0, words, 1 << v)
                     }
                     Some(Announce::X) => {
-                        let hi = x_max(cx, f, seat, &spell, o)?;
+                        let hi = x_top(cx, f, seat, &spell, o)?;
                         // CR 601.2b, 601.2c: not an X that leaves a target spec or leg empty.
                         let has_leg = x::leg(cx.g, prog, o.slot).is_some()
                             || (alt && x::alt_leg(cx.g, prog, o.slot).is_some());
@@ -568,6 +568,26 @@ pub(super) fn command_tax<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     } else {
         0
     }
+}
+
+/// The largest X to offer: [`x_max`], or the least X that a rule against casting and the
+/// targets leave (CR 601.3a) when that is more. The listing found that X payable by what
+/// `x_max` cannot see yet: a reduction read from the target still to be chosen, or mana
+/// that only a walk for one payment finds.
+pub(super) fn x_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    spell: &Spell<'_>,
+    o: ObjRef,
+) -> Result<u16, StepError> {
+    let most = x_max(cx, f, seat, spell, o)?;
+    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
+    if spell.x == 0 || fl & (flag::FREE | flag::ALT) != 0 || !super::ban::bounds(cx, o.slot)? {
+        return Ok(most);
+    }
+    let least = x::first(cx, spell, (o.slot, seat, 0), (false, false))?;
+    Ok(most.max(least.map_or(0, u16::from)))
 }
 
 /// The largest X `seat` can pay on top of `spell`'s total and the commander

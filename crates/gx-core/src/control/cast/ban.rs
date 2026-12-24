@@ -1,0 +1,466 @@
+//! `gx-core::control::cast::ban`: "[a player] can't cast [some] spells" of a
+//! permanent on the battlefield (CR 101.2, 601.3; `player_rule::kind::CANT_CAST`).
+//!
+//! "Can't" beats every permission, so the ban is asked in the few places every
+//! cast goes through and never by one way of casting:
+//!
+//! - [`list`] stands in front of the priority listing (`list_help`), which holds
+//!   the casts from every zone and by every permission, and drops the banned ones;
+//! - [`casting`] stands in the test of a cast during a resolution
+//!   (`resolving::face_payable`, `origin::madness::payable`; CR 608.2g);
+//! - [`could_begin`] in suspend's special action (CR 702.62a), which asks whether
+//!   the card could begin to be cast;
+//! - [`allows`] at the 601.2e check of every cast, over the finished spell.
+//!
+//! A choice made while casting can take the spell out of the ban (CR 601.3a):
+//! each face, half and face-down cast is a listed action of its own, asked as the
+//! spell it would be. A spell with `{X}` has the X its mana value needs (CR
+//! 202.3e): [`window`] is one more bound on X in `candidates::feasible::x`, beside
+//! the targets and the cost legs, so one question, "is there an X that all of them
+//! leave, and can it be paid", decides the listing, the modes, the alternative cost
+//! and the X the announcement offers. The listing asks it by running again for that
+//! one spell ([`listed`]), so with the permission and the costs of the cast itself.
+//! A copy of a spell is not cast, so nothing here is asked of it (CR 707.10).
+//!
+//! Cost: one bit of `Program::rare` per listing and per check for a program with
+//! no such permanent; otherwise one walk of the battlefield per seat.
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
+
+use gx_prog::filter::{self, Candidate, FilterCx};
+use gx_prog::player_rule::{PlayerRule, ban, kind};
+use gx_state::event::emit::cast_as;
+use gx_state::journal::{CapacityExceeded, FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_view::ce::part::{layout, split};
+use gx_view::chars;
+use gx_view::derive::{Buffer, Program, ViewId};
+
+use super::{begin, costmods, faces, flag, origin, turn_bound};
+use crate::control::activate::Afford;
+use crate::control::{Ctx, GameStore, StepError, player_rules};
+use crate::legal::{Sink, arg_of};
+
+/// Most different bans that bind one player at once; copies of one permanent
+/// count once. One more is a counted capacity stall (D6), never a lost rule.
+const MAX_BANS: usize = 8;
+
+/// Most casts the filtered listing holds; a longer list reads the rest one by one.
+const HELD: usize = 128;
+
+/// The 64-value windows of X that a byte spans.
+const WINDOWS: u16 = 4;
+
+/// The spell a cast would make: who casts it, its card, the face and the
+/// cast-as mode.
+#[derive(Clone, Copy)]
+pub(in crate::control) struct Asked {
+    seat: u8,
+    card: u16,
+    face: u8,
+    mode: u8,
+}
+
+/// Where one ban is: `Program::player_rules(card, face)[idx]`.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Row {
+    card: u16,
+    face: u8,
+    idx: u8,
+}
+
+/// The listing of a seat's casts as if no ban were there.
+type Walk<J, L, G, C> = fn(&mut Ctx<'_, '_, J, L, G, C>, u8, &mut Sink, Option<&mut Afford>);
+
+/// The bans that bind one player now, at least one.
+pub(super) struct Bans<'p> {
+    prog: &'p dyn Program,
+    rows: [Row; MAX_BANS],
+    n: usize,
+}
+
+/// The bans that bind `caster` now; `None` for none, with one program read when
+/// no card of the program has one.
+fn of<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    caster: u8,
+) -> Result<Option<Bans<'p>>, StepError> {
+    let prog = cx.env.derive.prog;
+    if prog.rare() & gx_prog::rare::CAST_BAN == 0 || turn_bound::unrestricted() {
+        return Ok(None);
+    }
+    walk(cx, prog, caster)
+}
+
+/// [`of`] for a program with such a card.
+#[cold]
+#[inline(never)]
+fn walk<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prog: &'p dyn Program,
+    caster: u8,
+) -> Result<Option<Bans<'p>>, StepError> {
+    cx.pull(ViewId::Chars)?;
+    let v = cx.d.view();
+    let mut out = Bans {
+        prog,
+        rows: [Row::default(); MAX_BANS],
+        n: 0,
+    };
+    let mut need = 0;
+    for ctl in 0..cx.g.regions().n as u8 {
+        player_rules::walk(prog, cx.g, &v, ctl, |_, (card, face), list| {
+            for (idx, r) in list.iter().enumerate() {
+                // Wrong on purpose under a mutant: a ban binds every player.
+                if r.kind != kind::CANT_CAST
+                    || !(ban::binds(r.n, ctl, caster)
+                        || gx_state::mutant::on("cast-ban-binds-everyone"))
+                {
+                    continue;
+                }
+                let idx = idx as u8;
+                let row = Row { card, face, idx };
+                if out.rows.iter().take(out.n).any(|x| *x == row) {
+                    continue;
+                }
+                need += 1;
+                if let Some(at) = out.rows.get_mut(out.n) {
+                    *at = row;
+                    out.n += 1;
+                }
+            }
+        });
+    }
+    if need > out.n {
+        return Err(StepError::Stall(CapacityExceeded {
+            what: gx_state::journal::Capacity::Pool,
+            need: need as u32,
+            free: MAX_BANS as u32,
+        }));
+    }
+    Ok((out.n != 0).then_some(out))
+}
+
+impl<'p> Bans<'p> {
+    /// Whether some ban covers the spell `c`.
+    fn cover(&self, c: &Candidate) -> bool {
+        let rules = |r: &Row| -> Option<&'p PlayerRule> {
+            let list = self.prog.player_rules(r.card, r.face);
+            list.get(usize::from(r.idx))
+        };
+        // A ban's filter reads the spell alone (types, colours, mana value), so
+        // whose permanent it is does not matter to it.
+        let fx = FilterCx::default();
+        let mut on = self.rows.iter().take(self.n).filter_map(rules);
+        on.any(|r| filter::test(&r.filter, c, &fx))
+    }
+
+    /// The X of window `w` (64 values) with which the cast `asked` makes a spell no
+    /// ban covers (CR 601.3a, 202.3e). `sig` is what the spell is on the stack, when
+    /// it is there.
+    fn escapes(&self, asked: Asked, sig: Option<u128>, w: u16) -> u64 {
+        let mut c = candidate(self.prog, asked);
+        c.sig = sig.unwrap_or(c.sig);
+        let (per, base) = (symbols(self.prog, asked), c.mana_value);
+        // Wrong on purpose under a mutant: only X = 0 is looked at.
+        let zero = gx_state::mutant::on("cast-ban-reads-x-as-zero");
+        (0..64u16).fold(0, |m, b| {
+            let x = u8::try_from(w * 64 + b).unwrap_or(u8::MAX);
+            c.mana_value = base.saturating_add(x.saturating_mul(per));
+            m | u64::from(!self.cover(&c) && !(zero && x != 0)) << b
+        })
+    }
+
+    /// Whether some X takes the cast `asked` out of every ban; X is 0 unless
+    /// `x` (CR 107.3b).
+    fn some(&self, asked: Asked, x: bool) -> bool {
+        self.escapes(asked, None, 0) & 1 != 0
+            || (x && (0..WINDOWS).any(|w| self.escapes(asked, None, w) != 0))
+    }
+}
+
+/// The `{X}` symbols that count in the mana value of the spell `asked`: none of
+/// a face-down one, which has no mana cost (CR 708.4).
+fn symbols(prog: &dyn Program, asked: Asked) -> u8 {
+    match prog.spell(asked.card, asked.face) {
+        Some(s) if asked.mode != cast_as::FACE_DOWN => s.x,
+        _ => 0,
+    }
+}
+
+/// The spell `asked` as it would be on the stack, with X at 0: the face's own
+/// values, or the face-down ones (CR 708.4). The mana value of a double-faced
+/// card's back is its front's (CR 202.3b).
+fn candidate(prog: &dyn Program, asked: Asked) -> Candidate {
+    let Asked { card, face, .. } = asked;
+    // Wrong on purpose under a mutant: the printed card is asked about.
+    let down = asked.mode == cast_as::FACE_DOWN && !gx_state::mutant::on("cast-ban-reads-printed");
+    let profile = down.then(|| prog.face_down_profile(card));
+    let at = (card, face);
+    let mut c = costmods::face_candidate(prog, asked.seat, at, profile, None, false, false);
+    if face != 0 && prog.layout(card) == layout::TRANSFORMING {
+        c.mana_value = prog.face(card, 0).mana_value;
+    }
+    c
+}
+
+/// The X of window `w` that the bans leave the spell in `slot` (CR 601.3a):
+/// `None` when no ban bounds its X, which is so of every spell without `{X}`.
+///
+/// This is the ban's part of the one question about X
+/// (`candidates::feasible::x`), beside the targets' and the cost legs'. The
+/// spell is the one a listing asks about ([`Ctx::ban_for`]), or the one in
+/// `slot` while it is cast.
+pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    w: u16,
+) -> Result<Option<u64>, StepError> {
+    let prog = cx.env.derive.prog;
+    // Wrong on purpose under a mutant: the choice of X does not ask.
+    if prog.rare() & gx_prog::rare::CAST_BAN == 0 || gx_state::mutant::on("cast-ban-bounds-no-x") {
+        return Ok(None);
+    }
+    let r = cx.g.regions();
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return Ok(None);
+    };
+    let on_stack = s.zone == gx_state::zone::stack(r.n) && s.stack_source == 0;
+    let asked = match cx.ban_for.filter(|a| a.card == s.card) {
+        Some(a) => a,
+        None if on_stack => Asked {
+            seat: s.controller(),
+            card: s.card,
+            face: s.face,
+            mode: s.cast_as,
+        },
+        None => return Ok(None),
+    };
+    if symbols(prog, asked) == 0 {
+        return Ok(None);
+    }
+    let Some(bans) = of(cx, asked.seat)? else {
+        return Ok(None);
+    };
+    let v = cx.d.view();
+    let sig = on_stack
+        .then(|| chars::get(&v, usize::from(slot)).map(|e| u128::from_le_bytes(e.signature)))
+        .flatten();
+    Ok(Some(bans.escapes(asked, sig, w)))
+}
+
+/// Whether a ban leaves out some X of the spell in `slot` ([`window`]).
+pub(super) fn bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> Result<bool, StepError> {
+    for w in 0..WINDOWS {
+        match window(cx, slot, w)? {
+            None => return Ok(false),
+            Some(m) if m != !0 => return Ok(true),
+            Some(_) => {}
+        }
+    }
+    Ok(false)
+}
+
+/// Runs the listing `walk` into `sink` without the casts a ban on `seat` covers:
+/// the one place all the casts of a priority decision go through. When the bans
+/// cannot be read (more than [`MAX_BANS`] different ones) every cast is offered, and
+/// the check at 601.2e stops with the same capacity error: no answer is invented.
+#[cold]
+#[inline(never)]
+pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+    mut af: Option<&mut Afford>,
+    walk: Walk<J, L, G, C>,
+) {
+    // Wrong on purpose under a mutant: the listing does not ask.
+    let Some(bans) = of(cx, seat)
+        .ok()
+        .flatten()
+        .filter(|_| !gx_state::mutant::on("cast-ban-not-listed"))
+    else {
+        return walk(cx, seat, sink, af);
+    };
+    let mut codes = [0; HELD];
+    let mut all = Sink::all(&mut codes);
+    walk(cx, seat, &mut all, af.as_deref_mut());
+    let n = all.count();
+    for i in 0..n {
+        let code = match codes.get(i as usize) {
+            Some(&c) => c,
+            None => {
+                let mut one = Sink::nth(i);
+                walk(cx, seat, &mut one, af.as_deref_mut());
+                let Some(c) = one.found() else {
+                    return;
+                };
+                c
+            }
+        };
+        let ok = match asked_of(cx, seat, arg_of(code)) {
+            // An X the ban bounds: the same listing says whether one of the X it
+            // leaves has its targets and can be paid.
+            Some((asked, true)) if bans.some(asked, true) => {
+                (0..WINDOWS).all(|w| bans.escapes(asked, None, w) == !0)
+                    || listed(cx, (seat, asked), code, af.as_deref_mut(), walk)
+            }
+            Some((asked, x)) => bans.some(asked, x),
+            None => true,
+        };
+        if ok && !sink.push(code) {
+            return;
+        }
+    }
+}
+
+/// The spell the listed cast `arg` of `seat` would make, its face and mode as the
+/// cast itself reads them, and whether an X above 0 can be chosen for its mana
+/// value (CR 107.3b); `None` when that is not known.
+fn asked_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    arg: u32,
+) -> Option<(Asked, bool)> {
+    let r = begin::prepare(cx, seat, arg).ok()?;
+    let (slot, _, _) = faces::split(arg);
+    let asked = Asked {
+        seat,
+        card: cx.g.regions().slots.get(usize::from(slot))?.card,
+        face: r.face,
+        mode: r.cast_as,
+    };
+    let free = r.flags & flag::FREE != 0
+        || matches!(
+            r.cast_as,
+            origin::FREE_HAND | origin::plot::CAST_AS | origin::exile_permit::HELD_CAST_AS_TWO
+        );
+    let x = !free && symbols(cx.env.derive.prog, asked) != 0;
+    Some((asked, x))
+}
+
+/// Whether the listing `walk` still has `code` when only the X that the bans leave
+/// `asked` may be chosen: by the same permission, the same alternative costs and the
+/// same mana as the cast. True when the list is too long to say.
+fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, asked): (u8, Asked),
+    code: u32,
+    af: Option<&mut Afford>,
+    walk: Walk<J, L, G, C>,
+) -> bool {
+    let mut codes = [0; HELD];
+    let mut all = Sink::all(&mut codes);
+    let was = cx.ban_for.replace(asked);
+    // Wrong on purpose under a mutant: the cast is priced as one from the hand.
+    if gx_state::mutant::on("cast-ban-prices-a-plain-cast") {
+        let (slot, _, _) = faces::split(arg_of(code));
+        let ok = faces::spell_at(cx.g, cx.env.derive.prog, slot, asked.face).is_some_and(|s| {
+            origin::testable(cx, seat, (slot, asked.card), &s, true, asked.face).unwrap_or(false)
+        });
+        cx.ban_for = was;
+        return ok;
+    }
+    walk(cx, seat, &mut all, af);
+    cx.ban_for = was;
+    let n = all.count() as usize;
+    n > HELD || codes.iter().take(n).any(|&c| c == code)
+}
+
+/// `test`, whether `seat` can cast face `face` of `card` in mode `mode` during a
+/// resolution (CR 608.2g), asked of the X that the bans on that player leave (CR
+/// 101.2, 601.3a); X is 0 unless `x` (CR 107.3b).
+pub(super) fn casting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (card, face, mode): (u16, u8, u8),
+    x: bool,
+    test: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Result<bool, StepError>,
+) -> Result<bool, StepError> {
+    // Wrong on purpose under a mutant: a cast during a resolution is not asked.
+    let Some(bans) =
+        of(cx, seat)?.filter(|_| !gx_state::mutant::on("cast-ban-spares-a-resolution"))
+    else {
+        return test(cx);
+    };
+    let asked = Asked {
+        seat,
+        card,
+        face,
+        mode,
+    };
+    if !bans.some(asked, x) {
+        return Ok(false);
+    }
+    let was = cx.ban_for.replace(asked);
+    let ok = test(cx);
+    cx.ban_for = was;
+    ok
+}
+
+/// Whether `seat` could begin to cast `card` from the hand as far as the bans go
+/// (CR 702.62a, 601.3a): some face, a face-down cast or some X escapes them.
+/// What the cast would cost is not asked.
+pub(super) fn could_begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card: u16,
+) -> Result<bool, StepError> {
+    let Some(bans) = of(cx, seat)? else {
+        return Ok(true);
+    };
+    // Wrong on purpose under a mutant: suspending a card does not ask.
+    if gx_state::mutant::on("cast-ban-spares-suspend") {
+        return Ok(true);
+    }
+    let prog = cx.env.derive.prog;
+    let lay = prog.layout(card);
+    let flags = if lay == layout::SPLIT {
+        prog.split_flags(card) & (split::AFTERMATH | split::FUSE)
+    } else {
+        0
+    };
+    let down = prog
+        .has_face_down_cast(card)
+        .then_some((0, cast_as::FACE_DOWN));
+    Ok(faces::options(lay, flags, false)
+        .into_iter()
+        .chain([down])
+        .flatten()
+        .any(|(face, mode)| {
+            let asked = Asked {
+                seat,
+                card,
+                face,
+                mode,
+            };
+            bans.some(asked, true)
+        }))
+}
+
+/// CR 601.2e, the last check: whether the finished proposal `o` of `seat` is a spell
+/// no ban covers, read as it is on the stack (its X, colours and types included).
+/// The listing and the choice of X leave out every banned cast that is known to be
+/// one, so no supported card is known to end here.
+pub(super) fn allows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    seat: u8,
+) -> Result<bool, StepError> {
+    let Some(bans) = of(cx, seat)? else {
+        return Ok(true);
+    };
+    cx.pull(ViewId::Chars)?;
+    let v = cx.d.view();
+    Ok(chars::get(&v, usize::from(o.slot)).is_none_or(|e| {
+        !bans.cover(&Candidate {
+            sig: u128::from_le_bytes(e.signature),
+            mana_value: e.mana_value,
+            ..Candidate::default()
+        })
+    }))
+}

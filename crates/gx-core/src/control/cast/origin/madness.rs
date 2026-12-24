@@ -125,5 +125,9 @@ pub(in crate::control::cast) fn payable<
     spell.cost = cost(prog, card, face, &spell).unwrap_or(c);
     apply_x(prog, card, face, &mut spell);
     spell.timing = Timing::Instant;
-    super::testable(cx, seat, (slot, card), &spell, false, face)
+    // CR 101.2, 601.3: "can't" beats the permission.
+    let asked = (card, face, super::MADNESS);
+    super::super::ban::casting(cx, seat, asked, spell.x != 0, |cx| {
+        super::testable(cx, seat, (slot, card), &spell, false, face)
+    })
 }

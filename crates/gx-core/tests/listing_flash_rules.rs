@@ -82,6 +82,11 @@ impl Program for Book {
     fn has_flash_for(&self) -> bool {
         self.grants
     }
+    /// Kept, as a real program does: no rule of this one forbids a cast (CR
+    /// 601.3), so a listing makes no walk for one.
+    fn rare(&self) -> u32 {
+        gx_prog::rare::STATE
+    }
     fn has_play_permits(&self) -> bool {
         self.plays
     }

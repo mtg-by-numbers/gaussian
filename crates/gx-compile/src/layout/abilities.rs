@@ -395,6 +395,9 @@ pub(super) fn abilities<'a>(
 
 /// Compiles a replacement or prevention ability onto `row` (CR 614.1, 615.1).
 fn repl_row(r: &gx_ir::ability::Repl, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
+    if let gx_ir::ability::Repl::CantCast { who, spells } = r {
+        return crate::player_rule::ban((*who, spells), st, &mut row.player_rules);
+    }
     let mut pf =
         crate::replace::ProgFilters::with_conds(st, &mut row.repl_filters, &mut row.repl_conds);
     crate::replace::row(r, &mut row.repl, &mut pf)

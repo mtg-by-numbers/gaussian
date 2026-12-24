@@ -1,0 +1,28 @@
+# Four seats. p1 controls a real creature with "you can't cast noncreature spells". A sorcery with
+# flashback in p1's graveyard is not offered: "can't" beats the permission to cast it from there (CR
+# 101.2, 702.34a). p1's commander, a creature card in the command zone, is (CR 903.8).
+scenario a-real-ban-covers-casts-from-the-graveyard-and-the-command-zone
+cites 601.3 101.2
+source cr-rule 601.3
+seats 4
+format commander
+tag cast prohibition zones commander oracle multiplayer
+def "Card A" oracle 5b04a337-3152-481e-973f-a11dbd615f93
+def "Card B" oracle cd1677e4-c356-43cd-9766-5fb8a1e64249
+def "Card C" oracle 4bbc5df9-60d7-46c1-8856-91c9c74abf18
+
+[setup]
+commander p1 "Card C" as @commander
+card p1 battlefield "Card A"
+card p1 graveyard "Card B" as @back
+mana p1 {7}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @back as flashback
+castable @commander
