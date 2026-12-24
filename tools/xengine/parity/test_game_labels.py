@@ -7,6 +7,7 @@ import gzip
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -21,6 +22,27 @@ HEAD = "# engine={} commit=t policy=canon-fixed view=masked start=" + "0" * 63 +
 # Seat 1 holds the land (ref 144) and the creature (ref 145).
 DECK = "3 Card A\n1 Card B\n1 The Land\n1 The Creature\n"
 SEATS = [{"deck": "a.txt", "hand": [0, 1, 2], "library": [3, 4, 5]}, {"deck": "b.txt", "hand": [4, 5, 0], "library": [1, 2, 3]}]
+
+
+def slurp(*path):
+    with open(os.path.join(HERE, *path), encoding="utf-8") as fh:
+        return fh.read()
+
+
+ROWS = gl.table(slurp("game-labels.tsv"))
+# `canon_map.rs`, KNOWN_FAULTS: (issue, hash of the card's name).
+FAULTS = [(i, int(h.replace("_", ""), 16)) for i, h in
+          re.findall(r"KnownFault \{ issue: (\d+), card: 0x([0-9a-f_]+)", slurp("..", "third-party", "canon_map.rs"))]
+LINK = os.path.join(HERE, "..", "..", "..", ".cards", "oracle-grammar")
+RELEASE = next((d for d in (os.environ.get("GX_ORACLE_DIR"), LINK)
+                if d and os.path.exists(os.path.join(d, "oracle-source.jsonl.gz"))), None)
+
+
+def fnv(name):
+    h = 0xCBF29CE484222325
+    for b in name.encode():
+        h = (h ^ b) * 0x100000001B3 % 2**64
+    return h
 
 
 def code(act, ref=0):
@@ -117,6 +139,14 @@ class Labels(unittest.TestCase):
                           "g1\tstopped\tstall\tgaussian k=1 apply: Emit(Stale(88))",
                           "# 2 gaussian apply: Emit(Stale(N))"])
 
+    def test_a_game_that_used_a_workaround_says_so(self):
+        used = "J\t0\t1\t6129\t0\t20\n"
+        self.assertEqual(self.lines((OURS, OURS + used + used), (OURS, picks(20, 16) + used), (OURS, OURS)),
+                         ["g0\tused\t#6129\t2 equal", "g1\tused\t#6129\t1 different",
+                          "# 2 games used the workaround of #6129, 1 of them equal"])
+        self.assertEqual(self.lines((OURS, OURS + used), flags=["--json"]),
+                         [json.dumps({"gid": "g0", "status": "used", "label": "#6129", "detail": "1 equal"})])
+
     def test_the_hash_is_the_contracts(self):
         # `canon.rs`, options_hash: FNV-1a 64 of each code's little-endian bytes; the empty list is the offset basis.
         self.assertEqual(gl.options_hash([]), 0xCBF29CE484222325)
@@ -126,6 +156,22 @@ class Labels(unittest.TestCase):
     def test_the_tracked_table_reads(self):
         with open(os.path.join(HERE, "game-labels.tsv")) as fh:
             self.assertEqual(gl.table(fh.read()), [("6129", "pick", LAND), ("6130", "cast", CREATURE)])
+
+    def test_every_fault_worked_round_is_a_row_of_the_table(self):
+        self.assertEqual({i for i, _ in FAULTS} - {"6129", "6130"}, set())
+        self.assertIn("6129", {i for i, _ in FAULTS})
+
+    @unittest.skipUnless(RELEASE, "no card data release (tools/cards/fetch.sh)")
+    def test_the_faults_worked_round_are_not_in_our_card_data(self):
+        """The card a workaround names is the one of its issue's row, and gaussian's data does not share the fault."""
+        rows = {i: o for i, _, o in ROWS}
+        with gzip.open(os.path.join(RELEASE, "oracle-source.jsonl.gz"), "rt", encoding="utf-8") as fh:
+            cards = {c["oracle_id"]: c for c in map(json.loads, (l for l in fh if any(o in l for o in rows.values())))}
+        for issue, key in FAULTS:
+            card = cards[rows[issue]]
+            self.assertEqual(fnv(card["name"]), key, f"#{issue}: {rows[issue]}")
+            if issue == "6129":
+                self.assertEqual(card["type_line"], "Land")
 
 
 if __name__ == "__main__":

@@ -2699,6 +2699,21 @@ fn idle_floating_mana_pays_only_a_filter() {
     assert!(idle_floats(&[1, 0, 0, 0, 0, 0], &listed).is_empty());
 }
 
+/// #6129: the legend rule is answered in silence only where every card asked about is the land of that issue; a pair with
+/// another card, or of another card, is posed. Each use is a `J` record. (`parity/test_game_labels.py` checks the
+/// table against gaussian's card data.)
+#[test]
+fn only_the_known_land_is_taken_out_of_the_legend_rule() {
+    let land = KNOWN_FAULTS.iter().find(|f| f.issue == 6129).unwrap().card;
+    let other = card_name_key("Some Legend");
+    assert!(legend_rule_misread([land, land].into_iter()));
+    for cards in [&[land, other][..], &[other, land], &[other, other], &[]] {
+        assert!(!legend_rule_misread(cards.iter().copied()), "{cards:?}");
+    }
+    assert!(!known_fault(6130, land), "one fault of a card is no other");
+    assert_eq!(worked_round_line(3, 7, 6129, 1, 160), "J\t3\t7\t6129\t1\t160");
+}
+
 /// #6122: a play taken back is one `T` line that says who took it back and what was asked in between; a play that was
 /// made writes nothing.
 #[test]

@@ -910,6 +910,20 @@ class FollowAndPayFixtures(unittest.TestCase):
         with self.assertRaises(parity.ParseError):
             parity.parse_trace("a.tsv", self.HEAD + body + row.format("nobody"))
 
+    def test_a_fault_worked_round_is_side_data_and_counted(self):
+        body = "S\t0\t0\t0000000000000010\n" + self.D0 + "E\t0\t0\t5\t1\t1\t0\n"
+        trace = parity.parse_trace("a.tsv", self.HEAD + body + "J\t0\t3\t6129\t1\t160\n" * 2)
+        game, plain = trace["games"][0], parity.parse_trace("a.tsv", self.HEAD + body)["games"][0]
+        self.assertEqual(game["J"], [("J", 0, 3, 6129, 1, 160)] * 2)
+        self.assertEqual(game["stream"], plain["stream"])
+        self.assertNotIn("worked_round", parity.compare_game(plain, plain))
+        res = parity.compare_game(plain, game)
+        self.assertEqual((res["status"], res["worked_round"]), ("identical", {"6129": 2}))
+        self.assertEqual(parity.engine_stats(trace)["worked_round_games"], {"6129": 1})
+        for bad in ("J\t0\t3\t0\t1\t160\n", "J\t0\t3\t6129\t1\n"):
+            with self.assertRaises(parity.ParseError):
+                parity.parse_trace("a.tsv", self.HEAD + body + bad)
+
     def test_left_out_payable_at_the_divergence_is_its_own_count(self):
         body = "S\t0\t0\t0000000000000010\n" + self.D0 + "E\t0\t0\t5\t1\t1\t0\n"
         row = "N\t0\t{}\t4\t1\t3\t16\t0\t0\t{}\n"

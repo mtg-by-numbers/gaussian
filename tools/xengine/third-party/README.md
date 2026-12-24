@@ -113,6 +113,10 @@ Of an additional cost with two ways, one that is a behold is taken only when the
 it always and takes the cast back afterwards.
 With `--trace-verbose` a cast or activation that is taken back is a `T` record at the next priority decision
 (`canon_map::Play`; `parity.py` lists its fields): who gave it up, and each question in between with the glue's answer.
+A fault of partner B's own card data is worked round only for the card `canon_map::KNOWN_FAULTS` names (by a hash of its name; the
+Oracle id is the issue's row of `parity/game-labels.tsv`), and each use is a `J` record. #6129: the legend rule asked over
+copies of a land that is not legendary is answered with no decision; partner B still puts the other copy into the graveyard,
+so the boards differ from there on.
 `{X}` is offered over the values that
 can be paid (a cost reduction is taken off the total that holds X's value, CR 601.2f) and, where a target's mana value is `X`, have a target. Partner B's own bounds of the announcement hold too (no
 more than the legal targets of an "X target"; the X of a cost no mana symbol shows). A multikicker or squad cost is announced

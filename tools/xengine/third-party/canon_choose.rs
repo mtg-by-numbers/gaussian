@@ -55,6 +55,11 @@ impl Canon {
             // All of them, but their owner orders what goes on a library (CR 401.4).
             return Some(Answer::Cards(self.put_order(game, me, &why, all)));
         }
+        if let Some(keep) = misread_legend(game, request) {
+            let kept = self.r(keep.first().copied());
+            self.sess.side(&worked_round_line(self.sess.game, self.sess.k, 6129, me.0, kept));
+            return Some(Answer::Cards(keep));
+        }
         let mut chosen: Vec<ObjectId> = Vec::new();
         loop {
             // Creatures tapped for their power: crew and saddle's total (partner B's choice of cards whose goal is power), or
@@ -1050,6 +1055,24 @@ fn forced_pick(game: &Game, request: &Request) -> Option<Vec<ObjectId>> {
             return None;
         }
         chosen.push(open[0]);
+    }
+}
+
+/// The answer to the legend rule (CR 704.5j) where partner B asks it only because its data reads a land as legendary
+/// (`canon_map::legend_rule_misread`, #6129): the first copy it lets be kept. `None` for every other request.
+/// Partner B still puts the other copy into the graveyard, where gaussian keeps both.
+fn misread_legend(game: &Game, request: &Request) -> Option<Vec<ObjectId>> {
+    let RequestKind::ChooseCards { purpose: Purpose::KeepLegend, cards, .. } = &request.kind else { return None };
+    if !legend_rule_misread(cards.iter().map(|&c| card_name_key(game.cards.get(game.state.obj(c).card).name))) {
+        return None;
+    }
+    let mut chosen: Vec<ObjectId> = Vec::new();
+    loop {
+        let (listed, v) = selection_verdict(game, request, &chosen)?;
+        if v.complete {
+            return Some(chosen);
+        }
+        chosen.push(listed.iter().enumerate().find(|&(i, c)| v.addable.get(i) && !chosen.contains(c)).map(|(_, &c)| c)?);
     }
 }
 

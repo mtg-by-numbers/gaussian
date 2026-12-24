@@ -6,13 +6,18 @@ DIR holds one batch: `gx.trace` (written with `--trace-verbose`: its `O` rows li
 batch writes it), `start.jsonl` and `decks/`. `--gids` names game n of the traces by the file's line n. `--cards` is the card-data
 release (`oracle-source.jsonl.gz`), read only when a game has the shape of a row of `game-labels.tsv`.
 
-Prints one line per game that is not equal and has something to say, tab-separated (JSON lines with `--json`):
+Prints one line per game that is not equal and has something to say, or that used a workaround, tab-separated (JSON lines with `--json`):
 
     GID  different  #ISSUE   ORACLE-ID          the first difference is the one that issue describes: the options its
                                                 shape gives partner B have the number and the hash partner B wrote
+    GID  used       #ISSUE   N equal|different|excluded
+                                                partner B's adapter worked round that fault of its card data N times
+                                                (`J` records); the last word is the comparison's result
     GID  stopped    REASON   SIDE k=K TEXT      an engine or its adapter stopped (`X` stall, error, refused, panic)
 
-then `# N TEXT` for each kind of stop, most frequent first, numbers in the text read as N. A label changes no count: a
+then `# N games used the workaround of #ISSUE, M of them equal`, and `# N TEXT` for each kind of stop, most frequent
+first, numbers in the text read as N. An equal game with a use says nothing about that fault, and what differs after a
+use may come from it. A label changes no count: a
 labelled game is still different, a stopped one still excluded. Cards are named by Oracle id, never by name.
 
 A ref's card is the deal's (ref 16 + 128 * seat + place in hand then library), as partner B's `R` rows relabel it:
@@ -117,8 +122,8 @@ def oracle_names(release, ids):
 
 
 def read(gx, tp):
-    """(stops, firsts): {game: (reason, side, k, text)} and {game: (gaussian's `D` row at the first difference, its
-    options, partner B's `D` row, partner B's shuffles)}."""
+    """(stops, firsts, used): {game: (reason, side, k, text)}, {game: (gaussian's `D` row at the first difference, its
+    options, partner B's `D` row, partner B's shuffles)} and {(game, issue): (workaround uses, result)}."""
     pg = [parity.parse_trace(n, matched.strip(t))["games"] for n, t in (("gaussian", gx), ("third-party", tp))]
     shuffles = collections.defaultdict(list)
     for line in tp.splitlines():
@@ -126,10 +131,12 @@ def read(gx, tp):
             r = parity.parse_line(line)
             shuffles[r[1]].append(r)
     ours = options(gx)
-    stops, firsts = {}, {}
+    stops, firsts, used = {}, {}, {}
     for g in sorted(set(pg[0]) & set(pg[1])):
         a, b = pg[0][g], pg[1][g]
         res = parity.compare_game(a, b)
+        for issue, n in res.get("worked_round", {}).items():
+            used[(g, issue)] = (n, {"identical": "equal", "diverged": "different"}.get(res["status"], res["status"]))
         if res["status"] == "excluded" and res.get("reason") in STOPS:
             side, k = next((n, r[2]) for n, s in (("gaussian", a), ("partner B", b)) for r in s["stream"]
                            if r[0] == "X" and r[4:5] == (res["detail"],))
@@ -139,7 +146,7 @@ def read(gx, tp):
             ra, rb = (s["stream"][i] if i < len(s["stream"]) else ("",) for s in (a, b))
             if ra[0] == rb[0] == "D":
                 firsts[g] = (ra, ours.get((g, ra[2]), []), rb, shuffles[g])
-    return stops, firsts
+    return stops, firsts, used
 
 
 def labels(firsts, rows, starts, decks, names):
@@ -162,7 +169,7 @@ def main(argv):
     a = ap.parse_args(argv)
     gids = slurp(a.gids).split() if a.gids else None
     gid = lambda g: gids[g] if gids else str(g)  # noqa: E731
-    stops, firsts = read(slurp(a.dir, "gx.trace"), slurp(a.dir, "tp.trace"))
+    stops, firsts, used = read(slurp(a.dir, "gx.trace"), slurp(a.dir, "tp.trace"))
     rows = table(slurp(_HERE, "game-labels.tsv"))
     named = {}
     if firsts:
@@ -171,10 +178,14 @@ def main(argv):
         decks = {f: deck(slurp(a.dir, "decks", f)) for f in files}
         named = labels(firsts, rows, starts, decks, oracle_names(a.cards, {r[2] for r in rows}))
     out = [(gid(g), "different", "#" + i, o) for g, (i, o) in sorted(named.items())]
+    out += [(gid(g), "used", "#" + i, f"{n} {status}") for (g, i), (n, status) in sorted(used.items())]
     out += [(gid(g), "stopped", why, f"{side} k={k} {t}") for g, (why, side, k, t) in sorted(stops.items())]
     for r in out:
         print(json.dumps(dict(zip(("gid", "status", "label", "detail"), r))) if a.json else "\t".join(r))
     if not a.json:
+        for i in sorted({i for _, i in used}):
+            ends = [status for (_, j), (_, status) in used.items() if j == i]
+            print(f"# {len(ends)} games used the workaround of #{i}, {ends.count('equal')} of them equal")
         kinds = collections.Counter(re.sub(r"\d+", "N", f"{s} {t}") for _, s, _, t in stops.values())
         for t, n in kinds.most_common():
             print(f"# {n} {t}")

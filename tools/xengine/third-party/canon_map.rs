@@ -16,7 +16,7 @@ use std::fmt::Write as _;
 
 use crate::canon::{
     CanonCtx, Projection, CanonFixed, CanonPolicy, CanonRandom, FLAG_KICKED, MAX_SEATS, REF_NONE, ROLLING_INIT, StartGame, act,
-    created_ref, dealt_ref, flag_owner, fnv1a64_update, kind, options_hash, owner_flag, pack, rolling,
+    created_ref, dealt_ref, flag_owner, fnv1a64, fnv1a64_update, kind, options_hash, owner_flag, pack, rolling,
     unpack,
 };
 use crate::trace::{
@@ -177,6 +177,40 @@ pub fn shuffled_cards(before: &[u16], after: &[u16]) -> Option<Vec<u16>> {
 /// game, `k`, turn, seat, act, source ref, `x`, 1 for a kicked cast, 1 where a copy of the game found a payment.
 pub fn left_out_line(game: u32, k: u32, turn: u16, seat: u8, rec: &OptRec, found: bool) -> String {
     format!("N\t{game}\t{k}\t{turn}\t{seat}\t{}\t{}\t{}\t{}\t{}", rec.kind, rec.source, rec.ability, u8::from(rec.kicked), u8::from(found))
+}
+
+/// A card partner B's own data reads otherwise than gaussian's, whose game the glue works round: that card only, and only
+/// the one fault its issue names. Every use is a `J` record ([`worked_round_line`]).
+pub struct KnownFault {
+    pub issue: u32,
+    /// [`card_name_key`] of the card's name; its Oracle id is the issue's row in `parity/game-labels.tsv`.
+    pub card: u64,
+}
+
+pub const KNOWN_FAULTS: [KnownFault; 1] = [
+    // Partner B reads a land without the supertype as legendary and asks the legend rule over two of them (CR 704.5j).
+    KnownFault { issue: 6129, card: 0x896f_eb22_952d_2b58 },
+];
+
+/// How [`KNOWN_FAULTS`] names a card: by a hash, so that no card name is written here.
+pub fn card_name_key(name: &str) -> u64 {
+    fnv1a64(name.as_bytes())
+}
+
+/// Whether `issue` is a fault of partner B's data for `card` ([`card_name_key`]).
+pub fn known_fault(issue: u32, card: u64) -> bool {
+    KNOWN_FAULTS.iter().any(|f| f.issue == issue && f.card == card)
+}
+
+/// Whether the legend rule's question over `cards` ([`card_name_key`]) is only partner B's fault #6129: every one of them is
+/// that land, which is not legendary in gaussian's data. One other card among them, and it is posed as any other.
+pub fn legend_rule_misread(mut cards: impl Iterator<Item = u64>) -> bool {
+    cards.next().is_some_and(|c| known_fault(6129, c)) && cards.all(|c| known_fault(6129, c))
+}
+
+/// The `J` record of one use of the workaround for `issue` by `seat` at the decision count `k`, about the object `source`.
+pub fn worked_round_line(game: u32, k: u32, issue: u32, seat: u8, source: u16) -> String {
+    format!("J\t{game}\t{k}\t{issue}\t{seat}\t{source}")
 }
 
 /// A cast or activation being made: what is asked and answered until the next priority decision, for the `T` record of
