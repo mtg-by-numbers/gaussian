@@ -277,6 +277,25 @@ pub(crate) fn entering_info<G: EmitStore + ?Sized>(
     Some(ent)
 }
 
+/// The seat that controls the card in `slot` once the move `ev` has put it onto a battlefield of
+/// `n` seats, as `Regions::enter_under` and `zone::reset_transient` write it. A resolving spell keeps
+/// its controller (CR 608.3), otherwise it is the seat the move names ([`named_seat`]) or else the owner's.
+/// Every test of the entering object as it would exist there reads it (CR 614.12).
+pub(super) fn enters_under(n: usize, slot: &Slot, ev: &Event) -> u8 {
+    if slot.zone == zone::stack(n) {
+        slot.controller()
+    } else {
+        named_seat(n, ev).unwrap_or(slot.owner())
+    }
+}
+
+/// The seat of `n` that the move `ev` names for what it puts onto the battlefield: the player an effect
+/// puts it under (CR 110.2a, 400.6), or the one who plays the land, whoever owns it (CR 305.1).
+pub(super) fn named_seat(n: usize, ev: &Event) -> Option<u8> {
+    let names = [Cause::Effect as u8, Cause::Play as u8].contains(&ev.cause);
+    (names && usize::from(ev.seat()) < n).then(|| ev.seat())
+}
+
 fn printed_info<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
@@ -296,18 +315,7 @@ fn printed_info<G: EmitStore + ?Sized>(
     }
     let r = g.regions();
     let slot = r.slots.get(si)?;
-    // CR 110.2a, 608.3: the seat the move makes the controller is the one
-    // `zone::reset_transient` writes — the resolving spell's controller from
-    // the stack, the card's owner for every other move. Grants are tested
-    // against it (CR 614.12: as it would exist on the battlefield).
-    let ctl = if slot.zone == zone::stack(r.n) {
-        slot.controller()
-    } else if ev.cause == Cause::Effect as u8 && usize::from(ev.seat()) < r.n {
-        // CR 110.2a, 400.6: an effect names the seat it enters under.
-        ev.seat()
-    } else {
-        slot.owner()
-    };
+    let ctl = enters_under(r.n, slot, ev);
     if slot.status & status::FACE_DOWN != 0 && slot.zone == zone::stack(r.n) {
         return Some(Entering::face_down(prog, slot.down, ctl));
     }
