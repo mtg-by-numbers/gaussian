@@ -1144,6 +1144,14 @@ an effect or a prohibition whose source is among it (CR 611.3b, 614.17; "can't b
 loss of abilities, a change of types), or one that is worked out anew from other objects. It asks
 what could change, not whether that helps, so some colours stay listed for nothing.
 
+Some conditions stay as they are while a player only taps permanents, gains or loses life and adds
+mana (`question::changes`): how many permanents with certain types, colours, abilities or names a
+player controls, whether they control a commander, and what is in a graveyard. Where nothing can
+leave its zone for mana, those switch nothing on, and a no stands. All others are in doubt: a
+condition on life, on what is tapped, on power, on counters, on a hand or on the turn. So are all
+of them while a mana ability is under way, for a card cast from a graveyard (CR 601.2a), and where
+an effect replaces the damage, the loss or the gain of life of a mana ability (CR 614.1a).
+
 A mana ability whose own cost is being paid is not in the question: its source is tapped or it is
 off. What that cost can still take is named beside the question (`question::hand`), and counts as
 able to leave. An object offered for that cost whose going could itself turn something on is never

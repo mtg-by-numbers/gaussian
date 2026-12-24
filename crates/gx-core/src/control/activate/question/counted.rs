@@ -127,17 +127,19 @@ fn reads(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32], tap: bool)
 
 /// Whether what `f` passes on the battlefield stays the same while permanents are only tapped.
 fn still(f: &Filter) -> bool {
+    taken_to_stay() || f.only_zone(zone_bit::BATTLEFIELD) && lasting(f)
+}
+
+/// Whether `f` reads only what a permanent keeps while permanents are tapped and life changes: its
+/// types, colours, controller, name and abilities, not its power, status or counters.
+pub(in crate::control) fn lasting(f: &Filter) -> bool {
     let chars = cf::CHARS_TYPES
         | cf::CHARS_SUBTYPES
         | cf::CHARS_COLORS
         | cf::CHARS_CONTROLLER
         | cf::CHARS_ABILITIES
         | cf::CHARS_COPY;
-    if taken_to_stay() {
-        return true;
-    }
-    f.only_zone(zone_bit::BATTLEFIELD)
-        && f.chars_reads & !chars == 0
+    f.chars_reads & !chars == 0
         && f.self_reads & !(facet::ZONE | facet::OWNER) == 0
         && f.ctx_reads & !(facet::CONTROLLER | facet::ZONE) == 0
         && !f
