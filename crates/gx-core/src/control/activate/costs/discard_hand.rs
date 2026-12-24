@@ -16,8 +16,8 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
-use super::super::super::step::{self, Proposed};
-use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::super::super::step;
+use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{PART, Paid};
 
 /// How many cards `seat` holds.
@@ -39,7 +39,8 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 }
 
 /// Discards the whole hand of `seat` as one batch and moves past the leg
-/// (`nx`). A batch every row of which a replacement skips fails the cost.
+/// (`nx`). A batch that an effect
+/// that says "can't" stops fails the cost.
 pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -65,8 +66,5 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         step::stage(cx, i, Event::zone_move(0, o.to_u32(), to, Cause::Discard))?;
     }
     // CR 118.3: no cards is nothing to move, and the cost is paid.
-    Ok(match step::propose(cx, f.at, take)? {
-        Proposed::Done(0) if take > 0 => Paid::Fail,
-        _ => Paid::On(Flow::Continue),
-    })
+    super::propose_all(cx, f, take)
 }

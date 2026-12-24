@@ -19,8 +19,8 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::ViewId;
 
 use super::super::super::combat::{SlotSet, members};
-use super::super::super::step::{self, Proposed};
-use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::super::super::step;
+use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::pick::{Who, each_unordered};
 use super::{PART, Paid, discard_hand, moved};
 use crate::control::activate::SLOT_WORDS;
@@ -88,8 +88,5 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         step::stage(cx, take, gone)?;
         take += 1;
     }
-    Ok(match step::propose(cx, f.at, take)? {
-        Proposed::Done(0) if take > 0 => Paid::Fail,
-        _ => Paid::On(Flow::Continue),
-    })
+    super::propose_all(cx, f, take)
 }

@@ -19,6 +19,9 @@ group! {
     /// A sacrifice payment modified by a replacement effect is treated as
     /// unpaid and rolls back the activation (CR 118.11 broken).
     ModifiedPaymentUnpaid,
+    /// A cost whose event a replacement effect replaces by nothing counts as
+    /// unpaid, so its object is asked for again (CR 118.11 broken).
+    ReplacedByNothingUnpaid,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +30,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TypeChoiceOffersAnySubtype, "type-choice-offers-any-subtype"),
     (M::SacrificeCostLeavesObject, "sacrifice-cost-leaves-object"),
     (M::ModifiedPaymentUnpaid, "modified-payment-unpaid"),
+    (
+        M::ReplacedByNothingUnpaid,
+        "payment-replaced-by-nothing-unpaid",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -66,6 +73,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-sacrifice-exiled-instead-by-a-counter-still-pays",
         ],
     ),
+    (
+        M::ReplacedByNothingUnpaid,
+        &["118.11"],
+        &[
+            "a-mana-ability-whose-sacrifice-is-replaced-by-nothing-still-gives-its-mana",
+            "a-mana-ability-that-sacrifices-another-goblin-replaced-by-nothing-still-gives-its-mana",
+            "a-cost-that-sacrifices-every-land-replaced-by-nothing-is-paid",
+            "a-cost-that-discards-the-hand-replaced-by-nothing-is-paid",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -74,4 +91,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TypeChoiceOffersAnySubtype, "gx-core::control::choose"),
     (M::SacrificeCostLeavesObject, "gx-core::control::activate::costs"),
     (M::ModifiedPaymentUnpaid, "gx-core::control::activate::costs"),
+    (M::ReplacedByNothingUnpaid, "gx-core::control::activate::costs"),
 ];

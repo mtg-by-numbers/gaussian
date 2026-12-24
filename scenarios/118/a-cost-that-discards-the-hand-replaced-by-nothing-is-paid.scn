@@ -1,0 +1,30 @@
+# The same for a cost that discards the whole hand (CR 118.11), of a real card (Oracle id
+# 9e2e3272-d4e1-4329-b1d2-f393b3511b82). A test card keeps each discarded card in the hand.
+scenario a-cost-that-discards-the-hand-replaced-by-nothing-is-paid
+cites 118.11
+source cr-rule 118.11
+seats 2
+format duel
+tag activate cost replacement oracle
+def "Card A" oracle 9e2e3272-d4e1-4329-b1d2-f393b3511b82
+def "Card B" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p2 battlefield "Stub Drop Discard" as @guard
+card p1 battlefield "Card A" as @source
+card p1 hand "Card B" as @object
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{R}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @source 1
+
+[actions]
+p1 activate @source ability 1
+
+[expect]
+zone @object hand
+stack 1

@@ -1,0 +1,29 @@
+# A cost that a replacement effect changes is still paid (CR 118.11), when it is changed to nothing
+# too. A real artifact makes two mana for the sacrifice of a creature (Oracle id
+# 4d18bcba-a346-445e-a182-6cc30b7e066d). A test card replaces the creature's move to the graveyard
+# by nothing: the creature stays, and the mana is there.
+scenario a-mana-ability-whose-sacrifice-is-replaced-by-nothing-still-gives-its-mana
+cites 118.11
+source cr-rule 118.11
+seats 2
+format duel
+tag activate cost mana replacement sacrifice oracle
+def "Mana Maker" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Plain Victim" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stub Drop Die" as @guard
+card p1 battlefield "Mana Maker" as @source
+card p1 battlefield "Plain Victim" as @victim
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @source
+p1 choose @victim
+
+[expect]
+pool p1 2
+zone @victim battlefield

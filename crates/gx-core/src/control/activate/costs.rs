@@ -36,6 +36,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::ViewId;
 
 use super::super::combat::members;
+use super::super::step::{self, Proposed};
 use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
 use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -520,10 +521,14 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })))
 }
 
-/// Proposes one event through `act` (D4). `Ok(false)` when no row was emitted
-/// or every one was skipped (a `class::CANT` replacement, CR 614.17c), so the
-/// event did not happen; a batch waiting in a `Replace` frame reports `true`,
-/// since that frame decides its rows when it resolves.
+/// Proposes one event through `act` (D4) and says whether it pays. It does when a replacement
+/// effect changed it, to nothing too (CR 118.11), and not when an effect that says "can't" stopped
+/// it (`class::CANT`, CR 614.17c) or no row was emitted; a batch waiting in a `Replace` frame
+/// reports `true`, since that frame decides its rows when it resolves.
+///
+/// A move that is impossible (a token that has left the battlefield, CR 111.8) sets the same mark,
+/// `SKIPPED`, as one that was replaced by nothing. No cost moves such an object: what pays is
+/// looked up where it lies.
 fn emit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -543,10 +548,44 @@ fn emit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             {
                 return Ok(false);
             }
-            emitted > 0 && result & crate::replace::result::SKIPPED == 0
+            if result & crate::replace::result::SKIPPED == 0 {
+                emitted > 0
+            } else {
+                dropped_pays(cx, ev)?
+            }
         }
         act::Acted::Suspended { .. } => true,
     })
+}
+
+/// Whether the dropped event `ev` of a cost pays it: replaced by nothing it does (CR 118.11),
+/// stopped by an effect that says "can't" it does not (CR 614.17c).
+fn dropped_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ev: &Event,
+) -> Result<bool, StepError> {
+    // Engine point (CR 118.11): wrong, a payment replaced by nothing is no payment.
+    Ok(!gx_state::mutant::on("payment-replaced-by-nothing-unpaid") && !tap::forbidden(cx, ev)?)
+}
+
+/// Proposes the first `n` staged events of a cost as one batch: the leg is paid, but for a batch
+/// of which nothing happened because an effect says "can't" ([`dropped_pays`] of each).
+fn propose_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    n: usize,
+) -> Result<Paid, StepError> {
+    if step::propose(cx, f.at, n)? == Proposed::Done(0) {
+        for i in 0..n {
+            let Some(&ev) = cx.env.staged.get(i) else {
+                break;
+            };
+            if !dropped_pays(cx, &ev)? {
+                return Ok(Paid::Fail);
+            }
+        }
+    }
+    Ok(Paid::On(Flow::Continue))
 }
 
 /// The leg the frame's `part` names, if it is a chosen one.

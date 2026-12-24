@@ -242,18 +242,29 @@ pub(super) fn cant_event<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         slot: si as u16,
         incarnation: inc,
     };
+    forbidden(cx, &make(0, obj.to_u32())).unwrap_or(false)
+}
+
+/// Whether a `class::CANT` replacement drops `ev` (CR 614.17c); the error of a view that cannot be
+/// read.
+pub(super) fn forbidden<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ev: &Event,
+) -> Result<bool, StepError> {
+    cx.pull(ViewId::Chars)?;
+    cx.pull(ViewId::ReplIndex)?;
+    let idx = repl_index::read(&*cx.d).map_err(crate::control::derive_error)?;
     let ch = cx.d.view();
-    let ev = make(0, obj.to_u32());
     let cand = crate::replace::probe(
         cx.g,
         cx.env.derive.prog,
         &idx,
         &ch,
-        &ev,
+        ev,
         &repl_index::EMPTY,
         &[],
     );
-    !repl_index::is_empty(&cand) && crate::replace::narrow(&idx, &cand).1
+    Ok(!repl_index::is_empty(&cand) && crate::replace::narrow(&idx, &cand).1)
 }
 
 /// Pays one pick of a [`leg::TAP_UNTAPPED`] leg (CR 602.2b, 601.2h): the
