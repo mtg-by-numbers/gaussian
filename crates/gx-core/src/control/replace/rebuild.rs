@@ -97,6 +97,8 @@ fn load_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// ([`keyed::PlaceTracker`]). `Scratch`'s replacement buffer is returned before the
 /// departure batch runs (the departure batch may take phase 1 itself).
 pub(in crate::control) struct Keys {
+    /// Where the frame is: [`super::super::leave`] finds it again after the departure.
+    pub(in crate::control) at: u16,
     pub(super) entries: Entries,
     pub(super) applied_union: Bits,
     /// Bit `i`: row `i` of the frame had every operand live before the
@@ -176,6 +178,10 @@ impl Keys {
     /// `Replace` frame whose choice is pending (or an entry-choice `Choose`
     /// atop `Replace(ENTRY)`), else `None` without touching `Scratch`. On a
     /// departure only.
+    ///
+    /// The choice may not be posed yet: a departure right before this one built
+    /// the frame again, and its choice is posed only when the game goes on
+    /// ([`rebuilt`]). A `Replace` frame on top is keyed then too.
     pub(in crate::control) fn before<
         J: Journal,
         L: FullLog + ?Sized,
@@ -184,10 +190,15 @@ impl Keys {
     >(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
     ) -> Result<Option<Self>, StepError> {
-        let Some(d) = cx.decision()? else {
-            return Ok(None);
-        };
-        let Some(top) = cx.top().filter(|t| t.at == d.frame) else {
+        let posed = cx.decision()?.map(|d| d.frame);
+        let Some(top) = cx.top().filter(|t| match posed {
+            Some(at) => t.at == at,
+            // Engine point (CR 800.4a): wrong, a second leaver's rows stay when no choice is posed.
+            None => {
+                t.kind == FrameKind::Replace
+                    && !gx_state::mutant::on("second-leaver-keeps-its-rows")
+            }
+        }) else {
             return Ok(None);
         };
         let Some(f) = entry_replace_frame(cx, top) else {
@@ -235,6 +246,7 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let entries = collect_entries(cx, &applied_union)?;
     Ok(Keys {
+        at: f.at,
         entries,
         applied_union,
         held,

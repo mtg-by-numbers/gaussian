@@ -1,0 +1,54 @@
+# A spell lets each player put a permanent card from their hand onto the battlefield, all at the same time.
+# Two lands ask their players to reveal a card, and the third player's creature asks for a creature type. The
+# second player leaves and then the first, before anything else happens. Their lands leave with them, and the
+# third player is asked and puts the creature down (CR 800.4a).
+scenario two-players-leave-at-once-while-their-lands-ask-as-they-enter
+cites 800.4
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave replace oracle
+def "Card A" oracle b83a3ba0-249e-4c39-bbf0-cb005413f7d2
+def "Card B" oracle 458d2b12-f578-4392-98d3-c3bc83f316c4
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card D" oracle 53c730c6-2f8c-4af8-b400-b9d573a71e60
+
+[setup]
+card p1 hand "Card A" as @put
+card p1 hand "Card B" as @one
+card p1 hand "Card C"
+card p2 hand "Card B" as @two
+card p2 hand "Card C"
+card p3 hand "Card D" as @three
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{U}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @put
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @one
+p2 choose @two
+p3 choose @three
+p2 concede
+p1 concede
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose Construct
+
+[expect]
+zone @three battlefield
+lost p1
+lost p2
+alive p3
+alive p4

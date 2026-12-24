@@ -1,0 +1,35 @@
+# Four seats. The second player draws, two of their replacement effects apply, and
+# they are asked which one does. The third player leaves and then the second, before
+# anything else happens. The draw went with its player: nobody is asked about it, and
+# the first player has priority (CR 800.4a, 616.1).
+scenario a-bystander-and-then-the-player-who-chooses-a-replacement-leave-at-once
+cites 800.4
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave replace
+
+[setup]
+card p2 battlefield "Stub Draw Two"
+card p2 battlefield "Stub Draw To Life"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p2 1
+
+[expect]
+decision p2 choose
+
+[actions]
+p3 concede
+p2 concede
+
+[expect]
+lost p2
+lost p3
+decision p1 priority main1
