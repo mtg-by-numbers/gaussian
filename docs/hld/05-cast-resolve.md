@@ -1072,10 +1072,24 @@ before the activation. The rules also allow the activation first and that mana a
 window (CR 605.3a), which differs only when that mana gives up the ability's own source (CR
 113.7a): where another ability can, the question is noted (`left::FED`).
 
-Damage a mana ability deals and life it loses besides are not counted: they never help, so a no
-stands. Where life is paid too, a yes is unknown if the plan's abilities take more of it than the
-payment leaves (`Use::hurts`, `Asked::sure`, `Why::Hurt`; CR 119.4, 120.3a). That is any amount where
-the amount is no constant, or an effect replaces damage or a loss of life (CR 614.1a). A creature
+Damage a mana ability deals and life it loses besides are not counted by the judge. As a rule they never
+help, so a no stands: lifelink gives back what the damage took. They help where damage of a lifelink
+source takes no life of its player (infect, another recipient or a redirect, CR 120.3b, 614.9), or an
+effect raises a gain, changes a loss of life, or puts more than nothing in the place of damage (CR
+614.1a, 615.5). What one activation leaves its player more (`Use::gives`) is read from the replacement
+loop itself, on the event that the ability would cause, in the best order that player can choose
+(`activate::question::comes`; the loop writes nothing). It counts as nothing where it is not sure: the
+ability's amount is no constant, the damage goes to a target or comes from another source, another player
+chooses, an effect can be declined or is there once. It counts as nothing too while something on the
+battlefield could turn off with a tap or at another life total (CR 611.3a), or an effect changes a
+payment of life (CR 118.3b, 119.4; `comes::steady`).
+Where the answer is no yes, `question::gain` activates each `{T}` ability that gives life first, each once
+its own cost is there, reads the abilities that cost more life than there was, and asks what is left. A
+yes to that is a way to pay (`Why::Gain`), and an attack is offered (CR 508.1i). Anything else changes
+nothing: a no stays a certain no. Where life is paid too, a yes is unknown if the
+plan's abilities take more of it than the payment leaves (`Use::hurts`, `Asked::sure`, `Why::Hurt`;
+CR 119.4, 120.3a). That is any amount where the amount is no constant, or an effect replaces damage or
+a loss of life (CR 614.1a). A creature
 only tapped to help loses nothing. More life still owed than there is (a mana ability took it) is a no.
 
 A card a mana ability sacrifices or discards is there for a graveyard cost paid after it (CR 601.2g,

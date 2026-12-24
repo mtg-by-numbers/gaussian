@@ -1,0 +1,30 @@
+# An attack costs {2}, at 1 life. One source has "{1}, {T}: add two mana" that deals 2 lifelink damage to
+# itself, and "Sacrifice this: add a mana". Another ability costs 3 life. Nothing else makes the {1}: the
+# source would have to be sacrificed first, and then it cannot be tapped (CR 602.2b). So no life comes,
+# and the attack is not listed (CR 508.1i).
+scenario an-attack-stays-hidden-when-only-its-own-source-could-pay-for-the-life
+cites 508.1i 119.4 602.2b
+source cr-rule 508.1i
+seats 2
+format duel
+tag combat mana life
+def "Pain Bat" creature 1/9 keywords lifelink activated {1}{T} "ADD_MANA ctx.controller, k0; DEAL_DAMAGE ctx.self, ctx.self, #2; RET" adds {R}{R} activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} cost sacrifice this
+def "Blood Coin" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 3
+def "Toll Boar" creature 2/2 attack-cost "{2}" self
+
+[setup]
+life p1 1
+card p1 battlefield "Pain Bat" as @bat
+card p1 battlefield "Blood Coin" as @coin
+card p1 battlefield "Toll Boar" as @boar
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+not-offered attack @boar p2

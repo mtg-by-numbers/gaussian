@@ -54,8 +54,10 @@ impl Asked {
     pub(in crate::control) fn used(&self, slot: u16, i: u8) -> Option<Used> {
         let at = self.row(slot, i)?;
         let u = *self.uses.get(at)?;
-        let asked = self.spent(at, &u)?;
+        let mut asked = self.spent(at, &u)?;
         let bit = 1u32 << (u.obj & 31);
+        // The life it could give is still to come, though its source is tapped (CR 120.3f).
+        asked.due = u.gives;
         let me = (if u.tap { bit } else { 0 }, if u.leaves { bit } else { 0 });
         let yard = u.takes.iter().any(|t| t.n != 0 && t.how == How::Yard);
         let buries = u.leaves || u.takes.iter().any(|t| t.n != 0 && t.how != How::Tap);

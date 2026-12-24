@@ -1,0 +1,34 @@
+# An attack costs {3}, at 2 life. A mana ability of a source with infect and lifelink gives 1 life (CR
+# 120.3b, 120.3f), and two others cost 2 and 1. An effect makes the player lose 1 life more each time, for
+# a cost too (CR 118.3b, 119.4, 614.1a). After the first cost no more than 1 of the 3 life is left, and
+# after the smaller one 1: too little for the other. The attack is not listed (CR 508.1i).
+scenario an-attack-stays-hidden-when-an-effect-raises-the-life-it-costs
+cites 508.1i 119.4
+source cr-rule 508.1i
+seats 2
+format duel
+tag combat mana life
+def "Pain Bat" creature 1/9 keywords lifelink infect activated {T} "ADD_MANA ctx.controller, k0; DEAL_DAMAGE ctx.self, ctx.controller, #1; RET" adds {R}
+def "Blood Coin" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 2
+def "Small Coin" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 1
+def "Leak" artifact replacement lose-life add 1 affected=controller
+def "Toll Boar" creature 2/2 attack-cost "{3}" self
+
+[setup]
+life p1 2
+card p1 battlefield "Pain Bat" as @bat
+card p1 battlefield "Blood Coin" as @coin
+card p1 battlefield "Small Coin" as @small
+card p1 battlefield "Leak"
+card p1 battlefield "Toll Boar" as @boar
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+not-offered attack @boar p2

@@ -1,0 +1,45 @@
+# An attack costs {3}, at 2 life. A mana ability of a source with infect and lifelink gives 1 life (CR
+# 120.3b, 120.3f), and two others cost 2 and 1. An effect makes an opponent lose 1 life more each time
+# (CR 614.1a), and nothing changes for this player: 3 life are paid (CR 119.4) and the attack with them
+# (CR 508.1i, 508.1j). No life is left, and the player loses for that (CR 704.5a).
+scenario an-attack-is-paid-when-only-an-opponent-loses-more-life
+cites 508.1i 508.1j 119.4
+source cr-rule 508.1i
+seats 2
+format duel
+tag combat mana life
+def "Pain Bat" creature 1/9 keywords lifelink infect activated {T} "ADD_MANA ctx.controller, k0; DEAL_DAMAGE ctx.self, ctx.controller, #1; RET" adds {R}
+def "Blood Coin" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 2
+def "Small Coin" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 1
+def "Leak" artifact replacement lose-life add 1 affected=opponent
+def "Toll Boar" creature 2/2 attack-cost "{3}" self
+
+[setup]
+life p1 2
+card p1 battlefield "Pain Bat" as @bat
+card p1 battlefield "Blood Coin" as @coin
+card p1 battlefield "Small Coin" as @small
+card p1 battlefield "Leak"
+card p1 battlefield "Toll Boar" as @boar
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @boar p2
+
+[actions]
+p1 attack @boar p2
+p1 activate @bat ability 0
+p1 activate @small ability 0
+p1 activate @coin ability 0
+
+[expect]
+pool p1 0
+life p1 0
+lost p1

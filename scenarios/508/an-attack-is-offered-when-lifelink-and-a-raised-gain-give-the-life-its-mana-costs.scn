@@ -1,0 +1,40 @@
+# An attack costs {2}, at 1 life. One mana ability deals 1 damage to its player, and its source has
+# lifelink; the other costs 2 life. An effect raises each gain by 1, so the damage takes 1 life and
+# gives 2 back at once (CR 120.3a, 120.3f, 614.1a), before anyone looks at the 0 life between (CR
+# 605.3b, 704.3): 2 life are there for the second ability (CR 119.4) and the attack is listed (CR
+# 508.1i). With the lifelink creature attacking it is tapped and makes no mana: then it is not.
+scenario an-attack-is-offered-when-lifelink-and-a-raised-gain-give-the-life-its-mana-costs
+cites 508.1i 120.3f
+source cr-rule 508.1i
+seats 2
+format duel
+tag combat mana life
+def "Pain Bat" creature 1/1 keywords lifelink activated {T} "ADD_MANA ctx.controller, k0; DEAL_DAMAGE ctx.self, ctx.controller, #1; RET" adds {W}
+def "Blood Coin" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 2
+def "Toll Boar" creature 2/2 attack-cost "{2}" self
+
+[setup]
+life p1 1
+card p1 battlefield "Pain Bat" as @bat
+card p1 battlefield "Blood Coin" as @coin
+card p1 battlefield "Toll Boar" as @boar
+card p1 battlefield "Stub Gain Plus One"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @boar p2
+
+[actions]
+p1 attack @bat p2
+
+[expect]
+decision p1 priority attackers
+attacking @bat
+not-offered attack @boar p2
