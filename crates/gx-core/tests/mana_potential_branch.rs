@@ -34,6 +34,7 @@ use gx_ir::filter::{CardType, Filter, ObjSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::SUBTYPE_CELLS;
+use gx_prog::filter as pf;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Spell, Timing};
@@ -60,6 +61,7 @@ const COND_G: u16 = 5;
 const COND_M: u16 = 6;
 const COND_D: u16 = 7;
 const COND_Y: u16 = 8;
+const COND_U: u16 = 9;
 
 /// The one subtype's id: the first a fresh [`Subtypes`] hands out.
 const DRUID: u16 = 1;
@@ -190,12 +192,33 @@ fn pool_of(r: &Row, i: usize) -> Vec<u32> {
         .collect()
 }
 
+/// The pool of `r`'s ability with one more atom on its filter: "not controlled by the defending
+/// player" (CR 506.2), which a mana count has no answer for.
+fn pool_with_defender(r: &Row) -> Vec<u32> {
+    let mut pool = pool_of(r, 0);
+    let at = r.abilities[0].adds.len();
+    let mut f = pf::Filter::decode(&pool[at..]).expect("the filter ends the pool");
+    f.atoms[usize::from(f.atoms_n)] = pf::Atom {
+        kind: pf::atom::DEFENDING_PLAYER,
+        cmp: pf::cmp::NE,
+        value: 1,
+        clauses: 0xff,
+    };
+    f.atoms_n += 1;
+    let f = f.with_reads();
+    pool.truncate(at);
+    pool.resize(at + f.words(), 0);
+    assert_eq!(f.encode(&mut pool[at..]), f.words());
+    pool
+}
+
 struct Book {
     spell_ops: [Op; 2],
     source_g: Row,
     source_g_consts: Vec<u32>,
     cond_g: Row,
     cond_g_consts: Vec<u32>,
+    cond_u_consts: Vec<u32>,
     cond_m: Row,
     cond_m_consts: Vec<u32>,
     cond_d: Row,
@@ -227,6 +250,7 @@ impl Book {
             source_g_consts: pool_of(&source_g, 0),
             source_g,
             cond_g_consts: pool_of(&cond_g, 0),
+            cond_u_consts: pool_with_defender(&cond_g),
             cond_g,
             cond_m_consts: pool_of(&cond_m, 0),
             cond_m,
@@ -239,6 +263,7 @@ impl Book {
         let (row, consts) = match card {
             SOURCE_G => (&self.source_g, &self.source_g_consts),
             COND_G => (&self.cond_g, &self.cond_g_consts),
+            COND_U => (&self.cond_g, &self.cond_u_consts),
             COND_M => (&self.cond_m, &self.cond_m_consts),
             COND_D => (&self.cond_d, &self.cond_d_consts),
             COND_Y => (&self.cond_y, &self.cond_y_consts),
@@ -274,7 +299,7 @@ impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         match card {
             SOURCE_G => face_of(&self.source_g),
-            COND_G => face_of(&self.cond_g),
+            COND_G | COND_U => face_of(&self.cond_g),
             COND_M => face_of(&self.cond_m),
             COND_D => face_of(&self.cond_d),
             COND_Y => face_of(&self.cond_y),
@@ -298,7 +323,7 @@ impl Program for Book {
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
         match card {
-            SOURCE_G | HUGE | TINY | COND_G | COND_M | COND_D | COND_Y => Some(Spell {
+            SOURCE_G | HUGE | TINY | COND_G | COND_M | COND_D | COND_Y | COND_U => Some(Spell {
                 timing: Timing::Instant,
                 ops: &self.spell_ops,
                 regs: 1,
@@ -527,4 +552,12 @@ fn a_graveyard_condition_still_reads_the_graveyard() {
     assert_eq!(green(&w.potential()), 2, "no Druid in a graveyard: 1 + 1");
     w.put(HUGE, zone::graveyard(1));
     assert_eq!(green(&w.potential()), 3, "a Druid in a graveyard: 1 + 2");
+}
+
+/// CR 506.2, 601.2g: a condition about the defending player has no answer while mana is counted.
+/// It is not taken as true: the source counts for the 1 it makes whatever the answer is.
+#[test]
+fn a_condition_about_the_defending_player_is_not_known() {
+    let mut w = World::new(1, &[SOURCE_G, HUGE, COND_U]);
+    assert_eq!(green(&w.potential()), 2, "land 1 + the 1 of either arm");
 }
