@@ -557,6 +557,7 @@ pub(super) fn window_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     begin(cx, seat, &mut a)?;
     a.q.total = cx.read_plan(usize::from(f.at)).saturating_pips();
     a.q.admit = super::admit::admit(cx, f)?;
+    a.spent = cast::convoke::spent::owner(cx, f);
     match f.kind {
         FrameKind::Cast => cast::question::window(cx, seat, f, &mut a)?,
         FrameKind::Activate => activate::question::window(cx, f, &mut a)?,

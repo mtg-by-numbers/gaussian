@@ -106,18 +106,7 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         gives_watched(cx, l.kind)
     };
-    // CR 601.2g, 601.2h: a leg that gives its objects up takes none a payment
-    // open below tapped for convoke or improvise (a counter leg keeps them).
-    let gives_up = !taps
-        && !matches!(
-            l.kind,
-            spell_legs::BLIGHT | spell_legs::REMOVE_COUNTERS_FROM | spell_legs::BEHOLD
-        );
-    let spent = if gives_up {
-        crate::control::cast::convoke::spent::walk_owner(cx)
-    } else {
-        0
-    };
+    let spent = if taps { 0 } else { tapped_to_pay(cx, l) };
     let further = around(cx, me, l);
     let exclude_me = no_me
         || matches!(l.kind, leg::SACRIFICE_OTHER)
@@ -137,6 +126,32 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         taps,
         watched,
     }
+}
+
+/// The spell whose open payment tapped permanents for convoke or improvise that leg `l`, no tap
+/// leg, may not take ([`FitCtx::spent`]); 0 for none. A leg that gives its objects up takes none of
+/// them (CR 601.2g, 601.2h); a counter leg keeps them. A condition or a reduction takes nothing: a
+/// tapped permanent is still controlled and counts (CR 602.5b, 601.2f, 702.51a).
+#[inline(always)]
+fn tapped_to_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+) -> u32 {
+    if matches!(
+        l.kind,
+        spell_legs::BLIGHT | spell_legs::REMOVE_COUNTERS_FROM | spell_legs::BEHOLD
+    ) {
+        return 0;
+    }
+    let spell = crate::control::cast::convoke::spent::walk_owner(cx);
+    // Engine point (CR 602.5b, 601.2f): wrong, neither counts them.
+    if spell != 0
+        && crate::control::question::passive(l)
+        && !gx_state::mutant::on("tap-paid-counts-for-nothing")
+    {
+        return 0;
+    }
+    spell
 }
 
 /// The sources that the payments around the one open now still need, for leg `l` of an ability of

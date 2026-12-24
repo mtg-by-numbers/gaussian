@@ -823,7 +823,9 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   It is not listed while the cost that the window pays still needs its source
   (118.3). Inside a payment, every payment further out keeps its own source
   too, and what was tapped for convoke (`costs::outer::further`,
-  `convoke::spent`): no mana ability gives them up, so each position of a
+  `convoke::spent`): no mana ability gives them up, a tapped creature's own
+  sacrifice included, while a condition or a cost reduction still counts them
+  (CR 601.2f, 602.5b, 702.51a). So each position of a
   payment has listed answers that lead back to priority (test
   `payment_window_search::exit`).
 

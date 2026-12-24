@@ -40,7 +40,6 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     if let Some(l) = costs::cost_leg(cx, f, o) {
         own(cx, seat, o, &l, a)?;
     }
-    a.spent = convoke::spent::frame_owner(cx, f);
     match convoke::tap_pay_face(cx, f)? {
         Some(tp) => help(cx, seat, (o.slot, tp), a),
         None => Ok(()),

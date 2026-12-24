@@ -59,10 +59,20 @@ pub(crate) fn walk_owner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     if !cx.env.has_casting {
         return 0;
     }
-    let Some(top) = cx.top() else {
+    match cx.top() {
+        Some(top) => owner(cx, top),
+        None => 0,
+    }
+}
+
+/// [`walk_owner`] for the payment of frame `cf`, itself a cast's or a mana ability's.
+pub(in crate::control) fn owner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mut cf: FrameRef,
+) -> u32 {
+    if !cx.env.has_casting {
         return 0;
-    };
-    let mut cf = top;
+    }
     // Each mana ability is paid inside the one below it.
     while cf.kind == FrameKind::Activate {
         cf = match cx.frame(cf.below) {
@@ -114,9 +124,18 @@ pub(crate) fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     cf: FrameRef,
 ) -> Bar {
-    let owner = frame_owner(cx, cf);
+    slots(cx, cf).map_or(Bar::NONE, |set| Bar::spent(&set))
+}
+
+/// The permanents that the cast in `cf`, or the one a mana ability in `cf` pays for, tapped to pay
+/// ([`owner`]), one bit a slot; `None` when it has tapped none.
+pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cf: FrameRef,
+) -> Option<[u32; activate::SLOT_WORDS]> {
+    let owner = owner(cx, cf);
     if owner == 0 {
-        return Bar::NONE;
+        return None;
     }
     let mut set = [0u32; activate::SLOT_WORDS];
     let r = cx.g.regions();
@@ -133,5 +152,5 @@ pub(crate) fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             *w |= 1 << (si % 32);
         }
     }
-    Bar::spent(&set)
+    Some(set)
 }

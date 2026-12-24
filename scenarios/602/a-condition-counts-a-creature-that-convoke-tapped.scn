@@ -1,0 +1,39 @@
+# CR 602.5b, 702.51a: a creature tapped for convoke is still controlled. A land's "Activate only if you
+# control a creature" is met by it in that payment; "an untapped creature" is met before the tap only.
+scenario a-condition-counts-a-creature-that-convoke-tapped
+cites 602.1b 602.5 702.51a
+source cr-rule 602.5
+seats 2
+format duel
+tag activate mana cost
+def "Card L" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} activate-only-if-controls 1 "creature you-control"
+def "Card U" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} activate-only-if-controls 1 "creature you-control untapped"
+def "Card M" creature 1/1
+def "Card S" sorcery cost {1}{G} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Card L" as @land
+card p1 battlefield "Card U" as @wants
+card p1 battlefield "Card M" as @helper
+card p1 hand "Card S" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+offered activate @land 0
+offered activate @wants 0
+
+[actions]
+p1 convoke
+p1 choose @helper
+
+[expect]
+decision p1 choose
+tapped @helper
+offered activate @land 0
+not-offered activate @wants 0
