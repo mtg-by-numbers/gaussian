@@ -113,18 +113,44 @@ pub(in crate::control::cast) fn alt_castable<
     spell.cost = total::with_generic(rec.cost(spell.cost), tax);
     // CR 118.9: the alternative cost replaces the mana cost, including `{X}`.
     spell.x = 0;
+    memo.alternative = true;
+    let ok = pays(cx, seat, (slot, card, face), &spell, &rec.alt, memo);
+    memo.alternative = false;
+    ok
+}
+
+/// Whether `spell`, at the alternative cost with the other part `l`, can be cast and paid for.
+fn pays<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    spell: &Spell<'_>,
+    l: &Leg,
+    memo: &mut Listing<MODS, FLEX>,
+) -> Result<bool, StepError> {
+    let id = (slot, card, face);
     // CR 118.3, 118.8, 118.9d: `printed_testable_for` enforces required additional
     // costs and prices any unpayable cost-choice mana surcharge into `spell`.
-    let paid = memo.with_leg(cx, (seat, slot, face), &rec.alt, |cx, memo| {
-        printed_testable_for(cx, seat, (slot, card, face), &spell, memo, (false, 1))
+    let paid = memo.with_leg(cx, (seat, slot, face), l, |cx, memo| {
+        printed_testable_for(cx, seat, id, spell, memo, (false, 1))
     })?;
     if !paid {
         return Ok(false);
     }
-    if rec.alt.kind == 0 {
+    if l.kind == 0 || leg_payable::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, l, true)? {
         return Ok(true);
     }
-    leg_payable::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card, face), &spell, &rec.alt, true)
+    // A walk without what the leg taps leaves out its abilities with no `{T}`, and those that give up
+    // another permanent for them (CR 601.2g).
+    let tap = l.kind == leg::TAP_UNTAPPED && memo.contested();
+    Ok(tap && memo.asks(cx, (seat, slot, face), None))
 }
 
 /// Whether a flashback cost's non-mana leg `l` can be paid beside `spell`'s
@@ -425,11 +451,10 @@ fn alt_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     spell: &Spell<'_>,
 ) -> Result<bool, StepError> {
-    let paid = match kick::Pay::build(cx, f, seat, spell, (o, false))? {
-        Some(p) => p.pays_total(cx, seat, [0; 8])?,
-        None => false,
+    let Some(p) = kick::Pay::build(cx, f, seat, spell, (o, false))? else {
+        return Ok(false);
     };
-    if !paid {
+    if !p.pays_total(cx, seat, [0; 8])? {
         return Ok(false);
     }
     let prog = cx.env.derive.prog;
@@ -451,5 +476,10 @@ fn alt_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         timing: Timing::Instant,
         ..*spell
     };
-    leg_payable::<_, _, _, _, true, false>(cx, seat, (o.slot, card, face), &priced, &rec.alt, true)
+    let id = (o.slot, card, face);
+    Ok(
+        leg_payable::<_, _, _, _, true, false>(cx, seat, id, &priced, &rec.alt, true)?
+            // As in the listing ([`pays`]).
+            || (rec.alt.kind == leg::TAP_UNTAPPED && p.judged(cx, seat)),
+    )
 }

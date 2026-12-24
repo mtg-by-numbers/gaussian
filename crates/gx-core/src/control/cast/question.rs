@@ -13,7 +13,7 @@ use gx_state::zone::{self, status};
 mod listed;
 mod modes;
 pub(in crate::control) use listed::listed;
-pub(in crate::control) use modes::other;
+pub(in crate::control) use modes::{alternative, other};
 
 use super::super::question::{Asked, Skip, any_card, how, measures, passive};
 use super::super::resolve::splice;

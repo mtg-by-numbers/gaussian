@@ -148,6 +148,9 @@ enum Mode {
     Escape,
     /// The second half of a split card (CR 709.3).
     Half,
+    /// For this cost and the tap of an untapped artifact, rather than a mana cost nobody can pay
+    /// (CR 118.9).
+    Alternative,
 }
 
 /// What each board has besides its permanents: one other card in hand, one card in the graveyard,
@@ -273,6 +276,12 @@ fn pools_from(cards: &[usize], start: At, mode: Mode) -> BTreeSet<(Pool, u8)> {
         Mode::Plain | Mode::Flashback | Mode::Half => Some((at.pool, 0)),
         Mode::Escape => (at.yard >= 2).then_some((at.pool, 0)),
         Mode::Convoke => Some((at.pool, left(at, at.gone | at.tapped))),
+        Mode::Alternative => {
+            let idle = |&q: &usize| (at.gone | at.tapped) >> q & 1 == 0;
+            let artifact = |&q: &usize| CARDS[cards[q]].types & ty::ARTIFACT != 0;
+            let some = (0..cards.len()).filter(idle).any(|q| artifact(&q));
+            some.then_some((at.pool, 0))
+        }
         Mode::Sacrifice | Mode::FlashbackSacrifice => (left(at, at.gone) > 0).then_some((at.pool, 0)),
     };
     all.iter().filter_map(way).collect()
@@ -423,6 +432,18 @@ fn three_sources_are_listed_as_they_pay() {
     let (wrong, asked) = search(&deal(60, 2, (3, 3)));
     assert!(asked > 20_000, "{asked}");
     hold(&wrong, known::THREES);
+}
+
+/// CR 118.9, 601.2g, 601.2h (#6407): an alternative cost that taps an artifact, on every pair and some
+/// larger boards. The artifact tapped can have a mana ability with no `{T}`, and none taps it again.
+#[test]
+fn a_cost_that_taps_an_artifact_is_listed_as_it_pays() {
+    let (table, mut wrong, mut asked) = (engine::Table::new(LIFE.into()), Wrong::new(), 0);
+    for cards in pairs().iter().chain(&deal(60, 2, (3, 3))) {
+        asked += board(&table, (cards, cards), Mode::Alternative, &mut wrong);
+    }
+    assert!(asked > 10_000, "{asked}");
+    hold(&wrong, &[]);
 }
 
 /// The known lists hold no spell that is listed and cannot be paid, so here the player is told of

@@ -46,6 +46,7 @@ static SELF: [Leg; 1] = [of(leg::SACRIFICE_SELF, 1, 0)];
 static SAC_CREATURE: [Leg; 1] = [of(leg::SACRIFICE, 1, ty::CREATURE)];
 static SAC_ARTIFACT: [Leg; 1] = [of(leg::SACRIFICE, 1, ty::ARTIFACT)];
 static TAP_CREATURE: [Leg; 1] = [of(leg::TAP_UNTAPPED, 1, ty::CREATURE)];
+static TAP_ARTIFACT: [Leg; 1] = [of(leg::TAP_UNTAPPED, 1, ty::ARTIFACT)];
 static DISCARD: [Leg; 1] = [of(leg::DISCARD, 1, 0)];
 static YARD: [Leg; 1] = [of(EXILE_FROM_GRAVEYARD, 1, 0)];
 /// "Two other cards" (CR 109.2).
@@ -90,7 +91,7 @@ const COLOUR: [u8; 4] = [2, 3, 4, 5];
 /// the graveyard.
 fn action(mode: Mode) -> (u32, bool) {
     match mode {
-        Mode::Plain | Mode::Convoke | Mode::Sacrifice => (0, false),
+        Mode::Plain | Mode::Convoke | Mode::Sacrifice | Mode::Alternative => (0, false),
         Mode::Flashback | Mode::FlashbackSacrifice => (0x80, true),
         Mode::Escape => (0x93, true),
         Mode::Half => (0x12, false),
@@ -151,6 +152,12 @@ impl Book {
                 alt: SAC_CREATURE[0],
                 ..Casting::NONE
             }),
+            Mode::Alternative => Some(Casting {
+                flags: flag::ALTERNATIVE,
+                pips: cost,
+                alt: TAP_ARTIFACT[0],
+                ..Casting::NONE
+            }),
             Mode::Escape => Some(Casting {
                 flags: flag::ESCAPE,
                 pips: cost,
@@ -169,6 +176,9 @@ impl Book {
                 ..Casting::NONE
             }),
         };
+        if mode == Mode::Alternative {
+            cost[GENERIC] = 99;
+        }
         Self { ops, grows, made, cost, casting, flex }
     }
 }

@@ -15,7 +15,7 @@ use gx_state::zone;
 use gx_view::chars;
 
 use super::super::super::question::{Asked, Skip};
-use super::super::super::{Ctx, GameStore};
+use super::super::super::{Ctx, GameStore, commander};
 use super::super::{mode_cost, origin, required_cost};
 use super::listed::priced;
 
@@ -78,6 +78,55 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         seat,
         (slot, card, face),
         (&spell, 0, None),
+        (own, false),
+        a,
+    )
+}
+
+/// The cast of face `face` of the card in `slot` by its alternative cost (CR 118.9): that cost's mana,
+/// no `{X}` in it (CR 107.3b), and its other part as the cast's own cost.
+pub(in crate::control) fn alternative<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    let prog = cx.env.derive.prog;
+    let s = cx.g.regions().slots.get(usize::from(slot)).copied();
+    let s = s.ok_or(Skip::NoPlay)?;
+    let (card, command) = (s.card, commander::from_command(cx.g, seat, slot));
+    let hand = s.zone == zone::hand(usize::from(seat));
+    let rec = origin::alt_record(prog, card, face).filter(|_| hand || command);
+    let (_, rec) = rec.ok_or(Skip::NoPlay)?;
+    let mut spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
+    // Another part of the cost, or one that depends on the targets, is not read beside it.
+    let special = record::FLASH_FOR | record::PER_TARGET;
+    let recs = prog.casting(card, face);
+    if recs.iter().any(|c| c.flags & special != 0 || c.choice())
+        || rec.has_alt_targets()
+        || (cx.env.has_mode_costs && mode_cost::face(prog, card, face))
+        || !prog.flex_pips(card, face).is_empty()
+        || required_cost::additional_leg(prog, cx.g, slot, face).is_some()
+    {
+        return Err(Skip::Special);
+    }
+    (spell.cost, spell.x) = (rec.cost(spell.cost), 0);
+    let tax = if command {
+        commander::tax(cx.g, slot)
+    } else {
+        0
+    };
+    let own = (rec.alt.kind != 0).then_some(rec.alt);
+    priced(
+        cx,
+        seat,
+        (slot, card, face),
+        (&spell, tax, None),
         (own, false),
         a,
     )

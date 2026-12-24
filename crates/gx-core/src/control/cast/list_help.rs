@@ -572,6 +572,12 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         }
     }
 
+    /// Whether the listing's walk gave something to one cost that another could use, or left a source
+    /// out: the payment judge could then say yes (`question::ask::worth`).
+    pub(in crate::control::cast) fn contested(&self) -> bool {
+        self.met.as_ref().is_some_and(|m| m.wants())
+    }
+
     /// Whether the payment judge is worth asking about the total `t` (`question::ask::worth`).
     pub(super) fn worth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,

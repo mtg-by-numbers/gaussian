@@ -458,6 +458,18 @@ impl Pay {
         ))
     }
 
+    /// Whether the payment judge finds a way to pay all of the cost with no more kicks, its other
+    /// part included (CR 601.2g, 601.2h).
+    #[cold]
+    pub(super) fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) -> bool {
+        let t = (self.total(self.prior), self.admit);
+        question::ask::announced(cx, (self.f, seat), t)
+    }
+
     /// [`Self::pays_extra`], for a spell with `{X}` whose modifiers differ with X at some allowed X
     /// (CR 601.2b, 601.2c, 601.2f).
     fn pays_at_some_x(&self, extra: Pips) -> bool {

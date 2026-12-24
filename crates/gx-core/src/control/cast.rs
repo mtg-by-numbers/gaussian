@@ -305,6 +305,9 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     shared: Option<(mana::Supply, super::activate::Met, bool)>,
     /// Whether some face was paid for with symbols or with help an effect grants ([`twice`]).
     helped: bool,
+    /// The way being tested is the alternative cost (CR 118.9): what the judge is asked about
+    /// (`Listing::asks`).
+    alternative: bool,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -327,6 +330,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             yard: None,
             shared: None,
             helped: false,
+            alternative: false,
         }
     }
 
