@@ -19,7 +19,7 @@ use super::super::super::super::combat::{SlotSet, members};
 use super::super::super::super::{Ctx, GameStore};
 use super::super::super::SLOT_WORDS;
 use super::super::pick::{chosen, fit_set};
-use super::super::{Who, each_unordered, needs_candidates, payable_without, removes_self, tap};
+use super::super::{Who, each_unordered, needs_candidates, payable_without, spent, tap};
 use super::Lost;
 
 /// The slots `ab` (source `slot`, activator `seat`) cannot be paid without:
@@ -49,7 +49,8 @@ pub(super) fn short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let mut out = [0u32; 2 * SLOT_WORDS];
     for l in ab.costs.iter().filter(|l| needs_candidates(l.kind)) {
         let taps = tap::taps(l.kind);
-        let who: Who = (seat, slot, removes_self(ab) || (taps && ab.tap), None, None);
+        let no_me = spent(cx, (seat, slot), ab) || (taps && ab.tap);
+        let who: Who = (seat, slot, no_me, None, None);
         let set = needed(cx, l, who);
         let halves = if taps { 2 } else { 1 };
         for (o, &w) in out

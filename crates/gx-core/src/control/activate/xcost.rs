@@ -313,10 +313,11 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     (seat, slot, src): (u8, u16, u32),
     ab: &Ability<'_>,
 ) -> bool {
+    let spent = super::costs::spent(cx, (seat, slot), ab);
     let who = (
         seat,
         slot,
-        super::costs::removes_self(ab),
+        spent,
         ab.tap.then_some(super::costs::Outer::gone(slot)),
         None,
     );

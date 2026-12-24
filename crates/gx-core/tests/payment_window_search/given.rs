@@ -19,7 +19,7 @@ const DEALT: [&str; 14] = [
 /// How a player ends the payment who takes the last answer of each question that goes on with it,
 /// or the first.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum End {
+pub(super) enum End {
     Paid,
     Lost,
     /// Lost after a source that costs mana was used. The engine picks the unit it takes, by the
@@ -31,8 +31,8 @@ enum End {
 
 /// The end, and whether the source was tapped before it was given up; `None` when the ability is
 /// not offered.
-fn played(cards: &[usize], start: usize, cost: Pips, last: bool) -> Option<(End, bool)> {
-    let (mut play, mut spot) = Payment::new(cards, cost, Mode::Given, &STARTS[start]);
+pub(super) fn played(cards: &[usize], start: usize, cost: Pips, mode: Mode, last: bool) -> Option<(End, bool)> {
+    let (mut play, mut spot) = Payment::new(cards, cost, mode, &STARTS[start]);
     let (list, me) = (play.list(&mut spot), 1u8 << (cards.len() - 1));
     let begins = |&c: &u32| matches!(operand::decode(c), Action::Activate { .. });
     spot = play.answer(&spot, list.iter().position(begins)?);
@@ -81,7 +81,7 @@ fn deal(n: u32, seed: u64) -> (u32, u32, Vec<String>) {
         }
         let names = || cards.iter().map(|&c| CARDS[c].name).collect::<Vec<_>>().join(" ");
         for last in [false, true] {
-            let Some((end, tapped)) = played(&cards, start, cost, last) else {
+            let Some((end, tapped)) = played(&cards, start, cost, mode, last) else {
                 lost.push(format!("Hidden {}{} {cost:?}", names(), STARTS[start].name));
                 break;
             };

@@ -953,6 +953,12 @@ finds the mana (`question::ask::cannot`). Automatic payment keeps to its rules' 
 then, or when they have none, it takes a step of the judge's plan, unless the plan holds one
 the rules never take by themselves.
 
+**A source that the cost taps and then gives up.** The parts of a cost are paid in the order they
+are written in, so "tap an untapped creature, sacrifice this" can be paid with the source alone (CR
+601.2h, 602.2b; `costs::spent`). The engine takes the source only where its player has nothing else to
+tap for that part; then the ability needs it untapped, and no mana ability may use it. Beside another
+creature, with `{T}`, for more than one tap, or in a mana ability, the source stays out of the tap.
+
 **What the cost taps is not mana too.** The count leaves out a source that the tap leg cannot do
 without. It does not see two creatures that it can each do without and that make the mana
 together, or another source that gives up or taps the one that is left. So when it says yes for an

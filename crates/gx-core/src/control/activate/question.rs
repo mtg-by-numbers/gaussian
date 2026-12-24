@@ -883,7 +883,7 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mut u: Use,
     a: &mut Asked,
 ) -> Result<Option<(Use, u32)>, Skip> {
-    let who = (seat, slot, costs::removes_self(ab), None, None);
+    let who = (seat, slot, costs::spent(cx, (seat, slot), ab), None, None);
     let (mut parts, mut limit) = (0, 0);
     for l in ab.costs {
         match l.kind {

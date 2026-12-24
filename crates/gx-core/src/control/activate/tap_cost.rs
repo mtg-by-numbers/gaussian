@@ -124,7 +124,8 @@ impl TapCost {
         };
         cx.pull(ViewId::Chars)?;
         // CR 107.5: the ability's own `{T}` taps the source, no candidate then.
-        let who = (seat, src, costs::removes_self(ab) || ab.tap, None, None);
+        let no_me = costs::spent(cx, (seat, src), ab) || ab.tap;
+        let who = (seat, src, no_me, None, None);
         let mut cands = [0u32; SLOT_WORDS];
         costs::each_unordered(cx, l, who, |c| {
             if let Some(w) = cands.get_mut(usize::from(c) / 32) {
