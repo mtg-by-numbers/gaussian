@@ -21,7 +21,7 @@ pub(super) fn branches(c: &Cond, then: &[Effect], otherwise: &[Effect], seen: &m
 /// The modes of a choose-one spell (CR 700.2a): only one happens, so a return
 /// in one mode does not reach a read in another; what follows sees them all.
 pub(super) fn exclusive_modes(modes: &[(u8, Vec<Effect>)], seen: &mut Seen) {
-    let before = seen.returned;
+    let (before, late) = (seen.returned, seen.late.len());
     let mut joined = before;
     for (_, v) in modes {
         seen.returned = before;
@@ -29,6 +29,8 @@ pub(super) fn exclusive_modes(modes: &[(u8, Vec<Effect>)], seen: &mut Seen) {
         joined |= seen.returned;
     }
     seen.returned = joined;
+    // CR 700.2a: a `Moved(k)` in a mode names the mode's own effect `k`.
+    seen.late.truncate(late);
 }
 
 /// The two lists of a choose-one instruction (CR 608.2d): only one happens,
@@ -44,12 +46,13 @@ pub(super) fn exclusive_lists(lists: &[Vec<Effect>], seen: &mut Seen) {
     seen.returned = joined;
 }
 
-/// A body run once per player: walked twice when it returns an object, so a
+/// A body run once per player: walked twice when it returns or can move an object, so a
 /// later player's pass sees what an earlier one returned.
 pub(super) fn for_each_player(body: &[Effect], seen: &mut Seen) {
-    let (before, met) = (seen.returned, seen.refs.len());
+    let (before, met, still) = (seen.returned, seen.refs.len(), !seen.stirred);
     effects(body, seen);
-    if seen.returned != before {
+    // A later pass also reads what an earlier one moved on (CR 608.2i).
+    if seen.returned != before || (still && seen.stirred) {
         // The second pass meets the same references: each keeps one tag.
         seen.refs.truncate(met);
         effects(body, seen);

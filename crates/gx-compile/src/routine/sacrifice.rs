@@ -472,6 +472,8 @@ pub(super) struct ThisWay {
     props: Vec<(usize, Prop)>,
     /// Each captured read: (effect index, property, the register holding it).
     captured: Vec<(usize, Prop, u8)>,
+    /// Each read of a move made right after it, and its register (`look_back`).
+    pub(super) kept: Vec<(gx_ir::value::Value, u8)>,
     /// Bit `k` set: effect `k` is a mill of the ability's controller.
     yours: u8,
     /// Bit `k` set: effect `k` is a mill (of any player set); bit `8 + k`: it is
@@ -574,7 +576,8 @@ impl ThisWay {
             .max()
             .unwrap_or(0);
         let drn = self.drawn.iter().map(|&(_, r)| r + 1).max().unwrap_or(0);
-        cap.max(drn)
+        let kept = self.kept.iter().map(|k| k.1 + 1).max().unwrap_or(0);
+        cap.max(drn).max(kept)
     }
 }
 

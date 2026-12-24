@@ -1050,6 +1050,12 @@ refuses `engine:set in a mana ability`. Every fold that bumps a slot's
 incarnation clears that slot's bit in every set register (CR 400.7), except the
 **collect register** of the op now running, where it sets the bit (400.7j).
 
+A count or total of the cards an earlier instruction discarded, milled or exiled looks back at that
+instruction and does nothing to the cards (CR 608.2i). When an instruction between can move cards (a
+draw can: a replacement may return a card to the hand), its ops run right after the move and the read
+takes their register (`gx-compile::routine::look_back`); with none between, they run at the read. An
+instruction that acts on the cards loops over the register as it runs, and misses a card that moved on.
+
 ![A set-producing op clears the destination, the fold bumps a slot and sets or clears its bit; an UndoRec is kept under a mark.](img/02-set-bit-fold.svg)
 
 **Measured demand.** Over the 57,463 abilities of the 31,597-card Commander

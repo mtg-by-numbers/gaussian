@@ -1,0 +1,37 @@
+# Four seats. A real instant (Oracle id 58a55d14-b03b-4648-b168-ad35ff088b19)
+# exiles a creature, returns the card to the battlefield, and draws a card if a
+# Pirate was exiled that way. The creature is a Pirate (Oracle id
+# 6103f294-f920-4307-af80-d44cc71167fd). The card has left exile when the "if" is
+# read, but the "if" looks back at the exile (CR 608.2i): one card is drawn.
+scenario a-pirate-exiled-this-way-is-read-after-its-return
+cites 608.2i 400.7j
+source cr-rule 608.2i
+seats 4
+format commander
+tag exile return draw oracle multiplayer
+def "Stage Blink" oracle 58a55d14-b03b-4648-b168-ad35ff088b19
+def "Stage Pirate" oracle 6103f294-f920-4307-af80-d44cc71167fd
+
+[setup]
+card p1 battlefield "Stage Pirate" as @creature
+card p1 hand "Stage Blink" as @blink
+mana p1 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @blink target @creature
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @creature battlefield
+zone @blink graveyard
+count p1 hand 1
+count p1 library 7

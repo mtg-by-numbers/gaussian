@@ -80,6 +80,7 @@ mod hidden;
 pub mod keyword_act;
 mod library;
 pub(crate) mod linked;
+mod look_back;
 pub(crate) mod m1p;
 pub(crate) mod mana;
 mod members;
@@ -716,6 +717,7 @@ fn compile_at(
             arith::performed_after(e, i, regs, &mut c, &mut t)?;
         }
         t.release(mark, &mut c);
+        look_back::keep(&b.effects, i, &mut c, &mut t)?;
     }
     t.lines.push("RET".into());
     word::place(&mut t.lines)?;

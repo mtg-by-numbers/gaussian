@@ -1,0 +1,62 @@
+# Four seats. A real creature (Oracle id 94dd397e-0127-4c79-b9d9-22ce62ccdfe7)
+# attacks: its controller mills five cards and may put a creature card and then
+# a land card from among them into the hand. A card that is both (Oracle id
+# e996cd67-739c-40f4-b276-0042acf26c71) is taken as the creature card. The next
+# instruction acts on the cards, so it must find them where the mill put them
+# (CR 608.2i, 400.7j): the card in the hand is not offered again, the other
+# milled land is.
+scenario a-milled-card-taken-to-the-hand-is-not-chosen-again
+cites 608.2i 400.7j
+source cr-rule 608.2i
+seats 4
+format commander
+tag mill choose oracle multiplayer
+def "Stage Titan" oracle 94dd397e-0127-4c79-b9d9-22ce62ccdfe7
+def "Stage Grove" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stage Titan" as @titan
+card p1 library "Stage Grove" as @grove
+card p1 library "Red Peak" as @peak
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @titan p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @grove graveyard
+zone @peak graveyard
+decision p1 choose
+offered choose @grove
+not-offered choose @peak
+
+[actions]
+p1 choose @grove
+
+[expect]
+zone @grove hand
+decision p1 choose
+offered choose @peak
+not-offered choose @grove
+
+[actions]
+p1 choose @peak
+
+[expect]
+zone @peak hand
+count p1 hand 2
+count p1 graveyard 3

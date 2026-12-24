@@ -174,6 +174,9 @@ fn each(list: &[Effect], indexed: bool, c: &mut Compiled, t: &mut Text<'_>) -> R
         }
         super::reflexive::step(list, i, c, t)?;
         t.release(mark, c);
+        if indexed {
+            super::look_back::keep(list, i, c, t)?;
+        }
     }
     Ok(())
 }

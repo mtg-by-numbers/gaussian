@@ -119,12 +119,14 @@ impl Text<'_> {
         Ok(r)
     }
 
-    /// Whether register operand `s` holds a bound value (CR 608.2h) or the
-    /// count of resolutions this turn (CR 603.7h): later steps read it again,
-    /// so an op never writes over it.
+    /// Whether register operand `s` holds a bound value (CR 608.2h), a read kept
+    /// from an earlier move (CR 608.2i) or the count of resolutions this turn
+    /// (CR 603.7h): later steps read it again, so an op never writes over it.
     pub(crate) fn holds(&self, s: &str) -> bool {
         let is = |r: u8| s.strip_prefix('r').and_then(|n| n.parse::<u8>().ok()) == Some(r);
-        self.resolved.is_some_and(is) || self.bound_values.iter().any(|b| is(b.1))
+        self.resolved.is_some_and(is)
+            || self.bound_values.iter().any(|b| is(b.1))
+            || self.this_way.kept.iter().any(|k| is(k.1))
     }
 
     /// One past the highest target register still holding a target a later op
