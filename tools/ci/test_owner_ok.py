@@ -457,6 +457,50 @@ class EventsAndRenames(unittest.TestCase):
                 self.assertEqual(rc, 1, out)
 
 
+class CurrentBase(unittest.TestCase):
+    """#5514: files merged into main after the pull request was opened are not the pull request's."""
+
+    def check(self, compared, answer=None):
+        stale = [{"filename": "tools/gate.sh", "status": "modified"}, {"filename": "a.rs", "status": "modified"}]
+
+        def api(url):
+            if url.endswith("/pulls/7"):
+                return [{"head": {"ref": "x", "sha": "h"}, "base": {"sha": "old", "ref": "main"}, "user": {},
+                         "labels": []}]
+            if "/files" in url:
+                return [stale]
+            self.assertEqual(url, "repos/o/r/compare/main...h")
+            return [answer or {"merge_base_commit": {"sha": "m"}, "files": compared}]
+
+        return call(["--pr", "7"], {"GITHUB_REPOSITORY": REPO}, api)
+
+    def test_a_protected_file_main_gained_since_is_not_asked_for(self):
+        rc, out = self.check([{"filename": "a.rs", "status": "modified"}])
+        self.assertEqual(rc, 0, out)
+
+    def test_a_protected_file_the_branch_changes_still_needs_the_label(self):
+        rc, out = self.check([{"filename": "tools/gate.sh", "status": "modified"}])
+        self.assertEqual(rc, 1, out)
+
+    def test_an_answer_at_the_file_cap_keeps_the_longer_list(self):
+        rc, out = self.check([{"filename": "f%d" % i, "status": "added"} for i in range(owner_ok.COMPARE_CAP)])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("owner-ok:   tools/gate.sh", out)
+
+    def test_at_the_file_cap_what_only_the_compare_names_counts_too(self):
+        compared = [{"filename": "f%d" % i, "status": "added"} for i in range(owner_ok.COMPARE_CAP - 1)]
+        rc, out = self.check(compared + [{"filename": ".mergify.yml", "status": "modified"}])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("owner-ok:   .mergify.yml", out)
+
+    def test_a_compare_that_names_no_merge_base_or_no_files_keeps_the_pulls_list(self):
+        for compared in ({"files": []}, {"merge_base_commit": {"sha": "m"}}):
+            with self.subTest(compared=compared):
+                rc, out = self.check(None, answer=compared)
+                self.assertEqual(rc, 1, out)
+                self.assertIn("owner-ok:   tools/gate.sh", out)
+
+
 class Paths(unittest.TestCase):
     def test_a_directory_entry_covers_what_is_under_it_and_a_file_entry_only_itself(self):
         self.assertEqual(owner_ok.entry(".github/workflows/gate.yml"), ".github/")

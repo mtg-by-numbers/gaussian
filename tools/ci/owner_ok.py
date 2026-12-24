@@ -136,7 +136,12 @@ def gh_api(path):
 
 
 def pull(repo, number, api=gh_api):
-    """One pull request: its head branch, author, labels and files."""
+    """One pull request: its head branch, author, labels and files.
+
+    The files are those of the head against the base branch as it is NOW (#5514): the pull request's
+    own file list can be taken from the base it was opened on, and then names every protected file
+    that landed on main since and that the branch merged. An answer at the compare API's file cap may
+    be cut short: then the pull request's own list counts too, which only asks for more."""
     docs = api("repos/%s/pulls/%d" % (repo, number))
     doc = (docs or [None])[0]
     if not isinstance(doc, dict):
@@ -144,13 +149,18 @@ def pull(repo, number, api=gh_api):
     try:
         user = doc.get("user") or {}
         listed = [f for page in api("repos/%s/pulls/%d/files?per_page=100" % (repo, number)) or [] for f in page]
+        now = current(repo, doc, api)
+        merge_base = ""
+        if now is not None:
+            merge_base, compared = now
+            listed = compared if len(compared) < COMPARE_CAP else listed + compared
         files = [f["filename"] for f in listed]
         files += [f["previous_filename"] for f in listed if f.get("previous_filename")]
         labels = [l["name"] for l in doc.get("labels") or []]
         head = (doc.get("head") or {}).get("ref", "")
         if not all(isinstance(x, str) for x in files + labels):
             raise TypeError("a file or label name that is not a string")
-        return {
+        found = {
             "number": number,
             "head": head,
             "author": user.get("login", ""),
@@ -161,8 +171,30 @@ def pull(repo, number, api=gh_api):
             "base_sha": (doc.get("base") or {}).get("sha", ""),
             "head_sha": (doc.get("head") or {}).get("sha", ""),
         }
+        if merge_base:
+            found["merge_base"] = merge_base
+        return found
     except (KeyError, TypeError, AttributeError) as err:  # an answer of the wrong shape: no check can be made
         raise ApiError("pull request #%d: unreadable answer (%s: %s)" % (number, type(err).__name__, err))
+
+
+COMPARE_CAP = 300  # the compare API names at most this many files
+
+
+def current(repo, doc, api):
+    """(merge base, files) of the head against the base branch now; None to keep the pull's list (no
+    base or head named, or an answer without a merge base or a file list)."""
+    base = (doc.get("base") or {}).get("ref")
+    head = (doc.get("head") or {}).get("sha")
+    if not base or not head:
+        return None
+    docs = api("repos/%s/compare/%s...%s" % (repo, base, head))
+    first = (docs or [{}])[0]
+    merge_base = (first.get("merge_base_commit") or {}).get("sha", "")
+    files = first.get("files")
+    if not merge_base or files is None:
+        return None
+    return merge_base, files
 
 
 def members(repo, base, head, api=gh_api):

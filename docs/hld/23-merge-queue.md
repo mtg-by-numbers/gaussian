@@ -298,6 +298,9 @@ The event kinds' spec, `docs/hld/spec/events.toml`, is exempt the same way for o
 whole `[[kind]]` blocks added at the end of the file. The step requires the head's text to begin with
 the base's and, parsed, to differ only by new entries at the end of the `[[kind]]` list. A rename of
 a protected file counts both its names.
+The files it judges are those of the head against the base branch as it is at the time of the run
+(the compare API, `base...head`), not the pull request's own file list, which can still name files
+main gained after the pull request opened (#5514). At that API's cap of 300 files both lists count.
 
 **`test-times`** (`tools/static/test_times.py`): timed-out tests, then tests over half their
 Bazel timeout, from the run's build events; over 60% fails the `pr` check and is a report in a
