@@ -1,0 +1,33 @@
+# One permanent lets its controller cast creature spells from the top of their library, another one green
+# creature spells as though they had flash. The top card is a green creature card with morph. In
+# another player's upkeep the face-down cast is not offered: that spell has no colour (CR 601.3e).
+scenario a-real-top-card-is-not-cast-face-down-with-flash-for-green-creatures
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag faces cast timing oracle multiplayer
+def "Card A" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Card B" oracle 2d513c3e-bd27-479e-af32-7f66d96d0de0
+def "Card C" oracle 6f3ed8a1-ff5f-411b-9d87-0cce52f42344
+
+[setup]
+card p1 battlefield "Card A"
+card p1 battlefield "Card B"
+card p1 library "Card C" as @card
+mana p1 {G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 upkeep
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+not-offered cast @card as face-down
