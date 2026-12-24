@@ -686,6 +686,60 @@ fn more_judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     top
 }
 
+/// `top` without each X that the payment judge says cannot be paid beside the rest of the cost (CR
+/// 107.3a, 601.2h), or as it is when that is every X. `steady` and `total` as in [`more_judged`].
+#[cold]
+#[inline(never)]
+fn less_judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat, admit): (FrameRef, u8, u128),
+    top: XTop,
+    (steady, total): (u16, impl Fn(u16) -> Option<crate::cost::WidePips>),
+) -> XTop {
+    let price = |x| total(x).and_then(|t| crate::cost::PipCost::as_pips(&t));
+    let Some(no) = price(0).and_then(|t| ask::refuses(cx, (f, seat), (t, admit))) else {
+        return top;
+    };
+    let no = |x: u16| price(x).is_some_and(&no);
+    let (mut lo, mut hi) = (steady, top.most.saturating_add(1));
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        (lo, hi) = if no(mid) { (lo, mid) } else { (mid + 1, hi) };
+    }
+    let mut out = top;
+    out.most = top.most.min(lo.saturating_sub(1));
+    for x in (0..steady.min(64)).filter(|&x| top.has(x) && no(x)) {
+        out.short |= 1 << x;
+    }
+    if lo != 0 && (0..=out.most).any(|x| out.has(x)) {
+        out
+    } else {
+        top
+    }
+}
+
+/// `top` as the payment judge sees it: a higher X that can be paid too ([`more_judged`]), and none
+/// that cannot be paid beside the required cost ([`less_judged`]). `worth`: [`ask::worth`].
+fn x_judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat, admit): (FrameRef, u8, u128),
+    (o, spell): (ObjRef, &Spell<'_>),
+    (mut top, cap, worth): (XTop, u32, bool),
+    (steady, total): (u16, impl Fn(u16) -> Option<crate::cost::WidePips>),
+) -> XTop {
+    let who = (f, seat, admit);
+    if worth && asks_x(cx, f, (o, spell)) {
+        top = more_judged(cx, who, (top, cap), (steady, &total));
+    }
+    // CR 601.2h, 118.3: the walk counts what the required cost takes as mana too. A target still to
+    // be chosen could make the price lower.
+    let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
+    if spell.targets.is_empty() && required_cost::takes(cx.g, cx.env.derive.prog, o.slot, addl) {
+        top = less_judged(cx, who, top, (steady, &total));
+    }
+    top
+}
+
 /// The largest X to offer where no `{X}` of a mana cost is paid; `None` where one is.
 #[inline]
 fn x_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -804,16 +858,12 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let cap = (u32::from(u16::MAX - generic) / per).min(u32::from(u16::MAX - 2));
     let hi = units.saturating_add(removed).min(cap) as u16;
     let mut top = by_x::most(by_x.as_ref(), hi, &mods, pays);
-    if flex_pay.is_none() && ask::worth(&met) && asks_x(cx, f, (o, spell)) {
+    if flex_pay.is_none() {
         let by_x = by_x.as_ref();
-        top = more_judged(
-            cx,
-            (f, seat, admit),
-            (top, cap),
-            (by_x.map_or(0, ByX::steady), |x| {
-                with(x).and_then(|b| total(b, &by_x.map_or(mods, |m| m.at_wide(x))))
-            }),
-        );
+        let steady = by_x.map_or(0, ByX::steady);
+        let price = |x| with(x).and_then(|b| total(b, &by_x.map_or(mods, |m| m.at_wide(x))));
+        let top_of = (top, cap, ask::worth(&met));
+        top = x_judged(cx, (f, seat, admit), (o, spell), top_of, (steady, price));
     }
     // CR 107.3a: the same X is also paid in life or permanents, when the cost says so.
     if super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {

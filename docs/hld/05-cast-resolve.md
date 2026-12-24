@@ -1332,9 +1332,14 @@ boards of real cards is counted by `offers --boards --windows --judged`.
 little mana for a play and could be wrong: a cost looked at a permanent another could use, or the walk
 left something out (`Met::contested`), and all sources together make enough (`question::reach`). The
 walk gives each permanent to one cost only, in the order it meets them. On a yes the play is listed.
-A spell with `{X}` is asked about at the least X that has a target (CR 107.3a, 601.2c). A cast that has
+A spell with `{X}` is asked about at the least X that has a target (CR 107.3a, 601.2c), also beside a
+required cost that taps or sacrifices something, unless that cost reads X itself. A cast that has
 begun asks again where a step chooses between two costs (CR 118.9, 601.2b), and for each higher X
-(`question::ask::announced`).
+(`question::ask::announced`). Beside such a required cost it also asks which X the walk offers and
+nobody can pay (`question::ask::refuses`): the walk counts what that cost takes as mana too (CR
+118.3). Each X with a certain no is left out, one between two others too where the price falls with
+X, and none is while the spell still has targets to choose, which could make it cheaper. When every
+X would go, all stay.
 
 A cast is paid for with its card on the stack (CR 601.2a), so a count of the hand is one less. Where
 that can change what the walk read, the listing tests the card again with a walk made there, and only

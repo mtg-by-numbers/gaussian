@@ -392,3 +392,32 @@ pub(in crate::control) fn activation<
     let a = play(cx, seat, c, 0);
     Purse::new(cx, seat).is_ok_and(|mut purse| yes(a, &mut purse))
 }
+
+/// For the cast in frame `f` of `seat`, being announced: whether a total can surely not be paid (CR
+/// 601.2b, 601.2h). `None` where nothing can be asked. `cost` as in [`announced`].
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn refuses<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    who: (FrameRef, u8),
+    cost: (Pips, u128),
+) -> Option<impl Fn(Pips) -> bool> {
+    // Engine point (wrong): what the cost takes besides mana is counted as mana too.
+    if stands_down() || gx_state::mutant::on("x-paid-by-what-the-cost-takes") {
+        return None;
+    }
+    let a = super::listed::announced(cx, who, cost).ok()?;
+    Some(move |t| {
+        let total = Some(t);
+        let to = Change {
+            total,
+            ..Change::default()
+        };
+        a.says(&to) == Answer::No
+    })
+}

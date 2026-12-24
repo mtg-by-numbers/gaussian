@@ -19,6 +19,12 @@ group! {
     /// The payment judge is asked about the mana cost of a spell and not about its alternative
     /// cost, so a spell that only this pays for is hidden (wrong, CR 118.9, 601.2g, 601.2h).
     JudgeAlternativeCostUnasked,
+    /// A spell with {X} and a required additional cost is not asked about, so one that only another
+    /// choice of payments pays for is hidden (wrong, CR 107.3a, 601.2b, 601.2g).
+    ListingJudgeAskedForNoXWithARequiredCost,
+    /// The X offered count what the spell sacrifices for its cost as mana for X too, so an X nobody
+    /// can pay is offered (wrong, CR 107.3a, 118.3, 601.2h).
+    XPaidByWhatTheCostTakes,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +33,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeLeastOfAConditionUnread, "judge-least-of-a-condition-unread"),
     (M::JudgeCounterCostUnread, "judge-counter-cost-unread"),
     (M::JudgeAlternativeCostUnasked, "judge-alternative-cost-unasked"),
+    (M::ListingJudgeAskedForNoXWithARequiredCost, "listing-judge-asked-for-no-x-with-a-required-cost"),
+    (M::XPaidByWhatTheCostTakes, "x-paid-by-what-the-cost-takes"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -64,6 +72,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-artifact-gives-a-creature-up-for-mana-and-is-then-tapped-for-an-alternative-cost",
         ],
     ),
+    (
+        M::ListingJudgeAskedForNoXWithARequiredCost,
+        &["601.2g"],
+        &[
+            "a-spell-with-x-and-a-required-sacrifice-is-cast-for-any-x-that-pays",
+        ],
+    ),
+    (
+        M::XPaidByWhatTheCostTakes,
+        &["118.3"],
+        &[
+            "a-price-that-falls-with-x-leaves-a-gap-in-what-a-required-sacrifice-lets-its-caster-choose",
+            "an-x-that-only-the-artifact-of-the-cost-could-pay-is-not-offered",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -72,4 +95,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeLeastOfAConditionUnread, "gx-core::control::activate::question"),
     (M::JudgeCounterCostUnread, "gx-core::control::activate::question"),
     (M::JudgeAlternativeCostUnasked, "gx-core::control::question::ask"),
+    (M::ListingJudgeAskedForNoXWithARequiredCost, "gx-core::control::cast::required_cost"),
+    (M::XPaidByWhatTheCostTakes, "gx-core::control::cast::announce"),
 ];
