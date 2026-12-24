@@ -267,7 +267,8 @@ pub(super) fn bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// Runs the listing `walk` into `sink` without the casts a ban on `seat` covers:
 /// the one place all the casts of a priority decision go through. When the bans
-/// cannot be read (a capacity stall) every cast is offered, and 601.2e judges it.
+/// cannot be read (more than [`MAX_BANS`] different ones) every cast is offered, and
+/// the check at 601.2e stops with the same capacity error: no answer is invented.
 #[cold]
 #[inline(never)]
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -441,9 +442,10 @@ pub(super) fn could_begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         }))
 }
 
-/// CR 601.2e, the last check: the listing and the choice of X leave no banned
-/// cast that is known to be one, so today no choice ends here. Whether the finished proposal `o` of `seat` is a spell no ban
-/// covers, read as it is on the stack (its X, colours and types included).
+/// CR 601.2e, the last check: whether the finished proposal `o` of `seat` is a spell
+/// no ban covers, read as it is on the stack (its X, colours and types included).
+/// The listing and the choice of X leave out every banned cast that is known to be
+/// one, so no supported card is known to end here.
 pub(super) fn allows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
