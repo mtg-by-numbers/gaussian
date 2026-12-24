@@ -347,7 +347,7 @@ where
     // CR 702.155b, 715.3b: a Saga with read ahead chooses its lore count as it
     // enters; its one lore row (merged with granted counters) is raised to the
     // answer by the entry stage.
-    if chapter::ahead(g, pcx.prog, ev) {
+    if chapter::ahead(g, pcx.prog, rows.rows(), ev) {
         insert(
             rows,
             at,
@@ -624,7 +624,7 @@ where
     // Read ahead is redundant (CR 702.155c): an object that asks it already is
     // not asked again. Each instance of riot or unleash works separately
     // (CR 702.136b, 702.98a).
-    let ahead = chapter::ahead(g, pcx.prog, ev);
+    let ahead = chapter::ahead(g, pcx.prog, rows.rows(), ev);
     let mut asked;
     (*acc, asked) = grant::counters(&mut *g, &*d, gs, pcx.prog, (&ent, ahead), *acc)?;
     // Wrong engine (CR 702.98a): a grant of unleash to an object that has it

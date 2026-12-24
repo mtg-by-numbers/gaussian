@@ -1,0 +1,41 @@
+# An enchantment enters as a copy of a Saga with read ahead (CR 707.5). Its controller chooses one of the copied
+# Saga's chapters, and it enters with that many lore counters (CR 702.155b, 614.12).
+scenario a-copy-of-a-saga-with-read-ahead-chooses-one-of-its-chapters
+cites 702.155b 707.5 614.12
+source cr-rule 702.155b
+seats 4
+format commander
+tag replace keyword counter copy saga oracle
+def "Card Mirror" oracle 87bc0b1f-49ef-4c06-9049-2c148b467882
+def "Card War" oracle 4945f03b-ff99-4923-b62d-3cdb60275ef1
+
+[setup]
+card p1 hand "Card Mirror" as @m
+card p1 battlefield "Card War" as @w counter lore 1
+mana p1 {2}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @w
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 2
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @m battlefield
+counter @m lore 2

@@ -72,7 +72,6 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let hand = link == AMPLIFY_LINK;
     let o = Off::at(G::SLOTS);
-    let me = frame_row(cx, f, &o, row).a;
     let spec = choose::Spec {
         kind: choose::kind::OBJECT | if hand { choose::kind::HAND_ZONE } else { 0 },
         seat,
@@ -94,10 +93,15 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             *w |= 1 << (ObjRef::from_u32(m.a).slot % 64);
         }
     }
+    // Read before the list opens: what the revealed cards must share a type with (CR 614.12, 702.38a).
+    let mine = if hand {
+        super::copy::entering_chars(cx, f, (row, seat))
+    } else {
+        None
+    };
     let at = choose::push(cx, &spec)?;
     cx.pull(ViewId::Chars)?;
     let prog = cx.env.derive.prog;
-    let me_slot = usize::from(ObjRef::from_u32(me).slot);
     for i in 0..cx.g.regions().slots.len() {
         let hit = {
             let v = cx.d.view();
@@ -109,7 +113,7 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if hand {
                 s.zone == zone::hand(usize::from(seat))
                     && free
-                    && chars::get(&v, me_slot).is_some_and(|mine| shares(prog, &mine, &e))
+                    && mine.as_ref().is_some_and(|mine| shares(prog, mine, &e))
             } else {
                 s.zone == zone::battlefield(r.n)
                     && s.status & status::PHASED_OUT == 0
@@ -172,15 +176,11 @@ fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         })
         .unwrap_or(row);
     let amplify = link == AMPLIFY_LINK;
-    // The counters each pick earns: the entering face's own devour or amplify.
-    let per = rows
-        .rows()
-        .get(mv)
-        .and_then(|m| crate::act::entering::chapter::move_face(cx.g, cx.env.derive.prog, m))
-        .map_or(0, |(card, face)| {
-            let en = cx.env.derive.prog.entry(card, face);
-            u32::from(if amplify { en.amplify } else { en.devour })
-        });
+    // The counters each pick earns: the devour or amplify of the face it enters with.
+    let per = super::copy::entering_face(cx, g, row).map_or(0, |(card, face)| {
+        let en = cx.env.derive.prog.entry(card, face);
+        u32::from(if amplify { en.amplify } else { en.devour })
+    });
     let all = (1u32 << cx.g.regions().n) - 1;
     let mut ins = 0;
     for &o in objs {

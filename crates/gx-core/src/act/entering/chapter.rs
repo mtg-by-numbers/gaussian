@@ -49,9 +49,25 @@ pub(crate) fn move_face<G: EmitStore + ?Sized>(
     (face & copy_val::PROFILE == 0).then(|| (card, chars::printed_face(prog, card, face)))
 }
 
-/// Whether the move `ev` makes a Saga with read ahead (CR 702.155b).
+/// Whether the move `ev` of `rows` makes a Saga with read ahead (CR 702.155b), by the face of what it
+/// enters as a copy of when it does (CR 707.2, 614.12).
 #[inline]
-pub(super) fn ahead<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, ev: &Event) -> bool {
-    prog.has_sagas()
-        && move_face(g, prog, ev).is_some_and(|(card, face)| face_ahead(prog, card, face))
+pub(super) fn ahead<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rows: &[Event],
+    ev: &Event,
+) -> bool {
+    if !prog.has_sagas() {
+        return false;
+    }
+    let copied = super::copying::enters_as(super::copying::staged_copy(rows, ev));
+    let made = match copied {
+        Some(v) => {
+            let (card, face) = (copy_val::card(v), copy_val::face(v));
+            (face & copy_val::PROFILE == 0).then(|| (card, chars::printed_face(prog, card, face)))
+        }
+        None => move_face(g, prog, ev),
+    };
+    made.is_some_and(|(card, face)| face_ahead(prog, card, face))
 }

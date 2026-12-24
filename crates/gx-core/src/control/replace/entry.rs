@@ -110,14 +110,8 @@ pub(in crate::control) fn ahead_chapters<
     if link != READ_AHEAD_LINK {
         return None;
     }
-    let o = Off::at(G::SLOTS);
-    let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
+    let (card, face) = copy::entering_face(cx, f, row)?;
     let prog = cx.env.derive.prog;
-    let mv = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
-        m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
-            && gx_state::store::ObjRef::from_u32(m.a).slot == slot
-    })?;
-    let (card, face) = crate::act::entering::chapter::move_face(cx.g, prog, &mv)?;
     Some(prog.final_chapter(card, face))
 }
 
@@ -138,14 +132,8 @@ pub(in crate::control) fn excluded_colour<
     if link != crate::chosen::CHOSEN_COLOUR_LINK {
         return None;
     }
-    let o = Off::at(G::SLOTS);
-    let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
+    let (card, face) = copy::entering_face(cx, f, row)?;
     let prog = cx.env.derive.prog;
-    let mv = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
-        m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
-            && gx_state::store::ObjRef::from_u32(m.a).slot == slot
-    })?;
-    let (card, face) = crate::act::entering::chapter::move_face(cx.g, prog, &mv)?;
     prog.entry(card, face).except.checked_sub(1)
 }
 

@@ -401,6 +401,8 @@ sacrifices and reveals leave the batch with its move (CR 800.4a, `replace::rebui
 `replace::entry::devour::picked` writes the answer into the held batch: a sacrifice (or `Reveal`) row for each pick before the entering move, the counter row
 set to N for each pick (dropped for none), and the number devoured on the mark the permanent keeps
 (CR 702.82b); the amplify mark is taken out.
+What enters as a copy is asked, and earns its counters, by the text of what it copies, and so are tribute and
+read ahead (CR 707.2, 614.12, `replace::entry::copy::entering_face`).
 
 **Tribute** (CR 702.104a, 702.104b, 614.12a): "as it enters, choose an opponent; that player may put N
 additional +1/+1 counters on it" is an entry (`Entry::tribute`) asked at the read-ahead stage like unleash:

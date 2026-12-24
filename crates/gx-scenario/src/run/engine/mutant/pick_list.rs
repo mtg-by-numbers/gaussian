@@ -15,6 +15,9 @@ group! {
     DevourTakesACreatureTwice,
     /// The creatures picked are sacrificed though the permanent left with its owner (wrong, CR 800.4a).
     DevourSacrificesForACreatureThatLeft,
+    /// What enters as a copy is asked, and gets its counters, by its own printed card (wrong,
+    /// CR 707.2, 614.12).
+    EntryChoiceReadsPrintedFace,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -26,6 +29,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::DevourSacrificesForACreatureThatLeft,
         "devour-sacrifices-for-a-creature-that-left",
+    ),
+    (
+        M::EntryChoiceReadsPrintedFace,
+        "entry-choice-reads-printed-face",
     ),
 ];
 
@@ -70,6 +77,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-creature-that-would-be-exiled-instead-is-kept-when-the-one-it-is-sacrificed-for-leaves",
         ],
     ),
+    (
+        M::EntryChoiceReadsPrintedFace,
+        &["707.5", "614.12"],
+        &[
+            "a-copy-of-a-creature-that-devours-gets-its-counters",
+            "a-copy-of-a-creature-with-amplify-reveals-cards-of-the-copied-type",
+            "a-copy-of-a-creature-with-tribute-gets-its-counters",
+            "a-copy-of-a-saga-with-read-ahead-chooses-one-of-its-chapters",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -81,5 +98,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::DevourSacrificesForACreatureThatLeft,
         "gx-core::control::replace",
+    ),
+    (
+        M::EntryChoiceReadsPrintedFace,
+        "gx-core::act::entering::copying",
     ),
 ];
