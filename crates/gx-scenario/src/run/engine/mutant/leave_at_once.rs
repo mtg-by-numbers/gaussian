@@ -12,6 +12,8 @@ group! {
     PickListOutlivesItsCreature,
     /// A card revealed for a creature that left with its owner is still shown (wrong, CR 800.4a).
     AmplifyShowsForACreatureThatLeft,
+    /// Cards a leaver was putting onto the battlefield still enter (wrong, CR 800.4b).
+    LeaverStillPutsCardsDown,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +29,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::AmplifyShowsForACreatureThatLeft,
         "amplify-shows-for-a-creature-that-left",
+    ),
+    (
+        M::LeaverStillPutsCardsDown,
+        "leaver-still-puts-cards-down",
     ),
 ];
 
@@ -44,12 +50,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PickListOutlivesItsCreature,
         &["800.4"],
-        &["a-creature-that-counts-revealed-cards-leaves-with-its-owner-at-its-question"],
+        &[
+            "a-creature-that-counts-revealed-cards-leaves-with-its-owner-at-its-question",
+            "a-creature-that-devours-leaves-with-its-owner-at-its-question",
+        ],
     ),
     (
         M::AmplifyShowsForACreatureThatLeft,
         &["800.4"],
         &["a-card-revealed-for-a-creature-that-leaves-with-its-owner-is-not-shown"],
+    ),
+    (
+        M::LeaverStillPutsCardsDown,
+        &["800.4"],
+        &[
+            "a-player-who-puts-other-players-cards-down-leaves-and-the-cards-stay",
+            "a-player-who-puts-cards-down-leaves-while-a-copy-is-chosen-and-the-cards-stay",
+        ],
     ),
 ];
 
@@ -61,4 +78,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::AmplifyShowsForACreatureThatLeft,
         "gx-core::control::replace",
     ),
+    (M::LeaverStillPutsCardsDown, "gx-core::act::entering"),
 ];

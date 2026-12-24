@@ -333,8 +333,8 @@ fn leaves_gone(rows: &mut Rows<'_>, at: usize, live: u8) -> bool {
 }
 
 /// Whether row `at` of `rows` cannot happen after a departure (CR
-/// 800.4a): what it affects ceased to exist, or it happens to a seat that
-/// left. A seat's turn and steps go on without it (800.4j), so those rows
+/// 800.4a): what it affects ceased to exist, it happens to a seat that
+/// left, or it would put an object onto the battlefield under one (800.4b). A seat's turn and steps go on without it (800.4j), so those rows
 /// are kept.
 fn gone<G: EmitStore>(g: &mut G, rows: &Rows<'_>, at: usize, live: u8) -> bool {
     let left = |s: u8| live & 1u8.checked_shl(u32::from(s)).unwrap_or(0) == 0;
@@ -349,6 +349,7 @@ fn gone<G: EmitStore>(g: &mut G, rows: &Rows<'_>, at: usize, live: u8) -> bool {
         repl::Affected::Obj(v) => {
             gx_state::store::resolve(g.regions().slots, gx_state::store::ObjRef::from_u32(v))
                 .is_none()
+                || crate::act::entering::enters_for_left(g, ev)
         }
         repl::Affected::Seat(s) => {
             left(s)
