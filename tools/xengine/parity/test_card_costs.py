@@ -61,6 +61,13 @@ class Costs(unittest.TestCase):
         self.assertEqual((rc, out), (1, ["id-land\t0\tgeneric=1\tnew",
                                          "# 1 of 1 cards compared differ, 1 of them new; 1 not compared (no such name)"]))
 
+    def test_the_driver_costs_the_card_a_deck_is_dealt(self):
+        """A token can have a card's name and no cost, so the `cost` line reads a name as the deal does."""
+        with open(os.path.join(HERE, "..", "third-party", "xengine.rs"), encoding="utf-8") as f:
+            body = f.read().split("\nfn cost_line(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("decklist_card(table, name)", body)
+        self.assertNotIn("c.name == name", body)
+
     def test_no_cost_line_is_no_pass(self):
         self.assertEqual(self.run_on("")[0], 1)
 
