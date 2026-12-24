@@ -546,7 +546,7 @@ pub(crate) fn frame_units_without<
     }
     // The window's own bar: what the payment already tapped (`spent`); the
     // frame's total chooses the supply (`kept::Want`).
-    let (bar, who) = (spent::bar(cx, f), (who, kept::Want::Frame(f)));
+    let (bar, who) = (spent::owing(cx, f, who.0)?, (who, kept::Want::Frame(f)));
     units_slow(cx, tp, who, (skip, gone, &bar), supply)
 }
 

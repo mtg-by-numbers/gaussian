@@ -47,7 +47,8 @@ pub const ABANDON: u32 = 1;
 /// candidate (CR 602.2b, 601.2h); for a `Cast` frame, a mana ability that
 /// gives up a permanent the payment tapped for convoke or improvise
 /// (`convoke::spent`, CR 601.2g, 601.2h), or that takes one the cast's own
-/// tap cost can no longer spare (`cast::tap_leg`).
+/// tap cost can no longer spare (`cast::tap_leg`), or that takes the life its own
+/// cost still needs (`cast::costs::owed_life`, CR 119.4).
 pub fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -67,9 +68,16 @@ fn bar_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return activate::try_frame_bar(cx, f);
     }
     let spent = super::cast::convoke::spent::bar(cx, f);
-    match legs {
-        Some(at) => tap_leg::barred(cx, f, at, spent),
-        None => Ok(spent),
+    let bar = match legs {
+        Some(at) => tap_leg::barred(cx, f, at, spent)?,
+        None => spent,
+    };
+    match super::cast::costs::owed_life(cx, f) {
+        0 => Ok(bar),
+        life => {
+            let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+            bar.owing(cx, seat, life)
+        }
     }
 }
 

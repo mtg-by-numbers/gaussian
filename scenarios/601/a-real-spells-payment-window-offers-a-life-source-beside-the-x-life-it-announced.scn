@@ -1,0 +1,38 @@
+# The same cast at 3 life with X = 2: 1 life is left for the land's mana ability, and the payment
+# window offers it (CR 601.2g).
+scenario a-real-spells-payment-window-offers-a-life-source-beside-the-x-life-it-announced
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate cast additional x mana cost life oracle
+def "Card A" oracle afaef788-34d1-460b-b884-9d7ae6ddeb18
+def "Card B" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card C" oracle af698bd5-5f56-4d2a-9f02-8c3e781210cd
+
+[setup]
+life p1 3
+card p1 hand "Card A" as @spell
+card p1 battlefield "Card C" as @well
+card p1 battlefield "Card B" as @one
+card p1 battlefield "Card B" as @two
+card p1 battlefield "Card B" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell x 2
+
+[expect]
+offered activate @one 0
+offered activate @well 1
+decision p1 choose
+
+[actions]
+p1 activate @well ability 1
+
+[expect]
+life p1 2
+decision p1 choose

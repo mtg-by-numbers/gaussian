@@ -94,6 +94,28 @@ impl Bar {
         }
     }
 
+    /// `self` for a payment whose own cost still takes `life` from `seat` (CR 119.4,
+    /// 601.2h). None is kept back while a source can still give life ([`gives_life`]).
+    #[inline]
+    pub(in crate::control) fn owing<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        life: u32,
+    ) -> Result<Self, StepError> {
+        if life != 0 && !gives_life(cx, seat)? {
+            let has = (cx.g.regions().seats.get(usize::from(seat))).map_or(0, |s| s.life);
+            self.owed = life;
+            self.spare = u32::try_from(has).unwrap_or(0).saturating_sub(life);
+        }
+        Ok(self)
+    }
+
     /// The permanents in `set` (one bit a slot) barred as a payment's spent
     /// sources: no mana ability gives one up, as its own source or as a
     /// chosen cost (the first half of a [`Lost`] set, CR 601.2g, 601.2h).
@@ -311,33 +333,33 @@ pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     };
     let src = ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32).slot;
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-    let owed = owed_life(cx, f, seat, &ab)?;
-    let life = (cx.g.regions().seats.get(usize::from(seat))).map_or(0, |s| s.life);
-    Ok(Bar {
-        owed,
-        spare: u32::try_from(life).unwrap_or(0).saturating_sub(owed),
+    let owed = owed_life(cx, f, seat, &ab);
+    let bar = Bar {
+        owed: 0,
+        spare: 0,
         reserved: ab.tap.then_some(src),
         outer_reserved: Outer::source(&ab, src),
         lost: super::xcost::at_costs(cx, f, &ab, move |cx, ab| costs::lost(cx, seat, src, ab))?,
         beside: false,
-    })
+    };
+    bar.owing(cx, seat, owed)
 }
 
 /// The life the cost of `ab` in the `Activate` frame `f` takes: its life legs and its
 /// symbols announced as life (CR 119.4, 107.4f, 602.2b). None is left to take past the
-/// mana stage, and none is kept while a source can still give life ([`gives_life`]).
+/// mana stage.
 fn owed_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
     ab: &Ability<'_>,
-) -> Result<u32, StepError> {
+) -> u32 {
     // Engine point (CR 119.4, 601.2h): wrong, a mana ability may take any life there is.
     if ab.costs.is_empty()
         || f.pc != super::stage::MANA
         || gx_state::mutant::on("window-life-not-kept")
     {
-        return Ok(0);
+        return 0;
     }
     let symbols: u32 = if super::flex::any(ab) {
         (0..ab.costs.len())
@@ -346,12 +368,7 @@ fn owed_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         0
     };
-    let owed = own_spend(cx.g, seat, ab).0.saturating_add(symbols);
-    Ok(if owed != 0 && gives_life(cx, seat)? {
-        0
-    } else {
-        owed
-    })
+    own_spend(cx.g, seat, ab).0.saturating_add(symbols)
 }
 
 /// Whether `seat` still has a mana ability that gives life: what a payment has for a

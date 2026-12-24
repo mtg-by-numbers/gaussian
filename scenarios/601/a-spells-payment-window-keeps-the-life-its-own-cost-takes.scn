@@ -1,0 +1,29 @@
+# At 2 life a player casts a spell and announces its Phyrexian symbol as 2 life. A land's mana ability
+# that costs 1 life would leave 1, too little for the symbol, so the payment window does not offer
+# it; it offers the land that costs no life (CR 601.2g).
+scenario a-spells-payment-window-keeps-the-life-its-own-cost-takes
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate cast mana cost life oracle
+def "Card A" oracle 45f2af87-0235-49f8-a63d-370faff3a097
+def "Card B" oracle af698bd5-5f56-4d2a-9f02-8c3e781210cd
+def "Card C" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+life p1 2
+card p1 battlefield "Card B" as @h
+card p1 battlefield "Card C" as @p
+card p1 hand "Card A" as @spell
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered activate @p 0
+not-offered activate @h 1

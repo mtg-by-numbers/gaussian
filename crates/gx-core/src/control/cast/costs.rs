@@ -31,7 +31,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::activate::costs;
-use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, CURSOR, FLAGS, SEAT, abandon, ask, flag, obj, stage};
 use crate::act::Acted;
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -127,6 +127,62 @@ pub(in crate::control) fn cost_leg<
         alt_leg(cx.g, prog, o.slot)
     };
     super::splice_legs::current(cx, f, o, main)
+}
+
+/// The life the cast in frame `f` still pays after its mana (CR 119.4, 601.2h): its
+/// symbols announced as life, its own cost part and those of the cards spliced onto it.
+/// 0 for a frame that is no cast at its mana stage.
+#[inline]
+pub(in crate::control) fn owed_life<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u32 {
+    if f.kind != FrameKind::Cast || f.pc != stage::MANA {
+        return 0;
+    }
+    let symbols = if cx.env.flex_pips {
+        u32::from(super::flex::owed_life(cx, f))
+    } else {
+        0
+    };
+    let life = symbols.saturating_add(if cx.env.has_casting {
+        leg_life(cx, f)
+    } else {
+        0
+    });
+    // Engine point (CR 119.4, 601.2h): wrong, a mana ability may take any life there is.
+    if life != 0 && gx_state::mutant::on("cast-life-not-kept") {
+        return 0;
+    }
+    life
+}
+
+/// The life parts of [`owed_life`] that are cost legs. Only a face with one in its
+/// casting records, or a spell with a card spliced onto it, looks further.
+fn leg_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u32 {
+    let (o, prog) = (super::obj(cx, f), cx.env.derive.prog);
+    let Some((card, face)) = (cx.g.regions().slots)
+        .get(usize::from(o.slot))
+        .map(|s| (s.card, s.face))
+    else {
+        return 0;
+    };
+    let life = |l: Option<Leg>| l.map_or(0, |l| u32::from(l.kind == leg::LIFE) * u32::from(l.n));
+    let own = (prog.casting(card, face).iter())
+        .any(|c| matches!(c.alt.kind, leg::LIFE | spell_legs::LIFE_X));
+    let mut n = if own { life(cost_leg(cx, f, o)) } else { 0 };
+    for i in 0..super::super::resolve::splice::count(cx.g, o) {
+        n = n.saturating_add(life(super::splice_legs::leg_of(cx.g, prog, o, i)));
+    }
+    n
 }
 
 /// The permanent in `si` as a candidate for leg `l` (CR 602.2b, 601.2h): on

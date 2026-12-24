@@ -56,7 +56,6 @@ not-offered amount 4
 p1 choose 3
 p1 activate @l1 ability 0
 p1 activate @l2 ability 0
-p1 choose done
 
 [expect]
 zone @spell stack

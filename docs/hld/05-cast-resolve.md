@@ -440,8 +440,10 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   walk of the window starts with that life spent (`Bar::spends`, CR 119.4, 118.3,
   601.2h). Without it a payment that can no longer be made could go on for ever
   beside a source that turns one mana into one mana (#7057). Nothing is kept while
-  a source can still give life (`bar::gives_life`, CR 119.3). A spell's own life is
-  not owed there yet.
+  a source can still give life (`bar::gives_life`, CR 119.3). A cast owes the life
+  of its symbols, of its own cost part and of the cards spliced onto it in the same
+  way (`cast::costs::owed_life`, #7066); the listing of a cast does not count it yet
+  (#6761).
 - **Payment agrees with the listing.** The window lists a sacrificing
   mana ability, and automatic payment activates one, only when the pool,
   what that ability adds and every other source's potential still pay the

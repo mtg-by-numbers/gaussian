@@ -11,12 +11,16 @@ group! {
     /// That window counts only the life there is, so it leaves out a mana ability that takes
     /// life also when another source can still give the life back (CR 119.3, 601.2g broken).
     GivenLifeUnread,
+    /// The payment window of a spell offers a mana ability that takes the life the spell's own
+    /// cost still needs (CR 119.4, 601.2g broken).
+    CastLifeNotKept,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::WindowLifeNotKept, "window-life-not-kept"),
     (M::GivenLifeUnread, "window-given-life-unread"),
+    (M::CastLifeNotKept, "cast-life-not-kept"),
 ];
 
 /// No engine point is rule-wide: it is claim-scoped to its scenario.
@@ -31,6 +35,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::GivenLifeUnread,
     &["119.4"],
     &["a-payment-window-counts-on-a-source-that-gives-life"],
+), (
+    M::CastLifeNotKept,
+    &["119.4", "601.2g"],
+    &[
+        "a-spells-payment-window-keeps-the-life-its-own-cost-takes",
+        "a-flashback-payment-window-keeps-the-life-its-cost-takes",
+        "a-real-spells-payment-window-keeps-the-x-life-it-announced",
+        "a-filters-window-inside-a-cast-keeps-the-life-the-cast-takes",
+    ],
 )];
 
 /// Where each wrong engine's branch lives.
@@ -40,4 +53,7 @@ pub const HOMES: &[(M, &str)] = &[(
 ), (
     M::GivenLifeUnread,
     "gx-core::control::activate::bar",
+), (
+    M::CastLifeNotKept,
+    "gx-core::control::cast::costs",
 )];

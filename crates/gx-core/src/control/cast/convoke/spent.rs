@@ -21,7 +21,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::super::activate::{self, Bar};
-use super::super::super::{Ctx, FrameKind, FrameRef, GameStore};
+use super::super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 use super::super::reserve::tap_paid;
 use super::super::stage;
 use crate::marks::link::{CONVOKED, TAP_PAID, tag};
@@ -89,6 +89,17 @@ pub(crate) fn has<B: ?Sized>(r: &Regions<'_, B>, owner: u32, si: usize) -> bool 
             rec.owner == owner && rec.value == want && matches!(rec.link, CONVOKED | TAP_PAID)
         })
     })
+}
+
+/// [`bar`], and with it the life the cast in `cf` still pays after its mana
+/// (`costs::owed_life`, CR 119.4, 601.2h).
+pub(super) fn owing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cf: FrameRef,
+    seat: u8,
+) -> Result<Bar, StepError> {
+    let life = crate::control::cast::costs::owed_life(cx, cf);
+    bar(cx, cf).owing(cx, seat, life)
 }
 
 /// What the window of `cf` must not offer once it has tapped permanents to
