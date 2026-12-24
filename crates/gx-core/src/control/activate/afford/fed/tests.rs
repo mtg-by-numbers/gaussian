@@ -31,6 +31,10 @@ const KILN: u16 = 31;
 const ELK: u16 = 32;
 /// `{T}`: Add {R}{R}, no sacrifice (ab 0).
 const PLAIN_KILN: u16 = 33;
+/// `{1}, {T}`: Add {W} (ab 0); `{2}, {T}`: Add {W} (ab 1).
+const STONE: u16 = 34;
+/// `{1}`: Add {W} (ab 0); `{T}`: Add {W} (ab 1).
+const CENSER: u16 = 35;
 
 const ROUTINES: u16 = 100;
 const DECK: [u16; 20] = [1; 20];
@@ -54,6 +58,12 @@ const SAC_OTHER: [Leg; 1] = [Leg {
 const ONE_GENERIC: Pips = {
     let mut p = [0u8; 8];
     p[GENERIC] = 1;
+    p
+};
+
+const TWO_GENERIC: Pips = {
+    let mut p = [0u8; 8];
+    p[GENERIC] = 2;
     p
 };
 
@@ -94,6 +104,10 @@ impl Book {
             (PRISM, 0..=4) => self.mana(r, ONE_GENERIC, false, &ONE[c..=c], &ONCE),
             (KILN, 0) => self.mana(r, [0; 8], true, &TWO_R, &SAC_OTHER),
             (ELK, 0..=4) => self.mana(r, [0; 8], true, &ONE[c..=c], &[]),
+            (STONE, 0) => self.mana(r, ONE_GENERIC, true, &ONE[..1], &[]),
+            (STONE, 1) => self.mana(r, TWO_GENERIC, true, &ONE[..1], &[]),
+            (CENSER, 0) => self.mana(r, ONE_GENERIC, false, &ONE[..1], &[]),
+            (CENSER, 1) => self.mana(r, [0; 8], true, &ONE[..1], &[]),
             (PLAIN_KILN, 0) => self.mana(r, [0; 8], true, &TWO_R, &[]),
             _ => return None,
         })
@@ -224,4 +238,141 @@ fn only_an_untapped_mana_cost_filter_is_shaped() {
         &ONE[..1],
         &SELF
     )));
+}
+
+/// What `quick` tells of an ability with a mana cost without the potential
+/// (CR 605.3a, 601.2g, #6782): a yes from one other plain source, a no from a
+/// board that has nothing to begin with, and nothing where a cost leg, a second
+/// choice or another ability with a mana cost could change the answer.
+#[test]
+fn a_plain_source_answers_a_paid_mana_ability_without_the_potential() {
+    use super::super::quick::{Seen, quick};
+    for (board, i, want) in [
+        (&[STONE][..], 0, Some(false)),
+        (&[STONE, STONE][..], 0, Some(false)),
+        (&[STONE, ELK][..], 0, Some(true)),
+        (&[STONE, PLAIN_KILN][..], 1, Some(true)),
+        (&[STONE, ELK][..], 1, None),
+        (&[STONE, KILN][..], 0, None),
+        (&[STONE, PRISM][..], 0, Some(false)),
+        (&[STONE, STONE, PLAIN_KILN][..], 0, Some(true)),
+    ] {
+        with_board(board, |cx, book, stone| {
+            let ab = book.ability_of(STONE, i).unwrap();
+            let mut memo = crate::control::activate::plain::Memo::new();
+            let (how, mut seen) = ((&ab.cost, 0), Seen::NONE);
+            let got = quick(cx, (0, stone), &ab, how, &mut memo, &mut seen).unwrap();
+            assert_eq!(got, want, "{board:?} {i}");
+        });
+    }
+}
+
+/// The same for an ability with no `{T}`: its own permanent adds nothing while each of its
+/// abilities waits for the same mana, and is left to the potential when one could begin
+/// (CR 602.2b, 605.3a).
+#[test]
+fn an_ability_without_a_tap_gets_nothing_from_its_own_waiting_siblings() {
+    use super::super::quick::{Seen, quick};
+    for (board, want) in [
+        (&[PRISM][..], Some(false)),
+        (&[PRISM, PRISM][..], Some(false)),
+        (&[PRISM, KILN][..], None),
+        // Its limit is a cost leg, which takes no permanent.
+        (&[PRISM, ELK][..], Some(true)),
+        (&[CENSER][..], None),
+        (&[CENSER, PLAIN_KILN][..], Some(true)),
+    ] {
+        with_board(board, |cx, book, first| {
+            let ab = book.ability_of(board[0], 0).unwrap();
+            let mut memo = crate::control::activate::plain::Memo::new();
+            let (how, mut seen) = ((&ab.cost, 0), Seen::NONE);
+            let got = quick(cx, (0, first), &ab, how, &mut memo, &mut seen).unwrap();
+            assert_eq!(got, want, "{board:?}");
+            // A no is not walked for again: the next one of that cost is told nothing, not listed.
+            let again = quick(cx, (0, first), &ab, how, &mut memo, &mut seen).unwrap();
+            let told = want.filter(|&w| w);
+            assert_eq!(again, told, "{board:?} again");
+        });
+    }
+}
+
+/// The source that paid one cost alone answers for the next permanent with that cost, never for
+/// itself nor for another cost (CR 605.3a, 118.3).
+#[test]
+fn what_paid_alone_is_remembered_for_that_cost_and_other_permanents() {
+    use super::super::quick::{Seen, quick};
+    with_board(&[STONE, PLAIN_KILN], |cx, book, stone| {
+        let (one, two) = (
+            book.ability_of(STONE, 0).unwrap(),
+            book.ability_of(STONE, 1).unwrap(),
+        );
+        let mut memo = crate::control::activate::plain::Memo::new();
+        let mut seen = Seen::NONE;
+        let mut ask = |slot, ab: &Ability<'_>| {
+            let got = quick(cx, (0, slot), ab, (&ab.cost, 0), &mut memo, &mut seen).unwrap();
+            (got, seen.sole)
+        };
+        let (got, paid) = ask(stone, &one);
+        assert_eq!(got, Some(true));
+        let (kiln, cost, ..) = paid.unwrap();
+        assert!(kiln != stone && cost == ONE_GENERIC);
+        assert_eq!(ask(stone, &two).1, Some((kiln, TWO_GENERIC, 0, 0)));
+        // The kiln asked for itself finds the stone alone, which has nothing to begin with.
+        assert_eq!(
+            ask(kiln, &two),
+            (Some(false), Some((kiln, TWO_GENERIC, 0, 0)))
+        );
+    });
+}
+
+/// A paid mana ability has one answer, whether it is asked about alone, first or last in a listing,
+/// and permanents that are the same have the same answer (CR 605.3a, 602.2b, #6782).
+#[test]
+fn a_paid_mana_ability_has_one_answer_in_any_order() {
+    use super::super::pays_windowed;
+    for (board, want) in [
+        // Only a sacrifice of another permanent pays, which no plain source does.
+        (&[STONE, STONE, KILN, KILN][..], [false; 2]),
+        // The kiln has to sacrifice another permanent, and the stone asked about is the only one.
+        (&[STONE, KILN][..], [false; 2]),
+        (&[STONE, STONE, PRISM, PRISM][..], [false; 2]),
+        // Two of the last pay {2} together, the prism once with the mana of one.
+        (&[STONE, PRISM, PRISM, ELK, ELK][..], [true; 2]),
+        (&[STONE, STONE, PRISM, ELK][..], [true, false]),
+    ] {
+        with_board(board, |cx, book, first| {
+            let mut asks = [(0, 0); 16];
+            let mut n = 0;
+            for (k, &card) in board.iter().enumerate() {
+                for i in 0..5 {
+                    let paid = book.ability_of(card, i).filter(|ab| ab.cost != [0; 8]);
+                    if paid.is_some() && n < asks.len() {
+                        (asks[n], n) = ((k, i), n + 1);
+                    }
+                }
+            }
+            let asks = &asks[..n];
+            let ask = |cx: &mut Ctx<'_, '_, J, (), St, StoreRng>, af: &mut Afford, (k, i)| {
+                let ab = book.ability_of(board[k], i).unwrap();
+                pays_windowed(cx, (0, first + k as u16), &ab, af).unwrap()
+            };
+            let mut alone = [false; 16];
+            for (to, &a) in alone.iter_mut().zip(asks) {
+                *to = ask(cx, &mut Afford::new(), a);
+                if board[a.0] == STONE {
+                    assert_eq!(*to, want[usize::from(a.1)], "{board:?} {a:?}");
+                }
+            }
+            for back in [false, true] {
+                cx.env.judge.begin(true);
+                let mut af = Afford::new();
+                for j in 0..n {
+                    let j = if back { n - 1 - j } else { j };
+                    let got = ask(cx, &mut af, asks[j]);
+                    assert_eq!(got, alone[j], "{board:?} {:?} back {back}", asks[j]);
+                }
+                cx.env.judge.begin(false);
+            }
+        });
+    }
 }

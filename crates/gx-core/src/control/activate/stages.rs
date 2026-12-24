@@ -43,8 +43,8 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     } else {
         debug_assert_eq!(cx.read(f.at as usize + PLAN, 8), 0);
     }
-    // CR 605.3a: a mana ability a window let in unpaid pays its cost in a
-    // window of its own ([`super::afford::fed`]).
+    // CR 605.3a: a mana ability begun with priority, or let in by a window,
+    // that the pool does not pay has a window of its own ([`super::afford::fed`]).
     let next = if (!ab.mana && windowed(cx, f, seat, cost != [0; 8] || zero_mana(ab))?)
         || (ab.mana && super::afford::fed::opens(cx, f, seat, ab)?)
     {

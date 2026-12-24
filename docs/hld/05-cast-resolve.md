@@ -807,7 +807,18 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   601.2i; `activate::afford`: one potential per listing, computed only for
   an ability the pool does not pay). With `{T}` in its cost and its source
   itself a mana source, the potential is taken less that source (601.2h,
-  602.5a). A mana ability with a mana cost still reads the pool alone, but
+  602.5a). A mana ability with a mana cost is listed with priority when the pool pays
+  it, or when the pool and the seat's other plain sources do, those that cost `{T}` and
+  nothing else (CR 605.3a, 602.2b, 601.2g; #6782). They are added one at a time
+  (`afford::quick`): most such costs are paid by one of them, and by none in a seat
+  tapped out. An ability that only other sources pay, or whose own cost could take one
+  of them, waits for its mana in the pool, and so does one whose cost takes life that
+  those sources could take first (CR 118.3, 119.4): the seat can always make the mana first. When
+  the pool does not pay, its `Activate` frame opens an undo mark and poses the
+  window (`TOTAL` to `MANA`), so a payment given up takes back what was tapped
+  for it (CR 734.1). When the pool pays, no window is posed.
+  Inside a payment such an ability reads the pool alone, since the payer can
+  float the mana in the same window first, but
   for one case (`activate::afford::fed`, CR 605.3a, 113.7a): inside a payment
   window, a mana ability with a mana cost, no `{T}` and a source it keeps is
   also listed when another ready mana ability with no mana cost must

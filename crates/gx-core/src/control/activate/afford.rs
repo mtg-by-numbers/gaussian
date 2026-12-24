@@ -33,6 +33,7 @@ use gx_view::derive::{Buffer, ViewId};
 pub(super) mod fed;
 pub(super) mod kept;
 mod less;
+mod quick;
 mod spared;
 
 /// One listing's cached potential: stack only, filled in place on first use so
@@ -52,6 +53,9 @@ pub(in crate::control) struct Afford {
     pub(super) crew: Option<costs::Crew>,
     /// Plain mana-source memo shared across `MANA` listing and potential walks.
     pub(in crate::control) plain: Option<super::plain::Memo>,
+    /// What the plain sources say of the mana abilities' costs ([`quick::quick`]), from the first
+    /// one on: most listings have none.
+    seen: Option<quick::Seen>,
 }
 
 impl Afford {
@@ -64,6 +68,7 @@ impl Afford {
             tried: false,
             crew: None,
             plain: None,
+            seen: None,
         }
     }
 
@@ -90,9 +95,10 @@ impl Afford {
 }
 
 /// Whether `seat` pays `ab`'s mana cost for the permanent in `slot`: the
-/// pool pays it (today's test, first); else, for a non-mana ability only,
-/// the seat's potential pays it (a mana ability's mana cost is paid from the
-/// pool alone: paying it would need a window inside a window).
+/// pool pays it (the first test); else, for a non-mana ability only, the seat's
+/// potential pays it. A mana ability begun with priority is [`pays_in`]'s; inside
+/// a payment its mana cost is paid from the pool alone: the payer floats that mana
+/// first, so no window opens inside a window.
 #[inline]
 pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -111,15 +117,20 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// it stands ([`fed::pays`], CR 605.3a, 113.7a): a payment window may let one
 /// in that its own window pays. Nothing `ab`, at place `at`, takes pays twice ([`counted_twice`]);
 /// what the walk does not pay for the judge may ([`judged`]; `at` 0 asks nothing).
+/// `paying`: the ability is asked about to pay for something else.
 #[inline(always)]
 pub(super) fn pays_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, at): (u8, u16, u8),
     ab: &Ability<'_>,
+    paying: bool,
     af: &mut Afford,
 ) -> Result<bool, StepError> {
     if ab.cost == [0; 8] {
         return Ok(true);
+    }
+    if ab.mana && !paying && fed::first(cx) {
+        return pays_windowed(cx, (seat, slot), ab, af);
     }
     if fed::shaped(ab) {
         return fed::pays(cx, (seat, slot), ab, af);
@@ -239,6 +250,31 @@ fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let worth = (ask::worth(met) && reach::within(cx, (pot, met, 0), &ab.cost))
         || (takes && mana::pays(pot, &ab.cost, u128::MAX));
     worth && ask::activation(cx, seat, (slot, i))
+}
+
+/// [`pays_in`] of a mana ability begun with priority ([`fed::first`]): the pool or the other plain
+/// sources pay ([`quick::quick`]), which its own window then lists. Where they do not tell, or the
+/// cost takes something they could need ([`quick::lone`]), it waits for its mana in the pool.
+#[inline(never)]
+fn pays_windowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
+    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
+    let t = costs::reduce::reduced_total(cx, seat, slot, ab)?;
+    // A cost reduced to nothing needs no mana (CR 601.2f, 118.5).
+    if t == [0; 8] {
+        return Ok(true);
+    }
+    if !quick::lone(cx.env.derive.prog, ab) {
+        return Ok(mana::plan(&mana::pool(cx.g, seat), &t, admit).is_some());
+    }
+    let memo = af.plain.get_or_insert_with(super::plain::Memo::new);
+    let seen = af.seen.get_or_insert(quick::Seen::NONE);
+    let ok = quick::quick(cx, (seat, slot), ab, (&t, admit), memo, seen)?;
+    Ok(ok.unwrap_or(false))
 }
 
 #[inline(never)]

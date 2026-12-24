@@ -17,7 +17,7 @@
 //! itself: they ask with [`Asked::says`] or [`Asked::way`], so every yes went through [`Asked::sure`].
 
 use gx_prog::filter::{Atom, Clause, Filter, atom, cmp, patch, sig, status as is};
-use gx_prog::spell::{Leg, Pips, leg};
+use gx_prog::spell::{Ability, Leg, Pips, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EventKind, mana};
 use gx_state::journal::{FullLog, Journal};
@@ -559,7 +559,7 @@ pub(in crate::control) const fn how(k: u8) -> Option<How> {
 }
 
 /// Whether a leg of kind `k` is no payment: a limit or a reduction the caller has read.
-pub(super) const fn passive(l: &Leg) -> bool {
+pub(in crate::control) const fn passive(l: &Leg) -> bool {
     matches!(
         l.kind,
         leg::ONCE_PER_TURN
@@ -622,8 +622,10 @@ pub(super) fn window_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         FrameKind::Activate => activate::question::window(cx, f, &mut a)?,
         _ => return Err(Skip::Frame),
     }
+    let mana = activate::question::paid_mana(cx, f);
     a.comes(to_come)?;
-    finish(cx, seat, hand, &mut a)?;
+    let mana = mana.as_ref().map(|(slot, ab)| (*slot, ab));
+    finish_of(cx, seat, (hand, mana), &mut a)?;
     Ok(a)
 }
 
@@ -726,9 +728,7 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     hand: Option<&Hand>,
     a: &mut Asked,
 ) -> Result<(), Skip> {
-    activate::question::sources(cx, seat, a)?;
-    a.sort();
-    closed(cx, seat, hand, a)
+    finish_of(cx, seat, (hand, None), a)
 }
 
 /// Engine point (wrong): what helps to pay stays behind the mana abilities of all objects.
@@ -736,13 +736,30 @@ fn help_left_apart() -> bool {
     gx_state::mutant::on("listing-judge-help-left-apart")
 }
 
-/// The rest of [`finish`], once the mana abilities are read.
+/// [`finish`] of the payment of a mana ability ([`closed`]).
+fn finish_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (hand, mana): (Option<&Hand>, Option<(u16, &Ability<'_>)>),
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    activate::question::sources(cx, seat, a)?;
+    a.sort();
+    closed(cx, seat, (hand, mana), a)
+}
+
+/// The rest of [`finish`], once the mana abilities are read. With `mana` the payment is that of this
+/// mana ability of the permanent in that slot, and what its window does not list is left out first
+/// ([`activate::question::apart`]).
 fn closed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    hand: Option<&Hand>,
+    (hand, mana): (Option<&Hand>, Option<(u16, &Ability<'_>)>),
     a: &mut Asked,
 ) -> Result<(), Skip> {
+    if let Some((slot, ab)) = mana {
+        activate::question::apart(a, slot, ab);
+    }
     let r = cx.g.regions();
     let yard = zone::graveyard(usize::from(seat));
     let (mut cards, mut spent) = (0u32, 0u32);
@@ -1070,6 +1087,34 @@ impl Asked {
         }
         let takes = self.uses.iter_mut().flat_map(|u| &mut u.takes);
         for t in takes.filter(|t| matches!(t.how, How::Leave | How::Exile)) {
+            t.from &= !me;
+        }
+    }
+
+    /// Leaves out the mana abilities that `out` names.
+    pub(super) fn without(&mut self, out: impl Fn(&Use) -> bool) {
+        let mut to = 0;
+        for i in 0..self.n {
+            if self.uses.get(i).is_none_or(&out) {
+                continue;
+            }
+            self.uses.swap(to, i);
+            self.rows.swap(to, i);
+            self.limits.swap(to, i);
+            self.iffy.swap(to, i);
+            to += 1;
+        }
+        // The sets over all abilities read the free places too.
+        let left_out = self.uses.iter_mut().take(self.n).skip(to);
+        left_out.for_each(|u| *u = Use::default());
+        self.n = to;
+    }
+
+    /// Lets no mana ability take the object in `slot` for a part of its cost that `keeps` names.
+    pub(super) fn keeps(&mut self, slot: u16, keeps: impl Fn(How) -> bool) {
+        let me = self.bits(|s| s == slot);
+        let takes = self.uses.iter_mut().flat_map(|u| &mut u.takes);
+        for t in takes.filter(|t| keeps(t.how)) {
             t.from &= !me;
         }
     }

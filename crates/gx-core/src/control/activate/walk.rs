@@ -7,9 +7,10 @@
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, status};
 use gx_view::act_sets;
-use gx_view::derive::{Buffer, ViewId};
+use gx_view::derive::{Buffer, View, ViewId};
 
 use super::SLOT_WORDS;
 use crate::control::{Ctx, GameStore, StepError};
@@ -107,13 +108,7 @@ fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let b = m.trailing_zeros() as usize;
         m &= m - 1;
         let si = 32 * k + b;
-        let st = r
-            .slots
-            .get(si)
-            .filter(|s| s.zone == bf)
-            .map_or(status::PHASED_OUT, |s| s.status);
-        // CR 701.35a: a detained permanent's abilities can't be activated.
-        let mut on = st & status::PHASED_OUT == 0 && !gx_view::chars::cant_activate(&v, si);
+        let (st, mut on) = live_slot(&v, r.slots.get(si), bf, si);
         if let (true, Some(c)) = (on, want.as_deref_mut().and_then(|w| w.get_mut(b))) {
             let tapped = st & status::TAPPED != 0 && !super::pay::tapped_haste_point(&v, si);
             *c = act_sets::to_decode(&v, si, mana, tapped);
@@ -122,6 +117,54 @@ fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         live |= u32::from(on) << b;
     }
     live
+}
+
+/// The status of the permanent in slot `si`, and whether its abilities may be
+/// activated: it is on the battlefield (zone `bf`), phased in, and not detained.
+#[inline(always)]
+fn live_slot(v: &View<'_>, s: Option<&Slot>, bf: u8, si: usize) -> (u16, bool) {
+    let st = s
+        .filter(|s| s.zone == bf)
+        .map_or(status::PHASED_OUT, |s| s.status);
+    // CR 701.35a: a detained permanent's abilities can't be activated.
+    let on = st & status::PHASED_OUT == 0 && !gx_view::chars::cant_activate(v, si);
+    (st, on)
+}
+
+/// [`walk`] with `masked`, reading each slot only as it comes: for a caller that
+/// as a rule stops at the first few.
+pub(super) fn walk_lazy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mana: bool,
+    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u64) -> Result<bool, StepError>,
+) -> Result<(), StepError> {
+    cx.pull(ViewId::SbaCand)?;
+    let mut words = act_sets::walked(&cx.d.view(), usize::from(seat), mana).mask();
+    while words != 0 {
+        let k = words.trailing_zeros() as usize;
+        words &= words - 1;
+        let mut m = act_sets::walked(&cx.d.view(), usize::from(seat), mana).word(k);
+        while m != 0 {
+            let si = 32 * k + m.trailing_zeros() as usize;
+            m &= m - 1;
+            let v = cx.d.view();
+            let r = cx.g.regions();
+            let (st, on) = live_slot(&v, r.slots.get(si), zone::battlefield(r.n), si);
+            if !on {
+                continue;
+            }
+            let tapped = st & status::TAPPED != 0 && !super::pay::tapped_haste_point(&v, si);
+            let want = match act_sets::to_decode(&v, si, mana, tapped) {
+                act_sets::OVERFLOW => decode_overflow_slot(cx, si as u16, mana, true),
+                c => u64::from(c),
+            };
+            if want != 0 && !f(cx, si as u16, want)? {
+                return Ok(());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Whether `seat` controls at least one live, activatable mana source on the
