@@ -10,7 +10,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone::status;
 
-use super::super::checks::{self, Active};
+use super::super::checks::{self, Active, Blocking};
 use super::super::solver::BlockProblem;
 use super::super::{SlotSet, Unit, kw, ty};
 use super::evasion_points::{
@@ -107,7 +107,7 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         let Some(a) = attacker_unit(cx, row, mine.seat) else {
             return Ok(false);
         };
-        let cost = active.block_cost(u, &a);
+        let cost = added_cost(cx, active, u, &a);
         let min = usize::from(active.min_blockers_of(cx, &a));
         let need_others = min.saturating_sub(blockers_of(cx, row) + 1);
         if !checks::can_afford_block(cx, mine.seat, base_cost, &cost)?
@@ -140,6 +140,18 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     Ok(true)
 }
 
+/// What declaring that `b` blocks `a` adds to the cost of the blocks declared (CR 509.1d).
+fn added_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
+    b: &Unit,
+    a: &Unit,
+) -> Pips {
+    let n = super::super::n_pairs(cx.g);
+    let held = Blocking::of(cx, b, n);
+    active.block_cost(b, a, held)
+}
+
 /// `need` other blockers in `mine` can block `a` on top of `base_cost + first` (CR 509.1b, 509.1d).
 #[cold]
 pub(in crate::control::combat) fn partners_affordable<
@@ -162,7 +174,7 @@ pub(in crate::control::combat) fn partners_affordable<
         let Some(b2) = other_partner(cx, a, (row, skip_slot), slot, mine, active) else {
             continue;
         };
-        let cost = active.block_cost(&b2, a);
+        let cost = added_cost(cx, active, &b2, a);
         if need == 1 {
             if checks::can_afford_block(cx, mine.seat, &after, &cost)? {
                 return Ok(true);

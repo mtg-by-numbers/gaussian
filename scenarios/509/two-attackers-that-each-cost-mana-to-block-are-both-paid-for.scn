@@ -1,0 +1,34 @@
+# Each of two attackers costs {1} to block, and one creature could block both. These are two
+# costs, one from each attacker, so the total is {2} and one mana does not pay it (CR 509.1d).
+# With no other block to choose, the first is paid for.
+scenario two-attackers-that-each-cost-mana-to-block-are-both-paid-for
+cites 509.1d 509.1e 509.1f
+source cr-rule 509.1d
+seats 2
+format duel
+tag combat mana
+def "Card A" creature 2/2 block-cost "{1}" blocking-this
+def "Card B" creature 1/4 block-extra 1 self
+def "Card C" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+
+[setup]
+card p1 battlefield "Card A" as @first
+card p1 battlefield "Card A" as @second
+card p2 battlefield "Card B" as @wall
+card p2 battlefield "Card C" as @rock
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @first p2
+p1 attack @second p2
+p1 pass
+p2 pass
+p2 block @wall @first
+
+[expect]
+decision p2 choose blockers
+not-offered block @wall @second

@@ -1,0 +1,52 @@
+# Each creature costs {2} to block with, and one creature blocks two attackers. The cost is for
+# the creature that is chosen, not for each attacker it blocks (CR 509.1d), so {2} pays for both
+# blocks (CR 509.1e, 509.1f).
+scenario a-creature-that-blocks-two-attackers-pays-its-cost-to-block-once
+cites 509.1d 509.1e 509.1f
+source cr-rule 509.1d
+seats 2
+format duel
+tag combat mana
+def "Card A" creature 2/2
+def "Card B" creature 1/4 block-extra 1 self
+def "Card C" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}{C}
+def "Card D" enchantment block-cost "{2}" all
+
+[setup]
+card p1 battlefield "Card A" as @first
+card p1 battlefield "Card A" as @second
+card p2 battlefield "Card B" as @wall
+card p2 battlefield "Card C" as @rock
+card p1 battlefield "Card D" as @tax
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @first p2
+p1 attack @second p2
+p1 pass
+p2 pass
+p2 block @wall @first
+
+[expect]
+decision p2 blockers blockers
+offered block @wall @second
+
+[actions]
+p2 block @wall @second
+
+[expect]
+decision p2 choose blockers
+offered activate @rock 0
+
+[actions]
+p2 activate @rock
+
+[expect]
+blocking @wall
+blocked @first
+blocked @second
+pool p2 0

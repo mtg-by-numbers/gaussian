@@ -649,7 +649,7 @@ fn add_pair_arcs(
 
 /// Whether blocker `u` and attacker `a` have zero block cost under `active`.
 pub(super) fn pair_is_free(active: &Active, u: &Unit, a: &Unit) -> bool {
-    checks::is_zero(&active.block_cost(u, a))
+    checks::is_zero(&active.block_cost(u, a, checks::Blocking::NOTHING))
 }
 
 #[cfg(test)]
