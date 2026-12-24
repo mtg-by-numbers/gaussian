@@ -1,0 +1,40 @@
+# A real permanent makes creature spells of mana value 6 or more cost {2} less
+# (cd8ae400-4f40-42aa-a905-2787de443471). A real creature costs {X}{G} (38517711-e570-4337-b269-addcf8bfdd74).
+# With four mana X = 0 to 3 can be paid, X = 4 costs 5 and cannot, and X = 5 has mana value 6
+# (CR 202.3e) and costs 6 - 2 = 4. So X = 4 is not offered.
+scenario a-real-x-between-two-payable-ones-is-not-offered
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost x oracle
+def "Card Elf" oracle cd8ae400-4f40-42aa-a905-2787de443471
+def "Card Elemental" oracle 38517711-e570-4337-b269-addcf8bfdd74
+
+[setup]
+card p1 battlefield "Card Elf" as @m0
+card p1 hand "Card Elemental" as @h0
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+offered amount 0
+offered amount 3
+not-offered amount 4
+offered amount 5
+not-offered amount 6
+
+[actions]
+p1 choose 5
+
+[expect]
+decision p1 priority
+zone @h0 stack
+pool p1 0

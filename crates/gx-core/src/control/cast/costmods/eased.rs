@@ -40,10 +40,11 @@ use super::super::candidates::{candidates_with, named_slots, upto};
 use super::super::modes::{all_modes, target_range};
 use super::super::origin::target_match::{Records, passes, records};
 use super::super::origin::{inactive_alt_mask_for, untargeted_reduction};
-use super::super::{FLAGS, Listing, MAX_MODES, SLOT_BASE, flag, total};
+use super::super::{FLAGS, Listing, MAX_MODES, SLOT_BASE, flag};
+use super::by_x::{self, Allowed};
 use super::targeting::{Gain, Hits, mana};
 use super::taxed::Set;
-use super::{Active, MAX_ACTIVE, PayOpt, pays_as};
+use super::{Active, MAX_ACTIVE, PayOpt};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::exec::zone_code;
@@ -488,10 +489,10 @@ pub(super) fn pays<
     let ways = ways(cx, active, (seat, slot, card, face), spell, made)?;
     let recs = records(prog, card, face);
     let kicked = opt.branch == Branch::Kicked;
-    let can = feasible_x::under(cx, spell, (slot, seat, 0), kicked)?;
+    let can = Allowed::of(cx, spell, (slot, seat), kicked)?;
     for w in ways.found.into_iter().flatten() {
-        let x = w.x & can;
-        if x == 0 || w.hits == [0; MAX_ACTIVE] {
+        let can = can.at(w.x);
+        if can.none() || w.hits == [0; MAX_ACTIVE] {
             continue;
         }
         let own = if recs.n == 0 || !card_casting {
@@ -501,15 +502,12 @@ pub(super) fn pays<
             add(&mut own, &own_less(&recs, w.own));
             Some(own)
         };
-        // CR 107.3a: the cost given pays for the least X; this target may need a higher one.
-        let up = (x.trailing_zeros() - can.trailing_zeros()) as u8;
-        let up = up.saturating_mul(spell.x);
-        let mut with = *spell;
-        with.cost = total::with_generic(spell.cost, up);
         if let Some(a) = memo.active.as_mut() {
             a.hits = w.hits;
         }
-        let ok = pays_as(cx, memo, seat, at, &with, (opt, own, card_casting));
+        // CR 107.3a: the cost given pays for the least X; this target may need a higher one.
+        let how = (opt, own, card_casting);
+        let ok = by_x::at_each(cx, memo, seat, at, spell, how, &can);
         if let Some(a) = memo.active.as_mut() {
             a.hits = [0; MAX_ACTIVE];
         }

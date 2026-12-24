@@ -109,16 +109,21 @@ impl Active {
 
     /// Whether a row reads the mana value of the spell, which an X not announced yet raises (CR
     /// 202.3e): a higher X can then cost less, and nothing asked at a lower one holds for it.
-    fn by_value(&self, prog: &dyn Program) -> bool {
-        // Engine point (CR 202.3e, wrong): what the total is at X = 0 is taken for every X.
-        !gx_state::mutant::on("target-tax-value-without-x")
-            && self.rows.iter().take(self.n).any(|r| {
-                let m = prog.cost_mods(r.card, r.meta & 15);
-                m.get(usize::from(r.meta >> 4)).is_some_and(|m| {
-                    let atoms = m.filter.atoms.iter().take(usize::from(m.filter.atoms_n));
-                    atoms.into_iter().any(|a| a.kind == atom::MANA_VALUE)
-                })
-            })
+    pub(super) fn by_value(&self, prog: &dyn Program) -> bool {
+        self.value_bound(prog) != 0
+    }
+
+    /// The mana value of a spell from which every row that reads it has its last answer; 0 when
+    /// none does. The filter of a row by target reads the target's.
+    pub(super) fn value_bound(&self, prog: &dyn Program) -> i16 {
+        let rows = self.rows.iter().take(self.n).filter_map(|r| {
+            let m = prog.cost_mods(r.card, r.meta & 15);
+            m.get(usize::from(r.meta >> 4))
+        });
+        rows.filter(|m| m.flags & mods::TARGETING == 0)
+            .flat_map(|m| m.filter.atoms.iter().take(usize::from(m.filter.atoms_n)))
+            .filter(|a| a.kind == atom::MANA_VALUE)
+            .fold(0, |top, a| top.max(a.value.saturating_add(1)))
     }
 }
 
@@ -176,6 +181,9 @@ pub(in crate::control::cast) struct Way {
     pub printed_cost: bool,
     /// The one mode asked about, whose own cost is with the additional ones (CR 700.2h).
     pub mode: Option<u32>,
+    /// The X in the cost given, when it is asked about at one X, with `Ctx::x_value` set for it;
+    /// else the cost has the least X the targets allow.
+    pub x: Option<u8>,
 }
 
 impl Way {
@@ -185,6 +193,7 @@ impl Way {
         branch: 0,
         printed_cost: true,
         mode: None,
+        x: None,
     };
 }
 

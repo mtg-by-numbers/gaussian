@@ -1,0 +1,44 @@
+# Two real permanents each make instants and sorceries of mana value 5 or more cost {1} less
+# (71920c05-7061-4ba5-8903-cffd3d2f85f4). A real spell of cost {X}{2}{R}{R} (f4310dfd-52eb-4c1f-b1ad-bfbc9b50fe7b)
+# costs 4 with X = 0, and 5 - 2 = 3 with X = 1, whose mana value is 5 (CR 202.3e). With three
+# mana it is castable, and X = 1 is the only X offered.
+scenario a-real-spell-only-a-higher-x-makes-payable-is-castable
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost x oracle
+def "Card Red" oracle 71920c05-7061-4ba5-8903-cffd3d2f85f4
+def "Card Nova" oracle f4310dfd-52eb-4c1f-b1ad-bfbc9b50fe7b
+
+[setup]
+card p1 battlefield "Card Red" as @m0
+card p1 battlefield "Card Red" as @m1
+card p1 hand "Card Nova" as @h0
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+not-offered amount 0
+offered amount 1
+not-offered amount 2
+
+[actions]
+p1 choose 1
+p1 choose target @m0
+
+[expect]
+decision p1 priority
+zone @h0 stack
+mana-value @h0 5
+pool p1 0
