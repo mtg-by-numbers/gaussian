@@ -585,8 +585,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::MultiUnitHelperUnpaired,
-        &["601.2h", "118.10"],
-        &["a-two-mana-tap-and-sacrifice-creature-can-be-the-creature-another-source-taps"],
+        &["601.2h", "118.10", "601.2g"],
+        &[
+            "a-two-mana-tap-and-sacrifice-creature-can-be-the-creature-another-source-taps",
+            "a-payment-that-taps-a-creature-with-restricted-mana-for-another-source-is-not-given-up",
+        ],
     ),
     (
         M::ManyPlainTapsUnpaired,
