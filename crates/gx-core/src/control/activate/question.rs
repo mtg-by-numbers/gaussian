@@ -3,6 +3,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
+mod counted;
+
 use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
@@ -16,7 +18,7 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::super::admit;
-use super::super::question::{Asked, Skip, any_card, condition, how, left, passive};
+use super::super::question::{Asked, Skip, any_card, condition, conditional, how, left, passive};
 use super::costs::{self, pick, tap};
 use super::potential::{chosen_ty, each as units, ways, yield_chosen};
 use super::{Ctx, FrameRef, GameStore, StepError};
@@ -108,7 +110,8 @@ fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
-/// The mana abilities `seat` can activate now.
+/// The mana abilities `seat` can activate now. One whose amount counts the board is in the question
+/// when nothing else is left out of it and nothing in it changes that count ([`counted`]).
 pub(in crate::control) fn sources<
     J: Journal,
     L: FullLog + ?Sized,
@@ -119,6 +122,38 @@ pub(in crate::control) fn sources<
     seat: u8,
     a: &mut Asked,
 ) -> Result<(), Skip> {
+    let before = *a;
+    let any = gather(cx, seat, a, None)? && a.left == left::AMOUNT;
+    // Engine point (wrong): an amount that counts the board is never read.
+    if any && !gx_state::mutant::on("judge-count-unread") && !conditional(cx) {
+        let (mut b, mut reads) = (before, counted::Reads::default());
+        // Too many abilities to hold is no reason to leave out the question without them.
+        let held = gather(cx, seat, &mut b, Some(&mut reads));
+        if matches!(held, Ok(true)) && b.left == 0 && reads.stay(gives_up(&b)) {
+            *a = b;
+        }
+    }
+    Ok(())
+}
+
+/// Whether a cost in `a` takes something away, more than taps it.
+fn gives_up(a: &Asked) -> bool {
+    if counted::taken_to_stay() {
+        return false;
+    }
+    let q = a.facts();
+    let away = |t: &Take| t.n != 0 && t.how != How::Tap;
+    q.own.iter().any(away) || q.uses.iter().any(|u| u.leaves || u.takes.iter().any(away))
+}
+
+/// The mana abilities of `seat`; `true` when one counts the board and none gives life. With `reads` those are read
+/// by the count now, and it notes what their count is of.
+fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    a: &mut Asked,
+    reads: Option<&mut counted::Reads>,
+) -> Result<bool, Skip> {
     // CR 106.12b, 614.1a: a replacement of the mana could take it away.
     if tap::watched(cx, EventKind::AddMana) {
         return Err(Skip::Replaced);
@@ -126,12 +161,14 @@ pub(in crate::control) fn sources<
     if super::potential::manatrig::adds_on_tap(cx, seat)? {
         a.left |= left::TRIGGER;
     }
-    all(cx, seat, a)?;
+    let mut any = all(cx, seat, a, reads)?;
     // CR 119.4, 601.2g: what one gives can pay for those that cost more life than there is now.
     if a.gives() {
+        // What the life makes payable could change a count, and nothing below says so: none is read.
+        any = false;
         let was = *a;
         a.rich = true;
-        let read = !a.dry || all(cx, seat, a).is_ok();
+        let read = !a.dry || all(cx, seat, a, None).is_ok();
         if read && comes::steady(cx, seat, a) {
             // What they leave out is no doubt about the answer without them.
             (a.left, a.conditions, a.picky, a.strays) =
@@ -141,16 +178,17 @@ pub(in crate::control) fn sources<
             a.gives_none();
         }
     }
-    Ok(())
+    Ok(any)
 }
 
-/// Every mana ability of `seat` that [`source`] takes.
+/// Every mana ability of `seat` that [`source`] takes; the answer and `reads` as in [`gather`].
 fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     a: &mut Asked,
-) -> Result<(), Skip> {
-    let mut skip = Ok(());
+    mut reads: Option<&mut counted::Reads>,
+) -> Result<bool, Skip> {
+    let (mut skip, mut any) = (Ok(()), false);
     each(cx, seat, true, |cx, slot| {
         let mut want = mana_mask(cx, slot)?;
         while want != 0 && skip.is_ok() {
@@ -158,12 +196,16 @@ fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             want &= want - 1;
             let prog = cx.env.derive.prog;
             if let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) {
-                skip = source(cx, (seat, slot, i), &ab, a);
+                any |= ab.mana && counted::is(&ab);
+                if let Some(r) = reads.as_deref_mut().filter(|_| ab.mana) {
+                    r.note(&ab);
+                }
+                skip = source(cx, (seat, slot, i), &ab, a, reads.is_some());
             }
         }
         Ok(skip.is_ok())
     })?;
-    skip
+    skip.map(|()| any)
 }
 
 /// Whether `ab` can be activated only with priority: as a sorcery or as an instant (CR 602.5d,
@@ -268,6 +310,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (seat, slot, i): (u8, u16, u8),
     ab: &Ability<'_>,
     a: &mut Asked,
+    count: bool,
 ) -> Result<(), Skip> {
     if !ab.mana {
         return Ok(());
@@ -291,7 +334,15 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !now(cx, (seat, slot), &rest, a)? {
         return Ok(());
     }
-    let Some((add, hurts)) = amount(cx, slot, ab)? else {
+    let known = match amount(cx, slot, ab)? {
+        None if count => counted::amount(cx, (seat, slot), ab).map(|y| (y, 0)),
+        known => known,
+    };
+    // It adds nothing by the count now (CR 106.5).
+    if count && known.is_some_and(|(y, _)| y.units() == 0) {
+        return Ok(());
+    }
+    let Some((add, hurts)) = known else {
         a.left |= left::AMOUNT;
         return Ok(());
     };

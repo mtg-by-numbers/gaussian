@@ -1,0 +1,34 @@
+# A real permanent (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) makes a spell an
+# opponent casts at it cost {2} more (CR 601.2f). A real {3}{W} spell (Oracle id
+# 07d7f9d2-5414-4aaf-b6f2-1fedf16c3af7) has a mode without a target and one at a
+# creature. With four lands the second mode leads only to a total of {5}{W}, so it is
+# not offered (CR 601.2b, 601.2h, 700.2a); the first is.
+scenario a-real-mode-whose-only-target-adds-a-cost-that-cannot-be-paid-is-not-offered
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Spell" oracle 07d7f9d2-5414-4aaf-b6f2-1fedf16c3af7
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @taxed
+card p1 battlefield "Stand-in Plain" as @l1
+card p1 battlefield "Stand-in Plain" as @l2
+card p1 battlefield "Stand-in Plain" as @l3
+card p1 battlefield "Stand-in Plain" as @l4
+card p1 hand "Stand-in Spell" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1

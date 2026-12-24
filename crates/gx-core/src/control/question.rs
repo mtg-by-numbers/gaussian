@@ -746,7 +746,7 @@ fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether a permanent has a static ability or a prohibition with a condition paying could
 /// change, met or not (CR 611.3a), or an effect reads what is tapped.
-fn conditional<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn conditional<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
     let (v, prog) = (cx.d.view(), cx.env.derive.prog);

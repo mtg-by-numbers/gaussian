@@ -1,0 +1,39 @@
+# A real permanent (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) makes a spell an
+# opponent casts at it cost {2} more; two of them add {4} (CR 601.2f), so the total of a
+# real {U} spell (Oracle id 9c3d2e1f-a5da-47f4-aea8-5861ef7e1b90) is {4}{U}. A real land
+# (Oracle id 4fe8af73-c84a-44bd-9739-ee5c8b027874) adds, for {2} and its tap, {B} for
+# each black creature card in its controller's graveyard: three now. Sacrificing a black
+# creature for {C}{C} (Oracle id 4d18bcba-a346-445e-a182-6cc30b7e066d) pays that {2} and
+# makes the number four (CR 601.2g, 605.3b), which with one more land pays the total:
+# the spell is castable.
+scenario a-real-spell-is-castable-when-a-sacrifice-for-mana-raises-the-count-of-another-source
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag mana cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Yard" oracle 4fe8af73-c84a-44bd-9739-ee5c8b027874
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Black" oracle 17d18e2f-2d8d-449e-9356-a7351bf0f8c2
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Spell" oracle 9c3d2e1f-a5da-47f4-aea8-5861ef7e1b90
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @taxed
+card p2 battlefield "Stand-in Granter" as @other
+card p1 battlefield "Stand-in Yard" as @m
+card p1 battlefield "Stand-in Altar" as @a
+card p1 battlefield "Stand-in Black" as @b
+card p1 battlefield "Stand-in Island" as @l1
+card p1 graveyard "Stand-in Black" as @g1
+card p1 graveyard "Stand-in Black" as @g2
+card p1 graveyard "Stand-in Black" as @g3
+card p1 hand "Stand-in Spell" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0

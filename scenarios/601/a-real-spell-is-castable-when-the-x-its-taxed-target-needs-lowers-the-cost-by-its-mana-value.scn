@@ -1,0 +1,42 @@
+# A real permanent (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) makes a spell an
+# opponent casts at it cost {2} more. The caster's creature (Oracle id
+# 71920c05-7061-4ba5-8903-cffd3d2f85f4) makes a spell with mana value 5 or greater cost
+# {1} less, and is no target for its equipment (Oracle id
+# ca204b66-8d0c-431a-8d34-282f7c2d17da). A real {X}{U}{U} spell (Oracle id
+# 5bafd0e0-8bf8-4e06-a54a-81cc6cc4bdb7) takes a creature with mana value X, so X is 3
+# for the only one that can be its target. The mana value of the spell is 5 then (CR
+# 202.3e), and it costs {3}{U}{U}, {2} more and {1} less: six mana pays for it.
+scenario a-real-spell-is-castable-when-the-x-its-taxed-target-needs-lowers-the-cost-by-its-mana-value
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Reducer" oracle 71920c05-7061-4ba5-8903-cffd3d2f85f4
+def "Stand-in Boots" oracle ca204b66-8d0c-431a-8d34-282f7c2d17da
+def "Stand-in Spell" oracle 5bafd0e0-8bf8-4e06-a54a-81cc6cc4bdb7
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @taxed
+card p1 battlefield "Stand-in Reducer" as @m
+card p1 battlefield "Stand-in Boots" as @b attached @m
+card p1 hand "Stand-in Spell" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+mana p1 {U}{U}{U}{U}{U}{U}
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+p1 choose 3
+p1 choose target @taxed
+
+[expect]
+decision p1 priority
+zone @h0 stack

@@ -1059,6 +1059,15 @@ kind, a condition that something leaving could change (CR 602.5b), a replacement
 more objects than the arrays hold. An object the payment already tapped to help pay is given up
 for no mana, while its own abilities still work (CR 601.2g, 601.2h).
 
+An amount that *counts the board* (`activate::question::counted`) is read when it is the one thing
+left out and nothing in the question can change the count: the ability counts permanents by what
+they are, and no cost in the question gives up, exiles or discards something; or it counts the
+counters on its own source, which such a cost leaves alone. Besides, no mana ability changes
+counters by its cost, none has another effect than mana, and no static ability has a condition
+paying could change. A count of cards in a graveyard or a hand, of
+what is tapped, or of a power stays unread. An ability that adds nothing by the count is left out
+without a note (CR 106.4, 605.3b).
+
 **A mana ability that costs mana** goes in with its cost (`Use::fee`): the total its activation
 locks (`costs::reduce::reduced_total`, CR 601.2f), with the mask of an ability of its source
 (`admit::listing`, CR 106.6), not the spell's. Left out and noted are a cost lowered by a count of
@@ -1277,6 +1286,15 @@ place is read alone: one whose every object adds a cost that cannot be paid hide
 at once, also when the choices are more than are tried. Still as before in the listing: a
 number of targets chosen first, and an alternative cost beside a target that reads X. CR
 601.2a, 601.2b, 601.2c, 601.2f, 601.2h.
+
+Inside the cast the same search is asked at each announcement before the targets
+(`whole::announced`): a mode, a value of X and a way to pay a hybrid or Phyrexian symbol are left
+out when no choice of targets after them can be paid for, with what is announced already in
+the total, counted once: an X announced before a symbol pays for the target that needs it.
+When that would leave out every choice, all are listed. An announced X counts in the mana
+value (CR 202.3e), so where a cost modifier reads that of a spell with `{X}` a higher X can
+cost less: neither the listing nor a decision before X is answered asks then
+(`Active::by_value`).
 
 #### Total cost (601.2f)
 

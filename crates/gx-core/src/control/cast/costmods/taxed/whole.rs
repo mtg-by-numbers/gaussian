@@ -21,6 +21,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md#target-dependent-costs).
 
+pub(in crate::control::cast) mod announced;
+
 use core::ops::Range;
 
 use gx_prog::filter::{Filter, MAX_TARGET_REFS, atom, cmp, needs};
@@ -38,9 +40,10 @@ use super::super::super::origin::target_match::{Records, records};
 use super::super::super::{MAX_MODES, SLOT_BASE, on_stack, origin, total};
 use super::super::targeting::{Delta, Hits};
 use super::super::{Active, MAX_ACTIVE, apply_active};
-use super::{Asker, Set, Way, no_way, own};
+use super::{Asker, Set, Way, begun_refuses, no_way, own};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::{Ctx, GameStore, StepError, admit, commander, question};
+use announced::Begun;
 
 /// The most places filled in one search.
 const TRIES: u16 = 96;
@@ -70,8 +73,10 @@ struct Cast<'a> {
     /// The optional places and the words, and the places the cast does not fill.
     up_to: u16,
     skip: u8,
-    /// The least X its targets allow, which `base` pays for already.
+    /// The X the total has already: the least its targets allow in the listing, else what is announced.
     x: u8,
+    /// The cast begun, whose frame gives the total in place of the parts here.
+    begun: Option<Begun>,
 }
 
 impl Cast<'_> {
@@ -193,7 +198,7 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         .iter()
         .fold(1u32, |n, p| n.saturating_mul(p.options().into()));
     let by_x = spell.targets.iter().any(|t| t.filter.reads_x());
-    if ways > WAYS || unread(cx, spell, slot, alt, by_x) {
+    if ways > WAYS || unread(cx, active, spell, slot, (alt, by_x)) {
         return Ok(false);
     }
     let up_to = prog.up_to_targets(spell.routine);
@@ -243,6 +248,7 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         up_to,
         skip,
         x,
+        begun: None,
     };
     if !refused(cx, &cast, active)? {
         return Ok(false);
@@ -259,17 +265,19 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 }
 
 /// Whether a number of targets is chosen first, or an alternative cost bounds an X by its own part
-/// (CR 107.3a): the search does not read these, and the spell is offered as before.
+/// (CR 107.3a), or the best X may be a higher one than the least (CR 202.3e): the search does not
+/// read these, and the spell is offered as before.
 fn unread<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
     spell: &Spell<'_>,
     slot: u16,
-    alt: bool,
-    by_x: bool,
+    (alt, by_x): (bool, bool),
 ) -> bool {
     let prog = cx.env.derive.prog;
     prog.target_counts(spell.routine) != 0
         || prog.run_word(spell.routine) != 0
+        || (spell.x != 0 && active.by_value(prog))
         || (alt && (by_x || feasible_x::alt_leg(cx.g, prog, slot).is_some()))
 }
 
@@ -567,6 +575,15 @@ impl Search<'_> {
         if let Some((d, no)) = ask.last
             && d == by
         {
+            return Ok(no);
+        }
+        if let Some(b) = cast.begun {
+            let Some(n) = self.asks.checked_sub(1) else {
+                return Ok(false);
+            };
+            self.asks = n;
+            let no = begun_refuses(cx, ask, cast.spell, (&b, &by))?;
+            ask.last = Some((by, no));
             return Ok(no);
         }
         let adds = [cast.spell.additional, by.more];
