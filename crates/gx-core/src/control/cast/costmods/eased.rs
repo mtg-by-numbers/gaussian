@@ -452,7 +452,7 @@ impl Walk<'_> {
 /// changes the cost (CR 601.2c, 601.2f, 601.2h), asked once the plain cost cannot be paid.
 #[cold]
 #[inline(never)]
-pub(super) fn pays<
+pub(in crate::control::cast) fn pays<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,

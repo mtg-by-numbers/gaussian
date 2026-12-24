@@ -6,9 +6,10 @@
 use gx_prog::spell::GENERIC;
 
 use super::candidates::feasible::x;
-use super::costmods::by_x::{self, XTop};
+use super::costmods::by_x::{self, ByX, XTop};
 use super::costmods::taxed::whole::announced;
 use super::*;
+use crate::control::question::ask;
 use gx_state::event::emit::{MODE_TAG, TAG_BITS};
 
 /// How many of `spell`'s targets a spell cast with `kicks` has (CR 702.33g,
@@ -643,6 +644,79 @@ pub(super) fn x_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(most.with(least.map_or(0, u16::from)))
 }
 
+/// Whether the payment judge is asked about a higher X: its question must hold all that this X costs.
+#[cold]
+#[inline(never)]
+fn asks_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, spell): (ObjRef, &Spell<'_>),
+) -> bool {
+    // CR 107.3a, 118.3, 119.4: the question is read before X is announced, so an X of life or cards
+    // in the additional cost is not in it.
+    let leg = super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot)
+        && !gx_state::mutant::on("announced-judge-x-of-its-own-cost-unread");
+    !leg && announced::told(cx, f, (o, spell))
+}
+
+/// `top` and each X up to `cap` that the payment judge says can be paid too: what the walk gives to
+/// one cost only, another way to pay can use better (CR 601.2g). Below `steady` each X has its own
+/// price ([`ByX`]); from there on the total only rises, and the first no ends it. `total` is the
+/// locked total at an X.
+#[cold]
+#[inline(never)]
+fn more_judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat, admit): (FrameRef, u8, u128),
+    (mut top, cap): (XTop, u32),
+    (steady, total): (u16, impl Fn(u16) -> Option<crate::cost::WidePips>),
+) -> XTop {
+    let first = if top.short == 0 { top.most + 1 } else { 0 };
+    for x in (first..=u16::MAX).take_while(|&x| u32::from(x) <= cap) {
+        if top.has(x) {
+            continue;
+        }
+        let t = total(x).and_then(|t| crate::cost::PipCost::as_pips(&t));
+        if t.is_some_and(|t| ask::announced(cx, (f, seat), (t, admit))) {
+            top = top.and(x);
+        } else if x >= steady && x > top.most {
+            break;
+        }
+    }
+    top
+}
+
+/// The largest X to offer where no `{X}` of a mana cost is paid; `None` where one is.
+#[inline]
+fn x_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat): (FrameRef, u8),
+    spell: &Spell<'_>,
+    o: ObjRef,
+) -> Option<XTop> {
+    // CR 107.3a, 119.4: an X paid in life goes up to the life the caster can lose.
+    if spell.x == 0 && super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
+        return Some(super::x_leg::most(cx, o, seat).into());
+    }
+    // Cast without paying its mana cost: X is 0 (CR 107.3b, 118.9; F24).
+    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
+    if fl & flag::FREE != 0 || super::origin::exile_permit::paid_two(cx.g, o.slot) {
+        return Some(0.into());
+    }
+    // CR 107.3a, 107.3b, 118.9: an alternative cost replaces the mana cost, so
+    // only an X its own leg or a required additional cost reads is announced.
+    if fl & flag::ALT != 0 {
+        let prog = cx.env.derive.prog;
+        let alt_x = x::alt_leg(cx.g, prog, o.slot).is_some();
+        if super::x_leg::announces(cx.g, prog, o.slot) {
+            let m = super::x_leg::most(cx, o, seat);
+            return Some(if alt_x { m.min(u16::from(u8::MAX)) } else { m }.into());
+        }
+        return Some(if alt_x { u16::from(u8::MAX) } else { 0 }.into());
+    }
+    None
+}
+
 /// The largest X `seat` can pay on top of `spell`'s total and the commander
 /// tax (CR 107.3a, 601.2f, 903.8; 05 "X max"): payability is monotone in the
 /// generic count, so a binary search over the units the pool and its mana
@@ -656,29 +730,14 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     spell: &Spell<'_>,
     o: ObjRef,
 ) -> Result<XTop, StepError> {
-    // CR 107.3a, 119.4: an X paid in life goes up to the life the caster can lose.
-    if spell.x == 0 && super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
-        return Ok(super::x_leg::most(cx, o, seat).into());
-    }
-    // Cast without paying its mana cost: X is 0 (CR 107.3b, 118.9; F24).
-    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
-    if fl & flag::FREE != 0 || super::origin::exile_permit::paid_two(cx.g, o.slot) {
-        return Ok(0.into());
-    }
-    // CR 107.3a, 107.3b, 118.9: an alternative cost replaces the mana cost, so
-    // only an X its own leg or a required additional cost reads is announced.
-    if fl & flag::ALT != 0 {
-        let prog = cx.env.derive.prog;
-        let alt_x = x::alt_leg(cx.g, prog, o.slot).is_some();
-        if super::x_leg::announces(cx.g, prog, o.slot) {
-            let m = super::x_leg::most(cx, o, seat);
-            return Ok(if alt_x { m.min(u16::from(u8::MAX)) } else { m }.into());
-        }
-        return Ok(if alt_x { u16::from(u8::MAX) } else { 0 }.into());
+    if let Some(top) = x_unpaid(cx, (f, seat), spell, o) {
+        return Ok(top);
     }
     let tax = command_tax(cx, f, o);
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
-    let mut cells = super::super::activate::try_potential(cx, seat)?;
+    let mut cells = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+    let mut met = super::super::activate::Met::new();
+    super::super::activate::try_potential_met(cx, seat, &mut cells, &mut met, None)?;
     let admit = super::super::admit::admit(cx, f)?;
     let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
     // CR 601.2c, 601.2f: what a target takes off differs with X.
@@ -705,25 +764,27 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let more_adds = [kick_sum, more, chosen];
     // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol.
     let per = u32::from(spell.x.max(1));
-    let pays = |x: u16, (inc, red, only): &by_x::Mods| {
-        let Ok(g) = u16::try_from(u32::from(generic) + u32::from(x) * per) else {
+    let with = |x: u16| {
+        let g = u16::try_from(u32::from(generic) + u32::from(x) * per).ok()?;
+        Some(crate::cost::WidePips::with_generic(own, g))
+    };
+    let total = |b: crate::cost::WidePips, (inc, red, only): &by_x::Mods| {
+        let addl = [spell.additional, kick_sum, more, chosen];
+        crate::cost::total_wide(&b, &addl, inc, (only, red))
+    };
+    let pays = |x: u16, m: &by_x::Mods| {
+        let Some(b) = with(x) else {
             return false;
         };
-        let b = crate::cost::WidePips::with_generic(own, g);
         if let Some(fp) = flex_pay.as_ref() {
             return fp.pays(
                 &b,
                 (&cells, gen_only, admit),
                 (&spell.additional, &more_adds),
-                (inc, red, only),
+                (&m.0, &m.1, &m.2),
             );
         }
-        let Some(mut t) = crate::cost::total_wide(
-            &b,
-            &[spell.additional, kick_sum, more, chosen],
-            inc,
-            (only, red),
-        ) else {
+        let Some(mut t) = total(b, m) else {
             return false;
         };
         t.generic = t.generic.saturating_sub(u16::from(gen_only));
@@ -743,6 +804,17 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let cap = (u32::from(u16::MAX - generic) / per).min(u32::from(u16::MAX - 2));
     let hi = units.saturating_add(removed).min(cap) as u16;
     let mut top = by_x::most(by_x.as_ref(), hi, &mods, pays);
+    if flex_pay.is_none() && ask::worth(&met) && asks_x(cx, f, (o, spell)) {
+        let by_x = by_x.as_ref();
+        top = more_judged(
+            cx,
+            (f, seat, admit),
+            (top, cap),
+            (by_x.map_or(0, ByX::steady), |x| {
+                with(x).and_then(|b| total(b, &by_x.map_or(mods, |m| m.at_wide(x))))
+            }),
+        );
+    }
     // CR 107.3a: the same X is also paid in life or permanents, when the cost says so.
     if super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
         top.most = top.most.min(super::x_leg::most(cx, o, seat));

@@ -1,0 +1,29 @@
+# A spell of {X}{B}{B} destroys a creature whose mana value is X, and these are worth 2 or 5 (CR 107.3a,
+# 601.2c). Five creatures make {B}{B} and one more at most, so X is 1 at most: no X that can be paid has a
+# target, and the spell is not offered. X = 0 alone can be paid for, but nothing has that mana value.
+scenario a-spell-whose-target-needs-more-x-than-any-payment-is-not-offered
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cast cost mana x target
+def "Dark Caller" creature 1/1 cost {1}{B} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature"
+def "Green Elder" creature 1/1 cost {1}{G} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Reach Down" instant cost {B}{B} x target creature where mv=x does "DESTROY r0; RET"
+def "Large One" creature 1/1 cost {4}{G}
+
+[setup]
+card p1 battlefield "Dark Caller" as @first
+card p1 battlefield "Dark Caller" as @second
+card p1 battlefield "Green Elder" as @green1
+card p1 battlefield "Green Elder" as @green2
+card p1 battlefield "Green Elder" as @green3
+card p1 hand "Reach Down" as @spell
+card p2 battlefield "Large One" as @prey
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell

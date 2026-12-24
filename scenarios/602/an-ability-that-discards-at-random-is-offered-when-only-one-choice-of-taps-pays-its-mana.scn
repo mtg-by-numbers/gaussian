@@ -1,0 +1,29 @@
+# CR 602.2b, 601.2g, 701.9b: an ability costs {B}{R} and a card discarded at random. Two creatures
+# make one mana of any colour each for {T} and the tap of another. The other two make {G}{G} or
+# {U}{U} for {T}, and are tapped for the first two instead. Two such abilities, one hand card: the
+# one that discards two cards is not offered.
+scenario an-ability-that-discards-at-random-is-offered-when-only-one-choice-of-taps-pays-its-mana
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana cost
+def "Any Caller" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature" activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost tap 1 "creature"
+def "Pair Elder" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}{G} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}{U}
+def "Ember Shrine" artifact activated {B}{R} "GAIN_LIFE ctx.controller, #3; RET" cost discard-random 1 activated {B}{R} "GAIN_LIFE ctx.controller, #3; RET" cost discard-random 2
+
+[setup]
+card p1 battlefield "Any Caller" as @a1
+card p1 battlefield "Any Caller" as @a2
+card p1 battlefield "Pair Elder" as @b1
+card p1 battlefield "Pair Elder" as @b2
+card p1 battlefield "Ember Shrine" as @shrine
+card p1 hand "Filler Card" as @h
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @shrine 0
+not-offered activate @shrine 1

@@ -1,0 +1,52 @@
+# X can be announced as high as some way to pay reaches (CR 107.3a, 601.2b). The spell costs {X}{B}{B}
+# and destroys a creature whose mana value is X; the only one is worth 1. Two creatures each make {B}
+# for {T} and the tap of another creature, and three make {G} for {T}. {B}{B} takes both of the first
+# two, each tapping a green one and not its twin (CR 118.3, 601.2g), and the third green one pays X.
+scenario a-value-of-x-only-one-choice-of-taps-pays-for-can-be-announced
+cites 601.2g 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast cost mana x
+def "Dark Caller" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature"
+def "Green Elder" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Reach Down" instant cost {B}{B} x target creature where mv=x does "DESTROY r0; RET"
+def "Small One" creature 1/1 cost {G}
+
+[setup]
+card p1 battlefield "Dark Caller" as @first
+card p1 battlefield "Dark Caller" as @second
+card p1 battlefield "Green Elder" as @green1
+card p1 battlefield "Green Elder" as @green2
+card p1 battlefield "Green Elder" as @green3
+card p1 hand "Reach Down" as @spell
+card p2 battlefield "Small One" as @prey
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+offered amount 0..1
+
+[actions]
+p1 choose 1
+p1 choose @prey
+p1 activate @first ability 0
+p1 choose @green1
+p1 activate @second ability 0
+p1 choose @green2
+p1 activate @green3
+
+[expect]
+tapped @first
+tapped @second
+tapped @green3
+zone @spell stack
+pool p1 0

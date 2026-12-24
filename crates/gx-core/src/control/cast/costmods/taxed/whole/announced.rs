@@ -324,6 +324,32 @@ pub(in crate::control::cast) fn most_x<
     })
 }
 
+/// Whether [`priced`] and [`most_x`] can tell what the targets of the cast add at an X, or none adds
+/// anything (CR 601.2f).
+pub(in crate::control::cast) fn told<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, spell): (ObjRef, &Spell<'_>),
+) -> bool {
+    if !cx.env.derive.prog.has_cost_mods() || spell.targets.is_empty() {
+        return true;
+    }
+    let Some(s) = cx.g.regions().slots.get(usize::from(o.slot)).copied() else {
+        return false;
+    };
+    let mut active = Active::NONE;
+    let taxes = Active::collect(cx, s.controller(), &mut active).is_err() || active.taxes();
+    // Engine point (CR 601.2f, wrong): what a target adds is not asked about.
+    !taxes
+        || gx_state::mutant::on("announced-judge-taxed-targets-unread")
+        || Asking::of(cx, f, o, spell).is_some_and(|q| q.places(cx).is_some())
+}
+
 /// Of the X in `top` those to offer, where the price differs with X by more than X itself: each X
 /// that has other targets, or another price, than the one before is asked about by itself, with the
 /// targets legal at it (CR 202.3e, 601.2c, 601.2f). `top` when no X that may be announced is left.

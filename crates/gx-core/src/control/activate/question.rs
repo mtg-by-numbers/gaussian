@@ -89,6 +89,15 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             // Their mana is in the total, their life taken by the caller (CR 107.4f).
             leg::FLEX_PIP => {}
             _ if passive(l) => {}
+            // CR 701.9b, 601.2h: which card it is shows after the mana is made: any that fits will do.
+            leg::DISCARD_RANDOM => {
+                let l = Leg {
+                    kind: leg::DISCARD,
+                    ..*l
+                };
+                let t = take(cx, who, &l, How::Leave, a)?;
+                a.add_own(t)?;
+            }
             k => {
                 let how = how(k).ok_or(Skip::Leg(k))?;
                 let t = take(cx, who, l, how, a)?;

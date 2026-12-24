@@ -1,0 +1,58 @@
+# A {X}{G} spell takes X target creatures. The caster has five, and an opponent one that flies, for which
+# the opponent's permanent makes the spell cost {2} more (CR 601.2f). From mana value 5 on the spell
+# costs {1} less (CR 202.3e). So X = 5 costs five mana, and X = 6, which needs the sixth creature (CR
+# 601.2c), eight. There are six: one creature makes one mana for {T} and the tap of another, one for {T},
+# two lands one each, and a land two when it is given up. X = 5 is offered and X = 6 is not.
+scenario an-x-whose-last-target-costs-more-than-all-the-mana-is-not-offered
+cites 601.2f 601.2c
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost mana x target oracle
+def "Card A" oracle 71920c05-7061-4ba5-8903-cffd3d2f85f4
+def "Card B" oracle e2f98813-4f39-4135-b05b-407e9eb797f6
+def "Card C" oracle d3a0b660-358c-41bd-9cd2-41fbf3491b1a
+def "Card D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card E" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card F" oracle af0ad159-8264-4526-9a95-eddd32c0a13f
+def "Card G" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card H" oracle fe3c524e-10b7-485a-9285-973092eeb214
+
+[setup]
+card p1 battlefield "Card A" as @less
+card p1 battlefield "Card B" as @caller
+card p1 battlefield "Card C" as @bird
+card p1 battlefield "Card D" as @giant
+card p1 battlefield "Card E" as @land1
+card p1 battlefield "Card E" as @land2
+card p1 battlefield "Card D" as @bear
+card p1 battlefield "Card F"
+card p2 battlefield "Card G" as @taxed
+card p1 hand "Card H" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered amount 5
+not-offered amount 6
+
+[actions]
+p1 choose 1
+p1 choose target @bear
+p1 activate @land1
+p1 activate @land2
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+power @bear 4

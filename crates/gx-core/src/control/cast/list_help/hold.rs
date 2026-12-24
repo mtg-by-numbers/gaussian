@@ -55,7 +55,7 @@ use super::super::super::activate::{
     Afford, HandFor, Met, PlainMemo, SLOT_WORDS, SkipSlots, bits, held, pays_again,
     potential_cells_only, try_potential_into_without_life,
 };
-use super::super::super::{Ctx, GameStore, StepError, commander};
+use super::super::super::{Ctx, GameStore, StepError, commander, question::ask};
 use super::super::{Listing, SlotWalk, castable_card, faces, on_stack, operand};
 use super::Shared;
 use crate::legal::{Held, Sink, class, code};
@@ -455,9 +455,19 @@ fn has(s: &[u32; SLOT_WORDS], slot: u16) -> bool {
 /// mana was for before, and whether a walk without held cards stood in then.
 pub(in crate::control::cast) type Asked = (HandFor, bool);
 
-/// Says that no condition a listing read changes when the card it asks about moves to the stack
-/// ([`Listing::unmoved`], which alone makes one).
-pub(in crate::control) struct Unmoved(());
+/// The board on which the payment judge reads the mana abilities for a cast that has not begun
+/// ([`Listing::reads`], which alone makes one, so that nobody asks without that test).
+#[derive(Clone, Copy)]
+pub(in crate::control) struct Reads {
+    moved: bool,
+}
+
+impl Reads {
+    /// Whether the card is on the stack there.
+    pub(in crate::control) const fn moved(self) -> bool {
+        self.moved
+    }
+}
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     /// The cast of the card in `slot` as `face` is what the mana is for until
@@ -633,12 +643,12 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             .is_none_or(|m| moved_differs(cx, m).unwrap_or(true))
     }
 
-    /// The leave to ask the payment judge about a cast that has not begun (`question::ask::cast`):
-    /// none where a condition the listing's own walk read can change with the card on the stack
-    /// ([`moved_differs`]), asked while another walk stands in for it. The judge reads the board
-    /// with the card still in the hand (CR 601.2a).
+    /// Which board the payment judge reads for the cast of the card in `slot` that has not begun
+    /// (`question::ask::cast`): the one with the card on the stack where a condition the listing's
+    /// own walk read can change with that ([`moved_differs`]). `None`: not now. A card in a hand is
+    /// then tested again with the walk for it ([`Self::hold_moved`], CR 601.2a).
     #[cold]
-    pub(in crate::control::cast) fn unmoved<
+    pub(in crate::control::cast) fn reads<
         J: Journal,
         L: FullLog + ?Sized,
         G: GameStore,
@@ -646,12 +656,49 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     >(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
-    ) -> Option<Unmoved> {
+        (seat, slot): (u8, u16),
+    ) -> Option<Reads> {
         let own = self.shared.as_ref().map(|(_, m, _)| m);
-        let reads = own.is_some_and(|m| m.cond && moved_differs(cx, m).unwrap_or(true));
-        // The cast's own cost can read what the move changes, too (CR 601.2h).
-        let reads = reads || on_stack::board_reads(cx).unwrap_or(true);
-        (!reads).then_some(Unmoved(()))
+        let met = own.or(self.met.as_ref());
+        let differs = met.is_some_and(|m| m.cond && moved_differs(cx, m).unwrap_or(true));
+        let held = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
+        let in_hand = held == Some(zone::hand(usize::from(seat)));
+        let again = own.is_none() && differs && in_hand;
+        // What the costs take can read what the move changes too, and no walk notes that of the
+        // cast's own (CR 601.2h).
+        let costs = in_hand && on_stack::board_reads(cx).unwrap_or(true);
+        (!again).then_some(Reads {
+            moved: costs || own.is_some() && differs,
+        })
+    }
+
+    /// Whether the judge says that face `face` of the card in `slot` can be cast, `at` the total of
+    /// one with `{X}` or a cheaper target (`question::ask::cast`). Not asked twice at one price: two
+    /// tests of one cast ask, of its required cost and of its mana, and two targets can cost the same.
+    #[cold]
+    pub(in crate::control::cast) fn asks<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (seat, slot, face): (u8, u16, u8),
+        at: Option<&Pips>,
+    ) -> bool {
+        // The listing's own walk says whether the card is tested again ([`Self::reads`]).
+        if self.met.is_none() {
+            self.cells = None;
+            if self.fill_pot_full(cx, seat).is_err() {
+                (self.full, self.met) = (None, None);
+                return false;
+            }
+        }
+        let Some(board) = self.reads(cx, (seat, slot)) else {
+            return false;
+        };
+        ask::cast(cx, seat, (slot, face), at, board)
     }
 
     /// Puts a walk of `seat`'s potential with the card in `slot` (in a hand,
