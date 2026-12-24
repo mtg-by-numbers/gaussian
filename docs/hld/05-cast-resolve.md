@@ -854,6 +854,12 @@ This runs only while such a permanent is on the battlefield; without one, a spel
 source's mana value: "hexproof from" holds colours and card types, and a player has no
 protection from a quality.
 
+A cost paid in place of the mana cost holds only its own `{X}`. A flashback cost that is
+not the card's own mana cost, a foretell cost and an escape cost have none (the compile path
+refuses one): the spell's X is 0 (107.3b, 118.9). The cast's stages, the listing and a rule
+against casting read it as a spell without `{X}` (`cast::origin::x_unpaid`), so X is
+not asked for.
+
 Two other questions come before X and ask the same function. An alternative cost that
 holds X itself (118.9, 107.3a) is a way to cast the spell when one X its leg allows also
 leaves the targets legal (`x::alt_some`); the listing reads that, and the announcement

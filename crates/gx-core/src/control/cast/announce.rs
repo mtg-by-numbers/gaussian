@@ -300,9 +300,10 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
-    let Some((spell, o)) = frame_spell(cx, prog, f) else {
+    let Some((mut spell, o)) = frame_spell(cx, prog, f) else {
         return Ok(());
     };
+    super::origin::own_x(cx.g, prog, o.slot, &mut spell);
     let at = f.at as usize;
     let seat = cx.read(at + SEAT, 1) as u8;
     let (lo, hi) = if f.pc == stage::DIVIDE {
@@ -395,7 +396,8 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     action: u32,
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
-    let (spell, o) = frame_spell(cx, prog, f).ok_or(StepError::OutOfRange)?;
+    let (mut spell, o) = frame_spell(cx, prog, f).ok_or(StepError::OutOfRange)?;
+    super::origin::own_x(cx.g, prog, o.slot, &mut spell);
     let at = f.at as usize;
     let seat = cx.read(at + SEAT, 1) as u8;
     // CR 601.2b, 118.9: the alternative-cost answer is the frame's, not the

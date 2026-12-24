@@ -143,6 +143,7 @@ pub(super) fn push<
         return true;
     };
     spell.cost = c;
+    spell.x = 0;
     if !super::printed_testable(cx, seat, (slot, card), &spell, memo, false, 0).unwrap_or(false) {
         return true;
     }

@@ -1,0 +1,60 @@
+# A real sorcery that costs {X}{R}{W} (Oracle id 8c179b8f-3a83-49d6-9e7f-9e17c293ccbb) has
+# flashback {6}{R}{W}. Cast from the hand it pays its mana cost: X is announced, up to the mana
+# there is, and X = 2 is part of its mana value on the stack (CR 107.3b, 202.3e). Another card of
+# it, cast for its flashback cost, which replaces the mana cost, has an X that can only be 0 (CR
+# 107.3b, 118.9): the next choice is the target and no X, its mana value is 2, and 8 mana is paid.
+scenario a-real-flashback-cost-without-x-asks-for-no-x
+cites 107.3b
+source cr-rule 107.3b
+seats 2
+format duel
+tag cast x flashback oracle
+def "Stand-in Spell" oracle 8c179b8f-3a83-49d6-9e7f-9e17c293ccbb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p1 hand "Stand-in Spell" as @h0
+card p1 graveyard "Stand-in Spell" as @g0
+mana p1 {12}{R}{R}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+offered amount 0..14
+not-offered amount 15
+
+[actions]
+p1 choose 2
+p1 choose target @b1
+
+[expect]
+zone @h0 stack
+mana-value @h0 4
+pool p1 12
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @g0 as flashback
+
+[expect]
+decision p1 choose
+offered target @b2
+not-offered amount 1
+
+[actions]
+p1 choose target @b2
+
+[expect]
+zone @g0 stack
+mana-value @g0 2
+pool p1 4
+decision p1 priority

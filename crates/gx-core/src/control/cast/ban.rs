@@ -184,7 +184,11 @@ impl<'p> Bans<'p> {
 /// a face-down one, which has no mana cost (CR 708.4).
 fn symbols(prog: &dyn Program, asked: Asked) -> u8 {
     match prog.spell(asked.card, asked.face) {
-        Some(s) if asked.mode != cast_as::FACE_DOWN => s.x,
+        Some(s) if s.x != 0 && asked.mode != cast_as::FACE_DOWN => {
+            // CR 107.3b, 118.9: X is 0 where the cost paid has none.
+            let paid = !origin::x_unpaid(prog, (asked.card, asked.face, asked.mode));
+            if paid { s.x } else { 0 }
+        }
         _ => 0,
     }
 }
