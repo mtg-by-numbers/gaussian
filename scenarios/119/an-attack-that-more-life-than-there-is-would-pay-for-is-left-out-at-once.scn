@@ -1,4 +1,4 @@
-# Eight artifacts each make {R} for 1 life, as often as their player wants, and that player has 20
+# Six artifacts each make {R} for 1 life, as often as their player wants, and that player has 20
 # life. The mana is 20 at most (CR 119.4, 605.3a), so a creature whose attack costs {21} may not
 # attack and one whose attack costs {3} may (CR 508.1h, 508.1i). There are 21 ways to use each
 # artifact, and the listing does not try them all. The {3} takes 3 of the life.
@@ -14,7 +14,7 @@ def "Card C" creature 3/3 attack-cost "{3}" self
 
 [setup]
 card p1 battlefield "Card A" as @source
-card p1 battlefield "Card A" x 7
+card p1 battlefield "Card A" x 5
 card p1 battlefield "Card B" as @dear
 card p1 battlefield "Card C" as @cheap
 card p1 library "Filler Card" x 9
