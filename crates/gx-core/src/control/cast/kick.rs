@@ -137,7 +137,7 @@ pub(super) fn advance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let pay = if announce::kick_dead_end(cx, spell, o, seat, true)? {
         None
     } else {
-        Pay::build(cx, f, seat, spell, o)?
+        Pay::build(cx, f, seat, spell, (o, true))?
     };
     while let Some(rec) = at(cx.g, prog, o.slot, i) {
         let offer = match pay.as_ref() {
@@ -199,7 +199,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some(rec) = at(cx.g, cx.env.derive.prog, o.slot, idx) else {
         return Ok(false);
     };
-    let Some(p) = Pay::build(cx, f, seat, spell, o)? else {
+    let Some(p) = Pay::build(cx, f, seat, spell, (o, true))? else {
         return Ok(true);
     };
     // The answer refuses a kick that strands the target stage (F24), so the list
@@ -241,7 +241,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if dead_end_v(cx, f, (o, spell, seat), (idx, v))? {
         return Err(StepError::OutOfRange);
     }
-    let pay = Pay::build(cx, f, seat, spell, o)?.ok_or(StepError::OutOfRange)?;
+    let pay = Pay::build(cx, f, seat, spell, (o, true))?.ok_or(StepError::OutOfRange)?;
     let prev = cx.read(at_off + ADDL_AT, 2) as u16;
     let next = if rec.multikicker() {
         let max = u32::from(pay.max_kicks(cx, seat, rec.pips)?);
@@ -323,18 +323,23 @@ pub(super) struct Pay {
     cells: mana::Supply,
     gen_only: u8,
     admit: u128,
+    /// The modifiers of a spell with `{X}` where they differ with X (CR 601.2c), and its `{X}`.
+    by_x: Option<(costmods::by_x::ByX, u8)>,
 }
 
 impl Pay {
+    /// The price of the cast in frame `f`; `kicked`: with the targets a kicker paid next may add
+    /// (CR 702.33g).
     pub(super) fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         f: FrameRef,
         seat: u8,
         spell: &Spell<'_>,
-        o: ObjRef,
+        (o, kicked): (ObjRef, bool),
     ) -> Result<Option<Self>, StepError> {
         let at_off = f.at as usize;
-        let free = cx.read(at_off + FLAGS, 1) as u8 & flag::FREE != 0;
+        let fl = cx.read(at_off + FLAGS, 1) as u8;
+        let free = fl & flag::FREE != 0;
         let base = if free {
             [0; 8]
         } else {
@@ -347,7 +352,16 @@ impl Pay {
         let base = total::with_generic(base, tax);
         let addl = cx.read(at_off + ADDL_AT, 2) as u16;
         let prior = sum(cx.g, cx.env.derive.prog, o.slot, addl);
-        let (inc, red, only) = costmods::at_total(cx, f, o)?;
+        // CR 118.9: another cost holds no `{X}` of the mana cost.
+        let by_x = if fl & (flag::FREE | flag::ALT) == 0 {
+            costmods::by_x::by_x(cx, (f, o), spell, kicked)?.map(|b| (b, spell.x))
+        } else {
+            None
+        };
+        let (inc, red, only) = match &by_x {
+            Some((b, _)) => b.at(0),
+            None => costmods::before_targets(cx, (f, o), spell, kicked)?,
+        };
         cx.pull(gx_view::derive::ViewId::SbaCand)?;
         let mut cells = super::super::activate::try_potential(cx, seat)?;
         let admit = super::super::admit::admit(cx, f)?;
@@ -362,6 +376,7 @@ impl Pay {
             cells,
             gen_only,
             admit,
+            by_x,
         }))
     }
 
@@ -397,7 +412,7 @@ impl Pay {
         extra: Pips,
     ) -> Result<bool, StepError> {
         // The wrong engine (scoped point `AltAskedByOneWalk`) stops at the first walk.
-        if self.pays_extra(extra) {
+        if self.pays_at_some_x(extra) {
             return Ok(true);
         }
         if gx_state::mutant::on("alt-asked-by-one-walk") {
@@ -426,6 +441,26 @@ impl Pay {
         try_potential_met(cx, seat, &mut s, &mut met, None)?;
         Ok(met.walks_again()
             && pays_again(cx, (seat, [None::<u16>, None]), (&t, self.admit), &met)?)
+    }
+
+    /// [`Self::pays_extra`], for a spell with `{X}` whose modifiers differ with X at some allowed X
+    /// (CR 601.2b, 601.2c, 601.2f).
+    fn pays_at_some_x(&self, extra: Pips) -> bool {
+        let Some((by, per)) = &self.by_x else {
+            return self.pays_extra(extra);
+        };
+        by.each().any(|x| {
+            let (inc, red, only) = by.at(x);
+            let at = Self {
+                base: total::with_generic(self.base, x.saturating_mul(*per)),
+                inc,
+                red,
+                only,
+                by_x: None,
+                ..*self
+            };
+            at.pays_extra(extra)
+        })
     }
 
     fn pays_times(&self, step: Pips, n: u8) -> bool {

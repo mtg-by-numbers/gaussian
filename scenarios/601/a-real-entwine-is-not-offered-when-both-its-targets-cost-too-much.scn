@@ -1,0 +1,48 @@
+# A real permanent makes the spells of its controller that target a creature cost {2} less
+# (e233cb5b-7237-4271-8157-9179cc897b6c); a creature of the opponent with flying makes a spell that
+# targets it cost {2} more (aab55af7-8084-47b6-910f-75a75a6313a4). A real spell costs {1}{G}, has a
+# mode for a creature with flying and one for any creature, and entwine {2}{G} takes both
+# (98c44298-7b6a-4f98-bcb7-1a63a4c29f87; CR 702.42a). Its two targets then cost 5 + 2 - 2 = 5
+# (CR 601.2f), so with four mana entwine is not offered: the first
+# question is the mode, and the second mode alone at @m0 costs {G}.
+scenario a-real-entwine-is-not-offered-when-both-its-targets-cost-too-much
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Card A" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card B" oracle e233cb5b-7237-4271-8157-9179cc897b6c
+def "Card C" oracle 98c44298-7b6a-4f98-bcb7-1a63a4c29f87
+
+[setup]
+card p2 battlefield "Card A" as @f0
+card p1 battlefield "Card B" as @m0
+card p1 hand "Card C" as @h0
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered target @f0
+offered target @m0
+
+[actions]
+p1 choose target @m0
+
+[expect]
+decision p1 priority
+zone @h0 stack
+pool p1 3

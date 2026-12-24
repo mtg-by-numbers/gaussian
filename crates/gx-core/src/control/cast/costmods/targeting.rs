@@ -82,7 +82,7 @@ pub(super) enum Gain {
 }
 
 /// The [`flag::TARGETING`] modifiers among the kept rows, each at its row's place.
-type Mods<'p> = [Option<&'p CostMod>; MAX_ACTIVE];
+pub(super) type Mods<'p> = [Option<&'p CostMod>; MAX_ACTIVE];
 
 impl Active {
     /// For each kept row, how often it applies for the distinct object targets of the
@@ -111,7 +111,7 @@ impl Active {
     }
 
     /// The kept rows whose filter tests the spell's targets, each at its place.
-    fn targeting<'p>(&self, prog: &'p dyn Program) -> Mods<'p> {
+    pub(super) fn targeting<'p>(&self, prog: &'p dyn Program) -> Mods<'p> {
         let mut mods: Mods<'p> = [None; MAX_ACTIVE];
         for (slot, r) in mods.iter_mut().zip(self.rows.iter().take(self.n)) {
             *slot = prog

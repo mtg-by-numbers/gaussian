@@ -548,13 +548,15 @@ pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 }
 
 /// [`at_total`] before the targets of `spell` are chosen, for what is announced first (CR 601.2b):
-/// with the most that its targets can take off at the X announced ([`eased::ahead`]).
+/// with the most that its targets can take off at the X announced ([`eased::ahead`]). `kicked`: as
+/// if a kicker were paid, which may add targets (CR 702.33g).
 pub(super) fn before_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (f, o): (FrameRef, ObjRef),
     spell: &Spell<'_>,
+    kicked: bool,
 ) -> Result<by_x::Mods, StepError> {
-    let ahead = eased::ahead(cx, (f, o), spell)?;
+    let ahead = eased::ahead(cx, (f, o), spell, kicked)?;
     let x = cx.read(f.at as usize + super::X_AT, 2) as u16;
     at_total_with(cx, (f, o), ahead.map(|a| a.at(x)).as_ref())
 }
@@ -632,6 +634,21 @@ pub(super) struct PayOpt {
     pub face_down: Option<u8>,
     /// Whether the spell's cost is its printed mana cost (so printed `flex_pips` apply).
     pub printed_cost: bool,
+    /// The way it is cast, and the one mode whose own cost is in the cost given: which targets it
+    /// may have (CR 601.2c, 700.2h).
+    pub branch: eased::Branch,
+    pub mode: Option<u32>,
+}
+
+impl PayOpt {
+    /// The printed cast from a hand.
+    pub(super) const PRINTED: Self = Self {
+        command: false,
+        face_down: None,
+        printed_cost: true,
+        branch: eased::Branch::Printed,
+        mode: None,
+    };
 }
 
 #[inline(always)]
@@ -677,13 +694,39 @@ pub(super) fn pays<
     spell: &Spell<'_>,
     opt: PayOpt,
 ) -> Result<bool, StepError> {
-    pays_with(cx, memo, seat, slot_card_face, spell, (opt, &[0; 8], true))
+    pays_listed(cx, memo, seat, slot_card_face, spell, (opt, true))
 }
 
-/// [`pays`] with `more` joined to the spell's own reduction and `card_casting`
-/// (`false` when the face is already known to have no casting records).
+/// [`pays`] with `card_casting` (`false` when the face is already known to have no casting
+/// records), for the best choice of
+/// the spell's targets when one could make it cost less (CR 601.2c, 601.2f).
+#[inline]
+pub(super) fn pays_listed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    at: (u16, u16, u8),
+    spell: &Spell<'_>,
+    (opt, card_casting): (PayOpt, bool),
+) -> Result<bool, StepError> {
+    let ok = pays_as(cx, memo, seat, at, spell, (opt, None, card_casting))?;
+    if ok || !MODS || !memo.active.as_ref().is_some_and(|a| a.by_targets().1) {
+        return Ok(ok);
+    }
+    eased::pays(cx, memo, seat, at, spell, (opt, card_casting))
+}
+
+/// [`pays`] for the targets the cost modifiers hold, none in a listing. `own`: the spell's own
+/// reduction, when it is not the one a listing reads.
 #[inline(never)]
-pub(super) fn pays_with<
+pub(super) fn pays_as<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -696,7 +739,7 @@ pub(super) fn pays_with<
     seat: u8,
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
-    (opt, more, card_casting): (PayOpt, &Pips, bool),
+    (opt, own, card_casting): (PayOpt, Option<Pips>, bool),
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let has_casting = card_casting && cx.env.has_casting;
@@ -712,16 +755,10 @@ pub(super) fn pays_with<
         0
     };
     let base = super::total::with_generic(spell.cost, tax);
-    let own = if opt.face_down.is_some() {
-        [0; 8]
-    } else if !has_casting {
-        *more
-    } else {
-        let mut own = super::origin::listed_reduction(cx, seat, slot, (card, face))?;
-        for (r, p) in own.iter_mut().zip(more) {
-            *r = r.saturating_add(*p);
-        }
-        own
+    let own = match own {
+        Some(own) => own,
+        None if opt.face_down.is_some() || !has_casting => [0; 8],
+        None => super::origin::listed_reduction(cx, seat, slot, (card, face))?,
     };
     let (inc, red, only, grants) = apply_active(
         cx,

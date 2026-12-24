@@ -168,7 +168,7 @@ fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if extra == [0; 8] {
         return Ok(true);
     }
-    let Some(pay) = Pay::build(cx, f, seat, spell, o)? else {
+    let Some(pay) = Pay::build(cx, f, seat, spell, (o, false))? else {
         return Ok(true);
     };
     // The wrong engine (scoped point `ModeCostAskedByOneWalk`) looks once.

@@ -17,6 +17,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::candidates::feasible::x;
+use super::super::controller;
 use super::{at_total_with, eased};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
@@ -64,6 +65,8 @@ impl XTop {
 /// one, with the most that targets legal at that X can take off ([`eased::ahead`]).
 pub(in crate::control::cast) struct ByX {
     n: u8,
+    /// The X that the targets, the legs and the rules against casting allow, a bit each.
+    can: u64,
     at: [Mods; EACH],
 }
 
@@ -78,10 +81,17 @@ impl ByX {
     pub(in crate::control::cast) fn top(&self) -> Mods {
         self.at(self.n)
     }
+
+    /// Each allowed X under `n` and the least one from `n` on, past which the price only rises.
+    pub(in crate::control::cast) fn each(&self) -> impl Iterator<Item = u8> {
+        let can = |x: &u8| self.can >> x & 1 != 0;
+        let high = (self.n..EACH as u8).find(can);
+        (0..self.n).filter(can).chain(high)
+    }
 }
 
 /// [`ByX`] for the `spell` `o` cast in frame `f`, its X not announced yet; `None` when no target can
-/// make it cost less.
+/// make it cost less. `kicked`: as if a kicker were paid.
 #[inline]
 pub(in crate::control::cast) fn by_x<
     J: Journal,
@@ -92,15 +102,18 @@ pub(in crate::control::cast) fn by_x<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (f, o): (FrameRef, ObjRef),
     spell: &Spell<'_>,
+    kicked: bool,
 ) -> Result<Option<ByX>, StepError> {
     if spell.x == 0 {
         return Ok(None);
     }
-    let Some(ahead) = eased::ahead(cx, (f, o), spell)? else {
+    let Some(ahead) = eased::ahead(cx, (f, o), spell, kicked)? else {
         return Ok(None);
     };
+    let seat = controller(cx.g, o);
     let mut out = ByX {
         n: ahead.steady(),
+        can: x::under(cx, spell, (o.slot, seat, 0), kicked)?,
         at: [Mods::default(); EACH],
     };
     for (x, m) in (0..=out.n).zip(out.at.iter_mut()) {

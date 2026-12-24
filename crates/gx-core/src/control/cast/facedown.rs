@@ -120,9 +120,9 @@ pub(super) fn castable<
             (slot, card, 0),
             &spell,
             costmods::PayOpt {
-                command: false,
                 face_down: Some(profile),
                 printed_cost: false,
+                ..costmods::PayOpt::PRINTED
             },
         )
         .unwrap_or(false)

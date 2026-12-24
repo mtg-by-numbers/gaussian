@@ -582,6 +582,20 @@ pub(in crate::control) fn allows<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         || (window(cx, spell, at, x / 64, (alt, false))? >> (x % 64)) & 1 != 0)
 }
 
+/// The X under 64 that [`allows`] for the printed cost, a bit each. `kicked`: as if a kicker were
+/// paid.
+pub(in crate::control) fn under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+    kicked: bool,
+) -> Result<u64, StepError> {
+    if !needs(cx, spell, at.0, false) {
+        return Ok(!0);
+    }
+    window(cx, spell, at, 0, (false, kicked))
+}
+
 /// Pushes every allowed X in `0..=hi` into `sink`, 64 values per window.
 pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

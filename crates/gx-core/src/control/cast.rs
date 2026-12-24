@@ -768,7 +768,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return splice::Ops(cx).enumerate_target(o, &spell, i, sink);
     }
     let bound = count::bound(cx, spell.routine, f.at as usize, i);
-    if bound == count::Bound::Below || candidates::upto::offer_done(cx, o.slot, i, sink)? {
+    if bound == count::Bound::Below
+        || costmods::eased::last::offer_done(cx, f, (o, &spell), i, sink)?
+    {
         // CR 601.2d: no more targets than the amount divided among them.
         let seat = cx.read(f.at as usize + SEAT, 1) as u8;
         if bound == count::Bound::Capped

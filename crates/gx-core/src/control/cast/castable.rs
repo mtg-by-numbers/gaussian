@@ -272,11 +272,10 @@ fn mods_pays<
 ) -> Result<bool, StepError> {
     let opt = costmods::PayOpt {
         command,
-        face_down: None,
-        printed_cost: true,
+        ..costmods::PayOpt::PRINTED
     };
-    let how = (opt, &[0; 8], CASTING);
-    let ok = costmods::pays_with(cx, memo, seat, (slot, card, face), spell, how)?;
+    let how = (opt, CASTING);
+    let ok = costmods::pays_listed(cx, memo, seat, (slot, card, face), spell, how)?;
     // CR 601.2c, 601.2f, 601.2h: a target it needs may add a cost that cannot be paid.
     let who = (seat, slot, card, face);
     let way = costmods::taxed::Way {

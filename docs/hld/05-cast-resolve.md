@@ -1323,14 +1323,23 @@ spell: they act after 601.2i and never enter the total.
 A permanent that makes a spell cost less for a target it has (`flag::TARGETING`
 without `flag::INCREASE`), and the spell's own words that do (`TARGETS_MATCH`), count
 before that target is chosen: `costmods::eased`. What is announced before the targets (X,
-the way a symbol is paid) is priced with the choice of targets that takes the
+a kicker, the way a symbol is paid) is priced with the choice of targets that takes the
 most off, less what those targets add. Where X says which targets are legal, each X is priced
 by itself with the targets legal at it (`costmods::by_x`), so an X that nothing pays between two
-that can be paid is not offered; an X that only a tax on every target leaves unpaid still is. The
-walk over the targets leaves out what can do no better than what it has. It looks at most at 1,536
+that can be paid is not offered; an X that only a tax on every target leaves unpaid still is. A
+kicker is priced at each X too, with the targets it adds (702.33g), and entwine with those of every
+mode (702.42a). The walk over the targets leaves out what can do no better than what it has. It looks at most at 1,536
 objects and keeps at most 8 different ways to change the cost; past either all that some target
 could take off counts, so nothing payable is hidden. A word whose number of targets is chosen
 first ("any number of") takes nothing off. CR 601.2b, 601.2c, 601.2f.
+
+The listing asks for the plain cost first; only where that cannot be paid, and a
+permanent could take something off, does it walk the targets the cast could take and ask
+again, once for each way they change the cost. At the last word of targets
+(`costmods::eased::last`) a target after which the total cannot be paid is not offered,
+and neither is choosing no more targets, on a clear no of the judge and while something
+else is left. A target taken before a later word, and a mode, still are. CR 601.2c,
+601.2f, 601.2h.
 
 A static of another player's permanent that makes a spell cost more for a target
 it has (`flag::TARGETING` with `flag::INCREASE`) is asked of the judge (above):

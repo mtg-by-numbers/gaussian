@@ -634,9 +634,9 @@ fn testable_here<
     }
     if MODS {
         let opt = costmods::PayOpt {
-            command: false,
-            face_down: None,
             printed_cost,
+            branch: costmods::eased::Branch::of(mode),
+            ..costmods::PayOpt::PRINTED
         };
         let ok = costmods::pays(cx, memo, seat, (slot, card, face), spell, opt)?;
         // CR 601.2c, 601.2f, 601.2h: a target it needs may add a cost that cannot be paid.
