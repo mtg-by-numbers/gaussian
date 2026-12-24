@@ -134,10 +134,9 @@ pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         spell.x = 0;
     }
     // CR 101.2, 601.3: "can't" beats the instruction to cast it.
-    if !super::ban::price(cx, seat, (slot.card, face, mode), &mut spell)? {
-        return Ok(false);
-    }
-    super::origin::testable(cx, seat, (card.slot, slot.card), &spell, !free, face)
+    super::ban::casting(cx, seat, (slot.card, face, mode), spell.x != 0, |cx| {
+        super::origin::testable(cx, seat, (card.slot, slot.card), &spell, !free, face)
+    })
 }
 
 /// Casts `card` transformed during a resolution (CR 310.12b, 712.8a, 608.2g):

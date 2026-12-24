@@ -15,7 +15,7 @@ use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
 use super::super::candidates::feasible::x;
-use super::super::{MAX_MODES, announce, count, gift};
+use super::super::{MAX_MODES, announce, ban, count, gift};
 use super::pick::{Picked, Ranges};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 
@@ -38,11 +38,15 @@ pub(in crate::control::cast) fn offered<
     if gx_state::mutant::on("mode-judged-at-x-zero") || !x::moves(cx, spell, o.slot)? {
         return super::feasible_mode(cx, prog, spell, o.slot, seat, v, None);
     }
-    let hi = announce::x_max(cx, f, seat, spell, o)?;
+    let hi = announce::x_top(cx, f, seat, spell, o)?;
     let word = chosen | 1 << v;
     let need = u32::from(least).saturating_sub(word.count_ones());
     let was = cx.x_value;
     for x in 0..=hi.min(u16::from(u8::MAX)) {
+        // CR 601.3a: an X that a rule against casting leaves.
+        if ban::window(cx, o.slot, x / 64)?.is_some_and(|m| m >> (x % 64) & 1 == 0) {
+            continue;
+        }
         cx.x_value = (x as u8).saturating_mul(spell.x);
         let ok = hold_at(cx, spell, (o, seat), (word, need), x);
         cx.x_value = was;

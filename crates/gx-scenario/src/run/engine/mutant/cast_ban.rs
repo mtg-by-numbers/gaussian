@@ -12,8 +12,14 @@ group! {
     ResolutionIgnoresCastBan,
     /// A card that can't be cast is suspended (wrong, CR 702.62a).
     SuspendIgnoresCastBan,
-    /// The finished proposal is not checked again (wrong, CR 601.2e).
-    FinishedSpellIgnoresCastBan,
+    /// The choice of X does not ask about the ban (wrong, CR 601.3a).
+    BannedXIsOffered,
+    /// X is paid once for the ban and once more for the target (wrong, CR 601.2b).
+    XPaidForEachBound,
+    /// An X spell that has to escape is priced as a plain cast from the hand (wrong, CR 601.3a).
+    EscapePricedAsPlainCast,
+    /// X counts as 0 at every alternative cost (wrong, CR 107.3a).
+    AlternativeCostXBannedAsZero,
     /// The ban binds every player (wrong, CR 101.2).
     CastBanBindsEveryone,
     /// A spell with X is judged at X = 0 only (wrong, CR 601.3a, 202.3e).
@@ -27,7 +33,13 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BannedCastListed, "cast-ban-not-listed"),
     (M::ResolutionIgnoresCastBan, "cast-ban-spares-a-resolution"),
     (M::SuspendIgnoresCastBan, "cast-ban-spares-suspend"),
-    (M::FinishedSpellIgnoresCastBan, "cast-ban-unchecked-at-the-end"),
+    (M::BannedXIsOffered, "cast-ban-bounds-no-x"),
+    (M::XPaidForEachBound, "x-paid-for-each-bound"),
+    (M::EscapePricedAsPlainCast, "cast-ban-prices-a-plain-cast"),
+    (
+        M::AlternativeCostXBannedAsZero,
+        "cast-ban-zeroes-the-x-of-an-alternative-cost",
+    ),
     (M::CastBanBindsEveryone, "cast-ban-binds-everyone"),
     (M::CastBanReadsXAsZero, "cast-ban-reads-x-as-zero"),
     (M::CastBanReadsPrinted, "cast-ban-reads-printed"),
@@ -64,9 +76,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-creature-card-is-not-suspended-while-its-owner-cannot-cast-it"],
     ),
     (
-        M::FinishedSpellIgnoresCastBan,
-        &["601.2e"],
-        &["a-real-ban-on-cheap-spells-lets-an-x-spell-escape-it-by-its-x"],
+        M::BannedXIsOffered,
+        &["601.3a"],
+        &[
+            "a-real-ban-on-cheap-spells-lets-an-x-spell-escape-it-by-its-x",
+            "a-real-ban-on-cheap-spells-refuses-an-x-spell-without-enough-targets",
+        ],
+    ),
+    (
+        M::XPaidForEachBound,
+        &["601.3a"],
+        &["a-real-ban-on-cheap-spells-and-a-target-are-met-by-one-x"],
+    ),
+    (
+        M::EscapePricedAsPlainCast,
+        &["601.3a"],
+        &["a-real-ban-on-cheap-spells-prices-x-with-the-mana-of-the-permission"],
+    ),
+    (
+        M::AlternativeCostXBannedAsZero,
+        &["601.3a"],
+        &["a-real-ban-on-cheap-spells-reads-the-x-of-an-alternative-cost"],
     ),
     (
         M::CastBanBindsEveryone,
@@ -93,7 +123,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BannedCastListed, "gx-core::control::cast"),
     (M::ResolutionIgnoresCastBan, "gx-core::control::cast"),
     (M::SuspendIgnoresCastBan, "gx-core::control::cast"),
-    (M::FinishedSpellIgnoresCastBan, "gx-core::control::cast"),
+    (M::BannedXIsOffered, "gx-core::control::cast"),
+    (M::XPaidForEachBound, "gx-core::control::cast"),
+    (M::EscapePricedAsPlainCast, "gx-core::control::cast"),
+    (M::AlternativeCostXBannedAsZero, "gx-core::control::cast"),
     (M::CastBanBindsEveryone, "gx-core::control::cast"),
     (M::CastBanReadsXAsZero, "gx-core::control::cast"),
     (M::CastBanReadsPrinted, "gx-core::control::cast"),

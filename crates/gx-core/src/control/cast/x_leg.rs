@@ -111,6 +111,27 @@ pub(super) fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     (have + over).min(cap) as u16
 }
 
+/// The X of window `w` (64 values) that `seat` can pay with the X leg of the spell in
+/// `slot` ([`most`]); all of them for a spell without one.
+pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, seat): (u16, u8),
+    w: u16,
+) -> u64 {
+    if leg_of(cx.g, cx.env.derive.prog, slot).is_none() {
+        return !0;
+    }
+    let incarnation = match cx.g.regions().slots.get(usize::from(slot)) {
+        Some(s) => s.incarnation,
+        None => return 0,
+    };
+    let hi = most(cx, ObjRef { slot, incarnation }, seat);
+    match (hi + 1).saturating_sub(w * 64) {
+        n @ 0..64 => (1 << n) - 1,
+        _ => !0,
+    }
+}
+
 /// The cards `seat` can pay for the X leg `l` (a discard or a graveyard exile).
 fn cards<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

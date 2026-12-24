@@ -11,6 +11,9 @@
 //! value reads (702.16a). When a permanent has such protection ([`moves`]) every X is
 //! judged by itself with the mana value it gives ([`holds`]): a higher X may lose targets
 //! or gain them, so nothing is concluded from one X for the next.
+//!
+//! A rule that forbids spells of some mana values bounds X the same way (601.3a;
+//! [`ban::window`]): the X it leaves are ANDed with the others.
 
 use gx_prog::spell::{Spell, Target};
 use gx_state::journal::{FullLog, Journal};
@@ -23,7 +26,7 @@ use gx_view::derive::ViewId;
 
 use super::super::upto;
 use super::joint;
-use crate::control::cast::modes;
+use crate::control::cast::{ban, modes};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 use crate::target;
@@ -160,7 +163,34 @@ pub(in crate::control) fn needs<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     reads(prog, spell)
         || leg(cx.g, prog, slot).is_some()
         || (alt && alt_leg(cx.g, prog, slot).is_some())
-        || moves(cx, spell, slot).unwrap_or(false)
+        || varies(cx, spell, slot).unwrap_or(false)
+}
+
+/// Whether the X of `spell`, in `slot`, is bounded through its mana value: by its targets
+/// ([`moves`]) or by a rule that forbids spells of some mana values (CR 601.3a).
+pub(in crate::control) fn varies<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    slot: u16,
+) -> Result<bool, StepError> {
+    Ok(moves(cx, spell, slot)? || spell.x != 0 && ban::bounds(cx, slot)?)
+}
+
+/// Whether X = 0 is all that an alternative cost of the spell in `slot` allows and a rule
+/// against casting forbids it (CR 107.3b, 601.3a).
+pub(in crate::control::cast) fn alt_banned<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> Result<bool, StepError> {
+    // Wrong on purpose under a mutant: X is 0 at every alternative cost.
+    let zero = alt_leg(cx.g, cx.env.derive.prog, slot).is_none()
+        || gx_state::mutant::on("cast-ban-zeroes-the-x-of-an-alternative-cost");
+    Ok(zero && ban::window(cx, slot, 0)?.is_some_and(|m| m & 1 == 0))
 }
 
 /// Whether the legal targets of `spell`, a spell cast from `slot`, can change with X
@@ -179,6 +209,10 @@ pub(in crate::control) fn moves<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     // Engine point (CR 202.3e, wrong): X is announced as if it changed no target.
     if gx_state::mutant::on("x-ignores-the-spells-mana-value") {
         return Ok(false);
+    }
+    // Each X the rule leaves is judged with the targets and modes together.
+    if ban::bounds(cx, slot)? {
+        return Ok(true);
     }
     cx.pull(ViewId::Chars)?;
     let prog = cx.env.derive.prog;
@@ -441,6 +475,20 @@ fn legs_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(m)
 }
 
+/// The X of window `w` that a rule against casting leaves the spell of `seat` in `slot` (CR
+/// 601.3a), and of them those that a cost paid with X objects or life allows (107.3a); every
+/// X when no such rule bounds it.
+fn ban_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, seat): (u16, u8),
+    w: u16,
+) -> Result<u64, StepError> {
+    Ok(match ban::window(cx, slot, w)? {
+        Some(left) => left & crate::control::cast::x_leg::window(cx, (slot, seat), w),
+        None => !0,
+    })
+}
+
 /// The X values of window `w` that leave every X-reading target spec of
 /// `spell` a legal candidate (CR 601.2b, 601.2c): the AND of the specs'
 /// windows. A spell with no `{X}` announces none, so only X = 0.
@@ -468,6 +516,7 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         0
     };
+    m &= ban_window(cx, (at.0, at.1), w)?;
     if m != 0 && moves(cx, spell, at.0)? {
         m = legs_window(cx, [leg, alt_l], (at.0, at.1), (w, m))?;
         return moved_window(cx, spell, at, (w, m), (alt, kicked));

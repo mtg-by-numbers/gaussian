@@ -520,6 +520,9 @@ pub(crate) fn feasible_branch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if mode == 1 && feasible::x::alt_moves(cx, spell, slot)? {
         return feasible::x::alt_some(cx, spell, (slot, seat));
     }
+    if mode == 1 && feasible::x::alt_banned(cx, slot)? {
+        return Ok(false);
+    }
     // CR 107.3b, 118.9: at any other alternative cost X is 0, so no higher X finds a target.
     if mode == 1 && spell.x != 0 && feasible::x::moves(cx, spell, slot)? {
         return targets_skip(cx, spell, slot, seat, skip);
@@ -542,6 +545,12 @@ fn priced_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, cons
     }
     let Some(x) = feasible::x::first(cx, spell, (slot, seat, 0), (false, K))? else {
         return Ok(false);
+    };
+    // Wrong on purpose under a mutant: X is paid once for a rule and once for a target.
+    let x = if gx_state::mutant::on("x-paid-for-each-bound") {
+        x.saturating_mul(2)
+    } else {
+        x
     };
     if spell.x != 0
         && let Some(g) = spell.cost.get_mut(gx_prog::spell::GENERIC)

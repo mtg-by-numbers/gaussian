@@ -47,7 +47,7 @@ use crate::{cost, mana, target};
 mod affinity;
 pub(in crate::control) mod announce;
 pub mod autopay;
-mod ban;
+pub(super) mod ban;
 mod behold_leg;
 mod blight_leg;
 pub mod candidates;
