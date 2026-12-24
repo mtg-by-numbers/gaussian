@@ -173,7 +173,12 @@ fn hand_differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// power or a power filter, not a count of artifacts or a land type) or by a
 /// read the walk does not note ([`Met::reads_unnoted`]). The card a cost leg looked at is the
 /// caller's test ([`Met::took_slot`]).
-fn moved_differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::cast) fn moved_differs<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     met: &Met,
 ) -> Result<bool, StepError> {

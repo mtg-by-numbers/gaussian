@@ -221,6 +221,18 @@ impl Purse {
         Self { left: WORK }
     }
 
+    /// Half of it, for a caller that asks beside another one.
+    pub const fn half(self) -> Self {
+        Self {
+            left: self.left / 2,
+        }
+    }
+
+    /// How many steps the search could take with what is left in a question of `n` abilities.
+    pub const fn steps(&self, n: u32) -> u32 {
+        self.left / if n == 0 { 1 } else { n }
+    }
+
     /// Whether nothing is left: the next question would not be answered, so it need not be read.
     pub const fn empty(&self) -> bool {
         self.left == 0

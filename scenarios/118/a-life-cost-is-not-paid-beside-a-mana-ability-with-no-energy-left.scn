@@ -1,0 +1,24 @@
+# The same board with no energy: the only mana left costs 1 life and makes one
+# {G} (CR 119.4, 118.3, 602.2b), so the ability is not offered.
+scenario a-life-cost-is-not-paid-beside-a-mana-ability-with-no-energy-left
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cost mana life energy
+def "Charged Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}{G} cost pay energy 1
+def "Leech Pit" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost pay life 1
+def "Blood Altar" artifact activated {G}{G} "GAIN_LIFE ctx.controller, #1; RET" cost pay life 2
+
+[setup]
+life p1 2
+card p1 battlefield "Charged Spring" as @spring
+card p1 battlefield "Leech Pit" as @pit
+card p1 battlefield "Blood Altar" as @altar
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @altar 0

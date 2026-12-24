@@ -1,0 +1,25 @@
+# A convoke spell costs {B}{G}. One green creature taps itself and another
+# creature for {B}, another taps for {G}. Making {B} taps both, and nothing is
+# left for {G} (CR 702.51a, 118.3, 601.2h): not castable (#6588).
+scenario a-creature-tapped-for-another-s-mana-does-not-convoke
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cost mana convoke
+def "Pollen Maker" creature 1/1 colour G cost {G} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature"
+def "Leaf Maker" creature 1/1 colour G cost {G} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Shared Song" sorcery cost {B}{G} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+def "Plain Bear" creature 1/1
+
+[setup]
+card p1 battlefield "Pollen Maker" as @pollen
+card p1 battlefield "Leaf Maker" as @leaf
+card p1 hand "Shared Song" as @song
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @song

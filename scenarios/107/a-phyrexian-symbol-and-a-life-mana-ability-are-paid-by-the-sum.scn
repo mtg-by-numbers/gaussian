@@ -1,0 +1,24 @@
+# A spell costs {1}{B/P} and the only land makes {B} for 1 life. At 3 life the
+# symbol is paid with 2 life and the {1} with the land (CR 107.4f, 119.4,
+# 601.2h) (#6761).
+scenario a-phyrexian-symbol-and-a-life-mana-ability-are-paid-by-the-sum
+cites 107.4f 118.3
+source cr-rule 107.4f
+seats 2
+format duel
+tag cost mana life
+def "Leech Pit" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 1
+def "Ichor Altar" artifact activated {1}{B/P} "GAIN_LIFE ctx.controller, #1; RET" cost pay life 1
+def "Ichor Song" sorcery cost {1}{B/P} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+life p1 3
+card p1 battlefield "Leech Pit" as @pit
+card p1 hand "Ichor Song" as @song
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @song

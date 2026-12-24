@@ -34,6 +34,7 @@ mod gain;
 pub(super) mod hand;
 mod listed;
 pub mod listing;
+pub(super) mod twice;
 mod used;
 pub use listed::play;
 #[cfg(test)]
@@ -165,6 +166,8 @@ pub struct Asked {
     pub(super) kept: u32,
     /// What the judge may spend on it ([`Self::share`]).
     work: u32,
+    /// How the symbols of a play not begun yet are paid, if the caller says ([`twice`]).
+    symbols: Option<u16>,
 }
 
 /// What is different from the position a question was read in: what a caller asks about besides.
@@ -271,6 +274,7 @@ impl Asked {
             counts: false,
             kept: 0,
             work: WORK,
+            symbols: None,
         }
     }
 

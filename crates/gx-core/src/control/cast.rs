@@ -54,7 +54,7 @@ pub mod candidates;
 pub mod convoke;
 pub(crate) mod cost_link;
 mod cost_x;
-mod costmods;
+pub(super) mod costmods;
 pub(crate) mod costs;
 pub(crate) mod count;
 pub mod delve;
@@ -91,6 +91,7 @@ mod targets;
 mod timing;
 mod total;
 pub(crate) mod turn_bound;
+mod twice;
 mod walk;
 mod x_leg;
 use announce::{Announce, announce_answer, announce_list, announcing};
@@ -302,6 +303,8 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     /// The listing's own potential, `met` and `exact` while a walk without
     /// [`yard`](Self::yard) stands in for them (`Listing::hold_back`).
     shared: Option<(mana::Supply, super::activate::Met, bool)>,
+    /// Whether some face was paid for with symbols or with help an effect grants ([`twice`]).
+    helped: bool,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -323,6 +326,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             plain: None,
             yard: None,
             shared: None,
+            helped: false,
         }
     }
 

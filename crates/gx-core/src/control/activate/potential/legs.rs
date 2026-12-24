@@ -183,6 +183,12 @@ impl<'a> Budget<'a> {
     pub(super) fn seen(&self) -> Option<[u32; SLOT_WORDS]> {
         self.pools.as_ref().map(|p| p.seen)
     }
+    /// [`Met::helpers`] of the walk.
+    #[inline]
+    pub(super) fn helpers(&self) -> u8 {
+        let n = self.pools.as_ref().map_or(0, |p| p.helpers);
+        if self.starved() { u8::MAX } else { n }
+    }
     /// The objects the walk's legs sacrificed, when some leg asked (CR 118.3).
     #[inline]
     pub(super) fn sacked(&self) -> Option<Sacked> {
@@ -485,6 +491,8 @@ struct Pools {
     trade: [[u32; SLOT_WORDS]; 4],
     /// The permanent that chooses otherwise ([`Budget::alt`]).
     alt: Option<(u16, bool)>,
+    /// [`Met::helpers`], but for a starved leg.
+    helpers: u8,
 }
 impl Pools {
     const EMPTY: Self = Self {
@@ -499,6 +507,7 @@ impl Pools {
         by: [(0, 0); SACKERS],
         trade: [[0; SLOT_WORDS]; 4],
         alt: None,
+        helpers: 0,
     };
     fn excluded(&self, lost: Option<&Lost>, skip: Skip<'_>, kind: u8, slot: u16, c: u16) -> bool {
         // A permanent whose own mana `one_pay` leaves out is skipped as a source only.

@@ -1,0 +1,33 @@
+# A card is on the stack before mana is made for it (CR 601.2a, 601.2g). A
+# land taps a creature with power 3 or less for {B} and another makes {R}
+# beside a creature with power 1 or more. One colourless creature has power 5.
+# The other has the power of the number of cards in hand: 4 with the {2}{B}
+# convoke sorcery there, 3 once it is cast. Then it is tapped for {B}, the
+# strong one helps, and {R} pays the rest: the sorcery is castable.
+scenario a-convoke-spell-is-listed-for-a-creature-its-own-move-makes-small-enough-to-tap
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana convoke hand
+def "Mind Crawler" artifact creature 0/0 cda-pt-count hand
+def "Big Crawler" artifact creature 5/5
+def "Low Pit" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature power<=3"
+def "High Pit" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} activate-only-if-controls 1 "creature you-control power>=1"
+def "Shared Song" sorcery cost {2}{B} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Mind Crawler" as @crawler
+card p1 battlefield "Big Crawler" as @big
+card p1 battlefield "Low Pit" as @pit
+card p1 battlefield "High Pit" as @high
+card p1 hand "Shared Song" as @song
+card p1 hand "Filler Card" x 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @crawler 4
+castable @song

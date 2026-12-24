@@ -6,6 +6,7 @@
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
+use super::super::cast::costmods::eased::Price;
 use super::super::{Ctx, GameStore, activate, cast};
 use super::listing::over;
 use super::{Asked, Skip, WORK, from_yard};
@@ -19,16 +20,29 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     code: u32,
     way: u8,
 ) -> Result<Asked, Skip> {
+    play_as(cx, seat, code, (way, None), None)
+}
+
+/// [`play`], with its hybrid and Phyrexian symbols paid as `symbols` says (`twice::choices`),
+/// and a cast at the price `price`.
+pub(super) fn play_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    code: u32,
+    (way, symbols): (u8, Option<u16>),
+    price: Option<Price>,
+) -> Result<Asked, Skip> {
     let play = decode(code);
     let fresh = !matches!(play, Action::Cast { slot, .. } if from_yard(cx, slot));
     let mut a = over(cx, seat, |cx, a| {
         a.fresh = fresh;
+        a.symbols = symbols;
         match play {
             Action::Cast {
                 slot,
                 face,
                 mode: 0,
-            } => cast::question::listed(cx, seat, (slot, face, way), a),
+            } => cast::question::listed(cx, seat, (slot, face, way), price, a),
             Action::Cast { slot, face, mode } if way == 0 => {
                 cast::question::other(cx, seat, (slot, face, mode), a)
             }

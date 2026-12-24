@@ -518,6 +518,59 @@ pub(super) fn pays<
     Ok(false)
 }
 
+/// What some choice of targets makes of the price of a cast: how often each modifier applies, and
+/// all that the spell's own words take off, if that is not what a listing reads.
+pub(in crate::control) type Price = (Hits, Option<Pips>);
+
+/// Each price that targets could give the printed cast of face `face` of the card in `slot`, the one
+/// with no such target first (CR 601.2c, 601.2f); `None` where a price could be missing.
+pub(in crate::control::cast) fn prices<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
+    (seat, slot, card, face): (u8, u16, u16, u8),
+) -> Option<[Option<Price>; WAYS + 1]> {
+    let prog = cx.env.derive.prog;
+    let mut out = [None; WAYS + 1];
+    out[0] = Some(Price::default());
+    let spell = prog.spell(card, face)?;
+    // CR 202.3e: a higher X can cost less than the least one, and it is not chosen yet.
+    // Engine point (wrong): the least X answers for all.
+    if spell.x != 0 && active.by_value(prog) && !gx_state::mutant::on("listing-asks-at-the-least-x")
+    {
+        return None;
+    }
+    if !active.eases() || spell.targets.is_empty() {
+        return Some(out);
+    }
+    // The X and the number of targets chosen first (CR 601.2b) could change the price too.
+    if spell.x != 0 || prog.target_counts(spell.routine) != 0 || prog.run_word(spell.routine) != 0 {
+        return None;
+    }
+    let made = Made {
+        skip: Branch::Printed.skips(cx, (card, face), &spell),
+        mode: None,
+        every: false,
+    };
+    let ways = ways(cx, active, (seat, slot, card, face), &spell, made).ok()?;
+    let recs = records(prog, card, face);
+    for (out, w) in out.iter_mut().skip(1).zip(ways.found.into_iter().flatten()) {
+        let own = if recs.n == 0 {
+            None
+        } else {
+            let mut own = untargeted_reduction(cx, seat, slot, (card, face)).ok()?;
+            add(&mut own, &own_less(&recs, w.own));
+            Some(own)
+        };
+        *out = Some((w.hits, own));
+    }
+    Some(out)
+}
+
 /// The way a listed cast is made, which says what places it fills (CR 118.9, 702.33g).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::control::cast) enum Branch {

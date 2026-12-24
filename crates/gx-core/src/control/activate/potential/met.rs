@@ -69,6 +69,9 @@ pub(crate) struct Met {
     starved: bool,
     /// Whether some ability with a tap leg was claimed for ([`Self::taps_again`]).
     taps: bool,
+    /// How many objects the cost legs of the walk took: none of them makes mana, so none was
+    /// wanted twice (CR 118.3). `u8::MAX` where one does, or a tap leg found nothing left to take.
+    helpers: u8,
     /// Whether some life-cost mana ability got less than its life covers
     /// because another took the life first (CR 119.4): a payment the supply
     /// does not cover may be covered by a walk for that payment alone
@@ -96,6 +99,7 @@ impl Met {
             triggers: true,
             starved: true,
             taps: true,
+            helpers: u8::MAX,
             life_short: false,
             cond: true,
             always: true,
@@ -106,7 +110,7 @@ impl Met {
     #[inline]
     pub(crate) fn note_plain(&mut self) {
         (self.triggers, self.starved, self.life_short) = (false, false, false);
-        self.taps = false;
+        (self.taps, self.helpers) = (false, 0);
         (self.cond, self.always, self.fields) = (false, false, 0);
         self.seen = None;
     }
@@ -132,7 +136,7 @@ impl Met {
     ) {
         let Some(m) = met else { return };
         (m.triggers, m.starved) = (triggers.is_some(), budget.starved());
-        m.taps = budget.tap_leg();
+        (m.taps, m.helpers) = (budget.tap_leg(), budget.helpers());
         m.life_short = budget.life.short;
         m.seen = budget.seen();
         // What the trigger walk's own legs looked at is read too.
@@ -185,6 +189,16 @@ impl Met {
     /// choose otherwise ([`super::pays_for_taps`]).
     pub(crate) const fn taps_again(&self) -> bool {
         self.taps && !self.triggers && self.seen.is_some()
+    }
+    /// How many objects the cost legs took, where they shared none with another cost
+    /// ([`Self::helpers`]).
+    pub(crate) fn helped(&self) -> Option<u32> {
+        (self.helpers != u8::MAX).then_some(self.helpers.into())
+    }
+    /// Whether two mana abilities may have been counted with one permanent for both (CR 118.3).
+    #[inline]
+    pub(crate) const fn taps_twice(&self) -> bool {
+        self.helpers == u8::MAX && self.taps_again()
     }
     /// The slots a leg looked at, when [`Self::taps_again`].
     pub(crate) fn alts(&self) -> Option<&[u32; SLOT_WORDS]> {

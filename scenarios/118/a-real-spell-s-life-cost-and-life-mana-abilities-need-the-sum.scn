@@ -1,0 +1,31 @@
+# A spell costs {3}{B}{R} and, as an additional cost, 3 life. Four of the five
+# lands make mana only for 1 life each, so the cast takes 7 life in all (CR
+# 119.4, 118.3, 601.2h). At 6 life it cannot be cast (#6761).
+scenario a-real-spell-s-life-cost-and-life-mana-abilities-need-the-sum
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cost mana life oracle
+def "Card A" oracle a9e33138-e1c0-4b69-b868-1ce8493c073d
+def "Card B" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+def "Card C" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+life p1 6
+card p1 hand "Card A" as @spell
+card p1 battlefield "Card B" as @l0
+card p1 battlefield "Card B" as @l1
+card p1 battlefield "Card B" as @l2
+card p1 battlefield "Card B" as @l3
+card p1 battlefield "Card C" as @red
+card p2 battlefield "Card D" as @creature
+card p2 battlefield "Card C" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell

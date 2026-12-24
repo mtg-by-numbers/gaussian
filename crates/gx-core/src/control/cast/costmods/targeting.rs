@@ -40,7 +40,7 @@ pub(super) fn mana(pips: &Pips) -> i32 {
 }
 
 /// How often each kept row applies for the spell's targets, at its row's place.
-pub(super) type Hits = [u8; MAX_ACTIVE];
+pub(in crate::control) type Hits = [u8; MAX_ACTIVE];
 
 /// What the targets of a spell change in its cost (CR 601.2f, 118.7).
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -17,6 +17,7 @@ use super::on_stack;
 use super::{
     Listing, UNCASTABLE, candidates, convoke, costmods, flash_for, flex, fused_cost, legend,
     list_help, locked_total, mode_cost, origin, required_cost, stack_empty, total, turn_bound,
+    twice,
 };
 
 /// [`castable_in`](super::castable_in) for a card already read: `at` is its
@@ -116,9 +117,13 @@ fn card_test<
         )?
     } else if lean || !records(cx, card, face) {
         lean = true;
+        // CR 118.3: what its cost takes, or one mana ability, is no mana for it too.
         printed::<J, L, G, C, MODS, FLEX, false>(cx, seat, slot, at, face, memo, command)?
+            && !((memo.legs_looked() || memo.helped)
+                && twice::counted(cx, memo, seat, (slot, card, face)))
     } else {
         printed::<J, L, G, C, MODS, FLEX, true>(cx, seat, slot, at, face, memo, command)?
+            && !twice::counted(cx, memo, seat, (slot, card, face))
     };
     // CR 601.2b, 702.33d, 118.9: failing that, a kicked cast (for a spell
     // with unkicked-only targets) or an alternative cost.

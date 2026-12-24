@@ -1,0 +1,34 @@
+# A spell costs {3}{B}{R} and, as an additional cost, 3 life. A creature of the
+# caster makes it cost {2} less for its creature target (CR 601.2f), so three of
+# the four lands pay for the mana. One makes it for nothing, the others only
+# for 1 life each: the cast takes 5 life in all (CR 119.4, 118.3, 601.2h).
+# At 4 life it cannot be cast (#6761).
+scenario a-real-spell-at-the-price-of-its-target-needs-the-sum-of-its-life-and-its-mana-s
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cost mana life target oracle
+def "Card A" oracle a9e33138-e1c0-4b69-b868-1ce8493c073d
+def "Card B" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+def "Card C" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card E" oracle e233cb5b-7237-4271-8157-9179cc897b6c
+
+[setup]
+life p1 4
+card p1 hand "Card A" as @spell
+card p1 battlefield "Card B" as @l0
+card p1 battlefield "Card B" as @l1
+card p1 battlefield "Card B" as @l2
+card p1 battlefield "Card C" as @red
+card p1 battlefield "Card E" as @helper
+card p2 battlefield "Card D" as @creature
+card p2 battlefield "Card C" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell
