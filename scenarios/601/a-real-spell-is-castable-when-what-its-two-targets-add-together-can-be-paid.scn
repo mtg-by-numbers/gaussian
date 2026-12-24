@@ -1,0 +1,33 @@
+# A real creature (Card A) makes a spell an opponent casts at a flying creature its controller
+# has cost {2} more for each such target (CR 601.2f).
+# Card C ({2}{B}) targets two creatures, and there are only Card A and a flying creature beside
+# it: {4} more in all, which seven lands pay (CR 601.2c, 601.2h).
+scenario a-real-spell-is-castable-when-what-its-two-targets-add-together-can-be-paid
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Card A" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card B" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card C" oracle 070d82db-0851-4f6d-8bf7-1a79c4c2cfee
+def "Card D" oracle 6bc14f1e-1df8-4e72-b05a-a848faa3b080
+
+[setup]
+card p2 battlefield "Card A" as @taxed
+card p2 battlefield "Card D" as @f
+card p1 battlefield "Card B" as @l1
+card p1 battlefield "Card B" as @l2
+card p1 battlefield "Card B" as @l3
+card p1 battlefield "Card B" as @l4
+card p1 battlefield "Card B" as @l5
+card p1 battlefield "Card B" as @l6
+card p1 battlefield "Card B" as @l7
+card p1 hand "Card C" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @a

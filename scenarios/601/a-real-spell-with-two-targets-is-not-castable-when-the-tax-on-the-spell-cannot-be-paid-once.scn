@@ -1,0 +1,34 @@
+# A real planeswalker (Oracle id df561b38-fe2a-4db9-a9d4-ec25b1c7572a) has one effect about the
+# spell: what an opponent casts at a creature or planeswalker of its controller costs {2} more,
+# however many of the targets are such (CR 601.2f). A real {2}{B} spell
+# (070d82db-0851-4f6d-8bf7-1a79c4c2cfee) needs two target creatures, and both are its
+# controller's,
+# so four lands do not pay for the spell (CR 601.2h).
+scenario a-real-spell-with-two-targets-is-not-castable-when-the-tax-on-the-spell-cannot-be-paid-once
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Mentor" oracle df561b38-fe2a-4db9-a9d4-ec25b1c7572a
+def "Stand-in Flier" oracle 6bc14f1e-1df8-4e72-b05a-a848faa3b080
+def "Stand-in Cub" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Curse" oracle 070d82db-0851-4f6d-8bf7-1a79c4c2cfee
+
+[setup]
+card p2 battlefield "Stand-in Mentor" as @mentor counter loyalty 5
+card p2 battlefield "Stand-in Flier" as @flier
+card p2 battlefield "Stand-in Cub" as @cub
+card p1 battlefield "Stand-in Mire" as @l1
+card p1 battlefield "Stand-in Mire" as @l2
+card p1 battlefield "Stand-in Mire" as @l3
+card p1 battlefield "Stand-in Mire" as @l4
+card p1 hand "Stand-in Curse" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @a

@@ -1,0 +1,33 @@
+# A real creature (Card A) makes a spell an opponent casts at a flying creature its controller
+# has cost {2} more for each such target (CR 601.2f).
+# Card C ({X}{U}) targets a permanent that is no land with mana value X. Card A, with mana value
+# 3, makes it cost {5}{U}. Card D, with mana value 4, adds nothing: with X = 4 five lands pay
+# {4}{U} (CR 601.2b, 601.2h).
+scenario a-real-spell-whose-target-depends-on-x-is-castable-for-another-target-with-a-higher-x
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Card A" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card B" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card C" oracle b1f2b26c-91b2-4f3c-9f48-6429ec3fde48
+def "Card D" oracle ef32258a-d567-4fbc-ab85-8c00080f5b36
+
+[setup]
+card p2 battlefield "Card A" as @taxed
+card p2 battlefield "Card D" as @other
+card p1 battlefield "Card B" as @l1
+card p1 battlefield "Card B" as @l2
+card p1 battlefield "Card B" as @l3
+card p1 battlefield "Card B" as @l4
+card p1 battlefield "Card B" as @l5
+card p1 hand "Card C" as @a
+card p2 hand "Filler Card" x 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @a

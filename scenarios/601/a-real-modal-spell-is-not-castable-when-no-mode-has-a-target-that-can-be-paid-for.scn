@@ -1,0 +1,27 @@
+# A real creature (Card A) makes a spell an opponent casts at a flying creature its controller
+# has cost {2} more for each such target (CR 601.2f).
+# Card C ({1}{W}) has two modes: one targets any creature, one a creature with toughness 4 or
+# more. The only creature is Card A, with toughness 2: the second mode has no target (CR 700.2a)
+# and the first makes the spell cost {3}{W}, which two lands cannot pay (CR 601.2h).
+scenario a-real-modal-spell-is-not-castable-when-no-mode-has-a-target-that-can-be-paid-for
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Card A" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card B" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card C" oracle 1f938353-9081-4dc1-b8e7-d18ece038bd4
+
+[setup]
+card p2 battlefield "Card A" as @taxed
+card p1 battlefield "Card B" as @l1
+card p1 battlefield "Card B" as @l2
+card p1 hand "Card C" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @a

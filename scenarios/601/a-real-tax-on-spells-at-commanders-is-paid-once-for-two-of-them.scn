@@ -25,6 +25,9 @@ turn p2 main1
 priority p2
 mana p2 {U}{U}{U}{U}{U}{U}{U}{U}
 
+[expect]
+castable @duo
+
 [actions]
 p2 cast @duo target @familiar target @cub
 

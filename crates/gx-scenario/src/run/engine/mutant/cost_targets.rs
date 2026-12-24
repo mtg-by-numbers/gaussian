@@ -22,6 +22,15 @@ group! {
     /// A target whose added cost the engine cannot tell is payable is left out
     /// (wrong, CR 601.2c, 601.2g, 601.2h; #7013).
     TargetTaxInDoubtHides,
+    /// Of the ways to pay a hybrid or Phyrexian symbol only the first is asked about when a
+    /// target adds a cost (wrong, CR 601.2b, 601.2c, 601.2h; #7049).
+    TargetTaxFirstWayOnly,
+    /// Of the costs that a spell's targets add only the last one's is asked about
+    /// (wrong, CR 601.2c, 601.2f, 601.2h; #7049).
+    TargetTaxEachAlone,
+    /// A spell with too many choices of targets to try is listed though one place takes only
+    /// targets whose added cost cannot be paid (wrong, CR 601.2c, 601.2f, 601.2h; #7049).
+    TargetTaxNoPlaceAlone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,6 +40,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CostTargetsCountedEach, "cost-targets-counted-each"),
     (M::TargetTaxUnread, "target-tax-unread"),
     (M::TargetTaxInDoubtHides, "target-tax-in-doubt-hides"),
+    (M::TargetTaxFirstWayOnly, "target-tax-first-way-only"),
+    (M::TargetTaxEachAlone, "target-tax-each-alone"),
+    (M::TargetTaxNoPlaceAlone, "target-tax-no-place-alone"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -61,6 +73,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-tax-on-the-spell-and-one-each-target-has-add-up-by-their-own-count",
             "a-real-tax-on-spells-at-commanders-is-paid-once-for-two-of-them",
             "a-real-reduction-of-the-spell-is-taken-once-for-two-creature-targets",
+            "a-real-spell-with-two-targets-is-castable-when-the-tax-on-the-spell-can-be-paid-once",
         ],
     ),
     (
@@ -73,12 +86,44 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-target-whose-added-cost-is-past-convoke-is-not-offered",
             "an-up-to-target-whose-added-cost-cannot-be-paid-is-left-unchosen",
             "a-real-second-target-is-not-offered-once-the-first-took-the-mana-for-its-cost",
+            "a-real-hybrid-spell-whose-only-target-adds-a-cost-that-cannot-be-paid-is-not-castable",
+            "a-real-spell-is-not-castable-when-life-cannot-pay-the-cost-its-only-target-adds",
+            "a-real-modal-spell-is-not-castable-when-no-mode-has-a-target-that-can-be-paid-for",
+            "a-real-spell-whose-target-depends-on-x-is-not-castable-when-that-x-and-its-target-cost-too-much",
+            "a-real-spell-is-not-castable-when-its-second-target-must-be-another-that-adds-a-cost",
+            "a-real-spell-whose-only-target-adds-a-cost-is-not-castable-beside-a-source-with-a-condition",
+            "a-real-spell-whose-only-target-adds-a-cost-is-not-castable-beside-a-creature-that-counts-the-hand",
+            "a-real-spell-with-six-targets-is-not-castable-when-the-two-that-must-add-a-cost-cost-too-much",
+            "a-real-spell-with-two-targets-is-not-castable-when-the-tax-on-the-spell-cannot-be-paid-once",
         ],
     ),
     (
         M::TargetTaxInDoubtHides,
         &["601.2f"],
         &["a-real-target-whose-added-cost-a-tapped-for-mana-trigger-pays-is-offered"],
+    ),
+    (
+        M::TargetTaxFirstWayOnly,
+        &["601.2f"],
+        &[
+            "a-real-hybrid-spell-whose-only-target-adds-a-cost-is-castable-with-the-other-colour",
+            "a-real-spell-whose-only-target-adds-a-cost-is-castable-when-life-pays-the-rest",
+        ],
+    ),
+    (
+        M::TargetTaxEachAlone,
+        &["601.2f"],
+        &[
+            "a-real-spell-is-not-castable-when-two-targets-add-more-together-than-can-be-paid",
+            "a-real-spell-with-six-targets-is-not-castable-when-the-two-that-must-add-a-cost-cost-too-much",
+        ],
+    ),
+    (
+        M::TargetTaxNoPlaceAlone,
+        &["601.2f"],
+        &[
+            "a-real-spell-with-six-targets-is-not-castable-when-every-target-alone-adds-more-than-can-be-paid",
+        ],
     ),
 ];
 
@@ -89,4 +134,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CostTargetsCountedEach, "gx-core::control::cast::costmods"),
     (M::TargetTaxUnread, "gx-core::control::cast::costmods"),
     (M::TargetTaxInDoubtHides, "gx-core::control::cast::costmods"),
+    (M::TargetTaxFirstWayOnly, "gx-core::control::cast::costmods"),
+    (M::TargetTaxEachAlone, "gx-core::control::cast::costmods"),
+    (M::TargetTaxNoPlaceAlone, "gx-core::control::cast::costmods"),
 ];

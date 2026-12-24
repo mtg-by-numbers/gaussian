@@ -1195,13 +1195,25 @@ candidate that must be filled lists them all, and the cast is taken back as
 before. An effect about the spell ("spells that target a creature you control")
 applies once however many targets pass its filter (`flag::ONCE_PER_SPELL`), so a
 further target adds nothing; an ability each object of a set has itself applies
-once for each of them that is a target (113.10). The listing leaves out a spell when every candidate of a target it needs
-is a clear no. What the judge does not know stays offered. Nothing is asked for a
-target without an added cost, nor while some static could make a target cost less.
-Still as before in the listing: a modal spell, a choice between costs (hybrid,
-Phyrexian), a number of targets chosen first, a target that depends on X or on
-another target, a source with a condition, and a cast for another cost than the
-printed one. CR 601.2c, 601.2f, 601.2h.
+once for each of them that is a target (113.10). What the judge does not know stays
+offered. Nothing is asked for a target without an added cost, nor while some static
+could make a target cost less.
+
+The listing leaves out a spell when no whole choice of the targets it needs can be
+paid for (`costmods::taxed::whole`). The places are filled in order, each with the
+targets before it chosen and those without an added cost first; the added costs are
+summed, one for each object or once for an effect about the spell, and a target that
+needs a higher X adds that. Of the objects that change the cost alike and that every
+later place takes alike, one is tried. A hybrid
+or Phyrexian symbol is asked about each way it can be announced, with the life it
+takes. A modal spell is left out when fewer of its modes than it must choose have
+such a choice. Where a condition or a static could read a hand or the stack, a no is
+asked for again with the card on the stack. At most 96 places are filled, 768 totals asked
+about and 32 ways to announce tried; past that the spell is offered. Before the search each
+place is read alone: one whose every object adds a cost that cannot be paid hides the spell
+at once, also when the choices are more than are tried. Still as before in the listing: a
+number of targets chosen first, and a cast for another cost than the printed one. CR
+601.2a, 601.2b, 601.2c, 601.2f, 601.2h.
 
 #### Total cost (601.2f)
 
