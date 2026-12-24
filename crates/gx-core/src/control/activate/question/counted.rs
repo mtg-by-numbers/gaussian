@@ -41,9 +41,10 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::ce::part::zone_bit;
 
-use super::super::potential::{chosen_ty, counted_without, least_branched};
+use super::super::potential::{chosen_ty, counted_without, each::different, least_branched};
 use super::super::{Ctx, GameStore, SLOT_WORDS};
 use super::condition;
+use crate::control::question::turn;
 use crate::judge::Yield;
 use crate::mana;
 
@@ -53,21 +54,33 @@ pub(super) fn taken_to_stay() -> bool {
     gx_state::mutant::on("judge-count-taken-to-stay")
 }
 
-/// Whether the amount of some mana `ab` adds is computed, not printed, or depends on a condition.
+/// Whether the amount of some mana `ab` adds is computed, not printed, or depends on a condition, or
+/// its colours are to differ ([`super::differ`]).
 pub(super) fn is(ab: &Ability<'_>) -> bool {
-    let mut ops = ab.effect.ops.iter();
-    ops.any(|&o| {
+    different(ab, false).is_some() || computed(ab)
+}
+
+/// The same without those colours, which nothing on the board changes.
+fn computed(ab: &Ability<'_>) -> bool {
+    ab.effect.ops.iter().any(|&o| {
         let by = |i: Instr| matches!(i.args.get(1), Some(Arg::Reg(_)));
         o.is(Opcode::JumpIf) || o.is(Opcode::AddMana) && Instr::decode(o).is_ok_and(by)
     })
 }
 
 /// What the mana abilities of a question count, and what could change it.
+#[derive(Clone, Copy)]
 pub(super) struct Reads {
     /// The board may be counted: nothing in the question changes a count but what leaves.
     pub(super) board: bool,
     /// What a payment could take away, by slot: in no count but that of its own ability.
     gone: [u32; SLOT_WORDS],
+    /// The same for the later question ([`turn`]), where that takes away more.
+    pub(super) wide: Option<[u32; SLOT_WORDS]>,
+    /// Mana of different colours is read ([`super::differ`]).
+    pub(super) split: bool,
+    /// The amount of one is computed or has a condition.
+    pub(super) any: bool,
     /// One counts permanents.
     field: bool,
     /// The cost of one puts counters on its source or removes some.
@@ -75,19 +88,36 @@ pub(super) struct Reads {
 }
 
 impl Reads {
-    pub(super) const fn new(board: bool, gone: [u32; SLOT_WORDS]) -> Self {
+    pub(super) const fn new(board: bool, gone: [u32; SLOT_WORDS], split: bool) -> Self {
         Self {
             board,
             gone,
+            wide: None,
+            split,
+            any: false,
             field: false,
             counters: false,
         }
     }
 
+    /// The counts of one of the two questions ([`turn`]).
+    pub(super) fn of(self, t: u8) -> Self {
+        let wide = self.wide.filter(|_| t == turn::LATE);
+        Self {
+            gone: wide.unwrap_or(self.gone),
+            ..self
+        }
+    }
+
+    /// Whether what `gone` names is left out of the counts.
+    pub(super) fn holds(&self, gone: &[u32; SLOT_WORDS]) -> bool {
+        let out = self.wide.as_ref().unwrap_or(&self.gone);
+        gone.iter().zip(out).all(|(g, h)| g & !h == 0)
+    }
+
     /// Whether each count is the least it can become while a payment takes away only `gone`.
     pub(super) fn least(&self, gone: &[u32; SLOT_WORDS]) -> bool {
-        let known = gone.iter().zip(&self.gone).all(|(g, h)| g & !h == 0);
-        known && !(self.board && self.counters)
+        self.holds(gone) && !(self.board && self.counters)
     }
 
     /// The objects in no count of `ab`, an ability of the object in `slot`: that one is there when
@@ -106,6 +136,7 @@ impl Reads {
     pub(super) fn note(&mut self, ab: &Ability<'_>) {
         let kinds = [leg::ADD_COUNTERS_SELF, leg::REMOVE_COUNTERS_SELF];
         self.counters |= ab.costs.iter().any(|l| kinds.contains(&l.kind));
+        self.any |= computed(ab);
         self.field |= ab.effect.ops.iter().any(|o| o.is(Opcode::Count));
     }
 

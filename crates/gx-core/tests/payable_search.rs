@@ -66,6 +66,8 @@ enum Amount {
     PerCreature,
     /// That, or twice as much with three or more creatures.
     WithThree,
+    /// Two mana of different colours (CR 106.1b), whatever it says.
+    Different,
 }
 
 /// A mana ability: whether it has `{T}`, its other cost, and the mana it adds (one colour); then the
@@ -111,7 +113,7 @@ const CC: Pool = [0, 0, 0, 2];
 const PLAIN: usize = 19;
 
 /// The invented cards.
-static CARDS: [Card; PLAIN + 7 + 7] = [
+static CARDS: [Card; PLAIN + 7 + 7 + 2] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -145,6 +147,8 @@ static CARDS: [Card; PLAIN + 7 + 7] = [
     card("ALTAR", ty::ARTIFACT, &[act(false, Cost::SacrificeTwo, GGG)]),
     card("POLLEN", ty::CREATURE, &[act(true, Cost::TapCreature, B)]),
     card("BRACE", ty::ARTIFACT, &[act(false, Cost::TapTwo, B)]),
+    card("PRISM", ty::ARTIFACT, &[varies(0, Amount::Different, C)]),
+    card("ORB", ty::ARTIFACT, &[varies(2, Amount::Different, C)]),
 ];
 
 /// The spell: only its mana, or with convoke, or with "as an additional cost, sacrifice a creature".
@@ -205,6 +209,16 @@ fn activate(cards: &[usize], at: At, p: usize, a: &Act) -> Vec<At> {
         Amount::Printed => 1,
         Amount::PerCreature => creatures,
         Amount::WithThree => 1 + u8::from(creatures >= 3),
+        Amount::Different => {
+            // White and blue pay only generic pips here, as the last place of a pool does.
+            let sets = (0..5usize).flat_map(|i| (i + 1..5).map(move |j| [i, j]));
+            let add = |two: [usize; 2]| {
+                let mut s = s;
+                two.iter().for_each(|&k| s.pool[k.min(3)] += 1);
+                s
+            };
+            return sets.map(add).collect();
+        }
     };
     (0..4).for_each(|k| s.pool[k] += times * a.made[k]);
     let of = |t: u16| {

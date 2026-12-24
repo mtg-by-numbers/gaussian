@@ -53,10 +53,13 @@ impl Judged {
         if mana && matches!(around, Some(FrameKind::Cast | FrameKind::Activate)) {
             return Ok(None);
         }
-        let Some((add, _)) = source::amount(cx, slot, ab)? else {
+        let Some(add) = source::coming(cx, slot, ab)? else {
             return Ok(None);
         };
-        let (Some(i), Ok(all)) = (index(cx, slot, ab)?, question::window(cx, parent, add)) else {
+        let (Some(i), Ok(all)) = (
+            index(cx, slot, ab)?,
+            question::window_with(cx, parent, add.ways(), None),
+        ) else {
             return Ok(None);
         };
         Ok(all.used(slot, i).map(|used| Self { all, used }))

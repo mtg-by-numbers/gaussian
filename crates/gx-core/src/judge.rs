@@ -321,6 +321,14 @@ impl Plan {
         Some(add)
     }
 
+    /// Names each ability by its place in another question, `to` of its place in this one.
+    pub(crate) fn rename(&mut self, to: &[u8; USES]) {
+        let len = usize::from(self.len);
+        for s in self.steps.iter_mut().take(len) {
+            s.by = to.get(usize::from(s.by)).copied().unwrap_or(s.by);
+        }
+    }
+
     /// Leaves out every step the payment does not need, first those that cost an object or life:
     /// what is left still pays `q`, in the same order. For a caller that carries the plan out.
     pub fn thin(&mut self, q: &Question<'_>) {

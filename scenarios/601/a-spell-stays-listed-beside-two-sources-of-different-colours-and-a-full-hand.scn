@@ -1,0 +1,43 @@
+# Two artifacts are each given up, for {2}, for two mana of different colours. The spell for {2}{G}{G}
+# can be paid without that mana, by what taps artifacts and creatures and what gives one up, whatever
+# else is in hand (CR 601.2g, 605.3a). (#6245)
+scenario a-spell-stays-listed-beside-two-sources-of-different-colours-and-a-full-hand
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle a7e7cacf-cc2f-45ce-abb1-7b66d1e2fabc
+def "Card B" oracle 239fea8d-c49d-40bc-96e1-b84d328a0e1e
+def "Card C" oracle 24aaadda-ef1c-44eb-9b01-4847bf454cd5
+def "Card D" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card E" oracle e2ef3a24-9e78-47fc-9192-049aa0ddb7a0
+def "Card F" oracle 186b4def-4fff-4a2b-bcbf-5318b0ac5fa9
+def "Card G" oracle eab0d8b9-c66f-402f-b259-f46f15cefd78
+def "Card H" oracle f4bf8bd1-71b0-4eb1-976c-54677238b2a6
+def "Card I" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+def "Card J" oracle 09726c3d-f700-4bf4-a9e7-326fe41b0a4a
+def "Card K" oracle 007c110d-4364-41e5-a8bc-6ac05ecbbd00
+def "Card L" oracle 00771a33-7443-43f9-a61e-1737b62b1f81
+
+[setup]
+card p1 battlefield "Card A" as @g0
+card p1 battlefield "Card A" as @g1
+card p1 battlefield "Card B" as @altar
+card p1 battlefield "Card C" as @tapper
+card p1 battlefield "Card D" as @elf
+card p1 hand "Card E" as @h0
+card p1 hand "Card F" as @spell
+card p1 hand "Card G" as @h1
+card p1 hand "Card H" as @h2
+card p1 hand "Card I" as @h3
+card p1 hand "Card J" as @h4
+card p1 hand "Card K" as @h5
+card p1 hand "Card L" as @h6
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell

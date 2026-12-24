@@ -210,11 +210,11 @@ impl Plan {
             return Ok(None);
         };
         ab.cost = costs::reduce::reduced_total(cx, seat, slot, &ab)?;
-        let Some((add, _)) = activate::question::amount(cx, slot, &ab)? else {
+        let Some(add) = activate::question::coming(cx, slot, &ab)? else {
             return Ok(None);
         };
         let asked = self.asked.share(n);
-        let Some(used) = asked.with(add).and_then(|a| a.used(slot, i)) else {
+        let Some(used) = asked.with(add.ways()).and_then(|a| a.used(slot, i)) else {
             // Where a cost can still take the card the source becomes in the graveyard, a plan that
             // begins with this ability, of all the source has, says the same.
             let only = asked.only(slot, i);
@@ -301,11 +301,11 @@ pub(in super::super) fn dead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         return Ok(dead);
     }
     let source = costs::payer(cx, f).1;
-    let Some((to_come, _)) = activate::question::amount(cx, source, ab)? else {
+    let Some(to_come) = activate::question::coming(cx, source, ab)? else {
         return Ok(dead);
     };
     let hand = activate::question::in_hand(cx, who, ab, Some(l));
-    let lost = question::ask::lost_with(cx, parent, to_come, (&hand, how), &open);
+    let lost = question::ask::lost_with(cx, parent, to_come.ways(), (&hand, how), &open);
     let Some(lost) = lost.filter(|lost| *lost != open) else {
         return Ok(dead);
     };

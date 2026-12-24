@@ -458,7 +458,7 @@ impl Asked {
     fn first(&self, one: One) -> Option<Used> {
         let at = usize::from(one.at);
         let mut a = *self;
-        a.comes(self.adds(one)?).ok()?;
+        a.comes(&[self.adds(one)?]).ok()?;
         a.used_at(at)
     }
 

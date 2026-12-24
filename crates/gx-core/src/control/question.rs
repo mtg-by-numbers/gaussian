@@ -105,6 +105,16 @@ impl From<StepError> for Skip {
     }
 }
 
+/// In which of two questions a use is ([`Asked::after`]).
+pub(in crate::control) mod turn {
+    /// The one without the mana of different colours, which are many uses, and without what follows
+    /// from them.
+    pub const EARLY: u8 = 1;
+    /// The one with them, asked where the first says no yes.
+    pub const LATE: u8 = 2;
+    pub const BOTH: u8 = EARLY | LATE;
+}
+
 /// A question that holds every cost and limit of the payment, with the arrays it borrows and the
 /// slots of its objects.
 ///
@@ -128,6 +138,9 @@ pub struct Asked {
     rows: [[u8; mana::TYPES]; USES],
     /// The types each adds only by an ability with a condition ([`Self::conditional`]).
     iffy: [u8; USES],
+    /// The questions each is in, and those that the next one is in ([`turn`]).
+    turns: [u8; USES],
+    pub(super) turn: u8,
     /// Whether the play itself costs life ([`Self::sure`]), and more than there is.
     owes: bool,
     short: bool,
@@ -179,6 +192,8 @@ pub struct Asked {
     pub(super) kept: u32,
     /// What the judge may spend on it ([`Self::share`]).
     work: u32,
+    /// It is asked for a listing ([`listing::Purse`]).
+    lists: bool,
     /// How the symbols of a play not begun yet are paid, if the caller says ([`twice`]).
     symbols: Option<u16>,
 }
@@ -272,6 +287,8 @@ impl Asked {
             limits: [0; USES],
             rows: [[MANY; mana::TYPES]; USES],
             iffy: [0; USES],
+            turns: [turn::BOTH; USES],
+            turn: turn::BOTH,
             owes: false,
             short: false,
             left: 0,
@@ -298,6 +315,7 @@ impl Asked {
             counts: false,
             kept: 0,
             work: WORK,
+            lists: false,
             symbols: None,
         }
     }
@@ -358,8 +376,82 @@ impl Asked {
 
     pub(super) fn add_use(&mut self, u: Use) -> Result<(), Skip> {
         *self.uses.get_mut(self.n).ok_or(Skip::Room)? = u;
+        if let Some(t) = self.turns.get_mut(self.n) {
+            *t = self.turn;
+        }
         self.n += 1;
         Ok(())
+    }
+
+    /// Leaves out of the later question alone the abilities that have a condition; `None` with no room.
+    fn unconditional_late(&mut self) -> Option<()> {
+        let mut late = self.pick(turn::LATE, None).0;
+        late.unconditional();
+        let mut both = self.pick(turn::EARLY, None).0;
+        both.turns = [turn::EARLY; USES];
+        both.turn = turn::LATE;
+        for i in 0..late.n {
+            let to = both.n;
+            both.add_use(*late.uses.get(i)?).ok()?;
+            *both.rows.get_mut(to)? = *late.rows.get(i)?;
+            *both.limits.get_mut(to)? = *late.limits.get(i)?;
+            *both.iffy.get_mut(to)? = 0;
+        }
+        both.turn = turn::BOTH;
+        both.sort();
+        *self = both;
+        Some(())
+    }
+
+    /// Whether the two questions are not the same ([`turn`]).
+    pub(super) fn apart(&self) -> bool {
+        self.turns.iter().take(self.n).any(|&t| t == turn::LATE)
+    }
+
+    /// The first of the two questions, as the only one.
+    pub(super) fn early(&self) -> Self {
+        let mut a = self.pick(turn::EARLY, None).0;
+        a.left |= left::AMOUNT;
+        a
+    }
+
+    /// The question `t` of the two, and the place here of each of its uses. Where the
+    /// total `paid` is known, a tap to help that can pay none of it is in neither, and a use whose mana
+    /// may pay for nothing here, and that does nothing else, is in no later one (CR 106.6).
+    fn pick(&self, t: u8, paid: Option<Pips>) -> (Self, [u8; USES]) {
+        let (mut to, mut by) = (*self, [0; USES]);
+        to.n = 0;
+        let fees = self.fees.iter().take(self.f);
+        let admit = fees.fold(self.q.admit, |m, f| m | f.admit);
+        for i in 0..self.n {
+            let (Some(u), Some(&at)) = (self.uses.get(i), self.turns.get(i)) else {
+                break;
+            };
+            let bare = u.tap && !u.leaves && u.takes.iter().all(|t| t.n == 0);
+            let idle = paid.is_some()
+                && at == turn::LATE
+                && bare
+                && !crate::mana::admits(admit, u.add.key);
+            // What only pays generic mana of the play has none to pay (CR 702.51a, 702.126a).
+            let help = u.late && (u.add.words, u.add.n) == ([0; 2], 0);
+            // Engine point (wrong): it is weighed all the same, and the judge runs out of steps.
+            let help = help && !gx_state::mutant::on("judge-idle-help-weighed");
+            let spare = help && paid.is_some_and(|p| p[gx_prog::spell::GENERIC] == 0);
+            if at & t == 0 || idle || spare {
+                continue;
+            }
+            let n = to.n;
+            to.uses.swap(n, i);
+            to.rows.swap(n, i);
+            to.limits.swap(n, i);
+            to.iffy.swap(n, i);
+            to.turns.swap(n, i);
+            if let Some(b) = by.get_mut(n) {
+                *b = i as u8;
+            }
+            to.n += 1;
+        }
+        (to, by)
     }
 
     /// Leaves out the abilities that have a condition; a type another ability of the same use adds
@@ -378,6 +470,7 @@ impl Asked {
                 self.rows.swap(n, i);
                 self.limits.swap(n, i);
                 self.iffy.swap(n, i);
+                self.turns.swap(n, i);
                 n += 1;
             }
         }
@@ -386,22 +479,24 @@ impl Asked {
     }
 
     /// The question with `to_come` besides, as [`window`] reads it; `None` with no room for it.
-    pub(super) fn with(mut self, to_come: Yield) -> Option<Self> {
+    pub(super) fn with(mut self, to_come: &[Yield]) -> Option<Self> {
         self.comes(to_come).ok().map(|()| self)
     }
 
-    /// Adds mana the seat gets besides, from an object nothing else names.
-    fn comes(&mut self, to_come: Yield) -> Result<(), Skip> {
-        if to_come.units() == 0 {
-            return Ok(());
+    /// Adds mana the seat gets besides, one of the ways `to_come`, from an object nothing else names.
+    /// It has a `{T}`, so that no more than one of them comes.
+    fn comes(&mut self, to_come: &[Yield]) -> Result<(), Skip> {
+        for &add in to_come.iter().filter(|y| y.units() != 0) {
+            let obj = self.obj(u16::MAX)?;
+            self.add_use(Use {
+                obj,
+                tap: to_come.len() > 1,
+                most: 1,
+                add,
+                ..Use::default()
+            })?;
         }
-        let obj = self.obj(u16::MAX)?;
-        self.add_use(Use {
-            obj,
-            most: 1,
-            add: to_come,
-            ..Use::default()
-        })
+        Ok(())
     }
 
     /// Adds `u`, limited by `limit` (0 for no limit, else the name of the one its rows may
@@ -410,18 +505,21 @@ impl Asked {
     /// shares its limit with one before and could not be joined: it is left out.
     /// `iffy`: `u` has a condition.
     pub(super) fn join(&mut self, u: Use, limit: u32, iffy: bool) -> Result<bool, Skip> {
-        let rows = self.uses.iter_mut().zip(&self.limits);
+        let (rows, turn) = (self.uses.iter_mut().zip(&self.limits), self.turn);
         let rows = rows.zip(self.rows.iter_mut().zip(&mut self.iffy));
-        let mine = |((v, l), _): &((&mut Use, &u32), _)| (v.obj, **l) == (u.obj, limit);
+        let rows = rows.zip(&self.turns).filter(|(_, t)| **t & turn != 0);
+        let rows = rows.map(|(r, t)| (r, *t == turn));
+        let mine =
+            |(((v, l), _), _): &(((&mut Use, &u32), _), bool)| (v.obj, **l) == (u.obj, limit);
         let mut shared = false;
-        for ((v, _), (by, held)) in rows.take(self.n).filter(mine) {
+        for (((v, _), (by, held)), alike) in rows.filter(mine) {
             shared |= limit != 0 && !(u.tap || u.leaves);
             let same = Use {
                 add: v.add,
                 tag: v.tag,
                 ..u
             } == *v;
-            if let (true, Some((k, m)), Some((l, n))) = (same, unit(&u.add), unit(&v.add))
+            if let (true, Some((k, m)), Some((l, n))) = (same && alike, unit(&u.add), unit(&v.add))
                 && k == l
             {
                 v.add = Yield {
@@ -605,14 +703,14 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     to_come: Yield,
 ) -> Result<Asked, Skip> {
-    window_with(cx, f, to_come, None)
+    window_with(cx, f, &[to_come], None)
 }
 
-/// [`window`] while the cost `hand` is still being paid.
+/// [`window`] while the cost `hand` is still being paid, with one of the ways `to_come` to come.
 pub(super) fn window_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    to_come: Yield,
+    to_come: &[Yield],
     hand: Option<&Hand>,
 ) -> Result<Asked, Skip> {
     let mut a = Asked::new();
@@ -702,7 +800,7 @@ pub(super) fn mana_alone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let mut a = Asked::new();
     begin(cx, seat, &mut a)?;
     (a.q.total, a.q.admit) = (total, admit);
-    a.comes(to_come)?;
+    a.comes(&[to_come])?;
     finish(cx, seat, None, &mut a)?;
     Ok(a)
 }
@@ -857,13 +955,21 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // yes must not need an ability that has one, and without them there is no certain no.
     let away = |t: &Take| t.n != 0 && t.how != How::Tap;
     let mut goes = a.own.iter().any(away);
-    goes |= a.uses.iter().any(|u| u.leaves || u.takes.iter().any(away));
+    let given = |t: u8| {
+        let mut uses = a.uses.iter().zip(&a.turns).filter(|(_, at)| **at & t != 0);
+        uses.any(|(u, _)| u.leaves || u.takes.iter().any(away))
+    };
+    let early = goes || given(turn::EARLY);
+    goes |= given(turn::BOTH);
     if goes && a.conditions.0 {
         // Engine point (wrong): nothing is known of such a payment.
         if gx_state::mutant::on("judge-condition-refuses-the-question") {
             return Err(Skip::Condition);
         }
-        a.unconditional();
+        // What only the later question gives up ends no condition in the first.
+        if early || a.unconditional_late().is_none() {
+            a.unconditional();
+        }
         a.left |= left::OFF;
         return Ok(());
     }
@@ -1155,6 +1261,7 @@ impl Asked {
                 self.rows.swap(j - 1, j);
                 self.limits.swap(j - 1, j);
                 self.iffy.swap(j - 1, j);
+                self.turns.swap(j - 1, j);
                 j -= 1;
             }
         }
@@ -1187,7 +1294,37 @@ impl Asked {
         (self.after(c, &mut plan), plan.leaves)
     }
 
+    /// The answer after `c`. Mana of different colours are many uses, and the work of a question is
+    /// bounded by their number: so it is asked without them first, and a yes stands. Else it is asked
+    /// with them: with as much in a payment under way, which has to find what a listing found, and in a
+    /// listing with what is left to spend, at least half.
     fn after(&self, c: &Change<'_>, plan: &mut Plan) -> Answer {
+        if !self.apart() {
+            return self.answer(c, plan);
+        }
+        let total = Some(c.total.unwrap_or(self.q.total));
+        let ((mut first, by), (mut then, to)) =
+            (self.pick(turn::EARLY, total), self.pick(turn::LATE, total));
+        first.left |= left::AMOUNT;
+        let mut said = first.answer(c, plan);
+        let (work, mut by) = (plan.nodes.saturating_mul(first.n as u32), by);
+        let mut spent = work;
+        if said != Answer::Yes {
+            if self.lists {
+                then.work = self.work.saturating_sub(work).max(self.work / 2);
+            }
+            *plan = Plan::NONE;
+            said = then.answer(c, plan);
+            spent = spent.saturating_add(plan.nodes.saturating_mul(then.n as u32));
+            by = to;
+        }
+        plan.nodes = spent / (self.n as u32).max(1);
+        plan.rename(&by);
+        said
+    }
+
+    /// The answer to this one question after `c`.
+    fn answer(&self, c: &Change<'_>, plan: &mut Plan) -> Answer {
         let Some(q) = self.changed(c) else {
             return Answer::Unknown(Why::Room);
         };

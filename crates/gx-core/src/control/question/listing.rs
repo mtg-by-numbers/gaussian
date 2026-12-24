@@ -136,18 +136,15 @@ pub fn over<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mut cost: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, &mut Asked) -> Result<(), Skip>,
 ) -> Result<Asked, Skip> {
     let work = part(cx, seat)?;
-    let mut a = board(cx, seat, 0)?;
-    let mut anew = match cost(cx, &mut a) {
-        Err(Skip::Room) => true,
-        Err(no) => return Err(no),
-        Ok(()) => false,
+    let (mut a, mut anew) = match with(cx, seat, 0, &mut cost) {
+        Err(Skip::Room) => (Asked::new(), true),
+        read => (read?, false),
     };
     if !anew
         && let Ok(life @ 1..) = u16::try_from(a.owed)
         && !a.as_often()
     {
-        a = board(cx, seat, life)?;
-        cost(cx, &mut a)?;
+        a = with(cx, seat, life, &mut cost)?;
     }
     anew |= a.owed > u16::MAX.into() && !a.as_often()
         || a.counts && activate::question::own_gives_up(&a);
@@ -177,6 +174,25 @@ impl Asked {
         !self.short
             && uses.all(|u| u.life == 0 || u.tap || u.leaves || times(now, u) == times(before, u))
     }
+}
+
+/// [`board`] with `cost` written into it; without the mana of different colours where both have no
+/// room together, as a board read anew leaves it out (`activate::question::sources`).
+fn with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    life: u16,
+    cost: &mut impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, &mut Asked) -> Result<(), Skip>,
+) -> Result<Asked, Skip> {
+    let mut a = board(cx, seat, life)?;
+    match cost(cx, &mut a) {
+        Err(Skip::Room) if a.apart() => {
+            a = board(cx, seat, life)?.early();
+            cost(cx, &mut a)?;
+        }
+        done => done?,
+    }
+    Ok(a)
 }
 
 /// The pool and the mana abilities of `seat` with `life` owed for a cost that is still to be
@@ -254,7 +270,7 @@ impl Purse {
             return Answer::Unknown(Why::Budget);
         }
         let mut plan = Plan::NONE;
-        a.work = self.left;
+        (a.work, a.lists) = (self.left, true);
         let said = a.ask(&mut plan);
         let spent = match said {
             Answer::Unknown(Why::Budget) => self.left,

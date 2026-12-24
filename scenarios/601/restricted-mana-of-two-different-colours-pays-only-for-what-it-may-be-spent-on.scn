@@ -1,0 +1,40 @@
+# For one mana and its own tap, a land makes a pair of colours that only a planeswalker spell may
+# use. Two lands without colour pay for that and for the last generic mana, so a planeswalker spell
+# for {1}{U}{R} is payable, and a creature spell for {1}{W}{B} is not (CR 106.6, 601.2g, 605.3b).
+# (#6245)
+scenario restricted-mana-of-two-different-colours-pays-only-for-what-it-may-be-spent-on
+cites 601.2g 605.3b
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle 073169f2-da3a-4a93-8c01-b3fd8558d225
+def "Card B" oracle d16298ac-67bd-4f9d-9979-23c1b7e4b359
+def "Card C" oracle 9d4b1e44-3c66-4b1b-8a1d-308aa4f841f8
+def "Card D" oracle ca1dc6f0-3ec2-4f62-a08a-1395201bd93f
+
+[setup]
+card p1 battlefield "Card A" as @beacon
+card p1 battlefield "Card B" as @l1
+card p1 battlefield "Card B" as @l2
+card p1 hand "Card C" as @walker
+card p1 hand "Card D" as @creature
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @walker
+not-castable @creature
+
+[actions]
+p1 cast @walker
+p1 activate @l1
+p1 activate @beacon ability 1
+p1 choose 1
+p1 choose 1
+p1 activate @l2
+
+[expect]
+zone @walker stack

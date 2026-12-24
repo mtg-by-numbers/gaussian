@@ -1,0 +1,32 @@
+# One of two artifacts is sacrificed for {R}{R}. A creature adds {G}, or more while a condition holds,
+# and {R}{G} pays for the other artifact, which is given up for {B} and one more mana of another colour.
+# So the spell for {1}{B}{R} can be cast (CR 601.2g, 605.3b). (#6245)
+scenario a-source-of-different-colours-that-is-given-up-pays-beside-one-whose-amount-has-a-condition
+cites 601.2g 605.3b
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 756b4bc9-6f3f-4eae-b6b0-63c94ed8482f
+def "Card B" oracle a7e7cacf-cc2f-45ce-abb1-7b66d1e2fabc
+def "Card C" oracle 55eb9310-f24b-410b-850b-a7d0d5117946
+def "Card D" oracle e5afc145-1fc3-4d87-b175-0dcd9a81ae7c
+
+[setup]
+card p1 battlefield "Card A" as @stoker
+card p1 battlefield "Card B" as @g0
+card p1 battlefield "Card B" as @g1
+card p1 battlefield "Card C" as @keeper
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @stoker
+p1 choose @g0
+
+[expect]
+zone @g0 graveyard
+castable @spell

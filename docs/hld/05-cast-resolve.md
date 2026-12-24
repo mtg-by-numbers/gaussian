@@ -1165,7 +1165,16 @@ real one, so a yes stands; the note stays, so there is no no.
 **Two mana of different colours** (`activate::question::differ`, CR 105.1, 106.1b) are a few uses of
 one ability, each with some of the colours for its first unit and the others for its second, so
 that no payment takes one colour twice. Together they hold every pair. An ability that could be used
-twice is left out and noted.
+twice is left out and noted. While the ability's own cost is paid, its mana is to come in one of
+these ways (`activate::question::coming`), so that the cost takes the mana the rest can do without.
+
+These many uses must not cost another source its answer, because the work of a question is bounded by
+their number. So one question is asked as two (`Asked::after`): first without the uses of different
+colours, and without what follows from them (a smaller count, a condition that could end), where a yes
+stands; else with them. In a listing the
+second has what the first left to spend, and at least half; in a payment under way it has as much as
+the first. A use whose
+mana the play and its costs cannot be paid with is not in it (CR 106.6).
 
 **An effect after the mana** (`activate::question::after`) is passed over only where it waits: a
 trigger set up for later goes on the stack when a player would get priority, which is after the
