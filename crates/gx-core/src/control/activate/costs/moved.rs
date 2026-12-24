@@ -18,6 +18,18 @@ use gx_view::derive::{Buffer, ViewId};
 
 use super::emit;
 
+/// Whether a cost leg of kind `k` moves or turns the ability's own source.
+pub(super) const fn by_source(k: u8) -> bool {
+    matches!(
+        k,
+        leg::SACRIFICE_SELF
+            | spell_legs::MOVE_SELF
+            | spell_legs::MOVE_SELF_EXILE
+            | spell_legs::UNTAP_SELF
+            | spell_legs::EXERT_SELF
+    )
+}
+
 /// Whether a cost of `ab` takes its own source away as it is paid: sacrificed
 /// as "this" ([`leg::SACRIFICE_SELF`], CR 701.21a) or moved to its owner's
 /// hand or to exile ([`spell_legs::MOVE_SELF`], [`spell_legs::MOVE_SELF_EXILE`], CR 118.3,

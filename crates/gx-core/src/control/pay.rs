@@ -152,7 +152,10 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let pays = pool_pays(cx, f, seat)?;
     if pays && !withheld(abilities != 0, t.generic == 0 && t.typed == [0; 7]) {
         sink.push(code(class::DONE, 0));
-    } else if stuck_bit(cx, f) || (!pays && bare(sink.count())) {
+    } else if (stuck_bit(cx, f) || (!pays && bare(sink.count())))
+        // Engine point (CR 601.2g, 734.1): a payment that cannot be finished has no way out.
+        && !gx_state::mutant::on("pay-window-no-way-out")
+    {
         sink.push(code(class::DONE, ABANDON));
     }
     Ok(())

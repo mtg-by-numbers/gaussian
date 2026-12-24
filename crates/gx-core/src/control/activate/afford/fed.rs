@@ -122,7 +122,8 @@ struct Win {
 /// though `seat`'s pool does not pay its mana cost: it is [`shaped`], and
 /// another ready mana ability of `seat` with no mana cost must sacrifice that
 /// permanent ([`sacrifices`]) and adds mana that, with the pool, pays the cost,
-/// and the window's total stays payable ([`keeps`]) (CR 605.3a, 113.7a).
+/// and the window's total stays payable ([`keeps`]) (CR 605.3a, 113.7a). Never
+/// when the cost this window pays still needs that permanent (CR 118.3).
 /// Engine point `sac-fed-filter-unlisted`: wrong, never.
 #[cold]
 #[inline(never)]
@@ -133,6 +134,11 @@ fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     win: &Win,
 ) -> Result<bool, StepError> {
     if !shaped(ab) || gx_state::mutant::on("sac-fed-filter-unlisted") {
+        return Ok(false);
+    }
+    // CR 118.3: the cost paid here still needs this permanent, so no helper may sacrifice it.
+    // Engine point (wrong): one may.
+    if win.bar.bars_victim(slot) && !gx_state::mutant::on("sac-fed-filter-of-a-kept-source") {
         return Ok(false);
     }
     let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;

@@ -190,6 +190,23 @@ impl Bar {
         super::try_potential_into_without_life(cx, seat, how, self.spends(0), (s, None, None))
     }
 
+    /// This bar, and the sources the payments around it still need: no mana ability gives one up as
+    /// its own source or as a chosen cost, nor uses the `{T}` of one whose cost has it (CR 118.3,
+    /// 601.2g, 602.2b). The walk over the candidates reads the same (`costs::pick`).
+    fn inside(mut self, around: &costs::outer::Further) -> Self {
+        for &(o, taps) in around.iter().flatten() {
+            let (w, bit) = (usize::from(o.slot()) / 32, 1u32 << (o.slot() % 32));
+            let lost = self.lost.get_or_insert([0; 2 * SLOT_WORDS]);
+            let halves = [(w, true), (SLOT_WORDS + w, taps)];
+            for (i, _) in halves.iter().filter(|h| h.1) {
+                if let Some(w) = lost.get_mut(*i) {
+                    *w |= bit;
+                }
+            }
+        }
+        self
+    }
+
     /// The slot an activation with `{T}` keeps for its own cost.
     pub const fn reserved(&self) -> Option<u16> {
         self.reserved
@@ -334,6 +351,7 @@ pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let src = ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32).slot;
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let owed = owed_life(cx, f, seat, &ab);
+    let around = costs::outer::further(cx, Some(f), None);
     let bar = Bar {
         owed: 0,
         spare: 0,
@@ -342,7 +360,7 @@ pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         lost: super::xcost::at_costs(cx, f, &ab, move |cx, ab| costs::lost(cx, seat, src, ab))?,
         beside: false,
     };
-    bar.owing(cx, seat, owed)
+    bar.inside(&around).owing(cx, seat, owed)
 }
 
 /// The life the cost of `ab` in the `Activate` frame `f` takes: its life legs and its

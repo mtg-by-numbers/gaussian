@@ -65,7 +65,7 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Result<bool, StepError> {
     if ab.tap || ab.cost != [0; 8] || !ab.costs.is_empty() {
         cx.pull(ViewId::Chars)?;
-        if ab.tap && !can_tap(cx, src.slot) {
+        if ab.tap && (!can_tap(cx, src.slot) || super::costs::gone(cx, src)) {
             return Ok(false);
         }
     }

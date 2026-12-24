@@ -9,7 +9,7 @@
 //! come first (CR 601.2g, 602.2b), and a tapped permanent can still be sacrificed,
 //! exiled or returned (601.2h). [`Outer::refuses`] is the one place that says which.
 
-use gx_prog::spell::{Ability, leg};
+use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -57,6 +57,11 @@ impl Outer {
     /// The permanent in `slot`, for no leg at all.
     pub(in super::super) const fn gone(slot: u16) -> Self {
         Self { slot, tapped: true }
+    }
+
+    /// The permanent itself.
+    pub(in super::super) const fn slot(self) -> u16 {
+        self.slot
     }
 
     /// The source, when a leg that taps what it chooses may take it.
@@ -119,6 +124,58 @@ pub(in super::super) fn only_taps_given<
 ) -> bool {
     let kept = bar.outer_reserved().map(Outer::untapped);
     bar.given().is_some() && !super::payable_without(cx, seat, slot, ab, (kept, None), 0)
+}
+
+/// How many payments further out are read ([`further`]): a mana ability, the one it pays for
+/// and the play around that. Windows nest no deeper (`afford::fed`).
+const DEEP: usize = 2;
+
+/// The sources that the payments around the one frame `f` pays for still need, from the inside
+/// out: a mana ability that costs mana is paid inside a payment, and so on (CR 118.3, 601.2g,
+/// 602.2b, 605.3a), each with whether its own cost has `{T}`. [`reserved`] is the innermost. Empty
+/// where no mana ability is being paid for.
+pub(in super::super) type Further = [Option<(Outer, bool)>; DEEP];
+
+/// See [`Further`]: those around the payment of `f`, an `Activate` frame. For `leg`, a leg of an
+/// ability of the permanent in that slot, the one next to a leg of `f` itself is left to
+/// [`reserved`], and a leg of another ability has none unless `f` stands in its own mana window:
+/// elsewhere the walk is of the payment around it, whose own legs may take its source.
+pub(in super::super) fn further<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: Option<FrameRef>,
+    leg: Option<(u16, &Leg)>,
+) -> Further {
+    let mut out = [None; DEEP];
+    let mut inner = f.filter(|f| f.kind == FrameKind::Activate);
+    for i in 0..DEEP {
+        let Some(f) = inner else { break };
+        let Some(p) = cx.frame(f.below).filter(|p| p.kind == FrameKind::Activate) else {
+            break;
+        };
+        // Only a mana ability is activated while another cost is paid.
+        let Some(ours) = super::super::frame_ability(cx, f).filter(|ab| ab.mana) else {
+            break;
+        };
+        // Engine point (CR 118.3): wrong, only the payment next to it is read.
+        if gx_state::mutant::on("outer-source-one-payment-deep") {
+            break;
+        }
+        let src = |cx: &mut Ctx<'_, '_, J, L, G, C>, f: FrameRef| {
+            ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32).slot
+        };
+        let at = src(cx, f);
+        let own = i == 0 && leg.is_some_and(|(me, l)| me == at && ours.costs.contains(l));
+        if i == 0 && leg.is_some() && !own && f.pc != super::super::stage::MANA {
+            break;
+        }
+        if let Some(theirs) = super::super::frame_ability(cx, p)
+            && let Some(o) = out.get_mut(i).filter(|_| !own)
+        {
+            *o = Outer::source(&theirs, src(cx, p)).map(|s| (s, theirs.tap));
+        }
+        inner = Some(p);
+    }
+    out
 }
 
 /// Whether mana ability `ab` of the permanent in `slot` can be paid without the

@@ -820,6 +820,12 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   once activated, still adds its mana. That window lists no ability of this
   shape of the same permanent, so none is activated twice before its limit
   is marked, and lets in no other one unpaid, so such windows never nest.
+  It is not listed while the cost that the window pays still needs its source
+  (118.3). Inside a payment, every payment further out keeps its own source
+  too, and what was tapped for convoke (`costs::outer::further`,
+  `convoke::spent`): no mana ability gives them up, so each position of a
+  payment has listed answers that lead back to priority (test
+  `payment_window_search::exit`).
 
 Cost per priority listing (Callgrind, test bench `mana_flex.rs
 flex_listing_cost`, 20 sources, one spell): 40,692 with the flag off,
@@ -1446,7 +1452,9 @@ mana the pool has, so with it on a pool that pays skips an activation's window,
 and so does the pool for a cost-only frame (118.12). Beside a pool that pays,
 an activation that still taps other permanents lists only the mana abilities
 that leave it enough of them (`TapCost::due_after`).
-`DONE ABANDON` rolls the activation back to its mark (734.1).
+`DONE ABANDON` rolls the activation back to its mark (734.1). So does a part of the cost that
+taps, moves or untaps the source when the source is gone by then (`costs::gone`, CR 118.3, 400.7):
+a mana ability can sacrifice it as it resolves.
 
 **A tap in the cost comes after the mana (601.2g, 601.2h).** The permanents
 that conspire, an alternative, an additional, a flashback or a spliced cost taps

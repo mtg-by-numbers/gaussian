@@ -19,8 +19,9 @@ use gx_view::ce::part::Program;
 use gx_view::derive::{Buffer, View, ViewId};
 
 use super::super::super::combat::{SlotSet, members};
-use super::super::super::{Ctx, GameStore};
+use super::super::super::{Ctx, FrameKind, GameStore};
 use super::super::SLOT_WORDS;
+use super::outer::{self, Further};
 use super::{Outer, POOL_LEGS, moved, power_x, tap, yard};
 
 /// Who pays: the activator, the source slot, whether the source is removed
@@ -39,6 +40,11 @@ struct FitCtx {
     /// none of which a leg that gives its objects up may take (0: none,
     /// `cast::convoke::spent`, CR 601.2g, 601.2h).
     spent: u32,
+    /// The sources the payments around this one still need (CR 118.3, 601.2g).
+    further: Further,
+    /// Whether the walk leaves any object out whatever it is ([`left_out`]): asked once for each
+    /// candidate, and false in nearly every walk.
+    leaves_out: bool,
     /// Some replacement watches the event that pays the leg, so it may be one
     /// that can't happen to a candidate (CR 614.17b); asked once, not for each.
     watched: bool,
@@ -47,7 +53,7 @@ struct FitCtx {
 fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
-    (seat, me, no_me, _, _): Who,
+    (seat, me, no_me, gone, tapped): Who,
 ) -> FitCtx {
     let (n, src) = {
         let r = cx.g.regions();
@@ -112,16 +118,48 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         0
     };
+    let further = around(cx, me, l);
+    let exclude_me = no_me
+        || matches!(l.kind, leg::SACRIFICE_OTHER)
+        || spell_legs::taps_power(l.kind)
+        || power_x::records(l.kind).is_some_and(|(_, other)| other);
     FitCtx {
         fx,
         n,
         spent,
-        exclude_me: no_me
-            || matches!(l.kind, leg::SACRIFICE_OTHER)
-            || spell_legs::taps_power(l.kind)
-            || power_x::records(l.kind).is_some_and(|(_, other)| other),
+        leaves_out: exclude_me
+            || gone.is_some()
+            || (tapped.is_some() && taps)
+            || spent != 0
+            || further.iter().any(Option::is_some),
+        further,
+        exclude_me,
         taps,
         watched,
+    }
+}
+
+/// The sources that the payments around the one open now still need, for leg `l` of an ability of
+/// the permanent in `me` ([`outer::further`]). Only a mana ability has payments around its own,
+/// each an `Activate` frame. A condition or a reduction takes nothing (CR 602.5b, 601.2f): what
+/// another cost still needs counts for it.
+#[inline(always)]
+fn around<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u16,
+    l: &Leg,
+) -> Further {
+    // Engine point (CR 602.5b, 601.2f): wrong, neither counts it.
+    let takes = || {
+        !crate::control::question::passive(l)
+            || gx_state::mutant::on("outer-source-counts-for-nothing")
+    };
+    match cx
+        .top()
+        .filter(|t| t.kind == FrameKind::Activate && takes())
+    {
+        top @ Some(_) => outer::further(cx, top, Some((me, l))),
+        None => Further::default(),
     }
 }
 
@@ -171,21 +209,23 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     passes(prog, (&cx.g.regions(), &cx.d.view()), l, who, fcx, si)
 }
 
+/// Whether the walk leaves out the object in `si` whatever it is: one of the slots `who` names, or
+/// one that a payment open now still needs or tapped to pay ([`FitCtx::further`],
+/// [`FitCtx::spent`]).
+#[inline(never)]
+fn left_out<M>(r: &Regions<'_, M>, (_, me, _, gone, tapped): Who, fcx: &FitCtx, si: usize) -> bool {
+    gone.is_some_and(|g| g.refuses(si, fcx.taps))
+        || (tapped.is_some_and(|t| usize::from(t) == si) && fcx.taps)
+        || (fcx.exclude_me && si == usize::from(me))
+        || (fcx.further.iter().flatten()).any(|(g, _)| g.refuses(si, fcx.taps))
+        || (fcx.spent != 0 && crate::control::cast::convoke::spent::has(r, fcx.spent, si))
+}
+
 /// Whether the object in `si` is where leg `l` takes its objects from, phased
 /// in, untapped for a tap leg, and none of the slots `who` leaves out.
 #[inline(always)]
-fn in_place<M>(
-    r: &Regions<'_, M>,
-    l: &Leg,
-    (seat, me, _, gone, tapped): Who,
-    fcx: &FitCtx,
-    si: usize,
-) -> bool {
-    if gone.is_some_and(|g| g.refuses(si, fcx.taps))
-        || (tapped.is_some_and(|t| usize::from(t) == si) && fcx.taps)
-        || (fcx.exclude_me && si == usize::from(me))
-        || (fcx.spent != 0 && crate::control::cast::convoke::spent::has(r, fcx.spent, si))
-    {
+fn in_place<M>(r: &Regions<'_, M>, l: &Leg, who: Who, fcx: &FitCtx, si: usize) -> bool {
+    if fcx.leaves_out && left_out(r, who, fcx, si) {
         return false;
     }
     let Some(s) = r.slots.get(si) else {
@@ -199,7 +239,7 @@ fn in_place<M>(
     } else {
         status::PHASED_OUT
     };
-    s.status & barred == 0 && yard::in_zone(l.kind, s.zone, seat, fcx.n)
+    s.status & barred == 0 && yard::in_zone(l.kind, s.zone, who.0, fcx.n)
 }
 
 /// Whether the object in `si`, [`in_place`], is the payer's where the leg asks

@@ -114,6 +114,8 @@ struct Book {
     forgets: Option<Cost>,
     /// The card with the ability of [`Mode::Given`].
     given: Option<usize>,
+    /// That ability is the one of [`Mode::Chosen`].
+    chosen: bool,
 }
 
 impl Book {
@@ -145,7 +147,7 @@ impl Book {
         let mut cost = [0; 8];
         (cost[2], cost[3], cost[4], cost[GENERIC]) = (b, r, g, n);
         let casting = match mode {
-            Mode::Plain | Mode::Relic | Mode::Given => None,
+            Mode::Plain | Mode::Relic | Mode::Given | Mode::ByHand | Mode::Chosen => None,
             Mode::Convoke => Some(Casting {
                 flags: flag::TAP_PAY,
                 pips: [1, 1, 1, 1, 1, 0, 0, 1],
@@ -180,7 +182,8 @@ impl Book {
             flex,
             toll: false,
             forgets: None,
-            given: board.last().copied().filter(|_| mode == Mode::Given),
+            given: board.last().copied().filter(|_| mode.gives()),
+            chosen: mode == Mode::Chosen,
         }
     }
 }
@@ -239,7 +242,8 @@ impl Program for Book {
         let at = usize::from(c.checked_sub(FIRST)?);
         let acts = CARDS.get(at)?.acts;
         if self.given == Some(at) && usize::from(i) == acts.len() {
-            (a.cost, a.costs) = (self.cost, &SELF);
+            let legs = if self.chosen { &SAC_CREATURE } else { &SELF };
+            (a.cost, a.costs, a.tap) = (self.cost, legs, self.chosen);
             (a.effect.ops, a.effect.regs) = (&self.ops[0][1..], 1);
             return Some(a);
         }
@@ -355,7 +359,7 @@ impl Payment {
     /// The position in which the seat with priority has `cards` (places in [`CARDS`]) on its
     /// battlefield in slot order and may pay `cost`, before it says so.
     pub fn new(cards: &[usize], cost: (u8, u8, u8, u8), mode: Mode, start: &Start) -> (Self, Spot) {
-        let mut at = FIRST_PRIORITY.with(|p| p[usize::from(mode == Mode::Given)].clone());
+        let mut at = FIRST_PRIORITY.with(|p| p[usize::from(matches!(mode, Mode::Given | Mode::Chosen))].clone());
         let (seat, s) = (at.asked.seat, usize::from(at.asked.seat));
         let mut me = Self {
             book: Book::new(cost, mode, cards),
@@ -473,6 +477,11 @@ impl Payment {
 
     /// The position after answer `i` at `at`, which stays as it is.
     pub fn answer(&mut self, at: &Spot, i: usize) -> Spot {
+        self.try_answer(at, i).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// [`Self::answer`], or why the engine refuses what it listed.
+    pub fn try_answer(&mut self, at: &Spot, i: usize) -> Result<Spot, String> {
         let mut to = at.clone();
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
@@ -481,13 +490,11 @@ impl Payment {
         let o = apply::<NoJournal, (), St, StoreRng>(g, d, &mut (), &mut env, tag, i as u16);
         assert_eq!(armed.disarm(), 0);
         let Ok(Outcome::Decision(asked)) = o else {
-            panic!(
-                "answer {i} of {asked:?} is refused: {o:?}",
-                asked = at.asked
-            )
+            let asked = at.asked;
+            return Err(format!("answer {i} of {asked:?} is refused: {o:?}"));
         };
         to.asked = asked;
-        to
+        Ok(to)
     }
 
     /// What the judge says of the cast at `at`, which is not begun.
@@ -607,6 +614,12 @@ impl Payment {
     /// Whether what is paid for is on the stack.
     pub fn committed(&self, at: &Spot) -> bool {
         !at.g.zone_slots(zone::stack(4)).is_empty()
+    }
+
+    /// Where every object is and whether it is tapped.
+    pub fn objects(at: &Spot) -> Vec<(u8, bool)> {
+        let tapped = |s: u16| s & status::TAPPED != 0;
+        at.g.slots.iter().map(|s| (s.zone, tapped(s.status))).collect()
     }
 
     pub fn seen(&self, at: &Spot) -> Seen {

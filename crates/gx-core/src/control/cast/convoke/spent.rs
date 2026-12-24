@@ -50,8 +50,9 @@ pub(in crate::control) fn frame_owner<
 
 /// [`frame_owner`] for a cost walk: the payment open on top of the stack (the
 /// window's own listing), or the one a mana ability's `Activate` frame pays
-/// for (CR 605.3a). Never anything else: a spell's own cost legs are paid at
-/// other stages, where a convoked permanent may still pay them (CR 601.2h).
+/// for, however many payments further out (CR 605.3a). Never anything else: a
+/// spell's own cost legs are paid at other stages, where a convoked permanent
+/// may still pay them (CR 601.2h).
 pub(crate) fn walk_owner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> u32 {
@@ -61,14 +62,18 @@ pub(crate) fn walk_owner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let Some(top) = cx.top() else {
         return 0;
     };
-    let cf = if top.kind == FrameKind::Activate {
-        match cx.frame(top.below) {
+    let mut cf = top;
+    // Each mana ability is paid inside the one below it.
+    while cf.kind == FrameKind::Activate {
+        cf = match cx.frame(cf.below) {
             Some(b) => b,
             None => return 0,
+        };
+        // Engine point (CR 601.2g): wrong, only the payment next to it is read.
+        if gx_state::mutant::on("convoke-spent-one-payment-deep") {
+            break;
         }
-    } else {
-        top
-    };
+    }
     frame_owner(cx, cf)
 }
 

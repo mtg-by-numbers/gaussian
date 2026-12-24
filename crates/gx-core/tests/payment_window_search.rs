@@ -44,6 +44,8 @@ mod engine;
 mod falls;
 #[path = "payment_window_search/given.rs"]
 mod given;
+#[path = "payment_window_search/exit.rs"]
+mod exit;
 #[path = "payment_window_search/known.rs"]
 mod known;
 #[path = "payment_window_search/life.rs"]
@@ -139,7 +141,7 @@ const CC: Pool = [0, 0, 0, 2];
 
 /// The invented cards: those of `payable_search`, then sources that tap one or two others, of
 /// several colours, of restricted mana, and that cost mana.
-static CARDS: [Card; DRAWN + 9] = [
+static CARDS: [Card; DRAWN + 10] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -253,6 +255,7 @@ static CARDS: [Card; DRAWN + 9] = [
     card("THORN", ty::LAND, &[hurts(B)]),
     // The source of [`Mode::Given`].
     card("GIFT", ty::CREATURE, &[Act { tap: true, pay: 0, cost: Cost::None, made: Made::Any(1) }]),
+    card("GOLEM", ty::ARTIFACT | ty::CREATURE, &[Act { tap: false, pay: 1, cost: Cost::None, made: Made::Of(G) }]),
 ];
 /// "{1}, {T}, `cost`: Add `made`."
 const fn paid(cost: Cost, made: Made) -> Act {
@@ -290,11 +293,19 @@ enum Mode {
     /// A spell with "as an additional cost, pay 2 life": of [`after`] and [`life`] alone.
     Life,
     Given,
+    /// [`Self::Given`] without automatic payment: of [`exit`] alone.
+    ByHand,
+    /// As [`Self::Given`], for {T} and the sacrifice of a creature: of [`exit`] alone.
+    Chosen,
 }
 impl Mode {
     /// Restricted mana pays for an ability.
     fn ability(self) -> bool {
-        matches!(self, Mode::Relic | Mode::Given)
+        matches!(self, Mode::Relic) || self.gives()
+    }
+    /// The ability is one of the last card of the board and can give that card up.
+    fn gives(self) -> bool {
+        matches!(self, Mode::Given | Mode::ByHand | Mode::Chosen)
     }
 }
 const MODES: [Mode; 5] = [

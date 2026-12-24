@@ -1,0 +1,32 @@
+# CR 118.3, 601.2g, 602.2b: an artifact's ability costs {G} and its own sacrifice. A creature's
+# "{1}: Add {G}" is paid by a land that sacrifices the creature. While it is paid for, another
+# land's "sacrifice an artifact" has only the artifact, which the first ability still has to give up.
+scenario a-payment-inside-a-payment-does-not-give-up-the-outer-source
+cites 118.3 601.2g
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost
+def "Card A" artifact activated {G} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this
+def "Card B" creature 1/1 activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Card C" land activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost sacrifice 1 "creature"
+def "Card D" land activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} cost sacrifice 1 "artifact"
+
+[setup]
+card p1 battlefield "Card A" as @given
+card p1 battlefield "Card B" as @filter
+card p1 battlefield "Card C" as @altar
+card p1 battlefield "Card D" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 0
+p1 activate @filter ability 0
+
+[expect]
+decision p1 choose
+offered activate @altar 0
+not-offered activate @other 0

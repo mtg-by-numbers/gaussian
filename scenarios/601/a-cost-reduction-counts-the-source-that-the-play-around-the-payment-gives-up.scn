@@ -1,0 +1,32 @@
+# CR 601.2f, 601.2g: an ability of cost {G} and "sacrifice this" is paid by a creature's "{1}: Add {G}".
+# In the payment of that {1} a land's "{1}, {T}: Add {R}", which costs {1} less for each artifact its
+# player controls, costs nothing: the one artifact is still there, though it will be sacrificed later.
+scenario a-cost-reduction-counts-the-source-that-the-play-around-the-payment-gives-up
+cites 601.2f 601.2g
+source cr-rule 601.2f
+seats 2
+format duel
+tag activate mana cost
+def "Card A" artifact activated {G} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this
+def "Card B" creature 1/1 activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Card C" land activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost sacrifice 1 "creature"
+def "Card D" land activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {R} reduce-each "artifact you-control" 1
+
+[setup]
+card p1 battlefield "Card A" as @given
+card p1 battlefield "Card B" as @filter
+card p1 battlefield "Card C" as @altar
+card p1 battlefield "Card D" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 0
+p1 activate @filter ability 0
+
+[expect]
+decision p1 choose
+offered activate @altar 0
+offered activate @other 0

@@ -381,6 +381,31 @@ pub(super) enum Paid {
     Fail,
 }
 
+/// Whether the source `src` of an activation is no longer that object (CR 400.7): a mana ability
+/// that paid for it gave it up. A cost that needs it cannot be paid then, and the activation is
+/// taken back (CR 118.3, 601.2h, 734.1).
+pub(super) fn gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    src: ObjRef,
+) -> bool {
+    gx_state::store::resolve(cx.g.regions().slots, src).is_none()
+}
+
+/// What becomes of the part of the cost at `at` that taps, moves or untaps a source that is
+/// [`gone`], as it left while the mana was made: it cannot be paid (CR 118.3, 601.2h).
+fn of_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    next: u8,
+) -> Result<Paid, StepError> {
+    // Engine point (wrong): that part counts as paid.
+    if gx_state::mutant::on("cost-of-a-gone-source-is-free") {
+        cx.set(at + PART, 1, u64::from(next))?;
+        return Ok(Paid::On(Flow::Continue));
+    }
+    Ok(Paid::Fail)
+}
+
 /// Runs the cost stage: pays the leg in `part`, or poses its next choice.
 pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -401,8 +426,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let Some(nx) = i.checked_add(1).filter(|&x| usize::from(x) <= NIBBLE) else {
         return Ok(Paid::Fail);
     };
-    let next = |_: u8| u64::from(nx);
     match l.kind {
+        k if moved::by_source(k) && gone(cx, src) => return of_gone(cx, at, nx),
         leg::LIFE => return pay_life(cx, f, src, seat, l.n, nx),
         spell_legs::LIFE_VALUE => return life::pay_value(cx, f, src, seat, l.n, nx),
         leg::LIFE_IDENTITY | spell_legs::LIFE_HALF => match identity_life::of(cx.g, seat, l.kind) {
@@ -412,7 +437,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             None => return Ok(Paid::Fail),
         },
         leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {
-            cx.set(at + PART, 1, next(i))?;
+            cx.set(at + PART, 1, u64::from(nx))?;
             // CR 701.21a: the object goes to its owner's graveyard; CR 118.3,
             // 602.2b: the source returns to its owner's hand (400.3) or is
             // exiled (406.2).
@@ -468,8 +493,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         | leg::REDUCE_EACH
         | leg::REDUCE_IF
         | spell_legs::RECORD_PAID
-        | leg::X_MANA => cx.set(at + PART, 1, next(i))?,
-        k if requires::never_paid(k) => cx.set(at + PART, 1, next(i))?,
+        | leg::X_MANA => cx.set(at + PART, 1, u64::from(nx))?,
+        k if requires::never_paid(k) => cx.set(at + PART, 1, u64::from(nx))?,
         // CR 702.122a: any number of creatures whose total power is at least
         // `n`, one pick list.
         leg::TAP_POWER | spell_legs::TAP_POWER_SADDLE => {
@@ -485,7 +510,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF => {
             return counters::pay(cx, f, src, l, nx);
         }
-        _ if k >= kw::picks(l) => cx.set(at + PART, 1, next(i))?,
+        _ if k >= kw::picks(l) => cx.set(at + PART, 1, u64::from(nx))?,
         _ => return ask(cx, f, ab, (l, k), seat),
     }
     Ok(Paid::On(Flow::Continue))
