@@ -1,0 +1,45 @@
+# The trigger that returns an exiled card is on the stack. It is an object on the stack that refers to
+# the card, so the card in exile is a choice of a source of damage (CR 609.7a, 603.7).
+scenario a-real-source-pick-offers-the-card-of-a-return-trigger-on-the-stack
+cites 609.7a 603.7
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage delayed oracle
+def "Card A" oracle 72d1c789-e79f-4f15-80d0-981d4120b085
+def "Card B" oracle 631f04d6-5693-4414-a378-fd839c3b6f6d
+def "Card C" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card C" as @one
+card p1 hand "Card B" as @spell
+card p1 battlefield "Card D" as @bear
+card p1 battlefield "Card A" as @shield
+mana p1 {W}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 0
+p1 choose target @one
+p1 pass
+p2 pass
+p1 pass-to p1 end
+
+[expect]
+zone @one exile
+
+[actions]
+p1 activate @shield target p1
+p1 choose @bear
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+zone @bear graveyard
+offered choose @one

@@ -1,0 +1,41 @@
+# One spell returned two artifacts and exiles or sacrifices both at the next end step, so one waiting
+# trigger refers to both. One of them phases out: it is treated as though it does not exist, and only
+# the other is a choice of a source (CR 609.7a, 702.26b).
+scenario a-real-source-pick-does-not-offer-a-phased-out-permanent-a-waiting-trigger-refers-to
+cites 609.7a 702.26b
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage delayed phasing oracle
+def "Card A" oracle 265204a9-0ce2-4a0a-a9ea-8537cd94b079
+def "Card B" oracle 62e54c6d-d775-4597-bd4d-dc38460b33ec
+def "Card C" oracle f2c43b85-8c42-4b23-84c2-bec8d6230039
+def "Card D" oracle 42bb7ea9-f6e4-4551-8d93-3b1eae84b865
+
+[setup]
+card p1 battlefield "Card A" as @picker
+card p1 graveyard "Card C" as @one
+card p1 graveyard "Card C" as @two
+card p1 hand "Card B" as @spell
+card p1 hand "Card D" as @phase
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p1 cast @phase target @one target done
+p1 pass
+p2 pass
+p1 activate @picker
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @two
+not-offered choose @one

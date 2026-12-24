@@ -1,0 +1,36 @@
+# A spell on the stack targets an artifact that phases out in response. The spell still refers to it, but
+# it is treated as though it does not exist, so it is no choice of a source (CR 609.7a, 702.26b).
+scenario a-real-source-pick-does-not-offer-a-phased-out-target-of-a-spell
+cites 609.7a 702.26b
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage phasing oracle
+def "Card A" oracle 265204a9-0ce2-4a0a-a9ea-8537cd94b079
+def "Card B" oracle 84d32e68-72b9-432d-a023-7bc6a26b8ad0
+def "Card C" oracle f2c43b85-8c42-4b23-84c2-bec8d6230039
+def "Card D" oracle 42bb7ea9-f6e4-4551-8d93-3b1eae84b865
+
+[setup]
+card p1 battlefield "Card A" as @picker
+card p1 battlefield "Card C" as @one
+card p1 hand "Card B" as @removal
+card p1 hand "Card D" as @phase
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @removal target @one
+p1 cast @phase target @one target done
+p1 pass
+p2 pass
+p1 activate @picker
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+not-offered choose @one

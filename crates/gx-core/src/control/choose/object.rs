@@ -190,6 +190,9 @@ fn asked<G: EmitStore>(g: &mut G, sources: bool, field: u8) -> [u64; SLOT_WORDS 
             shields_free: r.shields_free,
             delayed: r.delayed,
             delayed_free: r.delayed_free,
+            links: r.links,
+            links_free: r.links_free,
+            choices: r.choices,
             n: r.n,
         };
         super::mixed::referred(&refs).for_each(&mut note);
