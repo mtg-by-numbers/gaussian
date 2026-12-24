@@ -63,10 +63,14 @@ pub(super) fn add(
         On::Unattached if !gx_state::mutant::on("unattach-heard-only-on-leave") => {
             &[EventKind::Unattach, EventKind::Attach]
         }
-        // CR 601.2a, 601.2i: a card cast from a graveyard leaves it as the cast
-        // is committed (a cast that is undone commits nothing); `gx-core`'s
-        // subject test keeps only a cast from a graveyard.
-        On::LeaveGraveyard => &[EventKind::CastCommitted],
+        // CR 601.2a: a card cast from a graveyard leaves it as it is put on the stack,
+        // before a cost is paid, so a source that is then sacrificed for the cast still
+        // heard it (603.2). `gx-core`'s subject test keeps only a move out of a graveyard.
+        // Engine point (CR 601.2a, 603.2): wrong, it is heard when the cast is finished.
+        On::LeaveGraveyard if gx_state::mutant::on("card-cast-leaves-graveyard-at-the-end") => {
+            &[EventKind::CastCommitted]
+        }
+        On::LeaveGraveyard => &[EventKind::PushSpell],
         _ => &[],
     };
     for &k in kinds {

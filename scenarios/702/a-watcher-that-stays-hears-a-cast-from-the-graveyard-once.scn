@@ -1,0 +1,52 @@
+# The control of the watcher that is sacrificed for the cast: here three other creatures pay
+# for it. The card leaves the graveyard as the cast begins (CR 601.2a) and the watcher
+# triggers for it once, not a second time when the cast is finished (CR 601.2i, 603.2). The
+# card returned as the spell resolves, and nothing else, triggers it again.
+scenario a-watcher-that-stays-hears-a-cast-from-the-graveyard-once
+cites 702.34a
+source cr-rule 702.34a
+seats 2
+format duel
+tag oracle
+def "Stand-in A" oracle 5d808e64-a648-4f1b-a3a9-fd09568db281
+def "Stand-in B" oracle 352b64d2-2ae5-44ee-a64f-94932ef545d3
+def "Stand-in C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in A" as @w
+card p1 battlefield "Stand-in C" as @a
+card p1 battlefield "Stand-in C" as @b
+card p1 battlefield "Stand-in C" as @c
+card p1 graveyard "Stand-in B" as @d
+card p1 graveyard "Stand-in C" as @g
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d as flashback target @g
+p1 choose @a
+p1 choose @b
+p1 choose @c
+
+[expect]
+zone @w battlefield
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @g battlefield
+zone @d exile
+count p1 stack 1

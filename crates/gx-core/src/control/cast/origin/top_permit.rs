@@ -403,7 +403,8 @@ pub(super) fn offers<
         for &s in slots(zone::graveyard(usize::from(seat))) {
             let spell = r.slots.get(usize::from(s)).is_some_and(|x| {
                 x.status & (status::TOKEN | status::COPY) == 0
-                    && prog.face(x.card, 0).types & TYPES_OF.iter().fold(0, |a, t| a | t) != 0
+                    && (prog.face(x.card, 0).types & TYPES_OF.iter().fold(0, |a, t| a | t) != 0
+                        || prog.has_face_down_cast(x.card))
             });
             if spell {
                 walk.insert(s);
@@ -435,10 +436,9 @@ pub(super) fn offers<
     Some(permits)
 }
 
-/// The types of the card `(card)` that `seat` may use by an unspent
-/// allowance now, as bits of [`TYPES_OF`]'s indices.
-fn open_types(prog: &dyn Program, card: u16, used: &[(ObjRef, u16)], p: &Permits) -> u8 {
-    let types = prog.face(card, 0).types;
+/// The types of a spell of the types `types` that its caster may use by an
+/// unspent allowance now, as bits of [`TYPES_OF`]'s indices.
+fn open_types(types: u16, used: &[(ObjRef, u16)], p: &Permits) -> u8 {
     let mut out = 0u8;
     for src in p.of_kind(kind::PLAY_FROM_GRAVE_PER_TYPE) {
         let spent = used
@@ -492,7 +492,9 @@ pub(super) fn offer<
     memo: &mut Listing<MODS, FLEX>,
     p: &Permits,
 ) -> bool {
-    push(cx, seat, at, sink, memo, p) && each_turn::push(cx, seat, at, sink, memo, p)
+    down::yard(cx, seat, at, sink, memo, p)
+        && push(cx, seat, at, sink, memo, p)
+        && each_turn::push(cx, seat, at, sink, memo, p)
 }
 
 /// The casts of the rules that are not once each turn ([`each_turn`]).
@@ -580,7 +582,7 @@ fn push<
             return true;
         }
         let used = spent(cx.g, p);
-        let open = open_types(prog, card, &used, p);
+        let open = open_types(prog.face(card, 0).types, &used, p);
         if open == 0 || !castable(cx, seat, (slot, card), &spell, memo, true) {
             return true;
         }
@@ -628,6 +630,10 @@ pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8, u
     if let Some(l) = each_turn::begin(face, cast_as) {
         return l;
     }
+    // CR 708.4: a face-down cast from the graveyard names the rule it uses.
+    if let Some(l) = down::begin(face, cast_as) {
+        return l;
+    }
     match cast_as {
         GRAVE_TYPE => (0, face.saturating_add(1), 0, cast_as),
         FREE_HAND => (face, 0, super::super::flag::FREE, cast_as),
@@ -653,6 +659,7 @@ pub(in crate::control::cast) fn burn<
     obj: ObjRef,
     burn: u8,
 ) -> Result<(), StepError> {
+    let burn = down::spends(cx, obj, burn);
     if burn & 0x80 != 0 {
         return each_turn::burn(cx, seat, obj, burn);
     }

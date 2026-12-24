@@ -7,7 +7,8 @@
 //! 601.2c), suspends the frame with that mask in `aux` (as
 //! [`cast_flag::FACE_ASKED`]) and, when two or more are left, asks the
 //! controller which with a `kind::OPTION` choice delivered into register 7.
-//! The op's re-run then casts the picked one.
+//! The op's re-run then casts the picked one. `HIDDEN` asks the same way with
+//! [`cast_flag::PLAY`], which keeps a land face too while a land can be played.
 //!
 //! Cost: cold; a normal card's cast never reaches the question.
 
@@ -21,7 +22,7 @@ use gx_view::ce::part::{Program, layout};
 
 use super::suspend;
 use crate::control::choose::{self, kind};
-use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, cast};
+use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, cast, land};
 use crate::exec::{Regs, cast_flag};
 
 /// What the `Resolve` frame keeps across the suspension: its registers, the
@@ -120,8 +121,9 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 }
 
 /// Filters `mask` over `card`'s options via [`cast::face_payable`] (CR 601.2,
-/// 608.2g); `skip_payable` preserves `ask-face-skips-target-test`'s mutant path.
-fn filter_options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// 608.2g), with [`cast_flag::PLAY`] a land face via [`land::play_left`] (CR
+/// 305.2, 712.9); `skip_payable` preserves `ask-face-skips-target-test`'s mutant path.
+pub(crate) fn filter_options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (ctl, card, flags): (u8, ObjRef, u16),
     mask: u8,
@@ -143,6 +145,8 @@ fn filter_options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         };
         let ok = if skip_payable {
             prog.spell(s.card, face).is_some() && (free || !prog.face(s.card, face).no_cost)
+        } else if flags & cast_flag::PLAY != 0 && prog.face(s.card, face).types & land::LAND != 0 {
+            land::play_left(cx, ctl)?
         } else {
             cast::face_payable(cx, ctl, card, flags, (face, mode))?
         };

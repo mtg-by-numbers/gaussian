@@ -178,7 +178,10 @@ battlefield" is `Die` and every `Leave*` class), the rest to `StepBegin`
 with the step id, `DeclareAttacker`, `DeclareBlocker`, `Tap`, `CastCommitted`
 (a spell becomes cast at 601.2i, after its targets, X and costs; a rolled-back
 proposal and a spell copy, 707.10, emit none, so neither triggers),
-`Draw`, `GainLife` and `LoseLife`. A zone change out of the battlefield
+`Draw`, `GainLife` and `LoseLife`. "A card leaves a graveyard" also hears `PushSpell`:
+a card that is cast leaves at 601.2a, before costs are paid, so a source sacrificed for
+that cast has triggered already; a cast taken back takes the pending row back with it.
+A zone change out of the battlefield
 sets the look-back flag (CR 603.10a), so a "dies" trigger reads the
 pre-batch `chars`; an "enters" trigger is matched in phase 4 against the
 object on the battlefield (CR 603.6a). The entry's `ability` is the

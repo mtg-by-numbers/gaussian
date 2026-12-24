@@ -71,6 +71,10 @@ macro_rules! on_game {
     };
 }
 
+/// The face nibbles of a face-down cast from a graveyard: by a rule for one spell
+/// of each type, by a once-each-turn rule (`top_permit::down`, CR 708.4, 601.3).
+pub(super) const YARD_DOWN: [u8; 2] = [7, 8];
+
 impl CoreEngine {
     /// The live slot a handle currently names, if on any zone with its bound incarnation.
     pub fn handle_slot(&mut self, handle: &str) -> Option<usize> {
@@ -171,6 +175,17 @@ impl<G: Layout> Game<G> {
         Some([c, c])
     }
 
+    /// Whether a cast named by `slot`, `face` and `mode` is a face-down one from
+    /// a graveyard with no rule named ([`YARD_DOWN`]).
+    pub(super) fn yard_down(&mut self, slot: u16, face: u8, mode: u8) -> bool {
+        let r = self.g.regions();
+        face == 0
+            && mode == gx_state::event::emit::cast_as::FACE_DOWN
+            && r.slots
+                .get(usize::from(slot))
+                .is_some_and(|s| (0..r.n).any(|p| s.zone == gx_state::zone::graveyard(p)))
+    }
+
     /// The codes an `offered VERB ARG...` expectation looks for in the
     /// pending legal list, read as the real engine names them (no mutation).
     pub(super) fn offered_codes(&mut self, verb: Verb, args: &[Arg]) -> Option<[u32; 2]> {
@@ -198,11 +213,12 @@ impl<G: Layout> Game<G> {
                 let slot = self.slot_of(h).ok()? as u16;
                 let face = u8::try_from(*mode >> 8).ok()?;
                 let mode = (*mode & 0xff) as u8;
-                let c = code(
-                    class::CAST,
-                    gx_core::control::cast::operand(slot, face, mode),
-                );
-                Some([c, c])
+                let c = |f| code(class::CAST, gx_core::control::cast::operand(slot, f, mode));
+                // CR 708.4: from a graveyard the face nibble names the rule used.
+                Some(match self.yard_down(slot, face, mode) {
+                    true => YARD_DOWN.map(c),
+                    false => [c(face); 2],
+                })
             }
             (Verb::Activate, [Arg::Handle(h), Arg::Int(i)]) => {
                 // A permanent that entered during the game (played, cast,

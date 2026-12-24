@@ -1,0 +1,43 @@
+# A permanent lets its controller cast one creature spell from their graveyard in each of their turns. A
+# land card with disguise there may be cast face down (CR 601.3e), and then no other creature spell is,
+# face up or face down.
+scenario a-real-once-each-turn-creature-permission-is-used-by-a-face-down-cast
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag faces cast zones limit oracle multiplayer
+def "Card A" oracle 304c194f-fa0b-42e5-93ca-8c587181d33c
+def "Card B" oracle 7a30316b-dcd5-4a4b-b959-eecde7ca92e7
+def "Card C" oracle 6f3ed8a1-ff5f-411b-9d87-0cce52f42344
+def "Card D" oracle 61023b48-0433-4993-9534-308c08cef07e
+
+[setup]
+card p1 battlefield "Card A"
+card p1 graveyard "Card B" as @land
+card p1 graveyard "Card C" as @morph
+card p1 graveyard "Card D" as @free
+mana p1 {6}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @land as face-down
+offered cast @morph as face-down
+castable-as @free grave-limited
+
+[actions]
+p1 cast @land as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land battlefield
+not-offered cast @morph as face-down
+not-castable-as @free grave-limited

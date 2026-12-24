@@ -1,0 +1,38 @@
+# The same permission. A creature card is cast from the graveyard as a creature. The land card with disguise
+# can't be cast face down from there any more this turn; as a land it can still be played (CR 601.3e).
+scenario a-real-creature-spell-from-a-graveyard-leaves-no-allowance-for-a-face-down-cast
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag faces cast zones limit oracle multiplayer
+def "Card A" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Card B" oracle 61023b48-0433-4993-9534-308c08cef07e
+def "Card C" oracle 7a30316b-dcd5-4a4b-b959-eecde7ca92e7
+
+[setup]
+card p1 battlefield "Card A"
+card p1 graveyard "Card B" as @free
+card p1 graveyard "Card C" as @land
+mana p1 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @land as face-down
+
+[actions]
+p1 cast @free as grave-creature
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @free battlefield
+not-offered cast @land as face-down
+playable @land

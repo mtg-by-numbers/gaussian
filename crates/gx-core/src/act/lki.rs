@@ -194,6 +194,13 @@ impl BeforeRow {
                         )
                     })
             }
+            // CR 601.2a, 603.10a: a card put on the stack to be cast left this zone.
+            Some(K::PushSpell) => {
+                let r = g.regions();
+                let s = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
+                    .and_then(|si| r.slots.get(usize::from(si)));
+                (s.map_or(Self::NONE, |s| Self::of(s.zone, 0, 0, 0)), false)
+            }
             Some(K::Unattach | K::Attach) => {
                 let r = g.regions();
                 let att = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))

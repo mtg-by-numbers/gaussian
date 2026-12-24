@@ -244,15 +244,18 @@ fn pre_object_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                     || gx_state::mutant::on("sacrifice-hears-any-leave"))
         }
         // CR 603.10a: only a move out of a graveyard (a token that ceases to
-        // exist there is no move out of it, CR 111.7), or a spell committed
-        // as cast from one (CR 601.2a, 601.2i), whose `cause` is its zone.
+        // exist there is no move out of it, CR 111.7), or a card put on the stack
+        // from one to be cast (CR 601.2a).
         gx_prog::spell::On::LeaveGraveyard => {
             gx_state::mutant::on("leaves-graveyard-hears-any-move")
                 || match at.ev.event_kind() {
-                    Some(K::ZoneMove) => {
+                    Some(K::ZoneMove | K::PushSpell) => {
                         zone::kind(at.from, g.regions().n) == zone::ZoneKind::Graveyard
                     }
-                    Some(K::CastCommitted) => at.ev.cause == crate::exec::zone_code::GRAVEYARD,
+                    // Only the engine point of `trig_index::rebuild::twins` hears it here.
+                    Some(K::CastCommitted) if gx_state::mutant::LIVE => {
+                        at.ev.cause == crate::exec::zone_code::GRAVEYARD
+                    }
                     _ => false,
                 }
         }
@@ -594,7 +597,9 @@ fn subject_seat<G: EmitStore + Source + ?Sized>(
             }
         }
         Some(K::ZoneMove) if t.on == On::CreatesToken => created::creator(ev, ctl_of, ctl),
-        Some(K::ZoneMove | K::CastCommitted) if t.on == gx_prog::spell::On::LeaveGraveyard => {
+        Some(K::ZoneMove | K::PushSpell | K::CastCommitted)
+            if t.on == gx_prog::spell::On::LeaveGraveyard =>
+        {
             if gx_state::mutant::on("leaves-graveyard-reads-mover") {
                 event_seat(g, ev)
             } else {

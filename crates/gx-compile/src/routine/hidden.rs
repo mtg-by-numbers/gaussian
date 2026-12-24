@@ -4,6 +4,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `PlayHidden { link }` | `HIDDEN #link` | 305.2, 305.3, 118.9 |
+//! | `PlayHidden { link }` as the cast of a `MayCast` | `HIDDEN #link \| 0x100` | 305.9, 608.2g |
 //! | `Library::Hideaway { n, link }` | `TAKE_TOP s1, ctx.controller, #n`; a `LOOK_AT` of each, one batch; `LOAD rK, #1 \| 1 << 8 \| 0x8000`; `SEARCH rK, #any, ctx.controller` (a forced pick of one among `s1`, into `s0`); `SET_OP s1, s0, #3`; `HIDEAWAY s0, #link`; `MOVE_SET s1, #1024, #0` | 702.75a, 607.2a, 401.4 |
 //!
 //! The look's choice is `SEARCH` with the look flag (`0x8000`): `min` and
@@ -27,6 +28,12 @@ use gx_ir::filter::Filter;
 const LOOK: u16 = 0x8000;
 /// `MOVE_SET`'s zone operand: the library, position 4 (random).
 const RANDOM_BOTTOM: u16 = 4 << 8;
+
+/// `HIDDEN`'s operand bit for "cast", not "play" (`cast_flag::HIDDEN_CAST`).
+const CAST_ONLY: u16 = 0x100;
+/// The register the player's pick of a face is delivered into
+/// (`begin_cast::PICK_REG`): it holds no value over a `CAST` or `HIDDEN`.
+pub(super) const PICK_REG: u8 = 7;
 
 /// Whether the routine so far holds a look or reveal-until (it names `s1`).
 fn looked(t: &Text<'_>) -> bool {
@@ -65,9 +72,13 @@ fn each_in(s: u8, r: u8, op: &str, t: &mut Text<'_>) {
 }
 
 /// Compiles playing the card linked under `link` into `t` (CR 305.2, 305.3,
-/// 118.9).
-pub(super) fn line(link: u8, _c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    t.lines.push(format!("HIDDEN #{link}"));
+/// 118.9), or with `cast` casting it, which a land never is (CR 305.9).
+pub(super) fn line(link: u8, cast: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.next > PICK_REG {
+        return Err("compile:registers".into());
+    }
+    let cast = if cast { CAST_ONLY } else { 0 };
+    t.lines.push(format!("HIDDEN #{}", u16::from(link) | cast));
     Ok(())
 }
 

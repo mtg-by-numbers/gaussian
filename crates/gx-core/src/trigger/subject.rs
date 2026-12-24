@@ -94,6 +94,7 @@ fn names_object(ev: &Event) -> bool {
                 | K::Tap
                 | K::DeclareAttacker
                 | K::DeclareBlocker
+                | K::PushSpell
                 | K::CastCommitted
                 | K::CopyStack
                 | K::SetFace

@@ -1,0 +1,52 @@
+# One permanent lets its controller cast a permanent spell of each type from their graveyard each turn,
+# another one creature spell. That is two face-down casts in a turn, one by each, and no third (CR 601.3e).
+scenario two-real-graveyard-permissions-give-two-face-down-casts
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag faces cast zones limit oracle multiplayer
+def "Card A" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Card B" oracle 304c194f-fa0b-42e5-93ca-8c587181d33c
+def "Card C" oracle 7a30316b-dcd5-4a4b-b959-eecde7ca92e7
+def "Card D" oracle 6f3ed8a1-ff5f-411b-9d87-0cce52f42344
+def "Card E" oracle afeb9de8-7030-4797-a9c8-5a99de3c410f
+
+[setup]
+card p1 battlefield "Card A"
+card p1 battlefield "Card B"
+card p1 graveyard "Card C" as @land
+card p1 graveyard "Card D" as @morph
+card p1 graveyard "Card E" as @golem
+mana p1 {9}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @land as face-down
+
+[actions]
+p1 cast @land as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land battlefield
+offered cast @morph as face-down
+
+[actions]
+p1 cast @morph as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @morph battlefield
+not-offered cast @golem as face-down
