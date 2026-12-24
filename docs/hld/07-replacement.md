@@ -398,6 +398,8 @@ no for each creature, over the creatures its controller controls or the cards of
 creature type. What already moves in the batch is no choice, a creature sacrificed for another permanent
 of it among them (CR 614.13a). When the creature can't enter any more because a player left, its
 sacrifices and reveals leave the batch with its move (CR 800.4a, `replace::rebuild`).
+A chosen creature that left with its owner is not devoured: the mark and the counter row count one less
+(CR 702.82a, 800.4a, `replace::entry::devour::uncount`).
 `replace::entry::devour::picked` writes the answer into the held batch: a sacrifice (or `Reveal`) row for each pick before the entering move, the counter row
 set to N for each pick (dropped for none), and the number devoured on the mark the permanent keeps
 (CR 702.82b); the amplify mark is taken out.

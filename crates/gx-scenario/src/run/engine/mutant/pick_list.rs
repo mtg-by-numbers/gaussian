@@ -18,6 +18,9 @@ group! {
     /// What enters as a copy is asked, and gets its counters, by its own printed card (wrong,
     /// CR 707.2, 614.12).
     EntryChoiceReadsPrintedFace,
+    /// A creature chosen for devour that left the game with its owner still gives its counters
+    /// (wrong, CR 702.82a, 800.4a).
+    DevourCountsACreatureThatLeft,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -33,6 +36,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::EntryChoiceReadsPrintedFace,
         "entry-choice-reads-printed-face",
+    ),
+    (
+        M::DevourCountsACreatureThatLeft,
+        "devour-counts-a-creature-that-left",
     ),
 ];
 
@@ -87,6 +94,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-copy-of-a-saga-with-read-ahead-chooses-one-of-its-chapters",
         ],
     ),
+    (
+        M::DevourCountsACreatureThatLeft,
+        &["702.82a", "800.4"],
+        &[
+            "a-creature-that-left-with-its-owner-is-not-devoured",
+            "a-permanent-whose-only-devoured-creature-left-gets-no-counter",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -102,5 +117,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::EntryChoiceReadsPrintedFace,
         "gx-core::act::entering::copying",
+    ),
+    (
+        M::DevourCountsACreatureThatLeft,
+        "gx-core::control::replace::entry::devour",
     ),
 ];

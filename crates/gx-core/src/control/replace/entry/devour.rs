@@ -236,16 +236,22 @@ fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     .map_err(|e| step_error(e, g))
 }
 
+/// The +1/+1 counter row of the entering permanent `me` after its mark row `mark_at`.
+fn plus_row(rows: &Rows<'_>, (mark_at, me): (usize, u32)) -> Option<usize> {
+    let plus = u32::from(gx_view::sba_cand::counter::PLUS_ONE);
+    (mark_at + 1..rows.n).find(|&i| {
+        rows.rows().get(i).is_some_and(|c| {
+            c.event_kind() == Some(K::AddCounters) && c.a == me && c.c() & 0xff == plus
+        })
+    })
+}
+
 /// Sets the entering permanent's +1/+1 counter row after mark row `mark_at` (the one the staging held,
 /// merged with its other +1/+1 counters) to `earned` in place of that one counter; a row left
 /// with none is dropped.
 fn set_counters(rows: &mut Rows<'_>, (mark_at, me): (usize, u32), earned: u32) {
     let plus = u32::from(gx_view::sba_cand::counter::PLUS_ONE);
-    let found = (mark_at + 1..rows.n).find(|&i| {
-        rows.rows().get(i).is_some_and(|c| {
-            c.event_kind() == Some(K::AddCounters) && c.a == me && c.c() & 0xff == plus
-        })
-    });
+    let found = plus_row(rows, (mark_at, me));
     let Some((i, c)) = found.and_then(|i| Some((i, rows.rows().get(i).copied()?))) else {
         return;
     };
@@ -254,5 +260,53 @@ fn set_counters(rows: &mut Rows<'_>, (mark_at, me): (usize, u32), earned: u32) {
         rows.remove(i);
     } else if let Some(r) = rows.ev.get_mut(i) {
         *r = c.with_c(plus | amount.min(0xFFFF) << 8);
+    }
+}
+
+/// Takes one sacrifice off the permanent that the move at row `mv` of `rows` makes: a creature that left
+/// with its owner is not devoured (CR 702.82a, 800.4a), so its mark counts one less and it gets `per`
+/// counters less. The counter row may be left with none ([`drop_empty`]).
+pub(in crate::control::replace) fn uncount(rows: &mut Rows<'_>, mv: usize, per: u32) {
+    // Engine point (CR 702.82a, 800.4a): wrong, a creature that left with its owner still counts.
+    if gx_state::mutant::on("devour-counts-a-creature-that-left") {
+        return;
+    }
+    let Some(slot) = rows.rows().get(mv).map(|m| ObjRef::from_u32(m.a).slot) else {
+        return;
+    };
+    let Some(at) = (mv + 1..rows.n).find(|&i| {
+        rows.rows().get(i).is_some_and(|r| {
+            crate::act::entering::chosen::link_of(r) == Some(DEVOUR_LINK)
+                && ObjRef::from_u32(r.a).slot == slot
+        })
+    }) else {
+        return;
+    };
+    let Some(mark) = rows.ev.get_mut(at) else {
+        return;
+    };
+    let me = mark.a;
+    let n = (mark.b >> 16).saturating_sub(1);
+    *mark = mark.with_b(u32::from(DEVOUR_LINK) | n << 16);
+    if let Some(r) = plus_row(rows, (at, me)).and_then(|i| rows.ev.get_mut(i)) {
+        let left = (r.c() >> 8).saturating_sub(per);
+        *r = r.with_c(r.c() & 0xff | left << 8);
+    }
+}
+
+/// Drops the counter rows [`uncount`] left with no counter; `cursor` is phase 1's.
+pub(in crate::control::replace) fn drop_empty(rows: &mut Rows<'_>, cursor: &mut usize) {
+    let mut i = 0;
+    while i < rows.n {
+        let empty = |r: &Event| r.event_kind() == Some(K::AddCounters) && r.c() >> 8 == 0;
+        if !rows.rows().get(i).is_some_and(empty) {
+            i += 1;
+            continue;
+        }
+        if i == *cursor {
+            rows.result &= !crate::replace::result::OWN_APPLIED;
+        }
+        rows.remove(i);
+        *cursor -= usize::from(i < *cursor);
     }
 }
