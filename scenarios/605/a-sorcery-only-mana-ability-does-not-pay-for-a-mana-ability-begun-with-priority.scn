@@ -1,0 +1,33 @@
+scenario a-sorcery-only-mana-ability-does-not-pay-for-a-mana-ability-begun-with-priority
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag activate mana oracle
+def "Card A" oracle eca27964-accc-46cc-8aff-a06183e61e9c
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card C" oracle 7d881c57-0bd9-4c57-aa4a-b10808b86143
+
+[setup]
+card p1 battlefield "Card A" as @once
+card p1 battlefield "Card B" as @m1
+card p1 battlefield "Card B" as @m2
+card p1 battlefield "Card C" as @stone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @stone ability 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 activate @m1 ability 0
+
+[expect]
+decision p1 choose
+offered activate @m2 0
+not-offered activate @once 0

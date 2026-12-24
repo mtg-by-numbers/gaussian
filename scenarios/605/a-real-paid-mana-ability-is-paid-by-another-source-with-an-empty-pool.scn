@@ -1,0 +1,43 @@
+# A player with priority may activate a mana ability that costs mana although
+# their pool is empty: activating it follows the steps of casting (CR 602.2b),
+# so they get the chance to activate other mana abilities before the cost is
+# paid (CR 601.2g, 605.3a). A land (Oracle id f15fb0cc-8e96-4f03-94d0-b51410415afd)
+# adds one mana for {1} and {T}; a basic land pays the {1}. The land being
+# activated is no mana for its own cost: it has to be tapped for it (#6782).
+scenario a-real-paid-mana-ability-is-paid-by-another-source-with-an-empty-pool
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag oracle mana
+def "Card A" oracle f15fb0cc-8e96-4f03-94d0-b51410415afd
+def "Card B" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card A" as @paid
+card p1 battlefield "Card B" as @land
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @paid 1
+
+[actions]
+p1 activate @paid ability 1
+
+[expect]
+decision p1 choose
+offered activate @land
+not-offered activate @paid 0
+not-offered activate @paid 1
+
+[actions]
+p1 activate @land
+
+[expect]
+decision p1 priority main1
+tapped @paid
+tapped @land
+pool p1 1

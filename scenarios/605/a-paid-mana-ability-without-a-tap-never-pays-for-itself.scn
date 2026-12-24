@@ -1,0 +1,37 @@
+# "{1}: add one mana" with no {T} is not mana for its own cost (CR 118.3,
+# 601.2g, 605.3a): alone it is not offered, though it could be activated any
+# number of times. Beside a land it is, and the land pays.
+scenario a-paid-mana-ability-without-a-tap-never-pays-for-itself
+cites 605.3a 118.3
+source cr-rule 605.3a
+seats 2
+format duel
+tag mana
+def "Clear Lens" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {U}
+def "Slate Basin" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+
+[setup]
+card p1 battlefield "Clear Lens" as @lens
+card p1 hand "Slate Basin" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @lens 0
+
+[actions]
+p1 play @land
+
+[expect]
+offered activate @lens 0
+
+[actions]
+p1 activate @lens ability 0
+p1 activate @land
+
+[expect]
+tapped @land
+untapped @lens
+pool p1 1

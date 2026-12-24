@@ -161,7 +161,7 @@ pub fn over<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if !help_left_apart() {
             a.sort();
         }
-        closed(cx, seat, None, &mut a)?;
+        closed(cx, seat, (None, None), &mut a)?;
     }
     a.work = work;
     Ok(a)

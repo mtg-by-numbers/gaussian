@@ -130,8 +130,8 @@ pub(crate) use tap_cost::{TapCost, given::step as given_step, needs as needs_sou
 pub(crate) use tapping::try_first_tapping;
 pub use unit_pick::{Said, told};
 pub(in crate::control) use walk::cost_mana;
-use walk::walk;
 pub(crate) use walk::{controlled, each, mana_mask, try_controlled};
+use walk::{walk, walk_lazy};
 
 const H: usize = FrameHeader::SIZE;
 const OBJ: usize = offset_of!(CastFrame, obj);
@@ -387,7 +387,7 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(flex::pays(cx, seat, slot, ab, af)?
             && !afford::counted_twice(cx, (seat, slot, at), ab, af));
     }
-    afford::pays_in(cx, (seat, slot, at), ab, af)
+    afford::pays_in(cx, (seat, slot, at), ab, paying, af)
 }
 
 /// The ability an `Activate` frame began with, by the routine id
@@ -577,7 +577,7 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Ready {
         body,
         mana: ab.mana,
-        parts: !ab.costs.is_empty(),
+        parts: !ab.costs.is_empty() || afford::fed::begins(cx, (seat, slot), &ab)?,
         source_snow,
         auto: false,
     })

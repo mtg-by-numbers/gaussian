@@ -131,7 +131,7 @@ pub(in crate::control::activate) fn plain_word(
         .flatten()
 }
 
-pub(super) enum PlainLookup {
+pub(in crate::control::activate) enum PlainLookup {
     Word(u32),
     Skip,
     Fallback,
@@ -139,7 +139,12 @@ pub(super) enum PlainLookup {
 }
 
 #[inline(always)]
-pub(super) fn lookup_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::activate) fn lookup_plain<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (card, face, i): (u16, u8, u8),

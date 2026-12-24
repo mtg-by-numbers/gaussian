@@ -1,0 +1,29 @@
+# The other artifact takes the {1} of the mana ability's cost away, so {0} is paid (CR 601.2f,
+# 118.5): with an empty pool and no other source the ability can be activated (CR 605.3a, 602.2b).
+scenario a-mana-ability-whose-cost-is-reduced-to-nothing-needs-no-other-source
+cites 605.3a 601.2f
+source cr-rule 605.3a
+seats 2
+format duel
+tag activate cost mana
+def "Plain Mill" artifact activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {G} reduce-each "artifact you-control another" 1
+def "Plain Gear" artifact
+
+[setup]
+card p1 battlefield "Plain Mill" as @mill
+card p1 battlefield "Plain Gear"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @mill
+
+[actions]
+p1 activate @mill
+
+[expect]
+decision p1 priority main1
+tapped @mill
+pool p1 1

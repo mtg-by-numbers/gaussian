@@ -1,0 +1,32 @@
+# The twin of the scenario where a basic land pays: with no other source and an
+# empty pool the {1} of the land's ability (Oracle id
+# f15fb0cc-8e96-4f03-94d0-b51410415afd) cannot be paid. The same land makes mana
+# without a cost too, but its one {T} pays for one of them (CR 118.3, 605.3a): once the free one is made, the
+# paid one is still not offered.
+scenario a-real-paid-mana-ability-with-no-other-source-is-not-offered
+cites 605.3a 118.3
+source cr-rule 605.3a
+seats 2
+format duel
+tag oracle mana
+def "Card A" oracle f15fb0cc-8e96-4f03-94d0-b51410415afd
+
+[setup]
+card p1 battlefield "Card A" as @paid
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @paid 0
+not-offered activate @paid 1
+
+[actions]
+p1 activate @paid ability 0
+
+[expect]
+decision p1 priority main1
+tapped @paid
+pool p1 1
+not-offered activate @paid 1
