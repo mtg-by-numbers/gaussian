@@ -113,6 +113,9 @@ pub(in crate::control) struct Keys {
     /// Bit `i`: row `i` is a card revealed for amplify (CR 702.38a). It goes with the move of its creature,
     /// which comes after it.
     amplified: [u64; HELD_WORDS],
+    /// Bit `i`: row `i` is a creature sacrificed for devour (CR 702.82a). It goes with the move of its
+    /// creature, which comes after it.
+    devoured: [u64; HELD_WORDS],
 }
 
 /// Whether row `at` is the reveal of the land that the move right before it makes, past the question
@@ -169,6 +172,44 @@ fn amplifies<G: EmitStore>(
             .and_then(|m| rows.get(m))
             .and_then(|mv| entry_of(g, prog, rows, mv))
             .is_some_and(|e| e.amplify != 0)
+}
+
+/// Whether row `at` is a creature sacrificed for the permanent that the next move onto the battlefield
+/// makes (CR 702.82a): the picks stand right before that move, and its mark holds their number
+/// (`replace::entry::devour`). The mark comes after the move, not always right after: what a replacement
+/// adds to the last move, as a token for a creature exiled instead, stands between them.
+fn devours(rows: &[Event], at: usize, bf: u8) -> bool {
+    let sacrifice = |r: &Event| r.cause == gx_state::zone::Cause::Sacrifice as u8;
+    let moves = |r: &&Event| r.event_kind() == Some(EventKind::ZoneMove);
+    let slot = |r: &Event| gx_state::store::ObjRef::from_u32(r.a).slot;
+    let Some((m, mv)) = next_entry(rows, at, bf).and_then(|m| Some((m, rows.get(m)?))) else {
+        return false;
+    };
+    let before = rows.get(at..m).unwrap_or(&[]);
+    let picks = before.iter().filter(moves).count();
+    rows.get(at).is_some_and(|r| moves(&r))
+        && before.iter().filter(moves).all(sacrifice)
+        && rows
+            .get(m + 1..)
+            .unwrap_or(&[])
+            .iter()
+            .find(|r| {
+                crate::act::entering::chosen::link_of(r) == Some(crate::chosen::DEVOUR_LINK)
+                    && slot(r) == slot(mv)
+            })
+            .is_some_and(|r| {
+                !crate::act::entering::chosen::pending(r) && picks <= (r.b >> 16) as usize
+            })
+}
+
+/// The first move onto the battlefield (zone `bf`) at or after row `at`.
+fn next_entry(rows: &[Event], at: usize, bf: u8) -> Option<usize> {
+    (at..rows.len()).find(|&i| {
+        rows.get(i).is_some_and(|r| {
+            r.event_kind() == Some(EventKind::ZoneMove)
+                && gx_state::zone::unpack_dest(r.c()).0 == bf
+        })
+    })
 }
 
 /// The first move at or after row `at`.
@@ -265,6 +306,8 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut held = [0u64; HELD_WORDS];
     let mut shown = [0u64; HELD_WORDS];
     let mut amplified = [0u64; HELD_WORDS];
+    let mut devoured = [0u64; HELD_WORDS];
+    let bf = gx_state::zone::battlefield(cx.seats());
     for i in 0..rows.n {
         if shown_for_land(cx.g, cx.env.derive.prog, rows.rows(), i)
             && let Some(w) = shown.get_mut(i / 64)
@@ -273,6 +316,11 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         if amplifies(cx.g, cx.env.derive.prog, rows.rows(), i)
             && let Some(w) = amplified.get_mut(i / 64)
+        {
+            *w |= 1 << (i % 64);
+        }
+        if devours(rows.rows(), i, bf)
+            && let Some(w) = devoured.get_mut(i / 64)
         {
             *w |= 1 << (i % 64);
         }
@@ -292,6 +340,7 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         held,
         shown,
         amplified,
+        devoured,
     })
 }
 
@@ -392,6 +441,29 @@ fn names_left<G: EmitStore>(g: &mut G, rows: &[Event], at: usize) -> bool {
     !mv.is_some_and(|m| crate::act::entering::made_ref_of(g, m, usize::from(o.slot)) == ev.a)
 }
 
+/// Whether row `i` of `rows` (row `o` of `keys`) was a pick for a creature that can't enter any more: a card
+/// revealed for amplify or a creature sacrificed for devour goes with the move of its creature, which comes
+/// after it (CR 702.38a, 702.82a, 800.4a).
+fn goes_with_creature<G: EmitStore>(
+    g: &mut G,
+    rows: &Rows<'_>,
+    (i, o): (usize, usize),
+    keys: &Keys,
+    live: u8,
+) -> bool {
+    // Engine point (CR 800.4a): wrong, the card is shown though the creature left.
+    if bit(&keys.amplified, o) && !gx_state::mutant::on("amplify-shows-for-a-creature-that-left") {
+        return next_move(rows.rows(), i).is_some_and(|m| gone(g, rows, m, live));
+    }
+    // Engine point (CR 800.4a): wrong, it is sacrificed for a creature that left.
+    if bit(&keys.devoured, o) && !gx_state::mutant::on("devour-sacrifices-for-a-creature-that-left")
+    {
+        let bf = gx_state::zone::battlefield(g.regions().n);
+        return next_entry(rows.rows(), i, bf).is_some_and(|m| gone(g, rows, m, live));
+    }
+    false
+}
+
 /// CR 800.4a, 616.1, 614.5: the open frame `f` (the top frame) after seats
 /// left the game, whoever was choosing. Each row that cannot happen any more
 /// ([`gone`]) is dropped; every other row is kept, its applied set moved to
@@ -442,11 +514,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         lost |= asks_reveal(rows.rows(), i)
             && keys.shown(o + 1)
             && names_left(cx.g, rows.rows(), i + 1);
-        // A card revealed for amplify goes with its creature, whose move comes after it.
-        // Engine point (CR 800.4a): wrong, the card is shown though the creature left.
-        lost |= bit(&keys.amplified, o)
-            && next_move(rows.rows(), i).is_some_and(|m| gone(cx.g, rows, m, live))
-            && !gx_state::mutant::on("amplify-shows-for-a-creature-that-left");
+        lost |= goes_with_creature(cx.g, rows, (i, o), keys, live);
         o += 1;
         if !(lost || leaves_gone(rows, i, live) || gone(cx.g, rows, i, live)) {
             i += 1;
