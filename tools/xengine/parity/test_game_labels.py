@@ -147,6 +147,13 @@ class Labels(unittest.TestCase):
         self.assertEqual(self.lines((OURS, OURS + used), flags=["--json"]),
                          [json.dumps({"gid": "g0", "status": "used", "label": "#6129", "detail": "1 equal"})])
 
+    def test_the_first_payment_from_other_sources_is_printed(self):
+        def pay(steps, cost):
+            return f"M\t0\t2\t0\t{5:016x}\t0\t{steps}\t{cost}\t000000\n"
+        two, one = pay("0011/010000,0012/010000", "00/020000"), pay("0011/010000", "00/010000")
+        self.assertEqual(self.lines((OURS + two, OURS + one), (OURS + two, OURS + two), (OURS, OURS + one)),
+                         [f"g0\tpayment\t{5:016x}\tk=2 seat=0 0011/010000,0012/010000 00/020000 | 0011/010000 00/010000"])
+
     def test_the_hash_is_the_contracts(self):
         # `canon.rs`, options_hash: FNV-1a 64 of each code's little-endian bytes; the empty list is the offset basis.
         self.assertEqual(gl.options_hash([]), 0xCBF29CE484222325)

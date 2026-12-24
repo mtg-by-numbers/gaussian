@@ -287,7 +287,7 @@ A parity run compares the **pair stream** of each game: its `D`, `S`, `B`, `E` a
 |---|---|---|
 | `D` decision, `S` projection hash, `E` game end | the decisions and the state at each sync point | compared, digested |
 | `B` bot view hash, `X` exception | the bot's input; a stop and its class | compared |
-| `M` payment, `R` shuffle | what the leader did that the follower replays | side data |
+| `M` payment, `R` shuffle | what the leader did that the follower replays (partner B's adapter writes `M` under `--trace-verbose` too: `game_labels.py` prints the first payment made from other sources) | side data |
 | `G` object given up | an object a mana ability took as its cost in a payment (`G g k seat source object`), chosen by grain rule 2 and posed to nobody; `parity.py` reports their number per side as `silent` | side data |
 | `O` options, `P` projection bytes, `U` view bytes | verbose detail that names a difference | side data |
 

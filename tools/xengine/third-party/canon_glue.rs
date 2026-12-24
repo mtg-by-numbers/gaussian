@@ -1447,6 +1447,9 @@ pub struct Canon {
     pub(crate) copied: Vec<(ObjectId, CardId)>,
     /// The cast or activation being made, with its source and the game before it (verbose; [`Play`]).
     play: Option<(Play, ObjectId, Box<Game>)>,
+    /// The payment being answered (verbose; [`PaymentNote`]), and the decision count and number of the `M` records written last.
+    payment: Option<PaymentNote>,
+    payments: (u32, u16),
     /// How many times the X of the payment in progress is still to be raised (`Canon::payment_x`).
     raise_x: u32,
     /// The spell or ability whose payment needs a source that sacrifices itself (grain rule 2).
@@ -1488,7 +1491,7 @@ impl Canon {
         }
         let mut sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
         sess.trace_chars = std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1");
-        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, held: Vec::new(), second_way: None, play: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, cast_x: HashMap::new(), flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, costed_last: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, both_ways: false, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new(), raise_x: 0 }
+        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, held: Vec::new(), second_way: None, play: None, payment: None, payments: (0, 0), x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, cast_x: HashMap::new(), flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, costed_last: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, both_ways: false, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new(), copied: Vec::new(), raise_x: 0 }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -3557,9 +3560,75 @@ impl Canon {
         }
     }
 
+    /// Reads the payment being answered at the next question (verbose, #6122): what its last source added, and, where the
+    /// question is no longer about it, its `M` record. One given up or taken back has none (the `T` record holds its steps).
+    /// The purpose of the payment `request` asks about, `None` when it asks about none.
+    fn payment_asked(&mut self, game: &Game, p: &Policy, request: &Request, taken_back: bool) -> Option<u64> {
+        if !self.sess.verbose {
+            return None;
+        }
+        let asked = match &request.kind {
+            RequestKind::PayCosts { announcing: false, .. } => Some(self.paying_purpose(game, p)),
+            RequestKind::UnlessPays { .. } => Some(0),
+            _ => None,
+        };
+        if let Some(mut pay) = self.payment.take() {
+            let pool = floats(game, PlayerId(pay.seat()));
+            // A confirmation can end the mana phase only (`PayPhase`): the same cast is asked about again.
+            let same = asked == Some(pay.purpose) && request.player.0 == pay.seat() && (!pay.confirmed || pay.purpose != 0);
+            let over = pay.confirmed || matches!(request.kind, RequestKind::Priority { .. });
+            if same || !over {
+                // A question in between (the colour of a source, what it sacrifices) leaves the last source open.
+                if same {
+                    pay.settle(&pool);
+                }
+                self.payment = Some(pay);
+            } else if !taken_back {
+                pay.settle(&pool);
+                self.payments = (pay.k(), if self.payments.0 == pay.k() { self.payments.1 + 1 } else { 1 });
+                let line = pay.line(self.sess.game, self.payments.1 - 1, &pool);
+                self.sess.side(&line);
+            }
+        }
+        asked
+    }
+
+    /// Notes `answer` in the payment `request` asked about, whose purpose is `paying`; the first answer begins it.
+    fn payment_answered(&mut self, game: &Game, request: &Request, paying: Option<u64>, answer: &Answer) {
+        let Some(purpose) = paying else { return };
+        let remaining: &ManaCost = match &request.kind {
+            RequestKind::PayCosts { remaining, .. } => remaining,
+            RequestKind::UnlessPays { remaining, .. } => remaining,
+            _ => return,
+        };
+        let made = match answer {
+            Answer::Act(a) => match a.kind {
+                ActionKind::ActivateAbility => PaymentStepNote::Mana(self.r(a.source)),
+                ActionKind::TapToPay => PaymentStepNote::Tap(self.r(a.source)),
+                ActionKind::ExileToPay => PaymentStepNote::Exile(self.r(a.source)),
+                ActionKind::ConfirmCasting | ActionKind::PayCost => PaymentStepNote::Confirm,
+                ActionKind::CancelCasting | ActionKind::DeclineCost => PaymentStepNote::GiveUp,
+                _ => PaymentStepNote::Other,
+            },
+            _ => PaymentStepNote::GiveUp,
+        };
+        // A payment that asks for nothing ("you may", put as a free payment) is none.
+        if made == PaymentStepNote::GiveUp || (self.payment.is_none() && remaining.is_zero()) {
+            self.payment = None;
+            return;
+        }
+        let (k, seat) = (self.sess.k, request.player.0);
+        let pay = self.payment.get_or_insert_with(|| {
+            let owed = owed(remaining, Some(0));
+            PaymentNote::new(k, seat, purpose, owed.as_ref().map(|(o, flex)| (o, flex.len())))
+        });
+        pay.step(made, &floats(game, request.player));
+    }
+
     /// The canonical answer to `request`, noted in the play being made; at the next priority decision a play that was
     /// taken back is written as a `T` record (#6122).
     pub fn answer(&mut self, game: &Game, p: &mut Policy, request: &Request, st: &mut GameStats) -> Answer {
+        let mut taken_back = false;
         if matches!(request.kind, RequestKind::Priority { .. })
             && let Some((play, source, before)) = self.play.take()
         {
@@ -3567,11 +3636,14 @@ impl Canon {
             // A cast's card is where it was, still the same object; after an activation nothing has changed.
             let undone = if play.act == act::CAST { is.became.is_none() && is.zone == was.zone } else { !crate::canon_choose::state_mutated(&before, game) };
             if let Some(line) = play.taken_back(self.sess.game, undone) {
+                taken_back = true;
                 self.sess.side(&line);
             }
         }
         let first = self.play.is_none();
+        let paying = self.payment_asked(game, p, request, taken_back);
         let answer = self.answer_to(game, p, request, st);
+        self.payment_answered(game, request, paying, &answer);
         if !first && self.play.is_some() {
             let name = |s: String| s.split(|c: char| !c.is_alphanumeric()).next().unwrap_or_default().to_string();
             let mut asked = name(format!("{:?}", request.kind));

@@ -34,7 +34,8 @@ it changes no class; at a divergence `detail.hidden` names `seatN.hand` / `seatN
 and they differ (the hand as a sorted list, the library in order).
 
 An `M` record (the payment a leader made) is read into `game["M"][(k, n)]`, side data like `O`,
-`P` and `U`: it is never part of the pair stream, so it changes no class and no rolling digest. Its
+`P` and `U`: it is never part of the pair stream, so it changes no class and no rolling digest. Where both sides
+wrote any, the first payment made from other sources is the result's `payment_at` ([`payment_at`]). The
 trailing `offer=RRRR:t,…` field (the sources the leader's window offered; XPAY5, report-only) is
 optional, so an `M` record carries 8 or 9 fields after the tag. The header's optional
 `pay=lead|follow` key says which role a trace was written under; a `payment` class
@@ -722,7 +723,29 @@ def compare_game(ga, gb):
     uses = collections.Counter(str(r[3]) for g in (ga, gb) for r in g.get("J", ()))
     if uses:
         res["worked_round"] = dict(sorted(uses.items()))
+    pay = payment_at(ga, gb)
+    if pay:
+        res["payment_at"] = pay
     return _compare_left(res, ga, gb)
+
+
+def payment_at(ga, gb):
+    """The first payment, by `k`, for which the two sides used other sources (#6122): its `k`, seat, purpose and each side's
+    steps and cost; None when all agree or a side wrote no `M`. The order of the steps and the mana each made do not count.
+    A payment only one side wrote is not looked at: the other took the play back (`T`), or asked for nothing."""
+    def by_play(game):
+        out = {}
+        for (k, _), r in sorted(game.get("M", {}).items()):
+            out.setdefault((k, r[3], r[4]), []).append(r)
+        return out
+
+    a, b = by_play(ga), by_play(gb)
+    for key in sorted(a.keys() & b.keys()):
+        for ra, rb in zip(a[key], b[key]):
+            sa, sb = (sorted(s.partition("/")[0] for s in r[6].split(",")) for r in (ra, rb))
+            if sa != sb and "~unknown" not in sa + sb:
+                return {"k": key[0], "seat": key[1], "purpose": key[2], "steps": [ra[6], rb[6]], "cost": [ra[7], rb[7]]}
+    return None
 
 
 def _compare_left(res, ga, gb):

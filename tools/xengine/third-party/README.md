@@ -113,6 +113,11 @@ Of an additional cost with two ways, one that is a behold is taken only when the
 it always and takes the cast back afterwards.
 With `--trace-verbose` a cast or activation that is taken back is a `T` record at the next priority decision
 (`canon_map::Play`; `parity.py` lists its fields): who gave it up, and each question in between with the glue's answer.
+Each payment the glue makes is then an `M` record as gaussian's `--pay-trace` writes one (`canon_map::PaymentNote`): every source
+with the mana it added, permanents tapped and cards exiled for the cost, and what partner B asked at first, which is net of
+floating mana. A cost with hybrid, `{2/c}` or Phyrexian symbols has no place in the field and adds `~unknown`; restricted mana
+is not in partner B's pool row and reads as `000000`. A strict comparison (`parity.py`) of two such traces names the first
+payment from other sources as `payment_at`.
 A fault of partner B's own card data is worked round only for the card `canon_map::KNOWN_FAULTS` names (by a hash of its name; the
 Oracle id is the issue's row of `parity/game-labels.tsv`), and each use is a `J` record. #6129: the legend rule asked over
 copies of a land that is not legendary is answered with no decision; partner B still puts the other copy into the graveyard,

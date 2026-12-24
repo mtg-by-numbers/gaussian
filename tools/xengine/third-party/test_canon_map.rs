@@ -2749,6 +2749,35 @@ fn a_play_taken_back_is_one_line_with_the_questions_in_between() {
     assert_eq!(play.steps.len(), Play::STEPS);
 }
 
+/// #6122: a payment is one `M` record in gaussian's layout: each source with what it added (read off the pool at the next
+/// question), each permanent tapped or card exiled for the cost, what was asked and what floats afterwards.
+#[test]
+fn a_payment_is_one_m_record_with_the_steps_it_took() {
+    let owed = Owed { colored: [0, 1, 0, 0, 0], colorless: 0, generic: 3 };
+    let mut pay = PaymentNote::new(12, 1, 0x3000_0000_0014_0001, Some((&owed, 0)));
+    pay.step(PaymentStepNote::Mana(0x14), &[0; 6]);
+    pay.settle(&[0, 1, 0, 0, 0, 0]);
+    pay.step(PaymentStepNote::Tap(0x200), &[0, 1, 0, 0, 0, 0]);
+    pay.step(PaymentStepNote::Mana(0x115), &[0, 1, 0, 0, 0, 0]);
+    assert!(!pay.confirmed);
+    pay.settle(&[0, 1, 0, 0, 0, 2]);
+    pay.settle(&[0, 1, 0, 0, 0, 9]);
+    pay.step(PaymentStepNote::Confirm, &[0, 1, 0, 0, 0, 2]);
+    assert!(pay.confirmed);
+    let line = pay.line(3, 0, &[0, 0, 0, 0, 0, 1]);
+    assert_eq!(line, "M\t3\t12\t1\t3000000000140001\t0\t0014/010000,~tap:0200,0115/000002\t03/010000\t000001");
+    assert_eq!(trace::parse_pay(&line).unwrap().steps, "0014/010000,~tap:0200,0115/000002");
+    // A payment asked about again after a confirmation (the tap phase of a convoke cast) goes on.
+    pay.step(PaymentStepNote::Exile(0x31), &[0; 6]);
+    assert!(!pay.confirmed && pay.line(3, 1, &[0; 6]).contains(",~exile:0031\t"));
+    // Nothing done but the confirmation, a cost the field cannot hold, a pool past one digit.
+    assert!(PaymentNote::new(0, 0, 0, Some((&owed, 0))).line(0, 0, &[0; 6]).contains("\t-\t03/010000\t"));
+    for cost in [None, Some((&owed, 1))] {
+        let line = PaymentNote::new(0, 0, 0, cost).line(0, 0, &[17, 0, 0, 0, 0, 0]);
+        assert_eq!(trace::parse_pay(&line).map(|m| (m.steps, m.pool)), Ok(("~unknown", "f00000")));
+    }
+}
+
 /// Two shields of one source with the same left are one option of a replacement order (CR 615.7); others stay.
 #[test]
 fn a_twin_of_an_earlier_replacement_is_left_out() {

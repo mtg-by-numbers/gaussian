@@ -13,6 +13,9 @@ Prints one line per game that is not equal and has something to say, or that use
     GID  used       #ISSUE   N equal|different|excluded
                                                 partner B's adapter worked round that fault of its card data N times
                                                 (`J` records); the last word is the comparison's result
+    GID  payment    PURPOSE  k=K seat=S OURS COST | THEIRS COST
+                                                the first payment made from other sources, where both traces have `M`
+                                                records (gaussian's `--pay-trace`, partner B's `--trace-verbose`)
     GID  stopped    REASON   SIDE k=K TEXT      an engine or its adapter stopped (`X` stall, error, refused, panic)
 
 then `# N games used the workaround of #ISSUE, M of them equal`, and `# N TEXT` for each kind of stop, most frequent
@@ -48,6 +51,16 @@ def options(text):
     """{(game, k): option codes} of a verbose trace's `O` rows."""
     rows = (l.split("\t") for l in text.splitlines() if l.startswith("O\t"))
     return {(int(r[1]), int(r[2])): [int(c, 16) for c in r[3].split(",") if c] for r in rows}
+
+
+def payments(text):
+    """{game: {(k, n): `M` row}} of a trace, whose `M` rows `matched.strip` drops."""
+    out = collections.defaultdict(dict)
+    for line in text.splitlines():
+        if line.startswith("M\t"):
+            r = parity.parse_line(line)
+            out[r[1]][(r[2], r[5])] = r
+    return out
 
 
 def table(text):
@@ -122,19 +135,22 @@ def oracle_names(release, ids):
 
 
 def read(gx, tp):
-    """(stops, firsts, used): {game: (reason, side, k, text)}, {game: (gaussian's `D` row at the first difference, its
-    options, partner B's `D` row, partner B's shuffles)} and {(game, issue): (workaround uses, result)}."""
+    """(stops, firsts, used, pays): {game: (reason, side, k, text)}, {game: (gaussian's `D` row at the first difference, its
+    options, partner B's `D` row, partner B's shuffles)}, {(game, issue): (workaround uses, result)} and {game: `payment_at`}."""
     pg = [parity.parse_trace(n, matched.strip(t))["games"] for n, t in (("gaussian", gx), ("third-party", tp))]
     shuffles = collections.defaultdict(list)
     for line in tp.splitlines():
         if line.startswith("R\t"):
             r = parity.parse_line(line)
             shuffles[r[1]].append(r)
-    ours = options(gx)
-    stops, firsts, used = {}, {}, {}
+    ours, paid = options(gx), [payments(t) for t in (gx, tp)]
+    stops, firsts, used, pays = {}, {}, {}, {}
     for g in sorted(set(pg[0]) & set(pg[1])):
         a, b = pg[0][g], pg[1][g]
         res = parity.compare_game(a, b)
+        pay = parity.payment_at(*({"M": p.get(g, {})} for p in paid))
+        if pay:
+            pays[g] = pay
         for issue, n in res.get("worked_round", {}).items():
             used[(g, issue)] = (n, {"identical": "equal", "diverged": "different"}.get(res["status"], res["status"]))
         if res["status"] == "excluded" and res.get("reason") in STOPS:
@@ -146,7 +162,7 @@ def read(gx, tp):
             ra, rb = (s["stream"][i] if i < len(s["stream"]) else ("",) for s in (a, b))
             if ra[0] == rb[0] == "D":
                 firsts[g] = (ra, ours.get((g, ra[2]), []), rb, shuffles[g])
-    return stops, firsts, used
+    return stops, firsts, used, pays
 
 
 def labels(firsts, rows, starts, decks, names):
@@ -169,7 +185,7 @@ def main(argv):
     a = ap.parse_args(argv)
     gids = slurp(a.gids).split() if a.gids else None
     gid = lambda g: gids[g] if gids else str(g)  # noqa: E731
-    stops, firsts, used = read(slurp(a.dir, "gx.trace"), slurp(a.dir, "tp.trace"))
+    stops, firsts, used, pays = read(slurp(a.dir, "gx.trace"), slurp(a.dir, "tp.trace"))
     rows = table(slurp(_HERE, "game-labels.tsv"))
     named = {}
     if firsts:
@@ -179,6 +195,9 @@ def main(argv):
         named = labels(firsts, rows, starts, decks, oracle_names(a.cards, {r[2] for r in rows}))
     out = [(gid(g), "different", "#" + i, o) for g, (i, o) in sorted(named.items())]
     out += [(gid(g), "used", "#" + i, f"{n} {status}") for (g, i), (n, status) in sorted(used.items())]
+    for g, p in sorted(pays.items()):
+        sides = " | ".join(f"{s} {c}" for s, c in zip(p["steps"], p["cost"]))
+        out.append((gid(g), "payment", p["purpose"], f"k={p['k']} seat={p['seat']} {sides}"))
     out += [(gid(g), "stopped", why, f"{side} k={k} {t}") for g, (why, side, k, t) in sorted(stops.items())]
     for r in out:
         print(json.dumps(dict(zip(("gid", "status", "label", "detail"), r))) if a.json else "\t".join(r))
