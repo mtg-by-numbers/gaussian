@@ -27,6 +27,8 @@ use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError, stall};
 use super::Listing;
+pub(super) mod by_x;
+pub(super) mod eased;
 mod targeting;
 pub(super) mod taxed;
 pub(super) mod typed;
@@ -542,8 +544,33 @@ pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     f: FrameRef,
     o: ObjRef,
 ) -> Result<(Pips, Pips, Pips), StepError> {
-    let from = cx.read(f.at as usize + super::FROM, 1) as u8;
-    let (inc, mut red, only) = battlefield_at_total(cx, o, from)?;
+    at_total_with(cx, (f, o), None)
+}
+
+/// [`at_total`] before the targets of `spell` are chosen, for what is announced first (CR 601.2b):
+/// with the most that its targets can take off at the X announced ([`eased::ahead`]).
+pub(super) fn before_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, o): (FrameRef, ObjRef),
+    spell: &Spell<'_>,
+) -> Result<by_x::Mods, StepError> {
+    let ahead = eased::ahead(cx, (f, o), spell)?;
+    let x = cx.read(f.at as usize + super::X_AT, 2) as u16;
+    at_total_with(cx, (f, o), ahead.map(|a| a.at(x)).as_ref())
+}
+
+#[inline]
+fn at_total_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, o): (FrameRef, ObjRef),
+    ahead: Option<&eased::Taken>,
+) -> Result<by_x::Mods, StepError> {
+    let (inc, mut red, only) = battlefield_at_total(cx, (f, o), ahead.map(|a| a.hits))?;
+    if let Some(a) = ahead {
+        for (r, p) in red.iter_mut().zip(a.own) {
+            *r = r.saturating_add(p);
+        }
+    }
     // 601.2f, 708.2a: the spell's own "costs {N} less" joins the battlefield's
     // (absent on a face-down spell, which has no abilities).
     if cx.env.has_casting
@@ -562,12 +589,13 @@ pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Ok((inc, red, only))
 }
 
-/// [`at_total`]'s modifiers of the battlefield's statics alone.
+/// [`at_total`]'s modifiers of the battlefield's statics alone; `ahead`: how often each applies
+/// for targets still to be chosen.
 fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    o: ObjRef,
-    from: u8,
-) -> Result<(Pips, Pips, Pips), StepError> {
+    (f, o): (FrameRef, ObjRef),
+    ahead: Option<targeting::Hits>,
+) -> Result<by_x::Mods, StepError> {
     let prog = cx.env.derive.prog;
     if !prog.has_cost_mods() {
         return Ok(([0; 8], [0; 8], [0; 8]));
@@ -582,10 +610,14 @@ fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if active.is_empty() {
         return Ok(([0; 8], [0; 8], [0; 8]));
     }
-    active.hits = active.target_hits(cx, o)?;
+    active.hits = match ahead {
+        Some(hits) => hits,
+        None => active.target_hits(cx, o)?,
+    };
     let (mut c, e) = active.object_candidate(cx, o)?;
     if active.cast_from {
         // CR 601.2a: the zone the cast frame names.
+        let from = cx.read(f.at as usize + super::FROM, 1) as u8;
         c.sig = with_origin(c.sig, from, None);
     }
     Ok(active.apply(prog, &c, e.as_ref(), None))

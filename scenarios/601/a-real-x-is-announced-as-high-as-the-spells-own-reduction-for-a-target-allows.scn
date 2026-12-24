@@ -1,0 +1,43 @@
+# A real {X}{R} spell at a creature or planeswalker costs {2} less if it has a blue permanent
+# as a target (Oracle id b6d61d96-a56a-4f4c-a196-05e03fe16ed2). It is cast with three lands: X
+# is announced before the target (CR 601.2b, 601.2f). At a blue creature (Oracle id
+# d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca) X = 4 costs {2}{R}, so 4 is offered and 5 is not;
+# after X = 4 a creature of another colour is no target to choose (CR 601.2c, 601.2h).
+scenario a-real-x-is-announced-as-high-as-the-spells-own-reduction-for-a-target-allows
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Spell" oracle b6d61d96-a56a-4f4c-a196-05e03fe16ed2
+def "Stand-in Drake" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Drake" as @drake
+card p1 battlefield "Stand-in Mountain" as @l1
+card p1 battlefield "Stand-in Mountain" as @l2
+card p1 battlefield "Stand-in Mountain" as @l3
+card p1 hand "Stand-in Spell" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+offered amount 0..4
+not-offered amount 5
+
+[actions]
+p1 choose 4
+
+[expect]
+decision p1 choose
+offered target @drake
+not-offered target @bear

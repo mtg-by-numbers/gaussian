@@ -103,7 +103,7 @@ impl Active {
     }
 
     /// Whether a target could make the spell cost less by one of the rows (CR 601.2f).
-    fn eases(&self) -> bool {
+    pub(super) fn eases(&self) -> bool {
         self.by_target & LESS != 0
     }
 

@@ -655,6 +655,27 @@ pub(in crate::control) fn least<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     Ok(None)
 }
 
+/// The X under 64 at which object `v` is a legal target of `t` for the spell in `slot`, a bit each
+/// (CR 107.3a, 601.2c).
+pub(in crate::control) fn at_which<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Target,
+    (slot, seat, src): (u16, u8, u32),
+    v: ObjRef,
+) -> Result<u64, StepError> {
+    cx.pull(ViewId::Chars)?;
+    let proposed = super::super::proposed_spell(cx, slot, src);
+    let (src, colours, q) = super::super::resolve_source_pulled(cx, slot, src);
+    let mut fx = crate::filter_cx::prepare(cx, &t.filter, seat, src, q)?;
+    fx.proposed_spell = proposed;
+    target::legal_x_mask_prepared(cx, t, v.to_u32(), seat, (colours, q), &fx, 0)
+}
+
 /// Whether `t` has a legal candidate at some X (CR 601.2c).
 pub(super) fn spec<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

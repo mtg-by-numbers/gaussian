@@ -1320,6 +1320,18 @@ chooses the cast. Ward, Spellskite and Kira, Great Glass-Spinner are abilities
 (a ward trigger, an activated redirect, a counter trigger), not costs of the
 spell: they act after 601.2i and never enter the total.
 
+A permanent that makes a spell cost less for a target it has (`flag::TARGETING`
+without `flag::INCREASE`), and the spell's own words that do (`TARGETS_MATCH`), count
+before that target is chosen: `costmods::eased`. What is announced before the targets (X,
+the way a symbol is paid) is priced with the choice of targets that takes the
+most off, less what those targets add. Where X says which targets are legal, each X is priced
+by itself with the targets legal at it (`costmods::by_x`), so an X that nothing pays between two
+that can be paid is not offered; an X that only a tax on every target leaves unpaid still is. The
+walk over the targets leaves out what can do no better than what it has. It looks at most at 1,536
+objects and keeps at most 8 different ways to change the cost; past either all that some target
+could take off counts, so nothing payable is hidden. A word whose number of targets is chosen
+first ("any number of") takes nothing off. CR 601.2b, 601.2c, 601.2f.
+
 A static of another player's permanent that makes a spell cost more for a target
 it has (`flag::TARGETING` with `flag::INCREASE`) is asked of the judge (above):
 `costmods::taxed`. The target decision puts the total with that target's added

@@ -34,6 +34,11 @@ fn once(flags: u16) -> bool {
         || gx_state::mutant::on("cost-targets-counted-once")
 }
 
+/// How much mana `pips` is, of any kind.
+pub(super) fn mana(pips: &Pips) -> i32 {
+    pips.iter().map(|p| i32::from(*p)).sum()
+}
+
 /// How often each kept row applies for the spell's targets, at its row's place.
 pub(super) type Hits = [u8; MAX_ACTIVE];
 
@@ -64,6 +69,16 @@ impl Delta {
         of(&mut self.only, &d.only);
         self
     }
+}
+
+/// What a target that passes the filter of a row does: nothing for a row that does not read
+/// targets, adds to the cost, or takes off it once in all or for each target.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Gain {
+    None,
+    Adds,
+    Once,
+    Each,
 }
 
 /// The [`flag::TARGETING`] modifiers among the kept rows, each at its row's place.
@@ -105,6 +120,37 @@ impl Active {
                 .filter(|m| m.flags & flag::TARGETING != 0);
         }
         mods
+    }
+
+    /// How much mana a target takes off the cost by each kept row: less than 0 for one that adds,
+    /// and at least 1 for one that gives the spell another way to pay.
+    pub(super) fn takes_off(&self, prog: &dyn Program) -> [i32; MAX_ACTIVE] {
+        let mut out = [0; MAX_ACTIVE];
+        for ((out, m), row) in out.iter_mut().zip(self.targeting(prog)).zip(&self.rows) {
+            if let Some(m) = m {
+                let off = mana(&m.pips) * i32::from(row.scale);
+                *out = if m.flags & flag::INCREASE == 0 {
+                    off + i32::from(m.grant != 0)
+                } else {
+                    -off
+                };
+            }
+        }
+        out
+    }
+
+    /// What a target does by each kept row.
+    pub(super) fn gains(&self, prog: &dyn Program) -> [Gain; MAX_ACTIVE] {
+        let mut out = [Gain::None; MAX_ACTIVE];
+        for (out, m) in out.iter_mut().zip(self.targeting(prog)) {
+            *out = match m {
+                None => Gain::None,
+                Some(m) if m.flags & flag::INCREASE != 0 => Gain::Adds,
+                Some(m) if once(m.flags) => Gain::Once,
+                Some(_) => Gain::Each,
+            };
+        }
+        out
     }
 
     /// Counts the target `r` in `hits` for each row of `mods` whose filter it passes.
