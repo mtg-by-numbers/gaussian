@@ -402,6 +402,41 @@ fn the_seeded_boards_list_what_they_can_pay_shard_a() {
     check_limits("corpus", &b);
 }
 
+/// The board of `seed` (#6571), whose payable cast or activation is listed only because the payment
+/// judge is asked: a source or a card that two costs want, given to the wrong one by the count of the
+/// mana. Every payable play is listed, and every listed one completes (CR 601.2g, 601.2h, 602.2b,
+/// 605.3a). A test for each seed, as one takes seconds in a debug build.
+fn lists_what_it_can_pay(seed: u64) {
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => {
+            return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    let mut b = Boards::default();
+    boards::run(&pool, &offers::corpus::CORPUS, seed..=seed, 300, &mut b);
+    assert_eq!(b.played, 1);
+    let found: Vec<_> = b.found.iter().filter(|(_, f)| f.kind != "ONEOPT").collect();
+    assert!(found.is_empty(), "replay: offers --boards --first {seed} --seeds 1 --min: {found:?}");
+    check_limits("corpus-unlisted", &b);
+}
+
+#[test]
+fn the_board_that_listed_too_little_lists_what_it_can_pay_6559() {
+    lists_what_it_can_pay(6559);
+}
+
+#[test]
+fn the_board_that_listed_too_little_lists_what_it_can_pay_6996() {
+    lists_what_it_can_pay(6996);
+}
+
+#[test]
+fn the_board_that_listed_too_little_lists_what_it_can_pay_8909() {
+    lists_what_it_can_pay(8909);
+}
+
 /// Boards of the tap-cost card set (`offers --boards --taps`, #6735): seeds whose activation or cast
 /// automatic payment undid by spending what a tap cost still needed, or by giving up what another
 /// source had to tap (CR 601.2g, 601.2h, 602.2b).

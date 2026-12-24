@@ -51,6 +51,10 @@ enum Cost {
     Counter,
     /// Nothing, and only while you control a creature with toughness 1 or greater.
     WhileSound,
+    /// Sacrifice two creatures.
+    SacrificeTwo,
+    /// Tap two untapped creatures.
+    TapTwo,
 }
 
 /// How much mana an ability adds, read when it resolves (CR 605.3b).
@@ -95,6 +99,7 @@ const CREATURE: Cost = Cost::Sacrifice(ty::CREATURE);
 const ARTIFACT: Cost = Cost::Sacrifice(ty::ARTIFACT);
 const B: Pool = [1, 0, 0, 0];
 const BB: Pool = [2, 0, 0, 0];
+const R: Pool = [0, 1, 0, 0];
 const RR: Pool = [0, 2, 0, 0];
 const G: Pool = [0, 0, 1, 0];
 const GGG: Pool = [0, 0, 3, 0];
@@ -106,7 +111,7 @@ const CC: Pool = [0, 0, 0, 2];
 const PLAIN: usize = 19;
 
 /// The invented cards.
-static CARDS: [Card; PLAIN + 7] = [
+static CARDS: [Card; PLAIN + 7 + 7] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -133,6 +138,13 @@ static CARDS: [Card; PLAIN + 7] = [
     card("BRIAR", ty::CREATURE, &[act(false, Cost::Counter, G)]),
     card("SCALE", ty::ARTIFACT, &[act(false, Cost::SacrificeSound, B)]),
     card("VAULT", ty::LAND, &[Act { fee: 1, ..act(true, Cost::WhileSound, BB) }]),
+    card("MAW", ty::CREATURE, &[act(false, CREATURE, R)]),
+    card("PYRE", ty::LAND, &[act(true, CREATURE, R)]),
+    card("CRYPT", ty::LAND, &[act(true, CREATURE, BB)]),
+    card("GHOUL", ty::CREATURE, &[act(true, CREATURE, BB)]),
+    card("ALTAR", ty::ARTIFACT, &[act(false, Cost::SacrificeTwo, GGG)]),
+    card("POLLEN", ty::CREATURE, &[act(true, Cost::TapCreature, B)]),
+    card("BRACE", ty::ARTIFACT, &[act(false, Cost::TapTwo, B)]),
 ];
 
 /// The spell: only its mana, or with convoke, or with "as an additional cost, sacrifice a creature".
@@ -199,6 +211,12 @@ fn activate(cards: &[usize], at: At, p: usize, a: &Act) -> Vec<At> {
         (0..cards.len()).filter(move |&q| at.gone & 1 << q == 0 && CARDS[cards[q]].types & t != 0)
     };
     let lose = |q: usize| At { gone: s.gone | 1 << q, yard: s.yard + 1, ..s };
+    let idle = |q: &usize| s.tapped & 1 << q == 0;
+    let two = |from: Vec<usize>| {
+        let sets = 0..1u8 << cards.len();
+        let all = from.iter().fold(0u8, |m, q| m | 1 << q);
+        sets.filter(move |m| m.count_ones() == 2 && m & !all == 0)
+    };
     match a.cost {
         Cost::None => vec![s],
         Cost::Itself => vec![lose(p)],
@@ -209,6 +227,12 @@ fn activate(cards: &[usize], at: At, p: usize, a: &Act) -> Vec<At> {
         Cost::TapCreature => of(ty::CREATURE)
             .filter(|q| s.tapped & 1 << q == 0)
             .map(|q| At { tapped: s.tapped | 1 << q, ..s })
+            .collect(),
+        Cost::SacrificeTwo => two(of(ty::CREATURE).collect())
+            .map(|m| At { gone: s.gone | m, yard: s.yard + 2, ..s })
+            .collect(),
+        Cost::TapTwo => two(of(ty::CREATURE).filter(idle).collect())
+            .map(|m| At { tapped: s.tapped | m, ..s })
             .collect(),
         Cost::Discard if s.hand > 0 => vec![At { hand: s.hand - 1, yard: s.yard + 1, ..s }],
         Cost::ExileFromYard if s.yard > 0 => vec![At { yard: s.yard - 1, ..s }],
@@ -432,6 +456,43 @@ fn three_sources_are_listed_as_they_pay() {
     let (wrong, asked) = search(&deal(60, 2, (3, 3)));
     assert!(asked > 20_000, "{asked}");
     hold(&wrong, known::THREES);
+}
+
+/// Boards on which a count of the mana that gives each permanent to one cost, in slot order, misses a
+/// payment (#6653; the last two #6588): the spell, and the permanents.
+const CONTESTED: &[(Mode, &[&str])] = &[
+    // A land that must leave its own sacrifice ability unused.
+    (Mode::Plain, &["SPIRE", "PLINTH", "HUSK", "HUSK"]),
+    // Two outlets read before the land whose cost needs the one creature.
+    (Mode::Plain, &["SPIRE", "PLINTH", "CENSER", "HUSK"]),
+    // An outlet that is a creature: it can give itself up, or be given up.
+    (Mode::Plain, &["PLINTH", "MAW", "HUSK"]),
+    // Three outlets of different mana.
+    (Mode::Plain, &["PLINTH", "CENSER", "FEN", "HUSK"]),
+    (Mode::Plain, &["PLINTH", "CENSER", "PYRE", "HUSK", "HUSK"]),
+    // A cost of two creatures beside a cost of one.
+    (Mode::Plain, &["PLINTH", "ALTAR", "HUSK", "HUSK"]),
+    // Two sources that each need a creature the outlet reads first.
+    (Mode::Plain, &["PLINTH", "CRYPT", "CRYPT", "HUSK", "HUSK"]),
+    (Mode::Plain, &["PLINTH", "GHOUL", "GHOUL"]),
+    // A cost that taps two creatures, both counted for their own mana.
+    (Mode::Plain, &["BRACE", "MOSS", "MOSS"]),
+    // A creature tapped for another one's mana, or for its own, does not convoke too.
+    (Mode::Convoke, &["POLLEN", "MOSS"]),
+];
+
+/// CR 601.2g, 601.2h, 605.3a, 118.3, 702.51a (#6653, #6588): each of [`CONTESTED`] is listed exactly
+/// as it pays, in every slot order.
+#[test]
+fn sources_that_want_the_same_creature_are_listed_as_they_pay() {
+    let at = |n: &&str| CARDS.iter().position(|c| c.name == *n).unwrap();
+    let (table, mut wrong, mut asked) = (engine::Table::new(LIFE.into()), Wrong::new(), 0);
+    for (mode, names) in CONTESTED {
+        let cards: Vec<usize> = names.iter().map(at).collect();
+        asked += board(&table, (&cards, &cards), *mode, &mut wrong);
+    }
+    assert!(asked > 5_000, "{asked}");
+    hold(&wrong, &[]);
 }
 
 /// CR 118.9, 601.2g, 601.2h (#6407): an alternative cost that taps an artifact, on every pair and some

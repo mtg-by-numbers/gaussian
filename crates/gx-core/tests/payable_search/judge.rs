@@ -61,6 +61,7 @@ fn uses(cards: &[usize], convoke: bool) -> Vec<Use> {
             Cost::TwoLife => u.life = 2,
             // The question of the engine holds these; none of the boards here has one.
             Cost::Counter | Cost::SacrificeSound | Cost::WhileSound => unreachable!(),
+            Cost::SacrificeTwo | Cost::TapTwo => unreachable!(),
         }
         u
     };
