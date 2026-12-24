@@ -66,21 +66,26 @@ pub(super) fn entry_seat<G: EmitStore + ?Sized>(
     prog.entry_counter_seat(ctl, owner)
 }
 
-/// Whether `rows` stages a layer-6 `Op::RemoveAll` `CeAdd` scoped to `me` in
+/// Whether `rows` stages a layer-6 `Op::RemoveAll` `CeAdd` scoped to `me` (any object: `None`) in
 /// the same batch (CR 611.2e, 613.1f, 614.12).
 #[inline]
 pub(super) fn staged_remove_all(
     prog: &dyn Program,
     rows: &[Event],
     payload: &[u16],
-    me: u32,
+    me: Option<u32>,
 ) -> bool {
     !payload.is_empty() && staged_remove_all_slow(prog, rows, payload, me)
 }
 
 #[cold]
 #[inline(never)]
-fn staged_remove_all_slow(prog: &dyn Program, rows: &[Event], payload: &[u16], me: u32) -> bool {
+fn staged_remove_all_slow(
+    prog: &dyn Program,
+    rows: &[Event],
+    payload: &[u16],
+    me: Option<u32>,
+) -> bool {
     use gx_view::ce::part::{Op, layer};
     rows.iter().any(|r| {
         r.kind == K::CeAdd as u8
@@ -88,7 +93,7 @@ fn staged_remove_all_slow(prog: &dyn Program, rows: &[Event], payload: &[u16], m
                 .get(r.a as usize..)
                 .and_then(gx_state::event::emit::record_from_words)
                 .is_some_and(|rec| {
-                    rec.scope == me
+                    me.is_none_or(|o| rec.scope == o)
                         && (rec.part..rec.part.saturating_add(gx_view::ce::RECORD_PARTS))
                             .map_while(|i| prog.part(rec.routine, i))
                             .any(|p| p.op == Op::RemoveAll && p.layer == layer::L6)

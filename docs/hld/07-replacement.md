@@ -275,9 +275,25 @@ left out of the order and not applied (`gx-core::replace::alike`; CR 616.1f). It
 "Instead create one of each" of several tokens is one effect and one entry
 (`gx-core::replace::each_token`; CR 614.1a). When it applies, it takes every
 creation row of the event it meets, not only the one at the cursor, and is spent
-for all rows that player creates (CR 614.5). Because it takes the whole event,
-an effect that competes with it on a later row is ordered against it first
-(CR 616.1).
+for all rows that player creates (CR 614.5).
+
+**The creation of tokens** (`gx-core::replace::creation`; CR 111.1, 614.1a,
+616.1, 616.1g). The tokens one player creates at once are one event over several
+rows. At the first of them, phase 1 finds the effects on the creation over all of
+them ("twice that many", "plus an additional", "instead create"), has that player
+order them, and applies each once, to every token it meets. The tokens of another
+player are an event of their own. Only when none is left does phase 1 look at how
+the token of a row enters, which is an event inside the creation: it stages the
+token's own entry and what permanents add to it, for the token that is created
+(`gx-core::act::entering::late`), and then asks for the effects on that entry
+("enters tapped"). A suspended batch saves nothing for this. Rows before the
+cursor have their entry and rows after it do not, and at the cursor the entries
+the question offers tell which of the two it is about.
+
+Two entries are still staged with the batch, for the token first meant: one that
+asks something before phase 1 (read ahead, riot, devour, entering as a copy;
+issue 7045), and those of a batch that takes all abilities away as its objects
+enter (CR 613.1f).
 
 **Decider** (CR 616.1):
 
@@ -736,6 +752,7 @@ tested commanders). **Slots** costs O(sources + S/64) and never O(S);
 |---|---|---|
 | Two replacements each want to apply first | 616.1 | decider chooses; one application per probe |
 | One replaces a destruction, one the move contained in it | 616.1g, 614.8 | the first; the second waits until no effect on the destruction is left (`qual::destruction_first`) |
+| One changes a token creation, one how the token enters | 616.1g, 614.12 | the first; the entry is staged for the token created, after the last effect on the creation (`replace::creation`) |
 | Replacement source leaves during the event | 614.4 | entries are fixed at the probe; a later probe sees the refreshed index |
 | A replacement would apply to its own output | 614.5 | `applied` inherited by modified and instead events |
 | "Can't" and a replacement on the same event | 614.17c | class can't wins; only the inline self-replacement already ran |

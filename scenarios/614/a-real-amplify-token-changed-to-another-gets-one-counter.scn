@@ -1,0 +1,41 @@
+# CR 614.5, 616.1g, 702.38a: as with riot, but with no card to reveal amplify leaves no mark in
+# the batch:
+# Card D (Oracle id 9e2adca5-f39c-4a09-bcce-8238ebac2c4a) copies Card C (Oracle id
+# 7fc60ae2-75fc-49e1-9d56-aa5a43844210), Card A (Oracle id 61fbaaf2-4286-4e9a-b9cb-aa31262b596a)
+# makes the token another one, and Card B (Oracle id cf612cbe-7af8-48fd-875e-a669e05cfb49) puts one
+# counter on it.
+scenario a-real-amplify-token-changed-to-another-gets-one-counter
+cites 614.5 616.1g 702.38a
+source cr-rule 614.5
+seats 4
+format commander
+def "Card A" oracle 61fbaaf2-4286-4e9a-b9cb-aa31262b596a
+def "Card B" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
+def "Card C" oracle 7fc60ae2-75fc-49e1-9d56-aa5a43844210
+def "Card D" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 battlefield "Card A" as @a0
+card p1 battlefield "Card B" as @a1
+card p1 battlefield "Card C" as @src
+card p1 hand "Card D" as @sp
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sp target @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+tokens p1 1 creature
+events AddCounters 1
+decision p1 priority

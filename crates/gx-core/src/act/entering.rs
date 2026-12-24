@@ -85,6 +85,7 @@ pub(crate) mod chosen;
 pub(crate) mod copying;
 mod gate;
 pub(crate) mod grant;
+pub(crate) mod late;
 pub(crate) mod meld;
 pub(crate) mod own;
 mod prepared;
@@ -483,8 +484,15 @@ where
         rows.push(Event { batch, ..ev })?;
     }
     let mut choosing = hosting;
+    // CR 616.1g: how a created token enters is settled in phase 1.
+    let which = if late::at_once(pcx.prog, rows.rows(), payload, scan.no_abilities()) {
+        rows.entered = Rows::ALL;
+        Which::All
+    } else {
+        Which::Early
+    };
     if scan.has_entries() {
-        choosing |= apply(g, d, pcx, rows, payload, scan)?;
+        choosing |= apply(g, d, pcx, (rows, payload), (scan, which), &mut None)?;
     }
     if scan.0 & Scan::TURNS != 0 {
         choosing |= turn::apply(g, d, pcx, rows)?;
@@ -573,18 +581,71 @@ pub(super) fn insert_counter(
     )
 }
 
+/// Stages at `at`, behind the counters the object `me` of move `ev` (row `i`, slot `si`) enters
+/// with, what else its own entry does; returns the row after it.
+fn after_counters<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rows: &mut Rows<'_>,
+    (i, mut at, si, me): (usize, usize, usize, u32),
+    ev: &Event,
+    own: Option<gx_prog::enter::Entry>,
+) -> Result<usize, ReplError> {
+    let Some(e) = own else {
+        return Ok(at);
+    };
+    // CR 702.30a: an echo permanent is due for the controller it enters
+    // under, after its counters.
+    if e.flags & gx_prog::enter::flags::ECHO != 0
+        && let Some(seat) = chosen::chooser_in(g, rows.rows(), at, me)
+    {
+        insert(rows, at, echo::seat_row(me, seat, ev.batch))?;
+        at += 1;
+    }
+    // CR 723.3a, 614.1c: designated in the batch that makes it, with its copy.
+    if e.prepared {
+        at = prepared::rows(g, prog, rows, (at, si, me, ev))?;
+    }
+    // CR 702.145b, 702.145d: a day or night face enters in its face for the designation.
+    if e.bound != 0 {
+        at = bound::rows(g, rows, (i, at, e.bound))?;
+    }
+    Ok(at)
+}
+
+/// Which entering moves [`apply`] rewrites.
+#[derive(Clone, Copy)]
+enum Which {
+    /// Every one.
+    All,
+    /// All but the creations whose entries wait ([`late`]).
+    Early,
+    /// The one at this row.
+    Row(usize),
+}
+
+impl Which {
+    /// The rows it looks at first and up to, of `n`.
+    const fn span(self, n: usize) -> (usize, usize) {
+        match self {
+            Self::All | Self::Early => (0, n),
+            Self::Row(at) => (at, at + 1),
+        }
+    }
+}
+
 /// Rewrites every staged move of `rows` whose card has an own entry or that
 /// receives entering counters from a permanent's grant (CR 614.1c, 614.1d,
 /// 614.12, 122.6), before `replace::own_first` and any probe. Returns whether
 /// some entering move poses an "as this enters" choice (CR 614.12, 607.2).
 #[inline(never)]
-fn apply<G: EmitStore + Source>(
+fn apply<'a, G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-    rows: &mut Rows<'_>,
-    payload: &[u16],
-    scan: Scan,
+    pcx: &mut PullCx<'a>,
+    (rows, payload): (&mut Rows<'_>, &[u16]),
+    (scan, which): (Scan, Which),
+    granters: &mut Option<grant::Granters<'a>>,
 ) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
@@ -592,14 +653,12 @@ where
     let (has_grants, no_abilities) = (scan.has_grants(), scan.no_abilities());
     let has_entries = pcx.prog.has_entries() || pcx.prog.has_turn_entries();
     let mut defer = None;
-    let mut granters = if has_grants {
-        Some(grant::Granters::read(g, d, pcx)?)
-    } else {
-        None
-    };
+    if has_grants && granters.is_none() {
+        *granters = Some(grant::Granters::read(g, d, pcx)?);
+    }
     let mut choosing = false;
-    let mut i = 0;
-    while i < rows.n {
+    let mut i = which.span(0).0;
+    while i < which.span(rows.n).1 {
         let entry = bound::entering(g, pcx.prog, rows, i, (has_entries, has_grants))?;
         let Some((ev, si, own_entry)) = entry else {
             i += 1;
@@ -613,7 +672,7 @@ where
         let suppressed = no_abilities
             || (down.is_some() && !face_down_entry_kept())
             || (own_entry.is_some()
-                && (own::staged_remove_all(pcx.prog, rows.rows(), payload, me)
+                && (own::staged_remove_all(pcx.prog, rows.rows(), payload, Some(me))
                     || remove_all::check(g, d, pcx, (si, mf, 0), &ev)?));
         let own_entry = own_entry.filter(|_| !suppressed);
         if own_entry.is_none() && !has_grants {
@@ -630,6 +689,8 @@ where
             at += 1;
         }
         let mut acc: grant::Counters = [(0, 0); grant::KINDS];
+        let before = (at, rows.n);
+        let (was, asked) = ((rows.result, defer), choosing);
         if let Some(e) = own_entry {
             let chose;
             let mut a = (&mut acc, &mut defer);
@@ -648,21 +709,11 @@ where
             insert_counter(rows, at, ev.batch, me, seat, (id, n))?;
             at += 1;
         }
-        // CR 702.30a: an echo permanent is due for the controller it enters
-        // under, after its counters.
-        if own_entry.is_some_and(|e| e.flags & gx_prog::enter::flags::ECHO != 0)
-            && let Some(seat) = chosen::chooser_in(g, rows.rows(), at, me)
-        {
-            insert(rows, at, echo::seat_row(me, seat, ev.batch))?;
-            at += 1;
-        }
-        // CR 723.3a, 614.1c: designated in the batch that makes it, with its copy.
-        if own_entry.is_some_and(|e| e.prepared) {
-            at = prepared::rows(g, pcx.prog, rows, (at, si, me, &ev))?;
-        }
-        // CR 702.145b, 702.145d: a day or night face enters in its face for the designation.
-        if let Some(e) = own_entry.filter(|e| e.bound != 0) {
-            at = bound::rows(g, rows, (i, at, e.bound))?;
+        at = after_counters(g, pcx.prog, rows, (i, at, si, me), &ev, own_entry)?;
+        if late::not_now(which, rows, (i, at)) {
+            at = late::unstage(rows, i, before);
+            *rows.ev.get_mut(i).ok_or(ReplError::Staging)? = ev;
+            ((rows.result, defer), choosing) = (was, asked);
         }
         i = at;
     }

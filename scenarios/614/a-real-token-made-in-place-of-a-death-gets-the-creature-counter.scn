@@ -1,0 +1,38 @@
+# CR 614.12, 616.1g: Card D (Oracle id 99915b5a-5092-4900-8824-6de2aab1b2c1) kills a creature and
+# Card A (Oracle id e1cfd1cb-44a5-429f-a5c1-e6d29bad1c71) makes a token in place of its death. Card B
+# (Oracle id cf612cbe-7af8-48fd-875e-a669e05cfb49) puts a counter on the token as it enters.
+scenario a-real-token-made-in-place-of-a-death-gets-the-creature-counter
+cites 614.12 616.1g
+source cr-rule 614.12
+seats 4
+format commander
+tag replace token counters oracle
+def "Card A" oracle e1cfd1cb-44a5-429f-a5c1-e6d29bad1c71
+def "Card B" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 99915b5a-5092-4900-8824-6de2aab1b2c1
+
+[setup]
+card p1 battlefield "Card A" as @maker
+card p1 battlefield "Card B" as @counter
+card p2 battlefield "Card C" as @one
+card p1 hand "Card D" as @spell
+mana p1 {1}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 battlefield 3
+events AddCounters 1

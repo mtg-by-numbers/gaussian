@@ -23,7 +23,7 @@ mod apnap;
 pub(crate) mod chance;
 mod contest;
 mod counters;
-mod creation;
+pub(crate) mod creation;
 mod damage_amount;
 mod damage_to;
 mod each_token;
@@ -149,9 +149,18 @@ pub struct Rows<'a> {
     pub n: usize,
     /// The batch's [`result`] bits.
     pub result: u8,
+    /// The slot of the created token at the cursor when the rows of its entry are staged
+    /// ([`entering::late`]); [`Rows::ALL`] when the batch was staged with every token's, else
+    /// [`Rows::NONE`]. Not saved.
+    pub(crate) entered: u32,
 }
 
 impl<'a> Rows<'a> {
+    /// No token's slot.
+    pub(crate) const NONE: u32 = u32::MAX;
+    /// Every token.
+    pub(crate) const ALL: u32 = u32::MAX - 1;
+
     /// An empty batch over `Scratch`'s `buf` (resets `n` and `result` only:
     /// every reader is bounded by `n` and [`push`] writes both `ev[i]` and
     /// `applied[i]`).
@@ -161,6 +170,7 @@ impl<'a> Rows<'a> {
             applied: buf.applied,
             n: 0,
             result: 0,
+            entered: Self::NONE,
         }
     }
 

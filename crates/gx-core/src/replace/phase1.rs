@@ -12,6 +12,7 @@ use super::{
     advance_plain, alike, apply_entry, creation, each_token, narrow, owner_of, probe, protection,
     result, rider, shield_answer_ok,
 };
+use crate::act::entering::late::Late;
 use crate::act::shuffle::ShuffleSource;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_view::derive::{Buffer, Source, View};
@@ -42,7 +43,8 @@ enum Pass {
     Done,
     Choose(Phase1),
     Damage(usize),
-    /// The row creates a token: the effects on the creation come first (CR 616.1g).
+    /// The row creates a token: the effects on the creation, then how it enters, come first (CR
+    /// 616.1g).
     Creation(usize, Option<Chosen>),
 }
 
@@ -65,7 +67,8 @@ where
         }
         rows.result &= !(result::OWN_DEFERRED | result::OWN_APPLIED);
     } else {
-        let mut settled = creation::NONE;
+        let mut settled = rows.entered;
+        let mut entries = Late::new();
         while cursor < rows.n {
             // The pull refreshes `chars` first; both are then read shared.
             repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
@@ -78,7 +81,8 @@ where
                 Pass::Damage(at) => cursor = advance(g, d, pcx, rows, at)?,
                 Pass::Creation(at, answer) => {
                     (cursor, chosen) = (at, answer);
-                    if let Some(ask) = creation::settle((g, d, pcx), rows, (at, &mut chosen), shuf)?
+                    if let Some(ask) =
+                        creation::settle((g, d, pcx), rows, (at, &mut chosen), shuf, &mut entries)?
                     {
                         return Ok(ask);
                     }
@@ -351,7 +355,8 @@ where
     G::Derived: Buffer,
 {
     let mut stale = true;
-    let mut settled = creation::NONE;
+    let mut settled = rows.entered;
+    let mut entries = Late::new();
     while cursor < rows.n {
         if stale {
             repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
@@ -366,7 +371,7 @@ where
         }
         if each_token::creates(&ev) && settled != creation::slot(&ev) {
             let at = (cursor, &mut chosen);
-            if let Some(ask) = creation::settle((g, d, pcx), rows, at, shuf)? {
+            if let Some(ask) = creation::settle((g, d, pcx), rows, at, shuf, &mut entries)? {
                 return Ok(Some(ask));
             }
             settled = creation::made(rows, cursor);

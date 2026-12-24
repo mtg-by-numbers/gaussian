@@ -1,0 +1,49 @@
+# An effect creates a token copy of a creature whose controller chooses a creature type as it enters, and another
+# effect doubles the tokens (CR 614.1a). Each token enters by itself, so its controller chooses for each
+# (CR 614.12, 616.1g).
+scenario a-doubled-token-asks-for-its-own-creature-type
+cites 616.1g 614.12 614.1a
+source cr-rule 616.1g
+seats 4
+format commander
+tag replace token doubler copy oracle
+def "Card Auto" oracle 53c730c6-2f8c-4af8-b400-b9d573a71e60
+def "Card Copier" oracle 76b709ae-5765-4b7a-99c9-89eade7c8cb8
+def "Card Doubler" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+
+[setup]
+card p1 battlefield "Card Auto" as @it
+card p1 battlefield "Card Doubler"
+card p1 hand "Card Copier" as @s
+mana p1 {4}{U}{U}{1}
+await @t "Card Auto"
+await @u "Card Auto"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @it
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Goblin
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Elf
+
+[expect]
+decision p1 priority main1
+tokens p1 2 creature
