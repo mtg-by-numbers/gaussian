@@ -108,7 +108,7 @@ fn try_list_acts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     {
         return try_list_with_held(cx, seat, cls, sink, af);
     }
-    list_except(cx, seat, (cls, false), Bar::NONE, None, sink, af)
+    list_except(cx, seat, (cls, false), &Bar::NONE, None, sink, af)
 }
 
 #[cold]
@@ -127,10 +127,18 @@ fn try_list_with_held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         fit = others::try_collect(cx, seat, &mut held)?;
     }
     if fit {
-        list_except(cx, seat, (cls, false), Bar::NONE, Some(&mut held), sink, af)?;
+        list_except(
+            cx,
+            seat,
+            (cls, false),
+            &Bar::NONE,
+            Some(&mut held),
+            sink,
+            af,
+        )?;
         held.flush(u32::MAX, sink);
     } else {
-        list_except(cx, seat, (cls, false), Bar::NONE, None, sink, af)?;
+        list_except(cx, seat, (cls, false), &Bar::NONE, None, sink, af)?;
         hand::try_list(cx, seat, sink)?;
         if cx.env.any_player {
             others::try_list(cx, seat, sink)?;
@@ -139,13 +147,14 @@ fn try_list_with_held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(())
 }
 
-/// [`try_list`] leaving out what `bar` bars.
+/// [`try_list`] leaving out what `bar` bars. A [`Bar`] holds a slot set, too wide to
+/// copy at every ability, so the walk reads the one its caller has.
 #[inline]
 fn list_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (cls, paying): (u8, bool),
-    bar: Bar,
+    bar: &Bar,
     held: Option<&mut crate::legal::Held>,
     sink: &mut Sink,
     af: &mut Afford,
@@ -170,7 +179,7 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (cls, paying): (u8, bool),
-    bar: Bar,
+    bar: &Bar,
     mut held: Option<&mut crate::legal::Held>,
     sink: &mut Sink,
     af: &mut Afford,
@@ -227,7 +236,7 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 fn list_plain_fast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, card, face, i): (u8, u16, u16, u8, u8),
-    (cls, bar): (u8, Bar),
+    (cls, bar): (u8, &Bar),
     (track, af, sink): (&mut super::potential::MultiTrack, &mut Afford, &mut Sink),
 ) -> Option<bool> {
     let key = plain::key(card, face, i);
@@ -254,7 +263,7 @@ fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, i, more): (u8, u16, u8, bool),
     (cls, paying, at, pre_ok): (u8, bool, Option<(u16, u8)>, bool),
-    bar: Bar,
+    bar: &Bar,
     (past, track, af, sink): (
         &mut plain::Past,
         &mut super::potential::MultiTrack,
@@ -344,7 +353,7 @@ pub(crate) fn try_list_paying_bar<
         cx,
         seat,
         (crate::legal::class::MANA, true),
-        bar,
+        &bar,
         None,
         sink,
         &mut af,
