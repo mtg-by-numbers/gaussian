@@ -25,6 +25,7 @@ pub mod monitors;
 pub mod order;
 pub mod shadow;
 pub mod taps;
+mod twice;
 pub mod under;
 pub mod windows;
 
@@ -65,6 +66,12 @@ pub trait Arena {
     /// for a game that cannot say.
     fn free_mana(&self, _: u32) -> bool {
         false
+    }
+    /// The position as one number, without what only counts answers, and its size, which grows with
+    /// each open frame; `None` for a game that cannot say, whose searches then keep no positions
+    /// (`--memo`).
+    fn key(&mut self) -> Option<(u128, usize)> {
+        None
     }
     /// Whether the two stores are equal.
     fn same(&self, other: &Self) -> bool;
@@ -186,7 +193,40 @@ struct Ones {
     first: Option<Vec<One>>,
     /// The first capacity stall an answer on any path walked ran into (#6666).
     stall: Option<String>,
+    /// `--memo`: the positions entered, at most [`KEPT`]. A second way into one adds nothing: what
+    /// the first found (a full budget and an error too) is part of the search's end already.
+    seen: BTreeSet<(u128, u8, u8)>,
+    /// The size of the first position entered.
+    size: usize,
 }
+
+impl Ones {
+    /// Whether `work`, which poses `d`, was entered before or is too deep; notes it if not.
+    fn again<A: Arena>(&mut self, work: &mut A, d: &Decision) -> bool {
+        let Some((k, size)) = work.key() else {
+            return false;
+        };
+        let k = (k, d.kind as u8, d.topic as u8);
+        if self.size == 0 {
+            self.size = size;
+        }
+        if size > self.size + DEEP || self.seen.contains(&k) {
+            return true;
+        }
+        if self.seen.len() < KEPT {
+            self.seen.insert(k);
+        }
+        false
+    }
+}
+
+/// How much a position may grow over the first one: ten mana abilities open inside each other. An
+/// ability that pays for itself again and again would make endless new positions. Paying for one
+/// with its own mana gains nothing, so what is deeper is not looked at.
+const DEEP: usize = 10 * 96;
+
+/// The most positions a search keeps.
+const KEPT: usize = 4_000_000;
 
 /// [`search`], and with it the decisions the first completing path poses with exactly one
 /// legal option (#6499; not `ABANDON` alone, a dead end), each kind and topic once. Run on a
@@ -209,6 +249,9 @@ pub fn search_ones<A: Arena>(
     found.dedup();
     (v, found, ones.stall)
 }
+
+/// Whether `--memo` keeps the positions a search entered.
+pub static MEMO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether `--trace` prints each node `search_from` visits.
 pub static TRACE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -272,6 +315,9 @@ fn walk<A: Arena>(
         } else {
             order::finish(start, work, d0, path, codes)
         };
+    }
+    if MEMO.load(std::sync::atomic::Ordering::Relaxed) && ones.again(work, &d) {
+        return Verdict::Failed;
     }
     let listed = work.list(&d);
     if trace {
@@ -673,6 +719,9 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
     let mut r = Report::default();
     let only = has("--decision").then(|| get("--decision", 0));
     r.under_cap = has("--under").then(|| get("--decisions", 5));
+    if has("--memo") {
+        MEMO.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     if has("--trace") {
         TRACE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
@@ -795,6 +844,16 @@ fn boards_cli(
         &herd::HERD
     } else if has("--hands") {
         &hands::HANDS
+    } else if has("--twice-yard") {
+        &twice::YARD
+    } else if has("--twice-life") {
+        &twice::LIFE
+    } else if has("--twice-fed") {
+        &twice::FED
+    } else if has("--twice-tap") {
+        &twice::TAP
+    } else if has("--twice-eased") {
+        &twice::EASED
     } else {
         &corpus::CORPUS
     };
