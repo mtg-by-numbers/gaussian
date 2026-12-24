@@ -1,6 +1,6 @@
-# CR 614.1c, 614.1d, 616.1, 616.1e, 616.1f: a land's own "you may reveal a card; if
-# you don't, it enters tapped" and another permanent's "lands you control enter
-# untapped" both modify its entering. Its controller applies the land's own
+# CR 614.1c, 614.1d, 616.1, 616.1e, 616.1f: a land that comes in tapped when its
+# player reveals nothing, and another permanent that has that player's lands come in
+# untapped: both modify its entering. Its controller applies the land's own
 # first and declines, then the other: the land is untapped. The other order
 # leaves it tapped.
 scenario a-land-declined-to-reveal-for-is-untapped-by-an-effect-applied-after
