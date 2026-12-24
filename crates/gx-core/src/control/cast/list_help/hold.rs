@@ -455,6 +455,10 @@ fn has(s: &[u32; SLOT_WORDS], slot: u16) -> bool {
 /// mana was for before, and whether a walk without held cards stood in then.
 pub(in crate::control::cast) type Asked = (HandFor, bool);
 
+/// Says that no condition a listing read changes when the card it asks about moves to the stack
+/// ([`Listing::unmoved`], which alone makes one).
+pub(in crate::control) struct Unmoved(());
+
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     /// The cast of the card in `slot` as `face` is what the mana is for until
     /// [`Self::asked_for`] (`activate::held`, CR 601.2a, 601.2h): the listing's
@@ -627,6 +631,27 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         self.met
             .as_ref()
             .is_none_or(|m| moved_differs(cx, m).unwrap_or(true))
+    }
+
+    /// The leave to ask the payment judge about a cast that has not begun (`question::ask::cast`):
+    /// none where a condition the listing's own walk read can change with the card on the stack
+    /// ([`moved_differs`]), asked while another walk stands in for it. The judge reads the board
+    /// with the card still in the hand (CR 601.2a).
+    #[cold]
+    pub(in crate::control::cast) fn unmoved<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ) -> Option<Unmoved> {
+        let own = self.shared.as_ref().map(|(_, m, _)| m);
+        let reads = own.is_some_and(|m| m.cond && moved_differs(cx, m).unwrap_or(true));
+        // The cast's own cost can read what the move changes, too (CR 601.2h).
+        let reads = reads || on_stack::board_reads(cx).unwrap_or(true);
+        (!reads).then_some(Unmoved(()))
     }
 
     /// Puts a walk of `seat`'s potential with the card in `slot` (in a hand,

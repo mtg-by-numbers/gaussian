@@ -1,10 +1,34 @@
 // group: EngJudgeLists + HOMES + SCOPED + POINTS
-//! `gx-scenario::run::engine::mutant::eng_judge_lists`: the engine points for the
-//! mana abilities the payment judge adds to the mana window (CR 601.2g, 601.2h, 602.2b, 508.1i;
+//! `gx-scenario::run::engine::mutant::eng_judge_lists`: the engine points for the plays and
+//! the mana abilities the payment judge adds to the lists (CR 601.2g, 601.2h, 602.2b, 508.1i;
 //! #6704). Compiled in a debug build only.
 
 group! {
     EngJudgeLists;
+    /// A play one walk over the sources does not find the mana for is no play, though another
+    /// choice of what each cost takes pays for it (wrong, CR 118.3, 601.2g, 602.2b, 508.1i).
+    ListingJudgeUnasked,
+    /// A play the judge has no answer for is offered, though nothing pays for it (wrong, CR
+    /// 601.2h).
+    ListingJudgeInDoubtLists,
+    /// A source whose cost lacks graveyard cards now is taken never to have them, though another
+    /// source is given up first, so the judge is not asked (wrong, CR 601.2g, 701.61a).
+    ListingUnreadySourceIsNeverReady,
+    /// A cast that is begun goes the other way to pay it where one walk does not find the mana for
+    /// its mana cost, though the listing offered it for that (wrong, CR 118.9, 601.2b).
+    AnnouncedJudgeUnasked,
+    /// A source that is tapped for mana and could then be sacrificed for more is counted for one of
+    /// them, and nothing says that the count is short (CR 601.2g, 605.3a broken).
+    ShortCountUnsaid,
+    /// The judge is asked for the full price of a spell that a target makes cheaper (CR 601.2f, 601.2g
+    /// broken).
+    ListingJudgeToldNoReduction,
+    /// The first question of a listing may spend everything, and nothing is left for the next, so what
+    /// is listed depends on the order of the cards (CR 601.2g broken).
+    ListingJudgeFirstTakesAll,
+    /// The creatures that could help to pay stand behind the mana abilities in the judge's question, not
+    /// each beside its own, and it does not know the answer (CR 601.2g, 702.51a broken).
+    ListingJudgeHelpLeftApart,
     /// The mana window hides a source every way to pay needs, because one walk counts it as
     /// needed elsewhere (wrong, CR 601.2g, 601.2h, 602.2b).
     PayWindowJudgeUnasked,
@@ -50,6 +74,17 @@ group! {
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
+    (M::ListingJudgeUnasked, "listing-judge-unasked"),
+    (M::ListingJudgeInDoubtLists, "listing-judge-in-doubt-lists"),
+    (
+        M::ListingUnreadySourceIsNeverReady,
+        "listing-unready-source-is-never-ready",
+    ),
+    (M::AnnouncedJudgeUnasked, "announced-judge-unasked"),
+    (M::ShortCountUnsaid, "tap-then-sac-short-count-unsaid"),
+    (M::ListingJudgeToldNoReduction, "listing-judge-told-no-target-reduction"),
+    (M::ListingJudgeFirstTakesAll, "listing-judge-first-takes-all"),
+    (M::ListingJudgeHelpLeftApart, "listing-judge-help-left-apart"),
     (M::PayWindowJudgeUnasked, "pay-window-judge-unasked"),
     (M::PayWindowGivesUpUnasked, "pay-window-gives-up-unasked"),
     (
@@ -80,6 +115,56 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ListingJudgeUnasked,
+        &["601.2g", "702.51a", "702.175a"],
+        &[
+            "two-creatures-that-tap-another-each-make-a-colour-beside-two-that-tap-for-one-colour",
+            "a-delve-spell-is-paid-with-the-cards-its-own-mana-puts-in-the-graveyard",
+            "a-spell-that-costs-a-creature-is-a-cast-when-another-is-tapped-and-then-given-up",
+            "a-creature-with-a-tap-ability-for-mana-is-one-of-three-tapped-for-three",
+            "an-artifact-is-tapped-for-mana-and-then-given-up-for-more",
+            "a-creature-whose-mana-costs-a-discard-is-then-given-up-for-more",
+            "a-creature-is-given-up-for-mana-beside-two-that-help-to-cast",
+            "an-extra-cost-is-offered-when-a-forage-pays-for-it-with-a-card-given-up-first",
+        ],
+    ),
+    (
+        M::ListingJudgeInDoubtLists,
+        &["601.2g", "605.3a"],
+        &["a-spell-no-source-has-the-colour-for-stays-out-beside-a-source-that-costs-mana"],
+    ),
+    (
+        M::ListingUnreadySourceIsNeverReady,
+        &["701.61a"],
+        &["a-forage-takes-a-card-given-up-for-the-mana-of-another-source"],
+    ),
+    (
+        M::AnnouncedJudgeUnasked,
+        &["601.2g"],
+        &["a-spell-with-another-cost-is-paid-by-the-mana-cost-only-one-choice-of-taps-makes",
+          "a-kicker-is-paid-by-one-choice-of-taps-at-the-price-its-target-gives-the-spell"],
+    ),
+    (
+        M::ListingJudgeToldNoReduction,
+        &["601.2f"],
+        &["a-spell-is-paid-by-one-choice-of-taps-at-the-price-its-target-gives-it"],
+    ),
+    (
+        M::ListingJudgeFirstTakesAll,
+        &["601.2g"],
+        &["two-spells-that-each-need-the-same-choice-of-taps-are-both-casts-in-either-order"],
+    ),
+    (
+        M::ListingJudgeHelpLeftApart,
+        &["601.2g"],
+        &["a-spell-with-convoke-is-a-cast-where-only-one-order-of-the-mana-abilities-pays"],
+    ),
+    (
+        M::ShortCountUnsaid,
+        &["601.2g"],
+        &["red-from-a-filter-funded-by-an-untapped-land", "red-from-a-filter-funded-by-a-sacrificed-land"],
+    ),
     (
         M::PayWindowJudgeUnasked,
         &["601.2g", "602.2b"],
@@ -141,6 +226,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::ListingJudgeUnasked, "gx-core::control::question::ask"),
+    (M::ListingJudgeInDoubtLists, "gx-core::control::question::ask"),
+    (
+        M::ListingUnreadySourceIsNeverReady,
+        "gx-core::control::activate::costs",
+    ),
+    (M::ListingJudgeToldNoReduction, "gx-core::control::cast::list_help"),
+    (M::ListingJudgeFirstTakesAll, "gx-core::control::question::listing"),
+    (M::ListingJudgeHelpLeftApart, "gx-core::control::question"),
+    (M::AnnouncedJudgeUnasked, "gx-core::control::question::ask"),
+    (
+        M::ShortCountUnsaid,
+        "gx-core::control::activate::potential::slot",
+    ),
     (
         M::PayWindowJudgeUnasked,
         "gx-core::control::activate::sacrifice::judged",

@@ -18,7 +18,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::{Ctx, GameStore, StepError, activate, cast};
-use super::{Answer, Asked, Plan, Skip, Use, WORK, Why, begin, closed, finish};
+use super::{Answer, Asked, Plan, Skip, Use, WORK, Why, begin, closed, finish, help_left_apart};
 
 /// The steps all questions of one listing may take together. One question takes [`WORK`] at most.
 const LISTING: u32 = 4 * WORK;
@@ -105,6 +105,14 @@ impl Listing {
         said.find(|(k, _)| k == q).map(|&(_, yes)| yes)
     }
 
+    /// Whether the judge said yes to the cast of face `face` of the card in `slot`, at any price.
+    pub fn found(&self, slot: u16, face: u8) -> bool {
+        let said = self.kept().map_or(&[][..], |k| &k.said);
+        said.iter()
+            .flatten()
+            .any(|(q, yes)| *yes && (q.0, q.1) == (slot, face))
+    }
+
     /// Keeps the answer to `q` while the listing lasts.
     pub fn keep(&mut self, q: Asker, yes: bool) {
         let Some(kept) = self.keeps() else { return };
@@ -150,7 +158,9 @@ pub fn over<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         finish(cx, seat, None, &mut a)?;
     } else {
         // What helps to pay the cost stands behind the mana abilities of the board.
-        a.sort();
+        if !help_left_apart() {
+            a.sort();
+        }
         closed(cx, seat, None, &mut a)?;
     }
     a.work = work;
@@ -261,6 +271,12 @@ pub fn part<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<u32, StepError> {
+    // Engine point (wrong): the first question spends it all.
+    if cx.env.judge.kept().is_some_and(|k| k.n != 0)
+        && gx_state::mutant::on("listing-judge-first-takes-all")
+    {
+        return Ok(0);
+    }
     if let Some((_, part)) = cx.env.judge.part.filter(|p| p.0 == seat) {
         return Ok(part);
     }

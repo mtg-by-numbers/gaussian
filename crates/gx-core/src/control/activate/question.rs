@@ -645,6 +645,31 @@ fn times(u: &Use, a: &Asked) -> u8 {
     takes.chain(life).min().unwrap_or(0)
 }
 
+/// What one activation of each mana ability of the object in `slot` adds; `None` for one that is
+/// not read ([`amount`]). Beside it, whether its source is tapped for it and how much mana it costs.
+pub(in crate::control) fn amounts<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    mut each: impl FnMut(Option<Yield>, bool, u32),
+) -> Result<(), StepError> {
+    let mut want = mana_mask(cx, slot)?;
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let prog = cx.env.derive.prog;
+        if let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i).filter(|ab| ab.mana) {
+            let fee = ab.cost.iter().map(|&n| u32::from(n)).sum();
+            each(amount(cx, slot, &ab)?.map(|(y, _)| y), ab.tap, fee);
+        }
+    }
+    Ok(())
+}
+
 /// The mana one activation of `ab` adds, and the life it can take besides ([`Use::hurts`]); `None`
 /// when its amount of mana is not a constant, or it does something else that could help to pay.
 pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

@@ -134,7 +134,13 @@ pub(super) struct Budget<'a> {
     /// Slots with a ready tap-leg ability no free helper fit.
     starved: [u16; STARVED],
     n_starved: u8,
+    /// The sources whose legs could add more than the walk counts ([`Budget::claim`]), `n_askers`
+    /// of them.
+    askers: [u16; ASKERS],
+    n_askers: u8,
 }
+/// The sources one walk names in [`Budget::askers`]; one more, and they are not known.
+pub(super) const ASKERS: usize = 7;
 /// Starved tap-leg abilities one walk keeps for `convert` (more are not counted).
 const STARVED: usize = 4;
 impl<'a> Budget<'a> {
@@ -152,6 +158,8 @@ impl<'a> Budget<'a> {
             tap_leg: false,
             starved: [0; STARVED],
             n_starved: 0,
+            askers: [0; ASKERS],
+            n_askers: 0,
         }
     }
     /// The walk that [`Budget::settle`]s, so outlets trade (`trade::strike`).
@@ -209,6 +217,21 @@ impl<'a> Budget<'a> {
     #[inline]
     fn can_tap_self(&self, slot: u16) -> bool {
         self.pools.as_ref().is_none_or(|p| !bit(&p.tapped, slot))
+    }
+    /// Notes `slot` in [`Self::askers`].
+    fn note_asker(&mut self, slot: u16) {
+        let n = usize::from(self.n_askers);
+        if self.askers.iter().take(n).any(|&s| s == slot) {
+            return;
+        }
+        if let Some(e) = self.askers.get_mut(n) {
+            *e = slot;
+        }
+        self.n_askers = self.n_askers.saturating_add(1);
+    }
+    /// The sources noted, and how many they are.
+    pub(super) const fn askers(&self) -> ([u16; ASKERS], u8) {
+        (self.askers, self.n_askers)
     }
     /// Notes `slot` as one whose tap leg no free helper fit.
     fn note_starved(&mut self, slot: u16) {
@@ -370,9 +393,24 @@ impl<'a> Budget<'a> {
         }
         Ok(reps)
     }
-    /// Claims up to `cap` activations of `ab`'s pool legs (dry-run when `!commit`).
+    /// Claims up to `cap` activations of `ab`'s pool legs (dry-run when `!commit`), and notes a
+    /// source that could add more: it got less than it asked for, or is not tapped for one.
     #[cold]
     fn claim<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        who: (u8, u16),
+        (ab, lost): (&Ability<'_>, Option<&Lost>),
+        (cap, commit): (u16, bool),
+    ) -> Result<u16, StepError> {
+        let reps = self.claim_up_to(cx, who, (ab, lost), (cap, commit))?;
+        if reps < cap || !ab.tap {
+            self.note_asker(who.1);
+        }
+        Ok(reps)
+    }
+    #[inline]
+    fn claim_up_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         (seat, slot): (u8, u16),

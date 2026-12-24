@@ -71,7 +71,7 @@ pub mod causes {
 }
 
 /// Positions tried to play one undone action out from one of its decisions.
-const TRIES: u32 = 400;
+const TRIES: u32 = 2_000;
 /// Undone actions played out in one game: a game that repeats one to its cap
 /// must still report in time.
 const PLAYED_OUT: usize = 8;

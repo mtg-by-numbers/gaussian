@@ -432,8 +432,9 @@ fn improvise_unit_pays_generic_never_colourless() {
     );
 }
 
-/// Four alternatives plus the tap unit exceed `ALTS`: castability is the old
-/// mana-only answer and `env.mana_approx` goes up by one.
+/// CR 702.51a: four alternatives plus the tap unit exceed `ALTS`, so the count of the mana
+/// leaves the tap out and `env.mana_approx` goes up by one. The payment judge, asked where that
+/// count finds too little, says that the green creature pays `{G}`.
 #[test]
 fn too_many_alternatives_fall_back_and_count() {
     let mut w = World::new();
@@ -442,7 +443,7 @@ fn too_many_alternatives_fall_back_and_count() {
     let _four = w.add_card(0, bf, FOUR_WAY);
     let _ = w.enter_main1();
     let (ok, approx) = w.castable_approx(0, spell);
-    assert!(!ok, "the fallback keeps the mana-only count: no {{G}}");
+    assert!(ok, "the creature convokes {{G}}");
     assert_eq!(approx, 1, "the fallback is a counted approximation");
 }
 

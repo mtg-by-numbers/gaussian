@@ -44,8 +44,10 @@ const THREADS: usize = 4;
 /// the test, one that happens more often fails it, and one that is down to half
 /// or less fails until its number is lowered, or its line deleted at none.
 const KNOWN: &[(&str, &str, u32, usize)] = &[
-    ("undone", causes::OTHER_ANSWER, 6734, 36),
-    ("undone", causes::UNSETTLED, 6734, 13),
+    // They rose from 36 and 13, once: the list of plays now has plays that were hidden before, and
+    // picks in the payment window undo those as they undo others (#6734, #6939).
+    ("undone", causes::OTHER_ANSWER, 6734, 97),
+    ("undone", causes::UNSETTLED, 6734, 23),
 ];
 
 /// The two decks linked into one program, seated at a two-player table.

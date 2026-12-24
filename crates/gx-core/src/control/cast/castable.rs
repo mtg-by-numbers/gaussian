@@ -15,9 +15,8 @@ use gx_state::rng::ChanceSource;
 use super::super::{Ctx, GameStore, StepError, admit, commander};
 use super::on_stack;
 use super::{
-    Listing, UNCASTABLE, candidates, convoke, costmods, flash_for, flex, fused_cost, legend,
-    list_help, locked_total, mode_cost, origin, required_cost, stack_empty, total, turn_bound,
-    twice,
+    Listing, UNCASTABLE, candidates, costmods, flash_for, flex, fused_cost, legend, list_help,
+    locked_total, mode_cost, origin, required_cost, stack_empty, total, turn_bound, twice,
 };
 
 /// [`castable_in`](super::castable_in) for a card already read: `at` is its
@@ -349,7 +348,10 @@ fn unaffordable_targeted<
     {
         let t = locked_total(spell, &[0; 8]);
         // A walk for this payment alone may still pay (`Listing::pays_at`).
-        if !memo.pays(&t, 0) && memo.met.as_ref().is_none_or(|m| !m.walks_again()) {
+        if !memo.pays(&t, 0)
+            && memo.met.as_ref().is_none_or(|m| !m.walks_again())
+            && !memo.worth(cx, &t)
+        {
             memo.note_paid(card, face, false);
             return true;
         }
@@ -499,9 +501,9 @@ fn printed<
         let admit = admit::listing_spell(cx, (card, face), None);
         let tax = commander::tax(cx.g, slot);
         let t = total::with_generic(locked_total(&spell, &red), tax);
-        return convoke::pays(cx, seat, (card, face), memo.supply(), &t, admit);
+        return list_help::pays_helped(cx, memo, seat, (slot, card, face), &t, admit);
     }
-    list_help::pays_plain(cx, memo, seat, (card, face), &spell, &red)
+    list_help::pays_plain(cx, memo, seat, (slot, card, face), &spell, &red)
 }
 
 /// Engine point `land-with-another-type-castable` (CR 300.2a): wrong, an

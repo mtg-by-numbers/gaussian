@@ -1,0 +1,53 @@
+# Mana abilities are activated before the total is paid (CR 601.2g, 601.2h), and delve exiles
+# cards from the graveyard as the total is paid (CR 702.66a). A creature is sacrificed and a
+# card discarded for {B}{B}: both are in the graveyard then, and pay the other {2} of a
+# {3}{B} delve spell cast with an empty graveyard. The spell is a cast, and the window offers
+# the creature, which every way to pay needs, and not to give the payment up.
+scenario a-delve-spell-is-paid-with-the-cards-its-own-mana-puts-in-the-graveyard
+cites 601.2g 601.2h 702.66a
+source cr-rule 601.2h
+seats 2
+format duel
+tag cast mana delve graveyard
+def "Ash Acolyte" creature 1/1 activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost discard 1 cost sacrifice this
+def "Deep Ritual" sorcery cost {3}{B} delve does "GAIN_LIFE ctx.controller, #3; RET"
+def "Dust Card" creature 1/1 colour B
+
+[setup]
+card p1 battlefield "Ash Acolyte" as @acolyte
+card p1 hand "Deep Ritual" as @ritual
+card p1 hand "Dust Card" as @dust
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @ritual
+
+[actions]
+p1 cast @ritual
+
+[expect]
+decision p1 choose
+offered activate @acolyte 0
+not-offered choose abandon
+
+[actions]
+p1 activate @acolyte ability 0
+p1 choose @dust
+
+[expect]
+zone @acolyte graveyard
+zone @dust graveyard
+
+[actions]
+p1 delve
+p1 choose @acolyte
+p1 choose @dust
+
+[expect]
+zone @acolyte exile
+zone @dust exile
+zone @ritual stack
+pool p1 0

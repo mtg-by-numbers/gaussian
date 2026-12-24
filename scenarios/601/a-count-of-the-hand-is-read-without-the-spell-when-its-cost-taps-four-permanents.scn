@@ -1,0 +1,35 @@
+# CR 601.2a, 601.2g: a spell costs the tap of four permanents beside its mana. A mana ability works
+# only beside a creature with power 4 or greater, and one has the number of cards in hand as its power.
+# There are four with the spell and three once it is on the stack: nothing pays for it. A spell that
+# costs {G} is still a cast.
+scenario a-count-of-the-hand-is-read-without-the-spell-when-its-cost-taps-four-permanents
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast cost mana oracle
+def "Card A" oracle 84a666a0-e453-4b34-815c-48dbfc9b4f4b
+def "Card B" oracle 7973820b-fdaf-46ec-9e3e-d4c0e77b5067
+def "Card C" oracle ef32258a-d567-4fbc-ab85-8c00080f5b36
+def "Card D" oracle 3121eecd-5f8a-408f-8b2d-75e13aa8a1ea
+def "Card E" oracle 18ba355d-a25f-4a5d-b734-11739b0b86af
+def "Card F" oracle 99545320-b6ad-4caf-b29a-47f637395ef7
+
+[setup]
+card p1 battlefield "Card A" as @filter
+card p1 battlefield "Card B" as @four
+card p1 battlefield "Card C" as @maro
+card p1 battlefield "Card D" as @v1
+card p1 battlefield "Card D" as @v2
+card p1 hand "Card E" as @s
+card p1 hand "Card F" as @low
+card p1 hand "Filler Card" as @h2
+card p1 hand "Filler Card" as @h3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @s
+castable @low

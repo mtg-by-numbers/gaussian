@@ -1,0 +1,61 @@
+# Each creature tapped for convoke pays one mana, and whoever casts the spell may leave a mana
+# ability alone (CR 702.51a, 605.3a). One creature could tap itself and the other for one mana of
+# three types. The land makes {B}{B}, and both creatures pay the two generic mana instead: only so
+# is {2}{B}{B} paid.
+scenario two-creatures-both-help-to-cast-though-one-could-tap-the-other-for-mana
+cites 702.51a 605.3a
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast convoke mana
+def "Twin Hymn" sorcery cost {2}{B}{B} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+def "Deep Vault" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost exile-from-graveyard 1 "creature"
+def "Signal Keeper" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature" activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost tap 1 "creature" activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature"
+def "Plain Doll" artifact creature 1/1
+
+[setup]
+card p1 hand "Twin Hymn" as @hymn
+card p1 battlefield "Deep Vault" as @vault
+card p1 battlefield "Signal Keeper" as @keeper
+card p1 battlefield "Plain Doll" as @doll
+card p1 graveyard "Plain Doll" as @spent
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @hymn
+
+[actions]
+p1 cast @hymn
+
+[expect]
+decision p1 choose
+offered convoke
+
+[actions]
+p1 convoke
+p1 choose @keeper
+p1 choose @doll
+
+[expect]
+tapped @keeper
+tapped @doll
+decision p1 choose
+
+[actions]
+p1 activate @vault ability 0
+
+[expect]
+decision p1 choose
+offered choose @spent
+
+[actions]
+p1 choose @spent
+p1 pass
+p2 pass
+
+[expect]
+zone @hymn graveyard
+life p1 23

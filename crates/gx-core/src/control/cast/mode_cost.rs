@@ -144,7 +144,7 @@ fn plain<
         let t = super::total::with_generic(super::locked_total(with, red), tax);
         return super::convoke::pays(cx, seat, (card, face), memo.supply(), &t, admit);
     }
-    list_help::pays_plain(cx, memo, seat, (card, face), with, red)
+    list_help::pays_plain(cx, memo, seat, (slot, card, face), with, red)
 }
 
 /// The answer for a cast from another zone under a permission (`origin`),

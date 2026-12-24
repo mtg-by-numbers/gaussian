@@ -1,0 +1,28 @@
+# Each of two creatures makes one mana of any colour for {T} and the tap of another. The other two
+# make {G}{G} or {U}{U} for {T}. Each is tapped for one of the first two instead (CR 118.3, 601.2g).
+scenario two-sources-each-tap-another-creature-that-makes-two-mana-of-one-of-two-colours
+cites 601.2g 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana
+def "Any Caller" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature" activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost tap 1 "creature"
+def "Pair Elder" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}{G} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}{U}
+def "Pair Rite" sorcery cost {B}{R} does "GAIN_LIFE ctx.controller, #3; RET"
+def "Long Rite" sorcery cost {B}{R}{R} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Any Caller" as @a1
+card p1 battlefield "Any Caller" as @a2
+card p1 battlefield "Pair Elder" as @b1
+card p1 battlefield "Pair Elder" as @b2
+card p1 hand "Pair Rite" as @pays
+card p1 hand "Long Rite" as @more
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @pays
+not-castable @more

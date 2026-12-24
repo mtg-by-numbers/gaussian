@@ -20,9 +20,10 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{
-    Ctx, GameStore, Met, StepError, costs, held, try_potential_into_without_life, try_potential_met,
+    Ctx, GameStore, Left, Met, StepError, costs, held, try_potential_into_without_life,
+    try_potential_met,
 };
-use crate::control::question::{self, twice};
+use crate::control::question::{self, ask, reach, twice};
 use crate::legal::{class, code};
 use crate::mana::{self, Supply};
 use gx_state::zone::{self, status};
@@ -107,7 +108,8 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 
 /// [`pays`], but a mana ability with a mana cost and no `{T}` is tested where
 /// it stands ([`fed::pays`], CR 605.3a, 113.7a): a payment window may let one
-/// in that its own window pays. Nothing `ab`, at place `at`, takes pays twice ([`counted_twice`]).
+/// in that its own window pays. Nothing `ab`, at place `at`, takes pays twice ([`counted_twice`]);
+/// what the walk does not pay for the judge may ([`judged`]; `at` 0 asks nothing).
 #[inline(always)]
 pub(super) fn pays_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -121,7 +123,10 @@ pub(super) fn pays_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if fed::shaped(ab) {
         return fed::pays(cx, (seat, slot), ab, af);
     }
-    Ok(pays_non_zero(cx, seat, slot, ab, af)? && !counted_twice(cx, (seat, slot, at), ab, af))
+    if pays_non_zero(cx, seat, slot, ab, af)? {
+        return Ok(!counted_twice(cx, (seat, slot, at), ab, af));
+    }
+    Ok(at != 0 && judged(cx, (seat, slot, at - 1), ab, af))
 }
 
 /// Whether the walk pays for `ab`, at place `at` (its index plus one) of the object in `slot`, only
@@ -216,6 +221,25 @@ fn idle_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
+/// Whether the payment judge says that ability `i` of the object in `slot`, `ab`, can be paid
+/// for where this listing's walk does not (CR 602.2b, 601.2g; `question::ask`): asked when some
+/// cost could need twice what the walk gave once.
+#[inline]
+fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, i): (u8, u16, u8),
+    ab: &Ability<'_>,
+    af: &mut Afford,
+) -> bool {
+    let Some((pot, met)) = af.pot.as_mut().filter(|_| !ab.mana) else {
+        return false;
+    };
+    let takes = ab.costs.iter().any(|l| question::how(l.kind).is_some());
+    let worth = (ask::worth(met) && reach::within(cx, (pot, met, 0), &ab.cost))
+        || (takes && mana::pays(pot, &ab.cost, u128::MAX));
+    worth && ask::activation(cx, seat, (slot, i))
+}
+
 #[inline(never)]
 fn pays_non_zero<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -256,16 +280,22 @@ fn pays_non_zero<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// computes nothing and has no error path, so no new capacity stall can
 /// surface; an [`Afford::new`] (single tests) has no cache and behaves
 /// exactly as before.
-pub(super) fn ruled_out_cached(restricted_mana: bool, ab: &Ability<'_>, af: &Afford) -> bool {
+#[inline]
+pub(super) fn ruled_out_cached<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+    af: &mut Afford,
+) -> bool {
     ab.cost != [0; 8]
         && !ab.mana
-        && !restricted_mana
+        && !cx.env.restricted_mana
         && af.exact
         && !reduces_each(ab)
-        && af
-            .pot
-            .as_ref()
-            .is_some_and(|(pot, met)| !met.taps_again() && !mana::pays(pot, &ab.cost, 0))
+        && af.pot.as_mut().is_some_and(|(pot, met)| {
+            !met.taps_again()
+                && !mana::pays(pot, &ab.cost, 0)
+                && !(ask::worth(met) && reach::within(cx, (pot, met, 0), &ab.cost))
+        })
 }
 
 /// [`ruled_out_cached`] before a target search, filling the cache first from
@@ -322,9 +352,10 @@ pub(super) fn ruled_out_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let approx = cx.env.mana_approx;
     let mut met = Met::new();
     met.note_plain();
-    let (pot, _) = af.pot.insert((Supply::of(cells), met));
+    let (pot, met) = af.pot.insert((Supply::of(cells), met));
     af.exact = is_exact(pot, approx, approx);
-    ruled_out_cached(cx.env.restricted_mana, ab, af)
+    met.left_out = Left::unless(af.exact);
+    ruled_out_cached(cx, ab, af)
 }
 
 /// [`pays`] with the payment's restricted-mana `admit` mask given: a

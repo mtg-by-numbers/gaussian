@@ -34,6 +34,7 @@ mod gain;
 pub(super) mod hand;
 mod listed;
 pub mod listing;
+pub(super) mod reach;
 pub(super) mod twice;
 mod used;
 pub use listed::play;
@@ -698,6 +699,11 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     closed(cx, seat, hand, a)
 }
 
+/// Engine point (wrong): what helps to pay stays behind the mana abilities of all objects.
+fn help_left_apart() -> bool {
+    gx_state::mutant::on("listing-judge-help-left-apart")
+}
+
 /// The rest of [`finish`], once the mana abilities are read.
 fn closed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -1159,7 +1165,7 @@ impl Asked {
             Answer::No
         };
         debug_assert!(
-            said != Answer::Unknown(Why::Apart),
+            said != Answer::Unknown(Why::Apart) || help_left_apart(),
             "a use was added after the sort"
         );
         if said == Answer::Yes || self.due == 0 && q.uses.iter().all(|u| u.gives == 0) {

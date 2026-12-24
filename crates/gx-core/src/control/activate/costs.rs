@@ -193,7 +193,17 @@ pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     ab: &Ability<'_>,
     at: u8,
 ) -> bool {
-    payable_without(cx, seat, slot, ab, (None, None), at)
+    let ok = payable_without(cx, seat, slot, ab, (None, None), at);
+    if !ok && ab.mana {
+        // Another mana ability can still put the cards there (CR 601.2g).
+        let digs = |l: &Leg| yard::digs(l.kind);
+        // Engine point (wrong): what cannot be activated now never can.
+        let never = gx_state::mutant::on("listing-unready-source-is-never-ready");
+        if !never && ab.costs.iter().any(digs) {
+            cx.env.left_out.note(slot);
+        }
+    }
+    ok
 }
 
 /// The mark value of the "only once" ability `ab` at place `at` ([`grant::key`]):

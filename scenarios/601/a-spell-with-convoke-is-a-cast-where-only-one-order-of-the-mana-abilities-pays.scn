@@ -1,0 +1,31 @@
+# CR 601.2g, 118.3: only one order of mana abilities makes the eight mana of {5}{R}{G}{G}. The
+# two Growers are tapped for {G} each and then sacrificed to the Altar for {C}{C} each, and last the
+# Smelter gives up the Altar for {R}{R}. Convoke could tap the creatures instead, which makes no more.
+# One mana more is too much.
+scenario a-spell-with-convoke-is-a-cast-where-only-one-order-of-the-mana-abilities-pays
+cites 601.2g 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana
+def "Eightfold Hymn" sorcery cost {5}{R}{G}{G} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+def "Ninefold Hymn" sorcery cost {6}{R}{G}{G} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+def "Bone Altar" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} cost sacrifice 1 "creature"
+def "Grower" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Smelter" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost sacrifice 1 "artifact"
+
+[setup]
+card p1 battlefield "Bone Altar" as @altar
+card p1 battlefield "Grower" as @one
+card p1 battlefield "Grower" as @two
+card p1 battlefield "Smelter" as @smelter
+card p1 hand "Eightfold Hymn" as @eight
+card p1 hand "Ninefold Hymn" as @nine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @eight
+not-castable @nine

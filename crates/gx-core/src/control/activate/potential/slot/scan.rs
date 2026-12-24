@@ -41,7 +41,7 @@ pub(super) struct Scan<'e> {
     pub(super) saw: u8,
     ok: [Option<bool>; 2],
     /// Some ability read taps the source.
-    any_tap: bool,
+    pub(super) any_tap: bool,
     /// The abilities without `{T}` that sacrifice the source, not yet read.
     pub(super) defer: u64,
 }
@@ -72,7 +72,7 @@ impl<'e> Scan<'e> {
     pub(super) fn stacks(&self) -> bool {
         self.any_tap
             && !self.has_self_sac
-            && self.saw == 0
+            && self.saw & super::super::coupled::COUPLED == 0
             && !gx_state::mutant::on("tap-then-sac-counted-once")
     }
 

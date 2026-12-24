@@ -24,6 +24,9 @@ const WRETCH: u16 = 4; // creature: "Discard a card, Sacrifice this: Add {C}{C}{
 const MARTYR: u16 = 5; // creature: "Pay 1 life, Sacrifice this: Add {C}{C}"
 const GHOUL: u16 = 6; // creature: "Sacrifice another creature, Sacrifice this: Add {C}{C}{C}"
 const SHRINE: u16 = 7; // artifact: "Sacrifice a creature: Add one mana of any colour" (five abilities)
+const PRESS: u16 = 8; // artifact: "{T}, Sacrifice a creature: Add {B}"
+const LEECH: u16 = 9; // artifact: "Pay 1 life, Sacrifice a creature: Add {B}"
+const MAW: u16 = 10; // artifact: "Sacrifice two creatures: Add {B}"
 
 const fn units(colour: u8, n: u8) -> [u32; 1] {
     [mana::word(mana::key(0, colour, mana::GENERIC), n)]
@@ -48,6 +51,18 @@ const fn creature(kind: u8) -> Leg {
     Leg { kind, n: 1, filter: f }
 }
 const SAC_CREATURE: [Leg; 1] = [creature(leg::SACRIFICE)];
+const SAC_TWO: [Leg; 1] = [Leg {
+    n: 2,
+    ..creature(leg::SACRIFICE)
+}];
+const LIFE_CREATURE: [Leg; 2] = [
+    Leg {
+        kind: leg::LIFE,
+        n: 1,
+        filter: Filter::ANY,
+    },
+    creature(leg::SACRIFICE),
+];
 const DISCARD_SELF: [Leg; 2] = [
     Leg {
         kind: leg::DISCARD,
@@ -88,7 +103,7 @@ impl Program for Book {
         let mut f = Face::default();
         match c {
             HUSK | WRETCH | MARTYR | GHOUL => (f.types, f.power, f.toughness) = (ty::CREATURE, 2, 2),
-            ALTAR | SHRINE => f.types = ty::ARTIFACT,
+            ALTAR | SHRINE | PRESS | LEECH | MAW => f.types = ty::ARTIFACT,
             _ => {}
         }
         f.name = u32::from(c);
@@ -104,6 +119,12 @@ impl Program for Book {
         let r = 100 + 8 * card + u16::from(i);
         match (card, i) {
             (ALTAR, 0) => Some(self.mana(r, &B, &SAC_CREATURE)),
+            (PRESS, 0) => Some(Ability {
+                tap: true,
+                ..self.mana(r, &B, &SAC_CREATURE)
+            }),
+            (LEECH, 0) => Some(self.mana(r, &B, &LIFE_CREATURE)),
+            (MAW, 0) => Some(self.mana(r, &B, &SAC_TWO)),
             (WRETCH, 0) => Some(self.mana(r, &CCC, &DISCARD_SELF)),
             (MARTYR, 0) => Some(self.mana(r, &CC, &LIFE_SELF)),
             (GHOUL, 0) => Some(self.mana(r, &CCC, &OTHER_SELF)),
@@ -249,11 +270,11 @@ fn the_life_left_bounds_the_traded_creatures() {
 
 /// CR 118.3, 601.2g, 605.3a: a creature that sacrifices another creature and itself for three
 /// colourless, beside the altar and a plain creature. The altar takes both for two black, or the
-/// creature takes the plain one for its own three, never both. (Two black when the creature is
-/// read first is left: its fodder is not given back to the altar.)
+/// creature takes the plain one for its own three, never both.
 #[test]
 fn a_creature_that_sacrifices_another_feeds_the_altar_or_takes_its_fodder() {
     let wrong = wrong(&[
+        (vec![ALTAR, GHOUL, HUSK], pips(0, 2, 0), true),
         (vec![ALTAR, GHOUL, HUSK], pips(0, 0, 3), true),
         (vec![ALTAR, GHOUL, HUSK], pips(0, 1, 0), true),
         (vec![ALTAR, GHOUL, HUSK], pips(0, 1, 3), false),
@@ -275,4 +296,65 @@ fn an_any_colour_outlet_trades_with_the_discarding_creature() {
         (vec![SHRINE, WRETCH, HUSK], pips(2, 0, 1), false),
     ]);
     assert!(wrong.is_empty(), "(flex, battlefield, pips, want): {wrong:?}");
+}
+
+/// `cards` in every slot order.
+fn orders(cards: &[u16]) -> Vec<Vec<u16>> {
+    let Some((&first, rest)) = cards.split_first() else {
+        return vec![vec![]];
+    };
+    let mut all = vec![];
+    for o in orders(rest) {
+        for i in 0..=o.len() {
+            let mut o = o.clone();
+            o.insert(i, first);
+            all.push(o);
+        }
+    }
+    all.sort();
+    all.dedup();
+    all
+}
+
+/// [`wrong_at`] over every slot order of each board.
+fn wrong_in_some_order(life: u32, cases: &[Case]) -> Vec<(bool, Vec<u16>, Pips, bool)> {
+    let each = |(c, p, w): &Case| orders(c).into_iter().map(|o| (o, *p, *w)).collect::<Vec<_>>();
+    wrong_at(life, &cases.iter().flat_map(each).collect::<Vec<_>>())
+}
+
+/// CR 118.3, 601.2g, 605.3a (#6528): two outlets, or one whose cost has more than the one creature
+/// in it ({T}, life, a second creature). Each creature is still given up once, and a tapped or
+/// unpaid outlet makes nothing.
+#[test]
+fn outlets_of_every_kind_trade_with_the_discarding_creature() {
+    let (one, two) = (vec![PRESS, WRETCH, HUSK], vec![PRESS, PRESS, WRETCH, HUSK]);
+    let wrong = wrong_in_some_order(
+        20,
+        &[
+            (vec![ALTAR, ALTAR, WRETCH, HUSK], pips(0, 2, 0), true),
+            (vec![ALTAR, ALTAR, WRETCH, HUSK], pips(0, 1, 3), true),
+            (vec![ALTAR, ALTAR, WRETCH, HUSK], pips(0, 2, 1), false),
+            (one.clone(), pips(0, 1, 3), true),
+            (one, pips(0, 2, 0), false),
+            (two.clone(), pips(0, 2, 0), true),
+            (two.clone(), pips(0, 1, 3), true),
+            (two, pips(0, 2, 1), false),
+            (vec![LEECH, WRETCH, HUSK], pips(0, 2, 0), true),
+            (vec![LEECH, WRETCH, HUSK], pips(0, 1, 3), true),
+            (vec![LEECH, WRETCH, HUSK], pips(0, 1, 4), false),
+            (vec![MAW, WRETCH, HUSK], pips(0, 1, 0), true),
+            (vec![MAW, WRETCH, HUSK], pips(0, 1, 3), false),
+            (vec![MAW, WRETCH, HUSK, HUSK], pips(0, 1, 3), true),
+        ],
+    );
+    assert!(wrong.is_empty(), "(flex, battlefield, pips, want): {wrong:?}");
+    // At 1 life one of the two creatures is paid for.
+    let low = wrong_in_some_order(
+        1,
+        &[
+            (vec![LEECH, WRETCH, HUSK], pips(0, 1, 3), true),
+            (vec![LEECH, WRETCH, HUSK], pips(0, 2, 0), false),
+        ],
+    );
+    assert!(low.is_empty(), "at 1 life (flex, battlefield, pips, want): {low:?}");
 }

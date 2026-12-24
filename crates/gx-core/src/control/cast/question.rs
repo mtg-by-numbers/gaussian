@@ -3,7 +3,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
-use gx_prog::spell::{Leg, leg};
+use gx_prog::spell::{Leg, Pips, leg};
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -44,6 +44,29 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         Some(tp) => help(cx, seat, (o.slot, tp), a),
         None => Ok(()),
     }
+}
+
+/// The cast in frame `f` as it is announced, at the total `total`: its own cost as the frame has it
+/// (CR 601.2b, 601.2f).
+pub(in crate::control) fn announced<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat): (FrameRef, u8),
+    (total, admit): (Pips, u128),
+    a: &mut Asked,
+) -> Result<(), Skip> {
+    let o = super::obj(cx, f);
+    let s = cx.g.regions().slots.get(usize::from(o.slot));
+    let (card, face) = s.map(|s| (s.card, s.face)).ok_or(Skip::NoPlay)?;
+    if !cx.env.derive.prog.flex_pips(card, face).is_empty() {
+        return Err(Skip::Hybrid);
+    }
+    a.set_total(total, admit);
+    window(cx, seat, f, a)
 }
 
 /// What the cast's required cost part `l` takes.

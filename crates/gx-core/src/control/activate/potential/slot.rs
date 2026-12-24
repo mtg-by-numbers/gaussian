@@ -299,6 +299,11 @@ fn scan_source_memo<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     // CR 605.3a, 701.21a: "sacrifice this" without `{T}` comes after a tap.
     let mut extra = core::mem::take(&mut sc.defer);
     if extra != 0 && !sc.stacks() {
+        // Read as alternatives of one use, though the source can be tapped and then sacrificed: the
+        // count is short, and the judge may know better (`Met::left_out`).
+        if sc.any_tap && !gx_state::mutant::on("tap-then-sac-short-count-unsaid") {
+            cx.env.left_out.note(slot);
+        }
         let mut past = plain::Past::new();
         while extra != 0 {
             let i = extra.trailing_zeros() as u8;
