@@ -55,30 +55,38 @@ fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(super::sources(cx, f, lost, None, sink)?.1);
     };
     if !sink.stopped() {
-        helps(cx, f, seat, sink)?;
+        helps(cx, f, seat, lost, sink)?;
     }
     Ok(n)
 }
 
-/// Whether the window of frame `f` leaves out the mana ability `at`, which its other tests
+/// Whether the window of frame `f` leaves out the answer that `loses` tells of, which its other tests
 /// list, because the payment is surely lost with it.
 pub(super) fn refused<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
-    (slot, i, loose, bar): (u16, u8, bool, &Bar),
+    of: Option<(u16, u8, bool, &Bar)>,
+    loses: impl Fn(&After) -> bool,
 ) -> Result<bool, StepError> {
-    let (one, own) = (Of::One(slot, i), own(cx, f));
-    let loses = |l: &After| l.loses(slot, i);
+    let one = of.map_or(Of::Help, |(slot, i, ..)| Of::One(slot, i));
     // Most payments stand with any answer.
-    let mine = activate::one_eats(cx, (slot, i));
-    if plenty(cx, f, seat, own, (&mine, bar))? {
+    let mine = of.map(|(slot, i, ..)| activate::one_eats(cx, (slot, i)));
+    let (loose, bar) = match of {
+        Some((.., loose, bar)) => (loose, *bar),
+        None => (true, bar(cx, f)?),
+    };
+    let own = own(cx, f);
+    if plenty(cx, f, seat, own, (&mine.unwrap_or_default(), &bar))? {
         #[cfg(debug_assertions)]
-        twin::holds(cx, f, one, &loses)?;
+        twin::holds(cx, f, seat, one, &loses)?;
         return Ok(false);
     }
-    let eats = activate::all_eats(cx, seat, (bar, loose))?;
-    if !judged(cx, f, seat, own, (&eats, one), &loses)?.is_some_and(|l| loses(&l)) {
+    let eats = activate::all_eats(cx, seat, (&bar, loose))?;
+    if judged(cx, f, seat, own, (&eats, one), &loses)?
+        .filter(&loses)
+        .is_none()
+    {
         return Ok(false);
     }
     // Rare: no list has it, unless there is nothing else.
@@ -106,7 +114,7 @@ fn first_stand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let loses = |l: &After| listed.any(l);
     if plenty(cx, f, seat, own, (eats, &bar))? {
         #[cfg(debug_assertions)]
-        twin::holds(cx, f, Of::List(listed), &loses)?;
+        twin::holds(cx, f, seat, Of::List(listed), &loses)?;
         return Ok(true);
     }
     let all = activate::all_eats(cx, seat, (&bar, eats.loose))?;
@@ -139,7 +147,8 @@ fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (eats, of): (&Eats, Of<'_>),
 ) -> Result<Option<After>, StepError> {
     let own = own(cx, f);
-    let loses = |l: &After| matches!(of, Of::List(listed) if listed.any(l));
+    let loses =
+        |l: &After| l.convoke() || l.delve() || matches!(of, Of::List(listed) if listed.any(l));
     if uses(cx, f, own, eats)? {
         let bar = bar(cx, f)?;
         if !plenty(cx, f, seat, own, (eats, &bar))? {
@@ -147,7 +156,7 @@ fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     #[cfg(debug_assertions)]
-    twin::holds(cx, f, of, &loses)?;
+    twin::holds(cx, f, seat, of, &loses)?;
     #[cfg(not(debug_assertions))]
     let _ = loses;
     Ok(None)
@@ -186,10 +195,10 @@ fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let more = more && !gx_state::mutant::on("pay-window-pool-is-the-whole-cost");
     if !uses(cx, f, own, eats)? || !more && pool_pays(cx, f, seat)? {
         #[cfg(debug_assertions)]
-        twin::holds(cx, f, of, loses)?;
+        twin::holds(cx, f, seat, of, loses)?;
         #[cfg(not(debug_assertions))]
         let _ = loses;
         return Ok(None);
     }
-    Ok(after(cx, f, of))
+    after(cx, f, seat, of)
 }

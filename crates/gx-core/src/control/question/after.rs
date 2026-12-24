@@ -8,6 +8,7 @@
 //! life paid and its objects tapped or gone, whichever of them its cost takes. Only a certain no
 //! counts. Nothing is said where nothing pays already, or where the question leaves something out.
 
+use super::helped::Helped;
 use super::*;
 use crate::control::activate::Listed;
 use gx_prog::spell::{GENERIC, SNOW};
@@ -43,13 +44,15 @@ const WALK: &[&str] = &[];
 /// Every type, and an ability that is no choice of types.
 const WHOLE: u8 = u8::MAX;
 
-/// Which mana abilities of a window are asked about. What is said of one does not depend on the others.
+/// Which answers of a window are asked about. What is said of one does not depend on the others.
 #[derive(Clone, Copy)]
 pub(in crate::control) enum Of<'a> {
-    /// What is listed.
+    /// What is listed, and what helps to pay.
     List(&'a Listed),
-    /// One ability of the permanent in a slot.
+    /// One mana ability of the permanent in a slot.
     One(u16, u8),
+    /// What helps to pay alone.
+    Help,
     /// Every answer there could be.
     All,
 }
@@ -65,6 +68,9 @@ pub(crate) struct After {
     /// The types with which each ability of the question loses, a bit each; [`WHOLE`] for one that
     /// is no choice of types.
     lost: [u8; USES],
+    /// Whether all that convoke, or delve, could take loses.
+    convoke: bool,
+    delve: bool,
 }
 
 /// One answer: an ability, by its place, and its type where it is a choice of them.
@@ -75,10 +81,13 @@ struct One {
 }
 
 /// What a way to pay uses: its objects, and the life it takes.
-struct Needs {
-    objs: u32,
+#[derive(Clone, Copy)]
+pub(super) struct Needs {
+    pub objs: u32,
     /// The abilities that can be the first of it, by the slot of their permanents.
     early: [(u16, u8); EARLY],
+    /// Those of them that it taps to help (CR 702.51a).
+    pub helps: u32,
     life: u32,
 }
 
@@ -87,30 +96,49 @@ impl Needs {
     const ALL: Self = Self {
         objs: u32::MAX,
         early: [(0, MANY); EARLY],
+        helps: 0,
         life: u32::MAX,
     };
 }
 
-/// The mana abilities `of` that surely lose the payment frame `f` stands in; `None` where none does, or that is
+/// The answers that surely lose the payment frame `f` stands in; `None` where none does, or that is
 /// not known.
 #[cold]
 #[inline(never)]
 pub(in crate::control) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
+    seat: u8,
     of: Of<'_>,
-) -> Option<After> {
+) -> Result<Option<After>, StepError> {
     // Engine point (wrong): the player finds out after the answer.
     if gx_state::mutant::on("pay-window-lists-what-loses") {
-        return None;
+        return Ok(None);
     }
-    let (a, needs) = sure(cx, f)?;
-    a.judged(&needs, of)
+    let Some((a, needs)) = sure(cx, f) else {
+        return Ok(None);
+    };
+    let mut out = a.judged(&needs, of);
+    if f.kind == FrameKind::Cast && !matches!(of, Of::One(..)) {
+        let help = Helped::of(a, needs);
+        let convoke = cast::convoke::losing::all_lose(cx, f, seat, &help)?;
+        let delve = cast::delve::losing::all_lose(cx, f, seat, &help)?;
+        if convoke || delve {
+            let out = out.get_or_insert(After {
+                a,
+                lost: [0; USES],
+                convoke,
+                delve,
+            });
+            (out.convoke, out.delve) = (convoke, delve);
+        }
+    }
+    Ok(out)
 }
 
 /// The payment of frame `f`, and what one way to make it uses; `None` where it is not certain that
 /// there is one, or the question leaves something out, so that no no is certain.
-fn sure<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn sure<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Option<(Asked, Needs)> {
@@ -132,6 +160,16 @@ fn sure<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 impl After {
+    /// Whether the payment is surely lost with whatever is tapped to help.
+    pub(in crate::control) const fn convoke(&self) -> bool {
+        self.convoke
+    }
+
+    /// The same for whatever card delve exiles.
+    pub(in crate::control) const fn delve(&self) -> bool {
+        self.delve
+    }
+
     /// Whether the payment is surely lost with ability `i` of the permanent in `slot`.
     pub(in crate::control) fn loses(&self, slot: u16, i: u8) -> bool {
         let rows = self.a.uses.iter().zip(&self.a.rows).zip(&self.lost);
@@ -229,6 +267,8 @@ impl Asked {
             // may take. A no that takes longer to find is not known, and the answer stays listed.
             a: self.share(asks.saturating_mul(2)),
             lost: [0; USES],
+            convoke: false,
+            delve: false,
         };
         for &one in ones.iter().take(n) {
             let asked = like
@@ -269,6 +309,7 @@ impl Asked {
         match of {
             Of::List(l) => i >= 64 || l.has(slot, 1 << i),
             Of::One(s, j) => s == slot && (i == j || i >= 64),
+            Of::Help => false,
             Of::All => true,
         }
     }
@@ -296,10 +337,11 @@ impl Asked {
     }
 
     /// What `plan` uses.
-    fn needs(&self, plan: &Plan) -> Needs {
+    pub(super) fn needs(&self, plan: &Plan) -> Needs {
         let mut p = Needs {
             objs: plan.own.iter().fold(0, |m, o| m | o),
             early: [(0, MANY); EARLY],
+            helps: 0,
             life: 0,
         };
         let mut early = p.early.iter_mut();
@@ -323,6 +365,7 @@ impl Asked {
             }
             before |= mine;
             p.objs |= mine;
+            p.helps |= u32::from(u.late) << (u.obj & 31);
             let each = u32::from(u.life) + u32::from(u.hurts);
             p.life = p.life.saturating_add(each * u32::from(s.times));
         }

@@ -97,12 +97,11 @@ fn deal(n: u32, seed: u64) -> (u32, u32, Vec<String>) {
 }
 
 /// The most payments of the draw that end so, and the issue each waits for. A repair lowers its
-/// row; nothing raises one, but for more payments: the ability on the 151 boards that hid it is
-/// offered, and of these 302 payments 17 end so (2 lost, 15 picked).
+/// row; nothing raises one.
 const KNOWN: [(&str, usize, &str); 4] = [
     ("Hidden", 0, "some way pays and the ability is not offered"),
-    ("Lost", 12, "#6939: what to sacrifice for mana is not judged"),
-    ("Picked", 79, "after a source that costs mana, #7122 behind it: the cause is not traced"),
+    ("Lost", 0, "none"),
+    ("Picked", 0, "none"),
     ("Endless", 0, "none"),
 ];
 

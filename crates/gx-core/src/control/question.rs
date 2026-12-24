@@ -33,6 +33,7 @@ pub(super) mod after;
 pub(super) mod ask;
 mod gain;
 pub(super) mod hand;
+pub(super) mod helped;
 mod listed;
 pub mod listing;
 pub(super) mod reach;
@@ -846,7 +847,7 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Whether an effect replaces a move that a cost could make, and leaves the object where a cost can
 /// take it: the cost is paid all the same, and the object may be there for the next (CR 118.11,
 /// 614.6). Not a "can't", with which no cost takes it (CR 614.17b).
-fn stays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn stays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, Skip> {
     // Engine point (wrong): what a cost takes is gone.

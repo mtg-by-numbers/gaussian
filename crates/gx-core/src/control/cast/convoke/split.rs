@@ -38,7 +38,7 @@ const ASKS: usize = 32;
 
 /// The ways the tapped permanents can be given pips of `plan`: how many of each kind they pay
 /// together.
-struct Splits<'a> {
+pub(super) struct Splits<'a> {
     plan: &'a Pips,
     /// The pips each permanent may pay.
     a: &'a [u8],
@@ -49,7 +49,7 @@ struct Splits<'a> {
 }
 
 impl<'a> Splits<'a> {
-    fn new(plan: &'a Pips, a: &'a [u8]) -> Self {
+    pub(super) fn new(plan: &'a Pips, a: &'a [u8]) -> Self {
         let any = a.iter().fold(0, |m, &x| m | x);
         let mut kinds = 0u8;
         for (k, &p) in plan.iter().enumerate().take(GENERIC) {
@@ -63,6 +63,14 @@ impl<'a> Splits<'a> {
             at,
             tries: 0,
         }
+    }
+
+    /// Whether [`TRIES`] is enough for every way.
+    pub(super) fn whole(&self) -> bool {
+        let kinds = self.plan.iter().take(GENERIC).enumerate();
+        let ways = kinds.filter(|&(k, _)| self.kinds & (1 << k) != 0);
+        let ways = ways.map(|(_, &n)| u32::from(n) + 1);
+        ways.fold(1, u32::saturating_mul) <= u32::from(TRIES)
     }
 
     /// The count after `d`, kind by kind; `None` past the last.
@@ -104,7 +112,7 @@ impl Iterator for Splits<'_> {
 }
 
 /// `plan` less what `paid` pays of it.
-fn less(plan: &Pips, paid: &Pips) -> Pips {
+pub(super) fn less(plan: &Pips, paid: &Pips) -> Pips {
     let mut t = *plan;
     for (x, &d) in t.iter_mut().zip(paid) {
         *x = x.saturating_sub(d);

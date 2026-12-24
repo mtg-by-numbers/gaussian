@@ -18,6 +18,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#payment-order-6012h),
 //! [04-control-stack.md](../../../../../docs/hld/04-control-stack.md) ("Decisions").
 
+use gx_prog::spell::GENERIC;
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -28,9 +29,11 @@ use gx_view::derive::{Buffer, Program, ViewId};
 use gx_view::repl_index;
 
 use super::super::choose::{self, kind};
-use super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::super::{Ctx, FrameRef, GameStore, StepError, question};
 use super::{SlotWalk, convoke};
 use crate::legal::{Sink, arg_of, class, class_of, code};
+
+pub(in crate::control) mod losing;
 
 /// The window's one delve action, `CHOOSE | OPEN`: the largest operand, so
 /// it sorts after every convoke/improvise action (CR 702.66a). Read as a
@@ -218,18 +221,22 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Err(StepError::OutOfRange);
     }
     let generic = cx.read_plan(f.at as usize).saturating_pips()[7];
+    let lost = losing::lost(cx, f, seat)?.unwrap_or(losing::Lost::NONE);
     let spec = choose::Spec {
         kind: kind::OBJECT | kind::GRAVE_ZONE,
         seat,
         // One card at least, as a convoke list ([`convoke::answer`]).
         min: 1,
-        max: generic,
+        max: lost.most.unwrap_or(generic).min(generic),
         apnap: false,
         dest: f.at,
         reg: 0,
     };
     let at = choose::push(cx, &spec)?;
     visit_yard(cx, seat, None, None, |cx, slot| {
+        if question::hand::has(&lost.cards, slot) {
+            return Ok(true);
+        }
         choose::object::mark(cx, at, slot).map(|()| true)
     })?;
     choose::clamp_bounds(cx, at)
