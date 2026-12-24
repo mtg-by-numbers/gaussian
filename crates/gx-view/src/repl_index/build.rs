@@ -354,7 +354,7 @@ fn has_entries(
         || if visible(prog, facts, ch, si, slot) {
             piled_defs(prog, (copies, facts.piles), slot, ch, si).any(everywhere::on_battlefield)
         } else {
-            everywhere::lists(prog, copies, slot, ch, si)
+            everywhere::lists((prog, prog.has_repl_defs()), copies, slot, ch, si)
                 || yard_grant::lists_yard(grant_mask, ch, si, slot)
         }
 }
@@ -749,7 +749,7 @@ where
     let mut facts = None;
     let bf = zone::battlefield(parts.n);
     let new = derive::owed_within(dr, SLOT_INPUTS, OWED, |si| {
-        let f = facts.get_or_insert_with(|| g.facts());
+        let (f, served) = facts.get_or_insert_with(|| (g.facts(), prog.has_repl_defs()));
         f.slots.get(si).is_some_and(|s| {
             if commander_here(s, f.n) || rebound::here(prog, f, s, si) {
                 return true;
@@ -764,7 +764,7 @@ where
                     return true;
                 }
             } else if !crate::emblem::is_emblem(s, prog, f.n) {
-                return everywhere::lists(prog, copies, s, parts.chars, si)
+                return everywhere::lists((prog, *served), copies, s, parts.chars, si)
                     || (prev_mask != 0 && yard_grant::in_granted_yard(prev_mask, s))
                     || (yard_grant::outlives_source()
                         && yard_grant::has_grant_def(prog, f, (parts.chars, copies), si, s));
