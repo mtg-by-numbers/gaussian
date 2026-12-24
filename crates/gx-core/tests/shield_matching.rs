@@ -1,5 +1,7 @@
 //! `replace::matching` against every way to share out the shields (CR 615.7, 615.8).
 
+gx_alloc::install!();
+
 use gx_core::replace::matching::{Flow, GROUPS, SHIELDS};
 
 /// Shields as (groups they apply to, amount left, for the next time) and the
