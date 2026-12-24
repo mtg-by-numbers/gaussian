@@ -47,7 +47,18 @@ pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 ) -> Option<(usize, u16)> {
     let o = Off::at(G::SLOTS);
     let k = cx.read(f.at as usize + o.count(), 2) as usize;
-    let ahead = cx.read(f.at as usize + o.step(), 1) as u16 == super::AHEAD;
+    let step = cx.read(f.at as usize + o.step(), 1) as u16;
+    let ahead = step == super::AHEAD;
+    if step == super::CHOOSE {
+        // CR 616.1e: only the choice of the object the row at the cursor makes.
+        let cursor = cx.read(f.at as usize + o.cursor(), 2) as usize;
+        let mv = frame_row(cx, f, &o, cursor);
+        return (cursor + 1..k).find_map(|i| {
+            let ev = frame_row(cx, f, &o, i);
+            let link = crate::act::entering::chosen::link_of(&ev)?;
+            crate::act::entering::chosen::own_asked(&mv, &ev).then_some((i, link))
+        });
+    }
     for i in 0..k {
         let ev = frame_row(cx, f, &o, i);
         if !ahead && crate::act::entering::aura::host_pending(&ev) {
@@ -211,20 +222,21 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(Flow::Continue)
 }
 
-/// Commits phases 2 to 4 on an entry-stage frame whose marks are all answered.
+/// Commits phases 2 to 4 on an entry-stage frame whose marks are all answered, or goes on with
+/// phase 1 where it stopped for them.
 fn entry_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let buried = super::buried::before(cx, f)?;
     let o = Off::at(G::SLOTS);
-    let ahead = cx.read(f.at as usize + o.step(), 1) as u16 == super::AHEAD;
+    let step = cx.read(f.at as usize + o.step(), 1) as u16;
     let mut rows = repl::take_rows(&mut cx.env.derive.work)
         .map_err(|e| step_error(crate::act::ActError::Replace(e), f))?;
-    let out = if ahead {
-        ahead_finish(cx, f, &mut rows)
-    } else {
-        entry_finish(cx, f, &mut rows)
+    let out = match step {
+        super::AHEAD => ahead_finish(cx, f, &mut rows),
+        super::CHOOSE => own_finish(cx, f, &mut rows),
+        _ => entry_finish(cx, f, &mut rows),
     };
     cx.env.derive.work.put_repl(rows.into_buf());
     match out {
@@ -256,6 +268,26 @@ fn ahead_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return copy_staged(cx, f, rows, batch);
     }
     let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut cx.env.derive, rows, 0, None)
+        .map_err(|e| step_error(act::ActError::Replace(e), f))?;
+    super::carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f))
+}
+
+/// Goes on with phase 1 at the row whose object's own choice was just answered (CR 616.1f): the
+/// effects that still apply to it, then the rows after it.
+fn own_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    rows: &mut Rows<'_>,
+) -> Result<act::Acted, StepError> {
+    super::check_numbering(cx).map_err(|e| step_error(e, f))?;
+    let (batch, at) = load(cx, f, rows)?;
+    // Engine point (CR 614.5, wrong): the effects this entering has met are forgotten.
+    if gx_state::mutant::on("own-entry-choice-forgets-applied")
+        && let Some(a) = rows.applied.get_mut(at)
+    {
+        *a = gx_view::repl_index::EMPTY;
+    }
+    let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut cx.env.derive, rows, at, None)
         .map_err(|e| step_error(act::ActError::Replace(e), f))?;
     super::carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f))
 }
@@ -337,20 +369,24 @@ fn entry_drop_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     n: usize,
     rows: &mut Rows<'_>,
 ) -> Result<(), StepError> {
-    let (batch, _cursor) = load(cx, f, rows)?;
+    let (batch, cursor) = load(cx, f, rows)?;
     for _ in 0..n {
         rows.remove(row);
     }
     let o = Off::at(G::SLOTS);
-    let ahead = cx.read(f.at as usize + o.step(), 1) as u16 == super::AHEAD;
+    let step = cx.read(f.at as usize + o.step(), 1) as u16;
     under_mark(cx, |cx| {
         cx.pop().map_err(act::ActError::Frame)?;
-        if ahead {
-            super::suspend_ahead::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
-        } else {
-            suspend_entry::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
-        }
-        .map_err(act::ActError::Frame)?;
+        let to = super::Open {
+            batch,
+            cursor: if step == super::CHOOSE { cursor } else { 0 },
+            cand: gx_view::repl_index::EMPTY,
+            own_cand: false,
+            decider: 0,
+        };
+        let pay = &*cx.env.staging;
+        super::suspend_step::<J, L, G>(step, cx.g, cx.d, cx.log, rows, &to, pay)
+            .map_err(act::ActError::Frame)?;
         Ok(())
     })
     .map_err(|e| step_error(e, f))

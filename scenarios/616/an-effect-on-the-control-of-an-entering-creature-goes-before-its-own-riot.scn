@@ -1,0 +1,24 @@
+# CR 616.1b: an effect of the control class comes before a creature's own riot. It sends the
+# creature to the graveyard, so nobody is asked anything.
+scenario an-effect-on-the-control-of-an-entering-creature-goes-before-its-own-riot
+cites 616.1b
+source cr-rule 616.1b
+seats 2
+format duel
+tag replace choose oracle
+engine-only "the control-class effect is a stub: no supported card changes who controls an entering permanent"
+def "Stand-in Rioter" oracle 181a7b5a-3794-46ae-b6ff-48849ee1470f
+
+[setup]
+card p1 hand "Stand-in Rioter" as @first
+card p2 battlefield "Stub Enter Control To Graveyard" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @first p1 0
+[expect]
+zone @first graveyard
+decision p1 priority main1

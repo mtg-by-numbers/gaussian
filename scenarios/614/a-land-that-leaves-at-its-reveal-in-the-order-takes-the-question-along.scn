@@ -1,0 +1,55 @@
+# CR 614.12a, 616.1f, 800.4a: Card D (Oracle id cf3165bf-1d59-4e63-8650-bbda119e6335) puts Card A
+# (Oracle id 458d2b12-f578-4392-98d3-c3bc83f316c4), which asks for a card to reveal, onto the
+# battlefield under p1's control from p2's graveyard. Card C (Oracle id
+# e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2) has p1's lands enter untapped. A card in a graveyard has no
+# controller, so its owner orders the two; p2 applies the land's own first, and p1 is asked for the
+# card. p2 leaves at that question: the land goes with them, nothing is asked and Card B (Oracle id
+# b2c6aa39-2d2a-459c-a555-fb48ba993373) stays hidden.
+scenario a-land-that-leaves-at-its-reveal-in-the-order-takes-the-question-along
+cites 614.12a 616.1f 800.4
+source cr-rule 614.12a
+seats 4
+format commander
+tag replace choose leave oracle multiplayer
+def "Card A" oracle 458d2b12-f578-4392-98d3-c3bc83f316c4
+def "Card B" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card C" oracle e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2
+def "Card D" oracle cf3165bf-1d59-4e63-8650-bbda119e6335
+
+[setup]
+card p1 battlefield "Card C" as @scout
+card p1 hand "Card D" as @s
+card p2 graveyard "Card A" as @land
+card p1 hand "Card B" as @shore
+mana p1 {1}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @land
+
+[expect]
+decision p1 choose
+
+[actions]
+p2 concede
+
+[expect]
+stale @land
+zone @shore hand
+hidden-from @shore p3
+decision p1 priority main1

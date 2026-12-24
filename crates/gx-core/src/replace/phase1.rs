@@ -363,6 +363,9 @@ where
             stale = false;
         }
         let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
+        if let Some(ask) = own_ask(rows, cursor, &ev) {
+            return Ok(Some(ask));
+        }
         if protection::prevents(g, pcx.prog, &d.view(), &ev) {
             rows.remove(cursor);
             rows.result = (rows.result & !result::OWN_APPLIED) | result::PREVENTED;
@@ -377,9 +380,7 @@ where
             settled = creation::made(rows, cursor);
             continue;
         }
-        let own_cand = rows.result & result::OWN_APPLIED == 0
-            && ev.kind == K::ZoneMove as u8
-            && crate::act::entering::deferred_own((g, d, pcx), rows, cursor, false)?;
+        let own_cand = own_option((g, d, pcx), rows, cursor)?;
         let dv: &G::Derived = d;
         let (idx, ch) = (repl_index::read(dv)?, dv.view());
         let (ap, rs) = (rows.applied_of(cursor), rows.rows());
@@ -410,6 +411,35 @@ where
         }
     }
     Ok(None)
+}
+
+/// Whether the own option of the object that row `cursor` puts onto the battlefield is still open.
+fn own_option<G: EmitStore + Source>(
+    parts: (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &mut Rows<'_>,
+    cursor: usize,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let moves = (rows.ev.get(cursor)).is_some_and(|r| r.kind == K::ZoneMove as u8);
+    Ok(rows.result & result::OWN_APPLIED == 0
+        && moves
+        && crate::act::entering::deferred_own(parts, rows, cursor, false)?)
+}
+
+/// Phase 1 stopped at `cursor` while the choice of the object the move `mv` makes, staged when its
+/// own option was applied, is still unanswered (CR 616.1e, 616.1f): no candidate is open, which says
+/// so in the frame.
+fn own_ask(rows: &Rows<'_>, cursor: usize, mv: &gx_state::event::Event) -> Option<Phase1> {
+    let asked = |r| crate::act::entering::chosen::own_asked(mv, r);
+    let open = rows.result & result::OWN_APPLIED != 0 && rows.rows().iter().any(asked);
+    open.then_some(Phase1::Choose {
+        cursor,
+        cand: repl_index::EMPTY,
+        own_cand: false,
+        decider: 0,
+    })
 }
 
 fn answer_own<G: EmitStore + Source + ?Sized>(

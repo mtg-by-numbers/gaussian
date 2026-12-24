@@ -106,6 +106,16 @@ pub(crate) fn is_ahead(link: u16) -> bool {
         || (link == RIOT_LINK && !gx_state::mutant::on("riot-asked-after-replacements"))
 }
 
+/// Whether `ev` is the pending mark of a choice of the object the move `mv` makes that is part of
+/// its own option of the order (CR 616.1e): a reveal or riot. Phase 1 stops at that move until it
+/// is answered.
+pub(crate) fn own_asked(mv: &Event, ev: &Event) -> bool {
+    mv.kind == K::ZoneMove as u8
+        && ObjRef::from_u32(mv.a).slot == ObjRef::from_u32(ev.a).slot
+        && matches!(link_of(ev), Some(REVEAL_LINK | RIOT_LINK))
+        && pending(ev)
+}
+
 /// Whether `ev` is a `LinkSet` that names the object a move of its batch makes:
 /// a mark of ours ([`is_mark`]), a cast spell's mana record carried onto its
 /// permanent (`mana::spent::is_carry`), or its carried convoke rows

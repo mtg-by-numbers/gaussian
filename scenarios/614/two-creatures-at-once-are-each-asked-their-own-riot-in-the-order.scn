@@ -1,0 +1,53 @@
+# CR 614.12a, 616.1, 616.1e: two creatures with riot enter at once under p1's control, one from
+# p1's graveyard and one from p2's, and p2's effect makes creatures of their opponents
+# enter tapped. Each has its own order: p1's card is ordered by p1, p2's card by its
+# owner, since a card in a graveyard has no controller. Riot itself is the choice of p1, who
+# will control both.
+scenario two-creatures-at-once-are-each-asked-their-own-riot-in-the-order
+cites 614.12a
+source cr-rule 614.12a
+seats 2
+format duel
+tag replace choose oracle
+def "Stand-in Rioter" oracle 181a7b5a-3794-46ae-b6ff-48849ee1470f
+def "Stand-in Edict" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+def "Stand-in Rising" oracle e5223a09-f732-4747-8914-e6546ab0ef4c
+
+[setup]
+card p1 graveyard "Stand-in Rioter" as @mine
+card p2 graveyard "Stand-in Rioter" as @theirs
+card p2 battlefield "Stand-in Edict" as @edict
+card p1 hand "Stand-in Rising" as @rising
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {7}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rising
+p1 pass
+p2 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose @mine
+[expect]
+decision p1 choose
+[actions]
+p1 choose 0
+[expect]
+decision p2 choose
+[actions]
+p2 choose @theirs
+[expect]
+decision p1 choose
+[actions]
+p1 choose 1
+[expect]
+tapped @mine
+tapped @theirs
+stats @mine 7 7
+stats @theirs 6 6
+has-keyword @theirs haste
+decision p1 priority main1

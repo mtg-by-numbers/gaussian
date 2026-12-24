@@ -1,0 +1,280 @@
+//! A permanent's own choice as it enters, asked in the order of the effects on its entering
+//! (`gx-core::act::entering::own`, `gx-core::control::replace`; CR 614.12a, 616.1e, 616.1f): undo, a
+//! fork and a save at each question, a player who leaves in the middle, a game saved before the choice was
+//! part of the order, and a frame with no option left.
+
+use super::undo_tests::{four, held};
+use super::*;
+use gx_blob::StoreCodec as _;
+use gx_state::event::{open_mark, rollback};
+use gx_state::store::d07_replacement::ReplaceFrame;
+
+/// A land that asks for a reveal, "lands you control enter untapped" and "permanents enter tapped".
+const LAND: &str = "scenario own-choice-in-the-middle
+cites 616.1f
+source cr-rule 616.1f
+seats 4
+format commander
+def \"Stand-in Land\" oracle 458d2b12-f578-4392-98d3-c3bc83f316c4
+def \"Stand-in Scout\" oracle e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2
+def \"Stand-in Still\" oracle 2c24b7c3-7c90-4109-a4aa-d9cae6febf34
+def \"Blue Shore\" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield \"Stand-in Scout\" as @scout
+card p2 battlefield \"Stand-in Still\" as @still
+card p1 hand \"Stand-in Land\" as @land
+card p1 hand \"Blue Shore\" as @shore
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+";
+
+/// A creature with riot and "creatures your opponents control enter tapped".
+const RIOT: &str = "scenario own-riot-in-the-middle
+cites 614.12a
+source cr-rule 614.12a
+seats 4
+format commander
+def \"Stand-in Rioter\" oracle 181a7b5a-3794-46ae-b6ff-48849ee1470f
+def \"Stand-in Edict\" oracle 5d998c09-7d89-4265-ada4-6d80cbf56dae
+
+[setup]
+card p1 hand \"Stand-in Rioter\" as @rioter
+card p2 battlefield \"Stand-in Edict\" as @edict
+mana p1 {9}{R}{R}{R}{G}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rioter
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+";
+
+/// The handles an answer may name, for the parser alone.
+const HANDLES: &str = "card p1 hand \"Filler Card\" as @land
+card p1 hand \"Filler Card\" as @scout
+card p1 hand \"Filler Card\" as @still
+card p1 hand \"Filler Card\" as @rioter
+card p1 hand \"Filler Card\" as @edict
+";
+
+fn act(e: &mut CoreEngine, line: &str) -> Result<(), String> {
+    let text = format!(
+        "scenario x\ncites 616.1f\nsource cr-rule 616.1f\nseats 4\nformat commander\n\n\
+         [setup]\n{HANDLES}turn p1 main1\npriority p1\n\n[actions]\n{line}\n"
+    );
+    let sc = dsl::parse(&text).expect("the line parses");
+    for s in &sc.steps {
+        if let dsl::Step::Act(a) = &s.item {
+            e.apply(a).map_err(|r| format!("{r:?}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// `game` set up and its actions done; `None` with no card data in this checkout.
+fn start(game: &str) -> Option<CoreEngine> {
+    start_with(game, CoreEngine::new())
+}
+
+/// The game as the engine played it before the choice was part of the order, its save loaded into
+/// the engine of now.
+fn start_before(game: &str) -> Option<CoreEngine> {
+    let before = Mutation::OwnEntryChoice(mutant::own_entry_choice::M::OwnEntryChoiceAlwaysLast);
+    let mut e = start_with(game, CoreEngine::mutant(before))?;
+    e.mutation = Mutation::None;
+    save_and_load(&mut e);
+    Some(e)
+}
+
+fn start_with(game: &str, mut e: CoreEngine) -> Option<CoreEngine> {
+    let sc = dsl::parse(game).expect("the scenario parses");
+    match e.setup(&sc) {
+        Err(Lined {
+            item: Refusal::NotImpl(m),
+            ..
+        }) => {
+            eprintln!("skipped: {m}");
+            return None;
+        }
+        r => r.expect("setup"),
+    }
+    for s in &sc.steps {
+        if let dsl::Step::Act(a) = &s.item {
+            e.apply(a).expect("an action");
+        }
+    }
+    Some(e)
+}
+
+fn status(e: &mut CoreEngine, handle: &str) -> (u8, u8, bool) {
+    let g = four(e);
+    let card = g.handles[handle].card;
+    let s =
+        g.g.slots
+            .iter()
+            .find(|s| s.card == card && s.zone != gx_state::zone::NONE)
+            .expect("the card");
+    let tapped = s.status & gx_state::zone::status::TAPPED != 0;
+    (s.zone, gx_state::zone::battlefield(4), tapped)
+}
+
+/// Whether `handle` is on the battlefield, tapped as `tapped` says.
+fn entered(e: &mut CoreEngine, handle: &str, tapped: bool) {
+    let (zone, bf, t) = status(e, handle);
+    assert_eq!((zone, t), (bf, tapped), "{handle}");
+}
+
+/// The store written out and read back into an empty one, its views rebuilt.
+fn save_and_load(e: &mut CoreEngine) {
+    let g = four(e);
+    let mut b = vec![0u8; n4::Store::MAX_BYTES];
+    let n = g.g.encode(&mut b).expect("the save");
+    let mut into = Box::new(n4::Store::EMPTY);
+    into.decode(&b[..n]).expect("the load");
+    assert!(*into == *g.g, "the loaded store");
+    (g.g, g.d) = (into, Box::new(n4::Derived::ZERO));
+}
+
+/// Undoes, forks and saves the game at each of `lines`, then takes the answer.
+fn walk(e: &mut CoreEngine, lines: &[&str]) {
+    for a in lines {
+        let g = four(e);
+        let before = held(&mut g.g);
+        let h = open_mark::<Full, Counts, _>(&mut *g.g, &g.log).expect("mark");
+        act(e, a).expect("the answer to take back");
+        let g = four(e);
+        assert!(held(&mut g.g) != before, "{a} changed the game");
+        rollback::<Full, Counts, _>(&mut *g.g, &mut *g.d, &mut g.log, h, &mut [], &[])
+            .expect("rollback");
+        assert!(held(&mut g.g) == before, "{a}: the store after the undo");
+        let (store, derived) = (g.g.clone(), g.d.clone());
+        act(e, a).expect("the fork's answer");
+        let g = four(e);
+        let fork = held(&mut g.g);
+        (g.g, g.d) = (store, derived);
+        save_and_load(e);
+        act(e, a).expect("the answer after the load");
+        assert!(held(&mut four(e).g) == fork, "{a}: the end of the fork");
+    }
+}
+
+/// CR 616.1e, 616.1f, 614.5: each order of the land's own reveal and the two other effects.
+#[test]
+fn each_question_is_undone_forked_and_saved() {
+    for (lines, tapped) in [
+        (
+            &["p1 choose @land", "p1 choose 1", "p1 choose @still"][..],
+            false,
+        ),
+        (
+            &["p1 choose @land", "p1 choose 1", "p1 choose @scout"],
+            true,
+        ),
+        (
+            &["p1 choose @scout", "p1 choose @land", "p1 choose 1"],
+            true,
+        ),
+        (
+            &["p1 choose @still", "p1 choose @land", "p1 choose 0"],
+            false,
+        ),
+        (
+            &["p1 choose @still", "p1 choose @scout", "p1 choose 1"],
+            true,
+        ),
+    ] {
+        let Some(mut e) = start(LAND) else { return };
+        walk(&mut e, lines);
+        entered(&mut e, "land", tapped);
+    }
+    for (lines, plus) in [
+        (&["p1 choose @rioter", "p1 choose 0"][..], 1),
+        (&["p1 choose @edict", "p1 choose 1"], 0),
+    ] {
+        let Some(mut e) = start(RIOT) else { return };
+        walk(&mut e, lines);
+        entered(&mut e, "rioter", true);
+        let g = four(&mut e);
+        let slot = g.handles["rioter"].card;
+        let at = g.g.slots.iter().position(|s| s.card == slot && s.zone != 0);
+        let n = at.map_or(0, |i| plus_ones(&g.g, i));
+        assert_eq!(n, plus, "{lines:?}");
+    }
+}
+
+fn plus_ones(g: &n4::Store, slot: usize) -> u32 {
+    gx_view::sba_cand::counters_in(
+        &g.counter_spill,
+        &g.slots[slot],
+        gx_view::sba_cand::counter::PLUS_ONE,
+    )
+}
+
+/// CR 800.4a: a player who leaves while the choice is open takes no part of it along; the one who
+/// makes it leaves with the land.
+#[test]
+fn a_player_leaves_while_the_choice_is_open() {
+    let Some(mut e) = start(LAND) else { return };
+    act(&mut e, "p1 choose @scout").expect("the first effect");
+    act(&mut e, "p1 choose @land").expect("the land's own");
+    act(&mut e, "p3 concede").expect("a bystander leaves");
+    act(&mut e, "p1 choose 1").expect("the reveal is asked again");
+    entered(&mut e, "land", true);
+
+    // The controller of the last effect leaves: nothing is left to tap or untap it after the reveal.
+    let Some(mut e) = start(LAND) else { return };
+    act(&mut e, "p1 choose @land").expect("the land's own");
+    act(&mut e, "p2 concede").expect("the other effect leaves");
+    act(&mut e, "p1 choose 1").expect("the reveal is asked again");
+    entered(&mut e, "land", false);
+
+    let Some(mut e) = start(LAND) else { return };
+    act(&mut e, "p1 choose @land").expect("the land's own");
+    act(&mut e, "p1 concede").expect("its player leaves");
+    assert_ne!(
+        four(&mut e).g.regions().control.depth,
+        0,
+        "the game goes on"
+    );
+}
+
+/// A game saved before the choice was part of the order goes on as it did: the choice is asked where
+/// it was, and the order has no new option.
+#[test]
+fn a_save_from_before_goes_on_as_it_did() {
+    let Some(mut e) = start_before(LAND) else {
+        return;
+    };
+    assert!(act(&mut e, "p1 choose @land").is_err(), "no new option");
+    act(&mut e, "p1 choose @scout").expect("the order");
+    act(&mut e, "p1 choose 1").expect("the reveal, last");
+    entered(&mut e, "land", true);
+
+    let Some(mut e) = start_before(RIOT) else {
+        return;
+    };
+    act(&mut e, "p1 choose 1").expect("riot, first");
+    entered(&mut e, "rioter", true);
+}
+
+/// A frame at the order with its options wiped is refused, not a crash.
+#[test]
+fn an_order_with_no_option_is_refused() {
+    let Some(mut e) = start(LAND) else { return };
+    let g = four(&mut e);
+    let r = g.g.regions();
+    let top = usize::from(r.control.top);
+    let sets = r.slots.len() / 32;
+    let at = top + core::mem::offset_of!(ReplaceFrame, applied) + sets;
+    g.g.frames[at..at + sets].fill(0);
+    for line in ["p1 choose 0", "p1 choose @scout", "p1 choose 1"] {
+        assert!(act(&mut e, line).is_err(), "{line}");
+    }
+}

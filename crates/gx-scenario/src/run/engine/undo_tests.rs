@@ -115,7 +115,7 @@ decision p1 choose
 ";
 
 /// Everything the store holds of the game: objects, zones and the open frames.
-fn held(g: &mut n4::Store) -> (Vec<StoreSlot>, Vec<u16>, Vec<u8>) {
+pub(super) fn held(g: &mut n4::Store) -> (Vec<StoreSlot>, Vec<u16>, Vec<u8>) {
     let r = g.regions();
     let used = usize::from(r.control.used);
     (
@@ -125,7 +125,7 @@ fn held(g: &mut n4::Store) -> (Vec<StoreSlot>, Vec<u16>, Vec<u8>) {
     )
 }
 
-fn four(e: &mut CoreEngine) -> &mut Game<n4::Store> {
+pub(super) fn four(e: &mut CoreEngine) -> &mut Game<n4::Store> {
     match &mut e.game {
         Some(Either::N4(g)) => g,
         _ => panic!("a four-seat game"),

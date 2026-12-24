@@ -1,0 +1,73 @@
+# CR 702.82a, 616.1f, 800.4a: Card D (Oracle id e5223a09-f732-4747-8914-e6546ab0ef4c) puts down Card E
+# (Oracle id f2126eb9-892c-4788-95cc-6f3e59f0375d), which devours, and Card B (Oracle id
+# 181a7b5a-3794-46ae-b6ff-48849ee1470f), which has riot. Two creatures (Card A, Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0) are chosen for Card E, one of them p3's. Card C (Oracle id
+# 4bba3663-7f3c-4589-88aa-cf0bfe36b171) has both enter tapped, and p1 applies riot first. p3 leaves at
+# riot's question: one creature is devoured, riot is asked again, and Card C still applies.
+scenario a-devoured-creature-leaves-with-its-owner-while-riot-is-asked-in-the-order
+cites 702.82a 616.1f 800.4
+source cr-rule 702.82a
+seats 4
+format commander
+tag replace keyword counter leave multiplayer oracle
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle 181a7b5a-3794-46ae-b6ff-48849ee1470f
+def "Card C" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+def "Card D" oracle e5223a09-f732-4747-8914-e6546ab0ef4c
+def "Card E" oracle f2126eb9-892c-4788-95cc-6f3e59f0375d
+
+[setup]
+card p1 hand "Card D" as @s
+mana p1 {7}{B}{B}
+card p2 graveyard "Card E" as @g
+card p1 graveyard "Card B" as @r
+card p2 battlefield "Card C" as @sov
+card p3 battlefield "Card A" as @c controller p1
+card p1 battlefield "Card A" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c
+p1 choose @d
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @r
+
+[expect]
+decision p1 choose
+
+[actions]
+p3 concede
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 priority main1
+stale @c
+zone @d graveyard
+counter @g +1/+1 1
+counter @r +1/+1 1
+tapped @r
+tapped @g
