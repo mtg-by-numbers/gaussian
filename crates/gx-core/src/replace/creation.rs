@@ -14,10 +14,16 @@ use super::{
     Bits, Chosen, DECLINE, EMPTY, Phase1, Reads, ReplError, Rows, decider_in, each_token, narrow,
     probe, rider,
 };
+use crate::act::entering::late;
 use crate::act::shuffle::ShuffleSource;
 use gx_state::event::{EmitStore, Event};
 use gx_view::derive::{Buffer, PullCx, Source, View};
 use gx_view::repl_index::{self, ReplIndex, flags, routine};
+
+/// Whether the entries `cand` a question offers are effects on a creation.
+pub(crate) fn on_creation(idx: &ReplIndex<'_>, cand: &Bits) -> bool {
+    repl_index::first(cand).is_some_and(|i| routine::form(idx.entry(i).routine) == routine::REPEAT)
+}
 
 /// What [`step`] did at a row.
 enum Step {
@@ -29,7 +35,12 @@ enum Step {
     Ask(Phase1),
 }
 
-/// The effects on the creation among the candidates of row `i`.
+/// The effects on the creation among the candidates of row `i`; none for a token that cannot be
+/// created (CR 111.5, 614.17c).
+///
+/// Taken out of the candidates before their steps are compared: the steps that come first, control
+/// and copy (CR 616.1b, 616.1c), change how the token enters, which is settled after its creation
+/// (CR 616.1g). No compiled card has such an effect yet.
 fn on_event<G: EmitStore + Source + ?Sized>(
     reads: &mut Reads<'_, G>,
     (idx, ch): (&ReplIndex<'_>, &View<'_>),
@@ -40,16 +51,19 @@ fn on_event<G: EmitStore + Source + ?Sized>(
         return EMPTY;
     };
     let done = rows.applied_of(i);
-    let cand = probe(reads.g, reads.prog, idx, ch, ev, &done, rows.rows());
-    let (mut out, cant) = narrow(idx, &cand);
-    if cant {
+    let mut left = probe(reads.g, reads.prog, idx, ch, ev, &done, rows.rows());
+    if narrow(idx, &left).1 {
         return EMPTY;
     }
-    let mut left = out;
+    let mut out = EMPTY;
     while let Some(j) = repl_index::first(&left) {
         repl_index::remove(&mut left, j);
-        if routine::form(idx.entry(j).routine) != routine::REPEAT {
-            repl_index::remove(&mut out, j);
+        let form = routine::form(idx.entry(j).routine);
+        // Engine point (CR 616.1g, wrong): another effect's "enters tapped" is ordered with them.
+        let tapping =
+            form == routine::ZONE_REPL && gx_state::mutant::on("entry-ordered-with-creation");
+        if form == routine::REPEAT || tapping {
+            repl_index::insert(&mut out, j);
         }
     }
     out
@@ -66,43 +80,54 @@ fn at_one_row(idx: &ReplIndex<'_>, i: usize) -> bool {
 
 /// The slot of the token creation row `ev` makes: no two rows of a batch make one in the same slot.
 #[inline(always)]
-pub(super) fn slot(ev: &Event) -> u32 {
+pub(crate) fn slot(ev: &Event) -> u32 {
     ev.a & 0xFFFF
 }
 
-/// No token's slot.
-pub(super) const NONE: u32 = u32::MAX;
-
 /// The slot of the token row `at` makes.
 pub(super) fn made(rows: &Rows<'_>, at: usize) -> u32 {
-    rows.rows().get(at).map_or(NONE, slot)
+    rows.rows().get(at).map_or(Rows::NONE, slot)
 }
 
-/// Settles the effects on the creation at row `at` before the row's own (CR 616.1g); `Some` is a
-/// question. An answer that is not about the creation stays in `chosen`.
+/// Settles the effects on the creation at row `at`, then stages the entry of the token it makes
+/// ([`late`]), before the row's own effects (CR 616.1g); `Some` is a question. An answer that is not
+/// about the creation stays in `chosen`: it was asked after both.
 ///
 /// Out of phase 1's loop, which looks at rows of every kind.
 #[cold]
 #[inline(never)]
-pub(super) fn settle<G: EmitStore + Source>(
-    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+pub(super) fn settle<'a, G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'a>),
     rows: &mut Rows<'_>,
     (at, chosen): (usize, &mut Option<Chosen>),
     shuf: Option<&dyn ShuffleSource>,
+    entries: &mut late::Late<'a>,
 ) -> Result<Option<Phase1>, ReplError>
 where
     G::Derived: Buffer,
 {
-    let dv: &G::Derived = d;
-    let ic = (&repl_index::read(dv)?, &dv.view());
-    let reads = &mut Reads { g, prog: pcx.prog };
     loop {
+        let dv: &G::Derived = d;
+        let ic = (&repl_index::read(dv)?, &dv.view());
+        let reads = &mut Reads {
+            g: &mut *g,
+            prog: pcx.prog,
+        };
         match step(reads, ic, rows, (at, chosen), shuf)? {
-            Step::Settled => return Ok(None),
+            Step::Settled => break,
             Step::Applied => {}
             Step::Ask(ask) => return Ok(Some(ask)),
         }
     }
+    if chosen.is_none() && late::due(g, pcx.prog, entries, rows, at) {
+        late::stage(g, d, pcx, entries, (rows, at))?;
+    }
+    Ok(None)
+}
+
+/// Whether entry `i` makes other tokens of those created.
+fn swaps(idx: &ReplIndex<'_>, i: usize) -> bool {
+    routine::arg(idx.entry(i).routine) & routine::TOKEN_MASK == routine::TOKEN_SWAP
 }
 
 /// The next effect on the creation event of row `at` (CR 616.1). The event is settled at its first
@@ -119,10 +144,6 @@ fn step<G: EmitStore + Source + ?Sized>(
     };
     let same =
         |rows: &Rows<'_>, i: usize| rows.rows().get(i).and_then(each_token::creator) == Some(whose);
-    // Engine point (CR 616.1g, wrong): "enters tapped" is ordered with the effects on the creation.
-    if gx_state::mutant::on("entry-ordered-with-creation") {
-        return Ok(Step::Settled);
-    }
     // Engine point (CR 616.1, 614.5, wrong): each token's effects are found and used by themselves.
     if gx_state::mutant::on("creation-effects-per-token")
         || ((0..at).any(|i| same(rows, i)) && repl_index::is_empty(&on_event(reads, ic, rows, at)))
@@ -178,6 +199,9 @@ fn take<G: EmitStore + Source + ?Sized>(
 ) -> Result<(), ReplError> {
     let whose = rows.rows().get(at).and_then(each_token::creator);
     let one = at_one_row(idx, i);
+    if swaps(idx, i) && answer.is_none_or(|c| c.entry & DECLINE == 0) {
+        late::keep_marks(reads.g, reads.prog, rows)?;
+    }
     let n = rows.n;
     // The last row first: what an effect adds joins behind its row and moves no row still to do.
     for k in 0..n - at {

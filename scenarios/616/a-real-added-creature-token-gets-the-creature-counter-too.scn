@@ -1,0 +1,33 @@
+# CR 616.1g: Card C (Oracle id 424c6f5e-b386-47e9-b3fe-25b263097d40) creates a creature token,
+# Card B (Oracle id f15b3b76-d38a-48db-bb44-3296183c8641) adds another, and Card A (Oracle id
+# cf612cbe-7af8-48fd-875e-a669e05cfb49) puts a counter on each creature that enters, the added one
+# too.
+scenario a-real-added-creature-token-gets-the-creature-counter-too
+cites 616.1g
+source cr-rule 616.1g
+seats 2
+format duel
+tag replace token oracle
+def "Card A" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
+def "Card B" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+def "Card C" oracle 424c6f5e-b386-47e9-b3fe-25b263097d40
+
+[setup]
+card p1 battlefield "Card A" as @ctr
+card p1 battlefield "Card B" as @many
+card p1 hand "Card C" as @spell
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature
+events AddCounters 2
+decision p1 priority main1

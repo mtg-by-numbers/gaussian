@@ -116,6 +116,9 @@ pub(in crate::control) struct Keys {
     /// Bit `i`: row `i` is a creature sacrificed for devour (CR 702.82a). It goes with the move of its
     /// creature, which comes after it.
     devoured: [u64; HELD_WORDS],
+    /// Whether the open question is about how the token created at the cursor enters: its entry is
+    /// staged ([`Rows::entered`]).
+    entering: bool,
 }
 
 /// Whether row `at` is the reveal of the land that the move right before it makes, past the question
@@ -333,6 +336,7 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     let entries = collect_entries(cx, &applied_union)?;
+    let entering = asks_entry(cx, f, rows)?;
     Ok(Keys {
         at: f.at,
         entries,
@@ -341,7 +345,29 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         shown,
         amplified,
         devoured,
+        entering,
     })
+}
+
+/// Whether question `f` is about how a created token enters, not about its creation (CR 616.1g).
+fn asks_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    rows: &Rows<'_>,
+) -> Result<bool, StepError> {
+    let o = Off::at(G::SLOTS);
+    let (cursor, cand) = {
+        let frame = Frame::new(cx.g.regions().frames, f)?;
+        (frame.u16_at(o.cursor())?, frame.set(o.cand(), o.sets)?)
+    };
+    let at = rows.rows().get(usize::from(cursor));
+    if f.pc != super::CHOOSE || !at.is_some_and(crate::act::entering::late::is_create) {
+        return Ok(false);
+    }
+    let env = &mut *cx.env;
+    let idx = repl_index::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
+        .map_err(|e| step_error(crate::act::ActError::Replace(e.into()), f))?;
+    Ok(!repl::creation::on_creation(&idx, &cand))
 }
 
 /// Whether `r` is a row `advance` staged from the final `DamageDealt` row
@@ -528,6 +554,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (mut i, mut o) = (0, 0);
     // The move of the land whose reveal comes next is gone.
     let mut land_gone = false;
+    let mut entering = keys.entering;
     while let Some(ev) = rows.ev.get(i).filter(|_| i < rows.n).copied() {
         let mut lost = keys.held(o) && !crate::act::entering::resolves(cx.g, rows.rows(), i);
         // A land's question and its reveal go together, and both with the land.
@@ -546,6 +573,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         not_devoured(cx.g, cx.env.derive.prog, rows, (i, o - 1), keys);
         let passed = i < cursor;
         if i == cursor {
+            entering = false;
             rows.result &= !crate::replace::result::OWN_APPLIED;
         }
         rows.remove(i);
@@ -579,10 +607,23 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return super::entry::rebuilt_ahead(cx, f, rows, batch);
     }
     translate(cx, rows, &keys.entries, &keys.applied_union)?;
+    if entering {
+        keep_entry(rows, cursor);
+    }
     let env = &mut *cx.env;
     let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut env.derive, rows, cursor, None)
         .map_err(|e| step_error(e.into(), f))?;
     carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f))
+}
+
+/// The entry of the token that row `cursor` creates stays as it is staged (CR 614.12).
+fn keep_entry(rows: &mut Rows<'_>, cursor: usize) {
+    // Engine point (CR 614.12, wrong): the entry is staged once more after a departure.
+    if !gx_state::mutant::on("rebuilt-entry-staged-again")
+        && let Some(ev) = rows.rows().get(cursor)
+    {
+        rows.entered = crate::replace::creation::slot(ev);
+    }
 }
 
 /// Finishes rebuilding a `Replace(ENTRY)` frame after a departure (CR 800.4a,

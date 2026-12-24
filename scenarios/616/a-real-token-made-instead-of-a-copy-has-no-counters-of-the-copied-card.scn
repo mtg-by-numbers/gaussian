@@ -1,0 +1,33 @@
+# CR 616.1g: Card C (Oracle id 9e2adca5-f39c-4a09-bcce-8238ebac2c4a) makes a token that is a copy
+# of Card A (Oracle id 74f67dcf-5afb-45aa-8d4b-3cdb23f6f2a1), which enters with counters, and Card
+# B (Oracle id 5917216f-5b42-41fa-8976-401bdbeb782e) makes another token in its place. That one
+# has no such words, so it enters as printed.
+scenario a-real-token-made-instead-of-a-copy-has-no-counters-of-the-copied-card
+cites 616.1g
+source cr-rule 616.1g
+seats 2
+format duel
+tag replace token oracle
+def "Card A" oracle 74f67dcf-5afb-45aa-8d4b-3cdb23f6f2a1
+def "Card B" oracle 5917216f-5b42-41fa-8976-401bdbeb782e
+def "Card C" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @other
+card p1 hand "Card C" as @spell
+await @made "Angel"
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @source
+p1 pass
+p2 pass
+
+[expect]
+power @made 4
+decision p1 priority main1
