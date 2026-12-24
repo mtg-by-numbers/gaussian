@@ -464,6 +464,27 @@ fn goes_with_creature<G: EmitStore>(
     false
 }
 
+/// Row `i` of `rows` (row `o` of `keys`) is about to be dropped: when it was a creature sacrificed for a
+/// permanent, that permanent devoured one creature less (CR 702.82a, 800.4a).
+fn not_devoured<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    rows: &mut Rows<'_>,
+    (i, o): (usize, usize),
+    keys: &Keys,
+) {
+    let bf = gx_state::zone::battlefield(g.regions().n);
+    let Some((at, mv)) = bit(&keys.devoured, o)
+        .then(|| next_entry(rows.rows(), i, bf))
+        .flatten()
+        .and_then(|m| Some((m, *rows.rows().get(m)?)))
+    else {
+        return;
+    };
+    let per = entry_of(g, prog, rows.rows(), &mv).map_or(0, |e| u32::from(e.devour));
+    super::entry::devour::uncount(rows, at, per);
+}
+
 /// CR 800.4a, 616.1, 614.5: the open frame `f` (the top frame) after seats
 /// left the game, whoever was choosing. Each row that cannot happen any more
 /// ([`gone`]) is dropped; every other row is kept, its applied set moved to
@@ -522,6 +543,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         land_gone |= ev.event_kind() == Some(EventKind::ZoneMove);
+        not_devoured(cx.g, cx.env.derive.prog, rows, (i, o - 1), keys);
         let passed = i < cursor;
         if i == cursor {
             rows.result &= !crate::replace::result::OWN_APPLIED;
@@ -549,6 +571,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             crate::replace::lifelink::unstage_share(rows, i, &ev);
         }
     }
+    super::entry::devour::drop_empty(rows, &mut cursor);
     if f.pc == super::ENTRY {
         return rebuilt_entry(cx, f, rows, batch);
     }

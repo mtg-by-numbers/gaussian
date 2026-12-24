@@ -1,0 +1,46 @@
+# A creature enters as a copy of one with amplify (CR 707.5). The cards revealed share a creature type with it as
+# it enters, the copied card's types and not its own (CR 702.38a, 614.12), and each gives the copied card's counter.
+scenario a-copy-of-a-creature-with-amplify-reveals-cards-of-the-copied-type
+cites 702.38a 707.5 614.12
+source cr-rule 702.38a
+seats 4
+format commander
+tag replace keyword counter copy oracle
+def "Card Mimic" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Card Rogon" oracle e9ed7322-53d4-419a-809f-78824aeaf99e
+def "Card Beast" oracle 7fc60ae2-75fc-49e1-9d56-aa5a43844210
+
+[setup]
+card p1 hand "Card Mimic" as @m
+card p1 hand "Card Mimic" as @m2
+card p1 hand "Card Beast" as @b
+card p1 battlefield "Card Rogon" as @r
+mana p1 {3}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @r
+
+[expect]
+decision p1 choose
+offered choose @b
+not-offered choose @m2
+
+[actions]
+p1 choose @b
+
+[expect]
+decision p1 priority main1
+zone @m battlefield
+zone @b hand
+counter @m +1/+1 1

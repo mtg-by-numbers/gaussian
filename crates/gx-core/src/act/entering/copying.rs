@@ -352,6 +352,13 @@ fn stage_haste<G: EmitStore + Source>(
     Ok(true)
 }
 
+/// The copiable value `copied` an entering object has, as what it is asked and earns as it enters reads
+/// it (CR 707.2, 614.12).
+pub(crate) fn enters_as(copied: Option<u32>) -> Option<u32> {
+    // Engine point (CR 707.2, 614.12, wrong): the printed card is read though it enters as a copy.
+    copied.filter(|_| !gx_state::mutant::on("entry-choice-reads-printed-face"))
+}
+
 /// The copiable value the batch `rows` stages for the object move `ev` makes: the `CeAdd` row
 /// [`stage_record`] put after that move (its `b`), before the next move. `None` for an object
 /// that copies nothing (CR 614.12, 707.5).

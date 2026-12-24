@@ -9,7 +9,7 @@ use gx_view::derive::Buffer as _;
 
 use super::super::{Ctx, FrameRef, GameStore, Off, StepError, act, step_error};
 use super::{frame_row, mark_seat, pending_mark, rebuilt_ahead};
-use crate::act::entering::copying::Chain;
+use crate::act::entering::copying::{Chain, enters_as};
 use crate::replace::Rows;
 
 /// The row and seat of the "may enter as a copy" choice the entry-stage frame `f` asks now
@@ -106,6 +106,50 @@ pub(super) fn copied_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     row: usize,
 ) -> Option<u32> {
     answers(cx, f, row, &gx_prog::enter::Entry::NONE).last()
+}
+
+/// The card and face whose text applies as the object of the staged row `row` of `f` enters: the copied
+/// one's for an object that enters as a copy, else that of the move that makes it (CR 707.2, 614.12).
+pub(super) fn entering_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+) -> Option<(u16, u8)> {
+    use gx_view::ce::part::copy_val;
+    let prog = cx.env.derive.prog;
+    if let Some(v) = enters_as(copied_value(cx, f, row)) {
+        let (card, face) = (copy_val::card(v), copy_val::face(v));
+        return (face & copy_val::PROFILE == 0)
+            .then(|| (card, gx_view::chars::printed_face(prog, card, face)));
+    }
+    let o = Off::at(G::SLOTS);
+    let slot = gx_state::store::ObjRef::from_u32(frame_row(cx, f, &o, row).a).slot;
+    let mv = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
+        m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
+            && gx_state::store::ObjRef::from_u32(m.a).slot == slot
+    })?;
+    crate::act::entering::chapter::move_face(cx.g, prog, &mv)
+}
+
+/// The characteristics of the object of the staged row `row` of `f` as it enters (CR 614.12): those of
+/// what it copies, those of a created token's face, else its own.
+pub(super) fn entering_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (row, seat): (usize, u8),
+) -> Option<gx_state::store::d06_layers::ChEntry> {
+    if let Some(v) = enters_as(copied_value(cx, f, row)) {
+        let prog = cx.env.derive.prog;
+        return Some(crate::act::entering::aura::copy_entry(prog, v, seat));
+    }
+    let o = Off::at(G::SLOTS);
+    let me = frame_row(cx, f, &o, row).a;
+    let si = usize::from(gx_state::store::ObjRef::from_u32(me).slot);
+    if let Some(e) = created_entry(cx, f, row, si) {
+        return Some(e);
+    }
+    cx.pull(gx_view::derive::ViewId::Chars).ok()?;
+    gx_view::chars::get(&cx.d.view(), si)
 }
 
 /// The answers the object of mark `row` of `f` was already given, read from the records staged

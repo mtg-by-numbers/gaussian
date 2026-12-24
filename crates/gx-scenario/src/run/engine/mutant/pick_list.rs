@@ -15,6 +15,12 @@ group! {
     DevourTakesACreatureTwice,
     /// The creatures picked are sacrificed though the permanent left with its owner (wrong, CR 800.4a).
     DevourSacrificesForACreatureThatLeft,
+    /// What enters as a copy is asked, and gets its counters, by its own printed card (wrong,
+    /// CR 707.2, 614.12).
+    EntryChoiceReadsPrintedFace,
+    /// A creature chosen for devour that left the game with its owner still gives its counters
+    /// (wrong, CR 702.82a, 800.4a).
+    DevourCountsACreatureThatLeft,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -26,6 +32,14 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::DevourSacrificesForACreatureThatLeft,
         "devour-sacrifices-for-a-creature-that-left",
+    ),
+    (
+        M::EntryChoiceReadsPrintedFace,
+        "entry-choice-reads-printed-face",
+    ),
+    (
+        M::DevourCountsACreatureThatLeft,
+        "devour-counts-a-creature-that-left",
     ),
 ];
 
@@ -70,6 +84,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-creature-that-would-be-exiled-instead-is-kept-when-the-one-it-is-sacrificed-for-leaves",
         ],
     ),
+    (
+        M::EntryChoiceReadsPrintedFace,
+        &["707.5", "614.12"],
+        &[
+            "a-copy-of-a-creature-that-devours-gets-its-counters",
+            "a-copy-of-a-creature-with-amplify-reveals-cards-of-the-copied-type",
+            "a-copy-of-a-creature-with-tribute-gets-its-counters",
+            "a-copy-of-a-saga-with-read-ahead-chooses-one-of-its-chapters",
+        ],
+    ),
+    (
+        M::DevourCountsACreatureThatLeft,
+        &["702.82a", "800.4"],
+        &[
+            "a-creature-that-left-with-its-owner-is-not-devoured",
+            "a-permanent-whose-only-devoured-creature-left-gets-no-counter",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -81,5 +113,13 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::DevourSacrificesForACreatureThatLeft,
         "gx-core::control::replace",
+    ),
+    (
+        M::EntryChoiceReadsPrintedFace,
+        "gx-core::act::entering::copying",
+    ),
+    (
+        M::DevourCountsACreatureThatLeft,
+        "gx-core::control::replace::entry::devour",
     ),
 ];

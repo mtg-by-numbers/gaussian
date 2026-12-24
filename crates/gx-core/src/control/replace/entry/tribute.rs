@@ -14,7 +14,6 @@
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, Off, StepError, choose};
 use super::{frame_row, mark_seat, pending_mark, set_plus_one};
@@ -170,17 +169,9 @@ fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     row: usize,
     paid: bool,
 ) -> Result<(), StepError> {
-    let o = Off::at(G::SLOTS);
-    let me = frame_row(cx, f, &o, row).a;
-    let slot = ObjRef::from_u32(me).slot;
-    let mv = (0..row).rev().map(|i| frame_row(cx, f, &o, i)).find(|m| {
-        m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
-            && ObjRef::from_u32(m.a).slot == slot
+    let n = super::copy::entering_face(cx, f, row).map_or(0, |(card, face)| {
+        cx.env.derive.prog.entry(card, face).tribute
     });
-    let prog = cx.env.derive.prog;
-    let n = mv
-        .and_then(|m| crate::act::entering::chapter::move_face(cx.g, prog, &m))
-        .map_or(0, |(card, face)| prog.entry(card, face).tribute);
     // Engine point (CR 702.104a): the counters come whether or not it was paid.
     let counters = paid || gx_state::mutant::on("tribute-counters-always");
     set_value(cx, f, row, if paid { TRIBUTE_PAID } else { TRIBUTE_UNPAID })?;
