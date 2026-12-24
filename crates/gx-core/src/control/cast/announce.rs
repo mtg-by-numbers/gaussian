@@ -6,6 +6,7 @@
 use gx_prog::spell::GENERIC;
 
 use super::candidates::feasible::x;
+use super::costmods::by_x::{self, XTop};
 use super::costmods::taxed::whole::announced;
 use super::*;
 use gx_state::event::emit::{MODE_TAG, TAG_BITS};
@@ -333,20 +334,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
                 }
                 return list_mode(cx, f, (&spell, o, seat), sink);
             }
-            Some(Announce::X) => {
-                // CR 601.2b, 601.2c, 734: only an X that leaves every target
-                // spec and X-reading cost leg a legal candidate; the rest would be reversed.
-                let most = x_top(cx, f, seat, &spell, o)?;
-                let hi = super::count::held_to_room(cx, &spell, most);
-                if !x::needs(cx, &spell, o.slot, alt)
-                    || gx_state::mutant::on("announce-x-unfiltered")
-                {
-                    let hi = announced::most_x(cx, f, (o, &spell), hi)?;
-                    sink.push_range(code(class::CHOOSE, 0), u32::from(hi) + 1);
-                    return Ok(());
-                }
-                return x::list(cx, &spell, (o.slot, seat, 0), (hi, alt), sink);
-            }
+            Some(Announce::X) => return list_x(cx, f, (&spell, o, seat, alt), sink),
             None => return flex::list(cx, f, seat, o, &spell, sink),
         }
     };
@@ -356,6 +344,49 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
     }
     Ok(())
+}
+
+/// The X of `spell`, cast for an alternative cost if `alt`: only an X that can be paid and leaves
+/// every target spec and X-reading cost leg a legal candidate; the rest would be reversed (CR
+/// 601.2b, 601.2c, 734).
+fn list_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (spell, o, seat, alt): (&Spell<'_>, ObjRef, u8, bool),
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    let top = x_top(cx, f, seat, spell, o)?;
+    if top.short != 0 && by_x::list(cx, (spell, o.slot, seat, alt), top, sink)? {
+        return Ok(());
+    }
+    let hi = super::count::held_to_room(cx, spell, top.most);
+    if !x::needs(cx, spell, o.slot, alt) || gx_state::mutant::on("announce-x-unfiltered") {
+        let hi = announced::most_x(cx, f, (o, spell), hi)?;
+        sink.push_range(code(class::CHOOSE, 0), u32::from(hi) + 1);
+        return Ok(());
+    }
+    x::list(cx, spell, (o.slot, seat, 0), (hi, alt), sink)
+}
+
+/// Whether `v` is an X that [`list_x`] offers.
+fn x_offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (spell, o, seat, alt): (&Spell<'_>, ObjRef, u8, bool),
+    v: u32,
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let top = x_top(cx, f, seat, spell, o)?;
+    // CR 601.2b, 601.2c: not an X that leaves a target spec or leg empty.
+    let has_leg =
+        x::leg(cx.g, prog, o.slot).is_some() || (alt && x::alt_leg(cx.g, prog, o.slot).is_some());
+    let allowed =
+        (spell.x == 0 && !has_leg) || x::allows(cx, spell, (o.slot, seat, 0), v as u16, alt)?;
+    if v > u32::from(top.most) || !allowed {
+        return Ok(false);
+    }
+    // CR 601.2h: nor one that cannot be paid beside one that can.
+    Ok(top.has(v as u16) || by_x::next(cx, (spell, o.slot, seat, alt), top, 0)?.is_none())
 }
 
 /// The modes of a spell that chooses one: only a mode whose targets can be chosen, and paid for,
@@ -475,13 +506,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                         (stack_word::CHOICES, 0, words, 1 << v)
                     }
                     Some(Announce::X) => {
-                        let hi = x_top(cx, f, seat, &spell, o)?;
-                        // CR 601.2b, 601.2c: not an X that leaves a target spec or leg empty.
-                        let has_leg = x::leg(cx.g, prog, o.slot).is_some()
-                            || (alt && x::alt_leg(cx.g, prog, o.slot).is_some());
-                        let allowed = (spell.x == 0 && !has_leg)
-                            || x::allows(cx, &spell, (o.slot, seat, 0), v as u16, alt)?;
-                        if v > u32::from(hi) || !allowed {
+                        if !x_offered(cx, f, (&spell, o, seat, alt), v)? {
                             return Err(StepError::OutOfRange);
                         }
                         let v = x_points(v);
@@ -608,14 +633,14 @@ pub(super) fn x_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
     spell: &Spell<'_>,
     o: ObjRef,
-) -> Result<u16, StepError> {
+) -> Result<XTop, StepError> {
     let most = x_max(cx, f, seat, spell, o)?;
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
     if spell.x == 0 || fl & (flag::FREE | flag::ALT) != 0 || !super::ban::bounds(cx, o.slot)? {
         return Ok(most);
     }
     let least = x::first(cx, spell, (o.slot, seat, 0), (false, false))?;
-    Ok(most.max(least.map_or(0, u16::from)))
+    Ok(most.with(least.map_or(0, u16::from)))
 }
 
 /// The largest X `seat` can pay on top of `spell`'s total and the commander
@@ -630,15 +655,15 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
     spell: &Spell<'_>,
     o: ObjRef,
-) -> Result<u16, StepError> {
+) -> Result<XTop, StepError> {
     // CR 107.3a, 119.4: an X paid in life goes up to the life the caster can lose.
     if spell.x == 0 && super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
-        return Ok(super::x_leg::most(cx, o, seat));
+        return Ok(super::x_leg::most(cx, o, seat).into());
     }
     // Cast without paying its mana cost: X is 0 (CR 107.3b, 118.9; F24).
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
     if fl & flag::FREE != 0 || super::origin::exile_permit::paid_two(cx.g, o.slot) {
-        return Ok(0);
+        return Ok(0.into());
     }
     // CR 107.3a, 107.3b, 118.9: an alternative cost replaces the mana cost, so
     // only an X its own leg or a required additional cost reads is announced.
@@ -647,20 +672,25 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         let alt_x = x::alt_leg(cx.g, prog, o.slot).is_some();
         if super::x_leg::announces(cx.g, prog, o.slot) {
             let m = super::x_leg::most(cx, o, seat);
-            return Ok(if alt_x { m.min(u16::from(u8::MAX)) } else { m });
+            return Ok(if alt_x { m.min(u16::from(u8::MAX)) } else { m }.into());
         }
-        return Ok(if alt_x { u16::from(u8::MAX) } else { 0 });
+        return Ok(if alt_x { u16::from(u8::MAX) } else { 0 }.into());
     }
     let tax = command_tax(cx, f, o);
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
     let mut cells = super::super::activate::try_potential(cx, seat)?;
     let admit = super::super::admit::admit(cx, f)?;
     let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
-    let (inc, red, only) = super::costmods::at_total(cx, f, o)?;
+    // CR 601.2c, 601.2f: what a target takes off differs with X.
+    let by_x = by_x::by_x(cx, (f, o), spell)?;
+    let mods = match &by_x {
+        Some(b) => b.top(),
+        None => super::costmods::before_targets(cx, (f, o), spell)?,
+    };
     // As stage `TOTAL` locks it (601.2f): X and the commander tax join the
     // base as generic before increases and reductions apply.
     let Some(mut own) = super::origin::base(cx, f, o, spell) else {
-        return Ok(0);
+        return Ok(0.into());
     };
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
     super::flash_for::add(cx.g, cx.env.derive.prog, o.slot, fl, &mut own);
@@ -675,7 +705,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let more_adds = [kick_sum, more, chosen];
     // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol.
     let per = u32::from(spell.x.max(1));
-    let pays = |x: u16| {
+    let pays = |x: u16, (inc, red, only): &by_x::Mods| {
         let Ok(g) = u16::try_from(u32::from(generic) + u32::from(x) * per) else {
             return false;
         };
@@ -685,14 +715,14 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 &b,
                 (&cells, gen_only, admit),
                 (&spell.additional, &more_adds),
-                (&inc, &red, &only),
+                (inc, red, only),
             );
         }
         let Some(mut t) = crate::cost::total_wide(
             &b,
             &[spell.additional, kick_sum, more, chosen],
-            &inc,
-            (&only, &red),
+            inc,
+            (only, red),
         ) else {
             return false;
         };
@@ -702,6 +732,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // Reductions let X pass the mana the seat can make: the generic one and
     // each coloured one (118.7c) can remove a unit each. The bound is the
     // most they can remove on top of `units`; the search is the judge.
+    let (_, red, only) = &mods;
     let removed = red
         .iter()
         .take(5)
@@ -710,20 +741,13 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         .fold(0u32, |a, &r| a.saturating_add(u32::from(r)));
     // `0..=u16::MAX - 2` has `u16::MAX - 1` entries, fitting `Decision.count`.
     let cap = (u32::from(u16::MAX - generic) / per).min(u32::from(u16::MAX - 2));
-    let (mut lo, mut hi) = (0u16, units.saturating_add(removed).min(cap) as u16);
-    while lo < hi {
-        let mid = lo + (hi - lo).div_ceil(2);
-        if pays(mid) {
-            lo = mid;
-        } else {
-            hi = mid - 1;
-        }
-    }
+    let hi = units.saturating_add(removed).min(cap) as u16;
+    let mut top = by_x::most(by_x.as_ref(), hi, &mods, pays);
     // CR 107.3a: the same X is also paid in life or permanents, when the cost says so.
     if super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
-        return Ok(lo.min(super::x_leg::most(cx, o, seat)));
+        top.most = top.most.min(super::x_leg::most(cx, o, seat));
     }
-    Ok(lo)
+    Ok(top)
 }
 
 /// What stage 1 still announces (CR 601.2b: kickers, then modes, then X), from
