@@ -36,6 +36,36 @@ use gx_state::event::mana as unit;
 #[cfg(test)]
 mod tests;
 
+/// Whether a mana ability asked about now would be begun with priority (CR
+/// 605.3a): its activator then gets the chance to activate other mana
+/// abilities before its cost is paid (CR 602.2b, 601.2g). Inside a payment
+/// that chance is the payment's own window, where the mana is floated first.
+/// Engine point `paid-mana-ability-reads-pool-only`: wrong, never.
+pub(super) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    cx.top().is_some_and(|t| t.kind == FrameKind::Priority)
+        && !gx_state::mutant::on("paid-mana-ability-reads-pool-only")
+}
+
+/// Whether activating `ab` now, with priority, needs a window for its mana cost
+/// ([`first`]): the pool does not pay it. Its frame then has an undo mark, so a
+/// payment given up takes back what was tapped for it (CR 734.1). Engine point
+/// `paid-mana-ability-unmarked`: wrong, no mark.
+#[inline]
+pub(in super::super) fn begins<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    let unmarked = gx_state::mutant::on("paid-mana-ability-unmarked");
+    if !ab.mana || ab.cost == [0; 8] || unmarked || !first(cx) {
+        return Ok(false);
+    }
+    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
+    Ok(mana::plan(&mana::pool(cx.g, seat), &ab.cost, admit).is_none())
+}
+
 /// Whether `ab` may be paid in a window of its own: a mana ability with a mana
 /// cost, no `{T}` and a source it keeps. A constant test: every other ability
 /// is done after it.
@@ -230,9 +260,9 @@ fn sacrifices<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether the `Activate` frame `f` of mana ability `ab` poses a window for its
-/// own mana cost (CR 601.2g, 605.3a) in place of paying it from the pool: it
-/// is [`shaped`] and the pool does not pay the cost, so only [`listed`] let it
-/// be activated (else it could not be paid at all).
+/// own mana cost (CR 601.2g, 605.3a) in place of paying it from the pool: the
+/// pool does not pay the cost, and it was begun with priority ([`first`]) or is
+/// [`shaped`], so [`listed`] let it be activated.
 #[inline]
 pub(in super::super) fn opens<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -240,7 +270,11 @@ pub(in super::super) fn opens<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     seat: u8,
     ab: &Ability<'_>,
 ) -> Result<bool, StepError> {
-    if !shaped(ab) {
+    if ab.cost == [0; 8] {
+        return Ok(false);
+    }
+    let held = |p: FrameRef| p.kind == FrameKind::Priority;
+    if !shaped(ab) && !cx.frame(f.below).is_some_and(held) {
         return Ok(false);
     }
     Ok(!crate::control::pay::pool_pays(cx, f, seat)?)

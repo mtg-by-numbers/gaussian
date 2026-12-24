@@ -1,0 +1,62 @@
+# CR 605.3a, 601.2g, 734.1: a land adds {W}{W}{W} for {G}{B} and {T}, activated with an empty pool.
+# Another land makes {G} and a creature makes {B} and gains 1 life, which together pay. A third land
+# makes {G} for the sacrifice of a creature: that creature is sacrificed, so nothing makes {B} any more,
+# and the payment is given up. (What an ability does besides mana is not looked into before the choice, so
+# the creature can be chosen.) The activation is reversed whole: the creature is back, the lands are
+# untapped and the pool is empty. The second time the other land and the creature's mana pay.
+scenario a-paid-mana-ability-given-up-takes-its-payment-back
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag mana rollback
+def "Card A" land activated {G}{B}{T} "ADD_MANA ctx.controller, k0; RET" adds {W}{W}{W}
+def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Card C" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; GAIN_LIFE ctx.controller, #1; RET" adds {B}
+def "Card D" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "creature"
+def "Card E" creature 1/1
+
+[setup]
+card p1 battlefield "Card A" as @paid
+card p1 battlefield "Card B" as @green
+card p1 battlefield "Card C" as @black
+card p1 battlefield "Card D" as @altar
+card p1 battlefield "Card E" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @paid ability 0
+p1 activate @altar ability 0
+p1 choose @black
+
+[expect]
+decision p1 choose
+offered choose abandon
+pool p1 1
+tapped @altar
+
+[actions]
+p1 choose abandon
+
+[expect]
+decision p1 priority main1
+untapped @paid
+untapped @altar
+zone @black battlefield
+pool p1 0
+
+[actions]
+p1 activate @paid ability 0
+p1 activate @green ability 0
+p1 activate @black ability 0
+p1 choose done
+
+[expect]
+decision p1 priority main1
+tapped @paid
+untapped @altar
+zone @other battlefield
+pool p1 3

@@ -1,0 +1,46 @@
+# CR 605.3a, 601.2g, 118.3: a creature adds two mana for {B}{G} and its own sacrifice, activated with an
+# empty pool. One land makes {B}, {R} or {G}, one makes {G} or {C}, an artifact makes {G} for a tapped
+# creature, and another land makes {B}{B} for a creature card exiled from the graveyard, which is
+# empty. Once the second land has made {C}, only {B} from the first pays: the ability being paid for
+# gives nothing up before its mana is paid (601.2h), so {R} and {G} are not listed.
+scenario a-paid-mana-ability-that-sacrifices-its-source-puts-no-card-into-the-graveyard-for-its-own-payment
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag mana graveyard
+def "Card A" creature 1/1 activated {B}{G} "ADD_MANA ctx.controller, k0; RET" adds {W}{W} cost sacrifice this
+def "Card B" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature"
+def "Card C" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost exile-from-graveyard 1 "creature"
+def "Card D" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Card E" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+
+[setup]
+card p1 battlefield "Card A" as @paid
+card p1 battlefield "Card D" as @three
+card p1 battlefield "Card E" as @two
+card p1 battlefield "Card B" as @drum
+card p1 battlefield "Card C" as @vault
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @paid ability 0
+p1 activate @two ability 1
+
+[expect]
+decision p1 choose
+offered activate @three 0
+not-offered activate @three 1
+not-offered activate @three 2
+
+[actions]
+p1 activate @three ability 0
+p1 activate @drum ability 0
+p1 choose @paid
+
+[expect]
+zone @paid graveyard
+pool p1 3

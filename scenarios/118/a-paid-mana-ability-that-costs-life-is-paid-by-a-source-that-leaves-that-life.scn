@@ -1,0 +1,33 @@
+# CR 118.3, 119.4: with an empty pool and 3 life, an artifact's mana ability costs {B}, {T} and 1 life.
+# The one other source is a land that makes {B} and takes 1 life from its player, which leaves enough.
+scenario a-paid-mana-ability-that-costs-life-is-paid-by-a-source-that-leaves-that-life
+cites 118.3 119.4
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana life cost
+def "Card A" artifact activated {B}{T} "ADD_MANA ctx.controller, k0; RET" adds {G}{G} cost pay life 1
+def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; LOSE_LIFE ctx.controller, #1; RET" adds {B}
+
+[setup]
+card p1 battlefield "Card A" as @paid
+card p1 battlefield "Card B" as @thorn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+life p1 3
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @paid 0
+
+[actions]
+p1 activate @paid ability 0
+p1 activate @thorn ability 0
+
+[expect]
+decision p1 priority main1
+tapped @paid
+tapped @thorn
+life p1 1
+pool p1 2

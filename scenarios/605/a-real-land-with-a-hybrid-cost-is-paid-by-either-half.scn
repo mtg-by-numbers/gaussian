@@ -1,0 +1,33 @@
+# A real land (Oracle id 8e7641e1-e814-4d5a-9cb3-71ad2f4ceee8) adds two mana for {T} and one symbol
+# that red or white pays (CR 107.4e). Its abilities 1 to 3 are the ones paid with red, 4 to 6 those
+# paid with white. With an empty pool, beside one land that makes white, it is offered for white and
+# not for red (CR 605.3a, 602.2b, 601.2g), and is paid in the ability's own window.
+scenario a-real-land-with-a-hybrid-cost-is-paid-by-either-half
+cites 605.3a 107.4e
+source cr-rule 605.3a
+seats 2
+format duel
+tag activate mana cost oracle
+def "Card F" oracle 8e7641e1-e814-4d5a-9cb3-71ad2f4ceee8
+def "Card W" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card F" as @filter
+card p1 battlefield "Card W" as @white
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @filter 1
+offered activate @filter 4
+
+[actions]
+p1 activate @filter ability 4
+p1 activate @white ability 0
+
+[expect]
+tapped @filter
+tapped @white
+pool p1 2

@@ -20,7 +20,7 @@ pub(crate) mod surely;
 mod word;
 pub(crate) use alts::buckets;
 pub use cells::plain_ability_word;
-pub(in crate::control::activate) use cells::{MultiTrack, plain_word};
+pub(in crate::control::activate) use cells::{MultiTrack, PlainLookup, lookup_plain, plain_word};
 pub(crate) use cells::{plain_covers, potential_cells_only};
 pub(crate) use coupled::{drop_takers, keeps_unit, tap_exclusive};
 pub(crate) use energy::{own_spend, spend};

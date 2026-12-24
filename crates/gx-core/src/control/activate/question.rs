@@ -19,12 +19,12 @@ use gx_state::zone;
 use gx_view::chars;
 use gx_view::derive::Buffer;
 
-use super::super::admit;
 use super::super::question::hand::{Hand, mark};
 use super::super::question::{
     Asked, Skip, any_card, begin, condition, conditional, finish, holding, how, left, measures,
     passive,
 };
+use super::super::{FrameKind, admit};
 use super::costs::{self, pick, tap};
 use super::potential::{chosen_ty, each as units, ways, yield_chosen};
 use super::{Ctx, FrameRef, GameStore, SLOT_WORDS, StepError};
@@ -43,7 +43,7 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 ) -> Result<(), Skip> {
     let ab = frame_ability(cx, f).ok_or(Skip::Frame)?;
     let flags = cx.read(f.at as usize + super::FLAGS, 1) as u8;
-    if ab.mana || flags & flag::COST_ONLY != 0 {
+    if ab.mana && paid_mana(cx, f).is_none() || flags & flag::COST_ONLY != 0 {
         return Err(Skip::Frame);
     }
     for i in 0..ab.costs.len() {
@@ -68,6 +68,45 @@ pub(super) fn before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     own(cx, who, ab, &mut a)?;
     finish(cx, who.0, None, &mut a)?;
     Ok(a)
+}
+
+/// The mana ability that frame `f` pays for and its permanent, when it was begun with priority. One
+/// begun inside another payment is not asked about: what is left for the other is not in the
+/// question (CR 601.2g, 605.3a).
+pub(in crate::control) fn paid_mana<
+    'p,
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    f: FrameRef,
+) -> Option<(u16, Ability<'p>)> {
+    cx.frame(f.below)
+        .filter(|p| f.kind == FrameKind::Activate && p.kind == FrameKind::Priority)?;
+    let ab = frame_ability(cx, f).filter(|ab| ab.mana)?;
+    let slot = costs::payer(cx, f).1;
+    Some((slot, ab))
+}
+
+/// Leaves out of `a` what the window of mana ability `ab` of the permanent in `slot` does not list
+/// (CR 601.2g, 605.3a): that permanent's own abilities that cost mana and leave it as it is
+/// ([`super::afford::fed`]), those that take it where the window keeps it ([`costs::Outer`],
+/// CR 118.3; `ab` itself can be one), and all of them when its own `{T}` still has to tap it
+/// (`Bar::bars`). Nor may another ability take it there.
+pub(in crate::control) fn apart(a: &mut Asked, slot: u16, ab: &Ability<'_>) {
+    let me = a.slots().iter().position(|&s| s == slot);
+    let outer = costs::Outer::source(ab, slot);
+    let keeps = |how| outer.is_some_and(|o| o.refuses(slot.into(), how == How::Tap));
+    // Engine point (wrong): the ability is mana for its own cost.
+    let itself = !gx_state::mutant::on("paid-mana-ability-counted-for-itself");
+    a.without(|u| {
+        let stays = !u.tap && !u.leaves;
+        Some(usize::from(u.obj)) == me
+            && (ab.tap || u.fee != 0 && stays || u.leaves && itself && keeps(How::Leave))
+    });
+    a.keeps(slot, keeps);
 }
 
 /// What the cost of `ab` takes besides mana.
