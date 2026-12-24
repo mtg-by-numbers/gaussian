@@ -2,7 +2,7 @@
 //! 508.1f, 508.1h to 508.1j).
 //!
 //! The cost is one total for all attackers together, and it is paid once they are tapped. So
-//! [`can_afford_attack`] asks about the attackers declared so far and one more. The payment judge
+//! [`Offers`] asks about the attackers declared so far and one more. The payment judge
 //! ([`crate::judge`]) answers: a yes offers the attack, a no leaves it out. When it does not know,
 //! the supply test says (`activate::pays_tapped`), but where the payment
 //! needs life that a mana ability gives (`question::gain`); as it does when a replacement effect
@@ -28,9 +28,12 @@ use super::{Unit, kw};
 use crate::control::question::{self, Asked, Change};
 use crate::control::{Ctx, GameStore, StepError, activate, admit};
 use crate::judge::{Answer, Why, Yield};
+use crate::mana;
 
+mod offers;
 mod unpaid;
-pub(super) use unpaid::on_payment;
+pub(super) use offers::{Offers, finish, offer};
+use unpaid::on_payment;
 
 type Slots = [u32; activate::SLOT_WORDS];
 
@@ -53,64 +56,115 @@ impl Payer {
     }
 }
 
-/// Whether `seat` can pay `extra` on top of `base` when it attacks with `u` too (CR 508.1f,
-/// 508.1i). Attackers without vigilance tap before mana is made. The tap is no cost, but it takes
-/// the attacker's own `{T}` mana away: a creature with no attack cost of its own is no
-/// legal attacker when the declared attackers' costs need that mana (CR 508.1d, 508.1h).
-/// Propagates a `SbaCand` capacity stall (D5).
-#[inline]
-pub(super) fn can_afford_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The question what an attack costs: the slot of the attacker, whether it stays untapped, and the
+/// total of all attackers with it.
+#[derive(Clone, Copy)]
+struct Ask {
+    slot: u16,
+    stays: bool,
+    need: Pips,
+}
+
+impl Ask {
+    /// The question when `u` attacks for `extra` on top of `base` (CR 508.1f, 508.1i); `None` when
+    /// nothing is to be paid. Attackers without vigilance tap before mana is made. The tap is no
+    /// cost, but it takes the attacker's own `{T}` mana away: a creature with no attack cost of its
+    /// own is no legal attacker when the declared attackers' costs need that mana (CR 508.1d,
+    /// 508.1h).
+    #[inline]
+    fn of(u: &Unit, base: &Pips, extra: &Pips) -> Option<Self> {
+        let stays = u.any(kw::VIGILANCE);
+        // The hot path: nothing is charged for this attacker and nothing is locked. One that stays
+        // untapped takes no mana away.
+        if is_zero(extra) && (is_zero(base) || stays) {
+            return None;
+        }
+        // Engine point (CR 508.1h): wrong, the offer reads no locked total.
+        let off = gx_state::mutant::on("attack-offer-ignores-the-total");
+        let mut need = if off { Pips::default() } else { *base };
+        add_pips(&mut need, extra);
+        let slot = u.obj.slot;
+        Some(Self { slot, stays, need })
+    }
+}
+
+/// Whether `seat` can pay `extra` on top of `base` when it attacks with `u` too, for one attack
+/// alone ([`Ask::of`]). Propagates a `SbaCand` capacity stall (D5).
+pub(super) fn can_afford_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    payer: &mut Payer,
     (seat, u): (u8, &Unit),
     (base, extra): (&Pips, &Pips),
 ) -> Result<bool, StepError> {
-    let no_extra = is_zero(extra);
-    // The hot path: nothing is charged for this attacker and nothing is locked. One that stays
-    // untapped takes no mana away.
-    if no_extra && (is_zero(base) || u.any(kw::VIGILANCE)) {
+    let Some(ask) = Ask::of(u, base, extra) else {
+        return Ok(true);
+    };
+    let taps = tapped_attackers(cx);
+    on_payment(cx, |cx| pays(cx, &mut Payer::new(), (seat, &taps), &ask))
+}
+
+/// What the blocks of one listing cost: the total of those declared, and what mana the seat could
+/// have, counted once.
+pub(super) struct Blocks {
+    pub(super) base: Pips,
+    supply: Option<mana::Supply>,
+}
+
+impl Blocks {
+    pub(super) const fn new(base: Pips) -> Self {
+        Self { base, supply: None }
+    }
+}
+
+/// Whether `seat` can pay `first` and `extra` on top of what its blocks cost (CR 509.1e).
+/// Propagates a `SbaCand` capacity stall (D5).
+pub(super) fn can_afford_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    blocks: &mut Blocks,
+    (first, extra): (&Pips, &Pips),
+) -> Result<bool, StepError> {
+    if is_zero(extra) {
         return Ok(true);
     }
-    // Engine point (CR 508.1h): wrong, the offer reads no locked total.
-    let off = gx_state::mutant::on("attack-offer-ignores-the-total");
-    let mut need = if off { Pips::default() } else { *base };
+    let mut need = blocks.base;
+    add_pips(&mut need, first);
     add_pips(&mut need, extra);
-    pays(cx, payer, (seat, u), &need)
+    if blocks.supply.is_none() {
+        let s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+        let s = blocks.supply.insert(s);
+        on_payment(cx, |cx| activate::try_potential_into(cx, seat, s))?;
+    }
+    let tax = admit::combat_tax(cx);
+    Ok(blocks
+        .supply
+        .as_ref()
+        .is_some_and(|s| mana::pays(s, &need, tax)))
 }
 
-/// [`can_afford_attack`] for one attack alone.
-#[inline]
-pub(super) fn can_afford_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    who: (u8, &Unit),
-    cost: (&Pips, &Pips),
-) -> Result<bool, StepError> {
-    can_afford_attack(cx, &mut Payer::new(), who, cost)
-}
-
-/// Whether `seat` can pay `need` with `u` attacking beside the declared attackers.
+/// Whether `seat` can pay what `ask` says while the attackers `declared` are tapped. The board is
+/// the one it pays on.
 #[cold]
 #[inline(never)]
 fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     payer: &mut Payer,
-    (seat, u): (u8, &Unit),
-    need: &Pips,
+    (seat, declared): (u8, &Slots),
+    ask: &Ask,
 ) -> Result<bool, StepError> {
+    let need = &ask.need;
     if let Some((slot, total, can)) = payer.last
-        && slot == u.obj.slot
+        && slot == ask.slot
         && total == *need
     {
         return Ok(can);
     }
-    let mut taps: Slots = [0; activate::SLOT_WORDS];
-    if !u.any(kw::VIGILANCE) {
-        tap_slot(&mut taps, u.obj.slot);
+    let mut taps = *declared;
+    if !ask.stays {
+        tap_slot(&mut taps, ask.slot);
     }
-    collect_tapped_attackers(cx, &mut taps)?;
     let asked = match &payer.read {
         Some(a) => a,
-        None => payer.read.insert(on_payment(cx, |cx| Ok(read(cx, seat)))?),
+        None => payer.read.insert(read(cx, seat)),
     };
     // Engine point (CR 508.1i, 508.1k): wrong, an attacker makes no mana and is nothing to
     // sacrifice.
@@ -136,14 +190,13 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         // Engine point (wrong): what the judge does not know cannot be paid.
         _ => {
-            !gx_state::mutant::on("attack-cost-in-doubt-hides")
-                && on_payment(cx, |cx| {
-                    let admit = admit::combat_tax(cx);
-                    activate::pays_tapped(cx, seat, (&taps, out), (need, admit))
-                })?
+            !gx_state::mutant::on("attack-cost-in-doubt-hides") && {
+                let admit = admit::combat_tax(cx);
+                activate::pays_tapped(cx, seat, (&taps, out), (need, admit))?
+            }
         }
     };
-    payer.last = Some((u.obj.slot, *need, can));
+    payer.last = Some((ask.slot, *need, can));
     Ok(can)
 }
 
@@ -232,13 +285,13 @@ fn tap_slot(tapped: &mut Slots, slot: u16) {
     }
 }
 
-/// Adds every already-declared non-vigilance attacker to `tapped` (CR 508.1f,
+/// Every already-declared non-vigilance attacker (CR 508.1f,
 /// 508.1h): declaring it taps it, so its `{T}` mana is gone and it is no
 /// creature for another source's cost to tap (CR 602.2b).
-fn collect_tapped_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn tapped_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    tapped: &mut Slots,
-) -> Result<(), StepError> {
+) -> Slots {
+    let mut tapped: Slots = [0; activate::SLOT_WORDS];
     for i in 0..super::n_rows(cx.g) {
         let Some(c) = super::row(cx.g, i) else {
             continue;
@@ -248,8 +301,8 @@ fn collect_tapped_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
         let slot = ObjRef::from_u32(c.obj).slot;
         if super::unit(cx, usize::from(slot)).is_some_and(|a| !a.any(kw::VIGILANCE)) {
-            tap_slot(tapped, slot);
+            tap_slot(&mut tapped, slot);
         }
     }
-    Ok(())
+    tapped
 }

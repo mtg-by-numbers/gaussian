@@ -412,6 +412,32 @@ fn every_declared_mana_attacker_is_out_of_the_supply() {
     let _ = t4;
 }
 
+/// CR 508.1b, 508.1d, 508.1h: with 40 attackers and three seats to attack, more attacks than a
+/// listing asks about at one time, each is listed once and in order: all of them while one Forest
+/// pays the {1} of one attacker, and none more at the taxed seat once one is chosen there.
+#[test]
+fn a_listing_of_more_attacks_than_are_asked_about_at_one_time_is_whole() {
+    let mut w = W::new(33);
+    let a = w.active();
+    let taxed = next_seat(a);
+    let men: Vec<ObjRef> = (0..40).map(|_| w.create(RAIDER, a)).collect();
+    w.create(GROVE, a);
+    w.create(TOLL_1, taxed);
+    let all = |men: &[ObjRef], at: &dyn Fn(u8) -> bool| -> Vec<u32> {
+        let seats = || (0..4).filter(|&s| s != a && at(s));
+        let of = |&o: &ObjRef| seats().map(move |s| attack_code(o, u32::from(s)));
+        let done = code(class::DONE, 0);
+        men.iter().flat_map(of).chain([done]).collect()
+    };
+
+    let d = w.to(DecisionKind::DeclareAttackers);
+    assert_eq!(w.codes(&d), all(&men, &|_| true));
+    let Outcome::Decision(d) = w.pick(&d, attack_code(men[0], u32::from(taxed))) else {
+        panic!("expected a further DeclareAttackers decision");
+    };
+    assert_eq!(w.codes(&d), all(&men[1..], &|s| s != taxed));
+}
+
 /// CR 508.1d, 508.1f, 508.1h: a mana ability whose cost taps another untapped
 /// creature is no supply for an attack cost once every creature it could tap
 /// is a declared attacker, for declaring taps them (CR 508.1f) before the

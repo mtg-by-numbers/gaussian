@@ -36,7 +36,6 @@ use gx_state::store::d01_store_identity_zones::{CounterCell, Seat, SeatFacts, Sl
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeEntry, CeRecord, ChEntry};
 use gx_state::store::d07_replacement::Shield;
-use gx_state::store::d10_combat::{BlockPair, Combatant};
 use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::ZoneHeader;
 
@@ -269,17 +268,9 @@ pub struct Facts<'a> {
     /// The LKI records (01, D17): a stack ability reads its departed
     /// source's here (CR 113.7a, 608.2h).
     pub lki: &'a [gx_state::store::d01_store_identity_zones::Lki],
-    /// The combat header (10): its row count bounds [`Self::combatants`].
-    pub combat: &'a [u8],
-    /// The combatant rows (10): static filters reading attacked seat (CR 508.1b).
-    pub combatants: &'a [Combatant],
-    /// The block pairs (10): static filters reading blocked-by (CR 509.1h).
-    pub block_pairs: &'a [BlockPair],
-    /// The control header and the frames (04): whether a declaration is being paid for, so that
-    /// its creatures do not attack or block yet (CR 508.1k, 509.1g; [`Self::status`]).
-    pub control: &'a gx_state::store::d04_control_stack::Control,
-    /// The frame bytes, read with [`Self::control`].
-    pub frames: &'a [u8],
+    /// The combat of the store (10), asked by what a combat status or a combat filter reads: one
+    /// reference, as every refresh builds these facts and few read it.
+    pub fight: &'a dyn crate::chars::Fight,
     /// The copy-exception patch pool (11): layer 0 and sublayer 1a walk a
     /// `CopyVal`'s patch chain here (CR 707.9b).
     pub patches: &'a [Patch],

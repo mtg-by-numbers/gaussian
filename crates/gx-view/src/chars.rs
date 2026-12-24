@@ -96,6 +96,7 @@ pub mod sig;
 pub mod adopt;
 mod apply;
 mod attacked;
+pub use attacked::Fight;
 pub(crate) mod base;
 mod cda;
 pub mod chosen;

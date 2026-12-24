@@ -8,6 +8,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d10_combat::FrameBlockers;
 
+use super::afford::{Blocks, Offers};
 use super::attack::{self, Scan};
 use super::block::pairs::{self, Blockers};
 use super::checks::{self, Active};
@@ -117,7 +118,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
                 })
             })
             .flatten();
-        let mut payer = super::afford::Payer::new();
+        let mut offers = Offers::of(&scan);
         for slot in super::members(&field, from) {
             if owed.is_some_and(|o| slot > o) {
                 break;
@@ -125,12 +126,12 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
             if !has_slot(excl, slot as u16)
                 && let Some(u) = super::unit(self.0, slot)
                 && attack::candidate(self.0, &u, seat, &mut uc)
-                && !attack::targets(self.0, (&scan, &mut payer), &u, sink)?
+                && !attack::targets(self.0, (&scan, &mut offers), &u, sink)?
             {
                 return Ok(false);
             }
         }
-        Ok(owed.is_none())
+        Ok(super::afford::finish(self.0, &mut offers, sink)? && owed.is_none())
     }
 
     fn can_skip_block(&mut self, f: FrameRef, slot: u16, excl: &SlotSet) -> Res {
@@ -187,14 +188,14 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
         if need == 0 {
             return Ok(true);
         }
-        let base = checks::declared_block_cost(self.0, active, mine.seat);
+        let mut blocks = Blocks::new(checks::declared_block_cost(self.0, active, mine.seat));
         pairs::partners_affordable(
             self.0,
             &a,
             (row, skip, need),
             mine,
             active,
-            (&base, &[0; 8]),
+            (&mut blocks, &[0; 8]),
         )
     }
 
@@ -210,7 +211,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
             pairs::blockers(self.0, seat),
         );
         mine.slots.iter_mut().zip(excl).for_each(|(w, &e)| *w &= !e);
-        let base = checks::declared_block_cost(self.0, &active, seat);
+        let mut blocks = Blocks::new(checks::declared_block_cost(self.0, &active, seat));
         let solved = active
             .has_block_reqs()
             .then(|| pairs::build_solver(self.0, seat, &mine, &active));
@@ -223,7 +224,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
             for r in (0..n_rows).filter(|&r| owed.is_none_or(|o| o == r)) {
                 if let Some(a) = pairs::attacker_unit(self.0, r, seat)
                     && pairs::can_block_unit(self.0, &u, &a, r, &mine, &active)
-                    && pairs::pair_allowed(self.0, &u, r, &mine, &active, &base, req)?
+                    && pairs::pair_allowed(self.0, &u, r, &mine, &active, &mut blocks, req)?
                     && super::solver::block_extendable(slot as u16, r as u32)
                     && !sink.push(code(class::BLOCK, operand(slot as u16, r as u32)))
                 {

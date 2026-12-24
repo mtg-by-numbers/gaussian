@@ -94,7 +94,6 @@ pub fn undo_guard<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     let (mut r, mut piles) = g.regions_piles();
     let mut dr = d.regions();
     let used_now = r.control.used as usize;
-    let unpaid = super::super::unpaid::now(&r);
     let mut stub = ();
     let (facets, frames_hi) = {
         let (mb, mut rest) = regions::split_marks(&mut r, &mut stub);
@@ -114,13 +113,9 @@ pub fn undo_guard<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     if let Some(x) = r.frames.get_mut(lo..hi) {
         x.fill(0);
     }
-    restore_control(r.control, &state);
-    let declared = if super::super::unpaid::now(&r) != unpaid {
-        super::super::unpaid::mark(&r, &mut dr)
-    } else {
-        0
-    };
-    dr.bump(facets | facet::CONTROL | declared);
+    let moved = restore_control(r.control, &state);
+    let facets = super::super::unpaid::undone(&r, &mut dr, facets | control_bit(moved));
+    dr.bump(facets | facet::CONTROL);
     if J::RECORDS_EVENTS {
         log.restore(full).map_err(mark)?;
     }

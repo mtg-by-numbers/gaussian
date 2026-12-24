@@ -2,9 +2,11 @@
 //! (01 "Byte ledger"): one macro body per seat count.
 
 use super::{Buffer, Facts, Parts, Source, View, Work, WorkParts};
+use gx_state::event::emit::unpaid;
 use gx_state::event::{DerivedRegions, Event};
 use gx_state::scratch::REPL_SET_WORDS;
 use gx_state::store::d06_layers::{CeEntry, ChEntry};
+use gx_state::store::d10_combat::{BlockPair, Combatant};
 
 /// Walk-only `Scratch` regions passed into view refresh (no `repl` slot).
 pub struct WalkParts<'a> {
@@ -79,6 +81,15 @@ const FORMAT_AT: usize = 6;
 
 macro_rules! layout {
     ($m:ident, $sc:ident) => {
+        impl crate::chars::Fight for gx_state::store::$m::Store {
+            fn rows(&self) -> (&[u8], &[Combatant], &[BlockPair]) {
+                (&self.combat, &self.combatants, &self.block_pairs)
+            }
+            fn unpaid(&self) -> Option<unpaid::Unpaid> {
+                unpaid::of(&self.control, &self.frames)
+            }
+        }
+
         impl Source for gx_state::store::$m::Store {
             #[inline]
             fn shields_live(&self) -> (&[u32], &[gx_state::store::d07_replacement::Shield]) {
@@ -121,11 +132,7 @@ macro_rules! layout {
                     rng: &self.header.rng,
                     next_ts: self.header.next_ts,
                     lki: &self.lki,
-                    combat: &self.combat,
-                    combatants: &self.combatants,
-                    block_pairs: &self.block_pairs,
-                    control: &self.control,
-                    frames: &self.frames,
+                    fight: self,
                     patches: &self.patches,
                     piles: &self.piles,
                 }

@@ -62,6 +62,9 @@ across either. The offer of one more attack or block asks about the payment too,
 something reads a combat status the creatures chosen before are out of combat for that
 question, by events under an undo mark (`combat::afford::unpaid`). The frame stays as it
 is there: its stage is part of the control facet, whose generation is the decision's tag.
+Taking them out and back costs two refreshes of the views, so a listing does it once: it
+keeps its attacks and asks about all their costs together (`combat::afford::offers`), and
+it counts once what mana the blocks could be paid with (`combat::afford::Blocks`).
 
 Triggers fire at the end of the declare frames, from the closing batch
 ([03](03-events-journal.md#event-batches), phase 4). Exalted (702.83) is a

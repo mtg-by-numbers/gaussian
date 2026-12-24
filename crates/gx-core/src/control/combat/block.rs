@@ -26,6 +26,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::d04_control_stack::FrameHeader;
 use gx_state::store::d10_combat::FrameBlockers;
 
+use super::afford::Blocks;
 use super::checks;
 use super::pay::Layout as PayLayout;
 use super::{kw, operand, split};
@@ -270,7 +271,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let active = checks::Active::collect_blocks(cx);
     let owed = owed_min_blockers(cx, seat, &active);
     let mine = blockers(cx, seat).with_extra(cx, &active);
-    let base_cost = checks::declared_block_cost(cx, &active, seat);
+    let mut blocks = Blocks::new(checks::declared_block_cost(cx, &active, seat));
     let solved = active
         .has_block_reqs()
         .then(|| build_solver(cx, seat, &mine, &active));
@@ -289,7 +290,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             };
             let row = usize::from(row);
             if can_block_unit(cx, &u, a, row, &mine, &active)
-                && pair_allowed(cx, &u, row, &mine, &active, &base_cost, req)?
+                && pair_allowed(cx, &u, row, &mine, &active, &mut blocks, req)?
                 && super::solver::block_extendable(slot as u16, row as u32)
                 && !sink.push(code(class::BLOCK, operand(slot as u16, row as u32)))
             {
@@ -301,7 +302,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 continue;
             }
             if can_block(cx, &u, row, seat, &mine, &active)
-                && pair_allowed(cx, &u, row, &mine, &active, &base_cost, req)?
+                && pair_allowed(cx, &u, row, &mine, &active, &mut blocks, req)?
                 && super::solver::block_extendable(slot as u16, row as u32)
                 && !sink.push(code(class::BLOCK, operand(slot as u16, row as u32)))
             {
@@ -369,7 +370,7 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let active = checks::Active::collect_blocks(cx);
     let owed = owed_min_blockers(cx, seat, &active);
     let mine = blockers(cx, seat).with_extra(cx, &active);
-    let base_cost = checks::declared_block_cost(cx, &active, seat);
+    let mut blocks = Blocks::new(checks::declared_block_cost(cx, &active, seat));
     let solved = active
         .has_block_reqs()
         .then(|| build_solver(cx, seat, &mine, &active));
@@ -377,7 +378,7 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !mine.offers(usize::from(u.obj.slot))
         || owed.is_some_and(|o| o != row as usize)
         || !can_block(cx, &u, row as usize, seat, &mine, &active)
-        || !pair_allowed(cx, &u, row as usize, &mine, &active, &base_cost, req)?
+        || !pair_allowed(cx, &u, row as usize, &mine, &active, &mut blocks, req)?
     {
         return Err(StepError::OutOfRange);
     }
