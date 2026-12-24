@@ -13,7 +13,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../../docs/hld/05-cast-resolve.md#target-dependent-costs).
 
-use core::ops::Range;
+use core::ops::{Range, RangeInclusive};
 
 use gx_prog::casting::kick;
 use gx_prog::spell::{FlexPip, GENERIC, Pips, Spell};
@@ -27,8 +27,9 @@ use super::super::super::super::origin::inactive_alt_mask_for;
 use super::super::super::super::origin::target_match::records;
 use super::super::super::super::{FLAGS, MAX_MODES, X_AT, flag, flex};
 use super::super::super::Active;
+use super::super::super::by_x::{ByX, XTop, tax_unread, with_x};
 use super::super::{Asker, only_mode};
-use super::{ASKS, Cast, Search, TRIES, joint, upto};
+use super::{ASKS, Cast, Search, TRIES, feasible_x, joint, upto};
 use crate::control::question::{self, Asked};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::judge::Yield;
@@ -111,6 +112,7 @@ impl<'a> Asking<'a> {
             up_to,
             skip,
             x: paid_x(cx, f, fl),
+            exact: false,
             begun: Some(at),
         };
         // The life of the symbols announced is off the question's already.
@@ -163,6 +165,47 @@ impl<'a> Asking<'a> {
         let can = s.can(cx, range);
         self.ask = s.ask;
         Ok(!can?)
+    }
+
+    /// [`Self::refuses`] for the places `at` with X = `x` announced, which is in what is asked about:
+    /// a target that needs it adds nothing. `exact`: with the targets legal at that X alone; else one
+    /// that needs a higher X counts with what that adds.
+    fn no_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        at: &Range<usize>,
+        (x, exact): (u16, bool),
+    ) -> Result<bool, StepError> {
+        let spell = self.cast.spell;
+        let mut more = [0; 8];
+        let owed = u8::try_from(x.saturating_mul(u16::from(spell.x))).unwrap_or(u8::MAX);
+        if let Some(g) = more.get_mut(GENERIC) {
+            *g = owed;
+        }
+        self.cast.x = u8::try_from(x).unwrap_or(u8::MAX);
+        self.cast.exact = exact;
+        let x = self.cast.x;
+        with_x(cx, spell, x, |cx| self.refuses(cx, at.clone(), (more, 0)))
+    }
+
+    /// The highest X in `among` that is not refused, or its first: a higher one only costs more, so
+    /// each no holds for all above it.
+    fn highest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        at: &Range<usize>,
+        among: RangeInclusive<u16>,
+    ) -> Result<u16, StepError> {
+        let (mut lo, mut most) = among.into_inner();
+        while lo < most {
+            let mid = lo + (most - lo).div_ceil(2);
+            if self.no_x(cx, at, (mid, false))? {
+                most = mid - 1;
+            } else {
+                lo = mid;
+            }
+        }
+        Ok(lo)
     }
 
     /// The places of the modes chosen; `None` for more than one mode.
@@ -273,26 +316,56 @@ pub(in crate::control::cast) fn most_x<
     let Some(at) = q.places(cx) else {
         return Ok(hi);
     };
-    let mut no = |cx: &mut Ctx<'_, '_, J, L, G, C>, x: u16| {
-        let mut more = [0; 8];
-        let owed = u8::try_from(x.saturating_mul(u16::from(spell.x))).unwrap_or(u8::MAX);
-        if let Some(g) = more.get_mut(GENERIC) {
-            *g = owed;
-        }
-        // This X is in what is asked about, and a target that needs it adds nothing.
-        q.cast.x = u8::try_from(x).unwrap_or(u8::MAX);
-        q.refuses(cx, at.clone(), (more, 0))
+    let lo = q.highest(cx, &at, 0..=hi)?;
+    Ok(if lo == 0 && q.no_x(cx, &at, (0, false))? {
+        hi
+    } else {
+        lo
+    })
+}
+
+/// Of the X in `top` those to offer, where the price differs with X by more than X itself: each X
+/// that has other targets, or another price, than the one before is asked about by itself, with the
+/// targets legal at it (CR 202.3e, 601.2c, 601.2f). `top` when no X that may be announced is left.
+pub(in crate::control::cast) fn priced<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, spell): (ObjRef, &Spell<'_>),
+    by: Option<&ByX>,
+    top: XTop,
+) -> Result<XTop, StepError> {
+    let Some(by) = by.filter(|_| !tax_unread()) else {
+        return Ok(top);
     };
-    let (mut lo, mut most) = (0, hi);
-    while lo < most {
-        let mid = lo + (most - lo).div_ceil(2);
-        if no(cx, mid)? {
-            most = mid - 1;
-        } else {
-            lo = mid;
+    let Some(mut q) = Asking::of(cx, f, o, spell) else {
+        return Ok(top);
+    };
+    let Some(at) = q.places(cx) else {
+        return Ok(top);
+    };
+    let (n, mut out) = (by.steady(), top);
+    let moves = feasible_x::needs(cx, spell, o.slot, false);
+    for x in by
+        .allowed(top.most)
+        .filter(|&x| (moves || x < n) && top.has(x))
+    {
+        if q.no_x(cx, &at, (x, true))? {
+            out.short |= 1 << x;
         }
     }
-    Ok(if lo == 0 && no(cx, 0)? { hi } else { lo })
+    if n <= top.most && !moves {
+        out.most = q.highest(cx, &at, n..=top.most)?;
+        if out.most == n && q.no_x(cx, &at, (n, false))? {
+            out.most = n.saturating_sub(1);
+            out.short |= u64::from(n == 0);
+        }
+    }
+    Ok(if by.some(&out) { out } else { top })
 }
 
 /// Of the ways `can` to pay the symbol `pip`, a bit each, those to offer (CR 107.4e, 107.4f).

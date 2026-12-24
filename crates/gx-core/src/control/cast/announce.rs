@@ -747,7 +747,8 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
         top.most = top.most.min(super::x_leg::most(cx, o, seat));
     }
-    Ok(top)
+    // CR 601.2c, 601.2f: nor does the caster choose an X after which no target can be paid for.
+    announced::priced(cx, f, (o, spell), by_x.as_ref(), top)
 }
 
 /// What stage 1 still announces (CR 601.2b: kickers, then modes, then X), from

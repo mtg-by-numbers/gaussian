@@ -75,6 +75,8 @@ struct Cast<'a> {
     skip: u8,
     /// The X the total has already: the least its targets allow in the listing, else what is announced.
     x: u8,
+    /// Whether that X is the one announced, at which the targets must be legal.
+    exact: bool,
     /// The cast begun, whose frame gives the total in place of the parts here.
     begun: Option<Begun>,
 }
@@ -198,7 +200,8 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         .iter()
         .fold(1u32, |n, p| n.saturating_mul(p.options().into()));
     let by_x = spell.targets.iter().any(|t| t.filter.reads_x());
-    if ways > WAYS || unread(cx, active, spell, slot, (alt, by_x)) {
+    let any_x = way.x.is_none() && spell.x != 0 && active.by_value(prog);
+    if ways > WAYS || any_x || unread(cx, spell, slot, (alt, by_x)) {
         return Ok(false);
     }
     let up_to = prog.up_to_targets(spell.routine);
@@ -221,11 +224,7 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if as_any_type(cx, seat, slot, card)? {
         return Ok(false);
     }
-    let x = if by_x {
-        feasible_x::first(cx, spell, (slot, seat, 0), (false, kicked))?
-    } else {
-        Some(0)
-    };
+    let x = least_x(cx, spell, (slot, seat), way, by_x)?;
     let Some(x) = x else {
         return Ok(false);
     };
@@ -248,6 +247,7 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         up_to,
         skip,
         x,
+        exact: way.x.is_some(),
         begun: None,
     };
     if !refused(cx, &cast, active)? {
@@ -264,12 +264,25 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     no
 }
 
+/// The X that the cost given has: the one asked about, or the least that the targets allow.
+fn least_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    (slot, seat): (u16, u8),
+    way: Way,
+    by_x: bool,
+) -> Result<Option<u8>, StepError> {
+    if way.x.is_some() || !by_x {
+        return Ok(way.x.or(Some(0)));
+    }
+    let kicked = way.branch == 2;
+    feasible_x::first(cx, spell, (slot, seat, 0), (false, kicked))
+}
+
 /// Whether a number of targets is chosen first, or an alternative cost bounds an X by its own part
-/// (CR 107.3a), or the best X may be a higher one than the least (CR 202.3e): the search does not
-/// read these, and the spell is offered as before.
+/// (CR 107.3a): the search does not read these, and the spell is offered as before.
 fn unread<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    active: &Active,
     spell: &Spell<'_>,
     slot: u16,
     (alt, by_x): (bool, bool),
@@ -277,7 +290,6 @@ fn unread<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let prog = cx.env.derive.prog;
     prog.target_counts(spell.routine) != 0
         || prog.run_word(spell.routine) != 0
-        || (spell.x != 0 && active.by_value(prog))
         || (alt && (by_x || feasible_x::alt_leg(cx.g, prog, slot).is_some()))
 }
 
@@ -528,7 +540,14 @@ impl Search<'_> {
     ) -> Result<Option<Adds>, StepError> {
         let (seat, me, ..) = self.cast.who;
         let x = if t.filter.reads_x() {
-            let Some(x) = feasible_x::least(cx, t, (me, seat, 0), v)? else {
+            let of = (me, seat, 0);
+            let x = if self.cast.exact {
+                let at = feasible_x::at_which(cx, t, of, v)?;
+                Some(self.cast.x).filter(|x| at >> x.min(&63) & 1 != 0)
+            } else {
+                feasible_x::least(cx, t, of, v)?
+            };
+            let Some(x) = x else {
                 return Ok(None);
             };
             x

@@ -1,0 +1,29 @@
+# A real {X}{R} spell takes an artifact of mana value X (daa90a75-c600-41bd-9311-ec21cf51480b). The only
+# one is worth 5 (0c0f7092-3fe6-4a6e-8b4e-803810b43e50) and is also a creature, so an opponent's
+# permanent makes the spell cost {2} more (df561b38-fe2a-4db9-a9d4-ec25b1c7572a). With X = 5 the
+# spell has mana value 6 (CR 202.3e), for which a permanent of the caster takes {1} off
+# (71920c05-7061-4ba5-8903-cffd3d2f85f4): 5 + 1 + 2 - 1 = 7. Six red mana do not pay for it (CR 601.2f).
+scenario a-real-spell-whose-one-target-is-taxed-at-the-x-it-needs-is-not-castable
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost x oracle
+def "Card Red" oracle 71920c05-7061-4ba5-8903-cffd3d2f85f4
+def "Card Taxer" oracle df561b38-fe2a-4db9-a9d4-ec25b1c7572a
+def "Card Five" oracle 0c0f7092-3fe6-4a6e-8b4e-803810b43e50
+def "Card Blast" oracle daa90a75-c600-41bd-9311-ec21cf51480b
+
+[setup]
+card p1 battlefield "Card Red"
+card p2 battlefield "Card Taxer" counter loyalty 5
+card p2 battlefield "Card Five"
+card p1 hand "Card Blast" as @h0
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @h0

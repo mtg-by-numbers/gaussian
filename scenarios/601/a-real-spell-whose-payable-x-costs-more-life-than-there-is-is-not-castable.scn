@@ -1,0 +1,33 @@
+# A real {X}{B} spell costs X life besides (8e7bd5ae-005a-47d8-90bc-69f48cd8793d). Six permanents each
+# take {1} off a mana value of 5 or more (71920c05-7061-4ba5-8903-cffd3d2f85f4), and one adds
+# {1} (9b7f1d05-707c-4ed3-9f0e-8ced1232c2ee). X = 0 costs 2. From X = 4 on, whose mana value is
+# 5 (CR 202.3e), one black mana would pay, but a player with 2 life pays no 4 life (CR 107.3a,
+# 119.4), so the spell is no legal play.
+scenario a-real-spell-whose-payable-x-costs-more-life-than-there-is-is-not-castable
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost x oracle
+def "Card Red" oracle 71920c05-7061-4ba5-8903-cffd3d2f85f4
+def "Card Taxer" oracle 9b7f1d05-707c-4ed3-9f0e-8ced1232c2ee
+def "Card Bond" oracle 8e7bd5ae-005a-47d8-90bc-69f48cd8793d
+
+[setup]
+card p1 battlefield "Card Red"
+card p1 battlefield "Card Red"
+card p1 battlefield "Card Red"
+card p1 battlefield "Card Red"
+card p1 battlefield "Card Red"
+card p1 battlefield "Card Red"
+card p1 battlefield "Card Taxer"
+card p1 hand "Card Bond" as @h0
+mana p1 {B}
+life p1 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @h0

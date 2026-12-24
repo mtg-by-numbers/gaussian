@@ -863,6 +863,18 @@ refuses one): the spell's X is 0 (107.3b, 118.9). The cast's stages, the listing
 against casting read it as a spell without `{X}` (`cast::origin::x_unpaid`), so X is
 not asked for.
 
+X can also make the spell cheaper: a cost modifier may read its mana value ("mana value 5 or
+greater costs {1} less", 202.3e, 601.2f), and then a price asked at one X says nothing of the
+next. While such a modifier applies, or a target can take something off the cost,
+`costmods::by_x` prices each X by itself up to the one from which every comparison has its last
+answer; from there on the total rises with X again, so of the X above it only the least that the
+targets allow is asked about, and the binary search holds. The X are those that the targets, the
+legs of the cost (life, cards) and the rules against casting allow (`by_x::Allowed`). The listing
+offers the spell when one of them can be paid (`by_x::listed`), a kicker or a cost choice is asked
+when one X pays for it (`kick::Pay`), and an X that cannot be paid between two that can is not
+offered (`by_x::XTop`). What a target adds to the cost is asked at each of these X with the
+targets legal at that X, by the listing and by the announcement (`announced::priced`).
+
 Two other questions come before X and ask the same function. An alternative cost that
 holds X itself (118.9, 107.3a) is a way to cast the spell when one X its leg allows also
 leaves the targets legal (`x::alt_some`); the listing reads that, and the announcement
@@ -1398,8 +1410,8 @@ out when no choice of targets after them can be paid for, with what is announced
 the total, counted once: an X announced before a symbol pays for the target that needs it.
 When that would leave out every choice, all are listed. An announced X counts in the mana
 value (CR 202.3e), so where a cost modifier reads that of a spell with `{X}` a higher X can
-cost less: neither the listing nor a decision before X is answered asks then
-(`Active::by_value`).
+cost less: the listing and the choice of X then ask at each X ("X max"), and another decision
+before X is answered does not ask (`Active::by_value`).
 
 #### Total cost (601.2f)
 

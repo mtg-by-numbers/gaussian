@@ -1,0 +1,37 @@
+# A permanent of the caster makes a spell of mana value 5 or more cost {1} less
+# (71920c05-7061-4ba5-8903-cffd3d2f85f4), which a real {X}{R} spell has from X = 4 on (CR
+# 202.3e). The spell takes an artifact of mana value X (daa90a75-c600-41bd-9311-ec21cf51480b), and the only
+# one is worth 6 (0e3a11f4-c880-4932-bc7e-7aea8a9472bc): X = 6 costs 6 + 1 - 1 = 6, and six mana
+# pay for it (CR 601.2c, 601.2f).
+scenario a-real-spell-whose-target-needs-more-x-than-the-reduction-is-castable
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost x oracle
+def "Card Red" oracle 71920c05-7061-4ba5-8903-cffd3d2f85f4
+def "Card Six" oracle 0e3a11f4-c880-4932-bc7e-7aea8a9472bc
+def "Card Blast" oracle daa90a75-c600-41bd-9311-ec21cf51480b
+
+[setup]
+card p1 battlefield "Card Red"
+card p2 battlefield "Card Six" as @six
+card p1 hand "Card Blast" as @h0
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+p1 choose 6
+p1 choose target @six
+
+[expect]
+decision p1 priority
+zone @h0 stack
+pool p1 0

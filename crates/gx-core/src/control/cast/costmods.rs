@@ -617,6 +617,8 @@ fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         None => active.target_hits(cx, o)?,
     };
     let (mut c, e) = active.object_candidate(cx, o)?;
+    // CR 202.3e: with the X asked about, not announced yet.
+    c.mana_value = c.mana_value.saturating_add(cx.x_value);
     if active.cast_from {
         // CR 601.2a: the zone the cast frame names.
         let from = cx.read(f.at as usize + super::FROM, 1) as u8;
@@ -669,6 +671,8 @@ pub(super) fn apply_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let mut c = active.face_candidate(prog, seat, (card, face), face_down, pt, is_cmdr);
     c.sig = listing_origin(cx, active.cast_from, slot, c.sig);
     c.obj = slot_obj(cx, active.others, slot);
+    // CR 202.3e: with the X asked about.
+    c.mana_value = c.mana_value.saturating_add(cx.x_value);
     let mut grants = 0u8;
     let (inc, mut red, only) = active.apply(prog, &c, None, Some(&mut grants));
     for (r, p) in red.iter_mut().zip(own) {
@@ -698,8 +702,8 @@ pub(super) fn pays<
 }
 
 /// [`pays`] with `card_casting` (`false` when the face is already known to have no casting
-/// records), for the best choice of
-/// the spell's targets when one could make it cost less (CR 601.2c, 601.2f).
+/// records), for the best choice of the spell's targets when one could make it cost less (CR
+/// 601.2c, 601.2f).
 #[inline]
 pub(super) fn pays_listed<
     J: Journal,
@@ -716,11 +720,37 @@ pub(super) fn pays_listed<
     spell: &Spell<'_>,
     (opt, card_casting): (PayOpt, bool),
 ) -> Result<bool, StepError> {
-    let ok = pays_as(cx, memo, seat, at, spell, (opt, None, card_casting))?;
+    let ok = pays_at_x(cx, memo, seat, at, spell, (opt, None, card_casting))?;
     if ok || !MODS || !memo.active.as_ref().is_some_and(|a| a.by_targets().1) {
         return Ok(ok);
     }
     eased::pays(cx, memo, seat, at, spell, (opt, card_casting))
+}
+
+/// [`pays_as`], for a spell with `{X}` at each X that may be paid while a modifier reads its mana
+/// value (CR 202.3e).
+#[inline]
+fn pays_at_x<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    at: (u16, u16, u8),
+    spell: &Spell<'_>,
+    how: (PayOpt, Option<Pips>, bool),
+) -> Result<bool, StepError> {
+    if spell.x != 0
+        && let Some(ok) = by_x::listed(cx, memo, seat, at, spell, how)?
+    {
+        return Ok(ok);
+    }
+    pays_as(cx, memo, seat, at, spell, how)
 }
 
 /// [`pays`] for the targets the cost modifiers hold, none in a listing. `own`: the spell's own

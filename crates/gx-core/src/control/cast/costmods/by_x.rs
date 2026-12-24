@@ -1,13 +1,15 @@
 //! `gx-core::control::cast::costmods::by_x`: the price of a spell with `{X}` that differs with X by
-//! more than X itself: X says which targets are legal, and a target can make the spell cost less
-//! (CR 601.2c, 601.2f).
+//! more than X itself: a cost modifier reads its mana value, in which X counts, or a target can
+//! make it cost less, and X says which are legal (CR 202.3e, 601.2c, 601.2f).
 //!
-//! A higher X can then cost less than a lower one, and a price asked at one X says nothing of the
-//! next. From some X on the same targets are legal and the total rises with X again. Each X below
-//! it is priced by itself ([`most`]), and the ones between that cannot be paid are not offered
-//! ([`XTop::has`]).
+//! A higher X can then cost less than a lower one ("spells with mana value 5 or greater cost {1}
+//! less"), and a price asked at one X says nothing of the next. From some X on ([`steady`],
+//! `eased::Ahead::steady`) nothing changes but X, and the total rises with it again. Each X below
+//! it is priced by itself, in the listing ([`listed`]) and for the highest X ([`most`]); the ones
+//! between that cannot be paid are not offered ([`XTop::has`]). What a target adds to the cost is
+//! asked at each X too, with the targets legal at that X (`taxed::whole`).
 //!
-//! Cost: one compare for a spell without `{X}`, and [`eased::ahead`] for one with it.
+//! Cost: one compare for a spell without `{X}`, and one read of the modifiers for one with it.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md) "X max".
 
@@ -15,10 +17,12 @@ use gx_prog::spell::{Pips, Spell};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::super::candidates::feasible::x;
-use super::super::controller;
-use super::{at_total_with, eased};
+use super::super::{Listing, controller, total, x_leg};
+use super::taxed::{Way, listing_refuses};
+use super::{Active, MAX_ACTIVE, PayOpt, at_total_with, eased, pays_as};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 
@@ -61,12 +65,85 @@ impl XTop {
     }
 }
 
+/// Engine point (CR 601.2c, 601.2f, wrong): what a target adds is not asked while the price differs
+/// with X.
+pub(super) fn tax_unread() -> bool {
+    gx_state::mutant::on("x-price-target-tax-unread")
+}
+
+/// The X under [`EACH`] that a cast may announce, a bit each: those its targets, its legs and the
+/// rules against casting allow, up to the most its additional cost can pay for (CR 601.2b, 601.2c,
+/// 107.3a). `least`: the lowest that the targets allow, which the cost of a listed cast has.
+#[derive(Clone, Copy)]
+pub(super) struct Allowed {
+    can: u64,
+    least: u8,
+}
+
+impl Allowed {
+    pub(super) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        spell: &Spell<'_>,
+        (slot, seat): (u16, u8),
+        kicked: bool,
+    ) -> Result<Self, StepError> {
+        let can = x::under(cx, spell, (slot, seat, 0), kicked)?;
+        let least = can.trailing_zeros() as u8;
+        let s = cx.g.regions().slots.get(usize::from(slot));
+        let incarnation = s.map_or(0, |s| s.incarnation);
+        let mut most = EACH as u16;
+        // Engine point (CR 107.3a, 601.2h, wrong): an X that is also paid in life or cards is priced
+        // in mana alone.
+        if x_leg::announces(cx.g, cx.env.derive.prog, slot)
+            && !gx_state::mutant::on("x-price-leg-unread")
+        {
+            most = x_leg::most(cx, ObjRef { slot, incarnation }, seat);
+        }
+        let over = u32::from(most.saturating_add(1));
+        let can = can & !(!0u64).checked_shl(over).unwrap_or(0);
+        Ok(Self { can, least })
+    }
+
+    /// Of these, those at which the targets are legal too, a bit each in `legal`.
+    pub(super) fn at(mut self, legal: u64) -> Self {
+        self.can &= legal;
+        self
+    }
+
+    pub(super) fn none(&self) -> bool {
+        self.can == 0
+    }
+
+    fn has(&self, x: u8) -> bool {
+        self.can.checked_shr(x.into()).unwrap_or(0) & 1 != 0
+    }
+
+    /// Each one under `n`, and the least from `n` on, past which the price only rises.
+    fn each(self, n: u8) -> impl Iterator<Item = u8> {
+        // Engine point (CR 601.2c, wrong): an X that leaves no legal target pays for the spell.
+        let any = gx_state::mutant::on("x-price-at-any-x");
+        let has = move |&x: &u8| any || self.has(x);
+        (0..n).filter(has).chain((n..EACH as u8).find(has))
+    }
+}
+
+/// The least X from which a spell of mana value `value` at X = 0, with `per` `{X}`, is priced
+/// alike by every row; 0 when no row reads the mana value.
+fn steady(active: &Active, prog: &dyn Program, value: u8, per: u8) -> u8 {
+    // Engine point (CR 202.3e, wrong): the price is taken to rise with X.
+    if per == 0 || !active.by_value(prog) || gx_state::mutant::on("x-price-always-rises") {
+        return 0;
+    }
+    let top = u16::try_from(active.value_bound(prog)).unwrap_or(0);
+    let need = top.saturating_sub(value.into()).div_ceil(per.into());
+    u8::try_from(need).unwrap_or(u8::MAX).min(EACH as u8 - 1)
+}
+
 /// The modifiers of the spell on the stack at each X under the `n` from which they stay, and at that
 /// one, with the most that targets legal at that X can take off ([`eased::ahead`]).
 pub(in crate::control::cast) struct ByX {
     n: u8,
-    /// The X that the targets, the legs and the rules against casting allow, a bit each.
-    can: u64,
+    can: Allowed,
     at: [Mods; EACH],
 }
 
@@ -82,16 +159,31 @@ impl ByX {
         self.at(self.n)
     }
 
+    /// The X from which the modifiers stay.
+    pub(in crate::control::cast) fn steady(&self) -> u16 {
+        self.n.into()
+    }
+
+    /// Whether `top` has an X that may be announced.
+    pub(in crate::control::cast) fn some(&self, top: &XTop) -> bool {
+        usize::from(top.most) >= EACH
+            || (0..top.most as u8 + 1).any(|x| self.can.has(x) && top.has(x.into()))
+    }
+
+    /// The X up to `most` that may be announced.
+    pub(in crate::control::cast) fn allowed(&self, most: u16) -> impl Iterator<Item = u16> {
+        let (can, most) = (self.can, most.min(EACH as u16 - 1) as u8);
+        (0..=most).filter(move |&x| can.has(x)).map(u16::from)
+    }
+
     /// Each allowed X under `n` and the least one from `n` on, past which the price only rises.
     pub(in crate::control::cast) fn each(&self) -> impl Iterator<Item = u8> {
-        let can = |x: &u8| self.can >> x & 1 != 0;
-        let high = (self.n..EACH as u8).find(can);
-        (0..self.n).filter(can).chain(high)
+        self.can.each(self.n)
     }
 }
 
-/// [`ByX`] for the `spell` `o` cast in frame `f`, its X not announced yet; `None` when no target can
-/// make it cost less. `kicked`: as if a kicker were paid.
+/// [`ByX`] for the `spell` `o` cast in frame `f`, its X not announced yet; `None` when no modifier
+/// reads its mana value and no target can make it cost less. `kicked`: as if a kicker were paid.
 #[inline]
 pub(in crate::control::cast) fn by_x<
     J: Journal,
@@ -107,19 +199,59 @@ pub(in crate::control::cast) fn by_x<
     if spell.x == 0 {
         return Ok(None);
     }
-    let Some(ahead) = eased::ahead(cx, (f, o), spell, kicked)? else {
-        return Ok(None);
+    let n = if cx.env.has_cost_mods {
+        steady_of(cx, o, spell.x)?
+    } else {
+        0
     };
+    let ahead = eased::ahead(cx, (f, o), spell, kicked)?;
+    if n == 0 && ahead.is_none() {
+        return Ok(None);
+    }
     let seat = controller(cx.g, o);
     let mut out = ByX {
-        n: ahead.steady(),
-        can: x::under(cx, spell, (o.slot, seat, 0), kicked)?,
+        n: n.max(ahead.as_ref().map_or(0, eased::Ahead::steady)),
+        can: Allowed::of(cx, spell, (o.slot, seat), kicked)?,
         at: [Mods::default(); EACH],
     };
     for (x, m) in (0..=out.n).zip(out.at.iter_mut()) {
-        *m = at_total_with(cx, (f, o), Some(&ahead.at(x.into())))?;
+        let taken = ahead.as_ref().map(|a| a.at(x.into()));
+        *m = with_x(cx, spell, x, |cx| at_total_with(cx, (f, o), taken.as_ref()))?;
     }
     Ok(Some(out))
+}
+
+/// The [`steady`] X of the spell `o` on the stack.
+#[inline(never)]
+fn steady_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    per: u8,
+) -> Result<u8, StepError> {
+    let caster = controller(cx.g, o);
+    let mut active = Active::NONE;
+    Active::collect(cx, caster, &mut active)?;
+    cx.pull(ViewId::Chars)?;
+    let v = cx.d.view();
+    let value = gx_view::chars::get(&v, usize::from(o.slot)).map_or(0, |e| e.mana_value);
+    Ok(steady(&active, cx.env.derive.prog, value, per))
+}
+
+/// What `ask` says with X = `x` in the mana value of `spell` (CR 202.3e).
+pub(super) fn with_x<'d, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, T>(
+    cx: &mut Ctx<'d, 'e, J, L, G, C>,
+    spell: &Spell<'_>,
+    x: u8,
+    ask: impl FnOnce(&mut Ctx<'d, 'e, J, L, G, C>) -> Result<T, StepError>,
+) -> Result<T, StepError> {
+    let was = cx.x_value;
+    // Engine point (CR 202.3e, wrong): what the total is at X = 0 is taken for every X.
+    if !gx_state::mutant::on("target-tax-value-without-x") {
+        cx.x_value = x.saturating_mul(spell.x);
+    }
+    let out = ask(cx);
+    cx.x_value = was;
+    out
 }
 
 /// The X up to `hi` that `pays` says can be paid, the modifiers given with it: `top` for all, or
@@ -202,4 +334,134 @@ pub(in crate::control::cast) fn list<
         from = v + 1;
     }
     Ok(any)
+}
+
+/// [`super::pays`] for a spell with `{X}` whose mana value a modifier reads: whether some X can be
+/// paid ([`at_each`]). `None` when no modifier does.
+#[inline]
+pub(super) fn listed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    spell: &Spell<'_>,
+    how: (PayOpt, Option<Pips>, bool),
+) -> Result<Option<bool>, StepError> {
+    if memo.active.is_none() {
+        Active::collect(cx, seat, memo.active.insert(Active::NONE))?;
+    }
+    let prog = cx.env.derive.prog;
+    let value = prog.face(card, face).mana_value;
+    let active = memo.active.as_ref();
+    if active.map_or(0, |a| steady(a, prog, value, spell.x)) == 0 {
+        return Ok(None);
+    }
+    let kicked = how.0.branch == eased::Branch::Kicked;
+    let can = Allowed::of(cx, spell, (slot, seat), kicked)?;
+    at_each(cx, memo, seat, (slot, card, face), spell, how, &can).map(Some)
+}
+
+/// Whether `seat` can pay for `spell` at one of the X in `can`, each priced with the mana value it
+/// gives (CR 202.3e, 601.2f), and with what its targets add to the cost there.
+#[inline(never)]
+pub(super) fn at_each<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    at: (u16, u16, u8),
+    spell: &Spell<'_>,
+    how: (PayOpt, Option<Pips>, bool),
+    can: &Allowed,
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let value = prog.face(at.1, at.2).mana_value;
+    let active = memo.active.as_ref();
+    let n = active.map_or(0, |a| steady(a, prog, value, spell.x));
+    // Engine point (CR 601.2c, wrong): an X above the one from which the price rises is not asked.
+    let end = if gx_state::mutant::on("x-price-no-higher-x") {
+        n + 1
+    } else {
+        EACH as u8
+    };
+    for x in (0..end).filter(|&x| can.has(x)) {
+        let mut with = *spell;
+        let up = x.saturating_sub(can.least).saturating_mul(spell.x);
+        with.cost = total::with_generic(spell.cost, up);
+        let (paid, taxed) = with_x(cx, spell, x, |cx| {
+            let paid = pays_as(cx, memo, seat, at, &with, how)?;
+            let taxed = paid && n != 0 && taxed_out(cx, memo, seat, at, &with, (how.0, x))?;
+            Ok((paid, taxed))
+        })?;
+        if paid && !taxed {
+            return Ok(true);
+        }
+        // A higher X costs more from here on, but it can have a target that adds less.
+        if x >= n && !(taxed && x::needs(cx, spell, at.0, false)) {
+            break;
+        }
+    }
+    Ok(false)
+}
+
+/// Whether no targets of `spell` legal at X = `x` add a cost that can be paid at that X, which is in
+/// its cost (CR 601.2c, 601.2f, 601.2h).
+fn taxed_out<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    spell: &Spell<'_>,
+    (opt, x): (PayOpt, u8),
+) -> Result<bool, StepError> {
+    if tax_unread() {
+        return Ok(false);
+    }
+    let branch = match opt.branch {
+        eased::Branch::Printed => 0,
+        eased::Branch::Alternative => 1,
+        eased::Branch::Kicked => 2,
+        eased::Branch::Any => return Ok(false),
+    };
+    let way = Way {
+        command: opt.command,
+        branch,
+        printed_cost: opt.printed_cost,
+        mode: opt.mode,
+        x: Some(x),
+    };
+    // The search counts what each target changes itself.
+    let hits = memo.active.as_ref().map(|a| a.hits);
+    if let Some(a) = memo.active.as_mut() {
+        a.hits = [0; MAX_ACTIVE];
+    }
+    let no = listing_refuses(cx, memo, (seat, slot, card, face), spell, way);
+    if let Some((a, hits)) = memo.active.as_mut().zip(hits) {
+        a.hits = hits;
+    }
+    let no = no?;
+    if no && opt.printed_cost && !opt.command && memo.get_paid(card, face) == Some(true) {
+        memo.note_paid(card, face, false);
+    }
+    Ok(no)
 }

@@ -1,0 +1,41 @@
+# A real permanent makes instants and sorceries of mana value 5 or more cost {1} less
+# (71920c05-7061-4ba5-8903-cffd3d2f85f4). A real spell of cost {X}{R} (76ec76b9-da0f-4b9d-ad0a-d734052a5f2b) has that
+# mana value from X = 4 on (CR 202.3e). With six mana X = 6 can be paid: 6 + 1 - 1.
+# X = 7 cannot.
+scenario a-real-x-that-lifts-the-mana-value-is-announced-past-the-mana
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost x oracle
+def "Card Red" oracle 71920c05-7061-4ba5-8903-cffd3d2f85f4
+def "Card Drake" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+def "Card Ray" oracle 76ec76b9-da0f-4b9d-ad0a-d734052a5f2b
+
+[setup]
+card p2 battlefield "Card Drake" as @f0
+card p1 battlefield "Card Red" as @m0
+card p1 hand "Card Ray" as @h0
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+offered amount 0..6
+not-offered amount 7
+
+[actions]
+p1 choose 6
+p1 choose target @f0
+
+[expect]
+decision p1 priority
+zone @h0 stack
+mana-value @h0 7
+pool p1 0
