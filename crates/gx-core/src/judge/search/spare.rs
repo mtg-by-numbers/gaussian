@@ -9,9 +9,13 @@
 use gx_prog::spell::SNOW;
 use gx_state::event::mana;
 
-use super::super::{How, TAKES, Take, USES, Use, Yield, fee_of};
-use super::{Gain, Search, at, own};
+use super::super::{How, Take, USES, Use, Yield, fee_of};
+use super::{Gain, Search, at, own, put};
 use crate::mana::type_mask;
+
+/// An ability that could still be activated: which, how many activations of it cost none of the
+/// objects looked at, and how many of them one more costs.
+type Way = (u8, u32, u32);
 
 impl Search<'_> {
     /// Finds the abilities that are [`Self::dead`]: all but those whose costs the pool, those
@@ -103,11 +107,8 @@ impl Search<'_> {
                 owed += u32::from(n.saturating_sub(at(&self.play, k)));
             }
         }
-        // How many activations of each ability cost none of the objects, and how many of them one
-        // more costs.
-        let mut ways = [(0u32, 0u32); USES];
-        for (u, (a, way)) in self.q.uses.iter().zip(&mut ways).enumerate() {
-            let m = at(most, u);
+        let (mut ways, mut n) = ([Way::default(); USES], 0);
+        for (u, (a, &m)) in self.q.uses.iter().zip(most).enumerate() {
             if m == 0 {
                 continue;
             }
@@ -115,7 +116,7 @@ impl Search<'_> {
             let once = a.tap || a.leaves;
             let cost = self.costs_more(a, (each, paid), here, leaves);
             let x = usize::from(a.obj);
-            *way = if self.tap_of(x) == own(u) || self.leave_of(x) == own(u) {
+            let (free, cost) = if self.tap_of(x) == own(u) || self.leave_of(x) == own(u) {
                 // Settled: what its cost still takes is owed too.
                 owed += cost;
                 (1, 0)
@@ -127,7 +128,10 @@ impl Search<'_> {
                 // What it was given already is for that many activations at the most.
                 (paid.div_ceil(each).min(m), cost)
             };
+            put(&mut ways, n, (u as u8, free, cost));
+            n += 1;
         }
+        let ways = ways.get(..n).unwrap_or(&[]);
         let Some(left) = here.count_ones().checked_sub(owed) else {
             return false;
         };
@@ -135,11 +139,11 @@ impl Search<'_> {
         let all = t.iter().map(|&n| u32::from(n)).sum();
         // Mana the total does not admit can pay the mana costs in place of other mana.
         let units = |g: &Gain| g.all + if self.fees { g.bound } else { 0 };
-        self.makes(&ways, left, all, units(&self.pool) + self.dug(), units)
+        self.makes(ways, left, all, units(&self.pool) + self.dug(), units)
             && (0..=SNOW)
                 .filter(|&i| at(t, i) > 0 && self.turners == 0)
                 .all(|i| {
-                    self.makes(&ways, left, at(t, i).into(), at(&self.pool.of, i), |g| {
+                    self.makes(ways, left, at(t, i).into(), at(&self.pool.of, i), |g| {
                         at(&g.of, i)
                     })
                 })
@@ -158,7 +162,7 @@ impl Search<'_> {
     /// there, with `left` objects to spend.
     fn makes(
         &self,
-        ways: &[(u32, u32); USES],
+        ways: &[Way],
         left: u32,
         need: u32,
         mut sum: u32,
@@ -167,7 +171,17 @@ impl Search<'_> {
         // The most units for one object, as units and objects.
         let mut best = (0, 1);
         let (mut tap, mut obj) = (0, u8::MAX);
-        for ((a, g), &(free, cost)) in self.q.uses.iter().zip(&self.gain).zip(ways) {
+        for &(u, free, cost) in ways {
+            // What is counted only grows.
+            if sum >= need {
+                return true;
+            }
+            let (Some(a), Some(g)) = (
+                self.q.uses.get(usize::from(u)),
+                self.gain.get(usize::from(u)),
+            ) else {
+                continue;
+            };
             if a.obj != obj {
                 (sum, tap, obj) = (sum + tap, 0, a.obj);
             }
@@ -187,12 +201,12 @@ impl Search<'_> {
     /// How many objects ability `u` taps, or moves away, that are all among `set`, for one
     /// activation, and how many of those it was given.
     fn wants(&self, u: usize, set: u32, leaves: bool) -> (u32, u32) {
-        (0..TAKES).fold((0, 0), |(n, got), k| {
-            let (each, from, how) = self.take(u, k);
-            if how == How::Yard || (how != How::Tap) != leaves || from & !set != 0 {
+        let parts = self.cost.get(u).into_iter().flatten();
+        let parts = parts.zip(self.got.get(u).into_iter().flatten());
+        parts.fold((0, 0), |(n, got), (&(each, from, how), &has)| {
+            if each == 0 || how == How::Yard || (how != How::Tap) != leaves || from & !set != 0 {
                 return (n, got);
             }
-            let has = at(&at(&self.got, u), k);
             (n + u32::from(each), got + u32::from(has))
         })
     }

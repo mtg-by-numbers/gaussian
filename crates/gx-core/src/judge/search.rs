@@ -81,6 +81,9 @@ impl Gain {
         self.all += n;
     }
     fn add(&mut self, g: &Self, times: u32) {
+        if times == 0 {
+            return;
+        }
         self.of
             .iter_mut()
             .zip(g.of)
@@ -124,6 +127,8 @@ pub(super) struct Search<'q> {
     gain: [Gain; USES],
     /// How many objects each part of a cost takes, and which ([`Self::take`]).
     cost: [[(u8, u32, How); TAKES]; USES],
+    /// The most often each ability can be activated, whatever its cost takes.
+    cap: [u32; USES],
     /// The abilities whose own mana cost has a type that nothing in the question makes.
     dead: u64,
     /// What each object could be tapped for, and leave for, whatever the others do.
@@ -213,6 +218,7 @@ pub(super) fn run(q: &Question<'_>, loose: bool, work: u32, plan: &mut Plan) -> 
         play: [0; OWN],
         gain: [Gain::default(); USES],
         cost: [[(0, 0, How::Tap); TAKES]; USES],
+        cap: [0; USES],
         dead: 0,
         can: [[[0; 2]; 2]; OBJS],
         block: [(0, 0); OBJS],
@@ -562,6 +568,8 @@ impl Search<'_> {
         for u in 0..self.q.uses.len() {
             let c = core::array::from_fn(|k| self.read(u, k));
             put(&mut self.cost, u, c);
+            let most = self.limit(&at(self.q.uses, u));
+            put(&mut self.cap, u, most);
         }
     }
 
@@ -706,36 +714,56 @@ impl Search<'_> {
         false
     }
 
-    /// The most often ability `u` can still be activated.
-    fn most(&self, u: usize) -> u32 {
-        let a = at(self.q.uses, u);
-        let me = usize::from(a.obj);
-        if !self.lives(u) {
+    /// The most often `a` can be activated, whatever its cost takes: 0 for one whose object is not
+    /// where it works.
+    fn limit(&self, a: &Use) -> u32 {
+        if !self.works(a.obj.into()) {
             return 0;
         }
-        let open = self.open >> (me & 31) & 1 != 0;
         let mut n = u32::from(a.most);
         if self.loose && self.q.fed && a.takes.iter().any(|t| t.n > 0 && t.how == How::Yard) {
             // A graveyard cost took something once, and there are no more objects than this.
             n = n.min(OBJS as u32);
         }
-        if a.tap || a.leaves {
-            let tapped =
-                !a.tap || self.tap_of(me) == own(u) || (open && self.q.tapped >> me & 1 == 0);
-            let left = !a.leaves || self.leave_of(me) == own(u) || open;
-            n = n.min(u32::from(tapped && left));
-        }
-        for k in 0..TAKES {
-            let (each, from, _) = self.take(u, k);
-            if each > 0 {
-                let have = u32::from(at(&at(&self.got, u), k)) + (from & self.open).count_ones();
-                n = n.min(have / u32::from(each));
-            }
-        }
         match a.life {
             0 => n,
             c => n.min(self.q.life / u32::from(c)),
         }
+    }
+
+    /// The most often ability `u` can still be activated.
+    fn most(&self, u: usize) -> u32 {
+        let (Some(a), Some(cost), Some(got)) =
+            (self.q.uses.get(u), self.cost.get(u), self.got.get(u))
+        else {
+            return 0;
+        };
+        let mut n = if self.dead >> (u & 63) & 1 == 0 {
+            at(&self.cap, u)
+        } else {
+            0
+        };
+        if n == 0 {
+            return 0;
+        }
+        if a.tap || a.leaves {
+            let me = usize::from(a.obj);
+            let open = self.open >> (me & 31) & 1 != 0;
+            let tapped =
+                !a.tap || self.tap_of(me) == own(u) || (open && self.q.tapped >> me & 1 == 0);
+            let left = !a.leaves || self.leave_of(me) == own(u) || open;
+            if !(tapped && left) {
+                return 0;
+            }
+            n = n.min(1);
+        }
+        for (&(each, from, _), &got) in cost.iter().zip(got) {
+            if each > 0 {
+                let have = u32::from(got) + (from & self.open).count_ones();
+                n = n.min(have / u32::from(each));
+            }
+        }
+        n
     }
 
     /// Whether the total could still be paid if every object without its uses could be used for
@@ -755,16 +783,19 @@ impl Search<'_> {
             }
         }
         let mut sum = self.pool;
-        let (mut tap, mut of) = (Gain::default(), usize::MAX);
-        for (u, m) in most.iter_mut().enumerate().take(self.q.uses.len()) {
-            let (a, n) = (at(self.q.uses, u), self.most(u));
+        // The object whose abilities are read, and what the best of its `{T}` abilities makes.
+        let (mut tap, mut of) = (None::<Gain>, u8::MAX);
+        let uses = self.q.uses.iter().zip(&self.gain).zip(most);
+        for (u, ((a, g), m)) in uses.enumerate() {
+            let n = self.most(u);
             *m = n;
-            if usize::from(a.obj) != of {
-                sum.add(&tap, 1);
-                (tap, of) = (Gain::default(), a.obj.into());
+            if a.obj != of {
+                if let Some(tap) = tap.take() {
+                    sum.add(&tap, 1);
+                }
+                of = a.obj;
             }
-            let g = at(&self.gain, u);
-            if endless(self.q, &a) {
+            if endless(self.q, a) {
                 continue;
             }
             if n == 0 && at(&self.got, u) != [0; TAKES] {
@@ -772,15 +803,20 @@ impl Search<'_> {
                 return false;
             }
             if !a.tap {
-                sum.add(&g, n);
+                sum.add(g, n);
             } else if n > 0 {
-                tap.most(&g);
-            } else if self.tap_of(of) == own(u) {
+                match &mut tap {
+                    Some(tap) => tap.most(g),
+                    None => tap = Some(*g),
+                }
+            } else if self.tap_of(of.into()) == own(u) {
                 // Tapped for a cost that can no longer be paid.
                 return false;
             }
         }
-        sum.add(&tap, 1);
+        if let Some(tap) = tap {
+            sum.add(&tap, 1);
+        }
         if self.fees {
             // Mana the total does not admit can pay the mana costs in place of other mana.
             sum.all += sum.bound;
