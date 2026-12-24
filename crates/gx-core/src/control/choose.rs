@@ -373,7 +373,8 @@ pub fn kind_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Whether `Choose` frame `f` is an entry choice (`TYPE`, `COLOUR` or `WORD`).
+/// Whether `Choose` frame `f` is an entry choice: `TYPE`, `COLOUR` or `WORD`, or a pick list that
+/// goes into the frame below it (devour's and amplify's; CR 702.82a, 702.38a).
 pub(in crate::control) fn is_entry_choice<
     J: Journal,
     L: FullLog + ?Sized,
@@ -383,7 +384,15 @@ pub(in crate::control) fn is_entry_choice<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> bool {
-    matches!(ckind(cx, f) & 0x0f, kind::TYPE | kind::COLOUR | kind::WORD)
+    match ckind(cx, f) & 0x0f {
+        kind::TYPE | kind::COLOUR | kind::WORD => true,
+        // Engine point (CR 800.4a): wrong, the pick list of a creature that left stays.
+        kind::OBJECT => {
+            cx.read(f.at as usize + DEST, 2) as u16 == f.below
+                && !gx_state::mutant::on("pick-list-outlives-its-creature")
+        }
+        _ => false,
+    }
 }
 
 /// Whether a program has anything to offer in the entry choice of `link`:

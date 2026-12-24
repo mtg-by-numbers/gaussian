@@ -110,6 +110,9 @@ pub(in crate::control) struct Keys {
     /// Bit `i`: row `i` is the reveal a land's own text asks for (CR 614.12a, 701.20a). It goes with the
     /// land's move and with its question, and they with it.
     shown: [u64; HELD_WORDS],
+    /// Bit `i`: row `i` is a card revealed for amplify (CR 702.38a). It goes with the move of its creature,
+    /// which comes after it.
+    amplified: [u64; HELD_WORDS],
 }
 
 /// Whether row `at` is the reveal of the land that the move right before it makes, past the question
@@ -132,17 +135,48 @@ fn shown_for_land<G: EmitStore>(
         .find(|&i| !is(i, EventKind::CeAdd))
         .filter(|&m| is(m, EventKind::ZoneMove))
         .and_then(|m| rows.get(m));
-    let Some(mv) = mv else {
-        return false;
-    };
-    let entry = match crate::act::entering::copying::staged_copy(rows, mv) {
-        Some(v) => crate::act::entering::copying::copied_entry(prog, v),
-        None => match crate::act::entering::chapter::move_face(g, prog, mv) {
-            Some((card, face)) => prog.entry(card, face),
-            None => return false,
-        },
-    };
-    entry.reveal.kind != gx_prog::spell::cond::NONE
+    mv.and_then(|mv| entry_of(g, prog, rows, mv))
+        .is_some_and(|e| e.reveal.kind != gx_prog::spell::cond::NONE)
+}
+
+/// What the permanent that `mv` of `rows` makes does as it enters: its own text, or the text of what it
+/// enters as a copy of (CR 707.2, 614.12).
+fn entry_of<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    rows: &[Event],
+    mv: &Event,
+) -> Option<gx_prog::enter::Entry> {
+    match crate::act::entering::copying::staged_copy(rows, mv) {
+        Some(v) => Some(crate::act::entering::copying::copied_entry(prog, v)),
+        None => crate::act::entering::chapter::move_face(g, prog, mv)
+            .map(|(card, face)| prog.entry(card, face)),
+    }
+}
+
+/// Whether row `at` is a card revealed for the creature that the next move makes (CR 702.38a): the picks stand right
+/// before it (`replace::entry::devour`).
+fn amplifies<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    rows: &[Event],
+    at: usize,
+) -> bool {
+    let is = |i: usize, k: EventKind| rows.get(i).is_some_and(|r| r.event_kind() == Some(k));
+    is(at, EventKind::Reveal)
+        && next_move(rows, at)
+            .filter(|&m| (at..m).all(|i| is(i, EventKind::Reveal)))
+            .and_then(|m| rows.get(m))
+            .and_then(|mv| entry_of(g, prog, rows, mv))
+            .is_some_and(|e| e.amplify != 0)
+}
+
+/// The first move at or after row `at`.
+fn next_move(rows: &[Event], at: usize) -> Option<usize> {
+    (at..rows.len()).find(|&i| {
+        rows.get(i)
+            .is_some_and(|r| r.event_kind() == Some(EventKind::ZoneMove))
+    })
 }
 
 /// Whether row `at` is the open question for a reveal.
@@ -230,9 +264,15 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let applied_union = load_before(cx, f, rows)?;
     let mut held = [0u64; HELD_WORDS];
     let mut shown = [0u64; HELD_WORDS];
+    let mut amplified = [0u64; HELD_WORDS];
     for i in 0..rows.n {
         if shown_for_land(cx.g, cx.env.derive.prog, rows.rows(), i)
             && let Some(w) = shown.get_mut(i / 64)
+        {
+            *w |= 1 << (i % 64);
+        }
+        if amplifies(cx.g, cx.env.derive.prog, rows.rows(), i)
+            && let Some(w) = amplified.get_mut(i / 64)
         {
             *w |= 1 << (i % 64);
         }
@@ -251,6 +291,7 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         applied_union,
         held,
         shown,
+        amplified,
     })
 }
 
@@ -400,6 +441,11 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         lost |= asks_reveal(rows.rows(), i)
             && keys.shown(o + 1)
             && names_left(cx.g, rows.rows(), i + 1);
+        // A card revealed for amplify goes with its creature, whose move comes after it.
+        // Engine point (CR 800.4a): wrong, the card is shown though the creature left.
+        lost |= bit(&keys.amplified, o)
+            && next_move(rows.rows(), i).is_some_and(|m| gone(cx.g, rows, m, live))
+            && !gx_state::mutant::on("amplify-shows-for-a-creature-that-left");
         o += 1;
         if !(lost || leaves_gone(rows, i, live) || gone(cx.g, rows, i, live)) {
             i += 1;

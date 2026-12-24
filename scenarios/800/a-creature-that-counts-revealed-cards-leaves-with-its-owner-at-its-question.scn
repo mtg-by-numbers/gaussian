@@ -1,0 +1,42 @@
+# A player puts another player's creature onto the battlefield, and it asks which cards of their hand to reveal
+# as it enters (CR 702.38a). Its owner leaves at that question. The creature is gone, so nothing is asked and
+# nothing is shown (CR 800.4a).
+scenario a-creature-that-counts-revealed-cards-leaves-with-its-owner-at-its-question
+cites 800.4
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave replace oracle
+def "Card Rise" oracle e5223a09-f732-4747-8914-e6546ab0ef4c
+def "Card Brawl" oracle 42e95ad5-c10a-46fe-ab97-c7a734138586
+
+[setup]
+card p1 hand "Card Rise" as @rise
+card p1 hand "Card Brawl" as @z
+card p2 graveyard "Card Brawl" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {7}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rise
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p2 concede
+
+[expect]
+stale @c
+decision p1 priority main1
+zone @z hand
+hidden-from @z p3
