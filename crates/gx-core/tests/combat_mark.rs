@@ -615,3 +615,63 @@ fn search_undo_mark_over_open_combat_mark_closes_and_rolls_back_cleanly() {
     assert!(fk::live_eq(&w.g, &before_tax), "tax root restored intact");
     assert_eq!(w.g.regions().mb.open_marks(), 1);
 }
+
+/// Whether `o` is an attacking creature, as the maintained views say and as views built from
+/// nothing say.
+fn attacks(w: &mut W, o: ObjRef) -> [bool; 2] {
+    use gx_view::derive::{Buffer, PullCx, ViewId};
+    let mut new = Box::new(cs::Dv::ZERO);
+    [&mut *w.d, &mut *new].map(|d| {
+        PullCx::new(&w.book, &mut *w.x)
+            .pull(&*w.g, d, ViewId::Chars)
+            .unwrap();
+        let e = gx_view::chars::entry_at(d.view().chars, usize::from(o.slot));
+        gx_view::chars::status(&e) & 1 << gx_prog::filter::status::ATTACKING != 0
+    })
+}
+
+/// CR 508.1k, 733.1: a chosen creature is attacking only once its cost is paid, and undoing
+/// either end of the payment (by a guard's savepoint or the declaration's mark) puts the views back too.
+#[test]
+fn the_views_follow_a_payment_and_its_undo() {
+    use gx_state::event::emit::{guard, undo_guard, unpaid};
+    let mut w = W::logged(61);
+    let a = w.active();
+    let boar = w.put(cs::TOLL_BOAR_W, a);
+    let pain = w.put(cs::PAIN_WR, a);
+    let atk = cs::attack_code(boar, u32::from(cs::next_seat(a)));
+    let o = w.step();
+    let _ = dec(w.until(o, |w, d| {
+        d.kind == DecisionKind::DeclareAttackers && w.codes(d).contains(&atk)
+    }));
+    assert_eq!(attacks(&mut w, boar), [false; 2], "not chosen yet");
+    let d = dec(w.step());
+    let d = dec(pick(&mut w, &d, atk));
+    assert_eq!(d.kind, DecisionKind::Choose, "508.1i: the mana window");
+    assert_ne!(w.g.slots[boar.slot as usize].status & cs::status::ATTACKING, 0);
+    assert_eq!(attacks(&mut w, boar), [false; 2], "508.1i: being paid for");
+
+    // The payment ends under a guard, and the guard is undone.
+    let h = guard::<Full, Rec, cs::St>(&mut *w.g, &mut w.log).unwrap();
+    let at = w.g.regions().control.top;
+    let mut src = cs::StoreRng;
+    let mut env = cs::Env::new(&mut src, &w.book, &mut *w.x);
+    PlainCtx::new(&mut w.g, &mut w.d, &mut w.log, &mut env)
+        .set_pc(at, unpaid::ATTACK.1[1] + 1)
+        .unwrap();
+    unpaid::restage(&w.g.regions(), &mut gx_state::event::EmitDerived::regions(&mut *w.d));
+    assert_eq!(attacks(&mut w, boar), [true; 2], "508.1k: past the payment");
+    undo_guard::<Full, Rec, cs::St>(&mut w.g, &mut w.d, &mut w.log, h).unwrap();
+    assert_eq!(attacks(&mut w, boar), [false; 2], "being paid for again");
+
+    // The mana has the wrong colour: the declaration is taken back whole.
+    let mana = |i| code(class::MANA, gx_core::control::activate::operand(pain.slot, i));
+    let d = dec(w.step());
+    let d = dec(pick(&mut w, &d, mana(1)));
+    assert_eq!(d.kind, DecisionKind::DeclareAttackers, "733.1: taken back");
+    assert_eq!(attacks(&mut w, boar), [false; 2], "733.1: never declared");
+    let d = dec(pick(&mut w, &d, atk));
+    assert_eq!(attacks(&mut w, boar), [false; 2], "508.1i: being paid for");
+    let _ = pick(&mut w, &d, mana(0));
+    assert_eq!(attacks(&mut w, boar), [true; 2], "508.1k: paid");
+}

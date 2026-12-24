@@ -113,7 +113,8 @@ pub fn undo_guard<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     if let Some(x) = r.frames.get_mut(lo..hi) {
         x.fill(0);
     }
-    restore_control(r.control, &state);
+    let moved = restore_control(r.control, &state);
+    let facets = super::super::unpaid::undone(&r, &mut dr, facets | control_bit(moved));
     dr.bump(facets | facet::CONTROL);
     if J::RECORDS_EVENTS {
         log.restore(full).map_err(mark)?;

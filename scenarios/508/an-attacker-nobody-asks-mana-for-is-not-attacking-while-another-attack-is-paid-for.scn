@@ -1,0 +1,58 @@
+# Two seats are attacked and one asks for mana. All chosen creatures become attacking creatures
+# together, after the one payment (CR 508.1i, 508.1k): the free one gets no bonus during
+# it either. The cards are real: a 3/3 with no ability (Oracle id
+# 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e); a creature that taps for {G}, or for {G}{G}{G}{G} while
+# its controller has a creature with power 4 or more (Oracle id
+# 7973820b-fdaf-46ec-9e3e-d4c0e77b5067); an enchantment that gives +1/+0 to the attacking
+# creatures of its controller (Oracle id 0b16a650-68b0-44dc-a9e1-15b7966e0b18); a creature that
+# asks {1} for each creature attacking its controller (Oracle id
+# 69aa6809-5468-413a-94c9-562e6de93957).
+scenario an-attacker-nobody-asks-mana-for-is-not-attacking-while-another-attack-is-paid-for
+cites 508.1k
+source cr-rule 508.1k
+seats 4
+format commander
+tag combat mana oracle
+def "Plain Rusher" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Threshold Tapper" oracle 7973820b-fdaf-46ec-9e3e-d4c0e77b5067
+def "Charge Banner" oracle 0b16a650-68b0-44dc-a9e1-15b7966e0b18
+def "Toll Captain" oracle 69aa6809-5468-413a-94c9-562e6de93957
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Plain Rusher" as @a
+card p1 battlefield "Plain Rusher" as @b
+card p1 battlefield "Threshold Tapper" as @f
+card p1 battlefield "Charge Banner" as @o
+card p1 battlefield "Stand-in Forest" as @l
+card p2 battlefield "Stand-in Forest" as @x
+card p3 battlefield "Toll Captain" as @t
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 choose done
+
+[expect]
+decision p1 choose
+power @a 3
+power @b 3
+not-offered activate @f 1
+
+[actions]
+p1 activate @l
+p1 choose done
+
+[expect]
+attacking @a
+attacking @b
+power @a 4

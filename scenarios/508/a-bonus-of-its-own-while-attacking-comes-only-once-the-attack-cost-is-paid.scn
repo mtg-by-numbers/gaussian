@@ -1,0 +1,37 @@
+# While the cost is paid the chosen creature is not attacking yet (CR 508.1i, 508.1k): its power
+# is 1. Then it attacks with power 3. The cards are real: a creature that asks {1} for each
+# creature attacking its controller (Oracle id 69aa6809-5468-413a-94c9-562e6de93957); a 1/1 that
+# gets +2/+0 while it attacks (Oracle id 91c380f6-2c41-48b7-9f07-104e8659e397).
+scenario a-bonus-of-its-own-while-attacking-comes-only-once-the-attack-cost-is-paid
+cites 508.1k
+source cr-rule 508.1k
+seats 2
+format duel
+tag combat mana oracle
+def "Toll Captain" oracle 69aa6809-5468-413a-94c9-562e6de93957
+def "Lone Charger" oracle 91c380f6-2c41-48b7-9f07-104e8659e397
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Lone Charger" as @a
+card p1 battlefield "Stand-in Forest" as @l
+card p2 battlefield "Toll Captain" as @t
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+
+[expect]
+decision p1 choose
+power @a 1
+
+[actions]
+p1 activate @l
+
+[expect]
+attacking @a
+power @a 3

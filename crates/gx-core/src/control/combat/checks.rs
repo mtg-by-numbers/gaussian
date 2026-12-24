@@ -30,8 +30,7 @@ mod enlist;
 mod exert;
 mod extra;
 mod goaded;
-use crate::control::{Ctx, GameStore, StepError, activate, admit};
-use crate::mana;
+use crate::control::{Ctx, GameStore};
 pub(super) use attack_where::{Defending, defending};
 use effect_block::check_of;
 use effect_reqs::effect_req;
@@ -707,22 +706,4 @@ pub(super) fn declared_block_cost<
         add_pips(&mut total, &cost);
     }
     total
-}
-
-/// Whether `seat` can afford `extra` on top of `base` for a block (CR 509.1e).
-/// Propagates a `SbaCand` capacity stall (D5).
-pub(super) fn can_afford_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    base: &Pips,
-    extra: &Pips,
-) -> Result<bool, StepError> {
-    if is_zero(extra) {
-        return Ok(true);
-    }
-    let mut need = *base;
-    add_pips(&mut need, extra);
-    let mut supply = mana::Supply::of([0; gx_state::event::mana::CELLS]);
-    activate::try_potential_into(cx, seat, &mut supply)?;
-    Ok(mana::pays(&supply, &need, admit::combat_tax(cx)))
 }

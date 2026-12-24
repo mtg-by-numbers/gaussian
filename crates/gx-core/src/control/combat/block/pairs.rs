@@ -10,6 +10,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone::status;
 
+use super::super::afford::{Blocks, can_afford_block};
 use super::super::checks::{self, Active, Blocking};
 use super::super::solver::BlockProblem;
 use super::super::{SlotSet, Unit, kw, ty};
@@ -100,7 +101,7 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     row: usize,
     mine: &Blockers,
     active: &Active,
-    base_cost: &Pips,
+    blocks: &mut Blocks,
     req: Option<(&BlockProblem, i32)>,
 ) -> Result<bool, StepError> {
     if active.has_block_costs() {
@@ -110,7 +111,7 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         let cost = added_cost(cx, active, u, &a);
         let min = usize::from(active.min_blockers_of(cx, &a));
         let need_others = min.saturating_sub(blockers_of(cx, row) + 1);
-        if !checks::can_afford_block(cx, mine.seat, base_cost, &cost)?
+        if !can_afford_block(cx, mine.seat, blocks, (&[0; 8], &cost))?
             || (need_others > 0
                 && !partners_affordable(
                     cx,
@@ -118,7 +119,7 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
                     (row, u.obj.slot, need_others),
                     mine,
                     active,
-                    (base_cost, &cost),
+                    (blocks, &cost),
                 )?)
         {
             return Ok(false);
@@ -152,7 +153,8 @@ fn added_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     active.block_cost(b, a, held)
 }
 
-/// `need` other blockers in `mine` can block `a` on top of `base_cost + first` (CR 509.1b, 509.1d).
+/// `need` other blockers in `mine` can block `a` on top of what `blocks` cost and `first` (CR
+/// 509.1b, 509.1d).
 #[cold]
 pub(in crate::control::combat) fn partners_affordable<
     J: Journal,
@@ -165,18 +167,17 @@ pub(in crate::control::combat) fn partners_affordable<
     (row, skip_slot, need): (usize, u16, usize),
     mine: &Blockers,
     active: &Active,
-    (base_cost, first): (&Pips, &Pips),
+    (blocks, first): (&mut Blocks, &Pips),
 ) -> Result<bool, StepError> {
     let (mut best, keep) = ([([0u8; 8], u16::MAX); 16], need.min(16));
-    let (mut found, mut extra, mut after) = (0usize, *first, *base_cost);
-    checks::add_pips(&mut after, first);
+    let (mut found, mut extra) = (0usize, *first);
     for slot in super::super::members(&mine.offered(), 0) {
         let Some(b2) = other_partner(cx, a, (row, skip_slot), slot, mine, active) else {
             continue;
         };
         let cost = added_cost(cx, active, &b2, a);
         if need == 1 {
-            if checks::can_afford_block(cx, mine.seat, &after, &cost)? {
+            if can_afford_block(cx, mine.seat, blocks, (first, &cost))? {
                 return Ok(true);
             }
             continue;
@@ -190,7 +191,7 @@ pub(in crate::control::combat) fn partners_affordable<
     best.iter()
         .take(keep)
         .for_each(|&(p, _)| checks::add_pips(&mut extra, &p));
-    checks::can_afford_block(cx, mine.seat, base_cost, &extra)
+    can_afford_block(cx, mine.seat, blocks, (&[0; 8], &extra))
 }
 
 fn other_partner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

@@ -1,0 +1,51 @@
+# While the cost is paid the chosen creature is not attacking yet (CR 508.1i, 508.1k), so the
+# greatest power is 3 and three mana are added, not four. The cards are real: a 3/3 with no
+# ability (Oracle id 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e); an enchantment that gives +1/+0 to the
+# attacking creatures of its controller (Oracle id 0b16a650-68b0-44dc-a9e1-15b7966e0b18); a
+# creature that asks {1} for each creature attacking its controller (Oracle id
+# 69aa6809-5468-413a-94c9-562e6de93957); a creature that taps for {G} as often as the greatest
+# power among the creatures of its controller (Oracle id 826e6a6f-3b66-4225-87ee-04e345e047b3).
+scenario mana-for-the-greatest-power-is-made-before-the-attacker-gets-its-bonus
+cites 508.1k
+source cr-rule 508.1k
+seats 2
+format duel
+tag combat mana oracle
+def "Plain Rusher" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Charge Banner" oracle 0b16a650-68b0-44dc-a9e1-15b7966e0b18
+def "Toll Captain" oracle 69aa6809-5468-413a-94c9-562e6de93957
+def "Herd Tapper" oracle 826e6a6f-3b66-4225-87ee-04e345e047b3
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Plain Rusher" as @a
+card p1 battlefield "Herd Tapper" as @r
+card p1 battlefield "Charge Banner" as @o
+card p1 battlefield "Stand-in Forest" as @l
+card p2 battlefield "Toll Captain" as @t
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+
+[expect]
+decision p1 choose
+power @a 3
+
+[actions]
+p1 activate @r
+
+[expect]
+pool p1 3
+decision p1 choose
+
+[actions]
+p1 choose done
+
+[expect]
+attacking @a
+power @a 4

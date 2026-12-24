@@ -145,7 +145,7 @@ fn write_base_slot(
         &mut s,
         sig::STATUS,
         16,
-        emblem::status_bits(slot, zb, face.types),
+        emblem::status_bits(slot, f.status(slot), zb, face.types),
     );
     set_field(&mut s, sig::KEYWORDS, 48, face.keywords);
     e.signature = s.to_le_bytes();

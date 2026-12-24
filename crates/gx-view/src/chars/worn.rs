@@ -121,7 +121,8 @@ fn host_bits_of(
     if types & ty::PLANESWALKER != 0 {
         out |= host::PLANESWALKER;
     }
-    if hslot.status & status::ATTACKING != 0 {
+    // CR 508.1k: the entry's bit, clear while the attack is still being paid for.
+    if crate::chars::status(&he) & (1 << pf::status::ATTACKING) != 0 {
         out |= host::ATTACKING;
     }
     out |= if (he.controller() == you) != gx_state::mutant::on("host-controller-inverted") {

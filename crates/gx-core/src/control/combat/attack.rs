@@ -170,7 +170,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pc::MANA => return super::pay::open(cx, f, PAY_LAYOUT),
         pc::PAY => {
             if super::pay::pay_or_rollback(cx, f, PAY_LAYOUT)? {
-                cx.set_pc(f.at, pc::OBSERVE)?;
+                super::pay::enter(cx, f.at, pc::OBSERVE)?;
             }
         }
         pc::OBSERVE => {
@@ -197,7 +197,7 @@ fn total_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.set_pc(f.at, pc::OBSERVE)
     } else {
         super::pay::store_plan(cx, f, PAY_LAYOUT, total)?;
-        cx.set_pc(f.at, pc::MANA)
+        super::pay::enter(cx, f.at, pc::MANA)
     }
 }
 
@@ -272,7 +272,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 508.1d: the first candidate with a tax-free requirement stands in the
     // way of every later slot and of `DONE` until it attacks.
     let owed = required(cx, &field, from, &scan, &mut unless);
-    let mut payer = afford::Payer::new();
+    let mut offers = afford::Offers::of(&scan);
     for slot in super::members(&field, from) {
         if owed.is_some_and(|o| slot > o) {
             break;
@@ -283,11 +283,11 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if !candidate(cx, &u, seat, &mut unless) {
             continue;
         }
-        if !targets(cx, (&scan, &mut payer), &u, sink)? {
+        if !targets(cx, (&scan, &mut offers), &u, sink)? {
             return Ok(false);
         }
     }
-    Ok(owed.is_none())
+    Ok(afford::finish(cx, &mut offers, sink)? && owed.is_none())
 }
 
 /// The first slot at or after `from` holding a candidate that attacks each
@@ -371,7 +371,7 @@ pub fn every_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let scan = Scan::build(cx, seat, &field);
     let mut unless = super::rule::UnlessCache::EMPTY;
     let req = possible(cx, seat, &scan.active);
-    let mut payer = afford::Payer::new();
+    let mut offers = afford::Offers::of(&scan);
     for slot in super::members(&field, from) {
         let Some(u) = super::unit(cx, slot) else {
             continue;
@@ -385,11 +385,11 @@ pub fn every_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         {
             *w |= 1 << (slot % 32);
         }
-        if !targets(cx, (&scan, &mut payer), &u, sink).unwrap_or(false) {
+        if !targets(cx, (&scan, &mut offers), &u, sink).unwrap_or(false) {
             return false;
         }
     }
-    true
+    afford::finish(cx, &mut offers, sink).unwrap_or(false)
 }
 
 /// The planeswalkers and battles on `field` that `seat` may attack: a live
@@ -450,7 +450,7 @@ fn tapped_haste_point(u: &Unit) -> bool {
 /// an opponent controls, in slot order (CR 508.1b).
 pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (scan, payer): (&Scan, &mut afford::Payer),
+    (scan, offers): (&Scan, &mut Option<afford::Offers>),
     u: &Unit,
     sink: &mut Sink,
 ) -> Result<bool, StepError> {
@@ -471,9 +471,9 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             continue;
         }
         let cost = scan.active.attack_cost(u, checks::Defending::Player(s));
-        if afford::can_afford_attack(cx, payer, (scan.seat, u), (&scan.base_cost, &cost))?
-            && super::solver::attack_extendable(slot, s as u32)
-            && !sink.push(code(class::ATTACK, operand(slot, s as u32)))
+        let way = (code(class::ATTACK, operand(slot, s as u32)), u);
+        if super::solver::attack_extendable(slot, s as u32)
+            && !afford::offer(cx, offers, way, (&scan.base_cost, &cost), sink)?
         {
             return Ok(false);
         }
@@ -497,9 +497,9 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             },
         );
         // The planeswalker targets ask the solver too (CR 508.1c; F30).
-        if afford::can_afford_attack(cx, payer, (scan.seat, u), (&scan.base_cost, &cost))?
-            && super::solver::attack_extendable(slot, t)
-            && !sink.push(code(class::ATTACK, operand(slot, t)))
+        let way = (code(class::ATTACK, operand(slot, t)), u);
+        if super::solver::attack_extendable(slot, t)
+            && !afford::offer(cx, offers, way, (&scan.base_cost, &cost), sink)?
         {
             return Ok(false);
         }

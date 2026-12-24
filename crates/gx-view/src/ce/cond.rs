@@ -184,11 +184,11 @@ pub(crate) fn dynamic_holds(
     code: u8,
     arg: (u16, u8),
 ) -> bool {
-    let _ = (f, si, arg);
+    let _ = (si, arg);
     match code {
         static_cond::SOURCE_UNTAPPED => slot.status & status::TAPPED == 0,
-        // CR 506.4: an attacking creature until it is removed from combat.
-        static_cond::SOURCE_ATTACKING => slot.status & status::ATTACKING != 0,
+        // CR 506.4, 508.1k: attacking once its attack is paid for, until it leaves combat.
+        static_cond::SOURCE_ATTACKING => f.status(slot) & status::ATTACKING != 0,
         static_cond::CONTROLS_AT_LEAST
         | static_cond::CONTROLS_COMMANDER
         | static_cond::LIFE_AT_LEAST

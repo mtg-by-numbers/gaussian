@@ -694,7 +694,8 @@ fn rollback_words<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             x.fill(0);
         }
         let moved = restore_control(r.control, &state);
-        dr.bump(facets | control_bit(moved));
+        let facets = super::unpaid::undone(&r, &mut dr, facets | control_bit(moved));
+        dr.bump(facets);
         if let Some(fm) = full {
             log.restore(fm)
                 .map_err(|e| EmitError::Mark(MarkError::FullLog(e)))?;

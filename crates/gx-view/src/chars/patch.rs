@@ -31,7 +31,7 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
     } else {
         1
     };
-    let status = crate::emblem::status_bits(slot, zb, types);
+    let status = crate::emblem::status_bits(slot, r.facts.status(slot), zb, types);
     let entry = r
         .parts
         .chars

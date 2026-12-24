@@ -1,0 +1,39 @@
+# The creature adds {R} when it attacks. It attacks only once {1} is paid (CR 508.1k), and its
+# ability triggers then, once (CR 508.1m, 508.3a): nothing has triggered while mana is made. The
+# cards are real: a 2/1 that adds {R} when it attacks (Oracle id
+# f93dc9cc-3dd2-4e2b-b972-217ab9d89dfe); a creature that asks {1} for each creature attacking its
+# controller (Oracle id 69aa6809-5468-413a-94c9-562e6de93957); a basic land (Oracle id
+# b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6).
+scenario an-attack-ability-triggers-once-the-attack-cost-is-paid
+cites 508.1k 508.1m 508.3a
+source cr-rule 508.1m
+seats 2
+format duel
+tag combat mana trigger oracle
+def "Ember Rusher" oracle f93dc9cc-3dd2-4e2b-b972-217ab9d89dfe
+def "Toll Captain" oracle 69aa6809-5468-413a-94c9-562e6de93957
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Ember Rusher" as @a
+card p1 battlefield "Stand-in Forest" as @l
+card p2 battlefield "Toll Captain" as @t
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+
+[expect]
+decision p1 choose
+events TriggerPend 0
+
+[actions]
+p1 activate @l
+
+[expect]
+attacking @a
+events TriggerPend 1

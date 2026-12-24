@@ -73,7 +73,7 @@ pub(crate) const STATUS_COMMANDER: u32 = 15;
 /// a copy of a spell is no card (CR 707.10a, 108.2b); an emblem, a face with
 /// no card types (`types`) in the command zone, is no card (CR 114.5); bit 15
 /// records commander-ness for LKI snapshots (CR 903.3, 903.3a, 707.2).
-pub(crate) fn status_bits(slot: &Slot, zone_b: u8, types: u16) -> u64 {
+pub(crate) fn status_bits(slot: &Slot, st: u16, zone_b: u8, types: u16) -> u64 {
     const COMBAT_BITS: u16 = status::TRANSFORMED | status::ATTACKING | status::BLOCKING;
     const _: () = assert!(
         status::TRANSFORMED == 1 << 7
@@ -86,9 +86,9 @@ pub(crate) fn status_bits(slot: &Slot, zone_b: u8, types: u16) -> u64 {
     );
     // Engine point (CR 110.5): wrong, the view does not see a tapped status.
     let st = if gx_state::mutant::LIVE && gx_state::mutant::on("tapped-status-unseen") {
-        slot.status & !status::TAPPED
+        st & !status::TAPPED
     } else {
-        slot.status
+        st
     };
     let mut b =
         (st & 0x3f) as u64 | ((st & COMBAT_BITS) >> 1) as u64 | ((st & status::SICK) as u64) << 4;

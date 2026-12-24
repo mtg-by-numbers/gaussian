@@ -1,0 +1,35 @@
+# Under automatic payment too the chosen creature is not attacking while its cost is paid (CR
+# 508.1i, 508.1k): its power is still 4, and the ability for four mana pays {2}. The cards are
+# real: a creature that taps for {G}, or for {G}{G}{G}{G} while its controller has a creature with
+# power 4 or more (Oracle id 7973820b-fdaf-46ec-9e3e-d4c0e77b5067); an enchantment that asks {2}
+# for each creature attacking its controller (Oracle id e828b189-0e8f-43b8-b909-4c23e742e028); a
+# 2/1 that gets +2/+0 while it is neither attacking nor blocking (Oracle id
+# cb8889c8-8ee3-4e27-9f47-ad1021ff61bb).
+scenario automatic-payment-uses-the-bonus-an-attacker-has-until-its-cost-is-paid
+cites 508.1k
+source cr-rule 508.1k
+seats 2
+format duel
+tag combat mana oracle
+def "Threshold Tapper" oracle 7973820b-fdaf-46ec-9e3e-d4c0e77b5067
+def "Toll Wall" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+def "Idle Flyer" oracle cb8889c8-8ee3-4e27-9f47-ad1021ff61bb
+
+[setup]
+card p1 battlefield "Idle Flyer" as @a
+card p1 battlefield "Threshold Tapper" as @f
+card p2 battlefield "Toll Wall" as @t
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+autopay
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+
+[expect]
+attacking @a
+power @a 2
+tapped @f

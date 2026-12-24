@@ -8,14 +8,17 @@
 //! tap and mana activation.
 
 use gx_prog::spell::Pips;
-use gx_state::event::emit::{close_mark_logged, open_mark_logged};
+use gx_state::event::EmitDerived;
+use gx_state::event::emit::{close_mark_logged, open_mark_logged, unpaid};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 
 use crate::control::admit::combat_tax;
 use crate::control::cast::autopay;
 use crate::control::pay::ABANDON;
-use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError, activate};
+use crate::control::{
+    Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, activate,
+};
 use crate::cost::PipCost;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
@@ -77,6 +80,33 @@ pub(super) fn store_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     total: Pips,
 ) -> Result<(), StepError> {
     cx.set(f.at as usize + lay.plan, 8, u64::from_le_bytes(total))
+}
+
+// The views read the frame's payment stages through `gx_state::event::emit::unpaid`.
+const _: () = {
+    use super::{attack::pc as a, block::pc as b};
+    let ((ak, [am, ap]), (bk, [bm, bp])) = (unpaid::ATTACK, unpaid::BLOCK);
+    assert!(ak == FrameKind::DeclareAttackers as u8 && am == a::MANA && ap == a::PAY);
+    assert!(bk == FrameKind::DeclareBlockers as u8 && bm == b::MANA && bp == b::PAY);
+};
+
+/// Puts the declaration frame at stage `pc`, into its payment or out of it (CR 508.1i, 509.1e): in
+/// between the chosen creatures are not attacking or blocking yet (CR 508.1k, 509.1g).
+pub(super) fn enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    pc: u16,
+) -> Result<(), StepError> {
+    cx.set_pc(at, pc)?;
+    counts_anew(cx);
+    Ok(())
+}
+
+/// The frame has just entered or left its payment: the views read its creatures again.
+pub(super) fn counts_anew<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) {
+    unpaid::restage(&cx.g.regions(), &mut cx.d.regions());
 }
 
 /// Reads the locked plan bytes from the frame.
