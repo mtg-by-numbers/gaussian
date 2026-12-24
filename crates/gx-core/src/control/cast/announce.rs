@@ -351,7 +351,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     };
     for v in lo..=hi.min(lo + crate::legal::LIST as u32) {
         // 601.2b, 601.2c: only a mode whose targets can be chosen is listed.
-        if modal && !modes::feasible_mode(cx, prog, &spell, o.slot, seat, v, None)? {
+        if modal && !modes::offered(cx, f, (prog, &spell, o, seat), (0, v, 1))? {
             continue;
         }
         if !sink.push(code(class::CHOOSE, v)) {
@@ -435,7 +435,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                     }
                     Some(Announce::Mode)
                         if v < u32::from(spell.modes).min(MAX_MODES)
-                            && modes::feasible_mode(cx, prog, &spell, o.slot, seat, v, None)? =>
+                            && modes::offered(cx, f, (prog, &spell, o, seat), (0, v, 1))? =>
                     {
                         cx.set(at + MODES, 4, 1u64 << v)?;
                         // CR 700.17: the chooser faces a dilemma.

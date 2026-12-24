@@ -94,7 +94,7 @@ fn can_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let slot = o.slot;
-    if !super::feasible_mode(cx, prog, spell, slot, seat, v, None)? {
+    if !super::offered(cx, f, (prog, spell, o, seat), (chosen, v, pick.least()))? {
         return Ok(false);
     }
     // Engine point (CR 107.18): wrong, a repeated copy of a mode is never offered.

@@ -1,0 +1,47 @@
+# The spell costs {X}{B}{B}, or a black card with mana value X exiled from the caster's hand, and
+# gives one creature -X/-X. With two black mana X is 0 at the mana cost and the spell's mana
+# value 2; with the card of mana value 1 exiled X is 1 and it is 3 (CR 107.3a, 202.3e). The only
+# creature has protection from mana value 3 or greater (CR 702.16b), so only the mana cost leads to
+# a target (CR 601.2c): nobody is asked which cost, and the one question is X.
+scenario the-alternative-cost-is-not-offered-when-its-x-finds-no-target
+cites 702.16b
+source cr-rule 702.16b
+seats 2
+format duel
+tag oracle
+def "Stand-in A" oracle 2da8e9d6-e8a8-46a5-a478-3e81098d2a08
+def "Stand-in B" oracle d6ee6cc1-902d-4f56-afa5-6fa4813bfbbc
+def "Stand-in C" oracle 490df3b5-ece2-45bb-af38-fcd7f83e37b0
+
+[setup]
+card p1 hand "Stand-in A" as @spell
+card p1 hand "Stand-in B" as @black
+card p2 battlefield "Stand-in C" as @safe
+mana p1 {B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+offered mode 0
+not-offered mode 1
+
+[actions]
+p1 choose 0
+
+[expect]
+offered target @safe
+
+[actions]
+p1 choose @safe
+p1 pass
+p2 pass
+
+[expect]
+zone @black hand
+zone @spell graveyard
+pool p1 0

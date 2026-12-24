@@ -148,13 +148,14 @@ pub(super) fn held_to_room<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 /// The X of window `w` (64 values from `64 * w`) that the word of `spell`
 /// whose number X sets can still fill: X is at most the word's places and
 /// the legal candidates of its target spec (CR 601.2c). `!0` when no word has
-/// a minimum.
+/// a minimum. `word` is the targets of modes not announced yet, when the caller asks
+/// about some; else the chosen modes' are read.
 pub(super) fn window_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     at: (u16, u8, u32),
     w: u16,
-    kicked: bool,
+    (kicked, word): (bool, Option<super::modes::Picked>),
 ) -> Result<u64, StepError> {
     let prog = cx.env.derive.prog;
     let counts = prog.target_counts(spell.routine);
@@ -166,7 +167,7 @@ pub(super) fn window_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let n = spell.targets.len().min(8);
     // CR 700.2c: only the chosen modes' targets are chosen, so a word of a
     // mode left unchosen leaves X alone (modes are announced before X).
-    let picked = (spell.modes > 0)
+    let picked = (spell.modes > 0 && word.is_none())
         .then(|| {
             let incarnation = cx.g.regions().slots.get(usize::from(at.0))?.incarnation;
             let o = ObjRef {
@@ -175,7 +176,8 @@ pub(super) fn window_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             };
             Some(super::modes::range_with(cx.g, prog, spell, o, false))
         })
-        .flatten();
+        .flatten()
+        .or(word);
     let has_kick = super::announce::has_kick_targets(spell);
     let mut i = 0;
     while i < n {
