@@ -11,6 +11,7 @@ use crate::judge::{MANY, NO_LIMIT};
 #[cfg(debug_assertions)]
 const WALK: &[&str] = &[
     "cast-cost-leg-asks-one-walk",
+    "coupled-left-out-unsaid",
     "declared-attacker-always-taps-others",
     "declared-attacker-pays-nothing",
     "hand-leg-keeps-one-more",
@@ -19,7 +20,11 @@ const WALK: &[&str] = &[
     "outer-source-offered",
     "own-cost-card-type-classes-dropped",
     "pay-window-each-unit-source-unread",
+    "pay-window-first-pairing-only",
+    "pay-window-given-source-unjudged",
+    "pay-window-gone-source-only-tapped",
     "pay-window-lone-sibling-hidden",
+    "pay-window-missed-taps-unsaid",
     "pay-window-short-walk-unsaid",
     "pay-window-tapped-helper-is-gone",
     "pay-window-tapped-source-is-gone",

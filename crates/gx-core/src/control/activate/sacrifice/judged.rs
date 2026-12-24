@@ -5,9 +5,9 @@
 //!
 //! The tests count what is left once a source is given up with one walk, which gives each object
 //! to one cost in one order. That walk can say no to a source every way to pay needs. Where a
-//! test hides an ability, the judge ([`crate::judge`]) is asked once for the whole payment: on a
-//! yes the first ability of its plan is listed, with every other type its source can add that
-//! pays ([`rows`]). A no, or no answer, lists nothing.
+//! test hides an ability, the judge ([`crate::judge`]) is asked once for the whole payment ([`Said`]):
+//! on a yes the first ability of its plan is listed, and every other hidden one that surely pays
+//! ([`Plan::rows`]). A no, or no answer, lists nothing.
 //!
 //! One yes is not always enough to finish: where the plan pays the mana cost of a mana ability, the
 //! judge takes the best unit for it, and the engine asks for its own unit only up to a bound
@@ -15,6 +15,8 @@
 //!
 //! A mana ability whose cost takes an object the player picks asks once more: the pick is listed
 //! unless the payment is surely lost with it ([`dead`]).
+
+use core::cell::Cell;
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -25,7 +27,7 @@ use super::super::{SLOT_WORDS, costs, filter, stage};
 use crate::control::question::{self, Asked, Change};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast};
 use crate::cost::WidePips;
-use crate::judge::{Step, Yield};
+use crate::judge::{Answer, Step, Yield};
 use crate::mana;
 
 /// Whether the judge says that the payment of frame `f` can still be made, by a plan the listed
@@ -70,84 +72,174 @@ pub(crate) fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     f: FrameRef,
     who: (u8, &WidePips, u128),
 ) -> Option<Next> {
-    // Engine point (wrong): what one walk does not count cannot be paid.
-    if gx_state::mutant::on("pay-window-judge-unasked") {
-        return None;
-    }
-    let a = asked(cx, f, who, Yield::default())?;
-    let way = a.way(&Change::default());
-    let act = way.ok()?.act(0)?;
-    Some(Next {
-        slot: act.slot,
-        ability: act.ability,
-    })
+    Said::of(cx, f, who).pays?.next
 }
 
-/// Of the abilities `hid` of the source of `n`, `n` itself and each other after which the judge
-/// surely finds a way to pay: a source that adds one of several types is an ability for each, and
-/// every type that pays is listed (CR 601.2g, 106.1b).
-#[cold]
-#[inline(never)]
-pub(super) fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (f, n): (FrameRef, Next),
-    who: (u8, &WidePips, u128),
-    hid: u64,
-) -> Result<u64, StepError> {
-    // Engine points (wrong): a yes for one type is one for every type; the plan's type alone is
-    // listed.
-    if gx_state::mutant::on("pay-window-any-type-will-do") {
-        return Ok(hid);
-    }
-    let one = gx_state::mutant::on("pay-window-lists-the-plans-type-alone");
-    let slot = n.slot;
-    let mut out = hid & 1u64 << n.ability;
-    let mut left = if one { 0 } else { hid & !out };
-    // They share what one question may cost, half of it: the window has asked one already.
-    let n = 2 * left.count_ones();
-    while left != 0 {
-        let i = left.trailing_zeros() as u8;
-        left &= left - 1;
-        if after(cx, f, who, (slot, i), n)? {
-            out |= 1u64 << i;
+/// What the judge says of the payment one window lists for, asked once.
+#[derive(Default)]
+pub(super) struct Said {
+    /// It can be finished.
+    pays: Option<Plan>,
+    /// It surely can't, whatever is activated. With neither the judge does not know.
+    lost: bool,
+}
+
+/// A payment the judge knows how to finish.
+pub(super) struct Plan {
+    asked: Asked,
+    /// What its plan activates first ([`next`]).
+    next: Option<Next>,
+}
+
+impl Said {
+    /// Of the payment of frame `f`.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        f: FrameRef,
+        who: (u8, &WidePips, u128),
+    ) -> Self {
+        // Engine point (wrong): what one walk does not count cannot be paid.
+        if gx_state::mutant::on("pay-window-judge-unasked") {
+            return Self::default();
+        }
+        let Some(asked) = asked(cx, f, who, Yield::default()) else {
+            return Self::default();
+        };
+        let act = match asked.way(&Change::default()) {
+            Ok(way) => way.act(0),
+            Err(e) => {
+                return Self {
+                    pays: None,
+                    lost: e == Answer::No,
+                };
+            }
+        };
+        let next = act.map(|a| Next {
+            slot: a.slot,
+            ability: a.ability,
+        });
+        Self {
+            pays: Some(Plan { asked, next }),
+            lost: false,
         }
     }
-    Ok(out)
 }
 
-/// Whether the payment of frame `f` can surely be finished once mana ability `i` of the permanent
-/// in `slot` is activated and its own cost is paid from the pool; one of `n` such questions
-/// ([`Asked::share`]).
-fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    who: (u8, &WidePips, u128),
-    (slot, i): (u16, u8),
-    n: u32,
-) -> Result<bool, StepError> {
-    let prog = cx.env.derive.prog;
-    let Some(mut ab) = activate::ability_of(cx.g, &*cx.d, prog, slot, i) else {
-        return Ok(false);
-    };
-    ab.cost = costs::reduce::reduced_total(cx, who.0, slot, &ab)?;
-    let Some((add, _)) = activate::question::amount(cx, slot, &ab)? else {
-        return Ok(false);
-    };
-    let Some(used) = asked(cx, f, who, add).and_then(|a| a.share(n).used(slot, i)) else {
-        // Where a cost can still take the card the source becomes in the graveyard, a plan that
-        // begins with this ability, of all the source has, says the same.
-        let way = asked(cx, f, who, Yield::default()).map(|a| a.share(n).only(slot, i));
-        let act = way.and_then(|a| {
-            let way = a.way(&Change::default());
-            way.ok()?.act(0)
+impl super::Lister<'_> {
+    /// Of the abilities `hid` of `slot`, those the judge surely finds a way to pay after, and those
+    /// it does not know of ([`Said`]).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn told<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        slot: u16,
+        hid: u64,
+    ) -> Result<(u64, u64), StepError> {
+        let Some(f) = self.frame.filter(|_| hid != 0 && !self.pooled) else {
+            return Ok((0, hid));
+        };
+        self.told |= hid;
+        let who = (seat, self.total, self.cache.admit);
+        let said = self.said.get_or_insert_with(|| Said::of(cx, f, who));
+        match &said.pays {
+            Some(p) => p.rows(cx, (seat, slot), hid),
+            None => Ok((0, if said.lost { 0 } else { hid })),
+        }
+    }
+}
+
+impl Plan {
+    /// Of the abilities `hid` of the permanent in `slot`, which a test took out of the list, those
+    /// after which the judge surely finds a way to pay, and those of which it does not know: the one
+    /// its plan begins with pays, and each other is asked about (CR 601.2g, 605.3a, 106.1b). The test
+    /// can say no to an ability only because one walk does not find the way, and another ability of
+    /// the same source that it finds one for is no reason to hide it.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (seat, slot): (u8, u16),
+        hid: u64,
+    ) -> Result<(u64, u64), StepError> {
+        let first = self.next.filter(|n| n.slot == slot);
+        // Engine point (wrong): only the source the plan begins with is asked about.
+        if first.is_none() && gx_state::mutant::on("pay-window-asks-about-one-source") {
+            return Ok((0, 0));
+        }
+        // Engine points (wrong): a yes for one type is one for every type; the plan's type alone is
+        // listed.
+        if first.is_some() && gx_state::mutant::on("pay-window-any-type-will-do") {
+            return Ok((hid, 0));
+        }
+        let mut pays = first.map_or(0, |n| hid & 1u64 << n.ability);
+        if gx_state::mutant::on("pay-window-lists-the-plans-type-alone") {
+            return Ok((pays, 0));
+        }
+        let (mut left, mut open) = (hid & !pays, 0);
+        // They share what one question may cost, half of it: the window has asked one already.
+        let n = 2 * left.count_ones();
+        while left != 0 {
+            let i = left.trailing_zeros() as u8;
+            left &= left - 1;
+            match self.after(cx, seat, (slot, i), n)? {
+                Some(true) => pays |= 1u64 << i,
+                Some(false) => {}
+                None => open |= 1u64 << i,
+            }
+        }
+        Ok((pays, open))
+    }
+
+    /// Whether the payment can be finished once mana ability `i` of the permanent in `slot` is
+    /// activated and its own cost is paid from the pool; one of `n` such questions
+    /// ([`Asked::share`]). `None` when that is not known.
+    fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        (slot, i): (u16, u8),
+        n: u32,
+    ) -> Result<Option<bool>, StepError> {
+        let prog = cx.env.derive.prog;
+        let Some(mut ab) = activate::ability_of(cx.g, &*cx.d, prog, slot, i) else {
+            return Ok(None);
+        };
+        ab.cost = costs::reduce::reduced_total(cx, seat, slot, &ab)?;
+        let Some((add, _)) = activate::question::amount(cx, slot, &ab)? else {
+            return Ok(None);
+        };
+        let asked = self.asked.share(n);
+        let Some(used) = asked.with(add).and_then(|a| a.used(slot, i)) else {
+            // Where a cost can still take the card the source becomes in the graveyard, a plan that
+            // begins with this ability, of all the source has, says the same.
+            let only = asked.only(slot, i);
+            let act = only.way(&Change::default()).ok().and_then(|w| w.act(0));
+            return Ok(act
+                .is_some_and(|a| (a.slot, a.ability) == (slot, i))
+                .then_some(true));
+        };
+        let state = (
+            &mana::pool(cx.g, seat),
+            activate::potential::coupled::own_cost_admit(cx, slot)?,
+        );
+        // With a mana cost a no is not sure: the pool is not all that can pay it.
+        let lost = Cell::new(ab.cost == [0; 8]);
+        let way = filter::ways(&ab, state, &|take| {
+            let said = used.steps(take);
+            lost.set(lost.get() && said == Err(Answer::No));
+            said.is_ok()
         });
-        return Ok(act.is_some_and(|a| (a.slot, a.ability) == (slot, i)));
-    };
-    let state = (
-        &mana::pool(cx.g, who.0),
-        activate::potential::coupled::own_cost_admit(cx, slot)?,
-    );
-    Ok(filter::ways(&ab, state, &|take| used.steps(take).is_ok()).is_some())
+        Ok(if way.is_some() {
+            Some(true)
+        } else {
+            lost.get().then_some(false)
+        })
+    }
 }
 
 /// The question for the payment of frame `f`, with `to_come` besides; `None` where it is not

@@ -344,6 +344,11 @@ impl Asked {
         self.conditions.0 = false;
     }
 
+    /// The question with `to_come` besides, as [`window`] reads it; `None` with no room for it.
+    pub(super) fn with(mut self, to_come: Yield) -> Option<Self> {
+        self.comes(to_come).ok().map(|()| self)
+    }
+
     /// Adds mana the seat gets besides, from an object nothing else names.
     fn comes(&mut self, to_come: Yield) -> Result<(), Skip> {
         if to_come.units() == 0 {

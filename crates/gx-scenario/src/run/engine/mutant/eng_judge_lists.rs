@@ -39,6 +39,13 @@ group! {
     /// Where a source has a condition and something can leave for mana, nothing is known of the
     /// payment, not even what pays without that source (wrong, CR 601.2g, 602.5b, 702.51a).
     JudgeConditionRefusesTheQuestion,
+    /// The mana window asks after an ability that one walk does not find a way for only where the
+    /// judge's plan begins with its source, and hides it beside the source's other ability
+    /// elsewhere (wrong, CR 601.2g, 605.3a).
+    PayWindowAsksAboutOneSource,
+    /// The mana window lists the own sacrifice of a creature that is tapped for convoke, because the
+    /// rest could be paid after it (wrong, CR 601.2g, 601.2h, 702.51a).
+    JudgeKeptSourceIsUsed,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -63,6 +70,8 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::JudgeReplacedMoveIsGone, "judge-replaced-move-is-gone"),
     (M::JudgeConditionRefusesTheQuestion, "judge-condition-refuses-the-question"),
+    (M::PayWindowAsksAboutOneSource, "pay-window-asks-about-one-source"),
+    (M::JudgeKeptSourceIsUsed, "judge-kept-source-is-used"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -118,6 +127,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "702.51a"],
         &["a-two-coloured-creature-that-convokes-pays-the-colour-no-other-source-surely-adds"],
     ),
+    (
+        M::PayWindowAsksAboutOneSource,
+        &["601.2g"],
+        &["a-source-s-plain-mana-is-listed-beside-its-conditional-mana", "a-source-s-plain-mana-is-listed-when-a-convoked-creature-meets-the-other-ability-s-condition"],
+    ),
+    (
+        M::JudgeKeptSourceIsUsed,
+        &["601.2g", "702.51a"],
+        &["a-creature-tapped-for-convoke-is-not-sacrificed-for-mana", "a-creature-that-convoke-tapped-is-not-sacrificed-for-a-mana-ability-inside-that-payment"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -157,4 +176,9 @@ pub const HOMES: &[(M, &str)] = &[
         M::JudgeConditionRefusesTheQuestion,
         "gx-core::control::question",
     ),
+    (
+        M::PayWindowAsksAboutOneSource,
+        "gx-core::control::activate::sacrifice::judged",
+    ),
+    (M::JudgeKeptSourceIsUsed, "gx-core::control::question::used"),
 ];

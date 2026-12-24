@@ -6,11 +6,10 @@
 //! gives up the source's other abilities".
 //!
 //! A supply walk pairs a tap cost with a permanent before it knows the total, maybe with
-//! one that makes a colour the total needs while another would do. So "the supply does
-//! not pay" is no proof there: each permanent chooses the other way in turn
-//! ([`pays_for_taps`]). Every supply it asks is one the rules allow, so what it finds
-//! can be paid. Where they too fail, a walk may still have counted a tap cost short: then
-//! the bound of [`More`] decides, from above, so in doubt the ability stays listed.
+//! one that makes a colour the total needs while another would do, or count a tap cost short.
+//! So "the supply does not pay" is no proof there. The bound of [`More`] decides, from above, so
+//! in doubt the ability stays listed. What it refuses is still tried with each permanent choosing
+//! the other way in turn ([`pays_for_taps`]): every supply that asks is one the rules allow.
 
 use super::super::potential::{life_cost, pays_for_taps, takes_untapped};
 use super::super::{Met, plain, try_potential_into_without_life, walk};
@@ -101,7 +100,17 @@ pub(in crate::control::activate) fn again<
         )?;
         let (made, m) = made_by(cx, seat, (slot, at, group), true)?;
         let (made, mut rest) = (made.get(..m).unwrap_or(&[]), group);
-        if !strike(made, &mut rest, &s, (total, admit)) {
+        // A walk can count a tap cost short, and no pairing then shows it: what the costs may add
+        // at most says what stays open (`more`). It takes one walk, a pairing two for each permanent:
+        // so it is asked first, and a pairing only of what it refuses.
+        let bound = !gx_state::mutant::on("pay-window-short-walk-unsaid");
+        if !strike(made, &mut rest, &s, (total, admit)) && bound {
+            let more = More::of(cx, seat, bar)?;
+            rest &= !more.may_pay(cx, (seat, life, bar), (&tapped, &lost), (&s, rest), |s| {
+                (made.iter().filter(|a| a.pays(s, total, admit))).fold(0, |m, a| m | a.bit)
+            })?;
+        }
+        if rest != 0 {
             pays_for_taps(
                 cx,
                 (seat, how.0, how.1, how.2),
@@ -109,14 +118,6 @@ pub(in crate::control::activate) fn again<
                 &met,
                 &mut |s| strike(made, &mut rest, s, (total, admit)),
             )?;
-        }
-        if rest != 0 && !gx_state::mutant::on("pay-window-short-walk-unsaid") {
-            // A walk can count a tap cost short, and no pairing then shows it: what the
-            // costs may add at most says what stays open (`more`).
-            let more = More::of(cx, seat, bar)?;
-            rest &= !more.may_pay(cx, (seat, life, bar), (&tapped, &lost), (&s, rest), |s| {
-                (made.iter().filter(|a| a.pays(s, total, admit))).fold(0, |m, a| m | a.bit)
-            })?;
         }
         live |= group & !rest;
     }

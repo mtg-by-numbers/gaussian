@@ -1,0 +1,56 @@
+# CR 601.2g, 702.51a, 602.5b: every mana ability that can still finish the payment is offered. {4}{G}{G}{G} is
+# due and @elk is tapped for one {G}. The Fen's {B}{B}, the two Fields and @wisp, tapped for convoke or for the
+# Snare, are five of the six mana left, so either ability of the Scout pays: one {G}, or {G}{G} while its
+# controller has two creatures.
+scenario a-source-s-plain-mana-is-listed-beside-its-conditional-mana
+cites 601.2g 702.51a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast convoke mana
+def "Tall Elk" creature 4/2 colour G
+def "Green Wisp" creature 1/1 colour G
+def "Glade Scout" creature 1/1 colour G activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}{G} activate-only-if-controls 2 "creature you-control"
+def "Wire Snare" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} cost tap 1 "creature"
+def "Split Fen" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost sacrifice this
+def "Pale Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W}
+def "Tide Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}
+def "Elk Hymn" sorcery cost {4}{G}{G}{G} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Tall Elk" as @elk
+card p1 battlefield "Green Wisp" as @wisp
+card p1 battlefield "Glade Scout" as @scout
+card p1 battlefield "Wire Snare" as @snare
+card p1 battlefield "Split Fen" as @fen
+card p1 battlefield "Pale Field" as @pale
+card p1 battlefield "Tide Field" as @tide
+card p1 hand "Elk Hymn" as @hymn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hymn
+p1 convoke
+p1 choose @elk
+p1 choose done
+
+[expect]
+decision p1 choose
+tapped @elk
+offered activate @scout 0
+offered activate @scout 1
+
+[actions]
+p1 activate @scout ability 0
+p1 activate @fen ability 1
+p1 activate @pale ability 0
+p1 activate @tide ability 0
+p1 convoke
+p1 choose @wisp
+
+[expect]
+zone @hymn stack
+pool p1 0

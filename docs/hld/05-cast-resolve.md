@@ -484,10 +484,11 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   potential undercounts what the tap adds (a mana trigger, CR 106.12a), and
   the rule must never take away the only way to pay. The potential pairs another
   source's tap cost with a permanent before the total is known, so an ability it
-  does not pay after is asked again with each permanent choosing the other way
-  (`tap_cost::pairing`, `one_pay::pays_for_taps`; #6881): one way that pays lists
-  it. When none does, the bound of the next item on what tap costs may add decides:
-  what may still pay stays listed, though nothing on the board may finish it (#6408);
+  does not pay after gets a second look: the judge is asked (below), and where it
+  does not know, the bound of the next item on what tap costs may add decides: what
+  may still pay stays listed, though nothing on the board may finish it (#6408).
+  What the bound refuses is tried with each permanent choosing the other way
+  (`tap_cost::pairing`, `one_pay::pays_for_taps`; #6881): one way that pays lists it;
   a source its ability took away adds nothing to that bound (CR 701.21a). That second
   look only adds to the list, and only runs where a tap cost could take another
   permanent, or where some mana ability can take a permanent that is already tapped:
@@ -1232,8 +1233,11 @@ boards of real cards is counted by `offers --boards --windows --judged`.
 
 **The mana window** (`activate::sacrifice::judged`) asks where a test of its own hides an ability
 that could be activated. On a yes the first ability of the judge's plan is listed, and with it
-every other hidden ability of the same source after which the judge says yes: a source that adds one
+every other hidden ability, of any source, after which the judge says yes: a source that adds one
 of several types is an ability for each, and each type that pays is offered (CR 601.2g, 106.1b).
+That another ability of the source passes the test is no reason to hide one: a permanent tapped for
+convoke can turn a source's second ability on (CR 602.5b, 702.51a), and its first is then tested too.
+The question is built once for the window and takes a part of one question's work for each ability.
 A mana ability of the play's own source that neither taps it nor gives it up is asked about too
 (CR 602.2b). When the window's own bar leaves no mana ability at all, the judge is asked before the
 payment is given up. An attack or block cost's window asks the same way. "Not known" changes nothing.
