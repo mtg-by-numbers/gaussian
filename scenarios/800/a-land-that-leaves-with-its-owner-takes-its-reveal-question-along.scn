@@ -1,0 +1,45 @@
+# CR 800.4a, 701.20a, 614.12a: a player puts a land card from the graveyard of an opponent onto the
+# battlefield under their own control, and the land asks them to reveal a card from their hand. The
+# owner of the land concedes instead. The land leaves with them, so nothing asks for a card any more and
+# the hand stays hidden.
+scenario a-land-that-leaves-with-its-owner-takes-its-reveal-question-along
+cites 800.4 104.3a
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave oracle
+def "Stand-in Land" oracle 458d2b12-f578-4392-98d3-c3bc83f316c4
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Digging" oracle cf3165bf-1d59-4e63-8650-bbda119e6335
+
+[setup]
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p1 hand "Stand-in Digging" as @dig
+card p1 hand "Blue Shore" as @shore
+card p2 graveyard "Stand-in Land" as @land
+mana p1 {1}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dig target @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+stale @land
+zone @shore hand
+hidden-from @shore p3
+decision p1 priority
