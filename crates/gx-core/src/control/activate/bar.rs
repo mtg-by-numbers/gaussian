@@ -79,6 +79,24 @@ impl Bar {
         beside: false,
     };
 
+    /// A bar of a play whose own `{T}` needs `slot`.
+    #[cfg(test)]
+    pub(in crate::control) const fn needing(slot: u16) -> Self {
+        Self {
+            reserved: Some(slot),
+            ..Self::NONE
+        }
+    }
+
+    /// A bar of a play whose own cost still takes `life`.
+    #[cfg(test)]
+    pub(in crate::control) const fn needing_life(life: u32) -> Self {
+        Self {
+            owed: life,
+            ..Self::NONE
+        }
+    }
+
     /// Whether a walk under this bar is the seat's own: nothing barred, no life kept back.
     pub(super) const fn is_open(&self) -> bool {
         self.reserved.is_none()
@@ -213,6 +231,16 @@ impl Bar {
             }
         }
         self
+    }
+
+    /// Whether the frame's own cost still takes life (CR 119.4, 601.2h).
+    pub(in crate::control) const fn owes(&self) -> bool {
+        self.owed != 0
+    }
+
+    /// Whether a permanent is kept for a cost still to be paid.
+    pub(in crate::control) const fn keeps(&self) -> bool {
+        self.reserved.is_some() || self.outer_reserved.is_some() || self.lost.is_some()
     }
 
     /// The slot an activation with `{T}` keeps for its own cost.

@@ -107,6 +107,7 @@ pub(in crate::control) use plain::Memo as PlainMemo;
 pub use potential::Left;
 pub use potential::plain_ability_word;
 pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield};
+pub(crate) use potential::surely::{Helps, surely, two_stay};
 pub(in crate::control) use potential::{HandFor, held};
 pub(crate) use potential::{
     Met, SkipSlots, SlotMana, buckets, claimed_pools, counted_yield, drop_takers, falls, fold_end,
@@ -120,6 +121,7 @@ pub use potential::{
     potential_into_without,
 };
 pub(crate) use sacrifice::judged::{next as judged_next, pays as judged_pays};
+pub(crate) use sacrifice::losing::Eats;
 pub use sacrifice::{first_sacrificing, list_paying_for};
 pub(crate) use sacrifice::{
     try_first_life, try_first_sacrificing, try_list_paying_for_tap_pay, try_lists,
