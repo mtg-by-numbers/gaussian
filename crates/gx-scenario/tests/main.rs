@@ -149,5 +149,6 @@ files! {
     vizier_tokens = "vizier_tokens.rs",
     vizier_trigger_order = "vizier_trigger_order.rs",
     vizier_turn_up = "vizier_turn_up.rs",
+    window_object_costs = "window_object_costs.rs",
     word_claims = "word_claims.rs",
 }

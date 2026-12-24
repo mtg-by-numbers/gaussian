@@ -347,6 +347,7 @@ gx_tests(
         "trigger_round_mutant": LEDGER_DATA,
         "colour_only_mutants": LEDGER_DATA,
         "cost_claims": LEDGER_DATA,
+        "window_object_costs": LEDGER_DATA,
         "cost_mod_chosen_mutant": LEDGER_DATA,
         "engine_core": LEDGER_DATA,
         "follows_edges_a": LEDGER_DATA,
