@@ -164,7 +164,8 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if !try_ready(cx, seat, slot, ab, true)? {
         // An untap cost can be paid once the source is tapped (CR 107.6).
-        let off = |l: &Leg| condition(l.kind) || l.kind == spell_legs::UNTAP_SELF;
+        let could = |l: &Leg| condition(l.kind) && !costs::stays_off(l);
+        let off = |l: &Leg| could(l) || l.kind == spell_legs::UNTAP_SELF;
         a.conditions.1 |= ab.costs.iter().any(off);
         // What the payment could still make payable. `finish` knows whether anything fills the
         // graveyard; energy comes from no mana ability the question holds.
