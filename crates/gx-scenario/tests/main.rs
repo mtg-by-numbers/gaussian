@@ -36,6 +36,7 @@ files! {
     core_link_mutants = "core_link_mutants.rs",
     core_word_mutants = "core_word_mutants.rs",
     corpus = "corpus.rs",
+    cost_claims = "cost_claims.rs",
     cost_mod_chosen_mutant = "cost_mod_chosen_mutant.rs",
     count_limit_uses = "count_limit_uses.rs",
     dsl = "dsl.rs",
@@ -148,5 +149,6 @@ files! {
     vizier_tokens = "vizier_tokens.rs",
     vizier_trigger_order = "vizier_trigger_order.rs",
     vizier_turn_up = "vizier_turn_up.rs",
+    window_object_costs = "window_object_costs.rs",
     word_claims = "word_claims.rs",
 }

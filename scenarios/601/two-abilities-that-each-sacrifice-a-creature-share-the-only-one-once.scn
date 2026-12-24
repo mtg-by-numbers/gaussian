@@ -1,0 +1,48 @@
+# CR 601.2g, 601.2h, 118.10: One artifact adds {C}{C} and another {B}, each for the sacrifice of a
+# creature, and there is one creature. It is sacrificed for one of them only (CR 118.10), so
+# {1}{B} and {3} can't be paid. (#6653)
+scenario two-abilities-that-each-sacrifice-a-creature-share-the-only-one-once
+cites 601.2g 601.2h 118.10
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost
+def "Bone Press" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} cost sacrifice 1 "creature"
+def "Ash Censer" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost sacrifice 1 "creature"
+def "Dull Husk" creature 1/1
+def "First Rite" sorcery cost {2} does "GAIN_LIFE ctx.controller, #1; RET"
+def "Third Rite" sorcery cost {1}{B} does "GAIN_LIFE ctx.controller, #1; RET"
+def "Fourth Rite" sorcery cost {3} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Bone Press" as @plinth
+card p1 battlefield "Ash Censer" as @censer
+card p1 battlefield "Dull Husk" as @husk
+card p1 hand "First Rite" as @a
+card p1 hand "Third Rite" as @x
+card p1 hand "Fourth Rite" as @y
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @x
+not-castable @y
+
+[actions]
+p1 activate @plinth ability 0
+p1 choose @husk
+
+[expect]
+pool p1 2
+not-offered activate @censer 0
+castable @a
+not-castable @y
+
+[actions]
+p1 cast @a
+
+[expect]
+zone @a stack
+pool p1 0

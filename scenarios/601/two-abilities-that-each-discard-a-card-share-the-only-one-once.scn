@@ -1,0 +1,42 @@
+# CR 601.2g, 601.2h, 118.10: One artifact adds {R}{R} and another {G}, each for the discard of a
+# card. The spell being cast is on the stack (CR 601.2a), so the other card in hand is the only
+# one to discard, and {R}{R}{G} can't be paid. (#6653)
+scenario two-abilities-that-each-discard-a-card-share-the-only-one-once
+cites 601.2g 601.2h 118.10
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost
+def "Ember Font" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost discard 1
+def "Fern Purse" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} cost discard 1
+def "First Rite" sorcery cost {R}{R} does "GAIN_LIFE ctx.controller, #1; RET"
+def "Third Rite" sorcery cost {R}{R}{G} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Ember Font" as @witch
+card p1 battlefield "Fern Purse" as @purse
+card p1 hand "First Rite" as @a
+card p1 hand "Third Rite" as @x
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @x
+
+[actions]
+p1 activate @witch ability 0
+p1 choose @x
+
+[expect]
+zone @x graveyard
+pool p1 2
+castable @a
+
+[actions]
+p1 cast @a
+
+[expect]
+zone @a stack
+pool p1 0

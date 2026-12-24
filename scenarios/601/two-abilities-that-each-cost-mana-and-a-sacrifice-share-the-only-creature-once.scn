@@ -1,0 +1,51 @@
+# CR 601.2g, 601.2h, 118.10: One artifact adds {G}{G}{G} and another {B}{B}{B}, each for {1} and
+# the sacrifice of a creature; a land adds {C} and there is one creature. {4} and {B}{B}{B}{G}
+# can't be paid. (#6653)
+scenario two-abilities-that-each-cost-mana-and-a-sacrifice-share-the-only-creature-once
+cites 601.2g 601.2h 118.10
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost
+def "Vine Mill" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}{G}{G} cost sacrifice 1 "creature"
+def "Soot Mill" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {B}{B}{B} cost sacrifice 1 "creature"
+def "Dull Husk" creature 1/1
+def "Pale Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "First Rite" sorcery cost {G}{G}{G} does "GAIN_LIFE ctx.controller, #1; RET"
+def "Third Rite" sorcery cost {4} does "GAIN_LIFE ctx.controller, #1; RET"
+def "Fourth Rite" sorcery cost {B}{B}{B}{G} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Vine Mill" as @ks
+card p1 battlefield "Soot Mill" as @ks2
+card p1 battlefield "Dull Husk" as @husk
+card p1 battlefield "Pale Field" as @lens
+card p1 hand "First Rite" as @a
+card p1 hand "Third Rite" as @x
+card p1 hand "Fourth Rite" as @y
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @x
+not-castable @y
+
+[actions]
+p1 activate @lens ability 0
+p1 activate @ks ability 0
+p1 choose @husk
+
+[expect]
+pool p1 3
+not-offered activate @ks2 0
+castable @a
+not-castable @y
+
+[actions]
+p1 cast @a
+
+[expect]
+zone @a stack
+pool p1 0
