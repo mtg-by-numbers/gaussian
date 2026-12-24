@@ -529,7 +529,6 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         gains(cx, (seat, slot), ab)
     };
     a.vague |= gives.is_none();
-    let gives = gives.unwrap_or(0);
     let u = Use {
         obj: a.obj(slot)?,
         tag: i,
@@ -538,7 +537,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         fee,
         add,
         hurts,
-        gives,
+        gives: gives.unwrap_or(0),
         ..Use::default()
     };
     // CR 701.61a: a forage is one of two costs, each an ability here. They share the `{T}`, a
