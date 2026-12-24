@@ -85,13 +85,16 @@ pub(super) fn castable<
         return false;
     }
     // CR 601.3e, 702.168a: sorcery timing, or a permission to cast spells as
-    // though they had flash (it covers the spell however it is cast).
+    // though they had flash, asked about the face-down spell (CR 708.4).
+    let profile = prog.face_down_profile(card);
     let open = header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
         && stack_empty(cx.g)
         && main_phase(cx.g);
     if !open
         && (gx_state::mutant::on("face-down-cast-ignores-flash-permission")
-            || !memo.sorcery_ok(cx, seat, (card, 0)).unwrap_or(false))
+            || !memo
+                .sorcery_ok(cx, seat, (card, 0, Some(profile)))
+                .unwrap_or(false))
     {
         return false;
     }
@@ -99,13 +102,12 @@ pub(super) fn castable<
     // cost, not {3}.
     if !gx_state::mutant::on("face-down-cast-costs-printed")
         // Engine point (CR 702.168a): a disguise cast pays the printed cost too.
-        && !(prog.face_down_profile(card) == gx_view::ce::part::face_down::DISGUISE
+        && !(profile == gx_view::ce::part::face_down::DISGUISE
             && gx_state::mutant::on("disguise-cast-costs-printed"))
     {
         spell.cost = COST;
     }
     spell.additional = [0; 8];
-    let profile = prog.face_down_profile(card);
     let saved = memo.save_paid();
     let Ok(asked) = memo.ask_for(cx, seat, slot, 0) else {
         return false;

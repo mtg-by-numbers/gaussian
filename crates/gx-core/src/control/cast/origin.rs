@@ -597,7 +597,7 @@ fn testable_here<
     let flash = printed.keywords & gx_view::chars::kw::FLASH != 0;
     // CR 601.3e, 702.8a: a flash permission applies to every way of casting.
     if spell.timing == Timing::Sorcery && !flash {
-        let ok = memo.sorcery_ok(cx, seat, (card, face))?;
+        let ok = memo.sorcery_ok(cx, seat, (card, face, None))?;
         let open = memo.window.is_some_and(|w| w.0);
         if !ok || (!open && gx_state::mutant::on("flashback-ignores-flash-permission")) {
             return Ok(false);

@@ -439,8 +439,8 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         }
     }
 
-    /// Whether `seat` may cast face `face` of `card`, a sorcery-timed spell
-    /// without printed flash, now (CR 307.5, 117.1a, 601.3e, 702.8a): its own
+    /// Whether `seat` may cast `asked`, a sorcery-timed spell without printed
+    /// flash or a face-down spell, now (CR 307.5, 117.1a, 601.3e, 702.8a): its own
     /// main phase with an empty stack, or a permission ([`flash::ok_from`]).
     /// The window (active seat, stack, step) and the program's
     /// `has_player_rules` are read once per listing: nothing in a listing
@@ -453,13 +453,13 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
-        card_face: (u16, u8),
+        asked: flash::Asked,
     ) -> Result<bool, StepError> {
         let (open, rules) = self.window(cx, seat);
         if open || !rules {
             return Ok(open);
         }
-        self.flash_ok(cx, seat, card_face)
+        self.flash_ok(cx, seat, asked)
     }
 
     /// Whether a permission covers the card outside the window. Out of line, so
@@ -469,10 +469,10 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
-        card_face: (u16, u8),
+        asked: flash::Asked,
     ) -> Result<bool, StepError> {
         let found = self.sources(cx, seat)?;
-        flash::ok_from(cx, found, seat, card_face)
+        flash::ok_from(cx, found, seat, asked)
     }
 
     /// The permanents whose player rules `seat` has, walked for on the first
