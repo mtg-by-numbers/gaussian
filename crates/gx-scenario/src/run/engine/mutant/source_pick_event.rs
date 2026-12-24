@@ -1,6 +1,7 @@
 // group: SourcePickEvent + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::source_pick_event`: the engine points for the objects of a triggered
-//! ability's event in the choice of a source of damage (`gx-core::control::choose::mixed`; CR 609.7a). Each is
+//! ability's event in the choice of a source of damage and in the shield it makes
+//! (`gx-core::control::choose::mixed`, `gx-core::replace::source`; CR 609.7a). Each is
 //! a cold wrong branch behind `gx_state::mutant::on("name")` (docs/hld/16-scenarios.md, "Engine points"),
 //! compiled in a debug build only.
 
@@ -12,6 +13,8 @@ group! {
     SourcePickOffersWhatATriggerCounts,
     /// An attacker is a choice when a trigger names only its defending player (wrong, CR 609.7a).
     SourcePickOffersWhoseDefenderIsNamed,
+    /// A shield does not stop the departed object its chosen card stood for (wrong, CR 609.7a).
+    ShieldForgetsWhomTheChoiceStoodFor,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +30,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::SourcePickOffersWhoseDefenderIsNamed,
         "source-pick-offers-whose-defender-is-named",
+    ),
+    (
+        M::ShieldForgetsWhomTheChoiceStoodFor,
+        "shield-forgets-whom-the-choice-stood-for",
     ),
 ];
 
@@ -56,6 +63,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["609.7a"],
         &["a-real-source-pick-does-not-offer-an-attacker-when-a-trigger-names-only-the-defender"],
     ),
+    (
+        M::ShieldForgetsWhomTheChoiceStoodFor,
+        &["609.7a"],
+        &[
+            "a-real-shield-prevents-damage-from-a-chosen-creature-that-had-died",
+            "a-real-shield-prevents-damage-from-the-chosen-source-of-an-ability-that-had-died",
+            "a-real-shield-prevents-damage-from-a-chosen-creature-that-is-back-in-hand",
+            "a-real-shield-prevents-damage-from-a-chosen-creature-whose-card-has-returned-since",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -71,5 +88,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::SourcePickOffersWhoseDefenderIsNamed,
         "gx-core::control::choose",
+    ),
+    (
+        M::ShieldForgetsWhomTheChoiceStoodFor,
+        "gx-core::replace",
     ),
 ];
