@@ -699,8 +699,15 @@ where
         }
         if let Some(gs) = granters.as_mut() {
             let k = (si, me, at, down, own_entry);
+            let riot = own_entry.is_some_and(|e| e.riot)
+                && !own::marked(rows.rows(), me, crate::chosen::RIOT_LINK);
             let (a, c) = own::granted((g, d, pcx), (rows, gs, &mut acc), k, &ev)?;
             (at, choosing) = (a, choosing | c);
+            if riot && own::marked(rows.rows(), me, crate::chosen::RIOT_LINK) {
+                // A granted riot is asked before the order, and one mark kind holds the answers of
+                // every instance (CR 702.136b): the object's own is asked with it.
+                at = own::stage_riot(rows, (at, ev.batch, me), &mut acc)?;
+            }
         }
         for (id, n) in acc {
             if n == 0 {

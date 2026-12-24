@@ -272,6 +272,13 @@ plain damage shields are not asked when each applies for all it can
 left out of the order and not applied (`gx-core::replace::alike`; CR 616.1f). It stays while an
 "enters untapped" effect applies, since the last of them decides.
 
+A choice an entering permanent makes for itself is one of these effects (CR 614.12a, 616.1e). For a
+reveal land and for riot it is answered when the player applies that effect, not after all the others
+(`gx-core::act::entering::own`). The `Replace` frame then waits at its `CHOOSE` stage with an empty
+candidate list under the `Choose` frame that asks, and phase 1 goes on from the same row after the
+answer. With no other effect on the permanent nothing changes. The other choices (type, colour, unleash,
+read ahead, and those that pick objects) and a riot given by another permanent are asked outside the order.
+
 "Instead create one of each" of several tokens is one effect and one entry
 (`gx-core::replace::each_token`; CR 614.1a). When it applies, it takes every
 creation row of the event it meets, not only the one at the cursor, and is spent

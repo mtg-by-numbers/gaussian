@@ -320,28 +320,18 @@ where
     // with none it enters tapped and nothing is asked.
     let mut tap = tapped(g, d, pcx, (e, si, ev))?;
     let mut reveal = None;
-    if e.reveal.kind != gx_prog::spell::cond::NONE && !tap {
-        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        let (ctl, from) = entering_ctl(g, (si, ev));
-        reveal = crate::trigger::cond::first_match(g, &*d, pcx.prog, &e.reveal, (ctl, from));
-        tap = reveal.is_none();
+    if !tap {
+        (tap, reveal) = revealed(g, d, pcx, (e, si, ev))?;
     }
+    // CR 616.1e, 616.1f: beside another effect on this entering the choice is part of the object's
+    // own option of the order and is asked when that option is applied ([`deferred_own`]).
+    let waits =
+        (e.riot || reveal.is_some()) && !create && beside((g, d, pcx), rows.rows(), defer, i)?;
     let mut chose = false;
-    if let Some(card) = reveal {
-        // The mark (asked) and the reveal it stands for (every player sees
-        // the card, CR 701.20a); declining drops both and taps the land.
-        insert(
-            rows,
-            at,
-            chosen::mark_row(ev.batch, me, crate::chosen::REVEAL_LINK),
-        )?;
-        let all = (1u32 << g.regions().n) - 1;
-        insert(
-            rows,
-            at + 1,
-            Event::new(K::Reveal, ev.batch).with_a(card).with_b(all),
-        )?;
-        at += 2;
+    if waits {
+        rows.result |= crate::replace::result::OWN_DEFERRED;
+    } else if let Some(card) = reveal {
+        at = stage_reveal(g, rows, (at, ev.batch, me), card)?;
         chose = true;
     }
     for link in chosen::links(e) {
@@ -365,7 +355,7 @@ where
     // CR 702.136a: riot's choice is asked before phase 1 runs; its +1/+1
     // counter row (merged with the others) is lowered by one by the entry
     // stage when its controller chooses haste.
-    if e.riot {
+    if e.riot && !waits {
         insert(
             rows,
             at,
@@ -394,6 +384,68 @@ where
     Ok((at, chose))
 }
 
+/// What the entry `e`'s "you may reveal a card; if you don't, it enters tapped" does to the move
+/// `ev` of slot `si` (CR 614.1c, 614.12): whether it is tapped with nothing to ask, and the card to
+/// ask for.
+fn revealed<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    (e, si, ev): (&Entry, usize, &Event),
+) -> Result<(bool, Option<u32>), ReplError>
+where
+    G::Derived: Buffer,
+{
+    if e.reveal.kind == gx_prog::spell::cond::NONE {
+        return Ok((false, None));
+    }
+    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+    let cf = entering_ctl(g, (si, ev));
+    let card = crate::trigger::cond::first_match(g, &*d, pcx.prog, &e.reveal, cf);
+    Ok((card.is_none(), card))
+}
+
+/// Stages the mark (asked) of a reveal land at `at` and the reveal of `card` it stands for (every
+/// player sees the card, CR 701.20a); declining drops both and taps the land. Returns the next row.
+fn stage_reveal<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    (at, batch, me): (usize, u16, u32),
+    card: u32,
+) -> Result<usize, ReplError> {
+    let mark = chosen::mark_row(batch, me, crate::chosen::REVEAL_LINK);
+    insert(rows, at, mark)?;
+    let all = (1u32 << g.regions().n) - 1;
+    let shown = Event::new(K::Reveal, batch).with_a(card).with_b(all);
+    insert(rows, at + 1, shown)?;
+    Ok(at + 2)
+}
+
+/// Whether another replacement effect applies to the move at row `i`, so that the object's own
+/// choice waits for the order (CR 616.1, 616.1e). `defer` is the batch's answer, read once; a copy
+/// answered before phase 1 holds `Some(false)`.
+#[cold]
+#[inline(never)]
+fn beside<G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rs: &[Event],
+    defer: &mut Option<bool>,
+    i: usize,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    // Engine point (CR 616.1e, wrong): the object's own choice is always applied last.
+    if gx_state::mutant::on("own-entry-choice-always-last") {
+        return Ok(false);
+    }
+    let any = match *defer {
+        Some(v) => v,
+        None => *defer.insert(should_defer_own((g, d, pcx), rs, i..rs.len())?),
+    };
+    Ok(any && should_defer_own((g, d, pcx), rs, i..i + 1)?)
+}
+
 /// Applies or defers an entering permanent's own tap/counter modifiers (CR 614.1c, 616.1e).
 fn stage_own_mods<G: EmitStore + Source>(
     (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
@@ -417,7 +469,7 @@ where
     }
     let d0 = match *defer {
         Some(v) => v,
-        None => *defer.insert(should_defer_own((g, d, pcx), rows.rows(), i)?),
+        None => *defer.insert(should_defer_own((g, d, pcx), rows.rows(), i..rows.n)?),
     };
     if d0 {
         rows.result |= crate::replace::result::OWN_DEFERRED;
@@ -467,14 +519,14 @@ where
     Ok(())
 }
 
-/// Whether any non-`Create` entering move in `rs[from..]` meets an entering replacement
+/// Whether any non-`Create` entering move in `rs[span]` meets an entering replacement
 /// (CR 614.1c, 614.12, 616.1e); when false, own modifiers stay inline so phase 1 pays nothing.
 #[cold]
 #[inline(never)]
 fn should_defer_own<G: EmitStore + Source>(
     (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
     rs: &[Event],
-    from: usize,
+    span: core::ops::Range<usize>,
 ) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
@@ -491,7 +543,7 @@ where
     let (ch, bf) = (dv.view(), zone::battlefield(g.regions().n));
     Ok(idx.kinds() & mask != 0
         && idx.zq() & ZoneClass::Enter.bit() != 0
-        && rs.get(from..).unwrap_or(&[]).iter().any(|ev| {
+        && rs.get(span).unwrap_or(&[]).iter().any(|ev| {
             ev.kind == K::ZoneMove as u8
                 && ev.cause != Cause::Create as u8
                 && ev.cause != Cause::Cease as u8
@@ -500,8 +552,16 @@ where
         }))
 }
 
+/// Whether `rows` holds a mark of `me` with `link`, answered or not.
+pub(super) fn marked(rows: &[Event], me: u32, link: u16) -> bool {
+    rows.iter()
+        .any(|r| r.a == me && chosen::link_of(r) == Some(link))
+}
+
 /// Probes (`apply == false`) or applies (`apply == true`) `cursor`'s deferred own entering
-/// modifier in phase 1 (CR 614.1c, 616.1e, 616.1f).
+/// modifier in phase 1 (CR 614.1c, 616.1e, 616.1f). Its choice (a reveal, riot) is staged as a mark
+/// that phase 1 has answered before anything else applies ([`chosen::own_asked`]); one whose mark
+/// is in the batch already was asked outside the order.
 #[cold]
 #[inline(never)]
 pub(crate) fn deferred_own<G: EmitStore + Source + ?Sized>(
@@ -531,16 +591,20 @@ where
     {
         return Ok(false);
     }
+    let me = super::made_ref_of(g, &ev, si);
     let mut tap = tapped(g, d, pcx, (&e, si, &ev))?;
-    if e.reveal.kind != gx_prog::spell::cond::NONE && !tap {
-        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        let cf = entering_ctl(g, (si, &ev));
-        tap = crate::trigger::cond::first_match(g, &*d, pcx.prog, &e.reveal, cf).is_none();
+    let mut reveal = None;
+    if !tap {
+        (tap, reveal) = revealed(g, d, pcx, (&e, si, &ev))?;
     }
+    let rs = rows.rows();
+    reveal = reveal.filter(|_| !marked(rs, me, crate::chosen::REVEAL_LINK));
+    let riot = e.riot && !marked(rs, me, crate::chosen::RIOT_LINK);
     let mut acc: grant::Counters = [(0, 0); grant::KINDS];
     collect_own_counters((g, d, pcx), (si, &ev, &e), &mut acc)?;
-    let has = tap || acc[0].1 != 0;
+    let has = tap || acc[0].1 != 0 || reveal.is_some() || riot;
     if apply && has {
+        stage_choice(g, rows, (cursor, ev.batch, me), (reveal, riot), &mut acc)?;
         rows.result |= crate::replace::result::OWN_APPLIED | crate::replace::result::MODIFIED;
         if tap && let Some(r) = rows.ev.get_mut(cursor) {
             r.b |= enter_face::TAPPED;
@@ -550,6 +614,43 @@ where
         }
     }
     Ok(has)
+}
+
+/// Stages the choice of the object `me`, whose move is row `cursor`, right after the move and what
+/// belongs to it: the card its reveal asks for, and riot's mark with its counter in `acc`.
+fn stage_choice<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    (cursor, batch, me): (usize, u16, u32),
+    (reveal, riot): (Option<u32>, bool),
+    acc: &mut grant::Counters,
+) -> Result<(), ReplError> {
+    let own = |r: &&Event| super::meld::is_child_after_move(r) && r.a == me;
+    let mut at = cursor + 1;
+    at += rows.rows().iter().skip(at).take_while(own).count();
+    if let Some(card) = reveal {
+        at = stage_reveal(g, rows, (at, batch, me), card)?;
+    }
+    if riot {
+        stage_riot(rows, (at, batch, me), acc)?;
+    }
+    Ok(())
+}
+
+/// Stages riot's mark for `me` at `at`, with its +1/+1 counter in `acc` (CR 702.136a). Returns the
+/// next row.
+pub(super) fn stage_riot(
+    rows: &mut Rows<'_>,
+    (at, batch, me): (usize, u16, u32),
+    acc: &mut grant::Counters,
+) -> Result<usize, ReplError> {
+    insert(
+        rows,
+        at,
+        chosen::mark_row(batch, me, crate::chosen::RIOT_LINK),
+    )?;
+    grant::add_counter(acc, gx_view::sba_cand::counter::PLUS_ONE, 1)?;
+    Ok(at + 1)
 }
 
 fn merge_own_counters<G: EmitStore + ?Sized>(

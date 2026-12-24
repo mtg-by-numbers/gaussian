@@ -1,0 +1,28 @@
+# CR 616.1e, 616.1f: the same creature and effect in the other order. Its riot is applied first and
+# answered; then the other effect puts it into the library.
+scenario a-riot-applied-first-is-answered-and-the-creature-still-goes-elsewhere
+cites 616.1e
+source cr-rule 616.1e
+seats 2
+format duel
+tag replace choose oracle
+def "Stand-in Rioter" oracle 181a7b5a-3794-46ae-b6ff-48849ee1470f
+
+[setup]
+card p1 hand "Stand-in Rioter" as @rioter
+card p2 battlefield "Stub Enter Other To Library" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @rioter p1 0
+p1 choose @rioter
+[expect]
+decision p1 choose
+[actions]
+p1 choose 0
+[expect]
+zone @rioter library
+decision p1 priority main1

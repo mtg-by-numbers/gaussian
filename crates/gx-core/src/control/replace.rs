@@ -50,12 +50,14 @@ use entry::entry_run;
 pub(super) use entry::excluded_colour;
 pub(super) use entry::tribute::options as tribute_options;
 pub(super) use entry::{copy_choice, copy_options, host_choice, hosts};
-use legal::{chance_cost, check_entry};
+use legal::{chance_cost, check_entry, own_open};
 pub use legal::{choices, enumerate, has_own_cand};
 pub(super) use rebuild::{Keys, entry_replace_frame, rebuilt};
 use stage::{payload_need, put_rows};
 
-/// The frame's stage: waiting on the decider's choice.
+/// The frame's stage: waiting on the decider's choice. With no candidate open it waits on a choice
+/// of the entering permanent whose own option was applied (CR 614.12a, 616.1e): the row, its applied
+/// set and the rows after it stay, and phase 1 goes on from the row after the answer.
 pub const CHOOSE: u16 = 1;
 
 /// The frame's stage: waiting on the entering permanents' "as this enters,
@@ -398,7 +400,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let o = Off::at(G::SLOTS);
-    if matches!(cx.read(f.at as usize + o.step(), 1) as u16, ENTRY | AHEAD) {
+    if matches!(cx.read(f.at as usize + o.step(), 1) as u16, ENTRY | AHEAD) || own_open(cx.g, f) {
         return entry_run(cx, f);
     }
     let mut seat = cx.read(f.at as usize + o.decider(), 1) as u8;

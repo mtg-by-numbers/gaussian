@@ -229,7 +229,7 @@ fn asks_reveal(rows: &[Event], at: usize) -> bool {
 }
 
 /// Returns the `Replace` frame governed by top frame `f`: `f` itself when `f`
-/// is a `Replace` frame, or the `Replace(ENTRY)` frame directly below `f` when
+/// is a `Replace` frame, or the `Replace` frame directly below `f` when
 /// `f` is an entry-choice `Choose` (`TYPE` or `COLOUR`; CR 800.4a, 614.12).
 pub(in crate::control) fn entry_replace_frame<
     J: Journal,
@@ -245,7 +245,8 @@ pub(in crate::control) fn entry_replace_frame<
     }
     if f.kind == FrameKind::Choose && super::choose::is_entry_choice(cx, f) {
         return cx.frame(f.below).filter(|g| {
-            g.kind == FrameKind::Replace && matches!(g.pc, super::ENTRY | super::AHEAD)
+            g.kind == FrameKind::Replace
+                && matches!(g.pc, super::ENTRY | super::AHEAD | super::CHOOSE)
         });
     }
     None

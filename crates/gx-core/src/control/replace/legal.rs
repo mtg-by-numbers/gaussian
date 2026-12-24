@@ -48,6 +48,12 @@ pub fn has_own_cand<G: EmitStore>(g: &mut G, f: FrameRef) -> bool {
         .is_some_and(|&b| b & super::OWN_CAND as u8 != 0)
 }
 
+/// Whether frame `f`, at the `CHOOSE` stage, offers nothing: the choice of the entering permanent's
+/// own option is asked (CR 614.12a, 616.1e).
+pub(super) fn own_open<G: EmitStore>(g: &mut G, f: FrameRef) -> bool {
+    repl_index::is_empty(&cand_of(g, f)) && !has_own_cand(g, f)
+}
+
 /// The legal list in canonical (strictly ascending) order:
 /// 1. `CHOOSE | i` for each candidate that applies without an amount split,
 /// 2. `CHOOSE | (DECLINE | i)` for each optional candidate or contested shield

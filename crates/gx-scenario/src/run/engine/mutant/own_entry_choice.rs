@@ -1,0 +1,47 @@
+// group: OwnEntryChoice + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::own_entry_choice`: the engine points for a permanent's own choice as it enters, ordered with
+//! the other effects on its entering (`gx-core::act::entering::own`, `gx-core::replace`; CR 616.1e, 614.1c, 614.12a). A variant is a
+//! one-line wrong branch in `gx-core` behind `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for each
+//! engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a debug build only.
+
+group! {
+    OwnEntryChoice;
+    /// A permanent's own choice as it enters is outside the order of its entering effects (wrong, CR 616.1e).
+    OwnEntryChoiceAlwaysLast,
+    /// The answer to that choice forgets which effects the entering has met, so one applies again (wrong, CR 614.5).
+    OwnEntryChoiceForgetsApplied,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::OwnEntryChoiceAlwaysLast, "own-entry-choice-always-last"),
+    (M::OwnEntryChoiceForgetsApplied, "own-entry-choice-forgets-applied"),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::OwnEntryChoiceAlwaysLast,
+        &["614.12a", "616.1f"],
+        &[
+            "a-chosen-riot-is-ordered-with-an-opponents-enters-tapped",
+            "a-land-declined-to-reveal-for-after-the-other-effect-stays-tapped",
+            "a-land-that-leaves-at-its-reveal-in-the-order-takes-the-question-along",
+        ],
+    ),
+    (
+        M::OwnEntryChoiceForgetsApplied,
+        &["616.1f"],
+        &["a-land-declined-to-reveal-for-after-the-other-effect-stays-tapped"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::OwnEntryChoiceAlwaysLast, "gx-core::act::entering"),
+    (M::OwnEntryChoiceForgetsApplied, "gx-core::control::replace"),
+];
