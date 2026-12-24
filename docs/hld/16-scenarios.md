@@ -1587,5 +1587,5 @@ by no tracked scenario; it deepens one family (cost reductions of real cards) an
 
 ![CR ledger status counts: dry engine at the old pin, and with the engine now](img/16-ledger.svg)
 
-With only the dry engine nothing follows (top row). With `CoreEngine` the newest evidence row shows <!--num ledger.follows-->1,878<!--/num--> `follows`, <!--num ledger.partial-->124<!--/num--> `partial`
-and <!--num ledger.not-impl-->529<!--/num--> `not-impl` of <!--num ledger.ids-->3,330<!--/num--> ids (`docs/hld/spec/evidence.json`, commit <!--num row.commit-->66187f0d9a46<!--/num-->, <!--num row.date-->2026-12-21<!--/num-->).
+With only the dry engine nothing follows (top row). With `CoreEngine` the newest evidence row shows <!--num ledger.follows-->1,884<!--/num--> `follows`, <!--num ledger.partial-->122<!--/num--> `partial`
+and <!--num ledger.not-impl-->525<!--/num--> `not-impl` of <!--num ledger.ids-->3,330<!--/num--> ids (`docs/hld/spec/evidence.json`, commit <!--num row.commit-->3dbe90d5e2d9<!--/num-->, <!--num row.date-->2026-12-23<!--/num-->).
