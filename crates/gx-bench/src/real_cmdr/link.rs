@@ -15,6 +15,8 @@
 //!    blocked (its [`Pool::reasons`]), else compile the chosen cards through
 //!    [`RealBook::of`], ids dense from 1 in Oracle-id order, with each card's
 //!    deck facts and legality word.
+//!    A list never names the card a meld pair makes (CR 712.1); when the lists hold both
+//!    halves it joins the program after their cards (`Pool::meld_results`).
 //! 3. [`Linked::check`] per deck and format row: the format's deck check
 //!    (`gx_prog::format::check`) over the linked facts; a card banned or not
 //!    legal in the row's field comes back `Banned` or `NotLegal`.
@@ -166,6 +168,24 @@ impl Pool {
             .map_or(&[], |d| d.cards.as_slice())
     }
 
+    /// The melded card of each complete meld pair in `cards`, once each, in Oracle-id order
+    /// (CR 701.42a, 713.1): a game that holds both halves needs the card they make. One the
+    /// front end or the compiler refuses is left out, and its halves then have no pair.
+    fn meld_results(&self, cards: &[&lower::Lowered]) -> Vec<&lower::Lowered> {
+        let mut at: Vec<usize> = cards
+            .iter()
+            .filter_map(|l| l.meld.as_ref())
+            .filter(|(partner, _)| cards.iter().any(|c| c.name == *partner))
+            .filter_map(|(_, result)| self.position(self.index.id_by_name(result)?))
+            .collect();
+        at.sort_unstable();
+        at.dedup();
+        at.into_iter()
+            .filter_map(|i| self.lowered(i))
+            .filter(|l| self.census_refusal(l).is_none())
+            .collect()
+    }
+
     /// Every lowered card, in Oracle-id order (lowers them all: for the
     /// stand-in stock only).
     pub fn all(&self) -> impl Iterator<Item = &lower::Lowered> {
@@ -288,7 +308,7 @@ pub struct Linked {
     /// Names per card id (index = id - 1), for a gitignored list only.
     pub names: Vec<String>,
     /// Oracle ids per card id (index = id - 1), 1:1 with `book` (including
-    /// any appended outside-the-game dungeon cards).
+    /// any appended outside-the-game dungeon cards and melded cards).
     pub oracle_ids: Vec<String>,
     /// The deck check's facts by card id (index 0 unused), each with its
     /// legality word from the release.
@@ -393,6 +413,13 @@ fn assemble(
     {
         cards.extend(pool.dungeon_cards());
     }
+    // The card a meld pair of the lists makes, after every other card, so no id moves.
+    let melded = pool.meld_results(&cards);
+    if !melded.is_empty() && cards.len() + melded.len() > ID_SPACE {
+        let n = cards.len() + melded.len();
+        return Err(Refused::one(PAST_ID_SPACE, n, Vec::new()));
+    }
+    cards.extend(melded);
     let book = RealBook::of(&cards)
         .map_err(|e| Refused::one(PROGRAM, 1, vec![(PROGRAM.to_owned(), vec![e])]))?;
     let facts = deck_facts(&cards, &book.rows, &pool.legal);
