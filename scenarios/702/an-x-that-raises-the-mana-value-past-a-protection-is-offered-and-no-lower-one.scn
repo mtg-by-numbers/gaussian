@@ -1,0 +1,61 @@
+# The value announced for X counts in the spell's mana value (CR 202.3e, 107.3a), so a target
+# can be illegal at a low X and legal at a higher one. The spell costs {X}{R} and takes one
+# creature; the only one it could take has protection from mana value 3 or less (CR 702.16b):
+# the other creature has shroud. X = 3 is the least value with a target, so the spell is
+# castable with four mana, X is offered from 3 on, and not with three mana (CR 601.2b, 601.2c).
+scenario an-x-that-raises-the-mana-value-past-a-protection-is-offered-and-no-lower-one
+cites 702.16b 202.3e
+source cr-rule 702.16b
+seats 2
+format duel
+tag oracle
+def "Stand-in A" oracle 76ec76b9-da0f-4b9d-ad0a-d734052a5f2b
+def "Stand-in B" oracle 2951671b-ac01-4e65-857f-0b7b7c7478ce
+def "Stand-in C" oracle 98273b0d-2b41-486b-9498-30a692c03982
+
+[setup]
+card p1 hand "Stand-in A" as @ray
+card p1 battlefield "Stand-in B" as @tank
+card p1 battlefield "Stand-in C" as @driver
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @tank
+p1 choose @driver
+p1 pass
+p2 pass
+
+[expect]
+has-type @tank creature
+not-castable @ray
+
+[actions]
+# Two blue mana.
+p1 op ADD_MANA p1 139520
+
+[expect]
+castable @ray
+
+[actions]
+p1 cast @ray
+
+[expect]
+not-offered mode 0
+not-offered mode 2
+offered mode 3
+offered mode 4
+not-offered mode 5
+
+[actions]
+p1 choose 3
+p1 choose @tank
+p1 pass
+p2 pass
+
+[expect]
+damage @tank 3
+zone @ray graveyard

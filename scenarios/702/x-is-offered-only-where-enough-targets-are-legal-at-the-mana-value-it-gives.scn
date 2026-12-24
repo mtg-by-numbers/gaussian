@@ -1,0 +1,71 @@
+# The spell costs {X}{B}{B} and taps X target creatures. One of the two creatures has
+# protection from mana value 3 or greater (CR 702.16b). The spell's mana value counts the X
+# announced (CR 202.3e): with X = 1 it is 3 and only the other creature can be its target;
+# with X = 2 it is 4 and two targets are needed where one is legal, so X = 2 cannot be
+# announced (CR 601.2b, 601.2c). With X = 0 there is no target to choose. Once a
+# second creature without protection is there, the next such spell takes X = 2 and both.
+scenario x-is-offered-only-where-enough-targets-are-legal-at-the-mana-value-it-gives
+cites 702.16b
+source cr-rule 702.16b
+seats 2
+format duel
+tag oracle
+def "Stand-in A" oracle 8bbc9f21-2b4d-4d03-aef1-f5bf0b79257c
+def "Stand-in B" oracle 490df3b5-ece2-45bb-af38-fcd7f83e37b0
+def "Stand-in C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in A" as @w
+card p1 hand "Stand-in A" as @w2
+card p2 graveyard "Stand-in C" as @c
+card p2 battlefield "Stand-in B" as @s
+card p2 battlefield "Stand-in C" as @b
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+
+[expect]
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 1
+
+[expect]
+not-offered target @s
+offered target @b
+
+[actions]
+p1 choose @b
+p1 pass
+p2 pass
+
+[expect]
+tapped @b
+untapped @s
+zone @w graveyard
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @c p2 0
+p1 cast @w2
+
+[expect]
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 2
+p1 choose @b
+p1 choose @c
+p1 pass
+p2 pass
+
+[expect]
+tapped @c
+zone @w2 graveyard

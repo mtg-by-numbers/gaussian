@@ -85,6 +85,31 @@ fn filtered(
     })
 }
 
+/// Whether `protected` has protection from a quality that compares a mana value, printed or
+/// granted (CR 702.16a): whether a spell may target it can then change with its X (202.3e).
+pub fn protected_by_value(prog: &dyn Program, spill: &[u8], protected: &ChEntry) -> bool {
+    if protection(protected) & PROTECTION_FILTERED == 0 {
+        return false;
+    }
+    let value = |f: &filter::Filter| {
+        let atoms = f.atoms.iter().take(usize::from(f.atoms_n));
+        atoms
+            .into_iter()
+            .any(|a| a.kind == filter::atom::MANA_VALUE)
+    };
+    let face = copy_val::face(protected.copy);
+    let (at, n) = (protected.spill, protected.granted);
+    face & copy_val::PROFILE == 0
+        && prog
+            .protection_filters(copy_val::card(protected.copy), face)
+            .iter()
+            .any(value)
+        || super::granted_protections(spill, at, n)
+            .chain(super::granted_protections_chosen(spill, at, n).map(|(id, _)| id))
+            .filter_map(|id| prog.granted_protection_filter(id))
+            .any(value)
+}
+
 /// The entry of a colourless object of card types `types` and nothing else
 /// (a face-down object as it would enter, CR 708.2a).
 pub fn types_entry(types: u16) -> ChEntry {

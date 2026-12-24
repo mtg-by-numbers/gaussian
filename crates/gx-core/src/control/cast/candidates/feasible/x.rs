@@ -6,21 +6,33 @@
 //! ([`gx_prog::filter::x_mask_from`]), the specs AND together, and the
 //! announcement offers only those X ([`XSet`]). The listing pays the least such
 //! X ([`first`]): payable at it exactly when payable at some X in the set.
+//!
+//! X also raises the spell's own mana value (CR 202.3e), which protection from a mana
+//! value reads (702.16a). When a permanent has such protection ([`moves`]) every X is
+//! judged by itself with the mana value it gives ([`holds`]): a higher X may lose targets
+//! or gain them, so nothing is concluded from one X for the next.
 
 use gx_prog::spell::{Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::ce::part::Program;
+use gx_view::chars;
+use gx_view::derive::Buffer;
 use gx_view::derive::ViewId;
 
 use super::super::upto;
+use super::joint;
+use crate::control::cast::modes;
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 use crate::target;
 
 /// The 64-value windows of X an `x_max` of a byte spans.
 const WINDOWS: u16 = 4;
+
+/// The battlefield as a target spec's zones.
+const IN_PLAY: u8 = 1 << crate::exec::zone_code::BATTLEFIELD;
 
 /// The X values an announcement may name, one bit each.
 #[derive(Clone, Copy, Default)]
@@ -95,6 +107,136 @@ pub(in crate::control) fn needs<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     reads(prog, spell)
         || leg(cx.g, prog, slot).is_some()
         || (alt && alt_leg(cx.g, prog, slot).is_some())
+        || moves(cx, spell, slot).unwrap_or(false)
+}
+
+/// Whether the legal targets of `spell`, a spell cast from `slot`, can change with X
+/// through its mana value (CR 202.3e): it has `{X}` and a target, and some permanent has
+/// protection from a mana value (702.16a). It is the one quality of a source that X
+/// changes and a static ability reads: "hexproof from" names colours and card types, a
+/// player has no protection from a quality, and an ability's source has its own value.
+pub(in crate::control) fn moves<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    slot: u16,
+) -> Result<bool, StepError> {
+    if spell.x == 0 || slot == u16::MAX || spell.targets.is_empty() {
+        return Ok(false);
+    }
+    // Engine point (CR 202.3e, wrong): X is announced as if it changed no target.
+    if gx_state::mutant::on("x-ignores-the-spells-mana-value") {
+        return Ok(false);
+    }
+    cx.pull(ViewId::Chars)?;
+    let prog = cx.env.derive.prog;
+    let layout = cx.layout_seats();
+    let here = super::super::named_slots(cx, IN_PLAY, layout);
+    let v = cx.d.view();
+    Ok(super::super::ascending(here).any(|i| {
+        chars::get(&v, usize::from(i))
+            .is_some_and(|e| chars::protected_by_value(prog, v.chars_spill, &e))
+    }))
+}
+
+/// Whether some X of the spell `at` can be announced when its targets move with X
+/// ([`moves`]); false when they do not.
+pub(in crate::control) fn raised<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+    kicked: bool,
+) -> Result<bool, StepError> {
+    Ok(moves(cx, spell, at.0)? && first(cx, spell, at, (false, kicked))?.is_some())
+}
+
+/// The X of window `w` still in `m` at which `spell`'s targets can be chosen, each judged
+/// with the mana value it gives the spell ([`holds`]).
+fn moved_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+    (w, mut m): (u16, u64),
+    (alt, kicked): (bool, bool),
+) -> Result<u64, StepError> {
+    let was = cx.x_value;
+    let mut out = 0;
+    while m != 0 {
+        let b = m.trailing_zeros();
+        m &= m - 1;
+        let x = u8::try_from(u32::from(w) * 64 + b).unwrap_or(u8::MAX);
+        cx.x_value = x.saturating_mul(spell.x);
+        let ok = holds(cx, spell, at, (w, b), (alt, kicked));
+        cx.x_value = was;
+        out |= u64::from(ok?) << b;
+    }
+    Ok(out)
+}
+
+/// Whether `spell` can take every target it needs at X = 64 * `w` + `b`, with
+/// `Ctx::x_value` set for that X (CR 601.2c): a legal candidate for each required target of
+/// the chosen modes and costs (700.2c, 702.33g), distinct ones within a word (115.3), and as
+/// many as a word that X counts asks for (107.3a).
+fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+    (w, b): (u16, u32),
+    (alt, kicked): (bool, bool),
+) -> Result<bool, StepError> {
+    let (slot, seat, _) = at;
+    let prog = cx.env.derive.prog;
+    if super::super::super::count::window_for(cx, spell, at, w, kicked)? >> b & 1 == 0 {
+        return Ok(false);
+    }
+    let r = cx.g.regions();
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return Ok(false);
+    };
+    let (card, face, on_stack) = (s.card, s.face, s.zone == gx_state::zone::stack(r.n));
+    let o = ObjRef {
+        slot,
+        incarnation: s.incarnation,
+    };
+    let chosen = spell.modes == 0 || crate::control::cast::mode_of(cx.g, o) != 0;
+    let casting = cx.env.has_casting;
+    let picked = if on_stack && chosen {
+        modes::range_with(cx.g, prog, spell, o, casting)
+    } else if u16::from(spell.modes) | spell.divide != 0 {
+        return modes::feasible(cx, spell, slot, seat);
+    } else {
+        let skip = if casting {
+            crate::control::cast::origin::inactive_alt_mask_for(prog, card, face, alt)
+        } else {
+            0
+        };
+        modes::Picked::all(spell.targets.len()).without(joint::inactive_mask(
+            spell.targets,
+            true,
+            kicked,
+            skip,
+        ))
+    };
+    let up_to = prog.up_to_targets(spell.routine);
+    let mut unused = 0u8;
+    for (i, t) in spell.targets.iter().enumerate().take(8) {
+        if !picked.has(i) {
+            unused |= 1 << i;
+        } else if !upto::optional(up_to, i) {
+            let found = if t.filter.reads_x() {
+                spec_window(cx, t, at, w)? >> b & 1 != 0
+            } else if t.filter.needs & gx_prog::filter::needs::TARGETS != 0 {
+                joint::spec(cx, spell, t, slot, seat)?
+            } else {
+                super::super::first_candidate(cx, t, slot, (seat, 0))?.is_some()
+            };
+            if !found {
+                return Ok(false);
+            }
+        }
+    }
+    let n = spell.targets.len().min(8);
+    Ok(!upto::has_required_distinct(up_to)
+        || joint::distinct_words(cx, spell.targets, 0..n, up_to, unused, slot, (seat, 0))?)
 }
 
 /// Whether the spell in `slot` announces an X: one in its mana cost, or one
@@ -215,6 +357,19 @@ fn kick_skips(t: &gx_prog::spell::Target, kicked: bool) -> bool {
     (kicked && t.unkicked_only) || (!kicked && t.kicked_only)
 }
 
+/// `m` cut to the X values of window `w` that each cost leg of `legs` can pay.
+fn legs_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    legs: [Option<gx_prog::spell::Leg>; 2],
+    of: (u16, u8),
+    (w, mut m): (u16, u64),
+) -> Result<u64, StepError> {
+    for l in legs.into_iter().flatten() {
+        m = leg_window(cx, &l, of, (w, m))?;
+    }
+    Ok(m)
+}
+
 /// The X values of window `w` that leave every X-reading target spec of
 /// `spell` a legal candidate (CR 601.2b, 601.2c): the AND of the specs'
 /// windows. A spell with no `{X}` announces none, so only X = 0.
@@ -242,6 +397,10 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         0
     };
+    if m != 0 && moves(cx, spell, at.0)? {
+        m = legs_window(cx, [leg, alt_l], (at.0, at.1), (w, m))?;
+        return moved_window(cx, spell, at, (w, m), (alt, kicked));
+    }
     // The wrong engine (scoped point `CostXCountSkipped`) does not hold an X
     // paid by the additional cost to the legal targets of its word.
     let skip = gx_state::mutant::on("x-cost-count-unbounded");
@@ -249,9 +408,7 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         m &= super::super::super::count::window_for(cx, spell, at, w, kicked)?;
     }
     if m != 0 && !gx_state::mutant::on("cost-x-leg-ignored") {
-        for l in [leg, alt_l].into_iter().flatten() {
-            m = leg_window(cx, &l, (at.0, at.1), (w, m))?;
-        }
+        m = legs_window(cx, [leg, alt_l], (at.0, at.1), (w, m))?;
     }
     let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
     for (i, t) in spell.targets.iter().enumerate() {

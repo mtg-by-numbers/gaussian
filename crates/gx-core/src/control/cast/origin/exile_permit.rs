@@ -446,6 +446,8 @@ pub(super) fn push<
     let any = held_any(cx, seat, slot);
     let fixed = held_two(cx, seat, slot);
     spell.cost = if fixed {
+        // CR 107.3b, 118.9: {2} instead of the mana cost leaves X no choice but 0.
+        spell.x = 0;
         pay_two(spell.cost)
     } else {
         generic(spell.cost, any)
@@ -579,6 +581,15 @@ pub(in crate::control::cast) fn paid_any<G: GameStore>(g: &mut G, slot: u16) -> 
         Some(HELD_CAST_AS_COLOUR) => Spend::Colour,
         _ => Spend::No,
     }
+}
+
+/// Whether the spell in `slot` was cast for {2} instead of its mana cost (CR 701.65a): it
+/// has no X to choose, as a spell cast without paying its mana cost has none (CR 107.3b,
+/// 118.9).
+pub(in crate::control::cast) fn paid_two<G: GameStore>(g: &mut G, slot: u16) -> bool {
+    let s = g.regions().slots.get(usize::from(slot));
+    s.is_some_and(|s| s.cast_as == HELD_CAST_AS_TWO)
+        && !gx_state::mutant::on("held-cast-for-two-announces-x")
 }
 
 /// A held cast with mana of any type (face nibble [`HELD_FACE`] under the

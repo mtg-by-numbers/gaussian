@@ -835,6 +835,17 @@ costs with X and the commander tax as generic, under the battlefield's cost incr
 118.7), so the largest X offered is one the caster can pay, and a program with no
 cost modifier pays one program read more.
 
+Which X up to that are offered is a question of targets (601.2c), answered for each X by
+one function (`candidates::feasible::x::window`), read by the listing (the least such X is
+what it pays), the announcement and its answer. X can matter through a target filter
+that reads it, a word of X targets, a cost leg, and the spell's own mana value (202.3e)
+against protection from a mana value (702.16a). In the last case the legal X need not
+begin at 0 nor lie together, so each is judged by itself, with the mana value it gives.
+This runs only while such a permanent is on the battlefield; without one, a spell with
+`{X}` and a target pays one walk over the battlefield. No other static form reads a
+source's mana value: "hexproof from" holds colours and card types, and a player has no
+protection from a quality.
+
 #### Coupled sources (no exact layer)
 
 There is no bounded search over coupled sources: the exact layer (`EXACT`, 6
