@@ -860,6 +860,7 @@ fn enumerate_suffix<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         (h, k.stamp, sf)
     });
     let prev_memo = core::mem::replace(&mut cx.env.listing_memo, memo);
+    cx.env.judge.begin(true);
     let (has_mana, has_act) = {
         let v = gx_view::derive::Buffer::view(&*cx.d);
         (
@@ -880,6 +881,7 @@ fn enumerate_suffix<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         enumerate_with_afford(cx, h, (stack_empty, ss, has_mana, has_act), start, sink)
     };
     cx.env.listing_memo = prev_memo;
+    cx.env.judge.begin(false);
     let (counts, relisted) = res?;
     let step_exact =
         cx.env.step_read || cx.env.cond_read || super::cast::origin::exile_permit::any(cx.g);

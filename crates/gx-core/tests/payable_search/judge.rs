@@ -240,6 +240,40 @@ fn a_judge_that_is_wrong_is_found() {
     assert!(wrong.contains("judge No, by hand true"), "{wrong}");
 }
 
+/// CR 601.2g: a question whose abilities of one object stand apart is not answered, whatever it
+/// asks: never with a no.
+#[test]
+fn a_question_with_an_objects_uses_apart_is_not_answered() {
+    let at = |n: &str| CARDS.iter().position(|c| c.name == n).unwrap();
+    let cards = [at("MOSS"), at("PEAT"), at("KILN")];
+    let sorted = uses(&cards, true);
+    let mut late = sorted.clone();
+    late.sort_by_key(|u| u.late);
+    for (uses, apart) in [(&sorted, false), (&late, true)] {
+        for n in 0..6 {
+            let q = Question {
+                pool: [0; mana::CELLS],
+                life: 3,
+                total: [0, 0, 0, 0, 0, 0, 0, n],
+                admit: 0,
+                uses,
+                fees: &[],
+                own: &[],
+                tapped: 0,
+                gone: 0,
+                yard: 0,
+                delve: 0,
+                delves: false,
+                fed: false,
+                more: false,
+            };
+            let mut plan = Plan::NONE;
+            let got = judge(&q, &mut plan);
+            assert_eq!(got == Answer::Unknown(Why::Apart), apart, "{n}: {got:?}");
+        }
+    }
+}
+
 /// A longer run, `GX_PAY_BOARDS` boards of `GX_PAY_MIN` to `GX_PAY_MAX` cards from `GX_PAY_SEED`:
 /// what it answers and how many payments it asks about. Over the budget is printed, not wrong.
 #[test]

@@ -144,8 +144,8 @@ impl Shared<'_> {
 }
 
 mod hold;
-pub(in crate::control) use hold::relist_moved;
 pub(super) use hold::{YardHold, cells_only};
+pub(in crate::control) use hold::{relist_moved, walk_of};
 
 /// Appends `seat`'s cast actions, `code(CAST, operand(slot, face, mode))`
 /// ascending, to a priority decision's list (05: `legal` lists from

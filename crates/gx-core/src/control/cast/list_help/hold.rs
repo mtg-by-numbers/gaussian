@@ -303,7 +303,12 @@ fn moved_slots<
 /// Adds the slots `list_with` walks to `walk`: `seat`'s hand, its
 /// commanders in the command zone, and with faces its cards on an adventure.
 #[inline(always)]
-fn walk_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn walk_of<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     faced: bool,

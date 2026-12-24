@@ -7,7 +7,8 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::{Ctx, GameStore, activate, cast};
-use super::{Asked, Skip, begin, finish, from_yard};
+use super::listing::over;
+use super::{Asked, Skip, WORK, from_yard};
 use crate::legal::operand::{Action, decode};
 
 /// The payment of the cast or activation `code` as a question, its cost paid the `way`-th way
@@ -18,30 +19,28 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     code: u32,
     way: u8,
 ) -> Result<Asked, Skip> {
-    let mut a = Asked::new();
-    begin(cx, seat, &mut a)?;
     let play = decode(code);
-    a.fresh = !matches!(play, Action::Cast { slot, .. } if from_yard(cx, slot));
-    match play {
-        Action::Cast {
-            slot,
-            face,
-            mode: 0,
-        } => {
-            cast::question::listed(cx, seat, (slot, face, way), &mut a)?;
-            finish(cx, seat, None, &mut a)?;
-            a.cast(slot);
+    let fresh = !matches!(play, Action::Cast { slot, .. } if from_yard(cx, slot));
+    let mut a = over(cx, seat, |cx, a| {
+        a.fresh = fresh;
+        match play {
+            Action::Cast {
+                slot,
+                face,
+                mode: 0,
+            } => cast::question::listed(cx, seat, (slot, face, way), a),
+            Action::Cast { slot, face, mode } if way == 0 => {
+                cast::question::other(cx, seat, (slot, face, mode), a)
+            }
+            Action::Activate { slot, ability } if way == 0 => {
+                activate::question_listed::listed(cx, seat, (slot, ability), a)
+            }
+            _ => Err(Skip::NoPlay),
         }
-        Action::Cast { slot, face, mode } if way == 0 => {
-            cast::question::other(cx, seat, (slot, face, mode), &mut a)?;
-            finish(cx, seat, None, &mut a)?;
-            a.cast(slot);
-        }
-        Action::Activate { slot, ability } if way == 0 => {
-            activate::question_listed::listed(cx, seat, (slot, ability), &mut a)?;
-            finish(cx, seat, None, &mut a)?;
-        }
-        _ => return Err(Skip::NoPlay),
+    })?;
+    a.work = WORK;
+    if let Action::Cast { slot, .. } = play {
+        a.cast(slot);
     }
     Ok(a)
 }

@@ -72,3 +72,49 @@ fn the_judge_is_right_about_a_half_a_flashback_and_an_escape() {
     }
     assert!(!said.keys().any(|k| k.contains("judge=skip")), "{said:#?}");
 }
+
+/// CR 601.2g: what one question of a listing may spend comes from the position alone. It is the same
+/// with the permanents in any order, before a listing, after one, and on the board copied; and it is
+/// less where the hand has more spells to ask about.
+#[test]
+fn the_part_of_a_question_is_read_from_the_board_alone() {
+    let table = engine::Table::new(LIFE.into());
+    for cards in pairs() {
+        for hand in [0, 3] {
+            let parts: Vec<_> = orders(&cards).iter().map(|o| table.parts(o, (hand, YARD))).collect();
+            let [first, again, listed] = parts[0];
+            assert!(first > 0 && parts.iter().all(|p| *p == [first; 3]), "{cards:?} {parts:?} {again} {listed}");
+        }
+    }
+}
+
+/// CR 601.2g, 702.51a: the same on larger boards where creatures help to pay, the permanents in
+/// shuffled orders: what helps is written into a question after the mana abilities were read. The
+/// first board needs all of its creatures, and the last source stands between them.
+#[test]
+fn the_judge_is_right_where_creatures_help_on_larger_boards() {
+    let table = engine::Table::new(LIFE.into());
+    let (mut wrong, mut asked, mut yes) = (vec![], 0u32, 0u32);
+    let at = |n: &str| CARDS.iter().position(|c| c.name == n).unwrap();
+    let first = ["SPIRE", "CAIRN", "DOLL", "DOLL", "WITCH"].map(at).to_vec();
+    for cards in [vec![first], deal(100, 11, (4, 6))].concat() {
+        let ways = pools(&cards, Mode::Convoke);
+        let mut orders = vec![cards.clone(), cards.iter().rev().copied().collect()];
+        orders.extend((1..cards.len()).step_by(2).map(|k| [&cards[k..], &cards[..k]].concat()));
+        for cost in costs(&cards, Mode::Convoke) {
+            let want = payable(&ways, cost);
+            for order in &orders {
+                asked += 1;
+                let got = table.judged(order, cost, (Mode::Convoke, false), (HAND, YARD));
+                let said = got.map(|(a, _)| a);
+                yes += u32::from(said == Ok(Answer::Yes));
+                if said == Ok(Answer::Yes) && !want || said == Ok(Answer::No) && want {
+                    let names: Vec<_> = order.iter().map(|&c| CARDS[c].name).collect();
+                    wrong.push(format!("{} {cost:?}: {said:?}", names.join(" ")));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {asked}: {:#?}", wrong.len(), &wrong[..wrong.len().min(9)]);
+    assert!(yes > 0 && yes < asked, "{yes} of {asked}");
+}

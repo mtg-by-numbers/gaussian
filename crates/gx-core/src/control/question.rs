@@ -33,6 +33,7 @@ pub(super) mod ask;
 mod gain;
 pub(super) mod hand;
 mod listed;
+pub mod listing;
 mod used;
 pub use listed::play;
 #[cfg(test)]
@@ -141,6 +142,8 @@ pub struct Asked {
     /// The life of the seat, under 0 too, and what the play itself costs of it ([`gain`]).
     held: i64,
     owed: u32,
+    /// Life in `owed` that the board was read with, ahead of the cost that takes it.
+    ahead: u32,
     /// The life that an ability activated already is still to give ([`Self::used`]).
     due: u16,
     /// A mana ability is left out for want of life; then whether such ones are read, each off
@@ -155,6 +158,8 @@ pub struct Asked {
     /// Some permanent has a condition, and each stays as it is while nothing leaves its zone.
     still: bool,
     pub(super) rich: bool,
+    /// An amount in it counts the board, which holds only while nothing is given up.
+    pub(super) counts: bool,
     /// The source an ability's own cost gives up, if no mana ability may tap it
     /// ([`Self::as_asked`]).
     pub(super) kept: u32,
@@ -255,6 +260,7 @@ impl Asked {
             picky: false,
             held: 0,
             owed: 0,
+            ahead: 0,
             due: 0,
             dry: false,
             moves: false,
@@ -262,6 +268,7 @@ impl Asked {
             fresh: false,
             still: false,
             rich: false,
+            counts: false,
             kept: 0,
             work: WORK,
         }
@@ -432,9 +439,12 @@ impl Asked {
     /// Takes `n` life off what is there for mana; more than there is leaves none, and is noted:
     /// that is not paid (CR 119.4).
     pub(super) fn owes_life(&mut self, n: u16) {
-        self.short |= u32::from(n) > self.q.life;
-        self.owed = self.owed.saturating_add(n.into());
-        self.q.life = self.q.life.saturating_sub(u32::from(n));
+        let n = u32::from(n);
+        let new = n.saturating_sub(self.ahead);
+        self.ahead = self.ahead.saturating_sub(n);
+        self.short |= new > self.q.life;
+        self.owed = self.owed.saturating_add(new);
+        self.q.life = self.q.life.saturating_sub(new);
         self.owes |= n != 0;
     }
 }
@@ -681,6 +691,16 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), Skip> {
     activate::question::sources(cx, seat, a)?;
     a.sort();
+    closed(cx, seat, hand, a)
+}
+
+/// The rest of [`finish`], once the mana abilities are read.
+fn closed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    hand: Option<&Hand>,
+    a: &mut Asked,
+) -> Result<(), Skip> {
     let r = cx.g.regions();
     let yard = zone::graveyard(usize::from(seat));
     let (mut cards, mut spent) = (0u32, 0u32);
@@ -1134,6 +1154,10 @@ impl Asked {
         } else {
             Answer::No
         };
+        debug_assert!(
+            said != Answer::Unknown(Why::Apart),
+            "a use was added after the sort"
+        );
         if said == Answer::Yes || self.due == 0 && q.uses.iter().all(|u| u.gives == 0) {
             return said;
         }

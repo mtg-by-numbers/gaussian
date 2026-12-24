@@ -191,6 +191,7 @@ pub(in crate::control) fn sources<
         let held = gather(cx, seat, &mut b, Some(&mut reads));
         if matches!(held, Ok(true)) && b.left == 0 && reads.stay(gives_up(&b)) {
             *a = b;
+            a.counts = true;
         }
     }
     Ok(())

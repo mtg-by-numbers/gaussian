@@ -4,6 +4,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
+use gx_prog::spell::{Ability, Leg, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone::{self, status};
@@ -223,4 +224,33 @@ pub(crate) fn mana_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     } else {
         decode_overflow_slot(cx, slot, true, true)
     })
+}
+
+/// How many abilities of `seat`'s permanents cost mana, so that a listing could ask the payment judge
+/// about them (CR 602.2b, 605.3a): one that costs none is not asked about, and one with `{T}` of a
+/// tapped permanent is not ready (CR 602.5a).
+pub(in crate::control) fn cost_mana<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<u32, StepError> {
+    let symbol = |l: &Leg| l.kind == leg::FLEX_PIP;
+    let costs = |ab: &Ability<'_>| ab.cost != [0; 8] || ab.costs.iter().any(symbol);
+    let mut n = 0;
+    for mana in [false, true] {
+        walk(cx, seat, mana, true, |cx, slot, mut want| {
+            while want != 0 {
+                let i = want.trailing_zeros() as u8;
+                want &= want - 1;
+                let ab = super::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i);
+                n += u32::from(ab.is_some_and(|ab| costs(&ab)));
+            }
+            Ok(true)
+        })?;
+    }
+    Ok(n)
 }

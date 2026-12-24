@@ -1244,6 +1244,23 @@ still put cards there. A replacement that could catch such a card makes a no unk
 One that exiles every card, and whose source the payment cannot give up, leaves the card out for
 certain (`activate::never_falls`).
 
+**One allowance for a listing** (`question::listing`). A listing asks about one play after another, and
+a question the judge can't answer costs the most. So its plays share `LISTING` steps. Each has the
+same part of that, set by how many could be asked about: the spells the listing looks at (every card
+and each face) and the permanents' abilities with a mana cost. Abilities of cards in a hand or a
+graveyard are not counted, so with those a listing can take more. The board alone gives that number,
+so no answer depends on which play is asked about first. How far a search gets with its part can
+depend on the order of the permanents. A play that asks several questions uses its part up from one
+to the next (`Purse`). Past its part a question ends as not known. `priority::enumerate_suffix`
+begins and ends the listing; one that asks nothing writes no more than that. In between the pool and
+the mana abilities are read once and copied for each question (`over`). They are read again for a
+cost that takes life, where that changes how often one can be activated, and for one that gives up
+something an amount counts. Outside a listing nothing is kept, and the part is the same.
+
+**The abilities of one object stand together** in a question. The search counts them as one block, so
+apart they would give a no to what can be paid. They are sorted once everything is written into it,
+and the judge answers a question where they stand apart with "not known" (`Why::Apart`).
+
 **Checked** against a player that makes every activation in every order: `payable_search/judge.rs`
 on the invented cards, from every position the player reaches, and `tests/judge.rs` on dealt
 questions with the shapes those cards leave out. Each plan is played out as well. What it says on

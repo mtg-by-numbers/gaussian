@@ -221,6 +221,9 @@ pub enum Why {
     /// The caller's (`control::question::Partial`): something pays, but the question does not hold
     /// every cost and limit of the payment.
     Partial,
+    /// The abilities of one object do not stand together ([`Question::uses`]): whoever wrote the
+    /// question is wrong, and the search would count one object's uses for another's.
+    Apart,
 }
 
 /// The judge's answer.
@@ -402,10 +405,24 @@ pub fn judge(q: &Question<'_>, plan: &mut Plan) -> Answer {
 /// [`judge`] with a search that spends at most `work` ([`WORK`]), for a caller that asks several
 /// questions at once.
 pub(crate) fn judge_in(q: &Question<'_>, work: u32, plan: &mut Plan) -> Answer {
+    if !together(q.uses) {
+        return Answer::Unknown(Why::Apart);
+    }
     match once(q, work, plan) {
         Answer::Unknown(w @ (Why::Budget | Why::Order)) => by_colour(q, work, plan, w),
         a => a,
     }
+}
+
+/// Whether the abilities of each object stand together in `uses`.
+fn together(uses: &[Use]) -> bool {
+    let (mut seen, mut last) = (0u32, None);
+    uses.iter().all(|u| {
+        let new = last != Some(u.obj);
+        let again = new && seen >> (u.obj & 31) & 1 != 0;
+        (seen, last) = (seen | 1 << (u.obj & 31), Some(u.obj));
+        !again
+    })
 }
 
 /// Asks `q` again when it ended with `why`, a source that picks the type of its one unit as an
