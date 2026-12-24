@@ -27,7 +27,7 @@ use super::checks::{add_pips, is_zero};
 use super::{Unit, kw};
 use crate::control::question::{self, Asked, Change};
 use crate::control::{Ctx, GameStore, StepError, activate, admit};
-use crate::judge::{Answer, Why};
+use crate::judge::{Answer, Why, Yield};
 
 type Slots = [u32; activate::SLOT_WORDS];
 
@@ -157,7 +157,7 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return None;
     }
     let admit = admit::combat_tax(cx);
-    let a = question::mana_alone(cx, seat, admit).ok()?;
+    let a = question::mana_alone(cx, seat, ([0; 8], admit), Yield::default()).ok()?;
     // Engine point (wrong): what works before the attackers tap works after it.
     let off = !gx_state::mutant::on("attack-cost-tap-turns-nothing-off")
         && (a.conditions.0 || turns_off(cx));

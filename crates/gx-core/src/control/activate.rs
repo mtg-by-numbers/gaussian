@@ -109,19 +109,19 @@ pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield}
 pub(in crate::control) use potential::{HandFor, held};
 pub(crate) use potential::{
     Met, SkipSlots, SlotMana, buckets, claimed_pools, counted_yield, drop_takers, falls, fold_end,
-    keeps_unit, never_falls, one_unit, pays_again, pays_for_taps, potential_cells_only, slot_mana,
-    tap_exclusive, to_come, try_potential, try_potential_into, try_potential_into_bar,
-    try_potential_into_without, try_potential_into_without_life, try_potential_met, unmerge_unit,
-    yield_of, zone_moves_replaced,
+    keeps_unit, never_falls, one_unit, pays_again, pays_for_taps, plain_covers,
+    potential_cells_only, slot_mana, tap_exclusive, to_come, try_potential, try_potential_into,
+    try_potential_into_bar, try_potential_into_without, try_potential_into_without_life,
+    try_potential_met, unmerge_unit, yield_of, zone_moves_replaced,
 };
 pub use potential::{
     potential, potential_except, potential_into, potential_into_bar, potential_into_except,
     potential_into_without,
 };
+pub(crate) use sacrifice::judged::{next as judged_next, pays as judged_pays};
 pub use sacrifice::{first_sacrificing, list_paying_for};
 pub(crate) use sacrifice::{
-    try_first_life, try_first_sacrificing, try_list_paying_for, try_list_paying_for_tap_pay,
-    try_lists,
+    try_first_life, try_first_sacrificing, try_list_paying_for_tap_pay, try_lists,
 };
 pub(crate) use tap_cost::{TapCost, given::step as given_step, needs as needs_source};
 pub(crate) use tapping::try_first_tapping;

@@ -108,9 +108,15 @@ fn paying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(None);
     }
     let made = made_of(cx, (seat, slot), (0, ab), false)?;
-    let Ok(asked) = question::window(cx, parent, made.parts().1) else {
+    let who = (seat, slot, costs::removes_self(ab), None, None);
+    let hand = super::super::question::in_hand(cx, who, ab, None);
+    let Ok(asked) = question::window_with(cx, parent, made.parts().1, Some(&hand)) else {
         return Ok(None);
     };
+    // CR 602.5b: a yes with a source whose condition the rest of this cost could end is none.
+    if asked.conditions.0 && hand.leaves != [0; SLOT_WORDS] {
+        return Ok(None);
+    }
     let Some(life) = with_loss(cx, ((seat, slot), ab), life, asked.has().1)? else {
         return Ok(None);
     };

@@ -1,0 +1,38 @@
+# An activation the player can no longer finish can be given up (CR 602.2b, 601.2h, 734.1). {G}{G}, the land
+# itself and a creature are due. The grove gave up the only creature for {G}. The land could still make
+# the other {G}, but nothing is left to sacrifice.
+scenario an-ability-whose-creature-to-sacrifice-went-for-mana-can-be-given-up
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana
+def "Green Elder" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Dark Grove" land activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "creature"
+def "Old Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} activated {G}{G} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice this cost sacrifice 1 "creature"
+
+[setup]
+card p1 battlefield "Green Elder" as @elder
+card p1 battlefield "Dark Grove" as @grove
+card p1 battlefield "Old Land" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 1
+p1 activate @grove ability 0
+p1 choose @elder
+
+[expect]
+decision p1 choose
+offered choose abandon
+
+[actions]
+p1 choose abandon
+
+[expect]
+decision p1 priority
+untapped @land
+zone @elder battlefield

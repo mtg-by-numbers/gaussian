@@ -1,0 +1,46 @@
+# CR 118.11, 614.6: a cost is paid although an effect replaces what it does. A permanent that would go
+# to the graveyard stays. The Engine costs {1} and taps an Elk. The Pyre adds {G} for a creature. Without
+# the Calf the Elk is tapped. Given up, the Elk stays, and is tapped for the Engine (CR 602.2b): both
+# are offered.
+scenario a-creature-that-stays-when-it-is-given-up-for-mana-is-offered-where-a-later-cost-needs-it
+cites 118.11 614.6 602.2b
+source cr-rule 118.11
+seats 2
+format duel
+tag activate mana sacrifice replacement
+def "Tap Engine" artifact activated {1} "GAIN_LIFE ctx.controller, #3; RET" cost tap 1 "creature subtype Elk"
+def "Grove Pyre" land activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "creature"
+def "Moss Elk" creature 2/2 subtype Elk
+def "Grey Calf" creature 1/1
+
+[setup]
+card p1 battlefield "Tap Engine" as @engine
+card p1 battlefield "Grove Pyre" as @pyre
+card p1 battlefield "Moss Elk" as @elk
+card p1 battlefield "Grey Calf" as @calf
+card p2 battlefield "Stub Drop Die" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @engine ability 0
+p1 activate @pyre ability 0
+
+[expect]
+decision p1 choose
+offered choose @calf
+offered choose @elk
+
+[actions]
+p1 choose @elk
+p1 choose done
+p1 choose @elk
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+zone @elk battlefield
+tapped @elk

@@ -63,6 +63,21 @@ pub fn on(name: &'static str) -> bool {
     }
 }
 
+/// Whether one of the named engine points is on for this thread: for code that would repair what
+/// they break, which stands down so that their scenarios show it.
+#[inline(always)]
+pub fn one_of(names: &[&'static str]) -> bool {
+    #[cfg(debug_assertions)]
+    {
+        live::ON.get().is_some_and(|on| names.contains(&on))
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = names;
+        false
+    }
+}
+
 /// Runs `f` with engine point `name` on (`None`: none), restoring the
 /// previous value afterwards, also when `f` panics (a drop guard).
 #[inline(always)]

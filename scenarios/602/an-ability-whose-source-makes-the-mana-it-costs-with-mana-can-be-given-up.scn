@@ -1,0 +1,55 @@
+# An activation whose payment has begun can be given up (CR 602.2b, 601.2h). {R}{R}{G}{G} and {T} is due
+# for the sieve's own ability; the kiln gave up the spare sieve for {R}{R}. {B}{B} from the pool land
+# pays {1} twice for {G}{G}. The engine picks the mana that pays each {1}. While every way to finish
+# goes through such a pick, the way out stays listed, before the life is paid and after it.
+scenario an-ability-whose-source-makes-the-mana-it-costs-with-mana-can-be-given-up
+cites 602.2b 601.2g
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana
+def "Red Kiln" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost sacrifice 1 "artifact"
+def "Dark Pool" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost pay life 2
+def "Spare Sieve" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Moss Sieve" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G} activated {R}{R}{G}{G}{T} "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Red Kiln" as @kiln
+card p1 battlefield "Dark Pool" as @pool
+card p1 battlefield "Spare Sieve" as @spare
+card p1 battlefield "Moss Sieve" as @sieve
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @sieve 1
+
+[actions]
+p1 activate @sieve ability 1
+p1 activate @kiln ability 0
+p1 choose @spare
+
+[expect]
+decision p1 choose
+offered activate @pool 0
+offered choose abandon
+
+[actions]
+p1 activate @pool ability 0
+
+[expect]
+decision p1 choose
+offered activate @sieve 0
+offered choose abandon
+
+[actions]
+p1 choose abandon
+
+[expect]
+decision p1 priority
+untapped @sieve
+untapped @kiln
+zone @spare battlefield
+life p1 20

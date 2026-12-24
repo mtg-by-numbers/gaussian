@@ -148,7 +148,7 @@ impl Asked {
     }
 
     /// Whether something still to pay takes cards from the graveyard (CR 702.66a).
-    fn digs(&self) -> bool {
+    pub(super) fn digs(&self) -> bool {
         let digs = |t: &Take| t.n != 0 && t.how == How::Yard;
         self.q.delves
             || self.unfed

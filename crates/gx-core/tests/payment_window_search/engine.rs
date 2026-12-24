@@ -17,6 +17,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_state::{journal::NoJournal, rng::Xoshiro256, scratch::n4::Scratch, store::n4};
 use gx_view::ce::part::{Face, Program, features::Features};
 
+use super::own::{Own, SOURCES};
 use super::{Act, CARDS, Cost, Made, Mode, Pool, Start};
 
 /// The spell paid for, the permanent whose ability is paid for ([`Mode::Relic`]), and a card with
@@ -37,7 +38,7 @@ static TOLLS: [Check; 1] = [Check {
 }];
 
 /// A leg of `kind` taking `n` objects of the card types `types` (0: any).
-const fn of(kind: u8, n: u16, types: u16) -> Leg {
+pub const fn of(kind: u8, n: u16, types: u16) -> Leg {
     let mut f = Filter::ANY;
     if types != 0 {
         let m = (types as u128) << pf::sig::TYPES;
@@ -116,6 +117,8 @@ struct Book {
     given: Option<usize>,
     /// That ability is the one of [`Mode::Chosen`].
     chosen: bool,
+    /// The ability with a cost of its own, and that cost.
+    own: Option<(Own, Vec<Leg>)>,
 }
 
 impl Book {
@@ -147,7 +150,7 @@ impl Book {
         let mut cost = [0; 8];
         (cost[2], cost[3], cost[4], cost[GENERIC]) = (b, r, g, n);
         let casting = match mode {
-            Mode::Plain | Mode::Relic | Mode::Given | Mode::ByHand | Mode::Chosen => None,
+            Mode::Plain | Mode::Relic | Mode::Given | Mode::ByHand | Mode::Chosen | Mode::Own(_) => None,
             Mode::Convoke => Some(Casting {
                 flags: flag::TAP_PAY,
                 pips: [1, 1, 1, 1, 1, 0, 0, 1],
@@ -184,6 +187,10 @@ impl Book {
             forgets: None,
             given: board.last().copied().filter(|_| mode.gives()),
             chosen: mode == Mode::Chosen,
+            own: match mode {
+                Mode::Own(o) => Some((o, o.legs())),
+                _ => None,
+            },
         }
     }
 }
@@ -240,10 +247,19 @@ impl Program for Book {
             return Some(a);
         }
         let at = usize::from(c.checked_sub(FIRST)?);
-        let acts = CARDS.get(at)?.acts;
+        let card = CARDS.get(at)?;
+        let acts = card.acts;
         if self.given == Some(at) && usize::from(i) == acts.len() {
             let legs = if self.chosen { &SAC_CREATURE } else { &SELF };
             (a.cost, a.costs, a.tap) = (self.cost, legs, self.chosen);
+            (a.effect.ops, a.effect.regs) = (&self.ops[0][1..], 1);
+            return Some(a);
+        }
+        if let Some((own, legs)) = &self.own
+            && SOURCES.contains(&card.name)
+            && usize::from(i) == acts.len()
+        {
+            (a.tap, a.costs, a.cost) = (own.tap, legs, self.cost);
             (a.effect.ops, a.effect.regs) = (&self.ops[0][1..], 1);
             return Some(a);
         }

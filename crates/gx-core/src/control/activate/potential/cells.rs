@@ -167,6 +167,48 @@ pub(super) fn lookup_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     PlainLookup::Miss
 }
 
+/// Whether the pool and the plain sources of `seat` that `bar` leaves, each tapped for its first
+/// plain ability, pay `total` (CR 601.2g). It stops at the first source that is enough; a no says
+/// nothing.
+#[inline(never)]
+pub(crate) fn plain_covers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bar: &super::super::Bar,
+    (total, admit): (&crate::cost::WidePips, u128),
+) -> Result<bool, StepError> {
+    cx.pull(gx_view::derive::ViewId::SbaCand)?;
+    let mut s = mana::Supply::of(mana::pool(cx.g, seat));
+    let need = total
+        .typed
+        .iter()
+        .fold(total.generic, |n, &t| n + u16::from(t));
+    let (mut have, mut memo, mut paid) = (s.units(), plain::Memo::new(), false);
+    walk(cx, seat, true, true, |cx, slot, mut want| {
+        if bar.bars_plain(slot) || !super::super::pay::can_tap(cx, slot) {
+            return Ok(true);
+        }
+        let prog = cx.env.derive.prog;
+        let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
+            return Ok(true);
+        };
+        let flags = chars::flags_at(cx.d.view().chars, usize::from(slot));
+        while want != 0 && flags & chars::ch_flag::LOST_ALL == 0 {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            if let PlainLookup::Word(w) = lookup_plain(cx, seat, (card, face, i), true, &mut memo) {
+                let snow = mana::slot_is_snow(&*cx.d, slot);
+                mana::merge(&mut s.cells, mana::with_snow(w, snow));
+                have += u32::from(unit::count(w));
+                paid = have >= u32::from(need) && mana::pays(&s, total, admit);
+                break;
+            }
+        }
+        Ok(!paid)
+    })?;
+    Ok(paid)
+}
+
 #[inline(never)]
 fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

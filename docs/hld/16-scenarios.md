@@ -248,7 +248,8 @@ the stack), an entry of the pending mode decision (`mode N` or `mode done`,
 601.2b), a candidate of the pending target decision (`target @h`, the
 card where it is now, a spell on the stack included), a candidate of the
 pending choice (`choose SEAT|@h`) or finishing that choice with the picks made
-so far (`choose done`, as a search that finds nothing, 701.23b), so a scenario proves what
+so far (`choose done`, as a search that finds nothing, 701.23b) or giving a payment up
+(`choose abandon`, 601.2h, 734.1), so a scenario proves what
 a keyword or summoning sickness allows (302.6, 702) and which objects a spell
 may target (115.1, 115.5: `not-offered target @h` of the spell itself).
 `offered amount LO..HI` holds when the amounts the pending choice lists (its
@@ -517,8 +518,10 @@ abilities, keyword shorthands, linked abilities): a hand-written def never runs
   `open_decision`) and `views_off_rebuild` inside `gx_state::mutant::with`, so a
   point is on for that call only, on that thread. Points are live only with debug
   assertions; in a release build `on` is the constant `false` and `with` just runs
-  its closure, so bench rows do not move. The scoped check panics ("engine points
-  are compiled out") rather than pass when it runs in a release build. The groups
+  its closure, so bench rows do not move. Where one engine part would repair what
+  another's point breaks, it stands down for the named points (`mutant::one_of`): the payment
+  judge does for the points of the walk over the sources (`question::ask`). The scoped check
+  panics ("engine points are compiled out") rather than pass when it runs in a release build. The groups
   so far: `eng_faces` (the face question of a cast made by a resolving effect) and `eng_backfill` (the commander return that is not recorded, CR 903.9a, and the hone count forced to one, CR 122.1j). A static check (`tools/static/mutant_points.py`, in the gate's static group) requires every `on(..)` site to have its `POINTS` row and a literal name, and a release-binary scan after the bench regression step requires that no point name survives in the measured `gx-bench` binary; `gx-ledger` refuses a point that is compiled out.
 
 Template for a compile-time rule: one scenario on a real card by Oracle id, and

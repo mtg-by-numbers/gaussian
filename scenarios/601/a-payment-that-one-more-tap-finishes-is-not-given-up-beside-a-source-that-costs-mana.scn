@@ -1,9 +1,8 @@
 # CR 601.2g, 602.2b, 118.3: a creature has "{1}: Add {G}" and an ability that costs {R}{G} and its
 # own sacrifice. The one red mana went into the creature's own mana ability, so the pool holds {G}.
-# Another creature can still tap itself and this one for {R}. The window's count gives this creature
-# to the land instead and finds no payment. Which mana a "{1}: Add" ability takes is the engine's
-# choice and can be the one the total needs, so the way out stays listed beside it.
-scenario a-payment-can-be-given-up-while-a-source-that-costs-mana-may-take-the-wrong-unit
+# Another creature can still tap itself and this one for {R}, and that finishes the payment. No mana
+# ability that costs mana is needed for it, so the window lists that answer and no way out.
+scenario a-payment-that-one-more-tap-finishes-is-not-given-up-beside-a-source-that-costs-mana
 cites 601.2g
 source cr-rule 601.2g
 seats 2
@@ -32,12 +31,13 @@ p1 activate @given ability 1
 [expect]
 decision p1 choose
 offered activate @tapper 0
-offered choose abandon
+not-offered choose abandon
 
 [actions]
-p1 choose abandon
+p1 activate @tapper ability 0
+p1 choose @given
+p1 choose done
 
 [expect]
-decision p1 priority
-zone @given battlefield
-untapped @given
+zone @given graveyard
+pool p1 0
