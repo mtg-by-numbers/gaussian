@@ -198,7 +198,7 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         .iter()
         .fold(1u32, |n, p| n.saturating_mul(p.options().into()));
     let by_x = spell.targets.iter().any(|t| t.filter.reads_x());
-    if ways > WAYS || unread(cx, spell, slot, alt, by_x) {
+    if ways > WAYS || unread(cx, active, spell, slot, (alt, by_x)) {
         return Ok(false);
     }
     let up_to = prog.up_to_targets(spell.routine);
@@ -265,17 +265,19 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 }
 
 /// Whether a number of targets is chosen first, or an alternative cost bounds an X by its own part
-/// (CR 107.3a): the search does not read these, and the spell is offered as before.
+/// (CR 107.3a), or the best X may be a higher one than the least (CR 202.3e): the search does not
+/// read these, and the spell is offered as before.
 fn unread<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
     spell: &Spell<'_>,
     slot: u16,
-    alt: bool,
-    by_x: bool,
+    (alt, by_x): (bool, bool),
 ) -> bool {
     let prog = cx.env.derive.prog;
     prog.target_counts(spell.routine) != 0
         || prog.run_word(spell.routine) != 0
+        || (spell.x != 0 && active.by_value(prog))
         || (alt && (by_x || feasible_x::alt_leg(cx.g, prog, slot).is_some()))
 }
 

@@ -123,6 +123,18 @@ impl<'a> Asking<'a> {
         })
     }
 
+    /// [`Self::of`] for a decision before X is announced: `None` too when a modifier reads the mana
+    /// value that X raises (CR 202.3e), since the total may then be lower with a higher X.
+    fn before_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        f: FrameRef,
+        o: ObjRef,
+        spell: &'a Spell<'a>,
+    ) -> Option<Self> {
+        let q = Self::of(cx, f, o, spell)?;
+        (spell.x == 0 || !q.active.by_value(cx.env.derive.prog)).then_some(q)
+    }
+
     /// Whether no targets for the places `range` can be paid for once `more` and `life` are owed.
     fn refuses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
@@ -196,7 +208,7 @@ pub(in crate::control::cast) fn asks<
     f: FrameRef,
     (o, spell): (ObjRef, &Spell<'_>),
 ) -> bool {
-    Asking::of(cx, f, o, spell).is_some()
+    Asking::before_x(cx, f, o, spell).is_some()
 }
 
 /// Of the modes `can`, a bit each, those to offer beside the modes `chosen` (CR 700.2a). `done`:
@@ -214,7 +226,7 @@ pub(in crate::control::cast) fn modes<
     (chosen, can): (u32, u32),
     done: bool,
 ) -> Result<u32, StepError> {
-    let Some(mut q) = Asking::of(cx, f, o, spell) else {
+    let Some(mut q) = Asking::before_x(cx, f, o, spell) else {
         return Ok(can);
     };
     let prog = cx.env.derive.prog;
@@ -237,7 +249,7 @@ pub(in crate::control::cast) fn modes<
 }
 
 /// The highest X to offer, at most `hi` (CR 107.3a): a higher one only costs more, so each no
-/// holds for all above it.
+/// holds for all above it. Where a modifier reads the mana value that is not so, and `hi` stays.
 #[inline(never)]
 pub(in crate::control::cast) fn most_x<
     J: Journal,
@@ -255,7 +267,7 @@ pub(in crate::control::cast) fn most_x<
     if alt || spell.x == 0 || hi == 0 {
         return Ok(hi);
     }
-    let Some(mut q) = Asking::of(cx, f, o, spell) else {
+    let Some(mut q) = Asking::before_x(cx, f, o, spell) else {
         return Ok(hi);
     };
     let Some(at) = q.places(cx) else {

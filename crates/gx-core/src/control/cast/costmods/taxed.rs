@@ -22,6 +22,7 @@ pub(in crate::control::cast) mod whole;
 use core::ops::Range;
 
 use gx_prog::costmod::{CostMod, flag as mods};
+use gx_prog::filter::atom;
 use gx_prog::spell::{FlexPip, Pips, Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -32,7 +33,7 @@ use super::super::announce::mode_of;
 use super::super::candidates::listed;
 use super::super::modes::target_range;
 use super::super::origin::target_match::{Records, passes, records};
-use super::super::{FLAGS, SLOT_BASE, flag, total};
+use super::super::{FLAGS, MAX_MODES, SLOT_BASE, flag, total};
 use super::targeting::{Delta, Hits};
 use super::{Active, Listing};
 use crate::control::activate::{SLOT_WORDS, bits};
@@ -105,6 +106,20 @@ impl Active {
     fn eases(&self) -> bool {
         self.by_target & LESS != 0
     }
+
+    /// Whether a row reads the mana value of the spell, which an X not announced yet raises (CR
+    /// 202.3e): a higher X can then cost less, and nothing asked at a lower one holds for it.
+    fn by_value(&self, prog: &dyn Program) -> bool {
+        // Engine point (CR 202.3e, wrong): what the total is at X = 0 is taken for every X.
+        !gx_state::mutant::on("target-tax-value-without-x")
+            && self.rows.iter().take(self.n).any(|r| {
+                let m = prog.cost_mods(r.card, r.meta & 15);
+                m.get(usize::from(r.meta >> 4)).is_some_and(|m| {
+                    let atoms = m.filter.atoms.iter().take(usize::from(m.filter.atoms_n));
+                    atoms.into_iter().any(|a| a.kind == atom::MANA_VALUE)
+                })
+            })
+    }
 }
 
 /// What the spell's own words take off its cost for the target `v` (CR 601.2c, 601.2f).
@@ -129,6 +144,18 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     d
+}
+
+/// The end of the last place of the modes in `word`; `None` when they have no place.
+fn last_place(prog: &dyn Program, spell: &Spell<'_>, word: u32) -> Option<usize> {
+    let offsets = prog.mode_targets(spell.routine);
+    let n = spell.targets.len().min(8);
+    (0..MAX_MODES)
+        .filter(|m| word >> m & 1 != 0)
+        .map(|m| target_range(offsets, n, m))
+        .filter(|at| !at.is_empty())
+        .map(|at| at.end)
+        .max()
 }
 
 /// The places of the one mode in `word`; `None` for none or more than one.
@@ -335,7 +362,7 @@ fn refused_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let end = if spell.modes == 0 {
         Some(specs.len())
     } else {
-        only_mode(prog, spell, mode_of(cx.g, o)).map(|r| r.end)
+        last_place(prog, spell, mode_of(cx.g, o))
     };
     let last = end == Some(i + 1)
         && prog.target_counts(spell.routine) == 0

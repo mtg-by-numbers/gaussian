@@ -1290,7 +1290,11 @@ number of targets chosen first, and an alternative cost beside a target that rea
 Inside the cast the same search is asked at each announcement before the targets
 (`whole::announced`): a mode, a value of X and a way to pay a hybrid or Phyrexian symbol are left
 out when no choice of targets after them can be paid for, with what is announced already in
-the total, counted once: an X announced before a symbol pays for the target that needs it. When that would leave out every choice, all are listed.
+the total, counted once: an X announced before a symbol pays for the target that needs it.
+When that would leave out every choice, all are listed. An announced X counts in the mana
+value (CR 202.3e), so where a cost modifier reads that of a spell with `{X}` a higher X can
+cost less: neither the listing nor a decision before X is answered asks then
+(`Active::by_value`).
 
 #### Total cost (601.2f)
 

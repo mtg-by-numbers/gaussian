@@ -43,6 +43,10 @@ group! {
     /// The X a target needs is added to a total that holds the X announced already, so a way to pay a
     /// symbol is left out that can be paid (wrong, CR 107.3a, 601.2b, 601.2f; #7049).
     TargetTaxAnnouncedXTwice,
+    /// The cost asked about with a target is the one at X = 0 also where a reduction reads the mana
+    /// value that X raises, so an X or a spell is left out that can be paid (wrong, CR 202.3e,
+    /// 601.2f; #7049).
+    TargetTaxValueWithoutX,
     /// The judge's question leaves out every mana ability whose amount counts the board, so a spell
     /// is listed that they cannot pay for (wrong, CR 106.4, 601.2g, 601.2h; #7049).
     JudgeCountUnread,
@@ -65,6 +69,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetTaxLoneTargetEases, "target-tax-lone-target-eases"),
     (M::TargetTaxAnnouncedUnread, "target-tax-announced-unread"),
     (M::TargetTaxAnnouncedXTwice, "target-tax-announced-x-twice"),
+    (M::TargetTaxValueWithoutX, "target-tax-value-without-x"),
     (M::JudgeCountUnread, "judge-count-unread"),
     (M::JudgeCountTakenToStay, "judge-count-taken-to-stay"),
 ];
@@ -104,6 +109,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TargetTaxUnread,
         &["601.2f"],
         &[
+            "a-real-target-of-the-second-of-two-modes-is-not-offered-when-the-cost-it-adds-cannot-be-paid",
             "a-real-target-whose-added-cost-cannot-be-paid-is-not-offered",
             "a-real-spell-whose-only-target-adds-a-cost-that-cannot-be-paid-is-not-castable",
             "a-real-spell-whose-second-target-adds-a-cost-that-cannot-be-paid-is-not-castable",
@@ -184,6 +190,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-symbol-is-offered-as-mana-when-the-x-announced-before-it-is-in-the-total"],
     ),
     (
+        M::TargetTaxValueWithoutX,
+        &["601.2f"],
+        &[
+            "a-real-x-is-offered-when-the-mana-value-it-makes-lowers-the-cost-of-the-taxed-target",
+            "a-real-spell-is-castable-when-the-x-its-taxed-target-needs-lowers-the-cost-by-its-mana-value",
+        ],
+    ),
+    (
         M::JudgeCountUnread,
         &["601.2f"],
         &[
@@ -214,6 +228,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetTaxLoneTargetEases, "gx-core::control::cast::costmods"),
     (M::TargetTaxAnnouncedUnread, "gx-core::control::cast::costmods"),
     (M::TargetTaxAnnouncedXTwice, "gx-core::control::cast::costmods"),
+    (M::TargetTaxValueWithoutX, "gx-core::control::cast::costmods"),
     (M::JudgeCountUnread, "gx-core::control::activate::question"),
     (M::JudgeCountTakenToStay, "gx-core::control::activate::question"),
 ];
