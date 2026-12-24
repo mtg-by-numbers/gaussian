@@ -1074,9 +1074,12 @@ the pool, the locked total, what the play's own cost still takes (with the life 
 announced as life, CR 107.4f), the seat's mana abilities, and
 the taps and graveyard cards that help to pay for a spell. A mana ability it cannot hold is left
 out and noted (`question::left`): one with a cost of another kind, one that adds an amount
-that is not constant, or returns a permanent to the hand, where it could be discarded. It asks
+that is not constant, or returns a permanent to the hand, where it could be discarded. So is one
+with a condition (CR 602.5b) once something can leave its zone (`left::OFF`): a yes then needs no
+such ability, and there is no certain no. A type that another ability of its source adds without a
+condition stays. It asks
 nothing at all (`question::Skip`) for a cast with a spliced card, a cost of its own of another
-kind, a condition that something leaving could change (CR 602.5b), a replacement of the mana, or
+kind, a condition that reads its own source, a replacement of the mana, or
 more objects than the arrays hold. An object the payment already tapped to help pay is given up
 for no mana, while its own abilities still work (CR 601.2g, 601.2h).
 
