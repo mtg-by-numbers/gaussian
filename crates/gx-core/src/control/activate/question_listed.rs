@@ -22,9 +22,6 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 ) -> Result<(), Skip> {
     let prog = cx.env.derive.prog;
     let ab = ability_of(cx.g, &*cx.d, prog, slot, i).ok_or(Skip::NoPlay)?;
-    if flex::any(&ab) {
-        return Err(Skip::Hybrid);
-    }
     if ab
         .costs
         .iter()
@@ -37,11 +34,12 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         return Err(Skip::Leg(leg::X_MANA));
     }
     let reduced = |l: &Leg| matches!(l.kind, leg::REDUCE_EACH | leg::REDUCE_IF);
-    let total = if ab.costs.iter().any(reduced) || costs::reduce::is_boast(&ab) {
+    let mut total = if ab.costs.iter().any(reduced) || costs::reduce::is_boast(&ab) {
         costs::reduce::cost(cx, seat, slot, &ab)
     } else {
         ab.cost
     };
+    a.add_symbols(flex::symbol_legs(&ab), &mut total)?;
     let admit = crate::control::admit::listing(cx, seat, slot, Some(&ab))?;
     a.set_total(total, admit);
     own(

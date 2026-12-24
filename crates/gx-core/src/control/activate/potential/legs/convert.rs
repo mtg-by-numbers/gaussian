@@ -539,6 +539,8 @@ pub(super) fn mark_claimed(
             let has_mana = act_sets::has_mana(v, usize::from(c));
             if all || u8::from(has_mana) * (1 + u8::from(c != slot)) == pass {
                 pools.mark(kind, c, slot);
+                let n = if has_mana { u8::MAX } else { 1 };
+                pools.helpers = pools.helpers.saturating_add(n);
                 rem -= 1;
             }
         }

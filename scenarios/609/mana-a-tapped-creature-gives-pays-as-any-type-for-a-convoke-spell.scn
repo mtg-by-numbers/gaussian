@@ -1,0 +1,30 @@
+# Creature spells may be paid with mana of any type (CR 609.4b). The only mana
+# is {B}, made by a green creature that taps another one, and no creature is
+# white to convoke. A {W} creature spell with convoke is castable and a {W}
+# sorcery with convoke is not (CR 601.2h, 702.51a).
+scenario mana-a-tapped-creature-gives-pays-as-any-type-for-a-convoke-spell
+cites 609.4b
+source cr-rule 609.4b
+seats 2
+format duel
+tag cast mana convoke
+def "Pollen Maker" creature 5/5 colour G cost {G} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature"
+def "Plain Bear" creature 5/5
+def "Lens of Spectrum" enchantment player-rule play-from-top "creature" look any-mana
+def "Shared Beast" creature 4/4 colour W cost {W} convoke
+def "Shared Psalm" sorcery cost {W} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Lens of Spectrum" as @lens
+card p1 battlefield "Pollen Maker" as @pollen
+card p1 battlefield "Plain Bear" as @bear
+card p1 hand "Shared Beast" as @beast
+card p1 hand "Shared Psalm" as @psalm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @beast
+not-castable @psalm

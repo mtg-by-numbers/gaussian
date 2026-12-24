@@ -12,6 +12,7 @@ use gx_state::zone;
 
 use super::super::super::question::{Asked, Skip, left};
 use super::super::super::{Ctx, GameStore, admit, commander};
+use super::super::costmods::eased::Price;
 use super::super::{convoke, costmods, mode_cost, origin, required_cost, total};
 
 /// Casting records that are another way to cast the card: they only add to what can be paid.
@@ -22,11 +23,13 @@ const OTHER_WAY: u32 = record::FLASHBACK
     | record::ESCAPE
     | record::YARD_COST;
 
-/// The cast of face `face` of the card in `slot`, where it is, its cost paid the `way`-th way.
+/// The cast of face `face` of the card in `slot`, where it is, its cost paid the `way`-th way, at
+/// the price that targets like `price` make, if the caller says.
 pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, face, way): (u16, u8, u8),
+    price: Option<Price>,
     a: &mut Asked,
 ) -> Result<(), Skip> {
     let prog = cx.env.derive.prog;
@@ -38,9 +41,6 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     }
     let recs = prog.casting(card, face);
     let spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
-    if !prog.flex_pips(card, face).is_empty() {
-        return Err(Skip::Hybrid);
-    }
     let special = record::FLASH_FOR | record::PER_TARGET;
     if recs.iter().any(|c| c.flags & special != 0)
         || (cx.env.has_mode_costs && mode_cost::face(prog, card, face))
@@ -53,6 +53,7 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     }
     let choice = recs.iter().find(|c| c.choice());
     let mut spell = spell;
+    a.add_symbols(prog.flex_pips(card, face).iter().copied(), &mut spell.cost)?;
     let mut own = required_cost::additional_leg(prog, cx.g, slot, face);
     match (choice, way) {
         (Some(c), 0) => own = Some(c.alt),
@@ -69,7 +70,7 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     } else {
         0
     };
-    priced(cx, seat, (slot, card, face), (&spell, tax), own, a)
+    priced(cx, seat, (slot, card, face), (&spell, tax, price), own, a)
 }
 
 /// The total of `spell`, `tax` more, as `costmods::pays_with` locks it (CR 601.2f, 903.8, 118.7),
@@ -78,7 +79,7 @@ pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, card, face): (u16, u16, u8),
-    (spell, tax): (&Spell<'_>, u8),
+    (spell, tax, price): (&Spell<'_>, u8, Option<Price>),
     own: Option<Leg>,
     a: &mut Asked,
 ) -> Result<(), Skip> {
@@ -88,11 +89,15 @@ pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if more {
         return Err(Skip::Special);
     }
-    if less {
+    if less && price.is_none() {
         a.left |= left::TARGET;
     }
+    let (hits, by) = price.unwrap_or_default();
+    mods.hits = hits;
     let base = total::with_generic(spell.cost, tax);
-    let off = if cx.env.has_casting {
+    let off = if let Some(by) = by {
+        by
+    } else if cx.env.has_casting {
         origin::listed_reduction(cx, seat, slot, (card, face))?
     } else {
         [0; 8]

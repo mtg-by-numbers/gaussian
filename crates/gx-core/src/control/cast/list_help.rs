@@ -144,7 +144,7 @@ impl Shared<'_> {
 }
 
 mod hold;
-pub(super) use hold::{YardHold, cells_only};
+pub(super) use hold::{YardHold, cells_only, moved_differs};
 pub(in crate::control) use hold::{relist_moved, walk_of};
 
 /// Appends `seat`'s cast actions, `code(CAST, operand(slot, face, mode))`

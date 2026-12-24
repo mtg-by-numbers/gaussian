@@ -58,6 +58,8 @@ const DUO: u16 = 18;
 const PAIR: u16 = 19;
 /// A sorcery costing `{1}{B}{G}`.
 const PAIR3: u16 = 20;
+/// A sorcery costing `{R}` and, as its caster chooses, an exiled graveyard card or `{1}`.
+const EITHER: u16 = 21;
 
 const fn leg_of(kind: u8, n: u16, bits: u16) -> Leg {
     let mut f = Filter::ANY;
@@ -75,6 +77,12 @@ const CONVOKE: [Casting; 1] = [Casting {
     flags: flag::TAP_PAY,
     pips: [1, 1, 1, 1, 1, 0, 0, 1],
     per_types: ty::CREATURE,
+    ..Casting::NONE
+}];
+const CHOICE: [Casting; 1] = [Casting {
+    flags: flag::CHOICE,
+    alt: ANY_CARD[0],
+    pips: [0, 0, 0, 0, 0, 0, 0, 1],
     ..Casting::NONE
 }];
 const fn one(colour: u8) -> [u32; 1] {
@@ -95,7 +103,7 @@ impl Program for Book {
             CINDER | EMBER | SERVANT => (ty::CREATURE, 1 << 3),
             VOLE | BIRCH | DRYAD | POLLEN | LOOM => (ty::CREATURE, 1 << 4),
             BODY => (ty::CREATURE, 0),
-            CONV | CONV3 | BLACK | TWO | GREEN | DUO | PAIR | PAIR3 => (ty::SORCERY, 0),
+            CONV | CONV3 | BLACK | TWO | GREEN | DUO | PAIR | PAIR3 | EITHER => (ty::SORCERY, 0),
             _ => return f,
         };
         (f.power, f.toughness, f.name) = (1, 1, u32::from(c));
@@ -107,6 +115,8 @@ impl Program for Book {
     fn casting(&self, card: u16, _: u8) -> &[Casting] {
         if matches!(card, CONV | CONV3) {
             &CONVOKE
+        } else if card == EITHER {
+            &CHOICE
         } else {
             &[]
         }
@@ -121,6 +131,7 @@ impl Program for Book {
             DUO => [0, 0, 0, 0, 1, 0, 0, 1],
             PAIR => [0, 0, 1, 0, 1, 0, 0, 0],
             PAIR3 => [0, 0, 1, 0, 1, 0, 0, 1],
+            EITHER => [0, 0, 0, 1, 0, 0, 0, 0],
             _ => return None,
         };
         let mut s = Spell::EMPTY;
@@ -331,6 +342,39 @@ fn the_payment_chooses_which_creature_the_tap_cost_takes() {
     let w = wrong(&[
         (&[POLLEN, SERVANT, DRYAD], PAIR, &[], true),
         (&[POLLEN, SERVANT, DRYAD], PAIR3, &[], false),
+    ]);
+    assert!(
+        w.is_empty(),
+        "(battlefield, spell, graveyard cards, want): {w:?}"
+    );
+}
+
+/// CR 118.3, 601.2b, 601.2h: the one graveyard card makes `{R}` or pays the additional cost, never
+/// both. The spell is listed when the other way to pay that cost, `{1}`, can be paid beside the
+/// `{R}`, or with a second card (#6755).
+#[test]
+fn a_choice_of_costs_is_listed_when_either_way_pays() {
+    let w = wrong(&[
+        (&[CINDER], EITHER, &[BODY], false),
+        (&[CINDER], EITHER, &[BODY, BODY], true),
+        (&[CINDER, RELIC], EITHER, &[BODY], false),
+        (&[CINDER, RELIC, VOLE], EITHER, &[BODY], true),
+        (&[CINDER, DRYAD], EITHER, &[BODY], true),
+    ]);
+    assert!(
+        w.is_empty(),
+        "(battlefield, spell, graveyard cards, want): {w:?}"
+    );
+}
+
+/// CR 702.51a, 118.3: a creature tapped for another one's mana does not convoke, nor does the one
+/// that makes that mana (#6588 item 1).
+#[test]
+fn a_creature_tapped_for_another_s_mana_does_not_convoke() {
+    let w = wrong(&[
+        (&[POLLEN, DRYAD], CONV, &[], false),
+        (&[POLLEN, DRYAD, VOLE], CONV, &[], true),
+        (&[POLLEN, DRYAD, VOLE], CONV3, &[], false),
     ]);
     assert!(
         w.is_empty(),

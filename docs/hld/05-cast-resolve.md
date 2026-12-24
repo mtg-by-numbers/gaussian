@@ -1042,6 +1042,33 @@ ability to activate and the mana that is to add, with a type for each unit the p
 Where none is found the caller has nothing to do, which says nothing of the payment.
 
 A cost that is one whole or another (a choice of costs, a mode) is one question each.
+So is each way to pay a play's hybrid and Phyrexian symbols (CR 107.4e, 107.4f, 601.2b): the caller
+names the way, and the life it takes is owed with the rest.
+
+**One thing for two costs** (`question::twice`, CR 118.3, 119.4, 601.2h, 602.2b). The walk does not
+hold what the play itself takes, so it can count one hand or graveyard card, one life total or one
+creature for a mana ability and for the cost its mana pays. A yes of the walk is asked of the judge
+where that could be, and only a certain no, for every way to pay, takes the play off the list. That
+is where:
+
+- the play's own cost takes an object, or taps, delve or an effect help to pay it, and the walk
+  met a mana ability that takes an object;
+- the walk met a mana ability that taps other permanents, whatever the play takes;
+- the play's own life and what the mana abilities could take are together more than the seat has;
+- creatures help to pay and a mana ability costs mana: that mana could be a creature's own, for
+  abilities only (CR 106.6).
+
+The judge is not asked where the card's move to the stack changes what a mana ability may take or
+what its condition reads (CR 601.2a), nor where mana pays as another type (CR 609.4b): it knows neither. Where a target could make the
+cast cost less (CR 601.2f) it is asked at each such price (`costmods::eased::prices`), and not at all
+where the X or the number of targets is still to choose, nor for a spell with `{X}` while a modifier
+reads its mana value: a higher X can cost less than the least (CR 202.3e). Every other
+play costs a few tests of what the walk noted.
+
+All ways and prices of a play spend one purse here, half of the play's part of the listing's allowance
+(below). On a full board, where that is less than 16 steps of the search (`twice::STEPS`), nothing is
+asked and the play stays listed. The listing remembers the answer for the card, and for equal cards
+that the play is not refused.
 
 **What an answer is worth** depends on what the question leaves out, and its type says it. Callers
 never see the `judge::Question` itself.
@@ -1061,7 +1088,7 @@ Every caller has a line here, with what its question leaves out that could hurt.
 its line, and asks a `Partial` unless the last column says "nothing".
 
 <details>
-<summary>Every caller: 8 rows</summary>
+<summary>Every caller: 9 rows</summary>
 
 | Caller | Uses | Leaves out that could hurt |
 |---|---|---|
@@ -1072,6 +1099,7 @@ its line, and asks a `Partial` unless the last column says "nothing".
 | a hidden mana ability, and each other one of its source (`activate::sacrifice::judged::{next, rows}`) | yes | nothing; the mana the ability's own cost takes is tried unit by unit |
 | what a mana ability gives up or taps (`activate::sacrifice::judged::dead`) | no | the mana, the life and the use of that ability: `Partial` |
 | the way out of a payment (`activate::sacrifice::judged::pays`, `question::ask::cannot`) | yes, no | nothing |
+| a listed cast or activation that the walk pays for, where one thing could serve two costs (`question::twice`) | no | nothing |
 | an attacker, with its attack cost (`combat::afford`) | yes, no | nothing for a cost of mana alone, the only kind there is: one payable with life has to go into the question. Where a tap could turn off a mana ability in it (CR 602.5b): `Partial` |
 
 **A window's share.** Which object to give up is asked once for each group of equal objects (two that

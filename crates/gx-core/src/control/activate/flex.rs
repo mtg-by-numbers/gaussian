@@ -65,6 +65,12 @@ fn pips<'a>(ab: &'a Ability<'_>, src: &'a [FlexPip]) -> impl Iterator<Item = Fle
         .take(MAX_FLEX)
 }
 
+/// The symbols of `ab`'s own legs, in printed order.
+pub(super) fn symbol_legs(ab: &Ability<'_>) -> impl Iterator<Item = FlexPip> {
+    let own = ab.costs.iter().filter(|l| l.kind == leg::FLEX_PIP);
+    own.map(|l| FlexPip::unpack(l.n))
+}
+
 /// Whether `ab` may have a symbol to announce: a symbol leg, or its source's
 /// mana cost, whose symbols the frame reads.
 pub(super) fn any(ab: &Ability<'_>) -> bool {
@@ -90,6 +96,11 @@ fn symbols(ab: &Ability<'_>, src: &[FlexPip]) -> ([FlexPip; MAX_FLEX], usize) {
         n += 1;
     }
     (buf, n)
+}
+
+/// [`symbols`] of the ability's own legs.
+pub(super) fn own_symbols(ab: &Ability<'_>) -> ([FlexPip; MAX_FLEX], usize) {
+    symbols(ab, &[])
 }
 
 /// The life `ab`'s own life legs cost, the identity leg included (CR 119.4,

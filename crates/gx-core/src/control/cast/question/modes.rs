@@ -47,8 +47,8 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         _ => return Err(Skip::Special),
     };
     let mut spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
-    if printed && !prog.flex_pips(card, face).is_empty() {
-        return Err(Skip::Hybrid);
+    if printed {
+        a.add_symbols(prog.flex_pips(card, face).iter().copied(), &mut spell.cost)?;
     }
     let special = record::FLASH_FOR | record::PER_TARGET;
     let more = prog.casting(card, face);
@@ -73,5 +73,5 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
             own = Some(c.alt);
         }
     }
-    priced(cx, seat, (slot, card, face), (&spell, 0), own, a)
+    priced(cx, seat, (slot, card, face), (&spell, 0, None), own, a)
 }

@@ -5,6 +5,7 @@
 //! direction, a payable action that is not listed (#5170). See `offers/under.rs`.
 //! `offers --boards [--first S] [--seeds N] [--min] [--strict] [--taps|--herd|--hands] [--windows [--judged]]`, `offers --board "BF;HAND;GY;LIFE"`
 //! and `offers --boards-corpus [--per K]`: both directions on seeded boards. See `offers/boards.rs`.
+//! `--memo` with `--boards`: a search enters each position once.
 //! `offers --boards --listed` and `offers --listed-diff BASE HEAD`: what two heads list. See
 //! `offers/listed.rs`.
 

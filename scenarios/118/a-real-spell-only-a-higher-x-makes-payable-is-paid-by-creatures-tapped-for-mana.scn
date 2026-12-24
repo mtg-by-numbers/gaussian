@@ -1,0 +1,41 @@
+# Two real blue creatures each make instants and sorceries of mana value 5 or more cost {1} less
+# (71920c05-7061-4ba5-8903-cffd3d2f85f4), and a third makes noncreature spells cost {1} more
+# (9b7f1d05-707c-4ed3-9f0e-8ced1232c2ee). A real convoke instant of cost {X}{U}{U}{U}{U}
+# (1f7f7765-aeb9-4e47-a6b9-ce823bb29e33) costs 5 with X = 0, and 4 with X = 1 (CR 202.3e, 601.2f).
+# The two blue creatures pay {U} each, an artifact (bdeb440d-a714-40e8-9038-f651e6ae45fb) taps the
+# third for {U}, and {U} is there: four, and nothing is used twice (CR 118.3).
+# That X = 0 cannot be paid does not take the spell off the list.
+scenario a-real-spell-only-a-higher-x-makes-payable-is-paid-by-creatures-tapped-for-mana
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cast cost mana x convoke oracle
+def "Card Red" oracle 71920c05-7061-4ba5-8903-cffd3d2f85f4
+def "Card Tax" oracle 9b7f1d05-707c-4ed3-9f0e-8ced1232c2ee
+def "Card Draw" oracle 1f7f7765-aeb9-4e47-a6b9-ce823bb29e33
+def "Card Lamp" oracle bdeb440d-a714-40e8-9038-f651e6ae45fb
+
+[setup]
+card p1 battlefield "Card Red" as @m0
+card p1 battlefield "Card Red" as @m1
+card p1 battlefield "Card Tax" as @t0
+card p1 battlefield "Card Lamp" as @l0
+card p1 hand "Card Draw" as @h0
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+not-offered amount 0
+offered amount 1
+not-offered amount 2

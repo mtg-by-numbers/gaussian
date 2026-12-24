@@ -12,7 +12,8 @@
 //! `--judged` adds what the payment judge says of the payment in each `WINDOW` and of each option
 //! of each `QUESTION` (05, "The judge"), each once, however often the search meets it. An answer
 //! the search contradicts is a line `WRONG` before its window: a no that some answer completes, a
-//! yes that none does. The run ends with one line `JUDGED WHERE/WHAT COUNT` for each answer, where
+//! yes that none does. A line `TRAP` is a window that no answer finishes and that does not offer
+//! to give the payment up. The run ends with one line `JUDGED WHERE/WHAT COUNT` for each answer, where
 //! `WHERE` is `window` or `option`: `yes`, `no`, `unknown/WHY/LEFT` with the bits of
 //! `question::left`, `skip/WHY` for a question not asked; and `JUDGED most N`, the most payments
 //! one search asked about. Runs over different seeds add up (`most` does not):
@@ -45,6 +46,8 @@ pub struct Window {
     pub dead: Vec<u32>,
     /// The budget ended the search, or only a forbidden order completes it.
     pub open: Vec<u32>,
+    /// It offers to give the payment up.
+    pub leaves: bool,
     /// What the judge says of the payment, or of each option of a question about one unit.
     pub said: Vec<Said>,
 }
@@ -98,6 +101,7 @@ pub fn of_play(
             done: vec![],
             dead: vec![],
             open: vec![],
+            leaves: false,
             said: if judged && (mana || question) {
                 here.told()
             } else {
@@ -106,6 +110,7 @@ pub fn of_play(
         };
         for (k, &c) in list.iter().enumerate() {
             if matches!(operand::decode(c), operand::Action::Abandon) {
+                w.leaves = true;
                 continue;
             }
             if mana && undone(here, work, (&d, &list), k as u16) {
@@ -176,7 +181,7 @@ pub fn run(
             .join(",")
     };
     let (mut tally, mut most) = (BTreeMap::<String, u64>::new(), 0);
-    let (mut boards, mut windows, mut n) = (0u64, 0u64, [0u64; 3]);
+    let (mut boards, mut windows, mut n, mut traps) = (0u64, 0u64, [0u64; 3], 0u64);
     for seed in seeds {
         let Some((shapes, found)) = of_board(pool, c, seed, (budget, judged)) else {
             continue;
@@ -200,6 +205,11 @@ pub fn run(
                     );
                 }
             }
+            // Nothing finishes the payment and nothing gives it up (CR 601.2h, 734.1).
+            if !w.question && !w.leaves && w.done.is_empty() && w.open.is_empty() {
+                traps += 1;
+                println!("TRAP {seed} {play:x} [{}]", hex(&w.path));
+            }
             println!(
                 "{kind} {seed} {play:x} [{}] done={} dead={} open={}",
                 hex(&w.path),
@@ -210,7 +220,7 @@ pub fn run(
         }
     }
     println!(
-        "offers --windows: boards={boards} windows={windows} done={} dead={} open={}",
+        "offers --windows: boards={boards} windows={windows} done={} dead={} open={} traps={traps}",
         n[0], n[1], n[2]
     );
     if judged {

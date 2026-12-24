@@ -12,6 +12,7 @@
 
 use core::mem::offset_of;
 
+use gx_blob::StoreCodec as _;
 use gx_core::control::cast::autopay;
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::step::id::MAIN1;
@@ -27,7 +28,7 @@ use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
-use gx_state::store::d04_control_stack::FrameGame;
+use gx_state::store::d04_control_stack::{FrameGame, FrameTurn};
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::features::Features;
@@ -641,6 +642,21 @@ impl Arena for Hand {
         let card = self.g.slots[usize::from(slot)].card;
         (self.book.ability(card, 0, ability))
             .is_some_and(|a| autopay::mechanical_admit(&a, u128::MAX) != 0)
+    }
+    fn key(&mut self) -> Option<(u128, usize)> {
+        let mut g = self.g.clone();
+        for r in [
+            offset_of!(FrameGame, forced)..offset_of!(FrameGame, reserve),
+            offset_of!(FrameGame, ring)..FrameGame::SIZE,
+        ] {
+            g.frames[r].fill(0);
+        }
+        // The turn's count of answers (CR 733.3).
+        let n = FrameGame::SIZE + offset_of!(FrameTurn, choices);
+        g.frames[n..n + 2].fill(0);
+        let mut out = vec![0; 1 << 20];
+        let n = g.encode(&mut out).ok()?;
+        Some((gx_blob::codec::hash(&out[..n]), n))
     }
     fn same(&self, other: &Self) -> bool {
         // The loop detection's counters (CR 733.4), which an undone cast resets, are no part of

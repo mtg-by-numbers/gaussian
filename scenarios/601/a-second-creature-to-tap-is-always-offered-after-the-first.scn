@@ -1,4 +1,4 @@
-# An ability costs {1}{R}{G}, {T} and "tap an untapped creature", with {R} in the pool. In its payment
+# An ability costs {1}{R}{G}, {T} and "tap an untapped creature", with {R}{R} in the pool. In its payment
 # window Card C taps two creatures for {R}{R}. Card E is not listed for that: without its {G} the total
 # cannot be paid. The source is no candidate either, since its own cost taps it. Every question has an
 # answer (CR 601.2g, 602.2b): Card D, then Card B. After that no creature is left for the ability's own
@@ -23,7 +23,7 @@ card p1 battlefield "Card D" as @d
 card p1 battlefield "Card E" as @e
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
-mana p1 {R}
+mana p1 {R}{R}
 turn p1 main1
 priority p1
 

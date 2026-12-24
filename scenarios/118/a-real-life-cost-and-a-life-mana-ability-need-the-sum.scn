@@ -1,0 +1,23 @@
+# An ability costs {B} and 2 life and the only land makes {B} for 1 life. At 2
+# life the two costs cannot both be paid (CR 119.4, 118.3, 602.2b), so the
+# ability is not offered (#6761).
+scenario a-real-life-cost-and-a-life-mana-ability-need-the-sum
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cost mana life oracle
+def "Card A" oracle 1ff62220-be95-4901-b8d8-812b9a1a1b0a
+def "Card B" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+
+[setup]
+life p1 2
+card p1 battlefield "Card A" as @altar
+card p1 battlefield "Card B" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @altar 0

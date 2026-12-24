@@ -14,13 +14,16 @@
 //! potential is only computed for a cost the full one pays: paying is
 //! monotone in the supply, so the full potential rules an ability out first.
 
-use gx_prog::spell::{Ability, leg};
+use gx_prog::spell::{Ability, Leg, leg};
+use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{
     Ctx, GameStore, Met, StepError, costs, held, try_potential_into_without_life, try_potential_met,
 };
+use crate::control::question::{self, twice};
+use crate::legal::{class, code};
 use crate::mana::{self, Supply};
 use gx_state::zone::{self, status};
 use gx_view::act_sets;
@@ -104,11 +107,11 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 
 /// [`pays`], but a mana ability with a mana cost and no `{T}` is tested where
 /// it stands ([`fed::pays`], CR 605.3a, 113.7a): a payment window may let one
-/// in that its own window pays.
-#[inline]
+/// in that its own window pays. Nothing `ab`, at place `at`, takes pays twice ([`counted_twice`]).
+#[inline(always)]
 pub(super) fn pays_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot): (u8, u16),
+    (seat, slot, at): (u8, u16, u8),
     ab: &Ability<'_>,
     af: &mut Afford,
 ) -> Result<bool, StepError> {
@@ -118,7 +121,99 @@ pub(super) fn pays_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if fed::shaped(ab) {
         return fed::pays(cx, (seat, slot), ab, af);
     }
-    pays_non_zero(cx, seat, slot, ab, af)
+    Ok(pays_non_zero(cx, seat, slot, ab, af)? && !counted_twice(cx, (seat, slot, at), ab, af))
+}
+
+/// Whether the walk pays for `ab`, at place `at` (its index plus one) of the object in `slot`, only
+/// with something its own cost or another mana ability takes too (CR 118.3, 119.4;
+/// `question::twice`): the judge, asked where a mana ability could want the same thing, surely says
+/// no.
+#[inline(always)]
+pub(super) fn counted_twice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16, u8),
+    ab: &Ability<'_>,
+    af: &Afford,
+) -> bool {
+    // The pool alone paid where no potential was walked.
+    let Some((_, met)) = &af.pot else {
+        return false;
+    };
+    let looked = met.looked_any();
+    let own = |l: &Leg| {
+        matches!(
+            l.kind,
+            leg::LIFE | leg::FLEX_PIP | spell_legs::MANA_COST_OF_SOURCE
+        ) || (looked && question::how(l.kind).is_some())
+    };
+    ((looked && met.taps_twice()) || ab.costs.iter().any(own)) && counted_slow(cx, at, ab, met)
+}
+
+#[cold]
+#[inline(never)]
+fn counted_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, at): (u8, u16, u8),
+    ab: &Ability<'_>,
+    met: &Met,
+) -> bool {
+    let Some(i) = at.checked_sub(1).filter(|_| !ab.mana) else {
+        return false;
+    };
+    let takes = ab
+        .costs
+        .iter()
+        .fold(twice::Takes::default(), twice::Takes::and);
+    if takes.life == 0
+        && !super::flex::any(ab)
+        && met
+            .helped()
+            .is_some_and(|w| idle_pay(cx, (seat, slot), ab, w))
+    {
+        return false;
+    }
+    let (symbols, n) = super::flex::own_symbols(ab);
+    let symbols = symbols.get(..n).unwrap_or(&[]);
+    if (ab.cost == [0; 8] && n == 0) || !takes.and_symbols(symbols).shared(cx, seat, Some(met)) {
+        return false;
+    }
+    let own = takes.n + u32::from(ab.tap);
+    !(n == 0 && twice::Sure::of(cx, seat, (None, false)).pay(&ab.cost, own))
+        && twice::purse(cx, seat).is_some_and(|mut purse| {
+            let play = code(class::ACTIVATE, super::operand(slot, i));
+            twice::refuses(cx, seat, play, symbols, None, &mut purse)
+        })
+}
+
+/// Whether all that the cost of `ab` of `slot` takes is permanents to tap, with enough that make no
+/// mana for it and for `wanted` more.
+fn idle_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    wanted: u32,
+) -> bool {
+    let mut legs = ab.costs.iter().filter(|l| question::how(l.kind).is_some());
+    let Some(l) = legs.next() else {
+        return false;
+    };
+    if l.kind != leg::TAP_UNTAPPED || legs.next().is_some() {
+        return false;
+    }
+    let need = wanted.saturating_add(l.n.into());
+    // The first few candidates are enough: with none to spare among them the judge is asked.
+    [need.saturating_add(1), 8].into_iter().any(|most| {
+        let (mut set, mut n) = ([0u16; 8], 0);
+        costs::each_unordered(cx, l, (seat, slot, false, None, None), |c| {
+            if let Some(e) = set.get_mut(n) {
+                (*e, n) = (c, n + 1);
+            }
+            n < 8 && (n as u32) < most
+        });
+        let v = cx.d.view();
+        let idle = |c: &&u16| **c != slot && !act_sets::has_mana(&v, usize::from(**c));
+        set.iter().take(n).filter(idle).count() as u32 >= need
+    })
 }
 
 #[inline(never)]

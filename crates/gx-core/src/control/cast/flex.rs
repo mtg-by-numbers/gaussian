@@ -693,6 +693,7 @@ pub(super) fn listing_plain<
         (&[0; 8], red, &[0; 8]),
         command,
     )?;
+    memo.helped |= ok;
     if !command {
         memo.note_paid(id.1, id.2, ok);
     }

@@ -42,6 +42,10 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     if ab.mana || flags & flag::COST_ONLY != 0 {
         return Err(Skip::Frame);
     }
+    for i in 0..ab.costs.len() {
+        let life = flex::life_at(cx, f, &ab, i);
+        a.owes_life(life);
+    }
     let who = costs::who(cx, f, &ab);
     own(cx, who, &ab, a)
 }
@@ -82,6 +86,8 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
                 a.add_own(Take { how: away, ..me })?
             }
             leg::LIFE => a.owes_life(l.n),
+            // Their mana is in the total, their life taken by the caller (CR 107.4f).
+            leg::FLEX_PIP => {}
             _ if passive(l) => {}
             k => {
                 let how = how(k).ok_or(Skip::Leg(k))?;

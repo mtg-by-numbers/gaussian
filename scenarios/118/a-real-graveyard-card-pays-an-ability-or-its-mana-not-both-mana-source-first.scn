@@ -1,0 +1,27 @@
+# An ability costs {1}{B}, {T} and a creature card exiled from the graveyard;
+# a creature exiles a graveyard card for one mana of any colour, and there is
+# one land. The same board with the land and the mana creature entered first:
+# the one card still cannot pay both (CR 118.3, 602.2b) (#6755).
+scenario a-real-graveyard-card-pays-an-ability-or-its-mana-not-both-mana-source-first
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cost mana oracle
+def "Card A" oracle e5c15ef5-6795-40c2-a131-a73f74142314
+def "Card B" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card D" oracle 000d5588-5a4c-434e-988d-396632ade42c
+
+[setup]
+card p1 battlefield "Card C" as @land
+card p1 battlefield "Card B" as @druid
+card p1 battlefield "Card A" as @knight
+card p1 graveyard "Card D" as @only
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @knight 0

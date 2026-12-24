@@ -28,7 +28,7 @@ use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 use super::super::{Ctx, FrameRef, GameStore, StepError, stall};
 use super::Listing;
 pub(super) mod by_x;
-pub(super) mod eased;
+pub(in crate::control) mod eased;
 mod targeting;
 pub(super) mod taxed;
 pub(super) mod typed;
@@ -78,7 +78,7 @@ pub(super) struct Active {
     /// Whether a target can make a spell cost more, and less ([`taxed::kind`]).
     by_target: u8,
     /// Per row, how often a `flag::TARGETING` one applies for the spell's targets (CR 601.2f).
-    hits: targeting::Hits,
+    pub(super) hits: targeting::Hits,
 }
 
 /// How many times the pips of `m` apply (CR 601.2f), or `None` when they
@@ -289,6 +289,15 @@ impl Active {
     /// Whether no modifier applies.
     pub(super) fn is_empty(&self) -> bool {
         self.n == 0
+    }
+
+    /// Whether some modifier lets permanents help to pay for spells (CR 702.51a).
+    pub(super) fn grants(&self, prog: &dyn Program) -> bool {
+        self.rows.iter().take(self.n).any(|r| {
+            let mods = prog.cost_mods(r.card, r.meta & 15);
+            mods.get(usize::from(r.meta >> 4))
+                .is_some_and(|m| m.grant != 0)
+        })
     }
 
     /// The (increase, reduction, coloured-only reduction) pips of the
@@ -753,6 +762,12 @@ fn pays_at_x<
     pays_as(cx, memo, seat, at, spell, how)
 }
 
+/// Whether the object in `slot` is in the graveyard of `seat`.
+fn in_graveyard<G: GameStore>(g: &mut G, seat: u8, slot: u16) -> bool {
+    let s = g.regions().slots.get(usize::from(slot));
+    s.is_some_and(|s| s.zone == gx_state::zone::graveyard(usize::from(seat)))
+}
+
 /// [`pays`] for the targets the cost modifiers hold, none in a listing. `own`: the spell's own
 /// reduction, when it is not the one a listing reads.
 #[inline(never)]
@@ -798,14 +813,8 @@ pub(super) fn pays_as<
         opt.face_down,
         own,
     );
-    let in_yard = has_casting
-        && super::delve::has_delve(prog, card, face)
-        && cx
-            .g
-            .regions()
-            .slots
-            .get(usize::from(slot))
-            .is_some_and(|s| s.zone == gx_state::zone::graveyard(usize::from(seat)));
+    let in_yard =
+        has_casting && super::delve::has_delve(prog, card, face) && in_graveyard(cx.g, seat, slot);
     let skip_memo = opt.command
         || in_yard
         || (!opt.printed_cost && !gx_state::mutant::on("other-ways-answer-kept"))
@@ -823,6 +832,7 @@ pub(super) fn pays_as<
             (opt.command, grants),
         )
     {
+        memo.helped |= ok;
         if !skip_memo {
             memo.note_paid(card, face, ok);
         }
@@ -841,6 +851,7 @@ pub(super) fn pays_as<
                 &total,
                 admit,
             )?);
+    memo.helped |= grants != 0;
     if !skip_memo {
         memo.note_paid(card, face, ok);
     }

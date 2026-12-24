@@ -1,0 +1,29 @@
+# A convoke spell costs {4}{B}. One creature turns {1} into {R} or {W},
+# another makes {C}{U} for abilities only, and there is one land. The
+# restricted creature taps for the filter or for convoke, never for both (CR
+# 702.51a, 106.6, 601.2h): the spell is not castable (#6763).
+scenario a-real-creature-convokes-or-makes-restricted-mana-not-both
+cites 118.3 106.6
+source cr-rule 118.3
+seats 2
+format duel
+tag cost mana convoke oracle
+def "Card A" oracle 84a666a0-e453-4b34-815c-48dbfc9b4f4b
+def "Card B" oracle 215fd0b4-5817-4335-a0ed-1694e44bde41
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card D" oracle 5307a61f-2142-4e12-8329-ceb729f6eb79
+def "Card E" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card A" as @filter
+card p1 battlefield "Card B" as @restricted
+card p1 battlefield "Card C" as @land
+card p1 hand "Card D" as @spell
+card p2 battlefield "Card E" as @target
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell
