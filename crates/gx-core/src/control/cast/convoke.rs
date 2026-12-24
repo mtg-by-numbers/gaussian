@@ -32,7 +32,7 @@ use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::{Event, EventKind, mana as unit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
+use gx_state::store::{ObjRef, d06_layers::ChEntry};
 use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
@@ -50,6 +50,7 @@ mod beside;
 mod forage;
 mod grant;
 mod kept;
+pub(in crate::control) mod losing;
 pub(crate) mod spent;
 mod split;
 pub(crate) use assign::{Ops, convoked_by, convoked_count};
@@ -194,30 +195,50 @@ pub(super) fn each_help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     seat: u8,
     mut f: impl FnMut(u16, u8),
 ) -> Result<(), StepError> {
+    let check_tap = pull_tap_repl(cx)?;
+    let mut open = SlotWalk::empty();
+    each_untapped(cx, tp, seat, |slot, _| open.insert(slot))?;
+    let (records, n) = grant::collect(cx.env.derive.prog, tp);
+    let recs = records.get(..n).unwrap_or(&[]);
+    while let Some(slot) = open.pop() {
+        if !(check_tap && tap_prohibited(cx, slot)) {
+            let e = chars::get(&cx.d.view(), slot.into());
+            f(slot, e.map_or(0, |e| allowed(recs, &e)));
+        }
+    }
+    Ok(())
+}
+
+/// [`each_help`] in no fixed order, and also those that an effect forbids to tap.
+fn each_untapped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    tp: TapPay,
+    seat: u8,
+    mut f: impl FnMut(u16, u8),
+) -> Result<(), StepError> {
     let (records, n) = grant::collect(cx.env.derive.prog, tp);
     let recs = records.get(..n).unwrap_or(&[]);
     if recs.is_empty() {
         return Ok(());
     }
-    let check_tap = pull_tap_repl(cx)?;
     cx.pull(ViewId::Chars)?;
-    for slot in 0..cx.g.regions().slots.len() as u16 {
-        let i = usize::from(slot);
-        let r = cx.g.regions();
-        let open = r.slots.get(i).is_some_and(|s| {
-            s.zone == zone::battlefield(r.n)
-                && s.status & (status::TAPPED | status::PHASED_OUT) == 0
-        });
-        let v = cx.d.view();
-        let pips = match chars::get(&v, i).filter(|e| open && e.controller() == seat) {
-            Some(e) => allowed_pips(recs, chars::types(&e), chars::colours(&e)),
-            None => 0,
-        };
-        if pips != 0 && !(check_tap && tap_prohibited(cx, slot)) {
+    let (r, v) = (cx.g.regions(), cx.d.view());
+    for &slot in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
+        let s = r.slots.get(usize::from(slot));
+        let up = s.is_some_and(|s| s.status & (status::TAPPED | status::PHASED_OUT) == 0);
+        let e = up.then(|| chars::get(&v, slot.into())).flatten();
+        let pips = e.filter(|e| e.controller() == seat);
+        let pips = pips.map_or(0, |e| allowed(recs, &e));
+        if pips != 0 {
             f(slot, pips);
         }
     }
     Ok(())
+}
+
+/// [`allowed_pips`] of a permanent.
+fn allowed(recs: &[Casting], e: &ChEntry) -> u8 {
+    allowed_pips(recs, chars::types(e), chars::colours(e))
 }
 
 /// Bitmask of pips `0..8` that a permanent of `types` and `colours` may pay

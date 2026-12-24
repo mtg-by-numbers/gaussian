@@ -137,7 +137,7 @@ pub(super) const fn takes_objects(k: u8) -> bool {
 
 /// Whether leg kind `k` is no part of what the activator pays: a limit, a test made as
 /// the activation begins, or a change of the total (CR 602.5b, 601.2f).
-pub(super) const fn no_payment(k: u8) -> bool {
+pub(in crate::control) const fn no_payment(k: u8) -> bool {
     matches!(
         k,
         leg::INSTANT_ONLY

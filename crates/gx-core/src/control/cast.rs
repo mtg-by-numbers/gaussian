@@ -489,7 +489,7 @@ pub(super) fn frame_spell_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     (obj(cx, f), cx.read(f.at as usize + SEAT, 1) as u8)
 }
 
-fn obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> ObjRef {

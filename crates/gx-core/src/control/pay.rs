@@ -37,6 +37,8 @@ use super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepEr
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
 
+pub(super) mod plenty;
+
 const SEAT: usize = offset_of!(CastFrame, seat);
 /// The `DONE` operand that abandons a payment the window can never make:
 /// the payment fails and the frame rolls back to its mark (601.2h, 734.1).
@@ -128,7 +130,16 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let on = !pool_pays(cx, f, seat)? && stuck(cx, f, seat, &bar)?;
         set_stuck(cx, f, on)?;
         // Rule 6: a window of one source of rule 1's shape is not posed.
-        if auto && let Some((slot, i)) = autopay::lone::take(cx, seat, |cx, s| window(cx, f, s))? {
+        let many = auto && plenty::many(cx, f, seat, &bar)?;
+        #[cfg(debug_assertions)]
+        if many && !gx_state::mutant::any() {
+            let lone = autopay::lone::take(cx, seat, |cx, s| window(cx, f, s))?;
+            assert_eq!(lone, None, "two answers said to be listed");
+        }
+        if auto
+            && !many
+            && let Some((slot, i)) = autopay::lone::take(cx, seat, |cx, s| window(cx, f, s))?
+        {
             return activate::begin_auto(cx, seat, slot, i).map(|()| Flow::Continue);
         }
         return Ok(Flow::Decide(Ask {
@@ -332,9 +343,11 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let tap_pay = super::cast::convoke::tap_pay_face(cx, f)?;
             let due = due(cx, f, seat)?;
             let how = (admit, tap_pay);
-            if !activate::try_lists(cx, seat, bar, &t, how, (due.as_ref(), Some(f)), (slot, i))? {
+            let Some(_) =
+                activate::try_lists(cx, seat, bar, &t, how, (due.as_ref(), Some(f)), (slot, i))?
+            else {
                 return Err(StepError::OutOfRange);
-            }
+            };
             activate::begin(cx, seat, slot, i)
         }
         class::CHOOSE if super::cast::delve::is_code(action) => {

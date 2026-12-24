@@ -16,6 +16,7 @@ mod met;
 mod one_pay;
 pub mod proved;
 mod slot;
+pub(crate) mod surely;
 mod word;
 pub(crate) use alts::buckets;
 pub use cells::plain_ability_word;
