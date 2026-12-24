@@ -1,0 +1,51 @@
+# Two creatures enter together, and each lets its controller sacrifice creatures as it enters (CR 702.82a).
+# A creature chosen for the first already leaves in the same event, so it is no choice for the second
+# (CR 614.13a). Each enters with a counter for the creature sacrificed for it.
+scenario a-creature-sacrificed-for-one-permanent-is-no-choice-for-the-next
+cites 614.13a 702.82
+source cr-rule 614.13a
+seats 4
+format commander
+tag replace keyword counter oracle
+def "Card Rise" oracle e5223a09-f732-4747-8914-e6546ab0ef4c
+def "Card Gorger" oracle f2126eb9-892c-4788-95cc-6f3e59f0375d
+def "Card Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card Rise" as @s
+card p2 graveyard "Card Gorger" as @g
+card p3 graveyard "Card Gorger" as @h
+card p1 battlefield "Card Cub" as @c
+card p1 battlefield "Card Cub" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {7}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c
+p1 choose done
+
+[expect]
+decision p1 choose
+not-offered choose @c
+offered choose @d
+offered choose done
+
+[actions]
+p1 choose @d
+
+[expect]
+decision p1 priority main1
+zone @c graveyard
+zone @d graveyard
+counter @g +1/+1 1
+counter @h +1/+1 1

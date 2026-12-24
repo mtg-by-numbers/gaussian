@@ -23,6 +23,7 @@ use super::super::{
 };
 use super::{frame_row, pending_mark};
 use crate::chosen::{AMPLIFY_LINK, DEVOUR_LINK, MARK_PENDING};
+use crate::control::activate::SLOT_WORDS;
 use crate::replace::{self as repl, Rows};
 
 /// The most picks one list takes (rows in a batch are bounded, `repl::MAX_ROWS`).
@@ -63,7 +64,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 }
 
 /// Poses the pick list of mark `link` at row `row` of `f` to `seat` (CR 614.12a):
-/// the candidates are marked once, as it is posed.
+/// the candidates are marked once, as it is posed, and leave out what the batch moves already.
 fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -82,8 +83,9 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         reg: 0,
     };
     let k = cx.read(f.at as usize + o.count(), 2) as usize;
-    // Cards moving in this batch are entering with it (CR 702.38a).
-    let mut moving = [0u64; 8];
+    // What already moves in this batch is no choice: a card that enters with it (CR 702.38a), or a
+    // creature sacrificed for another permanent of it (CR 614.13a).
+    let mut moving = [0u64; SLOT_WORDS / 2];
     for i in 0..k {
         let m = frame_row(cx, f, &o, i);
         if m.event_kind() == Some(K::ZoneMove)
@@ -113,6 +115,8 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     && s.status & status::PHASED_OUT == 0
                     && chars::types(&e) & ty::CREATURE != 0
                     && e.controller() == seat
+                    // Engine point (CR 614.13a): wrong, a creature is chosen for two permanents.
+                    && (free || gx_state::mutant::on("devour-takes-a-creature-twice"))
             }
         };
         if hit {

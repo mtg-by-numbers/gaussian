@@ -11,6 +11,10 @@ group! {
     DevourSacrificeSkipped,
     /// Any card of the hand is offered (wrong, CR 702.38a).
     AmplifyOffersAnyCard,
+    /// A creature sacrificed for one permanent is offered again for the next (wrong, CR 614.13a).
+    DevourTakesACreatureTwice,
+    /// The creatures picked are sacrificed though the permanent left with its owner (wrong, CR 800.4a).
+    DevourSacrificesForACreatureThatLeft,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -18,6 +22,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PickCountersFlat, "devour-counters-flat"),
     (M::DevourSacrificeSkipped, "devour-sacrifice-skipped"),
     (M::AmplifyOffersAnyCard, "amplify-offers-any-card"),
+    (M::DevourTakesACreatureTwice, "devour-takes-a-creature-twice"),
+    (
+        M::DevourSacrificesForACreatureThatLeft,
+        "devour-sacrifices-for-a-creature-that-left",
+    ),
 ];
 
 /// No wrong engine is rule-wide: each is claim-scoped to its scenarios.
@@ -44,6 +53,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.38a"],
         &["amplify-reveals-cards-that-share-a-creature-type"],
     ),
+    (
+        M::DevourTakesACreatureTwice,
+        &["614.13a"],
+        &[
+            "a-creature-sacrificed-for-one-permanent-is-no-choice-for-the-next",
+            "a-permanent-that-devours-takes-nothing-when-every-creature-is-taken",
+        ],
+    ),
+    (
+        M::DevourSacrificesForACreatureThatLeft,
+        &["800.4"],
+        &[
+            "a-creature-is-not-sacrificed-for-one-that-leaves-with-its-owner",
+            "a-creature-taken-for-one-that-leaves-is-a-choice-for-the-next",
+            "a-creature-that-would-be-exiled-instead-is-kept-when-the-one-it-is-sacrificed-for-leaves",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -51,4 +77,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PickCountersFlat, "gx-core::control::replace::entry::devour"),
     (M::DevourSacrificeSkipped, "gx-core::control::replace::entry::devour"),
     (M::AmplifyOffersAnyCard, "gx-core::control::replace::entry::devour"),
+    (M::DevourTakesACreatureTwice, "gx-core::control::replace::entry::devour"),
+    (
+        M::DevourSacrificesForACreatureThatLeft,
+        "gx-core::control::replace",
+    ),
 ];
