@@ -11,8 +11,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::Buffer as _;
 
 use super::{
-    Ctx, Flow, FrameRef, GameStore, Off, StepError, act, choose, load, step_error, suspend_entry,
-    under_mark,
+    Ctx, Flow, FrameRef, GameStore, Off, StepError, act, choose, load, step_error, under_mark,
 };
 use crate::act::entering::chapter::READ_AHEAD_LINK;
 use crate::legal::operand::{OBJECT_BASE, Ref};
@@ -287,6 +286,8 @@ fn own_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         *a = gx_view::repl_index::EMPTY;
     }
+    // A created token's entry is staged (CR 616.1g).
+    super::rebuild::keep_entry(rows, at);
     let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut cx.env.derive, rows, at, None)
         .map_err(|e| step_error(act::ActError::Replace(e), f))?;
     super::carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f))
@@ -373,6 +374,16 @@ fn entry_drop_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     for _ in 0..n {
         rows.remove(row);
     }
+    put_back(cx, f, rows, (batch, cursor))
+}
+
+/// Pops `f` and suspends its batch again, now `rows`, at the same stage and row.
+fn put_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    rows: &Rows<'_>,
+    (batch, cursor): (u16, usize),
+) -> Result<(), StepError> {
     let o = Off::at(G::SLOTS);
     let step = cx.read(f.at as usize + o.step(), 1) as u16;
     under_mark(cx, |cx| {
@@ -476,7 +487,7 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 
 /// Gathers the entry grants again for the object whose type mark `row` was just
 /// answered with `ty` (CR 614.12, 616.1f): a type it takes as it enters can
-/// switch on a grant it did not meet before. The batch goes back into its entry
+/// switch on a grant it did not meet before. The batch goes back into its
 /// stage when a row was added; no question is asked again.
 fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -499,7 +510,7 @@ fn regather_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     (row, ty): (usize, u16),
     rows: &mut Rows<'_>,
 ) -> Result<(), StepError> {
-    let (batch, _cursor) = load(cx, f, rows)?;
+    let (batch, cursor) = load(cx, f, rows)?;
     let changed = crate::act::entering::retype::after_type(
         &mut *cx.g,
         &mut *cx.d,
@@ -511,13 +522,7 @@ fn regather_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if !changed {
         return Ok(());
     }
-    under_mark(cx, |cx| {
-        cx.pop().map_err(act::ActError::Frame)?;
-        suspend_entry::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
-            .map_err(act::ActError::Frame)?;
-        Ok(())
-    })
-    .map_err(|e| step_error(e, f))
+    put_back(cx, f, rows, (batch, cursor))
 }
 
 /// Raises the lore `AddCounters` row after staged mark `row` of `f` (the

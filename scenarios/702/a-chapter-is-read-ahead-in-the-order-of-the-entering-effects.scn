@@ -1,0 +1,38 @@
+# CR 702.155b, 614.12a, 616.1f: a Saga with read ahead asks for its chapter as it
+# enters, so that is ordered with "permanents enter tapped", and the Saga enters
+# with as many lore counters as the number chosen then.
+scenario a-chapter-is-read-ahead-in-the-order-of-the-entering-effects
+cites 702.155b 616.1f
+source cr-rule 702.155b
+seats 2
+format duel
+tag keyword replace counter oracle
+def "Card A" oracle 2b5c62af-af5f-4beb-9688-19604ca46918
+def "Card B" oracle 2c24b7c3-7c90-4109-a4aa-d9cae6febf34
+
+[setup]
+card p1 hand "Card A" as @saga
+card p2 battlefield "Card B" as @still
+mana p1 {3}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @saga
+p1 pass
+p2 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose @still
+[expect]
+decision p1 choose
+zone @saga stack
+[actions]
+p1 choose 1
+[expect]
+zone @saga battlefield
+tapped @saga
+now-counter @saga lore 2

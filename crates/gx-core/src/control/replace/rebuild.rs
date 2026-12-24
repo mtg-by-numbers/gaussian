@@ -618,7 +618,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The entry of the token that row `cursor` creates stays as it is staged (CR 614.12).
-fn keep_entry(rows: &mut Rows<'_>, cursor: usize) {
+pub(super) fn keep_entry(rows: &mut Rows<'_>, cursor: usize) {
     // Engine point (CR 614.12, wrong): the entry is staged once more after a departure.
     if !gx_state::mutant::on("rebuilt-entry-staged-again")
         && let Some(ev) = rows.rows().get(cursor)

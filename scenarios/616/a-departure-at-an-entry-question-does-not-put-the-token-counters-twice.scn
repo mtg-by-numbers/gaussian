@@ -2,8 +2,8 @@
 # of Card A (Oracle id 74f67dcf-5afb-45aa-8d4b-3cdb23f6f2a1), which enters with counters. Card B
 # (Oracle id fd19a009-d1ab-4148-a829-3d4c3af1b0b2) has permanents enter untapped and Card C
 # (Oracle id 2c24b7c3-7c90-4109-a4aa-d9cae6febf34) has them enter tapped, of two opponents. A
-# third opponent leaves while the order is asked: it is asked again, and the token still enters
-# with its counters once.
+# third opponent leaves while the order is asked: it is asked again, with the token's own
+# counters as a third effect, and the token still enters with its counters once.
 scenario a-departure-at-an-entry-question-does-not-put-the-token-counters-twice
 cites 616.1
 source cr-rule 616.1
@@ -47,6 +47,7 @@ decision p1 choose
 
 [actions]
 p1 choose @untaps
+p1 choose @taps
 
 [expect]
 tapped @made

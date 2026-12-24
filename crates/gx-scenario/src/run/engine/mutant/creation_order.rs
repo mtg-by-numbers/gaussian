@@ -101,7 +101,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EntryStagedAgain,
         &["616.1"],
         &[
-            "a-departure-at-an-entry-question-does-not-put-the-token-counters-twice",
+            "a-departure-at-an-entry-question-does-not-put-a-granted-counter-twice",
             "a-departure-at-an-entry-question-does-not-ask-a-land-token-for-two-cards",
         ],
     ),

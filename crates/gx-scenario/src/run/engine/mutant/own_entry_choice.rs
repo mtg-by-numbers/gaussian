@@ -10,12 +10,15 @@ group! {
     OwnEntryChoiceAlwaysLast,
     /// The answer to that choice forgets which effects the entering has met, so one applies again (wrong, CR 614.5).
     OwnEntryChoiceForgetsApplied,
+    /// What a created token does itself as it enters is applied before the other effects, unasked (wrong, CR 616.1e).
+    TokenEntryGoesFirst,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::OwnEntryChoiceAlwaysLast, "own-entry-choice-always-last"),
     (M::OwnEntryChoiceForgetsApplied, "own-entry-choice-forgets-applied"),
+    (M::TokenEntryGoesFirst, "token-entry-goes-first"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -29,8 +32,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.12a", "616.1f"],
         &[
             "a-chosen-riot-is-ordered-with-an-opponents-enters-tapped",
+            "a-chosen-word-is-ordered-with-an-effect-that-taps",
             "a-land-declined-to-reveal-for-after-the-other-effect-stays-tapped",
             "a-land-that-leaves-at-its-reveal-in-the-order-takes-the-question-along",
+            "unleash-is-answered-in-the-order-of-the-entering-effects",
         ],
     ),
     (
@@ -38,10 +43,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["616.1f"],
         &["a-land-declined-to-reveal-for-after-the-other-effect-stays-tapped"],
     ),
+    (
+        M::TokenEntryGoesFirst,
+        &["616.1e", "616.1f"],
+        &[
+            "a-token-that-enters-tapped-is-untapped-by-an-effect-applied-after",
+            "each-doubled-token-orders-its-own-enters-tapped",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::OwnEntryChoiceAlwaysLast, "gx-core::act::entering"),
     (M::OwnEntryChoiceForgetsApplied, "gx-core::control::replace"),
+    (M::TokenEntryGoesFirst, "gx-core::act::entering"),
 ];

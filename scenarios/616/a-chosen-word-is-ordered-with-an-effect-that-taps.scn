@@ -1,0 +1,37 @@
+# CR 607.2m, 614.12a, 616.1f: "as this enters, choose" one of two words is an
+# effect on the entering like "permanents enter tapped": their order is chosen,
+# and the word when the first of them applies.
+scenario a-chosen-word-is-ordered-with-an-effect-that-taps
+cites 616.1f
+source cr-rule 616.1f
+seats 2
+format duel
+tag replace choose oracle
+def "Card A" oracle 40f66e21-5b60-4e42-927d-65397e7ad544
+def "Card B" oracle 2c24b7c3-7c90-4109-a4aa-d9cae6febf34
+
+[setup]
+card p1 hand "Card A" as @siege
+card p2 battlefield "Card B" as @still
+mana p1 {2}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @siege
+p1 pass
+p2 pass
+[expect]
+decision p1 choose
+[actions]
+# 0 is the other effect.
+p1 choose 0
+[expect]
+decision p1 choose
+[actions]
+p1 choose 1
+[expect]
+zone @siege battlefield
+tapped @siege

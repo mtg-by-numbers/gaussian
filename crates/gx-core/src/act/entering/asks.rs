@@ -1,0 +1,251 @@
+//! `gx-core::act::entering::asks`: what an entering object's own text asks its controller, as the
+//! marks that hold the answers, and whether it waits for the order of the effects on the entering
+//! (CR 614.1c, 614.12a, 616.1e, 616.1f).
+//!
+//! Beside another effect the choices are part of the object's own option of the order
+//! (`replace::OWN_ENTRY`): [`Choices::stage`] runs when that option is applied, and phase 1 waits
+//! for the answers ([`chosen::own_asked`]). With no other effect they are staged with the batch and
+//! asked where they always were: a counter's choice before phase 1, any other after it.
+//!
+//! Devour, amplify, tribute and "may enter as a copy" ask more than one question and stay outside
+//! the order (`own::pick_marks`, `copying`; #7134).
+
+use gx_prog::enter::{Entry, flags};
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::zone::{self, Cause, ZoneClass};
+use gx_view::derive::{Buffer, PullCx, Source};
+use gx_view::repl_index;
+
+use super::{chapter, chosen, grant, insert};
+use crate::chosen as link;
+use crate::replace::{ReplError, Rows, probe, result};
+
+/// The marks of [`Choices`], in the order they are asked.
+const LINKS: [u16; 7] = [
+    link::CHOSEN_TYPE_LINK,
+    link::CHOSEN_COLOUR_LINK,
+    link::CHOSEN_WORD_LINK,
+    link::CHOSEN_SIZE_LINK,
+    chapter::READ_AHEAD_LINK,
+    link::RIOT_LINK,
+    link::UNLEASH_LINK,
+];
+
+/// Those of [`LINKS`] that set a counter: outside the order they are asked before phase 1.
+const EARLY: u8 = 0b111 << 4;
+
+/// What the own text of one entering object asks.
+#[derive(Clone, Copy)]
+pub(super) struct Choices {
+    /// Bit `i`: mark [`LINKS`]`[i]`.
+    marks: u8,
+    /// The card a reveal asks for (CR 701.20a).
+    reveal: Option<u32>,
+}
+
+impl Choices {
+    /// The choices of entry `e`; `ahead` for a Saga with read ahead (CR 702.155b), and the card its
+    /// reveal asks for.
+    pub(super) fn of(e: &Entry, ahead: bool, reveal: Option<u32>) -> Self {
+        let asks = [
+            e.flags & flags::CHOOSE_TYPE != 0,
+            e.flags & flags::CHOOSE_COLOUR != 0,
+            e.flags & flags::CHOOSE_WORD != 0,
+            // CR 208.2b: one of the two listed sizes.
+            e.chooses_size(),
+            ahead,
+            e.riot,
+            e.unleash,
+        ];
+        let marks = (asks.iter().rev()).fold(0, |m, &a| m << 1 | u8::from(a));
+        Self { marks, reveal }
+    }
+
+    /// Whether nothing is asked.
+    pub(super) const fn none(self) -> bool {
+        self.marks == 0 && self.reveal.is_none()
+    }
+
+    /// Whether one of them is asked before phase 1 when it is outside the order.
+    pub(super) const fn early(self) -> bool {
+        self.marks & EARLY != 0
+    }
+
+    /// Those that `rows` hold no mark of for `me`, answered or not: a mark there was asked outside
+    /// the order.
+    pub(super) fn unasked(mut self, rows: &[Event], me: u32) -> Self {
+        for (i, &l) in LINKS.iter().enumerate() {
+            if self.marks & 1 << i != 0 && marked(rows, me, l) {
+                self.marks &= !(1 << i);
+            }
+        }
+        self.reveal = (self.reveal).filter(|_| !marked(rows, me, link::REVEAL_LINK));
+        self
+    }
+
+    /// Stages the marks for `me` at row `at`, the counters they set in `acc`; returns the next row.
+    pub(super) fn stage<G: EmitStore + ?Sized>(
+        self,
+        g: &mut G,
+        rows: &mut Rows<'_>,
+        (mut at, batch, me): (usize, u16, u32),
+        acc: &mut grant::Counters,
+    ) -> Result<usize, ReplError> {
+        if let Some(card) = self.reveal {
+            // Every player sees the card (CR 701.20a); declining drops both rows and taps the land.
+            insert(rows, at, chosen::mark_row(batch, me, link::REVEAL_LINK))?;
+            let all = (1u32 << g.regions().n) - 1;
+            let shown = Event::new(K::Reveal, batch).with_a(card).with_b(all);
+            insert(rows, at + 1, shown)?;
+            at += 2;
+        }
+        for (i, &l) in LINKS.iter().enumerate() {
+            if self.marks & 1 << i != 0 {
+                at = stage_mark(rows, (at, batch, me), l, acc)?;
+            }
+        }
+        Ok(at)
+    }
+}
+
+/// Stages mark `l` of `me` at `at`, with the counter in `acc` that its answer raises or lowers
+/// (CR 702.155b, 702.136a, 702.98a). Returns the next row.
+pub(super) fn stage_mark(
+    rows: &mut Rows<'_>,
+    (at, batch, me): (usize, u16, u32),
+    l: u16,
+    acc: &mut grant::Counters,
+) -> Result<usize, ReplError> {
+    use gx_view::sba_cand::counter::{LORE, PLUS_ONE};
+    insert(rows, at, chosen::mark_row(batch, me, l))?;
+    if l == chapter::READ_AHEAD_LINK {
+        grant::add_counter(acc, LORE, 1)?;
+    } else if l == link::RIOT_LINK || l == link::UNLEASH_LINK {
+        grant::add_counter(acc, PLUS_ONE, 1)?;
+    }
+    Ok(at + 1)
+}
+
+/// Whether `rows` holds a mark of `me` with link `l`, answered or not.
+pub(super) fn marked(rows: &[Event], me: u32, l: u16) -> bool {
+    rows.iter()
+        .any(|r| r.a == me && chosen::link_of(r) == Some(l))
+}
+
+/// The own riot and unleash of `me` with entry `e` that no row of `rows` asks yet.
+pub(super) fn waiting(rows: &[Event], me: u32, e: Option<Entry>) -> [Option<u16>; 2] {
+    let has = |has, l| (has && !marked(rows, me, l)).then_some(l);
+    [
+        has(e.is_some_and(|e| e.riot), link::RIOT_LINK),
+        has(e.is_some_and(|e| e.unleash), link::UNLEASH_LINK),
+    ]
+}
+
+/// Stages at `at` those of `own` ([`waiting`]) that another permanent has given `me` too: a granted
+/// one is asked before the order, and one mark kind holds the answers of every instance (CR
+/// 702.136b), so the object's own is asked with it. Returns the next row.
+pub(super) fn along(
+    rows: &mut Rows<'_>,
+    (mut at, batch, me): (usize, u16, u32),
+    own: [Option<u16>; 2],
+    acc: &mut grant::Counters,
+) -> Result<usize, ReplError> {
+    for l in own.into_iter().flatten() {
+        if marked(rows.rows(), me, l) {
+            at = stage_mark(rows, (at, batch, me), l, acc)?;
+        }
+    }
+    Ok(at)
+}
+
+/// Whether another replacement effect applies to the move at row `i`, so that the object's own
+/// choice waits for the order (CR 616.1, 616.1e). `defer` is the batch's answer, read once; a copy
+/// answered before phase 1 holds `Some(false)`.
+#[cold]
+#[inline(never)]
+pub(super) fn beside<G: EmitStore + Source>(
+    parts: (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &Rows<'_>,
+    defer: &mut Option<bool>,
+    i: usize,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    // Engine point (CR 616.1e, wrong): the object's own choice is always applied last.
+    if gx_state::mutant::on("own-entry-choice-always-last") {
+        return Ok(false);
+    }
+    let (g, d, pcx) = parts;
+    Ok(own_waits((g, d, pcx), rows, defer, i)? && meets_other((g, d, pcx), rows, i..i + 1)?)
+}
+
+/// Whether the "enters tapped" and the counters of the object that row `i` moves wait for phase 1
+/// (CR 616.1e): those of a card with its whole batch, those of a token, whose entry is staged when
+/// phase 1 reaches it ([`super::late`]), when something is beside it or phase 1 already takes own
+/// options.
+pub(super) fn own_waits<G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &Rows<'_>,
+    defer: &mut Option<bool>,
+    i: usize,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    if rows.rows().get(i).is_some_and(super::late::is_create) {
+        // Engine point (CR 616.1e, wrong): what a token does itself is no option of the order.
+        return Ok(!gx_state::mutant::on("token-entry-goes-first")
+            && (rows.result & result::OWN_DEFERRED != 0
+                || meets_other((g, d, pcx), rows, i..i + 1)?));
+    }
+    Ok(match *defer {
+        Some(v) => v,
+        None => *defer.insert(meets_other((g, d, pcx), rows, i..rows.n)?),
+    })
+}
+
+/// Whether an object that a row of `span` moves onto the battlefield meets an entering replacement
+/// (CR 614.1c, 614.12, 616.1e); when false, own modifiers stay inline so phase 1 pays nothing. A
+/// token counts only when it is the one asked about.
+#[cold]
+#[inline(never)]
+fn meets_other<G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &Rows<'_>,
+    span: core::ops::Range<usize>,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let mask = K::ZoneMove.mask();
+    if gx_state::mutant::on("own-entry-not-616-candidate")
+        || repl_index::may_hear(&*g, &mut *d, pcx.prog).is_some_and(|k| k & mask == 0)
+    {
+        return Ok(false);
+    }
+    repl_index::refresh_only(&*g, &mut *d, &pcx.prog, &mut pcx.work).map_err(ReplError::Derive)?;
+    let dv: &G::Derived = &*d;
+    let idx = repl_index::read(dv).map_err(ReplError::Derive)?;
+    let (ch, bf) = (dv.view(), zone::battlefield(g.regions().n));
+    let (rs, one) = (rows.rows(), span.len() == 1);
+    Ok(idx.kinds() & mask != 0
+        && idx.zq() & ZoneClass::Enter.bit() != 0
+        && span.into_iter().any(|i| {
+            rs.get(i).is_some_and(|ev| {
+                ev.kind == K::ZoneMove as u8
+                    && (one || ev.cause != Cause::Create as u8)
+                    && ev.cause != Cause::Cease as u8
+                    && zone::unpack_dest(ev.c()).0 == bf
+                    && !repl_index::is_empty(&probe(
+                        g,
+                        pcx.prog,
+                        &idx,
+                        &ch,
+                        ev,
+                        &rows.applied_of(i),
+                        rs,
+                    ))
+            })
+        }))
+}

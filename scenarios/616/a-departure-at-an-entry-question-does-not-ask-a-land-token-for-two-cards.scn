@@ -2,7 +2,7 @@
 # Card A (Oracle id 458d2b12-f578-4392-98d3-c3bc83f316c4), which asks for a card to reveal. Card B (Oracle id
 # fd19a009-d1ab-4148-a829-3d4c3af1b0b2) has permanents enter untapped and Card E (Oracle id
 # 2c24b7c3-7c90-4109-a4aa-d9cae6febf34) has them enter tapped, of two opponents. A third opponent leaves
-# while the order is asked: it is asked again, and then one card (Card C, Oracle id
+# while the order is asked: it is asked again, with the reveal as a third effect that is applied last, and then one card (Card C, Oracle id
 # b2c6aa39-2d2a-459c-a555-fb48ba993373) is asked for, once.
 scenario a-departure-at-an-entry-question-does-not-ask-a-land-token-for-two-cards
 cites 616.1 614.12a 800.4
@@ -49,6 +49,7 @@ decision p1 choose
 
 [actions]
 p1 choose @taps
+p1 choose @untaps
 
 [expect]
 decision p1 choose

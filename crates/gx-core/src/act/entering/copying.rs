@@ -595,7 +595,7 @@ where
     }
     let seat = super::entry_seat(g, pcx.prog, si, &mv);
     let mut acc: grant::Counters = [(0, 0); grant::KINDS];
-    let mut a = (&mut acc, &mut Some(false));
+    let mut a = (&mut acc, &mut Some(false), false);
     (at, _) = own::apply_own(g, d, pcx, rows, &mut a, (mi, at, si, me, &mv, &e))?;
     at = copy_grants(g, d, pcx, rows, (&mv, si, me, at), (&mut acc, &e))?;
     for (id, n) in acc {
