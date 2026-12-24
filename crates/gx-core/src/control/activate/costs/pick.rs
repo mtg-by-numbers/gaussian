@@ -118,20 +118,7 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         0
     };
-    // Only a mana ability has payments around its own, each an `Activate` frame. A condition or a
-    // reduction takes nothing (CR 602.5b, 601.2f): what another cost still needs counts for it.
-    // Engine point (CR 602.5b, 601.2f): wrong, neither counts it.
-    let takes = || {
-        !crate::control::question::passive(l)
-            || gx_state::mutant::on("outer-source-counts-for-nothing")
-    };
-    let top = cx
-        .top()
-        .filter(|t| t.kind == FrameKind::Activate && takes());
-    let further = match top {
-        Some(_) => outer::further(cx, top, Some((me, l))),
-        None => Further::default(),
-    };
+    let further = around(cx, me, l);
     let exclude_me = no_me
         || matches!(l.kind, leg::SACRIFICE_OTHER)
         || spell_legs::taps_power(l.kind)
@@ -149,6 +136,30 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         exclude_me,
         taps,
         watched,
+    }
+}
+
+/// The sources that the payments around the one open now still need, for leg `l` of an ability of
+/// the permanent in `me` ([`outer::further`]). Only a mana ability has payments around its own,
+/// each an `Activate` frame. A condition or a reduction takes nothing (CR 602.5b, 601.2f): what
+/// another cost still needs counts for it.
+#[inline(always)]
+fn around<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u16,
+    l: &Leg,
+) -> Further {
+    // Engine point (CR 602.5b, 601.2f): wrong, neither counts it.
+    let takes = || {
+        !crate::control::question::passive(l)
+            || gx_state::mutant::on("outer-source-counts-for-nothing")
+    };
+    match cx
+        .top()
+        .filter(|t| t.kind == FrameKind::Activate && takes())
+    {
+        top @ Some(_) => outer::further(cx, top, Some((me, l))),
+        None => Further::default(),
     }
 }
 
