@@ -19,7 +19,8 @@ labels are read live, so adding the label and re-running the job passes. One mor
 12-08, #3486): a pull request whose protected paths are all files under crates/gx-ir/src/ that only
 append to the IR (new enum variants, new trailing fields of a struct that derives Default) passes
 without the label, and each file says why it was or was not exempt (`ir_exemption`, below; anything
-it cannot prove needs the label). Nothing else is exempt.
+it cannot prove needs the label). Whole [[kind]] blocks added at the end of the event catalogue,
+docs/hld/spec/events.toml, are exempt the same way (#5504, `kinds_appended`). Nothing else is exempt.
 
 PROTECTED is the one list. .github/CODEOWNERS and CONTRIBUTING.md section 4 item 3 name exactly its
 entries, and test_owner_ok.py fails when either names one it lacks or lacks one it names. The other
@@ -56,6 +57,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pins import ours  # noqa: E402
@@ -69,6 +71,8 @@ PROTECTED = (
     "docs/hld/layouts/",
     "crates/gx-state/src/store.rs",
     "crates/gx-state/src/event.rs",
+    "crates/gx-state/src/event/emit/header_at.rs",
+    "docs/hld/spec/events.toml",
     "docs/glossary.md",
     "crates/gx-ir/src/",
     "alloc/signoffs.toml",
@@ -132,7 +136,12 @@ def gh_api(path):
 
 
 def pull(repo, number, api=gh_api):
-    """One pull request: its head branch, author, labels and files."""
+    """One pull request: its head branch, author, labels and files.
+
+    The files are those of the head against the base branch as it is NOW (#5514): the pull request's
+    own file list can be taken from the base it was opened on, and then names every protected file
+    that landed on main since and that the branch merged. An answer at the compare API's file cap may
+    be cut short: then the pull request's own list counts too, which only asks for more."""
     docs = api("repos/%s/pulls/%d" % (repo, number))
     doc = (docs or [None])[0]
     if not isinstance(doc, dict):
@@ -140,12 +149,18 @@ def pull(repo, number, api=gh_api):
     try:
         user = doc.get("user") or {}
         listed = [f for page in api("repos/%s/pulls/%d/files?per_page=100" % (repo, number)) or [] for f in page]
+        now = current(repo, doc, api)
+        merge_base = ""
+        if now is not None:
+            merge_base, compared = now
+            listed = compared if len(compared) < COMPARE_CAP else listed + compared
         files = [f["filename"] for f in listed]
+        files += [f["previous_filename"] for f in listed if f.get("previous_filename")]
         labels = [l["name"] for l in doc.get("labels") or []]
         head = (doc.get("head") or {}).get("ref", "")
         if not all(isinstance(x, str) for x in files + labels):
             raise TypeError("a file or label name that is not a string")
-        return {
+        found = {
             "number": number,
             "head": head,
             "author": user.get("login", ""),
@@ -156,8 +171,30 @@ def pull(repo, number, api=gh_api):
             "base_sha": (doc.get("base") or {}).get("sha", ""),
             "head_sha": (doc.get("head") or {}).get("sha", ""),
         }
+        if merge_base:
+            found["merge_base"] = merge_base
+        return found
     except (KeyError, TypeError, AttributeError) as err:  # an answer of the wrong shape: no check can be made
         raise ApiError("pull request #%d: unreadable answer (%s: %s)" % (number, type(err).__name__, err))
+
+
+COMPARE_CAP = 300  # the compare API names at most this many files
+
+
+def current(repo, doc, api):
+    """(merge base, files) of the head against the base branch now; None to keep the pull's list (no
+    base or head named, or an answer without a merge base or a file list)."""
+    base = (doc.get("base") or {}).get("ref")
+    head = (doc.get("head") or {}).get("sha")
+    if not base or not head:
+        return None
+    docs = api("repos/%s/compare/%s...%s" % (repo, base, head))
+    first = (docs or [{}])[0]
+    merge_base = (first.get("merge_base_commit") or {}).get("sha", "")
+    files = first.get("files")
+    if not merge_base or files is None:
+        return None
+    return merge_base, files
 
 
 def members(repo, base, head, api=gh_api):
@@ -214,7 +251,8 @@ def report(pulls):
         elif kind == "label":
             lines.append("owner-ok: %s carries %s" % (who, LABEL))
         elif kind == "append":
-            lines.append("owner-ok: %s changes protected paths only by appending to the IR (owner 12-08, #3486), "
+            lines.append("owner-ok: %s changes protected paths only by appending to the IR or the event "
+                         "catalogue (owner 12-08, #3486; #5504), "
                          "so it needs no %s:" % (who, LABEL))
         elif kind == "pins":
             lines.append("owner-ok: %s is the pins bot's branch (%s) and changes the derived pins only"
@@ -255,6 +293,7 @@ def report(pulls):
 # item, leaves the file needing the label: the exemption fails closed, never open.
 
 IR_DIR = "crates/gx-ir/src/"
+EVENTS = "docs/hld/spec/events.toml"
 MULTI = ("..=", "...", "->", "=>", "::", "..", "==", "!=", "&&", "||")
 TOKEN = re.compile(r"""
     (?P<space>\s+)
@@ -479,11 +518,39 @@ def append_only(old_text, new_text):
     return out
 
 
+def appendable(path):
+    """Whether a protected file may be exempt when it only appends: the IR and the event catalogue."""
+    return path.startswith(IR_DIR) or path == EVENTS
+
+
+def kinds_appended(old_text, new_text):
+    """What the head appends to the event catalogue; raises Unsure when it does more (#5504).
+
+    The head's text begins with the base's, byte for byte, and what it parses to differs only by new
+    entries at the end of the [[kind]] list: a new line inside the last block parses as a changed kind."""
+    if not new_text.startswith(old_text):
+        raise Unsure("it changes text before the end of the file (only whole [[kind]] blocks at the end are "
+                     "appended)")
+    try:
+        old, new = tomllib.loads(old_text), tomllib.loads(new_text)
+    except tomllib.TOMLDecodeError as err:
+        raise Unsure("it is not TOML (%s)" % err)
+    was, now = old.pop("kind", []), new.pop("kind", [])
+    if old != new:
+        raise Unsure("it changes something other than the [[kind]] list")
+    if now[:len(was)] != was:
+        raise Unsure("it changes, reorders or removes a kind, or adds one before the last")
+    added = now[len(was):]
+    if not added:
+        raise Unsure("it appends no kind (an edit, not an append)")
+    return ["kind: " + ", ".join(str(k.get("name", "?")) for k in added)]
+
+
 def ir_exemption(repo, p, api):
-    """{path: (True, what it appends) or (False, why not)} for the protected IR files of a pull request."""
+    """{path: (True, what it appends) or (False, why not)} for the appendable files of a pull request."""
     found = {}
     for f, status in p.get("status", {}).items():
-        if not f.startswith(IR_DIR) or not entry(f):
+        if not appendable(f) or not entry(f):
             continue
         if status != "modified":
             found[f] = (False, "it is %s, not modified in place" % status)
@@ -494,7 +561,8 @@ def ir_exemption(repo, p, api):
                 p["merge_base"] = ((docs or [{}])[0].get("merge_base_commit") or {}).get("sha", "")
                 if not p["merge_base"]:
                     raise ApiError("the compare of #%d names no merge base" % p["number"])
-            found[f] = (True, "; ".join(append_only(content(repo, f, p["merge_base"], api),
+            check = kinds_appended if f == EVENTS else append_only
+            found[f] = (True, "; ".join(check(content(repo, f, p["merge_base"], api),
                                                     content(repo, f, p["head_sha"], api))))
         except Unsure as why:
             found[f] = (False, str(why))
@@ -569,7 +637,7 @@ def main(argv=None, env=None, api=gh_api):
         print("owner-ok: FAIL %s" % err)
         return 1
     for p in pulls:
-        if verdict(p)[0] == "protected" and all(f.startswith(IR_DIR) for f in hits(p["files"])):
+        if verdict(p)[0] == "protected" and all(appendable(f) for f in hits(p["files"])):
             p["ir"] = ir_exemption(repo, p, api)
     passed, lines = report(pulls)
     if passed:

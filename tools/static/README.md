@@ -68,7 +68,10 @@ shard. Both shapes shipped on 12-04:
 - an open of the pinned oracle-grammar release (`ogram::default_dir`,
   `ogram::Release::open`, the `.cards/oracle-grammar` directory) without the test in
   `card_data`, or a read of the shared lowered table (`lower::cached`,
-  `lower::verdicts`, `Index::open`) without it in `census_data`.
+  `lower::verdicts`, `Index::open`) without it in `census_data`;
+- a module file (`mod x;`, `#[path = "X"]`) that a listed source of a target declares and that
+  target's `srcs` do not hold: the `rust_*` rules and each `gx_tests` file (#6694). It reads text,
+  and a rule's `srcs` it cannot follow are not checked.
 
 The last two exempt a test that handles an absent release: every skip path prints
 `ogram::ABSENT` and returns, which is the release's documented contract, so such a test
@@ -79,7 +82,7 @@ are therefore not listed in `card_data` are `gx-bench`'s `real_case` and `real_c
 it reports nothing in CI. Listing one is a one-line `card_data` entry.
 
 The BUILD file is read by a small tolerant parser (`gx_tests`' literals are lists,
-dicts, strings, `glob(...)` and the names of top-level assignments). A value it cannot
+dicts, strings, `glob(...)` and the names of top-level assignments). A `gx_tests` value it cannot
 follow reads as unlisted, so the check fails closed.
 
 ```sh

@@ -323,6 +323,55 @@ class BazelTestData(unittest.TestCase):
         })
         self.assertEqual(got, [], got)
 
+    def test_a_module_reached_from_a_listed_source_must_be_in_the_srcs(self):
+        build = """
+rust_binary(name = "offers", srcs = ["examples/offers.rs"] + glob(["examples/offers/*.rs"]))
+"""
+        files = {
+            "crates/a/BUILD.bazel": build,
+            "crates/a/examples/offers.rs": "mod offers;\n",
+            "crates/a/examples/offers/mod.rs": '#[path = "../monitors.rs"]\npub mod monitors;\nmod deep;\n',
+            "crates/a/examples/offers/deep.rs": "// mod commented;\nmod inline {}\n",
+            "crates/a/examples/monitors.rs": "",
+        }
+        with tempfile.TemporaryDirectory() as d:
+            for rel, text in files.items():
+                p = Path(d) / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(text)
+            misses = bazel_test_data.scan(d)
+            self.assertEqual(len(misses), 1, misses)
+            self.assertIn("module `monitors` is examples/monitors.rs", misses[0])
+            (Path(d) / "crates/a/BUILD.bazel").write_text(
+                build.replace('["examples/offers.rs"]', '["examples/offers.rs", "examples/monitors.rs"]'))
+            self.assertEqual(bazel_test_data.scan(d), [])
+
+    def test_a_module_reached_from_a_test_file_s_sources_must_be_in_them(self):
+        build = """
+gx_tests(lib = ":a", extra_srcs = {"t": ["shared/board.rs"]})
+"""
+        files = {
+            "crates/a/BUILD.bazel": build,
+            "crates/a/tests/main.rs": "mod t;\nmod u;\n",
+            "crates/a/tests/t.rs": "mod child;\n",
+            "crates/a/tests/t/child.rs": '#[path = "../../shared/deep.rs"]\nmod deep;\n',
+            "crates/a/tests/u.rs": "",
+            "crates/a/shared/board.rs": "mod cell;\n",
+            "crates/a/shared/board/cell.rs": "",
+            "crates/a/shared/deep.rs": "",
+        }
+        with tempfile.TemporaryDirectory() as d:
+            for rel, text in files.items():
+                p = Path(d) / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(text)
+            misses = bazel_test_data.scan(d)
+            self.assertEqual(sorted(m.split(": module ")[1].split(",")[0] for m in misses),
+                             ["`cell` is shared/board/cell.rs", "`deep` is shared/deep.rs"], misses)
+            (Path(d) / "crates/a/BUILD.bazel").write_text(build.replace(
+                '["shared/board.rs"]', '["shared/board.rs", "shared/deep.rs"] + glob(["shared/board/*.rs"])'))
+            self.assertEqual(bazel_test_data.scan(d), [])
+
     def test_the_repo_is_clean(self):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(bazel_test_data.main([]), 0)

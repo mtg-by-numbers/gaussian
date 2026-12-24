@@ -9,6 +9,7 @@
 # was dispatched with bench=true) and one verdict job joins them
 # (tools/ci/verdict.py). `--pr` runs `test` over the crates the diff since --base touches (a diff
 # of the gate's own machinery runs the whole list); `bench` is not part of the pull request set.
+# Every group ends with tree-unchanged: a step that wrote a tracked file fails the run, naming it.
 # Every group first runs toolchain-pin and toolchain (cheap, cached): the pinned Python, Node and
 # bazelisk (tools/toolchain.toml) and the static checks' tools (tools/static/tools.sh).
 #
@@ -67,6 +68,28 @@ SKIP_FILE=$PWD/.spike/gate-skip.$$
 : >"$TMO_FILE"
 : >"$SKIP_FILE"
 trap 'rm -f "$TMO_FILE" "$SKIP_FILE"' EXIT
+
+# The tracked files as the gate found them: one line for each that differs from HEAD, its content's hash
+# and its name, then git's own status. A step that writes a tracked file is a second definition of it,
+# and leaves a tree that is not the commit (#6664: the lock files). Compared, not required clean: the
+# author's own edits are not the gate's doing.
+tree_state() {
+	git diff HEAD --name-only --no-renames | while IFS= read -r f; do
+		printf '%s\t%s\n' "$(git hash-object -- "$f" 2>/dev/null || echo gone)" "$f"
+	done || return 1
+	git status --porcelain --untracked-files=no --no-renames | sed 's/^\(..\) /\1\t/'
+}
+tree_unchanged() {
+	local now
+	now=$(tree_state) || return 1
+	[ "$now" = "$TREE0" ] && return 0
+	echo "gate: a step changed tracked files (commit what it wrote, or stop it writing them):"
+	# The lines only one side has; their last field is the file.
+	sort <(printf '%s\n' "$TREE0" | grep .) <(printf '%s\n' "$now" | grep .) | uniq -u |
+		cut -f2- | sort -u | sed 's/^/gate: changed /'
+	return 1
+}
+TREE0=$(tree_state) || TREE0="unreadable"
 
 t_start=$SECONDS
 CUR_STEP=""
@@ -768,6 +791,7 @@ for g in "${RUN[@]}"; do
 		SKIPS+=("$SKIP_REASON")
 	fi
 done
+step tree-unchanged tree_unchanged
 echo "gate: total $((SECONDS - t_start))s"
 if [ ${#TIMEOUTS[@]} -gt 0 ]; then
 	echo "gate: TIMEOUT ${TIMEOUTS[*]}"
