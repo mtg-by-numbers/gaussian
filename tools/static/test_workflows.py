@@ -93,6 +93,21 @@ class Exception30(unittest.TestCase):
                 self.assertEqual(len(got), 1, (path, name))
 
 
+class ImageBuild(unittest.TestCase):
+    """#770: a game record names its engine build only if the image build is given the commit."""
+
+    def read(self, *path):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        with open(os.path.join(root, *path), encoding="utf-8") as f:
+            return f.read()
+
+    def test_the_image_build_passes_the_commit_to_the_argument_the_dockerfile_declares(self):
+        self.assertRegex(self.read("deploy", "docker", "Dockerfile"), r"(?m)^ARG GX_BUILD_ID=")
+        image = self.read(".github", "workflows", "image.yml")
+        step = image[image.index("docker/build-push-action@"):]
+        self.assertRegex(step.split("\n      - ")[0], r"(?m)^\s+build-args: GX_BUILD_ID=\$\{\{ github\.sha \}\}$")
+
+
 class Tree(unittest.TestCase):
     def test_repo_workflows_are_capped(self):
         self.assertEqual(workflows.main([]), 0)

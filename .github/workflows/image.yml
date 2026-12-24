@@ -70,6 +70,7 @@ jobs:
         with:
           context: .
           file: deploy/docker/Dockerfile
+          build-args: GX_BUILD_ID=${{ github.sha }}
           push: ${{ env.PUSH == 'true' }}
           tags: ${{ steps.name.outputs.tags }}
           cache-from: type=registry,ref=${{ steps.name.outputs.image }}:buildcache
