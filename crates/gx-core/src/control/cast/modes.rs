@@ -29,9 +29,11 @@ use super::candidates::{first_candidate, upto};
 use super::{CURSOR, ask, controller, mode_of, stage, targets_of};
 use crate::target;
 
+mod at_x;
 pub(crate) mod chooser;
 pub(crate) mod pick;
 pub(super) mod several;
+pub(super) use at_x::offered;
 pub(crate) use pick::Picked;
 
 /// The target indices of mode `mode` among `n` targets (CR 700.2c): all of

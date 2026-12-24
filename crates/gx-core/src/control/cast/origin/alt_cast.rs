@@ -171,9 +171,7 @@ pub(super) fn leg_payable<
         return Ok(true);
     }
     if alt_paid && l.filter.reads_x() {
-        return Ok(
-            candidates::feasible::x::first(cx, spell, (slot, seat, 0), (true, false))?.is_some(),
-        );
+        return candidates::feasible::x::alt_some(cx, spell, (slot, seat));
     }
     let incarnation =
         cx.g.regions()
@@ -326,11 +324,14 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         Some(r) => candidates::targets_skip(cx, spell, o.slot, seat, r.paid_targets)?,
         None => true,
     };
-    let printed = printed_tgts
+    let paid = printed_tgts
         && match kick::Pay::build(cx, f, seat, spell, o)? {
             Some(p) => p.pays_total(cx, seat, [0; 8])?,
             None => false,
         };
+    // CR 601.2b, 601.2c: the printed cost is a way to cast it only if an X the caster
+    // can pay leaves every target a legal object.
+    let printed = paid && printed_x(cx, f, o, seat, spell)?;
     // The wrong engine (scoped point `AltPrintedOfferedUnpayable`) asks
     // whatever the printed cost's payability.
     if gx_state::mutant::on("alt-printed-offered-unpayable") {
@@ -346,7 +347,9 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         // The wrong engine (scoped point `AltOfferedUnpayable`) asks though
         // the alternative cannot be paid.
         if gx_state::mutant::on("alt-offered-unpayable")
-            || (alt_tgts && alt_payable::<_, _, _, _>(cx, f, o, seat, spell)?)
+            || (alt_tgts
+                && alt_payable::<_, _, _, _>(cx, f, o, seat, spell)?
+                && alt_x(cx, o, seat, spell)?)
         {
             return Ok(Some(ask(seat)));
         }
@@ -356,6 +359,39 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx.set(at, 1, u64::from(fl | flag::ALT_ASKED | flag::ALT))?;
     super::designate_alt(cx, o)?;
     Ok(None)
+}
+
+/// Whether the caster can pay some X at the printed cost of spell `o` that leaves every
+/// target a legal object (CR 601.2b, 601.2c, 107.3a). Asked only while the targets of `o`
+/// can change with X; the frame's `ALT` flag is not set yet.
+fn printed_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    seat: u8,
+    spell: &Spell<'_>,
+) -> Result<bool, StepError> {
+    use candidates::feasible::x;
+    if !x::moves(cx, spell, o.slot)? {
+        return Ok(true);
+    }
+    let Some(least) = x::first(cx, spell, (o.slot, seat, 0), (false, false))? else {
+        return Ok(false);
+    };
+    Ok(u16::from(least) <= crate::control::cast::announce::x_max(cx, f, seat, spell, o)?)
+}
+
+/// Whether some X at the alternative cost of spell `o` leaves every target a legal object
+/// (CR 601.2c): one its leg allows, or X = 0 when that cost holds none (107.3b).
+fn alt_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    seat: u8,
+    spell: &Spell<'_>,
+) -> Result<bool, StepError> {
+    use candidates::feasible::x;
+    Ok(!x::moves(cx, spell, o.slot)?
+        || x::completable(cx, spell, (o.slot, seat, 0), (false, true))?)
 }
 
 /// Whether the alternative cost of spell `o` can be paid (CR 601.2b, 601.2f,

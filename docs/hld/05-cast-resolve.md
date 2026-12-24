@@ -846,6 +846,13 @@ This runs only while such a permanent is on the battlefield; without one, a spel
 source's mana value: "hexproof from" holds colours and card types, and a player has no
 protection from a quality.
 
+Two other questions come before X and ask the same function. An alternative cost that
+holds X itself (118.9, 107.3a) is a way to cast the spell when one X its leg allows also
+leaves the targets legal (`x::alt_some`); the listing reads that, and the announcement
+asks "which cost" only while both ways have such an X. A mode (601.2b) is offered when
+one X the caster can pay serves it, every mode chosen before it and as many more as the
+spell needs (`modes::at_x::offered`).
+
 #### Coupled sources (no exact layer)
 
 There is no bounded search over coupled sources: the exact layer (`EXACT`, 6

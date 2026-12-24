@@ -515,7 +515,12 @@ pub(crate) fn feasible_branch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     } else {
         0
     };
-    // CR 107.3b, 118.9: at an alternative cost X is 0, so no higher X finds a target.
+    // CR 107.3a, 118.9: an alternative cost that holds X announces one, which its leg
+    // bounds; the targets are judged at each X the leg allows.
+    if mode == 1 && feasible::x::alt_moves(cx, spell, slot)? {
+        return feasible::x::alt_some(cx, spell, (slot, seat));
+    }
+    // CR 107.3b, 118.9: at any other alternative cost X is 0, so no higher X finds a target.
     if mode == 1 && spell.x != 0 && feasible::x::moves(cx, spell, slot)? {
         return targets_skip(cx, spell, slot, seat, skip);
     }

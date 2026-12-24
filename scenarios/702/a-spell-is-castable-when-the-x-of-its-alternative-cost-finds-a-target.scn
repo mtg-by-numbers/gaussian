@@ -1,0 +1,54 @@
+# The spell costs {X}{B}{B}, or a black card with mana value X exiled from the caster's hand, and
+# gives one creature -X/-X. There is no mana and the one card to exile has mana value
+# 2, so X is 2 and the spell's mana value 4 (CR 107.3a, 202.3e). The only creature it could take
+# has protection from mana value 3 or less (CR 702.16b); the other has shroud. At X = 0 there
+# is no target, at X = 2 there is one, so the spell is castable (CR 601.2c).
+scenario a-spell-is-castable-when-the-x-of-its-alternative-cost-finds-a-target
+cites 702.16b 202.3e
+source cr-rule 702.16b
+seats 2
+format duel
+tag oracle
+def "Stand-in A" oracle 2da8e9d6-e8a8-46a5-a478-3e81098d2a08
+def "Stand-in B" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+def "Stand-in C" oracle 2951671b-ac01-4e65-857f-0b7b7c7478ce
+def "Stand-in D" oracle 98273b0d-2b41-486b-9498-30a692c03982
+
+[setup]
+card p1 hand "Stand-in A" as @spell
+card p1 hand "Stand-in B" as @black
+card p1 battlefield "Stand-in C" as @tank
+card p1 battlefield "Stand-in D" as @driver
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @tank
+p1 choose @driver
+p1 pass
+p2 pass
+
+[expect]
+has-type @tank creature
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+not-offered mode 0
+offered mode 2
+
+[actions]
+p1 choose 2
+p1 choose @tank
+p1 choose @black
+p1 pass
+p2 pass
+
+[expect]
+zone @black exile
+zone @spell graveyard
+zone @tank battlefield

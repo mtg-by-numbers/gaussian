@@ -1,0 +1,60 @@
+# The spell costs {X}{B}{B}, or a black card with mana value X exiled from the caster's hand, and
+# gives one creature -X/-X. There is no mana and the one card to exile has mana value
+# 1, so X can only be 1 and the spell's mana value 3 (CR 107.3a, 202.3e). The only creature has
+# protection from mana value 3 or greater (CR 702.16b): the spell has no target and is not
+# castable (CR 601.2c). Once another creature is there it is, and that one is the target.
+scenario a-spell-is-not-castable-when-no-x-of-its-alternative-cost-finds-a-target
+cites 702.16b 202.3e
+source cr-rule 702.16b
+seats 2
+format duel
+tag oracle
+def "Stand-in A" oracle 2da8e9d6-e8a8-46a5-a478-3e81098d2a08
+def "Stand-in B" oracle d6ee6cc1-902d-4f56-afa5-6fa4813bfbbc
+def "Stand-in C" oracle 490df3b5-ece2-45bb-af38-fcd7f83e37b0
+def "Stand-in D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in A" as @spell
+card p1 hand "Stand-in B" as @black
+card p2 battlefield "Stand-in C" as @safe
+card p2 graveyard "Stand-in D" as @other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @other p2 0
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+not-offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 1
+
+[expect]
+offered target @other
+not-offered target @safe
+
+[actions]
+p1 choose @other
+p1 choose @black
+p1 pass
+p2 pass
+
+[expect]
+zone @black exile
+zone @spell graveyard
+stats @other 1 1

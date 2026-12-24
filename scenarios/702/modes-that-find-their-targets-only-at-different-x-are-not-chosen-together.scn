@@ -1,0 +1,66 @@
+# The spell costs {X}{R}{G} and has one or more of three modes, each with its own target: X damage to a
+# creature with flying, to a creature without flying, or to a player or planeswalker. X
+# counts in the spell's mana value (CR 202.3e). The creature with flying has protection from mana
+# value 3 or greater, so its mode needs X = 0; the one without has protection from mana value 3 or less,
+# so its mode needs X = 2 or more (CR 702.16b). Either can be chosen, but no X serves both, so
+# after one the other is not offered (CR 601.2b, 601.2c).
+scenario modes-that-find-their-targets-only-at-different-x-are-not-chosen-together
+cites 702.16b
+source cr-rule 702.16b
+seats 2
+format duel
+tag oracle
+def "Stand-in A" oracle abcf5e77-88fc-4b76-a1e8-907a5b27d612
+def "Stand-in B" oracle 2951671b-ac01-4e65-857f-0b7b7c7478ce
+def "Stand-in C" oracle 98273b0d-2b41-486b-9498-30a692c03982
+def "Stand-in D" oracle 490df3b5-ece2-45bb-af38-fcd7f83e37b0
+def "Stand-in E" oracle 6a4068b0-fb4f-429c-a94e-47849f3eb7ef
+
+[setup]
+card p1 hand "Stand-in A" as @spell
+card p1 battlefield "Stand-in B" as @tank
+card p1 battlefield "Stand-in C" as @driver
+card p2 battlefield "Stand-in D" as @safe
+card p2 battlefield "Stand-in E" attached @safe as @wings
+mana p1 {R}{G}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @tank
+p1 choose @driver
+p1 pass
+p2 pass
+p1 cast @spell
+
+[expect]
+offered mode 0
+offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 0
+
+[expect]
+not-offered mode 1
+offered mode 2
+
+[actions]
+p1 choose done
+
+[expect]
+offered mode 0
+not-offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 0
+p1 choose @safe
+p1 pass
+p2 pass
+
+[expect]
+damage @safe 0
+zone @spell graveyard

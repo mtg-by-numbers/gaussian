@@ -96,6 +96,59 @@ pub(in crate::control) fn alt_leg<G: gx_state::event::EmitStore>(
         .map(|c| c.alt)
 }
 
+/// `spell`, in `slot`, as it is announced at an alternative cost whose leg reads X (CR
+/// 107.3a, 118.9); `None` when no leg does. The listing hands the spell in without the
+/// `{X}` that cost replaces, but X still counts in its mana value on the stack (202.3e).
+fn at_alt<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'a>,
+    slot: u16,
+) -> Option<Spell<'a>> {
+    let prog = cx.env.derive.prog;
+    alt_leg(cx.g, prog, slot)?;
+    // Engine point (CR 202.3e, wrong): the X of an alternative cost changes no target.
+    if gx_state::mutant::on("alt-cost-x-changes-no-target") {
+        return Some(Spell { x: 0, ..*spell });
+    }
+    let s = cx.g.regions().slots.get(usize::from(slot))?;
+    let x = prog.spell(s.card, s.face)?.x;
+    Some(Spell { x, ..*spell })
+}
+
+/// Whether some X lets the leg of `spell`'s alternative cost that reads X be paid and its
+/// targets be chosen, each at the mana value that X gives (CR 107.3a, 118.9, 601.2c).
+pub(in crate::control) fn alt_some<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    (slot, seat): (u16, u8),
+) -> Result<bool, StepError> {
+    let s = at_alt(cx, spell, slot).unwrap_or(*spell);
+    Ok(first(cx, &s, (slot, seat, 0), (true, false))?.is_some())
+}
+
+/// Whether the targets of `spell` at an alternative cost whose leg reads X move with that
+/// X ([`moves`]): [`alt_some`] then judges them, and not the targets at X = 0.
+pub(in crate::control) fn alt_moves<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    slot: u16,
+) -> Result<bool, StepError> {
+    match at_alt(cx, spell, slot) {
+        Some(s) => moves(cx, &s, slot),
+        None => Ok(false),
+    }
+}
+
 /// Whether `spell`, in `slot`, has a spec or a cost leg that reads X ([`reads`], [`leg`]).
 pub(in crate::control) fn needs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -185,7 +238,7 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<bool, StepError> {
     let (slot, seat, _) = at;
     let prog = cx.env.derive.prog;
-    if super::super::super::count::window_for(cx, spell, at, w, kicked)? >> b & 1 == 0 {
+    if super::super::super::count::window_for(cx, spell, at, w, (kicked, None))? >> b & 1 == 0 {
         return Ok(false);
     }
     let r = cx.g.regions();
@@ -216,7 +269,25 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             skip,
         ))
     };
-    let up_to = prog.up_to_targets(spell.routine);
+    picked_hold(cx, spell, at, (w, b), picked)
+}
+
+/// Whether each target `picked` of `spell` has a legal candidate at X = 64 * `w` + `b`,
+/// with `Ctx::x_value` set for it, and distinct ones within a word (CR 601.2c, 115.3).
+pub(in crate::control::cast) fn picked_hold<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+    (w, b): (u16, u32),
+    picked: modes::Picked,
+) -> Result<bool, StepError> {
+    let (slot, seat, _) = at;
+    let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
     let mut unused = 0u8;
     for (i, t) in spell.targets.iter().enumerate().take(8) {
         if !picked.has(i) {
@@ -405,7 +476,7 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // paid by the additional cost to the legal targets of its word.
     let skip = gx_state::mutant::on("x-cost-count-unbounded");
     if m != 0 && !skip {
-        m &= super::super::super::count::window_for(cx, spell, at, w, kicked)?;
+        m &= super::super::super::count::window_for(cx, spell, at, w, (kicked, None))?;
     }
     if m != 0 && !gx_state::mutant::on("cost-x-leg-ignored") {
         m = legs_window(cx, [leg, alt_l], (at.0, at.1), (w, m))?;

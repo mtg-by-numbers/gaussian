@@ -1,0 +1,58 @@
+# The spell costs {X}{R}{G} and has one or more of three modes, each with its own target: X damage to a
+# creature with flying, to a creature without flying, or to a player or planeswalker. The
+# modes are announced before X (CR 601.2b), and X counts in the spell's mana value (CR 202.3e). The
+# only creature it could take has no flying and protection from mana value 3 or less (CR 702.16b).
+# At X = 2 the mana value is 4, so the mode for creatures without flying can be chosen, and then
+# X is 2 or 3, all the mana there is. The mode for creatures with flying has no target.
+scenario a-mode-is-offered-when-a-higher-x-finds-its-target
+cites 702.16b 202.3e
+source cr-rule 702.16b
+seats 2
+format duel
+tag oracle
+def "Stand-in A" oracle abcf5e77-88fc-4b76-a1e8-907a5b27d612
+def "Stand-in B" oracle 2951671b-ac01-4e65-857f-0b7b7c7478ce
+def "Stand-in C" oracle 98273b0d-2b41-486b-9498-30a692c03982
+
+[setup]
+card p1 hand "Stand-in A" as @spell
+card p1 battlefield "Stand-in B" as @tank
+card p1 battlefield "Stand-in C" as @driver
+mana p1 {R}{G}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @tank
+p1 choose @driver
+p1 pass
+p2 pass
+p1 cast @spell
+
+[expect]
+not-offered mode 0
+offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 1
+p1 choose done
+
+[expect]
+not-offered mode 0
+not-offered mode 1
+offered mode 2
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 3
+p1 choose @tank
+p1 pass
+p2 pass
+
+[expect]
+damage @tank 3
+zone @spell graveyard
