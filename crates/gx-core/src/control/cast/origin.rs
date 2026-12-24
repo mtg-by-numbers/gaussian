@@ -354,6 +354,21 @@ fn next_slot(mut walks: [&mut SlotWalk; 4]) -> Option<(u16, [bool; 4])> {
     Some((least, hit))
 }
 
+/// Adds to `walk` every slot [`list`] looks at for `seat`: cards outside its hand with a permission.
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    walk: &mut SlotWalk,
+) {
+    let casting = cx.env.derive.prog.has_casting();
+    record_slots(cx, seat, casting, walk);
+    turn_permit::slots(cx, seat, walk);
+    exile_permit::slots(cx, seat, false, walk);
+    top_permit::offers(cx, seat, &mut Listing::<false, false>::new(), walk);
+}
+
 /// Adds `seat`'s graveyard slots with a casting record or aftermath to `walk`.
 fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

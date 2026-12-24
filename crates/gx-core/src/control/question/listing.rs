@@ -1,0 +1,326 @@
+//! `gx-core::control::question::listing`: what one listing of a seat's plays may spend on the
+//! payment judge, whoever asks (CR 601.2g, 602.2b, 605.3a; #6704, #6782).
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
+//!
+//! A listing asks about one play after another, and a question the judge can't answer costs the
+//! most. So the questions of a listing share four times what one question has ([`WORK`]), and each
+//! play has the same part of it: the board says how many could be asked ([`askers`]), not how many
+//! were, so no answer depends on which play is asked about first. Past its part a question ends as
+//! one the judge does not know, and the caller lists what it would list without the judge. How far
+//! a search gets with its part can depend on the order of the permanents, as it can without a
+//! listing.
+//!
+//! The pool and the mana abilities are the same for every play, so they are read once ([`over`]).
+
+use gx_prog::spell::Pips;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+
+use super::super::{Ctx, GameStore, StepError, activate, cast};
+use super::{Answer, Asked, Plan, Skip, Use, WORK, Why, begin, closed, finish};
+
+/// The steps all questions of one listing may take together. One question takes [`WORK`] at most.
+const LISTING: u32 = 4 * WORK;
+
+/// What the questions of one listing share (`Env::judge`). Most listings ask nothing: beginning one
+/// writes three small fields, and [`Kept`] is first written by the first question.
+pub struct Listing {
+    /// Inside a listing: the board does not change between two questions.
+    on: bool,
+    /// Whether `kept` is of this listing.
+    live: bool,
+    /// The part of each question, once one was asked.
+    part: Option<(u8, u32)>,
+    kept: Option<Kept>,
+}
+
+/// What a listing keeps once it has asked something.
+struct Kept {
+    /// The pool and the mana abilities of a seat, with no cost to pay yet; and the same with some
+    /// life owed already, for the last amount asked about.
+    read: [Option<Read>; 2],
+    /// The last answers, the next one at place `n`.
+    said: [Option<(Asker, bool)>; SAID],
+    n: usize,
+}
+
+/// A board as it was read: for which seat, and with how much life owed.
+type Read = ((u8, u16), Result<Asked, Skip>);
+
+/// The answers a listing keeps.
+const SAID: usize = 16;
+
+/// A question that has one answer in one listing: the slot, the face, which board it reads, and the
+/// total it was given; of a cast paid its printed way (mode 0), the only ones whose answers are
+/// kept. The slot and not the card: of two equal cards in a hand one can have another price, as a
+/// commander, by its power, or by a modifier for that object alone (CR 601.2f, 903.3).
+pub type Asker = (u16, u8, bool, Option<Pips>);
+
+impl Listing {
+    /// No listing.
+    #[inline(always)]
+    pub(in crate::control) const fn new() -> Self {
+        Self {
+            on: false,
+            live: false,
+            part: None,
+            kept: None,
+        }
+    }
+
+    /// Begins a listing (`true`) or ends one: nothing read before is used again.
+    #[inline(always)]
+    pub(in crate::control) fn begin(&mut self, on: bool) {
+        (self.on, self.live, self.part) = (on, false, None);
+    }
+
+    /// What this listing kept so far.
+    fn kept(&self) -> Option<&Kept> {
+        self.kept.as_ref().filter(|_| self.live)
+    }
+
+    /// Where this listing keeps what it reads and hears; `None` outside one.
+    fn keeps(&mut self) -> Option<&mut Kept> {
+        if !self.on {
+            return None;
+        }
+        let empty = || Kept {
+            read: [const { None }; 2],
+            said: [None; SAID],
+            n: 0,
+        };
+        let kept = self.kept.get_or_insert_with(empty);
+        if !self.live {
+            (kept.said, kept.n) = ([None; SAID], 0);
+            kept.read.iter_mut().for_each(|r| *r = None);
+            self.live = true;
+        }
+        Some(kept)
+    }
+
+    /// The answer to `q` in this listing, if it was asked: a list can be made twice (CR 601.2a).
+    pub fn said(&self, q: &Asker) -> Option<bool> {
+        let mut said = self.kept()?.said.iter().flatten();
+        said.find(|(k, _)| k == q).map(|&(_, yes)| yes)
+    }
+
+    /// Keeps the answer to `q` while the listing lasts.
+    pub fn keep(&mut self, q: Asker, yes: bool) {
+        let Some(kept) = self.keeps() else { return };
+        if let Some(to) = kept.said.get_mut(kept.n % SAID) {
+            *to = Some((q, yes));
+            kept.n += 1;
+        }
+    }
+}
+
+/// The payment of a play of `seat` that is not begun, as a question about the whole board that has
+/// its part of what the listing may spend: `cost` writes the play's total and its own cost into it.
+/// Outside a listing the board is read for it alone.
+///
+/// A cost that takes life changes what the mana abilities are read as (CR 119.4): they are read
+/// with that much life owed. One that gives up what an amount counts is written first, and they are
+/// read after it (CR 106.4).
+pub fn over<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mut cost: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, &mut Asked) -> Result<(), Skip>,
+) -> Result<Asked, Skip> {
+    let work = part(cx, seat)?;
+    let mut a = board(cx, seat, 0)?;
+    let mut anew = match cost(cx, &mut a) {
+        Err(Skip::Room) => true,
+        Err(no) => return Err(no),
+        Ok(()) => false,
+    };
+    if !anew
+        && let Ok(life @ 1..) = u16::try_from(a.owed)
+        && !a.as_often()
+    {
+        a = board(cx, seat, life)?;
+        cost(cx, &mut a)?;
+    }
+    anew |=
+        a.owed > u16::MAX.into() && !a.as_often() || a.counts && activate::question::gives_up(&a);
+    if anew {
+        a = Asked::new();
+        begin(cx, seat, &mut a)?;
+        cost(cx, &mut a)?;
+        finish(cx, seat, None, &mut a)?;
+    } else {
+        // What helps to pay the cost stands behind the mana abilities of the board.
+        a.sort();
+        closed(cx, seat, None, &mut a)?;
+    }
+    a.work = work;
+    Ok(a)
+}
+
+impl Asked {
+    /// Whether each ability read before the life `owed` was can be activated as often now that it
+    /// is: life is part of that only for one that can be repeated (`activate::question::times`).
+    fn as_often(&self) -> bool {
+        let (now, before) = (self.q.life, self.q.life.saturating_add(self.owed));
+        let times = |have: u32, u: &Use| (have / u32::from(u.life)).clamp(1, 255);
+        let mut uses = self.uses.iter().take(self.n);
+        !self.short
+            && uses.all(|u| u.life == 0 || u.tap || u.leaves || times(now, u) == times(before, u))
+    }
+}
+
+/// The pool and the mana abilities of `seat` with `life` owed for a cost that is still to be
+/// written, read once a listing.
+fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    life: u16,
+) -> Result<Asked, Skip> {
+    let (key, at) = ((seat, life), usize::from(life != 0));
+    let kept = cx.env.judge.kept();
+    let kept = kept.and_then(|k| k.read.get(at)?.as_ref());
+    if let Some((_, read)) = kept.filter(|r| r.0 == key) {
+        return *read;
+    }
+    let mut a = Asked::new();
+    let read = begin(cx, seat, &mut a).and_then(|()| {
+        a.owes_life(life);
+        activate::question::sources(cx, seat, &mut a)
+    });
+    a.sort();
+    a.ahead = life.into();
+    let read = read.map(|()| a);
+    if let Some(to) = cx.env.judge.keeps().and_then(|k| k.read.get_mut(at)) {
+        *to = Some((key, read));
+    }
+    read
+}
+
+/// What one play may spend on all its questions together: its ways to pay, its symbols, its prices.
+/// It is used up in their order, which the play itself fixes, so no other play changes an answer.
+pub struct Purse {
+    left: u32,
+}
+
+/// The least a question counts for: reading it is work too.
+const TOLL: u32 = 32;
+
+impl Purse {
+    /// The [`part`] of a play of `seat`.
+    pub fn new<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) -> Result<Self, StepError> {
+        Ok(Self {
+            left: part(cx, seat)?,
+        })
+    }
+
+    /// What one question has, for a play that is begun: no other shares it.
+    pub const fn whole() -> Self {
+        Self { left: WORK }
+    }
+
+    /// Whether nothing is left: the next question would not be answered, so it need not be read.
+    pub const fn empty(&self) -> bool {
+        self.left == 0
+    }
+
+    /// What the judge says of `a` with what is left, and takes from that what it spent.
+    pub fn says(&mut self, mut a: Asked) -> Answer {
+        if self.empty() {
+            return Answer::Unknown(Why::Budget);
+        }
+        let mut plan = Plan::NONE;
+        a.work = self.left;
+        let said = a.ask(&mut plan);
+        let spent = match said {
+            Answer::Unknown(Why::Budget) => self.left,
+            _ => plan.nodes.saturating_mul(a.n as u32).max(TOLL),
+        };
+        self.left = self.left.saturating_sub(spent);
+        said
+    }
+}
+
+/// What each question of a listing of `seat` may spend where the play asks one ([`Purse`]:
+/// several).
+pub fn part<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<u32, StepError> {
+    if let Some((_, part)) = cx.env.judge.part.filter(|p| p.0 == seat) {
+        return Ok(part);
+    }
+    let part = WORK.min(LISTING / askers(cx, seat)?.max(1));
+    if cx.env.judge.on {
+        cx.env.judge.part = Some((seat, part));
+    }
+    Ok(part)
+}
+
+/// How many plays of `seat` a listing could ask about: the spells it walks (equal cards too, each
+/// asks for itself, and each face), the cards elsewhere with a permission, and the abilities that
+/// cost mana. It is read from the board, not from what was asked. Abilities of cards in a hand or a
+/// graveyard are not counted (CR 702.29a, 702.84a), so with those a listing can take more than
+/// [`LISTING`].
+fn askers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<u32, StepError> {
+    let (prog, mut walk, mut n) = (cx.env.derive.prog, cast::SlotWalk::empty(), 0);
+    cast::walk_of(cx, seat, prog.features().faces, &mut walk);
+    cast::origin::slots(cx, seat, &mut walk);
+    let r = cx.g.regions();
+    while let Some(s) = walk.pop() {
+        let card = r.slots.get(usize::from(s)).map_or(0, |s| s.card);
+        let faces = (0..2).filter(|&face| prog.spell(card, face).is_some());
+        n += faces.count() as u32;
+    }
+    Ok(n + activate::cost_mana(cx, seat)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A listing that was never ended leaves nothing to the next one, nor to a question outside
+    /// one.
+    #[test]
+    fn a_new_listing_uses_nothing_of_the_last() {
+        let q: Asker = (7, 0, false, None);
+        let mut l = Listing::new();
+        l.keep(q, true);
+        assert_eq!(l.said(&q), None, "outside a listing nothing is kept");
+        for on in [true, false] {
+            l.begin(true);
+            l.keep(q, true);
+            l.part = Some((0, 9));
+            l.keeps().unwrap().read = [Some(((0, 0), Err(Skip::Room))); 2];
+            assert_eq!(l.said(&q), Some(true));
+            l.begin(on);
+            assert_eq!(l.said(&q), None);
+            assert!(l.part.is_none() && l.kept().is_none() && l.on == on);
+            // The next question finds nothing of the last listing either.
+            let read = l
+                .keeps()
+                .map(|k| k.read.iter().all(Option::is_none) && k.n == 0);
+            assert_eq!(read, on.then_some(true));
+        }
+    }
+
+    /// More answers than there is room for: the oldest goes, none is taken for another.
+    #[test]
+    fn an_answer_is_kept_for_its_own_question() {
+        let mut l = Listing::new();
+        l.begin(true);
+        for s in 0..40 {
+            l.keep((s, 0, false, None), s % 2 == 0);
+        }
+        for s in 0..40 {
+            let said = l.said(&(s, 0, false, None));
+            assert_eq!(said, (s >= 24).then_some(s % 2 == 0), "{s}");
+            assert_eq!(l.said(&(s, 1, false, None)), None);
+        }
+    }
+}

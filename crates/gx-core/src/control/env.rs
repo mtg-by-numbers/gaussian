@@ -85,6 +85,8 @@ pub struct Env<'a, C> {
     /// Cached `(seat, stamp, sorcery_flag)` for the active `priority::enumerate`
     /// pass (`stamp == 0` outside a pass or after any store mutation).
     pub(in crate::control) listing_memo: (u8, u32, u8),
+    /// What the questions to the payment judge of one listing share (`question::listing`).
+    pub(in crate::control) judge: super::question::listing::Listing,
     /// While set, a mana ability's forage leg counts nothing (CR 701.61a;
     /// `activate::potential::legs::yard`): a delve or convoke cast is tested
     /// again as if no forage leg were there (`cast::convoke::forage`).
@@ -214,6 +216,7 @@ macro_rules! core_scratch {
                     cond_fields: 0,
                     step_read: false,
                     listing_memo: (0, 0, 0),
+                    judge: $crate::control::question::listing::Listing::new(),
                     forage_off: false,
                     forage_took: false,
                     hand_for: $crate::control::activate::HandFor::Frame,

@@ -237,6 +237,18 @@ impl Table {
         })
     }
 
+    /// What one question about a play on this board may spend: asked twice, and again once the plays
+    /// were listed.
+    pub fn parts(&self, cards: &[usize], (hand, yard): (u8, u8)) -> [u32; 3] {
+        self.put(cards, (1, 0, 0, 1), (Mode::Plain, false), (hand, yard), |cx, dec, _| {
+            let first = question::listing::part(cx, dec.seat).unwrap();
+            let again = question::listing::part(cx, dec.seat).unwrap();
+            let f = cx.frame(dec.frame).unwrap();
+            assert!(legal::fill(cx, f, dec.kind) > 0);
+            [first, again, question::listing::part(cx, dec.seat).unwrap()]
+        })
+    }
+
     /// Deals the board and calls `f` with the decision and the spell's slot; `f` allocates nothing.
     fn put<T>(
         &self,

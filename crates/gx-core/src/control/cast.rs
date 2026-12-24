@@ -99,7 +99,7 @@ pub use autopay::autopay_on;
 pub(crate) use faces::options as face_options;
 pub use faces::{arg as operand, split};
 pub use list_help::list;
-pub(in crate::control) use list_help::{list_with_afford, relist_moved};
+pub(in crate::control) use list_help::{list_with_afford, relist_moved, walk_of};
 pub(crate) use origin::inactive_alt_mask;
 pub(super) use required_cost::additional_leg;
 pub use targets::{targets_of, targets_run};
@@ -114,7 +114,7 @@ pub use resolving::{
     begin_resolving_transformed, flag,
 };
 
-pub(super) use walk::SlotWalk;
+pub(in crate::control) use walk::SlotWalk;
 
 const H: usize = FrameHeader::SIZE;
 const OBJ: usize = offset_of!(CastFrame, obj);
