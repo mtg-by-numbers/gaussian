@@ -727,6 +727,24 @@ fn sources_that_cost_only_life_end_within_the_limit() {
     assert!(said == Answer::Yes && steps < 20, "{said:?} after {steps} steps");
 }
 
+/// CR 602.5b, 106.1b: a source of any colour that may be used once a turn makes one mana, not one
+/// of each colour, also when the search gives up and tries each colour apart. Of
+/// seven creatures six can be tapped in pairs, one of these also for its own mana, and the last by
+/// source 1 alone: three pairs and the last, or two pairs, the one and the last. Never five mana.
+#[test]
+fn a_limit_is_shared_by_the_colours_of_a_source() {
+    let key = mana::key(0, mana::NO_TYPE, mana::GENERIC);
+    let any = Yield { key, mask: 0b111100, n: 1, ..Yield::default() };
+    let pair = |obj, most| {
+        let takes = [Take { from: 0b0111111, n: 2, how: How::Tap }, Take::default()];
+        Use { obj, most, takes, add: any, ..Use::default() }
+    };
+    let last = Use { obj: 1, most: 1, takes: costs(0b1101000, How::Tap), add: any, ..Use::default() };
+    let uses = [last, pair(2, 1), pair(4, 3), taps(5, B, 1), pair(6, 3)];
+    assert_eq!(asked(&uses, &[], generic(4), NO_MORE), Answer::Yes);
+    assert_ne!(asked(&uses, &[], generic(5), NO_MORE), Answer::Yes);
+}
+
 /// What does not fit is unknown, never a no.
 #[test]
 fn a_question_too_large_is_unknown() {

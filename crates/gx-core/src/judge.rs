@@ -376,6 +376,59 @@ fn endless(q: &Question<'_>, u: &Use) -> bool {
 /// Whether `q` can be paid, and into `plan` how (CR 601.2g, 601.2h, 605.3a). `plan` is only
 /// meaningful after a yes, but for [`Plan::leaves`] and [`Plan::nodes`].
 pub fn judge(q: &Question<'_>, plan: &mut Plan) -> Answer {
+    match once(q, plan) {
+        Answer::Unknown(w @ (Why::Budget | Why::Order)) => by_colour(q, plan, w),
+        a => a,
+    }
+}
+
+/// Asks `q` again when it ended with `why`, a source that picks the type of its one unit as an
+/// ability for each type: that has more to try, but a type fixed early rules more out.
+#[cold]
+#[inline(never)]
+fn by_colour(q: &Question<'_>, plan: &mut Plan, why: Why) -> Answer {
+    let (mut uses, mut of, mut n) = ([Use::default(); USES], [0u8; USES], 0);
+    for (i, u) in q.uses.iter().enumerate() {
+        let once = u.tap || u.leaves;
+        let picks = u.add.n == 1 && u.add.units() == 1 && u.fee == 0 && (once || eats(u));
+        let types = if picks { u.add.mask } else { 1 };
+        for k in (0..mana::TYPES as u8).filter(|k| types >> k & 1 != 0) {
+            let one = if picks { u.add.settle(k) } else { Some(u.add) };
+            let (Some(add), Some(to), Some(by)) = (one, uses.get_mut(n), of.get_mut(n)) else {
+                return Answer::Unknown(why);
+            };
+            (*to, *by, n) = (Use { add, ..*u }, i as u8, n + 1);
+        }
+    }
+    let (leaves, nodes) = (plan.leaves, plan.nodes);
+    if n == q.uses.len() {
+        return Answer::Unknown(why);
+    }
+    let uses = uses.get(..n).unwrap_or(&[]);
+    let a = once(&Question { uses, ..*q }, plan);
+    plan.leaves = plan.leaves.saturating_add(leaves);
+    plan.nodes = plan.nodes.saturating_add(nodes);
+    let len = usize::from(plan.len);
+    for s in plan.steps.iter_mut().take(len) {
+        s.by = of.get(usize::from(s.by)).copied().unwrap_or(s.by);
+    }
+    match a {
+        Answer::Unknown(_) => Answer::Unknown(why),
+        a => a,
+    }
+}
+
+/// Whether the objects `u` takes are all that limits it, so that an ability for each type shares
+/// that limit with the others: a limit of its own, such as once a turn, each would have whole.
+fn eats(u: &Use) -> bool {
+    let most = |t: &Take| t.from.count_ones().checked_div(t.n.into());
+    let here = |t: &&Take| t.how != How::Yard;
+    let most = u.takes.iter().filter(here).filter_map(most).min();
+    most.is_some_and(|n| n <= u.most.into())
+}
+
+/// [`judge`] for the abilities as they stand.
+fn once(q: &Question<'_>, plan: &mut Plan) -> Answer {
     (plan.len, plan.own) = (0, [0; OWN]);
     (plan.leaves, plan.nodes) = (0, 0);
     let fits = |u: &Use| usize::from(u.obj) < OBJS && usize::from(u.fee) <= q.fees.len();

@@ -54,6 +54,9 @@ group! {
     /// The judge takes "a card" and "another card" of the graveyard for a kind of card, so it does not
     /// know whether one given up for mana serves, and dead colours stay (wrong, CR 108.2, 702.138a).
     JudgeAnyCardIsAKind,
+    /// The judge tries each colour of a source as an ability of its own, runs out of steps, and an
+    /// attack that can be paid for is not offered (wrong, CR 106.1b, 605.3a).
+    JudgeColourRowsApart,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -74,6 +77,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgePileIsOneCard, "judge-pile-is-one-card"),
     (M::JudgeOwnCostFeedsMana, "judge-own-cost-feeds-mana"),
     (M::JudgeAnyCardIsAKind, "judge-any-card-is-a-kind"),
+    (M::JudgeColourRowsApart, "judge-colour-rows-apart"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -183,6 +187,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "605.3a"],
         &["a-forage-lists-only-red-while-an-escape-and-another-source-want-the-cards-left"],
     ),
+    (
+        M::JudgeColourRowsApart,
+        &["605.3a"],
+        &["an-attack-is-offered-beside-many-sources-of-any-colour"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -203,4 +212,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgePileIsOneCard, "gx-core::control::question"),
     (M::JudgeOwnCostFeedsMana, "gx-core::control::question"),
     (M::JudgeAnyCardIsAKind, "gx-core::control::question"),
+    (M::JudgeColourRowsApart, "gx-core::control::activate::question"),
 ];
