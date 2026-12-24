@@ -255,6 +255,28 @@ fn is_departed_entry(ev: &Event, s: &Slot, n: usize, left: u8) -> bool {
     seat < 8 && left & (1u8 << seat) != 0
 }
 
+/// The seats that have left the game, one bit each (CR 800.4a).
+fn left_seats(h: &gx_state::store::d01_store_identity_zones::Header) -> u8 {
+    let at = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left);
+    h.seat_fields.get(at).copied().unwrap_or(0)
+}
+
+/// Whether the move `ev` would put an object onto the battlefield under a player who has left the game:
+/// it stays where it is (CR 800.4b). A batch that was waiting when that player left asks this of its moves.
+#[cold]
+#[inline(never)]
+pub(crate) fn enters_for_left<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+    // Engine point (CR 800.4b): wrong, the cards enter under the player who left.
+    if ev.kind != K::ZoneMove as u8 || gx_state::mutant::on("leaver-still-puts-cards-down") {
+        return false;
+    }
+    let r = g.regions();
+    zone::unpack_dest(ev.c()).0 == zone::battlefield(r.n)
+        && store::resolve(r.slots, ObjRef::from_u32(ev.a))
+            .and_then(|si| r.slots.get(usize::from(si)))
+            .is_some_and(|s| is_departed_entry(ev, s, r.n, left_seats(r.header)))
+}
+
 /// Whether `ev` is an impossible move dropped at staging: a token that has
 /// already left the battlefield (CR 111.8), a face-up instant or sorcery card
 /// entering the battlefield (CR 400.4a, 304.4, 307.4), or a permanent entering
@@ -274,15 +296,7 @@ fn dropped_move<G: EmitStore + ?Sized>(
     }
     let r = g.regions();
     let bf = zone::battlefield(r.n);
-    let left = r
-        .header
-        .seat_fields
-        .get(core::mem::offset_of!(
-            gx_state::store::d13_multiplayer::SeatHeader,
-            left
-        ))
-        .copied()
-        .unwrap_or(0);
+    let left = left_seats(r.header);
     store::resolve(r.slots, ObjRef::from_u32(ev.a))
         .and_then(|si| r.slots.get(usize::from(si)))
         .is_some_and(|s| {
@@ -332,15 +346,7 @@ fn scan_move<G: EmitStore + ?Sized>(
     if is_spell_entry(prog, events, ev, s, r.n) {
         return Scan::STRANDED;
     }
-    let left = r
-        .header
-        .seat_fields
-        .get(core::mem::offset_of!(
-            gx_state::store::d13_multiplayer::SeatHeader,
-            left
-        ))
-        .copied()
-        .unwrap_or(0);
+    let left = left_seats(r.header);
     if is_departed_entry(ev, s, r.n, left) {
         return Scan::STRANDED;
     }

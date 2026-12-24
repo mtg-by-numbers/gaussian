@@ -97,6 +97,8 @@ fn load_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// ([`keyed::PlaceTracker`]). `Scratch`'s replacement buffer is returned before the
 /// departure batch runs (the departure batch may take phase 1 itself).
 pub(in crate::control) struct Keys {
+    /// Where the frame is: [`super::super::leave`] finds it again after the departure.
+    pub(in crate::control) at: u16,
     pub(super) entries: Entries,
     pub(super) applied_union: Bits,
     /// Bit `i`: row `i` of the frame had every operand live before the
@@ -108,6 +110,9 @@ pub(in crate::control) struct Keys {
     /// Bit `i`: row `i` is the reveal a land's own text asks for (CR 614.12a, 701.20a). It goes with the
     /// land's move and with its question, and they with it.
     shown: [u64; HELD_WORDS],
+    /// Bit `i`: row `i` is a card revealed for amplify (CR 702.38a). It goes with the move of its creature,
+    /// which comes after it.
+    amplified: [u64; HELD_WORDS],
 }
 
 /// Whether row `at` is the reveal of the land that the move right before it makes, past the question
@@ -130,17 +135,48 @@ fn shown_for_land<G: EmitStore>(
         .find(|&i| !is(i, EventKind::CeAdd))
         .filter(|&m| is(m, EventKind::ZoneMove))
         .and_then(|m| rows.get(m));
-    let Some(mv) = mv else {
-        return false;
-    };
-    let entry = match crate::act::entering::copying::staged_copy(rows, mv) {
-        Some(v) => crate::act::entering::copying::copied_entry(prog, v),
-        None => match crate::act::entering::chapter::move_face(g, prog, mv) {
-            Some((card, face)) => prog.entry(card, face),
-            None => return false,
-        },
-    };
-    entry.reveal.kind != gx_prog::spell::cond::NONE
+    mv.and_then(|mv| entry_of(g, prog, rows, mv))
+        .is_some_and(|e| e.reveal.kind != gx_prog::spell::cond::NONE)
+}
+
+/// What the permanent that `mv` of `rows` makes does as it enters: its own text, or the text of what it
+/// enters as a copy of (CR 707.2, 614.12).
+fn entry_of<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    rows: &[Event],
+    mv: &Event,
+) -> Option<gx_prog::enter::Entry> {
+    match crate::act::entering::copying::staged_copy(rows, mv) {
+        Some(v) => Some(crate::act::entering::copying::copied_entry(prog, v)),
+        None => crate::act::entering::chapter::move_face(g, prog, mv)
+            .map(|(card, face)| prog.entry(card, face)),
+    }
+}
+
+/// Whether row `at` is a card revealed for the creature that the next move makes (CR 702.38a): the picks stand right
+/// before it (`replace::entry::devour`).
+fn amplifies<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    rows: &[Event],
+    at: usize,
+) -> bool {
+    let is = |i: usize, k: EventKind| rows.get(i).is_some_and(|r| r.event_kind() == Some(k));
+    is(at, EventKind::Reveal)
+        && next_move(rows, at)
+            .filter(|&m| (at..m).all(|i| is(i, EventKind::Reveal)))
+            .and_then(|m| rows.get(m))
+            .and_then(|mv| entry_of(g, prog, rows, mv))
+            .is_some_and(|e| e.amplify != 0)
+}
+
+/// The first move at or after row `at`.
+fn next_move(rows: &[Event], at: usize) -> Option<usize> {
+    (at..rows.len()).find(|&i| {
+        rows.get(i)
+            .is_some_and(|r| r.event_kind() == Some(EventKind::ZoneMove))
+    })
 }
 
 /// Whether row `at` is the open question for a reveal.
@@ -176,6 +212,10 @@ impl Keys {
     /// `Replace` frame whose choice is pending (or an entry-choice `Choose`
     /// atop `Replace(ENTRY)`), else `None` without touching `Scratch`. On a
     /// departure only.
+    ///
+    /// The choice may not be posed yet: a departure right before this one built
+    /// the frame again, and its choice is posed only when the game goes on
+    /// ([`rebuilt`]). A `Replace` frame on top is keyed then too.
     pub(in crate::control) fn before<
         J: Journal,
         L: FullLog + ?Sized,
@@ -184,10 +224,15 @@ impl Keys {
     >(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
     ) -> Result<Option<Self>, StepError> {
-        let Some(d) = cx.decision()? else {
-            return Ok(None);
-        };
-        let Some(top) = cx.top().filter(|t| t.at == d.frame) else {
+        let posed = cx.decision()?.map(|d| d.frame);
+        let Some(top) = cx.top().filter(|t| match posed {
+            Some(at) => t.at == at,
+            // Engine point (CR 800.4a): wrong, a second leaver's rows stay when no choice is posed.
+            None => {
+                t.kind == FrameKind::Replace
+                    && !gx_state::mutant::on("second-leaver-keeps-its-rows")
+            }
+        }) else {
             return Ok(None);
         };
         let Some(f) = entry_replace_frame(cx, top) else {
@@ -219,9 +264,15 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let applied_union = load_before(cx, f, rows)?;
     let mut held = [0u64; HELD_WORDS];
     let mut shown = [0u64; HELD_WORDS];
+    let mut amplified = [0u64; HELD_WORDS];
     for i in 0..rows.n {
         if shown_for_land(cx.g, cx.env.derive.prog, rows.rows(), i)
             && let Some(w) = shown.get_mut(i / 64)
+        {
+            *w |= 1 << (i % 64);
+        }
+        if amplifies(cx.g, cx.env.derive.prog, rows.rows(), i)
+            && let Some(w) = amplified.get_mut(i / 64)
         {
             *w |= 1 << (i % 64);
         }
@@ -235,10 +286,12 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let entries = collect_entries(cx, &applied_union)?;
     Ok(Keys {
+        at: f.at,
         entries,
         applied_union,
         held,
         shown,
+        amplified,
     })
 }
 
@@ -280,8 +333,8 @@ fn leaves_gone(rows: &mut Rows<'_>, at: usize, live: u8) -> bool {
 }
 
 /// Whether row `at` of `rows` cannot happen after a departure (CR
-/// 800.4a): what it affects ceased to exist, or it happens to a seat that
-/// left. A seat's turn and steps go on without it (800.4j), so those rows
+/// 800.4a): what it affects ceased to exist, it happens to a seat that
+/// left, or it would put an object onto the battlefield under one (800.4b). A seat's turn and steps go on without it (800.4j), so those rows
 /// are kept.
 fn gone<G: EmitStore>(g: &mut G, rows: &Rows<'_>, at: usize, live: u8) -> bool {
     let left = |s: u8| live & 1u8.checked_shl(u32::from(s)).unwrap_or(0) == 0;
@@ -296,6 +349,7 @@ fn gone<G: EmitStore>(g: &mut G, rows: &Rows<'_>, at: usize, live: u8) -> bool {
         repl::Affected::Obj(v) => {
             gx_state::store::resolve(g.regions().slots, gx_state::store::ObjRef::from_u32(v))
                 .is_none()
+                || crate::act::entering::enters_for_left(g, ev)
         }
         repl::Affected::Seat(s) => {
             left(s)
@@ -388,6 +442,11 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         lost |= asks_reveal(rows.rows(), i)
             && keys.shown(o + 1)
             && names_left(cx.g, rows.rows(), i + 1);
+        // A card revealed for amplify goes with its creature, whose move comes after it.
+        // Engine point (CR 800.4a): wrong, the card is shown though the creature left.
+        lost |= bit(&keys.amplified, o)
+            && next_move(rows.rows(), i).is_some_and(|m| gone(cx.g, rows, m, live))
+            && !gx_state::mutant::on("amplify-shows-for-a-creature-that-left");
         o += 1;
         if !(lost || leaves_gone(rows, i, live) || gone(cx.g, rows, i, live)) {
             i += 1;

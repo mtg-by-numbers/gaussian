@@ -1,0 +1,53 @@
+# Two creatures enter at the same time: one of the second player's, for which a card is revealed (CR 702.38a),
+# and one of the third player's, which asks for a creature type. The second player leaves at the later
+# question. The card was to be shown as that creature entered, and it does not enter (CR 800.4a).
+scenario a-card-revealed-for-a-creature-that-leaves-with-its-owner-is-not-shown
+cites 800.4
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave replace oracle
+def "Card Rise" oracle e5223a09-f732-4747-8914-e6546ab0ef4c
+def "Card Brawl" oracle 42e95ad5-c10a-46fe-ab97-c7a734138586
+def "Card Type" oracle 53c730c6-2f8c-4af8-b400-b9d573a71e60
+
+[setup]
+card p1 hand "Card Rise" as @rise
+card p1 hand "Card Brawl" as @z
+card p2 graveyard "Card Brawl" as @c
+card p3 graveyard "Card Type" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {7}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rise
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @z
+
+[expect]
+decision p1 choose
+
+[actions]
+p2 concede
+
+[expect]
+stale @c
+decision p1 choose
+
+[actions]
+p1 choose Construct
+
+[expect]
+decision p1 priority main1
+zone @t battlefield
+controller @t p1
+zone @z hand
+hidden-from @z p3

@@ -1,0 +1,82 @@
+// group: LeaveAtOnce + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::leave_at_once`: the engine points for players who leave while permanents
+//! are on their way onto the battlefield (`gx-core::control::replace::rebuild`; CR 800.4a, 800.4b). Each is a
+//! cold wrong branch behind `gx_state::mutant::on("name")` (docs/hld/16-scenarios.md, "Engine points"),
+//! compiled in a debug build only.
+
+group! {
+    LeaveAtOnce;
+    /// What a second leaver's objects were about to do stays in the batch (wrong, CR 800.4a).
+    SecondLeaverKeepsItsRows,
+    /// A creature that left with its owner still asks for its pick list (wrong, CR 800.4a).
+    PickListOutlivesItsCreature,
+    /// A card revealed for a creature that left with its owner is still shown (wrong, CR 800.4a).
+    AmplifyShowsForACreatureThatLeft,
+    /// Cards a leaver was putting onto the battlefield still enter (wrong, CR 800.4b).
+    LeaverStillPutsCardsDown,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (
+        M::SecondLeaverKeepsItsRows,
+        "second-leaver-keeps-its-rows",
+    ),
+    (
+        M::PickListOutlivesItsCreature,
+        "pick-list-outlives-its-creature",
+    ),
+    (
+        M::AmplifyShowsForACreatureThatLeft,
+        "amplify-shows-for-a-creature-that-left",
+    ),
+    (
+        M::LeaverStillPutsCardsDown,
+        "leaver-still-puts-cards-down",
+    ),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::SecondLeaverKeepsItsRows,
+        &["800.4"],
+        &["a-bystander-and-then-the-player-who-chooses-a-replacement-leave-at-once"],
+    ),
+    (
+        M::PickListOutlivesItsCreature,
+        &["800.4"],
+        &[
+            "a-creature-that-counts-revealed-cards-leaves-with-its-owner-at-its-question",
+            "a-creature-that-devours-leaves-with-its-owner-at-its-question",
+        ],
+    ),
+    (
+        M::AmplifyShowsForACreatureThatLeft,
+        &["800.4"],
+        &["a-card-revealed-for-a-creature-that-leaves-with-its-owner-is-not-shown"],
+    ),
+    (
+        M::LeaverStillPutsCardsDown,
+        &["800.4"],
+        &[
+            "a-player-who-puts-other-players-cards-down-leaves-and-the-cards-stay",
+            "a-player-who-puts-cards-down-leaves-while-a-copy-is-chosen-and-the-cards-stay",
+        ],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::SecondLeaverKeepsItsRows, "gx-core::control::replace"),
+    (M::PickListOutlivesItsCreature, "gx-core::control::choose"),
+    (
+        M::AmplifyShowsForACreatureThatLeft,
+        "gx-core::control::replace",
+    ),
+    (M::LeaverStillPutsCardsDown, "gx-core::act::entering"),
+];

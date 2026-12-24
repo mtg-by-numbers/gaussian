@@ -72,13 +72,15 @@ pub const WITHDRAWN: u32 = u32::MAX;
 /// frame that is not the top one (a departure batch that waits on a choice
 /// of its own) is never popped from under another: its applied sets are
 /// translated in-place ([`super::super::replace::translate_buried`]), and
-/// it is rebuilt once the frame above it commits and pops (#374).
+/// it is rebuilt once the frame above it commits and pops (#374). A `Replace`
+/// frame whose choice is not posed yet has none to withdraw, and its rows are
+/// brought up to date all the same ([`unposed`]).
 pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     keys: Option<&super::super::replace::Keys>,
 ) -> Result<(), StepError> {
     let Some(d) = cx.decision()? else {
-        return Ok(());
+        return unposed(cx, keys);
     };
     let left = !seat_in(cx.live_mask(), d.seat);
     cx.answer(d.frame, WITHDRAWN)?;
@@ -102,6 +104,23 @@ pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             _ => Ok(()),
         },
         _ => Ok(()),
+    }
+}
+
+/// CR 800.4a: seats left while the `Replace` frame `keys` were read from had no
+/// choice posed, because the departure before this one had just built it again.
+/// It is built again once more, or translated when a frame is above it.
+fn unposed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    keys: Option<&super::super::replace::Keys>,
+) -> Result<(), StepError> {
+    let Some((keys, f)) = keys.and_then(|k| Some((k, cx.frame(k.at)?))) else {
+        return Ok(());
+    };
+    if cx.top().is_some_and(|t| t.at == f.at) {
+        super::super::replace::rebuilt(cx, f, keys)
+    } else {
+        super::super::replace::translate_buried(cx, f, keys)
     }
 }
 
