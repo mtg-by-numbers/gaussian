@@ -1,0 +1,44 @@
+# While the cost is paid the chosen creature is not attacking yet (CR 508.1i, 508.1k): its power
+# is still 4, the ability for four mana can be activated, and nothing else could pay {2}. Then it
+# attacks with power 3. The cards are real: a creature that taps for {G}, or for {G}{G}{G}{G}
+# while its controller has a creature with power 4 or more (Oracle id
+# 7973820b-fdaf-46ec-9e3e-d4c0e77b5067); an enchantment that asks {2} for each creature attacking
+# its controller (Oracle id e828b189-0e8f-43b8-b909-4c23e742e028); an artifact that gives -1/-0 to
+# attacking creatures (Oracle id 004584f8-fd89-4a3e-9782-c117dbe1532b); a 4/4 with no ability
+# (Oracle id 3191c6ca-4d25-4ba3-bfe1-4aeab1295573).
+scenario a-penalty-for-attackers-comes-only-once-the-attack-cost-is-paid
+cites 508.1k
+source cr-rule 508.1k
+seats 2
+format duel
+tag combat mana oracle
+def "Threshold Tapper" oracle 7973820b-fdaf-46ec-9e3e-d4c0e77b5067
+def "Toll Wall" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+def "Dulling Stone" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+def "Plain Brute" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+
+[setup]
+card p1 battlefield "Plain Brute" as @a
+card p1 battlefield "Threshold Tapper" as @f
+card p2 battlefield "Toll Wall" as @t
+card p2 battlefield "Dulling Stone" as @w
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+
+[expect]
+decision p1 choose
+power @a 4
+offered activate @f 1
+
+[actions]
+p1 activate @f ability 1
+
+[expect]
+attacking @a
+power @a 3

@@ -29,6 +29,9 @@ use crate::control::question::{self, Asked, Change};
 use crate::control::{Ctx, GameStore, StepError, activate, admit};
 use crate::judge::{Answer, Why, Yield};
 
+mod unpaid;
+pub(super) use unpaid::on_payment;
+
 type Slots = [u32; activate::SLOT_WORDS];
 
 /// What one listing keeps between its attacks: the seat's payment as the judge reads it, read
@@ -107,7 +110,7 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     collect_tapped_attackers(cx, &mut taps)?;
     let asked = match &payer.read {
         Some(a) => a,
-        None => payer.read.insert(read(cx, seat)),
+        None => payer.read.insert(on_payment(cx, |cx| Ok(read(cx, seat)))?),
     };
     // Engine point (CR 508.1i, 508.1k): wrong, an attacker makes no mana and is nothing to
     // sacrifice.
@@ -134,7 +137,10 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // Engine point (wrong): what the judge does not know cannot be paid.
         _ => {
             !gx_state::mutant::on("attack-cost-in-doubt-hides")
-                && activate::pays_tapped(cx, seat, (&taps, out), (need, admit::combat_tax(cx)))?
+                && on_payment(cx, |cx| {
+                    let admit = admit::combat_tax(cx);
+                    activate::pays_tapped(cx, seat, (&taps, out), (need, admit))
+                })?
         }
     };
     payer.last = Some((u.obj.slot, *need, can));

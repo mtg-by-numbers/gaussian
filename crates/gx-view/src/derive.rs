@@ -275,6 +275,11 @@ pub struct Facts<'a> {
     pub combatants: &'a [Combatant],
     /// The block pairs (10): static filters reading blocked-by (CR 509.1h).
     pub block_pairs: &'a [BlockPair],
+    /// The control header and the frames (04): whether a declaration is being paid for, so that
+    /// its creatures do not attack or block yet (CR 508.1k, 509.1g; [`Self::status`]).
+    pub control: &'a gx_state::store::d04_control_stack::Control,
+    /// The frame bytes, read with [`Self::control`].
+    pub frames: &'a [u8],
     /// The copy-exception patch pool (11): layer 0 and sublayer 1a walk a
     /// `CopyVal`'s patch chain here (CR 707.9b).
     pub patches: &'a [Patch],

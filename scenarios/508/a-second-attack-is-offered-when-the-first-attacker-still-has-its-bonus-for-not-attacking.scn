@@ -1,0 +1,44 @@
+# Two attacks cost {4}. While that is paid neither creature is attacking yet (CR 508.1h, 508.1i,
+# 508.1k), so the first still has power 4 and four mana can be made. The second attack is offered.
+# The cards are real: a 3/3 with no ability (Oracle id 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e); a
+# creature that taps for {G}, or for {G}{G}{G}{G} while its controller has a creature with power 4
+# or more (Oracle id 7973820b-fdaf-46ec-9e3e-d4c0e77b5067); an enchantment that asks {2} for each
+# creature attacking its controller (Oracle id e828b189-0e8f-43b8-b909-4c23e742e028); a 2/1 that
+# gets +2/+0 while it is neither attacking nor blocking (Oracle id
+# cb8889c8-8ee3-4e27-9f47-ad1021ff61bb).
+scenario a-second-attack-is-offered-when-the-first-attacker-still-has-its-bonus-for-not-attacking
+cites 508.1k
+source cr-rule 508.1k
+seats 2
+format duel
+tag combat mana oracle
+def "Plain Rusher" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Threshold Tapper" oracle 7973820b-fdaf-46ec-9e3e-d4c0e77b5067
+def "Toll Wall" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+def "Idle Flyer" oracle cb8889c8-8ee3-4e27-9f47-ad1021ff61bb
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Idle Flyer" as @a
+card p1 battlefield "Plain Rusher" as @b
+card p1 battlefield "Threshold Tapper" as @f
+card p1 battlefield "Stand-in Forest" as @l
+card p2 battlefield "Toll Wall" as @t
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+
+[expect]
+offered attack @b p2
+
+[actions]
+p1 attack @b p2
+
+[expect]
+decision p1 choose
+offered activate @f 1

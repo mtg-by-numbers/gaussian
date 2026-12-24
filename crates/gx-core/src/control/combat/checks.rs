@@ -723,6 +723,6 @@ pub(super) fn can_afford_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let mut need = *base;
     add_pips(&mut need, extra);
     let mut supply = mana::Supply::of([0; gx_state::event::mana::CELLS]);
-    activate::try_potential_into(cx, seat, &mut supply)?;
+    super::afford::on_payment(cx, |cx| activate::try_potential_into(cx, seat, &mut supply))?;
     Ok(mana::pays(&supply, &need, admit::combat_tax(cx)))
 }

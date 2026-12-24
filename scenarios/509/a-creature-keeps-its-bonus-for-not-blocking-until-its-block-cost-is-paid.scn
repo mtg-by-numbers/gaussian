@@ -1,0 +1,48 @@
+# The chosen creature becomes a blocking creature only after its cost is paid (CR 509.1e, 509.1f,
+# 509.1g): it still has power 4 while mana is made, then it blocks with power 2. The cards are
+# real: a 3/3 with no ability (Oracle id 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e); a creature that
+# taps for {G}, or for {G}{G}{G}{G} while its controller has a creature with power 4 or more
+# (Oracle id 7973820b-fdaf-46ec-9e3e-d4c0e77b5067); a 2/1 that gets +2/+0 while it is neither
+# attacking nor blocking (Oracle id cb8889c8-8ee3-4e27-9f47-ad1021ff61bb); a creature that asks
+# {1} for each blocker while it attacks (Oracle id ff5caed4-0276-476d-8fae-edae2536df7f).
+scenario a-creature-keeps-its-bonus-for-not-blocking-until-its-block-cost-is-paid
+cites 509.1g
+source cr-rule 509.1g
+seats 2
+format duel
+tag combat mana oracle
+def "Plain Rusher" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Threshold Tapper" oracle 7973820b-fdaf-46ec-9e3e-d4c0e77b5067
+def "Idle Flyer" oracle cb8889c8-8ee3-4e27-9f47-ad1021ff61bb
+def "Tithe Flyer" oracle ff5caed4-0276-476d-8fae-edae2536df7f
+
+[setup]
+card p1 battlefield "Tithe Flyer" as @n
+card p1 battlefield "Plain Rusher" as @g
+card p2 battlefield "Idle Flyer" as @a
+card p2 battlefield "Threshold Tapper" as @f
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @n p2
+p1 attack @g p2
+p1 pass
+p2 pass
+p2 block @a @g
+p2 choose done
+
+[expect]
+decision p2 choose
+power @a 4
+offered activate @f 1
+
+[actions]
+p2 activate @f ability 1
+
+[expect]
+blocking @a
+power @a 2

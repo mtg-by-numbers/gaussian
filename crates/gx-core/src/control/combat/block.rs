@@ -143,7 +143,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pc::DECLARE => return run_declare(cx, f),
         pc::TOTAL => total_cost(cx, f)?,
         pc::MANA => return super::pay::open(cx, f, PAY_LAYOUT),
-        pc::PAY if super::pay::pay_or_rollback(cx, f, PAY_LAYOUT)? => finish_seat(cx, f)?,
+        pc::PAY if super::pay::pay_or_rollback(cx, f, PAY_LAYOUT)? => {
+            finish_seat(cx, f)?;
+            // CR 509.1g: now they are blocking creatures.
+            super::pay::counts_anew(cx);
+        }
         pc::PAY => {}
         // Sets `POP` first, so a batch suspended in `Replace` never re-stages.
         pc::SENT => send::declared(cx, f)?,
@@ -210,7 +214,7 @@ fn total_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         finish_seat(cx, f)
     } else {
         super::pay::store_plan(cx, f, PAY_LAYOUT, total)?;
-        cx.set_pc(f.at, pc::MANA)
+        super::pay::enter(cx, f.at, pc::MANA)
     }
 }
 

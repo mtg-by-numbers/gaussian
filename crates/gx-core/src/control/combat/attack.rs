@@ -170,7 +170,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pc::MANA => return super::pay::open(cx, f, PAY_LAYOUT),
         pc::PAY => {
             if super::pay::pay_or_rollback(cx, f, PAY_LAYOUT)? {
-                cx.set_pc(f.at, pc::OBSERVE)?;
+                super::pay::enter(cx, f.at, pc::OBSERVE)?;
             }
         }
         pc::OBSERVE => {
@@ -197,7 +197,7 @@ fn total_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.set_pc(f.at, pc::OBSERVE)
     } else {
         super::pay::store_plan(cx, f, PAY_LAYOUT, total)?;
-        cx.set_pc(f.at, pc::MANA)
+        super::pay::enter(cx, f.at, pc::MANA)
     }
 }
 

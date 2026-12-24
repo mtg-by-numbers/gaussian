@@ -67,6 +67,7 @@ mod staged;
 pub use staged::{STAGED_KINDS, staged_len};
 mod target_lki;
 mod triggers;
+pub mod unpaid;
 pub use attach::{PLAYER_HOST, attached_to, chain_of, control_flag, host_seat, player_host};
 pub use cast::{mana, stack_word};
 pub use ce::{

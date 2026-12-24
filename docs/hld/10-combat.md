@@ -52,6 +52,17 @@ the attackers (508.1f), pays costs (508.1g to 508.1j), and closes the batch, so
 attack triggers are observed once, with every attacker known (508.1m, 508.2).
 `DeclareBlockers` mirrors this per defending player in APNAP order (CR 509).
 
+A chosen creature gets its combat row and status bit as it is chosen, but it is attacking
+or blocking only once the whole cost is paid (508.1k, 509.1g). Nothing more is stored for
+that: a frame at its payment stages (`MANA`, `PAY`) says that its creatures do not count
+yet (`gx_state::event::emit::unpaid`), and `chars`, `ce` and the static filters read the
+status through it (`Facts::status`). The frame is no facet, so the slots in combat are set
+dirty where the answer changes: as the payment begins, as it ends, and in a rollback
+across either. The offer of one more attack or block asks about the payment too, so where
+something reads a combat status the creatures chosen before are out of combat for that
+question, by events under an undo mark (`combat::afford::unpaid`). The frame stays as it
+is there: its stage is part of the control facet, whose generation is the decision's tag.
+
 Triggers fire at the end of the declare frames, from the closing batch
 ([03](03-events-journal.md#event-batches), phase 4). Exalted (702.83) is a
 `DeclareAttacker` entry with a batch test: exactly one attacker declared in

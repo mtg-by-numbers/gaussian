@@ -665,6 +665,7 @@ fn rollback_words<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
                 .map_err(|e| EmitError::Mark(MarkError::FullLog(e)))?;
         }
         let used_now = r.control.used as usize;
+        let unpaid = super::unpaid::now(&r);
         // The mark buffer walks its records while the target writes every
         // other region: split it out in place, no copy of it.
         let mut stub = ();
@@ -694,7 +695,12 @@ fn rollback_words<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             x.fill(0);
         }
         let moved = restore_control(r.control, &state);
-        dr.bump(facets | control_bit(moved));
+        let declared = if super::unpaid::now(&r) != unpaid {
+            super::unpaid::mark(&r, &mut dr)
+        } else {
+            0
+        };
+        dr.bump(facets | control_bit(moved) | declared);
         if let Some(fm) = full {
             log.restore(fm)
                 .map_err(|e| EmitError::Mark(MarkError::FullLog(e)))?;

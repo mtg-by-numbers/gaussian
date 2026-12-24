@@ -1,0 +1,53 @@
+# An attack costs {W}. The seat makes {R} for half its life and can pay no more, so the
+# declaration is taken back (CR 508.1, 733.1): the creature is untapped, not attacking and has
+# power 3. Declared again it still has power 3 while mana is made (CR 508.1i), and power 4 once
+# the cost is paid (CR 508.1k).
+scenario an-attacker-whose-declaration-is-taken-back-has-no-bonus-and-gets-it-once-paid
+cites 508.1i 508.1k 733.1
+source cr-rule 508.1k
+seats 2
+format duel
+tag combat mana
+def "Toll Boar" creature 3/3 attack-cost "{W}" self
+def "Forked Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost pay life half
+def "Charge Banner" artifact static pump +1/+0 yours where attacking
+
+[setup]
+card p1 battlefield "Toll Boar" as @boar
+card p1 battlefield "Forked Spring" as @spring
+card p1 battlefield "Charge Banner" as @o
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @boar p2
+
+[expect]
+decision p1 choose attackers
+power @boar 3
+
+[actions]
+p1 activate @spring ability 1
+
+[expect]
+decision p1 attackers attackers
+untapped @boar
+out-of-combat @boar
+power @boar 3
+
+[actions]
+p1 attack @boar p2
+
+[expect]
+decision p1 choose attackers
+power @boar 3
+
+[actions]
+p1 activate @spring ability 0
+
+[expect]
+attacking @boar
+power @boar 4

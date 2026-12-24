@@ -124,6 +124,8 @@ macro_rules! layout {
                     combat: &self.combat,
                     combatants: &self.combatants,
                     block_pairs: &self.block_pairs,
+                    control: &self.control,
+                    frames: &self.frames,
                     patches: &self.patches,
                     piles: &self.piles,
                 }
