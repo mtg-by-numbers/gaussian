@@ -4,8 +4,9 @@
 //!
 //! The added cost of each candidate goes to the payment judge ([`crate::judge`]) with the total
 //! the cast would then lock. A candidate is left out only on its clear no: what the judge does
-//! not know stays offered, as does every candidate without an added cost, unasked. Any later
-//! choice can only add to the total, or the question is not put ([`Active::sure`]).
+//! not know stays offered, as does every candidate without an added cost, unasked. A target can
+//! make the spell cost less too, by a permanent or by the spell's own words: that is in the
+//! total, and where a choice still to come could do it the question is not put.
 //!
 //! - [`list`]: the target decision of a cast, without the candidates [`refused`] leaves out.
 //! - [`whole::hopeless`]: whether the listing leaves the cast out, since no choice of the targets
@@ -18,16 +19,16 @@
 
 mod whole;
 
-use gx_prog::costmod::flag as mods;
+use gx_prog::costmod::{CostMod, flag as mods};
 use gx_prog::spell::{FlexPip, Pips, Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::candidates::listed;
-use super::super::origin::target_match::records;
+use super::super::origin::target_match::{Records, passes, records};
 use super::super::{FLAGS, SLOT_BASE, flag, total};
-use super::targeting::Hits;
+use super::targeting::{Delta, Hits};
 use super::{Active, Listing};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::question::{self, Asked, Change, Partial, Skip};
@@ -64,14 +65,16 @@ impl Place {
 }
 
 /// [`kind`]: a modifier that makes a spell cost more for a target it has, and one that makes it
-/// cost less.
+/// cost less, or gives it another way to pay ([`GRANTS`] too).
 const MORE: u8 = 1;
 const LESS: u8 = 2;
+const GRANTS: u8 = 4;
 
-/// What a modifier with these `flags` does by the spell's targets ([`MORE`], [`LESS`]).
+/// What the modifier `m` does by the spell's targets ([`MORE`], [`LESS`], [`GRANTS`]).
 #[inline(always)]
-pub(super) fn kind(flags: u16) -> u8 {
-    match flags & (mods::TARGETING | mods::INCREASE) {
+pub(super) fn kind(m: &CostMod) -> u8 {
+    match m.flags & (mods::TARGETING | mods::INCREASE) {
+        mods::TARGETING if m.grant != 0 => LESS | GRANTS,
         mods::TARGETING => LESS,
         0 | mods::INCREASE => 0,
         _ => MORE,
@@ -85,21 +88,72 @@ impl Active {
         (self.by_target & MORE != 0, self.by_target & LESS != 0)
     }
 
-    /// Whether a clear no about one target stays one whatever else the cast chooses: some row
-    /// makes a target cost more, and none could make this one or a later one cost less (CR
-    /// 601.2f).
-    fn sure(&self) -> bool {
+    /// Whether the targets are asked about: some row makes a target cost more, and none gives
+    /// the spell another way to pay for one, which the question does not hold (CR 601.2f).
+    fn taxes(&self) -> bool {
         // Engine point (CR 601.2c, 601.2f, 601.2h): the added cost is not looked at.
-        self.by_target == MORE && !gx_state::mutant::on("target-tax-unread")
+        self.by_target & (MORE | GRANTS) == MORE && !gx_state::mutant::on("target-tax-unread")
     }
+
+    /// Whether a target could make the spell cost less by one of the rows (CR 601.2f).
+    fn eases(&self) -> bool {
+        self.by_target & LESS != 0
+    }
+}
+
+/// What the spell's own words take off its cost for the target `v` (CR 601.2c, 601.2f).
+fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    v: ObjRef,
+    recs: &Records,
+) -> Delta {
+    let mut d = Delta::NONE;
+    // Engine point (CR 601.2f, wrong): the spell's own reduction is not looked at.
+    if gx_state::mutant::on("target-tax-own-reduction-unread") {
+        return d;
+    }
+    for rec in recs.recs.iter().take(recs.n) {
+        if passes(cx, seat, v.to_u32(), &rec.alt.filter) {
+            let less = rec.pips;
+            d = d.and(&Delta {
+                less,
+                ..Delta::NONE
+            });
+        }
+    }
+    d
+}
+
+/// How a listed cast is made: what the listing's test of it says of its cost and its places.
+#[derive(Clone, Copy)]
+pub(in crate::control::cast) struct Way {
+    /// A commander cast from the command zone, whose tax is not in the cost given (CR 903.8).
+    pub command: bool,
+    /// `0` for the printed cast, `1` for its alternative cost, `2` kicked (CR 118.9, 702.33d).
+    pub branch: u8,
+    /// Whether the mana cost is the printed one, with its hybrid and Phyrexian symbols.
+    pub printed_cost: bool,
+    /// The one mode asked about, whose own cost is with the additional ones (CR 700.2h).
+    pub mode: Option<u32>,
+}
+
+impl Way {
+    /// The printed cast.
+    pub(in crate::control::cast) const PRINTED: Self = Self {
+        command: false,
+        branch: 0,
+        printed_cost: true,
+        mode: None,
+    };
 }
 
 /// Asks the judge about one total after another, with one reading of the position.
 struct Asker {
     /// The reading, for its no alone; `None` when the judge is not asked about such a payment.
     asked: Option<Partial>,
-    /// The last added cost asked about, and whether its total cannot be paid.
-    last: Option<(Pips, bool)>,
+    /// The last change of the cost asked about, and whether its total cannot be paid.
+    last: Option<(Delta, bool)>,
 }
 
 impl Asker {
@@ -151,13 +205,15 @@ fn no_way(
 }
 
 /// Of the objects in `at`, those whose added cost makes a total that cannot be paid, as `refuses`
-/// says of it. `chosen`: the targets the spell has, which give the hits `before`.
+/// says of it. `chosen`: the targets the spell has, which give the hits `before`. `recs`: the
+/// spell's own reductions by the target asked about, for its caster.
 fn unpayable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     active: &Active,
     (at, chosen, before): (&Set, &[u32], &Hits),
+    (seat, recs): (u8, &Records),
     ask: &mut Asker,
-    mut refuses: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, &Asker, &Pips) -> Result<bool, StepError>,
+    mut refuses: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, &Asker, &Delta) -> Result<bool, StepError>,
 ) -> Result<Set, StepError> {
     let mut out: Set = [0; SLOT_WORDS];
     for slot in bits(at) {
@@ -172,15 +228,16 @@ fn unpayable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if chosen.contains(&v.to_u32()) {
             continue;
         }
-        let (more, _) = active.added_by(cx, v, before)?;
-        if more == [0; 8] {
+        let (by, _) = active.added_by(cx, v, before)?;
+        if by.more == [0; 8] {
             continue;
         }
+        let by = by.and(&own(cx, seat, v, recs));
         let no = match ask.last {
-            Some((m, no)) if m == more => no,
+            Some((d, no)) if d == by => no,
             _ => {
-                let no = refuses(cx, ask, &more)?;
-                ask.last = Some((more, no));
+                let no = refuses(cx, ask, &by)?;
+                ask.last = Some((by, no));
                 no
             }
         };
@@ -196,7 +253,12 @@ fn unpayable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// way to choose no target. Without one a place whose every candidate is refused lists them
 /// all, and the cast is taken back as before: a decision always has an answer (CR 734.1).
 #[inline]
-fn refused<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::cast) fn refused<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (o, spell): (ObjRef, &Spell<'_>),
@@ -229,10 +291,16 @@ fn refused_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let prog = cx.env.derive.prog;
     let mut active = Active::NONE;
     // More modifiers than are kept is a stall counted where the total is set.
-    if Active::collect(cx, s.controller(), &mut active).is_err()
-        || !active.sure()
-        || records(prog, s.card, s.face).n != 0
-    {
+    if Active::collect(cx, s.controller(), &mut active).is_err() || !active.taxes() {
+        return Ok(None);
+    }
+    let recs = records(prog, s.card, s.face);
+    // A later target could take something off the cost of this one (CR 601.2f). A spell's own
+    // reduction reads its one target.
+    let last = specs.len() == i + 1
+        && prog.target_counts(spell.routine) == 0
+        && prog.run_word(spell.routine) == 0;
+    if (active.eases() || recs.n != 0) && !last {
         return Ok(None);
     }
     let mut place = Place::NONE;
@@ -244,9 +312,15 @@ fn refused_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let chosen = chosen.get(..i).unwrap_or(&[]);
     let before = active.target_hits(cx, o)?;
     let at = (&place.objects, chosen, &before);
-    let out = unpayable(cx, &active, at, &mut ask, |cx, ask, m| {
-        // The life of the symbols announced is off the question's already.
-        let t = total::locked_with(cx, f, o, spell, &[0; 8], (1, *m))?;
+    let own = (s.controller(), &recs);
+    let out = unpayable(cx, &active, at, own, &mut ask, |cx, ask, d| {
+        // The life of the symbols announced is off the question's already. A reduction of
+        // coloured mana alone (CR 118.7) is taken as any: the total is too low, never too high.
+        let less = d.and(&Delta {
+            less: d.only,
+            ..Delta::NONE
+        });
+        let t = total::locked_with(cx, f, o, spell, &less.less, (1, d.more))?;
         Ok(t.is_some_and(|t| ask.refuses(t.saturating_pips(), 0)))
     })?;
     let left = place.player || out != place.objects;
@@ -276,18 +350,20 @@ pub(in crate::control::cast) fn list<
     }
     let done = sink.count() != 0;
     let out = refused(cx, f, (o, spell), (specs, i, lookahead), done)?;
-    let held = |c: u32| {
-        let slot = c.checked_sub(SLOT_BASE).map(|s| s as usize);
-        let set = out.as_ref().zip(slot);
-        set.is_some_and(|(set, s)| set.get(s / 32).is_some_and(|w| w >> (s % 32) & 1 != 0))
-    };
     listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
-        held(c) || sink.push(code(class::CHOOSE, c))
+        holds(&out, c) || sink.push(code(class::CHOOSE, c))
     })
 }
 
-/// [`whole::hopeless`] for a listing with the modifiers it collected, noted for another copy of the
-/// card. Nothing past one flag while no permanent makes a target cost more.
+/// Whether the candidate `c` is one [`refused`] leaves out.
+pub(in crate::control::cast) fn holds(out: &Option<Set>, c: u32) -> bool {
+    let slot = c.checked_sub(SLOT_BASE).map(|s| s as usize);
+    let set = out.as_ref().zip(slot);
+    set.is_some_and(|(set, s)| set.get(s / 32).is_some_and(|w| w >> (s % 32) & 1 != 0))
+}
+
+/// [`whole::hopeless`] for a listing with the modifiers it collected. Nothing past one flag while
+/// no permanent makes a target cost more.
 #[inline]
 pub(in crate::control::cast) fn listing_refuses<
     J: Journal,
@@ -298,21 +374,13 @@ pub(in crate::control::cast) fn listing_refuses<
     const FLEX: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    memo: &mut Listing<MODS, FLEX>,
+    memo: &Listing<MODS, FLEX>,
     who: (u8, u16, u16, u8),
     spell: &Spell<'_>,
-    how: (bool, u8),
+    way: Way,
 ) -> Result<bool, StepError> {
-    let Some(active) = memo.active.as_ref().filter(|a| a.sure()) else {
-        return Ok(false);
-    };
-    if spell.targets.is_empty() || !whole::hopeless(cx, active, who, spell, how)? {
-        return Ok(false);
+    match memo.active.as_ref().filter(|a| a.taxes()) {
+        Some(active) if !spell.targets.is_empty() => whole::hopeless(cx, active, who, spell, way),
+        _ => Ok(false),
     }
-    let (card, face) = (who.2, who.3);
-    // A commander's cast pays its tax too: its answer is its own.
-    if !how.0 && memo.get_paid(card, face) == Some(true) {
-        memo.note_paid(card, face, false);
-    }
-    Ok(true)
 }

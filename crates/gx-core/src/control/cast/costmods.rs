@@ -268,7 +268,7 @@ impl Active {
                     a.commanders |= m.filter.reads_commander();
                     a.cast_from |= m.filter.reads_cast_from();
                     a.others |= m.flags & flag::OTHER != 0;
-                    a.by_target |= taxed::kind(m.flags);
+                    a.by_target |= taxed::kind(m);
                 }
             }
         }

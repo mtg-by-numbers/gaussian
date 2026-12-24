@@ -1,0 +1,33 @@
+# A real permanent (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) makes a spell an
+# opponent casts at it cost {2} more; two of them add {4} (CR 601.2f). A creature of the
+# caster (Oracle id e233cb5b-7237-4271-8157-9179cc897b6c) makes a spell at a creature
+# cost {2} less, and is itself no target for a real {1}{U} spell at a creature of an
+# opponent (Oracle id 1133633a-b717-42cb-b477-4e18584d876f). The total is {3}{U}: four
+# lands pay it and the spell is castable.
+scenario a-real-spell-made-cheaper-for-its-target-is-castable-when-what-that-target-adds-can-be-paid
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Helper" oracle e233cb5b-7237-4271-8157-9179cc897b6c
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Spell" oracle 1133633a-b717-42cb-b477-4e18584d876f
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @taxed
+card p2 battlefield "Stand-in Granter" as @other
+card p1 battlefield "Stand-in Helper" as @less
+card p1 battlefield "Stand-in Island" as @l1
+card p1 battlefield "Stand-in Island" as @l2
+card p1 battlefield "Stand-in Island" as @l3
+card p1 battlefield "Stand-in Island" as @l4
+card p1 hand "Stand-in Spell" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0

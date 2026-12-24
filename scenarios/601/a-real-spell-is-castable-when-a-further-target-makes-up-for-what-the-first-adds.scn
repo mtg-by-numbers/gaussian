@@ -1,0 +1,48 @@
+# A real planeswalker (Oracle id df561b38-fe2a-4db9-a9d4-ec25b1c7572a) makes an
+# opponent's spell at it cost {2} more, and a creature of the caster (Oracle id
+# e233cb5b-7237-4271-8157-9179cc897b6c) makes a spell at a creature cost {2} less (CR
+# 601.2f). A real {4}{R} spell (Oracle id e729fce5-a1cf-4e95-9fd5-fccf4f704d31) needs a
+# creature or planeswalker of an opponent and may have a creature of its caster as a
+# second target (CR 115.6). With both the total is {4}{R}, which five lands pay: the
+# spell is castable and the planeswalker is offered (CR 601.2c).
+scenario a-real-spell-is-castable-when-a-further-target-makes-up-for-what-the-first-adds
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Walker" oracle df561b38-fe2a-4db9-a9d4-ec25b1c7572a
+def "Stand-in Helper" oracle e233cb5b-7237-4271-8157-9179cc897b6c
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Spell" oracle e729fce5-a1cf-4e95-9fd5-fccf4f704d31
+
+[setup]
+card p2 battlefield "Stand-in Walker" as @walker counter loyalty 5
+card p1 battlefield "Stand-in Helper" as @less
+card p1 battlefield "Stand-in Mountain" as @l1
+card p1 battlefield "Stand-in Mountain" as @l2
+card p1 battlefield "Stand-in Mountain" as @l3
+card p1 battlefield "Stand-in Mountain" as @l4
+card p1 battlefield "Stand-in Mountain" as @l5
+card p1 hand "Stand-in Spell" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+offered target @walker
+
+[actions]
+p1 choose target @walker
+
+[expect]
+decision p1 choose
+offered target @less
