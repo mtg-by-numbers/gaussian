@@ -166,6 +166,47 @@ class GateScript(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(os.path.join(ROOT, ".spike"), exist_ok=True)
 
+    def test_a_step_that_writes_a_tracked_file_fails_the_gate_and_names_it(self):
+        """#6664: every run rewrote Cargo.lock and MODULE.bazel.lock, and the run still passed."""
+        with tempfile.TemporaryDirectory(dir=os.path.join(ROOT, ".spike")) as d:
+            os.makedirs(os.path.join(d, "tools"))
+            shutil.copy(os.path.join(ROOT, "tools", "gate.sh"), os.path.join(d, "tools", "gate.sh"))
+            for name in ("Cargo.lock", "notes"):
+                with open(os.path.join(d, name), "w") as f:
+                    f.write("a\n")
+            for args in (("init", "-q"), ("add", "Cargo.lock", "notes", "tools"),
+                         ("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "t")):
+                subprocess.run(["git", "-C", d, *args], check=True)
+
+            def gate(step):
+                stub = os.path.join(d, "steps.sh")
+                with open(stub, "w") as f:
+                    f.write("group_static() { step %s; }\n" % step)
+                env = dict(os.environ, GATE_STEPS_FILE=stub)
+                env.pop("GITHUB_OUTPUT", None)
+                return subprocess.run(["bash", os.path.join(d, "tools", "gate.sh"), "--group", "static"],
+                                      env=env, capture_output=True, text=True, timeout=30)
+
+            def refused(step, name):
+                p = gate(step)
+                self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+                self.assertEqual(p.stdout.strip().splitlines()[-1], "gate: FAIL tree-unchanged", p.stdout)
+                self.assertIn("gate: changed %s\n" % name, p.stdout)
+                return p.stdout
+
+            p = gate("ok true")
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            refused("repin bash -c 'echo b >>Cargo.lock'", "Cargo.lock")
+            # A tree the author left dirty is not the gate's doing...
+            p = gate("ok true")
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            # ...but a step that writes the dirty file again, or restores it, is, and only that file is named.
+            with open(os.path.join(d, "notes"), "a") as f:
+                f.write("mine\n")
+            self.assertNotIn("changed notes", refused("repin bash -c 'echo c >>Cargo.lock'", "Cargo.lock"))
+            refused("restore git checkout -q -- Cargo.lock", "Cargo.lock")
+            refused("remove rm notes", "notes")
+
     def test_pass_fail_and_skip_verdicts(self):
         rc, text, out = self.gate("group_static() { step ok true; }\n", "--group", "static")
         self.assertEqual(rc, 0)

@@ -275,6 +275,11 @@ step; a run with no base (the backstop on main) runs its own commit's. `tools/ga
 `owner-ok` that guards them runs from the base, but a pull request that rewrites `gate.sh` decides
 whether that check runs at all.
 
+**Unchanged tree.** Every group of `tools/gate.sh` ends with the step `tree-unchanged` (#6664): the
+tracked files that differ from `HEAD`, with their contents' hashes, are read when the script starts
+and again at the end, and a difference fails the run naming each file. A tree that was already dirty
+passes as long as no step writes to it; untracked files are not read.
+
 **Ratchet.** `tools/static/ratchet.py`: clippy complexity at `clippy.toml`'s thresholds, panic
 lints in core lib code, function-level limits (`fn_limits.py`), cargo-machete's unused dependencies.
 A file over 750 lines is a warning only (owner decision 2026-12-19, D-SIZE-1219); the hot-spot
