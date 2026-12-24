@@ -55,6 +55,12 @@ group! {
     /// A payment inside a payment gives up a creature that is tapped for convoke further out
     /// (CR 601.2g, 118.3 broken).
     OuterTapForgotten,
+    /// A permanent tapped for convoke does not count for a condition or a cost reduction of a mana
+    /// ability in the same payment (CR 602.5b, 601.2f, 702.51a broken).
+    TapPaidCountsForNothing,
+    /// The payment of a mana ability inside a spell's payment lists the own sacrifice of a creature
+    /// that the spell tapped for convoke (CR 601.2g, 601.2h broken).
+    TapPaidSourceGivenUpInside,
     /// A payment window that cannot be paid lists no way to give up (CR 601.2g broken).
     WayOutHidden,
 }
@@ -77,6 +83,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OuterPaymentForgotten, "outer-source-one-payment-deep"),
     (M::OuterSourceCountsForNothing, "outer-source-counts-for-nothing"),
     (M::OuterTapForgotten, "convoke-spent-one-payment-deep"),
+    (M::TapPaidCountsForNothing, "tap-paid-counts-for-nothing"),
+    (M::TapPaidSourceGivenUpInside, "tap-paid-source-given-up-inside"),
     (M::WayOutHidden, "pay-window-no-way-out"),
 ];
 
@@ -179,6 +187,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-creature-tapped-for-convoke-is-not-given-up-two-payments-further-in"],
     ),
     (
+        M::TapPaidCountsForNothing,
+        &["602.5", "601.2f"],
+        &[
+            "a-condition-counts-a-creature-that-convoke-tapped",
+            "a-cost-reduction-counts-a-creature-that-convoke-tapped",
+        ],
+    ),
+    (
+        M::TapPaidSourceGivenUpInside,
+        &["601.2g"],
+        &["a-creature-that-convoke-tapped-is-not-sacrificed-for-a-mana-ability-inside-that-payment"],
+    ),
+    (
         M::WayOutHidden,
         &["601.2g"],
         &["a-payment-is-given-up-after-the-creature-that-makes-the-other-colour-was-sacrificed-for-mana"],
@@ -203,5 +224,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OuterPaymentForgotten, "gx-core::control::activate::costs"),
     (M::OuterSourceCountsForNothing, "gx-core::control::activate::costs"),
     (M::OuterTapForgotten, "gx-core::control::cast::convoke"),
+    (M::TapPaidCountsForNothing, "gx-core::control::activate::costs"),
+    (M::TapPaidSourceGivenUpInside, "gx-core::control::activate"),
     (M::WayOutHidden, "gx-core::control::pay"),
 ];

@@ -368,7 +368,18 @@ pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         lost: super::xcost::at_costs(cx, f, &ab, move |cx, ab| costs::lost(cx, seat, src, ab))?,
         beside: false,
     };
-    bar.inside(&around).owing(cx, seat, owed)
+    let mut bar = bar.inside(&around);
+    // CR 601.2g, 601.2h, 702.51a: what the spell around this payment tapped to pay is given up no
+    // more, as its own source either. Engine point: wrong, only the spell's own window knows.
+    if let Some(set) = crate::control::cast::convoke::spent::slots(cx, f)
+        && !gx_state::mutant::on("tap-paid-source-given-up-inside")
+    {
+        let lost = bar.lost.get_or_insert([0; 2 * SLOT_WORDS]);
+        for (w, s) in lost.iter_mut().zip(&set) {
+            *w |= s;
+        }
+    }
+    bar.owing(cx, seat, owed)
 }
 
 /// The life the cost of `ab` in the `Activate` frame `f` takes: its life legs and its

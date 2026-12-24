@@ -53,7 +53,10 @@ impl Asked {
     /// is left for its cost to take.
     pub(in crate::control) fn used(&self, slot: u16, i: u8) -> Option<Used> {
         let at = self.row(slot, i)?;
-        let u = *self.uses.get(at)?;
+        // One that is off now is not activated: its source is kept ([`Self::kept`]), or life is missing.
+        // Engine point (wrong): it is.
+        let off = |u: &&Use| u.most == 0 && !gx_state::mutant::on("judge-kept-source-is-used");
+        let u = *self.uses.get(at).filter(|u| !off(u))?;
         let mut asked = self.spent(at, &u)?;
         let bit = 1u32 << (u.obj & 31);
         // The life it could give is still to come, though its source is tapped (CR 120.3f).

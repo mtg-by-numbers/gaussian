@@ -75,8 +75,10 @@ struct Lister<'a> {
     frame: Option<FrameRef>,
     /// Abilities of the source being read that could be activated.
     seen: u64,
-    /// What the judge would activate next, once asked.
-    next: Option<Option<judged::Next>>,
+    /// What the judge says of the payment, once asked.
+    said: Option<judged::Said>,
+    /// Abilities of the source being read that the judge was asked about.
+    told: u64,
 }
 
 impl<'a> Lister<'a> {
@@ -103,13 +105,14 @@ impl<'a> Lister<'a> {
             memo: plain::Memo::new(),
             frame,
             seen: 0,
-            next: None,
+            said: None,
+            told: 0,
         }
     }
 
     /// [`Self::source`], as the judge corrects it where the payment gives up a source that can be
-    /// tapped first ([`Self::judged`]), and the abilities of the source the judge would activate
-    /// next that a test hid and that surely pay ([`judged::rows`]).
+    /// tapped first ([`Self::judged`]), and the abilities that a test hid and that surely pay
+    /// ([`judged::Plan::rows`]).
     #[inline]
     fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
@@ -118,7 +121,7 @@ impl<'a> Lister<'a> {
         slot: u16,
         want: u64,
     ) -> Result<u64, StepError> {
-        self.seen = 0;
+        (self.seen, self.told) = (0, 0);
         let mut listed = self.source(cx, seat, slot, want)?;
         // A pool that pays needs no further mana.
         if self.pooled {
@@ -127,19 +130,8 @@ impl<'a> Lister<'a> {
         if listed | self.hid != 0 && self.bar.given().is_some() {
             listed = self.judged(cx, (seat, slot), want, listed)?;
         }
-        let hid = self.seen & !listed;
-        let Some(f) = self.frame.filter(|_| hid != 0) else {
-            return Ok(listed);
-        };
-        let who = (seat, self.total, self.cache.admit);
-        let next = match self.next {
-            Some(n) => n,
-            None => *self.next.insert(judged::next(cx, f, who)),
-        };
-        match next.filter(|n| n.slot == slot) {
-            Some(n) => Ok(listed | judged::rows(cx, (f, n), who, hid)?),
-            None => Ok(listed),
-        }
+        let hid = self.seen & !listed & !self.told;
+        Ok(listed | self.told(cx, seat, slot, hid)?.0)
     }
 
     /// Notes ability `bit` of `slot`, `ab`, which could be activated now; whether the bar keeps it.
@@ -390,8 +382,9 @@ impl<'a> Lister<'a> {
         }
     }
 
-    /// Those of [`Self::retry`], abilities of `slot`, that another pairing of a tap cost
-    /// and a permanent pays after ([`pairing::again`]).
+    /// Those of [`Self::retry`], abilities of `slot`, that the total stays payable after by the
+    /// judge's answer; where it has none, that another pairing of a tap cost and a permanent pays
+    /// after ([`pairing::again`]).
     #[cold]
     fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
@@ -405,8 +398,12 @@ impl<'a> Lister<'a> {
         if gx_state::mutant::on("pay-window-first-pairing-only") {
             return Ok(0);
         }
+        let (pays, open) = self.told(cx, seat, slot, open)?;
+        if open == 0 {
+            return Ok(pays);
+        }
         let how = (self.total, self.cache.admit);
-        pairing::again(cx, seat, (slot, at, open), self.bar, how)
+        Ok(pays | pairing::again(cx, seat, (slot, at, open), self.bar, how)?)
     }
 }
 
