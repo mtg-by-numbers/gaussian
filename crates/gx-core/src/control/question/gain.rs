@@ -19,6 +19,12 @@ impl Asked {
         self.uses.iter().take(self.n).any(|u| u.gives != 0)
     }
 
+    /// Whether life comes from an ability, or could once an effect on it leaves: while the cost of
+    /// another is in hand, no no is certain then (CR 119.4, 120.3f).
+    pub(super) fn life_comes(&self) -> bool {
+        self.vague || self.gives()
+    }
+
     /// Takes it that no ability leaves its player with more life.
     pub(in crate::control) fn gives_none(&mut self) {
         self.uses.iter_mut().for_each(|u| u.gives = 0);

@@ -32,7 +32,7 @@ struct Met {
     positions: usize,
     shut: Vec<String>,
     refused: Vec<String>,
-    /// The walk's own fault: it does not see that a window lets the player give up.
+    /// The walk's own fault: it does not see the answers that end a payment, by paying or by giving up.
     blind: bool,
 }
 
@@ -73,7 +73,7 @@ fn walk(
     while let Some((mut s, id)) = open.pop() {
         let list = play.list(&mut s);
         for (i, &c) in list.iter().enumerate() {
-            if met.blind && operand::decode(c) == Action::Abandon {
+            if met.blind && matches!(operand::decode(c), Action::Abandon | Action::Done) {
                 continue;
             }
             match play.try_answer(&s, i) {
@@ -140,7 +140,7 @@ fn automatic_payment_ends_when_the_source_is_the_creature_to_sacrifice() {
     assert!(met.shut.is_empty(), "{:?}", met.shut);
 }
 
-/// The walk sees a window that hides the way out.
+/// The walk sees a window that hides the ways out.
 #[test]
 fn a_payment_nobody_can_leave_is_seen() {
     let met = every_board(Mode::ByHand, true);

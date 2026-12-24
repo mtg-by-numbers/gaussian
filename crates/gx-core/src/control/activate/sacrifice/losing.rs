@@ -10,6 +10,7 @@ use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
 
 use super::super::{Bar, ability_of, costs, flex, operand, plain, walk};
+use crate::control::question::after::After;
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 
@@ -27,6 +28,53 @@ pub(crate) struct Eats {
     pub(crate) objs: u8,
     /// One costs more than mana and {T}.
     pub(crate) legs: bool,
+    /// One is listed that no test says the rest is payable after ([`super::Lister::loose`]).
+    pub(crate) loose: bool,
+}
+
+/// Permanents whose listed abilities are held.
+const HELD: usize = 24;
+
+/// The mana abilities a list has, an ability a bit for each permanent.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Listed {
+    rows: [(u16, u64); HELD],
+    n: usize,
+}
+
+impl Listed {
+    pub(super) fn note(&mut self, slot: u16, abilities: u64) {
+        if abilities != 0 {
+            if let Some(to) = self.rows.get_mut(self.n) {
+                *to = (slot, abilities);
+            }
+            self.n += 1;
+        }
+    }
+
+    /// Lists again what it has, less what `lost` says loses, in the same order; `None` if it does not
+    /// hold everything, else how many.
+    pub(crate) fn again(&self, lost: Option<&After>, sink: &mut Sink) -> Option<u32> {
+        let from = sink.count();
+        for &(slot, abilities) in self.rows.get(..self.n)? {
+            if !push(slot, kept(lost, slot, abilities), sink) {
+                break;
+            }
+        }
+        Some(sink.count() - from)
+    }
+
+    /// Whether `lost` says that one of what it holds loses the payment.
+    pub(crate) fn any(&self, lost: &After) -> bool {
+        let mut rows = self.rows.iter().take(self.n);
+        rows.any(|&(s, all)| kept(Some(lost), s, all) != all)
+    }
+
+    /// Whether the permanent in `slot` could have one of `abilities` listed.
+    pub(crate) fn has(&self, slot: u16, abilities: u64) -> bool {
+        let mut rows = self.rows.iter().take(self.n);
+        self.n > HELD || rows.any(|&(s, a)| s == slot && a & abilities != 0)
+    }
 }
 
 /// Whether a cost part of kind `k` of a mana ability takes nothing but its source, or is no payment.
@@ -70,7 +118,6 @@ impl Eats {
 }
 
 /// [`Eats`] of ability `i` of the permanent in `slot` alone.
-#[expect(dead_code, reason = "for the window, once it leaves answers out")]
 pub(crate) fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (slot, i): (u16, u8),
@@ -109,20 +156,33 @@ pub(crate) fn note_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
 }
 
-/// [`Eats`] over every mana ability a window of `seat` reads, for a list that stopped before the last.
-#[expect(dead_code, reason = "for the window, once it leaves answers out")]
+/// [`Eats`] over every mana ability a window of `seat` reads, for a list that stopped before the last;
+/// `loose` is said of the ones that count.
 pub(crate) fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    bar: &Bar,
+    (bar, loose): (&Bar, bool),
 ) -> Result<Eats, StepError> {
-    let mut eats = Eats::default();
+    let mut eats = Eats {
+        loose,
+        ..Eats::default()
+    };
     walk(cx, seat, true, true, |cx, slot, want| {
         let want = beside_own(cx, bar, slot, want);
         note_all(cx, slot, want, &mut eats);
         Ok(true)
     })?;
     Ok(eats)
+}
+
+/// Of the abilities `listed` of the permanent in `slot`, those after which the payment is not surely
+/// lost.
+pub(super) fn kept(lost: Option<&After>, slot: u16, listed: u64) -> u64 {
+    let Some(lost) = lost else {
+        return listed;
+    };
+    let loses = |i: &u8| listed >> i & 1 != 0 && lost.loses(slot, *i);
+    (0..64u8).filter(loses).fold(listed, |m, i| m & !(1 << i))
 }
 
 /// Lists the mana abilities `listed` of the permanent in `slot`; `false` means stop.

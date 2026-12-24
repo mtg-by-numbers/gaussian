@@ -583,7 +583,9 @@ fn spending_a_multi_source_removes_it() {
     // window's stuck bit, set when it opened, instead of running `stuck`: 4
     // and 8 reads fewer than before). Once a window: the payment judge's question for the
     // hidden {G}{G}, which also answers whether {G}{G} pays too.
-    assert_eq!((reads2, reads4), (18, 52));
+    // A debug build asks the judge once more, to check that nothing listed loses.
+    let check = if cfg!(debug_assertions) { (4, 8) } else { (0, 0) };
+    assert_eq!((reads2, reads4), (18 + check.0, 52 + check.1));
 }
 
 /// CR 601.2g: declared capacity limits (`MULTI = 8` distinct buckets,

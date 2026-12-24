@@ -178,6 +178,10 @@ pub(crate) fn surely<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if !stands(&s, &pool, how) {
         return Ok(false);
     }
+    // Engine point (wrong): no object an ability takes is one that is counted here.
+    if gx_state::mutant::on("pay-window-object-is-no-source") {
+        return Ok(true);
+    }
     // Any object an ability takes may be one that is counted here.
     Ok(words.unwrap_or(&[]).iter().all(|&w| {
         let mut rest = s;

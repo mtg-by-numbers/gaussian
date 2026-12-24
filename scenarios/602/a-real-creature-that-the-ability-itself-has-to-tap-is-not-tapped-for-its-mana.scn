@@ -1,0 +1,33 @@
+# An ability costs {B} and taps another untapped creature; the mana comes first (CR 602.2b, 601.2g).
+# Its source (Oracle id 5fc888d1-241f-45e1-9c20-3c5ae0aadc30) is tapped. Two others are not. One
+# (Oracle id 5e2736e6-b812-43a4-bd79-6f6095344fe1) taps itself and a second creature for one mana of
+# any colour: then no creature is left for the ability, so it is not offered. The land (Oracle id
+# 56719f6a-1a6c-4c0a-8d21-18f7d7350b68) pays (#6907).
+scenario a-real-creature-that-the-ability-itself-has-to-tap-is-not-tapped-for-its-mana
+cites 602.2b 601.2g 118.3
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana oracle tap
+def "Stand-in Guard" oracle 5fc888d1-241f-45e1-9c20-3c5ae0aadc30
+def "Stand-in Helper" oracle 5e2736e6-b812-43a4-bd79-6f6095344fe1
+def "Stand-in Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Maker" oracle 7af1d7f9-058a-4ccb-96b7-fc391b615c09
+
+[setup]
+card p1 battlefield "Stand-in Guard" tapped as @guard
+card p1 battlefield "Stand-in Helper" as @helper
+card p1 battlefield "Stand-in Land" as @land
+card p1 battlefield "Stand-in Maker" as @maker
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @guard ability 0
+
+[expect]
+decision p1 choose
+offered activate @land 0
+not-offered activate @helper 0

@@ -19,9 +19,13 @@ enum Does {
     Sacrifice,
     Tap,
     Discard,
+    /// A card of the graveyard.
     Exile,
+    /// A creature goes to its owner's hand, or into exile.
+    Return,
+    Banish,
 }
-use Does::{Discard, Exile, Sacrifice, Tap};
+use Does::{Banish, Discard, Exile, Return, Sacrifice, Tap};
 
 /// A leg that takes one object.
 fn leg(d: Does) -> &'static str {
@@ -30,11 +34,13 @@ fn leg(d: Does) -> &'static str {
         Tap => r#"cost tap 1 "creature""#,
         Discard => "cost discard 1",
         Exile => r#"cost exile-from-graveyard 1 "creature""#,
+        Return => r#"cost move-to-hand 1 "creature""#,
+        Banish => r#"cost move-to-exile 1 "creature""#,
     }
 }
 
 /// The mana abilities: a name, `{0}` or `{T}`, the leg, and what each ability adds.
-const MAKERS: [(&str, &str, Does, &[&str]); 9] = [
+const MAKERS: [(&str, &str, Does, &[&str]); 11] = [
     ("outlet", "{0}", Sacrifice, &["{B}"]),
     ("pit", "{T}", Sacrifice, &["{B}{B}"]),
     ("hues", "{0}", Sacrifice, &["{B}", "{R}"]),
@@ -44,6 +50,8 @@ const MAKERS: [(&str, &str, Does, &[&str]); 9] = [
     ("font", "{T}", Discard, &["{R}{R}"]),
     ("urn", "{0}", Exile, &["{G}"]),
     ("tomb", "{T}", Exile, &["{R}{R}"]),
+    ("ferry", "{0}", Return, &["{B}"]),
+    ("rift", "{0}", Banish, &["{B}"]),
 ];
 
 /// What is paid for: a creature's ability with `{1}` and more that spends that creature, another
@@ -90,9 +98,14 @@ fn cases() -> Vec<Case> {
             add(pending, 0, alone);
             add(pending, 1, true);
         }
-        for (pending, alone) in
-            [(Needs(Sacrifice), taps), (Needs(Tap), false), (Spell, taps), (Convoked, false)]
-        {
+        for (pending, alone) in [
+            (Needs(Sacrifice), taps),
+            (Needs(Return), taps),
+            (Needs(Banish), taps),
+            (Needs(Tap), false),
+            (Spell, taps),
+            (Convoked, false),
+        ] {
             add(pending, 1, alone);
             add(pending, 2, true);
         }
@@ -101,17 +114,11 @@ fn cases() -> Vec<Case> {
     out
 }
 
-/// The cases answered wrongly today, in every order: the pending cost still needs the only object,
-/// and the ability that would spend it is listed. It is no answer that changes nothing: it is
-/// carried out, and the pending cost can then not be paid. Rows are only deleted.
+/// The cases answered wrongly today, in every order: the pending cost needs the only creature, and the
+/// mana ability that returns it to its owner's hand is listed, since the judge does not answer for an
+/// ability with that cost. Rows are only deleted.
 fn known(c: &Case) -> bool {
-    let does = MAKERS[c.maker].2;
-    c.objects == 1
-        && match c.pending {
-            Needs(Discard | Exile) => true,
-            Needs(Sacrifice | Tap) | Spell => does == Sacrifice,
-            _ => false,
-        }
+    MAKERS[c.maker].2 == Return && c.objects == 1 && matches!(c.pending, Needs(_) | Spell)
 }
 
 /// Every order of `0..n`.
@@ -151,7 +158,7 @@ fn texts(c: &Case) -> Vec<String> {
     let tapped = if c.pending == (Only { tapped: true }) { " tapped" } else { "" };
     for i in 0..c.objects {
         match does {
-            Sacrifice | Tap => {
+            Sacrifice | Tap | Return | Banish => {
                 field.push(format!(r#"card p1 battlefield "Husk"{tapped} as @c{i}"#));
             }
             Discard => rest += &format!("card p1 hand \"Husk\" as @c{i}\n"),
@@ -205,12 +212,12 @@ fn a_mana_ability_is_listed_where_its_object_can_be_spared() {
             let got = play(&pin, &text, &mut CoreEngine::new());
             if known(&c) {
                 assert_eq!(got.1, Some(Failure::Expectation), "right now, delete it from `known`:\n{text}");
-            } else {
-                assert_eq!(got.0, Outcome::Pass, "{text}");
+                continue;
             }
+            assert_eq!(got.0, Outcome::Pass, "{text}");
         }
     }
-    assert_eq!((cases().len(), known_wrong, asked), (101, 13, 2556));
+    assert_eq!((cases().len(), known_wrong, asked), (163, 5, 5556));
 }
 
 /// Each way the object is spoken for fails on an engine that does not look at it: the source paid

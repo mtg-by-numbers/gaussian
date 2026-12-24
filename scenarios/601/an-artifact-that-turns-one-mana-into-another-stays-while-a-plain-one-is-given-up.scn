@@ -1,0 +1,36 @@
+# {R}{G} is due and {R} is there (CR 601.2g). Each of two creatures can give up an artifact for
+# {R}, one of them tapped as well. One of the two artifacts turns {1} into {G}: it stays, and the plain one goes. An ability that has a way on is
+# offered, whichever artifact is found first.
+scenario an-artifact-that-turns-one-mana-into-another-stays-while-a-plain-one-is-given-up
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana sacrifice
+def "Plain Doll" artifact
+def "Green Sieve" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Red Kiln" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost sacrifice 1 "artifact"
+def "Red Altar" creature 1/1 activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} cost sacrifice 1 "artifact"
+def "Red Pit" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Mixed Rite" sorcery cost {R}{G} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Plain Doll" as @doll
+card p1 battlefield "Green Sieve" as @sieve
+card p1 battlefield "Red Kiln" as @kiln
+card p1 battlefield "Red Altar" as @altar
+card p1 battlefield "Red Pit" as @pit
+card p1 hand "Mixed Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+p1 activate @pit ability 0
+
+[expect]
+decision p1 choose
+offered activate @kiln 0
+offered activate @altar 0

@@ -8,7 +8,10 @@
 //! adds now, read off a trial: the step is taken, the pool read, and the state
 //! put back.
 
-use gx_core::control::{Decision, DecisionKind, Env, Outcome, StepError, apply};
+use gx_core::control::every_source;
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StepError, apply};
+use gx_core::legal::Sink;
+use gx_core::legal::operand::{Action, decode};
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
 use gx_state::journal::NoJournal;
@@ -26,7 +29,14 @@ impl<P: Program> CanonSession<'_, P> {
         codes: &[u32],
     ) -> Result<(), &'static str> {
         self.mana_plan.pays_for = Some(*d);
-        let plain = self.plan_in_budget(d, codes);
+        // A plan is a whole payment, so it reads the sources too that the window lists only once
+        // another step is made (a creature is tapped for mana before it is given up).
+        let mut every = [0; 1024];
+        let n = self.every_source(d, &mut every);
+        let ends = |&&c: &&u32| matches!(decode(c), Action::Done | Action::Abandon);
+        let listed = codes.len() - codes.iter().filter(ends).count();
+        let every = every.get(..n).filter(|e| e.len() > listed);
+        let plain = self.plan_in_budget(d, every.unwrap_or(codes));
         if plain != Err("best") || !self.book.has_mana_trigger() {
             return plain;
         }
@@ -34,6 +44,21 @@ impl<P: Program> CanonSession<'_, P> {
         let extra = self.plan_in_budget(d, codes);
         self.mana_plan.trial = None;
         extra
+    }
+
+    /// The sources of payment window `d` ([`every_source`]) in `out`: how many; 0 where they are
+    /// not known.
+    fn every_source(&mut self, d: &Decision, out: &mut [u32]) -> usize {
+        let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
+        let mut log = ();
+        let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(self.g, self.d, &mut log, &mut env);
+        let Some(f) = cx.frame(d.frame) else {
+            return 0;
+        };
+        let mut sink = Sink::all(out);
+        let read = every_source(&mut cx, f, &mut sink);
+        let n = sink.count() as usize;
+        if read.is_ok() && n <= out.len() { n } else { 0 }
     }
 
     fn plan_in_budget(&mut self, d: &Decision, codes: &[u32]) -> Result<(), &'static str> {

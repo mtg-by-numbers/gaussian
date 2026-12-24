@@ -1,0 +1,32 @@
+# The payment of the scenario before it with one untapped creature more (CR 602.2b, 601.2g): Oracle id
+# 5e2736e6-b812-43a4-bd79-6f6095344fe1 taps itself and a second creature for mana, and the third is
+# left for the ability (Oracle id 5fc888d1-241f-45e1-9c20-3c5ae0aadc30), so it is offered.
+scenario a-real-creature-is-tapped-for-mana-while-one-more-is-left-for-the-ability-itself
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana oracle tap
+def "Stand-in Guard" oracle 5fc888d1-241f-45e1-9c20-3c5ae0aadc30
+def "Stand-in Helper" oracle 5e2736e6-b812-43a4-bd79-6f6095344fe1
+def "Stand-in Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Maker" oracle 7af1d7f9-058a-4ccb-96b7-fc391b615c09
+
+[setup]
+card p1 battlefield "Stand-in Guard" tapped as @guard
+card p1 battlefield "Stand-in Helper" as @helper
+card p1 battlefield "Stand-in Land" as @land
+card p1 battlefield "Stand-in Maker" as @maker
+card p1 battlefield "Stand-in Helper" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @guard ability 0
+
+[expect]
+decision p1 choose
+offered activate @land 0
+offered activate @helper 0

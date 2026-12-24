@@ -1,0 +1,34 @@
+# {1}{G} is due for a sorcery (CR 601.2g). Card D's {G} can be spent on creature spells alone (CR 106.6), so
+# the creature Card C has the only one: given up untapped it loses the payment. Card A gives a creature up
+# for {C}{C}, and Card B adds {C}.
+scenario a-real-creature-is-not-given-up-when-only-mana-for-creature-spells-is-left
+cites 601.2g 118.3 106.6
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana sacrifice
+def "Card A" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Card B" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Card C" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card D" oracle 0baabe39-72ae-47bd-a095-cbf7eb8a6361
+def "Card E" oracle b8f566ea-8283-4afa-9ac8-737e26419283
+
+[setup]
+card p1 battlefield "Card A" as @outlet
+card p1 battlefield "Card B" as @field
+card p1 battlefield "Card C" as @elder
+card p1 battlefield "Card D" as @den
+card p1 hand "Card E" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @field 0
+offered activate @elder 0
+not-offered activate @outlet 0

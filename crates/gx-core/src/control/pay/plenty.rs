@@ -24,6 +24,10 @@ impl Own {
     /// Of one part of the cost. A part that nothing here names is [`Own::Any`]: the judge is asked.
     fn of(l: &Leg) -> Self {
         let kind = match l.kind {
+            // Engine point (wrong): a card discarded at random is none.
+            leg::DISCARD_RANDOM if gx_state::mutant::on("own-random-discard-takes-nothing") => {
+                return Self::Nothing;
+            }
             // CR 701.9b: any card of the hand, which serves whatever is tapped.
             leg::DISCARD_RANDOM => leg::DISCARD,
             k => k,
@@ -73,7 +77,6 @@ pub(in crate::control) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 /// ([`activate::surely`]), so that the judge need not be asked. Where its own cost takes an object
 /// (`own`), only with answers that cost {T} alone, if that object may be tapped.
 #[inline(never)]
-#[expect(dead_code, reason = "for the window, once it leaves answers out")]
 pub(in crate::control) fn plenty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

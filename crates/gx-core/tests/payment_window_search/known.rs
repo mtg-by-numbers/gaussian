@@ -17,28 +17,6 @@ pub const TWO: &[(u32, &str, &str)] = &[
          Convoke PRISM PEAT+B 2001*2, Convoke SEED PEAT 1021*2, Convoke WITCH CENSER+r 0201*1, \
          Delve HAVEN VAULT 1001*1, Delve SIEVE VAULT+B 2002*2, Delve VAULT LENS+B 0113*2",
     ),
-    (
-        6939,
-        "DEAD sacrificing-source",
-        "Convoke KILN BLOOM+B 2011*1, Convoke WITCH CENSER+r 0201*1, Delve KILN SIEVE+r 0111*1, \
-         Plain CENSER KILN 0200*1, Plain CENSER PEAT+r 1001*1, Plain FEN MOSS+B 1011*1, \
-         Plain KILN BLOOM 0011*1, Plain KILN BLOOM 1000*1, Plain PLINTH PEAT+B 2002*1, \
-         Plain PLINTH WISP 0010*1, Plain WISP SPIRE+B 0012*1, Sacrifice PEAT FEN 1000*2, \
-         Sacrifice SPIRE NOVICE+B 0002*2, Sacrifice WITCH SPIRE 0102*2",
-    ),
-    (
-        6939,
-        "DEAD source",
-        "Convoke NOVICE SLUICE+B 2001*1, Plain FEN SIEVE+B 1000*1, Plain SIEVE WITCH+B 1000*1, \
-         Plain SLUICE SPIRE+B 3000*1, Sacrifice HAVEN MOSS+r 1000*1, \
-         Sacrifice WITCH SIEVE+B 1000*1",
-    ),
-    (
-        6734,
-        "DEAD tapping-source",
-        "Convoke BEACON MOSS 0002*3, Delve HAVEN WITCH+r 0201*1, Delve MOSS BEACON+B 1011*4, \
-         Delve PEAT LOOM 1001*2",
-    ),
     (6406, "HIDDEN source", "Delve MOSS SEED+r 0041*1"),
 ];
 pub const TAPS: &[(u32, &str, &str)] = &[
@@ -74,82 +52,13 @@ pub const TAPS: &[(u32, &str, &str)] = &[
          Convoke WISP DOLL CHOIR BEACON+B 2002*1",
     ),
     (
-        6939,
-        "DEAD source",
-        "Convoke BEACON BEACON NOVICE WISP 0022*13, Convoke BEACON WISP NOVICE BEACON+B 2011*13, \
-         Convoke CHOIR MOSS WISP HUSK 0211*1, Convoke HAVEN DOLL NOVICE PEAT 2002*12, \
-         Convoke HUSK WITCH BEACON NOVICE+r 0301*6, Convoke NOVICE BEACON HAVEN PEAT+B 2101*6, \
-         Convoke NOVICE BEACON WISP PEAT+r 0022*11, Convoke NOVICE CHOIR DOLL NOVICE+B 0202*8, \
-         Convoke NOVICE CHOIR DOLL WISP+B 1202*4, Convoke NOVICE WISP NOVICE BEACON+r 1001*6, \
-         Convoke NOVICE WITCH LOOM DOLL 0211*6, Convoke PEAT BEACON BEACON DOLL 0101*4, \
-         Convoke PEAT NOVICE CHOIR DOLL 1101*2, Convoke PEAT WITCH NOVICE BEACON 2101*4, \
-         Delve BEACON NOVICE DOLL BEACON+B 2101*10, Delve BEACON NOVICE WISP WISP 1012*3, \
-         Delve BEACON PEAT BEACON NOVICE+B 2001*8, Delve CHOIR NOVICE WITCH BEACON 1102*5, \
-         Delve HAVEN BEACON WITCH MOSS+B 3101*6, Delve HAVEN NOVICE HUSK BEACON 1101*6, \
-         Delve HAVEN WITCH NOVICE MOSS+r 2202*6, Delve HUSK MOSS CHOIR NOVICE+r 0201*2, \
-         Delve MOSS MOSS BEACON HAVEN+B 0111*4, Delve NOVICE DOLL LOOM NOVICE 0021*8, \
-         Delve NOVICE WITCH HAVEN PEAT 3102*10, Delve PEAT WISP WISP LOOM+B 1042*14, \
-         Delve WISP HAVEN MOSS WISP+B 2031*4, Plain BEACON BEACON DOLL WITCH+r 0110*2, \
-         Plain BEACON BEACON MOSS WISP+r 1010*8, Plain BEACON NOVICE WISP CHOIR 1000*1, \
-         Plain BEACON PEAT DOLL BEACON 0200*3, Plain BEACON PEAT MOSS NOVICE+B 3010*4, \
-         Plain CHOIR NOVICE NOVICE HUSK+B 1100*2, Plain HAVEN BEACON MOSS NOVICE+B 1011*2, \
-         Plain HAVEN BEACON PEAT NOVICE 2000*5, Plain HAVEN NOVICE BEACON PEAT 2100*6, \
-         Plain LOOM NOVICE PEAT BEACON+r 1020*4, Plain LOOM WITCH PEAT MOSS+B 1030*4, \
-         Plain MOSS NOVICE DOLL LOOM+B 0031*4, Plain MOSS WITCH BEACON NOVICE 0121*4, \
-         Plain NOVICE PEAT HUSK LOOM+r 0021*6, Plain WISP CHOIR PEAT WISP 0220*2, \
-         Relic BEACON WISP HUSK WISP+r 1021*2, Relic HAVEN BEACON WISP NOVICE+r 2211*2, \
-         Relic PEAT BEACON PEAT MOSS+B 1020*6, Relic PEAT MOSS CHOIR WITCH+r 1300*3, \
-         Relic WISP BEACON PEAT DOLL+B 1021*2, Relic WISP BEACON WITCH HUSK 0211*2, \
-         Relic WITCH WITCH HAVEN WISP 2110*2, Sacrifice BEACON HUSK PEAT LOOM 0110*3, \
-         Sacrifice CHOIR BEACON PEAT MOSS 0200*2, Sacrifice CHOIR MOSS MOSS PEAT+B 2100*4, \
-         Sacrifice CHOIR MOSS PEAT PEAT+B 1210*4, Sacrifice DOLL NOVICE CHOIR PEAT 1101*2, \
-         Sacrifice HAVEN BEACON WITCH MOSS+r 3000*6, Sacrifice HAVEN NOVICE BEACON HUSK+r 3000*3, \
-         Sacrifice HAVEN NOVICE PEAT MOSS+r 3010*4, Sacrifice MOSS BEACON HAVEN DOLL+r 1101*3, \
-         Sacrifice MOSS LOOM NOVICE NOVICE+B 1021*8, Sacrifice NOVICE CHOIR NOVICE WITCH+B 0200*2, \
-         Sacrifice NOVICE DOLL LOOM BEACON 0030*4, Sacrifice NOVICE HAVEN WISP BEACON+r 2010*6, \
-         Sacrifice PEAT BEACON NOVICE CHOIR+r 0201*2, Sacrifice PEAT NOVICE BEACON WISP+B 2020*2, \
-         Sacrifice PEAT NOVICE BEACON WITCH+r 2200*4, Sacrifice WITCH NOVICE LOOM PEAT+B 2011*4, \
-         Sacrifice WITCH WITCH BEACON LOOM+r 1000*2",
-    ),
-    (
-        6734,
-        "DEAD tapping-source",
-        "Convoke BEACON BEACON NOVICE WISP 0022*20, Convoke BEACON WISP NOVICE BEACON+B 2011*12, \
-         Convoke BEACON WITCH BEACON BEACON+B 2001*18, Convoke BEACON WITCH PEAT PEAT+B 3001*6, \
-         Convoke CHOIR WITCH WISP BEACON+B 1111*3, Convoke MOSS BEACON HUSK WISP 0021*2, \
-         Convoke NOVICE WITCH LOOM DOLL 0211*3, Convoke PEAT BEACON BEACON DOLL 0101*12, \
-         Convoke PEAT WISP LOOM PEAT+B 2021*8, Convoke WISP DOLL CHOIR BEACON+B 2002*2, \
-         Delve BEACON BEACON CHOIR HUSK 0011*10, Delve BEACON LOOM WISP BEACON 0031*30, \
-         Delve BEACON PEAT BEACON NOVICE+B 2001*16, Delve CHOIR NOVICE WITCH BEACON 1102*5, \
-         Delve LOOM BEACON MOSS WISP+B 1032*27, Delve MOSS MOSS BEACON HAVEN+B 0111*10, \
-         Delve MOSS WISP PEAT BEACON+r 1031*8, Delve PEAT BEACON BEACON BEACON 2001*36, \
-         Delve WISP HUSK BEACON CHOIR+B 2011*4, Plain BEACON BEACON DOLL WITCH+r 0110*2, \
-         Relic CHOIR MOSS DOLL WITCH+r 0210*2, Relic DOLL HAVEN BEACON PEAT+B 4000*4, \
-         Relic HAVEN BEACON WISP NOVICE+r 2211*3, Relic MOSS BEACON MOSS WITCH+B 1020*6, \
-         Relic PEAT MOSS CHOIR WITCH+r 1300*2, Sacrifice BEACON HAVEN WISP WITCH 0300*1",
-    ),
-    (
         6406,
         "HIDDEN source",
         "Delve BEACON LOOM WISP BEACON 0031*1, Delve MOSS WISP PEAT BEACON+r 1031*2, \
          Delve PEAT WISP WISP LOOM+B 1042*4",
     ),
-    (
-        6763,
-        "STUCK window",
-        "Convoke BEACON BEACON NOVICE WISP 0022*10, Convoke NOVICE BEACON WISP PEAT+r 0022*2",
-    ),
-    (
-        6907,
-        "STUCK window",
-        "Relic BEACON WISP HUSK WISP+r 1021*1, Relic HAVEN BEACON WISP NOVICE+r 2211*1, \
-         Relic MOSS BEACON MOSS WITCH+B 1020*2, Relic PEAT BEACON PEAT MOSS+B 1020*4, \
-         Relic PEAT MOSS CHOIR WITCH+r 1300*1, Relic WISP BEACON PEAT DOLL+B 1021*2, \
-         Relic WISP BEACON WITCH HUSK 0211*2",
-    ),
 ];
 pub const THREE: &[(u32, &str, &str)] = &[
-    (6840, "DEAD colour", "Convoke VAULT CAIRN SIEVE+B 1121*6"),
     (
         6939,
         "DEAD convoke",
@@ -182,41 +91,15 @@ pub const THREE: &[(u32, &str, &str)] = &[
     (
         6939,
         "DEAD sacrificing-source",
-        "Convoke CENSER MOSS VAULT+r 3001*1, Convoke MOSS CENSER BLOOM+B 3101*2, \
-         Convoke PLINTH WISP WISP+r 0011*4, Convoke PRISM FEN MOSS+B 2011*2, \
-         Convoke SPIRE PEAT TOMB 0203*2, Convoke VAULT CAIRN SIEVE+B 1121*5, \
-         Delve CENSER BLOOM KILN+r 1021*1, Delve KILN CENSER TOMB 0302*3, \
-         Delve LENS CENSER KILN 0202*4, Delve PLINTH MOSS CAIRN+B 2013*3, \
-         Delve SIEVE CAIRN WITCH 2011*4, Plain CENSER KILN VAULT 1210*2, \
-         Plain KILN HAVEN LOOM+r 1000*1, Plain KILN SEED SEED+B 0060*3, \
-         Plain LENS CENSER KILN 0101*2, Plain MOSS SLUICE SPIRE+B 5000*1, \
-         Plain SPIRE WITCH BLOOM+r 2310*2, Relic DOLL FEN VAULT 2000*1, \
-         Relic PEAT SPIRE KILN 3000*1, Sacrifice MOSS KILN FEN+B 1020*3",
+        "Convoke CENSER MOSS VAULT+r 3001*1, Convoke SPIRE PEAT TOMB 0203*1, \
+         Convoke VAULT CAIRN SIEVE+B 1121*1",
     ),
     (
         6939,
         "DEAD source",
-        "Convoke CHOIR PEAT WISP 0201*1, Convoke LENS NOVICE SLUICE+r 1003*4, \
-         Delve BEACON WITCH PEAT+r 0012*3, Delve CAIRN NOVICE HAVEN+B 3001*2, \
-         Delve NOVICE GROVE LOOM+B 0022*6, Delve PEAT BEACON GROVE+B 1102*6, \
-         Delve SIEVE CAIRN WITCH 2011*2, Plain BEACON SIEVE SIEVE+B 1000*2, \
-         Plain CHOIR WITCH MOSS+B 1100*1, Plain MOSS SLUICE SPIRE+B 5000*1, \
-         Plain SEED SIEVE KILN+B 1130*1, Plain VAULT HUSK SPIRE+r 1201*1, \
-         Sacrifice BEACON SLUICE NOVICE+B 1011*2, Sacrifice HAVEN NOVICE BLOOM 3000*4, \
-         Sacrifice LOOM SLUICE WISP+r 2010*4, Sacrifice SIEVE SEED HUSK+B 1021*1, \
-         Sacrifice WITCH TOMB LOOM+r 0010*1",
-    ),
-    (
-        6734,
-        "DEAD tapping-source",
-        "Relic HAVEN KILN BEACON 1000*1, Relic HUSK CHOIR WITCH+r 0201*1",
+        "Delve SIEVE CAIRN WITCH 2011*2",
     ),
     (6406, "HIDDEN source", "Delve CENSER BLOOM KILN+r 1021*1"),
-    (
-        6763,
-        "STUCK window",
-        "Sacrifice LOOM SLUICE WISP+r 2010*2",
-    ),
 ];
 
 /// A source that turns one mana into one of any colour. Main lists the same losing answers.
@@ -225,29 +108,6 @@ pub const SWAPS: &[(u32, &str, &str)] = &[
         6939,
         "DEAD help",
         "Convoke MOSS SEED KEY 0031*2",
-    ),
-    (
-        6939,
-        "DEAD sacrificing-source",
-        "Delve KEY CAIRN GROVE+r 1111*2, Delve KEY GROVE CAIRN+B 2102*6, \
-         Plain CAIRN LENS KEY+B 3010*2, Plain CAIRN KEY PEAT 1101*2, \
-         Plain SPIRE PEAT KEY+r 2101*2, Plain KEY CAIRN+B 1011*1, \
-         Sacrifice KEY CAIRN MOSS+B 2100*2",
-    ),
-    (
-        6939,
-        "DEAD source",
-        "Convoke MOSS SEED KEY 0031*2, Convoke MOSS KEY LENS+B 2001*2, \
-         Delve KEY CAIRN GROVE+r 1111*4, Delve KEY CAIRN+B 3001*4, \
-         Delve KEY GROVE CAIRN+B 2102*12, Delve KEY GROVE GROVE+B 1102*3, \
-         Delve KEY SPIRE+B 1002*6, Delve KEY KEY CAIRN 2001*4, Delve KEY KEY PEAT 0011*4, \
-         Delve KEY KEY+B 0101*4, Plain CAIRN LENS KEY+B 3010*5, \
-         Plain CAIRN KEY PEAT 1101*2, Plain SEED KEY CAIRN+B 3030*3, \
-         Plain KEY CAIRN+B 1011*2, Plain KEY MOSS 0010*2, Plain KEY MOSS+B 1000*2, \
-         Plain KEY MOSS+B 1010*2, Plain KEY SEED MOSS+B 2020*1, \
-         Plain KEY SEED KEY+r 0220*2, Plain KEY SEED+B 2010*1, \
-         Plain KEY KEY SPIRE 0010*4, Sacrifice KEY CAIRN MOSS+B 2100*4, \
-         Sacrifice KEY GROVE PEAT+B 2001*4",
     ),
 ];
 /// Of abilities with a cost of their own: the plays no run of listed answers finishes.

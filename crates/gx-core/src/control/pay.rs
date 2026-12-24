@@ -33,10 +33,12 @@ use gx_view::repl_index;
 
 use super::cast::reserve::{set_stuck, stuck_bit};
 use super::cast::{autopay, stage, tap_leg};
+use super::question::after::After;
 use super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, activate};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
 
+pub(super) mod losing;
 pub(super) mod plenty;
 
 const SEAT: usize = offset_of!(CastFrame, seat);
@@ -176,7 +178,7 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    let (seat, abilities) = sources(cx, f, sink)?;
+    let (seat, abilities) = losing::sources(cx, f, sink)?;
     let t = cx.read_plan(f.at as usize);
     let pays = pool_pays(cx, f, seat)?;
     if pays && !withheld(abilities != 0, t.generic == 0 && t.typed == [0; 7]) {
@@ -190,13 +192,30 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// The window's sources (mana abilities, then the permanents to tap-pay and
-/// the cards to delve): the payer and how many mana abilities it listed.
-fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Every source of the window of a cast or an activation, those too that it leaves out because the
+/// payment is lost with them now ([`losing`]): for a caller that plans a whole payment, in which one
+/// can come after another that makes room for it (CR 601.2g). Only what [`window`] lists can be taken.
+pub fn every_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     sink: &mut Sink,
-) -> Result<(u8, u32), StepError> {
+) -> Result<(), StepError> {
+    if matches!(f.kind, FrameKind::Cast | FrameKind::Activate) {
+        sources(cx, f, None, None, sink)?;
+    }
+    Ok(())
+}
+
+/// The window's sources (mana abilities, then the permanents to tap-pay and
+/// the cards to delve) less those that `lost` says lose the payment: the payer, how many mana
+/// abilities it listed, and what those it read could use up.
+fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    lost: Option<&After>,
+    listed: Option<&mut activate::Listed>,
+    sink: &mut Sink,
+) -> Result<(u8, u32, activate::Eats), StepError> {
     cx.pull(ViewId::SbaCand)?;
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let bar = bar(cx, f)?;
@@ -204,19 +223,32 @@ fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let admit = super::admit::admit(cx, f)?;
     let tap_pay = super::cast::convoke::tap_pay_face(cx, f)?;
     let due = due(cx, f, seat)?;
-    activate::try_list_paying_for_tap_pay(
+    let from = sink.count();
+    let eats = activate::try_list_paying_for_tap_pay(
         cx,
         seat,
         bar,
         &t,
         (admit, tap_pay),
-        (due.as_ref(), Some(f)),
-        sink,
+        (due.as_ref(), Some(f), lost),
+        (listed, sink),
     )?;
-    let abilities = sink.count();
+    let abilities = sink.count() - from;
+    helps(cx, f, seat, sink)?;
+    Ok((seat, abilities, eats))
+}
+
+/// What of the window's list helps to pay without being a mana ability: the permanents to tap-pay and
+/// the cards to delve.
+fn helps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
     super::cast::convoke::list(cx, f, seat, sink)?;
     super::cast::delve::list(cx, f, seat, sink)?;
-    Ok((seat, abilities))
+    Ok(())
 }
 
 /// The permanents an `Activate` frame's cost still taps (CR 602.2b, 601.2h).
@@ -252,7 +284,8 @@ fn lists_none<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<bool, StepError> {
     let mut one = [0u32; 1];
     let mut sink = Sink::head(&mut one);
-    sources(cx, f, &mut sink)?;
+    // What loses is left out only where something else is listed, or the pool pays.
+    sources(cx, f, None, None, &mut sink)?;
     Ok(bare(sink.count()))
 }
 
@@ -343,11 +376,15 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let tap_pay = super::cast::convoke::tap_pay_face(cx, f)?;
             let due = due(cx, f, seat)?;
             let how = (admit, tap_pay);
-            let Some(_) =
+            let Some(loose) =
                 activate::try_lists(cx, seat, bar, &t, how, (due.as_ref(), Some(f)), (slot, i))?
             else {
                 return Err(StepError::OutOfRange);
             };
+            // Nor one after which the payment is surely lost, where another may do.
+            if losing::refused(cx, f, seat, (slot, i, loose, &bar))? {
+                return Err(StepError::OutOfRange);
+            }
             activate::begin(cx, seat, slot, i)
         }
         class::CHOOSE if super::cast::delve::is_code(action) => {

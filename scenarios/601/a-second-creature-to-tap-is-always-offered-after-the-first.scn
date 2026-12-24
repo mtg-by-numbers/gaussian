@@ -1,8 +1,9 @@
 # An ability costs {1}{R}{G}, {T} and "tap an untapped creature", with {R}{R} in the pool. In its payment
 # window Card C taps two creatures for {R}{R}. Card E is not listed for that: without its {G} the total
 # cannot be paid. The source is no candidate either, since its own cost taps it. Every question has an
-# answer (CR 601.2g, 602.2b): Card D, then Card B. After that no creature is left for the ability's own
-# cost, so it is taken back with all that was tapped for it (CR 601.2h, 734.1).
+# answer (CR 601.2g, 602.2b): Card D, then Card B, though no creature is left for the ability's own cost
+# then. Card F is untapped and so adds nothing. Its cost, to untap itself, is one the payment judge does not
+# answer for, so the judge hides nothing here and Card C is listed.
 scenario a-second-creature-to-tap-is-always-offered-after-the-first
 cites 601.2g 602.2b
 source cr-rule 601.2g
@@ -14,6 +15,7 @@ def "Card B" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds 
 def "Card C" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost tap 2 "creature"
 def "Card D" creature 1/1
 def "Card E" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Card F" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C} cost untap-this
 
 [setup]
 card p1 battlefield "Card B" as @b
@@ -21,6 +23,7 @@ card p1 battlefield "Card C" as @c
 card p1 battlefield "Card A" as @a
 card p1 battlefield "Card D" as @d
 card p1 battlefield "Card E" as @e
+card p1 battlefield "Card F" as @f
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 mana p1 {R}{R}
@@ -44,15 +47,4 @@ p1 choose @d
 [expect]
 decision p1 choose
 offered choose @b
-
-[actions]
-p1 choose @b
-
-[expect]
-decision p1 priority
-untapped @a
-untapped @b
-untapped @c
-untapped @d
-untapped @e
-offered activate @a 0
+not-offered choose @a

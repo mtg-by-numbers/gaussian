@@ -140,9 +140,12 @@ where
     if every && n < 2 {
         return None;
     }
-    let (mut lost, p) = ([0; SLOT_WORDS], a.share(n as u32).partial());
+    let (mut lost, mut p) = ([0; SLOT_WORDS], a.share(n as u32).partial());
+    p.0.outlast();
     for &(x, same) in groups.iter().take(n) {
-        let it = 1 << x;
+        // Every copy of it ([`Asked::outlast`]).
+        let slot = p.0.objs.get(usize::from(x)).copied();
+        let it = p.0.bits(|s| slot == Some(s));
         let after = Change {
             tapped: if taps { it } else { 0 },
             gone: if taps { 0 } else { it },

@@ -142,8 +142,16 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     let t = load_plan(cx, f, lay);
     let admit = combat_tax(cx);
-    let (how, paid) = ((admit, None), (None, Some(f)));
-    activate::try_list_paying_for_tap_pay(cx, seat, activate::Bar::NONE, &t, how, paid, sink)?;
+    let (how, paid) = ((admit, None), (None, Some(f), None));
+    activate::try_list_paying_for_tap_pay(
+        cx,
+        seat,
+        activate::Bar::NONE,
+        &t,
+        how,
+        paid,
+        (None, sink),
+    )?;
     if pool_pays(cx, seat, &t) {
         sink.push(code(class::DONE, 0));
     } else if stuck(cx, f, seat, &t)? {

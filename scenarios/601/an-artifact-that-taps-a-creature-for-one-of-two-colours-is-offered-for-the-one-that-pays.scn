@@ -1,0 +1,32 @@
+# {G}{B} is due (CR 601.2g). The artifact taps a creature for {G} or for {B}, an ability for each,
+# and one of the two creatures alone adds {G}. With {B} from the artifact, that creature adds the
+# {G}. With {G} from it nothing adds {B}. A type that loses the payment says nothing of the other.
+scenario an-artifact-that-taps-a-creature-for-one-of-two-colours-is-offered-for-the-one-that-pays
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana tap
+def "Bright Key" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature" activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost tap 1 "creature"
+def "Green Elder" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Plain Doll" creature 1/1
+def "Mixed Rite" sorcery cost {G}{B} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Bright Key" as @key
+card p1 battlefield "Green Elder" as @elder
+card p1 battlefield "Plain Doll" as @doll
+card p1 hand "Mixed Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+
+[expect]
+decision p1 choose
+offered activate @key 1
+offered activate @elder 0
+not-offered activate @key 0

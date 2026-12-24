@@ -39,6 +39,7 @@ use super::{
     tap_cost::{TapCost, another, given, pairing},
     try_potential_into_without_life, try_ready, try_ready_in, walk,
 };
+use crate::control::question::after::After;
 use crate::legal::Sink;
 use crate::mana::{self, Supply};
 
@@ -46,7 +47,11 @@ mod cache;
 use cache::SacCache;
 pub(crate) mod judged;
 pub(crate) mod losing;
-use losing::beside_own;
+use losing::{Eats, Listed, beside_own};
+
+/// What a window's list is for besides the total: what the activation paid for still taps, the frame,
+/// and the answers that lose it.
+pub(crate) type Paid<'a> = (Option<&'a TapCost>, Option<FrameRef>, Option<&'a After>);
 
 /// One window listing's state: the pool test, the readiness cache, the
 /// "supply without this source" cache and the plain-ability memo.
@@ -86,6 +91,8 @@ struct Lister<'a> {
     told: u64,
     /// What the judge has been asked for a source the payment gives up ([`given::leaves`]).
     asked: Option<given::Seen>,
+    /// What the abilities read so far could use up.
+    eats: Eats,
 }
 
 impl<'a> Lister<'a> {
@@ -116,6 +123,7 @@ impl<'a> Lister<'a> {
             told: 0,
             loose: false,
             asked: None,
+            eats: Eats::default(),
         }
     }
 
@@ -189,6 +197,7 @@ impl<'a> Lister<'a> {
                     break;
                 };
                 if !(own && plain::is_plain(prog, &ab)) {
+                    self.eats.note(&ab);
                     if !ab.mana
                         || (self.short && room::withholds(&ab))
                         || !try_ready_in(cx, seat, slot, &ab, true, &mut self.af, 0)?
@@ -453,12 +462,14 @@ pub(crate) fn try_list_paying_for<
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let how = (admit, None);
-    try_list_paying_for_tap_pay(cx, seat, bar, total, how, (None, None), sink)
+    try_list_paying_for_tap_pay(cx, seat, bar, total, how, (None, None, None), (None, sink))
+        .map(|_| ())
 }
 
 /// Like [`try_list_paying_for`], accounting for tap-pay (convoke/improvise)
 /// permanents other than the given-up source when `tap_pay` names a
-/// `TAP_PAY` face (CR 702.51a, 702.126a).
+/// `TAP_PAY` face (CR 702.51a, 702.126a). What the abilities it read could use up ([`Eats`]); a list
+/// that stopped early has not read them all ([`losing::all`]).
 pub(crate) fn try_list_paying_for_tap_pay<
     J: Journal,
     L: FullLog + ?Sized,
@@ -470,9 +481,9 @@ pub(crate) fn try_list_paying_for_tap_pay<
     bar: Bar,
     total: &impl crate::cost::PipCost,
     how: (u128, Option<crate::control::cast::convoke::TapPay>),
-    (due, frame): (Option<&TapCost>, Option<FrameRef>),
-    sink: &mut Sink,
-) -> Result<(), StepError> {
+    (due, frame, lost): Paid<'_>,
+    (mut listed, sink): (Option<&mut Listed>, &mut Sink),
+) -> Result<Eats, StepError> {
     let total = total.wide();
     let mut l = Lister::new(cx, seat, &bar, &total, how, (due, frame));
     walk(cx, seat, true, true, |cx, slot, want| {
@@ -480,9 +491,14 @@ pub(crate) fn try_list_paying_for_tap_pay<
         if want == 0 {
             return Ok(true);
         }
-        let offered = l.offered(cx, seat, slot, want)?;
+        let offered = losing::kept(lost, slot, l.offered(cx, seat, slot, want)?);
+        if let Some(listed) = &mut listed {
+            listed.note(slot, offered);
+        }
         Ok(losing::push(slot, offered, sink))
-    })
+    })?;
+    l.eats.loose = l.loose;
+    Ok(l.eats)
 }
 
 /// Whether the window whose locked total is `total` lists ability `i` of the

@@ -29,6 +29,7 @@ use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
 mod act;
+pub(super) mod after;
 pub(super) mod ask;
 mod gain;
 pub(super) mod hand;
@@ -796,7 +797,7 @@ fn closed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// question leaves out, or holds as off.
 fn life_beside(hand: Option<&Hand>, a: &mut Asked) {
     // Engine point (wrong): the life there is now is all.
-    let life = a.vague || a.gives();
+    let life = a.life_comes();
     if hand.is_some() && life && !gx_state::mutant::on("judge-life-beside-a-cost-unread") {
         a.left |= left::OFF;
     }
