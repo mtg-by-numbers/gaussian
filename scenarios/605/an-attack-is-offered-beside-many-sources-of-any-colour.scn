@@ -1,8 +1,9 @@
-# An attack costs {2}, and six real cards of the attacking player make mana, most of any colour and
-# by tapping other permanents. The attacker taps first (CR 508.1f). With "Card F" or "Card G"
-# attacking, the land "Card C" makes {C}, and "Card D" taps itself and the other untapped creature for
-# one more, so each may attack (CR 508.1h, 508.1i, 605.3a). With "Card D" attacking only the land is
-# left to make mana: the rest cost mana, need two untapped creatures of a type or a card in the
+# An attack costs {4}, two for each "Card A", and six real cards of the attacking player make mana,
+# most of any colour and by tapping other permanents. The attacker taps first (CR 508.1f). With
+# "Card F" or "Card G" attacking, the land "Card C" makes {C}, and "Card D" taps itself and the other
+# untapped creature for {R}. Those two pay {1}{R} for "Card B", which is sacrificed for four red mana,
+# so each may attack (CR 508.1h, 508.1i, 605.3a). With "Card D" attacking only the land is left to
+# make mana: the rest cost more than it makes, need two untapped creatures of a type or a card in the
 # empty graveyard. So it may not.
 scenario an-attack-is-offered-beside-many-sources-of-any-colour
 cites 605.3a
@@ -20,6 +21,7 @@ def "Card G" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
 
 [setup]
 card p2 battlefield "Card A" as @a
+card p2 battlefield "Card A"
 card p1 battlefield "Card B" as @b
 card p1 battlefield "Card C" as @c
 card p1 battlefield "Card D" as @d

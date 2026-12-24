@@ -1135,9 +1135,11 @@ judge. These are never a no:
   (`Question::fed`);
 - the order of two activations of abilities that feed each other's graveyard cost is open
   (`Why::Order`);
-- the search asked for `BUDGET` payments (256) or visited 16 times as many nodes, or tried as many
-  numbers of times for sources that cost only life or mana, past the first number of each (a number
-  is never more than the life the sources before leave allows); and did so again with each type of a
+- the search spent its work (`judge::search::WORK`): nodes times abilities in the question, 4,096 in
+  all, so a question costs the same at the most whatever its size. It also ends after `BUDGET` payments
+  asked for (256; fewer where there are more abilities than 16), or as many numbers of times as nodes
+  for sources that cost only life or mana, past the first number of each (a number
+  is never more than the life the sources before leave allows); and spent half as much again with each type of a
   source that picks one as an ability of its own (`judge::by_colour`): a type fixed early rules out
   more. `few_questions_run_out_of_steps` (`payment_window_search/budget.rs`) holds how often that may
   happen on dealt boards;
@@ -1147,11 +1149,17 @@ judge. These are never a no:
 
 **The search.** Each object is given at most one tap (its own `{T}`, a part of another source's
 cost, a part of the play's, or convoke and improvise) and at most one way to leave (its own
-sacrifice, another source's cost, the play's), CR 118.3. Five things keep it small and right:
+sacrifice, another source's cost, the play's), CR 118.3. Six things keep it small and right:
 
 - *A bound from above.* Before each object, the most mana every ability could still add, objects
   without their uses counted for everything at once. When even that does not pay, the branch is
   cut. The bound is never too low.
+- *A count of the objects* (`judge::search::spare`). An object is tapped once and moved away once (CR
+  118.3). For the objects one or more costs choose from: what the play and the abilities settled on
+  still take of them is owed, and those left make no more, of each type and in all, than the best
+  ability makes with each. An ability whose own mana cost has a type nothing makes is left out, and
+  no object is given to the cost of one whose source is used for something else. What this needs is
+  made ready only when the plain sum of the mana does not already say no.
 - *Equal objects in one order.* Two objects that can change places in every payment (the same
   abilities, takers, state) are given their uses in one order. An object given its uses before
   both, and used by one of them, switches this off: the change would move its use too.

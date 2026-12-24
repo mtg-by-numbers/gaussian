@@ -5,6 +5,8 @@
 use gx_prog::spell::{GENERIC, SNOW};
 use gx_state::event::mana;
 
+mod spare;
+
 use super::{Answer, BUDGET, How, OBJS, OWN, Plan, Question, Step, TAKES, USES, Use, Why, Yield};
 use super::{endless, fee_of, fees, flow};
 use crate::mana::{Supply, admits, pays as supply_pays};
@@ -30,9 +32,13 @@ pub(super) const fn user(p: Pick) -> Option<u8> {
     if p < PLAY { Some(p / 4) } else { None }
 }
 
-/// Nodes one search visits before it gives up: a node costs one bound, less than a payment. And how
-/// many numbers of times it tries past the first of each ability with a choice of it.
-const NODES: u32 = 16 * BUDGET as u32;
+/// What one search may spend: nodes it visits times the abilities in the question, as a node costs
+/// one look at each of them. As much for the numbers of times it tries past the first of each
+/// ability with a choice of it. So the work of a question is bounded whatever its size.
+pub(super) const WORK: u32 = 16 * BUDGET as u32;
+
+/// The most sets of objects [`Search::spares`] looks at.
+const SETS: usize = 6;
 
 /// The most mana of each type (snow last) and in all that an ability's one activation adds for
 /// the total, past what it costs.
@@ -116,18 +122,30 @@ pub(super) struct Search<'q> {
     got: [[u8; TAKES]; USES],
     play: [u8; OWN],
     gain: [Gain; USES],
+    /// How many objects each part of a cost takes, and which ([`Self::take`]).
+    cost: [[(u8, u32, How); TAKES]; USES],
+    /// The abilities whose own mana cost has a type that nothing in the question makes.
+    dead: u64,
+    /// What each object could be tapped for, and leave for, whatever the others do.
+    can: [[Picks; 2]; OBJS],
     /// Each object's first ability and how many it has.
     block: [(u8, u8); OBJS],
     /// The mana of the pool.
     pool: Gain,
     /// An ability that costs mana is in it.
     fees: bool,
+    /// The objects costs tap, or (true) move away ([`Self::kinds`]).
+    sets: [(u32, bool); SETS],
+    /// Something in it takes cards from the graveyard.
+    yards: bool,
     /// The objects with an ability [`fees::turns`] picks.
     pub(super) turners: u32,
     /// An order was given up that a choice not tried could have made work.
     pub(super) doubt: bool,
     leaves: u16,
     nodes: u32,
+    /// How many of each it may make.
+    most: u32,
     tries: u32,
     /// The search ended before it was done.
     pub(super) stop: Option<Why>,
@@ -155,9 +173,31 @@ pub(super) fn bits(mut set: u32) -> impl Iterator<Item = usize> {
     })
 }
 
+/// A set of [`Pick`]s, a bit each.
+type Picks = [u128; 2];
+
+/// Those of `set` from `from` on, in order.
+fn picks(set: Picks, from: Pick) -> impl Iterator<Item = Pick> {
+    let mut from = u16::from(from);
+    core::iter::from_fn(move || {
+        while from < 256 {
+            let w = at(&set, usize::from(from / 128)) >> (from % 128);
+            if w != 0 {
+                let p = from + w.trailing_zeros() as u16;
+                from = p + 1;
+                return u8::try_from(p).ok();
+            }
+            from = (from / 128 + 1) * 128;
+        }
+        None
+    })
+}
+
 /// Searches `q`; with `loose`, as if the graveyard had a card for every cost that could get one:
 /// the play's own, and with [`Question::fed`] those of the mana abilities.
-pub(super) fn run(q: &Question<'_>, loose: bool, plan: &mut Plan) -> Answer {
+/// `work`: what it may spend ([`WORK`]).
+pub(super) fn run(q: &Question<'_>, loose: bool, work: u32, plan: &mut Plan) -> Answer {
+    let yards = |t: &super::Take| t.n > 0 && t.how == How::Yard;
     let mut s = Search {
         q,
         loose,
@@ -172,18 +212,25 @@ pub(super) fn run(q: &Question<'_>, loose: bool, plan: &mut Plan) -> Answer {
         got: [[0; TAKES]; USES],
         play: [0; OWN],
         gain: [Gain::default(); USES],
+        cost: [[(0, 0, How::Tap); TAKES]; USES],
+        dead: 0,
+        can: [[[0; 2]; 2]; OBJS],
         block: [(0, 0); OBJS],
         pool: Gain::default(),
         fees: false,
+        sets: [(0, false); SETS],
+        yards: q.own.iter().any(yards),
         turners: 0,
         doubt: false,
         leaves: 0,
         nodes: 0,
+        most: work / (q.uses.len() as u32).max(1),
         tries: 0,
         stop: None,
     };
     for (i, (g, u)) in s.gain.iter_mut().zip(q.uses).enumerate() {
         *g = Gain::read(&u.add, q.admit);
+        s.yards |= u.takes.iter().any(yards);
         if let Some(f) = fee_of(q, u) {
             g.all = g.all.saturating_sub(f.units());
             s.fees |= !q.shut(u);
@@ -207,8 +254,16 @@ pub(super) fn run(q: &Question<'_>, loose: bool, plan: &mut Plan) -> Answer {
             1,
         );
     }
-    s.arrange();
-    let hit = s.object(0, plan);
+    s.costs();
+    s.open = s.used();
+    // Most questions end here: a no that needs nothing of what the search is made ready with.
+    s.nodes = 1;
+    let mut most = [0; USES];
+    let hit = s.enough(&mut most) && {
+        s.nodes = 0;
+        s.ready();
+        s.object(0, plan)
+    };
     plan.leaves = plan.leaves.saturating_add(s.leaves);
     plan.nodes = plan.nodes.saturating_add(s.nodes + s.tries);
     match (hit, s.stop) {
@@ -222,6 +277,10 @@ pub(super) fn run(q: &Question<'_>, loose: bool, plan: &mut Plan) -> Answer {
 impl Search<'_> {
     /// How many objects part `k` of ability `u`'s cost takes, and which it may.
     pub(super) fn take(&self, u: usize, k: usize) -> (u8, u32, How) {
+        at(&at(&self.cost, u), k)
+    }
+    /// [`Self::take`], read from the question.
+    fn read(&self, u: usize, k: usize) -> (u8, u32, How) {
         let a = at(self.q.uses, u);
         let t = at(&a.takes, k);
         let me = 1u32 << (a.obj & 31);
@@ -259,11 +318,9 @@ impl Search<'_> {
         !a.tap && !a.leaves && (0..TAKES).all(|k| self.take(u, k).0 == 0)
     }
 
-    /// Orders the objects that have a use: those with an ability that takes others first, equal
-    /// ones side by side.
-    fn arrange(&mut self) {
+    /// The objects that have a use.
+    fn used(&self) -> u32 {
         let mut used = 0u32;
-        let mut takers = 0u32;
         for u in 0..self.q.uses.len() {
             let (a, me) = (at(self.q.uses, u), 1u32 << (at(self.q.uses, u).obj & 31));
             if !self.works(a.obj.into()) {
@@ -274,16 +331,27 @@ impl Search<'_> {
             }
             for k in 0..TAKES {
                 let (n, from, _) = self.take(u, k);
-                if n > 0 {
-                    (used, takers) = (used | from, takers | me);
-                }
+                used |= if n > 0 { from } else { 0 };
             }
         }
         for k in 0..self.q.own.len() {
             let (n, from, _) = self.play_take(k);
             used |= if n > 0 { from } else { 0 };
         }
-        self.open = used;
+        used
+    }
+
+    /// Orders the objects that have a use: those with an ability that takes others first, equal
+    /// ones side by side.
+    fn arrange(&mut self) {
+        let used = self.open;
+        let mut takers = 0u32;
+        for (u, a) in self.q.uses.iter().enumerate() {
+            let takes = (0..TAKES).any(|k| self.take(u, k).0 > 0);
+            if takes && self.works(a.obj.into()) {
+                takers |= 1 << (a.obj & 31);
+            }
+        }
         for set in [used & takers, used & !takers] {
             let mut left = set;
             while left != 0 {
@@ -419,7 +487,7 @@ impl Search<'_> {
                 let (n, from, how) = self.take(u, k);
                 let most = if a.tap || a.leaves { 1 } else { a.most };
                 let got = at(&at(&self.got, u), k);
-                let on = p % 4 != SELF && self.works(a.obj.into());
+                let on = p % 4 != SELF && self.lives(u);
                 (u16::from(most) * u16::from(n), from, how, got, on)
             }
         };
@@ -435,43 +503,110 @@ impl Search<'_> {
             Some(NONE) if !leaves => return None,
             Some(p) => p.wrapping_add(1),
         };
-        let end = (self.q.uses.len() * 4) as u8;
-        let hit = (from..end)
-            .chain(from.max(PLAY)..PLAY + OWN as u8)
-            .find(|&p| self.may(x, leaves, p));
+        let can = at(&at(&self.can, x), usize::from(leaves));
+        let hit = picks(can, from).find(|&p| self.may(x, p));
         hit.or((!leaves).then_some(NONE))
     }
-    fn may(&self, x: usize, leaves: bool, p: Pick) -> bool {
+    /// Whether the cost that pick `p` is for still takes an object, such as `me`.
+    fn may(&self, me: usize, p: Pick) -> bool {
         let Some(u) = user(p) else {
             let k = usize::from(p - PLAY);
-            let (n, from, how) = self.play_take(k);
-            let there = how != How::Yard || self.q.yard >> x & 1 != 0;
-            let on = from >> x & 1 != 0 && at(&self.play, k) < n;
-            return on && there && (how != How::Tap) == leaves;
+            return at(&self.play, k) < self.play_take(k).0;
         };
         let (u, k) = (usize::from(u), usize::from(p % 4));
-        let a = at(self.q.uses, u);
-        if !self.works(a.obj.into()) {
-            return false;
-        }
         if p % 4 == SELF {
-            let on = if leaves {
-                a.leaves
-            } else {
-                a.tap && self.q.tapped >> x & 1 == 0
-            };
-            return on && usize::from(a.obj) == x;
+            return true;
         }
-        let (n, from, how) = self.take(u, k);
+        let a = at(self.q.uses, u);
         let most = if a.tap || a.leaves {
             1
         } else {
             u16::from(a.most)
         };
-        from >> x & 1 != 0
-            && (how != How::Yard || self.q.yard >> x & 1 != 0)
-            && (how != How::Tap) == leaves
-            && u16::from(at(&at(&self.got, u), k)) < most * u16::from(n)
+        u16::from(at(&at(&self.got, u), k)) < most * u16::from(self.take(u, k).0)
+            && self.hopes(me, u)
+    }
+    /// Whether what is given to ability `u`'s cost can still be of use: its source is neither used
+    /// for something else already nor needed by another ability that was given something (CR
+    /// 118.3). Else every payment below is one that `u` or the other cannot be activated in. The
+    /// uses of `me`, the object asked about, are not settled yet.
+    fn hopes(&self, me: usize, u: usize) -> bool {
+        let a = at(self.q.uses, u);
+        if !(a.tap || a.leaves) {
+            return true;
+        }
+        let x = usize::from(a.obj);
+        let free = |p: Pick| x == me || self.open >> (x & 31) & 1 != 0 || p == own(u);
+        if a.tap && !free(self.tap_of(x)) || a.leaves && !free(self.leave_of(x)) {
+            return false;
+        }
+        let (first, n) = self.block(x);
+        (first..first + n).all(|v| {
+            let b = at(self.q.uses, v);
+            v == u || !(a.tap && b.tap || a.leaves && b.leaves) || at(&self.got, v) == [0; TAKES]
+        })
+    }
+
+    /// Whether ability `u` can be activated at all: its object is where it works, and its mana cost
+    /// has no type that nothing makes.
+    fn lives(&self, u: usize) -> bool {
+        self.works(at(self.q.uses, u).obj.into()) && self.dead >> (u & 63) & 1 == 0
+    }
+
+    /// Reads the costs.
+    fn costs(&mut self) {
+        for u in 0..self.q.uses.len() {
+            let c = core::array::from_fn(|k| self.read(u, k));
+            put(&mut self.cost, u, c);
+        }
+    }
+
+    /// Makes ready what only a search needs: the abilities that are out, the objects' order, the
+    /// sets of objects costs take, and what each object could be used for.
+    fn ready(&mut self) {
+        if self.fees {
+            self.kill();
+        }
+        self.arrange();
+        if self.q.uses.iter().flat_map(|u| &u.takes).any(|t| t.n > 0) {
+            self.kinds();
+        }
+        let q = self.q;
+        let put = |can: &mut [[Picks; 2]; OBJS], (n, from, how): (u8, u32, How), p: Pick| {
+            let from = if how == How::Yard {
+                from & q.yard
+            } else {
+                from
+            };
+            for x in bits(if n > 0 { from } else { 0 }) {
+                let to = can
+                    .get_mut(x)
+                    .and_then(|c| c.get_mut(usize::from(how != How::Tap)));
+                if let Some(w) = to.and_then(|c| c.get_mut(usize::from(p / 128))) {
+                    *w |= 1 << (p % 128);
+                }
+            }
+        };
+        for (u, a) in q.uses.iter().enumerate() {
+            if !self.lives(u) {
+                continue;
+            }
+            for k in 0..TAKES {
+                let t = self.take(u, k);
+                put(&mut self.can, t, part(u, k));
+            }
+            let me = 1 << (a.obj & 31);
+            if a.tap && q.tapped & me == 0 {
+                put(&mut self.can, (1, me, How::Tap), own(u));
+            }
+            if a.leaves {
+                put(&mut self.can, (1, me, How::Leave), own(u));
+            }
+        }
+        for k in 0..q.own.len() {
+            let t = self.play_take(k);
+            put(&mut self.can, t, PLAY + k as u8);
+        }
     }
 
     /// Whether the two picks of one object go together: an ability that taps and moves its source
@@ -509,7 +644,7 @@ impl Search<'_> {
     /// Gives object `k` of the order each pair of uses in turn, and the rest theirs.
     fn object(&mut self, k: usize, plan: &mut Plan) -> bool {
         self.nodes += 1;
-        if self.nodes > NODES {
+        if self.nodes > self.most {
             self.stop = Some(Why::Budget);
         }
         if self.stop.is_some() || !self.bound() {
@@ -534,7 +669,7 @@ impl Search<'_> {
                     }
                     self.mark(t, false);
                 }
-                tap = self.next(x, false, Some(t));
+                tap = self.next(x, false, Some(t)).filter(|_| self.stop.is_none());
             }
             self.mark(l, false);
             leave = self.next(x, true, Some(l)).filter(|_| self.stop.is_none());
@@ -548,7 +683,8 @@ impl Search<'_> {
     /// Gives object `x`, number `k` of the order, each graveyard cost it can pay once its other
     /// uses put it there, and the rest theirs.
     fn after(&mut self, k: usize, x: usize, plan: &mut Plan) -> bool {
-        let there = self.buries(self.leave_of(x));
+        // Only a card that a mana ability puts there pays a graveyard cost here.
+        let there = self.yards && self.buries(self.leave_of(x));
         let mut yard = Some(NONE);
         while let Some(y) = yard {
             put(&mut self.yard, x, y);
@@ -559,7 +695,8 @@ impl Search<'_> {
                 }
                 self.mark(y, false);
             }
-            yard = self.buried(x, y).filter(|_| there && self.stop.is_none());
+            let more = there && self.stop.is_none();
+            yard = if more { self.buried(x, y) } else { None };
         }
         put(&mut self.yard, x, NONE);
         false
@@ -569,7 +706,7 @@ impl Search<'_> {
     fn most(&self, u: usize) -> u32 {
         let a = at(self.q.uses, u);
         let me = usize::from(a.obj);
-        if !self.works(me) {
+        if !self.lives(u) {
             return 0;
         }
         let open = self.open >> (me & 31) & 1 != 0;
@@ -600,6 +737,13 @@ impl Search<'_> {
     /// Whether the total could still be paid if every object without its uses could be used for
     /// everything at once.
     fn bound(&self) -> bool {
+        let mut most = [0; USES];
+        self.enough(&mut most) && self.spares(&most)
+    }
+
+    /// [`Self::bound`] but for what [`Self::spares`] counts, and into `most` how often each
+    /// ability could still be activated.
+    fn enough(&self, most: &mut [u32; USES]) -> bool {
         for k in 0..self.q.own.len() {
             let (n, from, _) = self.play_take(k);
             if u32::from(at(&self.play, k)) + (from & self.open).count_ones() < u32::from(n) {
@@ -608,8 +752,9 @@ impl Search<'_> {
         }
         let mut sum = self.pool;
         let (mut tap, mut of) = (Gain::default(), usize::MAX);
-        for u in 0..self.q.uses.len() {
+        for (u, m) in most.iter_mut().enumerate().take(self.q.uses.len()) {
             let (a, n) = (at(self.q.uses, u), self.most(u));
+            *m = n;
             if usize::from(a.obj) != of {
                 sum.add(&tap, 1);
                 (tap, of) = (Gain::default(), a.obj.into());
@@ -617,6 +762,10 @@ impl Search<'_> {
             let g = at(&self.gain, u);
             if endless(self.q, &a) {
                 continue;
+            }
+            if n == 0 && at(&self.got, u) != [0; TAKES] {
+                // Something was given to a cost that can no longer be paid.
+                return false;
             }
             if !a.tap {
                 sum.add(&g, n);
@@ -636,7 +785,8 @@ impl Search<'_> {
         sum.all += self.dug();
         let t = &self.q.total;
         let typed = (0..=SNOW).all(|i| at(&sum.of, i) >= u32::from(at(t, i)));
-        typed && sum.all >= t.iter().map(|&n| u32::from(n)).sum()
+        let need = t.iter().map(|&n| u32::from(n)).sum();
+        typed && sum.all >= need
     }
 
     /// Adds what the abilities only their mana cost limits can turn the units of `sum` into: no
@@ -698,7 +848,7 @@ impl Search<'_> {
         for r in (low..=most).rev() {
             // The first is part of the node that led here.
             self.tries += u32::from(r < most);
-            if self.tries > NODES {
+            if self.tries > self.most {
                 self.stop = Some(Why::Budget);
                 break;
             }
@@ -749,7 +899,7 @@ impl Search<'_> {
 
     /// Whether one more payment may be asked about; the search stops when not.
     pub(super) fn ask(&mut self) -> bool {
-        if self.leaves == BUDGET {
+        if u32::from(self.leaves) == self.most.min(BUDGET.into()) {
             self.stop = Some(Why::Budget);
             return false;
         }
