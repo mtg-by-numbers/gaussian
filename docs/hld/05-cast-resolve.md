@@ -1096,7 +1096,7 @@ Every caller has a line here, with what its question leaves out that could hurt.
 its line, and asks a `Partial` unless the last column says "nothing".
 
 <details>
-<summary>Every caller: 9 rows</summary>
+<summary>Every caller: 10 rows</summary>
 
 | Caller | Uses | Leaves out that could hurt |
 |---|---|---|
@@ -1108,6 +1108,7 @@ its line, and asks a `Partial` unless the last column says "nothing".
 | a hidden mana ability, and each other one of its source (`activate::sacrifice::judged::{next, rows}`) | yes | nothing; the mana the ability's own cost takes is tried unit by unit |
 | what a mana ability gives up or taps (`activate::sacrifice::judged::dead`) | no | the mana, the life and the use of that ability: `Partial` |
 | a listed mana ability (`question::after`) | no | nothing; an ability that could be activated before its source is given up works on after that too, which can only turn a no into a yes (`Asked::outlast`) |
+| what is tapped for convoke or exiled for delve (`cast::{convoke, delve}::losing`) | no | the same; each way the picks can stand for pips is asked about |
 | the way out of a payment (`activate::sacrifice::judged::pays`, `question::ask::cannot`) | yes, no | nothing |
 | a listed cast or activation that the walk pays for, where one thing could serve two costs (`question::twice`) | no | nothing |
 | an attacker, with its attack cost (`combat::afford`) | yes, no | nothing for a cost of mana alone, the only kind there is: one payable with life has to go into the question. Where a tap could turn off a mana ability in it (CR 602.5b): `Partial` |
@@ -1366,8 +1367,9 @@ discarded for mana, which no question holds. An attack or block cost's payment d
 
 **An answer the window lists itself** can use up what the rest still needs (CR 601.2g, 118.3): a mana
 ability that taps the creature another cost has to take, gives it up, or pays with the only mana that
-fits. `question::after` asks about the payment after each such answer, and it is left out on a sure no.
-What is tapped for convoke or exiled for delve isn't asked about yet. These rules keep an answer that pays on the list:
+fits; a creature tapped for convoke whose own mana is needed; a card delve exiles that a source of mana
+has to exile. `question::after` and `question::helped` ask about the payment after each such answer, and
+it is left out on a sure no. These rules keep an answer that pays on the list:
 
 - Nothing is left out unless the judge first says that something surely pays.
 - Nothing is left out where the question leaves something out, or life could come while a cost is in hand.
@@ -1376,7 +1378,8 @@ What is tapped for convoke or exiled for delve isn't asked about yet. These rule
 
 The list is made first, and only where a source could use something up (`activate::sacrifice::Eats`) or
 the play takes an object itself is the judge asked at all. The window takes exactly the answers it lists
-(`pay::losing::refused`).
+(`pay::losing::refused`). The pick lists of convoke and delve ask the same of each pick beside those
+picked before, and delve's list lowers its largest number of cards where they're all alike.
 
 Most payments stand whatever is answered, and a cheap test says so before the judge is asked
 (`pay::plenty`, `activate::potential::surely`). It adds up the pool, the sources with plain mana

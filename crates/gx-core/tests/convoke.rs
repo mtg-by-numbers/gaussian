@@ -391,6 +391,12 @@ impl World {
     fn tapped(&self, slot: u16) -> bool {
         self.g.slots[usize::from(slot)].status & status::TAPPED != 0
     }
+
+    /// Taps `slot` outside the rules.
+    fn tap_by_hand(&mut self, slot: u16) {
+        self.g.slots[usize::from(slot)].status |= status::TAPPED;
+        gx_state::event::EmitDerived::regions(&mut *self.d).bump(gx_state::event::facet::TAPPED);
+    }
 }
 
 /// (a) A spell with no `TAP_PAY` record never lists a convoke `CHOOSE` code in
@@ -487,7 +493,11 @@ fn convoke_assigns_picks_to_coloured_pips_first() {
     let mut w = World::new();
     let bf = zone::battlefield(4);
     let sp = w.add_card(0, zone::hand(0), GREEN_HYMN);
-    let (m, p1, p2) = (w.add_card(0, bf, MOSS), w.add_card(0, bf, PALE), w.add_card(0, bf, PALE));
+    let (m, p1, p2) = (
+        w.add_card(0, bf, MOSS),
+        w.add_card(0, bf, PALE),
+        w.add_card(0, bf, PALE),
+    );
     let d = w.enter_main1();
     let win = w.step_with(d, code(class::CAST, cast::operand(sp, 0, 0)));
     let l1 = w.step_with(win, CV_OPEN);
@@ -509,19 +519,21 @@ fn abandon_rolls_back_convoke_taps() {
     let pale = w.add_card(0, bf, W_TWICE);
     w.g.slots[usize::from(pale)].status &= !status::SICK;
     let moss = w.add_card(0, bf, MOSS);
+    let other = w.add_card(0, bf, PALE);
 
     let d = w.enter_main1();
     assert!(w.castable(0, hymn));
     w.apply_code(d, code(class::CAST, cast::operand(hymn, 0, 0)));
 
     let win1 = w.step_dec();
-    assert!(!w.tapped(pale));
+    assert!(!w.tapped(other));
     let l1 = w.step_with(win1, CV_OPEN);
-    let l2 = w.step_with(l1, pick(pale));
-    w.apply_code(l2, code(class::DONE, 0));
-    assert!(w.tapped(pale), "convoke tapped pale before abandon");
+    let l2 = w.step_with(l1, pick(other));
+    // By hand, since no listed answer loses the payment: now nothing pays the rest.
+    w.tap_by_hand(pale);
+    let win2 = w.step_with(l2, code(class::DONE, 0));
+    assert!(w.tapped(other), "convoke tapped it before abandon");
 
-    let win2 = w.step_dec();
     let codes = w.list(win2);
     let abandon = code(class::DONE, cast::ABANDON);
     assert!(codes.contains(&abandon), "expected ABANDON in {codes:#x?}");
@@ -529,7 +541,7 @@ fn abandon_rolls_back_convoke_taps() {
 
     let after = w.step_dec();
     assert_eq!(after.kind, DecisionKind::Priority);
-    assert!(!w.tapped(pale), "abandon must roll back the convoke tap");
+    assert!(!w.tapped(other), "abandon must roll back the convoke tap");
     assert!(!w.tapped(moss));
     assert_eq!(
         w.g.slots[usize::from(hymn)].zone,
@@ -605,7 +617,10 @@ impl World {
     }
 
     fn chooses(&mut self, d: Decision) -> Vec<u32> {
-        self.list(d).into_iter().filter(|&c| class_of(c) == class::CHOOSE).collect()
+        self.list(d)
+            .into_iter()
+            .filter(|&c| class_of(c) == class::CHOOSE)
+            .collect()
     }
 
     fn cast_plan(&mut self, frame_at: u16) -> Pips {
@@ -728,6 +743,7 @@ fn delve_rollback_plain_colourless_yard_self_and_convoke_order() {
     let gy = w.add_card(0, zone::graveyard(0), PALE);
     let cr = w.add_card(0, zone::battlefield(4), W_TWICE);
     w.g.slots[usize::from(cr)].status &= !status::SICK;
+    let moss = w.add_card(0, zone::battlefield(4), MOSS);
     let prio = w.enter_main1();
     assert!(w.castable(0, both));
     w.apply_code(prio, code(class::CAST, cast::operand(both, 0, 0)));
@@ -742,9 +758,11 @@ fn delve_rollback_plain_colourless_yard_self_and_convoke_order() {
     let d2 = w.step_dec();
     assert_eq!(w.frame_kind(d2), FrameKind::Cast);
     assert_eq!(w.g.slots[usize::from(gy)].zone, zone::exile(4));
-    // Convoking cr instead of making {W}{W} leaves {1} unpayable -> rolls back.
+    // cr convokes for {W}; with moss tapped by hand the {1} left is unpayable -> rolls back.
     let list = w.step_with(d2, CV_OPEN);
-    let after = w.step_with(list, pick(cr));
+    let list = w.step_with(list, pick(cr));
+    w.tap_by_hand(moss);
+    let after = w.step_with(list, code(class::DONE, 0));
     assert_eq!(after.kind, DecisionKind::Priority);
     assert_eq!(w.g.slots[usize::from(gy)].zone, zone::graveyard(0));
     assert_eq!(w.g.slots[usize::from(both)].zone, zone::hand(0));

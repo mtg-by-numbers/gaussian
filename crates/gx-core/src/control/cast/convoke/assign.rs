@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::act::act;
-use crate::control::replace;
+use crate::control::activate::{Eats, SLOT_WORDS};
+use crate::control::question::hand;
+use crate::control::{pay, replace};
 use crate::legal::operand::OBJECT_BASE;
 use crate::replace::result::SKIPPED;
 use gx_state::store::d04_control_stack::FrameChoose;
@@ -207,6 +209,33 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
     pub(crate) fn can_add(&mut self, cf: FrameRef, at: usize, slot: usize) -> bool {
         self.load(cf, at, false)
             .is_some_and(|mut l| add_ok(&mut l, &self.0.d.view(), slot))
+            && !self
+                .lost(cf, at)
+                .is_some_and(|l| hand::has(&l, slot as u16))
+    }
+
+    /// The permanents that surely lose the payment beside those picked ([`losing::lost`]).
+    fn lost(&mut self, cf: FrameRef, at: usize) -> Option<[u32; SLOT_WORDS]> {
+        let seat = pay::payer(self.0, cf);
+        // Most payments stand whichever is picked.
+        let (bar, own) = (pay::bar(self.0, cf).ok()?, pay::plenty::own(self.0, cf));
+        let stands = pay::plenty::plenty(self.0, cf, seat, own, (&Eats::default(), &bar)).ok()?;
+        #[cfg(debug_assertions)]
+        let run = !stands || pay::losing::twin::runs();
+        #[cfg(not(debug_assertions))]
+        let run = !stands;
+        if !run {
+            return None;
+        }
+        let mut set = [0; SLOT_WORDS];
+        let n = self.0.g.regions().slots.len();
+        for i in (0..n).filter(|&i| picked(self.0.g, at, i)) {
+            hand::mark(&mut set, i as u16);
+        }
+        let lost = losing::lost(self.0, cf, seat, &|s| hand::has(&set, s));
+        let lost = lost.ok().flatten();
+        debug_assert!(!stands || lost.is_none(), "a pick said to be free loses");
+        lost
     }
 
     pub(crate) fn list_open(
@@ -217,9 +246,11 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
         let Some(mut l) = self.load(cf, at, false) else {
             return sk.is_some();
         };
+        let lost = self.lost(cf, at).unwrap_or([0; SLOT_WORDS]);
         let (s, v) = (self.0.g.regions().slots.len(), self.0.d.view());
         for i in 0..s {
             if !picked(self.0.g, at, i)
+                && !hand::has(&lost, i as u16)
                 && choose::object::member(self.0.g, &v, at, st, i)
                 && add_ok(&mut l, &v, i)
             {

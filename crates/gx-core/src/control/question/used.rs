@@ -168,7 +168,7 @@ impl Asked {
     }
 
     /// Whether a cost still to pay, not delve, takes cards from the graveyard.
-    fn asks_for_cards(&self) -> bool {
+    pub(super) fn asks_for_cards(&self) -> bool {
         let digs = |t: &Take| t.n != 0 && t.how == How::Yard;
         self.unfed
             || self.own.iter().any(digs)

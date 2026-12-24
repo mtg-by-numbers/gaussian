@@ -1,0 +1,39 @@
+# {2}{G} is due. Any of the three colourless creatures could be tapped for {1} (CR 702.51a), and one of
+# them alone adds {G}. It is not on the list to be tapped, neither first nor beside another (CR 601.2g).
+scenario a-creature-without-mana-convokes-while-the-one-whose-mana-is-needed-does-not
+cites 702.51a 601.2g
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast mana convoke
+def "Pale Elder" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Plain Doll" creature 1/1
+def "Green Hymn" sorcery cost {2}{G} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Pale Elder" as @elder
+card p1 battlefield "Plain Doll" as @doll
+card p1 battlefield "Plain Doll" as @twin
+card p1 hand "Green Hymn" as @hymn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hymn
+p1 convoke
+
+[expect]
+decision p1 choose
+offered choose @doll
+offered choose @twin
+not-offered choose @elder
+
+[actions]
+p1 choose @doll
+
+[expect]
+decision p1 choose
+offered choose @twin
+not-offered choose @elder

@@ -234,20 +234,25 @@ fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         (listed, sink),
     )?;
     let abilities = sink.count() - from;
-    helps(cx, f, seat, sink)?;
+    helps(cx, f, seat, lost, sink)?;
     Ok((seat, abilities, eats))
 }
 
 /// What of the window's list helps to pay without being a mana ability: the permanents to tap-pay and
-/// the cards to delve.
+/// the cards to delve, less what `lost` says loses.
 fn helps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
+    lost: Option<&After>,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    super::cast::convoke::list(cx, f, seat, sink)?;
-    super::cast::delve::list(cx, f, seat, sink)?;
+    if !lost.is_some_and(After::convoke) {
+        super::cast::convoke::list(cx, f, seat, sink)?;
+    }
+    if !lost.is_some_and(After::delve) {
+        super::cast::delve::list(cx, f, seat, sink)?;
+    }
     Ok(())
 }
 
@@ -382,15 +387,25 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return Err(StepError::OutOfRange);
             };
             // Nor one after which the payment is surely lost, where another may do.
-            if losing::refused(cx, f, seat, (slot, i, loose, &bar))? {
+            if losing::refused(cx, f, seat, Some((slot, i, loose, &bar)), |l| {
+                l.loses(slot, i)
+            })? {
                 return Err(StepError::OutOfRange);
             }
             activate::begin(cx, seat, slot, i)
         }
         class::CHOOSE if super::cast::delve::is_code(action) => {
+            if losing::refused(cx, f, seat, None, After::delve)? {
+                return Err(StepError::OutOfRange);
+            }
             super::cast::delve::answer(cx, f, seat, action)
         }
-        class::CHOOSE => super::cast::convoke::answer(cx, f, seat, action),
+        class::CHOOSE => {
+            if losing::refused(cx, f, seat, None, After::convoke)? {
+                return Err(StepError::OutOfRange);
+            }
+            super::cast::convoke::answer(cx, f, seat, action)
+        }
         // `DONE` only as `window` lists it: once the pool pays (F23), or
         // as [`ABANDON`] once nothing can (payment fails, the frame rolls
         // back; F24).

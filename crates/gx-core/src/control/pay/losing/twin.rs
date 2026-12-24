@@ -16,12 +16,13 @@ pub(in crate::control) fn runs() -> bool {
 pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
+    seat: u8,
     of: Of<'_>,
     loses: &dyn Fn(&After) -> bool,
 ) -> Result<(), StepError> {
     if runs() {
         // The judge itself, whatever the tests before it say that it need not be asked.
-        let lost = after(cx, f, of);
+        let lost = after(cx, f, seat, of)?;
         assert!(
             !lost.is_some_and(|l| loses(&l)),
             "a payment said to stand is lost"

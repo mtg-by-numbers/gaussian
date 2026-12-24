@@ -17,6 +17,7 @@ fn the_window_keeps_its_stuck_answer_in_the_reserve_byte() {
     let pale = w.add_card(0, bf, W_TWICE);
     w.g.slots[usize::from(pale)].status &= !status::SICK;
     w.add_card(0, bf, MOSS);
+    let other = w.add_card(0, bf, PALE);
 
     let d = w.enter_main1();
     w.apply_code(d, code(class::CAST, cast::operand(hymn, 0, 0)));
@@ -32,10 +33,10 @@ fn the_window_keeps_its_stuck_answer_in_the_reserve_byte() {
     assert_eq!(byte(&mut w, win1) & 0x80, 0, "payable: not stuck");
     assert!(!w.list(win1).contains(&abandon));
     let l1 = w.step_with(win1, CV_OPEN);
-    let l2 = w.step_with(l1, pick(pale));
-    w.apply_code(l2, code(class::DONE, 0));
-
-    let win2 = w.step_dec();
+    // No listed answer loses the payment, so what pays the rest is tapped by hand.
+    let l2 = w.step_with(l1, pick(other));
+    w.tap_by_hand(pale);
+    let win2 = w.step_with(l2, code(class::DONE, 0));
     assert_eq!(byte(&mut w, win2) & 0x80, 0x80, "the window opened stuck");
     let before = byte(&mut w, win2);
     assert!(w.list(win2).contains(&abandon));

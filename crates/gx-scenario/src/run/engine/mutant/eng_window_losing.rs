@@ -33,6 +33,15 @@ group! {
     /// A mana ability that costs mana loses the payment while the pool is empty, though another one
     /// can be activated to pay for it (wrong, CR 602.2b, 605.3a).
     ManaCostFromThePoolAlone,
+    /// The mana window and the pick list offer a creature to be tapped for convoke whose own mana the
+    /// rest needs (wrong, CR 601.2g, 702.51a).
+    ConvokePickUnjudged,
+    /// They offer a card to be exiled for delve that the cost of a source of mana needs (wrong, CR
+    /// 601.2g, 702.66a).
+    DelvePickUnjudged,
+    /// Delve may exile as many cards as there is generic mana, though a cost needs one of them
+    /// (wrong, CR 601.2g, 702.66a).
+    DelveLeavesNone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -47,6 +56,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PayWindowGivenUpCardPaysNothing, "pay-window-given-up-card-pays-nothing"),
     (M::PayWindowSourceIsLikeAnyOther, "pay-window-source-is-like-any-other"),
     (M::ManaCostFromThePoolAlone, "pay-window-mana-cost-from-the-pool-alone"),
+    (M::ConvokePickUnjudged, "convoke-pick-unjudged"),
+    (M::DelvePickUnjudged, "delve-pick-unjudged"),
+    (M::DelveLeavesNone, "delve-leaves-none"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -105,6 +117,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3a"],
         &["a-mana-ability-that-costs-mana-is-offered-before-the-mana-that-pays-for-it", "an-ability-that-costs-two-mana-is-offered-before-the-two-sources-that-pay-for-it"],
     ),
+    (
+        M::ConvokePickUnjudged,
+        &["601.2g", "702.51a"],
+        &["a-spell-with-convoke-has-no-use-for-the-creature-whose-mana-it-needs", "a-creature-without-mana-convokes-while-the-one-whose-mana-is-needed-does-not"],
+    ),
+    (
+        M::DelvePickUnjudged,
+        &["702.66a"],
+        &["a-spell-with-delve-leaves-the-card-that-a-source-of-mana-exiles", "a-spell-with-delve-takes-the-card-that-no-source-of-mana-needs"],
+    ),
+    (
+        M::DelveLeavesNone,
+        &["702.66a"],
+        &["a-spell-with-delve-leaves-one-of-two-cards-for-a-source-of-mana"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -119,4 +146,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PayWindowGivenUpCardPaysNothing, "gx-core::control::question::used"),
     (M::PayWindowSourceIsLikeAnyOther, "gx-core::control::question::used"),
     (M::ManaCostFromThePoolAlone, "gx-core::control::question::after"),
+    (M::ConvokePickUnjudged, "gx-core::control::cast::convoke::losing"),
+    (M::DelvePickUnjudged, "gx-core::control::cast::delve::losing"),
+    (M::DelveLeavesNone, "gx-core::control::cast::delve::losing"),
 ];
