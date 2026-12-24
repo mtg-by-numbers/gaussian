@@ -29,6 +29,9 @@ turn p2 main1
 priority p2
 mana p2 {R}{R}{R}{R}{R}{R}{R}{R}{R}
 
+[expect]
+castable @storm
+
 [actions]
 p2 cast @storm target @flier target @cub target @other
 

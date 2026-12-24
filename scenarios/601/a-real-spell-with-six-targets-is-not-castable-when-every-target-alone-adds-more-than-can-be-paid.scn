@@ -1,0 +1,48 @@
+# A real {4}{B}{B} spell (89457fa8-b0e2-4277-b6a9-c6601c59b46d) needs six different targets
+# (CR 601.2c), and six creatures are there. All six fly beside a real creature or planeswalker of
+# their controller that makes a spell cost {2} more for such a target (Oracle ids
+# aab55af7-8084-47b6-910f-75a75a6313a4 and df561b38-fe2a-4db9-a9d4-ec25b1c7572a), and one is a
+# commander that adds {3} (ddf38a32-302a-4658-9eaf-b813ebe275c9). Six lands pay the printed cost
+# and no target at all (CR 601.2f, 601.2h). The targets can be put in more orders than are tried;
+# that no first target can be paid for is enough.
+scenario a-real-spell-with-six-targets-is-not-castable-when-every-target-alone-adds-more-than-can-be-paid
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost target oracle
+def "Stand-in Warden" oracle ddf38a32-302a-4658-9eaf-b813ebe275c9
+def "Stand-in Curse" oracle 89457fa8-b0e2-4277-b6a9-c6601c59b46d
+def "Stand-in Skein" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Mentor" oracle df561b38-fe2a-4db9-a9d4-ec25b1c7572a
+def "Stand-in Gate" oracle e9f5feb2-2c1a-46ce-885a-4f378d7d10af
+def "Stand-in Wing" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Stand-in Watcher" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Stand-in Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Bat" oracle feb244f8-bcb1-44cf-9940-2719221a7309
+def "Stand-in Flier" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+
+[setup]
+card p1 battlefield "Stand-in Mire" as @l1
+card p1 battlefield "Stand-in Gate" as @l2
+card p2 battlefield "Stand-in Flier" as @f1
+card p1 battlefield "Stand-in Mire" as @l3
+card p1 battlefield "Stand-in Mire" as @l4
+card p3 battlefield "Stand-in Mentor" as @mentor counter loyalty 5
+card p1 battlefield "Stand-in Mire" as @l5
+card p2 battlefield "Stand-in Skein" as @skein
+card p3 battlefield "Stand-in Warden" as @warden commander
+card p3 battlefield "Stand-in Bat" as @f2
+card p1 battlefield "Stand-in Mire" as @l6
+card p2 battlefield "Stand-in Wing" as @f3
+card p3 battlefield "Stand-in Watcher" as @f4
+card p1 hand "Stand-in Curse" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @a

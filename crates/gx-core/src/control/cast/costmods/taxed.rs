@@ -8,31 +8,30 @@
 //! choice can only add to the total, or the question is not put ([`Active::sure`]).
 //!
 //! - [`list`]: the target decision of a cast, without the candidates [`refused`] leaves out.
-//! - [`hopeless`]: whether the listing leaves the cast out, since a target it requires has only
-//!   such candidates.
+//! - [`whole::hopeless`]: whether the listing leaves the cast out, since no choice of the targets
+//!   it requires can be paid for.
 //!
 //! Cost: one program flag when no card has a cost modifier; the walk that collects them when
 //! one does; past that nothing while no permanent taxes its being a target.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#target-dependent-costs).
 
+mod whole;
+
 use gx_prog::costmod::flag as mods;
-use gx_prog::filter::needs;
-use gx_prog::spell::{Pips, Spell, Target};
+use gx_prog::spell::{FlexPip, Pips, Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
-use super::super::candidates::feasible::joint;
-use super::super::candidates::{candidates, listed, upto};
-use super::super::convoke::TapPay;
+use super::super::candidates::listed;
 use super::super::origin::target_match::records;
 use super::super::{FLAGS, SLOT_BASE, flag, total};
 use super::targeting::Hits;
-use super::{Active, Listing, MAX_ACTIVE, apply_active};
+use super::{Active, Listing};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::question::{self, Asked, Change, Partial, Skip};
-use crate::control::{Ctx, FrameRef, GameStore, StepError, admit, commander};
+use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::judge::{Answer, Yield};
 use crate::legal::{Sink, class, code};
 
@@ -111,29 +110,54 @@ impl Asker {
         }
     }
 
-    /// Whether `total` cannot be paid, on a clear no alone.
-    fn refuses(&self, total: Pips) -> bool {
+    /// Whether `total`, with `life` owed besides, cannot be paid, on a clear no alone.
+    fn refuses(&self, total: Pips, life: u16) -> bool {
         // Engine point (wrong): what the judge does not know is a no.
         let hides = gx_state::mutant::on("target-tax-in-doubt-hides");
         let Some(a) = &self.asked else {
             return hides;
         };
+        // More life than there is cannot be paid (CR 119.4): `says` tells that too.
         let c = Change {
             total: Some(total),
+            life: life.into(),
             ..Change::default()
         };
         hides || a.says(&c) == Answer::No
     }
 }
 
-/// Of the objects in `at`, those whose added cost makes the total one `total_of` gives that
-/// cannot be paid. `chosen`: the targets the spell has, which give the hits `before`.
+/// Whether `refuses` every cost that `base` and the symbols `flex` make, each announced one of its
+/// ways, with the life they cost (CR 107.4e, 107.4f, 601.2b).
+fn no_way(
+    flex: &[FlexPip],
+    (base, life): (&Pips, u16),
+    refuses: &mut impl FnMut(&Pips, u16) -> bool,
+) -> bool {
+    let Some((pip, rest)) = flex.split_first() else {
+        return refuses(base, life);
+    };
+    // Engine point (CR 601.2b): wrong, a symbol is paid the first way alone.
+    let ways = if gx_state::mutant::on("target-tax-first-way-only") {
+        1
+    } else {
+        pip.options()
+    };
+    (0..ways).all(|way| {
+        let (mut base, mut life) = (*base, life);
+        pip.apply(way, &mut base, &mut life);
+        no_way(rest, (&base, life), refuses)
+    })
+}
+
+/// Of the objects in `at`, those whose added cost makes a total that cannot be paid, as `refuses`
+/// says of it. `chosen`: the targets the spell has, which give the hits `before`.
 fn unpayable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     active: &Active,
     (at, chosen, before): (&Set, &[u32], &Hits),
     ask: &mut Asker,
-    mut total_of: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, &Pips) -> Result<Option<Pips>, StepError>,
+    mut refuses: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, &Asker, &Pips) -> Result<bool, StepError>,
 ) -> Result<Set, StepError> {
     let mut out: Set = [0; SLOT_WORDS];
     for slot in bits(at) {
@@ -148,14 +172,14 @@ fn unpayable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if chosen.contains(&v.to_u32()) {
             continue;
         }
-        let more = active.added_by(cx, v, before)?;
+        let (more, _) = active.added_by(cx, v, before)?;
         if more == [0; 8] {
             continue;
         }
         let no = match ask.last {
             Some((m, no)) if m == more => no,
             _ => {
-                let no = total_of(cx, &more)?.is_some_and(|t| ask.refuses(t));
+                let no = refuses(cx, ask, &more)?;
                 ask.last = Some((more, no));
                 no
             }
@@ -220,9 +244,10 @@ fn refused_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let chosen = chosen.get(..i).unwrap_or(&[]);
     let before = active.target_hits(cx, o)?;
     let at = (&place.objects, chosen, &before);
-    let out = unpayable(cx, &active, at, &mut ask, |cx, m| {
+    let out = unpayable(cx, &active, at, &mut ask, |cx, ask, m| {
+        // The life of the symbols announced is off the question's already.
         let t = total::locked_with(cx, f, o, spell, &[0; 8], (1, *m))?;
-        Ok(t.map(|t| t.saturating_pips()))
+        Ok(t.is_some_and(|t| ask.refuses(t.saturating_pips(), 0)))
     })?;
     let left = place.player || out != place.objects;
     Ok((out != [0; SLOT_WORDS] && (left || done)).then_some(out))
@@ -261,7 +286,7 @@ pub(in crate::control::cast) fn list<
     })
 }
 
-/// [`hopeless`] for a listing with the modifiers it collected, noted for another copy of the
+/// [`whole::hopeless`] for a listing with the modifiers it collected, noted for another copy of the
 /// card. Nothing past one flag while no permanent makes a target cost more.
 #[inline]
 pub(in crate::control::cast) fn listing_refuses<
@@ -281,7 +306,7 @@ pub(in crate::control::cast) fn listing_refuses<
     let Some(active) = memo.active.as_ref().filter(|a| a.sure()) else {
         return Ok(false);
     };
-    if spell.targets.is_empty() || !hopeless(cx, active, who, spell, how)? {
+    if spell.targets.is_empty() || !whole::hopeless(cx, active, who, spell, how)? {
         return Ok(false);
     }
     let (card, face) = (who.2, who.3);
@@ -290,90 +315,4 @@ pub(in crate::control::cast) fn listing_refuses<
         memo.note_paid(card, face, false);
     }
     Ok(true)
-}
-
-/// Whether the cast of `spell` for its printed cost, by `who` (seat, slot, card, face) and a
-/// commander from the command zone if `command`, has a required target whose every candidate
-/// adds a cost that cannot be paid (CR 601.2c, 601.2f, 601.2h): the listing leaves it out.
-/// `skip`: the places another way of casting it takes.
-#[cold]
-#[inline(never)]
-fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    active: &Active,
-    (seat, slot, card, face): (u8, u16, u16, u8),
-    spell: &Spell<'_>,
-    (command, skip): (bool, u8),
-) -> Result<bool, StepError> {
-    let prog = cx.env.derive.prog;
-    let flexible = cx.env.flex_pips && !prog.flex_pips(card, face).is_empty();
-    // A choice of modes, a choice between costs, a number of targets chosen first, or a legal
-    // target or a mana source that depends on where the card is: today's answer.
-    if !active.sure()
-        || spell.modes != 0
-        || flexible
-        || cx.env.reads_hand_stack
-        || cx.env.cond_read
-        || prog.target_counts(spell.routine) != 0
-        || prog.run_word(spell.routine) != 0
-        || records(prog, card, face).n != 0
-    {
-        return Ok(false);
-    }
-    let base = commander_base(cx, (slot, command), spell);
-    let up_to = prog.up_to_targets(spell.routine);
-    let skip = joint::inactive_mask(spell.targets, true, false, skip);
-    let mut ask: Option<Asker> = None;
-    for (i, t) in spell.targets.iter().enumerate().take(8) {
-        if upto::optional(up_to, i)
-            || skip >> i & 1 != 0
-            || t.filter.needs & (needs::X | needs::TARGETS) != 0
-        {
-            continue;
-        }
-        let mut place = Place::NONE;
-        candidates(cx, t, slot, (seat, 0), |c| place.add(c) && !place.player)?;
-        if place.player || place.objects == [0; SLOT_WORDS] {
-            continue;
-        }
-        let own = super::super::origin::listed_reduction(cx, seat, slot, (card, face))?;
-        let ids = (slot, card, face);
-        let (inc, red, only, grants) = apply_active(cx, Some(active), seat, ids, None, own);
-        let ask = match &mut ask {
-            Some(a) => a,
-            None => {
-                let tap = TapPay(card, face, cx.env.has_casting, grants);
-                let admit = admit::listing_spell(cx, (card, face), None);
-                ask.insert(Asker::new(question::listed(cx, seat, (slot, tap), admit)))
-            }
-        };
-        let at = (&place.objects, &[][..], &[0; MAX_ACTIVE]);
-        let out = unpayable(cx, active, at, ask, |_, m| {
-            let adds = [spell.additional, *m];
-            Ok(Some(crate::cost::total_any(
-                &base,
-                &adds,
-                &inc,
-                (&only, &red),
-            )))
-        })?;
-        if out == place.objects {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// `spell`'s mana cost with the tax of a commander cast from the command zone (CR 903.8).
-fn commander_base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (slot, command): (u16, bool),
-    spell: &Spell<'_>,
-) -> Pips {
-    let tax = if command {
-        commander::tax(cx.g, slot)
-    } else {
-        0
-    };
-    total::with_generic(spell.cost, tax)
 }

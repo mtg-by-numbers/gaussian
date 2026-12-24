@@ -122,14 +122,14 @@ impl Active {
 
     /// What the target `r` would add to the cost of a spell whose other targets give `before`
     /// (CR 601.2f): what [`Active::apply`] adds for the hits that are new, so nothing for a row
-    /// that applies once and has. A row that spares its own source ("other" spells) is
+    /// that applies once and has; and the hits with it. A row that spares its own source ("other" spells) is
     /// left out, so it may be too little, never too much.
     pub(super) fn added_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         r: ObjRef,
         before: &Hits,
-    ) -> Result<Pips, StepError> {
+    ) -> Result<(Pips, Hits), StepError> {
         let mods = self.targeting(cx.env.derive.prog);
         let mut hits = *before;
         self.hit(cx, r, &mods, &mut hits)?;
@@ -144,6 +144,6 @@ impl Active {
                 super::typed::add_mod_pips(m, scale, (&mut inc, &mut [0; 8], &mut [0; 8]));
             }
         }
-        Ok(inc)
+        Ok((inc, hits))
     }
 }
