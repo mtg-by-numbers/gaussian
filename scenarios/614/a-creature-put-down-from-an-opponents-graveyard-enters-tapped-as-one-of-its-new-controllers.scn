@@ -1,0 +1,35 @@
+# CR 614.12, 110.2a: a player puts a creature card from the graveyard of an opponent onto the battlefield
+# under their own control, beside one of their own. The opponent makes the artifacts and creatures of
+# their opponents enter tapped. The effect sees both creatures as they would exist on the
+# battlefield, under the player who puts them there, so both enter tapped.
+scenario a-creature-put-down-from-an-opponents-graveyard-enters-tapped-as-one-of-its-new-controllers
+cites 614.12 110.2a
+source cr-rule 614.12
+seats 2
+format duel
+tag replace oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Edict" oracle 5d998c09-7d89-4265-ada4-6d80cbf56dae
+def "Stand-in Rising" oracle e5223a09-f732-4747-8914-e6546ab0ef4c
+
+[setup]
+card p1 graveyard "Stand-in Bear" as @mine
+card p2 graveyard "Stand-in Bear" as @theirs
+card p2 battlefield "Stand-in Edict" as @edict
+card p1 hand "Stand-in Rising" as @rising
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {7}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rising
+p1 pass
+p2 pass
+[expect]
+zone @mine battlefield
+zone @theirs battlefield
+tapped @mine
+controller @theirs p1
+tapped @theirs

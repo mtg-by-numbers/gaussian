@@ -147,8 +147,8 @@ pub(crate) fn chooser<G: EmitStore + ?Sized>(g: &mut G, me: u32) -> Option<u8> {
 /// backwards from `row` for the nearest `ZoneMove` of `me`'s slot so a
 /// `Cause::Create` token copy (whose uncommitted slot is still free) returns
 /// its controller `(mv.b >> 24) as u8` (CR 707.2, 614.1c, 614.12) and a
-/// `Cause::Effect` move with an explicit seat returns `mv.seat()` (CR 110.2a,
-/// 400.6); any other move falls back to [`chooser`].
+/// move that names a seat returns it (`grant::named_seat`; CR 110.2a, 305.1); any other
+/// move falls back to [`chooser`].
 pub(crate) fn chooser_in<G: EmitStore + ?Sized>(
     g: &mut G,
     rows: &[Event],
@@ -167,8 +167,8 @@ pub(crate) fn chooser_in<G: EmitStore + ?Sized>(
             let seat = super::create_owner(mv);
             return (usize::from(seat) < g.regions().n).then_some(seat);
         }
-        if mv.cause == zone::Cause::Effect as u8 && usize::from(mv.seat()) < g.regions().n {
-            return Some(mv.seat());
+        if let Some(seat) = super::grant::named_seat(g.regions().n, mv) {
+            return Some(seat);
         }
     }
     chooser(g, me)

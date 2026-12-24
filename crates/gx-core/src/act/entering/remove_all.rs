@@ -141,10 +141,13 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
         slot.owner(),
         ev.kind == gx_state::event::EventKind::SetFace as u8,
     );
-    let ctl = if slot.zone == zone::stack(r.n) || turn {
+    let ctl = if turn {
         slot.controller()
-    } else {
+    } else if gx_state::mutant::on("entering-read-under-owner") && slot.zone != zone::stack(r.n) {
+        // Engine point (CR 614.12, 110.2a, wrong): the owner's, whoever the effect names.
         owner
+    } else {
+        super::grant::enters_under(r.n, slot, ev)
     };
     let (card, face) = mf.unwrap_or((slot.card, super::enter_face_of(ev, slot)));
     Some(EnterInfo {

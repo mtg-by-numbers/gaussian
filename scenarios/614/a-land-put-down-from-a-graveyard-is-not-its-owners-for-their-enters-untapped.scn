@@ -1,0 +1,33 @@
+# CR 614.12, 110.2a: a player puts a land card from the graveyard of an opponent onto the battlefield
+# under their own control. The opponent's lands enter untapped, but this one is not theirs any
+# more: it enters tapped by its own text and nobody is asked.
+scenario a-land-put-down-from-a-graveyard-is-not-its-owners-for-their-enters-untapped
+cites 614.12 110.2a
+source cr-rule 614.12
+seats 2
+format duel
+tag replace oracle
+def "Stand-in Gorge" oracle 00b34fab-5a80-4a4d-b6cf-72479197677a
+def "Stand-in Scout" oracle e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2
+def "Stand-in Digging" oracle cf3165bf-1d59-4e63-8650-bbda119e6335
+
+[setup]
+card p2 graveyard "Stand-in Gorge" as @gorge
+card p2 battlefield "Stand-in Scout" as @scout
+card p1 hand "Stand-in Digging" as @digging
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {4}{B}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @digging target @gorge
+p1 pass
+p2 pass
+
+[expect]
+zone @gorge battlefield
+controller @gorge p1
+tapped @gorge
+decision p1 priority main1

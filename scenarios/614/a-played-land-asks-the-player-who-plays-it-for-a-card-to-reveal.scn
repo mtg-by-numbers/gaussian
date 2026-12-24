@@ -1,0 +1,51 @@
+# CR 614.12a, 305.1: a player plays a land card that an opponent owns from exile. As it enters, its
+# player may reveal a card from their hand. That is the player who plays it: they hold such a card and
+# are asked, the owner is not.
+scenario a-played-land-asks-the-player-who-plays-it-for-a-card-to-reveal
+cites 614.12
+source cr-rule 614.12
+seats 2
+format duel
+tag replace oracle
+def "Stand-in Seraph" oracle 9fb7982f-fe35-4dea-a515-a0039ddbbaec
+def "Stand-in Land" oracle 458d2b12-f578-4392-98d3-c3bc83f316c4
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Seraph" as @seraph
+card p1 hand "Blue Shore" as @shore
+card p2 library "Stand-in Land" as @land
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p2 poison 3
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+zone @land exile
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 play @land
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @land battlefield
+controller @land p1
+untapped @land
+known @shore p2

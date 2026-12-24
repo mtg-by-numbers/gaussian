@@ -1,0 +1,49 @@
+# CR 614.12, 305.1: a player plays a land card that an opponent owns from exile. It enters tapped by its
+# own text. The lands of the opponent enter untapped, but this one enters under the player who plays
+# it: it stays tapped and nobody is asked.
+scenario a-played-land-is-not-its-owners-for-their-enters-untapped
+cites 614.12
+source cr-rule 614.12
+seats 2
+format duel
+tag replace oracle
+def "Stand-in Seraph" oracle 9fb7982f-fe35-4dea-a515-a0039ddbbaec
+def "Stand-in Scout" oracle e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2
+def "Stand-in Gorge" oracle 00b34fab-5a80-4a4d-b6cf-72479197677a
+
+[setup]
+card p1 battlefield "Stand-in Seraph" as @seraph
+card p2 battlefield "Stand-in Scout" as @scout
+card p2 library "Stand-in Gorge" as @land
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p2 poison 3
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+zone @land exile
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 play @land
+
+[expect]
+zone @land battlefield
+controller @land p1
+tapped @land
+decision p1 priority main1
