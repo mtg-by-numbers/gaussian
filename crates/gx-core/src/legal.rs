@@ -580,6 +580,17 @@ impl<'a> Sink<'a> {
         self.found.is_some()
     }
 
+    /// Where the list stands, for [`Self::back`].
+    pub(crate) fn mark(&self) -> (u32, Option<u32>, u32) {
+        (self.n, self.last, self.disorder)
+    }
+
+    /// Takes back every code since `mark`, taken when the sink had not stopped.
+    pub(crate) fn back(&mut self, mark: (u32, Option<u32>, u32)) {
+        (self.n, self.last, self.disorder) = mark;
+        self.found = None;
+    }
+
     /// The slice of codes written from index `start` to `self.n`, when this
     /// sink captures every code (`Sink::all`) and fit all of them in `out`.
     #[inline]

@@ -1,0 +1,39 @@
+# An artifact's ability costs {1} and a creature to sacrifice; the land pays the {1} (CR 602.2b,
+# 601.2g, 601.2h). The other artifact gives up a creature for {B}. There is only one creature, and the
+# ability's own cost still takes it, before the land is tapped and also after, when the mana in the
+# pool pays all the mana that is due.
+scenario a-creature-the-ability-has-to-give-up-is-not-given-up-for-mana-it-does-not-need
+cites 602.2b 601.2g 118.3
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana sacrifice
+def "Grim Altar" artifact activated {1} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice 1 "creature"
+def "Dark Outlet" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost sacrifice 1 "creature"
+def "Pale Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Plain Husk" creature 1/1
+
+[setup]
+card p1 battlefield "Grim Altar" as @altar
+card p1 battlefield "Dark Outlet" as @outlet
+card p1 battlefield "Pale Field" as @field
+card p1 battlefield "Plain Husk" as @husk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @altar ability 0
+
+[expect]
+decision p1 choose
+offered activate @field 0
+not-offered activate @outlet 0
+
+[actions]
+p1 activate @field ability 0
+
+[expect]
+decision p1 choose
+not-offered activate @outlet 0

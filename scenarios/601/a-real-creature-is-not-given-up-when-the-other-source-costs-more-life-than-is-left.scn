@@ -1,0 +1,35 @@
+# {1}{G} is due, and the payer has 1 life (CR 601.2g). The creature Card D adds any colour for 2 life, which
+# cannot be paid, so the creature Card C has the only {G}. Card A gives a creature up for {C}{C}:
+# Card D can go, and Card C, untapped, would lose the payment. Card B adds {C}.
+scenario a-real-creature-is-not-given-up-when-the-other-source-costs-more-life-than-is-left
+cites 601.2g 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana sacrifice life
+def "Card A" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Card B" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Card C" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card D" oracle 6abf433e-27da-4abb-b262-3af792a1db23
+def "Card E" oracle b8f566ea-8283-4afa-9ac8-737e26419283
+
+[setup]
+card p1 battlefield "Card A" as @outlet
+card p1 battlefield "Card B" as @field
+card p1 battlefield "Card C" as @elder
+card p1 battlefield "Card D" as @dear
+card p1 hand "Card E" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+life p1 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @outlet ability 0
+
+[expect]
+decision p1 choose
+offered choose @dear
+not-offered choose @elder

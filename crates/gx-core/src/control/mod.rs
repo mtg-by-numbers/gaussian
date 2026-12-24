@@ -88,6 +88,7 @@ pub struct Placeholder;
 
 pub mod kind;
 pub use kind::{FrameKind, Topic};
+pub use pay::every_source;
 
 pub mod size;
 pub use size::resolve_size;

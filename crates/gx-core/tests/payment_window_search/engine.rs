@@ -2,6 +2,7 @@
 //! that stands in a payment, copied for each answer.
 
 use gx_compile::layout::types as ty;
+use gx_core::control::activate;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng};
 use gx_core::control::{apply, game, question, step};
 use gx_core::judge::{Answer, Yield};
@@ -281,6 +282,11 @@ impl Program for Book {
         a.effect.regs = 2;
         Some(a)
     }
+    /// As the compiled cards have it: without it the window's cheap test never says that a payment stands.
+    fn plain_mana_word(&self, c: u16, f: u8, i: u8) -> Option<Option<(u32, u8)>> {
+        let ab = self.ability(c, f, i);
+        Some(ab.and_then(|ab| Some((activate::plain_ability_word(&ab, false)?, ab.identity))))
+    }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
         let r = r.checked_sub(100)?;
         self.ability(r / 4, 0, (r % 4) as u8)
@@ -558,14 +564,26 @@ impl Payment {
         out
     }
 
-    /// The judge's answer at the window at `at`; asked as if no mana ability cost `forgets`.
-    pub fn says(&mut self, at: &mut Spot, forgets: Option<Cost>) -> Option<Answer> {
+    /// The judge's answer at the window at `at`, with the permanent at place `tapped` tapped besides;
+    /// asked as if no mana ability cost `forgets`.
+    pub fn says(
+        &mut self,
+        at: &mut Spot,
+        forgets: Option<Cost>,
+        tapped: Option<u8>,
+    ) -> Option<Answer> {
         let f = at.asked.frame;
+        let slot = tapped.map(|p| self.slots[usize::from(p)]);
         self.book.forgets = forgets;
         let out = self.with(at, |cx| {
             let f = cx.frame(f)?;
             let asked = question::window(cx, f, Yield::default()).ok()?;
-            Some(asked.says(&question::Change::default()))
+            let named = slot.and_then(|t| asked.slots().iter().position(|&s| s == t));
+            Some(asked.says(&question::Change {
+                tapped: named.map_or(0, |i| 1 << i),
+                turns: slot.is_some() && named.is_none(),
+                ..question::Change::default()
+            }))
         });
         self.book.forgets = None;
         out

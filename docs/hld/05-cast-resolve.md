@@ -1107,6 +1107,7 @@ its line, and asks a `Partial` unless the last column says "nothing".
 | a play the walk hides (`question::ask::{cast, alternative, activation}`), and the cost or the X of a begun cast (`question::ask::announced`) | yes | nothing: the play's own cost is in the question |
 | a hidden mana ability, and each other one of its source (`activate::sacrifice::judged::{next, rows}`) | yes | nothing; the mana the ability's own cost takes is tried unit by unit |
 | what a mana ability gives up or taps (`activate::sacrifice::judged::dead`) | no | the mana, the life and the use of that ability: `Partial` |
+| a listed mana ability (`question::after`) | no | nothing; an ability that could be activated before its source is given up works on after that too, which can only turn a no into a yes (`Asked::outlast`) |
 | the way out of a payment (`activate::sacrifice::judged::pays`, `question::ask::cannot`) | yes, no | nothing |
 | a listed cast or activation that the walk pays for, where one thing could serve two costs (`question::twice`) | no | nothing |
 | an attacker, with its attack cost (`combat::afford`) | yes, no | nothing for a cost of mana alone, the only kind there is: one payable with life has to go into the question. Where a tap could turn off a mana ability in it (CR 602.5b): `Partial` |
@@ -1362,6 +1363,36 @@ payment is given up. An attack or block cost's window asks the same way. "Not kn
 or an ability is paid for, an object after which nothing pays is not offered. If that is said of every
 object, all are offered. A cost that returns a card to a hand is not asked about: the card could be
 discarded for mana, which no question holds. An attack or block cost's payment does not ask this yet.
+
+**An answer the window lists itself** can use up what the rest still needs (CR 601.2g, 118.3): a mana
+ability that taps the creature another cost has to take, gives it up, or pays with the only mana that
+fits. `question::after` asks about the payment after each such answer, and it is left out on a sure no.
+What is tapped for convoke or exiled for delve isn't asked about yet. These rules keep an answer that pays on the list:
+
+- Nothing is left out unless the judge first says that something surely pays.
+- Nothing is left out where the question leaves something out, or life could come while a cost is in hand.
+- An answer that the judge's own way to pay starts with, or leaves alone, isn't asked about.
+- If no answer would be left, all are listed.
+
+The list is made first, and only where a source could use something up (`activate::sacrifice::Eats`) or
+the play takes an object itself is the judge asked at all. The window takes exactly the answers it lists
+(`pay::losing::refused`).
+
+Most payments stand whatever is answered, and a cheap test says so before the judge is asked
+(`pay::plenty`, `activate::potential::surely`). It adds up the pool, the sources with plain mana
+abilities, and the creatures that could convoke. It counts each source once, for the least that any use
+of it gives. A source counts for nothing if its amount, condition, cost or right to be spent is more
+than `{T}` and fixed mana. The payment stands if that pays:
+
+- the total, together with the most generic mana one of the abilities costs;
+- the total again with any one source taken out, where an ability takes one object, since the object
+  could be that source.
+
+The test gives no answer, and the judge is asked, where an ability costs mana of a type or several
+objects, or the play's own cost takes life or an object. A kind of cost it has no name for counts as
+taking something. The one exception is an object that serves tapped, beside abilities that cost `{T}`
+alone. In a debug build the judge is asked wherever a test says that it need not be, and it is an error if
+it refuses a listed answer there (`pay::losing::twin`).
 
 **The way out**, "give the payment up" (CR 601.2h, 734.1), is offered where the walk finds too little
 mana, unless the judge finds a way the listed answers can carry out. A plan that pays the mana cost of

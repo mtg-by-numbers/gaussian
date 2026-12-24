@@ -8,7 +8,8 @@ use gx_core::control::game::{self, Options};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{self, class, class_of};
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
-use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing, mana_bit};
+use gx_prog::filter::Filter;
+use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, Timing, mana_bit};
 use gx_state::event::{Event, mana};
 use gx_state::mutant::limit::{self, Limit};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
@@ -21,6 +22,12 @@ const SWAMP: u16 = 3; // "{T}: Add {B}"
 const FOREST: u16 = 4; // "{T}: Add {G}"
 const PRISM: u16 = 5; // "{1}: Add {B}", "{1}: Add {R}"
 const KILN: u16 = 6; // "{3}: Add {G}"
+const STILL: u16 = 7; // "{Q}: Add {G}", a cost the payment judge does not answer for
+const UNTAP: [Leg; 1] = [Leg {
+    kind: gx_prog::spell_legs::UNTAP_SELF,
+    n: 1,
+    filter: Filter::ANY,
+}];
 const LANDS: [u16; 3] = [SWAMP, MOUNTAIN, FOREST];
 
 const fn unit(ty: u8) -> u32 {
@@ -38,7 +45,7 @@ impl Program for Book {
         let mut f = Face::default();
         f.types = match c {
             MOUNTAIN | SWAMP | FOREST => gx_compile::layout::types::LAND,
-            PRISM | KILN => gx_compile::layout::types::ARTIFACT,
+            PRISM | KILN | STILL => gx_compile::layout::types::ARTIFACT,
             SPELL => gx_compile::layout::types::INSTANT,
             _ => return f,
         };
@@ -65,6 +72,10 @@ impl Program for Book {
             }
             (KILN, 0) => {
                 (a.tap, a.cost[GENERIC]) = (false, 3);
+                (a.effect.ops, a.effect.consts) = (&self.one, &CONSTS[2][..1]);
+            }
+            (STILL, 0) => {
+                (a.tap, a.costs) = (false, &UNTAP);
                 (a.effect.ops, a.effect.consts) = (&self.one, &CONSTS[2][..1]);
             }
             (MOUNTAIN | SWAMP | FOREST, 0) => {
@@ -236,12 +247,12 @@ fn a_filter_without_a_limit_pays_and_ends() {
     assert!(offered > 100 && tried > offered, "{offered} of {tried}");
 }
 
-/// Seat 0 casts the spell by hand from one land and answers with the filter for as long as a
+/// Seat 0 casts the spell by hand from the first of `cards`, a land, and answers with the filter for as long as a
 /// window lists it, then taps what is left, then pays or takes the cast back. Gives the uses
 /// of the filter, the times the room was counted, whether the spell is on the stack, the
 /// tapped lands and seat 0's units.
-fn by_hand(land: u16, cost: Pips) -> (u32, u32, bool, usize, u32) {
-    let mut out = (0, 0, false, 0, 0);
+fn by_hand(cards: &[u16], cost: Pips) -> (u32, u32, bool, usize, u32) {
+    let (mut out, land) = ((0, 0, false, 0, 0), cards[0]);
     let there = |g: &St, tapped: bool| {
         let bf = zone::battlefield(4);
         g.slots
@@ -250,7 +261,7 @@ fn by_hand(land: u16, cost: Pips) -> (u32, u32, bool, usize, u32) {
             .filter(|s| (s.status & status::TAPPED != 0) == tapped)
             .count()
     };
-    board(&[land], cost, false, &mut |g, d, env, first| {
+    board(cards, cost, false, &mut |g, d, env, first| {
         limit::take();
         let (mut dec, mut uses, mut begun) = (first, 0, false);
         while !(begun && dec.kind == DecisionKind::Priority) {
@@ -302,13 +313,24 @@ fn by_hand(land: u16, cost: Pips) -> (u32, u32, bool, usize, u32) {
 }
 
 /// Repeating the filter by hand ends before the undo buffer is full: the window then leaves
-/// it out, counts that, and the payer still pays or takes the cast back (CR 601.2g, 734.1).
+/// it out, counts that, and the payer still pays (CR 601.2g, 734.1). With the only {G} for a cost of
+/// {G} the filter is never listed: it would spend that mana.
 #[test]
-fn a_filter_repeated_by_hand_leaves_room_to_pay_or_take_back() {
-    let (uses, counted, stack, tapped, units) = by_hand(MOUNTAIN, pips(0, 0, 0, 1));
+fn a_filter_repeated_by_hand_leaves_room_to_pay() {
+    let (uses, counted, stack, tapped, units) = by_hand(&[MOUNTAIN], pips(0, 0, 0, 1));
     assert!(uses > 50 && counted > 0, "{uses} uses, counted {counted}");
     assert_eq!((stack, tapped, units), (true, 1, 0), "paid");
-    let (uses, counted, stack, tapped, units) = by_hand(FOREST, pips(0, 0, 1, 0));
+    let (uses, counted, stack, tapped, units) = by_hand(&[FOREST], pips(0, 0, 1, 0));
+    assert_eq!((uses, counted), (0, 0));
+    assert_eq!((stack, tapped, units), (true, 1, 0), "paid");
+}
+
+/// The same where nothing pays any more and the judge can't tell, for a source with a cost it does not
+/// hold: the filter turns the only {G} into {B} for as long as there is room, and no longer. The way
+/// out is still listed (CR 601.2h, 734.1; #6763).
+#[test]
+fn a_filter_in_a_window_that_nothing_completes_ends_at_the_room_and_can_be_left() {
+    let (uses, counted, stack, tapped, units) = by_hand(&[FOREST, STILL], pips(0, 0, 1, 0));
     assert!(uses > 50 && counted > 0, "{uses} uses, counted {counted}");
     assert_eq!((stack, tapped, units), (false, 0, 0), "taken back");
 }

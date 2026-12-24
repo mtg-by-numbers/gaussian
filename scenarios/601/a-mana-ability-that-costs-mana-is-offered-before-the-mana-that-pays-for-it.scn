@@ -1,0 +1,56 @@
+# {G} is due and the pool is empty. One artifact turns {1} into {G}; a land gives up an artifact for {G}; a creature can
+# be given up for {B}. The artifact's ability can be activated first: its {1} is paid in a payment of its own, in which the
+# creature is given up. The land stays untapped.
+scenario a-mana-ability-that-costs-mana-is-offered-before-the-mana-that-pays-for-it
+cites 601.2g 602.2b 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag activate mana cost
+def "Dye Vat" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Scrap Cairn" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "artifact"
+def "Ash Imp" creature 1/1 activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost sacrifice this
+def "The Spell" sorcery cost {G} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Dye Vat" as @vat
+card p1 battlefield "Ash Imp" as @imp
+card p1 battlefield "Scrap Cairn" as @cairn
+card p1 hand "The Spell" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @vat 0
+offered activate @imp 0
+
+[actions]
+p1 activate @vat ability 0
+
+[expect]
+decision p1 choose
+offered activate @imp 0
+
+[actions]
+p1 activate @imp ability 0
+p1 choose done
+
+[expect]
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority
+zone @spell stack
+zone @imp graveyard
+zone @vat battlefield
+untapped @cairn
+pool p1 0

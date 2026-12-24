@@ -49,9 +49,11 @@ pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some(u) = read(cx, f) else {
         return Ok(None);
     };
-    let Ok(q) = &u.asked else {
+    let Ok(mut q) = u.asked else {
         return Ok(None);
     };
+    // Only a no counts here.
+    q.outlast();
     let (mut open, mut all) = (0u32, 0u32);
     for (i, &w) in u.words.iter().enumerate().take(u.n) {
         let a = q.says(&with(&[w]));

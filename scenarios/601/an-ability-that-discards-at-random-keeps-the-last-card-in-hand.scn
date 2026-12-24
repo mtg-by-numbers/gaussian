@@ -1,0 +1,42 @@
+# Card A's ability costs {2} and a card discarded at random, and one card is in hand. Card B discards a card
+# for {B}. Discarded for mana, the card is gone when the ability's own cost is paid (CR 601.2h, 118.3): Card B
+# is not offered, neither at first nor with {C} in the pool and {1} due (CR 602.2b). With {2} in the pool the
+# cost is paid at once.
+scenario an-ability-that-discards-at-random-keeps-the-last-card-in-hand
+cites 601.2g 602.2b 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost discard
+def "Card A" oracle 78f50668-36fc-4911-84f7-93667436b0c7
+def "Card B" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card C" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Card D" oracle 000d5588-5a4c-434e-988d-396632ade42c
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card C" as @c1
+card p1 battlefield "Card C" as @c2
+card p1 battlefield "Card C" as @c3
+card p1 hand "Card D" as @last
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0 target p2
+
+[expect]
+decision p1 choose
+offered activate @c1 0
+not-offered activate @b 0
+
+[actions]
+p1 activate @c1 ability 0
+
+[expect]
+decision p1 choose
+offered activate @c2 0
+not-offered activate @b 0

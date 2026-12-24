@@ -4,6 +4,7 @@
 
 use core::cell::Cell;
 
+use gx_prog::spell::GENERIC;
 use gx_state::event::mana::{CELLS, TYPES};
 
 use super::{Asked, Change, OBJS, Step};
@@ -31,6 +32,8 @@ pub(in crate::control) struct Used {
     sets: Sets,
     /// Its cost takes graveyard cards, which are not held here: a yes says nothing.
     partial: bool,
+    /// Delve could take what it puts in the graveyard (CR 702.66a): only [`Self::lost`] is to be read.
+    feeds: bool,
     asks: Cell<u32>,
 }
 
@@ -56,7 +59,14 @@ impl Asked {
         // One that is off now is not activated: its source is kept ([`Self::kept`]), or life is missing.
         // Engine point (wrong): it is.
         let off = |u: &&Use| u.most == 0 && !gx_state::mutant::on("judge-kept-source-is-used");
-        let u = *self.uses.get(at).filter(|u| !off(u))?;
+        self.uses.get(at).filter(|u| !off(u))?;
+        self.used_at(at).filter(|u| !u.feeds)
+    }
+
+    /// [`Self::used`] of the ability in place `at`, also where delve alone could take what it puts in
+    /// the graveyard ([`Used::feeds`]).
+    pub(super) fn used_at(&self, at: usize) -> Option<Used> {
+        let u = *self.uses.get(at)?;
         let mut asked = self.spent(at, &u)?;
         let bit = 1u32 << (u.obj & 31);
         // The life it could give is still to come, though its source is tapped (CR 120.3f).
@@ -64,7 +74,8 @@ impl Asked {
         let me = (if u.tap { bit } else { 0 }, if u.leaves { bit } else { 0 });
         let yard = u.takes.iter().any(|t| t.n != 0 && t.how == How::Yard);
         let buries = u.leaves || u.takes.iter().any(|t| t.n != 0 && t.how != How::Tap);
-        if buries && self.digs() {
+        let feeds = buries && self.digs();
+        if feeds && self.asks_for_cards() {
             return None;
         }
         let forgets = gx_state::mutant::on("judge-forgets-the-object-in-hand");
@@ -92,6 +103,7 @@ impl Asked {
             lost: if no_loss { 0 } else { lost },
             sets,
             partial: yard && !forgets,
+            feeds,
             asks: Cell::new(0),
         })
     }
@@ -136,7 +148,7 @@ impl Asked {
     }
 
     /// The question with one use of `u`, the row `at`, spent.
-    fn spent(&self, at: usize, u: &Use) -> Option<Self> {
+    pub(super) fn spent(&self, at: usize, u: &Use) -> Option<Self> {
         let mut asked = *self;
         // CR 602.5b: this use counts against the limit of every row that shares it. Engine point
         // (wrong): it does not.
@@ -152,9 +164,13 @@ impl Asked {
 
     /// Whether something still to pay takes cards from the graveyard (CR 702.66a).
     pub(super) fn digs(&self) -> bool {
+        self.q.delves || self.asks_for_cards()
+    }
+
+    /// Whether a cost still to pay, not delve, takes cards from the graveyard.
+    fn asks_for_cards(&self) -> bool {
         let digs = |t: &Take| t.n != 0 && t.how == How::Yard;
-        self.q.delves
-            || self.unfed
+        self.unfed
             || self.own.iter().any(digs)
             || self
                 .uses
@@ -176,9 +192,18 @@ impl Asked {
         (0..OBJS as u8).filter(move |i| from >> i & 1 != 0)
     }
 
-    /// Whether the question tells `o` and `p` apart in nothing: neither has a mana ability, and
-    /// every cost could take both or neither.
+    /// Whether the question tells `o` and `p` apart in nothing: neither has a mana ability, nor a
+    /// second copy that has them ([`Self::outlast`]), and every cost could take both or neither.
     fn alike(&self, o: u8, p: u8) -> bool {
+        let copies = |o: u8| {
+            let me = self.objs.get(usize::from(o));
+            self.slots().iter().filter(|&s| Some(s) == me).count()
+        };
+        // Engine point (wrong): an artifact that makes mana is as good to give up as any other.
+        let two_kinds = copies(o) != 1 || copies(p) != 1;
+        if two_kinds && !gx_state::mutant::on("pay-window-source-is-like-any-other") {
+            return false;
+        }
         let two = |set: u32| set >> (o & 31) & 1 == set >> (p & 31) & 1;
         let uses = self.uses.get(..self.n).unwrap_or(&[]);
         let own = self.own.iter().take(self.m).all(|t| two(t.from));
@@ -198,6 +223,40 @@ impl Asked {
 }
 
 impl Used {
+    pub(super) const fn feeds(&self) -> bool {
+        self.feeds
+    }
+
+    /// The questions [`Self::lost`] asks at most.
+    pub(super) fn asks(&self) -> u32 {
+        self.sets.n as u32
+    }
+
+    /// Whether the payment surely can't be finished, whichever objects the ability's cost takes. What
+    /// it loses besides is left out: a shield can prevent it (CR 615.1a), so a no has to stand without.
+    /// So is one generic for each card it puts in the graveyard where delve could take it.
+    pub(super) fn lost(&self) -> bool {
+        let lost = |&(tapped, gone): &(u32, u32)| {
+            let mut total = self.asked.q.total;
+            // Engine point (wrong): what it puts there pays nothing.
+            if self.feeds && !gx_state::mutant::on("pay-window-given-up-card-pays-nothing") {
+                let cards = gone.count_ones() as u8;
+                total[GENERIC] = total[GENERIC].saturating_sub(cards);
+            }
+            let after = Change {
+                total: Some(total),
+                life: self.life,
+                tapped,
+                // A source given up now has no ability begun, so none of its copies works on
+                // ([`Asked::outlast`]).
+                gone: self.asked.bits(|s| self.asked.bits(|t| t == s) & gone != 0),
+                ..Change::default()
+            };
+            self.asked.says(&after) == Answer::No
+        };
+        !self.sets.more && self.sets.sets.iter().take(self.sets.n).all(lost)
+    }
+
     /// [`Asked::to_do`] once the mana for the ability's cost is `take`, with the first objects to
     /// give for it after which the payment can be finished. Not known past [`ASKS`] questions.
     pub(in crate::control) fn steps(&self, take: &[u16; CELLS]) -> Result<u32, Answer> {

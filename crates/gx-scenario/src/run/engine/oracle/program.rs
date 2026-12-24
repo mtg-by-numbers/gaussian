@@ -192,9 +192,18 @@ impl Program for OracleBook {
     }
 
     fn plain_mana_word(&self, c: u16, f: u8, i: u8) -> Option<Option<(u32, u8)>> {
-        (self.mutation == Mutation::None)
-            .then(|| self.book.plain_mana_word(c, f, i))
-            .flatten()
+        // The cheap test of a payment window reads it, so its wrong engines do too.
+        use mutant::eng_window_losing::M;
+        let cheap = [
+            M::PayWindowObjectIsNoSource,
+            M::OwnRandomDiscardTakesNothing,
+        ];
+        (self.mutation == Mutation::None
+            || cheap
+                .iter()
+                .any(|&m| self.mutation == Mutation::EngWindowLosing(m)))
+        .then(|| self.book.plain_mana_word(c, f, i))
+        .flatten()
     }
 
     fn plain_mana_multi(&self, c: u16, f: u8, w: u8, sid: u8) -> Option<Option<(u32, u8)>> {

@@ -64,16 +64,24 @@ fn play(
             return;
         }
         if spot.asked.topic == Topic::Mana {
-            let at = after(play.seen(&spot), cost);
-            let pays = bill.finishes(at)[&(at, Ask::Window)];
-            let says = play.says(&mut spot, forgets);
-            match says {
-                Some(Answer::Yes) => told.yes += 1,
-                Some(Answer::No) => told.no += 1,
-                _ => told.unknown += 1,
-            }
-            if matches!((says, pays), (Some(Answer::Yes), false) | (Some(Answer::No), true)) {
-                told.wrong.push(format!("{} {at:?}: {says:?}", super::plan::said(cards, start, mode, cost)));
+            let now = after(play.seen(&spot), cost);
+            // The window lists no answer that loses, so a no needs a board that no answer leads to:
+            // the same one with one permanent more tapped.
+            let up = |&p: &u8| (now.tapped | now.gone) >> p & 1 == 0;
+            let more = (0..cards.len() as u8).filter(up);
+            for tapped in std::iter::once(None).chain(more.map(Some)) {
+                let at = At { tapped: now.tapped | tapped.map_or(0, |p| 1 << p), ..now };
+                let pays = bill.finishes(at)[&(at, Ask::Window)];
+                let says = play.says(&mut spot, forgets, tapped);
+                match says {
+                    Some(Answer::Yes) => told.yes += 1,
+                    Some(Answer::No) => told.no += 1,
+                    _ => told.unknown += 1,
+                }
+                if matches!((says, pays), (Some(Answer::Yes), false) | (Some(Answer::No), true)) {
+                    let said = super::plan::said(cards, start, mode, cost);
+                    told.wrong.push(format!("{said} {at:?}: {says:?}"));
+                }
             }
         }
         let list = play.list(&mut spot);
@@ -125,7 +133,8 @@ fn life_that_the_spell_s_own_cost_needs_is_not_offered_to_a_mana_ability() {
         None
     };
     play((&cards, 1, Mode::Life), (1, 0, 1, 0), None, &mut pick, &mut told);
-    assert_eq!((told.yes, told.no, told.unknown), (1, 0, 0), "{:?}", told.wrong);
+    // As it is, and with each permanent tapped besides: without the creature nothing makes {B} and {G}.
+    assert_eq!((told.yes, told.no, told.unknown), (3, 1, 0), "{:?}", told.wrong);
     assert!(told.wrong.is_empty(), "{:?}", told.wrong);
     assert_eq!(listed, [2], "the creature alone");
 }
@@ -133,7 +142,7 @@ fn life_that_the_spell_s_own_cost_needs_is_not_offered_to_a_mana_ability() {
 /// CR 119.4, 601.2g, 601.2h: no answer on dealt boards is wrong, after any step.
 #[test]
 fn no_answer_of_the_judge_is_wrong_after_any_step() {
-    let told = dealt(super::plan::var("GX_AFTER_BOARDS", 800), super::plan::var("GX_AFTER_SEED", 5), None);
+    let told = dealt(super::plan::var("GX_AFTER_BOARDS", 400), super::plan::var("GX_AFTER_SEED", 5), None);
     assert!(told.yes > 300 && told.no > 300, "{} yes, {} no", told.yes, told.no);
     assert!(told.unknown * 4 < told.yes, "{} not known", told.unknown);
     assert!(told.wrong.is_empty(), "{}:\n{}", told.wrong.len(), told.wrong.join("\n"));
@@ -142,7 +151,7 @@ fn no_answer_of_the_judge_is_wrong_after_any_step() {
 /// The same finds a question that leaves out the life a mana ability costs.
 #[test]
 fn a_question_without_a_life_cost_gives_wrong_answers() {
-    let told = dealt(800, 5, Some(Cost::TwoLife));
+    let told = dealt(400, 5, Some(Cost::TwoLife));
     assert!(told.wrong.len() > 20, "{}", told.wrong.len());
 }
 
