@@ -313,23 +313,39 @@ impl Plan {
     /// Leaves out every step the payment does not need, first those that cost an object or life:
     /// what is left still pays `q`, in the same order. For a caller that carries the plan out.
     pub fn thin(&mut self, q: &Question<'_>) {
+        // A step can be needed only for one that is left out after it, so it is tried again.
+        while self.thinner(q) {}
+    }
+
+    /// One pass of [`Self::thin`]: whether it left out an activation.
+    fn thinner(&mut self, q: &Question<'_>) -> bool {
+        let mut any = false;
         for costly in [true, false] {
             for i in (0..usize::from(self.len)).rev() {
                 let Some(&s) = self.steps.get(i) else {
                     continue;
                 };
-                let u = use_of(q, s.by);
-                if costly != (u.leaves || u.life != 0 || s.took != [0; TAKES]) {
+                let (u, took) = (use_of(q, s.by), s.took != [0; TAKES]);
+                if costly != (u.leaves || u.life != 0 || took) {
                     continue;
                 }
                 let mut t = *self;
                 t.steps.copy_within(i + 1.., i);
                 t.len -= 1;
-                if search::pays(q, t.steps(), &t.own) {
-                    *self = t;
+                let mut fits = search::pays(q, t.steps(), &t.own);
+                if !fits && s.times > 1 && !took {
+                    t = *self;
+                    if let Some(x) = t.steps.get_mut(i) {
+                        x.times -= 1;
+                    }
+                    fits = search::pays(q, t.steps(), &t.own);
+                }
+                if fits {
+                    (*self, any) = (t, true);
                 }
             }
         }
+        any
     }
 }
 

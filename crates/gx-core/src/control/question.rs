@@ -30,11 +30,13 @@ use gx_view::repl_index;
 
 mod act;
 mod listed;
+mod used;
 pub use listed::play;
 #[cfg(test)]
 mod tests;
 
 pub use act::{Act, Way};
+pub(super) use used::Used;
 
 use super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast};
 use crate::judge::{Answer, FEES, Fee, How, OBJS, OWN, Plan, Question};
@@ -138,6 +140,8 @@ pub struct Change<'a> {
     pub total: Option<Pips>,
     /// Mana words in the pool besides.
     pub add: &'a [u32],
+    /// Units no longer in each cell of the pool.
+    pub take: Option<&'a [u16; mana::CELLS]>,
     /// Life paid besides, which is no longer there for mana; more than there is cannot be paid.
     pub life: u32,
     /// Objects tapped and gone by then, as bits of [`Asked::bits`].
@@ -455,7 +459,7 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         _ => return Err(Skip::Frame),
     }
     // From an object nothing else names.
-    if to_come.n != 0 {
+    if to_come.units() != 0 {
         let obj = a.obj(u16::MAX)?;
         a.add_use(Use {
             obj,
@@ -852,6 +856,14 @@ impl Asked {
     fn changed(&self, c: &Change<'_>) -> Option<Question<'_>> {
         let mut q = self.question();
         q.total = c.total.unwrap_or(q.total);
+        for (c, &t) in q.pool.iter_mut().zip(c.take.into_iter().flatten()) {
+            let left = u32::from(mana::count(*c).saturating_sub(t));
+            *c = if left == 0 {
+                0
+            } else {
+                u32::from(mana::key_of(*c)) | left << 16
+            };
+        }
         for &w in c.add.iter().filter(|&&w| mana::count(w) != 0) {
             let was = q.pool;
             crate::mana::merge(&mut q.pool, w);

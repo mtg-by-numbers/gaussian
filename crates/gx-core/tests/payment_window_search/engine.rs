@@ -2,8 +2,8 @@
 //! that stands in a payment, copied for each answer.
 
 use gx_compile::layout::types as ty;
-use gx_core::control::question;
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, game, step};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng};
+use gx_core::control::{apply, game, question, step};
 use gx_core::judge::{Answer, Yield};
 use gx_core::legal;
 use gx_prog::casting::{Casting, flag};
@@ -539,6 +539,29 @@ impl Payment {
         let cells = gx_core::mana::pool(&mut *at.g.clone(), self.seat);
         let held = cells.iter().filter(|&&c| mana::count(c) > 0);
         held.map(|&c| (mana::key_of(c).into(), mana::count(c).into())).collect()
+    }
+
+    /// The step of the play whose payment is open: of the lowest cast or activation of the frames.
+    pub fn stage(&mut self, at: &mut Spot) -> Option<u32> {
+        self.with(at, |cx| {
+            let (mut f, mut last) = (cx.top(), None);
+            while let Some(x) = f {
+                if matches!(x.kind, FrameKind::Cast | FrameKind::Activate) {
+                    last = Some(u32::from(x.pc));
+                }
+                f = cx.frame(x.below);
+            }
+            last
+        })
+    }
+
+    /// At a mana window that can be paid: how many activations the judge's plan still has.
+    pub fn number(&mut self, at: &mut Spot) -> Option<u32> {
+        self.with(at, |cx| {
+            let top = cx.top()?;
+            let asked = question::window(cx, top, Yield::default()).ok()?;
+            asked.to_do(&question::Change::default()).ok()
+        })
     }
 
     pub fn object(&self, at: &Spot, slot: u32) -> Object {

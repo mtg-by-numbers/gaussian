@@ -38,6 +38,8 @@ use gx_core::legal::operand::{self, Action};
 mod attack;
 #[path = "payment_window_search/engine.rs"]
 mod engine;
+#[path = "payment_window_search/falls.rs"]
+mod falls;
 #[path = "payment_window_search/known.rs"]
 mod known;
 #[path = "payment_window_search/plan.rs"]

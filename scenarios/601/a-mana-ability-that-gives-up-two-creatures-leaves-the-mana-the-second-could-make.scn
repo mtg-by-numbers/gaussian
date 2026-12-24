@@ -1,0 +1,37 @@
+# {B}{R}{G}{1} is due, with {B}{R}{R} in the pool. One ability turns {1} and two sacrificed creatures into {R}{R}.
+# It takes a {R}: only the second of the creatures given up could make {B} again.
+scenario a-mana-ability-that-gives-up-two-creatures-leaves-the-mana-the-second-could-make
+cites 601.2g 602.2b 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana
+def "Pyre Stone" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost sacrifice 2 "creature"
+def "Tithe Bowl" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G} cost pay life 2
+def "Sky Moth" creature 1/1 colour U activated {1} "ADD_MANA ctx.controller, k0; RET" adds {B} activated {1} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Field Mouse" creature 1/1
+def "The Spell" sorcery cost {B}{R}{G}{1} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+life p1 3
+card p1 battlefield "Pyre Stone" as @pyre
+card p1 battlefield "Tithe Bowl" as @bowl
+card p1 battlefield "Field Mouse" as @mouse
+card p1 battlefield "Sky Moth" as @moth
+card p1 hand "The Spell" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {B}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @pyre ability 0
+p1 choose @mouse
+p1 choose @moth
+p1 activate @bowl ability 0
+
+[expect]
+decision p1 priority
+zone @spell stack
