@@ -36,6 +36,7 @@ files! {
     core_link_mutants = "core_link_mutants.rs",
     core_word_mutants = "core_word_mutants.rs",
     corpus = "corpus.rs",
+    cost_claims = "cost_claims.rs",
     cost_mod_chosen_mutant = "cost_mod_chosen_mutant.rs",
     count_limit_uses = "count_limit_uses.rs",
     dsl = "dsl.rs",

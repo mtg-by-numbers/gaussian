@@ -1,0 +1,55 @@
+# CR 601.2g, 601.2h, 118.10: One artifact adds {B} for the sacrifice of a creature, and a land
+# {R}{R} for exiling a creature card from the graveyard, which is empty. The creature sacrificed
+# is exiled afterwards; there is no second one, so {1}{B}{R}{R} can't be paid. (#6653)
+scenario a-sacrificed-creature-is-then-exiled-for-another-ability-once
+cites 601.2g 601.2h 118.10
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost
+def "Ash Censer" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost sacrifice 1 "creature"
+def "Rust Tomb" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost exile-from-graveyard 1 "creature"
+def "Dull Husk" creature 1/1
+def "First Rite" sorcery cost {B}{R}{R} does "GAIN_LIFE ctx.controller, #1; RET"
+def "Third Rite" sorcery cost {1}{B}{R}{R} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Ash Censer" as @censer
+card p1 battlefield "Rust Tomb" as @tomb
+card p1 battlefield "Dull Husk" as @husk
+card p1 hand "First Rite" as @a
+card p1 hand "Third Rite" as @x
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @x
+not-offered activate @tomb 0
+
+[actions]
+p1 activate @censer ability 0
+p1 choose @husk
+
+[expect]
+zone @husk graveyard
+not-offered activate @censer 0
+offered activate @tomb 0
+
+[actions]
+p1 activate @tomb ability 0
+p1 choose @husk
+
+[expect]
+zone @husk exile
+pool p1 3
+castable @a
+not-castable @x
+
+[actions]
+p1 cast @a
+
+[expect]
+zone @a stack
+pool p1 0

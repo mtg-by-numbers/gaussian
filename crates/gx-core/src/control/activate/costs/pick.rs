@@ -235,6 +235,14 @@ fn in_place<M>(r: &Regions<'_, M>, l: &Leg, who: Who, fcx: &FitCtx, si: usize) -
     // summoning sickness test applies, since the tap is not its own `{T}`
     // (CR 302.6).
     let barred = if fcx.taps {
+        // Engine point (CR 118.3): wrong, a tapped permanent is tapped again.
+        if gx_state::mutant::on("tap-cost-takes-a-tapped-permanent") {
+            status::PHASED_OUT
+        } else {
+            status::PHASED_OUT | status::TAPPED
+        }
+    // Engine point (CR 701.21a): wrong, a tapped permanent can't be sacrificed.
+    } else if sacrifices(l.kind) && gx_state::mutant::on("sacrifice-cost-needs-an-untapped-one") {
         status::PHASED_OUT | status::TAPPED
     } else {
         status::PHASED_OUT

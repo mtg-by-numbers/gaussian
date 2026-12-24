@@ -749,7 +749,11 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return kw::pay(cx, f, o, &l);
     }
     if l.kind == leg::DISCARD {
-        let to = pack_dest(zone::graveyard(usize::from(seat.0)), Pos::Top);
+        let mut to = pack_dest(zone::graveyard(usize::from(seat.0)), Pos::Top);
+        // Engine point (CR 701.9a): wrong, a card discarded as a cost is exiled.
+        if gx_state::mutant::on("discard-cost-exiles-the-card") {
+            to = pack_dest(zone::exile(cx.g.regions().n), Pos::Top);
+        }
         // CR 702.29c: a discard paid as a cycling cost is marked.
         let cycled = ab.zone & super::hand::CYCLING != 0;
         let ev = Event::zone_move(0, o.to_u32(), to, Cause::Discard);

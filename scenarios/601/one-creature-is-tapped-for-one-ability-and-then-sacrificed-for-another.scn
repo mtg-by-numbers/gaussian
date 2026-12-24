@@ -1,0 +1,60 @@
+# CR 601.2g, 601.2h, 118.3: One artifact adds {B} for the sacrifice of a creature and another {G}
+# for tapping one, and there is one creature. Tapped first, it can still be sacrificed, so {B}{G}
+# can be paid; it does neither twice, so {1}{B}{G}, {B}{B} and {G}{G} can't. (#6653)
+scenario one-creature-is-tapped-for-one-ability-and-then-sacrificed-for-another
+cites 601.2g 601.2h 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost
+def "Ash Censer" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost sacrifice 1 "creature"
+def "Moss Loom" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature"
+def "Dull Husk" creature 1/1
+def "First Rite" sorcery cost {B}{G} does "GAIN_LIFE ctx.controller, #1; RET"
+def "Third Rite" sorcery cost {1}{B}{G} does "GAIN_LIFE ctx.controller, #1; RET"
+def "Fourth Rite" sorcery cost {B}{B} does "GAIN_LIFE ctx.controller, #1; RET"
+def "Fifth Rite" sorcery cost {G}{G} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Ash Censer" as @censer
+card p1 battlefield "Moss Loom" as @loom
+card p1 battlefield "Dull Husk" as @husk
+card p1 hand "First Rite" as @a
+card p1 hand "Third Rite" as @x
+card p1 hand "Fourth Rite" as @y
+card p1 hand "Fifth Rite" as @z
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @a
+not-castable @x
+not-castable @y
+not-castable @z
+
+[actions]
+p1 activate @loom ability 0
+p1 choose @husk
+
+[expect]
+tapped @husk
+not-offered activate @loom 0
+offered activate @censer 0
+
+[actions]
+p1 activate @censer ability 0
+p1 choose @husk
+
+[expect]
+zone @husk graveyard
+pool p1 2
+castable @a
+
+[actions]
+p1 cast @a
+
+[expect]
+zone @a stack
+pool p1 0

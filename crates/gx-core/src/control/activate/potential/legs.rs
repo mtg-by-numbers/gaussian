@@ -342,6 +342,10 @@ impl<'a> Budget<'a> {
         if bit(&before.sac, slot) {
             return Ok(0);
         }
+        // Engine point (CR 118.10): wrong, what other legs took is there again.
+        if gx_state::mutant::on("cost-with-mana-takes-what-is-taken") {
+            self.pools = None;
+        }
         let reps = self.claim(cx, (seat, slot), (ab, lost), (cap, true))?;
         let after = self.pools.unwrap_or(Pools::EMPTY);
         for (k, (a, b)) in after.sac.iter().zip(&before.sac).enumerate() {
@@ -499,23 +503,29 @@ impl Pools {
     fn excluded(&self, lost: Option<&Lost>, skip: Skip<'_>, kind: u8, slot: u16, c: u16) -> bool {
         // A permanent whose own mana `one_pay` leaves out is skipped as a source only.
         let skipped = skip.is_some_and(|s| s.skipped(c) && self.alt != Some((c, true)));
+        // Engine points (CR 118.10): wrong, one object pays two legs of the kind.
         match kind {
             leg::SACRIFICE | leg::SACRIFICE_OTHER => {
-                bit(&self.sac, c)
+                (bit(&self.sac, c) && !gx_state::mutant::on("two-sacrifice-costs-take-one"))
                     || skipped
                     || kept_on(lost, skip, c)
                     || (bit(&self.sac, slot) && bit(&self.sac_sources, c))
             }
             leg::TAP_UNTAPPED => {
-                bit(&self.tapped, c)
+                (bit(&self.tapped, c) && !gx_state::mutant::on("two-tap-costs-take-one"))
                     || skipped
                     || lost.is_some_and(|l| bar::lost_bit(l, 1, c))
                     || (self.alt == Some((c, false)) && c != slot)
             }
             spell_legs::EXILE_FROM_GRAVEYARD => {
-                bit(&self.yard, c) || skipped || lost.is_some_and(|l| bar::lost_bit(l, 0, c))
+                (bit(&self.yard, c) && !gx_state::mutant::on("two-exile-costs-take-one"))
+                    || skipped
+                    || lost.is_some_and(|l| bar::lost_bit(l, 0, c))
             }
-            k if is_hand_leg(k) => bit(&self.hand, c) || skipped,
+            k if is_hand_leg(k) => {
+                (bit(&self.hand, c) && !gx_state::mutant::on("two-discard-costs-take-one"))
+                    || skipped
+            }
             _ => false,
         }
     }

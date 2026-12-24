@@ -151,7 +151,13 @@ pub(super) fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             .get(usize::from(o.slot))
             .map_or(0, |s| s.owner())
     };
-    let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
+    // Engine point (CR 701.21a): wrong, a permanent sacrificed as a cost is exiled.
+    let to = if gx_state::mutant::on("sacrifice-cost-exiles-the-permanent") {
+        zone::exile(cx.g.regions().n)
+    } else {
+        zone::graveyard(usize::from(seat))
+    };
+    let to = pack_dest(to, Pos::Top);
     emit(
         cx,
         f,
