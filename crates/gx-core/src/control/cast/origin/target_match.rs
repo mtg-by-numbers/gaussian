@@ -60,8 +60,12 @@ pub(super) fn add<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     (card, face): (u16, u8),
     red: &mut Pips,
 ) -> Result<(), StepError> {
-    let Records { recs, n } = records(cx.env.derive.prog, card, face);
-    for rec in recs.iter().take(n) {
+    // Read in place: nearly every face that asks has no such record.
+    let prog = cx.env.derive.prog;
+    for rec in chars::casting_active(prog, card, face)
+        .filter(|c| c.reduces() && c.targets_match())
+        .take(gx_prog::casting::MAX_PER_FACE)
+    {
         if holds(cx, seat, slot, (card, face), &rec.alt.filter)? {
             for (r, p) in red.iter_mut().zip(rec.pips) {
                 *r = r.saturating_add(p);

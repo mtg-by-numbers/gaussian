@@ -230,19 +230,21 @@ fn others<
     }
     let mut marks = SlotWalk::empty();
     turn_permit::slots(cx, seat, &mut marks);
-    let mut permits = exile_permit::slots(cx, seat, false);
-    let mut offers = top_permit::offers(cx, seat, memo);
+    let mut permits = SlotWalk::empty();
+    exile_permit::slots(cx, seat, false, &mut permits);
+    let mut offers = SlotWalk::empty();
+    let granted = top_permit::offers(cx, seat, memo, &mut offers);
     if rules.is_none() {
         *rules = memo.sources;
     }
-    let mut first = next_slot([&mut records, &mut marks, &mut permits, &mut offers.walk]);
+    let mut first = next_slot([&mut records, &mut marks, &mut permits, &mut offers]);
     if first.is_none() {
         return;
     }
     take_shared::<MODS, FLEX>(memo, active, af.as_deref_mut());
     while let Some((slot, [recorded, marked, permitted, offered])) = first
         .take()
-        .or_else(|| next_slot([&mut records, &mut marks, &mut permits, &mut offers.walk]))
+        .or_else(|| next_slot([&mut records, &mut marks, &mut permits, &mut offers]))
     {
         let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
@@ -267,7 +269,10 @@ fn others<
         if permitted && !exile_permit::push(cx, seat, (slot, card), sink, memo) {
             break;
         }
-        if offered && !top_permit::offer(cx, seat, (slot, card), sink, memo, &offers) {
+        if offered
+            && let Some(p) = &granted
+            && !top_permit::offer(cx, seat, (slot, card), sink, memo, p)
+        {
             break;
         }
     }

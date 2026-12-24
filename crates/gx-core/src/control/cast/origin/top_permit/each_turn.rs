@@ -27,8 +27,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, Program};
 
 use super::{
-    FREE_HAND, GRAVE_TYPE, Offers, Permits, TOP, TYPES, castable, gather, header_byte, passes,
-    spent,
+    FREE_HAND, GRAVE_TYPE, Permits, TOP, TYPES, castable, gather, header_byte, passes, spent,
 };
 use crate::control::cast::{Listing, flag, operand};
 use crate::control::{Ctx, GameStore, StepError};
@@ -120,9 +119,8 @@ pub(super) fn push<
     (slot, card): (u16, u16),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
-    offers: &Offers,
+    p: &Permits,
 ) -> bool {
-    let p = &offers.permits;
     if !p.any(kind::PLAY_LIMITED) {
         return true;
     }
