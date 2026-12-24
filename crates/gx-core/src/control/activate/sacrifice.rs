@@ -79,6 +79,8 @@ struct Lister<'a> {
     said: Option<judged::Said>,
     /// Abilities of the source being read that the judge was asked about.
     told: u64,
+    /// What the judge has been asked for a source the payment gives up ([`given::leaves`]).
+    asked: Option<given::Seen>,
 }
 
 impl<'a> Lister<'a> {
@@ -107,6 +109,7 @@ impl<'a> Lister<'a> {
             seen: 0,
             said: None,
             told: 0,
+            asked: None,
         }
     }
 
@@ -262,6 +265,7 @@ impl<'a> Lister<'a> {
             self.bar,
             (seat, slot),
             (listed | kept, self.hid & !kept),
+            &mut self.asked,
         )
     }
 

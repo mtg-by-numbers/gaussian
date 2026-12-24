@@ -1324,6 +1324,15 @@ A source an ability's own cost gives up can be tapped before that (CR 601.2g, 60
 also taps what it chooses, the engine lets no mana ability tap the source (`costs::outer`, #7090), so
 a yes the window acts on does not count that way (`Asked::as_asked`).
 
+For each source this window asks about each set of permanents a tap cost could take
+(`tap_cost::given::leaves`). It asks no more than the list needs: the payment as it stands once for a
+listing, one of the sets that differ only in equal objects (`Asked::like`), no set after the one that
+settles the row (a yes; for a row listed already that need not tap the given source, any answer but
+no), and one of the sources that are equal, of the same card, only tap or cost life, and whose
+abilities have the same numbers (`Asked::twins`: two effects that came in another order number them
+otherwise). An answer that is not known is never taken over for an equal object: the judge may get
+further with that one.
+
 #### Activation cost parts
 
 An activated ability's cost parts

@@ -140,6 +140,46 @@ impl Asked {
             && crate::judge::alike(&self.question(), x, y)
     }
 
+    /// The objects equal to each ([`Self::equals`]), itself with them.
+    pub(in crate::control) fn like(&self) -> [u32; OBJS] {
+        let mut like = [0u32; OBJS];
+        let mut left = u32::MAX >> (OBJS - self.k.clamp(1, OBJS));
+        while left != 0 {
+            let x = left.trailing_zeros() as usize;
+            let same = (x..self.k).filter(|&y| x == y || left >> y & 1 != 0 && self.equals(x, y));
+            let same = same.fold(1u32 << x, |m, y| m | 1 << y);
+            left &= !same;
+            for (y, l) in like.iter_mut().enumerate() {
+                *l |= if same >> y & 1 != 0 { same } else { 0 };
+            }
+        }
+        like
+    }
+
+    /// [`Self::like`], and the same number names the same ability of each: the judge does not read
+    /// [`Use::tag`], and two effects that came in another order give their abilities other numbers.
+    pub(in crate::control) fn twins(&self) -> [u32; OBJS] {
+        let of = |x: usize| {
+            let uses = self.uses.iter().zip(&self.rows).take(self.n);
+            uses.filter(move |(u, _)| usize::from(u.obj) == x)
+                .map(|(u, by)| (u.tag, by))
+        };
+        let mut twins = self.like();
+        for (x, all) in twins.iter_mut().enumerate() {
+            let other = |y: &usize| *all >> y & 1 != 0 && !of(x).eq(of(*y));
+            *all &= !(0..self.k).filter(other).fold(0, |m, y| m | 1 << y);
+        }
+        twins
+    }
+
+    /// The abilities of object `x` that the question holds, a bit each.
+    pub(in crate::control) fn held(&self, x: usize) -> u64 {
+        let uses = self.uses.iter().zip(&self.rows).take(self.n);
+        let mine = uses.filter(|(u, _)| usize::from(u.obj) == x);
+        mine.flat_map(|(u, by)| core::iter::once(&u.tag).chain(by.iter().filter(|_| u.tag == MANY)))
+            .fold(0, |m, &i| m | 1u64.checked_shl(i.into()).unwrap_or(0))
+    }
+
     /// The question with ability `ability` as the only one the permanent in `slot` has.
     pub(in crate::control) fn only(mut self, slot: u16, ability: u8) -> Self {
         let rows = self.uses.iter_mut().zip(&self.rows).take(self.n);
