@@ -1,0 +1,48 @@
+# CR 616.1e, 616.1g, 702.98a, 707.2: a token copy of a Dog that enters with three
+# +1/+1 counters is given unleash by another permanent, which is asked first. An
+# opponent's effect taps creatures as they enter. The token's own counters are
+# still in the order: it enters tapped with all four.
+scenario a-dog-token-keeps-its-own-counters-when-a-granted-unleash-is-asked-first
+cites 616.1g 702.98a
+source cr-rule 616.1g
+seats 2
+format duel
+tag keyword replace counter token oracle
+def "Card A" oracle 139fb542-89fd-4b9e-87e6-ec925bcca93a
+def "Card B" oracle 4117e428-0c78-4dea-9019-dd1836fbb03e
+def "Card C" oracle 81fdd1c4-d43b-4f8b-8712-7c2bf45a3e0b
+def "Card D" oracle dd6601c6-810d-4883-89d2-5d31419fb1cc
+
+[setup]
+card p1 battlefield "Card A" as @source counter +1/+1 3
+card p1 battlefield "Card B" as @leader
+card p2 battlefield "Card C" as @edict
+card p1 hand "Card D" as @copier
+await-copy @copy @source
+mana p1 {2}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copier target @source
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @edict
+
+[expect]
+decision p1 priority
+tapped @copy
+now-counter @copy +1/+1 4

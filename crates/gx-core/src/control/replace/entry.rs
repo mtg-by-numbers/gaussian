@@ -212,7 +212,7 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let seats = cx.seats();
     let live = cx.live_mask();
     let seat = mark_seat(cx, f, row).filter(|&s| choose::has(live, s) && usize::from(s) < seats);
-    if devour::is_pick(link) {
+    if crate::act::entering::picks::is_pick(link) {
         return devour::run(cx, f, (row, link, seat));
     }
     if link == crate::chosen::TRIBUTE_LINK {
@@ -277,23 +277,24 @@ fn entry_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Runs phase 1 on the batch of a read-ahead-stage frame whose Saga choices are
-/// all answered, then goes on as any phase 1 does: the next replacement
+/// Runs phase 1 on the batch of a read-ahead-stage frame whose choices are
+/// all answered, from the place it stopped at, then goes on as any phase 1 does: the next replacement
 /// choice, the entry stage for the marks left, or phases 2 to 4.
 fn ahead_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     rows: &mut Rows<'_>,
 ) -> Result<act::Acted, StepError> {
-    let (batch, _cursor) = load(cx, f, rows)?;
-    if rows
-        .rows()
-        .iter()
-        .any(|e| crate::act::entering::chosen::link_of(e) == Some(crate::chosen::ENTRY_COPY_LINK))
+    let (batch, cursor) = load(cx, f, rows)?;
+    if cursor == 0
+        && rows.rows().iter().any(|e| {
+            crate::act::entering::chosen::link_of(e) == Some(crate::chosen::ENTRY_COPY_LINK)
+        })
     {
         return copy_staged(cx, f, rows, batch);
     }
-    let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut cx.env.derive, rows, 0, None)
+    let from = go_on(f, rows, cursor)?;
+    let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut cx.env.derive, rows, from, None)
         .map_err(|e| step_error(act::ActError::Replace(e), f))?;
     super::carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f))
 }
@@ -318,6 +319,19 @@ fn own_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut cx.env.derive, rows, at, None)
         .map_err(|e| step_error(act::ActError::Replace(e), f))?;
     super::carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f))
+}
+
+/// The row phase 1 goes on from on `rows` of read-ahead-stage frame `f` with `cursor`: the first one
+/// not final yet. The token asked about is past its creation ([`Rows::entered`], CR 616.1g).
+fn go_on(f: FrameRef, rows: &mut Rows<'_>, cursor: usize) -> Result<usize, StepError> {
+    let Some(from) = cursor.checked_sub(1) else {
+        return Ok(0);
+    };
+    let row = super::decode::asked_row(f, rows, cursor)?;
+    if let Some(ev) = rows.rows().get(row) {
+        rows.entered = repl::creation::slot(ev);
+    }
+    Ok(from)
 }
 
 /// Pops the entry-stage frame and commits its final batch (phases 2 to 4).
@@ -419,7 +433,7 @@ pub(super) fn put_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         cx.pop().map_err(act::ActError::Frame)?;
         let to = super::Open {
             batch,
-            cursor: if step == super::CHOOSE { cursor } else { 0 },
+            cursor,
             cand: gx_view::repl_index::EMPTY,
             own_cand: false,
             decider: 0,
@@ -721,24 +735,30 @@ fn set_plus_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Finishes rebuilding a `Replace(AHEAD)` frame after a departure (CR 800.4a,
-/// 702.155b): phase 1 has not run on the batch, so re-suspend in `AHEAD` while
-/// a read-ahead mark remains, else run phase 1 on the surviving rows.
+/// 702.155b): re-suspend in `AHEAD` while a read-ahead mark remains, else run phase 1 on the
+/// surviving rows from the place it stopped at. `cursor` is the frame's, or `Err` of the row to go on
+/// from when the token asked about is gone.
 pub(super) fn rebuilt_ahead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     rows: &mut Rows<'_>,
-    batch: u16,
+    (batch, cursor): (u16, Result<usize, usize>),
 ) -> Result<crate::act::Acted, StepError> {
-    let pending = rows
-        .rows()
-        .iter()
-        .any(crate::act::entering::chosen::ahead_pending);
+    let pending = cursor.is_ok()
+        && rows
+            .rows()
+            .iter()
+            .any(crate::act::entering::chosen::ahead_pending);
     let next = if pending {
         None
     } else {
+        let from = match cursor {
+            Ok(cursor) => go_on(f, rows, cursor)?,
+            Err(row) => row,
+        };
         let env = &mut *cx.env;
         Some(
-            repl::phase1(&mut *cx.g, &mut *cx.d, &mut env.derive, rows, 0, None)
+            repl::phase1(&mut *cx.g, &mut *cx.d, &mut env.derive, rows, from, None)
                 .map_err(|e| step_error(e.into(), f))?,
         )
     };
@@ -746,8 +766,9 @@ pub(super) fn rebuilt_ahead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         Some(next) => super::carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f)),
         None => under_mark(cx, |cx| {
             cx.pop().map_err(crate::act::ActError::Frame)?;
+            let at = (batch, cursor.unwrap_or(0));
             let frame =
-                super::suspend_ahead::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
+                super::suspend_ahead::<J, L, G>(cx.g, cx.d, cx.log, rows, at, cx.env.staging)
                     .map_err(crate::act::ActError::Frame)?;
             Ok(crate::act::Acted::Suspended { frame, batch })
         })

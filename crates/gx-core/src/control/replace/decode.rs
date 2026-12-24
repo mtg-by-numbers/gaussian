@@ -206,6 +206,25 @@ fn load_runs(
     Ok(())
 }
 
+/// The row frame `f` with `rows` and `cursor` has its applied set for: `cursor` itself, but for a
+/// read-ahead-stage frame that saved a place ([`super::asked`]).
+#[inline(always)]
+pub(super) fn asked_row(f: FrameRef, rows: &Rows<'_>, cursor: usize) -> Result<usize, StepError> {
+    if f.pc == super::AHEAD && cursor > 0 {
+        return asked_ahead(f, rows, cursor);
+    }
+    if cursor >= rows.n {
+        return Err(StepError::BadFrame(f.at));
+    }
+    Ok(cursor)
+}
+
+#[cold]
+#[inline(never)]
+fn asked_ahead(f: FrameRef, rows: &Rows<'_>, cursor: usize) -> Result<usize, StepError> {
+    super::asked(f.pc, rows.rows(), cursor).ok_or(StepError::BadFrame(f.at))
+}
+
 fn decode_into<G: EmitStore + ?Sized>(
     frames: &[u8],
     f: FrameRef,
@@ -217,14 +236,12 @@ fn decode_into<G: EmitStore + ?Sized>(
     let k = usize::from(frame.u16_at(o.count())?);
     let cursor = usize::from(frame.u16_at(o.cursor())?);
     let batch = frame.u16_at(o.batch())?;
-    if cursor >= k {
-        return Err(StepError::BadFrame(f.at));
-    }
     load_rows(&frame, &o, k, rows)?;
+    let row = asked_row(f, rows, cursor)?;
     let applied = frame.set(o.applied(), o.sets)?;
-    rows.set_applied(cursor, applied)
+    rows.set_applied(row, applied)
         .map_err(|_| StepError::BadFrame(f.at))?;
-    load_runs(&frame, &o, rows, cursor, staging)?;
+    load_runs(&frame, &o, rows, row, staging)?;
     rows.result = frame.u8_at(o.result())?;
     Ok((batch, cursor))
 }

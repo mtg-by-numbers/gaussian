@@ -270,7 +270,8 @@ fn window(rows: &[Event], step: u16, cursor: usize) -> (usize, usize, usize) {
     } else {
         rows.iter()
             .position(|ev| super::entry::asks(ev, step == AHEAD).is_some())
-            .unwrap_or(cursor)
+            .or_else(|| super::asked(step, rows, cursor))
+            .unwrap_or(0)
     };
     let Some(me) = rows.get(asked).map(slot) else {
         return (0, 0, 0);

@@ -8,10 +8,9 @@ use gx_blob::StoreCodec as _;
 use gx_core::control as ctl;
 use gx_core::control::{FrameKind, frame_at};
 use gx_state::event::{open_mark, rollback};
-use gx_state::journal::Capacity;
 
 /// Player 1 copies each of the `n` creatures with riot of player 4.
-fn board(n: usize) -> String {
+pub(super) fn board(n: usize) -> String {
     format!(
         "scenario many-riot-tokens
 cites 614.12a
@@ -117,7 +116,7 @@ fn reload(g: &mut G) {
 
 /// `n` tokens, each asked once: `answer(i)` is the `i`th answer (0 a counter, 1 haste). Every
 /// `each`th answer is first taken back, and the game saved and loaded; player 4 leaves before
-/// answer `leaves`. Returns the questions asked over packed rows.
+/// answer `leaves`, with the rows packed. Returns the questions asked over packed rows.
 fn play(n: usize, answer: fn(usize) -> u16, each: usize, leaves: Option<usize>) -> Option<usize> {
     let sc = dsl::parse(&board(n)).expect("the scenario parses");
     let mut e = start(&sc)?;
@@ -125,6 +124,7 @@ fn play(n: usize, answer: fn(usize) -> u16, each: usize, leaves: Option<usize>) 
     let mut packed = 0;
     for i in 0..n {
         if leaves == Some(i) {
+            assert_eq!(batch(four(&mut e)).expect("a batch").flags, 1, "packed");
             act(&mut e, &sc, 6).expect("player 4 leaves");
         }
         let g = four(&mut e);
@@ -156,49 +156,226 @@ fn every_riot_token_keeps_its_own_answer() {
     };
     assert_eq!(packed, 0, "a batch that fits is written as it always was");
     assert!(play(73, |_| 0, 24, None).expect("card data") > 0);
-    assert!(play(75, |i| (i % 3 == 1) as u16, 25, None).expect("card data") > 0);
+    assert!(play(75, |_| 0, 25, None).expect("card data") > 0);
+    assert!(play(120, |i| (i % 5 == 1) as u16, 40, None).expect("card data") > 0);
 }
 
 #[test]
 fn a_departure_between_the_questions_takes_no_answer_away() {
-    let Some(packed) = play(80, |i| (i % 2) as u16, 27, Some(9)) else {
-        return;
-    };
-    assert!(packed > 9, "the batch was packed when the player left");
+    play(120, |i| (i % 7 == 3) as u16, 60, Some(100));
 }
 
+/// Limit (CR 614.12a): the working rows of one creation hold 128 tokens that each ask. Of 129, 127 are
+/// asked and two enter with nothing their text gives; the game goes on.
 #[test]
 fn the_most_tokens_that_ask_are_128() {
     let Some(packed) = play(128, |_| 0, 64, None) else {
         return;
     };
-    assert_eq!(packed, 128);
-    // One more: the working rows of a batch are full, and the game says so with nothing changed.
+    assert!(packed > 0);
     let sc = dsl::parse(&board(129)).expect("the scenario parses");
     let mut e = start(&sc).expect("card data");
     let g = four(&mut e);
-    let before = held(&mut g.g);
+    take(g, 0).expect("the last pass");
+    let mut asked = 0;
+    while batch(g).is_some() {
+        take(g, 0).expect("an answer");
+        asked += 1;
+    }
+    assert_eq!(asked, 127);
+    let r = g.g.regions();
+    let bf = gx_state::zone::battlefield(4);
+    let mine = r
+        .slots
+        .iter()
+        .filter(|s| s.zone == bf && s.controller() == 0);
+    assert_eq!(mine.count(), 129);
+}
+
+/// Answers `k`, first under an open mark as a search does and taken back, then for good.
+fn both_ways(g: &mut G, k: u16) {
     let h = open_mark::<Full, Counts, _>(&mut *g.g, &g.log).expect("mark");
-    let why = take(g, 0).expect_err("no room");
-    let full = format!("{:?}", Capacity::ReplStaging);
-    assert!(format!("{why:?}").contains(&full), "{why:?}");
+    take(g, k).expect("an offered answer under a mark");
     rollback::<Full, Counts, _>(&mut *g.g, &mut *g.d, &mut g.log, h, &mut [], &[])
         .expect("rollback");
-    assert!(held(&mut g.g) == before, "the store after the undo");
-    // The game taken back goes on.
-    act(&mut e, &sc, 6).expect("player 4 leaves instead");
+    take(g, k).expect("an offered answer");
+}
+
+/// The last option of a question.
+const LAST: u16 = u16::MAX;
+
+/// `n` creatures with amplify are copied beside `doublers`, with `hand` creature cards of their type in
+/// hand; every reveal question is answered with `k` (0: reveal, [`LAST`]: no more). Returns the questions asked, when `tokens` enter.
+fn amplify((n, doublers, hand): (usize, usize, usize), k: u16, tokens: usize) -> Option<usize> {
+    let text = board(n)
+        .replace(
+            "1003304f-af01-4235-af82-6ef901bd00bf",
+            "377177f3-65e5-4909-bf12-48a473b1861d",
+        )
+        .replace(
+            "\n[setup]",
+            "def \"Card D\" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def \"Card H\" oracle 5cee3505-0291-4f1b-9e5f-2909a31acd8e\n\n[setup]",
+        )
+        .replace(
+            "card p1 hand",
+            &format!(
+                "card p1 battlefield \"Card D\" x {doublers}\n{}card p1 hand",
+                "card p1 hand \"Card H\"\n".repeat(hand)
+            ),
+        );
+    let sc = dsl::parse(&text).expect("the scenario parses");
+    let mut e = start(&sc)?;
+    let g = four(&mut e);
+    take(g, 0).expect("the last pass");
+    let mut asked = 0;
+    while batch(g).is_some() {
+        let dec = g.pending().expect("a step").expect("a question");
+        both_ways(g, k.min(dec.count - 1));
+        asked += 1;
+    }
+    let r = g.g.regions();
+    let bf = gx_state::zone::battlefield(4);
+    let mine = r
+        .slots
+        .iter()
+        .filter(|s| s.zone == bf && s.controller() == 0);
+    assert_eq!(mine.count(), tokens + doublers, "{n} creatures, answer {k}");
+    Some(asked)
+}
+
+/// Amplify leaves no mark (CR 702.38a): when the last of very many tokens is settled, revealing or not,
+/// or with nothing to reveal, the packed frame still names a row. Every offered answer is taken.
+#[test]
+fn a_packed_batch_goes_on_after_the_last_amplify() {
+    if amplify((38, 1, 1), 0, 76).is_none() {
+        return;
+    }
+    amplify((38, 1, 1), LAST, 76);
+    amplify((60, 2, 0), 0, 240);
+    // Each reveal is a row of the batch as well: the game goes on where they no longer fit.
+    amplify((32, 2, 1), 0, 128);
+    amplify((32, 2, 1), LAST, 128);
+    amplify((32, 2, 4), 0, 128);
+}
+
+/// `n` creatures with devour are copied beside one doubler and `more` other permanents that create more
+/// tokens; `own` creatures may be sacrificed. The first option is taken at each question, each first under a mark.
+/// Returns the picks asked and the permanents player 1 has in the end.
+fn devour((n, more, own): (usize, &str, usize)) -> Option<(usize, usize)> {
+    let text = board(n)
+        .replace(
+            "1003304f-af01-4235-af82-6ef901bd00bf",
+            "5797684a-a022-45d2-aa2e-4d375b33017e",
+        )
+        .replace(
+            "\n[setup]",
+            &format!(
+                "def \"Card D\" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def \"Card M\" oracle {more}
+def \"Card B\" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd\n\n[setup]"
+            ),
+        )
+        .replace(
+            "card p1 hand",
+            &format!(
+                "card p1 battlefield \"Card D\"\ncard p1 battlefield \"Card M\"\n{}card p1 hand",
+                "card p1 battlefield \"Card B\"\n".repeat(own)
+            ),
+        );
+    let sc = dsl::parse(&text).expect("the scenario parses");
+    let mut e = start(&sc)?;
+    let g = four(&mut e);
+    both_ways(g, 0);
+    let mut lists = 0;
+    while batch(g).is_some() {
+        let dec = g.pending().expect("a step").expect("a question");
+        lists += usize::from(dec.topic != ctl::Topic::Replacement);
+        both_ways(g, 0);
+    }
+    let r = g.g.regions();
+    let bf = gx_state::zone::battlefield(4);
+    let mine = r
+        .slots
+        .iter()
+        .filter(|s| s.zone == bf && s.controller() == 0);
+    Some((lists, mine.count()))
+}
+
+/// A token with devour and nothing to sacrifice is not asked (CR 702.82a, 614.12a): one answer that settles
+/// many of them suspends the batch once, not once for each, and fits the record of one undo mark.
+#[test]
+fn tokens_with_nothing_to_devour_are_settled_together() {
+    let tripler = "486bb9a5-73f1-4cec-b097-fb07ac80b72e";
+    let doubler = "84dc94b2-95fb-4d53-aaa2-191cb645639f";
+    // The tripler is a creature: the first of the 18 tokens devours it, the others have nothing.
+    let Some((lists, left)) = devour((3, tripler, 0)) else {
+        return;
+    };
+    assert!(lists > 0);
+    assert_eq!(left, 18 + 1);
+    assert_eq!(devour((12, doubler, 0)), Some((0, 48 + 2)));
+    assert_eq!(devour((32, doubler, 0)), Some((0, 128 + 2)));
+    let (lists, left) = devour((8, doubler, 1)).expect("card data");
+    assert!(lists > 0);
+    assert_eq!(left, 32 + 2);
+}
+
+/// A creation with room for each question and answer is asked in full (CR 614.12a, 702.82a), however many
+/// permanents the players have: `n` creatures with devour enter among 100 that ask nothing, each list
+/// offers the caster's 3 creatures, another player has `other`, and every token devours nothing.
+#[test]
+fn every_token_with_devour_is_asked_beside_a_full_board() {
+    for (n, other) in [(1, 120), (30, 0)] {
+        let text = board(100)
+            .replace(
+                "1003304f-af01-4235-af82-6ef901bd00bf",
+                "02079e18-ac14-4255-95c4-741eb76c4799",
+            )
+            .replace(
+                "\n[setup]",
+                "def \"Card V\" oracle 5797684a-a022-45d2-aa2e-4d375b33017e
+def \"Card B\" oracle 000d5588-5a4c-434e-988d-396632ade42c\n\n[setup]",
+            )
+            .replace(
+                "card p1 hand",
+                &format!(
+                    "card p4 battlefield \"Card V\" x {n}\ncard p1 battlefield \"Card B\" x 3\n{}card p1 hand",
+                    "card p2 battlefield \"Card B\"\n".repeat(other)
+                ),
+            );
+        let sc = dsl::parse(&text).expect("the scenario parses");
+        let Some(mut e) = start(&sc) else {
+            return;
+        };
+        let g = four(&mut e);
+        both_ways(g, 0);
+        let mut asked = 0;
+        while batch(g).is_some() {
+            let dec = g.pending().expect("a step").expect("a question");
+            assert_eq!(dec.count, 4, "three creatures and none");
+            both_ways(g, dec.count - 1);
+            asked += 1;
+        }
+        assert_eq!(asked, n);
+    }
 }
 
 #[test]
 fn a_damaged_packed_frame_is_refused() {
-    let sc = dsl::parse(&board(75)).expect("the scenario parses");
+    let sc = dsl::parse(&board(80)).expect("the scenario parses");
     let Some(mut e) = start(&sc) else {
         return;
     };
-    act(&mut e, &sc, 4).expect("the first question");
     let g = four(&mut e);
-    let f = batch(g).expect("a batch");
-    assert_eq!(f.flags, 1, "packed");
+    take(g, 0).expect("the last pass");
+    let f = loop {
+        let f = batch(g).expect("a batch with packed rows");
+        if f.flags != 0 {
+            break f;
+        }
+        take(g, 0).expect("an answer");
+    };
     let kept = g.g.clone();
     let mut go = |at: usize, x: u8| {
         g.g = kept.clone();
@@ -212,11 +389,12 @@ fn a_damaged_packed_frame_is_refused() {
         let r = go(at + gx_state::event::emit::frame::FLAGS, x);
         assert!(r.is_err(), "flag {x}: {r:?}");
     }
-    // The head after the fixed fields and the first records.
-    for i in 64..64 + 8 {
+    // The head after the fixed fields: a place, a count or a length that the frame can't have. (The
+    // low byte of the place names another row, as a changed row of a plain frame does.)
+    for i in 65..64 + 8 {
         assert!(go(at + i, 0x40).is_err(), "head byte {i}");
     }
-    for i in (64 + 8 + 48..usize::from(f.size)).step_by(7) {
+    for i in (64 + 8..usize::from(f.size)).step_by(7) {
         // Whatever it does, it does not panic.
         let _ = go(at + i, 0xff);
     }

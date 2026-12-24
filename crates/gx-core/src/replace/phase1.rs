@@ -12,13 +12,13 @@ use super::{
     advance_plain, alike, apply_entry, creation, each_token, narrow, owner_of, probe, protection,
     result, rider, shield_answer_ok,
 };
-use crate::act::entering::late::Late;
+use crate::act::entering::late::{self, Late};
 use crate::act::shuffle::ShuffleSource;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_view::derive::{Buffer, Source, View};
 use gx_view::repl_index::{self, Bits, ReplIndex, flags};
 
-/// Phase 1 from row `cursor` (07 "Flow"): each member replaced to
+/// Phase 1 on a batch read back from its frame, from row `cursor` (07 "Flow"): each member replaced to
 /// completion; `chosen` is an entry the decider picked for row `cursor`, or
 /// [`super::DECLINE`] with an optional entry it declined. A lone candidate
 /// applies with no choice only when it is mandatory, and so does the first of
@@ -35,6 +35,7 @@ pub fn phase1<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
+    late::older(g, pcx.prog, rows, cursor)?;
     phase1_via(g, d, pcx, rows, cursor, chosen, None)
 }
 
@@ -95,6 +96,7 @@ where
     if rows.result & result::HAS_PATCH != 0 {
         prune_orphan_patches(rows);
     }
+    rows.result &= !result::LATE;
     Ok(Phase1::Done)
 }
 

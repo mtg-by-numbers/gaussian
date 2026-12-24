@@ -181,7 +181,7 @@ fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     amount: 0,
                 });
             }
-            Phase1::Choose { .. } => return None,
+            Phase1::Choose { .. } | Phase1::Ahead { .. } => return None,
         }
     }
 }

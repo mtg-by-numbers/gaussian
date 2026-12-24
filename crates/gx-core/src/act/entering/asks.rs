@@ -31,9 +31,6 @@ const LINKS: [u16; 7] = [
     link::UNLEASH_LINK,
 ];
 
-/// Those of [`LINKS`] that set a counter: outside the order they are asked before phase 1.
-const EARLY: u8 = 0b111 << 4;
-
 /// What the own text of one entering object asks.
 #[derive(Clone, Copy)]
 pub(super) struct Choices {
@@ -64,11 +61,6 @@ impl Choices {
     /// Whether nothing is asked.
     pub(super) const fn none(self) -> bool {
         self.marks == 0 && self.reveal.is_none()
-    }
-
-    /// Whether one of them is asked before phase 1 when it is outside the order.
-    pub(super) const fn early(self) -> bool {
-        self.marks & EARLY != 0
     }
 
     /// Those that `rows` hold no mark of for `me`, answered or not: a mark there was asked outside

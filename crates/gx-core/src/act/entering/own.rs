@@ -327,7 +327,7 @@ where
     // CR 616.1e, 616.1f: beside another effect on this entering the choices are part of the object's
     // own option of the order and are asked when that option is applied ([`deferred_own`]).
     let asks = Choices::of(e, chapter::ahead(g, pcx.prog, rows.rows(), ev), reveal);
-    let can_wait = !create || (*late && !asks_early(asks, e));
+    let can_wait = !create || (*late && !picks_objects(e));
     let mut chose = !asks.none();
     if chose && can_wait && asks::beside((g, d, pcx), rows, defer, i)? {
         rows.result |= crate::replace::result::OWN_DEFERRED;
@@ -439,9 +439,14 @@ fn entered_tapped(ev: &Event) -> Event {
     }
 }
 
-/// Whether a token with entry `e` that asks `asks` is staged with its batch ([`super::late`]).
-const fn asks_early(asks: Choices, e: &Entry) -> bool {
-    asks.early() || e.devour != 0 || e.amplify != 0 || e.tribute != 0
+/// Whether entry `e` asks something before its counters are replaced (CR 614.12, 702.136a).
+pub(super) const fn asks_any(e: &Entry) -> bool {
+    picks_objects(e) || e.riot || e.unleash
+}
+
+/// Whether entry `e` asks for objects ([`pick_marks`]): a token's is not in the order (#7134).
+const fn picks_objects(e: &Entry) -> bool {
+    e.devour != 0 || e.amplify != 0 || e.tribute != 0
 }
 
 /// Probes (`apply == false`) or applies (`apply == true`) `cursor`'s deferred own entering
@@ -462,7 +467,7 @@ where
     let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
     let rs = rows.rows();
     let create = ev.cause == Cause::Create as u8;
-    let whole = create && (rows.entered == Rows::ALL || super::late::asked_early(rows, &ev));
+    let whole = create && (rows.entered == Rows::ALL || super::late::with_batch(rows, &ev));
     let Some((si, Some(e))) = (!whole)
         .then(|| entering_move(g, pcx.prog, rs, &ev, true, false))
         .flatten()
@@ -486,7 +491,11 @@ where
         (tap, reveal) = revealed(g, d, pcx, (&e, si, &ev))?;
     }
     let asks = Choices::of(&e, chapter::ahead(g, pcx.prog, rows.rows(), &ev), reveal);
-    if create && asks_early(asks, &e) {
+    // A token there is no room to ask has no option either.
+    if create
+        && (picks_objects(&e)
+            || asks_any(&e) && super::late::spare(pcx.prog, rows, cursor).is_none_or(|n| n < 2))
+    {
         return Ok(false);
     }
     let asks = asks.unasked(rows.rows(), me);

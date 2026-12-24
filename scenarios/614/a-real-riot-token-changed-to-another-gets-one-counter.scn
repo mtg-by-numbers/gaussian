@@ -1,7 +1,8 @@
 # CR 614.5, 616.1g: Card D (Oracle id 9e2adca5-f39c-4a09-bcce-8238ebac2c4a) copies Card C (Oracle
-# id 1003304f-af01-4235-af82-6ef901bd00bf), whose riot is asked first; Card A (Oracle id
-# 61fbaaf2-4286-4e9a-b9cb-aa31262b596a) then makes the token another one. Card B (Oracle id
-# cf612cbe-7af8-48fd-875e-a669e05cfb49) puts one counter on the token that enters, not two.
+# id 1003304f-af01-4235-af82-6ef901bd00bf), which has riot. The one choice asked is Card A's (Oracle
+# id 61fbaaf2-4286-4e9a-b9cb-aa31262b596a): it makes the token another one, which has no riot, so
+# riot is not asked. Card B (Oracle id cf612cbe-7af8-48fd-875e-a669e05cfb49) puts one counter on the
+# token that enters, not two.
 scenario a-real-riot-token-changed-to-another-gets-one-counter
 cites 614.5 616.1g 702.136a
 source cr-rule 614.5
@@ -31,7 +32,6 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 choose 1
 p1 choose 0
 
 [expect]

@@ -377,8 +377,10 @@ where
         && rows.rows().iter().any(entering::chosen::ahead_pending)
     {
         take_batch(g, batch)?;
-        let frame = control::replace::suspend_ahead::<J, L, G>(g, d, log, rows, batch, run.payload)
-            .map_err(ActError::Frame)?;
+        entering::late::staged_so(rows);
+        let frame =
+            control::replace::suspend_ahead::<J, L, G>(g, d, log, rows, (batch, 0), run.payload)
+                .map_err(ActError::Frame)?;
         return Ok(Acted::Suspended { frame, batch });
     }
     let chance_shuf = if pcx.prog.has_chance_rows() {
@@ -401,8 +403,18 @@ where
                 decider,
             };
             take_batch(g, batch)?;
+            entering::late::staged_so(rows);
             let frame = control::replace::suspend::<J, L, G>(g, d, log, rows, &open, run.payload)
                 .map_err(ActError::Frame)?;
+            Ok(Acted::Suspended { frame, batch })
+        }
+        Phase1::Ahead { cursor } => {
+            take_batch(g, batch)?;
+            entering::late::staged_so(rows);
+            let at = (batch, cursor + 1);
+            let frame =
+                control::replace::suspend_ahead::<J, L, G>(g, d, log, rows, at, run.payload)
+                    .map_err(ActError::Frame)?;
             Ok(Acted::Suspended { frame, batch })
         }
         Phase1::Done => {

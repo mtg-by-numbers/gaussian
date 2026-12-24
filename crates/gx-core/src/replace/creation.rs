@@ -119,15 +119,13 @@ where
             Step::Ask(ask) => return Ok(Some(ask)),
         }
     }
-    if chosen.is_none() && late::due(g, pcx.prog, entries, rows, at) {
-        late::stage(g, d, pcx, entries, (rows, at))?;
+    if chosen.is_none()
+        && late::due(g, pcx.prog, entries, rows, at)
+        && late::stage(g, d, pcx, entries, (rows, at))?
+    {
+        return Ok(Some(Phase1::Ahead { cursor: at }));
     }
     Ok(None)
-}
-
-/// Whether entry `i` makes other tokens of those created.
-fn swaps(idx: &ReplIndex<'_>, i: usize) -> bool {
-    routine::arg(idx.entry(i).routine) & routine::TOKEN_MASK == routine::TOKEN_SWAP
 }
 
 /// The next effect on the creation event of row `at` (CR 616.1). The event is settled at its first
@@ -199,9 +197,6 @@ fn take<G: EmitStore + Source + ?Sized>(
 ) -> Result<(), ReplError> {
     let whose = rows.rows().get(at).and_then(each_token::creator);
     let one = at_one_row(idx, i);
-    if swaps(idx, i) && answer.is_none_or(|c| c.entry & DECLINE == 0) {
-        late::keep_marks(reads.g, reads.prog, rows)?;
-    }
     let n = rows.n;
     // The last row first: what an effect adds joins behind its row and moves no row still to do.
     for k in 0..n - at {

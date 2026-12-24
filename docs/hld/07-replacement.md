@@ -139,8 +139,9 @@ runs and the payload stay as they are. In place of the rows stand:
 
 An unknown header flag, a size that does not match or a record that is not whole is
 a bad frame. The working rows are the limit that is left: 128 tokens that each ask
-one question as they enter (CR 614.12a), three rows each, fill the 384; one more is
-a counted stall before the first question.
+one question as they enter (CR 614.12a), three rows each, fill the 384. Of more, as
+many are asked as fit, and the others enter with nothing their text gives
+(`gx-core::act::entering::late::room_after`): a wrong result, but the game goes on.
 
 The batch's staged payload (03: the shuffle orders of its `Shuffle` rows, the
 8-word records of its `ShieldAdd` rows, the header word and slot ids of its
@@ -298,8 +299,8 @@ that effect, not after all the others: a reveal, a type, a colour, a word, one o
 unleash and read ahead (`gx-core::act::entering::asks`). The `Replace` frame then waits at its `CHOOSE`
 stage with an empty candidate list under the `Choose` frame that asks, and phase 1 goes on from the same
 row after the answer. With no other effect on the permanent nothing changes. Asked outside the order are
-the choices that pick objects (devour, amplify, tribute, entering as a copy; issue 7134), one that
-another permanent gives, and riot, unleash and read ahead of a token (issue 7045).
+the choices that pick objects (devour, amplify, tribute, entering as a copy; issue 7134) and one that
+another permanent gives.
 
 "Instead create one of each" of several tokens is one effect and one entry
 (`gx-core::replace::each_token`; CR 614.1a). When it applies, it takes every
@@ -315,14 +316,18 @@ player are an event of their own. Only when none is left does phase 1 look at ho
 the token of a row enters, which is an event inside the creation: it stages the
 token's own entry and what permanents add to it, for the token that is created
 (`gx-core::act::entering::late`), and then asks for the effects on that entry
-("enters tapped"). A suspended batch saves nothing for this. Rows before the
+("enters tapped"). A batch suspended at such an effect saves nothing for this. Rows before the
 cursor have their entry and rows after it do not, and at the cursor the entries
 the question offers tell which of the two it is about.
 
-Two entries are still staged with the batch, for the token first meant: one that
-asks something before phase 1 (read ahead, riot, devour, entering as a copy;
-issue 7045), and those of a batch that takes all abilities away as its objects
-enter (CR 613.1f).
+An entry can ask something before its counters are replaced (read ahead, riot,
+unleash, devour, amplify, tribute). Phase 1 then stops at that token
+(`Phase1::Ahead`) and the frame at its `AHEAD` stage saves the place: `cursor` is
+the creation row + 1, with the applied sets of that row and of those after it. A
+`cursor` of 0 is a question about a card, before phase 1.
+
+Only the entries of a batch that takes all abilities away as its objects enter
+are still staged with the batch, for the token first meant (CR 613.1f).
 
 **Decider** (CR 616.1):
 
