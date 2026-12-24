@@ -1,0 +1,42 @@
+# Four seats. A real artifact (Oracle id 994bc16d-fdc6-475c-96df-beeb4d5aa03e)
+# lets its controller cast artifact spells and colourless spells from the top of
+# their library. The top card is a real green creature with morph (Oracle id
+# 6f3ed8a1-ff5f-411b-9d87-0cce52f42344) and its controller could pay either cost.
+# At its printed cost it is a green spell and the permission doesn't cover it; face
+# down it is a colourless spell, which is what the permission is asked about
+# (CR 601.3e).
+scenario a-real-colourless-spell-permission-casts-a-green-card-from-the-top-only-face-down
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag faces cast zones oracle multiplayer
+def "Card A" oracle 994bc16d-fdc6-475c-96df-beeb4d5aa03e
+def "Card B" oracle 6f3ed8a1-ff5f-411b-9d87-0cce52f42344
+
+[setup]
+card p1 battlefield "Card A"
+card p1 library "Card B" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {G}{G}{G}{G}{G}{G}
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @top as face-down
+not-castable-as @top top
+
+[actions]
+p1 cast @top as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top battlefield
+face-down @top
+pool p1 3

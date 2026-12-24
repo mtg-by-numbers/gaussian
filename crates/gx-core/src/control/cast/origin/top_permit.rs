@@ -23,6 +23,9 @@
 //! card's own cost, with every coloured pip made generic for mana of any type
 //! (CR 609.4b), or nothing (CR 118.9; an additional cost still applies).
 //!
+//! The top card's face-down cast, when it has one, is tested by itself and as
+//! the face-down spell (module `down`; CR 708.4, 601.3e).
+//!
 //! **The allowance** of a [`GRAVE_TYPE`] rule is a per-turn link row on its
 //! source permanent ([`TYPES`], `marks::link::PERMIT_TYPES`), the bits of the
 //! types already used; the cast writes it as it begins ([`burn`]), under the
@@ -285,9 +288,21 @@ fn passes<G: EmitStore + ?Sized>(
     entry: Option<gx_state::store::d06_layers::ChEntry>,
     src: &Src,
 ) -> bool {
+    let filter = &src.rule(prog).filter;
+    let cand = super::super::costmods::filter_candidate(prog, seat, (card, 0), entry, filter);
+    passes_as(prog, g, seat, cand, src)
+}
+
+/// Whether the spell `cand` of `seat` passes `src`'s permission filter, with
+/// the choices and counters of the permanent that grants it (CR 601.3, 607.2).
+fn passes_as<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    seat: u8,
+    mut cand: gx_prog::filter::Candidate,
+    src: &Src,
+) -> bool {
     let rule = src.rule(prog);
-    let mut cand =
-        super::super::costmods::filter_candidate(prog, seat, (card, 0), entry, &rule.filter);
     let mut fx = gx_prog::filter::FilterCx {
         controller: seat,
         ..gx_prog::filter::FilterCx::default()
@@ -504,6 +519,9 @@ fn push<
     let z = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
     let n = usize::from(seat);
     if z == Some(zone::library(n)) {
+        if !down::push(cx, seat, (slot, card), sink, memo, p) {
+            return false;
+        }
         let Some(mut spell) = prog.spell(card, 0) else {
             return true;
         };
@@ -694,6 +712,7 @@ pub(in crate::control::cast) fn any_mana<
     Ok(generic_wide(t, any))
 }
 
+mod down;
 mod grant;
 pub(in crate::control) use grant::entering;
 mod lands;
