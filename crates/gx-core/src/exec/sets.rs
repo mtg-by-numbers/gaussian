@@ -85,6 +85,13 @@ pub mod cast_flag {
     /// 702.35a, 702.35b): the madness trigger's cast of the card it exiled
     /// (`trigger::madness`), cast-as mode `control::cast::origin::MADNESS`.
     pub const MADNESS: u16 = 128;
+    /// In no op: a `HIDDEN` that plays the card rather than casts it, so an option whose
+    /// face is a land counts while its controller has a land play left (CR
+    /// 305.2, 305.3, 712.9). Read by `control::resolve::begin_cast` alone.
+    pub const PLAY: u16 = 512;
+    /// The bit of `HIDDEN`'s link operand for "you may cast that card": it is not played,
+    /// so an option whose face is a land never counts (CR 305.9, 601.1).
+    pub const HIDDEN_CAST: u16 = 0x100;
     /// `ExecError::Cast`'s `face` when `MAY` asks `control::resolve::begin_cast`
     /// to filter `mode`'s mask to legally and affordably playable options
     /// (CR 601.2, 608.2g) and pose `YES`/`NO` only when at least one remains.
@@ -94,7 +101,7 @@ pub mod cast_flag {
     /// `control::resolve::begin_cast::options_of`, which the `Resolve` frame
     /// filters to those whose targets can be chosen (CR 601.2c) and asks.
     pub const ASK_FACE: u8 = 0xFF;
-    /// The `aux` bit of a `CAST` whose face question was asked: the low three
+    /// The `aux` bit of a `CAST` or `HIDDEN` whose face question was asked: the low three
     /// bits are the offered options' mask, the pick is in register 7.
     pub const FACE_ASKED: u32 = 0x100;
     /// The `aux` bit of a `CAST` whose `MAY` check finished in `begin_cast`:

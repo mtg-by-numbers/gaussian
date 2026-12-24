@@ -1,0 +1,67 @@
+# Four seats. A real vehicle (Oracle id e19e1e83-75e5-4cfa-8d50-8ed0b027a202) hides a card
+# and, when it deals combat damage to a player, lets its controller cast that card, not play it. A
+# land is never cast (CR 305.9). The hidden card has a creature in front and a
+# land behind (Oracle id 53542c79-a62a-4d6a-97db-5296e9c68302). The land play is left, but only the
+# creature can be cast: a yes casts it and nobody is asked which face (CR 608.2d).
+scenario a-real-hidden-two-faced-card-is-cast-only-where-the-card-says-cast
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag keyword linked decision oracle multiplayer faces cast resolution
+def "Card A" oracle e19e1e83-75e5-4cfa-8d50-8ed0b027a202
+def "Card B" oracle 53542c79-a62a-4d6a-97db-5296e9c68302
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @vehicle
+card p1 library "Card B" as @hidden
+card p1 library "Filler Card" x 4
+card p1 battlefield "Card C" as @crew tapped
+tape pick 3 0
+tape pick 2 0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @vehicle
+p1 pass-to p1 empty
+p1 choose @hidden
+p1 pass-to p2 upkeep
+p1 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 activate @vehicle ability 0
+p1 choose @crew
+p1 pass-to p1 empty
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @vehicle p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 empty
+
+[expect]
+life p2 35
+decision p1 choose
+offered choose @hidden
+offered choose done
+
+[actions]
+p1 choose @hidden
+
+[expect]
+zone @hidden stack
+zone @vehicle hand

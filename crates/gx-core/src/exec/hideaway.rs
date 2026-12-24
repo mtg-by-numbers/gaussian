@@ -8,10 +8,14 @@
 //!   (`LINK_BY_VALUE`), so a second exile keeps the first. The link lives as long as
 //!   that source object: a source that has left and returned is a new
 //!   object, so its new incarnation finds no record (CR 400.7).
-//! - `HIDDEN #link`: the card linked to the resolving ability's source under
-//!   `link`, if it is still in exile. A land is played as the controller's
-//!   land play (CR 305.2, 305.3: its own turn, a land play left), any other
-//!   card is cast without paying its mana cost (CR 118.9) through the
+//! - `HIDDEN #link`, or `#link | HIDDEN_CAST`: the card linked to the resolving ability's source under
+//!   `link`, if it is still in exile. Its faces and halves are the options a
+//!   `CAST` has (`control::resolve::begin_cast::options_of`, CR 709.3, 712.9,
+//!   716.3); a card with two or more asks the frame, which keeps those that can
+//!   be played and asks which when two are left. A land is played as the
+//!   controller's land play (CR 305.2, 305.3: its own turn, a land play left);
+//!   never with `HIDDEN_CAST` ("you may cast that card", CR 305.9);
+//!   any other face is cast without paying its mana cost (CR 118.9) through the
 //!   `Resolve` frame's `Cast` path, which turns it face up just before it is
 //!   played, under the cast's mark (CR 406.3a, 734.1).
 //!
@@ -33,17 +37,16 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d04_control_stack::FrameResolve;
-use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::Program;
 use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError, cast_flag, live};
 use super::At;
+use crate::control::land::LAND;
 use crate::control::{Ctx as ControlCtx, FrameRef, GameStore};
-
-/// The land card type bit (02-signature order).
-const LAND: u16 = 1 << 8;
 
 /// The card `source` holds a link record under `link` for, if it is still in
 /// exile: the record's tag names the slot and the low four incarnation bits
@@ -91,7 +94,7 @@ impl Exec<'_> {
     {
         match at.ins.op {
             Opcode::Hideaway => self.hideaway::<G>(g, d, at),
-            Opcode::Hidden => self.hidden::<G>(g, d, at),
+            Opcode::Hidden => self.hidden(g, at),
             other => Err(ExecError::Unsupported(other)),
         }
     }
@@ -227,107 +230,13 @@ impl Exec<'_> {
             .then_some(now))
     }
 
-    /// Whether `seat` can play a land now: its own turn with a land play left
-    /// (CR 305.2, 305.3). One land, plus a player rule's extra land plays; the
-    /// limit is read through the same walk control's listing uses.
-    fn land_play_left<G: EmitStore + Source>(
-        &mut self,
-        g: &mut G,
-        d: &mut G::Derived,
-        seat: u8,
-        pc: u16,
-    ) -> Result<bool, ExecError>
-    where
-        G::Derived: Buffer,
-    {
-        let active = {
-            let r = g.regions();
-            r.header
-                .seat_fields
-                .get(offset_of!(SeatHeader, active))
-                .copied()
-        };
-        let played = crate::control::land::played(g, seat);
-        let limit = if self.work.derive.prog.has_player_rules() {
-            self.work
-                .derive
-                .pull(&*g, d, gx_view::derive::ViewId::Chars)
-                .map_err(super::super::derive_err(pc))?;
-            crate::control::land::limit_of(self.work.derive.prog, g, &d.view(), seat)
-        } else {
-            1
-        };
-        Ok(active == Some(seat) && played < limit)
-    }
-
-    /// Whether `CHOOSE_MAY reg, seat` at `pc` guards solely `HIDDEN` (the
-    /// three ops `gx-compile::routine::flow::may::signal` emits) for a land
-    /// card when `seat` can play no land: the land play is impossible, so the
-    /// instruction to play it is ignored and nothing is asked; the card stays
-    /// exiled (CR 305.2a, 305.2b, 608.2d).
-    pub(in crate::exec) fn skip_unplayable_hidden<G: EmitStore + Source>(
-        &mut self,
-        g: &mut G,
-        d: &mut G::Derived,
-        routine: &super::super::Routine<'_>,
-        reg: gx_prog::op::Arg,
-        seat: u8,
-        pc: u16,
-    ) -> bool
-    where
-        G::Derived: Buffer,
-    {
-        if gx_state::mutant::on("may-hidden-land-always-asks") {
-            return false;
-        }
-        let at = |n: u16| {
-            routine
-                .ops
-                .get(usize::from(pc.wrapping_add(n)))
-                .and_then(|&w| gx_prog::op::Instr::decode(w).ok())
-        };
-        let (Some(jump), Some(hidden)) = (at(1), at(2)) else {
-            return false;
-        };
-        if jump.op != Opcode::JumpIfNot
-            || jump.args[0] != reg
-            || jump.args[1] != gx_prog::op::Arg::Imm(pc.wrapping_add(3))
-            || hidden.op != Opcode::Hidden
-        {
-            return false;
-        }
-        let source = self
-            .ctx
-            .slots
-            .get(Ctx::Source as usize)
-            .copied()
-            .unwrap_or(0);
-        let Some(o) = linked(g, Self::imm(hidden.args[0]), source) else {
-            return false;
-        };
-        let land = g
-            .regions()
-            .slots
-            .get(usize::from(ObjRef::from_u32(o).slot))
-            .is_some_and(|s| self.work.derive.prog.face(s.card, 0).types & LAND != 0);
-        land && matches!(self.land_play_left(g, d, seat, pc), Ok(false))
-    }
-
-    /// `HIDDEN #link` (CR 305.2, 305.3, 406.3a, 118.9).
-    fn hidden<G: EmitStore + Source>(
-        &mut self,
-        g: &mut G,
-        d: &mut G::Derived,
-        at: &At<'_, '_>,
-    ) -> Result<(), ExecError>
-    where
-        G::Derived: Buffer,
-    {
+    /// `HIDDEN #link` (CR 305.2, 305.3, 406.3a, 118.9, 709.3, 712.9).
+    fn hidden<G: EmitStore>(&mut self, g: &mut G, at: &At<'_, '_>) -> Result<(), ExecError> {
         let (ins, pc) = (at.ins, at.pc);
         let op = ins.op;
         let [a, _, _] = ins.args;
         let bad = ExecError::Operand { pc, op };
-        let link = Self::imm(a);
+        let (link, flags) = link_flags(Self::imm(a));
         if link > 0x00FF {
             return Err(bad);
         }
@@ -341,7 +250,7 @@ impl Exec<'_> {
         let Some(o) = linked(g, link, source) else {
             return Ok(());
         };
-        let (land, n) = {
+        let (card, n) = {
             let r = g.regions();
             let Some(s) = r
                 .slots
@@ -350,7 +259,7 @@ impl Exec<'_> {
             else {
                 return Ok(());
             };
-            (self.work.derive.prog.face(s.card, 0).types & LAND != 0, r.n)
+            (*s, r.n)
         };
         let ctl = self
             .ctx
@@ -359,19 +268,40 @@ impl Exec<'_> {
             .copied()
             .unwrap_or(0);
         let seat = Self::seat(g, ctl, pc, op)?;
-        if land {
-            // CR 305.2, 305.3: a land is played on its controller's turn,
-            // while a land play is left.
-            if !self.land_play_left(g, d, seat, pc)? {
+        let prog = self.work.derive.prog;
+        let (options, mask) = hidden_options(prog, &card, n);
+        let (face, mode) = if self.aux & cast_flag::FACE_ASKED != 0 {
+            // The frame has asked, or found that nothing can be played.
+            let Some(picked) = self.face_asked(g, o) else {
                 return Ok(());
+            };
+            picked
+        } else {
+            match options.into_iter().flatten().next() {
+                Some(one) if mask.count_ones() == 1 && !is_land(prog, card.card, one.0) => one,
+                // CR 709.3, 712.9, 716.3: the frame keeps the options that can be
+                // played, a land's by its controller's land plays, and asks.
+                _ => {
+                    return Err(ExecError::Cast {
+                        pc,
+                        card: o,
+                        flags,
+                        face: cast_flag::ASK_FACE,
+                        mode: mask,
+                    });
+                }
             }
+        };
+        if is_land(prog, card.card, face) {
+            // CR 712.9: it enters with the face it is played as up (`b`).
             let ev = Event::zone_move(
                 0,
                 o,
                 pack_dest(zone::battlefield(n), Pos::Bottom),
                 Cause::Play,
             )
-            .with_seat(seat);
+            .with_seat(seat)
+            .with_b(u32::from(face));
             return self.stage(ev, pc);
         }
         // CR 118.9: cast it without paying its mana cost. CR 406.3a: the
@@ -391,15 +321,46 @@ impl Exec<'_> {
             pc,
             card: o,
             flags: cast_flag::FREE,
-            face: 0,
-            mode: 0,
+            face,
+            mode,
         })
     }
 }
 
+/// The link `HIDDEN`'s operand names, and the flags its card is offered under: free, and
+/// played, so that a land counts, unless the operand says cast (CR 305.9, 608.2g).
+fn link_flags(operand: u16) -> (u16, u16) {
+    let link = operand & !cast_flag::HIDDEN_CAST;
+    // Engine point (CR 305.9): wrong, "you may cast that card" plays a land too.
+    let cast = operand != link && !gx_state::mutant::on("hidden-cast-plays-a-land");
+    let play = if cast { 0 } else { cast_flag::PLAY };
+    (link, cast_flag::FREE | play)
+}
+
+/// Whether face `face` of `card` is a land.
+fn is_land(prog: &dyn Program, card: u16, face: u8) -> bool {
+    prog.face(card, face).types & LAND != 0
+}
+
+/// The faces and halves the hidden card in slot `s` may be played as, and the
+/// mask of them: `control::resolve::begin_cast::options_of`, the table every cast
+/// during a resolution reads (CR 709.3, 712.9, 716.3).
+fn hidden_options(prog: &dyn Program, s: &Slot, n: usize) -> ([Option<(u8, u8)>; 3], u8) {
+    let o = crate::control::resolve::begin_cast::options_of(prog, s, n);
+    let mask = o
+        .iter()
+        .enumerate()
+        .fold(0, |m, (i, x)| m | u8::from(x.is_some()) << i);
+    // Engine point (CR 709.3a, 712.9): wrong, only the first face or half counts.
+    if gx_state::mutant::on("hidden-card-first-face-only") {
+        return (o, 1);
+    }
+    (o, mask)
+}
+
 /// The slot of the exiled card a `CHOOSE_MAY reg, seat` guarding solely
 /// `HIDDEN #link` offers as one pick list with `DONE` declining (CR 608.2d,
-/// 702.75a); `None` when not a hideaway guard, when no card is linked in
+/// 702.75a), and the flags it is offered under ([`link_flags`]); `None` when not a hideaway guard, when no card is linked in
 /// exile, or when the wrong engine (`hideaway-may-asks-yes-no`) falls back to
 /// `YES` / `NO`.
 pub(in crate::exec) fn hidden_pick_slot<
@@ -412,7 +373,7 @@ pub(in crate::exec) fn hidden_pick_slot<
     f: FrameRef,
     last: u16,
     reg: u8,
-) -> Option<u16> {
+) -> Option<(u16, u16)> {
     if gx_state::mutant::on("hideaway-may-asks-yes-no") {
         return None;
     }
@@ -429,9 +390,10 @@ pub(in crate::exec) fn hidden_pick_slot<
     {
         return None;
     }
-    let Arg::Imm(link) = hidden.args[0] else {
+    let Arg::Imm(operand) = hidden.args[0] else {
         return None;
     };
+    let (link, flags) = link_flags(operand);
     let at = usize::from(f.at);
     let o = ObjRef::from_u32(cx.read(at + offset_of!(FrameResolve, obj), 4) as u32);
     let source = {
@@ -441,15 +403,14 @@ pub(in crate::exec) fn hidden_pick_slot<
             .filter(|s| s.stack_source != 0)
             .map_or(o.to_u32(), |s| s.stack_source)
     };
-    linked(cx.g, link, source).map(|raw| ObjRef::from_u32(raw).slot)
+    linked(cx.g, link, source).map(|raw| (ObjRef::from_u32(raw).slot, flags))
 }
 
-/// Whether `seat` cannot begin to cast the hidden card in `slot` now: it has no
-/// legal target, say (CR 601.2c, 608.2g). `HIDDEN` would then do nothing, so
-/// nobody is asked (CR 608.2d). The test is the one its cast begins with
-/// (`control::cast::face_payable`), for the same face and with no mana cost
-/// paid. A land is not cast: [`Exec::skip_unplayable_hidden`] judges it.
-pub(in crate::exec) fn hidden_uncastable<
+/// Whether `seat` can play the hidden card in `slot` under `flags` as none of its faces
+/// or halves now: no legal target, say (CR 601.2c, 608.2g), or a land with no land play left
+/// (305.2a, 305.2b). `HIDDEN` would then do nothing, so nobody is asked (608.2d). The
+/// test is the one its play begins with (`begin_cast::filter_options`).
+pub(in crate::exec) fn hidden_unplayable<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -457,28 +418,28 @@ pub(in crate::exec) fn hidden_uncastable<
 >(
     cx: &mut ControlCtx<'_, '_, J, L, G, C>,
     seat: u8,
-    slot: u16,
+    (slot, flags): (u16, u16),
 ) -> Result<bool, crate::control::StepError> {
-    // Engine point (CR 608.2d): wrong, the player is asked about a card that
-    // cannot be cast.
-    if gx_state::mutant::on("may-hidden-uncastable-asked") {
-        return Ok(false);
-    }
+    let (prog, n) = (cx.env.derive.prog, cx.seats());
     let Some(s) = cx.g.regions().slots.get(usize::from(slot)).copied() else {
         return Ok(false);
     };
-    if cx.env.derive.prog.face(s.card, 0).types & LAND != 0 {
+    let (options, mask) = hidden_options(prog, &s, n);
+    let land = options
+        .iter()
+        .flatten()
+        .any(|&(face, _)| is_land(prog, s.card, face));
+    // Engine points (CR 608.2d): wrong, the player is asked about a land that
+    // cannot be played, or about a card that cannot be cast.
+    if (land && gx_state::mutant::on("may-hidden-land-always-asks"))
+        || (!land && gx_state::mutant::on("may-hidden-uncastable-asked"))
+    {
         return Ok(false);
     }
     let card = ObjRef {
         slot,
         incarnation: s.incarnation,
     };
-    Ok(!crate::control::cast::face_payable(
-        cx,
-        seat,
-        card,
-        cast_flag::FREE,
-        (0, gx_state::event::emit::cast_as::NORMAL),
-    )?)
+    let of = (seat, card, flags);
+    Ok(crate::control::resolve::begin_cast::filter_options(cx, of, mask, false)? == 0)
 }

@@ -153,21 +153,38 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         o: u32,
-        mut mask: u8,
+        mask: u8,
         opts: Cast,
     ) -> Option<(u8, u8)> {
         if opts.transformed || gx_state::mutant::on("face-pick-always-face-zero") {
             return Some((0, 0));
         }
-        let mut pick = 0;
         if self.aux & cast_flag::FACE_ASKED != 0 {
-            mask = (self.aux & 7) as u8;
-            pick = self.regs.r.get(7).copied().unwrap_or(0);
-            pick *= u32::from(!gx_state::mutant::on("face-pick-ignores-choice"));
-            self.aux = 0;
-        } else if mask.count_ones() >= 2 {
+            return self.face_asked(g, o);
+        }
+        if mask.count_ones() >= 2 {
             return Some((cast_flag::ASK_FACE, mask));
         }
+        self.option_at(g, o, mask, 0)
+    }
+
+    /// The face and mode picked for card `o` once the frame has asked
+    /// ([`cast_flag::FACE_ASKED`]): the pick in register 7 among the options
+    /// kept in `aux`, which this clears; `None` when none was left.
+    pub(in crate::exec) fn face_asked<G: EmitStore>(
+        &mut self,
+        g: &mut G,
+        o: u32,
+    ) -> Option<(u8, u8)> {
+        let mask = (self.aux & 7) as u8;
+        let mut pick = self.regs.r.get(7).copied().unwrap_or(0);
+        pick *= u32::from(!gx_state::mutant::on("face-pick-ignores-choice"));
+        self.aux = 0;
+        self.option_at(g, o, mask, pick)
+    }
+
+    /// The `pick`th of card `o`'s options that `mask` keeps.
+    fn option_at<G: EmitStore>(&self, g: &mut G, o: u32, mask: u8, pick: u32) -> Option<(u8, u8)> {
         let at = (0..3).filter(|i| mask & (1 << i) != 0).nth(pick as usize)?;
         let s = g
             .regions()

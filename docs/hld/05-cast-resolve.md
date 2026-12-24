@@ -2072,9 +2072,20 @@ from its set before it asks, so its re-run goes on to the next candidate.
 a batch of the op (`iter`), so their re-run restarts as done: a hidden card that
 was not cast stays in exile (`crates/gx-core/tests/hidden_cast_refused.rs`).
 
-"You may play the exiled card" is not asked when that cast could not begin (CR
-608.2d): the pick list for the hidden card is posed only after the same test the
-cast starts with (`exec::hideaway::hidden_uncastable`, `cast::face_payable`).
+`HIDDEN` reads the faces and halves of its card from the table a `CAST` uses
+(`begin_cast::options_of`, CR 709.3, 712.9, 716.3). A card with one option that is
+not a land is cast at once. Any other goes through the face question with
+`cast_flag::PLAY`: the frame keeps the options that can be cast and, while the
+player has a land play left on their own turn (305.2), the faces that are lands. It
+asks which when two or more are left. A picked land enters by a `ZoneMove` with the
+cause `Play` and that face up. An effect that says "cast" has the bit `0x100` in the
+op's operand and goes without `PLAY`: a land is never cast (305.9), so no land face
+counts. The compile sets it for the cast of an `Effect::MayCast`.
+
+"You may play the exiled card" is not asked when none of those options can be
+played (CR 608.2d): the pick list for the hidden card is posed only after the same
+test its play starts with (`exec::hideaway::hidden_unplayable`,
+`begin_cast::filter_options`).
 
 `HIDDEN` emits no batch of its own. The card it names is face down in exile, and
 the cast turns it face up (406.3a: just before it is played) as the first row of

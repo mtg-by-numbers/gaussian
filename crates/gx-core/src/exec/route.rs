@@ -40,7 +40,7 @@ mod grant_rule;
 mod hideaway;
 #[path = "run_word.rs"]
 mod run_word;
-pub(in crate::exec) use hideaway::{hidden_pick_slot, hidden_uncastable};
+pub(in crate::exec) use hideaway::{hidden_pick_slot, hidden_unplayable};
 #[path = "linked.rs"]
 mod linked;
 #[path = "m1p_choose.rs"]

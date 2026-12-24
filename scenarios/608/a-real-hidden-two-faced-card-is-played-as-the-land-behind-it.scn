@@ -1,0 +1,125 @@
+# Four seats. A real land (Oracle id 7cb9e29f-835f-4155-a2a5-4b778866c773) hides a
+# card and later lets its controller play it for free. The hidden card has a spell
+# in front that counters a target spell and a land behind (Oracle id
+# 941a4b14-ea2a-4bd0-8cc2-d609f80df32c). A player who plays such a card as a land
+# chooses the face that is a land, and it enters with that face up (CR 712.9). The
+# front face has no target while the ability resolves. So with a land play left the
+# player is asked, and the card enters as the land; with none left neither face can
+# be played and nobody is asked (CR 305.2a, 608.2d).
+scenario a-real-hidden-two-faced-card-is-played-as-the-land-behind-it
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag keyword linked decision oracle multiplayer faces cast resolution
+def "Card A" oracle 7cb9e29f-835f-4155-a2a5-4b778866c773
+def "Card B" oracle 941a4b14-ea2a-4bd0-8cc2-d609f80df32c
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 hand "Card A" as @land
+card p1 battlefield "Card C" as @source
+card p1 battlefield "Card D" as @wurm
+card p1 battlefield "Card D" x 2
+card p1 library "Card B" as @hidden
+card p1 library "Filler Card" x 11
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p1 hand "Card C" as @spare
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+# Turn 1: the land's own ability exiles the card face down.
+[actions]
+p1 play @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @hidden
+
+[expect]
+zone @hidden exile
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+# Turn 5, a land play is left: the question comes, and the player says no.
+[actions]
+p1 activate @source
+p1 activate @land ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @hidden
+offered choose done
+
+# The land play goes to another land. Now neither face can be played.
+[actions]
+p1 choose done
+p1 play @spare
+p1 op UNTAP @source
+p1 op UNTAP @land
+p1 activate @source
+p1 activate @land ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @hidden exile
+stack 0
+lands-played p1 1
+
+# Turn 9: a new land play. The card enters as the land behind, which enters tapped.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @source
+p1 activate @land ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @hidden
+offered choose done
+
+[actions]
+p1 choose @hidden
+
+[expect]
+zone @hidden battlefield
+tapped @hidden
+lands-played p1 1
+stack 0
+decision p1 priority main1

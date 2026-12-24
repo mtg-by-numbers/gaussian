@@ -82,7 +82,7 @@ pub mod action {
 }
 
 /// The land card type bit (02-signature order).
-const LAND: u16 = 1 << 8;
+pub(crate) const LAND: u16 = 1 << 8;
 
 /// Lands a seat may play this turn (CR 305.2): one, plus one more for each
 /// active "you may play an additional land on each of your turns" permanent
@@ -143,6 +143,25 @@ pub fn played<G: EmitStore>(g: &mut G, seat: u8) -> u8 {
         .seats
         .get(usize::from(seat))
         .map_or(0, |s: &Seat| s.lands_played)
+}
+
+/// Whether an effect that lets `seat` play a card as it resolves may play a land:
+/// on that seat's own turn, with a land play left (CR 305.2, 305.3). Neither the
+/// step nor the stack is asked, since the effect gives the time (608.2g).
+#[cold]
+#[inline(never)]
+pub(super) fn play_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    use gx_state::store::d13_multiplayer::SeatHeader;
+    let active =
+        cx.g.regions()
+            .header
+            .seat_fields
+            .get(core::mem::offset_of!(SeatHeader, active))
+            .copied();
+    Ok(active == Some(seat) && played(cx.g, seat) < limit(cx, seat)?)
 }
 
 /// Whether `seat` may play a land now assuming the stack is empty (CR 305.1

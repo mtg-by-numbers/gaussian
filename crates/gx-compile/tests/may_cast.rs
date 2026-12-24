@@ -62,4 +62,8 @@ fn the_hidden_card_asks_then_plays_then_reads_the_count() {
     let (before, ask, hidden) = (at(&s, "GET_TALLY"), at(&s, "CHOOSE_MAY"), at(&s, "HIDDEN"));
     assert!(before < ask && ask < hidden && hidden < after, "{s:#?}");
     assert_eq!(to(&s[ask + 1]), after, "{s:#?}");
+    // CR 305.9: this one casts (bit 8), the same step alone plays, so only that takes a land.
+    assert!(s[hidden].contains("HIDDEN #256"), "{s:#?}");
+    let play = asm(vec![Effect::May(vec![Effect::PlayHidden { link: 0 }])]);
+    assert!(play[at(&play, "HIDDEN")].contains("HIDDEN #0"), "{play:#?}");
 }

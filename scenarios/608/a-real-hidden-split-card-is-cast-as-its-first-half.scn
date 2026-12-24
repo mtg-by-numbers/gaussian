@@ -1,0 +1,89 @@
+# Four seats. A real land (Oracle id 7cb9e29f-835f-4155-a2a5-4b778866c773) hides a
+# card and later lets its controller play it for free. The hidden card is a split
+# card (Oracle id 9842734c-1eac-4509-a731-4c22017ae586): its first half destroys a
+# target artifact, its second a target enchantment.
+# With an artifact and no enchantment in play only the first half can be cast (CR
+# 709.3a); with neither no half can, and nobody is asked (CR 608.2d).
+scenario a-real-hidden-split-card-is-cast-as-its-first-half
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag keyword linked decision oracle multiplayer faces cast resolution
+def "Card A" oracle 7cb9e29f-835f-4155-a2a5-4b778866c773
+def "Card B" oracle 9842734c-1eac-4509-a731-4c22017ae586
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Card F" oracle f2c43b85-8c42-4b23-84c2-bec8d6230039
+
+[setup]
+card p1 hand "Card A" as @land
+card p1 battlefield "Card C" as @source
+card p1 battlefield "Card D" as @wurm
+card p1 battlefield "Card D" x 2
+card p1 library "Card B" as @hidden
+card p1 library "Filler Card" x 11
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p2 battlefield "Card F" as @art
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+# Turn 1: the land's own ability exiles the card face down.
+[actions]
+p1 play @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @hidden
+
+[expect]
+zone @hidden exile
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+# Turn 5: one half has a target.
+[actions]
+p1 activate @source
+p1 activate @land ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @hidden
+offered choose done
+
+# The player says no, the artifact goes away, and there is nothing to ask.
+[actions]
+p1 choose done
+p1 op UNTAP @source
+p1 op UNTAP @land
+p1 op DESTROY @art
+p1 activate @source
+p1 activate @land ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @hidden exile
+stack 0

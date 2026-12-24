@@ -2,7 +2,8 @@
 //! if you don't, ..." (CR 608.2g, 608.2c, 608.2d), `Effect::MayCast`.
 //!
 //! A pick list over cards (`CAST` with `ONE | MAY`, posed only when a card can be cast, CR
-//! 608.2d) or, for the hidden card, `CHOOSE_MAY` then `HIDDEN`.
+//! 608.2d) or, for the hidden card, `CHOOSE_MAY` then `HIDDEN` told to cast, never to
+//! play a land (CR 305.9).
 //!
 //! Choosing to cast is not casting: a card that cannot be cast is not asked,
 //! and a "yes" that casts nothing leaves "if you do" false. So the ops read the
@@ -15,13 +16,10 @@
 
 use crate::filter::Refusal;
 use crate::routine::flow::{fill, hole};
+use crate::routine::hidden::PICK_REG;
 use crate::routine::{Compiled, Text};
 use gx_ir::effect::Effect;
 use gx_prog::spell::tally;
-
-/// The register a `CAST` pick is delivered into (`begin_cast::PICK_REG`): never
-/// the count's.
-const PICK_REG: u8 = 7;
 
 /// Compiles one `MayCast([cast, ..done], declined)`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -54,14 +52,14 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             None
         }
         Effect::PlayHidden { link } if forced => {
-            crate::routine::hidden::line(*link, c, t)?;
+            crate::routine::hidden::line(*link, true, t)?;
             None
         }
         Effect::PlayHidden { link } => {
             let d = t.reg()?;
             t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
             let skip = hole(t);
-            crate::routine::hidden::line(*link, c, t)?;
+            crate::routine::hidden::line(*link, true, t)?;
             Some((skip, d))
         }
         _ => return Err("engine:may cast shape".into()),
