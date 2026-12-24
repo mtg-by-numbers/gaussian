@@ -8,7 +8,8 @@ over a deck that names every card to compare: one `cost` line per card it takes 
 Prints `ORACLE-ID  OURS  THEIRS  #ISSUE|new` per differing card, tab-separated, then the counts. A card is named by its
 Oracle id, never by name. `#ISSUE` is the `cast` row of `game-labels.tsv` for that card: the glue may work round it. Exit 1
 when a card is `new`. A cost of nothing and no cost at all (CR 202.1a) read alike: partner B's line does not tell them
-apart. Only the front face's cost is compared, and a card partner B lists under another name is counted, not compared.
+apart. Only the front face's cost is compared, of the card a deck listing that name is dealt; a name partner B deals no
+card for is not compared.
 """
 import os
 import re

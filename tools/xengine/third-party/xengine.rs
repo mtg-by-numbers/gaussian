@@ -571,14 +571,15 @@ struct Scripted<'a> {
 }
 
 /// The `cost` line of card `name`, as this engine's data has it, with no workaround: generic, `W,U,B,R,G,colorless`, then the
-/// numbers of hybrid, `{2/c}`, Phyrexian and hybrid Phyrexian symbols, of `{X}` and of snow symbols; `?` when no card of the
-/// table has just this name (`parity/card_costs.py` counts it as not compared).
+/// numbers of hybrid, `{2/c}`, Phyrexian and hybrid Phyrexian symbols, of `{X}` and of snow symbols. The card is the one a
+/// deck listing `name` is dealt (`decklist_card`), never a token that shares the name; `?` when a deck is dealt none
+/// (`parity/card_costs.py` counts it as not compared).
 fn cost_line(name: &str) -> String {
     let table = cards();
-    let Some((_, card)) = table.cards.iter().enumerate().find(|(i, c)| table.card_named[*i] && c.name == name) else {
+    let Ok(id) = decklist_card(table, name) else {
         return format!("cost\t{name}\t?");
     };
-    let c = &card.cost;
+    let c = &table.get(id).cost;
     let symbols: Vec<String> = c.symbols.iter().map(|n| n.to_string()).collect();
     let [two, phyrexian, both] = [
         c.twobrid.iter().filter(|&&n| n > 0).map(|&n| n as u32).sum::<u32>(),
