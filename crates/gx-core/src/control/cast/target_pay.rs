@@ -24,6 +24,7 @@ use gx_view::derive::ViewId;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::candidates::feasible::joint::{nth, object_of};
+use super::costmods::taxed::{holds, refused};
 use super::costmods::{PayOpt, pays_with};
 use super::origin::target_match::{Records, passes, records};
 use super::{ADDL_AT, FLAGS, Listing, X_AT, flag};
@@ -68,8 +69,8 @@ pub(super) fn offer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let at_card = (o.slot, s.card, s.face);
     match cx.env.flex_pips {
-        false => plain_run::<_, _, _, _, false>(cx, who, at_card, (&recs, spell), sink),
-        true => plain_run::<_, _, _, _, true>(cx, who, at_card, (&recs, spell), sink),
+        false => plain_run::<_, _, _, _, false>(cx, f, who, at_card, (&recs, spell), sink),
+        true => plain_run::<_, _, _, _, true>(cx, f, who, at_card, (&recs, spell), sink),
     }
 }
 
@@ -77,6 +78,7 @@ pub(super) fn offer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 /// adds (CR 601.2c, 601.2f).
 fn plain_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const FLEX: bool>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     who: (ObjRef, u8),
     (slot, card, face): (u16, u16, u8),
     (recs, spell): (&Records, &Spell<'_>),
@@ -89,7 +91,7 @@ fn plain_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, con
         face_down: None,
         printed_cost: true,
     };
-    run(cx, who, (recs, spell), sink, |cx, more| {
+    run(cx, f, who, (recs, spell), sink, |cx, more| {
         pays_with(
             cx,
             &mut memo,
@@ -116,7 +118,7 @@ fn framed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut cells = super::super::activate::try_potential(cx, seat)?;
     let admit = super::super::admit::admit(cx, f)?;
     let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
-    run(cx, who, (recs, spell), sink, |cx, more| {
+    run(cx, f, who, (recs, spell), sink, |cx, more| {
         let Some(mut t) = super::total::locked(cx, f, o, spell, more)? else {
             return Ok(false);
         };
@@ -129,6 +131,7 @@ fn framed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// adds; `Ok(false)` when none does.
 fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     (o, seat): (ObjRef, u8),
     (recs, spell): (&Records, &Spell<'_>),
     sink: &mut Sink,
@@ -139,12 +142,17 @@ fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let by_source = (seat, 0);
     let none = [0u32; MAX_TARGET_REFS];
+    // CR 601.2c, 601.2f, 601.2h: nor a target whose added cost cannot be paid.
+    let taxed = refused(cx, f, (o, spell), (spell.targets, 0, false), true)?;
     // Pass 0 finds whether any candidate keeps a route; pass 1 offers them.
     for push in [false, true] {
         let mut skip = 0;
         let mut kept = 0usize;
         while let Some(c) = nth(cx, spec, o.slot, by_source, &none, skip)? {
             skip += 1;
+            if holds(&taxed, c) {
+                continue;
+            }
             let v = object_of(cx, c);
             let more = reduction(cx, seat, v, recs);
             if pays(cx, &more)? {

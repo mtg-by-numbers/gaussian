@@ -9,6 +9,10 @@
 //! change the cost alike and that every later place takes alike, one is tried ([`Alike`]). A modal
 //! spell is hidden when fewer of its modes than it must choose have such a choice.
 //!
+//! What a target takes off the cost, by a permanent or by the spell's own words, is in the sum. A
+//! place the cast may leave empty and a further mode could do that too, so with such a permanent
+//! a spell that has one is not decided.
+//!
 //! Each place is first read alone ([`Search::alone`]): one whose every object adds a cost that
 //! cannot be paid hides the cast, however many choices the others leave.
 //!
@@ -29,11 +33,12 @@ use super::super::super::candidates::feasible::{joint, x as feasible_x};
 use super::super::super::candidates::{candidates, candidates_with, named_slots, upto};
 use super::super::super::convoke::TapPay;
 use super::super::super::modes::target_range;
-use super::super::super::origin::target_match::records;
+use super::super::super::origin::inactive_alt_mask_for;
+use super::super::super::origin::target_match::{Records, records};
 use super::super::super::{MAX_MODES, SLOT_BASE, on_stack, origin, total};
-use super::super::targeting::Hits;
+use super::super::targeting::{Delta, Hits};
 use super::super::{Active, MAX_ACTIVE, apply_active};
-use super::{Asker, Set, no_way};
+use super::{Asker, Set, Way, no_way, own};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::{Ctx, GameStore, StepError, admit, commander, question};
 
@@ -58,6 +63,10 @@ struct Cast<'a> {
     /// The increases, the reductions, and those of coloured mana alone.
     mods: (Pips, Pips, Pips),
     grants: u8,
+    /// The spell's own reductions by its one target.
+    recs: Records,
+    /// The one mode asked about.
+    mode: Option<u32>,
     /// The optional places and the words, and the places the cast does not fill.
     up_to: u16,
     skip: u8,
@@ -71,11 +80,11 @@ impl Cast<'_> {
     }
 }
 
-/// What a target changes: the cost it adds, the X it needs, and how often each modifier applies
+/// What a target changes: the cost, the X it needs, and how often each modifier applies
 /// with it (an effect about the spell once in all, CR 601.2f).
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Adds {
-    more: Pips,
+    by: Delta,
     x: u8,
     hits: Hits,
 }
@@ -104,8 +113,8 @@ struct Chosen {
     /// As a filter reads them, and all of them.
     refs: [u32; MAX_TARGET_REFS],
     all: [u32; 8],
-    /// What they add to the cost, and the X they need.
-    more: Pips,
+    /// What they change in the cost, and the X they need.
+    by: Delta,
     x: u8,
     /// How often each modifier applies for them.
     hits: Hits,
@@ -115,7 +124,7 @@ impl Chosen {
     const NONE: Self = Self {
         refs: [0; MAX_TARGET_REFS],
         all: [u32::MAX; 8],
-        more: [0; 8],
+        by: Delta::NONE,
         x: 0,
         hits: [0; MAX_ACTIVE],
     };
@@ -130,11 +139,9 @@ impl Chosen {
         }
         // Engine point (CR 601.2f, wrong): of the targets' added costs only the last is asked about.
         if gx_state::mutant::on("target-tax-each-alone") {
-            self.more = [0; 8];
+            self.by = Delta::NONE;
         }
-        for (m, n) in self.more.iter_mut().zip(adds.more) {
-            *m = m.saturating_add(n);
-        }
+        self.by = self.by.and(&adds.by);
         self.x = self.x.max(adds.x);
         self.hits = adds.hits;
         self
@@ -162,10 +169,9 @@ struct Search<'a> {
     asks: u16,
 }
 
-/// Whether the cast of `spell` for its printed cost, by `who` (seat, slot, card, face) and a
-/// commander from the command zone if `command`, has no choice of targets whose added costs can
-/// be paid (CR 601.2c, 601.2f, 601.2h): the listing leaves it out. `skip`: the places another way
-/// of casting it takes.
+/// Whether the cast of `spell` by `who` (seat, slot, card, face), made as `way` says, has no
+/// choice of targets whose added costs can be paid (CR 601.2c, 601.2f, 601.2h): the listing leaves
+/// it out.
 #[cold]
 #[inline(never)]
 pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -173,11 +179,12 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     active: &Active,
     who: (u8, u16, u16, u8),
     spell: &Spell<'_>,
-    (command, skip): (bool, u8),
+    way: Way,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let (seat, slot, card, face) = who;
-    let flex = if cx.env.flex_pips {
+    let (alt, kicked) = (way.branch == 1, way.branch == 2);
+    let flex = if cx.env.flex_pips && way.printed_cost {
         prog.flex_pips(card, face)
     } else {
         &[]
@@ -185,41 +192,56 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let ways = flex
         .iter()
         .fold(1u32, |n, p| n.saturating_mul(p.options().into()));
-    // A number of targets chosen first, or more ways to announce the symbols than are tried:
-    // today's answer.
-    if !active.sure()
-        || ways > WAYS
-        || prog.target_counts(spell.routine) != 0
-        || prog.run_word(spell.routine) != 0
-        || records(prog, card, face).n != 0
-    {
+    let by_x = spell.targets.iter().any(|t| t.filter.reads_x());
+    if ways > WAYS || unread(cx, spell, slot, alt, by_x) {
+        return Ok(false);
+    }
+    let up_to = prog.up_to_targets(spell.routine);
+    let skip = if cx.env.has_casting {
+        inactive_alt_mask_for(prog, card, face, alt)
+    } else {
+        0
+    };
+    let skip = joint::inactive_mask(spell.targets, true, kicked, skip);
+    // What the cast could choose besides could take something off the cost (CR 601.2f).
+    let empty = |i| upto::optional(up_to, i) || skip >> i & 1 != 0;
+    let modes = spell.modes != 0
+        && (prog.mode_pick(spell.routine).max > 1 || !prog.mode_costs(spell.routine).is_empty());
+    let more = modes || (0..spell.targets.len().min(8)).any(empty);
+    if more && active.eases() && !gx_state::mutant::on("target-tax-lone-target-eases") {
         return Ok(false);
     }
     // CR 609.4b: with mana spent as though it were of another type, the symbols to announce are
     // not read as that permission leaves them.
-    if prog.has_play_permits() && origin::top_permit::spends(cx, seat, card)?.any() {
+    if as_any_type(cx, seat, slot, card)? {
         return Ok(false);
     }
-    let x = if spell.targets.iter().any(|t| t.filter.reads_x()) {
-        feasible_x::first(cx, spell, (slot, seat, 0), (false, false))?
+    let x = if by_x {
+        feasible_x::first(cx, spell, (slot, seat, 0), (false, kicked))?
     } else {
         Some(0)
     };
     let Some(x) = x else {
         return Ok(false);
     };
-    let own = origin::listed_reduction(cx, seat, slot, (card, face))?;
+    let own = if cx.env.has_casting {
+        origin::untargeted_reduction(cx, seat, slot, (card, face))?
+    } else {
+        [0; 8]
+    };
     let ids = (slot, card, face);
     let (inc, red, only, grants) = apply_active(cx, Some(active), seat, ids, None, own);
     let cast = Cast {
         who,
         spell,
         flex,
-        base: commander_base(cx, (slot, command), spell),
+        base: commander_base(cx, (slot, way.command), spell),
         mods: (inc, red, only),
         grants,
-        up_to: prog.up_to_targets(spell.routine),
-        skip: joint::inactive_mask(spell.targets, true, false, skip),
+        recs: records(prog, card, face),
+        mode: way.mode,
+        up_to,
+        skip,
         x,
     };
     if !refused(cx, &cast, active)? {
@@ -234,6 +256,35 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let no = moved.and_then(|moved| Ok(moved && refused(cx, &cast, active)?));
     crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, mark)?;
     no
+}
+
+/// Whether a number of targets is chosen first, or an alternative cost bounds an X by its own part
+/// (CR 107.3a): the search does not read these, and the spell is offered as before.
+fn unread<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    slot: u16,
+    alt: bool,
+    by_x: bool,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    prog.target_counts(spell.routine) != 0
+        || prog.run_word(spell.routine) != 0
+        || (alt && (by_x || feasible_x::alt_leg(cx.g, prog, slot).is_some()))
+}
+
+/// Whether `seat` may spend mana as though it were of another type for the card in `slot`.
+fn as_any_type<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    card: u16,
+) -> Result<bool, StepError> {
+    Ok(
+        (cx.env.derive.prog.has_play_permits()
+            && origin::top_permit::spends(cx, seat, card)?.any())
+            || origin::exile_permit::held_any(cx, seat, slot).any(),
+    )
 }
 
 /// Whether every choice of targets for `cast` is refused, of the board as it is.
@@ -255,9 +306,12 @@ fn refused<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if spell.modes == 0 {
         return Ok(!s.can(cx, 0..n)?);
     }
+    let offsets = prog.mode_targets(spell.routine);
+    if let Some(m) = cast.mode {
+        return Ok(!s.can(cx, target_range(offsets, n, m))?);
+    }
     // CR 700.2a: a mode is chosen only if its targets can be. A mode is chosen once (700.2d).
     let mut need = prog.mode_pick(spell.routine).least();
-    let offsets = prog.mode_targets(spell.routine);
     for m in 0..u32::from(spell.modes).min(MAX_MODES) {
         if need == 0 {
             break;
@@ -286,8 +340,8 @@ impl Search<'_> {
     }
 
     /// Whether one of several places `at` takes only targets each of which, chosen alone, adds a
-    /// cost that cannot be paid: the others can only add to it (CR 601.2f). It spends nothing of
-    /// what the search may try.
+    /// cost that cannot be paid: the others can only add to it, or it is not asked (CR 601.2f). It
+    /// spends nothing of what the search may try.
     fn alone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -296,6 +350,7 @@ impl Search<'_> {
         let cast = self.cast;
         // Engine point (CR 601.2c, wrong): the choices of all places are tried, and no place alone.
         if gx_state::mutant::on("target-tax-no-place-alone")
+            || self.active.eases()
             || at.clone().filter(|&k| cast.fills(k)).count() < 2
         {
             return Ok(false);
@@ -368,7 +423,7 @@ impl Search<'_> {
             let p = seats.trailing_zeros();
             seats &= seats - 1;
             let none = Adds {
-                more: [0; 8],
+                by: Delta::NONE,
                 x: 0,
                 hits: so.hits,
             };
@@ -407,7 +462,7 @@ impl Search<'_> {
                 let Some(adds) = self.kind(cx, t, v, &so)? else {
                     continue;
                 };
-                if (adds.more == [0; 8] && adds.x <= cast.x) != free {
+                if (adds.by.more == [0; 8] && adds.x <= cast.x) != free {
                     continue;
                 }
                 // An object that is a target already is like no other: chosen again it adds nothing.
@@ -473,12 +528,13 @@ impl Search<'_> {
             0
         };
         // A target counts once, however often it is chosen (CR 601.2f).
-        let (more, hits) = if so.all.contains(&v.to_u32()) {
-            ([0; 8], so.hits)
+        let (by, hits) = if so.all.contains(&v.to_u32()) {
+            (Delta::NONE, so.hits)
         } else {
             self.active.added_by(cx, v, &so.hits)?
         };
-        Ok(Some(Adds { more, x, hits }))
+        let by = by.and(&own(cx, seat, v, &self.cast.recs));
+        Ok(Some(Adds { by, x, hits }))
     }
 
     /// Whether the total with what the targets `so` add cannot be paid, on a clear no alone.
@@ -488,13 +544,14 @@ impl Search<'_> {
         so: &Chosen,
     ) -> Result<bool, StepError> {
         let cast = self.cast;
-        let mut more = so.more;
+        let mut by = so.by;
         // CR 107.3a: X once for each `{X}`.
         let up = so.x.saturating_sub(cast.x).saturating_mul(cast.spell.x);
-        if let Some(g) = more.get_mut(GENERIC) {
+        if let Some(g) = by.more.get_mut(GENERIC) {
             *g = g.saturating_add(up);
         }
-        if more == [0; 8] {
+        // The listing asked about the cost with the best of the spell's own reductions.
+        if by.more == [0; 8] {
             return Ok(false);
         }
         let ask = match &mut self.ask {
@@ -507,13 +564,18 @@ impl Search<'_> {
                 self.ask.insert(Asker::new(asked))
             }
         };
-        if let Some((m, no)) = ask.last
-            && m == more
+        if let Some((d, no)) = ask.last
+            && d == by
         {
             return Ok(no);
         }
-        let adds = [cast.spell.additional, more];
+        let adds = [cast.spell.additional, by.more];
         let (inc, red, only) = &cast.mods;
+        let less = by.and(&Delta {
+            more: [0; 8],
+            less: *red,
+            only: *only,
+        });
         let left = &mut self.asks;
         let no = no_way(cast.flex, (&cast.base, 0), &mut |base, life| {
             // Past the most totals asked about the answer is not known, which is no no.
@@ -521,10 +583,10 @@ impl Search<'_> {
                 return false;
             };
             *left = n;
-            let total = crate::cost::total_any(base, &adds, inc, (only, red));
+            let total = crate::cost::total_any(base, &adds, inc, (&less.only, &less.less));
             ask.refuses(total, life)
         });
-        ask.last = Some((more, no));
+        ask.last = Some((by, no));
         Ok(no)
     }
 }

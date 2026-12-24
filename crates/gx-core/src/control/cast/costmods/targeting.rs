@@ -37,6 +37,35 @@ fn once(flags: u16) -> bool {
 /// How often each kept row applies for the spell's targets, at its row's place.
 pub(super) type Hits = [u8; MAX_ACTIVE];
 
+/// What the targets of a spell change in its cost (CR 601.2f, 118.7).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Delta {
+    /// The increases, the reductions, and those of coloured mana alone.
+    pub more: Pips,
+    pub less: Pips,
+    pub only: Pips,
+}
+
+impl Delta {
+    pub(super) const NONE: Self = Self {
+        more: [0; 8],
+        less: [0; 8],
+        only: [0; 8],
+    };
+
+    /// Both changes.
+    pub(super) fn and(mut self, d: &Self) -> Self {
+        let of = |a: &mut Pips, b: &Pips| {
+            let pips = a.iter_mut().zip(b);
+            pips.for_each(|(a, b)| *a = a.saturating_add(*b));
+        };
+        of(&mut self.more, &d.more);
+        of(&mut self.less, &d.less);
+        of(&mut self.only, &d.only);
+        self
+    }
+}
+
 /// The [`flag::TARGETING`] modifiers among the kept rows, each at its row's place.
 type Mods<'p> = [Option<&'p CostMod>; MAX_ACTIVE];
 
@@ -120,30 +149,29 @@ impl Active {
         Ok(())
     }
 
-    /// What the target `r` would add to the cost of a spell whose other targets give `before`
+    /// What the target `r` would change in the cost of a spell whose other targets give `before`
     /// (CR 601.2f): what [`Active::apply`] adds for the hits that are new, so nothing for a row
-    /// that applies once and has; and the hits with it. A row that spares its own source ("other" spells) is
-    /// left out, so it may be too little, never too much.
+    /// that applies once and has; and the hits with it. An increase that spares its own source
+    /// ("other" spells) is left out and such a reduction is not, so the cost may be too little,
+    /// never too much.
     pub(super) fn added_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         r: ObjRef,
         before: &Hits,
-    ) -> Result<(Pips, Hits), StepError> {
+    ) -> Result<(Delta, Hits), StepError> {
         let mods = self.targeting(cx.env.derive.prog);
         let mut hits = *before;
         self.hit(cx, r, &mods, &mut hits)?;
         let new = hits.iter().zip(before).map(|(h, b)| h.saturating_sub(*b));
-        let mut inc: Pips = [0; 8];
+        let mut d = Delta::NONE;
         for ((n, m), row) in new.zip(mods).zip(&self.rows) {
-            let tax = |m: &&CostMod| {
-                m.grant == 0 && m.flags & (flag::OTHER | flag::INCREASE) == flag::INCREASE
-            };
-            if let Some(m) = m.filter(tax) {
+            let both = flag::OTHER | flag::INCREASE;
+            if let Some(m) = m.filter(|m| m.grant == 0 && m.flags & both != both) {
                 let scale = row.scale.saturating_mul(n);
-                super::typed::add_mod_pips(m, scale, (&mut inc, &mut [0; 8], &mut [0; 8]));
+                super::typed::add_mod_pips(m, scale, (&mut d.more, &mut d.less, &mut d.only));
             }
         }
-        Ok((inc, hits))
+        Ok((d, hits))
     }
 }

@@ -77,6 +77,14 @@ pub(super) fn list<
                 printed_cost: true,
             };
             any = costmods::pays(cx, memo, seat, (slot, card, face), &with, opt)?;
+            // CR 601.2c, 601.2f, 601.2h: a target of this mode may add a cost that cannot be paid.
+            let way = costmods::taxed::Way {
+                command,
+                mode: Some(m),
+                ..costmods::taxed::Way::PRINTED
+            };
+            let who = (seat, slot, card, face);
+            any = any && !costmods::taxed::listing_refuses(cx, memo, who, &with, way)?;
         } else {
             if !memo.has_pot() {
                 memo.fill_pot(cx, seat)?;

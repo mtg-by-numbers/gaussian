@@ -1236,11 +1236,20 @@ before. An effect about the spell ("spells that target a creature you control")
 applies once however many targets pass its filter (`flag::ONCE_PER_SPELL`), so a
 further target adds nothing; an ability each object of a set has itself applies
 once for each of them that is a target (113.10). What the judge does not know stays
-offered. Nothing is asked for a target without an added cost, nor while some static
-could make a target cost less.
+offered. Nothing is asked for a target without an added cost.
+
+A target can lower the cost too: by a static ("spells that target a creature cost {2}
+less") or by the spell's own words ("if it targets a tapped creature",
+`TARGETS_MATCH`). What the target asked about takes off is in its total. Where a choice
+still to come could take something off, nothing is asked: a later place in the cast, and
+in the listing a place the cast may leave empty, a further mode or a mode with a cost.
+The target decision of a spell with `TARGETS_MATCH` (`cast::target_pay`) leaves out what
+the judge refuses as well.
 
 The listing leaves out a spell when no whole choice of the targets it needs can be
-paid for (`costmods::taxed::whole`). The places are filled in order, each with the
+paid for (`costmods::taxed::whole`), for each way the listing tests: the printed cost, an
+alternative cost, another zone (flashback), kicked, and each mode that has a cost of its
+own with that cost (`taxed::Way`). The places are filled in order, each with the
 targets before it chosen and those without an added cost first; the added costs are
 summed, one for each object or once for an effect about the spell, and a target that
 needs a higher X adds that. Of the objects that change the cost alike and that every
@@ -1252,7 +1261,7 @@ asked for again with the card on the stack. At most 96 places are filled, 768 to
 about and 32 ways to announce tried; past that the spell is offered. Before the search each
 place is read alone: one whose every object adds a cost that cannot be paid hides the spell
 at once, also when the choices are more than are tried. Still as before in the listing: a
-number of targets chosen first, and a cast for another cost than the printed one. CR
+number of targets chosen first, and an alternative cost beside a target that reads X. CR
 601.2a, 601.2b, 601.2c, 601.2f, 601.2h.
 
 #### Total cost (601.2f)

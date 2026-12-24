@@ -268,7 +268,7 @@ fn mods_pays<
     memo: &mut Listing<MODS, FLEX>,
     (seat, slot, card, face): (u8, u16, u16, u8),
     spell: &gx_prog::spell::Spell<'_>,
-    (command, skip): (bool, u8),
+    command: bool,
 ) -> Result<bool, StepError> {
     let opt = costmods::PayOpt {
         command,
@@ -279,7 +279,15 @@ fn mods_pays<
     let ok = costmods::pays_with(cx, memo, seat, (slot, card, face), spell, how)?;
     // CR 601.2c, 601.2f, 601.2h: a target it needs may add a cost that cannot be paid.
     let who = (seat, slot, card, face);
-    if ok && costmods::taxed::listing_refuses(cx, memo, who, spell, (command, skip))? {
+    let way = costmods::taxed::Way {
+        command,
+        ..costmods::taxed::Way::PRINTED
+    };
+    if ok && costmods::taxed::listing_refuses(cx, memo, who, spell, way)? {
+        // A commander's cast pays its tax too: its answer is its own.
+        if !command && memo.get_paid(card, face) == Some(true) {
+            memo.note_paid(card, face, false);
+        }
         return Ok(false);
     }
     Ok(ok)
@@ -468,7 +476,7 @@ fn printed<
     }
     // 601.2f, 118.7: with cost modifiers the total is the battlefield's.
     if MODS {
-        return mods_pays::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, id, &spell, (command, skip));
+        return mods_pays::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, id, &spell, command);
     }
     if !memo.has_pot() {
         memo.fill_pot(cx, seat)?;

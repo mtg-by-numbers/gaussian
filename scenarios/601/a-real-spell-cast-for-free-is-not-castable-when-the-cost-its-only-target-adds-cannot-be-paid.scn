@@ -1,0 +1,29 @@
+# A real permanent (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) makes a spell an
+# opponent casts at it cost {2} more (CR 601.2f). A real {3}{B} spell at a creature
+# (Oracle id 0456ec64-2c81-4763-a352-8ff64a4c3d6b) may be cast without paying its mana
+# cost while its caster has a commander, and what the target adds is still paid (CR
+# 118.9d). One land pays neither that nor {5}{B}, and the spell is not castable (CR
+# 601.2h).
+scenario a-real-spell-cast-for-free-is-not-castable-when-the-cost-its-only-target-adds-cannot-be-paid
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Lead" oracle df561b38-fe2a-4db9-a9d4-ec25b1c7572a
+def "Stand-in Spell" oracle 0456ec64-2c81-4763-a352-8ff64a4c3d6b
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @taxed
+card p1 battlefield "Stand-in Lead" commander as @lead counter loyalty 5
+card p1 battlefield "Stand-in Swamp" as @l1
+card p1 hand "Stand-in Spell" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @h0

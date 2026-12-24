@@ -625,18 +625,20 @@ fn testable_here<
         return Ok(false);
     }
     if MODS {
-        return costmods::pays(
-            cx,
-            memo,
-            seat,
-            (slot, card, face),
-            spell,
-            costmods::PayOpt {
-                command: false,
-                face_down: None,
-                printed_cost,
-            },
-        );
+        let opt = costmods::PayOpt {
+            command: false,
+            face_down: None,
+            printed_cost,
+        };
+        let ok = costmods::pays(cx, memo, seat, (slot, card, face), spell, opt)?;
+        // CR 601.2c, 601.2f, 601.2h: a target it needs may add a cost that cannot be paid.
+        let way = costmods::taxed::Way {
+            branch: mode,
+            printed_cost,
+            ..costmods::taxed::Way::PRINTED
+        };
+        let who = (seat, slot, card, face);
+        return Ok(ok && !costmods::taxed::listing_refuses(cx, memo, who, spell, way)?);
     }
     if !memo.has_pot() {
         memo.fill_pot(cx, seat)?;
@@ -730,17 +732,39 @@ fn own_reduction_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     slot: u16,
     (card, face): (u16, u8),
 ) -> Result<Pips, StepError> {
-    let prog = cx.env.derive.prog;
-    if !prog.casting(card, face).iter().any(|c| !c.splice()) {
+    if !cx
+        .env
+        .derive
+        .prog
+        .casting(card, face)
+        .iter()
+        .any(|c| !c.splice())
+    {
         return Ok([0; 8]);
     }
-    let mut red = self_reduction(prog, card, face);
+    let mut red = untargeted_reduction(cx, seat, slot, (card, face))?;
+    // CR 601.2c, 601.2f: a reduction read from the spell's target.
+    target_match::add(cx, seat, slot, (card, face), &mut red)?;
+    Ok(red)
+}
+
+/// [`own_reduction`] without what is read from the spell's target.
+pub(super) fn untargeted_reduction<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    (card, face): (u16, u8),
+) -> Result<Pips, StepError> {
+    let mut red = self_reduction(cx.env.derive.prog, card, face);
     let aff = super::affinity::reduction(cx, seat, slot, (card, face))?;
     for (r, p) in red.iter_mut().zip(aff) {
         *r = r.saturating_add(p);
     }
-    // CR 601.2c, 601.2f: a reduction read from the spell's target.
-    target_match::add(cx, seat, slot, (card, face), &mut red)?;
     Ok(red)
 }
 

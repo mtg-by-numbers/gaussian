@@ -31,6 +31,12 @@ group! {
     /// A spell with too many choices of targets to try is listed though one place takes only
     /// targets whose added cost cannot be paid (wrong, CR 601.2c, 601.2f, 601.2h; #7049).
     TargetTaxNoPlaceAlone,
+    /// What the spell's own words take off for a target is not in the total asked about when
+    /// that target adds a cost (wrong, CR 601.2c, 601.2f; #7049).
+    TargetTaxOwnReductionUnread,
+    /// A spell is left out though a further target it may have makes it cost less (wrong, CR
+    /// 115.6, 601.2c, 601.2f; #7049).
+    TargetTaxLoneTargetEases,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -43,6 +49,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetTaxFirstWayOnly, "target-tax-first-way-only"),
     (M::TargetTaxEachAlone, "target-tax-each-alone"),
     (M::TargetTaxNoPlaceAlone, "target-tax-no-place-alone"),
+    (M::TargetTaxOwnReductionUnread, "target-tax-own-reduction-unread"),
+    (M::TargetTaxLoneTargetEases, "target-tax-lone-target-eases"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -95,6 +103,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spell-whose-only-target-adds-a-cost-is-not-castable-beside-a-creature-that-counts-the-hand",
             "a-real-spell-with-six-targets-is-not-castable-when-the-two-that-must-add-a-cost-cost-too-much",
             "a-real-spell-with-two-targets-is-not-castable-when-the-tax-on-the-spell-cannot-be-paid-once",
+            "a-real-spell-is-not-castable-when-only-a-sorcery-speed-mana-ability-pays-for-its-only-target",
+            "a-real-spell-that-costs-less-for-a-tapped-target-is-not-castable-at-an-untapped-one-that-adds-a-cost",
+            "a-real-spell-that-costs-less-for-a-tapped-target-is-not-offered-an-untapped-one-that-adds-a-cost",
+            "a-real-spell-that-pays-for-its-mode-is-not-castable-when-the-target-of-that-mode-adds-too-much",
+            "a-real-spell-made-cheaper-for-its-target-is-not-castable-when-that-target-adds-more-than-can-be-paid",
+            "a-real-target-that-adds-more-than-a-reduction-takes-off-is-not-offered",
+            "a-real-flashback-cast-is-not-offered-when-its-only-target-adds-a-cost-that-cannot-be-paid",
+            "a-real-spell-cast-for-free-is-not-castable-when-the-cost-its-only-target-adds-cannot-be-paid",
+            "a-real-spell-with-an-alternative-cost-is-not-castable-when-its-only-target-adds-too-much-to-either-cost",
         ],
     ),
     (
@@ -125,6 +142,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spell-with-six-targets-is-not-castable-when-every-target-alone-adds-more-than-can-be-paid",
         ],
     ),
+    (
+        M::TargetTaxOwnReductionUnread,
+        &["601.2f"],
+        &["a-real-spell-that-costs-less-for-a-tapped-target-is-castable-at-one-that-adds-a-cost"],
+    ),
+    (
+        M::TargetTaxLoneTargetEases,
+        &["601.2f"],
+        &["a-real-spell-is-castable-when-a-further-target-makes-up-for-what-the-first-adds"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -137,4 +164,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetTaxFirstWayOnly, "gx-core::control::cast::costmods"),
     (M::TargetTaxEachAlone, "gx-core::control::cast::costmods"),
     (M::TargetTaxNoPlaceAlone, "gx-core::control::cast::costmods"),
+    (M::TargetTaxOwnReductionUnread, "gx-core::control::cast::costmods"),
+    (M::TargetTaxLoneTargetEases, "gx-core::control::cast::costmods"),
 ];

@@ -1,0 +1,28 @@
+# A real permanent (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) makes a spell an
+# opponent casts at it cost {2} more (CR 601.2f). A real spell at a creature (Oracle id
+# 262c5ac9-af41-42d1-a53a-8a671eedd5a6) has flashback {1}{R} (CR 702.34a), so from the
+# graveyard its total is {3}{R}: four lands pay it and that cast is offered.
+scenario a-real-flashback-cast-is-offered-when-the-cost-its-only-target-adds-can-be-paid
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Spell" oracle 262c5ac9-af41-42d1-a53a-8a671eedd5a6
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @taxed
+card p1 battlefield "Stand-in Mountain" as @l1
+card p1 battlefield "Stand-in Mountain" as @l2
+card p1 battlefield "Stand-in Mountain" as @l3
+card p1 battlefield "Stand-in Mountain" as @l4
+card p1 graveyard "Stand-in Spell" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @h0 as flashback
