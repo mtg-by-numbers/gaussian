@@ -1,0 +1,38 @@
+# A real permanent (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) makes a spell an
+# opponent casts at it cost {2} more (CR 601.2f), so the total of a real {3}{G} spell
+# (Oracle id b638c475-778c-4251-8dac-6a18c3394ae5) is {5}{G}. A real land (Oracle id
+# 066cd584-773c-4623-be53-8f6feda5a26a) adds, for {3} and its tap, {B} for each basic
+# Swamp its controller has (CR 605.3b), and paying changes no number of lands. Four more
+# lands can pay: with four tapped Swamps that makes five mana at most, and the spell is
+# not castable (CR 601.2h).
+scenario a-real-spell-is-not-castable-when-a-land-that-counts-lands-makes-too-little-for-its-only-target
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag mana cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Counter" oracle 066cd584-773c-4623-be53-8f6feda5a26a
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Spell" oracle b638c475-778c-4251-8dac-6a18c3394ae5
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @taxed
+card p1 battlefield "Stand-in Counter" as @m
+card p1 battlefield "Stand-in Forest" as @l1
+card p1 battlefield "Stand-in Forest" as @l2
+card p1 battlefield "Stand-in Forest" as @l3
+card p1 battlefield "Stand-in Forest" as @l4
+card p1 battlefield "Stand-in Swamp" as @s1 tapped
+card p1 battlefield "Stand-in Swamp" as @s2 tapped
+card p1 battlefield "Stand-in Swamp" as @s3 tapped
+card p1 battlefield "Stand-in Swamp" as @s4 tapped
+card p1 hand "Stand-in Spell" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @h0

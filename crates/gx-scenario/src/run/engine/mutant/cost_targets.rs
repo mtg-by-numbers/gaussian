@@ -43,6 +43,12 @@ group! {
     /// The X a target needs is added to a total that holds the X announced already, so a way to pay a
     /// symbol is left out that can be paid (wrong, CR 107.3a, 601.2b, 601.2f; #7049).
     TargetTaxAnnouncedXTwice,
+    /// The judge's question leaves out every mana ability whose amount counts the board, so a spell
+    /// is listed that they cannot pay for (wrong, CR 106.4, 601.2g, 601.2h; #7049).
+    JudgeCountUnread,
+    /// The judge's question takes a count of the board to stay what it is, also when paying raises
+    /// it, and hides a spell that can be paid for (wrong, CR 601.2g, 605.3b; #7049).
+    JudgeCountTakenToStay,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -59,6 +65,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetTaxLoneTargetEases, "target-tax-lone-target-eases"),
     (M::TargetTaxAnnouncedUnread, "target-tax-announced-unread"),
     (M::TargetTaxAnnouncedXTwice, "target-tax-announced-x-twice"),
+    (M::JudgeCountUnread, "judge-count-unread"),
+    (M::JudgeCountTakenToStay, "judge-count-taken-to-stay"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -175,6 +183,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["a-real-symbol-is-offered-as-mana-when-the-x-announced-before-it-is-in-the-total"],
     ),
+    (
+        M::JudgeCountUnread,
+        &["601.2f"],
+        &[
+            "a-real-spell-is-not-castable-when-a-land-that-counts-lands-makes-too-little-for-its-only-target",
+            "a-real-spell-is-not-castable-when-a-source-that-counts-its-new-counter-makes-too-little",
+            "a-real-spell-is-not-castable-when-a-source-with-no-counter-makes-too-little-for-its-only-target",
+            "a-real-spell-is-not-castable-when-a-source-with-no-counter-stands-beside-one-given-up-for-mana",
+        ],
+    ),
+    (
+        M::JudgeCountTakenToStay,
+        &["601.2f"],
+        &["a-real-spell-is-castable-when-a-sacrifice-for-mana-raises-the-count-of-another-source"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -191,4 +214,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetTaxLoneTargetEases, "gx-core::control::cast::costmods"),
     (M::TargetTaxAnnouncedUnread, "gx-core::control::cast::costmods"),
     (M::TargetTaxAnnouncedXTwice, "gx-core::control::cast::costmods"),
+    (M::JudgeCountUnread, "gx-core::control::activate::question"),
+    (M::JudgeCountTakenToStay, "gx-core::control::activate::question"),
 ];
