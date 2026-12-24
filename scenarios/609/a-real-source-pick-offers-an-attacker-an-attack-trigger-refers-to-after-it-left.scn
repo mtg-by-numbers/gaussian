@@ -1,0 +1,58 @@
+# Two creatures attack, and a triggered ability that refers to them is on the stack. One of them is returned to
+# its owner's hand. The ability still refers to it, so it is a choice of a source of damage. A card in the
+# graveyard that nothing refers to is none (CR 609.7a, 603.2c).
+scenario a-real-source-pick-offers-an-attacker-an-attack-trigger-refers-to-after-it-left
+cites 609.7a
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage trigger oracle
+def "Card A" oracle 49b689a3-9197-4a04-a62f-218b245d6e23
+def "Card B" oracle 2f959c67-2b0b-4ba8-a8aa-90c25a3806ec
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card E" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Card F" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card G" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card A" as @k
+card p1 battlefield "Card B" as @w
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Card D" as @e
+card p1 graveyard "Card C" as @no
+card p1 hand "Card E" as @u
+card p1 hand "Card E" as @u2
+card p1 battlefield "Card F" as @p1
+card p1 battlefield "Card G" as @i1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @c p2
+p1 attack @e p2
+
+[actions]
+p1 cast @u target @c pay @i1
+p1 pass
+p2 pass
+
+[expect]
+zone @c hand
+
+[actions]
+p1 activate @k pay @p1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @c
+offered choose @e
+not-offered choose @no

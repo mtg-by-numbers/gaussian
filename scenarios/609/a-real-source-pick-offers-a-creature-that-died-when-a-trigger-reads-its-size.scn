@@ -1,0 +1,43 @@
+# A creature dies, and a triggered ability that reads its toughness is on the stack. The card in the graveyard is
+# a choice of a source of damage. Another card there that nothing refers to is none (CR 609.7a, 603.10a).
+scenario a-real-source-pick-offers-a-creature-that-died-when-a-trigger-reads-its-size
+cites 609.7a
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage trigger oracle
+def "Card A" oracle 49b689a3-9197-4a04-a62f-218b245d6e23
+def "Card B" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 003e5dc6-8b26-4a0a-a50b-5f0806a7bacd
+
+[setup]
+card p1 battlefield "Card A" as @k
+card p1 hand "Card B" as @m
+card p1 battlefield "Card C" as @c
+card p1 graveyard "Card C" as @no
+card p1 battlefield "Card D" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {W}{W}{B}{B}{B}{B}{R}{R}{U}{U}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m target @c
+p1 pass
+p2 pass
+
+[expect]
+zone @c graveyard
+stack 1
+
+[actions]
+p1 activate @k
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @c
+not-offered choose @no

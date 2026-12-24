@@ -1,0 +1,51 @@
+# A permanent deals damage to a player, and that player's triggered ability is to destroy it. The permanent is
+# returned to its owner's hand in response. The ability refers to it, so it is a choice of a source of damage
+# (CR 609.7a, 603.2).
+scenario a-real-source-pick-offers-a-permanent-that-dealt-damage-after-it-left
+cites 609.7a
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage trigger oracle
+def "Card A" oracle 49b689a3-9197-4a04-a62f-218b245d6e23
+def "Card B" oracle 09f41fac-8285-457a-bb71-8c6a93af2df9
+def "Card C" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe
+def "Card D" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Card A" as @k
+card p1 battlefield "Card B"
+card p2 battlefield "Card C" as @t
+card p1 hand "Card D" as @u
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {W}{W}{B}{B}{B}{B}{R}{R}{U}{U}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @t target p1
+p2 pass
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 cast @u target @t
+p1 pass
+p2 pass
+
+[expect]
+zone @t hand
+stack 1
+
+[actions]
+p1 activate @k
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @t

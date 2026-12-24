@@ -1,0 +1,65 @@
+# A creature attacks, and the ability that triggers names only the defending player. The attacker is returned to
+# its owner's hand. The ability refers to that player and not to the creature, so the card is no choice of a
+# source of damage (CR 609.7a).
+scenario a-real-source-pick-does-not-offer-an-attacker-when-a-trigger-names-only-the-defender
+cites 609.7a
+source cr-rule 609.7a
+seats 4
+format commander
+tag choose source damage trigger oracle
+def "Card A" oracle 49b689a3-9197-4a04-a62f-218b245d6e23
+def "Card B" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card E" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card F" oracle 627e9668-5e1c-4ab6-83f4-612a42d0afce
+
+[setup]
+card p2 battlefield "Card A" as @k
+card p2 battlefield "Card D" as @p2
+card p1 battlefield "Card F"
+card p1 battlefield "Card C" as @c
+card p1 hand "Card B" as @u
+card p1 battlefield "Card E" as @i
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {B}{B}{B}{B}{U}{U}{U}{U}{U}{U}{G}{G}{G}{G}{W}{W}{W}{W}
+mana p2 {W}{W}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+
+[expect]
+stack 1
+
+[actions]
+p1 cast @u target @c pay @i
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c hand
+stack 1
+
+[actions]
+p1 pass
+p2 activate @k pay @p2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+not-offered choose @c
