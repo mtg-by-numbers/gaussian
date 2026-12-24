@@ -518,7 +518,7 @@ seat, `EndOfCombat` the end-of-combat rows, and `Leavers(mask)` a departure's.
 
 | Shield ends when | Freed by |
 |---|---|
-| used up, or a "next time" shield used once (CR 615.8) | the `ShieldUse` fold, which frees the row when `remaining` reaches 0 ([03](03-events-journal.md), kind 50) |
+| used up, or a "next time" shield used once (CR 615.8; damage that can't be prevented stages no use of it, 615.12) | the `ShieldUse` fold, which frees the row when `remaining` reaches 0 ([03](03-events-journal.md), kind 50) |
 | its end-of-turn duration ends, "this turn" included (CR 514.2) | `control::step`'s cleanup (`wear_off`): one `ShieldEnd` per live end-of-turn row in the 514.2 batch. A shield made by a resolving effect lasts until end of turn unless its caller picks another duration |
 | its controller's next turn begins (CR 611.2b) | `control::turn`'s `ended` stage, in the batch the turn's `CeEnd` rows fill, and not at another seat's turn |
 | the combat phase ends (CR 511.3) | `control::step`'s `end_combat`, in the batch the combat removals fill |

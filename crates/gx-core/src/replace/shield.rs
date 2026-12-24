@@ -147,6 +147,17 @@ pub(super) fn use_shield_as<G: Source + ?Sized>(
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
     let n = amount(&ev);
     let used = shield_used(g, rows, at, e, chosen_amount, redirect);
+    // CR 615.12, 615.8: a "next time" shield ends when it has prevented an instance of damage. Damage
+    // that can't be prevented leaves it there, so no use is staged: any use ends it.
+    // Engine point (CR 615.12): wrong, that damage uses it up.
+    if used == 0
+        && !redirect
+        && unpreventable(Some(&ev))
+        && shield_once(g, e)
+        && !gx_state::mutant::on("unpreventable-ends-next-time-shield")
+    {
+        return Ok(0);
+    }
     let first = if shield_once(g, e) {
         rows.rows()
             .iter()

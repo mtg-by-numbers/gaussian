@@ -1,0 +1,37 @@
+# CR 615.12, 615.8: a player has a shield for the next time a source would deal damage. The source deals
+# 3 damage that can't be prevented: all of it is dealt and the shield stays. The 2 it deals after that
+# are prevented and end the shield, so the 1 that follows is dealt.
+scenario a-next-time-shield-is-not-used-up-by-unpreventable-damage
+cites 615.12
+source cr-rule 615.12
+seats 2
+format duel
+tag replace damage
+engine-only "no supported card deals damage that can't be prevented twice from one source: the damage is an op, and what it meets is the rule"
+def "Stand-in Urn" artifact
+
+[setup]
+card p1 battlefield "Stand-in Urn" as @urn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+shield p2 all once
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE_UNPREVENTABLE @urn p2 3
+
+[expect]
+life p2 17
+
+[actions]
+p1 op DEAL_DAMAGE @urn p2 2
+
+[expect]
+life p2 17
+
+[actions]
+p1 op DEAL_DAMAGE @urn p2 1
+
+[expect]
+life p2 16
