@@ -1,0 +1,31 @@
+# A cost that a replacement effect changes to nothing is still paid (CR 118.11). A real card
+# (Oracle id f002be6a-e459-49c4-b765-062e30107439) has a cost that sacrifices a whole set at once.
+# A test card keeps every permanent on the battlefield: the ability is on the stack all the same.
+scenario a-cost-that-sacrifices-every-land-replaced-by-nothing-is-paid
+cites 118.11
+source cr-rule 118.11
+seats 2
+format duel
+tag activate cost replacement oracle
+def "Card A" oracle f002be6a-e459-49c4-b765-062e30107439
+def "Card B" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p2 battlefield "Stub Drop Die" as @guard
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @object
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{W}{U}{B}{B}{R}{G}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @source 1
+
+[actions]
+p1 activate @source ability 1
+
+[expect]
+zone @object battlefield
+stack 1

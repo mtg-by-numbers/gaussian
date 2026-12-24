@@ -1,0 +1,28 @@
+# The same for a cost that sacrifices another creature of a type, beside a tap (CR 118.11): a real
+# creature (Oracle id fa602f8f-1d80-4f6d-8b8f-d1a1f36037bd) makes two mana for another Goblin, which
+# a test card keeps on the battlefield.
+scenario a-mana-ability-that-sacrifices-another-goblin-replaced-by-nothing-still-gives-its-mana
+cites 118.11
+source cr-rule 118.11
+seats 2
+format duel
+tag activate cost mana replacement sacrifice oracle
+def "Mana Maker" oracle fa602f8f-1d80-4f6d-8b8f-d1a1f36037bd
+def "Plain Victim" oracle 343ecf2f-0bbc-4840-8fb3-f5f61b26e76f
+
+[setup]
+card p2 battlefield "Stub Drop Die" as @guard
+card p1 battlefield "Mana Maker" as @source
+card p1 battlefield "Plain Victim" as @victim
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @source
+p1 choose @victim
+
+[expect]
+pool p1 2
+zone @victim battlefield

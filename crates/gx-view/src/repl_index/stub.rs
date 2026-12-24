@@ -481,6 +481,19 @@ stubs! {
         class: class::CANT,
         ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::SELF)
     }];
+    /// "If a permanent would be put into a graveyard, it stays instead": a replacement by nothing
+    /// (CR 118.11, 614.6), not a "can't" (test card set only).
+    DROP_DIE = 0xF615, "Stub Drop Die" => [ReplDef {
+        zq: 1 << ZoneClass::Die as u16,
+        ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::ANY)
+    }];
+    /// "If a card would be discarded, it stays instead": the same for a discard (CR 118.11, 614.6;
+    /// test card set only).
+    DROP_DISCARD = 0xF616, "Stub Drop Discard" => [ReplDef {
+        zq: 1 << ZoneClass::ToGraveyard as u16,
+        qualifier: qual::DISCARDED,
+        ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::ANY)
+    }];
     /// "Skip each opponent's steps" (a `StepBegin` drop affecting opponents,
     /// CR 800.4h, 800.4j, 614.10).
     SKIP_OPPONENT_STEP = 0xF800, "Stub Skip Opponent Step" => [
