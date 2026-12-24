@@ -105,7 +105,7 @@ address.
 |---|---|---|
 | `R-OFF-1` | an answer taken from a posed list is applied without an engine error | after every `apply` |
 | `R-OFF-3` | a decision whose answers cannot differ is not posed (CR 608.2d); report only | every posed decision |
-| `R-OFF-4` | a posed list is not empty and repeats no answer | every posed decision |
+| `R-OFF-4` | a posed list is not empty (clause 1) and repeats no answer (2); no cast, activation or trigger had to be ended because a question of its announcement had no answer (3, CR 601.2, 603.3d, 707.10c, 734.1) | every posed decision; clause 3 where such a question would be asked (`control::no_answer`) |
 | `R-ZON-1` | every live object is in exactly one zone list, and each list entry is live in that zone (CR 400.1); each seat keeps its number of cards | every check |
 | `R-SBA-1` | no state-based condition holds (CR 704.5a, 704.5b, 704.5c, 704.5d, 704.5f, 704.5g, 704.5i, 704.5q, 704.6c, and of 704.5m the half "an Aura attached to nothing": whether its host is a legal one is not checked) | a priority decision. The clauses over permanents (704.5f, g, i, m, q) need `chars` fresh; when it is stale they are not made and `R-MON-1` counts the check. The loss clauses (704.5a to c, 704.6c) are made at every priority decision: with the replacement index fresh, its can't-lose seats are excused; with it stale (the engine reads it only for a loss it saw), a loss that holds is a finding unless some object could drop a loss, and then `R-MON-2` counts it. The token clause (704.5d) reads the store alone |
 | `R-SBA-2` | a seat that left owns nothing, controls nothing and is asked nothing (CR 800.4a) | every posed decision |
@@ -139,7 +139,7 @@ Every blocking clause is shown able to fire, in one of two tests. The `monitors`
 clause must see the wrong engine, and the real engine must pass the same scenario and break
 nothing. No registered wrong engine reaches the other clauses on a scenario without real cards
 (`R-ZON-1` clauses 1 to 4, the loyalty clause of `R-SBA-1`, `R-DOM-1` clauses 1 to 5, the blocker
-clause of `R-CMB-1`, the repeated answer of `R-OFF-4`): most would need a corrupted zone list or
+clause of `R-CMB-1`, clauses 1 and 2 of `R-OFF-4`): most would need a corrupted zone list or
 stored field, and the engine points change decisions, not storage. `gx-core`'s `monitor_clauses`
 test shows those on a position the real engine made, broken by one store write that no event
 carried, and checks that the unbroken position breaks nothing. It is a weaker proof than a wrong

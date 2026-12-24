@@ -404,6 +404,27 @@ fn skip_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(!found)
 }
 
+/// Removes the triggered ability whose mode, target or share the frame `f` asks for
+/// (CR 603.3c, 603.3d); false (no change) when `f` orders triggers.
+#[cold]
+pub(in crate::control) fn take_off<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<bool, StepError> {
+    if f.pc < MODE_PC {
+        return Ok(false);
+    }
+    let Some((o, _, _)) = top(cx) else {
+        return Ok(false);
+    };
+    removed(cx, f, o).map(|_| true)
+}
+
 /// Pops the ability `o` off the stack and puts the frame back at ordering, the
 /// pop and the pc reset all or nothing (D4), as `put`'s rows are.
 /// A stall between them under an open mark

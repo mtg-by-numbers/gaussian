@@ -313,6 +313,15 @@ fn the_real_position_breaks_nothing_and_each_store_break_trips_its_clause() {
     }
 }
 
+/// A question with no answer, whatever it asks.
+#[test]
+fn a_question_without_an_answer_is_seen() {
+    let (w, _, d) = W::new(71, &[]);
+    let empty = Decision { count: 0, ..d };
+    assert!(!has(&w.notes(&d, &[7]), "R-OFF-4", 1));
+    assert!(has(&w.notes(&empty, &[]), "R-OFF-4", 1));
+}
+
 /// A legal list that holds one answer twice.
 #[test]
 fn a_repeated_answer_is_seen() {

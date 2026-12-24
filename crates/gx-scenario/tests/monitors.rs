@@ -26,7 +26,7 @@ const KILLS: &[(&str, &str, &str, u8)] = &[
         "CastSourceReadsFaceDown",
         "406/a-face-down-exiled-card-is-checked-and-targeted-as-the-spell.scn",
         "R-OFF-4",
-        1,
+        3,
     ),
     (
         "ActivationNotOnStack",
