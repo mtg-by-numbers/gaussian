@@ -5,6 +5,8 @@
 
 mod counted;
 
+pub(in crate::control) use counted::lasting;
+
 use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
@@ -195,13 +197,33 @@ pub(in crate::control) fn sources<
 }
 
 /// Whether a cost in `a` takes something away, more than taps it.
-fn gives_up(a: &Asked) -> bool {
+pub(in crate::control) fn gives_up(a: &Asked) -> bool {
     if counted::taken_to_stay() {
         return false;
     }
     let q = a.facts();
     let away = |t: &Take| t.n != 0 && t.how != How::Tap;
     q.own.iter().any(away) || q.uses.iter().any(|u| u.leaves || u.takes.iter().any(away))
+}
+
+/// Whether some way to pay takes or gives life, and an effect puts something else in its place (CR
+/// 614.1a): cards that are milled or exiled, say.
+pub(in crate::control) fn life_replaced<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &Asked,
+) -> bool {
+    let kinds = [
+        EventKind::DamageDealt,
+        EventKind::LoseLife,
+        EventKind::GainLife,
+    ];
+    let life = |u: &Use| u.life != 0 || u.hurts != 0 || u.gives != 0;
+    a.facts().uses.iter().any(life) && kinds.into_iter().any(|k| tap::watched(cx, k))
 }
 
 /// The mana abilities of `seat`; `true` when one counts the board and none gives life. With `reads` those are read

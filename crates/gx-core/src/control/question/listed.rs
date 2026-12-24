@@ -7,7 +7,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::{Ctx, GameStore, activate, cast};
-use super::{Asked, Skip, begin, finish};
+use super::{Asked, Skip, begin, finish, from_yard};
 use crate::legal::operand::{Action, decode};
 
 /// The payment of the cast or activation `code` as a question, its cost paid the `way`-th way
@@ -20,7 +20,9 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Asked, Skip> {
     let mut a = Asked::new();
     begin(cx, seat, &mut a)?;
-    match decode(code) {
+    let play = decode(code);
+    a.fresh = !matches!(play, Action::Cast { slot, .. } if from_yard(cx, slot));
+    match play {
         Action::Cast {
             slot,
             face,
