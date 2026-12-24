@@ -88,7 +88,7 @@ fn among_graveyards(ckind: u8) -> bool {
 fn add_graveyards<G: EmitStore>(g: &mut G, ask: &mut [u64]) {
     let n = g.regions().n;
     for z in (0..n).map(zone::graveyard).chain([zone::exile(n)]) {
-        let more = asked(g, false, z);
+        let more = asked(g, None, z);
         ask.iter_mut().zip(more).for_each(|(w, m)| *w |= m);
     }
 }
@@ -167,9 +167,13 @@ pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 }
 
 /// The slots a pick list asks its filter of, as a set: the cards of zone
-/// `field`, from the zone's own list, or with `sources` every object of the zones
+/// `field`, from the zone's own list, or with `sources` (the program) every object of the zones
 /// a source of damage is in (CR 120.7, 609.7a).
-fn asked<G: EmitStore>(g: &mut G, sources: bool, field: u8) -> [u64; SLOT_WORDS / 2] {
+fn asked<G: EmitStore>(
+    g: &mut G,
+    sources: Option<&dyn gx_view::derive::Program>,
+    field: u8,
+) -> [u64; SLOT_WORDS / 2] {
     let mut ask = [0u64; SLOT_WORDS / 2];
     let r = g.regions();
     let mut note = |i: usize| {
@@ -177,7 +181,7 @@ fn asked<G: EmitStore>(g: &mut G, sources: bool, field: u8) -> [u64; SLOT_WORDS 
             *w |= 1 << (i % 64);
         }
     };
-    if sources {
+    if let Some(prog) = sources {
         let all = r.slots.iter().enumerate();
         all.filter(|(_, sl)| super::mixed::source_zone(sl, r.n))
             .for_each(|(i, _)| note(i));
@@ -193,6 +197,9 @@ fn asked<G: EmitStore>(g: &mut G, sources: bool, field: u8) -> [u64; SLOT_WORDS 
             links: r.links,
             links_free: r.links_free,
             choices: r.choices,
+            lki: r.lki,
+            lki_free: r.lki_free,
+            prog,
             n: r.n,
         };
         super::mixed::referred(&refs).for_each(&mut note);
@@ -279,7 +286,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     // CR 608.2h: the values the routine computed before the choice.
     crate::filter_cx::regs::fill_frame(cx, &mut fcx, f, dest);
-    let mut ask = asked(cx.g, sources, field);
+    let mut ask = asked(cx.g, sources.then_some(prog), field);
     // CR 608.2c, 400.3: a choice among the cards a set register holds reads
     // every graveyard, as its picks may lie in any of them.
     if among_graveyards(own) {

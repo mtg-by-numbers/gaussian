@@ -3,6 +3,7 @@
 
 use gx_prog::op;
 use gx_state::event::EmitStore;
+use gx_state::store::ObjRef;
 use gx_state::zone;
 use gx_view::chars;
 use gx_view::derive::View;
@@ -153,8 +154,53 @@ pub(super) fn quality<G: EmitStore + ?Sized>(
 /// The land bit of `chars::types` (CR 305).
 const LAND: u16 = 1 << 8;
 
+/// Whether the choice of `chosen` stood for the departed object `src`, which now deals the damage
+/// (CR 609.7a, 609.7b, 603.10a). An object that had left could be chosen only because something on the
+/// stack or waiting still referred to it, and the choice then names the card where it lies (`control::choose::mixed`).
+/// So `src` is an earlier object of the same card (CR 400.7), and the card was no permanent and no spell
+/// when it was chosen: that would have been a choice of the permanent or the spell itself.
+#[cold]
+#[inline(never)]
+fn stood_for<G: EmitStore + ?Sized>(g: &mut G, chosen: u32, src: u32) -> bool {
+    use gx_state::zone::status::{COPY, TOKEN};
+    let (c, o) = (ObjRef::from_u32(chosen), ObjRef::from_u32(src));
+    // Later incarnations count up: a card that came back after the choice is a new object, not the
+    // one that was chosen.
+    let age = c.incarnation.wrapping_sub(o.incarnation);
+    // Engine point (CR 609.7a): wrong, only the card as it was chosen is the source.
+    if src < crate::exec::SEAT_LIMIT
+        || c.slot != o.slot
+        || age == 0
+        || age > u16::MAX / 2
+        || gx_state::mutant::on("shield-forgets-whom-the-choice-stood-for")
+    {
+        return false;
+    }
+    let r = g.regions();
+    let itself = |z: u8| z == zone::battlefield(r.n) || z == zone::stack(r.n);
+    // A token, a copy or an ability may have taken the slot of something else.
+    let Some(s) = r
+        .slots
+        .get(usize::from(c.slot))
+        .filter(|s| s.stack_source == 0 && s.status & (TOKEN | COPY) == 0)
+    else {
+        return false;
+    };
+    if s.incarnation == c.incarnation {
+        return !itself(s.zone);
+    }
+    // The card has moved on since it was chosen. What it was then is known by the last-known-information
+    // row of `src`, when it was the first thing `src` became.
+    let first = zone::next_incarnation(o.incarnation) == c.incarnation;
+    first
+        && r.lki
+            .iter()
+            .enumerate()
+            .any(|(k, l)| l.old == src && !zone::bit(r.lki_free, k) && !itself(l.to))
+}
+
 /// Whether damage source `src` is the one the chosen-source shield row
-/// `shield` names (CR 615.6, 400.7) and still has a property the row asks for
+/// `shield` names (CR 615.6, 400.7), or the departed one it stands for ([`stood_for`]), and still has a property the row asks for
 /// (CR 615.9, 609.7b): else nothing is prevented and the shield is not used.
 pub(super) fn chosen<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -166,7 +212,9 @@ pub(super) fn chosen<G: EmitStore + ?Sized>(
         return false;
     }
     let row = g.regions().shields.get(usize::from(shield)).copied();
-    let Some(sh) = row.filter(|sh| sh.source != 0 && sh.source == src) else {
+    let Some(sh) =
+        row.filter(|sh| sh.source != 0 && (sh.source == src || stood_for(g, sh.source, src)))
+    else {
         return false;
     };
     let props = (sh.source_filter >> op::SHIELD_PROPS_SHIFT) as u8;

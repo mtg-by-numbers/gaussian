@@ -327,8 +327,8 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     let Some(src) = source(ev) else {
         return false;
     };
-    // CR 615.6, 400.7: a chosen-source plain shield matches only the exact
-    // source incarnation recorded in its shield row's `source` field.
+    // CR 615.6, 400.7, 609.7a: a chosen-source plain shield matches only the
+    // source its shield row records, or the departed object it stands for.
     if e.source_filter == filter::SHIELD_SOURCE {
         // Engine point (CR 615.6, 614.9; wrong): a redirect shield takes any source.
         if gx_view::repl_index::permanent::is_damage_to(e.routine)

@@ -169,6 +169,12 @@ pub(super) struct Refs<'a> {
     pub links_free: &'a [u32],
     /// The choices pool, which holds the group word of a triggered ability on the stack.
     pub choices: &'a [u32],
+    /// The last-known-information rows, which the group of an event names once an object of it has left,
+    /// and their free mask (set bit = free row).
+    pub lki: &'a [gx_state::store::d01_store_identity_zones::Lki],
+    pub lki_free: &'a [u32],
+    /// The program, which holds the text of a triggered ability on the stack.
+    pub prog: &'a dyn gx_view::derive::Program,
     /// Seats in the game.
     pub n: usize,
 }
@@ -213,6 +219,96 @@ fn used(free: &[u32], k: usize) -> bool {
     free.get(k / 32).is_some_and(|w| w & (1 << (k % 32)) == 0)
 }
 
+/// The slot of the object that entry `t` of an event's group names: the object itself, or, once it has
+/// left the zone it was in, the one its last-known-information row was taken from (CR 603.10a, 609.7a).
+fn member(r: &Refs<'_>, t: gx_state::store::ObjRef) -> Option<usize> {
+    if t.incarnation == 0 {
+        departed(r, usize::from(t.slot))
+    } else {
+        held(r.slots, t.to_u32())
+    }
+}
+
+/// The slot of the object that last-known-information row `row` was taken from ([`held`]).
+fn departed(r: &Refs<'_>, row: usize) -> Option<usize> {
+    // Engine point (CR 609.7a): wrong, an object of the event that has left is forgotten.
+    if gx_state::mutant::on("source-pick-forgets-a-departed-event-object") {
+        return None;
+    }
+    let l = r.lki.get(row).filter(|_| used(r.lki_free, row))?;
+    held(r.slots, l.old)
+}
+
+/// The slot of the object whose departure triggered the ability in slot `a`, when its text goes on with
+/// that card ("return it", `FOLLOW`; CR 400.7, 603.10a). Such a text holds no group: it reads the
+/// last-known-information row the ability keeps in `cast_x`.
+fn followed(r: &Refs<'_>, a: &Slot) -> Option<usize> {
+    use gx_prog::op::{FOLLOW_SUBJECT, Instr, Opcode};
+    let triggered = a.stack_source != 0
+        && a.cast_flags & gx_state::event::push_ability::ACTIVATED == 0
+        && gx_state::event::emit::ability_host_row(a).is_none();
+    let row = usize::from(a.cast_x.checked_sub(1).filter(|_| triggered)?);
+    let t = r.prog.trigger_by_routine(a.stack_ability)?;
+    let reads = t.effect.ops.iter().any(|op| {
+        op.is(Opcode::Follow)
+            && Instr::decode(*op).is_ok_and(|i| i.args.get(1) == Some(&FOLLOW_SUBJECT))
+    });
+    reads.then(|| departed(r, row)).flatten()
+}
+
+/// Whether the triggered ability in slot `a` holds the objects of its event though its text refers to none
+/// of them (CR 603.2c, 609.7a): it only counts them ("that many"), or only asks which player they attack
+/// ([`asks_defender`]). A text that goes through them one by one for anything else, or names the event's
+/// object in a filter, refers to them.
+fn refers_to_none(prog: &dyn gx_view::derive::Program, a: &Slot) -> bool {
+    use gx_prog::op::{Arg, Instr, Opcode};
+    // Engine point (CR 609.7a): wrong, what a trigger only counts is offered.
+    if gx_state::mutant::on("source-pick-offers-what-a-trigger-counts") {
+        return false;
+    }
+    let Some(t) = prog.trigger_by_routine(a.stack_ability) else {
+        return false;
+    };
+    let (mut holds, mut names) = (false, false);
+    for (at, op) in t.effect.ops.iter().enumerate() {
+        let count = op.is(Opcode::Count);
+        if !(count || op.is(Opcode::ForEachObj)) {
+            continue;
+        }
+        let f = Instr::decode(*op).ok().and_then(|ins| match ins.args {
+            [_, Arg::Imm(k), _] => t.effect.consts.get(usize::from(k)..),
+            _ => None,
+        });
+        let Some(f) = f.and_then(pf::Filter::decode) else {
+            continue;
+        };
+        let reads_none = count || asks_defender(t.effect.ops, at);
+        holds |= reads_none && f.is_event_group();
+        names |= (!reads_none && f.is_event_group()) || f.reads_event_object();
+    }
+    holds && !names
+}
+
+/// Whether the loop at `at` of `ops` only reads which player its members attack: the defending player is
+/// what the text names, not the attacker (CR 508.5, 609.7a).
+fn asks_defender(ops: &[gx_prog::op::d02_ir_program_filters::Op], at: usize) -> bool {
+    use gx_prog::op::{Arg, Instr, Opcode};
+    // Engine point (CR 609.7a): wrong, the attacker of a trigger that names the defending player is offered.
+    if gx_state::mutant::on("source-pick-offers-whose-defender-is-named") {
+        return false;
+    }
+    let ins = |i: usize| ops.get(i).and_then(|op| Instr::decode(*op).ok());
+    let (Some(head), Some(get), Some(next)) = (ins(at), ins(at + 1), ins(at + 2)) else {
+        return false;
+    };
+    let [member, _, end] = head.args;
+    get.op == Opcode::Get
+        && get.args.get(1) == Some(&member)
+        && get.args.get(2) == Some(&Arg::Imm(u16::from(pf::prop::DEFENDING)))
+        && next.op == Opcode::Next
+        && end == Arg::Imm(at as u16 + 3)
+}
+
 /// The slots of objects an object waiting to act refers to, besides the
 /// [`source_zone`] ones, that are still in a zone (CR 609.7a: "any object
 /// referred to by an object on the stack, by a replacement or prevention effect
@@ -241,9 +337,9 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
         (first..first + k).filter_map(|j| r.targets.get(j).and_then(|t| held(r.slots, t.to_u32())))
     });
     // The objects a triggered ability on the stack took with it: a delayed trigger's own, or the
-    // group of its event, which it holds only when its text reads it (`this::GROUP`).
-    // An event object that has left its zone since is held as last known information, and is not
-    // found here.
+    // group of its event, which it holds only when its text reads it (`this::GROUP`). An event object
+    // that has left its zone since is found by its last-known-information row ([`member`]); one that the
+    // text only counts, or whose defender it names, is none it refers to ([`refers_to_none`]).
     // Engine point (CR 609.7a): wrong, none of them is offered.
     let groups = !gx_state::mutant::on("source-pick-ignores-a-stack-group");
     let on_stack = r.slots.iter().enumerate();
@@ -252,9 +348,15 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
             .then(|| gx_state::event::emit::ability_group(r.slots, r.choices, si))
             .flatten()
             .and_then(|(at, _)| gx_state::event::stack_word::run(at))
+            .filter(|_| !refers_to_none(r.prog, a))
             .unwrap_or((0, 0));
-        (first..first + k).filter_map(|j| r.targets.get(j).and_then(|t| held(r.slots, t.to_u32())))
+        (first..first + k).filter_map(|j| r.targets.get(j).and_then(|&t| member(r, t)))
     });
+    let followed = r
+        .slots
+        .iter()
+        .filter(move |a| groups && a.zone == zone::stack(n))
+        .filter_map(|a| followed(r, a));
     let shields = r.shields.iter().enumerate().filter_map(|(k, sh)| {
         let once = sh.flags & gx_state::event::emit::shield_flag::ONCE != 0;
         let named = matches!(
@@ -282,6 +384,7 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
     });
     src.chain(targets)
         .chain(group)
+        .chain(followed)
         .chain(shields)
         .chain(delayed)
         .chain(several)
