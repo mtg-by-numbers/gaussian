@@ -1,6 +1,7 @@
 //! Tests of what a question reads from a graveyard cost (CR 108.2, 601.2a, 702.138a).
 
 use super::*;
+use gx_state::event::mana as unit_word;
 
 const CARD: u128 = 1 << (sig::STATUS + is::CARD);
 
@@ -49,4 +50,87 @@ fn another_card_is_any_card_for_a_spell_only() {
     let mut me = f;
     me.atoms[0].cmp = cmp::EQ;
     assert!(!any_card(&me, true));
+}
+
+/// Six creatures with "{T}, tap another creature: one mana", and `left` of them left for the
+/// play, whose cost is `generic`: some work for the judge.
+fn pairs(left: u8, generic: u8) -> Asked {
+    let mut a = Asked::new();
+    for obj in 0..6 {
+        a.obj(u16::from(obj) + 7).unwrap();
+        let another = Take {
+            from: 0b111111 & !(1 << obj),
+            n: 1,
+            how: How::Tap,
+        };
+        let green = unit_word::word(unit_word::key(0, 4, unit_word::GENERIC), 1);
+        let add = Yield {
+            words: [green, 0],
+            ..Yield::default()
+        };
+        a.add_use(Use {
+            obj,
+            tap: true,
+            most: 1,
+            takes: [another, Take::default()],
+            add,
+            ..Use::default()
+        })
+        .unwrap();
+    }
+    let own = Take {
+        from: 0b111111,
+        n: left,
+        how: How::Tap,
+    };
+    a.add_own(own).unwrap();
+    a.set_total([0, 0, 0, 0, 0, 0, 0, generic], 0);
+    a
+}
+
+#[test]
+fn equal_objects_have_the_same_answer_and_others_are_not_taken_for_equal() {
+    let mut a = pairs(1, 2);
+    // The last can tap for nothing: it is not like the others, but still pays for them.
+    a.uses[5].most = 0;
+    for x in 0..6 {
+        for y in 0..6 {
+            assert_eq!(a.equals(x, y), x == y || x < 5 && y < 5, "{x} {y}");
+            let gone = |i: usize| Change {
+                gone: 1 << i,
+                ..Change::default()
+            };
+            if a.equals(x, y) {
+                assert_eq!(a.says(&gone(x)), a.says(&gone(y)));
+            }
+        }
+    }
+    // Any one thing that tells two of them apart.
+    let mut others = [(); 6].map(|()| pairs(1, 2));
+    others[0].q.tapped = 1;
+    others[1].q.gone = 1;
+    others[2].own[0].from ^= 1;
+    others[3].strays = 1;
+    others[4].limits[0] = 7;
+    others[5].uses[2].takes[0].from ^= 1;
+    for (i, b) in others.iter().enumerate() {
+        assert!(!b.equals(0, 1), "{i}");
+        assert!(b.equals(3, 4), "{i}");
+    }
+}
+
+#[test]
+fn a_share_of_the_work_never_makes_a_wrong_answer() {
+    let none = Change::default();
+    let mut unknown = 0;
+    for (left, generic) in (0..7).flat_map(|l| (0..5).map(move |g| (l, g))) {
+        let a = pairs(left, generic);
+        for n in [1, 6, 4096] {
+            match a.share(n).says(&none) {
+                Answer::Unknown(_) => unknown += 1,
+                said => assert_eq!(said, a.says(&none), "{left} {generic} {n}"),
+            }
+        }
+    }
+    assert!(unknown > 0, "the smallest share runs out");
 }

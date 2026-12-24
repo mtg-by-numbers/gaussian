@@ -661,7 +661,7 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 }
 
 /// The candidates the cost decision of `f` does not list, since no payment is left after
-/// them ([`super::tap_cost::pick`]; CR 601.2g, 118.3).
+/// them ([`super::tap_cost::pick`], [`super::sacrifice::judged::dead`]; CR 601.2g, 118.3).
 pub(super) fn dead_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -670,9 +670,11 @@ pub(super) fn dead_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     match chosen_leg(cx, f, ab) {
         Some((l, part)) if l.kind == leg::TAP_UNTAPPED => {
             let done = picked(cx, f, &l, part);
-            super::tap_cost::pick::dead(cx, f, ab, done)
+            let dead = super::tap_cost::pick::dead(cx, f, ab, done)?;
+            super::sacrifice::judged::dead(cx, f, (ab, &l), dead)
         }
-        _ => Ok(None),
+        Some((l, _)) => super::sacrifice::judged::dead(cx, f, (ab, &l), None),
+        None => Ok(None),
     }
 }
 

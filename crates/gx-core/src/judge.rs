@@ -46,6 +46,8 @@ pub const BUDGET: u16 = 256;
 /// Steps a plan may hold.
 pub const STEPS: usize = USES + 2 * OBJS;
 
+pub(crate) use search::WORK;
+
 /// What a cost does to an object it takes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum How {
@@ -379,11 +381,29 @@ fn endless(q: &Question<'_>, u: &Use) -> bool {
     !bound && fee_of(q, u).is_some()
 }
 
+/// Whether objects `x` and `y` of `q` can change places in every payment: what is said of a payment
+/// without the one holds without the other.
+pub(crate) fn alike(q: &Question<'_>, x: usize, y: usize) -> bool {
+    let block = |x: usize| {
+        let mine = |u: &&Use| usize::from(u.obj) == x;
+        let first = q.uses.iter().position(|u| mine(&u)).unwrap_or(0);
+        (x, (first, q.uses.iter().filter(mine).count()))
+    };
+    let both = |s: u32| s >> x & 1 == s >> y & 1;
+    x < OBJS && y < OBJS && both(q.gone) && search::equal(q, block(x), block(y))
+}
+
 /// Whether `q` can be paid, and into `plan` how (CR 601.2g, 601.2h, 605.3a). `plan` is only
 /// meaningful after a yes, but for [`Plan::leaves`] and [`Plan::nodes`].
 pub fn judge(q: &Question<'_>, plan: &mut Plan) -> Answer {
-    match once(q, search::WORK, plan) {
-        Answer::Unknown(w @ (Why::Budget | Why::Order)) => by_colour(q, plan, w),
+    judge_in(q, WORK, plan)
+}
+
+/// [`judge`] with a search that spends at most `work` ([`WORK`]), for a caller that asks several
+/// questions at once.
+pub(crate) fn judge_in(q: &Question<'_>, work: u32, plan: &mut Plan) -> Answer {
+    match once(q, work, plan) {
+        Answer::Unknown(w @ (Why::Budget | Why::Order)) => by_colour(q, work, plan, w),
         a => a,
     }
 }
@@ -392,7 +412,7 @@ pub fn judge(q: &Question<'_>, plan: &mut Plan) -> Answer {
 /// ability for each type: that has more to try, but a type fixed early rules more out.
 #[cold]
 #[inline(never)]
-fn by_colour(q: &Question<'_>, plan: &mut Plan, why: Why) -> Answer {
+fn by_colour(q: &Question<'_>, work: u32, plan: &mut Plan, why: Why) -> Answer {
     let (mut uses, mut of, mut n) = ([Use::default(); USES], [0u8; USES], 0);
     for (i, u) in q.uses.iter().enumerate() {
         let once = u.tap || u.leaves;
@@ -411,7 +431,7 @@ fn by_colour(q: &Question<'_>, plan: &mut Plan, why: Why) -> Answer {
         return Answer::Unknown(why);
     }
     let uses = uses.get(..n).unwrap_or(&[]);
-    let a = once(&Question { uses, ..*q }, search::WORK / 2, plan);
+    let a = once(&Question { uses, ..*q }, work / 2, plan);
     plan.leaves = plan.leaves.saturating_add(leaves);
     plan.nodes = plan.nodes.saturating_add(nodes);
     let len = usize::from(plan.len);

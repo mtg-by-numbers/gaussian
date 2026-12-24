@@ -486,7 +486,7 @@ fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// does, so the units spent are the ones the total needs least; for a larger
 /// generic cost that leaves one or two units, the first way to choose the
 /// units it leaves ([`keep_way`]).
-fn ways(
+pub(super) fn ways(
     ab: &Ability<'_>,
     (pool, admit): (&[u32; unit::CELLS], u128),
     pays: &dyn Fn(&[u16; unit::CELLS]) -> bool,

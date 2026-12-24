@@ -1,29 +1,154 @@
-//! `gx-core::control::question::ask`: what callers ask the payment judge about a payment as it
-//! stands, and after one more mana ability (CR 601.2g, 601.2h, 602.2b).
+//! `gx-core::control::question::ask`: what a payment that has begun asks of the payment judge
+//! (CR 601.2g, 601.2h, 602.2b, 605.3a, 734.1; #6704, #6734).
 //!
-//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Dead ends".
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
 use super::*;
-use crate::judge::NO_LIMIT;
+use crate::judge::{MANY, NO_LIMIT};
 
-/// What the judge says about the payment frame `f` stands in; `None` when it is not asked. A yes
-/// counts only while no mana ability in the question costs mana itself: the engine chooses which
-/// unit pays for that one, and can spend the one the judge's plan needs (CR 601.2g, 605.3a).
+/// The engine points that break the walk or its second tries where the judge knows better. While
+/// one is on the judge is not asked, so that its scenario still tests the walk.
+#[cfg(debug_assertions)]
+const WALK: &[&str] = &[
+    "cast-cost-leg-asks-one-walk",
+    "declared-attacker-always-taps-others",
+    "declared-attacker-pays-nothing",
+    "hand-leg-keeps-one-more",
+    "life-spent-on-mana-that-cannot-pay",
+    "multi-unit-helper-unpaired",
+    "outer-source-offered",
+    "own-cost-card-type-classes-dropped",
+    "pay-window-each-unit-source-unread",
+    "pay-window-lone-sibling-hidden",
+    "pay-window-short-walk-unsaid",
+    "pay-window-tapped-helper-is-gone",
+    "pay-window-tapped-source-is-gone",
+    "sac-outlet-spends-self-sac-source",
+    "self-sac-shared-cost-untraded",
+    "tap-alt-never-walked",
+    "tap-pair-skips-own-tapped",
+    "tap-pay-either-or-untapped-mana",
+    "tap-pay-kept-supply-unchecked",
+    "tap-pay-leg-keeps-walk-victim",
+    "tap-pay-mana-by-source-left-out",
+    "tap-pay-mixes-capped",
+    "tap-pay-supply-by-printed-cost",
+    "tap-pick-counts-the-source",
+    "tap-pick-given-source-unjudged",
+    "tap-pick-lists-every-permanent",
+    "tapless-tap-leg-never-paired",
+];
+#[cfg(not(debug_assertions))]
+const WALK: &[&str] = &[];
+
+/// Whether the judge stands down for a wrong engine of the walk ([`WALK`]).
+#[inline(always)]
+pub(in crate::control) fn stands_down() -> bool {
+    gx_state::mutant::one_of(WALK)
+}
+
+/// Whether the judge surely says that the payment of frame `f` can no longer be made: its window
+/// then offers to give it up, whatever the walk counts (CR 601.2h, 734.1).
 #[cold]
 #[inline(never)]
-pub(in crate::control) fn said<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn cannot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> Option<Answer> {
-    let asked = window(cx, f, Yield::default()).ok()?;
-    let said = asked.says(&Change::default());
-    let fee = asked.facts().uses.iter().any(|u| u.fee != 0);
-    // Engine point (wrong): the yes hides the way out all the same.
-    let trusted = !fee || gx_state::mutant::on("pay-window-yes-beside-a-fee");
-    (said != Answer::Yes || trusted).then_some(said)
+) -> bool {
+    // Engine point (wrong): the walk decides alone.
+    if stands_down() || gx_state::mutant::on("pay-window-lost-payment-not-left") {
+        return false;
+    }
+    let asked = window(cx, f, Yield::default());
+    asked.is_ok_and(|a| a.says(&Change::default()) == Answer::No)
+}
+
+/// Which of the slots `of`, objects a mana ability's cost could take, surely lose the payment of
+/// frame `f` (CR 601.2g, 602.2b, 118.3); `None` where that is not known, or no object is better than
+/// another. The ability adds `to_come` and its cost `hand` does `how` to the object. That this cost
+/// takes more objects is left out, so only a no counts ([`Partial`]). An object that the question
+/// does not name loses nothing here, nor does one whose going could turn a mana ability on or change
+/// it ([`holding`]). Equal objects ([`Asked::equals`]) are asked about once.
+pub(in crate::control) fn lost_with<J: Journal, L, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    to_come: Yield,
+    (hand, how): (&Hand, How),
+    of: &[u32; SLOT_WORDS],
+) -> Option<[u32; SLOT_WORDS]>
+where
+    L: FullLog + ?Sized,
+{
+    let a = window_with(cx, f, to_come, Some(hand)).ok()?;
+    let taps = how == How::Tap;
+    let holding = if taps || !hand.read() {
+        [0; SLOT_WORDS]
+    } else {
+        holding(cx).ok()?
+    };
+    let all: u32 = of.iter().map(|w| w.count_ones()).sum();
+    let mut left = a.bits(|s| hand::has(of, s) && !hand::has(&holding, s));
+    let every = left.count_ones() == all;
+    // One object of each group of equal ones, and the group.
+    let (mut groups, mut n) = ([(0u8, 0u32); OBJS], 0usize);
+    while left != 0 {
+        let x = left.trailing_zeros() as usize;
+        let same = (x..OBJS).filter(|&y| left >> y & 1 != 0 && (x == y || a.equals(x, y)));
+        let same = same.fold(0u32, |m, y| m | 1 << y);
+        left &= !same;
+        *groups.get_mut(n)? = (x as u8, same);
+        n += 1;
+    }
+    // All are lost, or none is.
+    if every && n < 2 {
+        return None;
+    }
+    let (mut lost, p) = ([0; SLOT_WORDS], a.share(n as u32).partial());
+    for &(x, same) in groups.iter().take(n) {
+        let it = 1 << x;
+        let after = Change {
+            tapped: if taps { it } else { 0 },
+            gone: if taps { 0 } else { it },
+            ..Change::default()
+        };
+        if p.says(&after) == Answer::No {
+            let slots = p.0.objs.iter().enumerate().take(p.0.k);
+            for (_, &slot) in slots.filter(|(y, _)| same >> y & 1 != 0) {
+                hand::mark(&mut lost, slot);
+            }
+        }
+    }
+    Some(lost)
 }
 
 impl Asked {
+    /// Whether objects `x` and `y` can change places in every payment, in all that an answer reads.
+    pub(super) fn equals(&self, x: usize, y: usize) -> bool {
+        let both = |s: u32| s >> x & 1 == s >> y & 1;
+        let limited = |x: usize| {
+            let of = self.uses.iter().zip(&self.limits).take(self.n);
+            of.filter(move |(u, _)| usize::from(u.obj) == x)
+                .map(|(_, l)| *l != 0)
+        };
+        both(self.strays)
+            && limited(x).eq(limited(y))
+            && crate::judge::alike(&self.question(), x, y)
+    }
+
+    /// The question with ability `ability` as the only one the permanent in `slot` has.
+    pub(in crate::control) fn only(mut self, slot: u16, ability: u8) -> Self {
+        let rows = self.uses.iter_mut().zip(&self.rows).take(self.n);
+        for (u, by) in rows.filter(|(u, _)| self.objs.get(usize::from(u.obj)) == Some(&slot)) {
+            if u.tag == MANY && by.contains(&ability) {
+                let types = by.iter().enumerate().filter(|(_, b)| **b == ability);
+                u.add.mask &= types.fold(0, |m, (t, _)| m | 1 << t);
+            } else if u.tag != ability {
+                u.most = 0;
+            }
+        }
+        self
+    }
+
     /// Whether nothing pays any more once `ability` of the permanent in `slot` is activated,
     /// whichever object its cost takes. `false` too when that is not known: it costs mana, takes
     /// more than one object, adds a unit whose type is picked, has a limit of its own, or gives up

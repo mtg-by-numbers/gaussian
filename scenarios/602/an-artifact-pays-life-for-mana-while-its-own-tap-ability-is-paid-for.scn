@@ -1,0 +1,44 @@
+# The mana abilities of a source can be activated while its own ability is paid for, as long as
+# what that ability costs is left (CR 602.2b, 601.2g): it is tapped last (CR 601.2h). An artifact
+# makes {B} for 2 life, and gains life for {1}{B}{G} and {T}. A creature makes {G}; a land makes
+# {C}, or {B}{B} for a creature that is sacrificed. The payer who keeps the creature makes the {B}
+# with the artifact, so the window offers it.
+scenario an-artifact-pays-life-for-mana-while-its-own-tap-ability-is-paid-for
+cites 602.2b 601.2g
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana life
+def "Blood Idol" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 2 activated {1}{B}{G}{T} "GAIN_LIFE ctx.controller, #3; RET"
+def "Bone Spire" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost sacrifice 1 "creature"
+def "Moss Elder" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Blood Idol" as @idol
+card p1 battlefield "Bone Spire" as @spire
+card p1 battlefield "Moss Elder" as @moss
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @idol 1
+
+[actions]
+p1 activate @idol ability 1
+
+[expect]
+decision p1 choose
+offered activate @idol 0
+
+[actions]
+p1 activate @idol ability 0
+p1 activate @spire ability 0
+p1 activate @moss ability 0
+
+[expect]
+tapped @idol
+zone @moss battlefield
+life p1 18
+pool p1 0

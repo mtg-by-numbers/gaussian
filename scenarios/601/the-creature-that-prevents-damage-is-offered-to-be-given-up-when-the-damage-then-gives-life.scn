@@ -1,0 +1,49 @@
+# CR 601.2g, 120.3f: {1}{R}{B} is due at 1 life, and the Pit adds {G} for a creature. The Bat has infect
+# and lifelink: with the {R} it deals 3 damage to its player. The Ward prevents that. Without the Calf
+# the Ward adds the {B}. Without the Ward the damage gives 3 life (CR 120.3b), and the Coin adds the {B}
+# for 2 of the 4 (CR 119.4): both creatures are offered.
+scenario the-creature-that-prevents-damage-is-offered-to-be-given-up-when-the-damage-then-gives-life
+cites 601.2g 120.3f
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana sacrifice life damage
+def "Pain Bat" creature 1/3 keywords lifelink infect activated {T} "ADD_MANA ctx.controller, k0; DEAL_DAMAGE ctx.self, ctx.controller, #3; RET" adds {R}
+def "Blood Coin" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 2
+def "Dusk Ward" creature 2/5 replacement damage prevent all affected=controller activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Grey Calf" creature 1/1
+def "Green Pit" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "creature"
+def "Deep Ritual" sorcery cost {1}{R}{B} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+life p1 1
+card p1 battlefield "Pain Bat" as @bat
+card p1 battlefield "Blood Coin" as @coin
+card p1 battlefield "Dusk Ward" as @ward
+card p1 battlefield "Grey Calf" as @calf
+card p1 battlefield "Green Pit" as @pit
+card p1 hand "Deep Ritual" as @ritual
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ritual
+p1 activate @pit ability 0
+
+[expect]
+decision p1 choose
+offered choose @calf
+offered choose @ward
+
+[actions]
+p1 choose @ward
+p1 activate @bat ability 0
+p1 activate @coin ability 0
+
+[expect]
+zone @ritual stack
+zone @ward graveyard
+life p1 2
+pool p1 0

@@ -1,0 +1,55 @@
+# The costs to attack are paid after the chosen creatures tap (CR 508.1f, 508.1i). p2's
+# enchantment asks {2} for each attacker (Oracle id e828b189-0e8f-43b8-b909-4c23e742e028). A
+# creature that makes mana attacks (Oracle id 5f2be3c2-060a-43e1-b63b-9cd3c78ffcb0). p1's land
+# adds one mana (Oracle id 05d24b0c-904a-46b6-b42a-96a4d91a0dd4), and another creature (Oracle
+# id b1266feb-516e-4b44-b750-7988ca6e6e55) taps itself and one more for the second: that one
+# (Oracle id 766c8a68-9c51-44ea-903c-1f5cb30941d1) has a mana ability of its own, which adds
+# nothing while no opponent has a land. The attack can be paid for, so it is
+# offered, and its payment is not one to give up.
+scenario an-attack-cost-is-paid-by-creatures-tapped-together-beside-a-source-with-no-mana
+cites 508.1f 601.2g
+source cr-rule 508.1f
+seats 2
+format duel
+tag combat mana oracle
+def "Card A" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+def "Card B" oracle b1266feb-516e-4b44-b750-7988ca6e6e55
+def "Card C" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Card D" oracle 5f2be3c2-060a-43e1-b63b-9cd3c78ffcb0
+def "Card E" oracle 766c8a68-9c51-44ea-903c-1f5cb30941d1
+
+[setup]
+card p2 battlefield "Card A" as @toll
+card p1 battlefield "Card B" as @band
+card p1 battlefield "Card C" as @land
+card p1 battlefield "Card D" as @attacker
+card p1 battlefield "Card E" as @helper
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @attacker p2
+
+[actions]
+p1 attack @attacker p2
+
+[expect]
+decision p1 choose
+offered activate @band 0
+not-offered choose abandon
+
+[actions]
+p1 activate @band ability 0
+p1 choose @band
+p1 choose @helper
+p1 activate @land ability 0
+
+[expect]
+attacking @attacker
+pool p1 0

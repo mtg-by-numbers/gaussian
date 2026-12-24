@@ -16,6 +16,7 @@ use crate::control::admit::combat_tax;
 use crate::control::cast::autopay;
 use crate::control::pay::ABANDON;
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError, activate};
+use crate::cost::PipCost;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
 
@@ -141,10 +142,11 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     let t = load_plan(cx, f, lay);
     let admit = combat_tax(cx);
-    activate::try_list_paying_for(cx, seat, activate::Bar::NONE, &t, admit, sink)?;
+    let (how, paid) = ((admit, None), (None, Some(f)));
+    activate::try_list_paying_for_tap_pay(cx, seat, activate::Bar::NONE, &t, how, paid, sink)?;
     if pool_pays(cx, seat, &t) {
         sink.push(code(class::DONE, 0));
-    } else if stuck(cx, seat, &t)? {
+    } else if stuck(cx, f, seat, &t)? {
         sink.push(code(class::DONE, ABANDON));
     }
     Ok(())
@@ -166,7 +168,15 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             let how = (combat_tax(cx), None);
             // Only as `window` lists it (`activate::sacrifice`).
             if !activate::try_activatable(cx, seat, slot, i, true)?
-                || !activate::try_lists(cx, seat, activate::Bar::NONE, &t, how, None, (slot, i))?
+                || !activate::try_lists(
+                    cx,
+                    seat,
+                    activate::Bar::NONE,
+                    &t,
+                    how,
+                    (None, Some(f)),
+                    (slot, i),
+                )?
             {
                 return Err(StepError::OutOfRange);
             }
@@ -175,7 +185,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         class::DONE => {
             let ok = match arg_of(action) {
                 0 => pool_pays(cx, seat, &t),
-                ABANDON => !pool_pays(cx, seat, &t) && stuck(cx, seat, &t)?,
+                ABANDON => !pool_pays(cx, seat, &t) && stuck(cx, f, seat, &t)?,
                 _ => false,
             };
             if !ok {
@@ -229,10 +239,12 @@ fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     seat: u8,
     t: &Pips,
 ) -> Result<bool, StepError> {
     let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     activate::try_potential_into(cx, seat, &mut s)?;
-    Ok(!mana::pays(&s, t, combat_tax(cx)))
+    let admit = combat_tax(cx);
+    Ok(!mana::pays(&s, t, admit) && !activate::judged_pays(cx, f, (seat, &t.wide(), admit)))
 }

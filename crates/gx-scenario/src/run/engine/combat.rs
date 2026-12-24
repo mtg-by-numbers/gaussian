@@ -248,9 +248,10 @@ impl<G: Layout> Game<G> {
                 let c = code(class::CHOOSE, u32::try_from(*m).ok()?);
                 Some([c, c])
             }
-            // The way out of a payment that cannot be finished (CR 601.2h, 734.1).
+            // The mana window's way out of a payment nothing completes (CR 601.2h, 734.1).
             (Verb::Choose, [Arg::Word(w)]) if w == "abandon" => {
-                Some([code(class::DONE, gx_core::control::cast::ABANDON); 2])
+                let c = code(class::DONE, gx_core::control::cast::ABANDON);
+                Some([c, c])
             }
             // A seat choice candidate (e.g. Siege protector, CR 310.12a, 704.5x).
             (Verb::Choose, [Arg::Seat(s)]) => {

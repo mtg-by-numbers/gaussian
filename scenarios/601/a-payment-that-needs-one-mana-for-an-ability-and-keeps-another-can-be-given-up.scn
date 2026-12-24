@@ -1,0 +1,43 @@
+# {B}{B}{G}{G} is due and {B} was turned into {G}, paid for {1} (CR 601.2g, 605.3a). {B} from the elder
+# has to become the second {G}, and the cairn gives up the sieve for {B}{B}. The engine picks the mana
+# that pays the {1}. While every way to finish goes through such a pick, the way out stays listed.
+scenario a-payment-that-needs-one-mana-for-an-ability-and-keeps-another-can-be-given-up
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana
+def "Any Sieve" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Black Elder" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Red Kiln" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost sacrifice 1 "artifact"
+def "Black Cairn" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost sacrifice 1 "artifact"
+def "Black Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "The Spell" sorcery cost {B}{B}{G}{G} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Any Sieve" as @sieve
+card p1 battlefield "Black Elder" as @peat
+card p1 battlefield "Red Kiln" as @kiln
+card p1 battlefield "Black Cairn" as @cairn
+card p1 battlefield "Black Land" as @one
+card p1 hand "The Spell" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @one ability 0
+p1 activate @sieve ability 0
+
+[expect]
+decision p1 choose
+offered choose abandon
+
+[actions]
+p1 choose abandon
+
+[expect]
+decision p1 priority
+zone @spell hand

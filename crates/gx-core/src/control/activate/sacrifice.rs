@@ -26,13 +26,14 @@
 //!
 //! The potential gives each tap cost of a source one permanent before it knows the
 //! total. Where it could give another, an ability it does not pay after is asked again
-//! with each of them ([`pairing::again`]): that only adds to the list.
+//! with each of them ([`pairing::again`]): that only adds to the list. So does the payment
+//! judge, asked where a test hides an ability ([`judged`]).
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{
-    Afford, Bar, Ctx, GameStore, StepError, ability_of, mana_mask, operand, pay, plain,
+    Afford, Bar, Ctx, FrameRef, GameStore, StepError, ability_of, mana_mask, operand, pay, plain,
     potential::{chosen_ty, free, life_cost, manatrig, merge_all},
     room,
     tap_cost::{TapCost, another, given, pairing},
@@ -43,6 +44,7 @@ use crate::mana::{self, Supply};
 
 mod cache;
 use cache::SacCache;
+pub(crate) mod judged;
 
 /// One window listing's state: the pool test, the readiness cache, the
 /// "supply without this source" cache and the plain-ability memo.
@@ -69,6 +71,12 @@ struct Lister<'a> {
     af: Afford,
     cache: SacCache,
     memo: plain::Memo,
+    /// The frame that is paid, for the judge ([`judged`]); `None` where it reads none.
+    frame: Option<FrameRef>,
+    /// Abilities of the source being read that could be activated.
+    seen: u64,
+    /// What the judge would activate next, once asked.
+    next: Option<Option<judged::Next>>,
 }
 
 impl<'a> Lister<'a> {
@@ -78,7 +86,7 @@ impl<'a> Lister<'a> {
         bar: &'a Bar,
         total: &'a crate::cost::WidePips,
         (admit, tap_pay): (u128, Option<crate::control::cast::convoke::TapPay>),
-        due: Option<&'a TapCost>,
+        (due, frame): (Option<&'a TapCost>, Option<FrameRef>),
     ) -> Self {
         Self {
             bar,
@@ -93,7 +101,51 @@ impl<'a> Lister<'a> {
             af: Afford::new(),
             cache: SacCache::new(admit, tap_pay),
             memo: plain::Memo::new(),
+            frame,
+            seen: 0,
+            next: None,
         }
+    }
+
+    /// [`Self::source`], as the judge corrects it where the payment gives up a source that can be
+    /// tapped first ([`Self::judged`]), and the abilities of the source the judge would activate
+    /// next that a test hid and that surely pay ([`judged::rows`]).
+    #[inline]
+    fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        slot: u16,
+        want: u64,
+    ) -> Result<u64, StepError> {
+        self.seen = 0;
+        let mut listed = self.source(cx, seat, slot, want)?;
+        // A pool that pays needs no further mana.
+        if self.pooled {
+            return Ok(listed);
+        }
+        if listed | self.hid != 0 && self.bar.given().is_some() {
+            listed = self.judged(cx, (seat, slot), want, listed)?;
+        }
+        let hid = self.seen & !listed;
+        let Some(f) = self.frame.filter(|_| hid != 0) else {
+            return Ok(listed);
+        };
+        let who = (seat, self.total, self.cache.admit);
+        let next = match self.next {
+            Some(n) => n,
+            None => *self.next.insert(judged::next(cx, f, who)),
+        };
+        match next.filter(|n| n.slot == slot) {
+            Some(n) => Ok(listed | judged::rows(cx, (f, n), who, hid)?),
+            None => Ok(listed),
+        }
+    }
+
+    /// Notes ability `bit` of `slot`, `ab`, which could be activated now; whether the bar keeps it.
+    fn kept(&mut self, bit: u64, slot: u16, ab: &gx_prog::spell::Ability<'_>) -> bool {
+        self.seen |= bit;
+        self.bar.bars(slot, ab)
     }
 
     /// The mana abilities of the permanent in `slot` the window lists, as a
@@ -135,10 +187,10 @@ impl<'a> Lister<'a> {
                 };
                 if !(own && plain::is_plain(prog, &ab)) {
                     if !ab.mana
-                        || self.bar.bars(slot, &ab)
                         || (self.short && room::withholds(&ab))
                         || !try_ready_in(cx, seat, slot, &ab, true, &mut self.af, 0)?
                         || !super::costs::outer::spares_outer(cx, (seat, slot), &ab, self.bar)
+                        || self.kept(bit, slot, &ab)
                     {
                         continue;
                     }
@@ -157,10 +209,10 @@ impl<'a> Lister<'a> {
                 }
                 self.memo.note(key, 0);
             }
-            if !self.bar.bars_plain(slot) && pay::can_tap(cx, slot) {
-                listed |= bit;
-                shared |= bit;
-            }
+            let can = u64::from(pay::can_tap(cx, slot)) << i;
+            self.seen |= can;
+            let on = if self.bar.bars_plain(slot) { 0 } else { can };
+            (listed, shared) = (listed | on, shared | on);
         }
         if self.retry != 0 {
             // Not in `sacs`: what it finds only adds to the list.
@@ -210,7 +262,7 @@ impl<'a> Lister<'a> {
                 self.bar.source_kept(),
                 (self.cache.admit, self.cache.tap_pay),
             );
-            let mut l = Lister::new(cx, seat, &bar, self.total, how, self.due);
+            let mut l = Lister::new(cx, seat, &bar, self.total, how, (self.due, None));
             l.source(cx, seat, slot, want)? & self.hid
         };
         given::leaves(
@@ -387,7 +439,8 @@ pub(crate) fn try_list_paying_for<
     admit: u128,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    try_list_paying_for_tap_pay(cx, seat, bar, total, (admit, None), None, sink)
+    let how = (admit, None);
+    try_list_paying_for_tap_pay(cx, seat, bar, total, how, (None, None), sink)
 }
 
 /// Like [`try_list_paying_for`], accounting for tap-pay (convoke/improvise)
@@ -404,19 +457,17 @@ pub(crate) fn try_list_paying_for_tap_pay<
     bar: Bar,
     total: &impl crate::cost::PipCost,
     how: (u128, Option<crate::control::cast::convoke::TapPay>),
-    due: Option<&TapCost>,
+    (due, frame): (Option<&TapCost>, Option<FrameRef>),
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let total = total.wide();
-    let mut l = Lister::new(cx, seat, &bar, &total, how, due);
+    let mut l = Lister::new(cx, seat, &bar, &total, how, (due, frame));
     walk(cx, seat, true, true, |cx, slot, want| {
-        if bar.reserved() == Some(slot) {
+        let want = beside_own(cx, &bar, slot, want);
+        if want == 0 {
             return Ok(true);
         }
-        let mut listed = l.source(cx, seat, slot, want)?;
-        if listed | l.hid != 0 && !l.pooled && bar.given().is_some() {
-            listed = l.judged(cx, (seat, slot), want, listed)?;
-        }
+        let mut listed = l.offered(cx, seat, slot, want)?;
         while listed != 0 {
             let i = listed.trailing_zeros() as u8;
             listed &= listed - 1;
@@ -428,22 +479,50 @@ pub(crate) fn try_list_paying_for_tap_pay<
     })
 }
 
+/// The mana abilities `want` of `slot` that can be activated before the play's own cost is paid.
+/// Of the source that cost needs, those that neither tap it nor give it up (CR 601.2g, 601.2h,
+/// 602.2b): the bar still refuses each, and [`Lister::offered`] lists the one the judge needs.
+fn beside_own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    bar: &Bar,
+    slot: u16,
+    want: u64,
+) -> u64 {
+    if bar.reserved() != Some(slot) {
+        return want;
+    }
+    let (mut keep, mut left) = (0u64, want);
+    // Engine point (wrong): the source pays for nothing of its own cost, whatever it costs.
+    while left != 0 && !gx_state::mutant::on("own-source-never-helps") {
+        let i = left.trailing_zeros() as u8;
+        left &= left - 1;
+        let prog = cx.env.derive.prog;
+        let ab = ability_of(cx.g, &*cx.d, prog, slot, i);
+        if ab.is_some_and(|ab| !ab.tap && !super::costs::sacrifices_self(&ab)) {
+            keep |= 1u64 << i;
+        }
+    }
+    keep
+}
+
 /// Whether the window whose locked total is `total` lists ability `i` of the
 /// permanent in `slot` ([`try_list_paying_for_tap_pay`]'s test for one
 /// ability): what an answer naming it must pass besides being activatable,
-/// so the window accepts exactly what it lists (CR 601.2g, 605.3a).
+/// so the window accepts exactly what it lists (CR 601.2g, 605.3a). `frame` is the one paid,
+/// for the judge ([`judged`]).
 pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     bar: Bar,
     total: &impl crate::cost::PipCost,
     how: (u128, Option<crate::control::cast::convoke::TapPay>),
-    due: Option<&TapCost>,
+    (due, frame): (Option<&TapCost>, Option<FrameRef>),
     (slot, i): (u16, u8),
 ) -> Result<bool, StepError> {
     let want = mana_mask(cx, slot)?;
     let bit = 1u64.checked_shl(i.into()).unwrap_or(0);
-    if want & bit == 0 || bar.reserved() == Some(slot) {
+    let want = beside_own(cx, &bar, slot, want);
+    if want & bit == 0 {
         return Ok(false);
     }
     // The only mana ability of its source, and it keeps the source: listed
@@ -455,20 +534,17 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         && ability_of(cx.g, &*cx.d, prog, slot, i).is_some_and(|ab| {
             !super::costs::sacrifices_self(&ab)
                 && !another::taps_another(&ab)
+                && !bar.bars(slot, &ab)
                 && super::costs::outer::spares_outer(cx, (seat, slot), &ab, &bar)
         })
     {
         return Ok(true);
     }
     let total = total.wide();
-    let mut l = Lister::new(cx, seat, &bar, &total, how, due);
+    let mut l = Lister::new(cx, seat, &bar, &total, how, (due, frame));
     l.short = false;
     // The judge reads the source's other abilities too, as when they were listed.
-    let mut listed = l.source(cx, seat, slot, want)?;
-    if listed | l.hid != 0 && !l.pooled && bar.given().is_some() {
-        listed = l.judged(cx, (seat, slot), want, listed)?;
-    }
-    Ok(listed & bit != 0)
+    Ok(l.offered(cx, seat, slot, want)? & bit != 0)
 }
 
 /// Whether the pool, what `ab` of the permanent in `slot` adds and every other

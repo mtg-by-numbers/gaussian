@@ -35,7 +35,7 @@ pub(super) const fn user(p: Pick) -> Option<u8> {
 /// What one search may spend: nodes it visits times the abilities in the question, as a node costs
 /// one look at each of them. As much for the numbers of times it tries past the first of each
 /// ability with a choice of it. So the work of a question is bounded whatever its size.
-pub(super) const WORK: u32 = 16 * BUDGET as u32;
+pub(crate) const WORK: u32 = 16 * BUDGET as u32;
 
 /// The most sets of objects [`Search::spares`] looks at.
 const SETS: usize = 6;
@@ -274,6 +274,39 @@ pub(super) fn run(q: &Question<'_>, loose: bool, work: u32, plan: &mut Plan) -> 
     }
 }
 
+/// Whether objects `x` and `y` of `q` can change places in every payment, each with its first
+/// ability and how many it has.
+pub(super) fn equal(
+    q: &Question<'_>,
+    (x, (a, n)): (usize, (usize, usize)),
+    (y, (b, m)): (usize, (usize, usize)),
+) -> bool {
+    let both = |s: u32| s >> x & 1 == s >> y & 1;
+    let state = both(q.tapped) && both(q.yard) && both(q.delve);
+    let swap = |s: u32| if both(s) { s } else { s ^ (1 << x | 1 << y) };
+    let theirs = |u: &Use| usize::from(u.obj) == x || usize::from(u.obj) == y;
+    let mirrored = |i: usize| {
+        let (u, v) = (at(q.uses, a + i), at(q.uses, b + i));
+        let from = u.takes.map(|t| super::Take {
+            from: swap(t.from),
+            ..t
+        });
+        usize::from(u.obj) == x
+            && usize::from(v.obj) == y
+            && v == Use {
+                obj: v.obj,
+                tag: v.tag,
+                takes: from,
+                ..u
+            }
+    };
+    state
+        && n == m
+        && (0..n).all(mirrored)
+        && q.own.iter().all(|t| both(t.from))
+        && (q.uses.iter().filter(|u| !theirs(u))).all(|u| u.takes.iter().all(|t| both(t.from)))
+}
+
 impl Search<'_> {
     /// How many objects part `k` of ability `u`'s cost takes, and which it may.
     pub(super) fn take(&self, u: usize, k: usize) -> (u8, u32, How) {
@@ -379,36 +412,7 @@ impl Search<'_> {
 
     /// Whether `x` and `y` can change places in every payment.
     fn equal(&self, x: usize, y: usize) -> bool {
-        let both = |s: u32| s >> x & 1 == s >> y & 1;
-        let state = both(self.q.tapped) && both(self.q.yard) && both(self.q.delve);
-        let swap = |s: u32| if both(s) { s } else { s ^ (1 << x | 1 << y) };
-        let ((a, n), (b, m)) = (self.block(x), self.block(y));
-        let theirs = |u: &Use| usize::from(u.obj) == x || usize::from(u.obj) == y;
-        let mirrored = |i: usize| {
-            let (u, v) = (at(self.q.uses, a + i), at(self.q.uses, b + i));
-            let from = u.takes.map(|t| super::Take {
-                from: swap(t.from),
-                ..t
-            });
-            usize::from(u.obj) == x
-                && usize::from(v.obj) == y
-                && v == Use {
-                    obj: v.obj,
-                    tag: v.tag,
-                    takes: from,
-                    ..u
-                }
-        };
-        state
-            && n == m
-            && (0..n).all(mirrored)
-            && self.q.own.iter().all(|t| both(t.from))
-            && self
-                .q
-                .uses
-                .iter()
-                .filter(|u| !theirs(u))
-                .all(|u| u.takes.iter().all(|t| both(t.from)))
+        equal(self.q, (x, self.block(x)), (y, self.block(y)))
     }
 
     /// Whether giving object `k` of the order its picks keeps it at or after the equal one before

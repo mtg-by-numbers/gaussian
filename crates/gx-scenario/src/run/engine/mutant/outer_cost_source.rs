@@ -34,12 +34,9 @@ group! {
     /// A source's other ability is hidden because one of its abilities may tap that source, though
     /// the window lists it while the source is kept (CR 601.2g broken).
     LoneSiblingHidden,
-    /// The window offers to give up a payment that a tap of that source can still finish
-    /// (CR 601.2g, 602.2b broken).
-    FinishablePaymentLeft,
-    /// The window hides the way out on the judge's yes also beside a mana ability that costs mana,
-    /// whose payment can take the unit the total needs (CR 601.2g broken).
-    WayOutHiddenBesideAFee,
+    /// The window offers no way out of a payment that can no longer be made, because the walk counts
+    /// enough mana and nothing asks what else is due (CR 601.2h, 734.1 broken).
+    LostPaymentNotLeft,
     /// Automatic payment lets the first cost that taps a creature have it, also where another
     /// source needs it (CR 118.3, 601.2g broken).
     FirstTapTakesTheCreature,
@@ -73,8 +70,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GivenSourceManaListed, "pay-window-given-source-unjudged"),
     (M::GivenSourceLossUnread, "pay-window-given-source-loss-unread"),
     (M::LoneSiblingHidden, "pay-window-lone-sibling-hidden"),
-    (M::FinishablePaymentLeft, "pay-window-given-source-can-leave"),
-    (M::WayOutHiddenBesideAFee, "pay-window-yes-beside-a-fee"),
+    (M::LostPaymentNotLeft, "pay-window-lost-payment-not-left"),
     (M::FirstTapTakesTheCreature, "autopay-given-source-unplanned"),
     (M::GoneSourceIsFree, "cost-of-a-gone-source-is-free"),
     (M::KeptSourceFed, "sac-fed-filter-of-a-kept-source"),
@@ -145,14 +141,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-land-is-still-listed-for-its-own-mana-beside-an-ability-that-taps-the-creature-to-be-sacrificed"],
     ),
     (
-        M::FinishablePaymentLeft,
-        &["601.2g"],
-        &["a-payment-that-can-be-finished-by-tapping-the-creature-to-be-sacrificed-is-not-given-up"],
-    ),
-    (
-        M::WayOutHiddenBesideAFee,
-        &["601.2g"],
-        &["a-payment-can-be-given-up-while-a-source-that-costs-mana-may-take-the-wrong-unit"],
+        M::LostPaymentNotLeft,
+        &["602.2b"],
+        &["an-ability-whose-creature-to-sacrifice-went-for-mana-can-be-given-up"],
     ),
     (
         M::FirstTapTakesTheCreature,
@@ -205,8 +196,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GivenSourceManaListed, "gx-core::control::activate::tap_cost::given"),
     (M::GivenSourceLossUnread, "gx-core::control::activate::tap_cost::given"),
     (M::LoneSiblingHidden, "gx-core::control::activate::sacrifice"),
-    (M::FinishablePaymentLeft, "gx-core::control::pay"),
-    (M::WayOutHiddenBesideAFee, "gx-core::control::question"),
+    (M::LostPaymentNotLeft, "gx-core::control::question::ask"),
     (M::FirstTapTakesTheCreature, "gx-core::control::activate::tap_cost::given"),
     (M::GoneSourceIsFree, "gx-core::control::activate::costs"),
     (M::KeptSourceFed, "gx-core::control::activate::afford"),

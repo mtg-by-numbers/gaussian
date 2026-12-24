@@ -118,9 +118,11 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // 601.2g: with a mana ability to activate, a permanent to tap-pay
     // (CR 702.51a, 702.126a), or a graveyard card to delve (CR 702.66a) the
     // payer decides; with none the pool pays as it is.
+    // Where all that is left is a source `bar` keeps, the judge may still need it.
     if activate::try_any_mana_bar(cx, seat, bar)?
         || super::cast::convoke::any(cx, f, seat)?
         || super::cast::delve::any(cx, f, seat)?
+        || (!pool_pays(cx, f, seat)? && judged(cx, f, seat)?)
     {
         // One `stuck` run per posing: `window` and `answer` read the bit.
         let on = !pool_pays(cx, f, seat)? && stuck(cx, f, seat, &bar)?;
@@ -136,6 +138,22 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }));
     }
     cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue)
+}
+
+/// Whether the judge finds a mana ability to activate for a frame whose window has none that
+/// its bar lets through ([`activate::judged_next`]).
+#[cold]
+#[inline(never)]
+fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<bool, StepError> {
+    let (t, admit) = (cx.read_plan(f.at as usize), super::admit::admit(cx, f)?);
+    let Some(n) = activate::judged_next(cx, f, (seat, &t, admit)) else {
+        return Ok(false);
+    };
+    activate::try_activatable(cx, seat, n.slot, n.ability, true)
 }
 
 /// The window's list (CR 601.2g, 605.3a): the payer's mana abilities, then
@@ -175,7 +193,15 @@ fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let admit = super::admit::admit(cx, f)?;
     let tap_pay = super::cast::convoke::tap_pay_face(cx, f)?;
     let due = due(cx, f, seat)?;
-    activate::try_list_paying_for_tap_pay(cx, seat, bar, &t, (admit, tap_pay), due.as_ref(), sink)?;
+    activate::try_list_paying_for_tap_pay(
+        cx,
+        seat,
+        bar,
+        &t,
+        (admit, tap_pay),
+        (due.as_ref(), Some(f)),
+        sink,
+    )?;
     let abilities = sink.count();
     super::cast::convoke::list(cx, f, seat, sink)?;
     super::cast::delve::list(cx, f, seat, sink)?;
@@ -234,9 +260,10 @@ fn withheld(any_source: bool, zero: bool) -> bool {
 
 /// Whether neither `seat`'s pool nor the mana abilities it could still
 /// activate (less what `bar` bars) pay the frame's locked total (the listing's
-/// potential, 601.2g; the judge decides, if it can, where the source of the ability paid for
-/// may be tapped, which the potential gives to one cost only). Run only when the pool alone
-/// cannot pay, so a window that pays costs nothing more.
+/// potential, 601.2g), and the judge finds no way either; or whether the judge surely says no
+/// where the source of the ability paid for may be tapped, which the potential can count for its
+/// own mana and for another's cost. Run only when the pool alone cannot pay, so a window that
+/// pays costs nothing more.
 fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -244,21 +271,20 @@ fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     bar: &activate::Bar,
 ) -> Result<bool, StepError> {
     let mut t = cx.read_plan(f.at as usize);
+    let admit = super::admit::admit(cx, f)?;
+    // Most payments need no more than sources that nothing else wants.
+    if activate::plain_covers(cx, seat, bar, (&t, admit))? {
+        return Ok(false);
+    }
     let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     activate::try_potential_into_bar(cx, seat, bar, &mut s)?;
-    let admit = super::admit::admit(cx, f)?;
     let gen_only = super::cast::convoke::frame_units(cx, f, seat, admit, &mut s)?;
+    let all = t;
     t.generic = t.generic.saturating_sub(u16::from(gen_only));
-    let short = !mana::pays(&s, &t, admit);
-    // Engine point (wrong): the potential decides alone.
-    if bar.given().is_none() || gx_state::mutant::on("pay-window-given-source-can-leave") {
-        return Ok(short);
+    if !mana::pays(&s, &t, admit) {
+        return Ok(!activate::judged_pays(cx, f, (seat, &all, admit)));
     }
-    Ok(match super::question::ask::said(cx, f) {
-        Some(crate::judge::Answer::Yes) => false,
-        Some(crate::judge::Answer::No) => true,
-        _ => short,
-    })
+    Ok(bar.given().is_some() && super::question::ask::cannot(cx, f))
 }
 
 /// The seat that pays in frame `f`.
@@ -295,10 +321,8 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         class::MANA => {
             let (slot, i) = activate::split(arg_of(action));
             let bar = bar(cx, f)?;
-            if bar.reserved() == Some(slot)
-                || activate::barred(cx, &bar, slot, i)
-                || !activate::try_activatable(cx, seat, slot, i, true)?
-            {
+            // What `bar` keeps, `try_lists` refuses.
+            if !activate::try_activatable(cx, seat, slot, i, true)? {
                 return Err(StepError::OutOfRange);
             }
             // Only as `window` lists it: an ability that gives its source up
@@ -308,7 +332,7 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let tap_pay = super::cast::convoke::tap_pay_face(cx, f)?;
             let due = due(cx, f, seat)?;
             let how = (admit, tap_pay);
-            if !activate::try_lists(cx, seat, bar, &t, how, due.as_ref(), (slot, i))? {
+            if !activate::try_lists(cx, seat, bar, &t, how, (due.as_ref(), Some(f)), (slot, i))? {
                 return Err(StepError::OutOfRange);
             }
             activate::begin(cx, seat, slot, i)

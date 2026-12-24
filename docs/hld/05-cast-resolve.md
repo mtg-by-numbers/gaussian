@@ -917,10 +917,9 @@ the payment surely pays now. The window's own test (several abilities on one `{T
 hide one because another of them may tap the source now: what that test lists while the source
 is kept stays, unless the judge says a sure no, and another one comes back on a sure yes. The
 question which permanent to tap leaves the source out when
-the judge knows a better one. The window
-offers no way out while the judge can finish the payment. Beside a mana ability that costs
-mana its yes does not count there: the engine picks the unit that ability takes, and can take
-the one the plan needs. Automatic payment keeps to its rules' step until nothing pays after it;
+the judge knows a better one. The walk can
+count such a source for both, so there a no of the judge offers the way out although the walk
+finds the mana (`question::ask::cannot`). Automatic payment keeps to its rules' step until nothing pays after it;
 then, or when they have none, it takes a step of the judge's plan, unless the plan holds one
 the rules never take by themselves.
 
@@ -1046,13 +1045,29 @@ tapped or gone).
 Every caller has a line here, with what its question leaves out that could hurt. A new caller adds
 its line, and asks a `Partial` unless the last column says "nothing".
 
+<details>
+<summary>Every caller: 8 rows</summary>
+
 | Caller | Uses | Leaves out that could hurt |
 |---|---|---|
 | the colour of one unit (`activate::unit_pick`) | no | nothing |
 | the pips a creature's tap pays (`cast::convoke::split`) | yes, no | nothing; where an effect replaces a tap, what is chosen but not tapped yet could be counted twice: `Partial` then |
 | a listed target, with what it adds to the total (`cast::costmods::taxed`) | no | what the cast's own cost takes besides mana: `Partial` |
 | the mana that a mana ability's own cost takes (`activate::filter::judged`) | yes, no | nothing: the objects its cost takes, the life and the use are in the question (`question::used`), and a loss of life besides counts for a yes and not for a no. Where it takes graveyard cards: `Partial`, and the count's units stand. After 32 questions for one pick: not known |
+| a hidden mana ability, and each other one of its source (`activate::sacrifice::judged::{next, rows}`) | yes | nothing; the mana the ability's own cost takes is tried unit by unit |
+| what a mana ability gives up or taps (`activate::sacrifice::judged::dead`) | no | the mana, the life and the use of that ability: `Partial` |
+| the way out of a payment (`activate::sacrifice::judged::pays`, `question::ask::cannot`) | yes, no | nothing |
 | an attacker, with its attack cost (`combat::afford`) | yes, no | nothing for a cost of mana alone, the only kind there is: one payable with life has to go into the question. Where a tap could turn off a mana ability in it (CR 602.5b): `Partial` |
+
+**A window's share.** Which object to give up is asked once for each group of equal objects (two that
+can change places in every payment, `Asked::equals`), and not at all where all are equal or only one is
+left. A window that asks several questions gives each the same part of what the judge may spend on one
+(`Asked::share`, `judge::WORK`): the pick shares one allowance among its groups, the other types of a
+hidden source share half of one. That is counted steps, never time, and depends on the board alone, not
+on the order of the objects. A question that runs out is "not known": the object stays listed, the
+hidden ability stays hidden.
+
+</details>
 
 **The reader** (`control::question::window`) makes the question of the payment a frame stands in:
 the pool, the locked total, what the play's own cost still takes (with the life for symbols
@@ -1122,6 +1137,17 @@ is tapped, an untap cost, a counter put on as a cost. When something can leave i
 an effect or a prohibition whose source is among it (CR 611.3b, 614.17; "can't be activated", a
 loss of abilities, a change of types), or one that is worked out anew from other objects. It asks
 what could change, not whether that helps, so some colours stay listed for nothing.
+
+A mana ability whose own cost is being paid is not in the question: its source is tapped or it is
+off. What that cost can still take is named beside the question (`question::hand`), and counts as
+able to leave. An object offered for that cost whose going could itself turn something on is never
+hidden (`question::holding`). While it is being paid no amount that counts the board is read if it moves
+something (`Hand::moves`), and there is no certain no if a mana ability's damage or loss of life gives
+life or could once an effect on it is gone (CR 120.3f, 119.4).
+
+Nor is there a certain no when a cost can move something and an effect replaces such a move, unless it
+puts the object into exile, a library or the command zone: it may stay, the cost paid all the same, and be there for the next (`question::stays`,
+CR 118.11, 614.6).
 
 **The answer** is yes with a plan, no, or unknown. A window hides an answer only on a no;
 automatic payment steps only on a yes; on unknown the caller does what it does without the
@@ -1196,6 +1222,33 @@ certain (`activate::never_falls`).
 on the invented cards, from every position the player reaches, and `tests/judge.rs` on dealt
 questions with the shapes those cards leave out. Each plan is played out as well. What it says on
 boards of real cards is counted by `offers --boards --windows --judged`.
+
+##### Who asks the judge
+
+**The mana window** (`activate::sacrifice::judged`) asks where a test of its own hides an ability
+that could be activated. On a yes the first ability of the judge's plan is listed, and with it
+every other hidden ability of the same source after which the judge says yes: a source that adds one
+of several types is an ability for each, and each type that pays is offered (CR 601.2g, 106.1b).
+A mana ability of the play's own source that neither taps it nor gives it up is asked about too
+(CR 602.2b). When the window's own bar leaves no mana ability at all, the judge is asked before the
+payment is given up. An attack or block cost's window asks the same way. "Not known" changes nothing.
+
+**What a mana ability gives up or taps** is a second question (`judged::dead`, CR 118.3): while a spell
+or an ability is paid for, an object after which nothing pays is not offered. If that is said of every
+object, all are offered. A cost that returns a card to a hand is not asked about: the card could be
+discarded for mana, which no question holds. An attack or block cost's payment does not ask this yet.
+
+**The way out**, "give the payment up" (CR 601.2h, 734.1), is offered where the walk finds too little
+mana, unless the judge finds a way the listed answers can carry out. A plan that pays the mana cost of
+a mana ability is not taken for one: the engine picks that mana itself, asking the judge only up to a
+bound (`filter::judged`), and past it the plan can need the unit it takes. Such a window lists the plan's next ability and still offers
+the way out. A certain no counts in one place: where the play gives its source up, the way out is
+offered even if the walk finds enough mana, since the walk does not see what else is due
+(`question::ask::cannot`).
+
+A source an ability's own cost gives up can be tapped before that (CR 601.2g, 601.2h). Where that cost
+also taps what it chooses, the engine lets no mana ability tap the source (`costs::outer`, #7090), so
+a yes the window acts on does not count that way (`Asked::as_asked`).
 
 #### Activation cost parts
 

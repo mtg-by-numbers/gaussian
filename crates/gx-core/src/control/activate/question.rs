@@ -18,6 +18,7 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::super::admit;
+use super::super::question::hand::{Hand, mark};
 use super::super::question::{Asked, Skip, any_card, condition, conditional, how, left, passive};
 use super::costs::{self, pick, tap};
 use super::potential::{chosen_ty, each as units, ways, yield_chosen};
@@ -57,6 +58,11 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     };
     if ab.tap {
         a.add_own(me)?;
+    }
+    if costs::removes_self(ab)
+        && costs::Outer::source(ab, who.1).is_some_and(|o| o.to_tap().is_none())
+    {
+        a.kept = me.from;
     }
     let s = cx.g.regions().slots.get(usize::from(who.1));
     let away = if s.is_some_and(|s| s.zone == zone::graveyard(usize::from(who.0))) {
@@ -110,8 +116,59 @@ fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
+/// What the cost of the mana ability `ab`, which `who` pays, can still take, beside the one object
+/// that is picked for its part `picked`.
+pub(super) fn in_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    who: pick::Who,
+    ab: &Ability<'_>,
+    picked: Option<&Leg>,
+) -> Hand {
+    let mut hand = Hand::TAPS;
+    let one = picked.filter(|l| l.n == 1);
+    let one = one.and_then(|p| ab.costs.iter().position(|l| l == p));
+    for (i, l) in ab.costs.iter().enumerate() {
+        match (l.kind, how(l.kind)) {
+            (leg::SACRIFICE_SELF, _) => {
+                mark(&mut hand.leaves, who.1);
+                (hand.buries, hand.moves) = (true, true);
+            }
+            (spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE, _) => {
+                mark(&mut hand.leaves, who.1);
+                hand.moves = true;
+            }
+            (leg::LIFE, _) | (_, Some(How::Tap)) => {}
+            (k, Some(how)) if k != leg::MOVE => {
+                hand.buries |= how == How::Leave;
+                hand.moves = true;
+                if one == Some(i) {
+                    continue;
+                }
+                pick::each_unordered(cx, l, who, |slot| {
+                    mark(&mut hand.leaves, slot);
+                    true
+                });
+            }
+            (k, None) if passive(l) && !counted(k) => {}
+            _ => (hand.helps, hand.moves) = (true, true),
+        }
+    }
+    // The ability itself could give life: the question does not hold that.
+    let hurts = |o: &Op| lost(*o, ab.effect.consts).is_some();
+    if ab.effect.ops.iter().any(hurts) && gains(cx, (who.0, who.1), ab) != Some(0) {
+        hand.helps = true;
+    }
+    hand
+}
+
+/// Whether a cost part of kind `k` puts counters on its source or removes some.
+const fn counted(k: u8) -> bool {
+    matches!(k, leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF)
+}
+
 /// The mana abilities `seat` can activate now. One whose amount counts the board is in the question
-/// when nothing else is left out of it and nothing in it changes that count ([`counted`]).
+/// when nothing else is left out of it, and nothing in it or in the cost in hand
+/// ([`Asked::moves`]) changes that count ([`counted`]).
 pub(in crate::control) fn sources<
     J: Journal,
     L: FullLog + ?Sized,
@@ -125,6 +182,7 @@ pub(in crate::control) fn sources<
     let before = *a;
     let any = gather(cx, seat, a, None)? && a.left == left::AMOUNT;
     // Engine point (wrong): an amount that counts the board is never read.
+    let any = any && !a.moves;
     if any && !gx_state::mutant::on("judge-count-unread") && !conditional(cx) {
         let (mut b, mut reads) = (before, counted::Reads::default());
         // Too many abilities to hold is no reason to leave out the question without them.
@@ -176,6 +234,7 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else {
             *a = was;
             a.gives_none();
+            a.vague = true;
         }
     }
     Ok(any)
@@ -351,10 +410,12 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(());
     };
     let gives = if hurts == 0 {
-        0
+        Some(0)
     } else {
         gains(cx, (seat, slot), ab)
     };
+    a.vague |= gives.is_none();
+    let gives = gives.unwrap_or(0);
     let u = Use {
         obj: a.obj(slot)?,
         tag: i,
@@ -601,7 +662,8 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 }
 
 /// The life that one activation of `ab` of the object in `slot` leaves `seat` more than before,
-/// without what its cost takes; 0 where it is not known, or does not come each time. Lifelink gives
+/// without what its cost takes; `None` where none is known now to come each time, though a change of
+/// the effects on it could give some. Lifelink gives
 /// back what the damage takes and no more (CR 120.3a, 120.3f), unless the damage takes no life (dealt
 /// to another, or by a source with infect, CR 120.3b) or an effect changes one of the two (CR 614.1a).
 #[cold]
@@ -609,10 +671,10 @@ fn gains<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
-) -> u16 {
+) -> Option<u16> {
     // Engine point (wrong): what an ability does besides its mana can only hurt.
     if gx_state::mutant::on("judge-own-gain-unread") {
-        return 0;
+        return Some(0);
     }
     let kw = chars::get(&cx.d.view(), usize::from(slot)).map_or(0, |e| chars::keywords(&e));
     let kinds = [
@@ -625,26 +687,23 @@ fn gains<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let link = kw & chars::kw::LIFELINK != 0
         && !gx_state::mutant::on("judge-gain-without-an-effect-unread");
     if !link && !watched {
-        return 0;
+        return Some(0);
     }
     // Engine point (wrong): every effect on damage, a loss or a gain of life is one that gives some.
     if watched && gx_state::mutant::on("judge-any-effect-gives-life") {
-        return u16::MAX;
+        return Some(u16::MAX);
     }
     let mut life = 0i64;
     for &op in ab.effect.ops {
         if let Some(n) = lost(op, ab.effect.consts) {
-            let Some(got) = comes::one(cx, (seat, slot), op, n) else {
-                return 0;
-            };
-            life += got;
+            life += comes::one(cx, (seat, slot), op, n)?;
         }
     }
     // Engine point (wrong): how much comes is not asked, any amount could.
     if life > 0 && gx_state::mutant::on("judge-gain-is-any-amount") {
-        return u16::MAX;
+        return Some(u16::MAX);
     }
-    life.clamp(0, u16::MAX.into()) as u16
+    (life > 0).then(|| life.min(u16::MAX.into()) as u16)
 }
 
 /// The life that `op`, damage or a loss of life, takes from a player at most: any amount where it

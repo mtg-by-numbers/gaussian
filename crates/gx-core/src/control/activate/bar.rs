@@ -79,6 +79,14 @@ impl Bar {
         beside: false,
     };
 
+    /// Whether a walk under this bar is the seat's own: nothing barred, no life kept back.
+    pub(super) const fn is_open(&self) -> bool {
+        self.reserved.is_none()
+            && self.outer_reserved.is_none()
+            && self.lost.is_none()
+            && self.owed == 0
+    }
+
     /// Only the slot `reserved` is barred.
     pub const fn slot(reserved: Option<u16>) -> Self {
         Self {

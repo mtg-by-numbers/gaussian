@@ -1,0 +1,52 @@
+# Mana abilities are activated before the total is paid (CR 601.2g, 601.2h), and delve exiles a
+# card for each generic mana (CR 702.66a). The one card in p1's graveyard is exiled for the {1} of
+# a {1}{G}{B}{B} spell. The land makes {B}{B} by exiling a card from the graveyard, so
+# the creature that is sacrificed for {G} has to go there first. Every way to finish needs it: the
+# window offers it, and not to give the payment up.
+scenario a-delve-spell-that-exiled-its-graveyard-card-first-still-gets-one-from-a-sacrificed-source
+cites 601.2g 601.2h
+source cr-rule 601.2h
+seats 2
+format duel
+tag cast mana delve graveyard
+def "Deep Vault" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B} cost exile-from-graveyard 1 ""
+def "Leaf Wisp" creature 1/1 activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice this
+def "Deep Ritual" sorcery cost {1}{G}{B}{B} delve does "GAIN_LIFE ctx.controller, #3; RET"
+def "Plain Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Dust Card" creature 1/1 colour B
+
+[setup]
+card p1 battlefield "Deep Vault" as @vault
+card p1 battlefield "Leaf Wisp" as @wisp
+card p1 battlefield "Plain Field" as @field
+card p1 hand "Deep Ritual" as @ritual
+card p1 graveyard "Dust Card" as @dust
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @ritual
+
+[actions]
+p1 cast @ritual
+p1 delve
+p1 choose @dust
+
+[expect]
+decision p1 choose
+offered activate @wisp 0
+not-offered choose abandon
+
+[actions]
+p1 activate @wisp ability 0
+p1 activate @vault ability 0
+p1 choose @wisp
+p1 choose done
+
+[expect]
+zone @ritual stack
+zone @dust exile
+zone @wisp exile
+pool p1 0

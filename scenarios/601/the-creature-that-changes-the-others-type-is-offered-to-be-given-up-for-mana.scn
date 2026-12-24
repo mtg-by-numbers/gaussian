@@ -1,0 +1,49 @@
+# CR 601.2g, 611.3b: a static ability ends when its source leaves. The Warden makes each other
+# creature a Golem, so the land that gives up an Elf for {G} has none. {B}{G} is due, and the other land
+# adds {B} for a creature. Without the Leaf Scout the Warden taps for {G}. Without the Warden the Scout
+# is an Elf again and is given up for {G}: both are offered.
+scenario the-creature-that-changes-the-others-type-is-offered-to-be-given-up-for-mana
+cites 601.2g 611.3b
+source cr-rule 611.3b
+seats 2
+format duel
+tag cast mana sacrifice static layers
+def "Clay Warden" creature 1/1 subtype Golem static set-subtype Golem other-creatures activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Leaf Scout" creature 1/1 subtype Elf
+def "Dark Grove" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost sacrifice 1 "creature"
+def "Elf Grove" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "creature subtype Elf"
+def "Deep Ritual" sorcery cost {B}{G} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Clay Warden" as @warden
+card p1 battlefield "Leaf Scout" as @scout
+card p1 battlefield "Dark Grove" as @dark
+card p1 battlefield "Elf Grove" as @grove
+card p1 hand "Deep Ritual" as @ritual
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @ritual
+
+[actions]
+p1 cast @ritual
+p1 activate @dark ability 0
+
+[expect]
+decision p1 choose
+offered choose @scout
+offered choose @warden
+
+[actions]
+p1 choose @warden
+p1 activate @grove ability 0
+p1 choose @scout
+
+[expect]
+zone @ritual stack
+zone @warden graveyard
+zone @scout graveyard
+pool p1 0
