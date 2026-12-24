@@ -14,6 +14,7 @@
 //! Every path that completes is checked for an order the rules forbid (`order.rs`, #6397): one
 //! that only such paths complete is `ILLEGAL`, never a pass.
 
+pub mod answers;
 pub mod boards;
 pub mod corpus;
 pub mod hand;
@@ -862,6 +863,10 @@ fn boards_cli(
         let mut n = shadow::Count::default();
         shadow::run(&pool, cards, seeds, (get("--orders", 1), budget), &mut n);
         n.print();
+        return std::process::ExitCode::SUCCESS;
+    }
+    if has("--answers") {
+        answers::run(&pool, cards, first..first + get("--seeds", 64));
         return std::process::ExitCode::SUCCESS;
     }
     if has("--windows") {

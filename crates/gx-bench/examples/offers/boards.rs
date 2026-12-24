@@ -442,7 +442,7 @@ pub fn unlisted<A: Arena>(
 }
 
 /// The board's distinct Oracle ids and the deck's basic, sorted: card id `k` is entry `k - 1`.
-fn distinct(zones: &[Vec<&'static str>; 3]) -> Vec<&'static str> {
+pub(super) fn distinct(zones: &[Vec<&'static str>; 3]) -> Vec<&'static str> {
     let mut v: Vec<&'static str> = zones.iter().flatten().copied().chain([BASIC]).collect();
     v.sort_unstable();
     v.dedup();
