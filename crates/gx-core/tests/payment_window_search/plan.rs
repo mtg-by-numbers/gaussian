@@ -5,8 +5,9 @@
 use gx_core::control::{DecisionKind, Topic};
 use gx_core::legal::operand::{self, Action};
 
-use super::engine::{Payment, Spot};
-use super::{CARDS, Mode, Pips, STARTS, at};
+use super::engine::{Payment, Seen, Spot};
+use super::player::{Ask, At, Bill, Move};
+use super::{CARDS, Cost, Draw, Mode, Pips, STARTS, at, costs, first};
 
 /// Sources that cost {1}, of one colour a row and of two units, beside what pays for them.
 const BOARDS: [&[&str]; 7] = [
@@ -19,57 +20,119 @@ const BOARDS: [&[&str]; 7] = [
     &["KEY", "KEY", "LENS", "PRISM"],
 ];
 
-/// Plays the judge's plan for a spell of `cost`: whether it is cast, or `None` when the judge has
-/// no plan. Asks for the next step after each. With `first_row` it activates the first row
-/// of the source a step names, listed or not, as a caller did that read the name of a joined use.
-fn carried(cards: &[usize], cost: Pips, first_row: bool) -> Option<bool> {
-    let (mut play, mut spot) = Payment::new(cards, cost, Mode::Plain, &STARTS[0]);
+/// A caller, or a question, that is wrong.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Fault {
+    None,
+    /// The first row of the source a step names is activated, listed or not, as by a caller that
+    /// reads the name of a joined use.
+    FirstRow,
+    /// The question leaves this part of a mana ability's cost out, and its yes counts.
+    Forgets(Cost),
+}
+
+/// Whether a plan carried out pays.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum End {
+    Paid,
+    Lost,
+    /// Lost once the engine picked which mana of several kinds pays for an ability (CR 602.2b),
+    /// which no step can say, where the rules still pay ([`allowed`]): the pick's fault.
+    Picked,
+    /// The window does not list a step that the rules allow, and from which they still pay
+    /// ([`allowed`]): the window's fault, as those of [`super::known`] are.
+    Hidden,
+}
+
+/// Whether the rules allow ability `m` of the board in the window at `spot`, and some way then pays.
+fn allowed(b: (&[usize], Mode), cost: Pips, seen: Seen, m: Move) -> bool {
+    let (cards, mode) = b;
+    let bill = Bill { cards, mode, fixed: false };
+    let at = At {
+        tapped: seen.tapped,
+        gone: seen.gone,
+        hand: seen.hand,
+        yard: seen.yard,
+        life: seen.life,
+        free: seen.free,
+        bound: seen.bound,
+        ..first(&STARTS[0], cost)
+    };
+    let next = bill.moves(at, Ask::Window).into_iter().find(|n| n.0 == m);
+    next.is_some_and(|(_, s, ask)| bill.finishes(at)[&(s, ask)])
+}
+
+/// Plays the judge's plan for what costs `cost`, and asks for the next step after each. `None` when
+/// the judge has no plan.
+fn carried(b: (&[usize], usize, Mode), cost: Pips, fault: Fault) -> Option<End> {
+    let (cards, start, mode) = b;
+    let (mut play, mut spot) = Payment::new(cards, cost, mode, &STARTS[start]);
     let take = |play: &mut Payment, spot: &mut Spot, want: &dyn Fn(Action) -> bool| {
         let list = play.list(spot);
         let i = list.iter().position(|&c| want(operand::decode(c)))?;
         *spot = play.answer(spot, i);
         Some(())
     };
-    take(&mut play, &mut spot, &|a| matches!(a, Action::Cast { .. }))?;
-    let mut begun = false;
+    let begins = |a| matches!(a, Action::Cast { .. } | Action::Activate { .. });
+    take(&mut play, &mut spot, &begins)?;
+    let forgets = if let Fault::Forgets(c) = fault { Some(c) } else { None };
+    let (mut begun, mut lost) = (false, End::Lost);
     while spot.asked.kind != DecisionKind::Priority {
-        let next = match play.planned(&mut spot) {
+        let (next, takes) = match play.planned(&mut spot, forgets) {
             Ok(next) => next,
             // A plan that is lost on the way was none.
-            Err(_) => return begun.then_some(false),
+            Err(_) => return begun.then_some(lost),
         };
         begun = true;
-        let Some(act) = next else {
+        let mut units = vec![];
+        let went = if let Some(act) = next {
+            let (seen, place) = (play.seen(&spot), play.place(act.slot).unwrap());
+            let acts = CARDS[cards[usize::from(place)]].acts;
+            units = Payment::colours(&act.add);
+            // A source with a row for each colour has three, and its first is ability 0.
+            let joined = acts.len() == 3;
+            let row = if fault == Fault::FirstRow && joined { 0 } else { act.ability };
+            let can = || allowed((cards, mode), cost, seen, Move::Ability(place, row));
+            let kinds = seen.free.iter().chain(&seen.bound).filter(|&&n| n > 0);
+            if acts[usize::from(act.ability)].pay > 0 && kinds.count() > 1 && can() {
+                lost = End::Picked;
+            }
+            let is = |a| matches!(a, Action::Mana { slot, ability } if (slot, ability) == (act.slot, row));
+            let went = take(&mut play, &mut spot, &is);
+            if went.is_none() && can() {
+                return Some(End::Hidden);
+            }
+            went
+        } else {
             // Nothing left to make: pay.
-            if take(&mut play, &mut spot, &|a| matches!(a, Action::Done)).is_none() {
-                return Some(false);
-            }
-            continue;
+            take(&mut play, &mut spot, &|a| matches!(a, Action::Done))
         };
-        // Only this source has a row for each colour; its first is ability 0.
-        let source = cards[usize::from(play.place(act.slot).unwrap())];
-        let joined = CARDS[source].name == "KEY";
-        let row = if first_row && joined { 0 } else { act.ability };
-        let is = |a| matches!(a, Action::Mana { slot, ability } if (slot, ability) == (act.slot, row));
-        if take(&mut play, &mut spot, &is).is_none() {
-            // The window does not list what the plan names.
-            return Some(false);
+        if went.is_none() {
+            return Some(lost);
         }
-        let mut units = Payment::colours(&act.add).into_iter();
-        while spot.asked.kind == DecisionKind::Choose && spot.asked.topic == Topic::Plain {
-            let unit = units.next().expect("a unit the plan does not name") as u32;
-            let picks = |a| matches!(a, Action::Choose { n } if n == unit);
-            if take(&mut play, &mut spot, &picks).is_none() {
-                return Some(false);
+        while spot.asked.kind == DecisionKind::Choose && spot.asked.topic != Topic::Mana {
+            // What the step takes comes before what the play's own cost does.
+            let mut pick = |&s: &u16| {
+                let is = operand::OBJECT_BASE + u32::from(s);
+                take(&mut play, &mut spot, &|a| matches!(a, Action::Choose { n } if n == is))
+            };
+            if takes.iter().find_map(&mut pick).is_some() {
+                continue;
             }
+            let unit = units.first().map(|&u| u as u32);
+            let picks = |a| matches!(a, Action::Choose { n } if Some(n) == unit);
+            if take(&mut play, &mut spot, &picks).is_none() {
+                return Some(lost);
+            }
+            units.remove(0);
         }
     }
-    Some(play.committed(&spot))
+    Some(if play.committed(&spot) { End::Paid } else { lost })
 }
 
 /// Every cost of up to four pips on every one of [`BOARDS`]: the plans played, and those that did
 /// not pay.
-fn play_all(first_row: bool) -> (u32, Vec<String>) {
+fn play_all(fault: Fault) -> (u32, Vec<String>) {
     let (mut played, mut lost) = (0, vec![]);
     for board in BOARDS {
         let cards: Vec<_> = board.iter().map(|c| at(c)).collect();
@@ -79,11 +142,10 @@ fn play_all(first_row: bool) -> (u32, Vec<String>) {
             if cost.0 + cost.1 + cost.2 + cost.3 > 4 {
                 continue;
             }
-            if let Some(paid) = carried(&cards, cost, first_row) {
+            if let Some(end) = carried((&cards, 0, Mode::Plain), cost, fault) {
                 played += 1;
-                if !paid {
-                    let names: Vec<_> = cards.iter().map(|&c| CARDS[c].name).collect();
-                    lost.push(format!("{names:?} {cost:?}"));
+                if end != End::Paid {
+                    lost.push(said(&cards, 0, Mode::Plain, cost));
                 }
             }
         }
@@ -91,9 +153,51 @@ fn play_all(first_row: bool) -> (u32, Vec<String>) {
     (played, lost)
 }
 
+pub fn said(cards: &[usize], start: usize, mode: Mode, cost: Pips) -> String {
+    let names: Vec<_> = cards.iter().map(|&c| CARDS[c].name).collect();
+    format!("{mode:?} {}{} {cost:?}", names.join(" "), STARTS[start].name)
+}
+
+/// What [`play_dealt`] draws from: sources of any colour and of a combination, that cost mana, life,
+/// a creature to tap or to give up, a card or themselves, and what pays for them.
+const DEALT: [&str; 20] = [
+    "KEY", "COMBO", "TITHE", "TITHE", "LEVY", "LEVY", "LEECH", "LEECH", "HAVEN", "BEACON", "CHOIR",
+    "PRISM", "BLOOM", "VAULT", "CAIRN", "PLINTH", "WITCH", "PEAT", "MOSS", "LENS",
+];
+
+/// `n` boards of three to five of [`DEALT`], each with two costs about as high as its sources can
+/// make, in the ways to pay whose plan is abilities alone: the plans played, how many the engine
+/// itself stopped, and those lost.
+fn play_dealt(n: u64, seed: u64, fault: Fault) -> (u64, u64, Vec<String>) {
+    let (mut draw, mut played, mut lost) = (Draw(seed), 0, vec![]);
+    let (mut picked, mut hidden) = (0, 0);
+    for _ in 0..n {
+        let size = 3 + draw.next(3);
+        let cards: Vec<_> = (0..size).map(|_| at(DEALT[draw.next(DEALT.len())])).collect();
+        let start = draw.next(STARTS.len());
+        let mode = [Mode::Plain, Mode::Sacrifice, Mode::Relic][draw.next(3)];
+        let costs = costs(&cards, &STARTS[start], mode);
+        for _ in 0..costs.len().min(2) {
+            let cost = costs[draw.next(costs.len())];
+            let Some(end) = carried((&cards, start, mode), cost, fault) else {
+                continue;
+            };
+            played += 1;
+            picked += u64::from(end == End::Picked);
+            hidden += u64::from(end == End::Hidden);
+            if end == End::Lost {
+                lost.push(said(&cards, start, mode, cost));
+            }
+        }
+    }
+    let n = lost.len();
+    println!("{fault:?}: {played} plans, {picked} lost to a pick, {hidden} not listed, {n} lost");
+    (played, picked + hidden, lost)
+}
+
 #[test]
 fn a_plan_carried_out_step_by_step_pays() {
-    let (played, lost) = play_all(false);
+    let (played, lost) = play_all(Fault::None);
     println!("{played} plans");
     assert!(played > 60, "{played}");
     assert!(lost.is_empty(), "{} of {played}: {lost:?}", lost.len());
@@ -102,8 +206,36 @@ fn a_plan_carried_out_step_by_step_pays() {
 /// The first row of a source of several, whatever colour the plan needs, does not pay.
 #[test]
 fn the_first_row_of_a_source_does_not_stand_for_the_others() {
-    let (played, lost) = play_all(true);
+    let (played, lost) = play_all(Fault::FirstRow);
     println!("{} of {played}: {lost:?}", lost.len());
     assert!(lost.iter().any(|l| l.contains("KEY")), "{played}");
     assert!(lost.len() > 10, "{lost:?}");
+}
+
+/// CR 118.3, 601.2h, 602.2b: every plan the judge gives on dealt boards can be carried out in the
+/// game, with what each step takes.
+#[test]
+fn every_plan_on_dealt_boards_can_be_carried_out() {
+    let (n, seed) = (var("GX_PLAN_BOARDS", 400), var("GX_PLAN_SEED", 11));
+    let (played, stopped, lost) = play_dealt(n, seed, Fault::None);
+    assert!(played > n / 2 && stopped * 10 < played, "{stopped} of {played}");
+    assert!(lost.is_empty(), "{} of {played}:\n{}", lost.len(), lost.join("\n"));
+}
+
+/// A yes to a question that leaves a cost out gives plans that cannot be: 2 life of 3 paid twice, a
+/// creature tapped twice. So does the first row for another. The boards above show each.
+#[test]
+fn a_question_that_leaves_a_cost_out_gives_plans_that_are_lost() {
+    for fault in [
+        Fault::Forgets(Cost::TwoLife),
+        Fault::Forgets(Cost::Tap(1)),
+        Fault::FirstRow,
+    ] {
+        let (played, _, lost) = play_dealt(1200, 11, fault);
+        assert!(lost.len() > 5, "{fault:?}: {} of {played}", lost.len());
+    }
+}
+
+pub fn var(k: &str, no: u64) -> u64 {
+    std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(no)
 }

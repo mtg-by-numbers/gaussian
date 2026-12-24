@@ -12,7 +12,7 @@ use gx_compile::layout::types as ty;
 use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, game, step};
 use gx_core::control::activate::operand;
 use gx_core::control::question;
-use gx_core::judge::{Answer, Plan, Yield, judge};
+use gx_core::judge::{Answer, Plan, Yield};
 use gx_core::legal::{self, class, class_of, code};
 use gx_prog::casting::{Casting, flag};
 use gx_prog::costmod::{self, CostMod};
@@ -301,7 +301,7 @@ fn run(bf: &[u16], hand: &[u16], gy: &[u16], until: Until) -> (bool, Option<Paid
                 panic!("the payment is no question")
             };
             let mut plan = Plan::NONE;
-            return (hit, None, Some(judge(&asked.question(), &mut plan)));
+            return (hit, None, Some(asked.ask(&mut plan)));
         }
         if cast && dec.kind == DecisionKind::Priority {
             let zones = |card: u16| -> Vec<u8> {

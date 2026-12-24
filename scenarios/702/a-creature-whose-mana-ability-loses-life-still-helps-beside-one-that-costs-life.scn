@@ -1,0 +1,49 @@
+# {B}{B}{G}{1} is due, with {B} in the pool and 2 life. Two creatures that are black and green are tapped to help. What is
+# left can be paid by a land for {1} and the 2 life, while a third creature is tapped to help: that takes no life, though
+# the creature's own mana ability would (CR 702.51a, 119.4). So more help and each colour of the land are offered.
+scenario a-creature-whose-mana-ability-loses-life-still-helps-beside-one-that-costs-life
+cites 702.51a 601.2g
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast mana
+def "Moss Raven" creature 1/1 colour B G
+def "Thorn Elf" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; LOSE_LIFE ctx.controller, #1; RET" adds {G}
+def "Clay Doll" creature 1/1
+def "Tithe Land" land activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 2 activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {R} cost pay life 2 activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost pay life 2
+def "The Hymn" sorcery cost {B}{B}{G}{1} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+life p1 2
+card p1 battlefield "Moss Raven" as @one
+card p1 battlefield "Moss Raven" as @two
+card p1 battlefield "Thorn Elf" as @elf
+card p1 battlefield "Clay Doll" as @doll
+card p1 battlefield "Tithe Land" as @land
+card p1 hand "The Hymn" as @hymn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hymn
+p1 convoke
+p1 choose @one
+p1 choose @two
+p1 choose done
+
+[expect]
+offered convoke
+offered activate @land 0
+offered activate @land 1
+offered activate @land 2
+
+[actions]
+p1 convoke
+p1 choose @doll
+
+[expect]
+tapped @doll
+decision p1 choose

@@ -24,10 +24,9 @@ use gx_view::{chars, repl_index};
 
 use super::checks::{add_pips, is_zero};
 use super::{Unit, kw};
-use crate::control::cast::convoke::TapPay;
-use crate::control::question::{self, Asked};
+use crate::control::question::{self, Asked, Change};
 use crate::control::{Ctx, GameStore, StepError, activate, admit};
-use crate::judge::{Answer, Plan, Question, Why, judge};
+use crate::judge::Answer;
 
 type Slots = [u32; activate::SLOT_WORDS];
 
@@ -122,10 +121,10 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let some = taps.iter().any(|&t| t != 0);
     let said = asked
         .as_ref()
-        .map(|(a, off)| (answer(a, [&taps, &gone], need), *off && some));
+        .map(|(a, off)| answer(a, [&taps, &gone], need, *off && some));
     let can = match said {
-        Some((Answer::Yes, false)) => true,
-        Some((Answer::No, _)) => false,
+        Some(Answer::Yes) => true,
+        Some(Answer::No) => false,
         // Engine point (wrong): what the judge does not know cannot be paid.
         _ => {
             !gx_state::mutant::on("attack-cost-in-doubt-hides")
@@ -151,10 +150,8 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if kinds & EventKind::Tap.mask() != 0 {
         return None;
     }
-    // Nothing helps to pay an attack cost with a tap.
-    let none = (0, TapPay(0, 0, false, 0));
     let admit = admit::combat_tax(cx);
-    let a = question::listed(cx, seat, none, admit).ok()?;
+    let a = question::mana_alone(cx, seat, admit).ok()?;
     // Engine point (wrong): what works before the attackers tap works after it.
     let off = !gx_state::mutant::on("attack-cost-tap-turns-nothing-off")
         && (a.conditions.0 || turns_off(cx));
@@ -188,30 +185,25 @@ fn turns_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether `need` can be paid once the permanents in `taps` are tapped, without what is in
-/// `gone`.
-fn answer(asked: &Asked, [taps, gone]: [&Slots; 2], need: &Pips) -> Answer {
-    let mut q = Question {
-        total: *need,
-        ..asked.question()
-    };
-    for (i, &slot) in asked.slots().iter().enumerate() {
-        let bit = |set: &Slots| {
+/// `gone`. `off`: a tap could turn off an ability that the question holds as working.
+fn answer(asked: &Asked, [taps, gone]: [&Slots; 2], need: &Pips, off: bool) -> Answer {
+    let of = |set: &Slots| {
+        asked.bits(|slot| {
             let word = set.get(usize::from(slot) / 32).copied().unwrap_or(0);
-            (word >> (slot % 32) & 1) << i
-        };
-        q.tapped |= bit(taps);
-        q.gone |= bit(gone);
-    }
-    // CR 602.5b, 611.3a: a mana ability that is off now could be on once the attackers are tapped,
-    // also when the seat has no other.
-    q.more |= asked.conditions.1 || q.uses.iter().all(|u| u.most == 0);
-    // CR 119.4, 120.3a: the judge does not count what an ability deals or loses besides, so with
-    // life to pay too a yes is not known.
-    let hurt = asked.hurts != 0 && q.uses.iter().any(|u| u.life != 0);
-    let mut plan = Plan::NONE;
-    match judge(&q, &mut plan) {
-        Answer::Yes if hurt => Answer::Unknown(Why::Hurt),
-        a => a,
+            word >> (slot % 32) & 1 != 0
+        })
+    };
+    let c = Change {
+        total: Some(*need),
+        tapped: of(taps),
+        gone: of(gone),
+        turns: true,
+        ..Change::default()
+    };
+    if off {
+        asked.partial().says(&c)
+    } else {
+        asked.says(&c)
     }
 }
 

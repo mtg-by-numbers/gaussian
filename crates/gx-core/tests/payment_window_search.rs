@@ -42,6 +42,8 @@ mod engine;
 mod known;
 #[path = "payment_window_search/plan.rs"]
 mod plan;
+#[path = "payment_window_search/after.rs"]
+mod after;
 #[path = "payment_window_search/player.rs"]
 mod player;
 
@@ -72,7 +74,9 @@ enum Cost {
 enum Made {
     /// This much of one colour.
     Of(Pool),
-    /// The same, spent on abilities only (CR 106.6).
+    /// The same, and the player loses 1 life.
+    Hurts(Pool),
+    /// As much as [`Made::Of`], spent on abilities only (CR 106.6).
     Bound(Pool),
     /// This many, each black, red or green as the player picks.
     Any(u8),
@@ -127,7 +131,7 @@ const CC: Pool = [0, 0, 0, 2];
 
 /// The invented cards: those of `payable_search`, then sources that tap one or two others, of
 /// several colours, of restricted mana, and that cost mana.
-static CARDS: [Card; DRAWN + 4] = [
+static CARDS: [Card; DRAWN + 8] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -226,17 +230,36 @@ static CARDS: [Card; DRAWN + 4] = [
     card(
         "KEY",
         ty::ARTIFACT,
-        &[paid(Made::Of(B)), paid(Made::Of(R)), paid(Made::Of(G))],
+        &[
+            paid(Cost::None, Made::Of(B)),
+            paid(Cost::None, Made::Of(R)),
+            paid(Cost::None, Made::Of(G)),
+        ],
     ),
-    card("COMBO", ty::LAND, &[paid(Made::Any(2))]),
+    card("COMBO", ty::LAND, &[paid(Cost::None, Made::Any(2))]),
+    // Each for {1} and 2 life, or {1} and a creature to tap.
+    card("TITHE", ty::LAND, &[paid(Cost::TwoLife, Made::Any(1))]),
+    card("LEVY", ty::LAND, &[paid(Cost::Tap(1), Made::Any(2))]),
+    // They also take 1 life, which is no cost.
+    card("BRIAR", ty::CREATURE, &[hurts(G)]),
+    card("THORN", ty::LAND, &[hurts(B)]),
 ];
-/// "{1}, {T}: Add `made`."
-const fn paid(made: Made) -> Act {
+/// "{1}, {T}, `cost`: Add `made`."
+const fn paid(cost: Cost, made: Made) -> Act {
     Act {
         tap: true,
         pay: 1,
-        cost: Cost::None,
+        cost,
         made,
+    }
+}
+/// "{T}: Add `made`. You lose 1 life."
+const fn hurts(made: Pool) -> Act {
+    Act {
+        tap: true,
+        pay: 0,
+        cost: Cost::None,
+        made: Made::Hurts(made),
     }
 }
 /// The cards [`search`] draws from: all but [`TWINS`] and those of [`plan`].
@@ -253,6 +276,8 @@ enum Mode {
     Delve,
     Sacrifice,
     Relic,
+    /// A spell with "as an additional cost, pay 2 life": of [`after`] alone.
+    Life,
 }
 const MODES: [Mode; 5] = [
     Mode::Plain,
