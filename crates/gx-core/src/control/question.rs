@@ -30,6 +30,7 @@ use gx_view::repl_index;
 
 mod act;
 pub(super) mod ask;
+mod gain;
 mod listed;
 mod used;
 pub use listed::play;
@@ -132,6 +133,15 @@ pub struct Asked {
     pub(super) strays: u32,
     /// A graveyard cost takes only some cards.
     pub(super) picky: bool,
+    /// The life of the seat, under 0 too, and what the play itself costs of it ([`gain`]).
+    held: i64,
+    owed: u32,
+    /// The life that an ability activated already is still to give ([`Self::used`]).
+    due: u16,
+    /// A mana ability is left out for want of life; then whether such ones are read, each off
+    /// ([`Use::most`] 0) until there is more life.
+    pub(super) dry: bool,
+    pub(super) rich: bool,
 }
 
 /// What is different from the position a question was read in: what a caller asks about besides.
@@ -169,6 +179,7 @@ impl Partial {
             Answer::Yes if !gx_state::mutant::on("judge-partial-says-yes") => {
                 Answer::Unknown(Why::Partial)
             }
+            Answer::Unknown(Why::Gain) => Answer::Unknown(Why::Partial),
             a => a,
         }
     }
@@ -223,6 +234,11 @@ impl Asked {
             unfed: false,
             strays: 0,
             picky: false,
+            held: 0,
+            owed: 0,
+            due: 0,
+            dry: false,
+            rich: false,
         }
     }
 
@@ -352,6 +368,7 @@ impl Asked {
     /// that is not paid (CR 119.4).
     pub(super) fn owes_life(&mut self, n: u16) {
         self.short |= u32::from(n) > self.q.life;
+        self.owed = self.owed.saturating_add(n.into());
         self.q.life = self.q.life.saturating_sub(u32::from(n));
         self.owes |= n != 0;
     }
@@ -523,10 +540,13 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(ViewId::Chars)?;
     a.q.pool = crate::mana::pool(cx.g, seat);
     let life = cx.g.regions().seats.get(usize::from(seat));
-    let life = life.map_or(0, |s| s.life).max(0);
-    // CR 119.4, 119.8: a seat that cannot lose life pays none.
+    let life = life.map_or(0, |s| s.life);
+    a.held = life.into();
+    // CR 119.4, 119.8: a seat that cannot lose life pays none, however much it gains.
     if super::pay::can_pay_life(cx, seat, life.min(1)) {
-        a.q.life = life as u32;
+        a.q.life = life.max(0) as u32;
+    } else {
+        a.held = i64::from(i32::MIN);
     }
     Ok(())
 }
@@ -839,18 +859,21 @@ impl Asked {
     }
 
     fn after(&self, c: &Change<'_>, plan: &mut Plan) -> Answer {
-        match self.changed(c) {
+        let Some(q) = self.changed(c) else {
+            return Answer::Unknown(Why::Room);
+        };
+        let said = if !self.short && c.life <= self.q.life {
+            self.sure(&q, plan, c.life != 0)
+        } else if q.more {
             // More life than there is cannot be paid (CR 119.4), if nothing left out gains some.
-            Some(q) if self.short || c.life > self.q.life => {
-                if q.more {
-                    Answer::Unknown(Why::More)
-                } else {
-                    Answer::No
-                }
-            }
-            Some(q) => self.sure(&q, plan, c.life != 0),
-            None => Answer::Unknown(Why::Room),
+            Answer::Unknown(Why::More)
+        } else {
+            Answer::No
+        };
+        if said == Answer::Yes || self.due == 0 && q.uses.iter().all(|u| u.gives == 0) {
+            return said;
         }
+        self.gained(&q, c.life, said)
     }
 
     /// The question after `c`; `None` when the pool has no cell for the mana (`mana::merge`).

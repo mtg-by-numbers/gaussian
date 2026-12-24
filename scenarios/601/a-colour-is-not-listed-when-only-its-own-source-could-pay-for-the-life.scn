@@ -1,0 +1,37 @@
+# A spell costs {W}{B}, at 1 life. One source adds white or black, and one adds white. A third has "{R},
+# {T}: add two mana" that deals 2 lifelink damage to itself, and "Sacrifice this: add {R}". The last costs
+# 3 life for black. Nothing else makes the {R}, and a source that is sacrificed cannot be tapped after (CR
+# 602.2b), so no life comes (CR 119.4). After white of the first source nothing makes black: only black is
+# listed (CR 601.2g, 605.3a).
+scenario a-colour-is-not-listed-when-only-its-own-source-could-pay-for-the-life
+cites 601.2g 605.3a 119.4
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana life
+def "Twin Glass" artifact activated {T} "CHOOSE_VALUE r0, #258, ctx.controller; EQ r1, r0, #0; JUMP_IF_NOT r1, #5; ADD_MANA ctx.controller, k0; JUMP #8; EQ r1, r0, #1; JUMP_IF_NOT r1, #8; ADD_MANA ctx.controller, k1; RET" adds {W} adds {B}
+def "Pain Bat" creature 1/9 keywords lifelink activated {R}{T} "ADD_MANA ctx.controller, k0; DEAL_DAMAGE ctx.self, ctx.self, #2; RET" adds {C}{C} activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} cost sacrifice this
+def "Blood Coin" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 3
+def "Small Rock" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W}
+def "The Spell" sorcery cost {W}{B} does "RET"
+
+[setup]
+life p1 1
+card p1 battlefield "Twin Glass" as @glass
+card p1 battlefield "Pain Bat" as @bat
+card p1 battlefield "Blood Coin" as @coin
+card p1 battlefield "Small Rock" as @rock
+card p1 hand "The Spell" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @glass ability 0
+
+[expect]
+decision p1 choose
+not-offered amount 0
+offered amount 1

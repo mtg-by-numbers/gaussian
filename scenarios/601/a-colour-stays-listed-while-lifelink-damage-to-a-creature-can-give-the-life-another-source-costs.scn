@@ -1,0 +1,46 @@
+# A spell costs {W}{B}, at 1 life. One source adds white or black, one adds white and deals damage,
+# and one costs 2 life for black. The source that deals 2 damage deals it to itself and has
+# lifelink: its player loses nothing and gains 2 (CR 120.3e, 120.3f, 119.4). So white of the first
+# source can still be finished with black of the last, and both colours are listed (CR 601.2g,
+# 605.3a). 1 life is left, and one white mana.
+scenario a-colour-stays-listed-while-lifelink-damage-to-a-creature-can-give-the-life-another-source-costs
+cites 601.2g 605.3a 120.3f
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana life
+def "Twin Glass" artifact activated {T} "CHOOSE_VALUE r0, #258, ctx.controller; EQ r1, r0, #0; JUMP_IF_NOT r1, #5; ADD_MANA ctx.controller, k0; JUMP #8; EQ r1, r0, #1; JUMP_IF_NOT r1, #8; ADD_MANA ctx.controller, k1; RET" adds {W} adds {B}
+def "Pain Bat" creature 1/3 keywords lifelink activated {T} "ADD_MANA ctx.controller, k0; DEAL_DAMAGE ctx.self, ctx.self, #2; RET" adds {W}
+def "Blood Coin" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 2
+def "The Spell" sorcery cost {W}{B} does "RET"
+
+[setup]
+life p1 1
+card p1 battlefield "Twin Glass" as @glass
+card p1 battlefield "Pain Bat" as @bat
+card p1 battlefield "Blood Coin" as @coin
+card p1 hand "The Spell" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @glass ability 0
+
+[expect]
+decision p1 choose
+offered amount 0
+offered amount 1
+
+[actions]
+p1 choose 0
+p1 activate @bat ability 0
+p1 activate @coin ability 0
+
+[expect]
+decision p1 priority
+zone @spell stack
+life p1 1
+pool p1 1

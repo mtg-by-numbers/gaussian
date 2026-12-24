@@ -1,0 +1,30 @@
+# An attack costs {2}, at 1 life. "{1}, {T}, pay 1 life: add two mana" deals 1 damage to its player; its
+# source has infect and lifelink, so it gives 1 (CR 120.3b, 120.3f), and "Sacrifice this: add a mana". The
+# other ability costs 2 life and its own source. Nothing pays the first {1} but the source itself (CR
+# 602.2b), and 2 life are never there (CR 119.4). The attack is not listed (CR 508.1i).
+scenario an-attack-stays-hidden-when-the-ability-that-costs-life-costs-a-permanent-too
+cites 508.1i 119.4 602.2b
+source cr-rule 508.1i
+seats 2
+format duel
+tag combat mana life
+def "Pain Bat" creature 1/9 keywords lifelink infect activated {1}{T} "ADD_MANA ctx.controller, k0; DEAL_DAMAGE ctx.self, ctx.controller, #1; RET" adds {R}{R} cost pay life 1 activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} cost sacrifice this
+def "Blood Coin" creature 1/9 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost sacrifice this cost pay life 2
+def "Toll Boar" creature 2/2 attack-cost "{2}" self
+
+[setup]
+life p1 1
+card p1 battlefield "Pain Bat" as @bat
+card p1 battlefield "Blood Coin" as @coin
+card p1 battlefield "Toll Boar" as @boar
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+not-offered attack @boar p2

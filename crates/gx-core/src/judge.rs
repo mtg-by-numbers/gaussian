@@ -146,6 +146,9 @@ pub struct Use {
     /// The life its effect takes besides, at most ([`u16::MAX`]: any amount). The judge does not
     /// count it: it has not to be there, as a cost has (CR 119.4).
     pub hurts: u16,
+    /// The life its effect leaves its player more than before at most, its cost left out. The judge
+    /// does not count it either: the caller asks again with more life (`control::question::gain`).
+    pub gives: u16,
     /// The mana it costs: a place in [`Question::fees`], counted from 1; 0 for none.
     pub fee: u8,
     /// How often it can be activated: 1 for an ability limited to once, more for counters to
@@ -210,6 +213,9 @@ pub enum Why {
     /// The caller's (`control::question`): the plan pays life and takes mana from an ability that
     /// also loses life or deals damage.
     Hurt,
+    /// The caller's (`control::question::gain`): the payment can be finished, with life that its
+    /// mana abilities give.
+    Gain,
     /// The caller's (`control::question::Partial`): something pays, but the question does not hold
     /// every cost and limit of the payment.
     Partial,

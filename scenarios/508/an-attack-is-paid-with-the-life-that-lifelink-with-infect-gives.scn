@@ -1,0 +1,46 @@
+# An attack costs {2}, at 1 life. One mana ability deals 3 damage to its player, and its source has
+# infect and lifelink: the damage gives poison counters, takes no life and gives 3 (CR 120.3b,
+# 120.3f). The other ability costs 2 of the 4 life (CR 119.4), and the attack is paid (CR 508.1i,
+# 508.1j). 2 life are left.
+scenario an-attack-is-paid-with-the-life-that-lifelink-with-infect-gives
+cites 508.1i 508.1j 120.3b 120.3f
+source cr-rule 508.1i
+seats 2
+format duel
+tag combat mana life
+def "Pain Bat" creature 1/3 keywords lifelink infect activated {T} "ADD_MANA ctx.controller, k0; DEAL_DAMAGE ctx.self, ctx.controller, #3; RET" adds {W}
+def "Blood Coin" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 2
+def "Toll Boar" creature 2/2 attack-cost "{2}" self
+
+[setup]
+life p1 1
+card p1 battlefield "Pain Bat" as @bat
+card p1 battlefield "Blood Coin" as @coin
+card p1 battlefield "Toll Boar" as @boar
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @boar p2
+
+[actions]
+p1 attack @boar p2
+p1 activate @bat ability 0
+
+[expect]
+offered activate @coin 0
+
+[actions]
+p1 activate @coin ability 0
+
+[expect]
+decision p1 priority
+attacking @boar
+pool p1 0
+life p1 2

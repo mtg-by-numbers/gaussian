@@ -4,7 +4,8 @@
 //! The cost is one total for all attackers together, and it is paid once they are tapped. So
 //! [`can_afford_attack`] asks about the attackers declared so far and one more. The payment judge
 //! ([`crate::judge`]) answers: a yes offers the attack, a no leaves it out. When it does not know,
-//! the supply test says (`activate::pays_tapped`), as it does when a replacement effect
+//! the supply test says (`activate::pays_tapped`), but where the payment
+//! needs life that a mana ability gives (`question::gain`); as it does when a replacement effect
 //! watches taps (CR 614.1): the attackers may then stay untapped. The question is read before
 //! they tap. A no is not known when an ability could turn on with the taps, and a yes when one
 //! could turn off ([`turns_off`]; CR 602.5b, 611.3a).
@@ -26,7 +27,7 @@ use super::checks::{add_pips, is_zero};
 use super::{Unit, kw};
 use crate::control::question::{self, Asked, Change};
 use crate::control::{Ctx, GameStore, StepError, activate, admit};
-use crate::judge::Answer;
+use crate::judge::{Answer, Why};
 
 type Slots = [u32; activate::SLOT_WORDS];
 
@@ -125,6 +126,11 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let can = match said {
         Some(Answer::Yes) => true,
         Some(Answer::No) => false,
+        // CR 119.4, 601.2g, 508.1i: a mana ability gives the life that another costs. Engine point
+        // (wrong): only the life there is now is counted.
+        Some(Answer::Unknown(Why::Gain)) if !gx_state::mutant::on("attack-cost-gain-uncounted") => {
+            true
+        }
         // Engine point (wrong): what the judge does not know cannot be paid.
         _ => {
             !gx_state::mutant::on("attack-cost-in-doubt-hides")
@@ -160,7 +166,12 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether some permanent has a static ability or a prohibition that a tap could change, met or
 /// not (CR 611.3a), so an ability that works now may not work once the attackers are tapped.
-fn turns_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn turns_off<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
     let (v, prog, r) = (cx.d.view(), cx.env.derive.prog, cx.g.regions());

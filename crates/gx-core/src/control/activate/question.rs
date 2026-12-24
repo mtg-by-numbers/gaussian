@@ -12,6 +12,7 @@ use gx_state::event::{EventKind, mana as unit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
+use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::super::admit;
@@ -22,6 +23,8 @@ use super::{Ctx, FrameRef, GameStore, StepError};
 use super::{ability_of, each, flag, flex, frame_ability, mana_mask, try_ready};
 use crate::judge::{Fee, How, NO_LIMIT, OBJS, Take, Use, Yield};
 use crate::mana;
+
+mod comes;
 
 /// The own cost of the activation in frame `f`, at its mana window: nothing of it is paid yet.
 pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -123,6 +126,30 @@ pub(in crate::control) fn sources<
     if super::potential::manatrig::adds_on_tap(cx, seat)? {
         a.left |= left::TRIGGER;
     }
+    all(cx, seat, a)?;
+    // CR 119.4, 601.2g: what one gives can pay for those that cost more life than there is now.
+    if a.gives() {
+        let was = *a;
+        a.rich = true;
+        let read = !a.dry || all(cx, seat, a).is_ok();
+        if read && comes::steady(cx, seat, a) {
+            // What they leave out is no doubt about the answer without them.
+            (a.left, a.conditions, a.picky, a.strays) =
+                (was.left, was.conditions, was.picky, was.strays);
+        } else {
+            *a = was;
+            a.gives_none();
+        }
+    }
+    Ok(())
+}
+
+/// Every mana ability of `seat` that [`source`] takes.
+fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    a: &mut Asked,
+) -> Result<(), Skip> {
     let mut skip = Ok(());
     each(cx, seat, true, |cx, slot| {
         let mut want = mana_mask(cx, slot)?;
@@ -152,7 +179,7 @@ fn digs(l: &Leg) -> bool {
 }
 
 /// Whether `ab` of the object in `slot`, its mana cost left out, can be activated now; what could
-/// still help when it cannot is noted.
+/// still help when it cannot is noted. With [`Asked::rich`], whether only life is missing.
 fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
@@ -187,7 +214,13 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let rest = without(ab, &mut legs, digs);
         if rest.costs.len() != ab.costs.len() && try_ready(cx, seat, slot, &rest, true)? {
             counters(cx, ab, a);
-            return Ok(true);
+            return Ok(!a.rich);
+        }
+        if thirsty(cx, (seat, slot), ab)? {
+            a.dry = true;
+            if a.rich {
+                return Ok(true);
+            }
         }
         let other = !ab.costs.iter().all(known);
         // Without the parts of its cost that could be payable later.
@@ -199,7 +232,19 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     counters(cx, ab, a);
-    Ok(true)
+    Ok(!a.rich)
+}
+
+/// Whether `ab`, which cannot be activated now, costs only life besides mana and its `{T}`, and
+/// lacks only that: a mana ability can give some (CR 119.4, 601.2g).
+fn thirsty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+) -> Result<bool, Skip> {
+    let life = !ab.costs.is_empty() && ab.costs.iter().all(|l| l.kind == leg::LIFE);
+    let rest = Ability { costs: &[], ..*ab };
+    Ok(life && try_ready(cx, seat, slot, &rest, true)?)
 }
 
 /// Notes that the cost of `ab` puts counters on or removes some: those put on could pay for
@@ -254,6 +299,11 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a.left |= left::COSTS_MANA;
         return Ok(());
     };
+    let gives = if hurts == 0 {
+        0
+    } else {
+        gains(cx, (seat, slot), ab)
+    };
     let u = Use {
         obj: a.obj(slot)?,
         tag: i,
@@ -262,6 +312,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         fee,
         add,
         hurts,
+        gives,
         ..Use::default()
     };
     // CR 701.61a: a forage is one of two costs, each an ability here. They share the `{T}`, a
@@ -368,7 +419,12 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if u.most == 0 {
         u.most = times(&u, a);
     }
-    Ok((u.most != 0).then_some((u, limit)))
+    let some = u.most != 0;
+    // It is off until there is more life: [`Asked::rich`].
+    if a.rich {
+        u.most = 0;
+    }
+    Ok(some.then_some((u, limit)))
 }
 
 /// The name of a limit for [`Asked::join`]: the key the engine marks a use with (CR 602.5b).
@@ -491,6 +547,53 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         ..Yield::default()
     };
     Ok(whole.then_some((add, hurts)))
+}
+
+/// The life that one activation of `ab` of the object in `slot` leaves `seat` more than before,
+/// without what its cost takes; 0 where it is not known, or does not come each time. Lifelink gives
+/// back what the damage takes and no more (CR 120.3a, 120.3f), unless the damage takes no life (dealt
+/// to another, or by a source with infect, CR 120.3b) or an effect changes one of the two (CR 614.1a).
+#[cold]
+fn gains<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+) -> u16 {
+    // Engine point (wrong): what an ability does besides its mana can only hurt.
+    if gx_state::mutant::on("judge-own-gain-unread") {
+        return 0;
+    }
+    let kw = chars::get(&cx.d.view(), usize::from(slot)).map_or(0, |e| chars::keywords(&e));
+    let kinds = [
+        EventKind::DamageDealt,
+        EventKind::LoseLife,
+        EventKind::GainLife,
+    ];
+    let watched = kinds.into_iter().any(|k| tap::watched(cx, k));
+    // Engine point (wrong): a gain without an effect that changes one is not thought of.
+    let link = kw & chars::kw::LIFELINK != 0
+        && !gx_state::mutant::on("judge-gain-without-an-effect-unread");
+    if !link && !watched {
+        return 0;
+    }
+    // Engine point (wrong): every effect on damage, a loss or a gain of life is one that gives some.
+    if watched && gx_state::mutant::on("judge-any-effect-gives-life") {
+        return u16::MAX;
+    }
+    let mut life = 0i64;
+    for &op in ab.effect.ops {
+        if let Some(n) = lost(op, ab.effect.consts) {
+            let Some(got) = comes::one(cx, (seat, slot), op, n) else {
+                return 0;
+            };
+            life += got;
+        }
+    }
+    // Engine point (wrong): how much comes is not asked, any amount could.
+    if life > 0 && gx_state::mutant::on("judge-gain-is-any-amount") {
+        return u16::MAX;
+    }
+    life.clamp(0, u16::MAX.into()) as u16
 }
 
 /// The life that `op`, damage or a loss of life, takes from a player at most: any amount where it

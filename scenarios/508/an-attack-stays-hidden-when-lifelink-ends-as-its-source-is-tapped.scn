@@ -1,0 +1,30 @@
+# An attack costs {2}, at 1 life. A mana ability with {T} deals 2 damage to its player. Its source has
+# infect, and lifelink only while it is untapped: it is tapped when the damage is dealt, so no life comes
+# (CR 611.3a, 120.3f). The other ability costs 2 life. The attacker has vigilance and taps nothing. The
+# attack is not listed (CR 119.4, 508.1i).
+scenario an-attack-stays-hidden-when-lifelink-ends-as-its-source-is-tapped
+cites 508.1i 611.3a
+source cr-rule 508.1i
+seats 2
+format duel
+tag combat mana life
+def "Pain Bat" creature 1/9 keywords infect static grant lifelink self while-untapped activated {T} "ADD_MANA ctx.controller, k0; DEAL_DAMAGE ctx.self, ctx.controller, #2; RET" adds {R}
+def "Blood Coin" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 2
+def "Toll Boar" creature 2/2 keywords vigilance attack-cost "{2}" self
+
+[setup]
+life p1 1
+card p1 battlefield "Pain Bat" as @bat
+card p1 battlefield "Blood Coin" as @coin
+card p1 battlefield "Toll Boar" as @boar
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+not-offered attack @boar p2

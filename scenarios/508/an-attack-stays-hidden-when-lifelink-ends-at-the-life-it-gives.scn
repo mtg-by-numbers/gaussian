@@ -1,0 +1,33 @@
+# An attack costs {3}, at 1 life. Two mana abilities deal 2 damage each to their player, and their
+# sources have infect and lifelink. Creatures lose lifelink while the player has 3 life or more: the
+# first gives 2, and the second gives none (CR 611.3a, 120.3f). The third ability costs 5 life, and 3
+# are there (CR 119.4). The attacker has vigilance. The attack is not listed (CR 508.1i).
+scenario an-attack-stays-hidden-when-lifelink-ends-at-the-life-it-gives
+cites 508.1i 611.3a
+source cr-rule 508.1i
+seats 2
+format duel
+tag combat mana life
+def "Damp" creature 1/9 static lose-keyword lifelink creatures while-life-at-least 3
+def "Pain Bat" creature 1/9 keywords infect lifelink activated {T} "ADD_MANA ctx.controller, k0; DEAL_DAMAGE ctx.self, ctx.controller, #2; RET" adds {R}
+def "Blood Coin" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 5
+def "Toll Boar" creature 2/2 keywords vigilance attack-cost "{3}" self
+
+[setup]
+life p1 1
+card p1 battlefield "Pain Bat" as @bat
+card p1 battlefield "Pain Bat" as @other
+card p1 battlefield "Damp"
+card p1 battlefield "Blood Coin" as @coin
+card p1 battlefield "Toll Boar" as @boar
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+not-offered attack @boar p2

@@ -127,6 +127,7 @@ doc comment names its page.
 | | `control::subgame` | `Subgame`: a game inside a game (CR 728.6, 730, [15](15-everything-in.md)) | `frame` |
 | | `control::rad` | the rad counters' inherent triggered ability and the rows it stages (CR 122.1i, 729.1) | `event` |
 | | `control::question` | reads the payment a frame stands in, at its mana window, into a question for `judge` ([05](05-cast-resolve.md#the-judge)) | `check` |
+| | `control::question::gain`, `control::activate::question::comes` | whether that payment can be finished with the life its mana abilities give, and how much each gives ([05](05-cast-resolve.md#the-judge)) | `check` |
 | | `control::activate::question`, `control::cast::question` | the parts of that question that come from a seat's mana abilities and an activation's own cost, and from a cast's own cost and what helps to pay it ([05](05-cast-resolve.md#the-judge)) | `check` |
 | | `control::activate::unit_pick` | which colours the question for one unit of a mana ability lists while a cost is paid: `judge`'s caller today ([05](05-cast-resolve.md#the-judge)) | `check` |
 | | `marks` | the registry of the engine's own link ids and inherent routine ids ([01](01-store-identity-zones.md#facts-word)) | `table` |
