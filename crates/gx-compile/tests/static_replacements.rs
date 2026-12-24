@@ -497,7 +497,8 @@ fn a_prevention_during_your_turn_gates_its_recipient_code() {
 }
 
 /// CR 614.17, 614.17b: a face says "can't move" with a printed definition or one its spell, an activated or a triggered
-/// ability creates. A card that exiles instead and one that can't enter say no such thing.
+/// ability creates; that counters can't be put or removed counts too. A card that exiles instead and one that can't enter
+/// say no such thing.
 #[test]
 fn a_row_knows_whether_it_forbids_a_move() {
     use gx_compile::replace::{DIE, ENTER};
@@ -511,6 +512,10 @@ fn a_row_knows_whether_it_forbids_a_move() {
         routine: routine::code(routine::DROP, 0),
         affected: filter::ANY,
         source: filter::ANY,
+    };
+    let counters = |class, kind| ReplDef {
+        kind,
+        ..def(class, 0)
     };
     let card = Card {
         types: vec![CardType::Creature],
@@ -535,6 +540,10 @@ fn a_row_knows_whether_it_forbids_a_move() {
         (def(class::CANT, DIE | ENTER), true),
         (def(class::CANT, ENTER), false),
         (def(class::OTHER, DIE), false),
+        (counters(class::CANT, kind::ADD_COUNTERS), true),
+        (counters(class::CANT, kind::REMOVE_COUNTERS), true),
+        (counters(class::OTHER, kind::ADD_COUNTERS), false),
+        (counters(class::CANT, kind::GAIN_LIFE), false),
     ] {
         let mut rows = [plain.clone(), plain.clone(), plain.clone(), plain.clone()];
         rows[0].repl.push(d);

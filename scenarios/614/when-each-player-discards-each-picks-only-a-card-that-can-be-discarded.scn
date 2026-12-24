@@ -1,0 +1,61 @@
+# Each of four players discards a card, while an effect says that instant and sorcery cards can't be
+# discarded. The first has one other card, which goes unasked. The second has two and picks between them. The
+# third holds only cards that can't go and is not asked. The fourth picks among all of theirs. All the
+# cards go at once after the last pick (CR 101.4, 101.3, 608.2d).
+scenario when-each-player-discards-each-picks-only-a-card-that-can-be-discarded
+cites 614.17b
+source cr-rule 614.17b
+seats 4
+format commander
+tag effect discard choose replace multiplayer
+def "Quick Ember" instant cost {R}
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p2 battlefield "Stub Spells Cant Be Discarded" as @guard
+card p1 hand "Quick Ember" as @p1no
+card p1 hand "Marsh Vole" as @p1yes
+card p2 hand "Quick Ember" as @p2no
+card p2 hand "Marsh Vole" as @p2a
+card p2 hand "Marsh Vole" as @p2b
+card p3 hand "Quick Ember" x 2
+card p4 hand "Marsh Vole" as @p4a
+card p4 hand "Marsh Vole" as @p4b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DISCARD p1 1 1
+
+[expect]
+decision p2 choose
+offered choose @p2a
+offered choose @p2b
+not-offered choose @p2no
+zone @p1yes hand
+
+[actions]
+p2 choose @p2b
+
+[expect]
+decision p4 choose
+offered choose @p4a
+offered choose @p4b
+
+[actions]
+p4 choose @p4a
+
+[expect]
+decision p1 priority main1
+zone @p1no hand
+zone @p1yes graveyard
+zone @p2no hand
+zone @p2a hand
+zone @p2b graveyard
+count p3 hand 2
+zone @p4a graveyard
+zone @p4b hand

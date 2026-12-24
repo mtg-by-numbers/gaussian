@@ -11,7 +11,8 @@
 //! with the rest of an activation that fails later.
 //!
 //! Cost: a remove leg reads one counter on the source (the three inline cells
-//! first, then its spill chain); an add leg reads nothing.
+//! first, then its spill chain); an add leg reads nothing. Each asks one flag of the
+//! program, and the replacement index only where a card forbids such an event.
 
 use gx_prog::filter::atom::ANY_COUNTER;
 use gx_prog::spell::{Ability, Leg, leg};
@@ -44,7 +45,7 @@ pub(in crate::control::activate) fn remove_reps<
         if !well_formed(l) {
             return (0, 0);
         }
-        let (amt, kind) = amount_kind(l);
+        let (amt, kind) = amount_kind(l.n);
         per = per.saturating_add(u32::from(amt));
         let q = have(cx, slot, kind).saturating_sub(spent) / u32::from(amt);
         cap = cap.min(u16::try_from(q).unwrap_or(u16::MAX));
@@ -52,15 +53,15 @@ pub(in crate::control::activate) fn remove_reps<
     (cap, per)
 }
 
-/// The leg's amount (bits 0 to 7) and counter kind (bits 8 to 15).
-pub(super) const fn amount_kind(l: &Leg) -> (u8, u8) {
-    ((l.n & 0xff) as u8, (l.n >> 8) as u8)
+/// The amount (bits 0 to 7) and counter kind (bits 8 to 15) of a leg's number `n`.
+pub(super) const fn amount_kind(n: u16) -> (u8, u8) {
+    ((n & 0xff) as u8, (n >> 8) as u8)
 }
 
 /// Whether the encoded amount and kind are a counter cost at all: an amount
 /// of 0 and a kind of 0 are no counter (CR 107.1b, 122.1).
 pub(super) fn well_formed(l: &Leg) -> bool {
-    let (amount, kind) = amount_kind(l);
+    let (amount, kind) = amount_kind(l.n);
     amount != 0 && kind != 0
 }
 
@@ -81,20 +82,83 @@ fn have<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
-/// Whether `slot` can pay leg `l` now (CR 602.2b, 122.6): a remove leg needs
-/// `amount` counters of its kind on the source; an add leg is always payable.
-pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether a cost of `seat` that puts (`AddCounters`) or takes (`RemoveCounters`) the
+/// counters `word` (kind and amount) on the object in `si` can't be paid, since an effect
+/// says that this can't happen (CR 614.17b, 614.17c).
+pub(super) fn cant<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
+    event: K,
+    (si, seat): (usize, u8),
+    word: u32,
+) -> bool {
+    watched(cx)
+        && super::tap::cant_event(cx, si, event, |b, o| {
+            Event::new(event, b).with_a(o).with_seat(seat).with_c(word)
+        })
+}
+
+/// Whether some card of the program may say that counters can't be put or removed, so that a
+/// cost has to ask ([`cant`], [`super::energy`]).
+pub(super) fn watched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    // Engine point (CR 614.17b): wrong, a cost of counters that can't happen is payable.
+    cx.env.derive.prog.has_cant_move() && !gx_state::mutant::on("cant-counter-cost-payable")
+}
+
+/// [`cant`] for a leg on the source in `slot`; for counters of any kind, whether one of the
+/// kinds [`take_rows`] would take can't be taken.
+fn cant_self<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, seat): (u16, u8),
     l: &Leg,
 ) -> bool {
-    if !well_formed(l) {
+    if !watched(cx) {
+        return false;
+    }
+    let ((amount, kind), at) = (amount_kind(l.n), (usize::from(slot), seat));
+    if l.kind == leg::ADD_COUNTERS_SELF {
+        return cant(
+            cx,
+            K::AddCounters,
+            at,
+            u32::from(kind) | u32::from(amount) << 8,
+        );
+    }
+    let mut left = u32::from(amount);
+    let ids = if kind == ANY_COUNTER {
+        1..=ANY_COUNTER - 1
+    } else {
+        kind..=kind
+    };
+    for id in ids {
+        let take = left.min(have(cx, slot, id));
+        if take > 0 && cant(cx, K::RemoveCounters, at, u32::from(id) | take << 8) {
+            return true;
+        }
+        left -= take;
+        if left == 0 {
+            break;
+        }
+    }
+    false
+}
+
+/// Whether `seat` can pay leg `l` of the source in `slot` now (CR 602.2b, 122.6): a remove
+/// leg needs `amount` counters of its kind on the source; an add leg is always payable,
+/// but for an effect that says the counters can't be put or taken ([`cant_self`]).
+pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, seat): (u16, u8),
+    l: &Leg,
+) -> bool {
+    if !well_formed(l) || cant_self(cx, (slot, seat), l) {
         return false;
     }
     if l.kind == leg::ADD_COUNTERS_SELF {
         return true;
     }
-    let (amount, kind) = amount_kind(l);
+    let (amount, kind) = amount_kind(l.n);
     // Mutant: a source with no counter pays a cost of counters of any kind.
     if kind == ANY_COUNTER && gx_state::mutant::on("remove-counters-any-needs-none") {
         return true;
@@ -116,7 +180,7 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if !well_formed(l) {
         return Ok(Paid::Fail);
     }
-    let (amount, kind) = amount_kind(l);
+    let (amount, kind) = amount_kind(l.n);
     let remove = l.kind == leg::REMOVE_COUNTERS_SELF;
     if remove && have(cx, src.slot, kind) < u32::from(amount) {
         return Ok(Paid::Fail);

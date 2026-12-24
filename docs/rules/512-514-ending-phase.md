@@ -41,7 +41,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 513.1a | Older "at end of turn" wording means the end step | `gx-front::ogram` maps the old trigger wording to the end-step trigger | `front` | n/a: errata note only |
 | 513.2 | An end-step trigger on a permanent entering during the end step waits for the next turn | `gx-core::trigger` probe only on `StepBegin` | `index` | follows; gx follows |
 | 514 | Group title | none | `definition` | none |
-| 514.1 | Discard down to maximum hand size | `gx-core::control::step` cleanup Discard stage, `Choose` for the discarding seat | `frame` | follows; gx follows |
+| 514.1 | Discard down to maximum hand size | `gx-core::control::step` cleanup Discard stage, `Choose` for the discarding seat; cards that can't be discarded are not listed and stay (614.17b, `control::choose::discard`) | `frame` | follows; gx follows |
 | 514.2 | Damage removed and end-of-turn effects end, simultaneously | `gx-core::control::step` cleanup: one event batch of `ClearDamage` and `CeEnd` | `frame` | follows; gx follows |
 | 514.3 | Normally no priority in cleanup | `gx-core::control::step` cleanup has no Priority stage by default | `frame` | follows; gx follows |
 | 514.3a | SBAs or triggers in cleanup: priority, then another cleanup | `gx-core::control::step` cleanup Check stage, repeat count register | `frame` | follows; gx follows |

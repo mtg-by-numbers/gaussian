@@ -435,7 +435,8 @@ pub struct Row {
 }
 
 impl Row {
-    /// Whether some replacement of this face says that an object can't move out of the zone it is in
+    /// Whether some replacement of this face says that an object can't move out of the zone it is in, or that counters
+    /// can't be put or removed
     /// (`Program::has_cant_move`, CR 614.17): a printed one, or one its spell, an activated or a triggered ability
     /// creates as it resolves.
     pub fn cant_move(&self) -> bool {

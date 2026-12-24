@@ -1,0 +1,51 @@
+# A real creature (Oracle id ba48a1a6-a53f-4e7e-881a-472637a3a007) has an ability that costs a counter of
+# another creature, chosen as the cost is paid. A real planeswalker (Oracle id
+# 4aeafdf3-7828-4114-8c74-3bd46357caec) has an ability that costs X loyalty counters. An invented effect says that
+# no counters can be removed: the first is not offered (CR 614.17b), and X can only be 0, which
+# removes none (CR 606.4). Without the effect the first is offered.
+scenario a-real-cost-that-takes-counters-from-a-chosen-permanent-is-not-offered-when-none-can-be-removed
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag activate cost counter loyalty oracle replace
+def "Card A" oracle ba48a1a6-a53f-4e7e-881a-472637a3a007
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 4aeafdf3-7828-4114-8c74-3bd46357caec
+
+[setup]
+card p2 battlefield "Stub Cant Remove Counters" as @guard
+card p1 battlefield "Card A" as @source counter +1/+1 6
+card p1 battlefield "Card B" as @bear counter +1/+1 1
+card p1 battlefield "Card C" as @walker counter loyalty 4
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @source 1
+offered activate @walker 1
+not-offered activate @walker 2
+
+[actions]
+p1 activate @walker ability 1
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1
+
+[actions]
+p1 choose 0
+
+[expect]
+counter @walker loyalty 4
+stack 1
+
+[actions]
+p1 op EXILE @guard
+
+[expect]
+offered activate @source 1

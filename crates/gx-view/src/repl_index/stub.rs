@@ -494,6 +494,25 @@ stubs! {
         qualifier: qual::DISCARDED,
         ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::ANY)
     }];
+    /// "Instant and sorcery cards can't be discarded": [`CANT_DISCARD`] for some cards alone (CR 614.17b; test card set
+    /// only).
+    CANT_DISCARD_SPELLS = 0xF617, "Stub Spells Cant Be Discarded" => [ReplDef {
+        zq: 1 << ZoneClass::ToGraveyard as u16,
+        class: class::CANT,
+        qualifier: qual::DISCARDED,
+        ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::SPELL_CARD)
+    }];
+    /// "Counters can't be put on permanents or players" (an `AddCounters` drop, class "can't", CR 614.17b, 614.17c;
+    /// test card set only).
+    CANT_ADD_COUNTERS = 0xF618, "Stub Cant Add Counters" => [ReplDef {
+        class: class::CANT,
+        ..def(K::AddCounters, routine::code(routine::DROP, 0), filter::ANY)
+    }];
+    /// "Counters can't be removed from permanents or players" (the same of `RemoveCounters`; test card set only).
+    CANT_REMOVE_COUNTERS = 0xF619, "Stub Cant Remove Counters" => [ReplDef {
+        class: class::CANT,
+        ..def(K::RemoveCounters, routine::code(routine::DROP, 0), filter::ANY)
+    }];
     /// "Skip each opponent's steps" (a `StepBegin` drop affecting opponents,
     /// CR 800.4h, 800.4j, 614.10).
     SKIP_OPPONENT_STEP = 0xF800, "Stub Skip Opponent Step" => [

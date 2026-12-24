@@ -1,0 +1,44 @@
+# A real creature (Oracle id b7163800-41fc-410a-9650-50ae90842170) has an ability that costs a -1/-1 counter
+# on a creature of its controller, and a real spell (Oracle id 21695c70-f746-4d77-b6d3-e2713a5c929e)
+# costs one such counter or {3} more. An invented effect says that no counters can be put on permanents.
+# The ability is not offered, and with only the mana for the spell's own cost it is not castable (CR
+# 614.17b). Without the effect both are.
+scenario a-real-cost-that-puts-counters-on-a-chosen-creature-is-not-offered-when-none-can-be-put
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag activate cast cost counter oracle replace
+def "Card A" oracle b7163800-41fc-410a-9650-50ae90842170
+def "Card B" oracle 21695c70-f746-4d77-b6d3-e2713a5c929e
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stub Cant Add Counters" as @guard
+card p1 battlefield "Card A" as @scout
+card p1 battlefield "Card C" as @other
+card p1 hand "Card B" as @spell
+mana p1 {B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @scout 0
+not-castable @spell
+
+[actions]
+p1 op EXILE @guard
+
+[expect]
+offered activate @scout 0
+castable @spell
+
+[actions]
+p1 activate @scout
+p1 choose @other
+
+[expect]
+stack 1
+counter @other -1/-1 1

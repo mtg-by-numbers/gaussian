@@ -236,7 +236,7 @@ fn cant_happen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         spell_legs::FORAGE => leg::SACRIFICE,
         k => k,
     };
-    costs::cant_give(cx, gives, si, seat)
+    costs::cant_give(cx, (gives, l.n), si, seat)
 }
 
 /// Whether some replacement watches the event that pays leg `l`, so that

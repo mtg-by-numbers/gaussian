@@ -1,0 +1,78 @@
+# An effect says that instant and sorcery cards can't be discarded. When a player is told to
+# discard a card, one of those is no choice, since choosing it would do nothing (CR 608.2d,
+# 614.17b). As much as possible is done (CR 101.3): with one other card that one goes and nothing
+# is asked, and with none nothing is asked and nothing goes. Without the effect every card is listed.
+scenario a-discard-leaves-out-the-cards-that-cant-be-discarded
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag effect discard choose replace
+def "Quick Ember" instant cost {R}
+def "Marsh Vole" creature 2/2
+def "Mind Mill" artifact activated {0} "DISCARD ctx.controller, #1, #0; RET"
+
+[setup]
+card p2 battlefield "Stub Spells Cant Be Discarded" as @guard
+card p1 battlefield "Mind Mill" as @mill
+card p1 hand "Quick Ember" as @one
+card p1 hand "Quick Ember" as @two
+card p1 hand "Marsh Vole" as @vole
+card p1 hand "Marsh Vole" as @other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mill
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @vole
+offered choose @other
+not-offered choose @one
+not-offered choose @two
+not-offered choose done
+
+[actions]
+p1 choose @vole
+
+[expect]
+zone @vole graveyard
+zone @other hand
+
+[actions]
+p1 activate @mill
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+stack 0
+zone @other graveyard
+count p1 hand 2
+
+[actions]
+p1 activate @mill
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+stack 0
+count p1 hand 2
+count p1 graveyard 2
+
+[actions]
+p1 op EXILE @guard
+p1 activate @mill
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @one
+offered choose @two

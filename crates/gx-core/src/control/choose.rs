@@ -62,6 +62,7 @@ use gx_view::derive::{Buffer, ViewId};
 // `DAMAGE`, `PLAYER`), and the kind table itself (`kind`).
 mod chosen;
 mod damage;
+pub(super) mod discard;
 mod flow;
 pub mod kind;
 pub(crate) mod library;
@@ -439,13 +440,13 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let set = power::open(cx, at, &p);
         set.iter().any(|&w| w != 0)
     } else {
-        let v = cx.d.view();
-        any_left(cx.g, &v, at, ck & 0x0f, seat)
+        discard::left(cx, at, ck & 0x0f, seat)
     };
     // CR 101.3: a seat of an each-player discard whose hand holds no more
-    // cards than it owes discards them all, with no choice to pose.
-    let picked = if ck & APNAP != 0 && ck & 0x0f == kind::HAND && has(live, seat) && left {
-        round::take_all(cx, at, seat, picked, max)?
+    // cards than it owes discards them all, with no choice to pose; so does
+    // any seat with no more cards that can be discarded.
+    let picked = if ck & 0x0f == kind::HAND && has(live, seat) && left {
+        round::take_all(cx, at, (seat, ck), (picked, max))?
     } else {
         picked
     };
@@ -588,10 +589,7 @@ fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // to pick, as `enumerate` lists it (CR 514.1, 103.5).
         class::DONE => {
             let picked = byte(cx.g, at + PICKED);
-            let left = {
-                let v = cx.d.view();
-                any_left(cx.g, &v, at, k, d.seat)
-            };
+            let left = discard::left(cx, at, k, d.seat);
             // A yes/no choice lists only `CHOOSE` 0 and 1.
             if answers(k) || (picked < byte(cx.g, at + MIN) && left) {
                 return Err(StepError::OutOfRange);
@@ -618,10 +616,7 @@ fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let x = arg_of(action)
             .checked_sub(slot_base(k))
             .ok_or(StepError::OutOfRange)? as usize;
-        let ok = {
-            let v = cx.d.view();
-            open_one(cx.g, &v, at, k, d.seat, x)
-        };
+        let ok = discard::is_open(cx, at, (k, d.seat), x);
         let assignable = super::cast::convoke::Ops(cx)
             .is_choose(at)
             .is_none_or(|c| super::cast::convoke::Ops(cx).can_add(c, at, x));
@@ -686,14 +681,15 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         power::list(cx, at, &p, sink);
         return Ok(());
     }
+    if discard::list(cx, at, sink) {
+        return Ok(());
+    }
     let v = cx.d.view();
     let g = &mut *cx.g;
     let k = byte(g, at + CKIND) & 0x0f;
     let seat = byte(g, at + SEAT);
     if answers(k) {
-        if sink.push(code(class::CHOOSE, 0)) {
-            sink.push(code(class::CHOOSE, 1));
-        }
+        let _ = sink.push(code(class::CHOOSE, 0)) && sink.push(code(class::CHOOSE, 1));
         return Ok(());
     }
     let base = slot_base(k);

@@ -351,7 +351,7 @@ pub(crate) fn cant_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     i: usize,
 ) -> bool {
     let owner = cx.g.regions().slots.get(i).map_or(0, |sl| sl.owner());
-    as_cost(cause).is_some_and(|k| costs::cant_give(cx, k, i, owner))
+    as_cost(cause).is_some_and(|k| costs::cant_give(cx, (k, 1), i, owner))
 }
 
 /// Takes the mark off each candidate of the frame at `at` whose sacrifice, discard or exile (`cause`) can't happen
