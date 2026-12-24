@@ -383,7 +383,10 @@ pub(crate) fn listed_uncapped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         });
     }
     // CR 601.2c: a later target of an "up to" word never repeats its word.
-    if let Some((taken, lo)) = upto::taken(cx, me, i) {
+    // Target 0 continues no word.
+    if i > 0
+        && let Some((taken, lo)) = upto::taken(cx, me, i)
+    {
         return listed_inner(cx, (specs, i), (me, lookahead), by_source, |c| {
             repeats(c, taken.get(lo..i).unwrap_or(&[])) || each(c)
         });
