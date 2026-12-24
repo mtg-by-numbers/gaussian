@@ -1,0 +1,38 @@
+# The control: the Aura that takes creature types is on the owner of the Beast card, not on the player it
+# enters under. It is a Beast there (CR 614.12, 110.2a), so it enters with the counter for one.
+scenario a-creature-keeps-its-types-when-only-its-owners-creatures-lose-theirs
+cites 614.12 110.2a
+source cr-rule 614.12
+seats 2
+format duel
+tag replace oracle
+def "Stand-in Return" oracle 03e59169-d8f8-40da-b5f7-645d16365e7b
+def "Stand-in Curse" oracle 71de5f9a-73e4-4a93-b199-b280687f71eb
+def "Stand-in Brute" oracle ee771e66-72f8-480f-9920-92c68ab93c3b
+def "Stand-in Leader" oracle 8bed095d-1538-4c80-b147-3ec308a8acb1
+
+[setup]
+card p1 hand "Stand-in Return" as @return
+card p1 hand "Stand-in Curse" as @curse
+card p2 graveyard "Stand-in Brute" as @brute
+card p1 battlefield "Stand-in Leader" as @leader
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {4}{W}{4}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @curse target p2
+p1 pass
+p2 pass
+p1 cast @return target @brute
+p1 pass
+p2 pass
+
+# The counter may be proliferated (CR 701.34a), so its controller is asked.
+[expect]
+decision p1 choose
+controller @brute p1
+stats @brute 5 5
+counter @brute +1/+1 1

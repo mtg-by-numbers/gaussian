@@ -4,7 +4,9 @@
 
 use gx_prog::filter::{self as pf, ALL_CREATURE_TYPES, Candidate, FilterCx, ObjectSubtypes};
 use gx_prog::subtype_kinds::ty as sub_ty;
-use gx_state::event::emit::{CREATE_COPY, CREATE_EXTRA, CREATE_TOKEN, ce_scope, enter_face};
+use gx_state::event::emit::{
+    CREATE_COPY, CREATE_EXTRA, CREATE_TOKEN, ce_scope, enter_face, host_seat,
+};
 use gx_state::event::{EmitStore, Event, Regions, designation};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeEntry;
@@ -22,8 +24,8 @@ use crate::replace::ReplError;
 mod project_own;
 use project_own::project_own;
 
-/// Prospective battlefield characteristics of an entering face-up permanent
-/// (CR 614.12).
+/// Prospective battlefield characteristics of an entering permanent, face down
+/// included (CR 614.12, 708.2a).
 struct Prospective {
     types: u16,
     subtypes: ObjectSubtypes,
@@ -120,9 +122,6 @@ pub(super) type Target = (usize, Option<(u16, u8)>, u8);
 fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) -> Option<EnterInfo> {
     if ev.cause == Cause::Create as u8 {
         let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::create_owner(ev));
-        if face & copy_val::PROFILE != 0 {
-            return None;
-        }
         return Some(EnterInfo {
             card,
             face,
@@ -174,7 +173,7 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
 
 /// Builds the entering permanent's prospective battlefield characteristics for
 /// normal moves and `Cause::Create` token copies (CR 614.12, 707.2, 110.2a,
-/// 608.3, 712.6d). Returns `None` for face-down profiles or an out-of-range slot.
+/// 608.3, 712.6d), of a face-down profile too (708.2a). `None` for an out-of-range slot.
 fn prospective<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
@@ -188,18 +187,17 @@ fn prospective<G: EmitStore + ?Sized>(
         0 => super::own::create_patch(ev),
         p => p,
     };
-    let (printed, subtypes) =
-        if patch == 0 || gx_state::mutant::on("repl-entering-read-drops-exceptions") {
-            (
-                prog.face(info.card, info.face),
-                pf::object_subtypes(prog.subtypes(info.card, info.face)),
-            )
-        } else {
-            chars::values_patched(prog, r.patches, copy_val::pack(info.card, info.face, patch))
-        };
+    let patch = if gx_state::mutant::on("repl-entering-read-drops-exceptions") {
+        0
+    } else {
+        patch
+    };
+    let v = copy_val::pack(info.card, info.face, patch);
+    let (printed, subtypes) = chars::values_patched(prog, r.patches, v);
     // CR 712.6d, 710.1c: a transformed or flipped back face's mana value comes
     // from its front face's mana cost.
     let mana_value = if info.face != 0
+        && info.face & copy_val::PROFILE == 0
         && matches!(prog.layout(info.card), layout::TRANSFORMING | layout::FLIP)
     {
         prog.face(info.card, 0).mana_value
@@ -289,7 +287,16 @@ fn part_filter_ok<B: ?Sized>(
     let attached = src_slot
         .filter(|_| f.reads_attached())
         .map(|s| s.attached)
-        .filter(|&a| a != 0 && store::resolve(r.slots, ObjRef::from_u32(a)).is_some())
+        // CR 303.4, 702.5d: a player host has no slot to resolve; the enchanted-player test reads
+        // it as it is, as the layer walk does (`gx-view::chars::scope`).
+        .filter(|&a| {
+            a != 0
+                && (store::resolve(r.slots, ObjRef::from_u32(a)).is_some()
+                    || host_seat(a).is_some()
+                        // Engine point (CR 614.12, wrong): an effect of an enchanted player's
+                        // Aura does not reach what enters.
+                        && !gx_state::mutant::on("entering-player-host-unread"))
+        })
         .unwrap_or(0);
     let mut cx = FilterCx {
         controller: you,
@@ -669,18 +676,22 @@ where
     Ok(project(g, d, pcx, target, ev)?.is_some_and(|(_, lost)| lost))
 }
 
-/// The types and subtypes an entering face-up permanent has on the battlefield.
+/// The characteristics an entering permanent has on the battlefield.
+#[derive(Clone, Copy)]
 pub(super) struct Projected {
     pub(super) types: u16,
     pub(super) subtypes: ObjectSubtypes,
     pub(super) changeling: bool,
     pub(super) sig: u128,
+    pub(super) power: i16,
+    pub(super) toughness: i16,
+    pub(super) mana_value: u8,
 }
 
 /// The entering permanent in slot `si` under `ZoneMove` `ev` as it would exist
 /// on the battlefield after the existing Layer 2..=6 continuous effects, and
 /// whether a layer-6 `RemoveAll` applies to it (CR 614.12, 701.7b, 613.1).
-/// `None` for a face-down profile or an out-of-range slot.
+/// `None` for an out-of-range slot.
 pub(super) fn project<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -748,6 +759,9 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         subtypes: ent.subtypes,
         changeling: ent.changeling && !lost,
         sig: ent.sig,
+        power: ent.power,
+        toughness: ent.toughness,
+        mana_value: ent.mana_value,
     };
     Some((projected, lost))
 }

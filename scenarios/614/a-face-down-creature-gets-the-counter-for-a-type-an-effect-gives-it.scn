@@ -1,0 +1,40 @@
+# One permanent makes its controller's creatures Slivers in addition to their other types; another, for
+# which Sliver was chosen, gives each other creature of that type a counter as it enters. A manifested
+# card has no subtypes of its own (CR 708.2a) but is a Sliver as it would exist on the battlefield
+# (CR 614.12), so it enters with the counter.
+scenario a-face-down-creature-gets-the-counter-for-a-type-an-effect-gives-it
+cites 614.12
+source cr-rule 614.12
+seats 2
+format duel
+tag replace oracle
+def "Stand-in Summons" oracle 0f5b79ca-9f80-420b-a6c5-bb2a9a95c7e7
+def "Stand-in Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Mimic" oracle 1f91297a-ec2b-4ea8-9198-aa1daac20ff8
+def "Stand-in Stone" oracle 72aeed80-653b-4c53-ba65-a339aad14b9a
+
+[setup]
+card p1 hand "Stand-in Summons" as @spell
+card p1 hand "Stand-in Mimic" as @mimic
+card p1 library "Stand-in Land" as @card
+card p1 battlefield "Stand-in Stone"
+mana p1 {2}{1}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mimic
+p1 pass
+p2 pass
+p1 choose Sliver
+p1 cast @spell
+p1 pass
+p2 pass
+
+[expect]
+zone @card battlefield
+face-down @card
+counter @card +1/+1 1
+stats @card 3 3

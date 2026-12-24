@@ -1,0 +1,30 @@
+# A creature card with morph is cast face down while an opponent's effect says artifacts and creatures
+# of their opponents enter tapped. The spell becomes a face-down 2/2 creature (CR 708.4, 708.2a), read as it
+# would exist on the battlefield (CR 614.12), so it enters tapped.
+scenario a-creature-spell-cast-face-down-enters-tapped-as-a-creature-of-an-opponent
+cites 614.12
+source cr-rule 614.12
+seats 2
+format duel
+tag replace oracle
+def "Stand-in Slinger" oracle 0aab31b7-7196-4843-b4f1-c15e9e05dd86
+def "Stand-in Edict" oracle 5d998c09-7d89-4265-ada4-6d80cbf56dae
+
+[setup]
+card p1 hand "Stand-in Slinger" as @card
+card p2 battlefield "Stand-in Edict"
+mana p1 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @card as face-down
+p1 pass
+p2 pass
+
+[expect]
+zone @card battlefield
+face-down @card
+tapped @card

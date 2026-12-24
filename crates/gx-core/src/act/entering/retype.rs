@@ -28,10 +28,9 @@ fn face_of<G: EmitStore + ?Sized>(
     ev: &Event,
 ) -> Option<(u16, u8)> {
     // CR 616.1c, 707.5: the copy chosen first is the card it enters as.
-    if let Some(v) = super::copying::staged_copy(rows, ev)
-        && copy_val::face(v) & copy_val::PROFILE == 0
-    {
-        return Some((copy_val::card(v), copy_val::face(v)));
+    if let Some(v) = super::copying::staged_copy(rows, ev) {
+        let face = copy_val::face(v);
+        return (face & copy_val::PROFILE == 0).then_some((copy_val::card(v), face));
     }
     if ev.cause == Cause::Create as u8 {
         let face = (ev.b >> 16) as u8;
@@ -95,21 +94,15 @@ pub(super) fn project<G: EmitStore + Source>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     ent: &mut Entering,
-    target: (usize, Option<(u16, u8)>),
+    si: usize,
     ev: &Event,
 ) -> Result<(), ReplError>
 where
     G::Derived: Buffer,
 {
-    if ent.is_printed()
+    if !ent.bare()
         && !gx_state::mutant::on("entry-grant-reads-printed-only")
-        && let Some((p, _)) = remove_all::project(
-            g,
-            d,
-            pcx,
-            (target.0, ent.copied_face().or(target.1), ent.patch()),
-            ev,
-        )?
+        && let Some((p, _)) = remove_all::project(g, d, pcx, ent.target(si), ev)?
     {
         ent.project(p);
     }
@@ -160,8 +153,7 @@ where
     let Some(mut ent) = grant::entering_info(g, prog, rows.rows(), si, &ev, None) else {
         return Ok(false);
     };
-    let mf = meld::face(rows.rows(), &ev);
-    project(g, d, pcx, &mut ent, (si, mf), &ev)?;
+    project(g, d, pcx, &mut ent, si, &ev)?;
     let mut granters = Granters::read(g, d, pcx)?;
     let none: Counters = [(0, 0); grant::KINDS];
     // A choice a grant poses is asked when the object enters, never here.

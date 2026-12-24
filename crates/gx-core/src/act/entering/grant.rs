@@ -37,7 +37,7 @@
 //! one mark read per granter that carries one, and none when no face does.
 
 use gx_prog::enter::{Grant, grant_flags};
-use gx_prog::filter::{ObjectSubtypes, object_subtypes};
+use gx_prog::filter::ObjectSubtypes;
 use gx_prog::spell::tally;
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -87,26 +87,20 @@ pub(crate) struct Entering {
     types: u16,
     /// Subtype ids (empty cells 0).
     subtypes: ObjectSubtypes,
-    /// Whether `types`/`subtypes` are the printed face's, so continuous effects
-    /// may still change them ([`Entering::project`]); false face down.
-    printed: bool,
     /// Whether the face has changeling (CR 702.73a): every creature type.
     changeling: bool,
     /// The seat that will control it.
     ctl: u8,
-    /// The printed face's card and face index (0, 0 face down).
+    /// The card and face it enters as: the printed one, a melded or copied one, or
+    /// `copy_val::PROFILE` and the face-down profile (CR 708.2a).
     face: (u16, u8),
     /// The copy-exception patch the face is read with (CR 707.9b), `0` for none.
     patch: u8,
-    /// The face's colours, with the exceptions'.
-    colours: u8,
-    sig: Option<u128>,
+    /// The object under the battlefield's continuous effects, once read ([`Entering::project`]).
+    seen: Option<super::remove_all::Projected>,
     /// Whether it is a token the move creates (CR 111.1): a granted choice
     /// for "creatures that aren't tokens" skips it.
     token: bool,
-    /// Whether `face` is the card it enters as a copy of, not the card that moves
-    /// (CR 614.12, 707.5).
-    copied: bool,
 }
 
 impl Entering {
@@ -115,47 +109,37 @@ impl Entering {
         self.types & crate::control::combat::ty::CREATURE != 0
     }
 
+    /// What the projection reads for this object in slot `si`: the face it enters as, whichever
+    /// way it was found, and that face's exceptions.
+    pub(super) const fn target(&self, si: usize) -> super::remove_all::Target {
+        (si, Some(self.face), self.patch)
+    }
+
+    /// Whether it enters with the face-down profile's values (CR 708.2a, 707.2).
+    pub(super) const fn is_profile(&self) -> bool {
+        self.face.1 & copy_val::PROFILE != 0
+    }
+
+    /// Engine point (CR 614.12, 708.2a, wrong): a face-down object is read by its profile alone,
+    /// with no zone, status or effect of the battlefield.
+    pub(super) fn bare(&self) -> bool {
+        self.is_profile() && gx_state::mutant::on("entering-face-down-types-only")
+    }
+
     /// The seat that will control it.
-    /// The copy-exception patch the face has.
-    pub(crate) const fn patch(&self) -> u8 {
-        self.patch
-    }
-
-    /// The face it enters as when that is a copied card's, not its own.
-    pub(crate) const fn copied_face(&self) -> Option<(u16, u8)> {
-        if self.copied { Some(self.face) } else { None }
-    }
-
     pub(crate) const fn controller(&self) -> u8 {
         self.ctl
     }
 
-    /// Whether it enters as its printed face, which continuous effects can
-    /// still change (CR 614.12, 701.7b); a face-down object has no subtypes.
-    pub(crate) const fn is_printed(&self) -> bool {
-        self.printed
-    }
-
-    /// The object as a `chars` entry, for a filter row to test (CR 614.12):
-    /// its printed face (colours too) or, face down, only its types, under the
-    /// seat that will control it.
+    /// The object as a `chars` entry, for a filter row to test (CR 614.12): the face or face-down
+    /// profile it enters as, under the seat that will control it, with the zone, status, size and
+    /// types it would have on the battlefield once [`Entering::project`] has read them.
     pub(crate) fn entry(&self, prog: &dyn Program) -> gx_state::store::d06_layers::ChEntry {
-        let mut e = if self.printed {
-            chars::face_entry(prog, self.face.0, self.face.1)
-        } else {
-            chars::types_entry(self.types)
-        };
-        if self.printed && self.patch != 0 {
-            // CR 707.9b: the types and colours its copy exceptions give, in the printed entry.
-            let mut s = u128::from_le_bytes(e.signature);
-            let (ty, co) = (gx_prog::filter::sig::TYPES, gx_prog::filter::sig::COLOURS);
-            let colours = u128::from(chars::colour_byte(u64::from(self.colours)));
-            s &= !(0xFFFF_u128 << ty | 0xFF_u128 << co);
-            s |= u128::from(self.types) << ty | colours << co;
-            e.signature = s.to_le_bytes();
-        }
-        if let Some(sig) = self.sig {
-            e.signature = sig.to_le_bytes();
+        let (card, face) = self.face;
+        let mut e = chars::value_entry(prog, copy_val::pack(card, face, self.patch));
+        if let Some(p) = &self.seen {
+            e.signature = p.sig.to_le_bytes();
+            (e.power, e.toughness, e.mana_value) = (p.power, p.toughness, p.mana_value);
             e.subtypes = self.subtypes;
             e.flags |= ch_flag::SUBTYPES;
             e.flags |= u8::from(self.changeling) * ch_flag::ALL_CREATURE_TYPES;
@@ -170,7 +154,7 @@ impl Entering {
         self.types = p.types;
         self.subtypes = p.subtypes;
         self.changeling = p.changeling;
-        self.sig = Some(p.sig);
+        self.seen = Some(p);
     }
 
     /// Adds creature type `id` to what it enters as (CR 614.12, 205.3m): the
@@ -189,50 +173,24 @@ impl Entering {
         self
     }
 
-    /// Face-down profile `profile` under `ctl` (CR 708.2a, 701.58a): a 2/2
-    /// creature with no subtypes and no abilities, changeling included.
-    fn face_down(prog: &dyn Program, profile: u8, ctl: u8) -> Self {
-        Self {
-            types: prog.face_down(profile).types,
-            subtypes: [0; 8],
-            printed: false,
-            changeling: false,
-            ctl,
-            face: (0, 0),
-            patch: 0,
-            colours: 0,
-            sig: None,
-            token: false,
-            copied: false,
-        }
-    }
-
-    /// Printed face `face` of `card` under `ctl`.
+    /// Face `face` of `card`, or a face-down profile (`copy_val::PROFILE`; CR 708.2a, 701.58a: a 2/2
+    /// creature with no subtypes, changeling included), with copy exceptions `patch`, under `ctl`.
     fn face<G: EmitStore + ?Sized>(
         (g, prog): (&mut G, &dyn Program),
         (card, face): (u16, u8),
         (patch, ctl): (u8, u8),
     ) -> Self {
-        let (printed, subtypes) = if patch == 0 {
-            (
-                prog.face(card, face),
-                object_subtypes(prog.subtypes(card, face)),
-            )
-        } else {
-            values_patched(prog, g.regions().patches, copy_val::pack(card, face, patch))
-        };
+        let v = copy_val::pack(card, face, patch);
+        let (shown, subtypes) = values_patched(prog, g.regions().patches, v);
         Self {
-            types: printed.types,
+            types: shown.types,
             subtypes,
             patch,
-            colours: printed.colours,
-            printed: true,
-            changeling: printed.keywords & kw::CHANGELING != 0,
+            changeling: shown.keywords & kw::CHANGELING != 0,
             ctl,
             face: (card, face),
-            sig: None,
+            seen: None,
             token: false,
-            copied: false,
         }
     }
 }
@@ -268,11 +226,12 @@ pub(crate) fn entering_info<G: EmitStore + ?Sized>(
     // replacement effect, so the object is read as the copied card it enters as.
     if down.is_none()
         && let Some(v) = super::copying::staged_copy(rows, ev)
-        && copy_val::face(v) & copy_val::PROFILE == 0
+        // Engine point (CR 707.2, 708.2a, wrong): a copy of a face-down object is read as printed.
+        && !(copy_val::face(v) & copy_val::PROFILE != 0
+            && gx_state::mutant::on("entering-copy-of-face-down-unread"))
     {
         let f = (copy_val::card(v), copy_val::face(v));
         ent = Entering::face((g, prog), f, (copy_val::patch(v), ent.ctl));
-        ent.copied = true;
     }
     Some(ent)
 }
@@ -306,9 +265,6 @@ fn printed_info<G: EmitStore + ?Sized>(
 ) -> Option<Entering> {
     if ev.cause == Cause::Create as u8 {
         let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::create_owner(ev));
-        if face & copy_val::PROFILE != 0 {
-            return Some(Entering::face_down(prog, face & !copy_val::PROFILE, ctl).made());
-        }
         return Some(
             Entering::face((g, prog), (card, face), (super::own::create_patch(ev), ctl)).made(),
         );
@@ -316,17 +272,13 @@ fn printed_info<G: EmitStore + ?Sized>(
     let r = g.regions();
     let slot = r.slots.get(si)?;
     let ctl = enters_under(r.n, slot, ev);
-    if slot.status & status::FACE_DOWN != 0 && slot.zone == zone::stack(r.n) {
-        return Some(Entering::face_down(prog, slot.down, ctl));
-    }
-    if let Some(profile) = down {
-        return Some(Entering::face_down(prog, profile, ctl));
-    }
-    if let Some((card, face)) = super::meld::face(rows, ev) {
-        return Some(Entering::face((g, prog), (card, face), (0, ctl)));
-    }
-    let (card, face) = (slot.card, super::enter_face_of(ev, slot));
-    Some(Entering::face((g, prog), (card, face), (0, ctl)))
+    let spell = slot.status & status::FACE_DOWN != 0 && slot.zone == zone::stack(r.n);
+    let shown = if let Some(profile) = spell.then_some(slot.down).or(down) {
+        (slot.card, copy_val::PROFILE | profile)
+    } else {
+        super::meld::face(rows, ev).unwrap_or((slot.card, super::enter_face_of(ev, slot)))
+    };
+    Some(Entering::face((g, prog), shown, (0, ctl)))
 }
 
 /// What `ev` puts onto the battlefield as it would exist there (CR 614.12, 701.7b).
@@ -340,10 +292,9 @@ pub(crate) fn entering_read<G: EmitStore + ?Sized>(
     let si = gx_state::store::ObjRef::from_u32(ev.a).slot as usize;
     let down = super::face_down_profile(staged, ev);
     let mut ent = entering_info(g, prog, staged, si, ev, down)?;
-    let face = ent.copied_face().or_else(|| super::meld::face(staged, ev));
-    if ent.printed
+    if !ent.bare()
         && !gx_state::mutant::on("repl-entering-read-printed")
-        && let Some((p, _)) = super::remove_all::project_in(g, prog, ch, (si, face, ent.patch), ev)
+        && let Some((p, _)) = super::remove_all::project_in(g, prog, ch, ent.target(si), ev)
     {
         ent.project(p);
     }
@@ -611,7 +562,7 @@ impl Asked {
         }
         // CR 702.155b: a Saga with no chapter has nothing to choose; read ahead
         // is redundant when repeated (CR 702.155c).
-        if ent.printed && prog.final_chapter(ent.face.0, ent.face.1) != 0 && !self.held {
+        if !ent.is_profile() && prog.final_chapter(ent.face.0, ent.face.1) != 0 && !self.held {
             self.held = true;
             self.ahead = true;
         }

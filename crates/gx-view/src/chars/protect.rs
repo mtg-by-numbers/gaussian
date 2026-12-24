@@ -13,7 +13,7 @@ use super::sig::{self, set_field};
 use super::{
     PROTECTION_EVERYTHING, PROTECTION_FILTERED, candidate, colour_byte, colours, protection,
 };
-use crate::ce::part::{Program, copy_val};
+use crate::ce::part::{Face, Program, copy_val};
 use gx_prog::filter::{self, FilterCx};
 use gx_state::store::d06_layers::ChEntry;
 
@@ -110,21 +110,21 @@ pub fn protected_by_value(prog: &dyn Program, spill: &[u8], protected: &ChEntry)
             .any(value)
 }
 
-/// The entry of a colourless object of card types `types` and nothing else
-/// (a face-down object as it would enter, CR 708.2a).
-pub fn types_entry(types: u16) -> ChEntry {
-    let mut s = 0u128;
-    set_field(&mut s, sig::TYPES, 16, u64::from(types));
-    let mut e = ChEntry::ZERO;
-    e.signature = s.to_le_bytes();
-    e
+/// The entry of the face or face-down profile that copy value `v` names, exceptions apart
+/// (CR 707.2, 708.2a), for an object that has no `chars` entry.
+pub fn value_entry(prog: &dyn Program, v: u32) -> ChEntry {
+    entry_of(&super::face_of(prog, v), v)
 }
 
 /// The entry of a card with no `chars` entry (one in a hand, about to be
 /// cast), read from its printed face: what [`protected_from`] tests as a
 /// source (CR 702.16a, 105.1, 202.3).
 pub fn face_entry(prog: &dyn Program, card: u16, face: u8) -> ChEntry {
-    let f = prog.face(card, face);
+    entry_of(&prog.face(card, face), copy_val::pack(card, face, 0))
+}
+
+/// The entry of face values `f`, whose copy value is `v`.
+fn entry_of(f: &Face, v: u32) -> ChEntry {
     let mut s = 0u128;
     set_field(&mut s, sig::TYPES, 16, u64::from(f.types));
     set_field(&mut s, sig::SUPER, 8, u64::from(f.supertypes));
@@ -134,6 +134,6 @@ pub fn face_entry(prog: &dyn Program, card: u16, face: u8) -> ChEntry {
     e.power = f.power;
     e.toughness = f.toughness;
     e.mana_value = f.mana_value;
-    e.copy = copy_val::pack(card, face, 0);
+    e.copy = v;
     e
 }
