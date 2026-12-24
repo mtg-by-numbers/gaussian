@@ -52,8 +52,9 @@ fn the_judge_is_right_about_a_spell_not_begun_yet() {
     let (said, wrong) = run(&pairs(), &[Mode::Plain, Mode::Convoke, Mode::Sacrifice]);
     assert!(wrong.is_empty(), "{wrong:#?}");
     let right = |what: &str| said.keys().any(|k| k.contains(what));
-    // The listing's own wrong answers are among them.
-    assert!(right("listed=false payable=true judge=yes"), "{said:#?}");
+    // The judge is asked about both kinds, and the listing now says the same.
+    assert!(right("listed=true payable=true judge=yes"), "{said:#?}");
+    assert!(right("listed=false payable=false judge=no"), "{said:#?}");
 }
 
 /// CR 709.3, 702.34a, 702.138a, 118.9, 601.2a, 118.3: the same for one half of a split card, and

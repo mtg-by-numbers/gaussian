@@ -1,0 +1,41 @@
+# A tapped creature of the caster makes a spell that targets a creature cost {2} less (CR 601.2f).
+# Each of two creatures makes one mana of any colour for {T} and the tap of another permanent, and
+# two make {G}{U} for {T}. A {2}{B}{R} spell at a creature costs {B}{R}: each of the last two is
+# tapped for one of the first two (CR 118.3, 601.2g). A {1}{B}{R} spell without a target is no cast.
+scenario a-spell-is-paid-by-one-choice-of-taps-at-the-price-its-target-gives-it
+cites 601.2f 601.2g
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost mana target oracle
+def "Card A" oracle 0a356d04-2e86-435b-9766-27b93b468a61
+def "Card B" oracle 27eef5c1-259a-4d37-93af-7451f50905af
+def "Card C" oracle e233cb5b-7237-4271-8157-9179cc897b6c
+def "Card D" oracle 0a1b0910-3b0c-4aa3-b47f-8eb069122743
+def "Card E" oracle 0fcfc145-9371-40a8-9194-84e5fd700a8d
+def "Card F" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @b0
+card p1 battlefield "Card A" as @b1
+card p1 battlefield "Card B" as @b2
+card p1 battlefield "Card B" as @b3
+card p1 battlefield "Card C" as @less tapped
+card p2 battlefield "Card F" as @bear
+card p1 hand "Card D" as @spell
+card p1 hand "Card E" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+not-castable @other
+
+[actions]
+p1 cast @spell
+p1 choose target @bear
+
+[expect]
+decision p1 choose

@@ -94,6 +94,14 @@ pub struct Env<'a, C> {
     /// Scratch, sticky: a forage leg of a walk took graveyard cards; the delve
     /// and convoke test clears it and reads it (`cast::convoke::forage`).
     pub forage_took: bool,
+    /// Scratch, sticky: a ready test or a walk left out a mana ability that the payment itself
+    /// could make usable, or that a walk does not count: a cost that takes more graveyard cards
+    /// than there are (CR 404.2, 601.2g), or mana beside something no walk pairs with it. A walk
+    /// that fills a listing's potential takes it, notes its own as `Met::left_out`, restores it.
+    pub left_out: super::activate::Left,
+    /// How many objects the last count of a cast's help met, convoke, improvise or delve
+    /// (`convoke::units_slow`); `u32::MAX` when none was made. Whoever reads it takes it.
+    pub helpers: u32,
     /// What a potential walk's hand legs make mana for, while a listing asks
     /// about a cast or an activation that has not begun
     /// (`activate::potential::legs::held`, CR 601.2a, 601.2h); else the frame
@@ -219,6 +227,8 @@ macro_rules! core_scratch {
                     judge: $crate::control::question::listing::Listing::new(),
                     forage_off: false,
                     forage_took: false,
+                    left_out: $crate::control::activate::Left::NONE,
+                    helpers: u32::MAX,
                     hand_for: $crate::control::activate::HandFor::Frame,
                     hand_kept: None,
                     restricted_mana: prog.has_restricted_mana(),

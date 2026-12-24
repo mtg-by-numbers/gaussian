@@ -104,6 +104,7 @@ pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list_paying_bar};
 pub(crate) use mana_trigger::{paying_mana_ability, top_activate_flags};
 pub(in crate::control) use plain::Memo as PlainMemo;
+pub use potential::Left;
 pub use potential::plain_ability_word;
 pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield};
 pub(in crate::control) use potential::{HandFor, held};
@@ -328,7 +329,7 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 602.2b, 601.2g: a cost the listing's cached full potential cannot
     // pay is ruled out before its target search (see `afford::ruled_out_cached`).
-    if afford::ruled_out_cached(cx.env.restricted_mana, ab, af) {
+    if afford::ruled_out_cached(cx, ab, af) {
         return Ok(false);
     }
     // Zone and `{T}` tests precede the target search: all only read (the search

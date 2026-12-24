@@ -1,0 +1,30 @@
+# p1 has two cards in the graveyard, one short of a forage (CR 701.61a: exile three cards from the
+# graveyard, or sacrifice a Food). A real creature makes {G}, or forages for two mana in any
+# combination of colours (Oracle id 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5). A real artifact is given
+# up for one mana of any colour (Oracle id 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5).
+# A real {U}{R}{R} spell (Oracle id 7c3171da-7a95-4f8e-ba30-c31af21c1828) needs all three mana.
+# Mana abilities are activated before costs are paid (CR 601.2g), so the artifact is given up first
+# and is the third card: the spell can be cast, though the forage cannot be paid now.
+scenario a-forage-takes-a-card-given-up-for-the-mana-of-another-source
+cites 701.61a 601.2g
+source cr-rule 701.61a
+seats 2
+format duel
+tag cast mana graveyard oracle
+def "Card A" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card B" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+def "Card D" oracle 7c3171da-7a95-4f8e-ba30-c31af21c1828
+
+[setup]
+card p1 battlefield "Card A" as @forager
+card p1 battlefield "Card B" as @given
+card p1 hand "Card D" as @spell
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell

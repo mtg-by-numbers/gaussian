@@ -43,6 +43,18 @@ pub(super) fn has_delve(prog: &dyn Program, card: u16, face: u8) -> bool {
     chars::casting_active(prog, card, face).any(|c| c.delve())
 }
 
+/// Whether the card cast from the seat's graveyard delves (CR 702.66a): it is not there to be
+/// exiled for itself.
+pub(super) fn delves_from_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+) -> bool {
+    let yard = gx_state::zone::graveyard(usize::from(seat));
+    has_delve(cx.env.derive.prog, card, face)
+        && (cx.g.regions().slots.get(usize::from(slot))).is_some_and(|s| s.zone == yard)
+}
+
 /// `(card, face)` of `f` if `f` is a face-up `Cast` frame whose active casting
 /// records include `DELVE`; `None` otherwise.
 #[inline]

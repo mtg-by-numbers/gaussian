@@ -38,7 +38,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
-use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, question};
 use super::{ADDL_AT, abandon, ask, blight_leg, costs, kick};
 use crate::control::activate::{Met, SLOT_WORDS, pays_for_taps, try_potential_into_without_life};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -383,7 +383,9 @@ fn pay_first_tap<
 ) -> Result<bool, StepError> {
     let ok =
         super::list_help::pay_first::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, id, spell)?
-            && tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (false, true))?;
+            && (tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (false, true))?
+                // With `{X}` the total asked for is not known here: the walk decides.
+                || (spell.x == 0 && judged(cx, memo, seat, id)));
     if !ok {
         memo.set_paid(id.1, id.2, false);
     }
@@ -401,7 +403,7 @@ pub(super) fn check_tap<
     const FLEX: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    _memo: &super::Listing<MODS, FLEX>,
+    memo: &mut super::Listing<MODS, FLEX>,
     (seat, slot, card, face): (u8, u16, u16, u8),
     spell: &Spell<'_>,
     (command, printed_cost, tap): (bool, bool, bool),
@@ -409,7 +411,30 @@ pub(super) fn check_tap<
     if !tap {
         return Ok(true);
     }
-    tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, (slot, card, face), spell, (command, printed_cost))
+    let id = (slot, card, face);
+    Ok(
+        tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (command, printed_cost))?
+            || (printed_cost && spell.x == 0 && judged(cx, memo, seat, id)),
+    )
+}
+
+/// Whether the payment judge says that the printed cast `id` can be paid with its required
+/// additional cost, where [`tap_ok`] does not (CR 601.2g, 601.2h).
+fn judged<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut super::Listing<MODS, FLEX>,
+    seat: u8,
+    id: (u16, u16, u8),
+) -> bool {
+    let leave = memo.unmoved(cx);
+    leave.is_some_and(|m| question::ask::cast(cx, seat, (id.0, id.2), None, m))
 }
 
 /// Whether a required additional [`leg::TAP_UNTAPPED`] leg on `(card, face)`

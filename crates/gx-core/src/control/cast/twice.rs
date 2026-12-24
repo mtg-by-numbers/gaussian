@@ -135,7 +135,7 @@ fn at_each_price<
     if let Some(no) = cx.env.judge.said(&mine) {
         return no;
     }
-    if cx.env.judge.said(&twin).is_some() {
+    if cx.env.judge.said(&twin).is_some() || cx.env.judge.found(slot, face) {
         return false;
     }
     let no = twice::purse(cx, seat).is_some_and(|mut purse| {

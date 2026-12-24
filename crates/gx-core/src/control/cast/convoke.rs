@@ -658,6 +658,7 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         0
     };
+    cx.env.helpers = u32::from(gen_only);
     if recs.is_empty() {
         return Ok(gen_only);
     }
@@ -669,6 +670,7 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let v = cx.d.view();
         let r = cx.g.regions();
         let bf = zone::battlefield(r.n);
+        let helpers = &mut cx.env.helpers;
         for &si in zone::segment(r.order, r.zones, r.index, bf) {
             if skip == Some(si)
                 || claimed.as_ref().is_some_and(|(t, _)| {
@@ -692,6 +694,7 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             if allowed_pips(recs, chars::types(&e), chars::colours(&e)) != 0 {
                 walk.insert(si);
+                *helpers = helpers.saturating_add(1);
             }
         }
     }
@@ -780,6 +783,7 @@ pub(super) fn pays_slow_granted<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     total: &Pips,
     admit: u128,
 ) -> Result<bool, StepError> {
+    cx.env.helpers = u32::MAX;
     if !tp.has(cx.env.derive.prog, true) {
         return Ok(false);
     }

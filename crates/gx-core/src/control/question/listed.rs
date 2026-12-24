@@ -3,13 +3,14 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
+use gx_prog::spell::Pips;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::cast::costmods::eased::Price;
-use super::super::{Ctx, GameStore, activate, cast};
+use super::super::{Ctx, FrameRef, GameStore, activate, cast};
 use super::listing::over;
-use super::{Asked, Skip, WORK, from_yard};
+use super::{Asked, Skip, WORK, begin, finish, from_yard, under_way};
 use crate::legal::operand::{Action, decode};
 
 /// The payment of the cast or activation `code` as a question, its cost paid the `way`-th way
@@ -59,10 +60,30 @@ pub(super) fn play_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(a)
 }
 
+/// The cast in frame `f` of `seat` as it is announced, at the total and the restricted mana `cost`.
+pub(super) fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    who: (FrameRef, u8),
+    cost: (Pips, u128),
+) -> Result<Asked, Skip> {
+    let mut a = Asked::new();
+    begin(cx, who.1, &mut a)?;
+    a.fresh = !under_way(cx, who.0);
+    cast::question::announced(cx, who, cost, &mut a)?;
+    finish(cx, who.1, None, &mut a)?;
+    Ok(a)
+}
+
 impl Asked {
     /// Sets the total, and the restricted mana it admits.
-    pub(in crate::control) fn set_total(&mut self, total: gx_prog::spell::Pips, admit: u128) {
+    pub(in crate::control) fn set_total(&mut self, total: Pips, admit: u128) {
         (self.q.total, self.q.admit) = (total, admit);
+    }
+
+    /// The question for the total `t` instead, with the same restricted mana.
+    pub(in crate::control) fn at_total(mut self, t: Pips) -> Self {
+        self.q.total = t;
+        self
     }
 
     /// The card in `slot` is on the stack while its cost is paid (CR 601.2a): it pays for nothing.

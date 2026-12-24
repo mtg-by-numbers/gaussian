@@ -762,12 +762,6 @@ fn pays_at_x<
     pays_as(cx, memo, seat, at, spell, how)
 }
 
-/// Whether the object in `slot` is in the graveyard of `seat`.
-fn in_graveyard<G: GameStore>(g: &mut G, seat: u8, slot: u16) -> bool {
-    let s = g.regions().slots.get(usize::from(slot));
-    s.is_some_and(|s| s.zone == gx_state::zone::graveyard(usize::from(seat)))
-}
-
 /// [`pays`] for the targets the cost modifiers hold, none in a listing. `own`: the spell's own
 /// reduction, when it is not the one a listing reads.
 #[inline(never)]
@@ -786,7 +780,6 @@ pub(super) fn pays_as<
     spell: &Spell<'_>,
     (opt, own, card_casting): (PayOpt, Option<Pips>, bool),
 ) -> Result<bool, StepError> {
-    let prog = cx.env.derive.prog;
     let has_casting = card_casting && cx.env.has_casting;
     if !memo.has_pot() {
         memo.fill_pot(cx, seat)?;
@@ -800,6 +793,12 @@ pub(super) fn pays_as<
         0
     };
     let base = super::total::with_generic(spell.cost, tax);
+    // The price is not the one a cast without its targets has: the judge is told of it.
+    let told = own.is_some()
+        || memo
+            .active
+            .as_ref()
+            .is_some_and(|a| a.hits != [0; MAX_ACTIVE]);
     let own = match own {
         Some(own) => own,
         None if opt.face_down.is_some() || !has_casting => [0; 8],
@@ -813,10 +812,8 @@ pub(super) fn pays_as<
         opt.face_down,
         own,
     );
-    let in_yard =
-        has_casting && super::delve::has_delve(prog, card, face) && in_graveyard(cx.g, seat, slot);
     let skip_memo = opt.command
-        || in_yard
+        || (has_casting && super::delve::delves_from_yard(cx, seat, (slot, card, face)))
         || (!opt.printed_cost && !gx_state::mutant::on("other-ways-answer-kept"))
         || memo.active.as_ref().is_some_and(Active::per_zone);
     if FLEX
@@ -840,20 +837,53 @@ pub(super) fn pays_as<
     }
     let total = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
     let admit = super::super::admit::listing_spell(cx, (card, face), opt.face_down);
+    let at = (slot, card, face, grants);
+    let ok = pays_total(
+        cx,
+        memo,
+        seat,
+        at,
+        (opt, has_casting),
+        (&total, admit, told),
+    )?;
+    memo.helped |= grants != 0;
+    if !skip_memo {
+        memo.note_paid(card, face, ok);
+    }
+    Ok(ok)
+}
+
+/// Whether `total` can be paid: the mana the listing counted holds it, alone or with what helps to
+/// cast, or the payment judge says so.
+#[inline]
+fn pays_total<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    at: (u16, u16, u8, u8),
+    (opt, has_casting): (PayOpt, bool),
+    (total, admit, told): (&Pips, u128, bool),
+) -> Result<bool, StepError> {
+    let (slot, card, face, grants) = at;
     let printed = opt.face_down.is_none() && has_casting;
-    let ok = memo.pays_at(cx, seat, &total, admit)?
+    Ok(memo.pays_at(cx, seat, total, admit)?
         || ((printed || grants != 0)
             && super::convoke::pays_slow_granted(
                 cx,
                 (seat, Some(slot)),
                 super::convoke::TapPay(card, face, printed, grants),
                 memo.supply(),
-                &total,
+                total,
                 admit,
-            )?);
-    memo.helped |= grants != 0;
-    if !skip_memo {
-        memo.note_paid(card, face, ok);
-    }
-    Ok(ok)
+            )?)
+        || (opt.printed_cost
+            && opt.face_down.is_none()
+            && super::list_help::judged(cx, memo, seat, at, (total, told))))
 }

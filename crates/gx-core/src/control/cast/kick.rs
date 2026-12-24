@@ -14,7 +14,7 @@ use gx_view::chars;
 use gx_view::derive::Program;
 
 use super::super::activate::{Met, pays_again, try_potential_met};
-use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, question};
 use super::{
     ADDL_AT, CURSOR, FLAGS, MODES, PART, announce, ask, costmods, flag, kick_cost, modes, origin,
     total,
@@ -323,6 +323,7 @@ pub(super) struct Pay {
     cells: mana::Supply,
     gen_only: u8,
     admit: u128,
+    f: FrameRef,
     /// The modifiers of a spell with `{X}` where they differ with X (CR 601.2c), and its `{X}`.
     by_x: Option<(costmods::by_x::ByX, u8)>,
 }
@@ -376,6 +377,7 @@ impl Pay {
             cells,
             gen_only,
             admit,
+            f,
             by_x,
         }))
     }
@@ -404,7 +406,8 @@ impl Pay {
     /// Whether the payer can pay the total with `extra` more, asked as the listing asks
     /// it (CR 601.2g, 605.3a): by the walk for every payment, else by one for this
     /// payment alone (`activate::pays_again`), where a source chooses otherwise.
-    /// Without the second a listed cast is sent the other way, which may be unpayable.
+    /// Then the payment judge is asked, as the listing asks it (#6704).
+    /// Without them a listed cast is sent the other way, which may be unpayable.
     pub(super) fn pays_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -418,7 +421,12 @@ impl Pay {
         if gx_state::mutant::on("alt-asked-by-one-walk") {
             return Ok(false);
         }
-        self.pays_by_again(cx, seat, extra)
+        for at in self.each() {
+            if at.pays_by_again(cx, seat, extra)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     #[cold]
@@ -439,28 +447,44 @@ impl Pay {
         let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
         let mut met = Met::new();
         try_potential_met(cx, seat, &mut s, &mut met, None)?;
-        Ok(met.walks_again()
-            && pays_again(cx, (seat, [None::<u16>, None]), (&t, self.admit), &met)?)
+        if met.walks_again() && pays_again(cx, (seat, [None::<u16>, None]), (&t, self.admit), &met)?
+        {
+            return Ok(true);
+        }
+        Ok(question::ask::announced(
+            cx,
+            (self.f, seat),
+            (self.total(kicks), self.admit),
+        ))
     }
 
     /// [`Self::pays_extra`], for a spell with `{X}` whose modifiers differ with X at some allowed X
     /// (CR 601.2b, 601.2c, 601.2f).
     fn pays_at_some_x(&self, extra: Pips) -> bool {
-        let Some((by, per)) = &self.by_x else {
-            return self.pays_extra(extra);
-        };
-        by.each().any(|x| {
-            let (inc, red, only) = by.at(x);
-            let at = Self {
-                base: total::with_generic(self.base, x.saturating_mul(*per)),
-                inc,
-                red,
-                only,
-                by_x: None,
-                ..*self
-            };
-            at.pays_extra(extra)
-        })
+        self.by_x.is_none() && self.pays_extra(extra)
+            || self.by_x.is_some() && self.each().any(|at| at.pays_extra(extra))
+    }
+
+    /// This at each allowed X where the modifiers differ with X, else this alone.
+    fn each(&self) -> impl Iterator<Item = Self> {
+        let xs = self.by_x.iter().flat_map(move |(by, per)| {
+            by.each().map(move |x| {
+                let (inc, red, only) = by.at(x);
+                Self {
+                    base: total::with_generic(self.base, x.saturating_mul(*per)),
+                    inc,
+                    red,
+                    only,
+                    by_x: None,
+                    ..*self
+                }
+            })
+        });
+        let one = self.by_x.is_none().then_some(Self {
+            by_x: None,
+            ..*self
+        });
+        xs.chain(one)
     }
 
     fn pays_times(&self, step: Pips, n: u8) -> bool {

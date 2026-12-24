@@ -16,7 +16,7 @@ use super::super::{pay, plain};
 use super::alts;
 use super::slot::source_with_want_memo;
 use super::{
-    Budget, Ctx, GameStore, StepError, chosen_ty, has_legged_free, is_flow_op, merge_all,
+    Budget, Ctx, GameStore, Left, StepError, chosen_ty, has_legged_free, is_flow_op, merge_all,
     source_with_want, try_ready, walk, yield_of,
 };
 use crate::mana;
@@ -64,12 +64,15 @@ pub(crate) fn potential_cells_only<
     }
     // A mana ability with a mana cost is no cell (CR 605.1a): the full walk reads it.
     let outer = core::mem::take(&mut cx.env.cond_read);
+    let out = core::mem::replace(&mut cx.env.left_out, Left::NONE);
     let note = super::coupled::begin(cx);
     let ok = potential_cells_only_nonempty(cx, seat, cells, memo);
     let seen = super::coupled::end(cx, note);
     let read = cx.env.cond_read;
     cx.env.cond_read |= outer;
-    let res = ok? && seen == [0; 2];
+    // Nor does a cell say that a source was left out: the full walk notes it.
+    let left = core::mem::replace(&mut cx.env.left_out, out);
+    let res = ok? && seen == [0; 2] && left == Left::NONE;
     if res
         && !read
         && let Some(k) = key

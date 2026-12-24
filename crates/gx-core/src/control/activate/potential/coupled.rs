@@ -78,6 +78,13 @@ pub(super) fn pooled(ab: &Ability<'_>) -> bool {
         && !gx_state::mutant::on("coupled-pool-legs-ignored")
 }
 
+/// The bit of [`free_or_mark`] for a mana ability with a mana cost that no walk counts, and the one
+/// for such an ability with `{T}`.
+const UNCOUNTED: u8 = 8;
+const UNCOUNTED_TAP: u8 = 4;
+/// The bits of a coupled ability.
+pub(super) const COUPLED: u8 = 3;
+
 /// [`free`], recording in `seen` when `ab` has the coupled shape ([`shaped`])
 /// so the caller can [`note`] the slot if its own walk ends without a ready
 /// cost-free mana ability.
@@ -88,6 +95,8 @@ pub(super) fn free_or_mark(ab: &Ability<'_>, seen: &mut u8) -> bool {
     }
     if shaped(ab) || pooled(ab) {
         *seen |= 1 << u8::from(!ab.tap);
+    } else if ab.mana {
+        *seen |= if ab.tap { UNCOUNTED_TAP } else { UNCOUNTED };
     }
     false
 }
@@ -103,7 +112,10 @@ pub(super) fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     slot: u16,
     seen: u8,
 ) {
-    let [lo, hi] = cx.env.coupled_seen;
+    if seen > COUPLED && (seen & UNCOUNTED != 0 || pay::can_tap(cx, slot)) {
+        cx.env.left_out.note(slot);
+    }
+    let (seen, [lo, hi]) = (seen & COUPLED, cx.env.coupled_seen);
     // A slot inside the range changes nothing: skip the `{T}` test.
     let inside = lo != 0 && !lo <= slot && slot < hi;
     if seen != 0 && !inside && (seen & 2 != 0 || pay::can_tap(cx, slot)) {

@@ -1,0 +1,32 @@
+# A permanent tapped for the cost of one mana ability can be sacrificed for another (CR 118.3,
+# 601.2g, 701.21a). A creature taps itself and a second one for one mana, an artifact makes {C}{C}
+# of the second one, and a land makes {C}: {3}{B} is paid, and the first creature, tapped, is what
+# the spell also costs. The plain spell of the same mana cost is a cast on the same board. (#6940)
+scenario a-spell-that-costs-a-creature-is-a-cast-when-another-is-tapped-and-then-given-up
+cites 601.2g 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle eb414a8f-566f-4635-80a1-77b2e18ac8dc
+def "Card B" oracle 1861e642-21d5-4232-89f3-b5557f2946c1
+def "Card C" oracle e2f98813-4f39-4135-b05b-407e9eb797f6
+def "Card D" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Card E" oracle e323d468-def5-4090-af5b-19481289168f
+def "Plain Rite" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+card p1 battlefield "Card A" as @b0
+card p1 battlefield "Card B" as @b1
+card p1 battlefield "Card C" as @b2
+card p1 battlefield "Card D" as @b3
+card p1 hand "Card E" as @costly
+card p1 hand "Plain Rite" as @plain
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @costly
+castable @plain

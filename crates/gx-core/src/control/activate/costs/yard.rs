@@ -34,6 +34,11 @@ pub(super) const fn class(k: u8) -> u8 {
     }
 }
 
+/// Whether leg kind `k` can take cards of the graveyard.
+pub(super) fn digs(k: u8) -> bool {
+    matches!(class(k), 2 | 4 | 5)
+}
+
 /// The zone leg kind `k` draws from for `seat`, with `n` seats in the game.
 pub(super) fn zone_of(k: u8, seat: u8, n: usize) -> u8 {
     match class(k) {
