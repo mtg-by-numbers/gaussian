@@ -47,6 +47,12 @@ group! {
     /// value that X raises, so an X or a spell is left out that can be paid (wrong, CR 202.3e,
     /// 601.2f; #7049).
     TargetTaxValueWithoutX,
+    /// A spell is listed for a choice of targets in which one player is a target and another target
+    /// too (wrong, CR 115.3, 601.2c, 601.2f; #7049).
+    TargetTaxPlayerChosenAgain,
+    /// A spell is listed for an alternative cost with an X of its own though what its only target
+    /// adds cannot be paid (wrong, CR 118.9, 601.2f, 601.2h; #7049).
+    TargetTaxAlternativeXUnread,
     /// The judge's question leaves out every mana ability whose amount counts the board, so a spell
     /// is listed that they cannot pay for (wrong, CR 106.4, 601.2g, 601.2h; #7049).
     JudgeCountUnread,
@@ -70,6 +76,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetTaxAnnouncedUnread, "target-tax-announced-unread"),
     (M::TargetTaxAnnouncedXTwice, "target-tax-announced-x-twice"),
     (M::TargetTaxValueWithoutX, "target-tax-value-without-x"),
+    (M::TargetTaxPlayerChosenAgain, "target-tax-player-chosen-again"),
+    (M::TargetTaxAlternativeXUnread, "target-tax-alternative-x-unread"),
     (M::JudgeCountUnread, "judge-count-unread"),
     (M::JudgeCountTakenToStay, "judge-count-taken-to-stay"),
 ];
@@ -198,6 +206,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::TargetTaxPlayerChosenAgain,
+        &["601.2f"],
+        &[
+            "a-real-spell-with-three-other-targets-is-not-castable-when-the-third-can-only-be-a-taxed-creature",
+        ],
+    ),
+    (
+        M::TargetTaxAlternativeXUnread,
+        &["601.2f"],
+        &[
+            "a-real-spell-is-not-castable-for-a-card-from-hand-when-what-its-target-adds-is-more-than-the-lands-make",
+        ],
+    ),
+    (
         M::JudgeCountUnread,
         &["601.2f"],
         &[
@@ -229,6 +251,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetTaxAnnouncedUnread, "gx-core::control::cast::costmods"),
     (M::TargetTaxAnnouncedXTwice, "gx-core::control::cast::costmods"),
     (M::TargetTaxValueWithoutX, "gx-core::control::cast::costmods"),
+    (M::TargetTaxPlayerChosenAgain, "gx-core::control::cast::costmods"),
+    (M::TargetTaxAlternativeXUnread, "gx-core::control::cast::costmods"),
     (M::JudgeCountUnread, "gx-core::control::activate::question"),
     (M::JudgeCountTakenToStay, "gx-core::control::activate::question"),
 ];

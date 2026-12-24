@@ -1560,8 +1560,11 @@ such a choice. Where a condition or a static could read a hand or the stack, a n
 asked for again with the card on the stack. At most 96 places are filled, 768 totals asked
 about and 32 ways to announce tried; past that the spell is offered. Before the search each
 place is read alone: one whose every object adds a cost that cannot be paid hides the spell
-at once, also when the choices are more than are tried. Still as before in the listing: a
-number of targets chosen first, and an alternative cost beside a target that reads X. CR
+at once, also when the choices are more than are tried. A player adds nothing, and is no target
+of a place that asks for another than the one that has it (115.3). An X of an alternative cost
+changes what is given up for it and not the total (118.9d), unless a modifier reads the mana
+value. Still as before in the listing: a number of targets chosen first, and an alternative cost
+beside a target that reads X. CR
 601.2a, 601.2b, 601.2c, 601.2f, 601.2h.
 
 Inside the cast the same search is asked at each announcement before the targets
