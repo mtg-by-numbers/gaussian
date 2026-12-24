@@ -15,7 +15,7 @@ use super::another::{made_of, taps_another};
 use super::*;
 use crate::control::FrameKind;
 use crate::control::question::{self, Asked, Change, Way};
-use crate::judge::{Answer, How, MANY, Step, TAKES, Take, Use, Yield};
+use crate::judge::{Answer, How, MANY, OBJS, Step, TAKES, Take, Use, Yield};
 use gx_state::zone::status;
 
 /// `dead`, the candidates the question of frame `f` must not list ([`super::pick::dead`]), as the
@@ -39,7 +39,7 @@ pub(super) fn dead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(dead);
     }
     let who = costs::payer(cx, f);
-    let said = paying(cx, (parent, source), who, ab, (done, 0))?;
+    let said = paying(cx, (parent, source), who, ab, (done, 0), None)?;
     let mut dead = dead.unwrap_or([0; SLOT_WORDS]);
     let mut mark = |c: u16, out: bool| {
         if let Some(w) = dead.get_mut(usize::from(c) / 32) {
@@ -69,6 +69,60 @@ enum Said {
     Pays,
 }
 
+/// What one listing of a window has asked already ([`leaves`]).
+pub(in crate::control::activate) struct Seen {
+    /// What the judge says of the payment as it stands.
+    now: Said,
+    /// Its objects: the slot of each, those equal to it whose abilities have the same numbers, and
+    /// the abilities the question holds.
+    slots: [u16; OBJS],
+    like: [u32; OBJS],
+    rows: [u64; OBJS],
+    /// The sure answer for each source asked about: what was listed, what was hidden, what is listed now.
+    got: [Option<(u64, u64, u64)>; OBJS],
+}
+
+impl Seen {
+    /// Asks the question of the window. One not to be asked is not known and names no object.
+    fn read<E>(asked: Result<Asked, E>) -> Self {
+        let mut seen = Self {
+            now: Said::Unknown,
+            slots: [u16::MAX; OBJS],
+            like: [0; OBJS],
+            rows: [0; OBJS],
+            got: [None; OBJS],
+        };
+        if let Ok(a) = asked {
+            seen.now = said(a.says(&Change::default()));
+            seen.like = a.twins();
+            for ((to, rows), (x, &slot)) in
+                (seen.slots.iter_mut().zip(&mut seen.rows)).zip(a.slots().iter().enumerate())
+            {
+                (*to, *rows) = (slot, a.held(x));
+            }
+        }
+        seen
+    }
+
+    /// The object in `slot`, if the question holds all of its abilities `of`.
+    fn object(&self, slot: u16, of: u64) -> Option<usize> {
+        let x = self.slots.iter().position(|&s| s == slot)?;
+        (of & !self.rows.get(x)? == 0).then_some(x)
+    }
+
+    /// The answer for an object equal to `x` with the same rows `of`, listed and hidden, whose
+    /// slot `same` accepts.
+    fn equal(&self, x: usize, of: (u64, u64), mut same: impl FnMut(u16) -> bool) -> Option<u64> {
+        let (like, rows) = (*self.like.get(x)?, *self.rows.get(x)?);
+        let all = self.slots.iter().zip(&self.rows).zip(&self.got).enumerate();
+        let mut met = all.filter(|(y, ((_, r), _))| like >> y & 1 != 0 && **r == rows);
+        met.find_map(|(_, ((s, _), got))| {
+            let (listed, hid, out) = (*got)?;
+            ((listed, hid) == of && same(*s)).then_some(out)
+        })
+    }
+}
+
 /// What it says of the sets with the source given up, of those without it, and of those with each
 /// of the first `k` permanents of `held`.
 struct Sets {
@@ -89,6 +143,7 @@ fn paying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
     (done, life): (u16, u32),
+    enough: Option<Said>,
 ) -> Result<Option<Sets>, StepError> {
     let cost = TapCost::of(cx, (seat, slot), ab)?;
     let tapped = (cx.g.regions().slots.get(usize::from(source)))
@@ -129,28 +184,60 @@ fn paying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         each: [Said::Lost; GUARD_MAX],
         k,
     };
+    // Of sets that differ only in equal objects one is asked about; one set needs no look.
+    let many = sets(k, n) > 1;
+    let like = if many { asked.like() } else { [0; OBJS] };
+    let (mut met, mut m) = ([(0u32, Said::Lost); SETS_MAX], 0usize);
     some_set(held.get(..k).unwrap_or(&[]), None, n, &mut |set| {
+        let tapped = set.into_iter().flatten().fold(before, |m, c| m | bit(c));
+        let tapped = lowest(&like, tapped);
+        let known = met.iter().take(m).find(|x| x.0 == tapped).copied();
         // A pool with no room for the mana is not known.
-        let said = said(asked.says(&Change {
-            add: made.parts().0,
-            life,
-            tapped: set.into_iter().flatten().fold(before, |m, c| m | bit(c)),
-            ..Change::default()
-        }));
+        let said = known.map(|x| x.1).unwrap_or_else(|| {
+            said(asked.says(&Change {
+                add: made.parts().0,
+                life,
+                tapped,
+                ..Change::default()
+            }))
+        });
+        // One not known is asked about again: the judge may get further with the other.
+        let sure = known.is_none() && said != Said::Unknown;
+        if let Some(x) = met.get_mut(m).filter(|_| sure) {
+            (*x, m) = ((tapped, said), m + 1);
+        }
         let best = if set.into_iter().flatten().any(|c| c == source) {
             &mut out.with
         } else {
             &mut out.without
         };
         *best = said.max(*best);
+        let done = enough.is_some_and(|e| said >= e);
         for (c, e) in held.iter().zip(&mut out.each).take(k) {
             if set.contains(&Some(*c)) {
                 *e = said.max(*e);
             }
         }
-        Ok::<_, StepError>(false)
+        Ok::<_, StepError>(done)
     })?;
     Ok(Some(out))
+}
+
+/// The set `of` with each object changed for the lowest equal ones not in it yet: `like` holds the
+/// equal objects of each ([`Asked::like`]).
+fn lowest(like: &[u32; OBJS], of: u32) -> u32 {
+    let (mut out, mut left) = (0u32, of);
+    while left != 0 {
+        let x = left.trailing_zeros();
+        let same = like.get(x as usize).map_or(1 << x, |s| s | 1 << x);
+        let mut open = same;
+        for _ in 0..(left & same).count_ones() {
+            out |= open.isolate_lowest_one();
+            open &= open.wrapping_sub(1);
+        }
+        left &= !same;
+    }
+    out
 }
 
 /// Automatic payment's next step where the source of the ability paid for may be tapped for
@@ -255,6 +342,7 @@ pub(in crate::control::activate) fn leaves<
     bar: &Bar,
     (seat, slot): (u8, u16),
     (listed, hid): (u64, u64),
+    seen: &mut Option<Seen>,
 ) -> Result<u64, StepError> {
     let window = |f: &FrameRef| f.kind == FrameKind::Activate && f.pc == stage::MANA;
     // Engine point (wrong): the judge is not asked.
@@ -265,36 +353,31 @@ pub(in crate::control::activate) fn leaves<
     let (prog, mut out) = (cx.env.derive.prog, listed);
     let at = plain::face_of(cx.g, &*cx.d, prog, slot);
     // Without a row that has to tap `source`, the test is what it was without this rule.
-    let mut fresh = false;
-    for i in (0..64u8).filter(|i| hid != 0 && (listed | hid) >> i & 1 != 0) {
-        let ab = plain::ability_in(&*cx.d, prog, at, slot, i);
-        fresh |= ab.is_some_and(|(ab, _)| {
-            taps_another(&ab) && costs::outer::only_taps_given(cx, (seat, slot), &ab, bar)
-        });
-    }
+    let fresh = hid != 0 && taps_given(cx, bar, (seat, slot, at), listed | hid);
     let hid = if fresh { hid } else { 0 };
-    let mut now = None;
-    for i in (0..64u8).filter(|i| !unread && (listed | hid) >> i & 1 != 0) {
+    if unread || listed | hid == 0 {
+        return Ok(listed);
+    }
+    let seen = seen.get_or_insert_with(|| Seen::read(question::window(cx, f, Yield::default())));
+    let now = seen.now;
+    if now == Said::Lost {
+        return Ok(listed);
+    }
+    let whole = slot != source && only_taps(cx, (slot, at), listed | hid);
+    // Whether every answer was sure: else the judge may get further with the equal source.
+    let mut sure = true;
+    let mut of = |s: u16| plain::face_of(cx.g, &*cx.d, prog, s);
+    let me = seen.object(slot, listed | hid).filter(|_| whole);
+    if let Some(out) = me.and_then(|x| seen.equal(x, (listed, hid), |s| of(s) == at)) {
+        return Ok(out);
+    }
+    for i in (0..64u8).filter(|i| (listed | hid) >> i & 1 != 0) {
         let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
             break;
         };
         let bit = 1u64 << i;
-        let now = *now.get_or_insert_with(|| {
-            let asked = question::window(cx, f, Yield::default());
-            asked.map_or(Said::Unknown, |a| said(a.says(&Change::default())))
-        });
-        if now == Said::Lost {
-            return Ok(listed);
-        }
-        let (said, only) = if taps_another(&ab) {
-            let life = ab.costs.iter().filter(|l| l.kind == leg::LIFE);
-            let life = life.map(|l| u32::from(l.n)).sum();
-            let sets = paying(cx, (f, source), (seat, slot), &ab, (0, life))?;
-            let only = costs::outer::only_taps_given(cx, (seat, slot), &ab, bar);
-            (sets.map(|s| s.with.max(s.without)), only)
-        } else {
-            (own_pays(cx, f, (seat, slot), &ab)?, slot == source)
-        };
+        let (said, only) = after(cx, bar, (f, source), (seat, slot), &ab, listed & bit != 0)?;
+        sure &= said != Some(Said::Unknown);
         match said {
             Some(Said::Pays) => out |= bit,
             Some(Said::Lost) => out &= !bit,
@@ -302,7 +385,68 @@ pub(in crate::control::activate) fn leaves<
             _ => {}
         }
     }
+    if let Some(got) = me.filter(|_| sure).and_then(|x| seen.got.get_mut(x)) {
+        *got = Some((listed, hid, out));
+    }
     Ok(out)
+}
+
+/// What the judge says of the payment of frame `f`, which gives up `source`, once `ab` of the
+/// permanent `who` names is activated, and whether that has to tap `source`. `listed`: the window's
+/// own test lists it.
+fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    bar: &Bar,
+    (f, source): (FrameRef, u16),
+    who: (u8, u16),
+    ab: &Ability<'_>,
+    listed: bool,
+) -> Result<(Option<Said>, bool), StepError> {
+    if !taps_another(ab) {
+        return Ok((own_pays(cx, f, who, ab)?, who.1 == source));
+    }
+    let life = ab.costs.iter().filter(|l| l.kind == leg::LIFE);
+    let life = life.map(|l| u32::from(l.n)).sum();
+    let only = costs::outer::only_taps_given(cx, who, ab, bar);
+    // One listed already stays unless every set surely loses.
+    let open = listed && !only;
+    let enough = Some(if open { Said::Unknown } else { Said::Pays });
+    let sets = paying(cx, (f, source), who, ab, (0, life), enough)?;
+    Ok((sets.map(|s| s.with.max(s.without)), only))
+}
+
+/// Whether one of the abilities `rows` of `slot`, whose face is `at`, has to tap the source that
+/// `bar` holds.
+fn taps_given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    bar: &Bar,
+    (seat, slot, at): (u8, u16, Option<(u16, u8)>),
+    rows: u64,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    (0..64u8).filter(|i| rows >> i & 1 != 0).any(|i| {
+        let ab = plain::ability_in(&*cx.d, prog, at, slot, i);
+        ab.is_some_and(|(ab, _)| {
+            taps_another(&ab) && costs::outer::only_taps_given(cx, (seat, slot), &ab, bar)
+        })
+    })
+}
+
+/// Whether the abilities `rows` of `slot`, whose face is `at`, only tap or cost life: then an equal
+/// source has the same answer. What leaves its zone could take an effect with it.
+fn only_taps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    (slot, at): (u16, Option<(u16, u8)>),
+    rows: u64,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    let stays = |k: u8| matches!(k, leg::TAP_UNTAPPED | leg::LIFE);
+    (0..64u8).filter(|i| rows >> i & 1 != 0).all(|i| {
+        let ab = plain::ability_in(&*cx.d, prog, at, slot, i);
+        ab.is_some_and(|(ab, _)| {
+            !costs::removes_self(&ab) && ab.costs.iter().all(|l| stays(l.kind))
+        })
+    })
 }
 
 /// What the judge says of the payment of frame `f` once `ab` of the permanent `who` names is
@@ -361,3 +505,7 @@ fn said(a: Answer) -> Said {
         Answer::Unknown(_) => Said::Unknown,
     }
 }
+
+#[cfg(test)]
+#[path = "given/tests.rs"]
+mod tests;

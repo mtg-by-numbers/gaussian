@@ -1,0 +1,70 @@
+# CR 601.2g, 605.3a, 601.2h: a creature's ability costs {3}{W}{W} and its own sacrifice. Two equal lands
+# tap for {C}; one aura on each lets it tap for one mana of any color, the other for two of any one
+# color. The auras came in another order on the second land, so its abilities have other numbers. An
+# artifact taps the creature for {C}. All five mana are needed, so each land has to make two: of each
+# land the five abilities that add two are listed, and none that adds one.
+scenario the-second-of-two-lands-with-the-same-two-auras-in-another-order-lists-only-the-mana-that-pays
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost oracle
+def "Stand-in Major" oracle fb52dbf1-0cbc-4e1d-8ded-0498b529b4b8
+def "Stand-in Device" oracle 7346c266-19d8-4432-acf5-f00aff074ad5
+def "Stand-in Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Stand-in Growth" oracle 947a2665-2f4d-4193-8768-118f85334549
+def "Stand-in Gift" oracle 43a86d36-9653-4498-a533-8b30b919cdbf
+
+[setup]
+card p1 battlefield "Stand-in Major" as @given
+card p1 battlefield "Stand-in Device" as @device
+card p1 battlefield "Stand-in Waste" as @first
+card p1 battlefield "Stand-in Waste" as @second
+card p1 battlefield "Stand-in Growth" attached @first
+card p1 battlefield "Stand-in Gift" attached @first
+card p1 battlefield "Stand-in Gift" attached @second
+card p1 battlefield "Stand-in Growth" attached @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @given ability 0
+
+[expect]
+decision p1 choose
+not-offered activate @first 0
+not-offered activate @first 1
+not-offered activate @first 2
+not-offered activate @first 3
+not-offered activate @first 4
+not-offered activate @first 5
+offered activate @first 6
+offered activate @first 7
+offered activate @first 8
+offered activate @first 9
+offered activate @first 10
+not-offered activate @second 0
+offered activate @second 1
+offered activate @second 2
+offered activate @second 3
+offered activate @second 4
+offered activate @second 5
+not-offered activate @second 6
+not-offered activate @second 7
+not-offered activate @second 8
+not-offered activate @second 9
+not-offered activate @second 10
+
+[actions]
+p1 activate @second ability 1
+p1 activate @first ability 6
+p1 activate @device ability 0
+p1 choose @given
+
+[expect]
+zone @given graveyard
+tapped @first
+tapped @second
+tapped @device

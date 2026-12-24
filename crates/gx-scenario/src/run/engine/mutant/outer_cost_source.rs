@@ -136,6 +136,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-creature-to-be-sacrificed-is-not-listed-for-its-mana-while-another-must-tap-it",
             "a-land-is-not-tapped-for-the-mana-that-leaves-its-ability-to-be-sacrificed-for-unpaid",
+            "the-second-of-two-lands-with-the-same-two-auras-in-another-order-lists-only-the-mana-that-pays",
         ],
     ),
     (

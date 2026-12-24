@@ -134,3 +134,40 @@ fn a_share_of_the_work_never_makes_a_wrong_answer() {
     }
     assert!(unknown > 0, "the smallest share runs out");
 }
+
+#[test]
+fn the_objects_equal_to_each_are_a_group_and_name_what_it_holds() {
+    let mut a = pairs(1, 2);
+    a.uses[5].most = 0;
+    for (i, u) in a.uses.iter_mut().take(6).enumerate() {
+        u.tag = i as u8;
+    }
+    let like = a.like();
+    assert_eq!(like[..7], [31, 31, 31, 31, 31, 32, 0]);
+    assert_eq!([0, 4, 5, 6].map(|x| a.held(x)), [1, 16, 32, 0]);
+    a.uses[0].tag = MANY;
+    a.rows[0][1] = 2;
+    a.rows[0][3] = 9;
+    assert_eq!(a.held(0), 1 << 2 | 1 << 9);
+}
+
+#[test]
+fn equal_objects_whose_abilities_are_numbered_otherwise_are_no_twins() {
+    let a = pairs(1, 2);
+    assert_eq!(a.twins(), a.like());
+    // The judge does not read the number: the object is still equal.
+    let mut b = a;
+    b.uses[1].tag = 3;
+    assert_eq!(b.like(), a.like());
+    assert_eq!(b.twins()[..3], [61, 2, 61]);
+    // One use for several types, whose abilities stand in another order.
+    let mut c = a;
+    c.uses.iter_mut().take(6).for_each(|u| u.tag = MANY);
+    c.rows[..6]
+        .iter_mut()
+        .for_each(|by| by[..2].copy_from_slice(&[1, 2]));
+    assert_eq!(c.twins(), a.like());
+    c.rows[1][..2].copy_from_slice(&[2, 1]);
+    assert_eq!((c.like(), c.held(0)), (a.like(), c.held(1)));
+    assert_eq!(c.twins()[..3], [61, 2, 61]);
+}
