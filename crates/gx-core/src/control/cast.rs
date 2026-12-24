@@ -106,7 +106,7 @@ use timing::{header_byte, main_phase, stack_empty};
 mod begin;
 mod resolving;
 pub use begin::{Ready, begin, open, prepare, push_spell};
-pub(in crate::control) use resolving::face_payable;
+pub(crate) use resolving::face_payable;
 pub(super) use resolving::keep_unlisted;
 pub use resolving::{
     begin_new_targets, begin_resolving, begin_resolving_as, begin_resolving_madness,

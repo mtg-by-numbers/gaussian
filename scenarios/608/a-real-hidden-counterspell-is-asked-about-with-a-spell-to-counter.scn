@@ -1,0 +1,96 @@
+# Four seats. The same real land (Oracle id 7cb9e29f-835f-4155-a2a5-4b778866c773) and
+# hidden counterspell (Oracle id bb27bfdf-fe8d-45bd-ad62-8118dce06eda), but the
+# ability resolves above another player's spell. The card has a legal target, so its
+# controller is asked (CR 608.2d), casts it for free and counters the spell.
+scenario a-real-hidden-counterspell-is-asked-about-with-a-spell-to-counter
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag keyword linked decision oracle multiplayer
+def "Card A" oracle 7cb9e29f-835f-4155-a2a5-4b778866c773
+def "Card B" oracle bb27bfdf-fe8d-45bd-ad62-8118dce06eda
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Card E" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 hand "Card A" as @land
+card p1 battlefield "Card C" as @source
+card p1 battlefield "Card D" as @wurm
+card p1 battlefield "Card D" x 2
+card p1 library "Card B" as @hidden
+card p1 library "Filler Card" x 11
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p2 hand "Card E" as @spell
+card p2 battlefield "Card C" as @forest
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+# Turn 1: the land's own ability exiles the counterspell.
+[actions]
+p1 play @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @hidden
+
+[expect]
+zone @hidden exile
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+# Turn 5: p2 casts a spell, and p1 uses the land in response.
+[actions]
+p1 pass
+p2 activate @forest
+p2 cast @spell target @wurm
+p2 pass
+p3 pass
+p4 pass
+p1 activate @source
+p1 activate @land ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @hidden
+offered choose done
+
+[actions]
+p1 choose @hidden
+p1 choose @spell
+
+[expect]
+zone @hidden stack
+zone @spell stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @spell graveyard
+zone @hidden graveyard
+stats @wurm 4 3

@@ -1765,6 +1765,10 @@ from its set before it asks, so its re-run goes on to the next candidate.
 a batch of the op (`iter`), so their re-run restarts as done: a hidden card that
 was not cast stays in exile (`crates/gx-core/tests/hidden_cast_refused.rs`).
 
+"You may play the exiled card" is not asked when that cast could not begin (CR
+608.2d): the pick list for the hidden card is posed only after the same test the
+cast starts with (`exec::hideaway::hidden_uncastable`, `cast::face_payable`).
+
 `HIDDEN` emits no batch of its own. The card it names is face down in exile, and
 the cast turns it face up (406.3a: just before it is played) as the first row of
 its `PushSpell` batch (`control::cast::begin::push_spell`), after the cast's undo

@@ -443,3 +443,42 @@ pub(in crate::exec) fn hidden_pick_slot<
     };
     linked(cx.g, link, source).map(|raw| ObjRef::from_u32(raw).slot)
 }
+
+/// Whether `seat` cannot begin to cast the hidden card in `slot` now: it has no
+/// legal target, say (CR 601.2c, 608.2g). `HIDDEN` would then do nothing, so
+/// nobody is asked (CR 608.2d). The test is the one its cast begins with
+/// (`control::cast::face_payable`), for the same face and with no mana cost
+/// paid. A land is not cast: [`Exec::skip_unplayable_hidden`] judges it.
+pub(in crate::exec) fn hidden_uncastable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut ControlCtx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> Result<bool, crate::control::StepError> {
+    // Engine point (CR 608.2d): wrong, the player is asked about a card that
+    // cannot be cast.
+    if gx_state::mutant::on("may-hidden-uncastable-asked") {
+        return Ok(false);
+    }
+    let Some(s) = cx.g.regions().slots.get(usize::from(slot)).copied() else {
+        return Ok(false);
+    };
+    if cx.env.derive.prog.face(s.card, 0).types & LAND != 0 {
+        return Ok(false);
+    }
+    let card = ObjRef {
+        slot,
+        incarnation: s.incarnation,
+    };
+    Ok(!crate::control::cast::face_payable(
+        cx,
+        seat,
+        card,
+        cast_flag::FREE,
+        (0, gx_state::event::emit::cast_as::NORMAL),
+    )?)
+}
