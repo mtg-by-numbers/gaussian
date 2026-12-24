@@ -405,6 +405,58 @@ class AppendOnly(unittest.TestCase):
         self.no("pub enum E { A }\n", "pub enum E { A, B = 1 < 2 }\n", "cannot balance")
 
 
+class EventsAndRenames(unittest.TestCase):
+    """#5504: the event catalogue and the header offsets are protected; only an appended kind is exempt."""
+
+    OLD = '[row]\nsize = 16\n\n[[kind]]\nordinal = 1\nname = "A"\nwrites = ["ZONE"]\n'
+    NEW_KIND = '\n[[kind]]\nordinal = 2\nname = "B"\n'
+
+    def test_an_appended_kind_is_exempt(self):
+        self.assertEqual(owner_ok.kinds_appended(self.OLD, self.OLD + self.NEW_KIND), ["kind: B"])
+
+    def test_any_other_change_to_the_catalogue_is_refused(self):
+        for new in (self.OLD.replace('"ZONE"', '"ORDER"'),
+                    self.OLD.replace("size = 16", "size = 32") + self.NEW_KIND,
+                    self.OLD.replace("[[kind]]", self.NEW_KIND.strip() + "\n\n[[kind]]"),
+                    self.OLD + 'listened = true\n',
+                    self.OLD + "# a comment\n",
+                    "# a comment\n" + self.OLD + self.NEW_KIND,
+                    self.OLD.replace("size = 16", "size = 16  # bytes") + self.NEW_KIND,
+                    self.OLD + "[[",
+                    ):
+            with self.subTest(new=new), self.assertRaises(owner_ok.Unsure):
+                owner_ok.kinds_appended(self.OLD, new)
+
+    def check(self, path, listed, head_text=None):
+        def api(url):
+            if url.endswith("/pulls/7"):
+                return [{"head": {"ref": "x", "sha": "h"}, "base": {"sha": "b"}, "user": {}, "labels": []}]
+            if "/files" in url:
+                return [listed]
+            if "/compare/" in url:
+                return [{"merge_base_commit": {"sha": "m"}}]
+            text = self.OLD if url.endswith("ref=m") else head_text
+            return [{"encoding": "base64", "content": base64.b64encode(text.encode()).decode()}]
+
+        return call(["--pr", "7"], {"GITHUB_REPOSITORY": REPO}, api)
+
+    def test_the_check_names_a_changed_kind_and_passes_an_appended_one(self):
+        listed = [{"filename": "docs/hld/spec/events.toml", "status": "modified"}]
+        rc, out = self.check("e", listed, self.OLD.replace('"ZONE"', '"ORDER"'))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("owner-ok:   docs/hld/spec/events.toml", out)
+        rc, out = self.check("e", listed, self.OLD + self.NEW_KIND)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("exempt docs/hld/spec/events.toml: kind: B", out)
+
+    def test_the_header_offsets_and_a_rename_out_of_a_protected_path_need_the_label(self):
+        for listed in ([{"filename": "crates/gx-state/src/event/emit/header_at.rs", "status": "modified"}],
+                       [{"filename": "tools/gate2.sh", "previous_filename": "tools/gate.sh", "status": "renamed"}]):
+            with self.subTest(listed=listed):
+                rc, out = self.check("h", listed)
+                self.assertEqual(rc, 1, out)
+
+
 class Paths(unittest.TestCase):
     def test_a_directory_entry_covers_what_is_under_it_and_a_file_entry_only_itself(self):
         self.assertEqual(owner_ok.entry(".github/workflows/gate.yml"), ".github/")

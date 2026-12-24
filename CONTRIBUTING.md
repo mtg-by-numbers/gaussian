@@ -89,7 +89,8 @@ python3 tools/spike/check.py                 # every CR id has one home; diagram
    before your change ([docs/hld/16-scenarios.md](docs/hld/16-scenarios.md)).
 3. **Protected paths** need the owner's `owner-ok` label on the pull request: store layouts
    (`docs/hld/layouts/`, `crates/gx-state/src/store.rs`), event kinds and facets
-   (`crates/gx-state/src/event.rs`, the `docs/glossary.md` catalogues), IR enums (`crates/gx-ir/src/`),
+   (`crates/gx-state/src/event.rs`, `docs/hld/spec/events.toml`, the `docs/glossary.md` catalogues), the
+   stored header's offsets (`crates/gx-state/src/event/emit/header_at.rs`), IR enums (`crates/gx-ir/src/`),
    `alloc/signoffs.toml`, the gate (`.github/`, `tools/gate.sh`, and its checks and baselines
    `tools/ci/`, `tools/static/`), `.mergify.yml` and the bench (`crates/gx-bench/src/`, its baseline
    `docs/hld/spec/bench-baseline.json`, its fixed drift reference `docs/hld/spec/bench-drift-reference.json`,
@@ -107,7 +108,8 @@ python3 tools/spike/check.py                 # every CR id has one home; diagram
    end of a struct that derives `Default`, with no other line changed. A rename, a removal, a
    reorder, a changed type or attribute, a new item, a new match arm or any other code change in
    `crates/gx-ir/src/`, and every other protected path, still need `owner-ok`; the `owner-ok` step
-   prints which IR files it exempted and why the others were not
+   prints which IR files it exempted and why the others were not. Appending whole `[[kind]]` blocks at
+   the end of the `[[kind]]` list in `docs/hld/spec/events.toml` is exempt the same way
    ([23](docs/hld/23-merge-queue.md#ci-internals)).
 4. **Lanes.** Paths that parallel lanes work on are claimed in `tools/ci/lanes.toml` (under
    `tools/ci/`, so a claim needs `owner-ok`). The `lanes` step

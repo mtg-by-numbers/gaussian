@@ -8,6 +8,9 @@
 /docs/glossary.md                   @mtg-by-numbers/maintainers
 /crates/gx-state/src/event.rs       @mtg-by-numbers/maintainers
 /crates/gx-state/src/store.rs       @mtg-by-numbers/maintainers
+# The stored header's byte offsets, and the spec the event kinds are generated from
+/crates/gx-state/src/event/emit/header_at.rs @mtg-by-numbers/maintainers
+/docs/hld/spec/events.toml          @mtg-by-numbers/maintainers
 # IR enums
 /crates/gx-ir/src/                  @mtg-by-numbers/maintainers
 # Allocation sign-offs

@@ -294,6 +294,10 @@ line of code (a new match arm included), an added, removed or renamed file or a 
 needs the label; the step prints `exempt` or `not exempt` with the reason for every IR file. An
 append changes `IR_VERSION` (a hash of the sources, computed at build time) and needs no derived
 re-pin; the next daily bench run measures it, since `crates/gx-ir/` is a benched path.
+The event kinds' spec, `docs/hld/spec/events.toml`, is exempt the same way for one change (#5504):
+whole `[[kind]]` blocks added at the end of the file. The step requires the head's text to begin with
+the base's and, parsed, to differ only by new entries at the end of the `[[kind]]` list. A rename of
+a protected file counts both its names.
 
 **`test-times`** (`tools/static/test_times.py`): timed-out tests, then tests over half their
 Bazel timeout, from the run's build events; over 60% fails the `pr` check and is a report in a
