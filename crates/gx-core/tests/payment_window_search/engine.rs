@@ -4,7 +4,7 @@
 use gx_compile::layout::types as ty;
 use gx_core::control::question;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, game, step};
-use gx_core::judge::{Answer, Plan, Yield};
+use gx_core::judge::{Answer, Yield};
 use gx_core::legal;
 use gx_prog::casting::{Casting, flag};
 use gx_prog::combat::{Check, Kind, Scope};
@@ -101,29 +101,35 @@ fn each(n: u8) -> Vec<Op> {
 
 /// The invented cards and what is paid for, for one payment.
 struct Book {
-    /// The operations of an ability that adds one kind of mana, and of one with 1 to 3 picks.
-    ops: [Vec<Op>; 3],
+    /// The operations of an ability that adds one kind of mana, of one with 1 or 2 picks, and of
+    /// one that also loses 1 life.
+    ops: [Vec<Op>; 4],
     consts: Vec<Vec<Vec<u32>>>,
     cost: Pips,
     casting: Option<Casting>,
     flex: bool,
     /// A [`TOLL`] is about.
     toll: bool,
+    /// A part of a cost the cards do not tell of while the judge is asked.
+    forgets: Option<Cost>,
 }
 
 impl Book {
     fn new((b, r, g, n): (u8, u8, u8, u8), mode: Mode, board: &[usize]) -> Self {
         let mut one = vec![Op::ZERO; 2];
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut one).unwrap();
+        let mut hurts = vec![Op::ZERO; 3];
+        let text = "ADD_MANA ctx.controller, k0\nLOSE_LIFE ctx.controller, #1\nRET";
+        assemble(text, &mut hurts).unwrap();
         let made = |a: &Act| match a.made {
             Made::Any(_) => (0..3).map(|k| word(0, k, 1)).collect(),
-            Made::Of(p) | Made::Bound(p) => {
+            Made::Of(p) | Made::Hurts(p) | Made::Bound(p) => {
                 let at = p.iter().position(|&n| n > 0).unwrap();
                 vec![word(
-                    if matches!(a.made, Made::Of(_)) {
-                        0
-                    } else {
+                    if matches!(a.made, Made::Bound(_)) {
                         BOUND
+                    } else {
+                        0
                     },
                     at,
                     p[at],
@@ -148,6 +154,11 @@ impl Book {
                 flags: flag::DELVE,
                 ..Casting::NONE
             }),
+            Mode::Life => Some(Casting {
+                flags: flag::ADDITIONAL,
+                alt: LIFE[0],
+                ..Casting::NONE
+            }),
             Mode::Sacrifice => Some(Casting {
                 flags: flag::ADDITIONAL,
                 alt: SAC_CREATURE[0],
@@ -160,12 +171,13 @@ impl Book {
             .iter()
             .any(|&c| CARDS[c].acts.iter().filter(free).count() > 1);
         Self {
-            ops: [one, each(1), each(2)],
+            ops: [one, each(1), each(2), hurts],
             consts,
             cost,
             casting,
             flex,
             toll: false,
+            forgets: None,
         }
     }
 }
@@ -224,8 +236,15 @@ impl Program for Book {
         let at = usize::from(c.checked_sub(FIRST)?);
         let act = CARDS.get(at)?.acts.get(usize::from(i))?;
         (a.tap, a.costs, a.cost[GENERIC]) = (act.tap, legs(act.cost), act.pay);
+        if self.forgets == Some(act.cost) {
+            a.costs = &[];
+        }
         a.mana = mana_bit(false, true, false, false);
-        let picks = if let Made::Any(n) = act.made { n } else { 0 };
+        let picks = match act.made {
+            Made::Any(n) => n,
+            Made::Hurts(_) => 3,
+            Made::Of(_) | Made::Bound(_) => 0,
+        };
         (a.effect.ops, a.effect.consts) = (
             &self.ops[usize::from(picks)],
             &self.consts[at][usize::from(i)],
@@ -461,22 +480,50 @@ impl Payment {
         to
     }
 
-    /// What the judge's plan for the payment at `at` activates first ([`question::Asked::act`]);
-    /// `Err` where it has no plan.
-    pub fn planned(&mut self, at: &mut Spot) -> Result<Option<question::Act>, Answer> {
+    /// What the judge's plan for the payment at `at` activates first ([`question::Way::act`]), and
+    /// the slots that it takes, then those the play's own cost does. `Err` where it has no plan. Asked as if no mana ability cost `forgets`.
+    pub fn planned(
+        &mut self,
+        at: &mut Spot,
+        forgets: Option<Cost>,
+    ) -> Result<(Option<question::Act>, Vec<u16>), Answer> {
         let f = at.asked.frame;
-        self.with(at, |cx| {
-            let (f, mut plan) = (cx.frame(f).unwrap(), Plan::NONE);
+        self.book.forgets = forgets;
+        let out = self.with(at, |cx| {
+            let f = cx.frame(f).unwrap();
             let asked = question::window(cx, f, Yield::default()).unwrap();
-            match asked.ask(&mut plan) {
-                Answer::Yes => {
-                    plan.thin(&asked.question());
-                    let first = (!plan.steps().is_empty()).then(|| asked.act(&plan, 0));
-                    Ok(first.map(|a| a.expect("a step of the plan names no ability")))
-                }
-                said => Err(said),
-            }
-        })
+            let way = asked.way(&question::Change::default())?;
+            let slots = |takes: &[u32]| {
+                let set = takes.iter().fold(0, |m, t| m | t);
+                let all = asked.slots().iter().enumerate();
+                all.filter(|&(i, _)| set >> i & 1 != 0)
+                    .map(|(_, &s)| s)
+                    .collect::<Vec<_>>()
+            };
+            // The engine pays by itself once the pool can, so the play's own cost may come next.
+            let mut takes = vec![];
+            let act = way.plan().steps().first().map(|s| {
+                takes = slots(&s.took);
+                way.act(0).expect("a step of the plan names no ability")
+            });
+            takes.extend(slots(&way.plan().own));
+            Ok((act, takes))
+        });
+        self.book.forgets = None;
+        out
+    }
+
+    /// The judge's answer at the window at `at`; asked as if no mana ability cost `forgets`.
+    pub fn says(&mut self, at: &mut Spot, forgets: Option<Cost>) -> Option<Answer> {
+        let f = at.asked.frame;
+        self.book.forgets = forgets;
+        let out = self.with(at, |cx| {
+            let f = cx.frame(f)?;
+            let asked = question::window(cx, f, Yield::default()).ok()?;
+            Some(asked.says(&question::Change::default()))
+        });
+        self.book.forgets = None;
+        out
     }
 
     /// The colours of `made`, a place in a [`Pool`] for each unit.
@@ -549,7 +596,7 @@ impl Payment {
             gone: bits(&|i| !here(i)),
             hand: count(zone::hand(s), SPELL) as u8,
             yard: count(zone::graveyard(s), 0) as u8,
-            life: at.g.seats[s].life as u8,
+            life: at.g.seats[s].life.max(0) as u8,
             free,
             bound,
         }

@@ -951,8 +951,8 @@ creature.
 
 #### The judge
 
-One caller: the question for one unit's colour (above). Every other listing and window still
-answers as described there. The walk
+Its callers are in the table below. Every other listing and window still answers as described
+above. The walk
 gives each object one use before it knows the total, and second tries repair the boards where
 that was the wrong one. `gx-core::judge` answers for such a board in one place: with these
 objects, this pool and this life, can this total with the play's own object costs still be paid?
@@ -968,13 +968,37 @@ intended ones (the listing and automatic payment, #6704) ask the same thing:
 - automatic payment takes the first step of the plan that comes with a yes (`Plan::steps`, after
   `Plan::thin` has left out what the payment does not need).
 
-A step of a plan is carried out through `control::question::Asked::act` only. It names the one
+A step of a plan is carried out through `control::question::Way::act` only. It names the one
 ability to activate and the mana that is to add, with a type for each unit the player picks (CR
 106.1b, 605.3a). The judge counts a source with a row for each colour as one ability, whose name is
 `judge::MANY`: the row that adds the type the plan needs is found by paying with each type in turn.
 Where none is found the caller has nothing to do, which says nothing of the payment.
 
 A cost that is one whole or another (a choice of costs, a mode) is one question each.
+
+**What an answer is worth** depends on what the question leaves out, and its type says it. Callers
+never see the `judge::Question` itself.
+
+- A *choice* left out (a mana ability, a way to help pay) could only help. A yes is a real way to
+  pay all the same; a no is "not known" instead (`Asked::left`).
+- A *cost or a limit* left out (life the play still pays, a permanent it still taps or gives up, a
+  use that is spent) could only hurt. A no stands; a yes means nothing. Such a question is a
+  `Partial`: it answers no or "not known", and has no plan.
+
+`Asked::says` gives yes, no or not known, `Asked::way` a yes with its plan (`Way`), bound to the
+question it answers, and `Partial::says` no or not known. What differs from the position a question
+was read in goes in with it (`Change`: another total, more mana in the pool, life paid, objects
+tapped or gone).
+
+Every caller has a line here, with what its question leaves out that could hurt. A new caller adds
+its line, and asks a `Partial` unless the last column says "nothing".
+
+| Caller | Uses | Leaves out that could hurt |
+|---|---|---|
+| the colour of one unit (`activate::unit_pick`) | no | nothing |
+| the pips a creature's tap pays (`cast::convoke::split`) | yes, no | nothing; where an effect replaces a tap, what is chosen but not tapped yet could be counted twice: `Partial` then |
+| a listed target, with what it adds to the total (`cast::costmods::taxed`) | no | what the cast's own cost takes besides mana: `Partial` |
+| an attacker, with its attack cost (`combat::afford`) | yes, no | nothing for a cost of mana alone, the only kind there is: one payable with life has to go into the question. Where a tap could turn off a mana ability in it (CR 602.5b): `Partial` |
 
 **The reader** (`control::question::window`) makes the question of the payment a frame stands in:
 the pool, the locked total, what the play's own cost still takes (with the life for symbols
@@ -1001,8 +1025,10 @@ window (CR 605.3a), which differs only when that mana gives up the ability's own
 113.7a): where another ability can, the question is noted (`left::FED`).
 
 Damage a mana ability deals and life it loses besides are not counted: they never help, so a no
-stands. A yes that needs such an ability is unknown where life is paid too (`Asked::sure`, `Why::Hurt`;
-CR 119.4, 120.3a).
+stands. Where life is paid too, a yes is unknown if the plan's abilities take more of it than the
+payment leaves (`Use::hurts`, `Asked::sure`, `Why::Hurt`; CR 119.4, 120.3a). That is any amount where
+the amount is no constant, or an effect replaces damage or a loss of life (CR 614.1a). A creature
+only tapped to help loses nothing. More life still owed than there is (a mana ability took it) is a no.
 
 A card a mana ability sacrifices or discards is there for a graveyard cost paid after it (CR 601.2g,
 601.2h): the cost names it (`Take::from`) although it is not in the graveyard yet, so a mana

@@ -26,10 +26,10 @@ use gx_state::event::mana::CELLS;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::super::super::question;
+use super::super::super::question::{self, Change};
 use super::super::super::{Ctx, FrameRef, GameStore, StepError, activate, admit, pay};
 use super::assign::assign_pips;
-use crate::judge::{Answer, Plan, Question, Yield, judge};
+use crate::judge::{Answer, Yield};
 use crate::mana;
 
 /// Assignments looked at, and those besides the first that the judge is asked about.
@@ -138,10 +138,18 @@ pub(super) fn choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Ok(d);
     }
     let asked = question::window(cx, f, Yield::default()).ok();
+    // What is staged may not be tapped in the end, and the question may count it once more.
+    let staged = super::pull_tap_repl(cx)?;
     let judged = |d: &Pips| {
-        let (total, mut plan) = (less(plan, d), Plan::NONE);
-        let q = asked.as_ref()?.question();
-        Some(judge(&Question { total, ..q }, &mut plan))
+        let c = Change {
+            total: Some(less(plan, d)),
+            ..Change::default()
+        };
+        let a = asked.as_ref()?;
+        Some(match staged {
+            true => a.partial().says(&c),
+            false => a.says(&c),
+        })
     };
     let of_first = judged(&first);
     if of_first == Some(Answer::Yes) {
@@ -156,10 +164,18 @@ pub(super) fn choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         t[GENERIC] = t[GENERIC].saturating_sub(only);
         mana::pays(&s, &t, spend)
     };
+    let yes = |d: &Pips| judged(d) == Some(Answer::Yes);
+    // Not known: a way that surely pays goes before one the supply only counts. Engine point
+    // (wrong): the supply's count will do.
+    if matches!(of_first, Some(Answer::Unknown(_)))
+        && !gx_state::mutant::on("tap-pay-pips-kept-in-doubt")
+        && let Some(d) = others().take(ASKS).find(|d| now(d) || yes(d))
+    {
+        return Ok(d);
+    }
     if of_first != Some(Answer::No) && later(&first) {
         return Ok(first);
     }
-    let yes = |d: &Pips| judged(d) == Some(Answer::Yes);
     let other = others().find(now);
     let other = other.or_else(|| others().take(ASKS).find(yes));
     Ok(other.or_else(|| others().find(later)).unwrap_or(first))

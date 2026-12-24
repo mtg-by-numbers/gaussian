@@ -190,6 +190,11 @@ impl Bill<'_> {
         let (pool, made) = match self.act(p, i).made {
             Made::Any(n) => return (at, Ask::Colour(p, i, n)),
             Made::Of(m) => (&mut at.free, m),
+            // CR 119.3: a loss is no cost, so it needs no life to be there.
+            Made::Hurts(m) => {
+                at.life = at.life.saturating_sub(1);
+                (&mut at.free, m)
+            }
             Made::Bound(m) => (&mut at.bound, m),
         };
         (0..4).for_each(|k| pool[k] += made[k]);
@@ -205,7 +210,9 @@ impl Bill<'_> {
                     0
                 }
         };
-        self.covers(std::array::from_fn(usable), self.owing(at), at.pips, at.due)
+        // CR 119.4: a cost of life needs that life to be there.
+        (self.mode != Mode::Life || at.life >= 2)
+            && self.covers(std::array::from_fn(usable), self.owing(at), at.pips, at.due)
     }
     /// Every legal answer to `ask` at `at`, and where it leads.
     pub fn moves(&self, at: At, ask: Ask) -> Vec<(Move, At, Ask)> {

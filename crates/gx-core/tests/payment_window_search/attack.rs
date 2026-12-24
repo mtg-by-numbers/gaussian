@@ -10,7 +10,7 @@ use gx_core::legal::operand::{self, Action};
 
 use super::engine::{Payment, Spot};
 use super::player::{Ask, Bill};
-use super::{CARDS, Draw, Mode, STARTS, first, ty};
+use super::{CARDS, DRAWN, Draw, Mode, STARTS, TWINS, first, ty};
 
 /// What each attacker of the taxed seat costs.
 pub const TOLL: u8 = 2;
@@ -151,7 +151,7 @@ fn an_attack_is_listed_when_its_cost_can_be_paid() {
     let (mut found, mut asked, mut boards) = (vec![], 0, 0);
     while boards < n {
         let cards: Vec<usize> = (0..2 + draw.next(4))
-            .map(|_| draw.next(CARDS.len()))
+            .map(|_| draw.next(DRAWN + TWINS.len()))
             .collect();
         if !cards.iter().any(|&c| CARDS[c].types & ty::CREATURE != 0) {
             continue;

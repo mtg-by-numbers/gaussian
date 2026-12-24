@@ -31,9 +31,9 @@ use super::super::{FLAGS, SLOT_BASE, flag, total};
 use super::targeting::Hits;
 use super::{Active, Listing, MAX_ACTIVE, apply_active};
 use crate::control::activate::{SLOT_WORDS, bits};
-use crate::control::question::{self, Asked, Skip};
+use crate::control::question::{self, Asked, Change, Partial, Skip};
 use crate::control::{Ctx, FrameRef, GameStore, StepError, admit, commander};
-use crate::judge::{Answer, Plan, Question, Yield, judge};
+use crate::judge::{Answer, Yield};
 use crate::legal::{Sink, class, code};
 
 /// The slots of candidate objects, a bit each.
@@ -97,14 +97,14 @@ impl Active {
 
 /// Asks the judge about one total after another, with one reading of the position.
 struct Asker {
-    /// The reading; `None` when the judge is not asked about such a payment.
-    asked: Option<Asked>,
+    /// The reading, for its no alone; `None` when the judge is not asked about such a payment.
+    asked: Option<Partial>,
     /// The last added cost asked about, and whether its total cannot be paid.
     last: Option<(Pips, bool)>,
 }
 
 impl Asker {
-    fn new(asked: Result<Asked, Skip>) -> Self {
+    fn new(asked: Result<Partial, Skip>) -> Self {
         Self {
             asked: asked.ok(),
             last: None,
@@ -118,13 +118,11 @@ impl Asker {
         let Some(a) = &self.asked else {
             return hides;
         };
-        let q = Question {
-            total,
-            ..a.question()
+        let c = Change {
+            total: Some(total),
+            ..Change::default()
         };
-        let mut plan = Plan::NONE;
-        let answer = judge(&q, &mut plan);
-        answer == Answer::No || (hides && answer != Answer::Yes)
+        hides || a.says(&c) == Answer::No
     }
 }
 
@@ -218,7 +216,7 @@ fn refused_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     listed(cx, (specs, i), (o.slot, lookahead), by, |c| place.add(c))?;
     let chosen = super::super::targets_of(cx.g, o, i);
     // A cast with a spliced card, whose cost is more yet, is not asked about.
-    let mut ask = Asker::new(question::window(cx, f, Yield::default()));
+    let mut ask = Asker::new(question::window(cx, f, Yield::default()).map(Asked::partial));
     let chosen = chosen.get(..i).unwrap_or(&[]);
     let before = active.target_hits(cx, o)?;
     let at = (&place.objects, chosen, &before);

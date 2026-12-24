@@ -11,9 +11,13 @@
 //! What the judge cannot hold is told apart by what it can do to the answer. Left out of the
 //! question ([`left`]), it could only have helped: a yes stands and a no is unknown. A
 //! [`Skip`] is a payment that is not asked about at all.
+//!
+//! A cost or a limit left out is another matter: what pays in the question may not pay in the
+//! game. Such a question is a [`Partial`], which gives no yes. Callers never see the [`Question`]
+//! itself: they ask with [`Asked::says`] or [`Asked::way`], so every yes went through [`Asked::sure`].
 
 use gx_prog::filter::{Atom, Clause, Filter, atom, cmp, patch, sig, status as is};
-use gx_prog::spell::{Leg, leg};
+use gx_prog::spell::{Leg, Pips, leg};
 use gx_prog::spell_legs;
 use gx_state::event::mana;
 use gx_state::journal::{FullLog, Journal};
@@ -30,7 +34,7 @@ pub use listed::play;
 #[cfg(test)]
 mod tests;
 
-pub use act::Act;
+pub use act::{Act, Way};
 
 use super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast};
 use crate::judge::{Answer, FEES, Fee, How, OBJS, OWN, Plan, Question};
@@ -89,7 +93,12 @@ impl From<StepError> for Skip {
     }
 }
 
-/// A question with the arrays it borrows, and the slots of its objects.
+/// A question that holds every cost and limit of the payment, with the arrays it borrows and the
+/// slots of its objects.
+///
+/// Its answers ([`Self::says`], [`Self::way`]): yes with a plan, a real way to pay; no; not known. Where a
+/// choice is missing ([`Self::left`]: a mana ability, a way to pay) a yes is as good, and there is
+/// no certain no: it is not known instead.
 #[derive(Clone, Copy, Debug)]
 pub struct Asked {
     q: Question<'static>,
@@ -103,12 +112,11 @@ pub struct Asked {
     k: usize,
     /// The limit of each ability ([`Self::join`]); 0 for none.
     limits: [u32; USES],
-    /// The ability that adds each type, of a use that joins several ([`Self::act`]).
+    /// The ability that adds each type, of a use that joins several ([`Way::act`]).
     rows: [[u8; mana::TYPES]; USES],
-    /// The objects with a mana ability that also deals damage or loses life, and whether the play
-    /// itself costs life ([`Self::sure`]).
-    pub(super) hurts: u32,
+    /// Whether the play itself costs life ([`Self::sure`]), and more than there is.
     owes: bool,
+    short: bool,
     /// What the question leaves out ([`left`]).
     pub left: u8,
     /// The spell whose payment tapped permanents to help pay; 0 for none.
@@ -121,6 +129,54 @@ pub struct Asked {
     pub(super) strays: u32,
     /// A graveyard cost takes only some cards.
     pub(super) picky: bool,
+}
+
+/// What is different from the position a question was read in: what a caller asks about besides.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Change<'a> {
+    /// The total, where it is another one.
+    pub total: Option<Pips>,
+    /// Mana words in the pool besides.
+    pub add: &'a [u32],
+    /// Life paid besides, which is no longer there for mana; more than there is cannot be paid.
+    pub life: u32,
+    /// Objects tapped and gone by then, as bits of [`Asked::bits`].
+    pub tapped: u32,
+    pub gone: u32,
+    /// Permanents become tapped that the question may not name: what is off now could be on then
+    /// (CR 602.5b, 611.3a).
+    pub turns: bool,
+}
+
+/// A question that does not hold some cost or limit of the payment: what pays in it may not pay
+/// in the game.
+///
+/// Its answers ([`Self::says`]): no, as certain as that of [`Asked`]; not known. Never a yes, and
+/// no plan.
+#[derive(Clone, Copy, Debug)]
+pub struct Partial(Asked);
+
+impl Partial {
+    /// [`Asked::says`], without a yes.
+    pub fn says(&self, c: &Change<'_>) -> Answer {
+        match self.0.says(c) {
+            // Engine point (wrong): a yes counts, whatever the question leaves out.
+            Answer::Yes if !gx_state::mutant::on("judge-partial-says-yes") => {
+                Answer::Unknown(Why::Partial)
+            }
+            a => a,
+        }
+    }
+}
+
+/// What a question holds, for tools that count and describe questions.
+#[derive(Clone, Copy, Debug)]
+pub struct Facts<'a> {
+    pub pool: &'a [u32],
+    pub total: Pips,
+    pub uses: &'a [Use],
+    pub own: &'a [Take],
+    pub delve: u32,
 }
 
 impl Asked {
@@ -154,8 +210,8 @@ impl Asked {
             k: 0,
             limits: [0; USES],
             rows: [[MANY; mana::TYPES]; USES],
-            hurts: 0,
             owes: false,
+            short: false,
             left: 0,
             spent: 0,
             conditions: (false, false),
@@ -165,8 +221,30 @@ impl Asked {
         }
     }
 
+    /// This question where the caller knows of a cost or a limit that it does not hold.
+    pub(super) fn partial(self) -> Partial {
+        Partial(self)
+    }
+
+    /// What it holds.
+    pub fn facts(&self) -> Facts<'_> {
+        let q = self.question();
+        Facts {
+            pool: &self.q.pool,
+            total: q.total,
+            uses: q.uses,
+            own: q.own,
+            delve: q.delve,
+        }
+    }
+
+    /// The restricted mana the total admits, and the life there is to pay.
+    pub(super) const fn has(&self) -> (u128, u32) {
+        (self.q.admit, self.q.life)
+    }
+
     /// The question.
-    pub fn question(&self) -> Question<'_> {
+    fn question(&self) -> Question<'_> {
         Question {
             uses: self.uses.get(..self.n).unwrap_or(&[]),
             own: self.own.get(..self.m).unwrap_or(&[]),
@@ -179,6 +257,12 @@ impl Asked {
     /// The slots of the question's objects, by their number in it.
     pub fn slots(&self) -> &[u16] {
         self.objs.get(..self.k).unwrap_or(&[])
+    }
+
+    /// The objects in slots `at` picks, a bit each: those the question names.
+    pub(super) fn bits(&self, at: impl Fn(u16) -> bool) -> u32 {
+        let objs = (0u32..).zip(self.slots()).filter(|&(_, &s)| at(s));
+        objs.fold(0, |m, (i, _)| m | 1 << (i & 31))
     }
 
     /// The number of the object in `slot`, given now if it has none.
@@ -199,7 +283,7 @@ impl Asked {
 
     /// Adds `u`, limited by `limit` (0 for no limit, else the name of the one its rows may
     /// share), or lets one before it add the unit of `u` in its place when they differ in that
-    /// alone: that one is [`MANY`] then, and [`Self::act`] tells them apart. `false` when `u`
+    /// alone: that one is [`MANY`] then, and [`Way::act`] tells them apart. `false` when `u`
     /// shares its limit with one before and could not be joined: it is left out.
     pub(super) fn join(&mut self, u: Use, limit: u32) -> Result<bool, Skip> {
         let rows = self.uses.iter_mut().zip(&self.limits).zip(&mut self.rows);
@@ -259,8 +343,10 @@ impl Asked {
         Ok(())
     }
 
-    /// Takes `n` life off what is there for mana; more than there is leaves none.
+    /// Takes `n` life off what is there for mana; more than there is leaves none, and is noted:
+    /// that is not paid (CR 119.4).
     pub(super) fn owes_life(&mut self, n: u16) {
+        self.short |= u32::from(n) > self.q.life;
         self.q.life = self.q.life.saturating_sub(u32::from(n));
         self.owes |= n != 0;
     }
@@ -383,16 +469,16 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The payment of a spell in `slot` that `seat` has not begun to cast, as a question with no
-/// total: the caller puts it in ([`Question::total`]). `tap` is what helps to pay for it, `admit`
-/// the restricted mana it admits. What the cast's own cost takes besides mana is not in it: a yes
-/// may be too good. A no stands, but for a spell with delve whose own cost could put a card into
+/// total: the caller puts it in ([`Change::total`]). `tap` is what helps to pay for it, `admit`
+/// the restricted mana it admits. What the cast's own cost takes besides mana is not in it, so it
+/// is [`Partial`]. A no stands, but for a spell with delve whose own cost could put a card into
 /// the graveyard, where delve finds it (CR 601.2h, 702.66a): that is noted.
 pub(super) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, tap): (u16, cast::convoke::TapPay),
     admit: u128,
-) -> Result<Asked, Skip> {
+) -> Result<Partial, Skip> {
     let mut a = Asked::new();
     begin(cx, seat, &mut a)?;
     a.q.admit = admit;
@@ -405,6 +491,21 @@ pub(super) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if a.q.delves && costs {
         a.left |= left::LEG;
     }
+    Ok(a.partial())
+}
+
+/// The payment of a cost of mana alone that `seat` pays outside a cast or an activation (an attack
+/// cost, CR 508.1h to 508.1j), as a question with no total: the caller puts it in
+/// ([`Change::total`]). `admit` is the restricted mana it admits. Nothing helps to pay it.
+pub(super) fn mana_alone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    admit: u128,
+) -> Result<Asked, Skip> {
+    let mut a = Asked::new();
+    begin(cx, seat, &mut a)?;
+    a.q.admit = admit;
+    finish(cx, seat, &mut a)?;
     Ok(a)
 }
 
@@ -705,35 +806,95 @@ impl Asked {
         }
     }
 
-    /// Whether the payment can be finished with the mana word `w` in the pool besides.
-    pub fn with(&self, w: u32, plan: &mut Plan) -> Answer {
-        let mut q = self.question();
-        crate::mana::merge(&mut q.pool, w);
-        // A pool with no cell for it (`mana::merge`) says nothing.
-        if q.pool == self.q.pool {
-            return Answer::Unknown(Why::Room);
-        }
-        self.sure(&q, plan)
+    /// Whether the payment can be finished as it stands, for tools and tests that read the plan.
+    pub fn ask(&self, plan: &mut Plan) -> Answer {
+        self.after(&Change::default(), plan)
     }
 
-    /// Whether the payment can be finished as it stands.
-    pub fn ask(&self, plan: &mut Plan) -> Answer {
-        self.sure(&self.question(), plan)
+    /// Whether the payment can be finished after `c`.
+    pub fn says(&self, c: &Change<'_>) -> Answer {
+        let mut plan = Plan::NONE;
+        self.after(c, &mut plan)
+    }
+
+    /// How the payment can be finished after `c`, with no step it does not need; else the answer
+    /// that is no yes.
+    pub fn way<'a>(&'a self, c: &Change<'a>) -> Result<Way<'a>, Answer> {
+        let mut plan = Plan::NONE;
+        match self.after(c, &mut plan) {
+            Answer::Yes => Way::new(self, c, plan).ok_or(Answer::Unknown(Why::Room)),
+            a => Err(a),
+        }
+    }
+
+    /// [`Self::says`], and how many payments the judge weighed, for a count over many boards.
+    pub(super) fn counted(&self, c: &Change<'_>) -> (Answer, u16) {
+        let mut plan = Plan::NONE;
+        (self.after(c, &mut plan), plan.leaves)
+    }
+
+    fn after(&self, c: &Change<'_>, plan: &mut Plan) -> Answer {
+        match self.changed(c) {
+            // More life than there is cannot be paid (CR 119.4), if nothing left out gains some.
+            Some(q) if self.short || c.life > self.q.life => {
+                if q.more {
+                    Answer::Unknown(Why::More)
+                } else {
+                    Answer::No
+                }
+            }
+            Some(q) => self.sure(&q, plan, c.life != 0),
+            None => Answer::Unknown(Why::Room),
+        }
+    }
+
+    /// The question after `c`; `None` when the pool has no cell for the mana (`mana::merge`).
+    fn changed(&self, c: &Change<'_>) -> Option<Question<'_>> {
+        let mut q = self.question();
+        q.total = c.total.unwrap_or(q.total);
+        for &w in c.add.iter().filter(|&&w| mana::count(w) != 0) {
+            let was = q.pool;
+            crate::mana::merge(&mut q.pool, w);
+            if q.pool == was {
+                return None;
+            }
+        }
+        q.life = q.life.saturating_sub(c.life);
+        q.tapped |= c.tapped;
+        q.gone |= c.gone;
+        // `frees` notes nothing for a seat with no ability to activate.
+        q.more |= c.turns && (self.conditions.1 || q.uses.iter().all(|u| u.most == 0));
+        Some(q)
     }
 
     /// The judge's answer to `q`. It counts the life costs take, not what an ability loses or
-    /// deals besides, which can only hurt: a yes that needs such an ability is not known where
-    /// life is paid too (CR 119.4, 120.3a).
-    fn sure(&self, q: &Question<'_>, plan: &mut Plan) -> Answer {
+    /// deals besides ([`Use::hurts`]): where life is paid too, a yes is not known if the plan loses
+    /// more than it leaves (CR 119.4, 120.3a).
+    /// `owes`: life is paid outside the question.
+    fn sure(&self, q: &Question<'_>, plan: &mut Plan, owes: bool) -> Answer {
         let a = judge(q, plan);
-        if a != Answer::Yes || self.hurts == 0 {
+        // Engine point (wrong): life an ability takes besides its cost is there to pay with.
+        let forgets = gx_state::mutant::on("judge-life-lost-is-there-to-pay");
+        if a != Answer::Yes || forgets || q.uses.iter().all(|u| u.hurts == 0) {
             return a;
         }
         let doubt = |p: &Plan| {
-            let by = |s: &Step| q.uses.get(usize::from(s.by));
-            let used = || p.steps().iter().filter_map(by);
-            let pays = self.owes || used().any(|u| u.life != 0);
-            pays && used().any(|u| self.hurts >> (u.obj & 31) & 1 != 0)
+            let sum = |of: fn(&Use) -> u16| {
+                let by = |s: &Step| Some((q.uses.get(usize::from(s.by))?, s.times));
+                let used = p.steps().iter().filter_map(by);
+                used.fold(0u32, |n, (u, t)| {
+                    n.saturating_add(u32::from(of(u)) * u32::from(t))
+                })
+            };
+            let (paid, lost) = (sum(|u| u.life), sum(|u| u.hurts));
+            // Engine point (wrong): a creature tapped to help loses what its mana ability would.
+            let wide = gx_state::mutant::on("judge-a-tap-to-help-loses-life")
+                && p.steps().iter().any(|s| {
+                    let obj = q.uses.get(usize::from(s.by)).map(|u| u.obj);
+                    q.uses.iter().any(|u| Some(u.obj) == obj && u.hurts != 0)
+                });
+            let over = lost != 0 && paid.saturating_add(lost) > q.life;
+            (owes || self.owes || paid != 0) && (over || wide)
         };
         if doubt(plan) {
             plan.thin(q);

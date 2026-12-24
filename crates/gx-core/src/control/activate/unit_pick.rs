@@ -17,14 +17,22 @@ use gx_state::rng::ChanceSource;
 use super::potential::{each, yield_chosen};
 use super::*;
 use crate::control::FrameKind;
-use crate::control::question::{self, Asked, Skip};
-use crate::judge::{Answer, Plan, Yield};
+use crate::control::question::{self, Asked, Change, Skip};
+use crate::judge::{Answer, Yield};
 
 /// The question for one unit, and the mana word each of its options adds, in option order.
 struct Unit {
     asked: Result<Asked, Skip>,
     words: [u32; unit::TYPES],
     n: usize,
+}
+
+/// With the mana words `add` in the pool besides.
+fn with(add: &[u32]) -> Change<'_> {
+    Change {
+        add,
+        ..Change::default()
+    }
 }
 
 /// The options, as a mask, of the question the mana ability in frame `f` stopped for that
@@ -46,8 +54,7 @@ pub(crate) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let (mut open, mut all) = (0u32, 0u32);
     for (i, &w) in u.words.iter().enumerate().take(u.n) {
-        let mut plan = Plan::NONE;
-        let a = q.with(w, &mut plan);
+        let a = q.says(&with(&[w]));
         // Engine point (wrong): what the judge does not know is a no.
         let no = a == Answer::No
             || (a != Answer::Yes && gx_state::mutant::on("unit-pick-in-doubt-hides"));
@@ -74,9 +81,11 @@ pub fn told<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return;
     };
     if matches!(top.kind, FrameKind::Cast | FrameKind::Activate) {
-        let mut plan = Plan::NONE;
         let asked = question::window(cx, top, Yield::default());
-        return say(asked.map(|q| (q.ask(&mut plan), q.left, plan.leaves)));
+        return say(asked.map(|q| {
+            let (a, leaves) = q.counted(&Change::default());
+            (a, q.left, leaves)
+        }));
     }
     let Some(f) = (top.kind == FrameKind::Choose)
         .then(|| cx.frame(top.below))
@@ -93,9 +102,8 @@ pub fn told<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match &u.asked {
         Err(e) => say(Err(*e)),
         Ok(q) => u.words.iter().take(u.n).for_each(|&w| {
-            let mut plan = Plan::NONE;
-            let a = q.with(w, &mut plan);
-            say(Ok((a, q.left, plan.leaves)));
+            let (a, leaves) = q.counted(&with(&[w]));
+            say(Ok((a, q.left, leaves)));
         }),
     }
 }

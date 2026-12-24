@@ -4,7 +4,8 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
 use gx_prog::filter::Filter;
-use gx_prog::op::Opcode;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::{Ability, Leg, Timing, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EventKind, mana as unit};
@@ -259,9 +260,9 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         most: u8::from(ab.tap),
         fee,
         add,
+        hurts,
         ..Use::default()
     };
-    a.hurts |= u32::from(hurts) << (u.obj & 31);
     // CR 701.61a: a forage is one of two costs, each an ability here. They share the `{T}`, a
     // source given up and an amount of life; not another limit.
     let Some(at) = rest.costs.iter().position(|l| l.kind == spell_legs::FORAGE) else {
@@ -416,7 +417,7 @@ fn fee<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     // Engine point (wrong): the cost takes the mana the spell being cast takes.
     if gx_state::mutant::on("judge-fee-admits-as-the-spell") {
-        fee.admit = a.question().admit;
+        fee.admit = a.has().0;
     }
     Ok(a.add_fee(fee))
 }
@@ -432,7 +433,7 @@ fn times(u: &Use, a: &Asked) -> u8 {
         return if once { 1 } else { NO_LIMIT };
     }
     let by = |have: u32, need: u32| have.checked_div(need).map(|n| n.clamp(1, 255) as u8);
-    let life = by(a.question().life, u32::from(u.life));
+    let life = by(a.has().1, u32::from(u.life));
     let takes = u.takes.iter();
     // The payment can fill the graveyard: no limit the judge does not find itself.
     let have = |t: &Take| match t.how {
@@ -443,13 +444,13 @@ fn times(u: &Use, a: &Asked) -> u8 {
     takes.chain(life).min().unwrap_or(0)
 }
 
-/// The mana one activation of `ab` adds, and whether it deals damage or loses life besides; `None`
-/// when its amount is not a constant, or it does something else that could help to pay.
+/// The mana one activation of `ab` adds, and the life it can take besides ([`Use::hurts`]); `None`
+/// when its amount of mana is not a constant, or it does something else that could help to pay.
 fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     ab: &Ability<'_>,
-) -> Result<Option<(Yield, bool)>, StepError> {
+) -> Result<Option<(Yield, u16)>, StepError> {
     let snow = mana::slot_is_snow(&*cx.d, slot);
     if let Some(e) = units::shape(ab, snow) {
         let add = Yield {
@@ -458,18 +459,27 @@ fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             n: e.n,
             ..Yield::default()
         };
-        return Ok(Some((add, false)));
+        return Ok(Some((add, 0)));
     }
     let src = (chosen_ty(cx, slot), snow);
-    let (mut cells, mut hurts) = ([0u32; unit::CELLS], false);
+    let (mut cells, mut hurts) = ([0u32; unit::CELLS], 0u16);
     for &op in ab.effect.ops {
-        let hurt = [Opcode::DealDamage, Opcode::LoseLife];
         match yield_chosen(op, ab.effect.consts, src) {
             Some(w) => mana::merge(&mut cells, w),
             None if op.is(Opcode::Ret) => {}
-            None if hurt.iter().any(|&o| op.is(o)) => hurts = true,
-            None => return Ok(None),
+            None => match lost(op, ab.effect.consts) {
+                Some(n) => hurts = hurts.saturating_add(n),
+                None => return Ok(None),
+            },
         }
+    }
+    // An effect that changes damage or a loss of life can make it more (CR 614.1a, 616.1).
+    let changed = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+        let kinds = [EventKind::DamageDealt, EventKind::LoseLife];
+        kinds.into_iter().any(|k| tap::watched(cx, k))
+    };
+    if hurts != 0 && changed(cx) {
+        hurts = u16::MAX;
     }
     let [a, b, rest @ ..] = cells;
     let whole = a != 0 && rest.iter().all(|&c| c == 0);
@@ -478,4 +488,20 @@ fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..Yield::default()
     };
     Ok(whole.then_some((add, hurts)))
+}
+
+/// The life that `op`, damage or a loss of life, takes from a player at most: any amount where it
+/// is no constant. `None` for another op.
+fn lost(op: Op, consts: &[u32]) -> Option<u16> {
+    let at = match () {
+        () if op.is(Opcode::LoseLife) => 1,
+        () if op.is(Opcode::DealDamage) => 2,
+        () => return None,
+    };
+    let n = match Instr::decode(op).ok().and_then(|i| i.args.get(at).copied()) {
+        Some(Arg::Const(k)) => consts.get(usize::from(k)).copied(),
+        Some(Arg::Imm(v)) => Some(u32::from(v)),
+        _ => None,
+    };
+    Some(n.and_then(|n| u16::try_from(n).ok()).unwrap_or(u16::MAX))
 }

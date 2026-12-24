@@ -59,7 +59,7 @@ struct Ask {
 /// permanents, cards to exile), `choice` when a source only has more than one mana ability,
 /// `plain` for the rest.
 fn kind(a: &Asked) -> &'static str {
-    let q = a.question();
+    let q = a.facts();
     let takes = |u: &gx_core::judge::Use| {
         u.life != 0 || u.late || u.leaves || u.takes.iter().any(|t| t.n != 0)
     };
@@ -76,7 +76,7 @@ fn kind(a: &Asked) -> &'static str {
 /// than the total has: what a sum over the sources says without a search.
 fn short(a: &Asked) -> bool {
     use gx_core::judge::{Use, Yield};
-    let q = a.question();
+    let q = a.facts();
     let words = |w: &[u32]| w.iter().map(|w| w >> 16).sum::<u32>();
     let units = |y: &Yield| words(&y.words) + u32::from(y.n) + u32::from(y.generic);
     let all = |u: &Use| units(&u.add) * u32::from(u.most);
@@ -87,7 +87,7 @@ fn short(a: &Asked) -> bool {
     };
     let made = q.uses.chunk_by(|a, b| a.obj == b.obj).map(of).sum::<u32>();
     let total = q.total.iter().map(|&n| u32::from(n)).sum::<u32>();
-    words(&q.pool) + made + q.delve.count_ones() < total
+    words(q.pool) + made + q.delve.count_ones() < total
 }
 
 fn parts(l: u8) -> String {
@@ -127,7 +127,7 @@ fn played(v: &Verdict) -> &'static str {
 
 /// The shape of a question: what the play takes, and what its sources take.
 fn shape(a: &Asked) -> String {
-    let q = a.question();
+    let q = a.facts();
     let how = |h: How| match h {
         How::Tap => "tap",
         How::Leave => "leave",
@@ -341,7 +341,7 @@ fn check(
             && by == Verdict::Failed
             && !listed
             && let Some((q, _)) = &a.q
-            && !g.live.with_total(d, c, &q.question().total)
+            && !g.live.with_total(d, c, &q.facts().total)
         {
             n.add("plays", "not-listed\tkept out by more than its cost".into());
             continue;

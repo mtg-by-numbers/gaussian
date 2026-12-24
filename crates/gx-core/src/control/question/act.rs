@@ -5,10 +5,10 @@
 
 use gx_state::event::mana;
 
-use super::Asked;
+use super::{Asked, Change};
 use crate::judge::{MANY, Plan, Yield};
 
-/// A step of a plan as something to do ([`Asked::act`]).
+/// A step of a plan as something to do ([`Way::act`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Act {
     /// The permanent, and the one ability of it to activate.
@@ -20,21 +20,47 @@ pub struct Act {
     pub add: Yield,
 }
 
-impl Asked {
-    /// What step `i` of `plan` activates first, for a caller that carries out a plan of this
-    /// question ([`Act`]); after it, ask again. `None` when the step is no ability (a tap for
+/// A yes with its plan, bound to the question it answers: a plan read against another total or pool
+/// would name other mana.
+#[derive(Clone, Copy, Debug)]
+pub struct Way<'a> {
+    asked: &'a Asked,
+    change: Change<'a>,
+    plan: Plan,
+}
+
+impl<'a> Way<'a> {
+    /// `plan` pays `asked` after `change`: without what it does not need.
+    pub(super) fn new(asked: &'a Asked, change: &Change<'a>, mut plan: Plan) -> Option<Self> {
+        plan.thin(&asked.changed(change)?);
+        let change = *change;
+        Some(Self {
+            asked,
+            change,
+            plan,
+        })
+    }
+
+    /// The plan: its steps, and what each takes by the bits of [`Asked::slots`].
+    pub const fn plan(&self) -> &Plan {
+        &self.plan
+    }
+
+    /// What step `i` activates first, for a caller that carries the plan out; after it, ask
+    /// again. `None` when the step is no ability (a tap for
     /// convoke), or no one ability and mana was found for it: that says nothing of the payment.
-    pub fn act(&self, plan: &Plan, i: usize) -> Option<Act> {
-        let (q, step) = (self.question(), plan.steps().get(i)?);
+    pub fn act(&self, i: usize) -> Option<Act> {
+        let (a, plan) = (self.asked, &self.plan);
+        let (q, step) = (a.changed(&self.change)?, plan.steps().get(i)?);
         let u = q.uses.get(usize::from(step.by))?;
-        let slot = *self
+        let slot = *a
             .slots()
             .get(usize::from(u.obj))
             .filter(|&&s| s != u16::MAX)?;
         let add = plan.settled(&q, i)?;
         let ability = if u.tag == MANY {
             let k = usize::from(mana::ty(mana::key_of(add.words[0])));
-            let rows = self.rows.get(usize::from(step.by))?;
+            let rows = a.rows.get(usize::from(step.by))?;
             *rows.get(k).filter(|&&r| r != MANY)?
         } else {
             u.tag

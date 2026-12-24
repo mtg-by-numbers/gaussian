@@ -88,6 +88,9 @@ group! {
     /// A mana ability that works as attackers are declared counts for their
     /// cost, though it is off once they are tapped (CR 508.1f, 508.1i, 602.5b).
     AttackCostTapTurnsNothingOff,
+    /// A yes of the payment judge counts although its question leaves out a cost or what a tap
+    /// changes (CR 508.1f, 508.1i, 605.3a).
+    JudgePartialSaysYes,
     /// No card in hand is discarded for the mana that pays an attack's cost
     /// (CR 605.3a, 508.1i).
     AttackCostKeepsTheHand,
@@ -122,6 +125,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AttackCostJudgeUnread, "attack-cost-judge-unread"),
     (M::AttackCostInDoubtHides, "attack-cost-in-doubt-hides"),
     (M::AttackCostTapTurnsNothingOff, "attack-cost-tap-turns-nothing-off"),
+    (M::JudgePartialSaysYes, "judge-partial-says-yes"),
     (M::AttackCostKeepsTheHand, "attack-cost-keeps-the-hand"),
 ];
 
@@ -250,6 +254,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-attack-is-not-offered-when-tapping-the-attacker-turns-a-source-off"],
     ),
     (
+        M::JudgePartialSaysYes,
+        &["605.3a"],
+        &["an-attack-is-not-offered-when-tapping-the-attacker-turns-a-source-off"],
+    ),
+    (
         M::AttackCostKeepsTheHand,
         &["605.3a"],
         &["an-attack-cost-is-paid-with-the-last-hand-card"],
@@ -285,5 +294,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackCostJudgeUnread, "gx-core::control::combat::afford"),
     (M::AttackCostInDoubtHides, "gx-core::control::combat::afford"),
     (M::AttackCostTapTurnsNothingOff, "gx-core::control::combat::afford"),
+    (M::JudgePartialSaysYes, "gx-core::control::question"),
     (M::AttackCostKeepsTheHand, "gx-core::control::combat::afford"),
 ];

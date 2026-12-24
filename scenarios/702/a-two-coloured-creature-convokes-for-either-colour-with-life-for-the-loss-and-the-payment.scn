@@ -1,0 +1,49 @@
+# As with 1 life, but p1 has 2: one for what the land takes and one for the artifact (CR 119.4), so the creature may pay
+# either colour (CR 702.51a). The engine lets it pay the {W}: the artifact turns the land's {W} into the {B} that is left
+# (CR 601.2g).
+scenario a-two-coloured-creature-convokes-for-either-colour-with-life-for-the-loss-and-the-payment
+cites 702.51a 601.2g
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast mana
+def "Pearl Raven" creature 2/2 colour W B
+def "Blood Prism" artifact activated {1}{T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 1
+def "Thorn Land" land activated {T} "ADD_MANA ctx.controller, k0; LOSE_LIFE ctx.controller, #1; RET" adds {W}
+def "Twin Hymn" sorcery cost {W}{B} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+life p1 2
+card p1 battlefield "Pearl Raven" as @raven
+card p1 battlefield "Blood Prism" as @prism
+card p1 battlefield "Thorn Land" as @thorn
+card p1 hand "Twin Hymn" as @hymn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @hymn
+
+[actions]
+p1 cast @hymn
+p1 convoke
+p1 choose @raven
+
+[expect]
+tapped @raven
+
+[actions]
+p1 activate @thorn ability 0
+
+[expect]
+life p1 1
+offered activate @prism 0
+
+[actions]
+p1 activate @prism ability 0
+
+[expect]
+life p1 0
+zone @hymn stack
