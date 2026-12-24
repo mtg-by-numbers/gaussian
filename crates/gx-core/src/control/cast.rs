@@ -47,6 +47,7 @@ use crate::{cost, mana, target};
 mod affinity;
 pub(in crate::control) mod announce;
 pub mod autopay;
+mod ban;
 mod behold_leg;
 mod blight_leg;
 pub mod candidates;
@@ -556,7 +557,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if let Some(flow) = resolving::check(cx, f, o, &spell)? {
                 return Ok(flow);
             }
-            if !legend::slot_allowed(cx, o.slot, seat)? {
+            // CR 601.2e: a legend that is gone, or a rule against such a spell.
+            if !legend::slot_allowed(cx, o.slot, seat)? || !ban::allows(cx, o, seat)? {
                 return abandon(cx, f);
             }
             cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue)

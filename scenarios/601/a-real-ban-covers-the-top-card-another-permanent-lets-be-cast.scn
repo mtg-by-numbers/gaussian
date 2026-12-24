@@ -1,0 +1,27 @@
+# Four seats. p1 controls a real creature that lets p1 cast creature spells from the top of the
+# library, and a real artifact creature with "you can't cast creature spells". The creature card on
+# top is not offered (CR 101.2, 601.3).
+scenario a-real-ban-covers-the-top-card-another-permanent-lets-be-cast
+cites 601.3 101.2
+source cr-rule 601.3
+seats 4
+format commander
+tag cast prohibition zones oracle multiplayer
+def "Card A" oracle b5cd9c55-34ad-4e1f-92b2-527c9babc4d4
+def "Card B" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Card C" oracle 08e6c786-d553-4c23-9137-cfad84146739
+
+[setup]
+card p1 battlefield "Card A"
+card p1 battlefield "Card B"
+card p1 library "Card C" as @top
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @top top

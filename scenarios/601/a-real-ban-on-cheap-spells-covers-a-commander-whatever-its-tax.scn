@@ -1,0 +1,25 @@
+# Four seats. p2 controls a real permanent with "opponents can't cast spells of mana value 3 or
+# less". p1's commander has mana value 2. It is not offered from the command zone, first cast or
+# not: what a spell costs does not change its mana value (CR 601.3, 202.3, 903.8).
+scenario a-real-ban-on-cheap-spells-covers-a-commander-whatever-its-tax
+cites 601.3
+source cr-rule 601.3
+seats 4
+format commander
+tag cast prohibition zones commander oracle multiplayer
+def "Card A" oracle b23587e0-9fb7-492e-8bb4-f218e8e4ce6c
+def "Card C" oracle 4bbc5df9-60d7-46c1-8856-91c9c74abf18
+
+[setup]
+commander p1 "Card C" as @commander
+card p2 battlefield "Card A"
+mana p1 {7}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @commander

@@ -21,6 +21,14 @@ macro_rules! items {
             use gx_prog::rare as r;
             let ds = self.dungeons();
             let flag = |on: bool, bit: u32| if on { bit } else { 0 };
+            // CR 101.2, 601.3: the cards the bitset names are read once. A program
+            // with player rules and no bitset cannot tell, so it says yes.
+            let ban = || {
+                self.card_masks().is_none_or(|m| {
+                    m.cards_with_rules()
+                        .any(|(c, f)| gx_prog::player_rule::bans(self.player_rules(c, f)))
+                })
+            };
             r::STATE
                 | flag(!ds.is_empty(), r::DUNGEON)
                 | flag(ds.iter().any(|d| d.named), r::NAMED)
@@ -30,6 +38,7 @@ macro_rules! items {
                 | flag(self.has_madness() || self.has_rebound(), r::MADNESS)
                 | flag(self.has_suspend(), r::SUSPEND)
                 | flag(self.has_rooms(), r::ROOM)
+                | flag(self.has_player_rules() && ban(), r::CAST_BAN)
         }
         /// Whether some face has a chapter ability (CR 715.2): gates every Saga
         /// path with one flag test. False by default.

@@ -133,6 +133,10 @@ pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         spell.cost = [0; 8];
         spell.x = 0;
     }
+    // CR 101.2, 601.3: "can't" beats the instruction to cast it.
+    if !super::ban::price(cx, seat, (slot.card, face, mode), &mut spell)? {
+        return Ok(false);
+    }
     super::origin::testable(cx, seat, (card.slot, slot.card), &spell, !free, face)
 }
 

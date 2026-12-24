@@ -1,0 +1,35 @@
+# Four seats. A card is suspended only when its owner could begin to cast it from the hand (CR
+# 702.62a, 116.2f). p1 controls a real artifact creature with "you can't cast creature spells", so a
+# real creature card with suspend cannot be suspended (CR 601.3). p2, whom the ban does not bind,
+# may do it in the same turn cycle.
+scenario a-real-creature-card-is-not-suspended-while-its-owner-cannot-cast-it
+cites 702.62a 116.2f 601.3
+source cr-rule 702.62a
+seats 4
+format commander
+tag keyword suspend prohibition oracle multiplayer
+def "Card A" oracle b5cd9c55-34ad-4e1f-92b2-527c9babc4d4
+def "Card B" oracle 1732cd31-1393-426f-a2fe-9b6b3f27136b
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" sick
+card p1 hand "Card B" as @mine
+card p2 hand "Card B" as @theirs
+card p2 battlefield "Card C"
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @mine suspend
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+playable @theirs suspend

@@ -73,6 +73,10 @@ pub(in crate::control) fn could_begin<
     {
         return Ok(None);
     }
+    // CR 601.3: a player who can't cast the card can't begin to.
+    if !super::ban::could_begin(cx, seat, card)? {
+        return Ok(None);
+    }
     let sorcery = spell.timing == Timing::Sorcery
         && printed.keywords & gx_view::chars::kw::FLASH == 0
         && !gx_state::mutant::on("suspend-any-time");

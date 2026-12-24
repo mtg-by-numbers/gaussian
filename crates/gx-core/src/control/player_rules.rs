@@ -118,7 +118,7 @@ pub(crate) fn collect<'a, G: EmitStore + ?Sized>(
 /// battlefield order, with its slot, the card and face whose rules count and their list
 /// (never empty): phased in, the seat the layer-2 controller, its abilities
 /// not all lost (CR 613.1f, 702.26b).
-fn walk<G: EmitStore + ?Sized>(
+pub(in crate::control) fn walk<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &mut G,
     v: &View<'_>,

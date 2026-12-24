@@ -15,8 +15,9 @@
 //! | `Change::RetainMana(c)` | [`kind::RETAIN_MANA`], `n` the colour's mana type | 500.5, 106.4 | built |
 //! | `Change::BoastCostLess { generic, each }` | [`kind::REDUCE_BOAST`] or [`kind::REDUCE_BOAST_EACH`] (the filter counts), `n` the generic mana | 702.142a, 601.2f, 118.7a | built |
 //! | `PlayFromTop`, `CastFromHandFree`, `PlayFromGraveyardPerType` | the play permissions of [`crate::routine::m1p::permit`] | 601.3, 118.9 | built |
+//! | [`Repl::CantCast`](gx_ir::ability::Repl::CantCast) | [`kind::CANT_CAST`], `n` the players it binds, the filter the spells | 101.2, 601.3 | built ([`ban`]); any other player set refuses `engine:cast ban players` |
 //!
-//! The subject must be the source's controller ("you"): the reader walks the
+//! But for a cast ban the subject must be the source's controller ("you"): the reader walks the
 //! permanents a seat controls, so a rule for another seat or for every seat
 //! has no home and refuses as `engine:player rule scope`. A player rule under
 //! an object scope refuses there too (`engine:player rule scope`).
@@ -156,6 +157,31 @@ pub fn seat_static(
     if !crate::replace::game_end(s, &mut face.repl)? {
         row(s, st, &mut face.player_rules)?;
     }
+    Ok(())
+}
+
+/// Compiles "`who` can't cast `spells`" (CR 101.2, 601.3) into `out`: a rule of
+/// the permanent, whose controller need not be a player it binds.
+pub fn ban(
+    (who, spells): (PlayerSet, &gx_ir::filter::Filter),
+    st: &Subtypes,
+    out: &mut Vec<PlayerRule>,
+) -> Result<(), Refusal> {
+    use gx_prog::player_rule::ban;
+    let n = match who {
+        PlayerSet::One(PlayerRef::You) => ban::YOU,
+        PlayerSet::Opponents(PlayerRef::You) => ban::OPPONENTS,
+        PlayerSet::All => ban::EACH,
+        _ => return Err("engine:cast ban players".to_owned()),
+    };
+    if out.len() >= MAX_PER_FACE {
+        return Err("engine:player rules".to_owned());
+    }
+    out.push(PlayerRule {
+        kind: kind::CANT_CAST,
+        n,
+        filter: crate::filter::compile(spells, Site::Other, st)?,
+    });
     Ok(())
 }
 

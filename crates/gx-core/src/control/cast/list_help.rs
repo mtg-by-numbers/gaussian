@@ -16,7 +16,7 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 
 use super::EMPTY_SUPPLY;
 use super::{
-    Listing, SlotWalk, castable_in, convoke, costmods, faces, flash, header_byte, main_phase,
+    Listing, SlotWalk, ban, castable_in, convoke, costmods, faces, flash, header_byte, main_phase,
     operand, origin, stack_empty,
 };
 use crate::legal::{Held, Sink, class, code};
@@ -180,8 +180,33 @@ pub(in crate::control) fn list_with_afford<
     list_opt::<_, _, _, _, false>(cx, seat, sink, Some(af), keep);
 }
 
+/// Every listing of casts: without the ones a "can't cast" rule covers (CR
+/// 601.3; [`ban::list`]), read for a program that has such a permanent.
 #[inline(always)]
 fn list_opt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const MOVED: bool>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+    af: Option<&mut super::super::activate::Afford>,
+    keep: bool,
+) {
+    if cx.env.derive.prog.rare() & gx_prog::rare::CAST_BAN != 0 {
+        return ban::list(cx, seat, sink, af, |cx, seat, sink, af| {
+            list_unbanned::<_, _, _, _, MOVED>(cx, seat, sink, af, true);
+        });
+    }
+    list_unbanned::<_, _, _, _, MOVED>(cx, seat, sink, af, keep);
+}
+
+/// [`list_opt`] with no rule against a cast.
+#[inline(always)]
+fn list_unbanned<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MOVED: bool,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,

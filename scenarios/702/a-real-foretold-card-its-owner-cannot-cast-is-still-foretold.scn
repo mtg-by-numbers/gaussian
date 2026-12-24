@@ -1,0 +1,40 @@
+# Four seats. p1 controls a real artifact creature with "you can't cast creature spells".
+# Foretelling a real creature card is a special action and not a cast, so it is offered and taken
+# (CR 702.143a, 116.2h). On p1's next turn the foretold card is not offered: "can't" beats the
+# permission to cast it from exile (CR 101.2, 601.3).
+scenario a-real-foretold-card-its-owner-cannot-cast-is-still-foretold
+cites 702.143a 601.3 101.2
+source cr-rule 702.143a
+seats 4
+format commander
+tag keyword foretell prohibition oracle multiplayer
+def "Card A" oracle b5cd9c55-34ad-4e1f-92b2-527c9babc4d4
+def "Card B" oracle ee05fc58-1356-4b2f-b9ce-bda8cc716aee
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card A" sick
+card p1 hand "Card B" as @kite
+card p1 battlefield "Card C" x 2
+mana p1 {C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @kite foretell
+
+[actions]
+p1 play @kite foretell
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+zone @kite exile
+not-castable-as @kite foretold

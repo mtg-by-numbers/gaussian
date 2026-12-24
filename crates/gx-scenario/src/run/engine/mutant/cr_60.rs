@@ -46,7 +46,8 @@ group! {
 }
 
 /// The `gx_state::mutant::on` name a variant turns on beside its table: a
-/// step that a casting record names is tested by the engine, not by the timing.
+/// step that a casting record names is tested by the engine, not by the timing,
+/// and so is a permanent's "can't cast".
 pub const POINTS: &[(M, &str)] = &[(M::CastRestrictionDropped, "cast-when-attacked-any-step")];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
