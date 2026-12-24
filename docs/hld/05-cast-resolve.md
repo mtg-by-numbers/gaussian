@@ -1376,9 +1376,11 @@ it is left out on a sure no. These rules keep an answer that pays on the list:
 - An answer that the judge's own way to pay starts with, or leaves alone, isn't asked about.
 - If no answer would be left, all are listed.
 
-The list is made first, and only where a source could use something up (`activate::sacrifice::Eats`) or
-the play takes an object itself is the judge asked at all. The window takes exactly the answers it lists
-(`pay::losing::refused`). The pick lists of convoke and delve ask the same of each pick beside those
+The list is made first. The judge is asked only where a source could use something up
+(`activate::sacrifice::Eats`), where the play takes an object itself, or where the list has an ability
+that no test could decide beside another one of its source (`Lister::loose`): the source may give a
+second use that the test does not count, and then the choice of colour matters. The window takes exactly
+the answers it lists (`pay::losing::refused`). The pick lists of convoke and delve ask the same of each pick beside those
 picked before, and delve's list lowers its largest number of cards where they're all alike.
 
 Most payments stand whatever is answered, and a cheap test says so before the judge is asked
