@@ -304,19 +304,20 @@ fn visit_slot_link<M>(
 /// or are not, ascending (CR 305.1, 601.2): each a live row naming the card
 /// in its current incarnation. The nonland walk also holds the seat's
 /// foretold, plotted and warped cards it may cast this turn (`foretell::slots`,
-/// `plot::slots`, `WARPED`; CR 702.143a, 702.170d, 702.185a).
+/// `plot::slots`, `WARPED`; CR 702.143a, 702.170d, 702.185a). Added to `walk` where
+/// it stands: a walk is too wide to copy out at every listing.
 pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     lands: bool,
-) -> SlotWalk {
-    let mut walk = SlotWalk::empty();
+    walk: &mut SlotWalk,
+) {
     let has_any = {
         let r = cx.g.regions();
         !step::none_used(r.links_free, r.links.len())
     };
     if !has_any {
-        return walk;
+        return;
     }
     let prog = cx.env.derive.prog;
     let check_warped = !lands && prog.has_alt_riders();
@@ -331,15 +332,14 @@ pub(in crate::control) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C
                     &r,
                     (seat, exile, lands, check_warped),
                     (rec.link, rec.value, rec.owner),
-                    &mut walk,
+                    walk,
                 );
             }
         }
     }
     if has_prepared {
-        super::prepared::slots(cx, seat, &mut walk);
+        super::prepared::slots(cx, seat, walk);
     }
-    walk
 }
 
 /// [`slots`] of the impulse permissions alone.
@@ -385,7 +385,8 @@ pub(in crate::control) fn land_permitted<
     seat: u8,
     slot: u16,
 ) -> bool {
-    let mut walk = slots(cx, seat, true);
+    let mut walk = SlotWalk::empty();
+    slots(cx, seat, true, &mut walk);
     while let Some(s) = walk.pop() {
         if s == slot {
             return true;
@@ -719,10 +720,7 @@ pub(in crate::control) fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if !crate::marks::any_mark(cx.g, EXILE_PERMIT) && !crate::marks::any_mark(cx.g, EXILE_HELD) {
         return;
     }
-    let mut found = slots(cx, seat, true);
-    while let Some(s) = found.pop() {
-        walk.insert(s);
-    }
+    slots(cx, seat, true, walk);
 }
 
 /// The engine point of the `ImpulseWindowOutlives` mutant: a window that does

@@ -193,7 +193,8 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     let prog = cx.env.derive.prog;
-    let mut walk = SlotWalk::hand(cx.g, seat);
+    let mut walk = SlotWalk::empty();
+    walk.add_hand(cx.g, seat);
     if prog.has_graveyard_abilities() {
         let r = cx.g.regions();
         for &s in zone::segment(

@@ -41,17 +41,27 @@ pub fn first(b: &Bits) -> Option<usize> {
 
 /// `b` as `bytes` little-endian bytes (a frame's E-bit field).
 pub fn to_bytes(b: &Bits, out: &mut [u8]) {
-    for (i, o) in out.iter_mut().enumerate() {
-        *o = b.get(i / 8).map_or(0, |w| (w >> (8 * (i % 8))) as u8);
+    let (words, rest) = out.as_chunks_mut::<8>();
+    let full = words.len();
+    let word = |i: usize| b.get(i).map_or([0; 8], |w| w.to_le_bytes());
+    for (i, o) in words.iter_mut().enumerate() {
+        *o = word(i);
+    }
+    for (o, x) in rest.iter_mut().zip(word(full)) {
+        *o = x;
     }
 }
 
 /// The set from little-endian bytes.
 pub fn from_bytes(src: &[u8]) -> Bits {
     let mut b = EMPTY;
-    for (i, x) in src.iter().enumerate().take(SET_BYTES) {
-        if let Some(w) = b.get_mut(i / 8) {
-            *w |= (*x as u64) << (8 * (i % 8));
+    let (words, rest) = src.get(..SET_BYTES).unwrap_or(src).as_chunks::<8>();
+    for (w, x) in b.iter_mut().zip(words) {
+        *w = u64::from_le_bytes(*x);
+    }
+    if let Some(w) = b.get_mut(words.len()) {
+        for (i, x) in rest.iter().enumerate() {
+            *w |= u64::from(*x) << (8 * i);
         }
     }
     b

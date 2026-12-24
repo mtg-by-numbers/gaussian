@@ -360,15 +360,8 @@ pub(in crate::control::cast) fn generic_wide(mut cost: WidePips, spend: Spend) -
     cost
 }
 
-/// What a listing offers: the slots with a play permission and the
-/// permissions behind them.
-pub(super) struct Offers {
-    pub(super) walk: SlotWalk,
-    permits: Permits,
-}
-
-/// The slots `seat` may cast from by a static play permission, ascending, and
-/// the permissions behind them (an empty walk when there is none).
+/// Adds to `walk` the slots `seat` may cast from by a static play permission, and gives
+/// the permissions behind them; `None` when there is none, with no [`Permits`] built.
 pub(super) fn offers<
     J: Journal,
     L: FullLog + ?Sized,
@@ -380,15 +373,19 @@ pub(super) fn offers<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     memo: &mut Listing<MODS, FLEX>,
-) -> Offers {
-    let mut walk = SlotWalk::empty();
-    let permits = listed(cx, memo, seat).unwrap_or(Permits::NONE);
-    if permits.n == 0 {
-        return Offers { walk, permits };
+    walk: &mut SlotWalk,
+) -> Option<Permits> {
+    let prog = cx.env.derive.prog;
+    if !prog.has_play_permits() {
+        return None;
     }
+    let rules = memo.sources(cx, seat).ok()?.rules(prog);
+    if rules.is_some_and(|mut r| r.all(|(_, _, r)| !kind::is_permit(r.kind))) {
+        return None;
+    }
+    let permits = listed(cx, memo, seat).ok().filter(|p| p.n != 0)?;
     let r = cx.g.regions();
     let slots = |z: u8| zone::segment(r.order, r.zones, r.index, z);
-    let prog = cx.env.derive.prog;
     // CR 601.3: the top card of the library.
     if permits.any(kind::PLAY_FROM_TOP)
         && let Some(&s) = slots(zone::library(usize::from(seat))).first()
@@ -435,7 +432,7 @@ pub(super) fn offers<
             }
         }
     }
-    Offers { walk, permits }
+    Some(permits)
 }
 
 /// The types of the card `(card)` that `seat` may use by an unspent
@@ -493,9 +490,9 @@ pub(super) fn offer<
     at: (u16, u16),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
-    offers: &Offers,
+    p: &Permits,
 ) -> bool {
-    push(cx, seat, at, sink, memo, offers) && each_turn::push(cx, seat, at, sink, memo, offers)
+    push(cx, seat, at, sink, memo, p) && each_turn::push(cx, seat, at, sink, memo, p)
 }
 
 /// The casts of the rules that are not once each turn ([`each_turn`]).
@@ -512,10 +509,9 @@ fn push<
     (slot, card): (u16, u16),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
-    offers: &Offers,
+    p: &Permits,
 ) -> bool {
     let prog = cx.env.derive.prog;
-    let p = &offers.permits;
     let z = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
     let n = usize::from(seat);
     if z == Some(zone::library(n)) {

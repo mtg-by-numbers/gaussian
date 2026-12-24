@@ -62,6 +62,14 @@ pub const fn active_off_bf(def: &ReplDef, slot: &Slot) -> bool {
             && slot.zone == zone::graveyard(slot.owner() as usize))
 }
 
+/// Whether the card in `slot` can have a replacement definition: the program serves
+/// some (`served`, [`Program::has_repl_defs`]), or the card is a test stub. A walk
+/// reads `served` once.
+#[inline]
+const fn may_have(served: bool, slot: &Slot) -> bool {
+    served || slot.card >= super::stub::FIRST
+}
+
 /// The replacement definitions slot `si` has outside the battlefield: its
 /// face's, when it is in a zone and neither face down nor stripped of its
 /// abilities (CR 708.2a, 613.1f, 702.26b); only those passing [`active_off_bf`]
@@ -73,7 +81,7 @@ pub(super) fn defs_of<'p>(
     ch: &[u8],
     si: usize,
 ) -> &'p [ReplDef] {
-    if (!prog.has_repl_defs() && slot.card < super::stub::FIRST)
+    if !may_have(prog.has_repl_defs(), slot)
         || slot.zone == zone::NONE
         || slot.status & (status::FACE_DOWN | status::PHASED_OUT) != 0
         || crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0
@@ -83,9 +91,18 @@ pub(super) fn defs_of<'p>(
     super::build::slot_defs(prog, copies, slot, ch, si)
 }
 
-/// Whether slot `si` outside the battlefield lists an entry of its own.
-pub(super) fn lists(prog: &dyn Program, copies: bool, slot: &Slot, ch: &[u8], si: usize) -> bool {
-    defs_of(prog, copies, slot, ch, si)
-        .iter()
-        .any(|def| active_off_bf(def, slot))
+/// Whether slot `si` outside the battlefield lists an entry of its own; `served` as
+/// [`may_have`] reads it.
+#[inline]
+pub(super) fn lists(
+    (prog, served): (&dyn Program, bool),
+    copies: bool,
+    slot: &Slot,
+    ch: &[u8],
+    si: usize,
+) -> bool {
+    may_have(served, slot)
+        && defs_of(prog, copies, slot, ch, si)
+            .iter()
+            .any(|def| active_off_bf(def, slot))
 }
