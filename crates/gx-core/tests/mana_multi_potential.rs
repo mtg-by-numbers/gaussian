@@ -581,8 +581,9 @@ fn spending_a_multi_source_removes_it() {
     // Exact recompute per slot (`SlotPot::overflowed = true`):
     // T=2 -> 12 ability reads, T=4 -> 40 ability reads (listing reads the
     // window's stuck bit, set when it opened, instead of running `stuck`: 4
-    // and 8 reads fewer than before).
-    assert_eq!((reads2, reads4), (12, 40));
+    // and 8 reads fewer than before). Once a window, 4 reads a source and one more: the payment
+    // judge's question for the hidden {G}{G}, and the one whether {G}{G} pays too.
+    assert_eq!((reads2, reads4), (21, 57));
 }
 
 /// CR 601.2g: declared capacity limits (`MULTI = 8` distinct buckets,

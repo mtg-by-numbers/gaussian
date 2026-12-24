@@ -134,32 +134,6 @@ pub const TAPS: &[(u32, &str, &str)] = &[
     ),
     (
         6734,
-        "DEAD tap",
-        "Convoke BEACON WISP NOVICE BEACON+B 2011*6, Convoke BEACON WITCH PEAT PEAT+B 3001*10, \
-         Convoke CHOIR MOSS WISP HUSK 0211*2, Convoke CHOIR WITCH WISP BEACON+B 1111*1, \
-         Convoke HUSK WITCH BEACON NOVICE+r 0301*3, Convoke MOSS BEACON HUSK WISP 0021*7, \
-         Convoke NOVICE BEACON WISP PEAT+r 0022*5, Convoke NOVICE CHOIR DOLL WISP+B 1202*2, \
-         Convoke NOVICE WITCH LOOM DOLL 0211*5, Convoke PEAT BEACON BEACON DOLL 0101*4, \
-         Convoke PEAT HAVEN WISP WITCH+B 3012*5, Convoke PEAT WISP LOOM PEAT+B 2021*4, \
-         Convoke WISP BEACON MOSS MOSS 0121*6, Delve BEACON DOLL HUSK BEACON 0111*8, \
-         Delve BEACON PEAT BEACON NOVICE+B 2001*8, Delve BEACON WISP PEAT DOLL+B 2102*6, \
-         Delve CHOIR NOVICE WITCH BEACON 1102*2, Delve DOLL WITCH MOSS BEACON 0212*22, \
-         Delve HAVEN NOVICE HUSK BEACON 1101*2, Delve HAVEN WITCH HUSK DOLL 2201*2, \
-         Delve PEAT HAVEN DOLL HUSK+B 4001*2, Delve WISP HAVEN MOSS WISP+B 2031*6, \
-         Plain BEACON BEACON DOLL WITCH+r 0110*2, Plain BEACON MOSS WITCH BEACON+r 0121*6, \
-         Plain BEACON MOSS WITCH PEAT+B 1111*4, Plain HAVEN WITCH PEAT DOLL+r 3200*3, \
-         Plain LOOM BEACON NOVICE WITCH 0200*7, Plain WITCH CHOIR WISP HUSK+r 0311*3, \
-         Plain WITCH DOLL DOLL HAVEN+r 1200*1, Plain WITCH HAVEN HUSK HUSK 1200*1, \
-         Relic BEACON WISP HUSK WISP+r 1021*3, Relic DOLL HAVEN BEACON PEAT+B 4000*1, \
-         Relic HAVEN BEACON WISP NOVICE+r 2211*2, Relic WISP BEACON PEAT DOLL+B 1021*2, \
-         Relic WISP BEACON WITCH HUSK 0211*9, Relic WITCH HAVEN PEAT WITCH+B 4000*1, \
-         Relic WITCH WITCH HAVEN WISP 2110*4, Sacrifice BEACON HAVEN WISP WITCH 0300*1, \
-         Sacrifice DOLL HAVEN WITCH DOLL+r 1201*1, Sacrifice NOVICE HUSK HAVEN WITCH 2200*2, \
-         Sacrifice WITCH BEACON PEAT DOLL 1210*3, Sacrifice WITCH HAVEN PEAT DOLL+B 4000*1, \
-         Sacrifice WITCH WISP HAVEN MOSS+B 3011*2",
-    ),
-    (
-        6734,
         "DEAD tapping-source",
         "Convoke BEACON WISP NOVICE BEACON+B 2011*12, \
          Convoke BEACON WITCH BEACON BEACON+B 2001*18, Convoke BEACON WITCH PEAT PEAT+B 3001*6, \
@@ -188,22 +162,21 @@ pub const TAPS: &[(u32, &str, &str)] = &[
     (
         6938,
         "STUCK window",
-        "Relic BEACON HUSK WISP HAVEN 1110*4, Relic BEACON WISP HUSK WISP+r 1021*2, \
+        "Relic BEACON HUSK WISP HAVEN 1110*4, Relic BEACON WISP HUSK WISP+r 1021*1, \
          Relic CHOIR HUSK WISP PEAT 1210*2, Relic CHOIR WITCH MOSS WITCH+B 1201*2, \
-         Relic DOLL HAVEN BEACON PEAT+B 4000*1, Relic DOLL PEAT PEAT BEACON+B 2101*5, \
-         Relic DOLL WITCH HAVEN PEAT+r 2301*4, Relic HAVEN BEACON NOVICE WITCH 2301*4, \
-         Relic HAVEN BEACON WISP NOVICE+r 2211*2, Relic LOOM DOLL BEACON HUSK+B 0030*4, \
-         Relic LOOM NOVICE MOSS WISP 0230*5, Relic MOSS BEACON MOSS WITCH+B 1020*2, \
-         Relic MOSS HUSK LOOM PEAT+r 1111*4, Relic NOVICE BEACON HAVEN DOLL+r 0310*2, \
-         Relic NOVICE HUSK BEACON MOSS+r 1210*5, Relic NOVICE MOSS WITCH HAVEN+B 2211*4, \
-         Relic NOVICE WITCH LOOM HUSK+r 0411*4, Relic PEAT BEACON PEAT MOSS+B 1020*4, \
-         Relic PEAT LOOM WISP MOSS+r 0131*6, Relic PEAT MOSS CHOIR WITCH+r 1300*1, \
-         Relic WISP BEACON PEAT DOLL+B 1021*3, Relic WISP BEACON WISP MOSS+B 0130*10, \
-         Relic WISP BEACON WITCH HUSK 0211*5, Relic WISP CHOIR NOVICE BEACON+r 0501*2, \
-         Relic WISP HAVEN WISP NOVICE 2120*8, Relic WISP NOVICE MOSS HAVEN+B 2220*5, \
-         Relic WISP PEAT BEACON BEACON+r 0310*7, Relic WISP WITCH NOVICE HAVEN+r 2501*5, \
-         Relic WITCH BEACON HAVEN BEACON+B 3010*4, Relic WITCH HUSK LOOM WITCH+B 1021*4, \
-         Relic WITCH WITCH HAVEN WISP 2110*2",
+         Relic DOLL PEAT PEAT BEACON+B 2101*5, Relic DOLL WITCH HAVEN PEAT+r 2301*4, \
+         Relic HAVEN BEACON NOVICE WITCH 2301*4, Relic HAVEN BEACON WISP NOVICE+r 2211*1, \
+         Relic LOOM DOLL BEACON HUSK+B 0030*4, Relic LOOM NOVICE MOSS WISP 0230*5, \
+         Relic MOSS BEACON MOSS WITCH+B 1020*2, Relic MOSS HUSK LOOM PEAT+r 1111*4, \
+         Relic NOVICE BEACON HAVEN DOLL+r 0310*2, Relic NOVICE HUSK BEACON MOSS+r 1210*5, \
+         Relic NOVICE MOSS WITCH HAVEN+B 2211*4, Relic NOVICE WITCH LOOM HUSK+r 0411*4, \
+         Relic PEAT BEACON PEAT MOSS+B 1020*4, Relic PEAT LOOM WISP MOSS+r 0131*6, \
+         Relic PEAT MOSS CHOIR WITCH+r 1300*1, Relic WISP BEACON PEAT DOLL+B 1021*2, \
+         Relic WISP BEACON WISP MOSS+B 0130*10, Relic WISP BEACON WITCH HUSK 0211*2, \
+         Relic WISP CHOIR NOVICE BEACON+r 0501*2, Relic WISP HAVEN WISP NOVICE 2120*8, \
+         Relic WISP NOVICE MOSS HAVEN+B 2220*5, Relic WISP PEAT BEACON BEACON+r 0310*7, \
+         Relic WISP WITCH NOVICE HAVEN+r 2501*5, Relic WITCH BEACON HAVEN BEACON+B 3010*4, \
+         Relic WITCH HUSK LOOM WITCH+B 1021*4",
     ),
     (
         6406,
@@ -271,9 +244,7 @@ pub const THREE: &[(u32, &str, &str)] = &[
     (
         6734,
         "DEAD sacrifice",
-        "Delve DOLL BLOOM KILN 0211*2, Plain SEED SIEVE KILN+B 1130*1, \
-         Relic PEAT SPIRE KILN 3000*1, Sacrifice MOSS KILN FEN+B 1020*1, \
-         Sacrifice SPIRE HUSK MOSS+r 0011*1",
+        "Delve DOLL BLOOM KILN 0211*2",
     ),
     (
         6939,
@@ -296,7 +267,6 @@ pub const THREE: &[(u32, &str, &str)] = &[
          Sacrifice LOOM SLUICE WISP+r 2010*4, Sacrifice SIEVE SEED HUSK+B 1021*1, \
          Sacrifice WITCH TOMB LOOM+r 0010*1",
     ),
-    (6734, "DEAD tap", "Delve BEACON WITCH PEAT+r 0012*1"),
     (
         6734,
         "DEAD tapping-source",
@@ -305,8 +275,7 @@ pub const THREE: &[(u32, &str, &str)] = &[
     (
         6763,
         "STUCK window",
-        "Convoke LOOM SEED NOVICE+r 0041*2, Sacrifice LOOM SLUICE WISP+r 2010*2, \
-         Sacrifice MOSS KILN FEN+B 1020*1",
+        "Convoke LOOM SEED NOVICE+r 0041*2, Sacrifice LOOM SLUICE WISP+r 2010*2",
     ),
     (
         6938,
@@ -334,5 +303,68 @@ pub const THREE: &[(u32, &str, &str)] = &[
          Plain LENS CENSER KILN 0101*1, Plain TOMB BLOOM CENSER+r 1210*1, \
          Plain VAULT HUSK SPIRE+r 1201*1, Sacrifice HAVEN NOVICE BLOOM 3000*1, \
          Sacrifice WITCH TOMB SIEVE+r 0130*1",
+    ),
+];
+
+/// A source that turns one mana into one of any colour. Main lists the same losing answers.
+pub const SWAPS: &[(u32, &str, &str)] = &[
+    (
+        6939,
+        "DEAD help",
+        "Convoke MOSS SEED KEY 0031*2",
+    ),
+    (
+        6938,
+        "DEAD play",
+        "Relic MOSS PEAT KEY+r 0210*1",
+    ),
+    (
+        6939,
+        "DEAD sacrificing-source",
+        "Delve KEY CAIRN GROVE+r 1111*2, Delve KEY GROVE CAIRN+B 2102*6, \
+         Plain CAIRN LENS KEY+B 3010*2, Plain CAIRN KEY PEAT 1101*2, \
+         Plain SPIRE PEAT KEY+r 2101*2, Plain KEY CAIRN+B 1011*1, \
+         Sacrifice KEY CAIRN MOSS+B 2100*2",
+    ),
+    (
+        6939,
+        "DEAD source",
+        "Convoke MOSS SEED KEY 0031*2, Convoke MOSS KEY LENS+B 2001*2, \
+         Delve KEY CAIRN GROVE+r 1111*4, Delve KEY CAIRN+B 3001*4, \
+         Delve KEY GROVE CAIRN+B 2102*12, Delve KEY GROVE GROVE+B 1102*3, \
+         Delve KEY SPIRE+B 1002*6, Delve KEY KEY CAIRN 2001*4, Delve KEY KEY PEAT 0011*4, \
+         Delve KEY KEY+B 0101*4, Plain CAIRN LENS KEY+B 3010*5, \
+         Plain CAIRN KEY PEAT 1101*2, Plain SEED KEY CAIRN+B 3030*3, \
+         Plain KEY CAIRN+B 1011*2, Plain KEY MOSS 0010*2, Plain KEY MOSS+B 1000*2, \
+         Plain KEY MOSS+B 1010*2, Plain KEY SEED MOSS+B 2020*1, \
+         Plain KEY SEED KEY+r 0220*2, Plain KEY SEED+B 2010*1, \
+         Plain KEY KEY SPIRE 0010*4, Sacrifice KEY CAIRN MOSS+B 2100*4, \
+         Sacrifice KEY GROVE PEAT+B 2001*4",
+    ),
+    (
+        6938,
+        "STUCK window",
+        "Relic MOSS PEAT KEY+r 0210*1",
+    ),
+];
+/// Of abilities with a cost of their own: the plays no run of listed answers finishes.
+pub const OWN: &[(u32, &str, &str)] = &[
+    (
+        6734,
+        "QUIT window",
+        "Own(SelfSac+Tap) S_CRE NOVICE LENS PEAT+r 1201*2, \
+         Own(SelfSac+Tap) S_CRET BEACON WISP WITCH 0301*1",
+    ),
+    (
+        7090,
+        "STRANDED play",
+        "Own(SelfSac+Tap) S_CRE NOVICE LENS PEAT+r 1201*1, \
+         Own(SelfSac+Tap) S_CRET BEACON WISP WITCH 0301*1",
+    ),
+    (
+        7090,
+        "TRAPPED window",
+        "Own(SelfSac+Tap) S_CRE NOVICE LENS PEAT+r 1201*2, \
+         Own(SelfSac+Tap) S_CRET BEACON WISP WITCH 0301*2",
     ),
 ];

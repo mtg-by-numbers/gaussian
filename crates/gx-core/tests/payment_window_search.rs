@@ -17,6 +17,11 @@
 //! - `STUCK`: at a mana window from which nothing pays, no answer leaves the payment.
 //! - `ENDLESS`: the same, and no run of answers ever leaves the payment. The worst kind: the game
 //!   stands still.
+//! - `TRAPPED`: at a mana window some way pays from, no run of listed answers finishes and no answer
+//!   leaves the payment (#7122).
+//! - `QUIT`: a mana window some way pays from offers to give the payment up, and no source on the
+//!   board costs mana (the engine picks the mana for one, so it may not finish: `TRAPPED`).
+//! - `STRANDED play`: listed and payable, and no run of listed answers finishes it.
 //! - `UNDONE`: a payment some way still finishes is taken back by the engine.
 //! - `FREE`: the engine finishes a payment that nothing pays.
 //! - `DEAD play` and `UNLISTED play`: the priority list itself is wrong about the play. A play
@@ -54,6 +59,8 @@ mod life;
 mod plan;
 #[path = "payment_window_search/after.rs"]
 mod after;
+#[path = "payment_window_search/own.rs"]
+mod own;
 #[path = "payment_window_search/player.rs"]
 mod player;
 
@@ -141,7 +148,7 @@ const CC: Pool = [0, 0, 0, 2];
 
 /// The invented cards: those of `payable_search`, then sources that tap one or two others, of
 /// several colours, of restricted mana, and that cost mana.
-static CARDS: [Card; DRAWN + 10] = [
+static CARDS: [Card; DRAWN + 16] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -256,6 +263,13 @@ static CARDS: [Card; DRAWN + 10] = [
     // The source of [`Mode::Given`].
     card("GIFT", ty::CREATURE, &[Act { tap: true, pay: 0, cost: Cost::None, made: Made::Any(1) }]),
     card("GOLEM", ty::ARTIFACT | ty::CREATURE, &[Act { tap: false, pay: 1, cost: Cost::None, made: Made::Of(G) }]),
+    // The sources of [`own`].
+    card("S_ART", ty::ARTIFACT, &[]),
+    card("S_CRE", ty::CREATURE, &[]),
+    card("S_CRET", ty::CREATURE, &[act(true, Cost::None, C)]),
+    card("S_LANT", ty::LAND, &[act(true, Cost::None, G)]),
+    card("S_ARTL", ty::ARTIFACT, &[act(false, Cost::TwoLife, B)]),
+    card("S_CREZ", ty::CREATURE, &[act(false, Cost::Itself, CC)]),
 ];
 /// "{1}, {T}, `cost`: Add `made`."
 const fn paid(cost: Cost, made: Made) -> Act {
@@ -275,14 +289,15 @@ const fn hurts(made: Pool) -> Act {
         made: Made::Hurts(made),
     }
 }
-/// The cards [`search`] draws from: all but [`TWINS`] and those of [`plan`] and [`given`].
+/// The cards [`search`] draws from: all but [`TWINS`] those of [`plan`] and [`given`], and [`own::SOURCES`].
 const DRAWN: usize = 27;
 /// Creatures of two colours, each of which can help to pay a pip of either.
 const TWINS: [&str; 2] = ["TWIN", "PAIR"];
 
 /// What is paid for: a spell with only its mana, with convoke, with delve, or with "as an
 /// additional cost, sacrifice a creature"; or an ability that also taps an untapped creature, or
-/// under automatic payment one of the last card of the board that sacrifices that card.
+/// under automatic payment one of the last card of the board that sacrifices that card, or
+/// one whose cost has parts of its source's own ([`own`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode {
     Plain,
@@ -297,11 +312,12 @@ enum Mode {
     ByHand,
     /// As [`Self::Given`], for {T} and the sacrifice of a creature: of [`exit`] alone.
     Chosen,
+    Own(own::Own),
 }
 impl Mode {
     /// Restricted mana pays for an ability.
     fn ability(self) -> bool {
-        matches!(self, Mode::Relic) || self.gives()
+        matches!(self, Mode::Relic | Mode::Own(_)) || self.gives()
     }
     /// The ability is one of the last card of the board and can give that card up.
     fn gives(self) -> bool {
@@ -382,6 +398,10 @@ struct Met {
     out: BTreeSet<usize>,
     /// The windows that cannot pay and list no way to leave.
     shut: Vec<(usize, Vec<String>, (String, bool))>,
+    /// The windows some way pays from that list no way to leave, and the questions an answer to
+    /// which finishes the payment.
+    kept: Vec<(usize, Vec<String>, (String, bool))>,
+    paid: BTreeSet<usize>,
     at: usize,
 }
 
@@ -401,6 +421,8 @@ struct Walk<'a> {
     again: bool,
     /// The positions met so far, and what was found at each.
     told: BTreeSet<String>,
+    /// Some run of listed answers finished the payment.
+    paid: bool,
 }
 
 impl Walk<'_> {
@@ -457,14 +479,15 @@ impl Walk<'_> {
     /// The player's position where the engine now asks: `at` and `ask`, or what follows from them
     /// by answers the engine gave itself. `None` when the engine is back at priority.
     fn settle(&mut self, mut spot: Spot, at: At, ask: Ask, path: Vec<String>) -> Option<Node> {
-        // The engine may pay in another way once this player cannot pay in its own.
-        if self.bill.fixed && !self.ends[&(at, ask)] {
-            return None;
-        }
         let over = spot.asked.kind == DecisionKind::Priority;
         // CR 104.3b, 800.4a: who pays the last life has paid, and leaves the game with the spell.
         let last = self.bill.mode == Mode::Life && at.life == 2;
         let paid = over && (self.play.committed(&spot) || last && self.play.seen(&spot).life == 0);
+        self.paid |= paid;
+        // The engine may pay in another way once this player cannot pay in its own.
+        if self.bill.fixed && !self.ends[&(at, ask)] {
+            return None;
+        }
         if over && !paid {
             if self.ends[&(at, ask)] {
                 self.find("UNDONE", (ask, None), &path, "");
@@ -486,7 +509,16 @@ impl Walk<'_> {
         let seen = self.play.seen(&spot);
         // The mana is spent before the rest of the cost is asked for.
         let same = |s: At, q: Ask| {
-            let pool = |p: Pool, now: Pool| if q == Ask::Leg { now } else { p };
+            let pool = |p: Pool, now: Pool| match q {
+                Ask::Leg | Ask::Own(_) => now,
+                _ => p,
+            };
+            // The engine may pay the source's own parts before or after the picks (CR 601.2h).
+            if let Ask::Own(_) = q {
+                let rest = !(1u8 << self.bill.source());
+                return (seen.gone ^ s.gone) & rest == 0
+                    && (seen.tapped ^ s.tapped & !s.gone) & rest == 0;
+            }
             over || seen
                 == Seen {
                     tapped: s.tapped & !s.gone,
@@ -516,6 +548,11 @@ impl Walk<'_> {
                     open.push_back((s2, q2, [&steps[..], &[(s, q, m)]].concat()));
                 }
             }
+        }
+        // After an answer that cannot pay, the engine may refuse a pick the player still has.
+        if !over && self.bill.mode.ability() && self.bill.mode != Mode::Relic {
+            self.find("LOST", (ask, None), &path, "");
+            return None;
         }
         assert!(
             over,
@@ -582,8 +619,12 @@ impl Walk<'_> {
                     self.find("HIDDEN", (ask, Some(m)), &node.path, "");
                 }
             }
-        } else if ask == Ask::Window && list.iter().all(|x| x.0 != Move::Leave) {
-            met.shut.push((id, node.path.clone(), (here.clone(), self.again)));
+        }
+        if ask == Ask::Window && list.iter().all(|x| x.0 != Move::Leave) {
+            let to = if alive { &mut met.kept } else { &mut met.shut };
+            to.push((id, node.path.clone(), (here.clone(), self.again)));
+        } else if ask == Ask::Window && alive && !self.bill.costed() {
+            self.find("QUIT", (ask, None), &node.path, "");
         }
         let mut out = vec![];
         met.at = id;
@@ -595,7 +636,12 @@ impl Walk<'_> {
             } else if let Some((s, q)) = next(m) {
                 let path = [&node.path[..], &[self.bill.say(m)]].concat();
                 self.here = format!("{here}{m:?}");
+                let was = core::mem::take(&mut self.paid);
                 let node = self.settle(spot, s, q, path);
+                if self.paid {
+                    met.paid.insert(id);
+                }
+                self.paid |= was;
                 if node.is_none() {
                     met.out.insert(id);
                 }
@@ -637,6 +683,7 @@ fn walk_as<'a>(bill: Bill<'a>, start: &'a Start, cost: Pips) -> Walk<'a> {
         here: String::new(),
         again: false,
         told: BTreeSet::new(),
+        paid: false,
     };
     let Some(i) = i else {
         if w.ends[&(at, Ask::Window)] {
@@ -655,9 +702,20 @@ fn walk_as<'a>(bill: Bill<'a>, start: &'a Start, cost: Pips) -> Walk<'a> {
         let next = w.visit(node, from, &mut met);
         open.extend(next.into_iter().map(|n| (n, Some(met.at))));
     }
-    let mut out: Vec<usize> = met.out.iter().copied().collect();
-    while let Some(id) = out.pop() {
-        out.extend(met.from[id].iter().copied().filter(|&f| met.out.insert(f)));
+    if w.ends[&(at, Ask::Window)] && !w.paid {
+        w.find("STRANDED", (Ask::Paid, None), &[], "");
+    }
+    for ends in [&mut met.out, &mut met.paid] {
+        let mut open: Vec<usize> = ends.iter().copied().collect();
+        while let Some(id) = open.pop() {
+            open.extend(met.from[id].iter().copied().filter(|&f| ends.insert(f)));
+        }
+    }
+    for (id, path, place) in met.kept {
+        (w.here, w.again) = place;
+        if !met.paid.contains(&id) {
+            w.find("TRAPPED", (Ask::Window, None), &path, "");
+        }
     }
     for (id, path, place) in met.shut {
         (w.here, w.again) = place;
@@ -732,8 +790,8 @@ impl Draw {
 }
 
 /// `n` payments: each a board of one card of each of `from` in some order, one of [`STARTS`], one
-/// of [`MODES`], and one of its [`costs`], which some way pays or the engine lists.
-fn search(n: usize, seed: u64, from: &[&[&str]]) -> (Vec<Finding>, u64) {
+/// of [`MODES`] or with `own` an ability of [`own`], and one of its [`costs`], which some way pays or the engine lists.
+fn search(n: usize, seed: u64, from: &[&[&str]], own: bool) -> (Vec<Finding>, u64) {
     let (mut draw, mut found, mut asked, mut done) = (Draw(seed), vec![], 0, BTreeSet::new());
     while done.len() < n {
         let mut cards: Vec<usize> = vec![];
@@ -744,13 +802,21 @@ fn search(n: usize, seed: u64, from: &[&[&str]]) -> (Vec<Finding>, u64) {
             };
             cards.insert(draw.next(cards.len() + 1), c);
         }
-        let (start, mode) = (draw.next(STARTS.len()), MODES[draw.next(MODES.len())]);
+        let (start, mut mode) = (draw.next(STARTS.len()), MODES[draw.next(MODES.len())]);
+        if own {
+            let source = at(own::SOURCES[draw.next(own::SOURCES.len())]);
+            cards.insert(draw.next(cards.len() + 1), source);
+            mode = Mode::Own(own::Own {
+                tap: draw.next(2) == 0,
+                parts: own::PARTS[draw.next(own::PARTS.len())],
+            });
+        }
         let costs = costs(&cards, &STARTS[start], mode);
         if costs.is_empty() {
             continue;
         }
         let cost = costs[draw.next(costs.len())];
-        if done.insert((cards.clone(), start, mode as u8, cost)) {
+        if done.insert((cards.clone(), start, format!("{mode:?}"), cost)) {
             let w = walk(&cards, &STARTS[start], mode, cost);
             asked += w.asked;
             found.extend(w.found);
@@ -838,7 +904,7 @@ const TAPPED: &[&str] = &[
 /// CR 601.2g, 601.2h, 602.2b, 605.3a, 118.3: any two sources.
 #[test]
 fn two_sources_offer_what_pays() {
-    let (found, asked) = search(500, 1, &[&[], &[]]);
+    let (found, asked) = search(500, 1, &[&[], &[]], false);
     assert!(asked > 1_500, "{asked}");
     hold(&found, known::TWO);
 }
@@ -846,7 +912,7 @@ fn two_sources_offer_what_pays() {
 /// The same (#6734): a source that taps others, among three creatures.
 #[test]
 fn a_source_that_taps_others_offers_what_pays() {
-    let (found, asked) = search(200, 2, &[TAPPERS, TAPPED, TAPPED, TAPPED]);
+    let (found, asked) = search(200, 2, &[TAPPERS, TAPPED, TAPPED, TAPPED], false);
     assert!(asked > 1_500, "{asked}");
     hold(&found, known::TAPS);
 }
@@ -855,11 +921,91 @@ fn a_source_that_taps_others_offers_what_pays() {
 /// nothing pays it, and no run of answers left it.
 #[test]
 fn three_sources_offer_what_pays() {
-    let (mut found, asked) = search(300, 3, &[&[], &[], &[]]);
+    let (mut found, asked) = search(300, 3, &[&[], &[], &[]], false);
     let endless = ["CENSER", "HUSK", "SIEVE"].map(at);
     found.extend(walk(&endless, &STARTS[2], Mode::Relic, (0, 0, 2, 0)).found);
     assert!(asked > 1_500, "{asked}");
     hold(&found, known::THREE);
+}
+
+/// CR 601.2g, 601.2h, 602.2b, 118.3: a payable ability with a cost of its own that is listed can
+/// be finished by some run of listed answers. A listing may offer no play its windows lose.
+#[test]
+fn an_ability_with_a_cost_of_its_own_can_be_finished_when_it_is_listed() {
+    let (mut found, asked) = search(OWN, 31, &[&[], &[], &[]], true);
+    assert!(asked > 1_500, "{asked}");
+    found.extend(costed());
+    found.retain(|f| WAYS.contains(&f.kind));
+    hold(&found, known::OWN);
+}
+/// CR 601.2g, 106.1b: a source that turns one mana into one of any colour is listed for a colour the
+/// payment can still be finished with, and every answer is held to that.
+#[test]
+fn a_source_of_any_colour_that_costs_mana_is_listed_for_one_that_pays() {
+    let mut found = vec![];
+    for from in [&[&["KEY"][..], TO_SWAP][..], &[&["KEY"], TO_SWAP, TO_SWAP]] {
+        found.extend(search(SWAPS, 7, from, false).0);
+    }
+    hold(&found, known::SWAPS);
+}
+/// What makes mana for one.
+const TO_SWAP: &[&str] = &["KEY", "PEAT", "MOSS", "LENS", "GROVE", "SEED", "CAIRN", "SPIRE"];
+/// Payments drawn of each size.
+const SWAPS: usize = 40;
+/// Payments drawn for it.
+const OWN: usize = 1500;
+/// The same for spells and abilities beside a source that costs mana, which the engine picks.
+fn costed() -> Vec<Finding> {
+    let from: [&[&str]; 4] = [COSTED, TO_COSTED, TO_COSTED, TO_COSTED];
+    let mut found = search(COSTED_N, 5, &from, false).0;
+    found.extend(search(COSTED_N, 5, &from, true).0);
+    found
+}
+const COSTED: &[&str] = &["SIEVE", "SLUICE"];
+/// What makes mana for one, and what its mana or itself goes to.
+const TO_COSTED: &[&str] = &["SIEVE", "PEAT", "MOSS", "LEECH", "KILN", "CAIRN", "SPIRE", "CENSER"];
+/// Payments drawn for each.
+const COSTED_N: usize = 150;
+/// What it holds: a play no run of answers finishes, and a window that leaves the seat no way on.
+const WAYS: [&str; 3] = ["STRANDED", "TRAPPED", "QUIT"];
+
+/// One small board for each engine point of the window's judge that the search can see: an engine
+/// wrong in that way has the finding named, and this one has none.
+#[test]
+fn the_board_of_each_wrong_answer_has_none_of_it() {
+    let own = |tap, k: usize| {
+        Mode::Own(own::Own {
+            tap,
+            parts: own::PARTS[k],
+        })
+    };
+    let helped: &[&str] = &["SIEVE", "S_ARTL", "SPIRE", "KILN", "MOSS"];
+    let boards: [(_, &[&str], _, _, _, _); 4] = [
+        ("pay-window-judge-unasked", helped, 0, own(true, 0), (0, 0, 3, 1), "TRAPPED"),
+        ("own-source-never-helps", helped, 0, own(true, 0), (0, 0, 3, 1), "TRAPPED"),
+        (
+            "pay-window-gives-up-unasked",
+            &["S_LANT", "PLINTH", "KILN", "HAVEN"],
+            2,
+            own(false, 7),
+            (0, 2, 1, 0),
+            "QUIT",
+        ),
+        (
+            "pay-window-any-type-will-do",
+            &["KEY", "SEED", "KEY"],
+            0,
+            Mode::Plain,
+            (0, 2, 0, 1),
+            "DEAD",
+        ),
+    ];
+    for (point, cards, start, mode, cost, kind) in boards {
+        let cards: Vec<_> = cards.iter().map(|c| at(c)).collect();
+        let found = walk(&cards, &STARTS[start], mode, cost).found;
+        let n = found.iter().filter(|f| f.kind == kind).count();
+        assert_eq!(n, 0, "{kind} on the board of {point}");
+    }
 }
 
 /// CR 601.2g, 605.3a, 702.51a (#6952): a source given up for mana is listed while a creature
@@ -1003,7 +1149,8 @@ fn mana_made_in_another_order_is_another_position() {
 }
 
 /// The larger search, which holds nothing: prints each finding, the smallest board first. Set
-/// `GX_WINDOW_N`, `GX_WINDOW_SEED` and `GX_WINDOW_CARDS` (cards on a board).
+/// `GX_WINDOW_N`, `GX_WINDOW_SEED` and `GX_WINDOW_CARDS` (cards on a board), and `GX_WINDOW_OWN`
+/// for abilities with a cost of their own.
 #[test]
 #[ignore = "minutes"]
 fn a_larger_search() {
@@ -1018,6 +1165,7 @@ fn a_larger_search() {
         var("GX_WINDOW_N", 5000) as usize,
         var("GX_WINDOW_SEED", 9),
         &any,
+        std::env::var_os("GX_WINDOW_OWN").is_some(),
     );
     found.sort_by_key(|f| (f.kind, f.question, f.board.len() + f.path.len()));
     for f in &found {

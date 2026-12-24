@@ -40,6 +40,8 @@ pub enum Ask {
     Delve(u8),
     /// Which creature to sacrifice or tap for the rest of the cost.
     Leg,
+    /// Which object pays this pick of an ability's own cost ([`super::own`]).
+    Own(u8),
     Paid,
 }
 
@@ -71,6 +73,11 @@ pub struct Bill<'a> {
 impl Bill<'_> {
     pub fn all(&self) -> std::ops::Range<u8> {
         0..self.cards.len() as u8
+    }
+    /// Whether a mana ability on the board costs mana.
+    pub fn costed(&self) -> bool {
+        let acts = |&c: &usize| CARDS[c].acts.iter().any(|a| a.pay != 0);
+        self.cards.iter().any(acts)
     }
     pub fn act(&self, p: u8, i: u8) -> &'static Act {
         &CARDS[self.cards[usize::from(p)]].acts[usize::from(i)]
@@ -253,7 +260,9 @@ impl Bill<'_> {
                 }
                 // The source a cost gives up is still there to be given up (CR 118.3, 601.2h).
                 let there = self.mode != Mode::Given || at.gone >> (self.cards.len() - 1) & 1 == 0;
-                if self.pays(at) && there {
+                if let (true, Mode::Own(o)) = (self.pays(at), self.mode) {
+                    out.extend(self.own_begun(at, o).map(|(s, q)| (Move::Done, s, q)));
+                } else if self.pays(at) && there {
                     let more = matches!(self.mode, Mode::Sacrifice | Mode::Relic);
                     out.push((Move::Done, at, if more { Ask::Leg } else { Ask::Paid }));
                 }
@@ -367,6 +376,7 @@ impl Bill<'_> {
                     ));
                 }
             }
+            Ask::Own(k) => out = self.own_moves(at, k),
             Ask::Leg if self.mode == Mode::Sacrifice => {
                 for q in self.payers(at, CREATURE) {
                     let s = At {
@@ -469,7 +479,7 @@ impl Bill<'_> {
             Ask::Colour(..) => "colour",
             Ask::Convoke(_) => "convoke",
             Ask::Delve(_) => "delve",
-            Ask::Leg => "leg",
+            Ask::Leg | Ask::Own(_) => "leg",
             Ask::Paid => "play",
         }
     }
