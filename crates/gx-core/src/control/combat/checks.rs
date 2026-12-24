@@ -84,6 +84,51 @@ struct Row {
     tapped: bool,
 }
 
+/// What a creature blocks already. A cost to block is the creature's, so each effect counts once for
+/// it, however many attackers it blocks (CR 509.1d).
+#[derive(Clone, Copy)]
+pub(super) struct Blocking {
+    any: bool,
+    /// The controllers of the attackers it blocks, a bit each.
+    ctls: u8,
+}
+
+impl Blocking {
+    pub(super) const NOTHING: Self = Self {
+        any: false,
+        ctls: 0,
+    };
+
+    /// What the creature `b` blocks by the first `n` block pairs.
+    pub(super) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        b: &Unit,
+        n: usize,
+    ) -> Self {
+        let mut out = Self::NOTHING;
+        // Engine point (CR 509.1d): wrong, the cost is paid for each attacker it blocks.
+        if b.status & status::BLOCKING == 0 || gx_state::mutant::on("block-cost-per-attacker") {
+            return out;
+        }
+        for p in 0..n {
+            let Some(pr) = super::pair(cx.g, p) else {
+                break;
+            };
+            let row = super::row(cx.g, usize::from(pr.blocker));
+            if row.is_none_or(|r| r.obj != b.obj.to_u32()) {
+                continue;
+            }
+            out.any = true;
+            let slot = super::row(cx.g, usize::from(pr.attacker))
+                .map(|r| usize::from(ObjRef::from_u32(r.obj).slot));
+            if let Some(a) = slot.and_then(|s| super::unit(cx, s)) {
+                out.ctls |= 1u8.checked_shl(u32::from(a.controller)).unwrap_or(0);
+            }
+        }
+        out
+    }
+}
+
 /// Active combat checks collected from the battlefield for one declaration step.
 pub(super) struct Active {
     rows: [Row; MAX_ACTIVE],
@@ -349,8 +394,9 @@ impl Active {
         total
     }
 
-    /// Total mana cost for blocker `b` to block attacker `a` (CR 509.1d).
-    pub(super) fn block_cost(&self, b: &Unit, a: &Unit) -> Pips {
+    /// The mana it costs blocker `b` to block attacker `a` on top of what it blocks already
+    /// (CR 509.1d).
+    pub(super) fn block_cost(&self, b: &Unit, a: &Unit, held: Blocking) -> Pips {
         if !self.block_costs {
             return [0; 8];
         }
@@ -361,8 +407,11 @@ impl Active {
             }
             let hit = match row.check.scope {
                 Scope::BlockingThis => a.obj.slot == row.slot,
-                Scope::BlockingYours => a.controller == row.ctl,
-                other => matches_creature(other, row.slot, row.attached, row.ctl, b),
+                Scope::BlockingYours => {
+                    let paid = held.ctls.checked_shr(u32::from(row.ctl)).unwrap_or(0) & 1 != 0;
+                    a.controller == row.ctl && !paid
+                }
+                other => !held.any && matches_creature(other, row.slot, row.attached, row.ctl, b),
             };
             if hit {
                 add_pips(&mut total, &row.check.pips);
@@ -653,7 +702,8 @@ pub(super) fn declared_block_cost<
         if b.controller != seat {
             continue;
         }
-        let cost = active.block_cost(&b, &a);
+        let held = Blocking::of(cx, &b, p);
+        let cost = active.block_cost(&b, &a, held);
         add_pips(&mut total, &cost);
     }
     total

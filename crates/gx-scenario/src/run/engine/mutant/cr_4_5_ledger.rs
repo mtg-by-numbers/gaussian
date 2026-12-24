@@ -24,6 +24,9 @@ group! {
     /// A block whose cost was paid in full is rolled back as if it could not
     /// be paid (CR 509.1f).
     BlockPaidRolledBack,
+    /// A creature that blocks two attackers pays its cost to block for each of
+    /// them (CR 509.1d).
+    BlockCostPerAttacker,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -33,6 +36,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BlockNoManaWindow, "block-mana-window-skipped"),
     (M::BlockCostUnpaid, "block-cost-unpaid"),
     (M::BlockPaidRolledBack, "block-paid-rolled-back"),
+    (M::BlockCostPerAttacker, "block-cost-per-attacker"),
 ];
 
 /// No row is rule-wide: each is claim-scoped to its scenarios.
@@ -62,6 +66,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["block-cost-does-not-force-payment-for-requirement"],
     ),
     (M::BlockPaidRolledBack, &["509.1f"], &["block-cost-requires-mana-to-block"]),
+    (
+        M::BlockCostPerAttacker,
+        &["509.1d"],
+        &[
+            "a-creature-that-blocks-two-attackers-pays-its-cost-to-block-once",
+            "a-cost-to-block-one-player-s-creatures-is-paid-once-for-each-blocker",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks (the rule-map Home column).
@@ -72,6 +84,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlockNoManaWindow, "gx-core::control::combat::pay"),
     (M::BlockCostUnpaid, "gx-core::control::combat::pay"),
     (M::BlockPaidRolledBack, "gx-core::control::combat::pay"),
+    (M::BlockCostPerAttacker, "gx-core::control::combat::checks"),
 ];
 
 /// The `after` hook reads the slots as they were.
