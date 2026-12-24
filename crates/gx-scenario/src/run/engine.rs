@@ -639,6 +639,8 @@ macro_rules! each {
 mod core_engine;
 mod reimport;
 #[cfg(test)]
+mod saved_choice_tests;
+#[cfg(test)]
 mod undo_tests;
 
 impl CoreEngine {

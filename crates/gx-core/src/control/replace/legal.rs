@@ -150,7 +150,7 @@ fn against_protection<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     f: FrameRef,
     e: &gx_state::store::d07_replacement::ReplEntry,
 ) -> Result<bool, StepError> {
-    if e.shield != repl_index::NIL || !repl::protection::matters(e) {
+    if e.shield != repl_index::NIL || !repl::protection::matters(&mut *cx.g, e) {
         return Ok(false);
     }
     let mut rows = repl::take_rows(&mut cx.env.derive.work)

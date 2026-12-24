@@ -303,8 +303,17 @@ fn protected<G: EmitStore + Source + ?Sized>(
         return Ok(Prot::No);
     }
     let (ap, rs) = (rows.applied_of(cursor), rows.rows());
-    let cand = protection::rivals(idx, &probe(g, pcx.prog, idx, ch, ev, &ap, rs));
+    let all = probe(g, pcx.prog, idx, ch, ev, &ap, rs);
+    let mut cand = protection::rivals(g, idx, &all);
+    if let Some(c) = chosen {
+        protection::asked_before(g, idx, &all, c.entry, &mut cand);
+    }
     if repl_index::is_empty(&cand) {
+        if let Some(i) = protection::unasked(g, idx, &all) {
+            *chosen = None;
+            apply_one(g, (idx, ch), rows, (cursor, i, 0), shuf)?;
+            return Ok(Prot::Done);
+        }
         rows.remove(cursor);
         rows.result |= result::PREVENTED;
         *chosen = None;
