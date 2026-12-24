@@ -317,7 +317,6 @@ const SHAPES: &[u64] = &[
 /// window lists the answers that finish that payment.
 #[rustfmt::skip]
 const KNOWN: &[(u64, &str, &str, u32)] = &[
-    (24, "UNDER", "0f5a3a09-2f07-4774-9e0f-e99d9a444166", 6406),
     (5263, "UNDONE", "9c44e556-4c7a-48bf-a108-c584f69c2cfa", 6746),
     (6640, "UNDONE", "1ea4f882-6872-4d9e-9532-5ba2bf848d00", 6746),
     (6640, "UNDONE", "0068f8c1-d1a2-4f7b-b39f-963acb2c023b", 6746),

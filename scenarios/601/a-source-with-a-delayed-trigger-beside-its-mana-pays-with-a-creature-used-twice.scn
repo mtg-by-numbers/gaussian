@@ -1,0 +1,34 @@
+# An artifact is tapped and exiled for {U}, and its ability also sets up a delayed trigger for the
+# next spell of its player. It makes no mana and waits for priority (CR 603.3, 603.7), so the {U}
+# counts. A creature makes three mana for {B}, {T} and a discard, and is given up for one more
+# after that (CR 601.2g): five mana in all, and not six.
+scenario a-source-with-a-delayed-trigger-beside-its-mana-pays-with-a-creature-used-twice
+cites 601.2g 605.3b
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Card B" oracle 85573cba-07ae-4421-a167-a8569f85c0f7
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card D" oracle 566533af-5e67-463f-ac33-dfcf1ec735c9
+def "Card E" oracle 445bb343-9758-459b-970f-47f1705f1e55
+def "Card F" oracle 0e2575be-c596-4c8c-bf07-7941ca065721
+def "Card G" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card A" as @b0
+card p1 battlefield "Card B" as @b1
+card p1 battlefield "Card C" as @b2
+card p1 battlefield "Card D" as @b3
+card p1 hand "Card E" as @five
+card p1 hand "Card F" as @six
+card p1 hand "Card G" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @five
+not-castable @six

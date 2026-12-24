@@ -41,6 +41,7 @@ const WALK: &[&str] = &[
     "forage-mana-uncounted",
     "hand-leg-keeps-one-more",
     "life-spent-on-mana-that-cannot-pay",
+    "move-self-mana-potential-ignored",
     "multi-unit-helper-unpaired",
     "outer-source-always-a-helper",
     "outer-source-offered",

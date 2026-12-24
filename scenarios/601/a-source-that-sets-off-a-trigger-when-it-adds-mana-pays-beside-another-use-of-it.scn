@@ -1,0 +1,28 @@
+# A creature is tapped and exiles a card from its player's graveyard for {R}, with a "when you do"
+# ability. That one waits until a player would get priority, so nothing it does is felt while a
+# cost is paid (CR 603.3, 603.12): the mana counts. Another creature is tapped for {G} and given
+# up for one mana, which puts the card there, and the first is given up last: four mana (CR
+# 601.2g). An artifact with improvise pays for one more. (#6406)
+scenario a-source-that-sets-off-a-trigger-when-it-adds-mana-pays-beside-another-use-of-it
+cites 601.2g 605.3b
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle c1e456b6-5d2b-4c42-9464-54a8f9f8f3ba
+def "Card B" oracle f35aa497-bd0f-4642-8713-820b9f014da5
+def "Card C" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Card D" oracle 55f7b005-31ea-4865-a8f3-460d15bed795
+
+[setup]
+card p1 battlefield "Card A" as @b0
+card p1 battlefield "Card B" as @b1
+card p1 battlefield "Card C" as @b2
+card p1 hand "Card D" as @five
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @five

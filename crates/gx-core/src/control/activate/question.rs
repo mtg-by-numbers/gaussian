@@ -31,6 +31,7 @@ use super::{ability_of, each, flag, flex, frame_ability, mana_mask, try_ready};
 use crate::judge::{Fee, How, NO_LIMIT, OBJS, Take, Use, Yield};
 use crate::mana;
 
+mod after;
 mod comes;
 
 /// The own cost of the activation in frame `f`, at its mana window: nothing of it is paid yet.
@@ -453,10 +454,16 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         None if count => counted::amount(cx, (seat, slot), ab).map(|y| (y, 0)),
         known => known,
     };
-    // It adds nothing by the count now (CR 106.5).
-    if count && known.is_some_and(|(y, _)| y.units() == 0) {
-        return Ok(());
-    }
+    // It adds nothing now (CR 106.5): no use, unless its cost or its tap could help another.
+    let known = if known.is_some_and(|(y, _)| y.units() == 0) {
+        let bare = ab.cost == [0; 8] && ab.costs.iter().all(|l| condition(l.kind));
+        if count || bare && !conditional(cx) {
+            return Ok(());
+        }
+        None
+    } else {
+        known
+    };
     let Some((add, hurts)) = known else {
         a.left |= left::AMOUNT;
         return Ok(());
@@ -716,13 +723,24 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     let src = (chosen_ty(cx, slot), snow);
     let (mut cells, mut hurts) = ([0u32; unit::CELLS], 0u16);
+    let (mut adds, mut only) = (false, None);
     for &op in ab.effect.ops {
         match yield_chosen(op, ab.effect.consts, src) {
-            Some(w) => mana::merge(&mut cells, w),
+            Some(w) => {
+                adds = true;
+                mana::merge(&mut cells, w);
+            }
             None if op.is(Opcode::Ret) => {}
+            // An amount that is counted, or a type not chosen.
+            None if op.is(Opcode::AddMana) => return Ok(None),
             None => match lost(op, ab.effect.consts) {
                 Some(n) => hurts = hurts.saturating_add(n),
-                None => return Ok(None),
+                None => {
+                    let prog = cx.env.derive.prog;
+                    if !*only.get_or_insert_with(|| after::only(prog, ab)) {
+                        return Ok(None);
+                    }
+                }
             },
         }
     }
@@ -735,7 +753,9 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         hurts = u16::MAX;
     }
     let [a, b, rest @ ..] = cells;
-    let whole = a != 0 && rest.iter().all(|&c| c == 0);
+    // One that adds none of any type is a whole answer too (CR 106.5).
+    let none = adds && hurts == 0 && cells.iter().all(|&c| unit::count(c) == 0);
+    let whole = none || a != 0 && rest.iter().all(|&c| c == 0);
     let add = Yield {
         words: [a, b],
         ..Yield::default()
