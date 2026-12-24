@@ -29,6 +29,7 @@ const WALK: &[&str] = &[
     "cast-cost-leg-asks-one-walk",
     "coupled-bundle-pair-first-only",
     "coupled-bundles-first-only",
+    "coupled-counted-adds-one",
     "coupled-filter-first-colour-only-n",
     "coupled-filter-life-ignored",
     "coupled-filter-tap-only",
@@ -53,6 +54,7 @@ const WALK: &[&str] = &[
     "pay-window-short-walk-unsaid",
     "pay-window-tapped-helper-is-gone",
     "pay-window-tapped-source-is-gone",
+    "potential-counted-adds-one",
     "potential-each-alts-unread",
     "sac-leg-takes-coupled-source",
     "sac-outlet-spends-self-sac-source",
@@ -288,7 +290,8 @@ fn yes(a: Result<Asked, Skip>, purse: &mut Purse) -> bool {
 }
 
 /// Whether the cast of face `face` of the card in `slot` can be paid, its cost paid either way; a
-/// spell with `{X}` in its mana cost at that cost only, at the total `at` the listing found.
+/// spell with `{X}` in its mana cost at that cost only, at the total `at` the listing found; the mana
+/// abilities read on `board`.
 #[cold]
 #[inline(never)]
 pub(in crate::control) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -296,19 +299,18 @@ pub(in crate::control) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     seat: u8,
     (slot, face): (u16, u8),
     at: Option<&Pips>,
-    _: cast::Unmoved,
+    board: cast::Reads,
 ) -> bool {
-    let q = (slot, face, false, at.copied());
+    let q = (slot, face, board.moved(), at.copied());
     if let Some(said) = cx.env.judge.said(&q) {
         return said;
     }
-    let c = code(class::CAST, cast::operand(slot, face, 0));
     let Ok(mut purse) = Purse::new(cx, seat) else {
         return false;
     };
     // A spell with `{X}` is asked about at that total only.
     let said = (0..if at.is_some() { 1 } else { 2 }).any(|way| {
-        let a = play(cx, seat, c, way);
+        let a = super::listed::cast(cx, seat, ((slot, face), way), board.moved());
         yes(a.map(|a| at.map_or(a, |t| a.at_total(*t))), &mut purse)
     });
     cx.env.judge.keep(q, said);

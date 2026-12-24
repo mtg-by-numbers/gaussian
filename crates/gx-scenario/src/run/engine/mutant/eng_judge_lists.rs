@@ -17,9 +17,17 @@ group! {
     /// A cast that is begun goes the other way to pay it where one walk does not find the mana for
     /// its mana cost, though the listing offered it for that (wrong, CR 118.9, 601.2b).
     AnnouncedJudgeUnasked,
+    /// A higher X is offered on the mana alone, though the spell also pays X life or X cards (CR
+    /// 107.3a, 118.3, 119.4 broken).
+    AnnouncedXOfOwnCostUnread,
+    /// A higher X is offered though what its targets add to the cost is not told (CR 601.2f broken).
+    AnnouncedTaxedTargetsUnread,
     /// A source that is tapped for mana and could then be sacrificed for more is counted for one of
     /// them, and nothing says that the count is short (CR 601.2g, 605.3a broken).
     ShortCountUnsaid,
+    /// The judge is asked for a spell with `{X}` at X = 0, also where no target fits that X
+    /// (CR 107.3a, 601.2c broken).
+    ListingJudgeForNoX,
     /// The judge is asked for the full price of a spell that a target makes cheaper (CR 601.2f, 601.2g
     /// broken).
     ListingJudgeToldNoReduction,
@@ -29,6 +37,11 @@ group! {
     /// The creatures that could help to pay stand behind the mana abilities in the judge's question, not
     /// each beside its own, and it does not know the answer (CR 601.2g, 702.51a broken).
     ListingJudgeHelpLeftApart,
+    /// The judge reads the board of a cast with the card still in the hand (CR 601.2a, 601.2g
+    /// broken).
+    ListingJudgeReadsInHand,
+    /// It reads only what the cost of the spell itself takes so (CR 601.2a, 601.2g, 601.2h broken).
+    ListingJudgeOwnCostInHand,
     /// The mana window hides a source every way to pay needs, because one walk counts it as
     /// needed elsewhere (wrong, CR 601.2g, 601.2h, 602.2b).
     PayWindowJudgeUnasked,
@@ -81,10 +94,15 @@ pub const POINTS: &[(M, &str)] = &[
         "listing-unready-source-is-never-ready",
     ),
     (M::AnnouncedJudgeUnasked, "announced-judge-unasked"),
+    (M::AnnouncedXOfOwnCostUnread, "announced-judge-x-of-its-own-cost-unread"),
+    (M::AnnouncedTaxedTargetsUnread, "announced-judge-taxed-targets-unread"),
     (M::ShortCountUnsaid, "tap-then-sac-short-count-unsaid"),
+    (M::ListingJudgeForNoX, "listing-judge-asked-for-no-x"),
     (M::ListingJudgeToldNoReduction, "listing-judge-told-no-target-reduction"),
     (M::ListingJudgeFirstTakesAll, "listing-judge-first-takes-all"),
     (M::ListingJudgeHelpLeftApart, "listing-judge-help-left-apart"),
+    (M::ListingJudgeReadsInHand, "listing-judge-reads-in-hand"),
+    (M::ListingJudgeOwnCostInHand, "listing-judge-own-cost-in-hand"),
     (M::PayWindowJudgeUnasked, "pay-window-judge-unasked"),
     (M::PayWindowGivesUpUnasked, "pay-window-gives-up-unasked"),
     (
@@ -140,10 +158,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-forage-takes-a-card-given-up-for-the-mana-of-another-source"],
     ),
     (
+        M::AnnouncedXOfOwnCostUnread,
+        &["118.3"],
+        &["an-x-that-its-own-life-cost-leaves-no-mana-for-is-not-offered"],
+    ),
+    (
+        M::AnnouncedTaxedTargetsUnread,
+        &["601.2f"],
+        &["an-x-whose-last-target-costs-more-than-all-the-mana-is-not-offered"],
+    ),
+    (
         M::AnnouncedJudgeUnasked,
         &["601.2g"],
-        &["a-spell-with-another-cost-is-paid-by-the-mana-cost-only-one-choice-of-taps-makes",
-          "a-kicker-is-paid-by-one-choice-of-taps-at-the-price-its-target-gives-the-spell"],
+        &["a-spell-with-another-cost-is-paid-by-the-mana-cost-only-one-choice-of-taps-makes", "a-value-of-x-only-one-choice-of-taps-pays-for-can-be-announced",
+          "a-value-of-x-is-paid-by-one-choice-of-taps-at-the-price-its-target-gives-it", "a-kicker-is-paid-by-one-choice-of-taps-at-the-price-its-target-gives-the-spell"],
     ),
     (
         M::ListingJudgeToldNoReduction,
@@ -159,6 +187,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ListingJudgeHelpLeftApart,
         &["601.2g"],
         &["a-spell-with-convoke-is-a-cast-where-only-one-order-of-the-mana-abilities-pays"],
+    ),
+    (
+        M::ListingJudgeForNoX,
+        &["118.3"],
+        &["a-spell-whose-target-needs-more-x-than-any-payment-is-not-offered"],
+    ),
+    (
+        M::ListingJudgeReadsInHand,
+        &["601.2g"],
+        &["a-count-of-the-hand-is-read-without-the-spell-when-its-cost-taps-four-permanents"],
+    ),
+    (
+        M::ListingJudgeOwnCostInHand,
+        &["601.2g"],
+        &[
+            "a-creature-with-less-power-once-the-spell-has-left-the-hand-is-not-given-up-for-its-cost",
+            "a-power-that-counts-the-hand-is-read-with-the-spell-on-the-stack-where-no-source-has-a-condition",
+        ],
     ),
     (
         M::ShortCountUnsaid,
@@ -232,10 +278,15 @@ pub const HOMES: &[(M, &str)] = &[
         M::ListingUnreadySourceIsNeverReady,
         "gx-core::control::activate::costs",
     ),
+    (M::ListingJudgeForNoX, "gx-core::control::cast::list_help"),
     (M::ListingJudgeToldNoReduction, "gx-core::control::cast::list_help"),
     (M::ListingJudgeFirstTakesAll, "gx-core::control::question::listing"),
     (M::ListingJudgeHelpLeftApart, "gx-core::control::question"),
+    (M::ListingJudgeReadsInHand, "gx-core::control::question::listed"),
+    (M::ListingJudgeOwnCostInHand, "gx-core::control::cast::question::listed"),
     (M::AnnouncedJudgeUnasked, "gx-core::control::question::ask"),
+    (M::AnnouncedXOfOwnCostUnread, "gx-core::control::cast::announce"),
+    (M::AnnouncedTaxedTargetsUnread, "gx-core::control::cast::costmods"),
     (
         M::ShortCountUnsaid,
         "gx-core::control::activate::potential::slot",

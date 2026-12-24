@@ -38,7 +38,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
-use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, question};
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, abandon, ask, blight_leg, costs, kick};
 use crate::control::activate::{Met, SLOT_WORDS, pays_for_taps, try_potential_into_without_life};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -385,7 +385,7 @@ fn pay_first_tap<
         super::list_help::pay_first::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, id, spell)?
             && (tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (false, true))?
                 // With `{X}` the total asked for is not known here: the walk decides.
-                || (spell.x == 0 && judged(cx, memo, seat, id)));
+                || (spell.x == 0 && judged(cx, memo, seat, id, (spell, false))?));
     if !ok {
         memo.set_paid(id.1, id.2, false);
     }
@@ -414,7 +414,7 @@ pub(super) fn check_tap<
     let id = (slot, card, face);
     Ok(
         tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (command, printed_cost))?
-            || (printed_cost && spell.x == 0 && judged(cx, memo, seat, id)),
+            || (printed_cost && spell.x == 0 && judged(cx, memo, seat, id, (spell, command))?),
     )
 }
 
@@ -432,9 +432,25 @@ fn judged<
     memo: &mut super::Listing<MODS, FLEX>,
     seat: u8,
     id: (u16, u16, u8),
-) -> bool {
-    let leave = memo.unmoved(cx);
-    leave.is_some_and(|m| question::ask::cast(cx, seat, (id.0, id.2), None, m))
+    (spell, command): (&Spell<'_>, bool),
+) -> Result<bool, StepError> {
+    if memo.asks(cx, (seat, id.0, id.2), None) {
+        return Ok(true);
+    }
+    // CR 601.2f: the price a target gives it, which is not the one asked for above.
+    if MODS && memo.active.is_none() {
+        let a = memo.active.insert(super::costmods::Active::NONE);
+        super::costmods::Active::collect(cx, seat, a)?;
+    }
+    if !MODS || !memo.active.as_ref().is_some_and(|a| a.by_targets().1) {
+        return Ok(false);
+    }
+    let opt = super::costmods::PayOpt {
+        command,
+        judge: true,
+        ..super::costmods::PayOpt::PRINTED
+    };
+    super::costmods::eased::pays(cx, memo, seat, id, spell, (opt, true))
 }
 
 /// Whether a required additional [`leg::TAP_UNTAPPED`] leg on `(card, face)`

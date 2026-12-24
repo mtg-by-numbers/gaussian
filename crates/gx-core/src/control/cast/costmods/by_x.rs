@@ -52,6 +52,12 @@ impl XTop {
         x <= self.most && (usize::from(x) >= EACH || self.short >> x & 1 == 0)
     }
 
+    /// With X = `x`, found payable another way.
+    pub(in crate::control::cast) fn and(mut self, x: u16) -> Self {
+        self.short &= !1u64.checked_shl(u32::from(x)).unwrap_or(0);
+        self.with(x)
+    }
+
     /// With X = `x`, found payable another way, and nothing above it that was not.
     pub(in crate::control::cast) fn with(self, x: u16) -> Self {
         if x <= self.most {
@@ -152,6 +158,11 @@ impl ByX {
     pub(in crate::control::cast) fn at(&self, x: u8) -> Mods {
         let at = self.at.get(usize::from(x.min(self.n)));
         at.copied().unwrap_or_default()
+    }
+
+    /// The modifiers at any X = `x`.
+    pub(in crate::control::cast) fn at_wide(&self, x: u16) -> Mods {
+        self.at(u8::try_from(x).unwrap_or(u8::MAX))
     }
 
     /// The modifiers at X = `n` and above.

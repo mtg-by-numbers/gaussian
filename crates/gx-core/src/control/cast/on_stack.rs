@@ -167,3 +167,30 @@ pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         .with_seat(seat);
     Some((h, cx.emit_with(&ev, &[]).map(|_| true)))
 }
+
+/// What `read` says with face `face` of the card in `slot` on the stack as `seat`'s spell, taken
+/// back after (CR 601.2a, 601.2e); `None` when the card could not be moved.
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn with<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    R,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, seat, face): (u16, u8, u8),
+    read: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> R,
+) -> Result<Option<R>, StepError> {
+    let card = cx.g.regions().slots.get(usize::from(slot));
+    let card = card.map_or(0, |s| s.card);
+    let routine = cx.env.derive.prog.spell(card, face);
+    let routine = routine.map_or(0, |s| s.routine);
+    let Some((h, moved)) = put(cx, (slot, seat), (routine, face)) else {
+        return Ok(None);
+    };
+    let said = matches!(moved, Ok(true)).then(|| read(cx));
+    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    Ok(said)
+}

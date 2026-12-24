@@ -1,0 +1,35 @@
+# CR 601.2g, 601.2h: a spell (Oracle id 8dd5b7d5-3d92-40e2-9572-bf70ae591bed) costs the sacrifice of a
+# creature with power 4 or greater beside {2}{G}{G}. The power of the one creature that could be
+# given up is the number of cards in hand: four with the spell, three once it is on the stack. What
+# makes the mana has no condition, so nothing but the cost itself reads the hand. It is no cast; a spell
+# that costs {G} is one.
+scenario a-power-that-counts-the-hand-is-read-with-the-spell-on-the-stack-where-no-source-has-a-condition
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast cost mana oracle
+def "Card A" oracle ddd053ea-5b91-4def-a003-2e297a170d99
+def "Card B" oracle 152e7e91-4eda-4e72-a9fb-bd5cb2e68239
+def "Card C" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card D" oracle 2876e74f-a242-4995-9702-0b737a1ab67a
+def "Card E" oracle 8dd5b7d5-3d92-40e2-9572-bf70ae591bed
+def "Card F" oracle 99545320-b6ad-4caf-b29a-47f637395ef7
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Card D" as @d
+card p1 hand "Card E" as @s
+card p1 hand "Filler Card" as @h1
+card p1 hand "Filler Card" as @h2
+card p1 hand "Card F" as @low
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @s
+castable @low

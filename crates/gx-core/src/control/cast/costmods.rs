@@ -649,6 +649,8 @@ pub(super) struct PayOpt {
     /// may have (CR 601.2c, 700.2h).
     pub branch: eased::Branch,
     pub mode: Option<u32>,
+    /// Only the payment judge is asked, for a cost the count over the sources does not hold.
+    pub judge: bool,
 }
 
 impl PayOpt {
@@ -659,6 +661,7 @@ impl PayOpt {
         printed_cost: true,
         branch: eased::Branch::Printed,
         mode: None,
+        judge: false,
     };
 }
 
@@ -813,10 +816,12 @@ pub(super) fn pays_as<
         own,
     );
     let skip_memo = opt.command
+        || opt.judge
         || (has_casting && super::delve::delves_from_yard(cx, seat, (slot, card, face)))
         || (!opt.printed_cost && !gx_state::mutant::on("other-ways-answer-kept"))
         || memo.active.as_ref().is_some_and(Active::per_zone);
     if FLEX
+        && !opt.judge
         && opt.face_down.is_none()
         && opt.printed_cost
         && let Some(ok) = super::flex::listing_pays_granted(
@@ -873,8 +878,9 @@ fn pays_total<
 ) -> Result<bool, StepError> {
     let (slot, card, face, grants) = at;
     let printed = opt.face_down.is_none() && has_casting;
-    Ok(memo.pays_at(cx, seat, total, admit)?
-        || ((printed || grants != 0)
+    Ok((!opt.judge && memo.pays_at(cx, seat, total, admit)?)
+        || (!opt.judge
+            && (printed || grants != 0)
             && super::convoke::pays_slow_granted(
                 cx,
                 (seat, Some(slot)),

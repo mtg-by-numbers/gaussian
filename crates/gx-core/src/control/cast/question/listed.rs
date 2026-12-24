@@ -13,7 +13,7 @@ use gx_state::zone;
 use super::super::super::question::{Asked, Skip, left};
 use super::super::super::{Ctx, GameStore, admit, commander};
 use super::super::costmods::eased::Price;
-use super::super::{convoke, costmods, mode_cost, origin, required_cost, total};
+use super::super::{convoke, costmods, mode_cost, on_stack, origin, required_cost, total};
 
 /// Casting records that are another way to cast the card: they only add to what can be paid.
 const OTHER_WAY: u32 = record::FLASHBACK
@@ -24,11 +24,12 @@ const OTHER_WAY: u32 = record::FLASHBACK
     | record::YARD_COST;
 
 /// The cast of face `face` of the card in `slot`, where it is, its cost paid the `way`-th way, at
-/// the price that targets like `price` make, if the caller says.
+/// the price that targets like `price` make, if the caller says; with `moved`, what its own cost
+/// takes is read once the card is on the stack (CR 601.2a, 601.2h).
 pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (slot, face, way): (u16, u8, u8),
+    ((slot, face), way, moved): ((u16, u8), u8, bool),
     price: Option<Price>,
     a: &mut Asked,
 ) -> Result<(), Skip> {
@@ -70,17 +71,24 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     } else {
         0
     };
-    priced(cx, seat, (slot, card, face), (&spell, tax, price), own, a)
+    priced(
+        cx,
+        seat,
+        (slot, card, face),
+        (&spell, tax, price),
+        (own, moved),
+        a,
+    )
 }
 
 /// The total of `spell`, `tax` more, as `costmods::pays_with` locks it (CR 601.2f, 903.8, 118.7),
-/// the part `own` of its cost, and what helps to pay it.
+/// the part `own` of its cost, read with the card on the stack if `moved`, and what helps to pay it.
 pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, card, face): (u16, u16, u8),
     (spell, tax, price): (&Spell<'_>, u8, Option<Price>),
-    own: Option<Leg>,
+    (own, moved): (Option<Leg>, bool),
     a: &mut Asked,
 ) -> Result<(), Skip> {
     let mut mods = costmods::Active::NONE;
@@ -107,8 +115,17 @@ pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let t = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
     a.set_total(t, admit::listing_spell(cx, (card, face), None));
     if let Some(l) = own {
-        let o = at(cx.g, slot);
-        super::own(cx, seat, o, &l, a)?;
+        let mut read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+            let o = at(cx.g, slot);
+            super::own(cx, seat, o, &l, a)
+        };
+        // Engine point (wrong): what the cost takes is read with the card still in the hand.
+        if moved && !gx_state::mutant::on("listing-judge-own-cost-in-hand") {
+            let there = on_stack::with(cx, (slot, seat, face), read)?;
+            there.ok_or(Skip::NoPlay)??;
+        } else {
+            read(cx)?;
+        }
     }
     let tp = convoke::TapPay(card, face, true, grants);
     super::help(cx, seat, (slot, tp), a)

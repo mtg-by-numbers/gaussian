@@ -1,0 +1,38 @@
+# A spell costs {X}{B} and, as an additional cost, X life: the one announced X is paid in both (CR
+# 107.3a, 118.3, 119.4). The caster has 1 life. The only {B} costs 1 life (a land), another land makes {U} or
+# {R} for 1 life too, and an artifact makes {C} for {T} and the tap of a creature. X = 1 needs two mana
+# and the life that {B} takes, so X = 0 alone is offered.
+scenario an-x-that-its-own-life-cost-leaves-no-mana-for-is-not-offered
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cast cost additional mana x life oracle
+def "Card A" oracle 026f4a4b-eedd-44e1-9d37-ca4fb8d6db98
+def "Card B" oracle 8ed932ff-986c-4592-ad70-53b3fac80d69
+def "Card C" oracle 7346c266-19d8-4432-acf5-f00aff074ad5
+def "Card D" oracle 71920c05-7061-4ba5-8903-cffd3d2f85f4
+def "Card E" oracle 8e7bd5ae-005a-47d8-90bc-69f48cd8793d
+
+[setup]
+card p1 battlefield "Card A" as @other
+card p1 battlefield "Card B" as @black
+card p1 battlefield "Card C" as @artifact
+card p1 battlefield "Card D" as @helper
+card p1 hand "Card E" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+life p1 1
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1

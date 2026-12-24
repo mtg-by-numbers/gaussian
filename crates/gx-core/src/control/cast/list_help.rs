@@ -146,7 +146,7 @@ impl Shared<'_> {
 }
 
 mod hold;
-pub(in crate::control) use hold::Unmoved;
+pub(in crate::control) use hold::Reads;
 pub(super) use hold::{YardHold, cells_only, moved_differs};
 pub(in crate::control) use hold::{relist_moved, walk_of};
 
@@ -748,14 +748,7 @@ fn judged_slow<
     (t, told): (&Pips, bool),
 ) -> bool {
     let helpers = core::mem::replace(&mut cx.env.helpers, u32::MAX);
-    let Some(unmoved) = memo.unmoved(cx) else {
-        return false;
-    };
     let prog = cx.env.derive.prog;
-    // CR 107.3a: the total holds the least X with a target; the cast announces it by the walk alone.
-    if prog.spell(card, face).is_none_or(|s| s.x != 0) {
-        return false;
-    }
     let helped = convoke::TapPay(card, face, true, grants).has(prog, true);
     let help = (helpers, super::delve::has_delve(prog, card, face));
     let worth = if helped {
@@ -763,9 +756,12 @@ fn judged_slow<
     } else {
         memo.worth(cx, t)
     };
-    // CR 601.2f: what a target takes off.
-    let at = told && !gx_state::mutant::on("listing-judge-told-no-target-reduction");
-    worth && ask::cast(cx, seat, (slot, face), at.then_some(t), unmoved)
+    // CR 107.3a, 601.2c: `t` holds the least X with a target; the printed cost alone is X = 0. And
+    // `told`: what a target takes off (CR 601.2f).
+    let at = told && !gx_state::mutant::on("listing-judge-told-no-target-reduction")
+        || prog.spell(card, face).is_some_and(|s| s.x != 0)
+            && !gx_state::mutant::on("listing-judge-asked-for-no-x");
+    worth && memo.asks(cx, (seat, slot, face), at.then_some(t))
 }
 
 /// Whether the listing's potential pays `t`, helped by what the card may tap (CR 702.51a), or

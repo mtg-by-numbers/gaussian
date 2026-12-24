@@ -73,5 +73,12 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
             own = Some(c.alt);
         }
     }
-    priced(cx, seat, (slot, card, face), (&spell, 0, None), own, a)
+    priced(
+        cx,
+        seat,
+        (slot, card, face),
+        (&spell, 0, None),
+        (own, false),
+        a,
+    )
 }

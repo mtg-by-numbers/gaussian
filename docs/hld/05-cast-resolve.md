@@ -1096,7 +1096,7 @@ its line, and asks a `Partial` unless the last column says "nothing".
 | the pips a creature's tap pays (`cast::convoke::split`) | yes, no | nothing; where an effect replaces a tap, what is chosen but not tapped yet could be counted twice: `Partial` then |
 | a listed target, with what it adds to the total (`cast::costmods::taxed`) | no | what the cast's own cost takes besides mana: `Partial` |
 | the mana that a mana ability's own cost takes (`activate::filter::judged`) | yes, no | nothing: the objects its cost takes, the life and the use are in the question (`question::used`), and a loss of life besides counts for a yes and not for a no. Where it takes graveyard cards: `Partial`, and the count's units stand. After 32 questions for one pick: not known |
-| a play the walk hides (`question::ask::{cast, activation}`), and the cost of a begun cast (`question::ask::announced`) | yes | nothing: the play's own cost is in the question |
+| a play the walk hides (`question::ask::{cast, activation}`), and the cost or the X of a begun cast (`question::ask::announced`) | yes | nothing: the play's own cost is in the question |
 | a hidden mana ability, and each other one of its source (`activate::sacrifice::judged::{next, rows}`) | yes | nothing; the mana the ability's own cost takes is tried unit by unit |
 | what a mana ability gives up or taps (`activate::sacrifice::judged::dead`) | no | the mana, the life and the use of that ability: `Partial` |
 | the way out of a payment (`activate::sacrifice::judged::pays`, `question::ask::cannot`) | yes, no | nothing |
@@ -1301,8 +1301,15 @@ boards of real cards is counted by `offers --boards --windows --judged`.
 little mana for a play and could be wrong: a cost looked at a permanent another could use, or the walk
 left something out (`Met::contested`), and all sources together make enough (`question::reach`). The
 walk gives each permanent to one cost only, in the order it meets them. On a yes the play is listed.
-A cast that has begun asks again where a step chooses between two costs (CR 118.9, 601.2b;
-`question::ask::announced`). A spell with `{X}` is not asked about.
+A spell with `{X}` is asked about at the least X that has a target (CR 107.3a, 601.2c). A cast that has
+begun asks again where a step chooses between two costs (CR 118.9, 601.2b), and for each higher X
+(`question::ask::announced`).
+
+A cast is paid for with its card on the stack (CR 601.2a), so a count of the hand is one less. Where
+that can change what the walk read, the listing tests the card again with a walk made there, and only
+that test asks the judge: what the cast's own cost takes and the mana abilities are read with the card
+on the stack too (`cast::on_stack::with`). `ask::cast` takes the board to read as a value only
+`Listing::reads` makes, so no caller can leave the test out.
 
 **The mana window** (`activate::sacrifice::judged`) asks where a test of its own hides an ability
 that could be activated. On a yes the first ability of the judge's plan is listed, and with it
