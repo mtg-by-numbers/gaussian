@@ -224,7 +224,7 @@ pub struct Facts<'a> {
 
 impl Asked {
     /// Nothing asked yet.
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let q = Question {
             pool: [0; gx_state::event::mana::CELLS],
             life: 0,
@@ -668,7 +668,7 @@ pub(super) fn mana_alone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 }
 
 /// The pool and the life of `seat`.
-fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     a: &mut Asked,
@@ -688,7 +688,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The mana abilities, and then the sets over all objects, while the cost `hand` is being paid.
-fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     hand: Option<&Hand>,

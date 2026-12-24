@@ -133,7 +133,7 @@ fn life_that_the_spell_s_own_cost_needs_is_not_offered_to_a_mana_ability() {
 /// CR 119.4, 601.2g, 601.2h: no answer on dealt boards is wrong, after any step.
 #[test]
 fn no_answer_of_the_judge_is_wrong_after_any_step() {
-    let told = dealt(super::plan::var("GX_AFTER_BOARDS", 500), super::plan::var("GX_AFTER_SEED", 5), None);
+    let told = dealt(super::plan::var("GX_AFTER_BOARDS", 800), super::plan::var("GX_AFTER_SEED", 5), None);
     assert!(told.yes > 300 && told.no > 300, "{} yes, {} no", told.yes, told.no);
     assert!(told.unknown * 4 < told.yes, "{} not known", told.unknown);
     assert!(told.wrong.is_empty(), "{}:\n{}", told.wrong.len(), told.wrong.join("\n"));

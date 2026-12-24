@@ -33,6 +33,7 @@ use gx_view::derive::{Buffer, ViewId};
 pub(super) mod fed;
 pub(super) mod kept;
 mod less;
+mod spared;
 
 /// One listing's cached potential: stack only, filled in place on first use so
 /// callers whose abilities need no potential never zero `Supply::flex`.
@@ -492,7 +493,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             (met, among),
             &|s: &Supply| mana::pays(s, &t, admit),
         ),
-        _ => Ok(ok),
+        _ => spared::pays(cx, (seat, slot, ab), (&t, admit), (met, among), ok),
     }
 }
 
@@ -534,7 +535,7 @@ fn pays_held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             (met, None),
             &|s: &Supply| mana::pays(s, t, admit),
         ),
-        _ => Ok(ok),
+        _ => spared::pays(cx, (seat, slot, ab), (t, admit), (met, None), ok),
     }
 }
 

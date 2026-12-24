@@ -938,6 +938,14 @@ finds the mana (`question::ask::cannot`). Automatic payment keeps to its rules' 
 then, or when they have none, it takes a step of the judge's plan, unless the plan holds one
 the rules never take by themselves.
 
+**What the cost taps is not mana too.** The count leaves out a source that the tap leg cannot do
+without. It does not see two creatures that it can each do without and that make the mana
+together, or another source that gives up or taps the one that is left. So when it says yes for an
+ability that taps what it chooses, and there are not enough permanents whatever the mana takes
+(ones no mana ability wants, or more than so many units can take), the listing asks the judge
+(`afford::spared`; CR 118.3, 602.2b, #6938). A sure no takes the activation off the list; "not
+known" leaves it on.
+
 **Hand cards kept back.** One function says which hand cards a mana ability's
 cost may not take, for every walk (`legs::held::reserved`, CR 601.2a, 601.2g-h,
 602.2b, 118.3, 118.10; #6751, #6655, #6755). It asks what the mana is for:

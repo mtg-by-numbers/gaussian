@@ -593,7 +593,7 @@ pub(super) const fn chosen(k: u8) -> bool {
 /// Whether leg kind `k` needs candidates of its own: the chosen legs and the
 /// tap legs (CR 602.2b, 702.122a). A mana ability that spends one of them
 /// leaves such a leg short, as it does a sacrifice leg ([`lost`]).
-pub(super) const fn needs_candidates(k: u8) -> bool {
+pub(in super::super) const fn needs_candidates(k: u8) -> bool {
     chosen(k) || tap::taps(k)
 }
 
