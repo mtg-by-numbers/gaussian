@@ -16,12 +16,12 @@ use std::fmt::Write as _;
 
 use crate::canon::{
     CanonCtx, Projection, CanonFixed, CanonPolicy, CanonRandom, FLAG_KICKED, MAX_SEATS, REF_NONE, ROLLING_INIT, StartGame, act,
-    created_ref, dealt_ref, flag_owner, fnv1a64_update, kind, options_hash, owner_flag, pack, rolling,
+    created_ref, dealt_ref, flag_owner, fnv1a64, fnv1a64_update, kind, options_hash, owner_flag, pack, rolling,
     unpack,
 };
 use crate::trace::{
-    CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, PermChars, PoolRec, ProjectionBytesRec,
-    ViewMode, ZonesRec, chars_byte_len, chars_bytes, chars_hash,
+    CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, PayRec, PermChars, PoolRec,
+    ProjectionBytesRec, ViewMode, ZonesRec, chars_byte_len, chars_bytes, chars_hash, write_pay,
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -179,6 +179,52 @@ pub fn left_out_line(game: u32, k: u32, turn: u16, seat: u8, rec: &OptRec, found
     format!("N\t{game}\t{k}\t{turn}\t{seat}\t{}\t{}\t{}\t{}\t{}", rec.kind, rec.source, rec.ability, u8::from(rec.kicked), u8::from(found))
 }
 
+/// A card partner B's own data reads otherwise than gaussian's, whose game the glue works round: that card only, and only
+/// the one fault its issue names. Every use is a `J` record ([`worked_round_line`]).
+pub struct KnownFault {
+    pub issue: u32,
+    /// [`card_name_key`] of the card's name; its Oracle id is the issue's row in `parity/game-labels.tsv`.
+    pub card: u64,
+    /// The mana cost gaussian's data prints, where the fault is a generic mana missing from it: the generic part, then
+    /// `W, U, B, R, G, colorless`.
+    pub printed: Option<(u32, [u32; 6])>,
+}
+
+pub const KNOWN_FAULTS: [KnownFault; 2] = [
+    // Partner B reads a land without the supertype as legendary and asks the legend rule over two of them (CR 704.5j).
+    KnownFault { issue: 6129, card: 0x896f_eb22_952d_2b58, printed: None },
+    // Its cost of a creature is one generic mana under the printed one (CR 202.1, 601.2f).
+    KnownFault { issue: 6130, card: 0x5cc4_6f1e_e6ed_1b84, printed: Some((4, [0, 0, 2, 0, 0, 0])) },
+];
+
+/// How [`KNOWN_FAULTS`] names a card: by a hash, so that no card name is written here.
+pub fn card_name_key(name: &str) -> u64 {
+    fnv1a64(name.as_bytes())
+}
+
+/// Whether `issue` is a fault of partner B's data for `card` ([`card_name_key`]).
+pub fn known_fault(issue: u32, card: u64) -> bool {
+    KNOWN_FAULTS.iter().any(|f| f.issue == issue && f.card == card)
+}
+
+/// Whether the legend rule's question over `cards` ([`card_name_key`]) is only partner B's fault #6129: every one of them is
+/// that land, which is not legendary in gaussian's data. One other card among them, and it is posed as any other.
+pub fn legend_rule_misread(mut cards: impl Iterator<Item = u64>) -> bool {
+    cards.next().is_some_and(|c| known_fault(6129, c)) && cards.all(|c| known_fault(6129, c))
+}
+
+/// How much generic mana partner B's cost of `card` ([`card_name_key`]) lacks by fault #6130: 1 for that card at exactly one
+/// generic mana under the printed cost. 0 for any other card and any other cost, whose difference shows in the lists.
+pub fn generic_short(card: u64, generic: u32, symbols: &[u32]) -> u32 {
+    let short = |f: &KnownFault| f.issue == 6130 && f.card == card && f.printed.is_some_and(|(g, s)| generic + 1 == g && s[..] == *symbols);
+    u32::from(KNOWN_FAULTS.iter().any(short))
+}
+
+/// The `J` record of one use of the workaround for `issue` by `seat` at the decision count `k`, about the object `source`.
+pub fn worked_round_line(game: u32, k: u32, issue: u32, seat: u8, source: u16) -> String {
+    format!("J\t{game}\t{k}\t{issue}\t{seat}\t{source}")
+}
+
 /// A cast or activation being made: what is asked and answered until the next priority decision, for the `T` record of
 /// one that is taken back (#6122).
 #[derive(Clone, Debug, Default)]
@@ -208,6 +254,93 @@ impl Play {
     pub fn taken_back(&self, game: u32, undone: bool) -> Option<String> {
         let by = if self.no_plan { "glue" } else { "engine" };
         (self.no_plan || undone).then(|| format!("T\t{game}\t{}\t{}\t{}\t{}\t{by}\t{}", self.k, self.seat, self.act, self.source, self.steps.join(" ")))
+    }
+}
+
+/// What one answer to a payment's question did, for its `M` record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaymentStepNote {
+    /// A mana ability of the source with this ref was activated.
+    Mana(u16),
+    /// This permanent was tapped for the cost (convoke, improvise).
+    Tap(u16),
+    /// This card was exiled for the cost (delve).
+    Exile(u16),
+    /// The payment was confirmed: it is over unless the engine asks about it again.
+    Confirm,
+    /// Given up or declined: no payment.
+    GiveUp,
+    /// Nothing the record names (floating mana assigned, an `{X}` raised).
+    Other,
+}
+
+/// A payment the glue is answering, for its `M` record (`trace/pay.rs`, #6122).
+#[derive(Clone, Debug)]
+pub struct PaymentNote {
+    k: u32,
+    seat: u8,
+    pub purpose: u64,
+    cost: String,
+    steps: Vec<String>,
+    /// The source activated last and the pool before it: what it added is known at the next question.
+    tapped: Option<(u16, [u32; 6])>,
+    pub confirmed: bool,
+}
+
+/// Six mana counts as the record's hex digits, `W, U, B, R, G, colorless`, a count over 15 read as 15.
+fn mana_digits(counts: impl Iterator<Item = u32>) -> String {
+    counts.map(|n| format!("{:x}", n.min(0xf))).collect()
+}
+
+impl PaymentNote {
+    /// A payment begun at decision count `k`. `owed` is what the engine asks at its first question: the locked cost less the
+    /// floating mana it takes off by itself, `flex` symbols (hybrid, `{2/c}`, Phyrexian) with no split yet, which the cost
+    /// field has no room for: the steps then hold `~unknown`.
+    pub fn new(k: u32, seat: u8, purpose: u64, owed: Option<(&Owed, usize)>) -> Self {
+        let (cost, whole) = match owed {
+            Some((o, flex)) => {
+                let counts = o.colored.iter().chain([&o.colorless]).map(|&n| u32::from(n));
+                (format!("{:02x}/{}", o.generic.min(0xff), mana_digits(counts)), flex == 0)
+            }
+            None => ("00/000000".into(), false),
+        };
+        PaymentNote { k, seat, purpose, cost, steps: if whole { Vec::new() } else { vec!["~unknown".into()] }, tapped: None, confirmed: false }
+    }
+
+    /// Reads what the last source activated added, at the payment's next question or its end. A source that seems to have
+    /// added nothing made restricted mana, which the engine's pool row leaves out.
+    pub fn settle(&mut self, pool: &[u32; 6]) {
+        if let Some((source, before)) = self.tapped.take() {
+            self.steps.push(format!("{source:04x}/{}", mana_digits(pool.iter().zip(before).map(|(now, was)| now.saturating_sub(was)))));
+        }
+    }
+
+    /// Notes one answer, `pool` the floating mana when it was asked.
+    pub fn step(&mut self, made: PaymentStepNote, pool: &[u32; 6]) {
+        self.confirmed = made == PaymentStepNote::Confirm;
+        match made {
+            PaymentStepNote::Mana(r) => self.tapped = Some((r, *pool)),
+            PaymentStepNote::Tap(r) => self.steps.push(format!("~tap:{r:04x}")),
+            PaymentStepNote::Exile(r) => self.steps.push(format!("~exile:{r:04x}")),
+            PaymentStepNote::Confirm | PaymentStepNote::GiveUp | PaymentStepNote::Other => {}
+        }
+    }
+
+    /// The `M` line, `n` the ordinal of the payment at its `k` and `pool` the floating mana once it is over.
+    pub fn line(&self, game: u32, n: u16, pool: &[u32; 6]) -> String {
+        let steps = if self.steps.is_empty() { "-".to_string() } else { self.steps.join(",") };
+        let pool = mana_digits(pool.iter().copied());
+        let mut line = String::new();
+        let _ = write_pay(&PayRec { game, k: self.k, seat: self.seat, purpose: self.purpose, n, steps: &steps, cost: &self.cost, pool: &pool, offer: None }, &mut line);
+        line
+    }
+
+    pub fn k(&self) -> u32 {
+        self.k
+    }
+
+    pub fn seat(&self) -> u8 {
+        self.seat
     }
 }
 

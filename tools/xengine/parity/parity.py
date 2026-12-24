@@ -34,7 +34,8 @@ it changes no class; at a divergence `detail.hidden` names `seatN.hand` / `seatN
 and they differ (the hand as a sorted list, the library in order).
 
 An `M` record (the payment a leader made) is read into `game["M"][(k, n)]`, side data like `O`,
-`P` and `U`: it is never part of the pair stream, so it changes no class and no rolling digest. Its
+`P` and `U`: it is never part of the pair stream, so it changes no class and no rolling digest. Where both sides
+wrote any, the first payment made from other sources is the result's `payment_at` ([`payment_at`]). The
 trailing `offer=RRRR:t,…` field (the sources the leader's window offered; XPAY5, report-only) is
 optional, so an `M` record carries 8 or 9 fields after the tag. The header's optional
 `pay=lead|follow` key says which role a trace was written under; a `payment` class
@@ -72,6 +73,10 @@ A `T` record (`T game k seat act source by steps`, verbose) is a play chosen at 
 the next priority decision: `by` is `glue` where the adapter's payment rule found no plan and gave it up, `engine` where
 the engine did (a cast whose card is back where it was); `steps` are the questions in between, each `kind=answer`.
 
+A `J` record (`J game k issue seat source`) is one use of a workaround in the partner's adapter for a fault of the partner's
+own card data that `issue` names: for one card, and side data. A pair's result carries `worked_round`, `{issue: uses}`,
+when there are any: such a game says nothing about that fault, and what follows a use may come from it.
+
 A game is excluded from a pair (never a pass) when an X record of class chance, stall,
 unencodable, error or panic sits at or before the divergence (or anywhere in an identical game)
 on either side, when an `error` X detail starts with `refused` (class `refused`: a refused deck),
@@ -82,6 +87,7 @@ or when the same seat's life is at or under -32,000 on both sides by then (the d
 deals; owner decision A31 a keeps the clamp and excludes these games). `panic` is a recovered driver panic,
 counted on its own so a crashed game is never read as an engine that cannot encode a decision.
 """
+import collections
 import json
 import os
 import re
@@ -345,6 +351,11 @@ def _taken_back(f):
             _int(f[4], 0, 65535), f[5], f[6])
 
 
+def _worked_round(f):
+    return ("J", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), _int(f[2], 1, 2**32 - 1), _int(f[3], 0, 255),
+            _int(f[4], 0, 65535))
+
+
 # tag -> (field counts after the tag, constructor). A tag whose count is a one
 # element tuple has exactly that many; a longer tuple allows the record's
 # optional trailing fields (`M`'s `offer`).
@@ -353,7 +364,8 @@ RECORDS = {"D": (9, _decision), "S": (3, _sync), "E": (6, _end), "X": (4, _excep
            "C": (3, _chars_hash), "F": (3, _chars_bytes),
            "M": ((8, 9), _pay), "R": ((5, 6, 7), _shuffle),
            "Y": (tuple(range(3, 11)), _pools), "L": (tuple(range(3, 11)), _zones),
-           "G": (5, _given), "N": (9, _left_out), "T": (7, _taken_back)}
+           "G": (5, _given), "N": (9, _left_out), "T": (7, _taken_back),
+           "J": (5, _worked_round)}
 
 
 def parse_line(line):
@@ -410,7 +422,7 @@ def parse_trace(path, text=None):
             raise ParseError(f"{path}:{no}: {e}") from None
         game = games.setdefault(rec[1], {
             "stream": [], "O": {}, "P": {}, "U": {}, "O_at": {}, "P_at": {}, "U_at": {},
-            "M": {}, "Y": {}, "L": {}, "R": [], "G": [], "N": [], "T": [], "C": {}, "F": {}, "C_at": {}, "F_at": {}, "C_seq": [], "F_seq": [],
+            "M": {}, "Y": {}, "L": {}, "R": [], "G": [], "N": [], "T": [], "J": [], "C": {}, "F": {}, "C_at": {}, "F_at": {}, "C_seq": [], "F_seq": [],
         })
         if rec[0] == "M":
             # Side data like O, P and U: the payment a leader made, never part of the pair stream.
@@ -424,9 +436,9 @@ def parse_trace(path, text=None):
             # Side data: the seats' hands and libraries at the sync point of k, read only to name what differs.
             game["L"][rec[2]] = rec[3]
             continue
-        if rec[0] in ("R", "G", "N", "T"):
+        if rec[0] in ("R", "G", "N", "T", "J"):
             # Side data too: a shuffle the leader made after the deal, an object a payment gave up, a play left out
-            # of an option list, or a play taken back, in order.
+            # of an option list, a play taken back, or a fault worked round, in order.
             game[rec[0]].append(rec)
             continue
         pend, tag = pending.setdefault(rec[1], {}), rec[0]
@@ -708,7 +720,32 @@ def compare_game(ga, gb):
         res["silent"] = [len(ga["G"]), len(gb["G"])]
     if ga.get("N") or gb.get("N"):
         res["left_out"] = [_plays_left_out(ga), _plays_left_out(gb)]
+    uses = collections.Counter(str(r[3]) for g in (ga, gb) for r in g.get("J", ()))
+    if uses:
+        res["worked_round"] = dict(sorted(uses.items()))
+    pay = payment_at(ga, gb)
+    if pay:
+        res["payment_at"] = pay
     return _compare_left(res, ga, gb)
+
+
+def payment_at(ga, gb):
+    """The first payment, by `k`, for which the two sides used other sources (#6122): its `k`, seat, purpose and each side's
+    steps and cost; None when all agree or a side wrote no `M`. The order of the steps and the mana each made do not count.
+    A payment only one side wrote is not looked at: the other took the play back (`T`), or asked for nothing."""
+    def by_play(game):
+        out = {}
+        for (k, _), r in sorted(game.get("M", {}).items()):
+            out.setdefault((k, r[3], r[4]), []).append(r)
+        return out
+
+    a, b = by_play(ga), by_play(gb)
+    for key in sorted(a.keys() & b.keys()):
+        for ra, rb in zip(a[key], b[key]):
+            sa, sb = (sorted(s.partition("/")[0] for s in r[6].split(",")) for r in (ra, rb))
+            if sa != sb and "~unknown" not in sa + sb:
+                return {"k": key[0], "seat": key[1], "purpose": key[2], "steps": [ra[6], rb[6]], "cost": [ra[7], rb[7]]}
+    return None
 
 
 def _compare_left(res, ga, gb):
@@ -946,6 +983,7 @@ def _stats(values):
 def engine_stats(trace):
     ends = [r for g in trace["games"].values() for r in g["stream"] if r[0] == "E"]
     left = [_plays_left_out(g) for g in trace["games"].values()]
+    used = collections.Counter(i for g in trace["games"].values() for i in {str(r[3]) for r in g["J"]})
     return {
         "header": trace["header"],
         "games": len(trace["games"]),
@@ -955,6 +993,7 @@ def engine_stats(trace):
         "elided_per_game": _stats([r[6] for r in ends]),
         "left_out": sum(n for n, _ in left),
         "left_out_payable": sum(n for _, n in left),
+        "worked_round_games": dict(sorted(used.items())),
     }
 
 
@@ -1070,7 +1109,10 @@ def report(doc):
     for name, e in left:
         out.append(f"- {name} left {e['left_out']} plays out of its lists as unpayable (each counted once a turn); a copy "
                    f"of its game could pay {e['left_out_payable']} of them (`left-out-payable`), the rest are not shown.")
-    if left:
+    used = [(name, i, n) for name, e in sorted(doc["per_engine"].items()) for i, n in e.get("worked_round_games", {}).items()]
+    for name, i, n in used:
+        out.append(f"- {n} games of {name} used the workaround of #{i} (`J` records): they say nothing about that fault.")
+    if left or used:
         out.append("")
     classes = list(CLASSES)
     rows = [("all engines", a)] + sorted(doc["pairs"].items())

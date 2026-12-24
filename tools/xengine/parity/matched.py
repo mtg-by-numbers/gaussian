@@ -37,7 +37,7 @@ import parity  # noqa: E402
 FNV_OFFSET = 0xCBF29CE484222325
 FNV_PRIME = 0x100000001B3
 MASK = (1 << 64) - 1
-KEEP = ("#", "D", "E", "X", "G", "C", "F")
+KEEP = ("#", "D", "E", "X", "G", "J", "C", "F")
 DIGEST = ("D", "S", "E")
 MIN_MATCHED = 20
 
@@ -49,7 +49,7 @@ def fnv(h, data):
 
 
 def strip(text):
-    """The trace with only its header and its D, E, X and G records (G is side data), and the C and F layer
+    """The trace with only its header and its D, E, X, G and J records (G and J are side data), and the C and F layer
     results (side data, written only under `XENGINE_TRACE_CHARS=1`; parity.py pairs them by k, class `chars`)."""
     return "".join(l for l in text.splitlines(keepends=True) if l.split("\t", 1)[0].split(" ", 1)[0] in KEEP)
 

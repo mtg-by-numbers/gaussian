@@ -8,7 +8,8 @@
 //!   xengine --seats 2 --decks DIR --games G --seed-list FILE --digest FILE
 //!   xengine --policy canon-fixed|canon-random --start FILE --decks DIR [--trace FILE [--trace-verbose]]
 //!   xengine --policy canon-fixed --start FILE --decks DIR --only FILE [--ops 25,50,75 [--ops-reps N]]
-//!   xengine --check --seats 2 --decks DIR      (one `<deck>\t<card>\t<reason>` line per refused card)
+//!   xengine --check --seats 2 --decks DIR      (one `<deck>\t<card>\t<reason>` line per refused card; on stderr one
+//!                                               `cost` line per other card, for `parity/card_costs.py`)
 //!   xengine --list-cards                       (every card name the engine plays, one a line)
 //!
 //! `DIR` holds `*.txt` lists (`N Name` lines), the first two by name seated. Game `g` uses seed
@@ -256,6 +257,11 @@ fn special_cost_of(game: &Game, o: &ActionOption) -> Option<ManaCost> {
     mana_only.then_some(whole.mana)
 }
 
+/// The generic mana the cost of the card `name` lacks in this engine's data (`canon_map::generic_short`, #6130).
+fn short_cost(name: &str, cost: &ManaCost) -> u32 {
+    canon_map::generic_short(canon_map::card_name_key(name), cost.generic, &cost.symbols)
+}
+
 /// The mana cost an option's action would ask for, where the engine can tell it ahead of the payment.
 fn cost_of(game: &Game, o: &ActionOption) -> Option<ManaCost> {
     let source = o.source?;
@@ -269,7 +275,7 @@ fn cost_of(game: &Game, o: &ActionOption) -> Option<ManaCost> {
         ActionKind::CastSpell => {
             let def = game.cards.get(game.state.obj(source).card);
             match (o.index, def.split) {
-                (0, _) => Some(def.cost),
+                (0, _) => Some(ManaCost { generic: def.cost.generic + short_cost(def.name, &def.cost), ..def.cost }),
                 (WAY_BACK_FACE, _) => def.back.map(|b| b.cost),
                 (WAY_PROTOTYPE, _) => def.prototype.as_ref().map(|p| p.cost),
                 (WAY_OVERLOAD, _) => def.overload,
@@ -564,6 +570,24 @@ struct Scripted<'a> {
     verbose: bool,
 }
 
+/// The `cost` line of card `name`, as this engine's data has it, with no workaround: generic, `W,U,B,R,G,colorless`, then the
+/// numbers of hybrid, `{2/c}`, Phyrexian and hybrid Phyrexian symbols, of `{X}` and of snow symbols; `?` when no card of the
+/// table has just this name (`parity/card_costs.py` counts it as not compared).
+fn cost_line(name: &str) -> String {
+    let table = cards();
+    let Some((_, card)) = table.cards.iter().enumerate().find(|(i, c)| table.card_named[*i] && c.name == name) else {
+        return format!("cost\t{name}\t?");
+    };
+    let c = &card.cost;
+    let symbols: Vec<String> = c.symbols.iter().map(|n| n.to_string()).collect();
+    let [two, phyrexian, both] = [
+        c.twobrid.iter().filter(|&&n| n > 0).map(|&n| n as u32).sum::<u32>(),
+        c.phyrexian.iter().filter(|&&n| n > 0).map(|&n| n as u32).sum::<u32>(),
+        c.hybrid_phyrexian.iter().filter(|&&n| n > 0).map(|&n| n as u32).sum::<u32>(),
+    ];
+    format!("cost\t{name}\t{}\t{}\t{}\t{two}\t{phyrexian}\t{both}\t{}\t{}", c.generic, symbols.join(","), c.hybrid.iter().count(), c.x, c.snow)
+}
+
 /// Plays one game to its end, the turn cap or the decision cap. With a start line (F3; ASSUMPTIONS A1, A2): an
 /// unshuffled deal of each seat's start order, top first, with the line's first seat as the opening chooser, so
 /// the opening asks it who goes first, then draws and asks each mulligan. Refs are read at that first request,
@@ -711,8 +735,9 @@ fn run(a: &Args) -> Result<(), String> {
             let mut seen: Vec<String> = Vec::new();
             for name in read_list(f)? {
                 if !seen.contains(&name) {
-                    if let Some(why) = refusal(&name) {
-                        println!("{stem}\t{name}\t{why}");
+                    match refusal(&name) {
+                        Some(why) => println!("{stem}\t{name}\t{why}"),
+                        None => eprintln!("{}", cost_line(&name)),
                     }
                     seen.push(name);
                 }
