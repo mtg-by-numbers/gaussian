@@ -137,6 +137,7 @@ pub(super) fn castable<
         return Ok(false);
     }
     spell.cost = rec.pips;
+    spell.x = 0;
     // CR 601.2h, 118.3: a card the escape cost exiles pays no mana ability's
     // exile too, so the mana test holds `n` of those cards back, less the
     // cards a mana ability's own sacrifice puts there first (CR 601.2g).

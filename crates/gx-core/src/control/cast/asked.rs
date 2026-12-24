@@ -91,7 +91,11 @@ pub fn asked<G: EmitStore>(
                 Asked::Gift
             } else {
                 let lx = super::x_leg::announces_for(g, prog, o.slot, flags & flag::ALT != 0);
-                match spell_of(g, prog, o.slot).and_then(|s| announcing(&s, part, lx)) {
+                let mut s = spell_of(g, prog, o.slot);
+                if let Some(s) = &mut s {
+                    super::origin::own_x(g, prog, o.slot, s);
+                }
+                match s.and_then(|s| announcing(&s, part, lx)) {
                     Some(Announce::Mode) => Asked::Mode,
                     Some(Announce::X) => Asked::X,
                     None => Asked::Other,

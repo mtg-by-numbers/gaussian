@@ -1,0 +1,27 @@
+# An opponent's real permanent says that its opponents can't cast spells of mana value 3 or
+# less (Oracle id b23587e0-9fb7-492e-8bb4-f218e8e4ce6c). A real {X}{R}{W} sorcery (Oracle id
+# 8c179b8f-3a83-49d6-9e7f-9e17c293ccbb) has flashback {6}{R}{W}: for that cost X is 0 (CR
+# 107.3b, 118.9), its mana value is 2 (CR 202.3e), and no choice of X takes it out of the ban,
+# so the cast is not offered (CR 601.3a).
+scenario a-real-ban-on-cheap-spells-covers-a-flashback-cast-whose-x-is-0
+cites 601.3a
+source cr-rule 601.3a
+seats 2
+format duel
+tag cast prohibition x flashback oracle
+def "Stand-in Spell" oracle 8c179b8f-3a83-49d6-9e7f-9e17c293ccbb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ban" oracle b23587e0-9fb7-492e-8bb4-f218e8e4ce6c
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Ban" as @ban
+card p1 graveyard "Stand-in Spell" as @h0
+mana p1 {10}{R}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @h0 as flashback

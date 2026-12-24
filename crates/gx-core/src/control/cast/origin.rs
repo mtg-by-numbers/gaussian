@@ -462,6 +462,9 @@ fn flashback_castable<
         return Ok(false);
     }
     spell.cost = record.cost(spell.cost);
+    if spell.x != 0 && x_unpaid(prog, (card, 0, FLASHBACK)) {
+        spell.x = 0;
+    }
     let paid = memo.with_leg(cx, (seat, slot, 0), &record.alt, |cx, memo| {
         printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost, 0)
     })?;
@@ -771,6 +774,61 @@ pub(super) fn untargeted_reduction<
         *r = r.saturating_add(p);
     }
     Ok(red)
+}
+
+/// Whether a cast of face `face` of `card` in mode `mode` pays a cost without `{X}` in place of
+/// the mana cost, so that X is 0 for a spell with `{X}` (CR 107.3b, 118.9): a foretell or an
+/// escape cost, and a flashback cost that is not the card's own mana cost. The compile path
+/// refuses `{X}` in each of them.
+#[cold]
+#[inline(never)]
+pub(super) fn x_unpaid(
+    prog: &dyn gx_view::derive::Program,
+    (card, face, mode): (u16, u8, u8),
+) -> bool {
+    // Engine point (CR 107.3b, wrong): X is announced for the mana cost, whatever is paid.
+    if gx_state::mutant::on("yard-cost-announces-x") {
+        return false;
+    }
+    match mode {
+        FLASHBACK => {
+            let own =
+                |c: &gx_prog::casting::Casting| c.flags & gx_prog::casting::flag::PRINTED != 0;
+            let mut ways = chars::casting_active(prog, card, face);
+            ways.find(|c| c.flashback()).is_some_and(|c| !own(c))
+        }
+        foretell::CAST_AS | escape::CAST_AS => true,
+        _ => false,
+    }
+}
+
+/// Takes the `{X}` out of `spell`, the one in `slot` on the stack, where the cost it is cast for
+/// has none ([`x_unpaid`]): no X is announced and none is paid.
+#[inline(always)]
+pub(super) fn own_x<G: gx_state::event::EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+    spell: &mut Spell<'_>,
+) {
+    if spell.x != 0 {
+        own_x_of(g, prog, slot, spell);
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn own_x_of<G: gx_state::event::EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+    spell: &mut Spell<'_>,
+) {
+    if let Some(s) = g.regions().slots.get(usize::from(slot))
+        && x_unpaid(prog, (s.card, s.face, s.cast_as))
+    {
+        spell.x = 0;
+    }
 }
 
 /// The cost stage `TOTAL` locks as the mana cost of spell `o` (CR 118.6,

@@ -516,7 +516,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let o = obj(cx, f);
     // 601.2a: before the spell moves, the frame names the face cast.
     let face = cx.read(at + FACE, 2) as u32;
-    let spell = frame_spell(cx, f, o.slot, face);
+    let mut spell = frame_spell(cx, f, o.slot, face);
+    if let Some(s) = &mut spell {
+        origin::own_x(cx.g, prog, o.slot, s);
+    }
     let Some(spell) = spell else {
         return abandon(cx, f);
     };
