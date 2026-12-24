@@ -687,6 +687,46 @@ fn a_card_given_up_pays_only_what_is_paid_after_it() {
     }
 }
 
+/// CR 119.4, 601.2g: sources that cost only life, as often as there is life, end within the limit
+/// of steps, whatever they could take together. One the life pays for is a yes at once.
+#[test]
+fn sources_that_cost_only_life_end_within_the_limit() {
+    let add = Yield { words: [mana::word(unit(B, 0), 1), 0], ..Yield::default() };
+    let pays = |life: u16, most: u8, takes: [Take; 2]| {
+        (0..10).map(|obj| Use { obj, life, most, takes, add, ..Use::default() }).collect::<Vec<_>>()
+    };
+    let ask = |uses: &[Use], n: u8, life: u32| {
+        let q = Question {
+            pool: [0; mana::CELLS],
+            life,
+            total: [0, 0, n, 0, 0, 0, 0, 0],
+            admit: 0,
+            uses,
+            fees: &[],
+            own: &[],
+            tapped: 0,
+            gone: 0,
+            yard: 0,
+            delve: 0,
+            delves: false,
+            fed: true,
+            more: false,
+        };
+        let mut plan = Plan::NONE;
+        let said = judge(&q, &mut plan);
+        assert!(plan.nodes <= 4 * 4_097, "{} steps for {n} at {life} life", plan.nodes);
+        (said, plan.nodes)
+    };
+    let none = [Take::default(); 2];
+    assert_eq!(ask(&pays(1, 40, none), 41, 40).0, Answer::Unknown(Why::Budget));
+    assert_eq!(ask(&pays(3, 13, none), 14, 40).0, Answer::Unknown(Why::Budget));
+    // Each also takes a card from the graveyard, which has none now but may get some.
+    let yard = costs(!0, How::Yard);
+    assert_eq!(ask(&pays(3, NO_LIMIT, yard), 14, 40).0, Answer::Unknown(Why::Budget));
+    let (said, steps) = ask(&pays(1, 40, none), 3, 40);
+    assert!(said == Answer::Yes && steps < 20, "{said:?} after {steps} steps");
+}
+
 /// What does not fit is unknown, never a no.
 #[test]
 fn a_question_too_large_is_unknown() {

@@ -30,7 +30,8 @@ pub(super) const fn user(p: Pick) -> Option<u8> {
     if p < PLAY { Some(p / 4) } else { None }
 }
 
-/// Nodes one search visits before it gives up: a node costs one bound, less than a payment.
+/// Nodes one search visits before it gives up: a node costs one bound, less than a payment. And how
+/// many numbers of times it tries past the first of each ability with a choice of it.
 const NODES: u32 = 16 * BUDGET as u32;
 
 /// The most mana of each type (snow last) and in all that an ability's one activation adds for
@@ -127,6 +128,7 @@ pub(super) struct Search<'q> {
     pub(super) doubt: bool,
     leaves: u16,
     nodes: u32,
+    tries: u32,
     /// The search ended before it was done.
     pub(super) stop: Option<Why>,
 }
@@ -177,6 +179,7 @@ pub(super) fn run(q: &Question<'_>, loose: bool, plan: &mut Plan) -> Answer {
         doubt: false,
         leaves: 0,
         nodes: 0,
+        tries: 0,
         stop: None,
     };
     for (i, (g, u)) in s.gain.iter_mut().zip(q.uses).enumerate() {
@@ -207,6 +210,7 @@ pub(super) fn run(q: &Question<'_>, loose: bool, plan: &mut Plan) -> Answer {
     s.arrange();
     let hit = s.object(0, plan);
     plan.leaves = plan.leaves.saturating_add(s.leaves);
+    plan.nodes = plan.nodes.saturating_add(s.nodes + s.tries);
     match (hit, s.stop) {
         (true, _) => Answer::Yes,
         (_, Some(w)) => Answer::Unknown(w),
@@ -512,7 +516,7 @@ impl Search<'_> {
             return false;
         }
         if k == self.n {
-            return self.times(0, plan);
+            return self.times(0, self.q.life, plan);
         }
         let x = usize::from(at(&self.order, k));
         self.open &= !(1 << x);
@@ -667,15 +671,16 @@ impl Search<'_> {
         bits(self.q.delve & !self.q.gone).filter(there).count() as u32
     }
 
-    /// Settles how often each ability from `u` on is activated, then asks whether that pays.
-    fn times(&mut self, u: usize, plan: &mut Plan) -> bool {
+    /// Settles how often each ability from `u` on is activated with `life` left to pay for them,
+    /// then asks whether that pays.
+    fn times(&mut self, u: usize, life: u32, plan: &mut Plan) -> bool {
         if u == self.q.uses.len() {
-            return self.leaf(plan);
+            return self.leaf(life, plan);
         }
         let (a, n) = (at(self.q.uses, u), self.most(u).min(u8::MAX.into()) as u8);
         if endless(self.q, &a) {
             // `fees` finds how often.
-            return self.times(u + 1, plan);
+            return self.times(u + 1, life, plan);
         }
         let whole = |k: usize| {
             let (each, ..) = self.take(u, k);
@@ -684,12 +689,21 @@ impl Search<'_> {
         if !(0..TAKES).all(whole) {
             return false;
         }
+        // What the life left allows, the others before it settled.
+        let paid = life.checked_div(a.life.into()).unwrap_or(u32::MAX);
+        let most = n.min(paid.min(u8::MAX.into()) as u8);
         // Life or mana that pays for mana the total does not need is what another ability lacks.
         let costs = a.life > 0 || a.fee > 0;
         let low = if costs && self.unbound(u) { 0 } else { n };
-        for r in (low..=n).rev() {
+        for r in (low..=most).rev() {
+            // The first is part of the node that led here.
+            self.tries += u32::from(r < most);
+            if self.tries > NODES {
+                self.stop = Some(Why::Budget);
+                break;
+            }
             put(&mut self.reps, u, r);
-            if self.times(u + 1, plan) {
+            if self.times(u + 1, life - u32::from(a.life) * u32::from(r), plan) {
                 return true;
             }
             if self.stop.is_some() {
@@ -699,12 +713,8 @@ impl Search<'_> {
         false
     }
 
-    fn leaf(&mut self, plan: &mut Plan) -> bool {
-        let life = |(u, &r): (&Use, &u8)| u32::from(u.life) * u32::from(r);
-        let life = self.q.uses.iter().zip(&self.reps).map(life).sum::<u32>();
-        if life > self.q.life {
-            return false;
-        }
+    /// Asks whether the times settled on pay, `life` being left after them.
+    fn leaf(&mut self, life: u32, plan: &mut Plan) -> bool {
         // An object goes nowhere for an ability that is not activated; the payment without that
         // use is asked about too.
         let idle = |x: usize| {
@@ -715,7 +725,7 @@ impl Search<'_> {
             return false;
         }
         if self.fees && fees::asked(self) {
-            return fees::settle(self, self.q.life - life, plan) && self.write(plan);
+            return fees::settle(self, life, plan) && self.write(plan);
         }
         if !self.ask() {
             return false;
