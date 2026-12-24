@@ -1,0 +1,42 @@
+# A real permanent makes the spells of its controller that target a creature cost {2} less
+# (e233cb5b-7237-4271-8157-9179cc897b6c). A real spell costs {2}{W}, takes an artifact or an
+# enchantment, and with its kicker {R} a creature too (380429d5-82db-449c-b9b9-3e82ab987972; CR
+# 702.33g). Kicked it costs 4 - 2 = 2 (CR 601.2f), so with {W}{W}{R} the kicker is offered.
+scenario a-real-kicker-that-adds-the-target-with-the-reduction-is-offered
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Card A" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle e233cb5b-7237-4271-8157-9179cc897b6c
+def "Card D" oracle 380429d5-82db-449c-b9b9-3e82ab987972
+
+[setup]
+card p2 battlefield "Card A" as @f0
+card p2 battlefield "Card B" as @f1
+card p1 battlefield "Card C" as @m0
+card p1 hand "Card D" as @h0
+mana p1 {W}{W}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+offered amount 1
+
+[actions]
+p1 choose 1
+p1 choose @f0
+p1 choose @f1
+
+[expect]
+decision p1 priority
+zone @h0 stack
+pool p1 1

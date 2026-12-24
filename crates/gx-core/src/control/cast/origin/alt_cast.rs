@@ -325,7 +325,7 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         None => true,
     };
     let paid = printed_tgts
-        && match kick::Pay::build(cx, f, seat, spell, o)? {
+        && match kick::Pay::build(cx, f, seat, spell, (o, false))? {
             Some(p) => p.pays_total(cx, seat, [0; 8])?,
             None => false,
         };
@@ -425,7 +425,7 @@ fn alt_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     spell: &Spell<'_>,
 ) -> Result<bool, StepError> {
-    let paid = match kick::Pay::build(cx, f, seat, spell, o)? {
+    let paid = match kick::Pay::build(cx, f, seat, spell, (o, false))? {
         Some(p) => p.pays_total(cx, seat, [0; 8])?,
         None => false,
     };

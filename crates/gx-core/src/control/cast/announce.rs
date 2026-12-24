@@ -682,10 +682,10 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let admit = super::super::admit::admit(cx, f)?;
     let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
     // CR 601.2c, 601.2f: what a target takes off differs with X.
-    let by_x = by_x::by_x(cx, (f, o), spell)?;
+    let by_x = by_x::by_x(cx, (f, o), spell, false)?;
     let mods = match &by_x {
         Some(b) => b.top(),
-        None => super::costmods::before_targets(cx, (f, o), spell)?,
+        None => super::costmods::before_targets(cx, (f, o), spell, false)?,
     };
     // As stage `TOTAL` locks it (601.2f): X and the commander tax join the
     // base as generic before increases and reductions apply.

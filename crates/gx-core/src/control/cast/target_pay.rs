@@ -25,7 +25,7 @@ use gx_view::derive::ViewId;
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::candidates::feasible::joint::{nth, object_of};
 use super::costmods::taxed::{holds, refused};
-use super::costmods::{PayOpt, pays_with};
+use super::costmods::{PayOpt, eased, pays_as};
 use super::origin::target_match::{Records, passes, records};
 use super::{ADDL_AT, FLAGS, Listing, X_AT, flag};
 use crate::legal::{Sink, class, code};
@@ -86,20 +86,14 @@ fn plain_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, con
 ) -> Result<bool, StepError> {
     let mut memo = Listing::<true, FLEX>::new();
     let seat = who.1;
-    let opt = PayOpt {
-        command: false,
-        face_down: None,
-        printed_cost: true,
-    };
+    let red = super::origin::listed_reduction(cx, seat, slot, (card, face))?;
     run(cx, f, who, (recs, spell), sink, |cx, more| {
-        pays_with(
-            cx,
-            &mut memo,
-            seat,
-            (slot, card, face),
-            spell,
-            (opt, more, true),
-        )
+        let mut own = red;
+        for (r, p) in own.iter_mut().zip(more) {
+            *r = r.saturating_add(*p);
+        }
+        let how = (PayOpt::PRINTED, Some(own), true);
+        pays_as(cx, &mut memo, seat, (slot, card, face), spell, how)
     })
 }
 
@@ -144,6 +138,8 @@ fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let none = [0u32; MAX_TARGET_REFS];
     // CR 601.2c, 601.2f, 601.2h: nor a target whose added cost cannot be paid.
     let taxed = refused(cx, f, (o, spell), (spell.targets, 0, false), true)?;
+    // CR 601.2f: a permanent may take something off for a target too.
+    let active = eased::easing(cx, seat)?;
     // Pass 0 finds whether any candidate keeps a route; pass 1 offers them.
     for push in [false, true] {
         let mut skip = 0;
@@ -154,7 +150,8 @@ fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 continue;
             }
             let v = object_of(cx, c);
-            let more = reduction(cx, seat, v, recs);
+            let mut more = reduction(cx, seat, v, recs);
+            eased::less_by(cx, active.as_ref(), v, &mut more)?;
             if pays(cx, &more)? {
                 kept += 1;
                 if push && !sink.push(code(class::CHOOSE, c)) {
@@ -171,7 +168,7 @@ fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The sum of the reductions whose filter candidate object `v` (0 for a
 /// player) passes, for `seat` as "you" (CR 109.5, 601.2f).
-fn reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     v: u32,

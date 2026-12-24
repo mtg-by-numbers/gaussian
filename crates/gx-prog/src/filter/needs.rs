@@ -74,7 +74,7 @@ pub const ALL: &[(u16, &str)] = &[
 
 /// The needs of one atom kind; the operands an atom's comparison code
 /// selects are added by the filter ([`Filter::with_reads`](super::Filter::with_reads)).
-pub(super) const fn of_atom(kind: u8) -> u16 {
+pub const fn of_atom(kind: u8) -> u16 {
     use super::atom;
     match kind {
         atom::SUBTYPE | atom::SUBTYPE_IN => SUBTYPES,

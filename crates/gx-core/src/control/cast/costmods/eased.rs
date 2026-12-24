@@ -6,41 +6,47 @@
 //! targets gives a total that can be paid. Until they are chosen the modifier has nothing to
 //! read: whoever prices the cast earlier asks here what its targets could make of it.
 //!
+//! - [`pays`]: the listing's own payment test, asked again for each different way the targets
+//!   can change the cost ([`Ways`]), the added costs of the same targets counted too.
 //! - [`ahead`]: the most the targets still to be chosen can take off, for the choices a cast
-//!   makes before them (X, the way to pay a symbol).
+//!   makes before them (a kicker, a mode, X, the way to pay a symbol).
+//! - [`last`]: the choices at the last target decision after which the total cannot be paid.
 //!
 //! The walk over the targets leaves out what cannot do better than a way it has. It looks at most
-//! at [`LOOKS`] objects and keeps at most [`WAYS`] ways; past either the targets count as if they
-//! took all off that some could, so that nothing payable is hidden. A word whose number of targets
-//! is chosen first is not read, as if it took nothing off.
+//! at [`LOOKS`] objects and keeps at most [`WAYS`] ways; past either each place counts as if its
+//! target took off all that an object it may hold could ([`Fits`]), so that nothing payable is
+//! hidden. A word whose number of targets is chosen first is not read, as if it took nothing off.
 //!
-//! Cost: one bit of the collected modifiers and the spell's own records, once for what a cast
-//! announces; nothing at a priority decision.
+//! Cost: one bit of the collected modifiers, read only where the plain cost cannot be paid.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#target-dependent-costs).
 
+pub(in crate::control::cast) mod last;
+
 use core::ops::Range;
 
-use gx_prog::filter::{MAX_TARGET_REFS, needs};
+use gx_prog::filter::{self, Clause, Filter, MAX_CLAUSES, MAX_TARGET_REFS, needs, sig};
 use gx_prog::spell::{Pips, Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::status;
-use gx_view::derive::ViewId;
+use gx_view::chars::casting_active;
+use gx_view::derive::{Program, ViewId};
 
 use super::super::announce::{kicks_of, mode_of};
 use super::super::candidates::feasible::{joint, x as feasible_x};
 use super::super::candidates::{candidates_with, named_slots, upto};
-use super::super::modes::target_range;
-use super::super::origin::inactive_alt_mask_for;
+use super::super::modes::{all_modes, target_range};
 use super::super::origin::target_match::{Records, passes, records};
-use super::super::{FLAGS, MAX_MODES, SLOT_BASE, flag};
+use super::super::origin::{inactive_alt_mask_for, untargeted_reduction};
+use super::super::{FLAGS, Listing, MAX_MODES, SLOT_BASE, flag, total};
 use super::targeting::{Gain, Hits, mana};
 use super::taxed::Set;
-use super::{Active, MAX_ACTIVE};
+use super::{Active, MAX_ACTIVE, PayOpt, pays_as};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
+use crate::exec::zone_code;
 
 /// The most objects looked at in one walk, one more for each place.
 const LOOKS: u32 = 1536;
@@ -65,10 +71,20 @@ impl Way {
     }
 }
 
+/// What an object at one place can count for: the modifiers, and the spell's own reductions by its
+/// target, whose filter some object that the place takes can pass, a bit each.
+#[derive(Clone, Copy, Default)]
+struct Fits {
+    rows: u16,
+    own: u8,
+}
+
 /// The different ways found, each with every X at which some targets change the cost so.
 struct Ways {
     found: [Option<Way>; WAYS],
     gains: [Gain; MAX_ACTIVE],
+    /// Of the places the cast fills; empty for one it leaves out.
+    fits: [Fits; 8],
 }
 
 impl Ways {
@@ -98,21 +114,68 @@ impl Ways {
         free.map(|f| *f = Some(w)).is_some()
     }
 
-    /// `way` with all that `left` more targets could take off, the first target of the spell
-    /// among them if `first`.
-    fn most(&self, mut way: Way, left: usize, first: bool) -> Way {
-        for (h, gain) in way.hits.iter_mut().zip(self.gains) {
+    /// `way` with all that a target at each of the places `at` could take off.
+    fn most(&self, mut way: Way, at: Range<usize>) -> Way {
+        let open = self.fits.get(at).unwrap_or(&[]);
+        for (i, (h, gain)) in way.hits.iter_mut().zip(self.gains).enumerate() {
+            let n = open.iter().filter(|f| f.rows >> i & 1 != 0).count();
             *h = match gain {
-                Gain::Once if left != 0 => 1,
-                Gain::Each => h.saturating_add(left as u8),
+                Gain::Once if n != 0 => 1,
+                Gain::Each => h.saturating_add(n as u8),
                 _ => *h,
             };
         }
-        if first {
-            way.own = !0;
-        }
+        way.own |= open.iter().fold(0, |own, f| own | f.own);
         way
     }
+}
+
+/// Engine point (CR 601.2c, 601.2f, wrong): what a place can hold is not looked at, nor which earlier
+/// target it reads.
+fn any_place() -> bool {
+    gx_state::mutant::on("target-reduction-by-any-place")
+}
+
+/// Whether some object that `t` takes could pass `f` (CR 601.2c, 601.2f), told by the zones of `t`
+/// and by what a clause of each asks of the object itself; true in doubt.
+fn could_pass(t: &Target, f: &Filter) -> bool {
+    if any_place() {
+        return true;
+    }
+    // Who controls and owns it is not compared: the two are asked from different seats.
+    const SEATS: u128 = 0xffff << sig::CTL;
+    let clauses = |f: &Filter| -> [Option<Clause>; MAX_CLAUSES] {
+        let mut out = [None; MAX_CLAUSES];
+        let some = f.clauses.iter().take(usize::from(f.n));
+        out.iter_mut().zip(some).for_each(|(o, c)| *o = Some(*c));
+        if f.n == 0 {
+            out[0] = Some(Clause::default());
+        }
+        out
+    };
+    let agree = |a: &Clause, b: &Clause| a.mask & b.mask & !SEATS & (a.want ^ b.want) == 0;
+    let (of_t, of_f) = (clauses(&t.filter), clauses(f));
+    (0..7u32).filter(|z| t.zones >> z & 1 != 0).any(|z| {
+        let here = Clause {
+            mask: 0xff << sig::ZONE | 1 << (sig::STATUS + filter::status::PERMANENT),
+            want: 1 << (sig::ZONE + z)
+                | u128::from(z == u32::from(zone_code::BATTLEFIELD))
+                    << (sig::STATUS + filter::status::PERMANENT),
+            patch: 0,
+        };
+        let (a, b) = (of_t.iter().flatten(), of_f.iter().flatten());
+        a.filter(|a| agree(a, &here))
+            .any(|a| b.clone().any(|b| agree(b, &here) && agree(a, b)))
+    })
+}
+
+/// Whether a filter reads the earlier target at place `k` (CR 115.3).
+fn names(f: &Filter, k: usize) -> bool {
+    let mut atoms = f.atoms.iter().take(usize::from(f.atoms_n));
+    (any_place() && f.needs & needs::TARGETS != 0)
+        || atoms.any(|a| {
+            needs::of_atom(a.kind) & needs::TARGETS != 0 && usize::from(a.value as u8) == k
+        })
 }
 
 /// The targets chosen so far: as a filter reads them, all of them, and what they change.
@@ -146,11 +209,13 @@ impl Chosen {
     }
 }
 
-/// How a cast is made: the places it does not fill (a bit each), and the one mode asked about.
+/// How a cast is made: the places it does not fill (a bit each), the one mode asked about, and
+/// whether it has every mode at once (CR 702.42a).
 #[derive(Clone, Copy)]
 struct Made {
     skip: u8,
     mode: Option<u32>,
+    every: bool,
 }
 
 /// One walk over the targets a cast could take.
@@ -185,6 +250,7 @@ fn ways<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ways: Ways {
             found: [None; WAYS],
             gains: active.gains(prog),
+            fits: [Fits::default(); 8],
         },
     };
     // The number of targets of such a word is not known yet (CR 601.2b, 601.2c).
@@ -193,18 +259,24 @@ fn ways<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let n = spell.targets.len().min(8);
     let offsets = prog.mode_targets(spell.routine);
+    w.ways.fits = w.fits(prog);
     let mut whole = true;
-    if spell.modes == 0 {
+    let modes = if made.every { 0 } else { spell.modes };
+    if modes == 0 {
         whole = w.fill(cx, 0..n, Chosen::NONE)?;
     }
-    for m in 0..u32::from(spell.modes).min(MAX_MODES) {
+    for m in 0..u32::from(modes).min(MAX_MODES) {
         if whole && made.mode.is_none_or(|only| only == m) {
             whole = w.fill(cx, target_range(offsets, n, m), Chosen::NONE)?;
         }
     }
     if !whole {
         // Not all was looked at: nothing that some choice might pay is hidden.
-        let best = w.ways.most(Chosen::NONE.way, n, true);
+        let only = made.mode.filter(|_| !made.every);
+        let best = w.ways.most(
+            Chosen::NONE.way,
+            only.map_or(0..n, |m| target_range(offsets, n, m)),
+        );
         w.ways.found = [None; WAYS];
         w.ways.note(best);
     }
@@ -212,6 +284,25 @@ fn ways<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 impl Walk<'_> {
+    /// What each place the cast fills can count for.
+    fn fits(&self, prog: &dyn Program) -> [Fits; 8] {
+        let rows = self.active.targeting(prog);
+        let mut out = [Fits::default(); 8];
+        for (k, (out, t)) in out.iter_mut().zip(self.spell.targets).enumerate() {
+            if self.skip >> k & 1 != 0 {
+                continue;
+            }
+            for (i, m) in rows.iter().enumerate() {
+                out.rows |= u16::from(m.is_some_and(|m| could_pass(t, &m.filter))) << i;
+            }
+            // The spell's own words read its first target (`origin::target_match`).
+            for (i, rec) in self.recs.recs.iter().take(self.recs.n).enumerate() {
+                out.own |= u8::from(k == 0 && could_pass(t, &rec.alt.filter)) << i;
+            }
+        }
+        out
+    }
+
     /// Notes the ways the places `at` can be filled after `so`, less those that are no better than
     /// one it has; false when it did not look at all of them.
     fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -232,7 +323,7 @@ impl Walk<'_> {
         {
             return Ok(false);
         }
-        if self.ways.beat(&self.ways.most(so.way, at.end - k, k == 0)) {
+        if self.ways.beat(&self.ways.most(so.way, k..at.end)) {
             return Ok(true);
         }
         let layout = cx.layout_seats();
@@ -252,7 +343,7 @@ impl Walk<'_> {
         let read = rest.clone().any(|j| self.reads(j, k));
         let mut met = Ways {
             found: [None; WAYS],
-            gains: self.ways.gains,
+            ..self.ways
         };
         for slot in bits(&objects) {
             let Some(s) = cx.g.regions().slots.get(usize::from(slot)) else {
@@ -274,7 +365,7 @@ impl Walk<'_> {
                     .iter()
                     .flatten()
                     .any(|f| f.like(&way) && way.x & !f.x == 0);
-            if known || self.ways.beat(&self.ways.most(way, rest.len(), false)) {
+            if known || self.ways.beat(&self.ways.most(way, rest.clone())) {
                 continue;
             }
             met.note(way);
@@ -313,8 +404,7 @@ impl Walk<'_> {
         let (Some(late), Some(t)) = (of(j), of(k)) else {
             return false;
         };
-        late.filter.needs & needs::TARGETS != 0
-            || (j < upto::word_end(self.up_to, k, 8) && late != t)
+        names(&late.filter, k) || (j < upto::word_end(self.up_to, k, 8) && late != t)
     }
 
     /// The targets before place `k` of the same word, which are other objects (CR 115.3).
@@ -357,15 +447,99 @@ impl Walk<'_> {
     }
 }
 
+/// Whether `seat` can pay for the cast `opt` of `spell` with some choice of its targets that
+/// changes the cost (CR 601.2c, 601.2f, 601.2h), asked once the plain cost cannot be paid.
+#[cold]
+#[inline(never)]
+pub(super) fn pays<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    at: (u16, u16, u8),
+    spell: &Spell<'_>,
+    (opt, card_casting): (PayOpt, bool),
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let (slot, card, face) = at;
+    // Engine point (CR 601.2f, wrong): what a target takes off is not looked at in the listing.
+    if opt.face_down.is_some()
+        || spell.targets.is_empty()
+        || gx_state::mutant::on("target-reduction-not-listed")
+        // The cost of a mode is not in what is asked about, though its targets would be.
+        || (spell.modes != 0 && opt.mode.is_none() && !prog.mode_costs(spell.routine).is_empty())
+    {
+        return Ok(false);
+    }
+    let Some(active) = memo.active.as_ref() else {
+        return Ok(false);
+    };
+    let made = Made {
+        skip: opt.branch.skips(cx, (card, face), spell),
+        mode: opt.mode,
+        every: false,
+    };
+    let ways = ways(cx, active, (seat, slot, card, face), spell, made)?;
+    let recs = records(prog, card, face);
+    let kicked = opt.branch == Branch::Kicked;
+    let can = feasible_x::under(cx, spell, (slot, seat, 0), kicked)?;
+    for w in ways.found.into_iter().flatten() {
+        let x = w.x & can;
+        if x == 0 || w.hits == [0; MAX_ACTIVE] {
+            continue;
+        }
+        let own = if recs.n == 0 || !card_casting {
+            None
+        } else {
+            let mut own = untargeted_reduction(cx, seat, slot, (card, face))?;
+            add(&mut own, &own_less(&recs, w.own));
+            Some(own)
+        };
+        // CR 107.3a: the cost given pays for the least X; this target may need a higher one.
+        let up = (x.trailing_zeros() - can.trailing_zeros()) as u8;
+        let up = up.saturating_mul(spell.x);
+        let mut with = *spell;
+        with.cost = total::with_generic(spell.cost, up);
+        if let Some(a) = memo.active.as_mut() {
+            a.hits = w.hits;
+        }
+        let ok = pays_as(cx, memo, seat, at, &with, (opt, own, card_casting));
+        if let Some(a) = memo.active.as_mut() {
+            a.hits = [0; MAX_ACTIVE];
+        }
+        if ok? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// The way a listed cast is made, which says what places it fills (CR 118.9, 702.33g).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::control::cast) enum Branch {
     Printed,
     Alternative,
     Kicked,
+    /// Not told: only the places every way fills are read.
+    Any,
 }
 
 impl Branch {
+    /// The branch `mode` of a listing: `0` printed, `1` its alternative cost, `2` kicked.
+    pub(in crate::control::cast) const fn of(mode: u8) -> Self {
+        match mode {
+            0 => Self::Printed,
+            1 => Self::Alternative,
+            _ => Self::Kicked,
+        }
+    }
+
     /// The places of `spell` a cast made so leaves out, a bit each.
     fn skips<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         self,
@@ -386,6 +560,7 @@ impl Branch {
             Self::Printed => of(false, false),
             Self::Alternative => of(true, false),
             Self::Kicked => of(false, true),
+            Self::Any => of(false, false) | of(true, false) | of(false, true),
         }
     }
 }
@@ -439,12 +614,13 @@ impl Ahead {
 /// What the targets of the spell `o`, cast in frame `f`, can take off its cost (CR 601.2b, 601.2c,
 /// 601.2f): by the modifiers in play, and by the spell's own words. What those targets add counts
 /// against it, and nothing is taken off where they add as much. `None` when no target can take
-/// something off.
+/// something off. `kicked`: as if a kicker were paid.
 #[inline]
 pub(super) fn ahead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: (FrameRef, ObjRef),
     spell: &Spell<'_>,
+    kicked: bool,
 ) -> Result<Option<Ahead>, StepError> {
     if spell.targets.is_empty() || !(cx.env.has_casting || cx.env.has_cost_mods) {
         return Ok(None);
@@ -463,7 +639,7 @@ pub(super) fn ahead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if !(own || active.eases()) || gx_state::mutant::on("target-reduction-not-announced") {
         return Ok(None);
     }
-    ahead_slow(cx, &active, at, spell, own).map(Some)
+    ahead_slow(cx, &active, at, spell, (own, kicked)).map(Some)
 }
 
 /// [`ahead`] where a target can take something off. `own`: the spell's own words are read.
@@ -474,7 +650,7 @@ fn ahead_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     active: &Active,
     (f, o): (FrameRef, ObjRef),
     spell: &Spell<'_>,
-    own: bool,
+    (own, asked): (bool, bool),
 ) -> Result<Ahead, StepError> {
     let mut out = Ahead {
         found: [None; WAYS],
@@ -485,16 +661,21 @@ fn ahead_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let prog = cx.env.derive.prog;
     cx.pull(ViewId::Chars)?;
     let alt = cx.read(usize::from(f.at) + FLAGS, 1) as u8 & flag::ALT != 0;
-    let kicked = gx_prog::casting::kick::total(kicks_of(cx.g, o)) != 0;
+    // Engine point (CR 702.33g, wrong): the targets that the kicker asked about adds are not read.
+    let kicked = asked && !gx_state::mutant::on("kicked-target-reduction-unread")
+        || gx_prog::casting::kick::total(kicks_of(cx.g, o)) != 0;
     let branch = match (alt, kicked) {
         (true, _) => Branch::Alternative,
         (_, true) => Branch::Kicked,
         _ => Branch::Printed,
     };
     let word = mode_of(cx.g, o);
+    // CR 702.42a: the entwine cost asked about pays for every mode.
+    let entwine = asked && casting_active(prog, s.card, s.face).any(|c| c.entwine());
     let made = Made {
         skip: branch.skips(cx, (s.card, s.face), spell),
         mode: (word.count_ones() == 1).then(|| word.trailing_zeros()),
+        every: word == all_modes(spell) || entwine,
     };
     let who = (s.controller(), o.slot, s.card, s.face);
     let ways = ways(cx, active, who, spell, made)?;
@@ -547,6 +728,17 @@ impl Out {
             }
         }
     }
+
+    /// Whether the candidate `c` is in it.
+    pub(in crate::control::cast) fn has(&self, c: u32) -> bool {
+        match c.checked_sub(SLOT_BASE) {
+            None => self.seats >> (c & 31) & 1 != 0,
+            Some(s) => {
+                let w = self.objects.get(s as usize / 32);
+                w.is_some_and(|w| w >> (s % 32) & 1 != 0)
+            }
+        }
+    }
 }
 
 /// Adds `b` to `a`, symbol by symbol.
@@ -554,4 +746,43 @@ fn add(a: &mut Pips, b: &Pips) {
     a.iter_mut()
         .zip(b)
         .for_each(|(a, b)| *a = a.saturating_add(*b));
+}
+
+/// The modifiers that count for a spell of `seat`, when one can make it cost less for a target.
+pub(in crate::control::cast) fn easing<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<Option<Active>, StepError> {
+    if !cx.env.derive.prog.has_cost_mods() {
+        return Ok(None);
+    }
+    let mut active = Active::NONE;
+    Active::collect(cx, seat, &mut active)?;
+    Ok(active.eases().then_some(active))
+}
+
+/// Adds to `less` what the target `v` (0 for a player) takes off the cost of a spell with no
+/// target yet, by the modifiers in `active` (CR 601.2f).
+pub(in crate::control::cast) fn less_by<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: Option<&Active>,
+    v: u32,
+    less: &mut Pips,
+) -> Result<(), StepError> {
+    if let Some(active) = active.filter(|_| v != 0) {
+        let (by, _) = active.added_by(cx, ObjRef::from_u32(v), &[0; MAX_ACTIVE])?;
+        add(less, &by.less);
+        add(less, &by.only);
+    }
+    Ok(())
 }

@@ -73,8 +73,8 @@ pub(super) fn list<
         if MODS {
             let opt = costmods::PayOpt {
                 command,
-                face_down: None,
-                printed_cost: true,
+                mode: Some(m),
+                ..costmods::PayOpt::PRINTED
             };
             any = costmods::pays(cx, memo, seat, (slot, card, face), &with, opt)?;
             // CR 601.2c, 601.2f, 601.2h: a target of this mode may add a cost that cannot be paid.

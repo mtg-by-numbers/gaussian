@@ -35,7 +35,7 @@ use super::super::modes::target_range;
 use super::super::origin::target_match::{Records, passes, records};
 use super::super::{FLAGS, MAX_MODES, SLOT_BASE, flag, total};
 use super::targeting::{Delta, Hits};
-use super::{Active, Listing};
+use super::{Active, Listing, eased};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::question::{self, Asked, Change, Partial, Skip};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
@@ -75,7 +75,7 @@ impl Place {
 /// cost less, or gives it another way to pay ([`GRANTS`] too).
 const MORE: u8 = 1;
 const LESS: u8 = 2;
-const GRANTS: u8 = 4;
+pub(super) const GRANTS: u8 = 4;
 
 /// What the modifier `m` does by the spell's targets ([`MORE`], [`LESS`], [`GRANTS`]).
 #[inline(always)]
@@ -189,7 +189,7 @@ impl Way {
 }
 
 /// Asks the judge about one total after another, with one reading of the position.
-struct Asker {
+pub(super) struct Asker {
     /// The reading, for its no alone; `None` when the judge is not asked about such a payment.
     asked: Option<Partial>,
     /// The last change of the cost asked about, and whether its total cannot be paid.
@@ -197,7 +197,7 @@ struct Asker {
 }
 
 impl Asker {
-    fn new(asked: Result<Partial, Skip>) -> Self {
+    pub(super) fn new(asked: Result<Partial, Skip>) -> Self {
         Self {
             asked: asked.ok(),
             last: None,
@@ -205,7 +205,7 @@ impl Asker {
     }
 
     /// Whether `total`, with `life` owed besides, cannot be paid, on a clear no alone.
-    fn refuses(&self, total: Pips, life: u16) -> bool {
+    pub(super) fn refuses(&self, total: Pips, life: u16) -> bool {
         // Engine point (wrong): what the judge does not know is a no.
         let hides = gx_state::mutant::on("target-tax-in-doubt-hides");
         let Some(a) = &self.asked else {
@@ -395,7 +395,8 @@ fn refused_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Lists the candidates of place `i` of the spell `o` for `by`, cast in frame `f`, at the target
-/// decision `sink` is for, but for those whose added cost cannot be paid ([`refused`]).
+/// decision `sink` is for, but for those with which the cost cannot be paid ([`refused`],
+/// [`eased::last::short`]).
 #[inline]
 pub(in crate::control::cast) fn list<
     J: Journal,
@@ -405,20 +406,45 @@ pub(in crate::control::cast) fn list<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
+    who: (ObjRef, &Spell<'_>),
+    place: (&[Target], usize, bool, u8),
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    // No card with a cost modifier: no candidate is asked about, and none is looked up.
+    if cx.env.derive.prog.has_cost_mods() {
+        return list_priced(cx, f, who, place, sink);
+    }
+    let (specs, i, lookahead, by) = place;
+    listed(cx, (specs, i), (who.0.slot, lookahead), (by, 0), |c| {
+        sink.push(code(class::CHOOSE, c))
+    })
+}
+
+/// [`list`] in a program with cost modifiers.
+#[inline(never)]
+fn list_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     (o, spell): (ObjRef, &Spell<'_>),
     (specs, i, lookahead, by): (&[Target], usize, bool, u8),
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    // No card with a cost modifier: no candidate is asked about, and none is looked up.
-    if !cx.env.derive.prog.has_cost_mods() {
-        return listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
-            sink.push(code(class::CHOOSE, c))
-        });
-    }
     let done = sink.count() != 0;
-    let out = refused(cx, f, (o, spell), (specs, i, lookahead), done)?;
+    let mut active = Active::NONE;
+    // More modifiers than are kept is a stall counted where the total is set.
+    let read = Active::collect(cx, by, &mut active).is_ok() && active.by_target != 0;
+    let (mut out, mut short) = (None, None);
+    if read {
+        out = refused(cx, f, (o, spell), (specs, i, lookahead), done)?;
+        if active.eases() {
+            let place = (specs, i, lookahead);
+            short = eased::last::short(cx, &active, (f, o, spell), place, (&out, done))?;
+        }
+    }
     listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
-        holds(&out, c) || sink.push(code(class::CHOOSE, c))
+        holds(&out, c)
+            || short.as_ref().is_some_and(|s| s.has(c))
+            || sink.push(code(class::CHOOSE, c))
     })
 }
 
