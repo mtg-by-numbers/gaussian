@@ -1,0 +1,45 @@
+# CR 702.127a, 601.2g, 601.2h: the second half of a split card costs {X}{R}{R} and is cast from the
+# graveyard, X being 0. A land makes {C}, which pays for an artifact that is given up for {R}. That
+# artifact is then the one card in the graveyard, and a creature exiles it for the other {R}.
+scenario an-aftermath-half-is-offered-where-a-source-exiles-the-one-given-up
+cites 702.127a 601.2g
+source cr-rule 702.127a
+seats 2
+format duel
+tag keyword mana graveyard oracle
+def "Card A" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card B" oracle 8305715e-f711-47d6-8efe-d0efe4ced418
+def "Card C" oracle 25977c02-e2d4-4afd-b12d-37ce4d58f453
+def "Card D" oracle 03d3fee8-f7de-4152-8c18-6d279cc6c125
+
+[setup]
+card p1 battlefield "Card A" as @creature
+card p1 battlefield "Card B" as @land
+card p1 battlefield "Card C" as @artifact
+card p1 graveyard "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @spell aftermath
+
+[actions]
+p1 cast @spell face 2 as aftermath x 0
+p1 activate @land ability 0
+p1 activate @artifact ability 3
+p1 activate @creature ability 4
+p1 choose @artifact
+
+[expect]
+zone @spell stack
+zone @artifact exile
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @spell exile

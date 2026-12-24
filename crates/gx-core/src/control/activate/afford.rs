@@ -246,9 +246,21 @@ fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some((pot, met)) = af.pot.as_mut().filter(|_| !ab.mana) else {
         return false;
     };
+    // CR 601.2f: a reduction lowers what is asked about.
+    let t = if reduces_each(ab) {
+        costs::reduce::cost(cx, seat, slot, ab)
+    } else {
+        ab.cost
+    };
     let takes = ab.costs.iter().any(|l| question::how(l.kind).is_some());
-    let worth = (ask::worth(met) && reach::within(cx, (pot, met, 0), &ab.cost))
-        || (takes && mana::pays(pot, &ab.cost, u128::MAX));
+    let worth = (ask::worth(met) && reach::within(cx, (pot, met, 0), &t))
+        || (takes || pot.coupled.len != 0) && {
+            // CR 106.6: mana that may not pay for it is none.
+            let admit = crate::control::admit::listing(cx, seat, slot, Some(ab));
+            let admit = admit.unwrap_or(u128::MAX);
+            // An own cost that takes nothing needs the judge only where the walk's search ended early.
+            !mana::lacks(pot, &t, admit) && (takes || !mana::pays(pot, &t, admit))
+        };
     worth && ask::activation(cx, seat, (slot, i))
 }
 
@@ -330,7 +342,7 @@ pub(super) fn ruled_out_cached<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         && !reduces_each(ab)
         && af.pot.as_mut().is_some_and(|(pot, met)| {
             !met.taps_again()
-                && !mana::pays(pot, &ab.cost, 0)
+                && mana::lacks(pot, &ab.cost, 0)
                 && !(ask::worth(met) && reach::within(cx, (pot, met, 0), &ab.cost))
         })
 }

@@ -109,6 +109,8 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         // CR 601.3, 118.9: a card's cast from its owner's graveyard for a cost of its own
         // (the same face nibble as escape's: the record decides which it is).
         "yard-cost" => Some((YARD, 3)),
+        // CR 702.127a: the aftermath half of a split card, cast from its owner's graveyard.
+        "aftermath" => Some((AFTERMATH, 2)),
         // CR 723.3c: the copy of a prepared permanent's prepare spell, named by
         // the permanent (`gx_core::control::cast::origin::prepared::FACE`, face nibble 5).
         "prepared" => Some((IMPULSE, PREPARED_FACE)),
@@ -224,6 +226,8 @@ const FLASHBACK: u8 = 8;
 /// The cast-as mode of a spell cast from the graveyard by a permission at its
 /// own cost (`gx_core::control::cast::origin::YARD`, CR 601.3).
 const YARD: u8 = 9;
+/// The cast mode of an aftermath half (`gx_core::control::cast::origin::AFTERMATH`).
+const AFTERMATH: u8 = 11;
 
 /// The cast-as modes of the static play permissions
 /// (`gx_core::control::cast::origin::{TOP, FREE_HAND, GRAVE_TYPE}`, CR 601.3,

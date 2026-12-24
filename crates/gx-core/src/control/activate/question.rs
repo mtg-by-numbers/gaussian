@@ -143,7 +143,7 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
                 ..me
             })?,
             spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {
-                a.add_own(Take { how: away, ..me })?
+                a.add_itself(Take { how: away, ..me })?
             }
             leg::LIFE => a.owes_life(l.n),
             // Their mana is in the total, their life taken by the caller (CR 107.4f).

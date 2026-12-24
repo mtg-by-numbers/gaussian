@@ -128,6 +128,8 @@ pub struct Asked {
     n: usize,
     own: [Take; OWN],
     m: usize,
+    /// The parts of the play's own cost that take its own source and no other card, a bit each.
+    itself: u8,
     fees: [Fee; FEES],
     f: usize,
     objs: [u16; OBJS],
@@ -276,6 +278,7 @@ impl Asked {
             n: 0,
             own: [Take::default(); OWN],
             m: 0,
+            itself: 0,
             fees: [Fee::default(); FEES],
             f: 0,
             objs: [0; OBJS],
@@ -556,6 +559,13 @@ impl Asked {
             self.m += 1;
         }
         Ok(())
+    }
+
+    /// [`Self::add_own`] of a part that takes the source of the ability itself: no other card pays it
+    /// (CR 602.2b, 601.2h).
+    pub(super) fn add_itself(&mut self, t: Take) -> Result<(), Skip> {
+        self.itself |= 1 << (self.m & 7);
+        self.add_own(t)
     }
 
     /// Takes `n` life off what is there for mana; more than there is leaves none, and is noted:
@@ -1052,8 +1062,16 @@ fn digs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if a.picky || gx_state::mutant::on("judge-fallen-card-unused") {
         return Ok(());
     }
+    // Engine point (wrong): a card that falls stands in for the one that a cost names.
+    let itself = if gx_state::mutant::on("judge-fallen-card-stands-in") {
+        0
+    } else {
+        a.itself
+    };
+    let own = a.own.iter_mut().enumerate();
+    let own = own.filter(|(i, _)| itself >> (i & 7) & 1 == 0);
     let takes = a.uses.iter_mut().flat_map(|u| &mut u.takes);
-    for t in takes.chain(&mut a.own) {
+    for t in takes.chain(own.map(|(_, t)| t)) {
         if t.n != 0 && t.how == How::Yard {
             t.from |= falls;
         }

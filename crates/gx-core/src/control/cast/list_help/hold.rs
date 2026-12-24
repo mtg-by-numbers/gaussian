@@ -56,7 +56,7 @@ use super::super::super::activate::{
     potential_cells_only, try_potential_into_without_life,
 };
 use super::super::super::{Ctx, GameStore, StepError, commander, question::ask};
-use super::super::{Listing, SlotWalk, castable_card, faces, on_stack, operand};
+use super::super::{Listing, SlotWalk, Way, castable_card, faces, on_stack, operand};
 use super::Shared;
 use crate::legal::{Held, Sink, class, code};
 use crate::mana;
@@ -698,11 +698,13 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         let Some(board) = self.reads(cx, (seat, slot)) else {
             return false;
         };
-        if self.alternative {
-            // It is read with the card where it is.
-            return !board.moved() && ask::alternative(cx, seat, (slot, face), at);
+        // Another way than the printed cast is read with the card where it is.
+        match self.way {
+            None => ask::cast(cx, seat, (slot, face), at, board),
+            Some(_) if board.moved() => false,
+            Some(Way::Alternative) => ask::alternative(cx, seat, (slot, face), at),
+            Some(Way::Yard(f, mode)) => ask::from_yard(cx, seat, (slot, f, mode), at),
         }
-        ask::cast(cx, seat, (slot, face), at, board)
     }
 
     /// Puts a walk of `seat`'s potential with the card in `slot` (in a hand,

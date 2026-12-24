@@ -1,0 +1,46 @@
+# CR 702.34a, 601.2g, 601.2h: flashback costs {R}{W}. Each of two creatures makes one mana of any color
+# by tapping itself and another permanent. One taps the artifact and the other the third creature, so
+# the two mana are there and the cast from the graveyard is offered. The spell is then exiled.
+scenario a-flashback-cost-that-two-sources-pay-by-tapping-two-others-is-offered
+cites 702.34a 601.2g
+source cr-rule 702.34a
+seats 2
+format duel
+tag keyword flashback mana graveyard oracle
+def "Card A" oracle 0a356d04-2e86-435b-9766-27b93b468a61
+def "Card B" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Card C" oracle 95560508-7ac9-4be9-8a3f-3c7d5b52807b
+def "Card D" oracle 19d19e32-af13-4bb3-925f-8ed54cce2fcb
+
+[setup]
+card p1 battlefield "Card A" as @first
+card p1 battlefield "Card A" as @second
+card p1 battlefield "Card B" as @creature
+card p1 battlefield "Card C" as @artifact
+card p1 graveyard "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @spell as flashback
+
+[actions]
+p1 cast @spell as flashback target p2
+p1 activate @first ability 0
+p1 choose @artifact
+p1 activate @second ability 3
+p1 choose @creature
+
+[expect]
+zone @spell stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @spell exile
+life p2 17

@@ -648,6 +648,17 @@ pub fn pays(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
     pays_base(s, pips, admit) || (s.coupled.len != 0 && coupled::pays(s, &pips.wide(), admit))
 }
 
+/// Whether `s` surely does not pay `pips`, whatever is activated in whatever order (CR 601.2g,
+/// 605.3a). A [`pays`] that says no is no proof of it with coupled sources: its search lets them pay
+/// for each other only so far, and has an end ([`coupled::refuted`] has neither).
+pub(crate) fn lacks(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
+    // Engine point (wrong): what the search does not find is not there.
+    if s.coupled.len == 0 || gx_state::mutant::on("coupled-search-no-is-sure") {
+        return !pays(s, pips, admit);
+    }
+    coupled::refuted(s, &pips.wide(), admit)
+}
+
 /// [`pays`] leaving the coupled sources out.
 #[inline]
 fn pays_base(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {

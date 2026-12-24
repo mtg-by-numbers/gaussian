@@ -184,6 +184,16 @@ fn cycling_empty_stack_point() -> bool {
     gx_state::mutant::on("cycling-needs-empty-stack")
 }
 
+/// The place of ability `i` ([`try_ready_in`]): with none the payment judge is not asked where the
+/// walk does not pay (CR 602.2b, 601.2g).
+fn place(i: u8) -> u8 {
+    // Engine point (wrong): the walk alone says what cycling can be paid with.
+    if gx_state::mutant::on("hand-ability-judge-unasked") {
+        return 0;
+    }
+    i.saturating_add(1)
+}
+
 /// [`try_list`] for a program that has hand abilities.
 #[inline(never)]
 fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -227,7 +237,7 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 };
                 if ab.zone != 0
                     && !(ab.zone & CYCLING != 0 && stack_busy && cycling_empty_stack_point())
-                    && try_ready_in(cx, seat, slot, &ab, false, &mut af, 0)?
+                    && try_ready_in(cx, seat, slot, &ab, false, &mut af, place(i))?
                     && !sink.push(code(class::ACTIVATE, operand(slot, i)))
                 {
                     return Ok(());
