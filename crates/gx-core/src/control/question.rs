@@ -121,6 +121,8 @@ pub struct Asked {
     limits: [u32; USES],
     /// The ability that adds each type, of a use that joins several ([`Way::act`]).
     rows: [[u8; mana::TYPES]; USES],
+    /// The types each adds only by an ability with a condition ([`Self::conditional`]).
+    iffy: [u8; USES],
     /// Whether the play itself costs life ([`Self::sure`]), and more than there is.
     owes: bool,
     short: bool,
@@ -238,6 +240,7 @@ impl Asked {
             k: 0,
             limits: [0; USES],
             rows: [[MANY; mana::TYPES]; USES],
+            iffy: [0; USES],
             owes: false,
             short: false,
             left: 0,
@@ -318,6 +321,29 @@ impl Asked {
         Ok(())
     }
 
+    /// Leaves out the abilities that have a condition; a type another ability of the same use adds
+    /// too stays.
+    fn unconditional(&mut self) {
+        let mut n = 0;
+        for i in 0..self.n {
+            let Some((u, iffy)) = self.uses.get_mut(i).zip(self.iffy.get_mut(i)) else {
+                break;
+            };
+            u.add.mask &= !*iffy;
+            let stays = *iffy == 0 || (*iffy != u8::MAX && u.add.mask != 0);
+            if stays {
+                *iffy = 0;
+                self.uses.swap(n, i);
+                self.rows.swap(n, i);
+                self.limits.swap(n, i);
+                self.iffy.swap(n, i);
+                n += 1;
+            }
+        }
+        self.n = n;
+        self.conditions.0 = false;
+    }
+
     /// Adds mana the seat gets besides, from an object nothing else names.
     fn comes(&mut self, to_come: Yield) -> Result<(), Skip> {
         if to_come.units() == 0 {
@@ -336,11 +362,13 @@ impl Asked {
     /// share), or lets one before it add the unit of `u` in its place when they differ in that
     /// alone: that one is [`MANY`] then, and [`Way::act`] tells them apart. `false` when `u`
     /// shares its limit with one before and could not be joined: it is left out.
-    pub(super) fn join(&mut self, u: Use, limit: u32) -> Result<bool, Skip> {
-        let rows = self.uses.iter_mut().zip(&self.limits).zip(&mut self.rows);
+    /// `iffy`: `u` has a condition.
+    pub(super) fn join(&mut self, u: Use, limit: u32, iffy: bool) -> Result<bool, Skip> {
+        let rows = self.uses.iter_mut().zip(&self.limits);
+        let rows = rows.zip(self.rows.iter_mut().zip(&mut self.iffy));
         let mine = |((v, l), _): &((&mut Use, &u32), _)| (v.obj, **l) == (u.obj, limit);
         let mut shared = false;
-        for ((v, _), by) in rows.take(self.n).filter(mine) {
+        for ((v, _), (by, held)) in rows.take(self.n).filter(mine) {
             shared |= limit != 0 && !(u.tap || u.leaves);
             let same = Use {
                 add: v.add,
@@ -356,14 +384,7 @@ impl Asked {
                     n: 1,
                     ..Yield::default()
                 };
-                // The first that adds a type stays the one for it.
-                for (k, row) in by.iter_mut().enumerate() {
-                    if n >> k & 1 != 0 && v.tag != MANY {
-                        *row = v.tag;
-                    } else if n >> k & 1 == 0 && m >> k & 1 != 0 {
-                        *row = u.tag;
-                    }
-                }
+                shares(by, (n, v.tag), (m, u.tag), (held, iffy));
                 v.tag = MANY;
                 return Ok(true);
             }
@@ -373,6 +394,9 @@ impl Asked {
         }
         if let Some(l) = self.limits.get_mut(self.n) {
             *l = limit;
+        }
+        if let Some(i) = self.iffy.get_mut(self.n) {
+            *i = if iffy { u8::MAX } else { 0 };
         }
         self.add_use(u).map(|()| true)
     }
@@ -402,6 +426,27 @@ impl Asked {
         self.q.life = self.q.life.saturating_sub(u32::from(n));
         self.owes |= n != 0;
     }
+}
+
+/// Who adds each type once an ability `u` that adds the types `m` joins one, `v`, that adds `n`:
+/// one without a condition goes first, then the first that adds it. `held`: the types only an
+/// ability with a condition adds ([`Asked::iffy`]); `iffy`: `u` has one.
+fn shares(
+    by: &mut [u8; mana::TYPES],
+    (n, v): (u8, u8),
+    (m, u): (u8, u8),
+    (held, iffy): (&mut u8, bool),
+) {
+    let was = if *held == u8::MAX { n } else { *held };
+    let new = if iffy { m & !n } else { m & (!n | was) };
+    for (k, row) in by.iter_mut().enumerate() {
+        if new >> k & 1 != 0 {
+            *row = u;
+        } else if n >> k & 1 != 0 && v != MANY {
+            *row = v;
+        }
+    }
+    *held = if iffy { was | new } else { was & !new };
 }
 
 /// The key without its type and the types of the one unit `y` adds; `None` for any other mana.
@@ -671,12 +716,19 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     hand: Option<&Hand>,
     a: &mut Asked,
 ) -> Result<(), Skip> {
-    // CR 602.5b: a condition holds on for as long as nothing leaves its zone.
+    // CR 602.5b: a condition holds on for as long as nothing leaves its zone. Once something can, a
+    // yes must not need an ability that has one, and without them there is no certain no.
     let away = |t: &Take| t.n != 0 && t.how != How::Tap;
     let mut goes = a.own.iter().any(away);
     goes |= a.uses.iter().any(|u| u.leaves || u.takes.iter().any(away));
     if goes && a.conditions.0 {
-        return Err(Skip::Condition);
+        // Engine point (wrong): nothing is known of such a payment.
+        if gx_state::mutant::on("judge-condition-refuses-the-question") {
+            return Err(Skip::Condition);
+        }
+        a.unconditional();
+        a.left |= left::OFF;
+        return Ok(());
     }
     let moves = goes || hand.is_some_and(|h| h.moves);
     if frees(cx, hand, a)? || (goes && a.conditions.1) || (moves && stays(cx)?) {
@@ -947,6 +999,7 @@ impl Asked {
                 uses.swap(j - 1, j);
                 self.rows.swap(j - 1, j);
                 self.limits.swap(j - 1, j);
+                self.iffy.swap(j - 1, j);
                 j -= 1;
             }
         }

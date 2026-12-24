@@ -477,7 +477,8 @@ fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return a.add_use(u);
     }
     // A choice of colours is a row for each (CR 106.1b): they are one ability, with one limit.
-    if !a.join(u, limit)? {
+    let iffy = ab.costs.iter().any(|l| condition(l.kind));
+    if !a.join(u, limit, iffy)? {
         a.left |= left::COSTS_MANA;
     }
     Ok(())

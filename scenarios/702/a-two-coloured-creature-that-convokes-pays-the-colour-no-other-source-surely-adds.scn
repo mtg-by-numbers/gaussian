@@ -1,0 +1,48 @@
+# CR 702.51a: a creature tapped for convoke pays for {1} or for one mana of its colour. {1}{B}{G} is due,
+# {B}{B} is in the pool and a black and green creature is tapped: as {G} it leaves nothing more to find,
+# so the payment can be finished. The Meadow could add {G} too, but only while its controller has a
+# creature, and the Pit can take those (CR 602.5b): so the creature is not counted as {B}.
+scenario a-two-coloured-creature-that-convokes-pays-the-colour-no-other-source-surely-adds
+cites 702.51a 601.2g
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast convoke mana
+def "Dusk Elk" creature 2/2 colour B G
+def "Grey Calf" creature 1/1
+def "Dark Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Red Pit" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost sacrifice 1 "creature"
+def "Herd Meadow" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} activate-only-if-controls 1 "creature"
+def "Elk Hymn" sorcery cost {1}{B}{G} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Dusk Elk" as @elk
+card p1 battlefield "Grey Calf" as @calf
+card p1 battlefield "Dark Field" as @field1
+card p1 battlefield "Dark Field" as @field2
+card p1 battlefield "Red Pit" as @pit
+card p1 battlefield "Herd Meadow" as @meadow
+card p1 hand "Elk Hymn" as @hymn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hymn
+p1 activate @field1 ability 0
+p1 activate @field2 ability 0
+p1 convoke
+p1 choose @elk
+p1 choose done
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @hymn stack
+pool p1 0

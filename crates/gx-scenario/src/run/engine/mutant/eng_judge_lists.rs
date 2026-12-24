@@ -36,6 +36,9 @@ group! {
     /// What a cost gives up is gone, although an effect replaces the move and it stays (wrong,
     /// CR 118.11, 614.6).
     JudgeReplacedMoveIsGone,
+    /// Where a source has a condition and something can leave for mana, nothing is known of the
+    /// payment, not even what pays without that source (wrong, CR 601.2g, 602.5b, 702.51a).
+    JudgeConditionRefusesTheQuestion,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -59,6 +62,7 @@ pub const POINTS: &[(M, &str)] = &[
         "judge-life-beside-a-cost-unread",
     ),
     (M::JudgeReplacedMoveIsGone, "judge-replaced-move-is-gone"),
+    (M::JudgeConditionRefusesTheQuestion, "judge-condition-refuses-the-question"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -109,6 +113,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.11", "614.6"],
         &["a-creature-that-stays-when-it-is-given-up-for-mana-is-offered-where-a-later-cost-needs-it"],
     ),
+    (
+        M::JudgeConditionRefusesTheQuestion,
+        &["601.2g", "702.51a"],
+        &["a-two-coloured-creature-that-convokes-pays-the-colour-no-other-source-surely-adds"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -144,4 +153,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeCostInHandUnread, "gx-core::control::question"),
     (M::JudgeLifeBesideACostUnread, "gx-core::control::question"),
     (M::JudgeReplacedMoveIsGone, "gx-core::control::question"),
+    (
+        M::JudgeConditionRefusesTheQuestion,
+        "gx-core::control::question",
+    ),
 ];
