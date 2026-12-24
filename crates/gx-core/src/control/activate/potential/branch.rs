@@ -28,7 +28,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::yield_chosen;
-use crate::control::activate::{Ctx, GameStore};
+use crate::control::activate::{Ctx, GameStore, SLOT_WORDS};
 use crate::mana;
 
 /// Whether `op` is a control-flow jump (`JUMP`, `JUMP_IF`, `JUMP_IF_NOT`).
@@ -146,7 +146,24 @@ pub(crate) fn counted_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     me: Option<u16>,
     at: usize,
 ) -> Option<u32> {
-    cond::counted_word(cx, ops, consts, seat, me, at)
+    cond::counted_word(cx, ops, consts, (seat, me, None), at)
+}
+
+/// [`counted_yield`] for the ability `ab` of the object in `slot`, with the objects `gone` in no count.
+pub(in crate::control::activate) fn counted_without<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+    (seat, slot): (u8, u16),
+    gone: &[u32; SLOT_WORDS],
+    at: usize,
+) -> Option<u32> {
+    let who = (seat, Some(slot), Some(gone));
+    cond::counted_word(cx, ab.effect.ops, ab.effect.consts, who, at)
 }
 
 /// The type of the mana the `ADD_MANA` at `at` of `ab` makes when its amount is
@@ -166,7 +183,7 @@ pub(super) fn counted_type<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     if ops.iter().any(is_branch_op) || gx_state::mutant::on("counted-tap-heard-by-none") {
         return None;
     }
-    let w = cond::counted_word(cx, ops, ab.effect.consts, seat, Some(slot), at)?;
+    let w = cond::counted_word(cx, ops, ab.effect.consts, (seat, Some(slot), None), at)?;
     let some = (w >> 16) & 0xff != 0 || gx_state::mutant::on("counted-tap-of-none-heard");
     some.then(|| unit::ty(unit::key_of(w)))
 }
@@ -199,7 +216,8 @@ pub(super) fn merge_counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 ) {
     let ops = ab.effect.ops;
     for pc in 0..ops.len() {
-        let Some(mut w) = cond::counted_word(cx, ops, ab.effect.consts, seat, me, pc) else {
+        let Some(mut w) = cond::counted_word(cx, ops, ab.effect.consts, (seat, me, None), pc)
+        else {
             continue;
         };
         if gx_state::mutant::on("potential-counted-adds-one") && (w >> 16) & 0xff > 1 {
@@ -253,16 +271,15 @@ fn intersect_into(base: &mut [u32; unit::CELLS], a: &[u32; unit::CELLS], b: &[u3
 
 /// Analyzes a single forward `if / else` starting at `jump_pc`, returning
 /// `None` for any unsupported, nested, backward or out-of-bounds control flow.
-/// With `prove`, the arm the predicate [`cond::taken_arm`] establishes is the
-/// only one summed (CR 605.3a, 601.2g); without it, the per-key minimum of both
-/// arms.
+/// With `prove`, the arm the predicate [`cond::taken_arm`] establishes for it is
+/// the only one summed (CR 605.3a, 601.2g); without it, the per-key minimum of
+/// both arms.
 fn analyze_if_else<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
-    seat: u8,
     src: (u16, bool),
     jump_pc: usize,
-    prove: bool,
+    prove: Option<cond::Who<'_>>,
 ) -> Option<[u32; unit::CELLS]> {
     let ops = ab.effect.ops;
     let consts = ab.effect.consts;
@@ -285,7 +302,7 @@ fn analyze_if_else<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // CR 605.3a, 601.2g: an arm the predicate proves is the only one that
     // runs, so its yield is guaranteed; only an unprovable predicate keeps the
     // per-key minimum of both arms.
-    if prove && let Some(taken) = cond::taken_arm(cx, ops, consts, seat, jump_pc) {
+    if let Some(taken) = prove.and_then(|w| cond::taken_arm(cx, ops, consts, w, jump_pc)) {
         let (first, end) = if taken {
             (then_pc, end_pc)
         } else {
@@ -325,7 +342,7 @@ pub(super) fn branched_guaranteed<
         return ([0; unit::CELLS], false);
     };
     (
-        analyze_if_else(cx, ab, seat, src, jump_pc, true).unwrap_or([0; unit::CELLS]),
+        analyze_if_else(cx, ab, src, jump_pc, Some((seat, None, None))).unwrap_or([0; unit::CELLS]),
         true,
     )
 }
@@ -338,13 +355,38 @@ pub(super) fn branched_guaranteed<
 fn branched_min<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ab: &Ability<'_>,
-    seat: u8,
     src: (u16, bool),
 ) -> [u32; unit::CELLS] {
     let Some(jump_pc) = ab.effect.ops.iter().position(is_branch_op) else {
         return [0; unit::CELLS];
     };
-    analyze_if_else(cx, ab, seat, src, jump_pc, false).unwrap_or([0; unit::CELLS])
+    analyze_if_else(cx, ab, src, jump_pc, None).unwrap_or([0; unit::CELLS])
+}
+
+/// The least `ab` adds whatever the condition of its one `if / else` is when it resolves, where it
+/// does nothing else (CR 605.3b, 608.2c): the prefix, the suffix and what both arms add. With
+/// `surely`, a condition that no payment can end, the arm for it where it holds for `surely`.
+#[cold]
+pub(in crate::control::activate) fn least_branched<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+    src: (u16, bool),
+    surely: Option<(u8, u16, &[u32; SLOT_WORDS])>,
+) -> [u32; unit::CELLS] {
+    let (ops, consts) = (ab.effect.ops, ab.effect.consts);
+    let plain = |op: &Op| cond::pure(op) || is_branch_op(op) || op.is(Opcode::Ret);
+    let jump = ops.iter().position(is_branch_op);
+    let Some(at) = jump.filter(|_| ops.iter().all(plain)) else {
+        return [0; unit::CELLS];
+    };
+    let surely = surely.map(|(seat, slot, gone)| (seat, Some(slot), Some(gone)));
+    let holds = surely.filter(|&w| cond::taken_arm(cx, ops, consts, w, at) == Some(true));
+    analyze_if_else(cx, ab, src, at, holds).unwrap_or([0; unit::CELLS])
 }
 
 /// Cold path for [`super::merge_all`] on branched abilities.
@@ -398,7 +440,7 @@ pub(super) fn one_unit_branched<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     src: (u16, bool),
 ) -> Option<u16> {
     let (guaranteed, _) = branched_guaranteed(cx, ab, seat, src);
-    single_unit(&guaranteed).or_else(|| single_unit(&branched_min(cx, ab, seat, src)))
+    single_unit(&guaranteed).or_else(|| single_unit(&branched_min(cx, ab, src)))
 }
 
 /// The one `(key, amount)` a branched ability guarantees, when its proved arm

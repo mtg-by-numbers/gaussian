@@ -42,7 +42,11 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::is_flow_op;
-use crate::control::activate::{Ctx, GameStore};
+use crate::control::activate::{Ctx, GameStore, SLOT_WORDS};
+
+/// Who asks: a seat, its ability's source slot, when the caller has it, and the objects that no
+/// count of permanents is to have, by slot.
+pub(super) type Who<'a> = (u8, Option<u16>, Option<&'a [u32; SLOT_WORDS]>);
 
 /// The most ops the walk reads back from the jump for one register.
 const WALK: u8 = 8;
@@ -61,7 +65,7 @@ pub(super) fn taken_arm<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ops: &[Op],
     consts: &[u32],
-    seat: u8,
+    who: Who<'_>,
     jump_pc: usize,
 ) -> Option<bool> {
     // The predicate may count any zone or characteristic: a hand cast is
@@ -80,7 +84,7 @@ pub(super) fn taken_arm<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let Arg::Reg(r) = *ins.args.first()? else {
         return None;
     };
-    Some(reg_value(cx, ops, consts, (seat, None), r, jump_pc, DEPTH)? != 0)
+    Some(reg_value(cx, ops, consts, who, r, jump_pc, DEPTH)? != 0)
 }
 
 /// The word the `ADD_MANA` at `at` adds when its amount register is computed
@@ -94,8 +98,7 @@ pub(super) fn counted_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ops: &[Op],
     consts: &[u32],
-    seat: u8,
-    me: Option<u16>,
+    who: Who<'_>,
     at: usize,
 ) -> Option<u32> {
     let ins = Instr::decode(*ops.get(at)?).ok()?;
@@ -107,7 +110,7 @@ pub(super) fn counted_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     if !gx_state::mutant::on("mana-count-unnoted") {
         (cx.env.cond_read, cx.env.cond_always) = (true, true);
     }
-    reg_value(cx, ops, consts, (seat, me), r, at, DEPTH)
+    reg_value(cx, ops, consts, who, r, at, DEPTH)
 }
 
 /// The value register `r` holds when the op at `at` reads it: the nearest
@@ -117,12 +120,11 @@ fn reg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ops: &[Op],
     consts: &[u32],
-    who: (u8, Option<u16>),
+    who: Who<'_>,
     r: u8,
     at: usize,
     depth: u8,
 ) -> Option<u32> {
-    let (seat, me) = who;
     if depth == 0 {
         return None;
     }
@@ -150,7 +152,7 @@ fn reg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         let ins = Instr::decode(op).ok()?;
         if ins.op.info().has(OpSlot::Dst) && ins.args.first() == Some(&Arg::Reg(r)) {
-            return op_value(cx, ops, consts, (seat, me), ins, pc, depth - 1);
+            return op_value(cx, ops, consts, who, ins, pc, depth - 1);
         }
     }
     None
@@ -238,7 +240,7 @@ pub(super) fn fold_end(ops: &[Op], head: usize) -> Option<usize> {
 fn fold_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     consts: &[u32],
-    who: (u8, Option<u16>),
+    who: Who<'_>,
     f: &Fold,
 ) -> Option<u32> {
     let mut acc = 0u32;
@@ -263,16 +265,15 @@ fn arg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ops: &[Op],
     consts: &[u32],
-    who: (u8, Option<u16>),
+    who: Who<'_>,
     a: Arg,
     at: usize,
     depth: u8,
 ) -> Option<u32> {
-    let (seat, me) = who;
     match a {
         Arg::Imm(v) => Some(u32::from(v)),
         Arg::Const(k) => consts.get(usize::from(k)).copied(),
-        Arg::Reg(r) => reg_value(cx, ops, consts, (seat, me), r, at, depth),
+        Arg::Reg(r) => reg_value(cx, ops, consts, who, r, at, depth),
         Arg::None | Arg::Ctx(_) => None,
     }
 }
@@ -282,24 +283,24 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ops: &[Op],
     consts: &[u32],
-    who: (u8, Option<u16>),
+    who: Who<'_>,
     ins: Instr,
     at: usize,
     depth: u8,
 ) -> Option<u32> {
-    let (seat, me) = who;
+    let (seat, me, _) = who;
     if gx_state::mutant::on("mana-amount-potential-blind")
         && matches!(ins.op, Opcode::CountCounters | Opcode::Get)
     {
         return None;
     }
     match ins.op {
-        Opcode::Load => arg_value(cx, ops, consts, (seat, me), ins.args[1], at, depth),
+        Opcode::Load => arg_value(cx, ops, consts, who, ins.args[1], at, depth),
         Opcode::Count => {
             let Arg::Imm(k) = ins.args[1] else {
                 return None;
             };
-            count_matches(cx, consts, (seat, me), usize::from(k))
+            count_matches(cx, consts, who, usize::from(k))
         }
         Opcode::Add
         | Opcode::Sub
@@ -310,8 +311,8 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         | Opcode::Ne
         | Opcode::Lt
         | Opcode::Le => {
-            let x = arg_value(cx, ops, consts, (seat, me), ins.args[1], at, depth)?;
-            let y = arg_value(cx, ops, consts, (seat, me), ins.args[2], at, depth)?;
+            let x = arg_value(cx, ops, consts, who, ins.args[1], at, depth)?;
+            let y = arg_value(cx, ops, consts, who, ins.args[2], at, depth)?;
             Some(arith(ins.op, x, y))
         }
         Opcode::CountCounters => {
@@ -362,7 +363,7 @@ fn source_read(ops: &[Op], me: u16, at: usize) -> Option<u16> {
 }
 
 /// Whether `op` only reads the board or registers, or adds to the pool.
-fn pure(op: &Op) -> bool {
+pub(super) fn pure(op: &Op) -> bool {
     [
         Opcode::Load,
         Opcode::Add,
@@ -464,7 +465,7 @@ fn arith(op: Opcode, x: u32, y: u32) -> u32 {
 fn count_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     consts: &[u32],
-    who: (u8, Option<u16>),
+    who: Who<'_>,
     k: usize,
 ) -> Option<u32> {
     let mut n = 0u32;
@@ -481,7 +482,7 @@ fn count_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     consts: &[u32],
-    (seat, me): (u8, Option<u16>),
+    (seat, me, gone): Who<'_>,
     k: usize,
     mut each: impl FnMut(&ChEntry),
 ) -> Option<()> {
@@ -511,7 +512,9 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let r = cx.g.regions();
     let mut visit = |si: usize, s: &Slot| {
-        if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
+        let out = gone.and_then(|g| g.get(si / 32));
+        let out = out.is_some_and(|w| w >> (si % 32) & 1 != 0);
+        if out || s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
             return;
         }
         let Some(e) = chars::get(&v, si) else {

@@ -149,8 +149,8 @@ pub fn over<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a = board(cx, seat, life)?;
         cost(cx, &mut a)?;
     }
-    anew |=
-        a.owed > u16::MAX.into() && !a.as_often() || a.counts && activate::question::gives_up(&a);
+    anew |= a.owed > u16::MAX.into() && !a.as_often()
+        || a.counts && activate::question::own_gives_up(&a);
     if anew {
         a = Asked::new();
         begin(cx, seat, &mut a)?;

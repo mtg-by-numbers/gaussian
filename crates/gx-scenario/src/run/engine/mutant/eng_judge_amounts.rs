@@ -8,11 +8,16 @@ group! {
     /// A mana ability that also sets up a trigger for later is taken to add an amount nobody knows,
     /// so what it pays for is hidden (wrong, CR 601.2g, 603.3, 603.12).
     JudgeLaterTriggerHidesTheMana,
+    /// A mana ability whose amount depends on a condition is taken to add an amount nobody knows,
+    /// not even the least of its two ways, so what that least pays for is hidden (wrong, CR 601.2g,
+    /// 605.3b, 608.2c).
+    JudgeLeastOfAConditionUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::JudgeLaterTriggerHidesTheMana, "judge-later-trigger-hides-the-mana"),
+    (M::JudgeLeastOfAConditionUnread, "judge-least-of-a-condition-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -29,9 +34,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-source-with-a-delayed-trigger-beside-its-mana-pays-with-a-creature-used-twice",
         ],
     ),
+    (
+        M::JudgeLeastOfAConditionUnread,
+        &["601.2g"],
+        &[
+            "a-land-with-a-conditional-amount-pays-the-least-it-adds-beside-a-creature-used-twice",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::JudgeLaterTriggerHidesTheMana, "gx-core::control::activate::question"),
+    (M::JudgeLeastOfAConditionUnread, "gx-core::control::activate::question"),
 ];

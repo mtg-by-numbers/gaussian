@@ -148,7 +148,7 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
 ) -> Option<(Asked, bool)> {
     // Engine point (wrong): only the supply is counted.
-    if gx_state::mutant::on("attack-cost-judge-unread") {
+    if gx_state::mutant::on("attack-cost-judge-unread") || question::ask::stands_down() {
         return None;
     }
     cx.pull(ViewId::ReplIndex).ok()?;

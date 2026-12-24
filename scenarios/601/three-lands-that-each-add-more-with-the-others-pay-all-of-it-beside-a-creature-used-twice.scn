@@ -1,0 +1,35 @@
+# Three lands add seven mana between them, because each has the other two beside it. Nothing its
+# player can activate takes a land away, so no payment ends that condition (CR 605.3b, 608.2c). A
+# creature makes three mana for {B}, {T} and a discard, and is given up for one more after that
+# (CR 601.2g): eight mana are there.
+scenario three-lands-that-each-add-more-with-the-others-pay-all-of-it-beside-a-creature-used-twice
+cites 601.2g 605.3b
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Card B" oracle 85573cba-07ae-4421-a167-a8569f85c0f7
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card D" oracle 32fbb638-ab14-4e8b-a07a-d4c44e3496f2
+def "Card E" oracle 33e85a8a-86df-4cdc-a9cc-8cbabe92c3c0
+def "Card F" oracle e11966cd-2ee3-4df4-b099-abf42dcdf0db
+def "Card G" oracle bc08ac66-969c-4905-a2d6-16ff565be475
+def "Card H" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card A" as @b0
+card p1 battlefield "Card B" as @b1
+card p1 battlefield "Card C" as @b2
+card p1 battlefield "Card D" as @b3
+card p1 battlefield "Card E" as @b4
+card p1 battlefield "Card F" as @b5
+card p1 hand "Card G" as @eight
+card p1 hand "Card H" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @eight
