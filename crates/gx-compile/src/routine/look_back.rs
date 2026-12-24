@@ -12,6 +12,8 @@
 //! |---|---|---|
 //! | `Count(MovedWhere(k, f))`, `Sum` or `Most` of a mill's or discard's `Moved(k)`, an instruction that can move cards between | the ops of `mill_this_way::count` or `fold`, right after effect `k`'s `MOVE_SET`; the read is their register | 608.2i |
 //! | the same with nothing between that moves cards | the ops at the read, unchanged | 608.2c |
+//! | `Count(MovedWhere(k, f))` of the one permanent target `i` effect `k` moves, `f` testing more than a zone and not "card" | `TEST rR, #f, ri` right before the `MOVE_SET` (`f` without its zone); `COUNT_SET rN, sK, #0` and `MUL rR, rR, rN` right after it; the read is `rR` | 109.2, 608.2i, 614.1a |
+//! | the same of several permanents | refuses `compile:this way set` unless the front end lowered it to `MovedBefore` | 109.2 |
 //! | an instruction that acts on `Moved(k)` or `MovedWhere(k, f)` | its loop over the set as it runs: a card that moved on is not found | 608.2i, 400.7j |
 //!
 //! `Count(Moved(k))` is the size of the set, which no later move changes, and a permanent's
@@ -23,11 +25,11 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::targets::{self, Seen};
-use super::{Compiled, Text, amount};
+use super::{Compiled, Text, amount, filter_ref};
 use crate::filter::Refusal;
 use gx_ir::arith::Expr;
-use gx_ir::effect::Effect;
-use gx_ir::filter::ObjSet;
+use gx_ir::effect::{Effect, TargetBase, TargetKind};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_ir::library::Library;
 use gx_ir::value::Value;
 
@@ -59,6 +61,18 @@ fn leaves(e: &Effect) -> bool {
             | Effect::Sacrifice { .. }
             | Effect::SacrificeN { .. }
     ) || matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTop { .. }))
+}
+
+/// Whether the moving effect `e` ([`leaves`]) moves permanents only.
+fn moves_permanents(e: &Effect, t: &Text<'_>) -> bool {
+    match e {
+        Effect::Move(s, _) => permanents(s, t),
+        Effect::Destroy(_)
+        | Effect::DestroyNoRegen(_)
+        | Effect::Sacrifice { .. }
+        | Effect::SacrificeN { .. } => true,
+        _ => false,
+    }
 }
 
 /// Whether effect `e` itself can move a card (a draw, by a replacement, any card): everything
@@ -100,9 +114,114 @@ pub(super) fn left(e: &Effect, seen: &mut Seen) {
 
 /// Notes the read `v` when an instruction that can move cards came before it.
 pub(super) fn read(v: &Value, seen: &mut Seen) {
-    if seen.stirred && looks_at(v).is_some() && !seen.late.contains(v) {
-        seen.late.push(v.clone());
+    if looks_at(v).is_none() {
+        return;
     }
+    match seen.back.iter_mut().find(|b| b.0 == *v) {
+        Some(b) => b.1 |= seen.stirred,
+        None => seen.back.push((v.clone(), seen.stirred)),
+    }
+}
+
+/// The test a count `v` of effect `k`'s moved objects makes of a permanent: its filter without
+/// the zone the move went to. `None` when it tests nothing else, or says "card" (CR 109.2).
+fn permanent_test(v: &Value, k: usize) -> Option<Filter> {
+    let Value::Count(s) = v else {
+        return None;
+    };
+    let ObjSet::MovedWhere(i, f) = &**s else {
+        return None;
+    };
+    let mut tests = Vec::new();
+    flatten(f, &mut tests);
+    tests.retain(|x| !matches!(x, Filter::Zone(_)));
+    if usize::from(*i) != k || tests.is_empty() || tests.contains(&Filter::Card) {
+        return None;
+    }
+    Some(Filter::AllOf(tests))
+}
+
+/// The conjuncts of `f`.
+fn flatten(f: &Filter, out: &mut Vec<Filter>) {
+    match f {
+        Filter::AllOf(v) => v.iter().for_each(|x| flatten(x, out)),
+        x => out.push(x.clone()),
+    }
+}
+
+/// Whether target `i` is a permanent.
+fn permanent_target(i: u8, t: &Text<'_>) -> bool {
+    const HERE: TargetBase = TargetBase::Object(Zone::Battlefield);
+    t.targets.get(usize::from(i)).is_some_and(|x| {
+        matches!(
+            x.kind,
+            TargetKind::Object(Zone::Battlefield)
+                | TargetKind::GiftOnly(HERE)
+                | TargetKind::KickedOnly(HERE)
+                | TargetKind::UnkickedOnly(HERE)
+                | TargetKind::UpTo(HERE, _)
+                | TargetKind::UnpaidAltOnly(HERE)
+                | TargetKind::PaidAltOnly(HERE)
+        )
+    })
+}
+
+/// Whether every object of `s` is a permanent.
+fn permanents(s: &ObjSet, t: &Text<'_>) -> bool {
+    match s {
+        ObjSet::One(ObjRef::Target(i)) => permanent_target(*i, t),
+        ObjSet::Zone { zone, .. } => *zone == Zone::Battlefield,
+        ObjSet::Union(v) => v.iter().all(|x| permanents(x, t)),
+        ObjSet::ChosenUpTo(x) => permanents(&x.set, t),
+        _ => false,
+    }
+}
+
+/// Whether the reads of a move of permanents test the card where it went. Test-only wrong
+/// compiles: "a Pirate was exiled" asks about the card in exile (CR 109.2, 608.2i), or every
+/// read is made as its own instruction runs.
+fn tests_the_card() -> bool {
+    crate::toggle::on("moved-permanent-tested-as-card")
+        || crate::toggle::on("this-way-read-after-later-moves")
+}
+
+/// Right before the move of `s` by the effect being compiled: tests the one permanent it moves
+/// for each later count that describes it ([`permanent_test`]), as it last existed on the
+/// battlefield (CR 109.2, 608.2i). The registers go to [`arrived`].
+pub(super) fn before(
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Vec<(Value, u8)>, Refusal> {
+    let ObjSet::One(ObjRef::Target(i)) = s else {
+        return Ok(Vec::new());
+    };
+    if tests_the_card() || !permanent_target(*i, t) {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for v in t.this_way.reads_back.clone() {
+        if let Some(f) = permanent_test(&v, t.this_way.at) {
+            let f = filter_ref(c, &f, t.st)?;
+            let r = t.reg()?;
+            t.lines.push(format!("TEST r{r}, {f}, r{i}"));
+            out.push((v, r));
+        }
+    }
+    Ok(out)
+}
+
+/// Right after that move left its set in register `set`: a permanent that did not arrive (a
+/// replacement sent it elsewhere, CR 614.1a) was not moved this way.
+pub(super) fn arrived(tested: Vec<(Value, u8)>, set: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+    for (v, r) in tested {
+        let n = t.reg()?;
+        t.lines.push(format!("COUNT_SET r{n}, s{set}, #0"));
+        t.lines.push(format!("MUL r{r}, r{r}, r{n}"));
+        t.next = n;
+        t.this_way.kept.push((v, r));
+    }
+    Ok(())
 }
 
 /// Right after effect `i` of `list`: compiles each read of its moved cards that a later
@@ -115,16 +234,28 @@ pub(super) fn keep(
 ) -> Result<(), Refusal> {
     // Test-only wrong compile (CR 608.2i): every read is made as its instruction runs, so a
     // card a later instruction moved on is not counted.
-    if !t.this_way.read()
-        || !list.get(i).is_some_and(leaves)
-        || crate::toggle::on("this-way-read-after-later-moves")
-    {
+    let Some(e) = list.get(i).filter(|e| leaves(e)) else {
+        return Ok(());
+    };
+    if !t.this_way.read() || crate::toggle::on("this-way-read-after-later-moves") {
         return Ok(());
     }
-    for v in targets::late_reads(list.get(i + 1..).unwrap_or(&[])) {
+    let described = !tests_the_card() && moves_permanents(e, t);
+    for (v, late) in targets::reads_back(list.get(i + 1..).unwrap_or(&[])) {
         let Some((k, property)) = looks_at(&v) else {
             continue;
         };
+        if kept(&v, t).is_some() {
+            continue;
+        }
+        // No op tests several permanents, each as it last existed, for this filter and counts
+        // the ones that arrived: the card in its new zone is not what the text describes.
+        if described && permanent_test(&v, i).is_some() {
+            return Err(super::sacrifice::THIS_WAY.into());
+        }
+        if !late {
+            continue;
+        }
         // A property of a permanent is read as it last existed (`sacrifice::capture`).
         if usize::from(k) != i || (property && !t.this_way.is_milled(k)) {
             continue;

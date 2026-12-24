@@ -23,8 +23,7 @@ use gx_state::event::{EventKind, mana};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone::{self, ZoneClass, ZoneKind, status};
-use gx_view::ce::{self, part::static_cond as cond};
-use gx_view::chars;
+use gx_view::ce;
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
@@ -37,6 +36,7 @@ pub(super) mod helped;
 mod listed;
 pub mod listing;
 pub(super) mod reach;
+pub(super) mod steady;
 pub(super) mod twice;
 mod used;
 pub use listed::play;
@@ -137,6 +137,12 @@ pub struct Asked {
     pub(super) spent: u32,
     /// A mana ability in it has a condition, or one is left out for its condition.
     pub(super) conditions: (bool, bool),
+    /// What could change a condition for which one is left out ([`steady::by`]).
+    pub(super) waits: u8,
+    /// An activation in it could put a counter on something or remove one.
+    pub(super) counters: bool,
+    /// One that adds nothing now is left out, which could be tapped all the same.
+    pub(super) idle: bool,
     /// A mana ability is left out for want of cards in the graveyard.
     pub(super) unfed: bool,
     /// The objects a mana ability's own cost moves elsewhere than into the graveyard.
@@ -265,6 +271,9 @@ impl Asked {
             left: 0,
             spent: 0,
             conditions: (false, false),
+            waits: 0,
+            counters: false,
+            idle: false,
             unfed: false,
             strays: 0,
             marked: 0,
@@ -808,7 +817,7 @@ fn closed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a.left |= left::LEG;
     }
     life_beside(hand, a);
-    holds(cx, hand, a)
+    holds(cx, seat, hand, a)
 }
 
 /// CR 119.4: life that comes, or could once an effect on it leaves, lets a cost be paid that the
@@ -824,12 +833,13 @@ fn life_beside(hand: Option<&Hand>, a: &mut Asked) {
 /// Notes what the costs could change for a condition or for another ability.
 fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     hand: Option<&Hand>,
     a: &mut Asked,
 ) -> Result<(), Skip> {
     // CR 122.1a, 613.4c: a counter changes a size that a cost, a condition or an effect could read. An
     // ability that puts one is not used then.
-    if a.marked != 0 && (a.measured || a.conditions.0 || conditional(cx) || scoped(cx)) {
+    if a.marked != 0 && (a.measured || a.conditions.0 || steady::conditional(cx) || scoped(cx)) {
         let marked = a.marked;
         let uses = a.uses.iter_mut().take(a.n);
         for u in uses.filter(|u| marked >> (u.obj & 31) & 1 != 0 && !u.tap && !u.leaves) {
@@ -853,9 +863,10 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let moves = goes || hand.is_some_and(|h| h.moves);
     let mut still = false;
-    let off = frees(cx, hand, a, &mut still)?;
+    let off = frees(cx, seat, hand, a, &mut still)?;
     a.still = still;
-    if off || (goes && a.conditions.1) || (moves && stays(cx)?) {
+    let off = off || goes && a.conditions.1 && !steady::taken_to_stay();
+    if off || (moves && stays(cx)?) {
         a.left |= left::OFF;
     }
     Ok(())
@@ -983,9 +994,10 @@ fn fallen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// others are activated or the cost `hand` is paid: a condition starts to hold (CR 602.5b, 611.3a),
 /// or what forbids, removes or changes abilities or keeps a cost from being paid leaves (CR 611.3b,
 /// 613.1f, 614.17). Broad: it asks what could change, not whether that helps. `still` is set where
-/// there are conditions and all stay as they are ([`changes`]).
+/// there are conditions and all stay as they are ([`steady`]).
 fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     hand: Option<&Hand>,
     a: &Asked,
     still: &mut bool,
@@ -994,16 +1006,13 @@ fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let uses = || a.uses.iter().filter(|u| u.most != 0);
     let hand = hand.filter(|h| h.read());
     // Engine point (wrong): what is off now stays off.
-    let steps = hand.is_some() || a.q.delves || uses().any(|u| slot(u.obj) != u16::MAX);
+    let steps = hand.is_some() || a.q.delves || a.idle || uses().any(|u| slot(u.obj) != u16::MAX);
     if !steps || gx_state::mutant::on("judge-off-stays-off") {
         return Ok(false);
     }
     cx.pull(ViewId::ReplIndex)?;
-    if a.conditions.1 {
-        return Ok(true);
-    }
-    if conditional(cx) {
-        *still = a.fresh && settled(cx, a) && !changes(cx, true);
+    if a.conditions.1 || steady::conditional(cx) {
+        *still = steady::stays(cx, seat, a);
         if !*still {
             return Ok(true);
         }
@@ -1049,77 +1058,11 @@ pub(super) fn holding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(set)
 }
 
-/// Whether no way to pay does more than tap permanents, take or give life and add mana: no card and
-/// no permanent changes its zone. An ability with any other effect (a card milled, drawn or put
-/// somewhere, a token, a counter, an untap) is in no question, which says so ([`left`]). Nor is one
-/// whose cost puts a counter, beside a condition ([`holds`]), and this is asked beside one only. What
-/// is on the stack waits (CR 603.3), and a trigger that is a mana ability adds mana alone.
-fn settled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    a: &Asked,
-) -> bool {
-    // Engine point (wrong): any condition could change.
-    !gx_state::mutant::on("judge-any-condition-in-doubt")
-        && !a.q.delves
-        && a.q.delve == 0
-        && !activate::question::gives_up(a)
-        && !activate::question::life_replaced(cx, a)
-}
-
 /// Whether an effect is worked out anew from the objects there are, which could read a size.
 fn scoped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
     ce::entries(&cx.d.view()).any(|e| e.flags & ce::flag::FULL_WALK != 0)
-}
-
-/// Whether a permanent has a static ability or a prohibition with a condition paying could
-/// change, met or not (CR 611.3a), or an effect reads what is tapped.
-pub(super) fn conditional<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> bool {
-    changes(cx, false)
-}
-
-/// [`conditional`]; `still`: nothing leaves its zone ([`settled`]), so a condition on the permanents
-/// a player controls or on the cards of a graveyard stays what it is. Every other kind is taken to
-/// change: one on life, on what is tapped, on counters, on a hand, on what happened this turn.
-fn changes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    still: bool,
-) -> bool {
-    let (v, prog) = (cx.d.view(), cx.env.derive.prog);
-    let copies = chars::copies(v.ce_orders);
-    // Engine point (wrong): no condition changes.
-    let none = gx_state::mutant::on("judge-no-condition-changes");
-    let reads = |card, face, i| match prog.static_cond(card, face, i) {
-        c if c < cond::DYNAMIC => false,
-        cond::UNLESS_OTHER_POWER | cond::DURING_YOUR_TURN => false,
-        cond::CONTROLS_AT_LEAST if still => {
-            let gate = prog.static_cond_filter(card, face, i);
-            gate.is_some_and(|f| !activate::question::lasting(f)) && !none
-        }
-        cond::CONTROLS_COMMANDER
-        | cond::YARD_AT_LEAST
-        | cond::YARD_TYPES_AT_LEAST
-        | cond::YARD_SUBTYPE_AT_LEAST => !still && !none,
-        _ => !none,
-    };
-    let r = cx.g.regions();
-    let has = |&si: &u16| {
-        let at = usize::from(si);
-        let s = r.slots.get(at)?;
-        let (card, face) = chars::ability_face(prog, copies, s, v.chars, at)?;
-        let mut statics = 0..prog.statics(card, face).len() as u8;
-        let mut defs = prog.repl_defs(card, face).iter();
-        let cant = repl_index::class::CANT;
-        let row = |f| repl_index::program::cond_row(f).is_some();
-        let is = statics.any(|i| reads(card, face, i))
-            || defs.any(|d| d.class == cant && row(d.affected));
-        is.then_some(())
-    };
-    let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
-    ce::status_scoped(&v) || field.iter().any(|si| has(si).is_some())
 }
 
 impl Asked {

@@ -566,7 +566,7 @@ pub(crate) fn filter_word(specs: &[Target], i: usize) -> Option<(usize, usize)> 
 /// The places `t` excludes as "not that target" (CR 115.3): a bit for each `TARGET_REF`
 /// atom compared `NE` that every clause of the filter runs, with `word` only those marked
 /// [`atom::WORD_PLACE`].
-fn excluded(t: &Target, word: bool) -> u8 {
+pub(in crate::control::cast) fn excluded(t: &Target, word: bool) -> u8 {
     let f = &t.filter;
     let every = ((1u16 << f.n.min(8)) - 1) as u8;
     let marked = |a: &&gx_prog::filter::Atom| !word || a.value & atom::WORD_PLACE != 0;

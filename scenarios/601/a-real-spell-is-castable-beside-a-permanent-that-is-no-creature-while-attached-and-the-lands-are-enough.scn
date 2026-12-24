@@ -1,0 +1,28 @@
+# A real {R} spell takes a white or blue creature (0324941f-484c-4656-8d1c-66e919c2bc7c). The only
+# one makes such a spell cost {2} more (aab55af7-8084-47b6-910f-75a75a6313a4): three mana, and its
+# caster has three lands. A permanent is no creature while it is attached to one
+# (e77a1809-d21a-4bb6-88a6-35eb13771b1d). To tap a land for mana attaches nothing (CR 611.3a,
+# 702.151b). The three lands pay for it (CR 601.2g).
+scenario a-real-spell-is-castable-beside-a-permanent-that-is-no-creature-while-attached-and-the-lands-are-enough
+cites 601.2f 611.3a
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost mana oracle
+def "Card Taxer" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card Bolt" oracle 0324941f-484c-4656-8d1c-66e919c2bc7c
+def "Card Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card Flail" oracle e77a1809-d21a-4bb6-88a6-35eb13771b1d
+
+[setup]
+card p1 battlefield "Card Land" x 3
+card p1 battlefield "Card Flail"
+card p2 battlefield "Card Taxer"
+card p1 hand "Card Bolt" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0

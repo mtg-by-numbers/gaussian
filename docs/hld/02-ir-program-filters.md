@@ -1055,6 +1055,8 @@ instruction and does nothing to the cards (CR 608.2i). When an instruction betwe
 draw can: a replacement may return a card to the hand), its ops run right after the move and the read
 takes their register (`gx-compile::routine::look_back`); with none between, they run at the read. An
 instruction that acts on the cards loops over the register as it runs, and misses a card that moved on.
+A count that describes a permanent (a type or subtype and no "card", CR 109.2) tests the one permanent
+target just before the move and counts it only if it arrived; a set of several is `MovedBefore`.
 
 ![A set-producing op clears the destination, the fold bumps a slot and sets or clears its bit; an UndoRec is kept under a mark.](img/02-set-bit-fold.svg)
 

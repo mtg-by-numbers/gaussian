@@ -11,12 +11,27 @@ group! {
     /// Any condition is taken to change with a tap, so a spell that nothing pays for is offered
     /// (wrong, CR 601.2h, 611.3a).
     AnyConditionInDoubt,
+    /// A mana ability that is off for a condition no payment touches is taken to come on with a tap, so
+    /// a spell that nothing pays for is offered (wrong, CR 602.5b, 106.7).
+    OffAbilityInDoubt,
+    /// A tap is taken to start or end an attack, which an effect on attacking creatures reads (wrong,
+    /// CR 506.4, 611.3a).
+    AttackInDoubt,
+    /// A tap is taken to attach or detach what a condition reads (wrong, CR 301.5, 611.3a).
+    AttachmentInDoubt,
+    /// A condition on a permanent that is given up for mana is taken to stay met: a spell that
+    /// can be paid for is not offered (wrong, CR 601.2g, 611.3a).
+    GivenUpTakenToStay,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::NoConditionChanges, "judge-no-condition-changes"),
     (M::AnyConditionInDoubt, "judge-any-condition-in-doubt"),
+    (M::OffAbilityInDoubt, "judge-off-ability-in-doubt"),
+    (M::AttackInDoubt, "judge-attack-in-doubt"),
+    (M::AttachmentInDoubt, "judge-attachment-in-doubt"),
+    (M::GivenUpTakenToStay, "judge-given-up-taken-to-stay"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -41,10 +56,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spell-is-not-castable-when-only-a-taxed-creature-with-a-condition-on-a-graveyard-is-there",
         ],
     ),
+    (M::OffAbilityInDoubt, &["601.2f", "106.7"], &["a-real-spell-is-not-castable-beside-mana-abilities-that-stay-off"]),
+    (M::AttackInDoubt, &["601.2f", "611.3a"], &["a-real-spell-is-not-castable-beside-an-effect-on-attacking-creatures"]),
+    (M::AttachmentInDoubt, &["601.2f", "611.3a"], &["a-real-spell-is-not-castable-beside-a-creature-with-a-condition-on-being-equipped"]),
+    (M::GivenUpTakenToStay, &["601.2g", "611.3a"], &["a-real-spell-is-castable-when-a-creature-given-up-for-mana-turns-another-mana-ability-on"]),
 ];
 
 /// The module of each engine point.
 pub const HOMES: &[(M, &str)] = &[
     (M::NoConditionChanges, "gx-core::control::question"),
     (M::AnyConditionInDoubt, "gx-core::control::question"),
+    (M::OffAbilityInDoubt, "gx-core::control::question"),
+    (M::AttackInDoubt, "gx-core::control::question"),
+    (M::AttachmentInDoubt, "gx-core::control::question"),
+    (M::GivenUpTakenToStay, "gx-core::control::question"),
 ];

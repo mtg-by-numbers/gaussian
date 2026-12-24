@@ -1229,13 +1229,32 @@ an effect or a prohibition whose source is among it (CR 611.3b, 614.17; "can't b
 loss of abilities, a change of types), or one that is worked out anew from other objects. It asks
 what could change, not whether that helps, so some colours stay listed for nothing.
 
-Some conditions stay as they are while a player only taps permanents, gains or loses life and adds
-mana (`question::changes`): how many permanents with certain types, colours, abilities or names a
-player controls, whether they control a commander, and what is in a graveyard. Where nothing can
-leave its zone for mana, those switch nothing on, and a no stands. All others are in doubt: a
-condition on life, on what is tapped, on power, on counters, on a hand or on the turn. So are all
-of them while a mana ability is under way, for a card cast from a graveyard (CR 601.2a), and where
-an effect replaces the damage, the loss or the gain of life of a mana ability (CR 614.1a).
+Some conditions stay as they are while a player only taps permanents, gains or loses life, spends
+counters and adds mana. Each condition of a static ability (CR 611.3a), and of a mana ability that is off (CR
+602.5b), is told by what could change it, and the question by what paying could do
+(`question::steady`). A no stands where the two do not meet:
+
+<details>
+<summary>Full numbers: what can change a condition, 7 rows</summary>
+
+| Read by the condition | Changed by |
+|---|---|
+| types, subtypes, colors, names, abilities, controllers of permanents; what is attached; what attacks or blocks (CR 506.4); the monarch; the cards in a graveyard; what entered, left or died this turn; what a land could produce (CR 106.7) | an object that leaves its zone |
+| whether the source, or what a filter reads, is tapped | a tap, but not for the source of another player |
+| a number of counters, poison included | a cost or an effect that puts on or removes one, and damage (CR 120.3) |
+| a life total, life gained or lost this turn, max speed | life paid, lost or gained |
+| the cards in a hand | the payer's own spell, which is still there when the listing asks (CR 601.2a), and nothing for another player |
+| whose turn it is, the city's blessing (CR 702.131c) | nothing |
+| power, mana value, and every kind not named here | taken to change |
+
+</details>
+
+Where something could leave its zone for mana, all but the turn and the blessing are in doubt. So are they while a
+mana ability is under way, for a card cast from a graveyard (CR 601.2a), and where an effect
+replaces the damage, the loss or the gain of life of a mana ability (CR 614.1a).
+
+An ability that adds no mana as it is printed (the one that stands for a color no land could
+produce, CR 106.5, 106.7) is left out without a note.
 
 A mana ability whose own cost is being paid is not in the question: its source is tapped or it is
 off. What that cost can still take is named beside the question (`question::hand`), and counts as
@@ -1552,8 +1571,11 @@ such a choice. Where a condition or a static could read a hand or the stack, a n
 asked for again with the card on the stack. At most 96 places are filled, 768 totals asked
 about and 32 ways to announce tried; past that the spell is offered. Before the search each
 place is read alone: one whose every object adds a cost that cannot be paid hides the spell
-at once, also when the choices are more than are tried. Still as before in the listing: a
-number of targets chosen first, and an alternative cost beside a target that reads X. CR
+at once, also when the choices are more than are tried. A player adds nothing, and is no target
+of a place that asks for another than the one that has it (115.3). An X of an alternative cost
+changes what is given up for it and not the total (118.9d), unless a modifier reads the mana
+value. Still as before in the listing: a number of targets chosen first, and an alternative cost
+beside a target that reads X. CR
 601.2a, 601.2b, 601.2c, 601.2f, 601.2h.
 
 Inside the cast the same search is asked at each announcement before the targets

@@ -1,0 +1,44 @@
+# A real {R} spell takes a white or blue creature (0324941f-484c-4656-8d1c-66e919c2bc7c). The one it
+# is cast at makes it cost {2} more (aab55af7-8084-47b6-910f-75a75a6313a4): three mana. Its caster
+# has two lands and an artifact that sacrifices a creature for one mana
+# (8d02b297-97c4-4379-9862-0a462400f66f). An Aura reads the color of the only creature
+# (16ef24ea-4d84-43e5-bd4f-b6efadc87616). The creature is given up for the third mana, and the Aura
+# enchants nothing then (CR 601.2g, 611.3a).
+scenario a-real-spell-is-castable-when-the-enchanted-creature-an-aura-reads-is-given-up-for-mana
+cites 601.2g 611.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast cost mana oracle
+def "Card Taxer" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card Bolt" oracle 0324941f-484c-4656-8d1c-66e919c2bc7c
+def "Card Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Card Ranger" oracle 092f2c34-1f75-4998-b219-2cf1ca73656d
+def "Card Edge" oracle 16ef24ea-4d84-43e5-bd4f-b6efadc87616
+
+[setup]
+card p1 battlefield "Card Land" as @l1
+card p1 battlefield "Card Land" as @l2
+card p1 battlefield "Card Ranger" as @host
+card p1 battlefield "Card Edge" attached @host
+card p1 battlefield "Card Altar" as @altar
+card p2 battlefield "Card Taxer" as @taxer
+card p1 hand "Card Bolt" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0 target @taxer
+p1 activate @altar ability 0
+p1 choose @host
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+
+[expect]
+zone @h0 stack

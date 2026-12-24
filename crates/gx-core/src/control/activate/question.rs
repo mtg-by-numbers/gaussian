@@ -20,9 +20,9 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::super::question::hand::{Hand, mark};
+use super::super::question::steady::{by, conditional, of_leg};
 use super::super::question::{
-    Asked, Skip, any_card, begin, condition, conditional, finish, holding, how, left, measures,
-    passive,
+    Asked, Skip, any_card, begin, condition, finish, holding, how, left, measures, passive,
 };
 use super::super::{FrameKind, admit};
 use super::costs::{self, pick, tap};
@@ -373,8 +373,8 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let read = !a.dry || all(cx, seat, a, None).is_ok();
         if read && comes::steady(cx, seat, a) {
             // What they leave out is no doubt about the answer without them.
-            (a.left, a.conditions, a.picky, a.strays) =
-                (was.left, was.conditions, was.picky, was.strays);
+            (a.left, a.conditions, a.waits) = (was.left, was.conditions, was.waits);
+            (a.picky, a.strays) = (was.picky, was.strays);
         } else {
             *a = was;
             a.gives_none();
@@ -423,6 +423,18 @@ fn digs(l: &Leg) -> bool {
     how(l.kind) == Some(How::Yard) || l.kind == spell_legs::FORAGE
 }
 
+/// Notes the conditions that `ab`, which cannot be activated now, waits for, and what could change
+/// each. An untap cost can be paid once the source is tapped (CR 107.6).
+fn waits(ab: &Ability<'_>, a: &mut Asked) {
+    for l in ab.costs {
+        let untap = l.kind == spell_legs::UNTAP_SELF;
+        if untap || condition(l.kind) && !costs::stays_off(l) {
+            a.waits |= if untap { by::TAP } else { of_leg(l) };
+            a.conditions.1 = true;
+        }
+    }
+}
+
 /// Whether `ab` of the object in `slot`, its mana cost left out, can be activated now; what could
 /// still help when it cannot is noted. With [`Asked::rich`], whether only life is missing.
 fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -435,10 +447,7 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     if !try_ready(cx, seat, slot, ab, true)? {
-        // An untap cost can be paid once the source is tapped (CR 107.6).
-        let could = |l: &Leg| condition(l.kind) && !costs::stays_off(l);
-        let off = |l: &Leg| could(l) || l.kind == spell_legs::UNTAP_SELF;
-        a.conditions.1 |= ab.costs.iter().any(off);
+        waits(ab, a);
         // What the payment could still make payable. `finish` knows whether anything fills the
         // graveyard; energy comes from no mana ability the question holds.
         let evidence = |l: &Leg| l.kind == spell_legs::COLLECT_EVIDENCE;
@@ -492,7 +501,7 @@ fn thirsty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(life && try_ready(cx, seat, slot, &rest, true)?)
 }
 
-/// Notes that the cost of `ab` puts counters on or removes some: those put on could pay for
+/// Notes that `ab` puts counters on or removes some, and of its cost: those put on could pay for
 /// another ability, and an effect could read any.
 fn counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
@@ -500,6 +509,10 @@ fn counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a: &mut Asked,
 ) {
     let counted = |k| ab.costs.iter().any(|l| l.kind == k);
+    let puts = |o: &Op| o.is(Opcode::AddCounters) || o.is(Opcode::RemoveCounters);
+    a.counters |= counted(leg::ADD_COUNTERS_SELF)
+        || counted(leg::REMOVE_COUNTERS_SELF)
+        || ab.effect.ops.iter().any(puts);
     if counted(leg::ADD_COUNTERS_SELF)
         || counted(leg::REMOVE_COUNTERS_SELF) && gx_view::ce::count(&cx.d.view()) != 0
     {
@@ -542,10 +555,9 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(r) = reads.filter(|_| known.is_none()) {
         known = counted::amount(cx, (seat, slot), ab, r).map(|y| (y, 0));
     }
-    // It adds nothing now (CR 106.5): no use, unless its cost or its tap could help another.
+    // It adds nothing now (CR 106.5): no use, unless its cost could help another, or its tap.
     if known.is_some_and(|(y, _)| y.units() == 0) {
-        let bare = ab.cost == [0; 8] && ab.costs.iter().all(|l| condition(l.kind));
-        if count || bare && !conditional(cx) {
+        if only_taps(ab, a) || count {
             return Ok(());
         }
         known = None;
@@ -628,6 +640,14 @@ fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a.left |= left::COSTS_MANA;
     }
     Ok(())
+}
+
+/// Whether `ab`, which adds nothing now, costs no more than its `{T}`. That tap is noted: it is a step
+/// all the same, for what a tap could change (CR 602.5b, 611.3a).
+fn only_taps(ab: &Ability<'_>, a: &mut Asked) -> bool {
+    let bare = ab.cost == [0; 8] && ab.costs.iter().all(|l| condition(l.kind));
+    a.idle |= bare;
+    bare
 }
 
 /// Whether a counter that the cost of `ab` puts on its source is put once: without a limit it can be

@@ -25,6 +25,9 @@ group! {
     /// own instruction runs, so a card an instruction between moved on is not
     /// counted (wrong, CR 608.2i).
     ThisWayReadAfterLaterMoves,
+    /// A test of a permanent exiled this way reads the card in exile, not the
+    /// permanent as it was exiled (wrong, CR 109.2, 608.2i).
+    MovedPermanentTestedAsCard,
     /// A pump amount computed from a negative number stays negative: "gets
     /// +X/+X where X is its power" subtracts when the power is below 0
     /// (wrong, CR 107.1b).
@@ -70,6 +73,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::MovedPermanentTestedAsCard,
+        &["608.2i"],
+        &[
+            "a-copy-of-a-pirate-exiled-this-way-draws",
+            "a-creature-made-a-pirate-exiled-this-way-draws",
+            "a-face-down-pirate-exiled-this-way-draws-nothing",
+        ],
+    ),
+    (
         M::PumpAmountKeepsNegative,
         &["107.1b"],
         &["a-negative-x-in-a-pump-is-zero"],
@@ -83,6 +95,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DiscardThisWayNoCause, "gx-compile::routine::discard_this_way"),
     (M::DiscardThisWayReadsGraveyard, "gx-compile::routine::sacrifice"),
     (M::ThisWayReadAfterLaterMoves, "gx-compile::routine::look_back"),
+    (M::MovedPermanentTestedAsCard, "gx-compile::routine::look_back"),
     (M::PumpAmountKeepsNegative, "gx-compile::effects::dynamic"),
 ];
 
@@ -95,6 +108,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::DiscardThisWayNoCause => "discard-this-way-no-cause",
         M::DiscardThisWayReadsGraveyard => "discard-this-way-reads-graveyard",
         M::ThisWayReadAfterLaterMoves => "this-way-read-after-later-moves",
+        M::MovedPermanentTestedAsCard => "moved-permanent-tested-as-card",
         M::PumpAmountKeepsNegative => "pump-amount-keeps-negative",
     }
 }

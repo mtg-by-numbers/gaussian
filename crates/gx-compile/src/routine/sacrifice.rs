@@ -474,6 +474,8 @@ pub(super) struct ThisWay {
     captured: Vec<(usize, Prop, u8)>,
     /// Each read of a move made right after it, and its register (`look_back`).
     pub(super) kept: Vec<(gx_ir::value::Value, u8)>,
+    /// The body's reads of what an earlier move did (`look_back::before`).
+    pub(super) reads_back: Vec<gx_ir::value::Value>,
     /// Bit `k` set: effect `k` is a mill of the ability's controller.
     yours: u8,
     /// Bit `k` set: effect `k` is a mill (of any player set); bit `8 + k`: it is
@@ -498,6 +500,9 @@ impl ThisWay {
             returns: super::until::mask(b) | ends,
             ends,
             props,
+            reads_back: (super::targets::reads_back(&b.effects).into_iter())
+                .map(|x| x.0)
+                .collect(),
             ..ThisWay::default()
         }
     }
@@ -650,11 +655,13 @@ pub(super) fn move_this_way(
     c.regs = c.regs.max(t.next);
     t.next = mark;
     capture(reg, !matches!(s, ObjSet::One(_)), t)?;
+    let tested = super::look_back::before(s, c, t)?;
     t.lines.push(format!(
         "MOVE_SET s{reg}, #{zone}, #{}",
         u16::from(cause) | t.this_way.lki_flag()
     ));
     record_this_way(t);
+    super::look_back::arrived(tested, reg, t)?;
     super::mill_this_way::note_target_move(s, reg, c, t)?;
     Ok(())
 }

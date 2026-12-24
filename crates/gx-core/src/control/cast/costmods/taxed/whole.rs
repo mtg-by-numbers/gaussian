@@ -162,6 +162,15 @@ impl Chosen {
         }
         self.all.get(lo..k).unwrap_or(&[])
     }
+
+    /// Whether place `k` cannot have the player `p`, who is a target of the same word or of a place
+    /// in `other`, a bit each, which `k` asks for another than (CR 115.3).
+    fn player(&self, cast: &Cast<'_>, k: usize, other: u8, p: u32) -> bool {
+        // Engine point (CR 115.3, wrong): one player is a target and another target too.
+        !gx_state::mutant::on("target-tax-player-chosen-again")
+            && (self.word(cast, k).contains(&p)
+                || (self.all.iter().take(k).zip(0..)).any(|(&t, j)| t == p && other >> j & 1 != 0))
+    }
 }
 
 /// One search.
@@ -201,7 +210,7 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         .fold(1u32, |n, p| n.saturating_mul(p.options().into()));
     let by_x = spell.targets.iter().any(|t| t.filter.reads_x());
     let any_x = way.x.is_none() && spell.x != 0 && active.by_value(prog);
-    if ways > WAYS || any_x || unread(cx, spell, slot, (alt, by_x)) {
+    if ways > WAYS || any_x || unread(cx, spell, slot, (alt, by_x), active) {
         return Ok(false);
     }
     let up_to = prog.up_to_targets(spell.routine);
@@ -279,18 +288,25 @@ fn least_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     feasible_x::first(cx, spell, (slot, seat, 0), (false, kicked))
 }
 
-/// Whether a number of targets is chosen first, or an alternative cost bounds an X by its own part
-/// (CR 107.3a): the search does not read these, and the spell is offered as before.
+/// Whether a number of targets is chosen first, or an alternative cost has an X (CR 107.3a) that a
+/// target or a modifier reads (CR 202.3e): the search does not read these, and the spell is
+/// offered as before. Else that X changes only what is given up for the cost, not the total.
 fn unread<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     slot: u16,
     (alt, by_x): (bool, bool),
+    active: &Active,
 ) -> bool {
     let prog = cx.env.derive.prog;
+    // Engine point (CR 118.9, wrong): a cost with an X of its own is not asked about.
+    let whole = gx_state::mutant::on("target-tax-alternative-x-unread");
     prog.target_counts(spell.routine) != 0
         || prog.run_word(spell.routine) != 0
-        || (alt && (by_x || feasible_x::alt_leg(cx.g, prog, slot).is_some()))
+        || (alt
+            && (by_x
+                || (whole || active.by_value(prog))
+                    && feasible_x::alt_leg(cx.g, prog, slot).is_some()))
 }
 
 /// Whether `seat` may spend mana as though it were of another type for the card in `slot`.
@@ -438,10 +454,14 @@ impl Search<'_> {
             candidates_with(cx, t, me, (seat, 0), Some(&so.refs), &mut add)?;
         }
         let rest = k + 1..at.end;
+        let other = joint::excluded(t, false);
         // A player adds nothing (CR 601.2f reads the objects that are targets).
         while seats != 0 {
             let p = seats.trailing_zeros();
             seats &= seats - 1;
+            if so.player(cast, k, other, p) {
+                continue;
+            }
             let none = Adds {
                 by: Delta::NONE,
                 x: 0,

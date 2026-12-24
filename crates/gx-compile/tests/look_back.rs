@@ -8,8 +8,8 @@ use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, assemble_text};
 use gx_ir::arith::Expr;
 use gx_ir::discard::Discard;
-use gx_ir::effect::{Body, Destination, Effect};
-use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::effect::{Body, Destination, Effect, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::modal::Modal;
 use gx_ir::value::Value;
 
@@ -122,4 +122,62 @@ fn a_kept_count_is_read_twice() {
     ]);
     let test = assemble_text("TEST r0, #0, r0").expect("assembles")[0].code();
     assert_eq!(ops.iter().filter(|c| **c == test).count(), 1, "{ops:?}");
+}
+
+/// "Exile [`what`]. Lose life for each land [card] exiled this way", its target in `from`.
+fn exile(what: ObjSet, from: Zone, tests: Vec<Filter>) -> Result<Vec<u16>, String> {
+    let read = ObjSet::MovedWhere(0, Box::new(Filter::AllOf(tests)));
+    let body = Body {
+        targets: vec![Target {
+            kind: TargetKind::Object(from),
+            filter: Filter::Any,
+            players: gx_ir::effect::Players::All,
+        }],
+        effects: vec![
+            Effect::Move(what, Destination::Exile),
+            lose(Value::Count(Box::new(read))),
+        ],
+        ..Default::default()
+    };
+    let c = routine::compile(&body, &Subtypes::default())?;
+    Ok(c.ops.iter().map(|o| o.code()).collect())
+}
+
+fn land() -> Vec<Filter> {
+    vec![Filter::Type(CardType::Land), Filter::Zone(Zone::Exile)]
+}
+
+const TEST: &str = "TEST r0, #0, r0";
+const MOVE: &str = "MOVE_SET s0, #5, #3";
+
+/// A permanent is tested as it last existed (CR 109.2, 608.2i): before the move.
+#[test]
+fn a_described_permanent_is_tested_before_it_moves() {
+    let one = ObjSet::One(ObjRef::Target(0));
+    let ops = exile(one, Zone::Battlefield, land()).expect("compiles");
+    assert!(at(&ops, TEST) < at(&ops, MOVE), "{ops:?}");
+}
+
+/// A description that says "card", and a card of a graveyard, are tested where the card went.
+#[test]
+fn a_described_card_is_tested_where_it_went() {
+    let one = || ObjSet::One(ObjRef::Target(0));
+    let mut card = land();
+    card.push(Filter::Card);
+    for (from, tests) in [(Zone::Battlefield, card), (Zone::Graveyard, land())] {
+        let ops = exile(one(), from, tests).expect("compiles");
+        assert!(at(&ops, MOVE) < at(&ops, TEST), "{ops:?}");
+    }
+}
+
+/// Several permanents have no such test here: refused, not read as cards.
+#[test]
+fn several_described_permanents_refuse() {
+    let all = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Any,
+    };
+    let e = exile(all, Zone::Battlefield, land()).expect_err("refuses");
+    assert_eq!(e, "compile:this way set");
 }

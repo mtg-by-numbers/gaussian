@@ -1,0 +1,52 @@
+# Four seats. A real instant (Oracle id 58a55d14-b03b-4648-b168-ad35ff088b19)
+# exiles a creature, returns the card to the battlefield, and draws a card if a
+# Pirate was exiled that way. No card is named, so the creature is meant (CR
+# 109.2), as it was when it was exiled (CR 608.2i).
+# It is a copy (Oracle id 42226b87-0746-4ebf-9fd0-108d508462af) of a Pirate
+# (Oracle id 6103f294-f920-4307-af80-d44cc71167fd), so it was a Pirate, though
+# the card in exile is none: one card is drawn.
+scenario a-copy-of-a-pirate-exiled-this-way-draws
+cites 608.2i
+source cr-rule 608.2i
+seats 4
+format commander
+tag copy exile return draw oracle multiplayer
+def "Stage Blink" oracle 58a55d14-b03b-4648-b168-ad35ff088b19
+def "Stage Mimic" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Stage Pirate" oracle 6103f294-f920-4307-af80-d44cc71167fd
+
+[setup]
+card p2 battlefield "Stage Pirate" as @pirate
+card p1 hand "Stage Mimic" as @mimic
+card p1 hand "Stage Blink" as @blink
+mana p1 {1}{U}{3}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mimic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @pirate
+
+[expect]
+zone @mimic battlefield
+
+[actions]
+p1 cast @blink target @mimic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @pirate
+
+[expect]
+zone @mimic battlefield
+count p1 hand 1
+count p1 library 7
