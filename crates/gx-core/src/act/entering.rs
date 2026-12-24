@@ -209,7 +209,7 @@ fn enter_face_of(ev: &Event, s: &Slot) -> u8 {
 /// slot `si`'s pre-move incarnation when `ev` is `Cause::Create` (whose `a`
 /// high half carries the card id rather than an incarnation).
 #[inline]
-pub(super) fn made_ref_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, si: usize) -> u32 {
+pub(crate) fn made_ref_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, si: usize) -> u32 {
     let from = ObjRef::from_u32(ev.a);
     let inc = if ev.cause == Cause::Create as u8 {
         g.regions().slots.get(si).map_or(0, |s| s.incarnation)

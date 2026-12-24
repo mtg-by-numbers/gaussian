@@ -42,6 +42,8 @@ const TINT: u16 = 321;
 const EXILE_GATE: u16 = 322;
 /// "Stand-in Dusk Flag": an artifact whose entry chooses a colour other than black.
 const DUSK: u16 = 323;
+/// "Stand-in Reveal Land": its player reveals a card from their hand as it enters, or it enters tapped.
+const REVEALER: u16 = 324;
 
 const EXILE_GATE_DEFS: [ReplDef; 1] = [ReplDef {
     kind: K::ZoneMove,
@@ -66,7 +68,7 @@ struct Book;
 impl Program for Book {
     fn face(&self, card: u16, _face: u8) -> Face {
         let (types, pt) = match card {
-            FLAG | TINT | DUSK => (gx_compile::layout::types::ARTIFACT, 0),
+            FLAG | TINT | DUSK | REVEALER => (gx_compile::layout::types::ARTIFACT, 0),
             _ => (gx_compile::layout::types::CREATURE, 2),
         };
         Face {
@@ -102,6 +104,7 @@ impl Program for Book {
                 except: gx_core::chosen::colour::BLACK + 1,
                 ..Entry::NONE
             },
+            REVEALER => *REVEALS,
             _ => Entry::NONE,
         }
     }
@@ -126,6 +129,30 @@ impl Program for Book {
         }
     }
 }
+
+/// "As this enters, you may reveal a card from your hand": any card.
+static REVEALS: LazyLock<Entry> = LazyLock::new(|| {
+    use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+    use gx_ir::flow::Cond;
+    use gx_ir::value::{Cmp, Value};
+    let hand = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Any,
+    };
+    let e = gx_ir::enter::Entry {
+        reveal: Some(Cond::Compare(
+            Value::Count(Box::new(hand)),
+            Cmp::Ge,
+            Value::Fixed(1),
+        )),
+        ..Default::default()
+    };
+    let mut rows = gx_compile::enter::Rows::default();
+    gx_compile::enter::row(&e, &gx_compile::filter::Subtypes::default(), &mut rows)
+        .expect("compiles");
+    rows.entry()
+});
 
 static BOOK: LazyLock<Book> = LazyLock::new(|| Book);
 
@@ -713,4 +740,154 @@ fn bystander_conceding_during_simultaneous_entry_choices_prunes_their_entry() {
     );
     assert_eq!(w.zone_of(flag1), zone::NONE);
     assert_eq!(chosen_type(&mut *w.g, flag1.slot as usize), None);
+}
+
+/// CR 800.4a, 701.20a, 607.2a: a batch that waits on seat 0's choice also shows, looks at, conceals
+/// or links a card of seat 1. Seat 1 leaves and the card with them: that row goes, and seat 0's
+/// permanent enters.
+#[test]
+fn a_row_that_names_a_leavers_card_goes_with_the_card() {
+    use gx_core::legal::{class, code};
+    for kind in [K::Reveal, K::LookAt, K::Conceal, K::LinkSet] {
+        let mut w = W::new(41);
+        w.g.turn_plan.active = 0;
+        let bf = zone::battlefield(w.g.regions().n);
+        let flag = w.card(FLAG, 0, zone::library(0));
+        let theirs = w.card(CARD, 1, zone::hand(1));
+        let enters = Event::zone_move(0, flag.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect);
+        let names = Event::new(kind, 0).with_a(theirs.to_u32()).with_b(1);
+        assert!(matches!(
+            w.act_with(&[enters, names], &[]),
+            Acted::Suspended { .. }
+        ));
+        assert_eq!(decision(w.step()).seat, 0, "{kind:?}");
+        assert!(w.with(|cx| game::leave(cx, 1 << 1).unwrap()));
+        let d = decision(w.step());
+        assert_eq!((d.kind, d.seat), (DecisionKind::Choose, 0), "{kind:?}");
+        let gob = w
+            .index_where(&d, |c| c == code(class::CHOOSE, u32::from(GOBLIN)))
+            .expect("Goblin is offered");
+        w.apply(&d, gob);
+        assert_eq!(w.zone_of(flag), bf, "{kind:?}: the permanent entered");
+    }
+}
+
+/// CR 800.4a, 701.20a, 614.12a: an effect puts seat 1's reveal land onto the battlefield under seat 0, in one
+/// batch with a permanent of seat 2 that asks for a creature type. The land, its question and its
+/// reveal go together, whoever of the two leaves and whether or not seat 0 has answered; seat 2's
+/// permanent enters with its type.
+#[test]
+fn a_reveal_goes_with_its_land_and_its_question() {
+    use gx_core::legal::{class, code};
+    LazyLock::force(&REVEALS);
+    // Who leaves, whether after seat 0 has chosen to reveal, and whether the card is shown.
+    let cases = [
+        (0b0000, false, true),
+        (0b0001, false, false),
+        (0b0010, false, false),
+        (0b0011, false, false),
+        (0b0010, true, false),
+        (0b0001, true, false),
+        (0b0011, true, false),
+        (0b1000, true, true),
+        (0b1000, false, true),
+    ];
+    for (leavers, answered, shown) in cases {
+        let what = format!("{leavers:04b} {answered}");
+        let mut w = W::new(43);
+        w.g.turn_plan.active = 0;
+        let bf = zone::battlefield(w.g.regions().n);
+        let land = w.card(REVEALER, 1, zone::graveyard(1));
+        let flag = w.card(FLAG, 2, zone::library(2));
+        let card = w.card(CARD, 0, zone::hand(0));
+        let mv = |o: ObjRef, s: u8| {
+            Event::zone_move(0, o.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect).with_seat(s)
+        };
+        let acted = w.act_with(&[mv(land, 0), mv(flag, 2)], &[]);
+        assert!(matches!(acted, Acted::Suspended { .. }));
+        let mut d = decision(w.step());
+        assert_eq!(d.seat, 0, "{what}");
+        let at = w.log.1;
+        let reveal = |w: &mut W, d: &Decision| {
+            let i = w
+                .index_where(d, |c| c != code(class::CHOOSE, u32::from(gx_core::chosen::REVEAL_DECLINE)))
+                .expect("reveal");
+            decision(w.apply(d, i))
+        };
+        if answered {
+            d = reveal(&mut w, &d);
+            assert_eq!(d.seat, 2, "{what}");
+        }
+        if leavers != 0 {
+            assert!(w.with(|cx| game::leave(cx, leavers).unwrap()));
+            d = decision(w.step());
+        }
+        if d.seat == 0 && d.kind == DecisionKind::Choose {
+            d = reveal(&mut w, &d);
+        }
+        assert_eq!((d.kind, d.seat), (DecisionKind::Choose, 2), "{what}");
+        let gob = w
+            .index_where(&d, |c| c == code(class::CHOOSE, u32::from(GOBLIN)))
+            .expect("Goblin is offered");
+        w.apply(&d, gob);
+        assert_eq!(w.zone_of(flag), bf, "{what}");
+        let ty = chosen_type(&mut *w.g, usize::from(flag.slot));
+        assert_eq!(ty, Some(GOBLIN), "{what}");
+        let show = |e: &Event| e.event_kind() == Some(K::Reveal) && e.a == card.to_u32();
+        assert_eq!(w.log.since(at).iter().any(show), shown, "{what}");
+    }
+}
+
+/// CR 800.4a, 400.7: a batch that waits on seat 1's choice also exiles a card of seat 0, and a row
+/// after that move names the card as it will be in exile: the mark of madness, of "when you do",
+/// foretell or plot, a reveal, a look or a conceal. Seat 3 leaves and has nothing to do with it, so
+/// the row stays. Seat 0 leaves, and it goes with the card.
+#[test]
+fn a_row_that_names_a_card_as_it_will_be_in_exile_goes_only_with_the_card() {
+    use gx_core::legal::{class, code};
+    use gx_core::marks::link;
+    let marks = [
+        link::MADNESS,
+        link::REPL_REFLEX,
+        link::FORETOLD,
+        link::PLOTTED,
+    ];
+    let mark = |l: u16| Event::new(K::LinkSet, 0).with_b(u32::from(l) | 1 << 16);
+    let mut names: Vec<Event> = marks.into_iter().map(mark).collect();
+    names.extend([K::Reveal, K::LookAt, K::Conceal].map(|k| Event::new(k, 0).with_b(1)));
+    for row in names {
+        for (leaver, stays) in [(3u8, true), (0, false)] {
+            let what = format!("{:?} {:x}, seat {leaver}", row.event_kind(), row.b);
+            let mut w = W::new(47);
+            w.g.turn_plan.active = 0;
+            let n = w.g.regions().n;
+            let (bf, exile) = (zone::battlefield(n), zone::exile(n));
+            let flag = w.card(FLAG, 1, zone::library(1));
+            let card = w.card(CARD, 0, zone::hand(0));
+            let mv = |o: ObjRef, to: u8| {
+                Event::zone_move(0, o.to_u32(), pack_dest(to, Pos::Top), Cause::Effect)
+            };
+            let after = ObjRef {
+                slot: card.slot,
+                incarnation: zone::next_incarnation(card.incarnation),
+            };
+            let named = row.with_a(after.to_u32());
+            let acted = w.act_with(&[mv(card, exile), named, mv(flag, bf)], &[]);
+            assert!(matches!(acted, Acted::Suspended { .. }), "{what}");
+            assert_eq!(decision(w.step()).seat, 1, "{what}");
+            let at = w.log.1;
+            assert!(w.with(|cx| game::leave(cx, 1 << leaver).unwrap()));
+            let d = decision(w.step());
+            assert_eq!((d.kind, d.seat), (DecisionKind::Choose, 1), "{what}");
+            let gob = w
+                .index_where(&d, |c| c == code(class::CHOOSE, u32::from(GOBLIN)))
+                .expect("Goblin is offered");
+            w.apply(&d, gob);
+            assert_eq!(w.zone_of(flag), bf, "{what}");
+            let same = |e: &Event| {
+                e.event_kind() == row.event_kind() && e.a == after.to_u32() && e.b == row.b
+            };
+            assert_eq!(w.log.since(at).iter().any(same), stays, "{what}");
+        }
+    }
 }

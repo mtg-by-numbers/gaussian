@@ -1,0 +1,57 @@
+# CR 800.4a, 702.35a: a player discards two cards with madness. For each, their own replacement and that of
+# an opponent's enchantment both want the card, and they take madness both times. Between the two answers
+# a player who has nothing to do with it concedes. Nothing of the first card is lost: both madness
+# abilities trigger, and their controller orders them.
+scenario a-bystander-who-leaves-between-two-discards-costs-no-madness-trigger
+cites 800.4 702.35a
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave oracle
+def "Card Rot" oracle ad44cf74-b717-48fb-9fa2-77512024d76a
+def "Card Rip" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Card Wurm" oracle dc7f0c33-80ea-453e-a237-473f077f038e
+def "Card Lizard" oracle b2ec080f-ad5d-4274-91e3-bc6ac89fc3e4
+
+[setup]
+card p1 hand "Card Rot" as @rot
+card p4 battlefield "Card Rip" as @rip
+card p2 hand "Card Wurm" as @a
+card p2 hand "Card Lizard" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{U}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rot target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @a
+
+[expect]
+decision p2 choose
+
+[actions]
+p3 concede
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b
+
+[expect]
+zone @a exile
+zone @b exile
+decision p2 trigger-order

@@ -105,6 +105,47 @@ pub(in crate::control) struct Keys {
     /// now lost one in it; a row that did not was read through last-known
     /// information and stays.
     held: [u64; HELD_WORDS],
+    /// Bit `i`: row `i` is the reveal a land's own text asks for (CR 614.12a, 701.20a). It goes with the
+    /// land's move and with its question, and they with it.
+    shown: [u64; HELD_WORDS],
+}
+
+/// Whether row `at` is the reveal of the land that the move right before it makes, past the question
+/// that may still stand between them and the records of a copy (`act::entering::own` and
+/// `act::entering::copying` stage them in this order). The land may be another card that enters as a
+/// copy of it (CR 707.2, 614.12). A card revealed for amplify stands before the move of its own creature.
+fn shown_for_land<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    rows: &[Event],
+    at: usize,
+) -> bool {
+    let is = |i: usize, k: EventKind| rows.get(i).is_some_and(|r| r.event_kind() == Some(k));
+    if !is(at, EventKind::Reveal) {
+        return false;
+    }
+    let asked = at.checked_sub(1).is_some_and(|i| asks_reveal(rows, i));
+    let mv = (0..at - usize::from(asked))
+        .rev()
+        .find(|&i| !is(i, EventKind::CeAdd))
+        .filter(|&m| is(m, EventKind::ZoneMove))
+        .and_then(|m| rows.get(m));
+    let Some(mv) = mv else {
+        return false;
+    };
+    let entry = match crate::act::entering::copying::staged_copy(rows, mv) {
+        Some(v) => crate::act::entering::copying::copied_entry(prog, v),
+        None => match crate::act::entering::chapter::move_face(g, prog, mv) {
+            Some((card, face)) => prog.entry(card, face),
+            None => return false,
+        },
+    };
+    entry.reveal.kind != gx_prog::spell::cond::NONE
+}
+
+/// Whether row `at` is the open question for a reveal.
+fn asks_reveal(rows: &[Event], at: usize) -> bool {
+    rows.get(at).and_then(crate::act::entering::chosen::link_of) == Some(crate::chosen::REVEAL_LINK)
 }
 
 /// Returns the `Replace` frame governed by top frame `f`: `f` itself when `f`
@@ -177,7 +218,13 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Keys, StepError> {
     let applied_union = load_before(cx, f, rows)?;
     let mut held = [0u64; HELD_WORDS];
+    let mut shown = [0u64; HELD_WORDS];
     for i in 0..rows.n {
+        if shown_for_land(cx.g, cx.env.derive.prog, rows.rows(), i)
+            && let Some(w) = shown.get_mut(i / 64)
+        {
+            *w |= 1 << (i % 64);
+        }
         // An `Attach` or `AddCounters` naming the object a move makes
         // reads that move (`act::entering::resolves`, CR 608.3c, 614.1c).
         if crate::act::entering::resolves(cx.g, rows.rows(), i)
@@ -191,6 +238,7 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         entries,
         applied_union,
         held,
+        shown,
     })
 }
 
@@ -257,8 +305,37 @@ fn gone<G: EmitStore>(g: &mut G, rows: &Rows<'_>, at: usize, live: u8) -> bool {
                 )
         }
         repl::Affected::Created(s) => left(s),
-        repl::Affected::Nothing => false,
+        repl::Affected::Nothing => names_left(g, rows.rows(), at),
     }
+}
+
+/// Whether row `at` of `rows`, one that affects nothing, needs a card that ceased to exist: a
+/// reveal, a look, a conceal or a linked record (CR 701.20a, 607.2a). Their folds read the object,
+/// but `Regions::operands_resolve` lets them pass, so [`rebuilt`] would keep them. An object that the
+/// nearest move of its slot before the row makes does not exist yet, and its row stays, whatever zone
+/// the move goes to: a madness mark names the card in exile (CR 400.7, 702.35a).
+fn names_left<G: EmitStore>(g: &mut G, rows: &[Event], at: usize) -> bool {
+    use gx_state::event::EventKind as K;
+    use gx_state::store::{ObjRef, resolve};
+    let Some(ev) = rows.get(at).filter(|ev| {
+        matches!(
+            ev.event_kind(),
+            Some(K::Reveal | K::LookAt | K::Conceal | K::LinkSet)
+        )
+    }) else {
+        return false;
+    };
+    let o = ObjRef::from_u32(ev.a);
+    if resolve(g.regions().slots, o).is_some() {
+        return false;
+    }
+    let mv = rows
+        .get(..at)
+        .unwrap_or(&[])
+        .iter()
+        .rev()
+        .find(|m| m.event_kind() == Some(K::ZoneMove) && ObjRef::from_u32(m.a).slot == o.slot);
+    !mv.is_some_and(|m| crate::act::entering::made_ref_of(g, m, usize::from(o.slot)) == ev.a)
 }
 
 /// CR 800.4a, 616.1, 614.5: the open frame `f` (the top frame) after seats
@@ -302,13 +379,22 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // `i` is the row looked at, `o` its number before any drop: the row of
     // `keys`' bits.
     let (mut i, mut o) = (0, 0);
+    // The move of the land whose reveal comes next is gone.
+    let mut land_gone = false;
     while let Some(ev) = rows.ev.get(i).filter(|_| i < rows.n).copied() {
-        let lost = keys.held(o) && !crate::act::entering::resolves(cx.g, rows.rows(), i);
+        let mut lost = keys.held(o) && !crate::act::entering::resolves(cx.g, rows.rows(), i);
+        // A land's question and its reveal go together, and both with the land.
+        lost |= keys.shown(o) && land_gone;
+        lost |= asks_reveal(rows.rows(), i)
+            && keys.shown(o + 1)
+            && names_left(cx.g, rows.rows(), i + 1);
         o += 1;
         if !(lost || leaves_gone(rows, i, live) || gone(cx.g, rows, i, live)) {
             i += 1;
+            land_gone &= ev.event_kind() != Some(EventKind::ZoneMove);
             continue;
         }
+        land_gone |= ev.event_kind() == Some(EventKind::ZoneMove);
         let passed = i < cursor;
         if i == cursor {
             rows.result &= !crate::replace::result::OWN_APPLIED;
@@ -389,12 +475,19 @@ fn rebuilt_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     .map_err(|e| step_error(e, f))
 }
 
+fn bit(set: &[u64; HELD_WORDS], i: usize) -> bool {
+    set.get(i / 64).is_some_and(|w| w & (1 << (i % 64)) != 0)
+}
+
 impl Keys {
     /// Whether row `i` had every operand live before the departure.
     fn held(&self, i: usize) -> bool {
-        self.held
-            .get(i / 64)
-            .is_some_and(|w| w & (1 << (i % 64)) != 0)
+        bit(&self.held, i)
+    }
+
+    /// Whether row `i` was the reveal of a land the batch puts onto the battlefield.
+    fn shown(&self, i: usize) -> bool {
+        bit(&self.shown, i)
     }
 }
 
