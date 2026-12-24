@@ -41,6 +41,7 @@ const WALK: &[&str] = &[
     "forage-mana-uncounted",
     "hand-leg-keeps-one-more",
     "life-spent-on-mana-that-cannot-pay",
+    "move-self-mana-potential-ignored",
     "multi-unit-helper-unpaired",
     "outer-source-always-a-helper",
     "outer-source-offered",
@@ -317,6 +318,40 @@ pub(in crate::control) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     said
 }
 
+/// Marks the answer for the alternative cost of a face among those a listing keeps. `cast::twice` has
+/// two marks of its own there, `0x40` and `0x80`, the last beside a card and not a slot.
+const ALTERNATIVE: u8 = 0x20;
+
+/// Whether the cast of face `face` of the card in `slot` by its alternative cost can be paid, what that
+/// cost takes besides mana included (CR 118.9, 601.2g, 601.2h); `at` as in [`cast`].
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn alternative<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+    at: Option<&Pips>,
+) -> bool {
+    // Engine point (wrong): only the mana cost is asked about.
+    if gx_state::mutant::on("judge-alternative-cost-unasked") {
+        return false;
+    }
+    let q = (slot, face | ALTERNATIVE, false, at.copied());
+    if let Some(said) = cx.env.judge.said(&q) {
+        return said;
+    }
+    let a = super::listed::alternative(cx, seat, (slot, face));
+    let a = a.map(|a| at.map_or(a, |t| a.at_total(*t)));
+    let said = Purse::new(cx, seat).is_ok_and(|mut purse| yes(a, &mut purse));
+    cx.env.judge.keep(q, said);
+    said
+}
+
 /// Whether the cast in frame `f` of `seat`, being announced, can still be paid at the total and
 /// with the restricted mana `cost`: what the listing offered on the judge's yes, a step before the
 /// mana window does not send another way (CR 601.2b, 118.9).
@@ -356,4 +391,33 @@ pub(in crate::control) fn activation<
     let c = code(class::ACTIVATE, activate::operand(slot, i));
     let a = play(cx, seat, c, 0);
     Purse::new(cx, seat).is_ok_and(|mut purse| yes(a, &mut purse))
+}
+
+/// For the cast in frame `f` of `seat`, being announced: whether a total can surely not be paid (CR
+/// 601.2b, 601.2h). `None` where nothing can be asked. `cost` as in [`announced`].
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn refuses<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    who: (FrameRef, u8),
+    cost: (Pips, u128),
+) -> Option<impl Fn(Pips) -> bool> {
+    // Engine point (wrong): what the cost takes besides mana is counted as mana too.
+    if stands_down() || gx_state::mutant::on("x-paid-by-what-the-cost-takes") {
+        return None;
+    }
+    let a = super::listed::announced(cx, who, cost).ok()?;
+    Some(move |t| {
+        let total = Some(t);
+        let to = Change {
+            total,
+            ..Change::default()
+        };
+        a.says(&to) == Answer::No
+    })
 }

@@ -1,0 +1,55 @@
+# A spell costs {X}{U}{U} and the sacrifice of an artifact. The only artifact gives creatures up
+# for {C}{C} each. One creature makes {U} and is given up; another exiles its card from the
+# graveyard for {U} and is given up too. That is {U}{U} and four more, and the artifact is still
+# there for the cost: X is at most 4 (CR 107.3a, 601.2b, 601.2g, 601.2h). (#6406)
+scenario a-spell-with-x-and-a-required-sacrifice-is-cast-for-any-x-that-pays
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost x oracle
+def "Card A" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Card B" oracle 08377424-619e-48ae-bc3c-fb199cd77cf9
+def "Card C" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card D" oracle 42a3855d-25ab-45b3-9e5d-9a0f3da35a05
+
+[setup]
+card p1 battlefield "Card A" as @altar
+card p1 battlefield "Card B" as @elf
+card p1 battlefield "Card C" as @frog
+card p1 hand "Card D" as @s
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+offered amount 0
+offered amount 1
+offered amount 2
+offered amount 3
+offered amount 4
+not-offered amount 5
+not-offered amount 6
+
+[actions]
+p1 choose 4
+p1 activate @elf ability 1
+p1 activate @altar
+p1 choose @elf
+p1 activate @frog ability 2
+p1 choose @elf
+p1 activate @altar
+p1 choose @frog
+p1 choose @altar
+
+[expect]
+zone @s stack
+zone @altar graveyard

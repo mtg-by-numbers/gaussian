@@ -17,6 +17,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use gx_compile::layout::types as ty;
 
+#[path = "payable_search/amounts.rs"]
+mod amounts;
 #[path = "payable_search/engine.rs"]
 mod engine;
 #[path = "payable_search/judge.rs"]
@@ -43,16 +45,41 @@ enum Cost {
     /// Exile a card from your graveyard.
     ExileFromYard,
     TwoLife,
+    /// Sacrifice a creature with toughness 1 or greater.
+    SacrificeSound,
+    /// Put a -0/-1 counter on this, once each turn.
+    Counter,
+    /// Nothing, and only while you control a creature with toughness 1 or greater.
+    WhileSound,
 }
 
-/// A mana ability: whether it has `{T}`, its other cost, and the mana it adds (one colour).
+/// How much mana an ability adds, read when it resolves (CR 605.3b).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Amount {
+    /// What it says.
+    Printed,
+    /// That for each creature its player controls.
+    PerCreature,
+    /// That, or twice as much with three or more creatures.
+    WithThree,
+}
+
+/// A mana ability: whether it has `{T}`, its other cost, and the mana it adds (one colour); then the
+/// generic mana it costs, and how much it adds.
+#[derive(Clone, Copy)]
 struct Act {
     tap: bool,
     cost: Cost,
     made: Pool,
+    fee: u8,
+    amount: Amount,
 }
 const fn act(tap: bool, cost: Cost, made: Pool) -> Act {
-    Act { tap, cost, made }
+    Act { tap, cost, made, fee: 0, amount: Amount::Printed }
+}
+/// An ability with `{T}` that costs `fee` and adds `amount` of `made`.
+const fn varies(fee: u8, amount: Amount, made: Pool) -> Act {
+    Act { fee, amount, ..act(true, Cost::None, made) }
 }
 
 struct Card {
@@ -74,8 +101,12 @@ const GGG: Pool = [0, 0, 3, 0];
 const C: Pool = [0, 0, 0, 1];
 const CC: Pool = [0, 0, 0, 2];
 
+/// How many of [`CARDS`] the boards of [`pairs`] and [`deal`] are made of: those with a printed
+/// amount and no mana in a cost.
+const PLAIN: usize = 19;
+
 /// The invented cards.
-static CARDS: [Card; 19] = [
+static CARDS: [Card; PLAIN + 7] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -95,6 +126,13 @@ static CARDS: [Card; 19] = [
     card("WITCH", ty::CREATURE, &[act(true, Cost::Discard, RR)]),
     card("TOMB", ty::LAND, &[act(true, Cost::ExileFromYard, RR)]),
     card("LEECH", ty::LAND, &[act(true, Cost::TwoLife, BB)]),
+    card("GROVE", ty::LAND, &[varies(0, Amount::PerCreature, G)]),
+    card("CISTERN", ty::LAND, &[varies(2, Amount::PerCreature, B)]),
+    card("HEARTH", ty::CREATURE, &[varies(0, Amount::WithThree, G)]),
+    card("FORGE", ty::LAND, &[varies(1, Amount::WithThree, BB)]),
+    card("BRIAR", ty::CREATURE, &[act(false, Cost::Counter, G)]),
+    card("SCALE", ty::ARTIFACT, &[act(false, Cost::SacrificeSound, B)]),
+    card("VAULT", ty::LAND, &[Act { fee: 1, ..act(true, Cost::WhileSound, BB) }]),
 ];
 
 /// The spell: only its mana, or with convoke, or with "as an additional cost, sacrifice a creature".
@@ -110,6 +148,9 @@ enum Mode {
     Escape,
     /// The second half of a split card (CR 709.3).
     Half,
+    /// For this cost and the tap of an untapped artifact, rather than a mana cost nobody can pay
+    /// (CR 118.9).
+    Alternative,
 }
 
 /// What each board has besides its permanents: one other card in hand, one card in the graveyard,
@@ -123,6 +164,8 @@ const LIFE: u8 = 3;
 struct At {
     tapped: u8,
     gone: u8,
+    /// The permanents whose [`Cost::Counter`] was paid.
+    marked: u8,
     hand: u8,
     yard: u8,
     life: u8,
@@ -138,7 +181,20 @@ fn activate(cards: &[usize], at: At, p: usize, a: &Act) -> Vec<At> {
     if a.tap {
         s.tapped |= me;
     }
-    (0..4).for_each(|k| s.pool[k] += a.made[k]);
+    if a.fee > 0 {
+        // Its mana is paid first, in every way (CR 605.3a).
+        let free = Act { fee: 0, ..*a };
+        let ways = spend(at.pool, a.fee).into_iter();
+        return ways.flat_map(|pool| activate(cards, At { pool, ..at }, p, &free)).collect();
+    }
+    let creature = |&q: &usize| CARDS[cards[q]].types & ty::CREATURE != 0 && at.gone & 1 << q == 0;
+    let creatures = (0..cards.len()).filter(creature).count() as u8;
+    let times = match a.amount {
+        Amount::Printed => 1,
+        Amount::PerCreature => creatures,
+        Amount::WithThree => 1 + u8::from(creatures >= 3),
+    };
+    (0..4).for_each(|k| s.pool[k] += times * a.made[k]);
     let of = |t: u16| {
         (0..cards.len()).filter(move |&q| at.gone & 1 << q == 0 && CARDS[cards[q]].types & t != 0)
     };
@@ -147,20 +203,41 @@ fn activate(cards: &[usize], at: At, p: usize, a: &Act) -> Vec<At> {
         Cost::None => vec![s],
         Cost::Itself => vec![lose(p)],
         Cost::Sacrifice(t) => of(t).map(lose).collect(),
+        Cost::SacrificeSound => {
+            of(ty::CREATURE).filter(|q| s.marked & 1 << q == 0).map(lose).collect()
+        }
         Cost::TapCreature => of(ty::CREATURE)
             .filter(|q| s.tapped & 1 << q == 0)
             .map(|q| At { tapped: s.tapped | 1 << q, ..s })
             .collect(),
         Cost::Discard if s.hand > 0 => vec![At { hand: s.hand - 1, yard: s.yard + 1, ..s }],
         Cost::ExileFromYard if s.yard > 0 => vec![At { yard: s.yard - 1, ..s }],
+        Cost::Counter if s.marked & me == 0 => vec![At { marked: s.marked | me, ..s }],
+        Cost::WhileSound if of(ty::CREATURE).any(|q| s.marked & 1 << q == 0) => vec![s],
         Cost::TwoLife if s.life >= 2 => vec![At { life: s.life - 2, ..s }],
         _ => vec![],
     }
 }
 
+/// What can be left of `pool` once `n` mana of any type is paid.
+fn spend(pool: Pool, n: u8) -> Vec<Pool> {
+    let mut left = BTreeSet::from([pool]);
+    for _ in 0..n {
+        let one = |p: Pool| {
+            (0..4).filter(move |&k| p[k] > 0).map(move |k| {
+                let mut p = p;
+                p[k] -= 1;
+                p
+            })
+        };
+        left = left.into_iter().flat_map(one).collect();
+    }
+    left.into_iter().collect()
+}
+
 /// The untouched board.
 fn start() -> At {
-    At { tapped: 0, gone: 0, hand: HAND, yard: YARD, life: LIFE, pool: [0; 4] }
+    At { tapped: 0, gone: 0, marked: 0, hand: HAND, yard: YARD, life: LIFE, pool: [0; 4] }
 }
 
 /// Every position some order of activations reaches from `start` (CR 605.3a).
@@ -199,6 +276,12 @@ fn pools_from(cards: &[usize], start: At, mode: Mode) -> BTreeSet<(Pool, u8)> {
         Mode::Plain | Mode::Flashback | Mode::Half => Some((at.pool, 0)),
         Mode::Escape => (at.yard >= 2).then_some((at.pool, 0)),
         Mode::Convoke => Some((at.pool, left(at, at.gone | at.tapped))),
+        Mode::Alternative => {
+            let idle = |&q: &usize| (at.gone | at.tapped) >> q & 1 == 0;
+            let artifact = |&q: &usize| CARDS[cards[q]].types & ty::ARTIFACT != 0;
+            let some = (0..cards.len()).filter(idle).any(|q| artifact(&q));
+            some.then_some((at.pool, 0))
+        }
         Mode::Sacrifice | Mode::FlashbackSacrifice => (left(at, at.gone) > 0).then_some((at.pool, 0)),
     };
     all.iter().filter_map(way).collect()
@@ -245,7 +328,7 @@ type Wrong = BTreeMap<String, BTreeMap<String, u32>>;
 
 /// Every board of two of [`CARDS`], the same card twice included.
 fn pairs() -> Vec<Vec<usize>> {
-    let n = CARDS.len();
+    let n = PLAIN;
     (0..n).flat_map(|a| (a..n).map(move |b| vec![a, b])).collect()
 }
 
@@ -261,7 +344,7 @@ fn deal(boards: usize, seed: u64, (min, max): (u64, u64)) -> Vec<Vec<usize>> {
     let mut out: Vec<Vec<usize>> = vec![];
     while out.len() < boards {
         let n = min + next(max - min + 1);
-        let mut cards: Vec<_> = (0..n).map(|_| next(CARDS.len() as u64) as usize).collect();
+        let mut cards: Vec<_> = (0..n).map(|_| next(PLAIN as u64) as usize).collect();
         cards.sort_unstable();
         if !out.contains(&cards) {
             out.push(cards);
@@ -349,6 +432,18 @@ fn three_sources_are_listed_as_they_pay() {
     let (wrong, asked) = search(&deal(60, 2, (3, 3)));
     assert!(asked > 20_000, "{asked}");
     hold(&wrong, known::THREES);
+}
+
+/// CR 118.9, 601.2g, 601.2h (#6407): an alternative cost that taps an artifact, on every pair and some
+/// larger boards. The artifact tapped can have a mana ability with no `{T}`, and none taps it again.
+#[test]
+fn a_cost_that_taps_an_artifact_is_listed_as_it_pays() {
+    let (table, mut wrong, mut asked) = (engine::Table::new(LIFE.into()), Wrong::new(), 0);
+    for cards in pairs().iter().chain(&deal(60, 2, (3, 3))) {
+        asked += board(&table, (cards, cards), Mode::Alternative, &mut wrong);
+    }
+    assert!(asked > 10_000, "{asked}");
+    hold(&wrong, &[]);
 }
 
 /// The known lists hold no spell that is listed and cannot be paid, so here the player is told of

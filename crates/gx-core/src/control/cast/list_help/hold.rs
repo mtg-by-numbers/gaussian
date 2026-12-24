@@ -698,6 +698,10 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         let Some(board) = self.reads(cx, (seat, slot)) else {
             return false;
         };
+        if self.alternative {
+            // It is read with the card where it is.
+            return !board.moved() && ask::alternative(cx, seat, (slot, face), at);
+        }
         ask::cast(cx, seat, (slot, face), at, board)
     }
 

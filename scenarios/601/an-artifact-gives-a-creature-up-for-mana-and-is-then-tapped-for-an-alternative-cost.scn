@@ -1,0 +1,40 @@
+# A spell may be cast for {3}{U} and the tap of an untapped artifact rather than for its mana
+# cost. The only artifact gives a creature up for {C}{C} without a tap, two lands make {U}{U}, and
+# the artifact is tapped after that (CR 118.9, 601.2g, 601.2h). (#6407)
+scenario an-artifact-gives-a-creature-up-for-mana-and-is-then-tapped-for-an-alternative-cost
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Card B" oracle 000d5588-5a4c-434e-988d-396632ade42c
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card D" oracle 89b07037-64df-4e66-acd8-87d97df61e3a
+
+[setup]
+card p1 battlefield "Card A" as @altar
+card p1 battlefield "Card B" as @bird
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card C" as @l2
+card p1 hand "Card D" as @s
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+p1 activate @altar
+p1 choose @bird
+p1 activate @l1
+p1 activate @l2
+p1 choose @altar
+
+[expect]
+zone @s stack
+tapped @altar
+zone @bird graveyard

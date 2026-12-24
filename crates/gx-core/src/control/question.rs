@@ -139,6 +139,10 @@ pub struct Asked {
     pub(super) unfed: bool,
     /// The objects a mana ability's own cost moves elsewhere than into the graveyard.
     pub(super) strays: u32,
+    /// The objects that a mana ability without `{T}` puts a counter on as its cost, and whether a cost
+    /// takes what has some size ([`measures`]).
+    pub(super) marked: u32,
+    pub(super) measured: bool,
     /// A graveyard cost takes only some cards.
     pub(super) picky: bool,
     /// The life of the seat, under 0 too, and what the play itself costs of it ([`gain`]).
@@ -261,6 +265,8 @@ impl Asked {
             conditions: (false, false),
             unfed: false,
             strays: 0,
+            marked: 0,
+            measured: false,
             picky: false,
             held: 0,
             owed: 0,
@@ -504,6 +510,21 @@ pub(super) fn any_card(f: &Filter, cast: bool) -> bool {
     let clauses = f.clauses.get(..usize::from(f.n)).unwrap_or(&f.clauses);
     let atoms = f.atoms.get(..usize::from(f.atoms_n)).unwrap_or(&f.atoms);
     clauses.iter().all(any) && atoms.iter().all(other)
+}
+
+/// Whether what cost part `l` can take could change with a counter: it asks for more than what kind of
+/// object it is, and whether it is another.
+pub(super) fn measures(l: &Leg) -> bool {
+    let atoms = l.filter.atoms.iter().take(usize::from(l.filter.atoms_n));
+    let more = |a: &Atom| a.kind != atom::SOURCE;
+    let kind = matches!(
+        l.kind,
+        leg::SACRIFICE_OTHER_POWER
+            | spell_legs::SACRIFICE_POWER
+            | spell_legs::SACRIFICE_TOUGHNESS
+            | spell_legs::SACRIFICE_OTHER_TOUGHNESS
+    );
+    kind || atoms.into_iter().any(more)
 }
 
 /// What leg kind `k` does to the objects it takes; `None` for a kind that takes none, or takes
@@ -787,6 +808,16 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     hand: Option<&Hand>,
     a: &mut Asked,
 ) -> Result<(), Skip> {
+    // CR 122.1a, 613.4c: a counter changes a size that a cost, a condition or an effect could read. An
+    // ability that puts one is not used then.
+    if a.marked != 0 && (a.measured || a.conditions.0 || conditional(cx) || scoped(cx)) {
+        let marked = a.marked;
+        let uses = a.uses.iter_mut().take(a.n);
+        for u in uses.filter(|u| marked >> (u.obj & 31) & 1 != 0 && !u.tap && !u.leaves) {
+            u.most = 0;
+        }
+        a.left |= left::LEG;
+    }
     // CR 602.5b: a condition holds on for as long as nothing leaves its zone. Once something can, a
     // yes must not need an ability that has one, and without them there is no certain no.
     let away = |t: &Take| t.n != 0 && t.how != How::Tap;
@@ -977,7 +1008,7 @@ fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The objects with which an effect or a prohibition ends or changes when they leave (CR 611.3b,
 /// 614.17): its source, or any object for one that is worked out anew from others.
-fn holding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn holding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<[u32; SLOT_WORDS], Skip> {
     cx.pull(ViewId::ReplIndex)?;
@@ -1001,8 +1032,9 @@ fn holding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether no way to pay does more than tap permanents, take or give life and add mana: no card and
 /// no permanent changes its zone. An ability with any other effect (a card milled, drawn or put
-/// somewhere, a token, a counter, an untap) is in no question, which says so ([`left`]). What is on
-/// the stack waits (CR 603.3), and a trigger that is a mana ability adds mana alone.
+/// somewhere, a token, a counter, an untap) is in no question, which says so ([`left`]). Nor is one
+/// whose cost puts a counter, beside a condition ([`holds`]), and this is asked beside one only. What
+/// is on the stack waits (CR 603.3), and a trigger that is a mana ability adds mana alone.
 fn settled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Asked,
@@ -1013,6 +1045,13 @@ fn settled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         && a.q.delve == 0
         && !activate::question::gives_up(a)
         && !activate::question::life_replaced(cx, a)
+}
+
+/// Whether an effect is worked out anew from the objects there are, which could read a size.
+fn scoped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    ce::entries(&cx.d.view()).any(|e| e.flags & ce::flag::FULL_WALK != 0)
 }
 
 /// Whether a permanent has a static ability or a prohibition with a condition paying could

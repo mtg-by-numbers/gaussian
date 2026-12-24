@@ -21,19 +21,29 @@
 //! a static ability with a condition paying could change. One that counts permanents is not read
 //! beside a cost that gives up, exiles or discards something either.
 //!
+//! Where one of these changes the count, the ability can still be read for the least it adds: what
+//! stays and enters only raises a count of permanents, so one without every object that some cost of
+//! the question could take ([`Reads::least`]) is no more than the count at any time of the payment.
+//! An amount that depends on a condition ("add {C}; if you control two others, add {C}{C}{C}
+//! instead") is read so too ([`floor`]). A yes for the least stands, and a no is not known. No
+//! count is read while the cost in hand moves something, beside a counter in a cost, or where a
+//! condition or an effect could end with what leaves.
+//!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
 use gx_prog::filter::Filter;
+use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::spec::{chars_field as cf, facet};
 use gx_prog::op::{Arg, Ctx as OpCtx, Instr, Opcode};
-use gx_prog::spell::{Ability, leg};
+use gx_prog::spell::{Ability, Leg, leg};
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::ce::part::zone_bit;
 
-use super::super::potential::counted_yield;
-use super::super::{Ctx, GameStore};
+use super::super::potential::{chosen_ty, counted_without, least_branched};
+use super::super::{Ctx, GameStore, SLOT_WORDS};
+use super::condition;
 use crate::judge::Yield;
 use crate::mana;
 
@@ -43,15 +53,21 @@ pub(super) fn taken_to_stay() -> bool {
     gx_state::mutant::on("judge-count-taken-to-stay")
 }
 
-/// Whether the amount of some mana `ab` adds is computed, not printed.
+/// Whether the amount of some mana `ab` adds is computed, not printed, or depends on a condition.
 pub(super) fn is(ab: &Ability<'_>) -> bool {
-    let mut adds = ab.effect.ops.iter().filter(|o| o.is(Opcode::AddMana));
-    adds.any(|&o| Instr::decode(o).is_ok_and(|i| matches!(i.args.get(1), Some(Arg::Reg(_)))))
+    let mut ops = ab.effect.ops.iter();
+    ops.any(|&o| {
+        let by = |i: Instr| matches!(i.args.get(1), Some(Arg::Reg(_)));
+        o.is(Opcode::JumpIf) || o.is(Opcode::AddMana) && Instr::decode(o).is_ok_and(by)
+    })
 }
 
 /// What the mana abilities of a question count, and what could change it.
-#[derive(Default)]
 pub(super) struct Reads {
+    /// The board may be counted: nothing in the question changes a count but what leaves.
+    pub(super) board: bool,
+    /// What a payment could take away, by slot: in no count but that of its own ability.
+    gone: [u32; SLOT_WORDS],
     /// One counts permanents.
     field: bool,
     /// The cost of one puts counters on its source or removes some.
@@ -59,6 +75,34 @@ pub(super) struct Reads {
 }
 
 impl Reads {
+    pub(super) const fn new(board: bool, gone: [u32; SLOT_WORDS]) -> Self {
+        Self {
+            board,
+            gone,
+            field: false,
+            counters: false,
+        }
+    }
+
+    /// Whether each count is the least it can become while a payment takes away only `gone`.
+    pub(super) fn least(&self, gone: &[u32; SLOT_WORDS]) -> bool {
+        let known = gone.iter().zip(&self.gone).all(|(g, h)| g & !h == 0);
+        known && !(self.board && self.counters)
+    }
+
+    /// The objects in no count of `ab`, an ability of the object in `slot`: that one is there when
+    /// it resolves, unless its cost could take it (CR 605.3b).
+    fn without(&self, slot: u16, ab: &Ability<'_>) -> [u32; SLOT_WORDS] {
+        let mut gone = self.gone;
+        let stays = |l: &Leg| condition(l.kind) || matches!(l.kind, leg::LIFE | leg::TAP_UNTAPPED);
+        if ab.costs.iter().all(stays)
+            && let Some(w) = gone.get_mut(usize::from(slot) / 32)
+        {
+            *w &= !(1 << (slot % 32));
+        }
+        gone
+    }
+
     pub(super) fn note(&mut self, ab: &Ability<'_>) {
         let kinds = [leg::ADD_COUNTERS_SELF, leg::REMOVE_COUNTERS_SELF];
         self.counters |= ab.costs.iter().any(|l| kinds.contains(&l.kind));
@@ -72,13 +116,17 @@ impl Reads {
     }
 }
 
-/// The mana `ab` of `slot` adds for `seat` by the count now; `None` when its amount reads what a
-/// payment could change, or is not read.
+/// The mana `ab` of `slot` adds for `seat` by the count now, without what `r` says can leave; `None`
+/// when its amount reads what else a payment could change, or is not read.
 pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
+    r: &Reads,
 ) -> Option<Yield> {
+    if !r.board {
+        return None;
+    }
     let snow = mana::slot_is_snow(&*cx.d, slot);
     let (ops, consts) = (ab.effect.ops, ab.effect.consts);
     // One that puts a counter first adds more each time: `{T}` lets it be used once.
@@ -92,7 +140,8 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             return None;
         }
     }
-    let word = counted_yield(cx, ops, consts, seat, Some(slot), at?)?;
+    let gone = r.without(slot, ab);
+    let word = counted_without(cx, ab, (seat, slot), &gone, at?)?;
     if word >> 24 != 0 || usize::from(unit::ty(unit::key_of(word))) >= unit::TYPES {
         return None;
     }
@@ -103,9 +152,42 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     })
 }
 
+/// The least `ab` of `slot` adds for `seat`, whatever the condition its amount depends on is when it
+/// resolves: that of its condition where `r` says that no payment can end it, else what both ways
+/// add. `None` when that is nothing or not read.
+pub(super) fn floor<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    r: &Reads,
+) -> Option<Yield> {
+    // Engine point (wrong): a mana ability with a condition on its amount is not read.
+    if gx_state::mutant::on("judge-least-of-a-condition-unread") {
+        return None;
+    }
+    let (ops, consts) = (ab.effect.ops, ab.effect.consts);
+    let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
+    let gone = r.without(slot, ab);
+    // One that holds for what stays holds with more besides.
+    let grows = |op: &Op| {
+        let at_least = |i: Instr| matches!(i.args.get(1), Some(Arg::Imm(_) | Arg::Const(_)));
+        op.is(Opcode::Le) && Instr::decode(*op).is_ok_and(at_least) || reads(*op, consts, false)
+    };
+    let jump = ops.iter().position(|o| o.is(Opcode::JumpIf))?;
+    let lasts = r.board && ops.get(..jump)?.iter().all(grows);
+    let surely = lasts.then_some((seat, slot, &gone));
+    let cells = least_branched(cx, ab, src, surely);
+    let mut some = cells.into_iter().filter(|&c| unit::count(c) != 0);
+    let words = [some.next()?, some.next().unwrap_or(0)];
+    Some(Yield {
+        words,
+        ..Yield::default()
+    })
+}
+
 /// Whether `op` is arithmetic that cannot fall as a count in it grows, or a read of what only an
 /// effect or a permanent that leaves could change.
-fn reads(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32], tap: bool) -> bool {
+fn reads(op: Op, consts: &[u32], tap: bool) -> bool {
     let Ok(ins) = Instr::decode(op) else {
         return false;
     };

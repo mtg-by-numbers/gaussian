@@ -1,0 +1,33 @@
+# A creature makes {G} once each turn for a -0/-1 counter on it, with no {T}, and an effect lets
+# it be tapped for one mana of any colour besides (CR 118.3, 122.1, 602.5b). With one land that is
+# three mana (CR 601.2g). It pays the {G} once and the other colour once: a spell with two other
+# colours is not paid for, nor one that costs four. (#6353, #6410)
+scenario a-creature-that-takes-a-counter-for-mana-is-then-tapped-for-more
+cites 601.2g 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 3a21a6ae-b2f2-4f0c-acfd-5f3e8d63fd2f
+def "Card B" oracle 152e7e91-4eda-4e72-a9fb-bd5cb2e68239
+def "Card C" oracle 043f869d-b11c-4c0d-9591-2bf0df7bde55
+def "Card D" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Card E" oracle 45baa5d1-79aa-4583-b938-0d5feaa5aa0c
+def "Card F" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Card A" as @wall
+card p1 battlefield "Card B" as @land
+card p1 battlefield "Card C" as @rite
+card p1 hand "Card D" as @three
+card p1 hand "Card E" as @no
+card p1 hand "Card F" as @four
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @three
+not-castable @no
+not-castable @four

@@ -78,6 +78,13 @@ pub(super) fn of_slot<G: EmitStore>(
     })
 }
 
+/// Whether the required additional cost of the spell in `slot` sacrifices or taps something, which
+/// then makes no mana for it (CR 118.3).
+pub(super) fn takes<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16, addl: u16) -> bool {
+    of_slot(g, prog, slot, addl)
+        .is_some_and(|l| matches!(l.kind, leg::SACRIFICE | leg::TAP_UNTAPPED))
+}
+
 /// The leg of the required additional cost of face `face` of the card in
 /// `slot`, for a listing (CR 601.2b, 601.2h): a choice of costs has none yet.
 pub(in crate::control) fn additional_leg<G: EmitStore>(
@@ -384,8 +391,7 @@ fn pay_first_tap<
     let ok =
         super::list_help::pay_first::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, seat, id, spell)?
             && (tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (false, true))?
-                // With `{X}` the total asked for is not known here: the walk decides.
-                || (spell.x == 0 && judged(cx, memo, seat, id, (spell, false))?));
+                || judged(cx, memo, seat, id, (spell, false))?);
     if !ok {
         memo.set_paid(id.1, id.2, false);
     }
@@ -414,7 +420,7 @@ pub(super) fn check_tap<
     let id = (slot, card, face);
     Ok(
         tap_ok::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, (command, printed_cost))?
-            || (printed_cost && spell.x == 0 && judged(cx, memo, seat, id, (spell, command))?),
+            || (printed_cost && judged(cx, memo, seat, id, (spell, command))?),
     )
 }
 
@@ -434,7 +440,23 @@ fn judged<
     id: (u16, u16, u8),
     (spell, command): (&Spell<'_>, bool),
 ) -> Result<bool, StepError> {
-    if memo.asks(cx, (seat, id.0, id.2), None) {
+    if spell.x != 0 {
+        // CR 107.3a, 601.2c: `spell` is priced at the least X that leaves every target a legal
+        // object. A leg that reads X is not in the question at that X.
+        if super::x_leg::announces_for(cx.g, cx.env.derive.prog, id.0, false)
+            || gx_state::mutant::on("listing-judge-asked-for-no-x-with-a-required-cost")
+        {
+            return Ok(false);
+        }
+        let opt = super::costmods::PayOpt {
+            command,
+            judge: true,
+            ..super::costmods::PayOpt::PRINTED
+        };
+        if super::costmods::pays_as(cx, memo, seat, id, spell, (opt, None, true))? {
+            return Ok(true);
+        }
+    } else if memo.asks(cx, (seat, id.0, id.2), None) {
         return Ok(true);
     }
     // CR 601.2f: the price a target gives it, which is not the one asked for above.

@@ -1104,7 +1104,7 @@ its line, and asks a `Partial` unless the last column says "nothing".
 | the pips a creature's tap pays (`cast::convoke::split`) | yes, no | nothing; where an effect replaces a tap, what is chosen but not tapped yet could be counted twice: `Partial` then |
 | a listed target, with what it adds to the total (`cast::costmods::taxed`) | no | what the cast's own cost takes besides mana: `Partial` |
 | the mana that a mana ability's own cost takes (`activate::filter::judged`) | yes, no | nothing: the objects its cost takes, the life and the use are in the question (`question::used`), and a loss of life besides counts for a yes and not for a no. Where it takes graveyard cards: `Partial`, and the count's units stand. After 32 questions for one pick: not known |
-| a play the walk hides (`question::ask::{cast, activation}`), and the cost or the X of a begun cast (`question::ask::announced`) | yes | nothing: the play's own cost is in the question |
+| a play the walk hides (`question::ask::{cast, alternative, activation}`), and the cost or the X of a begun cast (`question::ask::announced`) | yes | nothing: the play's own cost is in the question |
 | a hidden mana ability, and each other one of its source (`activate::sacrifice::judged::{next, rows}`) | yes | nothing; the mana the ability's own cost takes is tried unit by unit |
 | what a mana ability gives up or taps (`activate::sacrifice::judged::dead`) | no | the mana, the life and the use of that ability: `Partial` |
 | the way out of a payment (`activate::sacrifice::judged::pays`, `question::ask::cannot`) | yes, no | nothing |
@@ -1126,7 +1126,7 @@ the pool, the locked total, what the play's own cost still takes (with the life 
 announced as life, CR 107.4f), the seat's mana abilities, and
 the taps and graveyard cards that help to pay for a spell. A mana ability it cannot hold is left
 out and noted (`question::left`): one with a cost of another kind, one that adds an amount
-that is not constant, or returns a permanent to the hand, where it could be discarded. So is one
+that is not constant and is not read as described below, or returns a permanent to the hand, where it could be discarded. So is one
 with a condition (CR 602.5b) once something can leave its zone (`left::OFF`): a yes then needs no
 such ability, and there is no certain no. A type that another ability of its source adds without a
 condition stays. It asks
@@ -1143,6 +1143,29 @@ counters by its cost, none has another effect than mana, and no static ability h
 paying could change. A count of cards in a graveyard or a hand, of
 what is tapped, or of a power stays unread. An ability that adds nothing by the count is left out
 without a note (CR 106.4, 605.3b).
+
+Where the payment can change the count, or the amount depends on a condition, the *least* it can be
+is read (`counted::Reads::least`): the count without everything that some cost of the question could
+take, and for a condition that can end the smaller of its two sides. A source with that amount is a
+real one, so a yes stands; the note stays, so there is no no.
+
+**Two mana of different colours** (`activate::question::differ`, CR 105.1, 106.1b) are a few uses of
+one ability, each with some of the colours for its first unit and the others for its second, so
+that no payment takes one colour twice. Together they hold every pair. An ability that could be used
+twice is left out and noted.
+
+**An effect after the mana** (`activate::question::after`) is passed over only where it waits: a
+trigger set up for later goes on the stack when a player would get priority, which is after the
+payment (CR 603.3, 603.7, 603.12), and a mark that keeps the source from untapping later (CR
+502.3). Any other effect beside the mana leaves the ability out, noted.
+
+**A counter put on as a cost** (CR 118.3, 122.1) is held for an ability with a limit of uses each
+turn: the limit is what ends it. Where a counter could change what the question reads, such as a size
+that a cost, a condition or a static ability looks at, the ability has no use in it, noted.
+
+**An alternative cost that taps permanents** (CR 118.9) is asked about when the walk without those
+permanents cannot pay: one of them can have a mana ability with no `{T}`, used before it is tapped.
+The tap is the cast's own cost in the question, so what it taps is tapped for nothing else.
 
 **A mana ability that costs mana** goes in with its cost (`Use::fee`): the total its activation
 locks (`costs::reduce::reduced_total`, CR 601.2f), with the mask of an ability of its source
@@ -1309,9 +1332,14 @@ boards of real cards is counted by `offers --boards --windows --judged`.
 little mana for a play and could be wrong: a cost looked at a permanent another could use, or the walk
 left something out (`Met::contested`), and all sources together make enough (`question::reach`). The
 walk gives each permanent to one cost only, in the order it meets them. On a yes the play is listed.
-A spell with `{X}` is asked about at the least X that has a target (CR 107.3a, 601.2c). A cast that has
+A spell with `{X}` is asked about at the least X that has a target (CR 107.3a, 601.2c), also beside a
+required cost that taps or sacrifices something, unless that cost reads X itself. A cast that has
 begun asks again where a step chooses between two costs (CR 118.9, 601.2b), and for each higher X
-(`question::ask::announced`).
+(`question::ask::announced`). Beside such a required cost it also asks which X the walk offers and
+nobody can pay (`question::ask::refuses`): the walk counts what that cost takes as mana too (CR
+118.3). Each X with a certain no is left out, one between two others too where the price falls with
+X, and none is while the spell still has targets to choose, which could make it cheaper. When every
+X would go, all stay.
 
 A cast is paid for with its card on the stack (CR 601.2a), so a count of the hand is one less. Where
 that can change what the walk read, the listing tests the card again with a walk made there, and only

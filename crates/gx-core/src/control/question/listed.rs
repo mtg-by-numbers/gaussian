@@ -92,6 +92,21 @@ pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     Ok(a)
 }
 
+/// The cast of face `face` of the card in `slot` by its alternative cost, read where the card is
+/// (CR 118.9, 601.2b).
+pub(super) fn alternative<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+) -> Result<Asked, Skip> {
+    let id = (slot, face);
+    let mut a = over(cx, seat, |cx, a| {
+        cast::question::alternative(cx, seat, id, a)
+    })?;
+    a.cast(slot);
+    Ok(a)
+}
+
 /// The cast in frame `f` of `seat` as it is announced, at the total and the restricted mana `cost`.
 pub(super) fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

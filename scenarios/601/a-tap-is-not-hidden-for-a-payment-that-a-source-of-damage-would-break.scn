@@ -2,7 +2,7 @@
 # own sacrifice, and its controller has 2 life. A land taps a creature for {B}{B}. If it taps the
 # other creature, the only {G} left deals its controller 1 damage and the 2 life cannot be paid; if
 # it taps the source of the ability, the other creature makes the {G} and a land the {R}. So the
-# source is listed.
+# source is listed, and taking it pays all of the cost, the last 2 life with it.
 scenario a-tap-is-not-hidden-for-a-payment-that-a-source-of-damage-would-break
 cites 601.2g 119.4
 source cr-rule 601.2g
@@ -38,3 +38,13 @@ p1 activate @tapper ability 0
 decision p1 choose
 offered choose @given
 offered choose @other
+
+[actions]
+p1 choose @given
+p1 activate @other
+p1 activate @count
+p1 choose done
+
+[expect]
+zone @given graveyard
+life p1 0

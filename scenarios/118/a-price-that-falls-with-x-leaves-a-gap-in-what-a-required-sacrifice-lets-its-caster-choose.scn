@@ -1,0 +1,57 @@
+# A spell costs {X}{U}{U} and the sacrifice of an artifact, and {1} more for another rule. Two
+# effects take {1} off each once its mana value is 5, which is X = 3 (CR 202.3e, 601.2f). A land
+# and an artifact make {U}{U}, and that artifact is then given up for {C}{C}, so the rest of the
+# price can be 2: X = 0, 1 or 3, and not 2 or 4 (CR 107.3a, 118.3, 601.2g). (#6406)
+scenario a-price-that-falls-with-x-leaves-a-gap-in-what-a-required-sacrifice-lets-its-caster-choose
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cast mana cost x oracle
+def "Card A" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Card B" oracle 2224b6e0-c5ff-45d0-84e3-83758c5fc99f
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card D" oracle 71920c05-7061-4ba5-8903-cffd3d2f85f4
+def "Card E" oracle 9b7f1d05-707c-4ed3-9f0e-8ced1232c2ee
+def "Card F" oracle 42a3855d-25ab-45b3-9e5d-9a0f3da35a05
+
+[setup]
+card p1 battlefield "Card A" as @works
+card p1 battlefield "Card B" as @rock
+card p1 battlefield "Card C" as @l
+card p1 battlefield "Card D" as @m1
+card p1 battlefield "Card D" as @m2
+card p1 battlefield "Card E" as @tax
+card p1 hand "Card F" as @s
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+offered amount 0
+offered amount 1
+offered amount 3
+not-offered amount 2
+not-offered amount 4
+not-offered amount 5
+
+[actions]
+p1 choose 3
+p1 activate @l
+p1 activate @rock
+p1 activate @works
+p1 choose @rock
+p1 choose done
+p1 choose @works
+
+[expect]
+zone @s stack
+zone @works graveyard

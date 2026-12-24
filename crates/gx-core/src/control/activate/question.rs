@@ -22,15 +22,17 @@ use gx_view::derive::Buffer;
 use super::super::admit;
 use super::super::question::hand::{Hand, mark};
 use super::super::question::{
-    Asked, Skip, any_card, begin, condition, conditional, finish, how, left, passive,
+    Asked, Skip, any_card, begin, condition, conditional, finish, holding, how, left, measures,
+    passive,
 };
 use super::costs::{self, pick, tap};
 use super::potential::{chosen_ty, each as units, ways, yield_chosen};
-use super::{Ctx, FrameRef, GameStore, StepError};
+use super::{Ctx, FrameRef, GameStore, SLOT_WORDS, StepError};
 use super::{ability_of, each, flag, flex, frame_ability, mana_mask, try_ready};
 use crate::judge::{Fee, How, NO_LIMIT, OBJS, Take, Use, Yield};
 use crate::mana;
 
+mod after;
 mod comes;
 
 /// The own cost of the activation in frame `f`, at its mana window: nothing of it is paid yet.
@@ -144,6 +146,7 @@ fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     });
     room?;
     a.picky |= how == How::Yard && !any_card(&l.filter, false);
+    a.measured |= measures(l);
     Ok(Take {
         from,
         n: u8::try_from(l.n).map_err(|_| Skip::Room)?,
@@ -202,8 +205,9 @@ const fn counted(k: u8) -> bool {
 }
 
 /// The mana abilities `seat` can activate now. One whose amount counts the board is in the question
-/// when nothing else is left out of it, and nothing in it or in the cost in hand
-/// ([`Asked::moves`]) changes that count ([`counted`]).
+/// for the amount now when nothing else is left out of it, and nothing in it or in the cost in hand
+/// ([`Asked::moves`]) changes that count ([`counted`]); else for the least that count can become,
+/// and the question says that it can be more.
 pub(in crate::control) fn sources<
     J: Journal,
     L: FullLog + ?Sized,
@@ -215,29 +219,74 @@ pub(in crate::control) fn sources<
     a: &mut Asked,
 ) -> Result<(), Skip> {
     let before = *a;
-    let any = gather(cx, seat, a, None)? && a.left == left::AMOUNT;
     // Engine point (wrong): an amount that counts the board is never read.
-    let any = any && !a.moves;
-    if any && !gx_state::mutant::on("judge-count-unread") && !conditional(cx) {
-        let (mut b, mut reads) = (before, counted::Reads::default());
-        // Too many abilities to hold is no reason to leave out the question without them.
-        let held = gather(cx, seat, &mut b, Some(&mut reads));
-        if matches!(held, Ok(true)) && b.left == 0 && reads.stay(gives_up(&b)) {
-            *a = b;
-            a.counts = true;
-        }
+    let any = gather(cx, seat, a, None)? && a.left & left::AMOUNT != 0;
+    if !any || gx_state::mutant::on("judge-count-unread") {
+        return Ok(());
+    }
+    let board = !a.moves && !conditional(cx);
+    let (mut b, mut reads) = (before, counted::Reads::new(board, leaving(a)));
+    // Too many abilities to hold is no reason to leave out the question without them.
+    if !matches!(gather(cx, seat, &mut b, Some(&mut reads)), Ok(true)) {
+        return Ok(());
+    }
+    let whole = board && b.left == 0 && reads.stay(gives_up(&b));
+    if whole || least(cx, &reads, &b)? {
+        b.left |= if whole { 0 } else { left::AMOUNT };
+        *a = b;
+        a.counts = board;
     }
     Ok(())
 }
 
-/// Whether a cost in `a` takes something away, more than taps it.
-pub(in crate::control) fn gives_up(a: &Asked) -> bool {
-    if counted::taken_to_stay() {
-        return false;
+/// Whether the amounts in `a` are the least that each can become: what `reads` leaves out of every
+/// count is all that a payment can take away, and nothing else changes with that (CR 611.3b).
+fn least<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    reads: &counted::Reads,
+    a: &Asked,
+) -> Result<bool, Skip> {
+    let gone = leaving(a);
+    if !reads.least(&gone) {
+        return Ok(false);
     }
+    if !reads.board || gone == [0; SLOT_WORDS] {
+        return Ok(true);
+    }
+    let holding = holding(cx)?;
+    Ok(gone.iter().zip(&holding).all(|(g, h)| g & h == 0))
+}
+
+/// Whether a cost takes something away with `t`, more than taps it.
+fn away(t: &Take) -> bool {
+    t.n != 0 && t.how != How::Tap
+}
+
+/// Whether a cost in `a` takes something away.
+pub(in crate::control) fn gives_up(a: &Asked) -> bool {
     let q = a.facts();
-    let away = |t: &Take| t.n != 0 && t.how != How::Tap;
-    q.own.iter().any(away) || q.uses.iter().any(|u| u.leaves || u.takes.iter().any(away))
+    let uses = || q.uses.iter().any(|u| u.leaves || u.takes.iter().any(away));
+    own_gives_up(a) || !counted::taken_to_stay() && uses()
+}
+
+/// The same for the play's own cost.
+pub(in crate::control) fn own_gives_up(a: &Asked) -> bool {
+    !counted::taken_to_stay() && a.facts().own.iter().any(away)
+}
+
+/// The objects that a cost in `a` could take away, by slot.
+fn leaving(a: &Asked) -> [u32; SLOT_WORDS] {
+    let (q, mut set) = (a.facts(), [0; SLOT_WORDS]);
+    let takes = q.uses.iter().flat_map(|u| &u.takes).chain(q.own);
+    let from = takes.filter(|t| away(t)).fold(0, |m, t| m | t.from);
+    let own = q.uses.iter().filter(|u| u.leaves);
+    let from = own.fold(from, |m, u| m | 1 << (u.obj & 31));
+    for (i, &slot) in a.slots().iter().enumerate() {
+        if from >> (i & 31) & 1 != 0 && !counted::taken_to_stay() {
+            mark(&mut set, slot);
+        }
+    }
+    set
 }
 
 /// Whether some way to pay takes or gives life, and an effect puts something else in its place (CR
@@ -315,7 +364,7 @@ fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 if let Some(r) = reads.as_deref_mut().filter(|_| ab.mana) {
                     r.note(&ab);
                 }
-                skip = source(cx, (seat, slot, i), &ab, a, reads.is_some());
+                skip = source(cx, (seat, slot, i), &ab, a, reads.as_deref());
             }
         }
         Ok(skip.is_ok())
@@ -425,7 +474,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (seat, slot, i): (u8, u16, u8),
     ab: &Ability<'_>,
     a: &mut Asked,
-    count: bool,
+    reads: Option<&counted::Reads>,
 ) -> Result<(), Skip> {
     if !ab.mana {
         return Ok(());
@@ -449,16 +498,25 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !now(cx, (seat, slot), &rest, a)? {
         return Ok(());
     }
-    let known = match amount(cx, slot, ab)? {
-        None if count => counted::amount(cx, (seat, slot), ab).map(|y| (y, 0)),
-        known => known,
-    };
-    // It adds nothing by the count now (CR 106.5).
-    if count && known.is_some_and(|(y, _)| y.units() == 0) {
-        return Ok(());
+    let count = reads.is_some();
+    let mut known = amount(cx, slot, ab)?;
+    if let Some(r) = reads.filter(|_| known.is_none()) {
+        known = counted::amount(cx, (seat, slot), ab, r).map(|y| (y, 0));
+    }
+    // It adds nothing now (CR 106.5): no use, unless its cost or its tap could help another.
+    if known.is_some_and(|(y, _)| y.units() == 0) {
+        let bare = ab.cost == [0; 8] && ab.costs.iter().all(|l| condition(l.kind));
+        if count || bare && !conditional(cx) {
+            return Ok(());
+        }
+        known = None;
+    }
+    if known.is_none() {
+        // What it adds whatever its condition is then can still pay.
+        a.left |= left::AMOUNT;
+        known = reads.and_then(|r| Some((counted::floor(cx, (seat, slot), ab, r)?, 0)));
     }
     let Some((add, hurts)) = known else {
-        a.left |= left::AMOUNT;
         return Ok(());
     };
     let Some(fee) = fee(cx, (seat, slot), ab, a)? else {
@@ -471,7 +529,6 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         gains(cx, (seat, slot), ab)
     };
     a.vague |= gives.is_none();
-    let gives = gives.unwrap_or(0);
     let u = Use {
         obj: a.obj(slot)?,
         tag: i,
@@ -480,7 +537,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         fee,
         add,
         hurts,
-        gives,
+        gives: gives.unwrap_or(0),
         ..Use::default()
     };
     // CR 701.61a: a forage is one of two costs, each an ability here. They share the `{T}`, a
@@ -491,13 +548,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let whole = u.tap || costs::removes_self(ab);
     let mut both = [NO_LEG; LEGS];
     let n = rest.costs.len();
-    let limits = |l: &Leg| {
-        matches!(
-            l.kind,
-            leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN
-        )
-    };
-    if n > LEGS || !whole && rest.costs.iter().any(limits) {
+    if n > LEGS || !whole && rest.costs.iter().any(|l| once(l.kind)) {
         a.left |= left::LEG;
         return Ok(());
     }
@@ -540,6 +591,20 @@ fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// Whether a counter that the cost of `ab` puts on its source is put once: without a limit it can be
+/// put as often as its player likes (CR 118.3, 602.5b).
+fn put_once(ab: &Ability<'_>) -> bool {
+    // Engine point (wrong): nobody knows how often.
+    ab.costs.iter().any(|l| once(l.kind)) && !gx_state::mutant::on("judge-counter-cost-unread")
+}
+
+/// What the question leaves out when the cost of `ab` returns something to the hand: it could be
+/// discarded there.
+fn returns(ab: &Ability<'_>) -> u8 {
+    let some = ab.costs.iter().any(|l| l.kind == leg::MOVE);
+    if some { left::LEG } else { 0 }
+}
+
 /// `u` with what the cost parts of `ab` take and how often they let it be activated, and the name
 /// of its limit ([`Asked::join`]); `None` when the judge does not hold one of them.
 fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -572,19 +637,17 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             k if condition(k) => a.conditions.0 = true,
             // Counters to put on or remove: with `{T}` it is one activation all the same.
             leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF if ab.tap => {}
+            leg::ADD_COUNTERS_SELF if put_once(ab) => a.marked |= 1 << (u.obj & 31),
             k => {
                 let (Some(how), Some(t)) = (how(k), u.takes.get_mut(parts)) else {
                     return Ok(None);
                 };
-                // What is returned to the hand could be discarded there.
-                if k == leg::MOVE {
-                    a.left |= left::LEG;
-                }
                 *t = take(cx, who, l, how, a)?;
                 parts += 1;
             }
         }
     }
+    a.left |= returns(ab);
     if u.most == 0 {
         u.most = times(&u, a);
     }
@@ -594,6 +657,14 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         u.most = 0;
     }
     Ok(some.then_some((u, limit)))
+}
+
+/// Whether cost parts of kind `k` limit how often an ability can be activated (CR 602.5b).
+const fn once(k: u8) -> bool {
+    matches!(
+        k,
+        leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN
+    )
 }
 
 /// The name of a limit for [`Asked::join`]: the key the engine marks a use with (CR 602.5b).
@@ -716,13 +787,24 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     let src = (chosen_ty(cx, slot), snow);
     let (mut cells, mut hurts) = ([0u32; unit::CELLS], 0u16);
+    let (mut adds, mut only) = (false, None);
     for &op in ab.effect.ops {
         match yield_chosen(op, ab.effect.consts, src) {
-            Some(w) => mana::merge(&mut cells, w),
+            Some(w) => {
+                adds = true;
+                mana::merge(&mut cells, w);
+            }
             None if op.is(Opcode::Ret) => {}
+            // An amount that is counted, or a type not chosen.
+            None if op.is(Opcode::AddMana) => return Ok(None),
             None => match lost(op, ab.effect.consts) {
                 Some(n) => hurts = hurts.saturating_add(n),
-                None => return Ok(None),
+                None => {
+                    let prog = cx.env.derive.prog;
+                    if !*only.get_or_insert_with(|| after::only(prog, ab)) {
+                        return Ok(None);
+                    }
+                }
             },
         }
     }
@@ -735,7 +817,9 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         hurts = u16::MAX;
     }
     let [a, b, rest @ ..] = cells;
-    let whole = a != 0 && rest.iter().all(|&c| c == 0);
+    // One that adds none of any type is a whole answer too (CR 106.5).
+    let none = adds && hurts == 0 && cells.iter().all(|&c| unit::count(c) == 0);
+    let whole = none || a != 0 && rest.iter().all(|&c| c == 0);
     let add = Yield {
         words: [a, b],
         ..Yield::default()
