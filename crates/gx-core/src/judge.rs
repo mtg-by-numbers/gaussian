@@ -243,6 +243,8 @@ pub struct Plan {
     pub own: [u32; OWN],
     /// Payments the matcher was asked about.
     pub leaves: u16,
+    /// The steps the searches made, each with work of a bounded size.
+    pub nodes: u32,
 }
 
 impl Plan {
@@ -256,6 +258,7 @@ impl Plan {
         len: 0,
         own: [0; OWN],
         leaves: 0,
+        nodes: 0,
     };
 
     /// The steps, first to last.
@@ -355,9 +358,10 @@ fn endless(q: &Question<'_>, u: &Use) -> bool {
 }
 
 /// Whether `q` can be paid, and into `plan` how (CR 601.2g, 601.2h, 605.3a). `plan` is only
-/// meaningful after a yes, but for [`Plan::leaves`].
+/// meaningful after a yes, but for [`Plan::leaves`] and [`Plan::nodes`].
 pub fn judge(q: &Question<'_>, plan: &mut Plan) -> Answer {
-    (plan.len, plan.own, plan.leaves) = (0, [0; OWN], 0);
+    (plan.len, plan.own) = (0, [0; OWN]);
+    (plan.leaves, plan.nodes) = (0, 0);
     let fits = |u: &Use| usize::from(u.obj) < OBJS && usize::from(u.fee) <= q.fees.len();
     let long = q.uses.len() > USES || q.own.len() > OWN || q.fees.len() > FEES;
     if long || !q.uses.iter().all(fits) {

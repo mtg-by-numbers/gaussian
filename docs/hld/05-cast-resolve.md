@@ -1069,7 +1069,9 @@ judge. These are never a no:
   (`Question::fed`);
 - the order of two activations of abilities that feed each other's graveyard cost is open
   (`Why::Order`);
-- the search asked for `BUDGET` payments (256) or visited 16 times as many nodes;
+- the search asked for `BUDGET` payments (256) or visited 16 times as many nodes, or tried as many
+  numbers of times for sources that cost only life or mana, past the first number of each. A number
+  is never more than the life the sources before leave allows;
 - a mana ability only its mana cost limits adds two or more units, so nothing says how often it is
   worth activating, or two objects with such abilities leave for one cost (`Why::Order`);
 - the question does not fit the fixed arrays, or its mana the supply's.
