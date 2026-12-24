@@ -72,3 +72,17 @@ fn an_amount_that_counts_is_never_taken_for_more_than_it_can_be() {
     let [[yes, _, open], [_, no, _]] = said;
     assert!(yes > 2_000 && no > 1_000 && open < yes, "{said:?}");
 }
+
+/// CR 118.3, 122.1, 602.5b: a counter put on as a cost without `{T}` pays once, and leaves its source
+/// for a tap, for convoke and to be given up.
+#[test]
+fn a_counter_put_on_for_mana_pays_once() {
+    let new = at(["BRIAR"]);
+    let said = ask(&boards(&new, &at(["CENSER", "HAVEN", "LOOM", "HUSK", "MOSS", "SPIRE"]), 3));
+    // A cost that reads the toughness the counter changes.
+    let sized = ask(&boards(&at(["BRIAR", "SCALE"]), &at(["HUSK", "MOSS", "HAVEN"]), 2));
+    println!("{said:?} {sized:?}");
+    let [[yes, _, open], [_, no, _]] = said;
+    assert!(sized[0][0] > 100, "{sized:?}");
+    assert!(yes > 1_000 && no == 0 && open * 10 < yes, "{said:?}");
+}

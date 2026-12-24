@@ -59,6 +59,8 @@ fn uses(cards: &[usize], convoke: bool) -> Vec<Use> {
             Cost::Discard => u.takes = take(hand, How::Leave),
             Cost::ExileFromYard => u.takes = take(u32::MAX, How::Yard),
             Cost::TwoLife => u.life = 2,
+            // The question of the engine holds these two; none of the boards here has one.
+            Cost::Counter | Cost::SacrificeSound => unreachable!(),
         }
         u
     };

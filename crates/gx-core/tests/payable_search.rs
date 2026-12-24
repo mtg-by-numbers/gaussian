@@ -45,6 +45,10 @@ enum Cost {
     /// Exile a card from your graveyard.
     ExileFromYard,
     TwoLife,
+    /// Sacrifice a creature with toughness 1 or greater.
+    SacrificeSound,
+    /// Put a -0/-1 counter on this, once each turn.
+    Counter,
 }
 
 /// How much mana an ability adds, read when it resolves (CR 605.3b).
@@ -100,7 +104,7 @@ const CC: Pool = [0, 0, 0, 2];
 const PLAIN: usize = 19;
 
 /// The invented cards.
-static CARDS: [Card; PLAIN + 4] = [
+static CARDS: [Card; PLAIN + 6] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -124,6 +128,8 @@ static CARDS: [Card; PLAIN + 4] = [
     card("CISTERN", ty::LAND, &[varies(2, Amount::PerCreature, B)]),
     card("HEARTH", ty::CREATURE, &[varies(0, Amount::WithThree, G)]),
     card("FORGE", ty::LAND, &[varies(1, Amount::WithThree, BB)]),
+    card("BRIAR", ty::CREATURE, &[act(false, Cost::Counter, G)]),
+    card("SCALE", ty::ARTIFACT, &[act(false, Cost::SacrificeSound, B)]),
 ];
 
 /// The spell: only its mana, or with convoke, or with "as an additional cost, sacrifice a creature".
@@ -152,6 +158,8 @@ const LIFE: u8 = 3;
 struct At {
     tapped: u8,
     gone: u8,
+    /// The permanents whose [`Cost::Counter`] was paid.
+    marked: u8,
     hand: u8,
     yard: u8,
     life: u8,
@@ -189,12 +197,16 @@ fn activate(cards: &[usize], at: At, p: usize, a: &Act) -> Vec<At> {
         Cost::None => vec![s],
         Cost::Itself => vec![lose(p)],
         Cost::Sacrifice(t) => of(t).map(lose).collect(),
+        Cost::SacrificeSound => {
+            of(ty::CREATURE).filter(|q| s.marked & 1 << q == 0).map(lose).collect()
+        }
         Cost::TapCreature => of(ty::CREATURE)
             .filter(|q| s.tapped & 1 << q == 0)
             .map(|q| At { tapped: s.tapped | 1 << q, ..s })
             .collect(),
         Cost::Discard if s.hand > 0 => vec![At { hand: s.hand - 1, yard: s.yard + 1, ..s }],
         Cost::ExileFromYard if s.yard > 0 => vec![At { yard: s.yard - 1, ..s }],
+        Cost::Counter if s.marked & me == 0 => vec![At { marked: s.marked | me, ..s }],
         Cost::TwoLife if s.life >= 2 => vec![At { life: s.life - 2, ..s }],
         _ => vec![],
     }
@@ -218,7 +230,7 @@ fn spend(pool: Pool, n: u8) -> Vec<Pool> {
 
 /// The untouched board.
 fn start() -> At {
-    At { tapped: 0, gone: 0, hand: HAND, yard: YARD, life: LIFE, pool: [0; 4] }
+    At { tapped: 0, gone: 0, marked: 0, hand: HAND, yard: YARD, life: LIFE, pool: [0; 4] }
 }
 
 /// Every position some order of activations reaches from `start` (CR 605.3a).

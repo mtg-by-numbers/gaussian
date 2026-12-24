@@ -22,7 +22,8 @@ use gx_view::derive::Buffer;
 use super::super::admit;
 use super::super::question::hand::{Hand, mark};
 use super::super::question::{
-    Asked, Skip, any_card, begin, condition, conditional, finish, holding, how, left, passive,
+    Asked, Skip, any_card, begin, condition, conditional, finish, holding, how, left, measures,
+    passive,
 };
 use super::costs::{self, pick, tap};
 use super::potential::{chosen_ty, each as units, ways, yield_chosen};
@@ -145,6 +146,7 @@ fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     });
     room?;
     a.picky |= how == How::Yard && !any_card(&l.filter, false);
+    a.measured |= measures(l);
     Ok(Take {
         from,
         n: u8::try_from(l.n).map_err(|_| Skip::Room)?,
@@ -547,13 +549,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let whole = u.tap || costs::removes_self(ab);
     let mut both = [NO_LEG; LEGS];
     let n = rest.costs.len();
-    let limits = |l: &Leg| {
-        matches!(
-            l.kind,
-            leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN
-        )
-    };
-    if n > LEGS || !whole && rest.costs.iter().any(limits) {
+    if n > LEGS || !whole && rest.costs.iter().any(|l| once(l.kind)) {
         a.left |= left::LEG;
         return Ok(());
     }
@@ -596,6 +592,20 @@ fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// Whether a counter that the cost of `ab` puts on its source is put once: without a limit it can be
+/// put as often as its player likes (CR 118.3, 602.5b).
+fn put_once(ab: &Ability<'_>) -> bool {
+    // Engine point (wrong): nobody knows how often.
+    ab.costs.iter().any(|l| once(l.kind)) && !gx_state::mutant::on("judge-counter-cost-unread")
+}
+
+/// What the question leaves out when the cost of `ab` returns something to the hand: it could be
+/// discarded there.
+fn returns(ab: &Ability<'_>) -> u8 {
+    let some = ab.costs.iter().any(|l| l.kind == leg::MOVE);
+    if some { left::LEG } else { 0 }
+}
+
 /// `u` with what the cost parts of `ab` take and how often they let it be activated, and the name
 /// of its limit ([`Asked::join`]); `None` when the judge does not hold one of them.
 fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -628,19 +638,17 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             k if condition(k) => a.conditions.0 = true,
             // Counters to put on or remove: with `{T}` it is one activation all the same.
             leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF if ab.tap => {}
+            leg::ADD_COUNTERS_SELF if put_once(ab) => a.marked |= 1 << (u.obj & 31),
             k => {
                 let (Some(how), Some(t)) = (how(k), u.takes.get_mut(parts)) else {
                     return Ok(None);
                 };
-                // What is returned to the hand could be discarded there.
-                if k == leg::MOVE {
-                    a.left |= left::LEG;
-                }
                 *t = take(cx, who, l, how, a)?;
                 parts += 1;
             }
         }
     }
+    a.left |= returns(ab);
     if u.most == 0 {
         u.most = times(&u, a);
     }
@@ -650,6 +658,14 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         u.most = 0;
     }
     Ok(some.then_some((u, limit)))
+}
+
+/// Whether cost parts of kind `k` limit how often an ability can be activated (CR 602.5b).
+const fn once(k: u8) -> bool {
+    matches!(
+        k,
+        leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN
+    )
 }
 
 /// The name of a limit for [`Asked::join`]: the key the engine marks a use with (CR 602.5b).

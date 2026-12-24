@@ -15,7 +15,7 @@ mod modes;
 pub(in crate::control) use listed::listed;
 pub(in crate::control) use modes::other;
 
-use super::super::question::{Asked, Skip, any_card, how, passive};
+use super::super::question::{Asked, Skip, any_card, how, measures, passive};
 use super::super::resolve::splice;
 use super::super::{Ctx, FrameRef, GameStore};
 use super::{convoke, costs, delve, flex};
@@ -96,6 +96,7 @@ fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     room?;
     let n = u8::try_from(l.n).map_err(|_| Skip::Room)?;
     a.picky |= how == How::Yard && !any_card(&l.filter, true);
+    a.measured |= measures(l);
     a.add_own(Take { from, n, how })
 }
 

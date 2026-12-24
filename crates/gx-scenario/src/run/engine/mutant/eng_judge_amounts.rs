@@ -12,12 +12,17 @@ group! {
     /// not even the least of its two ways, so what that least pays for is hidden (wrong, CR 601.2g,
     /// 605.3b, 608.2c).
     JudgeLeastOfAConditionUnread,
+    /// A mana ability that puts a counter on its source as its cost, without a tap, is taken to
+    /// cost what nobody knows, so what it pays for is hidden (wrong, CR 118.3, 122.1, 601.2g,
+    /// 602.5b).
+    JudgeCounterCostUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::JudgeLaterTriggerHidesTheMana, "judge-later-trigger-hides-the-mana"),
     (M::JudgeLeastOfAConditionUnread, "judge-least-of-a-condition-unread"),
+    (M::JudgeCounterCostUnread, "judge-counter-cost-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -41,10 +46,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-land-with-a-conditional-amount-pays-the-least-it-adds-beside-a-creature-used-twice",
         ],
     ),
+    (
+        M::JudgeCounterCostUnread,
+        &["601.2g"],
+        &[
+            "a-creature-that-takes-a-counter-for-mana-is-then-tapped-for-more",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::JudgeLaterTriggerHidesTheMana, "gx-core::control::activate::question"),
     (M::JudgeLeastOfAConditionUnread, "gx-core::control::activate::question"),
+    (M::JudgeCounterCostUnread, "gx-core::control::activate::question"),
 ];

@@ -56,6 +56,14 @@ static TWO_OTHERS: [Leg; 1] = {
     l.filter.atoms[0] = Atom { kind: atom::SOURCE, cmp: cmp::NE, value: 1, clauses: 1 };
     [l]
 };
+static SAC_SOUND: [Leg; 1] = {
+    let mut l = of(leg::SACRIFICE, 1, ty::CREATURE);
+    l.filter.atoms_n = 1;
+    l.filter.atoms[0] = Atom { kind: atom::TOUGHNESS, cmp: cmp::GE, value: 1, clauses: 1 };
+    [l]
+};
+/// One counter of kind `0x76`, -0/-1.
+static COUNTER: [Leg; 2] = [of(leg::ADD_COUNTERS_SELF, 0x7601, 0), of(leg::ONCE_PER_TURN, 1, 0)];
 static LIFE: [Leg; 1] = [of(leg::LIFE, 2, 0)];
 
 fn legs(cost: Cost) -> &'static [Leg] {
@@ -68,6 +76,8 @@ fn legs(cost: Cost) -> &'static [Leg] {
         Cost::Discard => &DISCARD,
         Cost::ExileFromYard => &YARD,
         Cost::TwoLife => &LIFE,
+        Cost::Counter => &COUNTER,
+        Cost::SacrificeSound => &SAC_SOUND,
     }
 }
 
