@@ -1,6 +1,6 @@
 //! `gx-core::control::cast::origin::top_permit::down`: the face-down cast of
-//! the library's top card under a permission to cast from there (CR 708.4,
-//! 702.37c, 702.168b).
+//! the library's top card, or of a card of the graveyard, under a permission to
+//! cast from there (CR 708.4, 702.37c, 702.168b).
 //!
 //! A card with morph or disguise may be cast face down from any zone it may be
 //! cast from. What the permission is asked about is the face-down spell, a 2/2
@@ -13,14 +13,29 @@
 //! of any type changes nothing in it: a generic cost takes any mana already
 //! (CR 609.4b, 107.4b).
 //!
-//! Cost: one program read for a top card with no face-down cast.
+//! **From the graveyard** the permission is used up by the cast: one spell of
+//! each permanent type each turn, or one spell each turn ([`each_turn`]). The
+//! face-down spell's one type is creature, so it uses the creature allowance and
+//! no other, whatever the card's printed types are (CR 601.3e, 205.2a). The cast
+//! is mode `FACE_DOWN` with the rule it uses in the operand's face nibble,
+//! [`TYPE_FACE`] or [`TURN_FACE`]; [`begin`] reads it off, and the frame and the
+//! spell hold face 0 like every face-down cast.
+//!
+//! Cost: one program read for an offered card with no face-down cast.
+
+use core::mem::offset_of;
 
 use gx_prog::player_rule::{kind, permit};
+use gx_state::event::EmitStore;
 use gx_state::event::emit::cast_as;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d13_multiplayer::SeatHeader;
+use gx_state::zone;
+use gx_view::derive::Program;
 
-use super::{Permits, passes, passes_as};
+use super::{Permits, Src, TYPES_OF, each_turn, header_byte, open_types, passes, passes_as, spent};
 use crate::control::cast::{Listing, costmods, facedown, operand};
 use crate::control::{Ctx, GameStore};
 use crate::legal::{Sink, class, code};
@@ -71,4 +86,124 @@ pub(super) fn push<
     !covered
         || !facedown::castable(cx, seat, (slot, card), memo)
         || sink.push(code(class::CAST, operand(slot, 0, cast_as::FACE_DOWN)))
+}
+
+/// The operand's face nibble, under mode `FACE_DOWN`, of a cast from the
+/// graveyard that uses the creature allowance of a rule for one spell of each
+/// permanent type.
+pub(super) const TYPE_FACE: u8 = 7;
+/// The same of a cast that uses a once-each-turn rule ([`each_turn::FACE`]).
+pub(super) const TURN_FACE: u8 = each_turn::FACE;
+/// In the mark [`begin`] leaves for `burn`: the spell is cast face down.
+pub(super) const MARK: u8 = 0x40;
+/// The mark of the creature allowance: one more than its index in [`TYPES_OF`].
+const CREATURE: u8 = 3;
+const _: () = assert!(matches!(TYPES_OF, [_, _, super::ty::CREATURE, ..]) && CREATURE == 3);
+
+/// Engine point (CR 601.3e, wrong): the rule is asked about the printed card, and
+/// the printed card's first type is used up.
+fn reads_printed() -> bool {
+    gx_state::mutant::on("grave-permit-face-down-reads-printed")
+}
+
+/// What a cast operand's face nibble and mode make of the frame, when they name
+/// a face-down cast from the graveyard: the face (0), the mark for `burn`, the
+/// frame's first flags (none) and the mode.
+pub(super) const fn begin(face: u8, mode: u8) -> Option<(u8, u8, u8, u8)> {
+    match (mode, face) {
+        (cast_as::FACE_DOWN, TYPE_FACE) => Some((0, MARK | CREATURE, 0, mode)),
+        (cast_as::FACE_DOWN, TURN_FACE) => Some((0, MARK | each_turn::BURN, 0, mode)),
+        _ => None,
+    }
+}
+
+/// The mark `burn` of a cast as `burn` reads it: a face-down cast's allowance
+/// type without [`MARK`], every other mark as it is.
+pub(super) fn spends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    obj: ObjRef,
+    burn: u8,
+) -> u8 {
+    if burn & MARK == 0 {
+        return burn;
+    }
+    // Engine point (CR 601.3, wrong): a face-down cast uses nothing up.
+    if gx_state::mutant::on("grave-permit-face-down-unspent") {
+        return 0;
+    }
+    if burn & each_turn::BURN != 0 {
+        return burn;
+    }
+    if reads_printed() {
+        let card =
+            cx.g.regions()
+                .slots
+                .get(usize::from(obj.slot))
+                .map_or(0, |s| s.card);
+        let types = cx.env.derive.prog.face(card, 0).types;
+        return TYPES_OF
+            .iter()
+            .position(|t| types & t != 0)
+            .map_or(0, |i| i as u8 + 1);
+    }
+    burn & !MARK
+}
+
+/// Whether the rule `src` covers `card` cast face down from the graveyard by
+/// `seat` (CR 601.3e, 708.4).
+pub(super) fn covers<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &mut G,
+    seat: u8,
+    card: u16,
+    src: &Src,
+) -> bool {
+    if reads_printed() {
+        return passes(prog, g, seat, card, None, src);
+    }
+    let profile = Some(prog.face_down_profile(card));
+    let spell = costmods::face_candidate(prog, seat, (card, 0), profile, None, false, false);
+    passes_as(prog, g, seat, spell, src)
+}
+
+/// Pushes the face-down casts of the card `(slot, card)` of `seat`'s graveyard,
+/// one for each kind of rule with an unspent use that covers the face-down
+/// spell, when its cost is payable now; `false` when the sink is full. They sort
+/// before the casts of the printed face.
+pub(super) fn yard<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    sink: &mut Sink,
+    memo: &mut Listing<MODS, FLEX>,
+    p: &Permits,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    let z = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
+    if !prog.has_face_down_cast(card) || z != Some(zone::graveyard(usize::from(seat))) {
+        return true;
+    }
+    let used = spent(cx.g, p);
+    // CR 601.3: the rule for each type is for the seat's own turns.
+    let by_type = header_byte(cx.g, offset_of!(SeatHeader, active)) == seat && {
+        let types = if reads_printed() {
+            prog.face(card, 0).types
+        } else {
+            prog.face_down(prog.face_down_profile(card)).types
+        };
+        open_types(types, &used, p) != 0
+    };
+    let by_turn = each_turn::covers_down(prog, cx.g, seat, card, &used, p);
+    if !(by_type || by_turn) || !facedown::castable(cx, seat, (slot, card), memo) {
+        return true;
+    }
+    let down = |face| code(class::CAST, operand(slot, face, cast_as::FACE_DOWN));
+    (!by_type || sink.push(down(TYPE_FACE))) && (!by_turn || sink.push(down(TURN_FACE)))
 }

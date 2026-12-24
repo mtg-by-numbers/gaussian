@@ -252,7 +252,15 @@ impl<G: Layout> Game<G> {
         let slot = self.slot_of_card(h)?;
         let p = self.pairs(a)?;
         let choose = |k: Kind, v: u32| Answer::of(k, code(class::CHOOSE, v));
-        let (face, mode) = ((p.face & 0xf) as u8, (p.face >> 4) as u8);
+        let (mut face, mode) = ((p.face & 0xf) as u8, (p.face >> 4) as u8);
+        if self.yard_down(slot as u16, face, mode) {
+            for f in super::combat::YARD_DOWN {
+                face = f;
+                if self.listed(code(class::CAST, cast::operand(slot as u16, f, mode)))? {
+                    break;
+                }
+            }
+        }
         let cast = gx_core::control::cast::operand(slot as u16, face, mode);
         let mut out = vec![Answer::of(Kind::Verb, code(class::CAST, cast))];
         out.extend(p.kicks.iter().map(|&v| choose(Kind::Announce, v)));

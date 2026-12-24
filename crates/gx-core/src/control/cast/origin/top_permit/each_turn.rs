@@ -27,18 +27,18 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, Program};
 
 use super::{
-    FREE_HAND, GRAVE_TYPE, Permits, TOP, TYPES, castable, gather, header_byte, passes, spent,
+    FREE_HAND, GRAVE_TYPE, Permits, TOP, TYPES, castable, down, gather, header_byte, passes, spent,
 };
 use crate::control::cast::{Listing, flag, operand};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 
 /// The operand's face nibble of a cast for the card's mana cost.
-const FACE: u8 = 8;
+pub(super) const FACE: u8 = 8;
 /// The operand's face nibble of a cast without paying the mana cost (CR 118.9).
 const FREE_FACE: u8 = 9;
 /// The mark `begin` leaves for [`burn`]: this bit, and the free bit below it.
-const BURN: u8 = 0x80;
+pub(super) const BURN: u8 = 0x80;
 
 /// The use bit of rule `idx` of a face in its source's row.
 fn bit(idx: u8) -> u16 {
@@ -77,12 +77,13 @@ fn zone_of(z: u8, seat: u8) -> Option<(u8, u8)> {
 }
 
 /// The source whose use is unspent and covers the card `(card, entry)` in the
-/// zone `zbits` names, cast `free` or not, now; with the row it would write.
+/// zone `zbits` names, cast `free` or not, and face down or not, now; with the
+/// row it would write.
 fn pick<G: EmitStore>(
     (prog, g): (&dyn Program, &mut G),
     seat: u8,
     (card, entry): (u16, Option<gx_state::store::d06_layers::ChEntry>),
-    (zbits, free): (u8, bool),
+    (zbits, free, face_down): (u8, bool, bool),
     used: &[(ObjRef, u16)],
     p: &Permits,
 ) -> Option<(ObjRef, u16)> {
@@ -98,9 +99,29 @@ fn pick<G: EmitStore>(
             && (s.n & limited::FREE != 0) == free
             && (mine || any_turn || s.n & limited::YOUR_TURN == 0)
             && row & bit(s.idx) == 0
-            && passes(prog, g, seat, card, entry, s);
+            && if face_down {
+                down::covers(prog, g, seat, card, s)
+            } else {
+                passes(prog, g, seat, card, entry, s)
+            };
         ok.then_some((s.obj, row | bit(s.idx)))
     })
+}
+
+/// Whether a rule with an unspent use lets `seat` cast `card` face down from
+/// its graveyard for a cost, now (CR 601.3, 708.4). A rule that lets a card be
+/// cast without paying its mana cost is none: that and the {3} of the
+/// face-down cast are both alternative costs (CR 118.9a).
+pub(super) fn covers_down<G: EmitStore>(
+    prog: &dyn Program,
+    g: &mut G,
+    seat: u8,
+    card: u16,
+    used: &[(ObjRef, u16)],
+    p: &Permits,
+) -> bool {
+    let how = (limited::GRAVE, false, true);
+    pick((prog, g), seat, (card, None), how, used, p).is_some()
 }
 
 /// Pushes the limited casts of the offered card `(slot, card)` (CR 118.9,
@@ -142,7 +163,16 @@ pub(super) fn push<
     let entry = chars::get(&cx.d.view(), usize::from(slot));
     let used = spent(cx.g, p);
     for (free, face) in [(false, FACE), (true, FREE_FACE)] {
-        if pick((prog, cx.g), seat, (card, entry), (zbits, free), &used, p).is_none() {
+        if pick(
+            (prog, cx.g),
+            seat,
+            (card, entry),
+            (zbits, free, false),
+            &used,
+            p,
+        )
+        .is_none()
+        {
             continue;
         }
         // CR 118.9: no mana cost is paid; additional costs still apply.
@@ -188,8 +218,8 @@ pub(super) fn burn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let entry = chars::get(&cx.d.view(), usize::from(obj.slot));
     let used = spent(cx.g, &p);
     let free = mark & 1 != 0;
-    let Some((src, value)) = pick((prog, cx.g), seat, (card, entry), (zbits, free), &used, &p)
-    else {
+    let how = (zbits, free, mark & down::MARK != 0);
+    let Some((src, value)) = pick((prog, cx.g), seat, (card, entry), how, &used, &p) else {
         return Ok(());
     };
     let b = cx.batch()?;

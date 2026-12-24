@@ -1,0 +1,26 @@
+# A permanent lets its controller cast one Zombie creature spell from their graveyard in each of their turns.
+# A Zombie card with morph there may be cast at its printed cost. Face down it has no subtypes, so that
+# cast is not offered (CR 601.3e).
+scenario a-real-permission-for-zombie-spells-does-not-cast-a-zombie-face-down-from-a-graveyard
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag faces cast zones limit oracle multiplayer
+def "Card A" oracle 20e94d0f-6887-45f8-a137-877011d786c6
+def "Card B" oracle 4891923b-9c8c-4816-9623-d9362e4eb503
+
+[setup]
+card p1 battlefield "Card A"
+card p1 graveyard "Card B" as @card
+mana p1 {B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @card grave-limited
+not-offered cast @card as face-down

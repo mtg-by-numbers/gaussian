@@ -40,7 +40,8 @@ const TOP: u8 = 13;
 /// `0`: foretold 1, plotted 2, held 3 and 4 and airbent 6 (its {2}, CR
 /// 701.65a) under `EXILE_PERMIT` (CR 702.143a, 702.170d); retrace 1, jump-start 2 and escape 3 under `YARD`
 /// (CR 702.81a, 702.133a, 702.138a, cast from a graveyard like flashback);
-/// the granting top cast 1 under `TOP`. FREE_HAND 14 and MADNESS 16 are
+/// the granting top cast 1 under `TOP`; a face-down cast from a graveyard, 7 and
+/// 8 for the rule it uses, under `FACE_DOWN` (CR 708.4). FREE_HAND 14 and MADNESS 16 are
 /// alternative costs; GRAVE_TYPE 15 keeps its mode, its face nibble is a
 /// type. FREE_HAND is a static permission's alternative cost (CR 118.9): the
 /// contract's ordinal for the card's first (here only) alternative cost is 1.
@@ -52,6 +53,7 @@ const fn cast_x(face: u8, mode: u8) -> u16 {
             FORETELL_FACE | PLOT_FACE | 3 | 4 | AIRBENT_FACE
         ) | (YARD, 1..=3)
             | (TOP, 1)
+            | (FACE_DOWN, 7 | 8)
     );
     let eff_face = if marker { 0 } else { face };
     let eff_mode = match mode {
@@ -269,5 +271,12 @@ mod cast_x_tests {
         assert_eq!(cast_x(1, 8), 1, "flashback back face");
         assert_eq!(cast_x(0, 14), 1, "free cast from hand");
         assert_eq!(cast_x(1, 6), (1 << 4) | 1, "face-down back face");
+        for rule in [7, 8] {
+            assert_eq!(
+                cast_x(rule, 6),
+                1,
+                "face-down cast from a graveyard, rule {rule}"
+            );
+        }
     }
 }
