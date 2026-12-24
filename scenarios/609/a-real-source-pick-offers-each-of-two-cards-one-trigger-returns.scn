@@ -1,0 +1,45 @@
+# An instant exiled two permanents and returns both at the beginning of the next end step. That is
+# one delayed triggered ability waiting to trigger, and it refers to both cards (CR 603.7, 609.7a).
+scenario a-real-source-pick-offers-each-of-two-cards-one-trigger-returns
+cites 609.7a 603.7
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage delayed oracle
+def "Card A" oracle 265204a9-0ce2-4a0a-a9ea-8537cd94b079
+def "Card B" oracle 912d6e44-b479-4e07-88a8-9ab5132163f4
+def "Card C" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Card A" as @picker
+card p1 hand "Card B" as @spell
+card p1 battlefield "Card C" as @one
+card p1 battlefield "Card C" as @two
+card p1 exile "Card C" as @other
+mana p1 {W}{W}{W}{W}{W}{W}{U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose target @one
+p1 choose target @two
+p1 pass
+p2 pass
+
+[expect]
+zone @one exile
+zone @two exile
+
+[actions]
+p1 activate @picker
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @one
+offered choose @two
+not-offered choose @other

@@ -16,6 +16,15 @@ group! {
     /// The pick offers a card exiled "until" something leaves, which no waiting
     /// ability refers to (CR 609.7a, 610.3).
     UntilReturnIsASource,
+    /// The pick offers none of several cards that one waiting delayed trigger names
+    /// (CR 609.7a, 603.7).
+    HeldSetIsNoSource,
+    /// The pick offers a phased-out permanent that a waiting trigger or a spell on the
+    /// stack refers to (CR 609.7a, 702.26b).
+    PhasedOutIsASource,
+    /// The pick offers none of the objects a triggered ability on the stack took with it
+    /// (CR 609.7a, 603.7).
+    StackGroupIsNoSource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -23,6 +32,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SourcePickBattlefieldOnly, "source-pick-battlefield-only"),
     (M::SourcePickIgnoresStackRefs, "source-pick-ignores-stack-refs"),
     (M::UntilReturnIsASource, "source-pick-offers-an-until-return"),
+    (M::HeldSetIsNoSource, "source-pick-ignores-a-held-set"),
+    (M::PhasedOutIsASource, "source-pick-offers-a-phased-out-object"),
+    (M::StackGroupIsNoSource, "source-pick-ignores-a-stack-group"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -47,12 +59,36 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-source-pick-offers-a-card-a-stack-ability-targets",
             "a-source-pick-offers-an-object-a-waiting-shield-names",
             "a-real-source-pick-offers-a-card-that-returns-at-the-next-end-step",
+            "a-real-source-pick-offers-each-of-two-cards-one-trigger-returns",
+            "a-real-source-pick-offers-the-card-of-a-return-trigger-on-the-stack",
+            "a-real-source-pick-offers-both-cards-of-a-return-trigger-on-the-stack",
         ],
     ),
     (
         M::UntilReturnIsASource,
         &["609.7a"],
         &["a-real-source-pick-does-not-offer-a-card-exiled-until-a-creature-leaves"],
+    ),
+    (
+        M::HeldSetIsNoSource,
+        &["609.7a"],
+        &["a-real-source-pick-offers-each-of-two-cards-one-trigger-returns"],
+    ),
+    (
+        M::PhasedOutIsASource,
+        &["702.26b"],
+        &[
+            "a-real-source-pick-does-not-offer-a-phased-out-permanent-a-waiting-trigger-refers-to",
+            "a-real-source-pick-does-not-offer-a-phased-out-target-of-a-spell",
+        ],
+    ),
+    (
+        M::StackGroupIsNoSource,
+        &["609.7a"],
+        &[
+            "a-real-source-pick-offers-the-card-of-a-return-trigger-on-the-stack",
+            "a-real-source-pick-offers-both-cards-of-a-return-trigger-on-the-stack",
+        ],
     ),
 ];
 
@@ -61,4 +97,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SourcePickBattlefieldOnly, "gx-core::control::choose::mixed"),
     (M::SourcePickIgnoresStackRefs, "gx-core::control::choose::mixed"),
     (M::UntilReturnIsASource, "gx-core::control::choose::mixed"),
+    (M::HeldSetIsNoSource, "gx-core::control::choose::mixed"),
+    (M::PhasedOutIsASource, "gx-core::control::choose::mixed"),
+    (M::StackGroupIsNoSource, "gx-core::control::choose::mixed"),
 ];

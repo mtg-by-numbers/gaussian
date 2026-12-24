@@ -163,13 +163,28 @@ pub(super) struct Refs<'a> {
     /// The delayed triggers and their free mask (set bit = free row).
     pub delayed: &'a [gx_state::store::d08_triggers::Delayed],
     pub delayed_free: &'a [u32],
+    /// The links pool, which holds the objects of a delayed trigger that names several, and its free
+    /// mask (set bit = free row).
+    pub links: &'a [gx_state::store::d05_cast_resolve::LinkedAbilityRecord],
+    pub links_free: &'a [u32],
+    /// The choices pool, which holds the group word of a triggered ability on the stack.
+    pub choices: &'a [u32],
     /// Seats in the game.
     pub n: usize,
 }
 
+/// Whether slot `s` holds an object there is: one in a zone, and no phased-out
+/// permanent, which is treated as though it does not exist (CR 702.26b).
+fn there(s: &Slot) -> bool {
+    // Engine point (CR 702.26b): wrong, a phased-out permanent something refers to is offered.
+    let phased = s.status & zone::status::PHASED_OUT != 0
+        && !gx_state::mutant::on("source-pick-offers-a-phased-out-object");
+    s.zone != zone::NONE && !phased
+}
+
 /// The slot a raw object word names when it is an object still in a zone:
-/// not a seat, not an unchosen target entry, not a slot that holds nothing or
-/// another object by now ([`another`]).
+/// not a seat, not an unchosen target entry, not a slot that holds nothing
+/// ([`there`]) or another object by now ([`another`]).
 fn held(slots: &[Slot], raw: u32) -> Option<usize> {
     if raw < crate::exec::SEAT_LIMIT || raw == gx_state::event::stack_word::UNCHOSEN {
         return None;
@@ -178,7 +193,7 @@ fn held(slots: &[Slot], raw: u32) -> Option<usize> {
     let i = usize::from(o.slot);
     slots
         .get(i)
-        .filter(|s| s.zone != zone::NONE && !another(s, o.incarnation))
+        .filter(|s| there(s) && !another(s, o.incarnation))
         .map(|_| i)
 }
 
@@ -205,8 +220,9 @@ fn used(free: &[u32], k: usize) -> bool {
 /// even if that object is no longer in the zone"): the `stack_source` of an
 /// ability on the stack whose incarnation has moved on (its card, not what took a freed slot), each target of a spell
 /// or ability on the stack, the source a "next time" shield names, and the
-/// object a delayed trigger names. An "until" return is no trigger (CR 610.3), so what it
-/// returns is no choice. A slot may be listed twice.
+/// object or the objects a delayed trigger names, while it waits and once it is on
+/// the stack. An "until" return is no trigger (CR 610.3), so what it returns is no
+/// choice. A slot may be listed twice.
 pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a {
     let on = !gx_state::mutant::on("source-pick-ignores-stack-refs");
     let n = r.n;
@@ -216,12 +232,27 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
         let o = gx_state::store::ObjRef::from_u32(a.stack_source);
         let moved = live
             && r.slots.get(usize::from(o.slot)).is_some_and(|s| {
-                s.zone != zone::NONE && s.incarnation != o.incarnation && !another(s, o.incarnation)
+                there(s) && s.incarnation != o.incarnation && !another(s, o.incarnation)
             });
         moved.then_some(usize::from(o.slot))
     });
     let targets = stack.flat_map(|a| {
         let (first, k) = gx_state::event::stack_word::run(a.targets_at).unwrap_or((0, 0));
+        (first..first + k).filter_map(|j| r.targets.get(j).and_then(|t| held(r.slots, t.to_u32())))
+    });
+    // The objects a triggered ability on the stack took with it: a delayed trigger's own, or the
+    // group of its event, which it holds only when its text reads it (`this::GROUP`).
+    // An event object that has left its zone since is held as last known information, and is not
+    // found here.
+    // Engine point (CR 609.7a): wrong, none of them is offered.
+    let groups = !gx_state::mutant::on("source-pick-ignores-a-stack-group");
+    let on_stack = r.slots.iter().enumerate();
+    let group = on_stack.flat_map(move |(si, a)| {
+        let (first, k) = (groups && a.zone == zone::stack(n))
+            .then(|| gx_state::event::emit::ability_group(r.slots, r.choices, si))
+            .flatten()
+            .and_then(|(at, _)| gx_state::event::stack_word::run(at))
+            .unwrap_or((0, 0));
         (first..first + k).filter_map(|j| r.targets.get(j).and_then(|t| held(r.slots, t.to_u32())))
     });
     let shields = r.shields.iter().enumerate().filter_map(|(k, sh)| {
@@ -235,17 +266,25 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
             .then(|| held(r.slots, sh.source))
             .flatten()
     });
-    let delayed = r.delayed.iter().enumerate().filter_map(|(k, d)| {
+    let waits = |k: usize| {
+        let d = r.delayed.get(k).filter(|_| used(r.delayed_free, k))?;
         // Engine point (CR 610.3): wrong, a card exiled "until this leaves" is offered.
         let waits = !crate::trigger::link::returns_alone(d)
             || gx_state::mutant::on("source-pick-offers-an-until-return");
-        (waits && used(r.delayed_free, k))
-            .then(|| held(r.slots, d.named))
-            .flatten()
+        waits.then_some(d)
+    };
+    let delayed = (0..r.delayed.len()).filter_map(move |k| held(r.slots, waits(k)?.named));
+    // Engine point (CR 609.7a): wrong, of a trigger that names several objects none is offered.
+    let sets = !gx_state::mutant::on("source-pick-ignores-a-held-set");
+    let several = r.links.iter().enumerate().filter_map(move |(k, l)| {
+        (sets && l.link == crate::trigger::link::HELD_ID && used(r.links_free, k)).then_some(())?;
+        waits(usize::from(l.value)).and_then(|_| held(r.slots, l.owner))
     });
     src.chain(targets)
+        .chain(group)
         .chain(shields)
         .chain(delayed)
+        .chain(several)
         .filter(move |_| on)
 }
 
