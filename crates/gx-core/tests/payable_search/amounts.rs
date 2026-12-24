@@ -81,8 +81,11 @@ fn a_counter_put_on_for_mana_pays_once() {
     let said = ask(&boards(&new, &at(["CENSER", "HAVEN", "LOOM", "HUSK", "MOSS", "SPIRE"]), 3));
     // A cost that reads the toughness the counter changes.
     let sized = ask(&boards(&at(["BRIAR", "SCALE"]), &at(["HUSK", "MOSS", "HAVEN"]), 2));
-    println!("{said:?} {sized:?}");
+    // An ability that the counter ends, paid for with the mana of that counter (CR 602.5b).
+    let ended = ask(&boards(&at(["BRIAR", "VAULT"]), &at(["MOSS", "HAVEN", "LENS"]), 2));
+    println!("{said:?} {sized:?} {ended:?}");
     let [[yes, _, open], [_, no, _]] = said;
     assert!(sized[0][0] > 100, "{sized:?}");
+    assert!(ended[0][0] > 100, "{ended:?}");
     assert!(yes > 1_000 && no == 0 && open * 10 < yes, "{said:?}");
 }

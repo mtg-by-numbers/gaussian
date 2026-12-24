@@ -64,6 +64,7 @@ static SAC_SOUND: [Leg; 1] = {
 };
 /// One counter of kind `0x76`, -0/-1.
 static COUNTER: [Leg; 2] = [of(leg::ADD_COUNTERS_SELF, 0x7601, 0), of(leg::ONCE_PER_TURN, 1, 0)];
+static WHILE_SOUND: [Leg; 1] = [Leg { kind: leg::REQUIRES_CONTROL, ..SAC_SOUND[0] }];
 static LIFE: [Leg; 1] = [of(leg::LIFE, 2, 0)];
 
 fn legs(cost: Cost) -> &'static [Leg] {
@@ -78,6 +79,7 @@ fn legs(cost: Cost) -> &'static [Leg] {
         Cost::TwoLife => &LIFE,
         Cost::Counter => &COUNTER,
         Cost::SacrificeSound => &SAC_SOUND,
+        Cost::WhileSound => &WHILE_SOUND,
     }
 }
 

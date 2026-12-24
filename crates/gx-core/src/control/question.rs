@@ -1032,16 +1032,15 @@ pub(super) fn holding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 
 /// Whether no way to pay does more than tap permanents, take or give life and add mana: no card and
 /// no permanent changes its zone. An ability with any other effect (a card milled, drawn or put
-/// somewhere, a token, a counter, an untap) is in no question, which says so ([`left`]), and one
-/// whose cost puts a counter is noted ([`Asked::marked`]). What is on
-/// the stack waits (CR 603.3), and a trigger that is a mana ability adds mana alone.
+/// somewhere, a token, a counter, an untap) is in no question, which says so ([`left`]). Nor is one
+/// whose cost puts a counter, beside a condition ([`holds`]), and this is asked beside one only. What
+/// is on the stack waits (CR 603.3), and a trigger that is a mana ability adds mana alone.
 fn settled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Asked,
 ) -> bool {
     // Engine point (wrong): any condition could change.
     !gx_state::mutant::on("judge-any-condition-in-doubt")
-        && a.marked == 0
         && !a.q.delves
         && a.q.delve == 0
         && !activate::question::gives_up(a)

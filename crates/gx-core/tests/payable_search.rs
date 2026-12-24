@@ -49,6 +49,8 @@ enum Cost {
     SacrificeSound,
     /// Put a -0/-1 counter on this, once each turn.
     Counter,
+    /// Nothing, and only while you control a creature with toughness 1 or greater.
+    WhileSound,
 }
 
 /// How much mana an ability adds, read when it resolves (CR 605.3b).
@@ -104,7 +106,7 @@ const CC: Pool = [0, 0, 0, 2];
 const PLAIN: usize = 19;
 
 /// The invented cards.
-static CARDS: [Card; PLAIN + 6] = [
+static CARDS: [Card; PLAIN + 7] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -130,6 +132,7 @@ static CARDS: [Card; PLAIN + 6] = [
     card("FORGE", ty::LAND, &[varies(1, Amount::WithThree, BB)]),
     card("BRIAR", ty::CREATURE, &[act(false, Cost::Counter, G)]),
     card("SCALE", ty::ARTIFACT, &[act(false, Cost::SacrificeSound, B)]),
+    card("VAULT", ty::LAND, &[Act { fee: 1, ..act(true, Cost::WhileSound, BB) }]),
 ];
 
 /// The spell: only its mana, or with convoke, or with "as an additional cost, sacrifice a creature".
@@ -207,6 +210,7 @@ fn activate(cards: &[usize], at: At, p: usize, a: &Act) -> Vec<At> {
         Cost::Discard if s.hand > 0 => vec![At { hand: s.hand - 1, yard: s.yard + 1, ..s }],
         Cost::ExileFromYard if s.yard > 0 => vec![At { yard: s.yard - 1, ..s }],
         Cost::Counter if s.marked & me == 0 => vec![At { marked: s.marked | me, ..s }],
+        Cost::WhileSound if of(ty::CREATURE).any(|q| s.marked & 1 << q == 0) => vec![s],
         Cost::TwoLife if s.life >= 2 => vec![At { life: s.life - 2, ..s }],
         _ => vec![],
     }
