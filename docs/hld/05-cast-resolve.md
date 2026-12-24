@@ -1594,6 +1594,10 @@ the listing X = 0 needs none of them. At a target decision of such a word, also 
 (`cast::run`), a target is left out when it and the least the targets after it add cannot be paid;
 a word with no minimum counts none after it. A target that adds a coloured cost, and a permanent or
 the spell itself that takes something off for a target, are not told, and nothing is left out.
+Each object is read once for a decision and counted by its kind (`number::Crowd`), and the judge is
+asked about the highest cost first: a payment for it is one for less, a no for less is one for more,
+and where its search ends at the limit no lower cost is tried. An X the judge would add ("X max") is
+not added for such a word beside a permanent that makes a target cost more (`announced::told`).
 CR 107.3a, 601.2c, 601.2f, 601.2h.
 
 #### Total cost (601.2f)

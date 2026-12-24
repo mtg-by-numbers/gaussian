@@ -510,11 +510,13 @@ impl Search<'_> {
         let pool = number::Pool {
             objects,
             free: seats.count_ones(),
-            word: own.as_slice(),
+            not: own,
             others: &so.all,
         };
         let number = self.cast.number;
-        let Some(sums) = number::least(cx, self.active, &pool, &so.hits, number)? else {
+        let crowd = number::Crowd::of(cx, self.active, &pool)?;
+        let prog = cx.env.derive.prog;
+        let Some(sums) = number::least(prog, self.active, (&crowd, None), &so.hits, number) else {
             return Ok(true);
         };
         for sum in sums.each() {

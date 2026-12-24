@@ -13,7 +13,8 @@
 //! Not told, so that nothing is hidden: a target that adds a coloured cost, or one that can make
 //! the spell cost less.
 //!
-//! Cost: one program flag when no card has a cost modifier.
+//! Cost: one program flag when no card has a cost modifier. Past that each object is read once for a
+//! decision ([`Crowd`]), and the sums are made from the kinds of objects there are.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md#target-dependent-costs).
 
@@ -21,12 +22,13 @@ use gx_prog::spell::{GENERIC, Spell};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_view::derive::Program;
 
 use super::super::super::candidates::candidates;
 use super::super::super::run::Run;
 use super::super::super::targets_run;
-use super::super::Active;
 use super::super::targeting::{Delta, Hits};
+use super::super::{Active, MAX_ACTIVE};
 use super::{Place, Set, refused_of};
 use crate::control::activate::bits;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
@@ -42,6 +44,29 @@ const PRICES: usize = 32;
 pub(super) struct Sums([Option<Delta>; 1 << ONCE]);
 
 impl Sums {
+    /// Of no target.
+    pub(super) const NOTHING: Self = {
+        let mut out = [None; 1 << ONCE];
+        out[0] = Some(Delta::NONE);
+        Self(out)
+    };
+
+    /// Leaves out each sum that is no less than another: what cannot be paid for that one cannot be
+    /// for it.
+    fn lowest(&mut self) {
+        let all = self.0;
+        for (k, sum) in self.0.iter_mut().enumerate() {
+            // Of equal ones the first stays.
+            let less = |(i, d): (usize, &Delta)| {
+                sum.is_some_and(|s| d.within(&s) && (i < k || i > k && !s.within(d)))
+            };
+            let mut others = all.iter().enumerate();
+            if others.any(|(i, d)| d.as_ref().is_some_and(|d| less((i, d)))) {
+                *sum = None;
+            }
+        }
+    }
+
     pub(super) fn each(&self) -> impl Iterator<Item = &Delta> {
         self.0.iter().flatten()
     }
@@ -64,10 +89,60 @@ pub(super) struct Pool<'a> {
     pub objects: &'a Set,
     /// How many players: they add nothing.
     pub free: u32,
-    /// The objects of the word chosen already, which it cannot take again (CR 115.3).
-    pub word: &'a [u32],
-    /// The other targets chosen, which add nothing more (CR 601.2f).
+    /// An object the word cannot take.
+    pub not: Option<u32>,
+    /// The targets chosen, which add nothing more (CR 601.2f).
     pub others: &'a [u32],
+}
+
+/// The most kinds of targets, told apart by their hits.
+const KINDS: usize = 16;
+
+/// The targets of a [`Pool`], counted by the hits each gives: each object is read once, however
+/// many sums are asked for.
+pub(super) struct Crowd {
+    /// How many add nothing whatever the cost has.
+    free: usize,
+    kinds: [(Hits, usize); KINDS],
+    /// Whether there are more kinds than that: then nothing is told.
+    more: bool,
+}
+
+impl Crowd {
+    pub(super) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        active: &Active,
+        pool: &Pool<'_>,
+    ) -> Result<Self, StepError> {
+        let mut out = Self {
+            free: pool.free as usize,
+            kinds: [([0; MAX_ACTIVE], 0); KINDS],
+            more: false,
+        };
+        for slot in bits(pool.objects) {
+            let Some(s) = cx.g.regions().slots.get(usize::from(slot)) else {
+                continue;
+            };
+            let v = ObjRef {
+                slot,
+                incarnation: s.incarnation,
+            };
+            if pool.not == Some(v.to_u32()) {
+                continue;
+            }
+            if pool.others.contains(&v.to_u32()) {
+                out.free += 1;
+                continue;
+            }
+            let hits = active.own_hits(cx, v)?;
+            let mut kinds = out.kinds.iter_mut();
+            match kinds.find(|(h, n)| *n == 0 || *h == hits) {
+                Some((h, n)) => (*h, *n) = (hits, *n + 1),
+                None => out.more = true,
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// The rows of the set `k` of those in `once`, a bit each.
@@ -79,46 +154,33 @@ fn rows_of(once: u32, k: usize) -> u32 {
         .fold(0, |rows, (r, _)| rows | 1 << r)
 }
 
-/// How many targets of `pool` add each amount of generic mana beside the hits `had`, but for those
-/// that bring an effect that applies once and is not among these. `None` for one that adds more
-/// than is told apart, or a coloured cost.
-fn prices<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+/// How many targets of `crowd`, without one that has the hits `but`, add each amount of generic mana
+/// beside the hits `had`, but for those that bring an effect that applies once and is not among
+/// these. `None` for one that adds more than is told apart, or a coloured cost.
+fn prices(
+    prog: &dyn Program,
     active: &Active,
-    pool: &Pool<'_>,
+    (crowd, but): (&Crowd, Option<&Hits>),
     had: &Hits,
-) -> Result<Option<[usize; PRICES]>, StepError> {
-    let prog = cx.env.derive.prog;
+) -> Option<[usize; PRICES]> {
     let mut out = [0usize; PRICES];
-    out[0] = pool.free as usize;
-    for slot in bits(pool.objects) {
-        let Some(s) = cx.g.regions().slots.get(usize::from(slot)) else {
-            continue;
-        };
-        let v = ObjRef {
-            slot,
-            incarnation: s.incarnation,
-        };
-        if pool.word.contains(&v.to_u32()) {
+    out[0] = crowd.free;
+    let once = active.adds_once(prog, had);
+    for (own, n) in &crowd.kinds {
+        let n = n.saturating_sub(usize::from(but == Some(own)));
+        if n == 0 {
             continue;
         }
-        if pool.others.contains(&v.to_u32()) {
-            out[0] += 1;
-            continue;
-        }
-        let (by, hits) = active.added_by(cx, v, had)?;
-        if active.adds_once(prog, had) != active.adds_once(prog, &hits) {
+        let (by, hits) = active.beside(prog, own, had);
+        if once != active.adds_once(prog, &hits) {
             continue;
         }
         let mut coloured = by.more;
         coloured[GENERIC] = 0;
-        let n = out.get_mut(usize::from(by.more[GENERIC]));
-        let Some(n) = n.filter(|_| coloured == [0; 8]) else {
-            return Ok(None);
-        };
-        *n += 1;
+        let sum = out.get_mut(usize::from(by.more[GENERIC]));
+        *sum.filter(|_| coloured == [0; 8])? += n;
     }
-    Ok(Some(out))
+    Some(out)
 }
 
 /// What the cheapest `need` targets of `prices` add; `None` when there are fewer.
@@ -132,21 +194,19 @@ fn cheapest(prices: &[usize; PRICES], mut need: usize) -> Option<u8> {
     (need == 0).then(|| u8::try_from(owed).unwrap_or(u8::MAX))
 }
 
-/// What `n` targets of `pool` add at the least beside targets that give the hits `before` (module
-/// doc). `None` when that is not told.
-pub(super) fn least<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+/// What `n` targets of `crowd` add at the least beside targets that give the hits `before` (module
+/// doc), without one that has the hits `but`. `None` when that is not told.
+pub(super) fn least(
+    prog: &dyn Program,
     active: &Active,
-    pool: &Pool<'_>,
+    (crowd, but): (&Crowd, Option<&Hits>),
     before: &Hits,
     n: usize,
-) -> Result<Option<Sums>, StepError> {
-    let mut out = Sums([None; 1 << ONCE]);
+) -> Option<Sums> {
     if n == 0 {
-        out.0[0] = Some(Delta::NONE);
-        return Ok(Some(out));
+        return Some(Sums::NOTHING);
     }
-    let prog = cx.env.derive.prog;
+    let mut out = Sums([None; 1 << ONCE]);
     let once = active.adds_once(prog, before);
     // Engine point (CR 601.2c, wrong): one target of the word is asked about, whatever X is.
     let n = if gx_state::mutant::on("target-tax-one-of-x") {
@@ -154,8 +214,8 @@ pub(super) fn least<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     } else {
         n
     };
-    if active.eases() || once.count_ones() as usize > ONCE {
-        return Ok(None);
+    if crowd.more || active.eases() || once.count_ones() as usize > ONCE {
+        return None;
     }
     for (k, sum) in out.0.iter_mut().enumerate().take(1 << once.count_ones()) {
         let rows = rows_of(once, k);
@@ -163,16 +223,14 @@ pub(super) fn least<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         for (r, h) in had.iter_mut().enumerate() {
             *h = (*h).max((rows >> r & 1) as u8);
         }
-        let Some(prices) = prices(cx, active, pool, &had)? else {
-            return Ok(None);
-        };
-        *sum = cheapest(&prices, n).map(|owed| {
+        *sum = cheapest(&prices(prog, active, (crowd, but), &had)?, n).map(|owed| {
             let mut d = active.rows_add(prog, rows);
             d.more[GENERIC] = d.more[GENERIC].saturating_add(owed);
             d
         });
     }
-    Ok(Some(out))
+    out.lowest();
+    Some(out)
 }
 
 /// The objects that pick `i` of `run`, the run word of the spell `o` cast in frame `f`, leaves out:

@@ -197,7 +197,29 @@ impl<'a> Asking<'a> {
         at: &Range<usize>,
         among: RangeInclusive<u16>,
     ) -> Result<u16, StepError> {
-        let (mut lo, mut most) = among.into_inner();
+        let (lo, mut most) = among.into_inner();
+        if self.cast.counts != 0 && lo < most {
+            // Above the number of targets there are, each X is refused unasked.
+            let ask = self.ask.replace(Asker::SILENT);
+            most = self.search(cx, at, lo, most)?;
+            self.ask = ask;
+        }
+        self.search(cx, at, lo, most)
+    }
+
+    /// [`Self::highest`] from `lo` to `most`: mostly the last can be paid for, and no other is asked
+    /// about.
+    fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        at: &Range<usize>,
+        mut lo: u16,
+        mut most: u16,
+    ) -> Result<u16, StepError> {
+        if lo < most && !self.no_x(cx, at, (most, false))? {
+            return Ok(most);
+        }
+        most = most.saturating_sub(u16::from(lo < most));
         while lo < most {
             let mid = lo + (most - lo).div_ceil(2);
             if self.no_x(cx, at, (mid, false))? {
@@ -351,7 +373,14 @@ pub(in crate::control::cast) fn told<
     };
     let mut active = Active::NONE;
     let taxes = Active::collect(cx, s.controller(), &mut active).is_err() || active.taxes();
-    !taxes || x_untaxed() || Asking::of(cx, f, o, spell).is_some_and(|q| q.places(cx).is_some())
+    // Where X says how many targets there are, [`most_x`] takes an X away on a clear no alone, and one
+    // it does not know must not come in by what it costs without them (CR 601.2c, 601.2f).
+    // Engine point (wrong): it is told there too.
+    let prog = cx.env.derive.prog;
+    let counts = (prog.target_counts(spell.routine) != 0 || prog.run_word(spell.routine) != 0)
+        && !gx_state::mutant::on("announced-judge-x-of-targets-taken-as-told");
+    let asked = |cx: &mut _| Asking::of(cx, f, o, spell).is_some_and(|q| q.places(cx).is_some());
+    !taxes || x_untaxed() || !counts && asked(cx)
 }
 
 /// Of the X in `top` those to offer, where the price differs with X by more than X itself: each X

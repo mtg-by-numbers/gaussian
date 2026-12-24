@@ -58,6 +58,12 @@ impl Delta {
         only: [0; 8],
     };
 
+    /// Whether a total with this change is surely no more than with `d`.
+    pub(super) fn within(&self, d: &Self) -> bool {
+        let more = self.more.iter().zip(&d.more).all(|(a, b)| a <= b);
+        more && self.less == d.less && self.only == d.only
+    }
+
     /// Both changes.
     pub(super) fn and(mut self, d: &Self) -> Self {
         let of = |a: &mut Pips, b: &Pips| {
@@ -218,29 +224,53 @@ impl Active {
         d
     }
 
-    /// What the target `r` would change in the cost of a spell whose other targets give `before`
-    /// (CR 601.2f): what [`Active::apply`] adds for the hits that are new, so nothing for a row
-    /// that applies once and has; and the hits with it. An increase that spares its own source
-    /// ("other" spells) is left out and such a reduction is not, so the cost may be too little,
-    /// never too much.
+    /// How often each kept row applies for the target `r` alone.
+    pub(super) fn own_hits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        r: ObjRef,
+    ) -> Result<Hits, StepError> {
+        let mut hits = [0; MAX_ACTIVE];
+        self.hit(cx, r, &self.targeting(cx.env.derive.prog), &mut hits)?;
+        Ok(hits)
+    }
+
+    /// What the target `r` would change in the cost of a spell whose other targets give `before`,
+    /// and the hits with it ([`Self::beside`]).
     pub(super) fn added_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         r: ObjRef,
         before: &Hits,
     ) -> Result<(Delta, Hits), StepError> {
-        let mods = self.targeting(cx.env.derive.prog);
-        let mut hits = *before;
-        self.hit(cx, r, &mods, &mut hits)?;
-        let new = hits.iter().zip(before).map(|(h, b)| h.saturating_sub(*b));
-        let mut d = Delta::NONE;
-        for ((n, m), row) in new.zip(mods).zip(&self.rows) {
+        let own = self.own_hits(cx, r)?;
+        Ok(self.beside(cx.env.derive.prog, &own, before))
+    }
+
+    /// What a target with the hits `own` would change in the cost of a spell whose other targets
+    /// give `before` (CR 601.2f): what [`Active::apply`] adds for the hits that are new, so nothing
+    /// for a row that applies once and has; and the hits with it. An increase that spares its own
+    /// source ("other" spells) is left out and such a reduction is not, so the cost may be too
+    /// little, never too much.
+    pub(super) fn beside(&self, prog: &dyn Program, own: &Hits, before: &Hits) -> (Delta, Hits) {
+        let (mut d, mut hits) = (Delta::NONE, *before);
+        let rows = hits.iter_mut().zip(own).zip(self.targeting(prog));
+        for (((h, n), m), row) in rows.zip(&self.rows) {
+            let Some(m) = m.filter(|_| *n != 0) else {
+                continue;
+            };
+            let had = *h;
+            *h = if once(m.flags) {
+                1
+            } else {
+                had.saturating_add(*n)
+            };
             let both = flag::OTHER | flag::INCREASE;
-            if let Some(m) = m.filter(|m| m.grant == 0 && m.flags & both != both) {
-                let scale = row.scale.saturating_mul(n);
+            if m.grant == 0 && m.flags & both != both {
+                let scale = row.scale.saturating_mul(h.saturating_sub(had));
                 super::typed::add_mod_pips(m, scale, (&mut d.more, &mut d.less, &mut d.only));
             }
         }
-        Ok((d, hits))
+        (d, hits)
     }
 }
