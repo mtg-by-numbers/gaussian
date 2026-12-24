@@ -40,6 +40,24 @@ fn enough<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     gx_state::mutant::on("energy-cost-offered-short") || held(cx, seat) >= n
 }
 
+/// The event by which `seat` pays `n` energy for the source `src` (CR 107.14, 122.6): a seat
+/// row; the payer holds the counters, the source rides in `b`.
+fn event(seat: u8, src: u32, n: u32) -> Event {
+    Event::new(EventKind::RemoveCounters, 0)
+        .with_seat(seat)
+        .with_b(src)
+        .with_c(u32::from(counter::ENERGY) | n.min(0xff_ffff) << 8)
+}
+
+/// Whether an effect says that `seat` can't lose `n` energy counters (CR 614.17b).
+fn cant<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    n: u32,
+) -> bool {
+    super::counters::watched(cx) && super::tap::forbidden(cx, &event(seat, 0, n)).unwrap_or(false)
+}
+
 /// Whether `seat` can pay every energy leg of `costs` together, their
 /// amounts summed (CR 107.14, 118.3).
 pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -52,7 +70,7 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         .filter(|l| l.kind == spell_legs::PAY_ENERGY)
         .map(|l| u32::from(l.n))
         .sum();
-    n == 0 || enough(cx, seat, n)
+    n == 0 || enough(cx, seat, n) && !cant(cx, seat, n)
 }
 
 /// How many times the cost-only frame `f` pays its energy: the number a
@@ -89,7 +107,13 @@ pub(crate) fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         .filter(|l| l.kind == spell_legs::PAY_ENERGY)
         .map(|l| u32::from(l.n))
         .sum();
-    (each > 0).then(|| held(cx, seat) / each)
+    (each > 0).then(|| {
+        if cant(cx, seat, each) {
+            0
+        } else {
+            held(cx, seat) / each
+        }
+    })
 }
 
 /// Removes `n` energy counters from `seat` (once for each unit of the
@@ -112,12 +136,7 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     } else {
         n
     };
-    let take = take.min(0xff_ffff);
-    // CR 107.14, 122.6: a seat row; the payer holds them, the source rides in `b`.
-    let ev = Event::new(EventKind::RemoveCounters, 0)
-        .with_seat(seat)
-        .with_b(cx.read(f.at as usize + OBJ, 4) as u32)
-        .with_c(u32::from(counter::ENERGY) | take << 8);
+    let ev = event(seat, cx.read(f.at as usize + OBJ, 4) as u32, take);
     if !emit(cx, f, &ev)? {
         return Ok(Paid::Fail);
     }

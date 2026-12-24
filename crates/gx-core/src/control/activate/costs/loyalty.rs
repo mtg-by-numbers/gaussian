@@ -17,6 +17,7 @@
 //! - `value` is `turn_plan.turn_no as u16`, so even a direct `TurnBegin`
 //!   immediately stops matching prior-turn rows.
 
+use gx_prog::spell::leg;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -26,7 +27,7 @@ use gx_state::store::d08_triggers::Delayed;
 use gx_view::sba_cand::{counter, counters_in};
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::{PART, Paid};
+use super::{Ability, PART, Paid};
 use crate::marks::link::{ACT_COUNT, ACT_ONCE, ACT_ONCE_GRANT};
 use gx_prog::spell_legs::{MAX_PER_COUNT, MAX_PER_TURN_N};
 
@@ -139,8 +140,15 @@ pub(super) fn used<G: GameStore>(g: &mut G, slot: u16, link: u16) -> bool {
 }
 
 /// Whether a loyalty ability of `slot` requiring `remove` loyalty counters
-/// removed may be activated by `seat` now (CR 209.2, 306.5d, 606.3, 606.6).
-pub(super) fn ready<G: GameStore>(g: &mut G, seat: u8, slot: u16, remove: u32) -> bool {
+/// removed may be activated by `seat` now (CR 209.2, 306.5d, 606.3, 606.6), its
+/// counters being ones that can be put or removed ([`cant`]).
+pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    remove: u32,
+) -> bool {
+    let g = &mut *cx.g;
     super::super::targets::sorcery_now(g, seat)
         // Engine points `loyalty-limit-plus-only` and, for CR 306.5d,
         // `loyalty-listing-ignores-used` (wrong: the listing offers a second
@@ -149,6 +157,29 @@ pub(super) fn ready<G: GameStore>(g: &mut G, seat: u8, slot: u16, remove: u32) -
             || (remove > 0 && gx_state::mutant::on("loyalty-limit-plus-only"))
             || gx_state::mutant::on("loyalty-listing-ignores-used"))
         && (remove == 0 || counters(g, slot) >= remove)
+        && !ab.costs.iter().any(|l| cant(cx, (slot, seat), l.kind, l.n))
+}
+
+/// Whether leg kind `k` is a loyalty cost of `seat` whose `n` counters can't be put on, or
+/// taken off, the permanent in `slot` (CR 606.4, 614.17b); a cost of 0 moves none.
+pub(in crate::control::activate) fn cant<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, seat): (u16, u8),
+    k: u8,
+    n: u16,
+) -> bool {
+    let event = match k {
+        leg::LOYALTY_ADD => K::AddCounters,
+        leg::LOYALTY_REMOVE => K::RemoveCounters,
+        _ => return false,
+    };
+    let word = u32::from(counter::LOYALTY) | u32::from(n) << 8;
+    n > 0 && super::counters::cant(cx, event, (usize::from(slot), seat), word)
 }
 
 /// Records activation mark `link` for `src` on the current turn via `LinkSet`.
@@ -206,7 +237,10 @@ pub(super) fn pay_loyalty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         let c = u32::from(counter::LOYALTY) | (u32::from(n) << 8);
         let ev = Event::new(kind, 0).with_a(src.to_u32()).with_c(c);
         let ev = super::counters::paid_by(cx, f, ev);
-        super::emit(cx, f, &ev)?;
+        // CR 614.17b, 614.17c: counters that can't be put or taken pay nothing.
+        if !super::emit(cx, f, &ev)? {
+            return Ok(Paid::Fail);
+        }
     }
     Ok(Paid::On(Flow::Continue))
 }

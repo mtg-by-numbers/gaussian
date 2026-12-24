@@ -74,7 +74,8 @@ pub(super) fn discard_to_hand_size<
     a: usize,
 ) -> Result<bool, StepError> {
     let over = hand_count(cx.g, a).saturating_sub(max_hand(cx, a)?);
-    if over == 0 {
+    // CR 101.3: cards that can't be discarded stay.
+    if over == 0 || choose::discard::none(cx, a as u8)? {
         return Ok(false);
     }
     let at = f.at as usize;

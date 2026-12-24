@@ -22,6 +22,7 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Rela
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
+mod cant;
 mod dies_rider;
 mod from;
 mod token_rows;
@@ -35,6 +36,8 @@ pub mod kind {
     pub const GAIN_LIFE: u8 = 21;
     /// A counter put on an object or a seat (`AddCounters`).
     pub const ADD_COUNTERS: u8 = 19;
+    /// A counter taken off an object or a seat (`RemoveCounters`).
+    pub const REMOVE_COUNTERS: u8 = 20;
     /// A zone move (`ZoneMove`).
     pub const ZONE_MOVE: u8 = 0;
     /// A card draw (`Draw`, CR 121.2).
@@ -337,14 +340,6 @@ pub struct ReplDef {
     pub affected: u16,
     /// Its source [`filter`].
     pub source: u16,
-}
-
-impl ReplDef {
-    /// Whether it says that an object can't move out of the zone it is in
-    /// ("can't be sacrificed", CR 614.17), and not only that it can't enter.
-    pub fn cant_move(&self) -> bool {
-        self.kind == kind::ZONE_MOVE && self.class == class::CANT && self.zq != ENTER
-    }
 }
 
 /// The zone-move class bit of battlefield to graveyard (`ZoneClass::Die`,

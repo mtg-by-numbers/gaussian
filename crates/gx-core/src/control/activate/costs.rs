@@ -78,8 +78,8 @@ mod untap;
 mod yard;
 use life::pay_life;
 pub(super) use lost::{kept_leg, lost, lost_with};
-pub(super) use loyalty::counters as loyalty_counters;
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
+pub(super) use loyalty::{cant as cant_loyalty, counters as loyalty_counters};
 pub(super) use moved::removes_self;
 use moved::sacrifice;
 pub(super) use pick::{Who, each_unordered, x_window};
@@ -335,7 +335,7 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             }
             // CR 118.3, 602.2b, 122.6: put or remove counters on the source.
             leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF => {
-                if !counters::payable(cx, slot, l) {
+                if !counters::payable(cx, (slot, seat), l) {
                     return false;
                 }
             }
@@ -345,7 +345,7 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             _ => return false,
         }
     }
-    if has_loyalty && !loyalty::ready(cx.g, seat, slot, remove_loyalty) {
+    if has_loyalty && !loyalty::ready(cx, (seat, slot), ab, remove_loyalty) {
         return false;
     }
     // CR 119.4, 119.8, 118.12, 614.17c: paying life is loss of life, so a

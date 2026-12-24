@@ -18,7 +18,10 @@ use gx_state::rng::ChanceSource;
 use gx_state::zone;
 use gx_view::derive::Buffer;
 
-use super::{APNAP, CKIND, Ctx, GameStore, PICKED, REG, SET, StepError, byte, kind, open, slots};
+use super::{
+    APNAP, CKIND, Ctx, GameStore, PICKED, REG, SET, StepError, byte, discard, kind, open, slots,
+};
+use crate::control::combat::SlotSet;
 
 /// The seats that choose in the frame at `at`: the live seats, less the
 /// seat an each-opponent discard excludes (its `reg` is `2 + seat`; `reg` 1
@@ -37,40 +40,51 @@ pub(super) fn round_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     }
 }
 
-/// Picks every open candidate of `seat` at once when no more are owed than
-/// it holds; returns the seat's pick count after.
+/// Picks every open candidate of `seat` at once when it holds no more than are
+/// owed; returns the seat's pick count after. Only an each-player discard and
+/// one with cards that can't be discarded ([`super::discard`]) ask this.
 pub(super) fn take_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
-    seat: u8,
-    picked: u8,
-    max: u8,
+    (seat, ck): (u8, u8),
+    (picked, max): (u8, u8),
 ) -> Result<u8, StepError> {
+    let allowed = discard::open_set(cx, at, seat);
+    if allowed.is_none() && ck & APNAP == 0 {
+        return Ok(picked);
+    }
+    let allowed = allowed.as_ref();
     let owed = usize::from(max.saturating_sub(picked));
     let mut held = 0;
-    {
-        let v = cx.d.view();
-        for i in 0..slots(cx.g) {
-            if open(cx.g, &v, at, kind::HAND, seat, i) {
-                held += 1;
-            }
-        }
+    for i in 0..slots(cx.g) {
+        held += usize::from(takes(cx, at, seat, i, allowed));
     }
     if held == 0 || held > owed {
         return Ok(picked);
     }
     for i in 0..slots(cx.g) {
-        let take = {
-            let v = cx.d.view();
-            open(cx.g, &v, at, kind::HAND, seat, i)
-        };
-        if take {
+        if takes(cx, at, seat, i, allowed) {
             let b = cx.read(at + SET + i / 8, 1) | 1 << (i % 8);
             cx.set(at + SET + i / 8, 1, b)?;
         }
     }
     cx.set(at + PICKED, 1, u64::from(max))?;
     Ok(max)
+}
+
+/// Whether the card in slot `i` is an open candidate of `seat` in [`take_all`].
+#[inline(always)]
+fn takes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    seat: u8,
+    i: usize,
+    allowed: Option<&SlotSet>,
+) -> bool {
+    match allowed {
+        Some(set) => discard::holds(set, i),
+        None => open(cx.g, &cx.d.view(), at, kind::HAND, seat, i),
+    }
 }
 
 /// Whether moving from `seat` to `next` passes the round's first seat. Every

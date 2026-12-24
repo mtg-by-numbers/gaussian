@@ -15,7 +15,8 @@ macro_rules! items {
             false
         }
         /// Whether some replacement may say that an object can't move out of the zone it is in
-        /// ([`ReplDef::cant_move`](crate::repl_index::ReplDef::cant_move), CR 614.17). When false, a cost asks nothing
+        /// ([`ReplDef::cant_move`](crate::repl_index::ReplDef::cant_move), CR 614.17), or that counters can't be put or
+        /// removed. When false, a cost asks nothing
         /// before it takes an object (CR 614.17b). It counts what the index can list from: [`Self::repl_defs`] of
         /// every face, back and token faces too; [`Self::repl_routine_at`], which a spell or ability creates as it
         /// resolves. The stub cards of tests are no cards of a program: one that is played with them adds them

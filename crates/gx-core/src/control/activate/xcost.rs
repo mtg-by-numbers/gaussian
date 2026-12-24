@@ -184,9 +184,13 @@ pub(super) fn pays_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 }
 
 /// The largest X a `-X` loyalty cost allows: `n` X loyalty counters removed
-/// may not pass the source's counters (CR 606.6, 107.3a); no cap without the
-/// leg, or for a leg that removes none (`n == 0`).
-pub(super) fn loyalty_cap<G: GameStore>(g: &mut G, slot: u16, ab: &Ability<'_>) -> u32 {
+/// may not pass the source's counters (CR 606.6, 107.3a), and is 0 while `seat` can't
+/// remove one (CR 614.17b); no cap without the leg, or for a leg that removes none (`n == 0`).
+pub(super) fn loyalty_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+) -> u32 {
     let per = ab
         .costs
         .iter()
@@ -195,7 +199,10 @@ pub(super) fn loyalty_cap<G: GameStore>(g: &mut G, slot: u16, ab: &Ability<'_>) 
     if per == 0 || gx_state::mutant::on("loyalty-x-uncapped") {
         return u32::MAX;
     }
-    super::costs::loyalty_counters(g, slot) / per
+    if super::costs::cant_loyalty(cx, (slot, seat), gx_prog::spell::leg::LOYALTY_REMOVE, 1) {
+        return 0;
+    }
+    super::costs::loyalty_counters(cx.g, slot) / per
 }
 
 /// Whether X is still to be announced.
@@ -235,7 +242,7 @@ fn max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     let seat = cx.read(at + super::SEAT, 1) as u8;
     let src = ObjRef::from_u32(cx.read(at + super::OBJ, 4) as u32);
-    let cap = u8::try_from(loyalty_cap(cx.g, src.slot, ab)).unwrap_or(u8::MAX);
+    let cap = u8::try_from(loyalty_cap(cx, (seat, src.slot), ab)).unwrap_or(u8::MAX);
     let taps = tap_x(ab);
     if count(ab) == 0 && !taps {
         return Ok(cap);
@@ -314,7 +321,7 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         None,
     );
     let spell = Spell { x: 1, ..ab.effect };
-    let cap = loyalty_cap(cx.g, slot, ab).min(u32::from(u8::MAX));
+    let cap = loyalty_cap(cx, (seat, slot), ab).min(u32::from(u8::MAX));
     let mut af = Afford::new();
     for w in 0..=cap as u16 / 64 {
         let m = legs_window(cx, who, ab, w);

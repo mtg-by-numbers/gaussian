@@ -1,0 +1,49 @@
+# When an event cannot happen, a cost that includes it cannot be paid (CR 614.17b). An effect says that
+# no counters can be put on permanents. An ability that costs a -1/-1 counter on its source is not offered, nor is
+# a mana ability with such a cost, so the spell it would pay for is not castable. A loyalty ability that
+# adds a counter is not offered, and one that removes a counter is. Without the effect all are.
+scenario a-cost-that-puts-counters-is-not-offered-when-none-can-be-put
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag activate cost counter mana loyalty replace
+def "Bitter Druid" creature 3/3 activated {0} "GAIN_LIFE ctx.controller, #1; RET" cost add-counter -1/-1 1
+def "Withered Root" creature 3/3 activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} cost add-counter -1/-1 1
+def "Moss Cub" creature 1/1 colour G cost {G}
+def "Vale Seer" planeswalker loyalty-ability +1 "GAIN_LIFE ctx.controller, #1; RET" loyalty-ability -1 "GAIN_LIFE ctx.controller, #4; RET"
+
+[setup]
+card p2 battlefield "Stub Cant Add Counters" as @guard
+card p1 battlefield "Bitter Druid" as @druid
+card p1 battlefield "Withered Root" as @root
+card p1 hand "Moss Cub" as @cub
+card p1 battlefield "Vale Seer" as @seer counter loyalty 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @druid 0
+not-offered activate @root 0
+not-castable @cub
+not-offered activate @seer 0
+offered activate @seer 1
+
+[actions]
+p1 op EXILE @guard
+
+[expect]
+offered activate @druid 0
+offered activate @root 0
+castable @cub
+offered activate @seer 0
+offered activate @seer 1
+
+[actions]
+p1 activate @druid
+
+[expect]
+stack 1
+counter @druid -1/-1 1

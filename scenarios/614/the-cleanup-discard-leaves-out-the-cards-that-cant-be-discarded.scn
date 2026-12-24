@@ -1,0 +1,62 @@
+# An effect says that instant and sorcery cards can't be discarded. At cleanup the active player
+# discards down to seven cards (CR 514.1), but only cards that can be: of nine they pick two
+# among the three others. The next player has nine cards that can't be discarded and draws one that can: that one
+# goes unasked, the nine stay, and the turn goes on.
+scenario the-cleanup-discard-leaves-out-the-cards-that-cant-be-discarded
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag turn discard choose replace
+def "Quick Ember" instant cost {R}
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p2 battlefield "Stub Spells Cant Be Discarded" as @guard
+card p1 hand "Quick Ember" x 6
+card p1 hand "Marsh Vole" as @a
+card p1 hand "Marsh Vole" as @b
+card p1 hand "Marsh Vole" as @c
+card p2 hand "Quick Ember" x 9
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose @c
+count p1 hand 9
+
+[actions]
+p1 choose @a
+p1 choose @c
+
+[expect]
+count p1 hand 7
+zone @a graveyard
+zone @b hand
+zone @c graveyard
+decision p2 priority upkeep
+
+[actions]
+p2 pass-to p2 end
+
+[expect]
+count p2 hand 10
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+count p2 hand 9
+count p2 graveyard 1
+decision p1 priority upkeep

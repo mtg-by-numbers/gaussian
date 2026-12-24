@@ -33,6 +33,38 @@ pub(super) const fn pays(k: u8) -> bool {
     matches!(k, spell_legs::BLIGHT | spell_legs::REMOVE_COUNTERS_FROM)
 }
 
+/// Whether the counters by which `seat` would pay a leg [`pays`] names, of kind `k` and
+/// number `n`, with the object in `si` can't be put or taken (CR 614.17b).
+pub(super) fn cant_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (k, n): (u8, u16),
+    si: usize,
+    seat: u8,
+) -> bool {
+    if k == spell_legs::BLIGHT {
+        let word = u32::from(MINUS_ONE) | u32::from(n) << 8;
+        return super::counters::cant(cx, EventKind::AddCounters, (si, seat), word);
+    }
+    taken(cx, si, n)
+        .is_some_and(|word| super::counters::cant(cx, EventKind::RemoveCounters, (si, seat), word))
+}
+
+/// The counters a remove-from leg of number `n` takes from the object in `si`, as the
+/// event's word: of any kind, the kind with the lowest id it holds.
+fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+    n: u16,
+) -> Option<u32> {
+    let (amount, mut kind) = super::counters::amount_kind(n);
+    if kind == gx_prog::filter::atom::ANY_COUNTER {
+        let r = cx.g.regions();
+        let s = r.slots.get(si)?;
+        kind = (1..=u8::MAX).find(|&k| counter::counters_in(r.counter_spill, s, k) > 0)?;
+    }
+    Some(u32::from(kind) | u32::from(amount) << 8)
+}
+
 /// Pays the pick `o` of a leg [`pays`] names.
 pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -220,7 +252,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// Whether slot `s` holds the counters leg `l` removes (CR 122.8, 602.2b): the
 /// leg's amount of its kind, or of any kind together.
 pub(super) fn holds(l: &Leg, pool: &[CounterCell], s: &Slot) -> bool {
-    let (amount, kind) = super::counters::amount_kind(l);
+    let (amount, kind) = super::counters::amount_kind(l.n);
     // Mutant: a permanent with no counter is offered.
     if gx_state::mutant::on("remove-counters-from-needs-none") {
         return true;
@@ -246,17 +278,7 @@ pub(super) fn remove_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     if gx_state::mutant::on("remove-counters-from-takes-none") {
         return Ok(true);
     }
-    let (amount, mut kind) = super::counters::amount_kind(l);
-    if kind == gx_prog::filter::atom::ANY_COUNTER {
-        let r = cx.g.regions();
-        let Some(s) = r.slots.get(usize::from(o.slot)) else {
-            return Ok(false);
-        };
-        kind = (1..=u8::MAX)
-            .find(|&k| counter::counters_in(r.counter_spill, s, k) > 0)
-            .ok_or(StepError::OutOfRange)?;
-    }
-    let word = u32::from(kind) | u32::from(amount) << 8;
+    let word = taken(cx, usize::from(o.slot), l.n).ok_or(StepError::OutOfRange)?;
     let ev = Event::new(EventKind::RemoveCounters, 0)
         .with_a(o.to_u32())
         .with_c(word);

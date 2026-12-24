@@ -54,6 +54,7 @@ pub use build::{form_counts, reset_form_counts};
 pub use build::{may_hear, shield_prevents};
 
 mod bits;
+mod cant;
 mod codec;
 use codec::{entry_bytes, entry_from, put_u16, u16_at};
 pub mod chance;
@@ -453,16 +454,6 @@ pub struct ReplDef {
     pub affected: u16,
     /// Its source [`filter`].
     pub source: u16,
-}
-
-impl ReplDef {
-    /// Whether it says that an object can't move out of the zone it is in
-    /// ("can't be sacrificed", CR 614.17), and not only that it can't enter.
-    pub const fn cant_move(&self) -> bool {
-        self.kind as u8 == EventKind::ZoneMove as u8
-            && self.class == class::CANT
-            && self.zq != 1 << ZoneClass::Enter as u16
-    }
 }
 
 pub mod stub;

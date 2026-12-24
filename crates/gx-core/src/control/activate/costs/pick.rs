@@ -164,7 +164,7 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return false;
     }
-    if fcx.watched && !fcx.taps && cant_give(cx, l.kind, si, who.0) {
+    if fcx.watched && !fcx.taps && cant_give(cx, (l.kind, l.n), si, who.0) {
         return false;
     }
     let prog = cx.env.derive.prog;
@@ -314,9 +314,20 @@ const fn sacrifices(k: u8) -> bool {
     matches!(k, leg::SACRIFICE | leg::SACRIFICE_OTHER)
 }
 
-/// Whether leg kind `k` discards, sacrifices or exiles what is chosen and some
-/// replacement watches zone moves, so that [`cant_give`] has to be asked. A
-/// program without a card that forbids such a move (`Program::has_cant_move`)
+/// The event by which leg kind `k` is paid with what is chosen, when [`cant_give`] can ask
+/// about it: a zone move, or the counters put or taken.
+const fn event_of(k: u8) -> Option<EventKind> {
+    match k {
+        spell_legs::BLIGHT => Some(EventKind::AddCounters),
+        spell_legs::REMOVE_COUNTERS_FROM => Some(EventKind::RemoveCounters),
+        k if exiles(k) || sacrifices(k) || k == leg::DISCARD => Some(EventKind::ZoneMove),
+        _ => None,
+    }
+}
+
+/// Whether leg kind `k` discards, sacrifices or exiles what is chosen, or puts or takes
+/// its counters, and some replacement watches that event, so that [`cant_give`] has to be
+/// asked. A program without a card that forbids such an event (`Program::has_cant_move`)
 /// does not pull the index for it.
 pub(in crate::control) fn gives_watched<
     J: Journal,
@@ -327,14 +338,12 @@ pub(in crate::control) fn gives_watched<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     k: u8,
 ) -> bool {
-    (exiles(k) || sacrifices(k) || k == leg::DISCARD)
-        && cx.env.derive.prog.has_cant_move()
-        && tap::watched(cx, EventKind::ZoneMove)
+    event_of(k).is_some_and(|e| cx.env.derive.prog.has_cant_move() && tap::watched(cx, e))
 }
 
-/// Whether the discard, sacrifice or exile by which `seat` would pay leg kind
-/// `k` with the object in `si` can't happen, so that it is no candidate
-/// (CR 614.17b, 601.2h). Expects `Chars` pulled.
+/// Whether the discard, sacrifice, exile or counters by which `seat` would pay a leg of
+/// kind `k` and number `n` with the object in `si` can't happen, so that it is no
+/// candidate (CR 614.17b, 601.2h). Expects `Chars` pulled.
 pub(in crate::control) fn cant_give<
     J: Journal,
     L: FullLog + ?Sized,
@@ -342,7 +351,7 @@ pub(in crate::control) fn cant_give<
     C: ChanceSource,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    k: u8,
+    (k, n): (u8, u16),
     si: usize,
     seat: u8,
 ) -> bool {
@@ -351,6 +360,8 @@ pub(in crate::control) fn cant_give<
         tap::cant_discard(cx, si, seat) && !gx_state::mutant::on("cant-discard-cost-payable")
     } else if sacrifices(k) {
         moved::cant_sacrifice(cx, si)
+    } else if super::kw::pays(k) {
+        super::kw::cant_pay(cx, (k, n), si, seat)
     } else {
         exiles(k) && cant_exile(cx, si) && !gx_state::mutant::on("cant-exile-cost-payable")
     }
