@@ -647,6 +647,11 @@ fn both_halves_of_a_meld_pair_bring_the_card_they_make() {
         "7cb29569-48e1-4782-9906-fad155ebfafe",
     ];
     const MADE: &str = "f4905c40-003e-4992-b8d7-3f07ba09c686";
+    const END_STEP: [&str; 2] = [
+        "bce7e45d-b2c5-43aa-91a6-3a3c24f30850",
+        "f3e23d5e-bd88-4e7c-a3fb-db2a8cb05b22",
+    ];
+    const END_STEP_MADE: &str = "b23587e0-9fb7-492e-8bb4-f218e8e4ce6c";
     // Its halves compile; the card they make does not.
     const NO_CARD: [&str; 2] = [
         "df2af646-3e5b-43a3-8f3e-50565889f456",
@@ -665,6 +670,10 @@ fn both_halves_of_a_meld_pair_bring_the_card_they_make() {
         assert_eq!(one.oracle_ids, [half]);
         assert_eq!(meld(&one, 1), None);
     }
+    // The pair that melds at the beginning of the end step (#6764).
+    let step = linked(p, &END_STEP);
+    assert_eq!(step.oracle_ids, [END_STEP[0], END_STEP[1], END_STEP_MADE]);
+    assert_eq!((meld(&step, 1), meld(&step, 2)), (Some((2, 3)), Some((1, 3))));
     let none = linked(p, &NO_CARD);
     assert_eq!(none.oracle_ids.len(), 2);
     assert_eq!((meld(&none, 1), meld(&none, 2)), (None, None));
