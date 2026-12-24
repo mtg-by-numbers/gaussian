@@ -21,7 +21,7 @@ pub(super) fn branches(c: &Cond, then: &[Effect], otherwise: &[Effect], seen: &m
 /// The modes of a choose-one spell (CR 700.2a): only one happens, so a return
 /// in one mode does not reach a read in another; what follows sees them all.
 pub(super) fn exclusive_modes(modes: &[(u8, Vec<Effect>)], seen: &mut Seen) {
-    let (before, late) = (seen.returned, seen.late.len());
+    let (before, outer) = (seen.returned, seen.back.clone());
     let mut joined = before;
     for (_, v) in modes {
         seen.returned = before;
@@ -30,7 +30,7 @@ pub(super) fn exclusive_modes(modes: &[(u8, Vec<Effect>)], seen: &mut Seen) {
     }
     seen.returned = joined;
     // CR 700.2a: a `Moved(k)` in a mode names the mode's own effect `k`.
-    seen.late.truncate(late);
+    seen.back = outer;
 }
 
 /// The two lists of a choose-one instruction (CR 608.2d): only one happens,

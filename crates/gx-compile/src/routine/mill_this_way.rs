@@ -492,8 +492,10 @@ pub(super) fn destroy_this_way(
     if crate::toggle::on("destroyed-sum-before-move") {
         sacrifice::capture(reg, true, t)?;
     }
+    let tested = super::look_back::before(s, c, t)?;
     t.lines.push(format!("MOVE_SET s{reg}, #3, #{cause}"));
     sacrifice::record_this_way(t);
+    super::look_back::arrived(tested, reg, t)?;
     t.this_way.note_yours();
     Ok(())
 }

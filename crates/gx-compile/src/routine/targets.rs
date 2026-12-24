@@ -78,9 +78,9 @@ pub(super) struct Seen {
     /// The counts `Expr::CountersOn(k, Target(i))` reads, as `(k, i)` once each.
     pub(super) counted: Vec<(Option<Counter>, u8)>,
     /// An instruction met so far can have moved cards, and the reads of an earlier
-    /// move met after one (`look_back`, CR 608.2i).
+    /// move, each with whether it was met after such an instruction (`look_back`, CR 608.2i).
     pub(super) stirred: bool,
-    pub(super) late: Vec<Value>,
+    pub(super) back: Vec<(Value, bool)>,
     /// The history tests a condition makes of a target ([`history`]).
     history: Vec<(u8, Filter)>,
 }
@@ -113,11 +113,12 @@ pub(crate) fn cond_mask(c: &Cond) -> u8 {
     seen.mask
 }
 
-/// The reads of an earlier move `list` makes after an instruction that can move cards (`look_back`).
-pub(super) fn late_reads(list: &[Effect]) -> Vec<Value> {
+/// The reads of an earlier move `list` makes, each with whether one of them comes after an
+/// instruction that can move cards (`look_back`).
+pub(super) fn reads_back(list: &[Effect]) -> Vec<(Value, bool)> {
     let mut seen = Seen::default();
     effects(list, &mut seen);
-    seen.late
+    seen.back
 }
 
 /// The one walk of `b`'s own effects (`asof::Plan::of`).
