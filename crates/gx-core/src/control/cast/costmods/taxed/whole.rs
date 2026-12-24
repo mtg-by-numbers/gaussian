@@ -21,6 +21,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md#target-dependent-costs).
 
+pub(in crate::control::cast) mod announced;
+
 use core::ops::Range;
 
 use gx_prog::filter::{Filter, MAX_TARGET_REFS, atom, cmp, needs};
@@ -38,9 +40,10 @@ use super::super::super::origin::target_match::{Records, records};
 use super::super::super::{MAX_MODES, SLOT_BASE, on_stack, origin, total};
 use super::super::targeting::{Delta, Hits};
 use super::super::{Active, MAX_ACTIVE, apply_active};
-use super::{Asker, Set, Way, no_way, own};
+use super::{Asker, Set, Way, begun_refuses, no_way, own};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::{Ctx, GameStore, StepError, admit, commander, question};
+use announced::Begun;
 
 /// The most places filled in one search.
 const TRIES: u16 = 96;
@@ -70,8 +73,10 @@ struct Cast<'a> {
     /// The optional places and the words, and the places the cast does not fill.
     up_to: u16,
     skip: u8,
-    /// The least X its targets allow, which `base` pays for already.
+    /// The X the total has already: the least its targets allow in the listing, else what is announced.
     x: u8,
+    /// The cast begun, whose frame gives the total in place of the parts here.
+    begun: Option<Begun>,
 }
 
 impl Cast<'_> {
@@ -243,6 +248,7 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         up_to,
         skip,
         x,
+        begun: None,
     };
     if !refused(cx, &cast, active)? {
         return Ok(false);
@@ -567,6 +573,15 @@ impl Search<'_> {
         if let Some((d, no)) = ask.last
             && d == by
         {
+            return Ok(no);
+        }
+        if let Some(b) = cast.begun {
+            let Some(n) = self.asks.checked_sub(1) else {
+                return Ok(false);
+            };
+            self.asks = n;
+            let no = begun_refuses(cx, ask, cast.spell, (&b, &by))?;
+            ask.last = Some((by, no));
             return Ok(no);
         }
         let adds = [cast.spell.additional, by.more];

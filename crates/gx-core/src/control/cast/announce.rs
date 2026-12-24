@@ -6,6 +6,7 @@
 use gx_prog::spell::GENERIC;
 
 use super::candidates::feasible::x;
+use super::costmods::taxed::whole::announced;
 use super::*;
 use gx_state::event::emit::{MODE_TAG, TAG_BITS};
 
@@ -304,7 +305,6 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     };
     let at = f.at as usize;
     let seat = cx.read(at + SEAT, 1) as u8;
-    let mut modal = false;
     let (lo, hi) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
         let total = divide::total(cx, &spell, seat)?;
@@ -330,8 +330,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
                 if let Some(pick) = modes::several::of(cx, prog, &spell, seat)? {
                     return modes::several::list(cx, f, (&spell, o, seat), pick, sink);
                 }
-                modal = true;
-                (0, u32::from(spell.modes).min(MAX_MODES) - 1)
+                return list_mode(cx, f, (&spell, o, seat), sink);
             }
             Some(Announce::X) => {
                 // CR 601.2b, 601.2c, 734: only an X that leaves every target
@@ -341,6 +340,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
                 if !x::needs(cx, &spell, o.slot, alt)
                     || gx_state::mutant::on("announce-x-unfiltered")
                 {
+                    let hi = announced::most_x(cx, f, (o, &spell), hi)?;
                     sink.push_range(code(class::CHOOSE, 0), u32::from(hi) + 1);
                     return Ok(());
                 }
@@ -350,12 +350,38 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
     };
     for v in lo..=hi.min(lo + crate::legal::LIST as u32) {
-        // 601.2b, 601.2c: only a mode whose targets can be chosen is listed.
-        if modal && !modes::offered(cx, f, (prog, &spell, o, seat), (0, v, 1))? {
-            continue;
-        }
         if !sink.push(code(class::CHOOSE, v)) {
             return Ok(());
+        }
+    }
+    Ok(())
+}
+
+/// The modes of a spell that chooses one: only a mode whose targets can be chosen, and paid for,
+/// is listed (CR 601.2b, 601.2c, 601.2h).
+fn list_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (spell, o, seat): (&Spell<'_>, ObjRef, u8),
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    let all = 0..u32::from(spell.modes).min(MAX_MODES);
+    let mut paid = None;
+    if announced::asks(cx, f, (o, spell)) {
+        let mut can = 0;
+        for v in all.clone() {
+            can |= u32::from(modes::offered(cx, f, (prog, spell, o, seat), (0, v, 1))?) << v;
+        }
+        paid = Some(announced::modes(cx, f, (o, spell), (0, can), false)?);
+    }
+    for v in all {
+        let can = match paid {
+            Some(can) => can >> v & 1 != 0,
+            None => modes::offered(cx, f, (prog, spell, o, seat), (0, v, 1))?,
+        };
+        if can && !sink.push(code(class::CHOOSE, v)) {
+            break;
         }
     }
     Ok(())

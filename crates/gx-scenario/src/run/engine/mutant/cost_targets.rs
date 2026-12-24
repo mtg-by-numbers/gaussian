@@ -37,6 +37,12 @@ group! {
     /// A spell is left out though a further target it may have makes it cost less (wrong, CR
     /// 115.6, 601.2c, 601.2f; #7049).
     TargetTaxLoneTargetEases,
+    /// A mode, an X or a way to pay a symbol is offered though no target can be paid for after it
+    /// (wrong, CR 601.2b, 601.2c, 601.2h; #7049).
+    TargetTaxAnnouncedUnread,
+    /// The X a target needs is added to a total that holds the X announced already, so a way to pay a
+    /// symbol is left out that can be paid (wrong, CR 107.3a, 601.2b, 601.2f; #7049).
+    TargetTaxAnnouncedXTwice,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -51,6 +57,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetTaxNoPlaceAlone, "target-tax-no-place-alone"),
     (M::TargetTaxOwnReductionUnread, "target-tax-own-reduction-unread"),
     (M::TargetTaxLoneTargetEases, "target-tax-lone-target-eases"),
+    (M::TargetTaxAnnouncedUnread, "target-tax-announced-unread"),
+    (M::TargetTaxAnnouncedXTwice, "target-tax-announced-x-twice"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -152,6 +160,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["a-real-spell-is-castable-when-a-further-target-makes-up-for-what-the-first-adds"],
     ),
+    (
+        M::TargetTaxAnnouncedUnread,
+        &["601.2f"],
+        &[
+            "a-real-mode-whose-only-target-adds-a-cost-that-cannot-be-paid-is-not-offered",
+            "a-real-mode-with-a-cost-is-not-offered-when-its-only-target-adds-more-than-can-be-paid",
+            "a-real-symbol-is-not-offered-as-mana-that-the-cost-its-only-target-adds-needs",
+            "a-real-x-is-offered-only-as-high-as-leaves-the-cost-its-only-target-adds",
+        ],
+    ),
+    (
+        M::TargetTaxAnnouncedXTwice,
+        &["601.2f"],
+        &["a-real-symbol-is-offered-as-mana-when-the-x-announced-before-it-is-in-the-total"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -166,4 +189,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetTaxNoPlaceAlone, "gx-core::control::cast::costmods"),
     (M::TargetTaxOwnReductionUnread, "gx-core::control::cast::costmods"),
     (M::TargetTaxLoneTargetEases, "gx-core::control::cast::costmods"),
+    (M::TargetTaxAnnouncedUnread, "gx-core::control::cast::costmods"),
+    (M::TargetTaxAnnouncedXTwice, "gx-core::control::cast::costmods"),
 ];

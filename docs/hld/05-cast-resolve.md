@@ -1278,6 +1278,11 @@ at once, also when the choices are more than are tried. Still as before in the l
 number of targets chosen first, and an alternative cost beside a target that reads X. CR
 601.2a, 601.2b, 601.2c, 601.2f, 601.2h.
 
+Inside the cast the same search is asked at each announcement before the targets
+(`whole::announced`): a mode, a value of X and a way to pay a hybrid or Phyrexian symbol are left
+out when no choice of targets after them can be paid for, with what is announced already in
+the total, counted once: an X announced before a symbol pays for the target that needs it. When that would leave out every choice, all are listed.
+
 #### Total cost (601.2f)
 
 Base (mana cost, or the chosen alternative cost; an unpayable cost stays

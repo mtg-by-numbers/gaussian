@@ -1,0 +1,51 @@
+# A real {X}{B/P} spell (Oracle id aacd1aae-1bf0-43e4-99f4-c6d738af812c) takes a
+# creature card with mana value X from its caster's graveyard, so X is 2 for the only
+# one there. X is announced before the symbol (CR 601.2b, 107.3a, 107.4f), and what the
+# target needs is then paid for once. With four lands both ways to pay the symbol are
+# offered: {2}{B}, and {2} with 2 life. A creature of an opponent (Oracle id
+# aab55af7-8084-47b6-910f-75a75a6313a4) that makes a spell cost more is no target.
+scenario a-real-symbol-is-offered-as-mana-when-the-x-announced-before-it-is-in-the-total
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Spell" oracle aacd1aae-1bf0-43e4-99f4-c6d738af812c
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @taxed
+card p1 battlefield "Stand-in Swamp" as @l1
+card p1 battlefield "Stand-in Swamp" as @l2
+card p1 battlefield "Stand-in Swamp" as @l3
+card p1 battlefield "Stand-in Swamp" as @l4
+card p1 graveyard "Stand-in Bear" as @g0
+card p1 hand "Stand-in Spell" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+offered amount 2
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered target @g0

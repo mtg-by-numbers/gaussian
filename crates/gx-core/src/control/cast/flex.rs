@@ -94,6 +94,23 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     (idx < n).then_some(idx)
 }
 
+/// What [`apply_chosen`] adds for the symbols still to be announced, each read as paid its first
+/// way (CR 601.2b).
+pub(super) fn unannounced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> Pips {
+    let mut out = [0; 8];
+    if let Some(idx) = pending(cx, f, o) {
+        let flex = slice(cx.g, cx.env.derive.prog, o.slot);
+        for &pip in flex.iter().take(MAX_FLEX).skip(idx) {
+            pip.apply(0, &mut out, &mut 0);
+        }
+    }
+    out
+}
+
 fn seat_life<G: EmitStore>(g: &mut G, seat: u8) -> i32 {
     g.regions()
         .seats
@@ -119,6 +136,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let committed_life = i32::from(cx.read(f.at as usize + LIFE_AT, 2) as u16);
     let mut judge = Judge::of(cx, f, seat, o, spell, idx)?;
+    let mut can = 0u8;
     for opt in 0..pip.options() {
         // CR 118.3, 107.4f, 119.8: cannot pay 2 more life with fewer than 2
         // remaining life, or while the seat can't lose life.
@@ -127,9 +145,11 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
         // CR 601.2b, 601.2h: a symbol is announced the way some completion of
         // the cast pays; an option none does would be rolled back at payment.
-        if !judge.allows(opt) {
-            continue;
-        }
+        can |= u8::from(judge.allows(opt)) << opt;
+    }
+    // CR 601.2c, 601.2f: and one after which a target it needs can be paid for.
+    let can = super::costmods::taxed::whole::announced::ways(cx, f, (o, spell), pip, can)?;
+    for opt in (0..pip.options()).filter(|o| can >> o & 1 != 0) {
         if !sink.push(code(class::CHOOSE, u32::from(opt))) {
             return Ok(());
         }

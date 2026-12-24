@@ -24,6 +24,7 @@ use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::super::costmods::taxed::whole::announced;
 use super::super::kick::Pay;
 use super::super::{CURSOR, MAX_MODES, MODES, PART, SEAT, stage};
 use super::pick::{Picked, Ranges};
@@ -192,16 +193,31 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(());
     }
     let chosen = cx.read(f.at as usize + MODES, 4) as u32;
-    for v in (0..count(spell)).filter(|v| chosen & 1 << v == 0) {
+    let done = chosen.count_ones() >= u32::from(pick.least());
+    let rest = |v: &u32| chosen & 1 << v == 0;
+    // CR 601.2f, 601.2h: only a mode whose targets can be paid for.
+    let mut paid = None;
+    if announced::asks(cx, f, (o, spell)) {
+        let mut can = 0u32;
+        for v in (0..count(spell)).filter(rest) {
+            can |= u32::from(can_choose(cx, f, (spell, o, seat), pick, (chosen, v))?) << v;
+        }
+        paid = Some(announced::modes(cx, f, (o, spell), (chosen, can), done)?);
+    }
+    for v in (0..count(spell)).filter(rest) {
         // 601.2b, 601.2c, 601.2d: only a mode whose targets can be chosen and fit divide.
-        if !can_choose(cx, f, (spell, o, seat), pick, (chosen, v))? {
+        let can = match paid {
+            Some(can) => can & 1 << v != 0,
+            None => can_choose(cx, f, (spell, o, seat), pick, (chosen, v))?,
+        };
+        if !can {
             continue;
         }
         if !sink.push(code(class::CHOOSE, v)) {
             return Ok(());
         }
     }
-    if chosen.count_ones() >= u32::from(pick.least()) {
+    if done {
         sink.push(code(class::DONE, 0));
     }
     Ok(())
