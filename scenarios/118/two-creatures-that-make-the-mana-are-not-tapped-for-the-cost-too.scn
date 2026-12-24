@@ -1,0 +1,24 @@
+# CR 118.3, 602.2b: an ability costs {1}{G} and the tap of an untapped creature. The only two creatures
+# make {B} and {G} with {T}. Both are needed for the mana, and neither can be tapped again for the
+# cost: the ability cannot be activated.
+scenario two-creatures-that-make-the-mana-are-not-tapped-for-the-cost-too
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost
+def "Tap Engine" artifact activated {1}{G} "GAIN_LIFE ctx.controller, #3; RET" cost tap 1 "creature"
+def "Marsh Elf" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Leaf Elf" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Tap Engine" as @engine
+card p1 battlefield "Marsh Elf" as @marsh
+card p1 battlefield "Leaf Elf" as @leaf
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @engine 0

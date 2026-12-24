@@ -1,0 +1,24 @@
+# CR 118.3, 602.2b: an ability costs {G} and the tap of an untapped creature. One creature taps for
+# {B}. The other taps itself and another untapped creature for {G}. That mana taps both, and none is
+# left for the ability's own cost: it cannot be activated.
+scenario a-creature-is-not-counted-for-two-taps
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost
+def "Tap Engine" artifact activated {G} "GAIN_LIFE ctx.controller, #3; RET" cost tap 1 "creature"
+def "Marsh Elf" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Twin Elf" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature"
+
+[setup]
+card p1 battlefield "Tap Engine" as @engine
+card p1 battlefield "Marsh Elf" as @marsh
+card p1 battlefield "Twin Elf" as @twin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @engine 0

@@ -1,0 +1,41 @@
+# CR 118.3, 602.2b: an ability costs {1}{G} and the tap of an untapped creature. Two creatures make the
+# mana with {T}, and a third is there to tap for the cost: the ability can be activated.
+scenario a-third-creature-is-tapped-for-the-cost-beside-two-that-make-the-mana
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost
+def "Tap Engine" artifact activated {1}{G} "GAIN_LIFE ctx.controller, #3; RET" cost tap 1 "creature"
+def "Marsh Elf" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Leaf Elf" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Plain Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Tap Engine" as @engine
+card p1 battlefield "Marsh Elf" as @marsh
+card p1 battlefield "Leaf Elf" as @leaf
+card p1 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @engine 0
+
+[actions]
+p1 activate @engine ability 0
+p1 activate @marsh ability 0
+p1 activate @leaf ability 0
+p1 choose @bear
+
+[expect]
+tapped @bear
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

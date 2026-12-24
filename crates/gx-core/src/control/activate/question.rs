@@ -10,7 +10,7 @@ pub(in crate::control) use counted::lasting;
 use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
-use gx_prog::spell::{Ability, Leg, Timing, leg};
+use gx_prog::spell::{Ability, Leg, Pips, Timing, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EventKind, mana as unit};
 use gx_state::journal::{FullLog, Journal};
@@ -21,7 +21,9 @@ use gx_view::derive::Buffer;
 
 use super::super::admit;
 use super::super::question::hand::{Hand, mark};
-use super::super::question::{Asked, Skip, any_card, condition, conditional, how, left, passive};
+use super::super::question::{
+    Asked, Skip, any_card, begin, condition, conditional, finish, how, left, passive,
+};
 use super::costs::{self, pick, tap};
 use super::potential::{chosen_ty, each as units, ways, yield_chosen};
 use super::{Ctx, FrameRef, GameStore, StepError};
@@ -48,6 +50,22 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     }
     let who = costs::who(cx, f, &ab);
     own(cx, who, &ab, a)
+}
+
+/// The payment of `ab` before it is begun, `who` its source and who activates it: its own cost, and
+/// `total` with the restricted mana it admits.
+pub(super) fn before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    who: pick::Who,
+    ab: &Ability<'_>,
+    (total, admit): (Pips, u128),
+) -> Result<Asked, Skip> {
+    let mut a = Asked::new();
+    begin(cx, who.0, &mut a)?;
+    a.set_total(total, admit);
+    own(cx, who, ab, &mut a)?;
+    finish(cx, who.0, None, &mut a)?;
+    Ok(a)
 }
 
 /// What the cost of `ab` takes besides mana.

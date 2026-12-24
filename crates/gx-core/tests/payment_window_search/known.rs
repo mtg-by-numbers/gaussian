@@ -18,11 +18,6 @@ pub const TWO: &[(u32, &str, &str)] = &[
          Delve HAVEN VAULT 1001*1, Delve SIEVE VAULT+B 2002*2, Delve VAULT LENS+B 0113*2",
     ),
     (
-        6938,
-        "DEAD play",
-        "Relic PEAT PEAT+B 3000*1, Relic PEAT WISP+r 0111*1",
-    ),
-    (
         6939,
         "DEAD sacrificing-source",
         "Convoke KILN BLOOM+B 2011*1, Convoke WITCH CENSER+r 0201*1, Delve KILN SIEVE+r 0111*1, \
@@ -45,11 +40,6 @@ pub const TWO: &[(u32, &str, &str)] = &[
          Delve PEAT LOOM 1001*2",
     ),
     (6406, "HIDDEN source", "Delve MOSS SEED+r 0041*1"),
-    (
-        6938,
-        "STUCK window",
-        "Relic PEAT PEAT+B 3000*1, Relic PEAT WISP+r 0111*1",
-    ),
 ];
 pub const TAPS: &[(u32, &str, &str)] = &[
     (
@@ -150,12 +140,12 @@ pub const TAPS: &[(u32, &str, &str)] = &[
         "Convoke BEACON BEACON NOVICE WISP 0022*10, Convoke NOVICE BEACON WISP PEAT+r 0022*2",
     ),
     (
-        6938,
+        6907,
         "STUCK window",
-        "Relic BEACON WISP HUSK WISP+r 1021*1, Relic HAVEN BEACON WISP NOVICE+r 2211*1, Relic \
-         MOSS BEACON MOSS WITCH+B 1020*2, Relic PEAT BEACON PEAT MOSS+B 1020*4, Relic PEAT MOSS \
-         CHOIR WITCH+r 1300*1, Relic WISP BEACON PEAT DOLL+B 1021*2, Relic WISP BEACON WITCH HUSK \
-         0211*2",
+        "Relic BEACON WISP HUSK WISP+r 1021*1, Relic HAVEN BEACON WISP NOVICE+r 2211*1, \
+         Relic MOSS BEACON MOSS WITCH+B 1020*2, Relic PEAT BEACON PEAT MOSS+B 1020*4, \
+         Relic PEAT MOSS CHOIR WITCH+r 1300*1, Relic WISP BEACON PEAT DOLL+B 1021*2, \
+         Relic WISP BEACON WITCH HUSK 0211*2",
     ),
 ];
 pub const THREE: &[(u32, &str, &str)] = &[
@@ -187,11 +177,6 @@ pub const THREE: &[(u32, &str, &str)] = &[
          Delve TOMB PRISM LEECH+B 3112*4, Delve TOMB SPIRE CAIRN 0102*2, \
          Delve TOMB WITCH HAVEN+B 3102*2, Delve VAULT VAULT SIEVE 0101*1, \
          Delve WITCH CHOIR TOMB 0302*1",
-    ),
-    (
-        6938,
-        "DEAD play",
-        "Relic NOVICE PRISM MOSS 0310*1",
     ),
     (6734, "DEAD sacrifice", "Delve DOLL BLOOM KILN 0211*2"),
     (
@@ -232,11 +217,6 @@ pub const THREE: &[(u32, &str, &str)] = &[
         "STUCK window",
         "Sacrifice LOOM SLUICE WISP+r 2010*2",
     ),
-    (
-        6938,
-        "STUCK window",
-        "Relic NOVICE PRISM MOSS 0310*2",
-    ),
 ];
 
 /// A source that turns one mana into one of any colour. Main lists the same losing answers.
@@ -245,11 +225,6 @@ pub const SWAPS: &[(u32, &str, &str)] = &[
         6939,
         "DEAD help",
         "Convoke MOSS SEED KEY 0031*2",
-    ),
-    (
-        6938,
-        "DEAD play",
-        "Relic MOSS PEAT KEY+r 0210*1",
     ),
     (
         6939,
@@ -274,27 +249,7 @@ pub const SWAPS: &[(u32, &str, &str)] = &[
          Plain KEY KEY SPIRE 0010*4, Sacrifice KEY CAIRN MOSS+B 2100*4, \
          Sacrifice KEY GROVE PEAT+B 2001*4",
     ),
-    (
-        6938,
-        "STUCK window",
-        "Relic MOSS PEAT KEY+r 0210*1",
-    ),
 ];
 /// Of abilities with a cost of their own: the plays no run of listed answers finishes.
 pub const OWN: &[(u32, &str, &str)] = &[
-    (
-        6734,
-        "QUIT window",
-        "Own(SelfSac+Tap) S_CRE NOVICE LENS PEAT+r 1201*2",
-    ),
-    (
-        7090,
-        "STRANDED play",
-        "Own(SelfSac+Tap) S_CRE NOVICE LENS PEAT+r 1201*1",
-    ),
-    (
-        7090,
-        "TRAPPED window",
-        "Own(SelfSac+Tap) S_CRE NOVICE LENS PEAT+r 1201*2",
-    ),
 ];

@@ -63,6 +63,9 @@ group! {
     TapPaidSourceGivenUpInside,
     /// A payment window that cannot be paid lists no way to give up (CR 601.2g broken).
     WayOutHidden,
+    /// The listing counts the creatures an ability's own cost has to tap as mana too, when it can do
+    /// without each of them alone (CR 118.3, 602.2b broken).
+    OwnTapLegUnreserved,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -86,6 +89,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TapPaidCountsForNothing, "tap-paid-counts-for-nothing"),
     (M::TapPaidSourceGivenUpInside, "tap-paid-source-given-up-inside"),
     (M::WayOutHidden, "pay-window-no-way-out"),
+    (M::OwnTapLegUnreserved, "act-tap-leg-unreserved"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -120,7 +124,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::OuterTapLegUnread,
         &["602.2b"],
-        &["an-ability-that-taps-a-creature-is-not-offered-when-its-mana-taps-them-all"],
+        &["a-source-that-is-sacrificed-first-is-not-tapped-for-the-mana-of-a-cost-that-taps-too"],
     ),
     (
         M::GivenSourceUnjudged,
@@ -205,6 +209,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g"],
         &["a-payment-is-given-up-after-the-creature-that-makes-the-other-colour-was-sacrificed-for-mana"],
     ),
+    (
+        M::OwnTapLegUnreserved,
+        &["118.3"],
+        &[
+            "two-creatures-that-make-the-mana-are-not-tapped-for-the-cost-too",
+            "a-creature-sacrificed-for-mana-is-not-tapped-for-the-cost",
+            "a-creature-is-not-counted-for-two-taps",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -228,4 +241,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TapPaidCountsForNothing, "gx-core::control::activate::costs"),
     (M::TapPaidSourceGivenUpInside, "gx-core::control::activate"),
     (M::WayOutHidden, "gx-core::control::pay"),
+    (M::OwnTapLegUnreserved, "gx-core::control::activate::afford::spared"),
 ];

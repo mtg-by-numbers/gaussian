@@ -1,0 +1,24 @@
+# CR 118.3, 601.2h: an ability costs {1} and the tap of an untapped creature. The only mana is a land's
+# "sacrifice a creature: add {G}", and there is one creature. Once it is sacrificed nothing is left to
+# tap for the cost: the ability cannot be activated.
+scenario a-creature-sacrificed-for-mana-is-not-tapped-for-the-cost
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost
+def "Tap Engine" artifact activated {1} "GAIN_LIFE ctx.controller, #3; RET" cost tap 1 "creature"
+def "Grove Pyre" land activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice 1 "creature"
+def "Plain Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Tap Engine" as @engine
+card p1 battlefield "Grove Pyre" as @pyre
+card p1 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @engine 0

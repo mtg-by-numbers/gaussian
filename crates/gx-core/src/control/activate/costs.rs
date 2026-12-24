@@ -83,9 +83,9 @@ pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use loyalty::{cant as cant_loyalty, counters as loyalty_counters};
 pub(super) use moved::removes_self;
 use moved::sacrifice;
-pub(super) use pick::{Who, each_unordered, x_window};
+pub(super) use pick::{Who, each_unordered, needs_candidates, x_window};
 pub(in crate::control) use pick::{cant_give, gives_watched};
-use pick::{chosen, each, fit_set, fits, needs_candidates, pool_ok};
+use pick::{chosen, each, fit_set, fits, pool_ok};
 pub(super) use requires::stays_off;
 pub(super) use tap::{Crew, crew_payable};
 
