@@ -195,6 +195,29 @@ impl Active {
         Ok(())
     }
 
+    /// The rows, a bit each, that make the spell cost more once however many targets pass, and
+    /// have not for the hits `had` (CR 601.2f).
+    pub(super) fn adds_once(&self, prog: &dyn Program, had: &Hits) -> u32 {
+        let rows = self.targeting(prog).into_iter().zip(had).zip(0..);
+        rows.filter(|((m, h), _)| {
+            **h == 0 && m.is_some_and(|m| m.flags & flag::INCREASE != 0 && once(m.flags))
+        })
+        .fold(0, |out, (_, r)| out | 1u32 << r)
+    }
+
+    /// What the rows in `rows`, a bit each, change in the cost, each once.
+    pub(super) fn rows_add(&self, prog: &dyn Program, rows: u32) -> Delta {
+        let mut d = Delta::NONE;
+        for ((m, row), r) in self.targeting(prog).into_iter().zip(&self.rows).zip(0..) {
+            // As [`Self::added_by`] counts a row.
+            let both = flag::OTHER | flag::INCREASE;
+            if let Some(m) = m.filter(|m| rows >> r & 1 != 0 && m.flags & both != both) {
+                super::typed::add_mod_pips(m, row.scale, (&mut d.more, &mut d.less, &mut d.only));
+            }
+        }
+        d
+    }
+
     /// What the target `r` would change in the cost of a spell whose other targets give `before`
     /// (CR 601.2f): what [`Active::apply`] adds for the hits that are new, so nothing for a row
     /// that applies once and has; and the hits with it. An increase that spares its own source

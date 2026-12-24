@@ -1,0 +1,60 @@
+# A real {X}{U} spell needs X targets (049e9963-1b74-476f-9a81-dbfae543e1c5). Each of three
+# creatures with flying makes it cost {2} more for each of two of them
+# (aab55af7-8084-47b6-910f-75a75a6313a4), and the third, a commander, {3} more
+# (ddf38a32-302a-4658-9eaf-b813ebe275c9). So X = 2 costs eleven mana without the commander and
+# fourteen with it. With eleven the commander is no target, though it alone would add only seven (CR
+# 601.2c, 601.2f, 601.2h).
+scenario a-real-x-target-spell-leaves-out-a-target-that-leaves-too-little-for-the-next
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost target x oracle multiplayer
+def "Card Familiar" oracle ddf38a32-302a-4658-9eaf-b813ebe275c9
+def "Card Taxer" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card Grid" oracle 049e9963-1b74-476f-9a81-dbfae543e1c5
+
+[setup]
+card p1 battlefield "Card Familiar" commander as @c
+card p1 battlefield "Card Taxer" as @a
+card p1 battlefield "Card Taxer" as @b
+card p2 hand "Card Grid" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+mana p2 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}
+
+[actions]
+p2 cast @h0
+
+[expect]
+decision p2 choose
+offered amount 2
+not-offered amount 3
+
+[actions]
+p2 choose 2
+
+[expect]
+decision p2 choose
+offered target @a
+offered target @b
+not-offered target @c
+
+[actions]
+p2 choose target @a
+
+[expect]
+decision p2 choose
+offered target @b
+not-offered target @c
+
+[actions]
+p2 choose target @b
+
+[expect]
+zone @h0 stack
+pool p2 0

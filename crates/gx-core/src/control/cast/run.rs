@@ -49,6 +49,7 @@ use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
+use super::costmods::taxed::{Set, holds, number};
 use super::{
     CURSOR, Ctx, Decision, DecisionKind, FrameRef, GameStore, StepError, X_AT, candidates,
 };
@@ -378,12 +379,23 @@ fn taken<G: EmitStore + ?Sized>(
     (out, k)
 }
 
-/// Lists the candidates of pick `i` of `run` (CR 601.2c): the word's legal
-/// targets but those an earlier pick took.
+/// [`list_but`] that leaves out no candidate for its cost.
 pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (o, run, i): (ObjRef, &Run, usize),
     (spec, by_source): (&Target, (u8, u32)),
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    list_but(cx, (o, run, i), (spec, by_source), &None, sink)
+}
+
+/// Lists the candidates of pick `i` of `run` (CR 601.2c): the word's legal
+/// targets but those an earlier pick took and those in `out`.
+fn list_but<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, run, i): (ObjRef, &Run, usize),
+    (spec, by_source): (&Target, (u8, u32)),
+    out: &Option<Set>,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     // CR 601.2c, 115.1d: an "up to X" or "any number" word may stop at any pick.
@@ -406,7 +418,7 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             .iter()
             .take(n)
             .any(|&v| ObjRef::from_u32(v).slot as u32 + OBJECT == c);
-        if !dup {
+        if !dup && !holds(out, c) {
             listed |= live == Some(c);
             sink.push(code(class::CHOOSE, c));
         }
@@ -647,7 +659,8 @@ pub(crate) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         }
         let spec = spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
         let by = super::controller(cx.g, o);
-        return list(cx, (o, &run, i), (spec, (by, 0)), sink);
+        let out = number::refused(cx, f, (o, &spell), (&run, i))?;
+        return list_but(cx, (o, &run, i), (spec, (by, 0)), &out, sink);
     }
     super::enumerate(cx, f, kind, sink)
 }

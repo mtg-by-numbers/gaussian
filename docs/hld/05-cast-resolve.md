@@ -1574,8 +1574,7 @@ place is read alone: one whose every object adds a cost that cannot be paid hide
 at once, also when the choices are more than are tried. A player adds nothing, and is no target
 of a place that asks for another than the one that has it (115.3). An X of an alternative cost
 changes what is given up for it and not the total (118.9d), unless a modifier reads the mana
-value. Still as before in the listing: a number of targets chosen first, and an alternative cost
-beside a target that reads X. CR
+value. Still as before in the listing: an alternative cost beside a target that reads X. CR
 601.2a, 601.2b, 601.2c, 601.2f, 601.2h.
 
 Inside the cast the same search is asked at each announcement before the targets
@@ -1586,6 +1585,16 @@ When that would leave out every choice, all are listed. An announced X counts in
 value (CR 202.3e), so where a cost modifier reads that of a spell with `{X}` a higher X can
 cost less: the listing and the choice of X then ask at each X ("X max"), and another decision
 before X is answered does not ask (`Active::by_value`).
+
+A word that needs X targets (`Program::target_counts`; #7049) takes them all at one price
+(`taxed::number`): the X objects that add the least, once for each set of the effects that apply
+once, with the objects that bring no other such effect. Each sum is a lower bound and one of them is
+met, so an X is left out only when no X targets can be paid for, and with it every higher one. In
+the listing X = 0 needs none of them. At a target decision of such a word, also past eight places
+(`cast::run`), a target is left out when it and the least the targets after it add cannot be paid;
+a word with no minimum counts none after it. A target that adds a coloured cost, and a permanent or
+the spell itself that takes something off for a target, are not told, and nothing is left out.
+CR 107.3a, 601.2c, 601.2f, 601.2h.
 
 #### Total cost (601.2f)
 
