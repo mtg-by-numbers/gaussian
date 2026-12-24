@@ -1,0 +1,29 @@
+# Four seats. A real creature (Oracle id 2ceac1be-32ab-4a04-ade3-852926a5ca45)
+# lets its controller cast Dragon spells from the top of their library. The top card
+# is a real Dragon with morph (Oracle id 10796fe6-edf8-427b-986c-e7666a72ec8d) and
+# its controller could pay either cost. At its printed cost it is a Dragon spell and
+# is offered; face down it has no subtypes, so the permission doesn't cover it and
+# that cast is not offered (CR 601.3e).
+scenario a-real-dragon-spell-permission-does-not-cast-a-dragon-from-the-top-face-down
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag faces cast zones oracle multiplayer
+def "Card A" oracle 2ceac1be-32ab-4a04-ade3-852926a5ca45
+def "Card B" oracle 10796fe6-edf8-427b-986c-e7666a72ec8d
+
+[setup]
+card p1 battlefield "Card A"
+card p1 library "Card B" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{R}{R}{R}{R}{R}
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @top top
+not-offered cast @top as face-down

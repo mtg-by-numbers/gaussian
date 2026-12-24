@@ -1,0 +1,45 @@
+# Four seats. A real creature (Oracle id 4f890d42-e4f1-4eed-aa6c-718865de8927)
+# lets its controller cast creature spells from the top of their library, and the
+# top card is a real land card with disguise (Oracle id
+# 7a30316b-dcd5-4a4b-b959-eecde7ca92e7). Whether the card may be cast is judged by
+# the characteristics it is cast with (CR 601.3e): face down it is a creature
+# spell, so the permission covers it, though the card itself is a land and no
+# creature. The permission lets nobody play the land.
+scenario a-real-creature-spell-permission-casts-a-disguise-land-from-the-top-face-down
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag faces cast zones oracle multiplayer
+def "Card A" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Card B" oracle 7a30316b-dcd5-4a4b-b959-eecde7ca92e7
+
+[setup]
+card p1 battlefield "Card A"
+card p1 library "Card B" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @land as face-down
+not-playable @land
+
+[actions]
+p1 cast @land as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land battlefield
+face-down @land
+stats @land 2 2
+not-type @land land
+pool p1 0
+lands-played p1 0
