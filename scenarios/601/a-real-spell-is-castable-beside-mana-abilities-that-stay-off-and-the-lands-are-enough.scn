@@ -1,0 +1,32 @@
+# A real {R} spell takes a white or blue creature (0324941f-484c-4656-8d1c-66e919c2bc7c). The only
+# one makes such a spell cost {2} more (aab55af7-8084-47b6-910f-75a75a6313a4): three mana, and its
+# caster has three lands. A creature makes mana only with a level counter
+# (a011aefe-5853-4435-b686-179e931ba897), and it has none. Another land makes a color that a land of
+# an opponent could produce (27b047e3-0d41-45e2-98e9-9391d7923a1e), and they have no land. To tap a
+# land for mana puts no counter on anything and gives an opponent no land (CR 106.7, 602.5b,
+# 711.2a). The three lands pay for it (CR 601.2g).
+scenario a-real-spell-is-castable-beside-mana-abilities-that-stay-off-and-the-lands-are-enough
+cites 601.2f 106.7
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost mana oracle
+def "Card Taxer" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card Bolt" oracle 0324941f-484c-4656-8d1c-66e919c2bc7c
+def "Card Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card Elder" oracle a011aefe-5853-4435-b686-179e931ba897
+def "Card Mirror" oracle 27b047e3-0d41-45e2-98e9-9391d7923a1e
+
+[setup]
+card p1 battlefield "Card Land" x 3
+card p1 battlefield "Card Elder"
+card p1 battlefield "Card Mirror"
+card p2 battlefield "Card Taxer"
+card p1 hand "Card Bolt" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0

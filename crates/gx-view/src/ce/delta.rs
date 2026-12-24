@@ -723,3 +723,22 @@ pub(super) fn status_scoped(prog: &dyn Program, ents: &[u8], n: usize) -> (bool,
         )
     })
 }
+
+/// Whether an effect that sets [`status_scoped`](super::status_scoped) hangs on what is tapped, not
+/// only on what attacks or blocks (CR 506.4, 611.3a). A granted static counts: its own condition or
+/// filter is not looked at.
+#[cold]
+#[inline(never)]
+pub fn tap_scoped(v: &derive::View<'_>, prog: &dyn Program) -> bool {
+    use crate::ce::part::COUNT_UNTAPPED;
+    let reads = |f: &ProgFilter| f.self_reads & gx_state::event::facet::TAPPED != 0;
+    super::entries(v)
+        .filter(|e| e.record == NO_RECORD)
+        .any(|e| {
+            let taps = |p: Part| {
+                p.op == Op::GrantStatic || p.op.is_pt_count() && p.arg & COUNT_UNTAPPED != 0
+            };
+            prog.part(e.routine, e.part).is_some_and(taps)
+                || prog.part_filter(e.routine, e.part).is_some_and(reads)
+        })
+}

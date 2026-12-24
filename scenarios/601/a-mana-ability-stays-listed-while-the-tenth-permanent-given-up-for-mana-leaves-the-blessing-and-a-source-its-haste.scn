@@ -1,0 +1,46 @@
+# A spell costs {R}{G}, and a source has an ability that adds red and one that adds green. p1 has
+# the city's blessing and ten permanents, and one of them is sacrificed for {R}. The blessing stays
+# for the rest of the game (CR 702.131a, 702.131c), so a creature that came this turn keeps the
+# haste that it has only with the blessing, and adds the green. So to add red with the first source
+# is a way to pay for the spell, and it is listed.
+scenario a-mana-ability-stays-listed-while-the-tenth-permanent-given-up-for-mana-leaves-the-blessing-and-a-source-its-haste
+cites 601.2g 611.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana keywords
+def "Twin Glass" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Stand-in Runner" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "The Spell" sorcery cost {R}{G} does "RET"
+def "Stand-in Ember" creature 1/1 cost {R} activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} cost sacrifice this
+def "Stand-in Stone" artifact
+def "Stand-in Herald" enchantment static grant haste your-creatures while-citys-blessing
+
+[setup]
+designate p1 citys-blessing
+card p1 battlefield "Stand-in Herald"
+card p1 battlefield "Stand-in Ember" as @tenth
+card p1 battlefield "Stand-in Stone" x 6
+card p1 battlefield "Stand-in Runner" sick as @runner
+card p1 battlefield "Twin Glass" as @glass
+card p1 hand "The Spell" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+offered activate @glass 0
+offered activate @glass 1
+
+[actions]
+p1 activate @glass ability 0
+p1 activate @tenth ability 0
+p1 activate @runner ability 0
+
+[expect]
+zone @h0 stack
