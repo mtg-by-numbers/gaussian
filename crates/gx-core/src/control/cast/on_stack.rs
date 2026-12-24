@@ -120,11 +120,8 @@ pub(super) fn judged<
     // The listing also asks the test with the card in the hand, and refuses a
     // cast that fails it (`castable::printed`): the stack's answer decides only
     // a cast that passes it, so one that fails it is not tried (CR 601.2c).
-    let in_hand = if CASTING && skip != 0 {
-        candidates::targets_skip(cx, spell, slot, seat, skip)?
-    } else {
-        candidates::targets_feasible(cx, spell, slot, seat)?
-    };
+    let skip = if CASTING { skip } else { 0 };
+    let in_hand = candidates::feasible_at_some_x(cx, spell, slot, seat, skip)?;
     if !in_hand {
         return Ok(true);
     }
@@ -134,10 +131,8 @@ pub(super) fn judged<
     let ok = moved.and_then(|moved| {
         if !moved {
             Ok(true)
-        } else if CASTING && skip != 0 {
-            candidates::targets_skip(cx, spell, slot, seat, skip)
         } else {
-            candidates::targets_feasible(cx, spell, slot, seat)
+            candidates::feasible_at_some_x(cx, spell, slot, seat, skip)
         }
     });
     crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;

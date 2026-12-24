@@ -398,3 +398,28 @@ fn granted_chosen_colour_and_type_read_granter_mark() {
     assert_eq!(entry(&b.d, bear).granted, 0);
     assert!(!protected(&b.d, bear, gob) && same_as_rebuild(&b.g, &b.d, &mut b.w));
 }
+
+/// CR 702.16a, 202.3e: a granted quality that compares a mana value, plain or with the
+/// granter's choice, is one the X of a spell can change; any other quality is not.
+#[test]
+fn a_granted_mana_value_is_told_from_other_qualities() {
+    let value = Prog {
+        artifacts: atom_filter(atom::MANA_VALUE, 3),
+        chosen_type: atom_filter(atom::MANA_VALUE, 3),
+    };
+    for (granter, attached) in [(CARD_VEIL, true), (CARD_CHOSEN_TY, false)] {
+        let mut b = board();
+        let by = |b: &Board, p: &Prog| {
+            chars::protected_by_value(p, b.d.view().chars_spill, &entry(&b.d, b.bear.slot.into()))
+        };
+        pull_all(&b.g, &mut b.d, &mut b.w);
+        assert!(!by(&b, &value), "nothing granted yet");
+        let from = create(&mut b.g, &mut b.d, 3, granter, 0);
+        if attached {
+            attach_to(&mut b.g, &mut b.d, from, b.bear);
+        }
+        pull_all(&b.g, &mut b.d, &mut b.w);
+        assert!(by(&b, &value), "a mana value granted by {granter}");
+        assert!(!by(&b, &Prog::new()), "another quality granted by {granter}");
+    }
+}

@@ -133,8 +133,9 @@ pub(in crate::control::cast) fn announce<
     // price) cannot be completed and is reversed.
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
     let alt = fl & flag::ALT != 0;
+    let free = fl & flag::FREE != 0 || super::exile_permit::paid_two(cx.g, o.slot);
     if x::needs(cx, spell, o.slot, alt)
-        && !x::completable(cx, spell, (o.slot, seat, 0), (fl & flag::FREE != 0, alt))?
+        && !x::completable(cx, spell, (o.slot, seat, 0), (free, alt))?
     {
         return crate::control::cast::abandon(cx, f).map(Some);
     }

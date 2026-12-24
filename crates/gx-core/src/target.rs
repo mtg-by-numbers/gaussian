@@ -609,6 +609,8 @@ fn filter_protection_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let Some((mut src, obj)) = source_entry(cx, q)? else {
         return Ok(false);
     };
+    // CR 202.3e: the X supposed for the spell counts, though none is announced yet.
+    src.mana_value = src.mana_value.saturating_add(cx.x_value);
     // CR 601.2a, 702.16b: the card to be cast is a spell once on the stack.
     if proposed_spell {
         src.signature = (u128::from_le_bytes(src.signature)

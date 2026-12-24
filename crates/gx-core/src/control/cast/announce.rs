@@ -589,7 +589,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     // Cast without paying its mana cost: X is 0 (CR 107.3b, 118.9; F24).
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
-    if fl & flag::FREE != 0 {
+    if fl & flag::FREE != 0 || super::origin::exile_permit::paid_two(cx.g, o.slot) {
         return Ok(0);
     }
     // CR 107.3a, 107.3b, 118.9: an alternative cost replaces the mana cost, so

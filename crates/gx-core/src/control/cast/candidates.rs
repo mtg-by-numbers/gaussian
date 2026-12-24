@@ -445,6 +445,24 @@ pub(crate) fn seats_only(spell: &gx_prog::spell::Spell<'_>) -> bool {
             .all(|t| t.zones == 0 && t.filter.needs & (needs::X | needs::TARGETS) == 0)
 }
 
+/// Whether `spell`'s targets can be chosen at some X (CR 601.2b, 601.2c): as
+/// [`targets_skip`] judges them at X = 0, or at an X that raises the spell's mana value
+/// past a protection that forbids every target there (CR 202.3e, 702.16b).
+pub(crate) fn feasible_at_some_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &gx_prog::spell::Spell<'_>,
+    slot: u16,
+    seat: u8,
+    skip: u8,
+) -> Result<bool, StepError> {
+    let at_zero = if skip != 0 {
+        targets_skip(cx, spell, slot, seat, skip)?
+    } else {
+        targets_feasible(cx, spell, slot, seat)?
+    };
+    Ok(at_zero || spell.x != 0 && feasible::x::raised(cx, spell, (slot, seat, 0), false)?)
+}
+
 /// [`targets_feasible`] for a listing that goes on to price the spell (CR
 /// 601.2b, 601.2c, 601.2f, 734): on success `spell`'s generic cost is raised
 /// by the least X that leaves every X-reading target a legal candidate, so
@@ -463,12 +481,8 @@ pub(crate) fn feasible_priced<
     seat: u8,
     skip: u8,
 ) -> Result<bool, StepError> {
-    let ok = if CASTING && skip != 0 {
-        targets_skip(cx, spell, slot, seat, skip)?
-    } else {
-        targets_feasible(cx, spell, slot, seat)?
-    };
-    if !ok {
+    let skip = if CASTING { skip } else { 0 };
+    if !feasible_at_some_x(cx, spell, slot, seat, skip)? {
         return Ok(false);
     }
     // A spell with no {X} announces X = 0 (CR 107.3), which the castability
@@ -490,7 +504,8 @@ pub(crate) fn feasible_branch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 ) -> Result<bool, StepError> {
     if mode == 2 {
         return Ok(
-            feasible_loop::<_, _, _, _, false, true>(cx, spell, slot, seat, 0)?
+            (feasible_loop::<_, _, _, _, false, true>(cx, spell, slot, seat, 0)?
+                || spell.x != 0 && feasible::x::raised(cx, spell, (slot, seat, 0), true)?)
                 && ((spell.x == 0 && feasible::x::leg(cx.g, cx.env.derive.prog, slot).is_none())
                     || priced_x::<_, _, _, _, true>(cx, spell, slot, seat)?),
         );
@@ -500,6 +515,10 @@ pub(crate) fn feasible_branch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     } else {
         0
     };
+    // CR 107.3b, 118.9: at an alternative cost X is 0, so no higher X finds a target.
+    if mode == 1 && spell.x != 0 && feasible::x::moves(cx, spell, slot)? {
+        return targets_skip(cx, spell, slot, seat, skip);
+    }
     feasible_priced::<_, _, _, _, true>(cx, spell, slot, seat, skip)
 }
 

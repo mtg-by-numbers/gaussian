@@ -706,13 +706,12 @@ pub(super) fn copy_again<
         memo.seats_only = Some((card, face));
         return Ok(true);
     }
-    if CASTING {
-        let skip = origin::inactive_alt_mask_for(prog, card, face, false);
-        if skip != 0 {
-            return super::candidates::targets_skip(cx, &spell, slot, seat, skip);
-        }
-    }
-    super::candidates::targets_feasible(cx, &spell, slot, seat)
+    let skip = if CASTING {
+        origin::inactive_alt_mask_for(prog, card, face, false)
+    } else {
+        0
+    };
+    super::candidates::feasible_at_some_x(cx, &spell, slot, seat, skip)
 }
 
 #[cfg(test)]

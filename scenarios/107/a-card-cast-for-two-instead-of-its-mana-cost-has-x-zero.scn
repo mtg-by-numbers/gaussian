@@ -1,0 +1,64 @@
+# A creature with {X} in its mana cost and a +1/+1 counter for each X is exiled, and its owner
+# may cast it for {2} instead of its mana cost (CR 118.9, 701.65a). The cost paid has no
+# {X}, so X is 0 whatever mana is left (CR 107.3b): 0 is the only value offered, and the
+# creature enters with no counter. The same card cast from the hand for its mana cost asks
+# for X as before (107.3a).
+scenario a-card-cast-for-two-instead-of-its-mana-cost-has-x-zero
+cites 107.3b
+source cr-rule 107.3b
+seats 2
+format duel
+tag oracle
+def "Stand-in A" oracle 70564c3a-858f-498e-8b92-acb3ca54ae7e
+def "Stand-in B" oracle 6f498ff7-38c9-44ea-9cb5-994a003825ee
+
+[setup]
+card p1 hand "Stand-in A" as @m
+card p1 battlefield "Stand-in B" counter +1/+1 1 as @p
+card p1 hand "Stand-in B" as @h
+mana p1 {3}{W}{W}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p1 choose @p
+p1 pass
+p2 pass
+
+[expect]
+zone @p exile
+
+[actions]
+p1 cast @h
+
+[expect]
+offered mode 1
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+
+[expect]
+counter @h +1/+1 1
+
+[actions]
+p1 cast @p face 6 as impulse
+
+[expect]
+not-offered mode 1
+
+[actions]
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+zone @p battlefield
+pool p1 2
+counter @p +1/+1 0
