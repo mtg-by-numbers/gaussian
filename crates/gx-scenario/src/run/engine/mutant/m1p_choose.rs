@@ -21,6 +21,10 @@ group! {
     /// A read of the cards a discard left also tests the graveyard, so a card a
     /// replacement sent to exile is not counted (wrong, CR 701.9c, 400.7j).
     DiscardThisWayReadsGraveyard,
+    /// A count of the cards discarded, milled or exiled this way is made as its
+    /// own instruction runs, so a card an instruction between moved on is not
+    /// counted (wrong, CR 608.2i).
+    ThisWayReadAfterLaterMoves,
     /// A pump amount computed from a negative number stays negative: "gets
     /// +X/+X where X is its power" subtracts when the power is below 0
     /// (wrong, CR 107.1b).
@@ -55,6 +59,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-discard-replaced-to-exile-is-found-by-this-way"],
     ),
     (
+        M::ThisWayReadAfterLaterMoves,
+        &["608.2i"],
+        &[
+            "a-card-discarded-this-way-counts-after-dredge-returns-it",
+            "two-cards-discarded-this-way-count-after-both-dredge-back",
+            "a-land-discarded-this-way-is-no-nonland-card-after-dredge",
+            "a-land-discarded-this-way-draws-again-after-dredge-returns-it",
+            "a-pirate-exiled-this-way-is-read-after-its-return",
+        ],
+    ),
+    (
         M::PumpAmountKeepsNegative,
         &["107.1b"],
         &["a-negative-x-in-a-pump-is-zero"],
@@ -67,6 +82,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SacrificeAnyPicksOne, "gx-compile::routine::sacrifice_any"),
     (M::DiscardThisWayNoCause, "gx-compile::routine::discard_this_way"),
     (M::DiscardThisWayReadsGraveyard, "gx-compile::routine::sacrifice"),
+    (M::ThisWayReadAfterLaterMoves, "gx-compile::routine::look_back"),
     (M::PumpAmountKeepsNegative, "gx-compile::effects::dynamic"),
 ];
 
@@ -78,6 +94,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::SacrificeAnyPicksOne => "sacrifice-any-one",
         M::DiscardThisWayNoCause => "discard-this-way-no-cause",
         M::DiscardThisWayReadsGraveyard => "discard-this-way-reads-graveyard",
+        M::ThisWayReadAfterLaterMoves => "this-way-read-after-later-moves",
         M::PumpAmountKeepsNegative => "pump-amount-keeps-negative",
     }
 }

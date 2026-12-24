@@ -1,0 +1,50 @@
+# Four seats. A real planeswalker's first loyalty ability (Oracle id
+# 38a55562-1e2d-4240-9454-219a4a25d38d): discard a card, draw a card, then draw
+# one more if a land card was discarded that way. The land discarded has dredge
+# 2 (Oracle id cdc4048a-73ec-4ec1-a179-2b36c397bf1a) and replaces the first draw
+# (CR 702.52a). It is in the hand when the "if" is read, but it was discarded
+# (CR 608.2i), so the second card is drawn: two cards milled, one drawn.
+scenario a-land-discarded-this-way-draws-again-after-dredge-returns-it
+cites 608.2i 702.52a
+source cr-rule 608.2i
+seats 4
+format commander
+tag discard draw replace loyalty oracle multiplayer
+def "Stage Walker" oracle 38a55562-1e2d-4240-9454-219a4a25d38d
+def "Stage Dredge Land" oracle cdc4048a-73ec-4ec1-a179-2b36c397bf1a
+
+[setup]
+card p1 battlefield "Stage Walker" as @walker counter loyalty 5
+card p1 hand "Stage Dredge Land" as @land
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @land
+
+[expect]
+zone @land graveyard
+decision p1 choose
+
+[actions]
+p1 choose @land
+
+[expect]
+zone @land hand
+count p1 hand 2
+count p1 library 5
+count p1 graveyard 2

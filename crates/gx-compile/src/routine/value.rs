@@ -147,7 +147,27 @@ fn count_filter_ref(c: &mut Compiled, f: &Filter, t: &mut Text<'_>) -> Result<St
     }
 }
 
+/// `Count(MovedWhere(k, f))`: how many cards effect `k` moved, or the one it drew, pass `f`.
+fn moved_where(k: u8, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    // A nested body's effects all carry its top-level effect's index
+    // (`this_way.at`): a move recorded at `k` is the later one, and a draw at
+    // the same index ("draw, then discard") is not read (CR 608.2c).
+    // Mutant: the draw is read even when a move is recorded at `k`.
+    let moved = t.this_way.moves.iter().any(|m| m.0 == usize::from(k))
+        && !crate::toggle::on("recruit-reads-the-draw");
+    if let Some(reg) = sacrifice::drawn_reg(k, t).filter(|_| !moved) {
+        let f = filter_ref(c, f, t.st)?;
+        let yes = t.reg()?;
+        t.lines.push(format!("TEST r{yes}, {f}, r{reg}"));
+        return Ok(format!("r{yes}"));
+    }
+    super::mill_this_way::count(k, f, c, t)
+}
+
 pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    if let Some(r) = super::look_back::kept(v, t) {
+        return Ok(r);
+    }
     match v {
         Value::Fixed(n) => u16::try_from(*n)
             .map(|n| format!("#{n}"))
@@ -164,20 +184,7 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
                 return super::mill_this_way::read_before(None, *k, f, c, t);
             }
             if let ObjSet::MovedWhere(k, f) = &**s {
-                // A nested body's effects all carry its top-level effect's index
-                // (`this_way.at`): a move recorded at `k` is the later one, and
-                // a draw at the same index ("draw, then discard") is not read
-                // (CR 608.2c).
-                // Mutant: the draw is read even when a move is recorded at `k`.
-                let moved = t.this_way.moves.iter().any(|m| m.0 == usize::from(*k))
-                    && !crate::toggle::on("recruit-reads-the-draw");
-                if let Some(reg) = sacrifice::drawn_reg(*k, t).filter(|_| !moved) {
-                    let f = filter_ref(c, f, t.st)?;
-                    let yes = t.reg()?;
-                    t.lines.push(format!("TEST r{yes}, {f}, r{reg}"));
-                    return Ok(format!("r{yes}"));
-                }
-                return super::mill_this_way::count(*k, f, c, t);
+                return moved_where(*k, f, c, t);
             }
             // CR 603.7c: a delayed trigger that holds cards counts the ones it still holds, as the
             // group of its own event.
