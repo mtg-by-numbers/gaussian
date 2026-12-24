@@ -521,6 +521,28 @@ pub(super) fn keep_by_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     Ok(true)
 }
 
+/// CR 707.10c: a place of a copy's new targets for which nothing is listed keeps
+/// what it has, and the cursor moves on. False (no change) for a frame that does not
+/// choose new targets.
+#[cold]
+pub(in crate::control) fn keep_unlisted<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<bool, StepError> {
+    let at = f.at as usize;
+    if f.pc != stage::TARGETS || !renews_targets(cx, at) {
+        return Ok(false);
+    }
+    let i = cx.read(at + super::CURSOR, 1);
+    cx.set(at + super::CURSOR, 1, i + 1)?;
+    Ok(true)
+}
+
 /// CR 707.10c, 115.7d: `DONE` answers target `i` of `o` as keeping the target
 /// it has, and the next place is asked, when the frame at `at` chooses new
 /// targets and the target is not listed: it is not legal. At an "up to" place

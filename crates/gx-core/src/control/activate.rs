@@ -657,6 +657,16 @@ fn abandon<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Flow::Continue)
 }
 
+/// Takes back the activation of the frame at `f` (CR 602.2, 734.1).
+#[cold]
+pub(super) fn take_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    let no_stack = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::NO_STACK != 0;
+    abandon(cx, f, no_stack).map(|_| ())
+}
+
 /// Whether an `Activate` frame pays under an undo mark: every stack
 /// ability's, and a mana ability's with cost parts ([`flag::MARKED`]).
 fn marked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

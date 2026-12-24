@@ -78,6 +78,15 @@ fn every_scenario_dry_runs_and_the_ledger_builds() {
     assert_eq!(tsv.lines().count(), rows.len() + 1);
 }
 
+/// No scenario meets a question with no answer, posed or ended by the engine's net: what
+/// led to it offered a play that cannot be finished (CR 601.2, 734.1). A debug build only
+/// (`gx_core::control::monitor::LIVE`).
+#[test]
+fn no_scenario_meets_a_question_with_no_answer() {
+    let met = runs::unanswerable();
+    assert!(met.is_empty(), "\n{}", met.join("\n"));
+}
+
 /// Every scenario passes on gaussian or stops at a statement it cannot run
 /// yet (not-impl), never fails; every id a passing scenario proves (a
 /// mutation naming it makes the scenario fail on an `[expect]` fact,

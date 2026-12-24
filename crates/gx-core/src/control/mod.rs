@@ -125,6 +125,7 @@ pub const fn derive_error(e: gx_view::derive::DeriveError) -> StepError {
 
 mod cast_asks;
 mod errmap;
+mod no_answer;
 mod resume_frame;
 pub use cast_asks::CAST_REPEAT_LIMIT;
 pub use errmap::{act_error, exec_error};
@@ -729,6 +730,10 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         Some(n) => n,
         None => legal::try_fill(cx, top, ask.kind)?,
     };
+    // CR 601.2, 603.3d, 734.1: what cannot be finished is ended, not asked.
+    if n == 0 && no_answer::end(cx, top)? {
+        return Ok(());
+    }
     let count = errmap::list_count(n)?;
     let (a, b) = set_decision(ask.seat, ask.answerer, ask.kind as u8, 0, top.at, count);
     cx.emit_with(&Event::new(K::SetDecision, 0).with_a(a).with_b(b), &[])?;

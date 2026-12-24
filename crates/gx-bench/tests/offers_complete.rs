@@ -334,12 +334,19 @@ const LIMITS: &[(&str, u64, Limit, u32)] = &[
     ("herd", 57, Limit::Walks, 6653),
 ];
 
-/// Fails when a board of `set` reaches a limit that is not in [`LIMITS`], or when a line of it is
-/// no longer reached: the list only shrinks. A release build counts no limit.
+/// Fails when a board of `set` or a copy played on from it met a question with no answer
+/// (clauses 1 and 3 of `R-OFF-4`: posed, or ended by the engine's net; CR 601.2, 734.1), and
+/// when it reaches a limit that is not in [`LIMITS`] or no longer reaches one that is: that list
+/// only shrinks. What the tool itself begins without a listing (`forced`) may have no answer. A
+/// release build notes neither.
 fn check_limits(set: &str, b: &Boards) {
     if !cfg!(debug_assertions) {
         return;
     }
+    let empty = |k: &str| k.starts_with("R-OFF-4/1 ") || k.starts_with("R-OFF-4/3 ");
+    let empty: Vec<_> = b.monitors.found.iter().filter(|(k, _)| empty(k) && !k.ends_with(" forced")).collect();
+    let empty: Vec<_> = empty.iter().map(|(k, s)| (k, s.seed, s.detail)).collect();
+    assert!(empty.is_empty(), "{set}: a question with no answer (clause, seed, frame): {empty:?}");
     let known: Vec<(u64, Limit)> = LIMITS.iter().filter(|k| k.0 == set).map(|k| (k.1, k.2)).collect();
     let new: Vec<_> = b.limits.iter().filter(|l| !known.contains(l)).collect();
     let gone: Vec<_> = known.iter().filter(|k| !b.limits.contains(k)).collect();
