@@ -2714,6 +2714,25 @@ fn only_the_known_land_is_taken_out_of_the_legend_rule() {
     assert_eq!(worked_round_line(3, 7, 6129, 1, 160), "J\t3\t7\t6129\t1\t160");
 }
 
+/// #6130: one generic mana is added for the card of that issue, and only while partner B's cost is exactly one short: a cost
+/// it has put right, or got wrong in another way, is taken as it is, and so is every other card's.
+#[test]
+fn only_the_known_creature_costs_one_generic_more() {
+    let creature = KNOWN_FAULTS.iter().find(|f| f.issue == 6130).unwrap().card;
+    let black = [0, 0, 2, 0, 0, 0];
+    assert_eq!(generic_short(creature, 3, &black), 1);
+    for (card, generic, symbols) in [
+        (creature, 4, black),
+        (creature, 2, black),
+        (creature, 3, [0, 0, 1, 0, 0, 0]),
+        (creature, 3, [0, 0, 2, 0, 0, 1]),
+        (card_name_key("Some Creature"), 3, black),
+        (KNOWN_FAULTS[0].card, 3, black),
+    ] {
+        assert_eq!(generic_short(card, generic, &symbols), 0, "{generic} {symbols:?}");
+    }
+}
+
 /// #6122: a play taken back is one `T` line that says who took it back and what was asked in between; a play that was
 /// made writes nothing.
 #[test]

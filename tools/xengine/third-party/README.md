@@ -116,7 +116,9 @@ With `--trace-verbose` a cast or activation that is taken back is a `T` record a
 A fault of partner B's own card data is worked round only for the card `canon_map::KNOWN_FAULTS` names (by a hash of its name; the
 Oracle id is the issue's row of `parity/game-labels.tsv`), and each use is a `J` record. #6129: the legend rule asked over
 copies of a land that is not legendary is answered with no decision; partner B still puts the other copy into the graveyard,
-so the boards differ from there on.
+so the boards differ from there on. #6130: a creature whose cost is one generic mana under the printed one is offered at the
+printed cost; partner B still asks its own cost when it is cast, so one source fewer is tapped there. `--check` writes each
+card's cost as a `cost` line on stderr, and `parity/card_costs.py` lists every card whose cost is not gaussian's.
 `{X}` is offered over the values that
 can be paid (a cost reduction is taken off the total that holds X's value, CR 601.2f) and, where a target's mana value is `X`, have a target. Partner B's own bounds of the announcement hold too (no
 more than the legal targets of an "X target"; the X of a cost no mana symbol shows). A multikicker or squad cost is announced

@@ -17,7 +17,7 @@ use third_party_engine::*;
 use crate::canon::{self, REF_NONE, act, kind, seat_ref};
 use crate::canon_map::*;
 use crate::trace::ExceptionClass;
-use crate::{GameStats, Policy, cost_of, find, first_filled, mana_ability, special_cost_of, special_ordinal};
+use crate::{GameStats, Policy, cost_of, find, first_filled, mana_ability, short_cost, special_cost_of, special_ordinal};
 
 // Partner B's cost parts (`PayPart`) are not named by the engine crate this glue builds against, so what reads
 // one is a macro, the part's type left to inference.
@@ -2347,6 +2347,22 @@ impl Canon {
         self.plan_payable(game, me, options, o, cost, true)
     }
 
+    /// Writes a `J` record where the cost of cast `o` is the known fault #6130 of partner B's data and it matters: the cast is
+    /// `left_out` at the printed cost though partner B's own would be paid, or it is made and partner B asks one mana less
+    /// than printed (the source gaussian taps for it stays untapped, so the boards differ from there on).
+    fn note_short_cost(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption, left_out: bool) {
+        let Some(s) = o.source.filter(|_| o.kind == ActionKind::CastSpell && o.index == 0 && o.paid_by.is_none() && o.granted_by.is_none()) else { return };
+        let def = game.cards.get(game.state.obj(s).card);
+        if short_cost(def.name, &def.cost) == 0 {
+            return;
+        }
+        let cost = changed_cost(game, me, o, def.cost);
+        if !left_out || self.plan_payable(game, me, options, o, cost, false) {
+            let source = self.refs.get(s).unwrap_or(REF_NONE);
+            self.sess.side(&worked_round_line(self.sess.game, self.sess.k, 6130, me.0, source));
+        }
+    }
+
     /// Writes an `N` line for play `rec`, on partner B's list and left out of the record because the payment rule finds
     /// no plan for it: with 1 where a copy of the game finds a payment, else 0 ("not shown", never "cannot pay").
     fn left_out(&mut self, game: &Game, p: &Policy, me: PlayerId, o: &ActionOption, rec: &OptRec) {
@@ -2862,6 +2878,7 @@ impl Canon {
             // A spell whose modes each cost something is listed where one of them can be paid (CR 702.172a).
             if k != act::PLAY_LAND && (!self.affordable(game, me, options, o) || self.payable_modes(game, me, options, o).is_some_and(|sets| sets.is_empty())) {
                 self.left_out(game, p, me, o, &OptRec { kind: k, ability, ..OptRec::default() });
+                self.note_short_cost(game, me, options, o, true);
                 continue;
             }
             // Probe CAST/ACTIVATE on a copy: drop one partner B refuses or rolls back to priority (CR 601.2c, 602.2b, 118.3).
@@ -2911,6 +2928,7 @@ impl Canon {
                 st.casts += 1;
                 p.paying = o.source;
                 p.paying_act = act::CAST;
+                self.note_short_cost(game, me, options, o, false);
             }
             k => {
                 p.paying = o.source;

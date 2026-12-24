@@ -185,11 +185,16 @@ pub struct KnownFault {
     pub issue: u32,
     /// [`card_name_key`] of the card's name; its Oracle id is the issue's row in `parity/game-labels.tsv`.
     pub card: u64,
+    /// The mana cost gaussian's data prints, where the fault is a generic mana missing from it: the generic part, then
+    /// `W, U, B, R, G, colorless`.
+    pub printed: Option<(u32, [u32; 6])>,
 }
 
-pub const KNOWN_FAULTS: [KnownFault; 1] = [
+pub const KNOWN_FAULTS: [KnownFault; 2] = [
     // Partner B reads a land without the supertype as legendary and asks the legend rule over two of them (CR 704.5j).
-    KnownFault { issue: 6129, card: 0x896f_eb22_952d_2b58 },
+    KnownFault { issue: 6129, card: 0x896f_eb22_952d_2b58, printed: None },
+    // Its cost of a creature is one generic mana under the printed one (CR 202.1, 601.2f).
+    KnownFault { issue: 6130, card: 0x5cc4_6f1e_e6ed_1b84, printed: Some((4, [0, 0, 2, 0, 0, 0])) },
 ];
 
 /// How [`KNOWN_FAULTS`] names a card: by a hash, so that no card name is written here.
@@ -206,6 +211,13 @@ pub fn known_fault(issue: u32, card: u64) -> bool {
 /// that land, which is not legendary in gaussian's data. One other card among them, and it is posed as any other.
 pub fn legend_rule_misread(mut cards: impl Iterator<Item = u64>) -> bool {
     cards.next().is_some_and(|c| known_fault(6129, c)) && cards.all(|c| known_fault(6129, c))
+}
+
+/// How much generic mana partner B's cost of `card` ([`card_name_key`]) lacks by fault #6130: 1 for that card at exactly one
+/// generic mana under the printed cost. 0 for any other card and any other cost, whose difference shows in the lists.
+pub fn generic_short(card: u64, generic: u32, symbols: &[u32]) -> u32 {
+    let short = |f: &KnownFault| f.issue == 6130 && f.card == card && f.printed.is_some_and(|(g, s)| generic + 1 == g && s[..] == *symbols);
+    u32::from(KNOWN_FAULTS.iter().any(short))
 }
 
 /// The `J` record of one use of the workaround for `issue` by `seat` at the decision count `k`, about the object `source`.

@@ -158,8 +158,7 @@ class Labels(unittest.TestCase):
             self.assertEqual(gl.table(fh.read()), [("6129", "pick", LAND), ("6130", "cast", CREATURE)])
 
     def test_every_fault_worked_round_is_a_row_of_the_table(self):
-        self.assertEqual({i for i, _ in FAULTS} - {"6129", "6130"}, set())
-        self.assertIn("6129", {i for i, _ in FAULTS})
+        self.assertEqual([i for i, _ in FAULTS], [i for i, _, _ in ROWS])
 
     @unittest.skipUnless(RELEASE, "no card data release (tools/cards/fetch.sh)")
     def test_the_faults_worked_round_are_not_in_our_card_data(self):
@@ -172,6 +171,9 @@ class Labels(unittest.TestCase):
             self.assertEqual(fnv(card["name"]), key, f"#{issue}: {rows[issue]}")
             if issue == "6129":
                 self.assertEqual(card["type_line"], "Land")
+            else:
+                self.assertEqual(card["mana_cost"], "{4}{B}{B}")
+        self.assertIn("printed: Some((4, [0, 0, 2, 0, 0, 0]))", slurp("..", "third-party", "canon_map.rs"))
 
 
 if __name__ == "__main__":

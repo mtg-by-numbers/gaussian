@@ -1038,7 +1038,7 @@ class FollowAndPayFixtures(unittest.TestCase):
 
 # The gate's parity step names this file and test_parity_run.py only; the parity directory's other
 # test files ride along here, so a new one needs a line below and never a gate change.
-SIBLINGS = ("test_chars", "test_classes", "test_game_labels", "test_lockstep", "test_summary")
+SIBLINGS = ("test_card_costs", "test_chars", "test_classes", "test_game_labels", "test_lockstep", "test_summary")
 
 
 def load_tests(loader, tests, pattern):
