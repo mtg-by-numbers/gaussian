@@ -23,10 +23,10 @@ const KILLS: &[(&str, &str, &str, u8)] = &[
         1,
     ),
     (
-        "CastSourceReadsFaceDown",
-        "406/a-face-down-exiled-card-is-checked-and-targeted-as-the-spell.scn",
+        "UnkickedAnnouncesKickedTarget",
+        "702/an-unkicked-spell-announces-no-kicked-only-target.scn",
         "R-OFF-4",
-        1,
+        3,
     ),
     (
         "ActivationNotOnStack",

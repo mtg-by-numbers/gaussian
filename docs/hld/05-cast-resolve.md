@@ -2959,6 +2959,12 @@ lists each seat once from nothing ([D17](00-decisions.md)).
   by `listing_memo_oracle` (I8).
 - Offered implies completable: in test builds every `Cast` decision runs the
   exact search on each offered option and fails if one cannot complete.
+- A question of an announcement with no answer is never asked
+  (`control::no_answer`): the one place every question passes takes the cast
+  or activation back (601.2, 602.2, 734.1), removes the trigger (603.3c,
+  603.3d) or keeps a copy's target (707.10c). It is a net, not a way to
+  list: the monitors note each time it holds (`R-OFF-4`, clause 3), and the
+  corpus and the seeded boards fail on it.
 - A pool unit's restriction class is never dropped between `AddMana`, the
   `Supply` and `SpendMana`.
 - After a rollback the store bytes equal those at the mark, and no event of

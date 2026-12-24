@@ -1,0 +1,56 @@
+# Four seats. A real creature (Oracle id 4f890d42-e4f1-4eed-aa6c-718865de8927)
+# lets its controller cast creature spells from the top of their library. The top
+# card is a real creature with morph (Oracle id
+# 3607d700-5a05-4e68-8863-3514c68566ef) that its controller cannot pay for at its
+# printed cost. It may be cast face down for {3} from any zone it may be cast from,
+# and the permission is applied to the face-down spell, a creature spell (CR 708.4).
+# The next card down is the same card and is not on top, so it is offered in no way;
+# once it is on top, the empty mana pool keeps it from being offered. The spell
+# becomes a face-down 2/2.
+scenario a-real-top-card-is-cast-face-down-by-a-creature-spell-permission
+cites 708.4
+source cr-rule 708.4
+seats 4
+format commander
+tag faces cast zones oracle multiplayer
+def "Card A" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Card B" oracle 3607d700-5a05-4e68-8863-3514c68566ef
+
+[setup]
+card p1 battlefield "Card A"
+card p1 library "Card B" as @top
+card p1 library "Card B" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @top as face-down
+not-castable-as @top top
+not-offered cast @second as face-down
+
+[actions]
+p1 cast @top as face-down
+
+[expect]
+zone @top stack
+face-down @top
+mana-value @top 0
+pool p1 0
+not-offered cast @second as face-down
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top battlefield
+face-down @top
+stats @top 2 2
+not-offered cast @second as face-down

@@ -54,7 +54,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CastSourceReadsFaceDown,
         &["406.3a"],
-        &["a-face-down-exiled-card-is-checked-and-targeted-as-the-spell"],
+        &["a-face-down-exiled-card-is-cast-at-a-creature-its-own-subtype-may-target"],
     ),
     (
         M::EntersUnderItsOwner,

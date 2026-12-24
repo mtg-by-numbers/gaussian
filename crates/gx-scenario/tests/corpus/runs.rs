@@ -4,9 +4,10 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use gx_scenario::run::engine::Mutation;
+use gx_scenario::run::monitors;
 use gx_scenario::{ledger, run};
 
 /// Runs the whole corpus on the clean core engine once per process.
@@ -15,9 +16,24 @@ pub(super) fn clean() -> &'static (PathBuf, ledger::Inputs, Vec<run::RunResult>)
     CLEAN.get_or_init(|| {
         let root = ledger::root().expect("repo root");
         let inputs = ledger::inputs(&root).expect("ledger inputs");
+        monitors::watch(true);
         let results = run::run_real_par(&root, &inputs.pin);
+        monitors::watch(false);
+        *SEEN.lock().expect("the runs' findings") = monitors::found();
         (root, inputs, results)
     })
+}
+
+/// What the rules monitors saw broken in the runs of [`clean`].
+static SEEN: Mutex<Vec<monitors::Finding>> = Mutex::new(Vec::new());
+
+/// The questions with no answer that the runs of [`clean`] met, posed or ended by the
+/// engine's net (`gx_core::control::no_answer`).
+pub(super) fn unanswerable() -> Vec<String> {
+    clean();
+    let seen = SEEN.lock().expect("the runs' findings");
+    let empty = |f: &&monitors::Finding| f.engine == "real" && f.id == "R-OFF-4" && f.what != 2;
+    seen.iter().filter(empty).map(monitors::Finding::line).collect()
 }
 
 /// One wrong-engine run: `None` when the engine panicked.

@@ -109,7 +109,8 @@ pub(crate) fn scope<R>(engine: &str, path: &str, f: impl FnOnce() -> R) -> R {
                 .append(&mut got);
         }
     }
-    if !ON.load(Ordering::Relaxed) {
+    // A thread armed by its own caller ([`watched`]) keeps its findings.
+    if !ON.load(Ordering::Relaxed) || sw::armed() != 0 {
         return f();
     }
     sw::arm(EVERY);
