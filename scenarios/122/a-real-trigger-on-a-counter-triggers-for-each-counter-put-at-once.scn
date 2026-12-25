@@ -1,0 +1,83 @@
+# An ability that hears a single -1/-1 counter being put triggers once for each
+# counter, also when one event puts several (CR 603.2c, 122.6). p1 controls a real
+# card with one (Oracle id f1b26eb1-6337-42d6-a475-53ad6427f00f) and may make a
+# token each time. p2 puts none, then one, then three on p3's creature: no
+# trigger, one trigger, three triggers, and four tokens in all. Four seats.
+scenario a-real-trigger-on-a-counter-triggers-for-each-counter-put-at-once
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters trigger oracle multiplayer
+def "Card A" oracle f1b26eb1-6337-42d6-a475-53ad6427f00f
+def "Card G" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 battlefield "Card A"
+card p3 battlefield "Card G" as @giant
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p2 op ADD_COUNTERS @giant -1/-1 0
+
+[expect]
+events TriggerPend 0
+decision p1 priority main1
+
+[actions]
+p2 op ADD_COUNTERS @giant -1/-1 1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+count p1 battlefield 2
+count p1 stack 0
+
+[actions]
+p2 op ADD_COUNTERS @giant -1/-1 3
+
+[expect]
+events TriggerPend 4
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+
+[expect]
+count p1 stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+count p1 battlefield 5
+count p1 stack 0
+now-counter @giant -1/-1 4

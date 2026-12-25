@@ -131,11 +131,13 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
     }
 }
 
-/// Whether the side the damage trigger `d` is about is surely a permanent: a recipient object, or
-/// a source with a tested kind. A source of any kind may be a spell, whose controller stays refused
-/// (`dmgtrig` lowers that source with [`Filter::Any`] only).
+/// Whether the side the damage trigger `d` is about is surely the one permanent its body names: a
+/// recipient object, or a source with a tested kind. A source of any kind may be a spell, whose
+/// controller stays refused (`dmgtrig` lowers that source with [`Filter::Any`] only). An event
+/// that tests what the recipient is names the recipient in its row (`gx-compile::dmgtrig::row`).
 fn names_side(d: &DamageEvent) -> bool {
-    d.subject == Subject::Recipient || d.sources != Filter::Any
+    let tests_recipient = matches!(&d.recipients, Recipients::Objects(f) if *f != Filter::Any);
+    d.subject == Subject::Recipient || (d.sources != Filter::Any && !tests_recipient)
 }
 
 /// Runs `f`, the lowering of a trigger's body, with the event's object

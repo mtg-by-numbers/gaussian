@@ -35,6 +35,7 @@
 //!
 //! Cost: only an ability that carries the leg reaches this module.
 
+use gx_prog::part::{self, flag};
 use gx_prog::spell::{Ability, Leg};
 use gx_prog::spell_legs::RECORD_PAID;
 use gx_state::event::Event;
@@ -49,20 +50,17 @@ use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::super::{X_AT, targets};
 
 /// The number a recording leg of kind `k` writes as X, as a
-/// `gx_prog::filter::prop` code, and whether it may not take the source
-/// (CR 109.2); `None` for a leg that records nothing.
-pub(in crate::control::activate) const fn records(k: u8) -> Option<(u8, bool)> {
+/// `gx_prog::filter::prop` code; `None` for a leg that records nothing.
+fn records(k: u8) -> Option<u8> {
     use gx_prog::filter::prop;
-    use gx_prog::spell::leg;
-    Some(match k {
-        leg::SACRIFICE_OTHER_POWER => (prop::POWER, true),
-        gx_prog::spell_legs::SACRIFICE_POWER => (prop::POWER, false),
-        gx_prog::spell_legs::SACRIFICE_TOUGHNESS => (prop::TOUGHNESS, false),
-        gx_prog::spell_legs::SACRIFICE_OTHER_TOUGHNESS => (prop::TOUGHNESS, true),
-        gx_prog::spell_legs::SACRIFICE_MANA_VALUE => (prop::MANA_VALUE, false),
-        gx_prog::spell_legs::SACRIFICE_OTHER_MANA_VALUE => (prop::MANA_VALUE, true),
-        _ => return None,
-    })
+    let p = part::of(k);
+    [
+        (flag::POWER, prop::POWER),
+        (flag::TOUGHNESS, prop::TOUGHNESS),
+        (flag::MANA_VALUE, prop::MANA_VALUE),
+    ]
+    .into_iter()
+    .find_map(|(f, n)| p.has(f).then_some(n))
 }
 
 /// Writes the power (or the toughness or mana value a leg of kind `k`
@@ -78,12 +76,13 @@ pub(super) fn record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 ) -> Result<(), StepError> {
     use gx_prog::filter::prop;
     let p = match records(k) {
-        Some((prop::MANA_VALUE, true))
-            if gx_state::mutant::on("sacrifice-other-mv-records-power") =>
+        Some(prop::MANA_VALUE)
+            if part::of(k).has(flag::OTHER)
+                && gx_state::mutant::on("sacrifice-other-mv-records-power") =>
         {
             prop::POWER
         }
-        Some((p, _)) => p,
+        Some(p) => p,
         None => prop::POWER,
     };
     write(cx, f, si, p)
@@ -209,7 +208,7 @@ fn write_second<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let p = if gx_state::mutant::on("paid-second-number-is-the-first") {
         // Wrong: repeats the number X took.
-        records(kind).map_or(p, |(q, _)| q)
+        records(kind).unwrap_or(p)
     } else {
         p
     };

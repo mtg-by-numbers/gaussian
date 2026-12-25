@@ -1,0 +1,50 @@
+# A sorcery that exchanges control of an artifact or creature of its caster and one of
+# an opponent (oracle id c478fb5c-9fde-400d-a2cd-f8c4fa6b957a). The opponent's creature
+# dies in response: the other target is still legal, the spell resolves, and the
+# caster keeps their creature (CR 608.2b, 701.12a).
+scenario a-real-exchange-with-one-target-gone-does-nothing
+cites 701.12a
+source cr-rule 701.12a
+seats 4
+format commander
+tag control exchange target oracle multiplayer
+def "Fair Trade" oracle c478fb5c-9fde-400d-a2cd-f8c4fa6b957a
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ember Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Blue Shoal" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Field Hound" as @mine
+card p2 battlefield "Field Hound" as @theirs
+card p1 hand "Fair Trade" as @trade
+card p3 hand "Ember Bolt" as @bolt
+card p1 battlefield "Blue Shoal" as @u1
+card p1 battlefield "Blue Shoal" as @u2
+card p1 battlefield "Blue Shoal" as @u3
+card p1 battlefield "Blue Shoal" as @u4
+card p1 battlefield "Blue Shoal" as @u5
+card p3 battlefield "Red Ridge" as @r1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 cast @trade target @mine target @theirs pay @u1 pay @u2 pay @u3 pay @u4 pay @u5
+p1 pass
+p2 pass
+p3 cast @bolt target @theirs pay @r1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @theirs graveyard
+controller @mine p1
+zone @trade graveyard

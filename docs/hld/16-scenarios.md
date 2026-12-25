@@ -1582,6 +1582,15 @@ payment judge, not its count of mana, not its reading of the cards.
 The other boards are dealt from a fixed seed (`deal.rs`): board `i` of a deal has its own seed, so
 adding a card or a deal changes no other board.
 
+**Automatic payment.** Where the play can be paid for and is offered, a second board (`auto ...`)
+begins it with automatic payment on. That may ask, so every answer that the engine lists is tried
+(`auto.rs`), until one leaves the play on the stack. If none does, automatic payment has lost a
+play that it had to pay for (CR 601.2g, 601.2h). A play that is still hidden is not tried: its
+`auto` board counts from the change that offers it.
+
+**Taps only.** `truth.rs` can leave out every source whose cost is more than its own tap
+(`Sources::TapsOnly`), for the game option of that name. The engine is not compared with it yet.
+
 **When it fails.** A board outside `known.txt` came out wrong, or a listed one is wrong in another
 way than its line says: the message has the board, the
 smallest one with the same mistake, and a scenario that shows it. Or a listed board came out
@@ -1589,13 +1598,32 @@ right: take its line out, in the change that cured it. Never add a line for a mi
 change itself brings; a line needs an open issue.
 
 **When it runs.** On a pull request that touches the engine: the fixed boards, all known ones and
-1,500 of each deal, about 9,600 different ones. The deals in full (6,000 of each, 36,506 different
-boards) are two targets of their own (`payment_truth_a` and `_b`, tagged `manual`), which only the
-full run on main names (`MAIN_ONLY` in `tools/ci/shard.py`). By hand: `bazelisk test //crates/gx-scenario:payment_truth_a`.
+1,500 of each deal, about 9,600 different ones, and automatic payment on the first 500 of each. The
+deals in full (6,000 of each, 36,506 different boards) are four targets of their own
+(`payment_truth_a` to `_d`, tagged `manual`), which only the full run on main names (`MAIN_ONLY` in
+`tools/ci/shard.py`). By hand: `bazelisk test //crates/gx-scenario:payment_truth_a`.
 
 **What it does not see.** Convoke, delve, X, craft, costs paid with cards in hand, hybrid mana,
 restricted mana, reductions and permanents that stop abilities; and, but for the few boards that
-begin with `pay`, what happens after the play is begun.
+begin with `pay` or `auto`, what happens after the play is begun. That automatic payment taps a
+source too many, or asks when it need not, is no failure here.
+
+### Real steps inside a listing
+
+`crates/gx-scenario/tests/trials.rs` runs every scenario of the corpus once more and, at each
+decision, does two things that must change nothing (`run::trials`):
+
+| Check | What must hold |
+|---|---|
+| Real steps ([05](05-cast-resolve.md#real-steps-inside-a-listing)) are made and taken back at several places inside every listing, for each seat's mana abilities | the list, the state hash and every generation but the undone facets' are those of a run without them |
+| The same decision is listed from the `derived` the game has, from one whose keys are cleared, and from one of zeros | the three lists are equal |
+| A listed mana ability is made as a trial and by the player's own answers | the two boards are equal |
+
+Three engines that are wrong on purpose show that it can fail: one that keeps the undone `CONTROL`
+generation, one that puts every generation back, one that puts nothing aside. The check is on in
+builds with debug assertions only and only on the thread that asks for it.
+
+**What it does not see.** Trials in whole games, and abilities a trial does not begin.
 
 ### Failure modes
 

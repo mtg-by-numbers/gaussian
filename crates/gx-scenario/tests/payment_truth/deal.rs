@@ -2,7 +2,7 @@
 //! deal can be dealt without the rest: the pull request check plays the first of each deal, the
 //! run on main plays all, in shards.
 
-use super::board::{Board, Play};
+use super::board::{Board, How, Play};
 use super::cards::Cards;
 use super::truth;
 
@@ -153,7 +153,7 @@ fn spell(deal: Deal, r: &mut Rng) -> Board {
         }
     }
     Board {
-        pay: false,
+        how: How::Offered,
         play: Play::Cast(r.of(if dear { AIMED } else { SPELLS }).into()),
         dear,
         life: r.of(&[1, 1, 2, 2, 3, 4]),
@@ -174,7 +174,7 @@ fn sacrifice(deal: Deal, r: &mut Rng) -> Board {
         perms.extend(r.some(FED, &[1, 1, 2]));
     }
     Board {
-        pay: false,
+        how: How::Offered,
         play: Play::Use(r.of(HOSTS).into()),
         dear: false,
         life: 20,
@@ -192,7 +192,7 @@ fn lives(r: &mut Rng) -> Board {
     perms.extend(r.some(MULTI, &[0, 1, 1, 2]));
     perms.extend(r.some(PLAIN, &[0, 1, 1]));
     Board {
-        pay: false,
+        how: How::Offered,
         play: Play::Use(r.of(LIFE_HOSTS).into()),
         dear: false,
         life: r.of(&[1, 2, 2, 3, 3, 4]),
@@ -207,7 +207,7 @@ fn lives(r: &mut Rng) -> Board {
 /// `None` when the board leaves something to choose before the last tap.
 fn pay(cards: &Cards, r: &mut Rng) -> Option<Board> {
     let b = Board {
-        pay: true,
+        how: How::ByHand,
         play: match r.of(&["a5827d57", "a5e3ca74", "a9e33138"]) {
             s @ "a9e33138" => Play::Cast(s.into()),
             h => Play::Use(h.into()),

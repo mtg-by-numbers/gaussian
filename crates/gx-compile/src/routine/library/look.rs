@@ -4,7 +4,7 @@
 //!
 //! | IR | Ops | CR |
 //! |---|---|---|
-//! | `LookTake { n, pick, upto, reveal, to, tapped }` | `TAKE_TOP s1, ctx.controller, #n`; a `LOOK_AT` of each, one batch; `LOAD rK, #upto \| 0x8000`; `SEARCH rK, #pick, ctx.controller` (the look's choice among `s1`, into `s0`); `SET_OP s1, s0, #3`; a `REVEAL` of each pick, one batch, when `reveal`; the picks to `to`; `MOVE_SET s1, #1024, #0` | 701.20e, 701.20a, 401.4 |
+//! | `LookTake { n, pick, upto, reveal, to, tapped }` | `TAKE_TOP s1, ctx.controller, #n`; a `LOOK_AT` of each, one batch; `LOAD rK, #upto \| 0x8000`; `SEARCH rK, #pick, ctx.controller` (the look's choice among `s1`, into `s0`); `SET_OP s1, s0, #3`; a `REVEAL` of each pick, one batch, when `reveal`; the picks to `to`; to the battlefield, a pick still in the library back into `s1` ([`not_entered`](crate::routine::m1p::look)); `MOVE_SET s1, #1024, #0` | 701.20e, 701.20a, 401.4, 303.4g |
 //! | `LookTake { to: BattlefieldAttacking, .. }` | the same, the picks put one at a time: `PUT_ONTO_BATTLEFIELD r, ctx.controller, #tapped` then `ENTER_ATTACKING r, <the source's defending seat>` | 508.4, 508.3a, 506.3 |
 //! | `RevealUntil { filter, to, tapped }` | `SET_OP s1, s1, #0` (the set starts empty); `LOAD rI, #256`; `MUL rI, rI, #256` (the one-card flag, bit 16); loop: `ADD rI, rI, #1`; `TAKE_TOP s0, ctx.controller, rI` (the card at that depth); `FOR_EACH_IN rC, s0, #end` (none left: the library is done); `REVEAL rC, #255`; `SET_ADD s1, rC, #0`; `TEST rT, #filter, rC`; `JUMP_IF_NOT rT, #loop`; `SET_ADD s1, rC, #1`; it to `to`; end: `MOVE_SET s1, #1024, #0` | 701.20a, 401.4 |
 //! | `RevealFound(0)` | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; `REVEAL r, #255`; `NEXT`; `BATCH_CLOSE` | 701.20a |
@@ -165,6 +165,10 @@ pub(super) fn take(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             put_attacking(*tapped, r, c, t)?;
         } else {
             put_found(*to, *tapped, "ctx.controller", Some(r), t)?;
+            if !matches!(to, Dest::Zone(_)) {
+                // CR 303.4g, 608.2c: a card that could not enter goes with the rest.
+                crate::routine::m1p::look::not_entered(0, r, c, t)?;
+            }
         }
     }
     random_bottom(t);

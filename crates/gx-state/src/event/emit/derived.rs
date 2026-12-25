@@ -513,6 +513,19 @@ impl DerivedRegions<'_> {
             *w = g.to_le_bytes();
         }
     }
+    /// Puts the `CONTROL` generation back to `was` after a trial that was undone whole (03
+    /// "Savepoints"): the control bytes are what they were at `was`, no view reads that facet
+    /// (`gx-view` asserts it), and a trial poses no decision, so nothing was stored under a number
+    /// in between. No other generation may ever go back: views and memos are keyed by them (D11).
+    pub fn put_back_control(&mut self, was: u32) {
+        self.set_generation(facet::CONTROL.trailing_zeros() as usize, was);
+    }
+    /// Puts the generation of the facet at `bit` back, which is wrong: for the test that shows it
+    /// ([`crate::mutant::trial::Wrong`]).
+    #[cfg(debug_assertions)]
+    pub fn put_back_wrongly(&mut self, bit: usize, was: u32) {
+        self.set_generation(bit, was);
+    }
     /// Clears facets `f` of slot `slot` and returns the ones that were set:
     /// a view consumes the dirty bits it refreshed from (03 "Incremental behaviour").
     #[inline(always)]

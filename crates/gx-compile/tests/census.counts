@@ -1,6 +1,6 @@
 cards	32731
-lowered	24211
-compiled	23550
+lowered	24253
+compiled	23585
 unread	0
 lowered-id	007f3b20-d58b-4986-8de8-9e419af88628
 lowered-id	00a15abc-bdac-4977-90a0-f08d41941d01
@@ -315,6 +315,7 @@ lowered-id	739621e6-e138-4ef9-87e8-c730b5a7f495
 lowered-id	741e4f32-0587-40fa-a73d-5bcf66b52348
 lowered-id	742f6478-7c9e-43a4-81c1-09383fe65dad
 lowered-id	744d6daa-2f93-43e1-88c0-0d9d5f9d111b
+lowered-id	74716642-fc8c-4f62-a556-154ed0b4af0e
 lowered-id	74de3356-9779-40f9-9881-fe795a1d5bbd
 lowered-id	75325029-e6f1-44af-88b2-53cc2b7233c0
 lowered-id	754e5238-00a2-45fa-9b20-40980b73f1cc
@@ -323,6 +324,7 @@ lowered-id	7644148f-3b26-447d-9f52-28c94c111b69
 lowered-id	767c82a7-ed42-4ef3-9d79-dd95e48f4326
 lowered-id	76fe7cfa-c3db-4122-b262-f7c5c90fcdd7
 lowered-id	776341cb-d2ec-423f-9250-92dc8bd8d503
+lowered-id	7776c114-c02a-4694-9b9d-00fbfad2d2a2
 lowered-id	77a000de-76d9-44f8-9789-875aa9f576e7
 lowered-id	77eb76cf-a361-44e0-aeee-e8ef4b695799
 lowered-id	782dcbc4-5a11-42f5-b8d9-4572e36d45b3
@@ -369,6 +371,7 @@ lowered-id	88e98269-fe0e-42f8-830d-776aa06a58dc
 lowered-id	8a1ccbdb-3d89-42fb-a731-6db4241acf24
 lowered-id	8a64cf8e-ae7f-4697-93fc-9c946eb1088b
 lowered-id	8ace9425-fcdd-45b0-abf0-1a7d601de25e
+lowered-id	8b59cacb-46ff-4400-a7f6-b258c81a9b14
 lowered-id	8c220dbd-6572-4715-aae6-dd09a4252d68
 lowered-id	8c55039d-1303-420c-8547-ebdffb63bf89
 lowered-id	8c95230b-7a4a-4293-ab5f-2070d951082b
@@ -385,6 +388,7 @@ lowered-id	8f31d870-872d-4671-80d1-8d2ecd2c38d2
 lowered-id	8f4f0cd2-9777-4ea1-944d-306347dc48a2
 lowered-id	8fa0fe02-2452-4386-8e0c-165757b0f0a3
 lowered-id	8fc049e7-a16d-4b48-b930-5c346f6718b9
+lowered-id	8fef58ff-4743-4065-9df0-c5edf9aa2502
 lowered-id	901f0a8f-7462-4970-8d21-265c8c0188e6
 lowered-id	90514aa5-84b6-4be7-b6d0-b05529c97140
 lowered-id	90646d77-9b35-4f87-94ee-255c9f150456
@@ -503,6 +507,7 @@ lowered-id	b8ee0dfc-f588-43b6-ab96-f3a3c58a8a3d
 lowered-id	b94fcdd2-7e50-439c-b5eb-aaa9ec7dee08
 lowered-id	b9b1c644-041a-4b61-9d6d-bc73a3a95bb8
 lowered-id	ba2c2a65-256a-46db-bf2b-b02b7d114a42
+lowered-id	ba9e129d-a3cf-431c-93af-f2e4902d40a0
 lowered-id	baa85b14-1c9f-4a19-9f07-93e3192c597d
 lowered-id	bc1c9ca8-2f00-4761-bd85-1329287ae7ac
 lowered-id	bc1ea0ba-46bf-49b6-af95-51eaf1ab915e
@@ -545,6 +550,7 @@ lowered-id	ca9ab230-51e2-4ef2-a7b9-4e325d9f9657
 lowered-id	cb02daf6-9013-4ccc-bf1f-773b757ac468
 lowered-id	cb3edb86-ddd5-461c-98b5-ffb4df437a39
 lowered-id	cb50ec2e-cb27-4ee5-a7de-64ab93619cea
+lowered-id	cbf0190a-198b-49cc-8c79-4028da07fa77
 lowered-id	cc20f910-03e9-4019-a62a-2e713ddb3c06
 lowered-id	cc33444e-da8c-4af5-b3ed-552e91b0e656
 lowered-id	cd112962-b297-403c-bede-c8b587f379b3
@@ -572,6 +578,7 @@ lowered-id	d2ef475d-6043-4da8-83f0-dffa76052707
 lowered-id	d2f9a8a0-509b-4c24-a8cc-f27f77c9eefd
 lowered-id	d3278ddb-c198-450d-946e-8547e5c96dd1
 lowered-id	d3455e93-3a05-42db-945d-c4c85f4ac827
+lowered-id	d37c4e77-5023-4d13-9cfe-a43f513364bf
 lowered-id	d4424585-9564-4ec2-8267-3f5438e1f29e
 lowered-id	d47a7aa5-3b64-4ff8-bb10-e46a34d1993c
 lowered-id	d4b50749-a016-4aff-8d70-a1707cabf57b

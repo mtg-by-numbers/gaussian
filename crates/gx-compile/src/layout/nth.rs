@@ -154,7 +154,10 @@ pub(super) fn cond(
             this::ONCE_EACH_TURN,
         ),
         Some(_) => return Err("engine:nth each turn".into()),
-        None => (routine::trigger_cond_on(body, on, st)?, 0),
+        None => {
+            let c = routine::trigger_cond_on(body, on, st)?;
+            (crate::dmgtrig::amount_row(ev, c)?, 0)
+        }
     })
 }
 

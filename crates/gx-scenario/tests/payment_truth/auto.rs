@@ -1,0 +1,149 @@
+//! Does automatic payment pay for a play that can be paid for?
+//!
+//! It may ask: which permanent is given up, which mana is made, or for the whole payment when its
+//! rules find no step. So each answer that the engine lists is tried, from the start of the game
+//! every time, until one of them ends with the play on the stack. Nothing here knows how automatic
+//! payment chooses.
+
+use gx_scenario::dsl::{self, Step, Zone};
+use gx_scenario::run::engine::CoreEngine;
+use gx_scenario::run::{Engine, Observed, Refusal};
+
+use super::board::{Board, Play};
+
+/// Games begun before the search gives up.
+const GAMES: u32 = 400;
+/// The topic of the payment window.
+const MANA: &str = "mana";
+/// Answers in a row before the search goes back: some abilities can be used without end.
+const DEEP: usize = 30;
+/// Abilities of one permanent that are looked for: the engine counts one of any colour as five.
+const ABILITIES: usize = 12;
+
+pub enum End {
+    /// Some answers end with the play on the stack.
+    Paid,
+    /// None do: the play is taken back, or only giving it up is left.
+    Undone,
+    /// The engine refuses an answer that it lists.
+    Error,
+    TooMany,
+}
+
+/// The steps of a piece of scenario text after `head`, the scenario up to its first action.
+fn steps(head: &str, more: &str) -> Vec<Step> {
+    let text = format!("{head}{more}");
+    let sc = dsl::parse(&text).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
+    sc.steps.into_iter().map(|l| l.item).collect()
+}
+
+struct Search<'a> {
+    head: &'a str,
+    /// Each answer that is no plain choice: the topic of the question that lists it, the check
+    /// that it does, and the answer. Another topic must not be asked for it: the check would
+    /// answer an open question about the mana spent by itself.
+    others: Vec<(&'static str, Step, String)>,
+    games: u32,
+}
+
+fn holds(e: &mut CoreEngine, s: &Step) -> bool {
+    match s {
+        Step::Expect(x) => e.observe(x) == Observed::Holds,
+        _ => panic!("no fact: {s:?}"),
+    }
+}
+
+/// Whether the play is paid for: it is on the stack, or it took the last life, which is legal and
+/// ends the game for the player (CR 119.4, 704.5a). A play taken back leaves an empty stack.
+fn paid(e: &mut CoreEngine) -> bool {
+    let g = e.read().expect("a game").expect("a state to read");
+    let stack = |z: &(Zone, Option<u8>, Vec<_>)| z.0 == Zone::Stack && !z.2.is_empty();
+    g.seats[0].life <= 0 || g.zones.iter().any(stack)
+}
+
+impl Search<'_> {
+    /// Plays the answers `path`, one a line, and tries each next one.
+    fn from(&mut self, path: &str) -> End {
+        if self.games == 0 || path.lines().count() > DEEP {
+            return End::TooMany;
+        }
+        self.games -= 1;
+        let text = format!("{}{path}", self.head);
+        let sc = dsl::parse(&text).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
+        let mut e = CoreEngine::new();
+        if let Err(why) = e.setup(&sc) {
+            panic!("no game: {why:?}\n{text}");
+        }
+        for s in &sc.steps {
+            let Step::Act(a) = &s.item else { continue };
+            match e.apply(a) {
+                Ok(_) => {}
+                Err(Refusal::Refused(why)) => {
+                    println!("automatic payment: {why}\n{path}");
+                    return End::Error;
+                }
+                Err(why) => panic!("not played: {why:?}\n{text}"),
+            }
+        }
+        let asked = match e.pending_choice() {
+            None => None,
+            Some(Ok(c)) => Some(c),
+            Some(Err(why)) => panic!("no question to read: {why:?}\n{text}"),
+        };
+        let Some(asked) = asked else {
+            return if paid(&mut e) {
+                End::Paid
+            } else {
+                End::Undone
+            };
+        };
+        let here = self.others.iter().filter(|o| o.0 == asked.topic);
+        let listed = here.filter(|(_, fact, _)| holds(&mut e, fact));
+        let mut answers: Vec<String> = listed.map(|(_, _, a)| a.clone()).collect();
+        if asked.done && asked.topic != MANA {
+            answers.push("p1 choose done".into());
+        }
+        answers.extend(asked.choices.iter().map(|c| format!("p1 choose {c}")));
+        drop(e);
+        let mut end = End::Undone;
+        for a in answers {
+            match self.from(&format!("{path}{a}\n")) {
+                End::Undone => {}
+                End::TooMany => end = End::TooMany,
+                found => return found,
+            }
+        }
+        end
+    }
+}
+
+/// Begins the play of `text`, the board's scenario, and looks for answers that pay for it.
+pub fn pay(b: &Board, text: &str) -> End {
+    let (head, begin) = text.split_once("[actions]\n").expect("a play begun");
+    let head = format!("{head}[actions]\n");
+    let names = (0..b.perms.len()).map(|i| format!("k{i}"));
+    let host = matches!(b.play, Play::Use(_)).then(|| "h".to_string());
+    let mana = (names.chain(host)).flat_map(|n| {
+        (0..ABILITIES).map(move |a| (format!("activate @{n} {a}"), format!("@{n} ability {a}")))
+    });
+    // "Done" first: it pays with what is there.
+    let mut others = vec![(MANA, "choose done".to_string(), "choose done".to_string())];
+    for at in ["easy", "land"] {
+        if text.contains(&format!("@{at}\n")) {
+            others.push(("target", format!("target @{at}"), format!("choose target @{at}")));
+        }
+    }
+    others.extend(mana.map(|(fact, a)| (MANA, fact, format!("activate {a}"))));
+    let facts = others.iter().map(|o| format!("offered {}\n", o.1));
+    let facts = format!("[expect]\n{}", facts.collect::<String>());
+    let facts = steps(&text.replace(begin, ""), &facts).into_iter();
+    let others = facts.zip(&others);
+    let mut search = Search {
+        head: &head,
+        others: others
+            .map(|(fact, o)| (o.0, fact, format!("p1 {}", o.2)))
+            .collect(),
+        games: GAMES,
+    };
+    search.from(begin)
+}

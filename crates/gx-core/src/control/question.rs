@@ -872,6 +872,8 @@ fn window_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a.fresh = hand.is_none() && !under_way(cx, f);
     a.in_hand = false;
     let seat = super::pay::payer(cx, f);
+    #[cfg(debug_assertions)]
+    super::real::probe::here(cx, seat)?;
     begin(cx, seat, &mut a)?;
     a.q.total = cx.read_plan(usize::from(f.at)).saturating_pips();
     a.q.admit = super::admit::admit(cx, f)?;

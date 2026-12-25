@@ -4,8 +4,9 @@
 //! `gx-prog` has no `On` for counters, so the row keeps `On::Enter` as an
 //! inert carrier and these `this` bits name the event and the counter kind;
 //! `gx-view::trig_index` maps them to `K::AddCounters` and its qualifier.
-//! `MINUS` and `ONCE` reuse the damage row's `PER_RECIPIENT` bit and the batch
-//! bit on a row `THIS` marks as counters: no such row is damage or a batch.
+//! `EACH`, `MINUS` and `ONCE` reuse the bit of a move from a graveyard, the
+//! damage row's `PER_RECIPIENT` bit and the batch bit on a row `THIS` marks as
+//! counters: no such row is a move, damage or a batch.
 
 use crate::filter::Refusal;
 use gx_ir::ability::TriggerEvent;
@@ -17,6 +18,9 @@ pub const THIS: u8 = 0x10;
 pub const MINUS: u8 = 0x20;
 /// "This ability triggers only once each turn" (CR 603.2h).
 pub const ONCE: u8 = 0x40;
+/// Each counter put is an occurrence of its own (CR 603.2c), on a placement row;
+/// a removal row says so by its [`MODE`] code.
+pub const EACH: u8 = 0x04;
 /// The event is the last counter of the kind being removed, not a placement
 /// (CR 603.2, 122.1, 702.63a); the kind is always time. With a nonzero
 /// [`MODE`] code it is any removal instead ([`removal_bits`]).
@@ -31,6 +35,7 @@ pub(super) fn marks(ev: &TriggerEvent, batch: bool, nth: Option<u8>) -> Result<b
     let counters = matches!(
         ev,
         TriggerEvent::CountersPut { .. }
+            | TriggerEvent::EachCounterPut { .. }
             | TriggerEvent::LastCounterRemoved { .. }
             | TriggerEvent::CountersRemoved { .. }
     );
@@ -42,7 +47,7 @@ pub(super) fn marks(ev: &TriggerEvent, batch: bool, nth: Option<u8>) -> Result<b
     }
     if matches!(
         ev,
-        TriggerEvent::CountersPut { counter, .. }
+        TriggerEvent::CountersPut { counter, .. } | TriggerEvent::EachCounterPut { counter, .. }
             if !matches!(counter, Counter::PlusOne | Counter::MinusOne)
     ) {
         return Err("engine:counters trigger kind".into());
@@ -50,15 +55,19 @@ pub(super) fn marks(ev: &TriggerEvent, batch: bool, nth: Option<u8>) -> Result<b
     Ok(counters)
 }
 
-/// The `this` marker bits of a counters row: the event, the counter kind and
-/// the once-each-turn mark (CR 603.2h, 122.1a).
-pub(super) fn this_bits(counter: Counter, nth: Option<u8>) -> u8 {
+/// The `this` marker bits of a counters row: the event, the counter kind, the
+/// once-each-turn mark (CR 603.2h, 122.1a) and with `each` the mark that hears
+/// every counter (CR 603.2c).
+pub(super) fn this_bits(counter: Counter, each: bool, nth: Option<u8>) -> u8 {
     let mut this = THIS;
     if counter == Counter::MinusOne {
         this |= MINUS;
     }
     if nth.is_some() {
         this |= ONCE;
+    }
+    if each {
+        this |= EACH;
     }
     this
 }

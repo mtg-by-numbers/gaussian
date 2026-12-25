@@ -11,18 +11,14 @@
 
 use gx_prog::spell::{Ability, Leg};
 use gx_prog::spell_legs;
-use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::ViewId;
 
 use super::super::super::combat::{SlotSet, members};
-use super::super::super::step;
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::pick::{Who, each_unordered};
-use super::{PART, Paid, discard_hand, moved};
+use super::{PART, Paid, discard_hand, event, moved};
 use crate::control::activate::SLOT_WORDS;
 
 /// The permanents the leg takes now.
@@ -71,22 +67,13 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let who = super::who(cx, f, ab);
     let set = set(cx, l, who)?;
     cx.set(f.at as usize + PART, 1, u64::from(nx))?;
-    let mut take = 0;
+    let (mut take, by) = (0, event::by(cx, f, ab));
     for si in members(&set, 0) {
         // Engine point (CR 602.2b): wrong, "all" takes one, as a count of one does.
         if take > 0 && gx_state::mutant::on("sacrifice-all-takes-one") {
             break;
         }
-        let r = cx.g.regions();
-        let Some(s) = r.slots.get(si) else { continue };
-        let o = ObjRef {
-            slot: si as u16,
-            incarnation: s.incarnation,
-        };
-        let to = pack_dest(zone::graveyard(usize::from(s.owner())), Pos::Top);
-        let gone = Event::zone_move(0, o.to_u32(), to, Cause::Sacrifice);
-        step::stage(cx, take, gone)?;
-        take += 1;
+        take = event::stage(cx, take, (l.kind, 1), si, by)?;
     }
     super::propose_all(cx, f, take)
 }

@@ -112,7 +112,10 @@ pub const fn of_atom(kind: u8) -> u32 {
         | atom::HAD_TO_ATTACK
         | atom::BLOCKED_BY_SOURCE
         | atom::BLOCKED_BY_TARGET
+        | atom::BLOCKING_SOURCE
+        | atom::BLOCKING_TARGET
         | atom::CONVOKED_SOURCE => COMBAT,
+        atom::BLOCKING_EVENT_OBJECT => COMBAT | EVENT_OBJECT,
         atom::COUNTERS | atom::WORN | atom::HOST => CELLS,
         atom::PRINTED | atom::FAMILY => PRINTED,
         _ => UNKNOWN,
