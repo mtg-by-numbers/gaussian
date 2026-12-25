@@ -72,6 +72,9 @@ impl Listing {
     /// Begins a listing (`true`) or ends one: nothing read before is used again.
     #[inline(always)]
     pub(in crate::control) fn begin(&mut self, on: bool) {
+        if !self.on && !on {
+            return;
+        }
         (self.on, self.live, self.part) = (on, false, None);
     }
 
