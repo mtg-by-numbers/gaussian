@@ -180,24 +180,15 @@ fn each(list: &[Effect], indexed: bool, c: &mut Compiled, t: &mut Text<'_>) -> R
         t.affected.clone_from(&outer);
     }
     reserve(list, t);
-    // Up to here the effects are compiled, with their put (CR 611.2e).
-    let mut done = 0;
     for i in 0..list.len() {
-        if i < done {
-            continue;
-        }
         if indexed {
             t.this_way.at = i;
         }
-        let n = super::entering::count(list, i);
-        done = i + 1 + n;
-        super::entering::leave(list, (i, n), t)?;
         if collects(list, i) {
             t.lines.push(COLLECT.into());
         }
         super::affected::gather(kept.as_ref(), i, c, t)?;
         super::reflexive::step(list, i, c, t)?;
-        super::entering::taken(t)?;
         t.release(mark, c);
         if indexed {
             super::look_back::keep(list, i, c, t)?;

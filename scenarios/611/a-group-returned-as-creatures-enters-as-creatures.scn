@@ -31,7 +31,6 @@ priority p1
 p1 cast @dance x 6
 p1 choose target @art
 p1 choose target @ench
-p1 choose done
 p1 pass
 p2 pass
 p3 pass

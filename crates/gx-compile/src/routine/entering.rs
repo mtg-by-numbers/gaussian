@@ -19,9 +19,6 @@ use gx_ir::filter::ObjSet;
 use super::Text;
 use crate::filter::Refusal;
 
-/// The refusal for an effect over entering objects with no put right before it.
-pub(crate) const ALONE: &str = "compile:entering objects without their put";
-
 /// The effect of `e` when it is over the objects a put makes as they enter.
 fn over(e: &Effect) -> Option<&Continuous> {
     match e {
@@ -30,23 +27,19 @@ fn over(e: &Effect) -> Option<&Continuous> {
     }
 }
 
-/// How many effects right after effect `i` of `list` are on the objects it makes as they enter.
-pub(super) fn count(list: &[Effect], i: usize) -> usize {
-    list.get(i + 1..)
-        .map_or(0, |l| l.iter().take_while(|e| over(e).is_some()).count())
+/// Whether effect `i` of `list` is on what an earlier one makes as it enters: compiled with that one.
+pub(super) fn follows(list: &[Effect], i: usize) -> bool {
+    i > 0 && list.get(i).and_then(over).is_some()
 }
 
-/// Leaves the `n` effects after effect `i` of `list` for the put that is compiled next.
-pub(super) fn leave(
-    list: &[Effect],
-    (i, n): (usize, usize),
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    if n == 0 {
+/// Leaves the effects on what effect `i` of `list` makes for the put that is compiled next.
+pub(super) fn leave(list: &[Effect], i: usize, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let mut on = list.iter().skip(i + 1).map_while(over).peekable();
+    if on.peek().is_none() {
         return Ok(());
     }
     let first = crate::effects::next_part(t)?;
-    for (k, x) in list.iter().skip(i + 1).take(n).filter_map(over).enumerate() {
+    for (k, x) in on.enumerate() {
         let part = first + k * crate::effects::SLOT;
         if part >= crate::effects::MAX_EFFECTS * crate::effects::SLOT {
             return Err("engine:effect count".into());
@@ -78,6 +71,6 @@ pub(super) fn taken(t: &Text<'_>) -> Result<(), Refusal> {
     if t.entering.is_empty() {
         Ok(())
     } else {
-        Err(ALONE.into())
+        Err("compile:entering objects without their put".into())
     }
 }

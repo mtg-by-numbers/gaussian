@@ -709,10 +709,6 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         Recipient::Objects(s @ (ObjSet::Moved(_) | ObjSet::Affected(_))) if !doubles => {
             live::earlier_set(x, s, (part, dur), c, t)?;
         }
-        // CR 611.2e: compiled with the put that makes them (`routine::entering`).
-        Recipient::Objects(ObjSet::Entering(_)) => {
-            return Err(crate::routine::entering::ALONE.into());
-        }
         // CR 611.2c, 111.1: the objects the last creation made, already in
         // `s0` (`routine::created`).
         Recipient::Objects(ObjSet::Created(_)) => {

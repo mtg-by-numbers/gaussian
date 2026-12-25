@@ -1,22 +1,25 @@
-# CR 611.2e, last sentence: a planeswalker (Oracle id 468f9b8e-4423-4131-8611-d34b0aa3d96f) puts a land
+# CR 611.2e, last sentence: an instant (Oracle id acd81d2c-e438-44db-86eb-32fc9cb3fd8f) puts a land
 # card onto the battlefield, and then says that it becomes a creature. It enters as the land it is:
 # the enchantment of p2 (Oracle id 55f3c721-e13a-406e-bc8e-d6cdc91ac477), which taps creatures of its
 # opponents as they enter and triggers for each one, does neither.
-scenario lands-that-then-become-creatures-enter-as-lands
+scenario a-land-that-then-becomes-a-creature-enters-as-a-land
 cites 611.2e
 source cr-rule 611.2e
 seats 4
 format commander
 tag battlefield layers entry replacement oracle multiplayer
-def "Stand-in Walker" oracle 468f9b8e-4423-4131-8611-d34b0aa3d96f
+def "Stand-in Grower" oracle acd81d2c-e438-44db-86eb-32fc9cb3fd8f
 def "Stand-in Warden" oracle 55f3c721-e13a-406e-bc8e-d6cdc91ac477
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
 
 [setup]
-card p1 battlefield "Stand-in Walker" as @walker counter loyalty 7
-card p1 library "Forest" as @forest
+tape shuffle p1 4 3 2 1
+card p1 hand "Stand-in Grower" as @grower
+card p1 library "Green Wood" as @forest
 card p2 battlefield "Stand-in Warden" as @warden
 life p2 20
-card p1 library "Filler Card" x 5
+mana p1 {3}{G}
+card p1 library "Filler Card" x 4
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
 card p4 library "Filler Card" x 5
@@ -24,7 +27,7 @@ turn p1 main1
 priority p1
 
 [actions]
-p1 activate @walker ability 2
+p1 cast @grower
 p1 pass
 p2 pass
 p3 pass
@@ -36,7 +39,6 @@ offered choose @forest
 
 [actions]
 p1 choose @forest
-p1 choose done
 
 [expect]
 zone @forest battlefield
