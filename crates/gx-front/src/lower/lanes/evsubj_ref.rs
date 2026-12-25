@@ -73,8 +73,7 @@ fn moment(ev: &Value) -> Option<Moment> {
 }
 
 /// The filter of an intervening `ObjectMatches(EventSubject, f)`, `None` for any other
-/// condition. "It had a counter on it", of no named kind, is the counters lane's
-/// (`super::m1_l22`).
+/// condition. A test for a counter of any kind is the counters lane's (`super::m1_l22`).
 fn subject_filter(ii: &Value) -> Option<&Value> {
     if kind(ii) != Some("ObjectMatches")
         || kind(args(ii).get("object")?) != Some("EventSubject")
@@ -115,7 +114,7 @@ fn objects_of(event: &mut TriggerEvent) -> Option<&mut Filter> {
     }
 }
 
-/// "That creature" in an intervening "if" (CR 603.4): tested as the event occurs, as a test on
+/// The event's object in an intervening "if" (CR 603.4): tested as the event occurs, as a test on
 /// the event's objects, and again on resolution with the object as it is, or as it last existed
 /// (CR 608.2h), as `evolve` does (`lower::mech::kw3::kw4`).
 fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
