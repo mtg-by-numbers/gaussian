@@ -1,0 +1,49 @@
+# CR 400.7j, 701.9b: a card discarded at random (Oracle id
+# 819a7235-b61a-49d7-a0ad-3d8bbf83091e): four damage when it had two colours,
+# two when it had one.
+scenario a-real-random-discard-of-two-colours-doubles-the-damage
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dread Bolt" oracle 0a1b0910-3b0c-4aa3-b47f-8eb069122743
+def "Storm Lizard" oracle 819a7235-b61a-49d7-a0ad-3d8bbf83091e
+
+[setup]
+card p1 battlefield "Storm Lizard" as @lizard
+card p1 hand "Dread Bolt" as @bolt
+card p1 hand "Ash Bear" as @bear
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+tape pick 2 0
+p1 activate @lizard target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bolt graveyard
+zone @bear hand
+life p2 36
+
+[actions]
+tape pick 1 0
+p1 activate @lizard target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+life p2 34

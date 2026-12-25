@@ -38,7 +38,10 @@
 //! An `{X}` in the cost (CR 107.3a, 118.12: "unless its controller pays {X}")
 //! is one `X_MANA` leg whose count is the number of `{X}` symbols; the engine
 //! adds the resolving object's announced X, that many times, to the generic
-//! part as the payment is made (`gx-core` `exec::pay`).
+//! part as the payment is made (`gx-core` `exec::pay`). An `{X}` the text
+//! defines ([`CostPart::ManaCounted`], CR 107.3c, 608.2h) is the same leg with
+//! [`PAY_SCALE`]: the register holds one more than the value, as for an X the
+//! payer picks (`pay_any`).
 //!
 //! Refused: a routine with more than two payments (`compile:pay count`), `{X}`
 //! of an any-number or per-counter payment (`engine:pay X`), `{X}` or a per-counter scale beside a hybrid or Phyrexian symbol (`engine:flex pip in
@@ -292,6 +295,59 @@ fn own_yard(set: &ObjSet, payer: Option<&PlayerRef>) -> Option<ObjSet> {
     })
 }
 
+/// The leg of `n` `{X}` symbols (CR 107.3a).
+fn x_leg(n: u8) -> spell::Leg {
+    spell::Leg {
+        kind: spell::leg::X_MANA,
+        n: u16::from(n),
+        filter: gx_prog::filter::Filter::ANY,
+    }
+}
+
+/// Wrong compile (`CountedPaymentDropsFixed`): the fixed mana beside a counted
+/// part is not asked for.
+fn counted_part_dropped(m: &gx_ir::cost::ManaCost) -> bool {
+    m.x > 0 && crate::toggle::on("counted-payment-drops-fixed")
+}
+
+/// The mana part `part` in the entry's `pips` and `legs`.
+fn mana_part(
+    part: &CostPart,
+    scaled: bool,
+    pips_of: &mut Pips,
+    legs: &mut Vec<spell::Leg>,
+) -> Result<(), Refusal> {
+    let m = match part {
+        // CR 107.4e, 118.13b: each hybrid or Phyrexian symbol is a
+        // `FLEX_PIP` leg the payment's frame announces just before it pays.
+        CostPart::Mana(m) if !m.flex.is_empty() => return flex_part(m, pips_of, legs),
+        CostPart::ManaCounted { .. } if !scaled => {
+            return Err(crate::layout::parts::part_reason(part).into());
+        }
+        CostPart::ManaCounted { mana, .. } if counted_part_dropped(mana) => {
+            legs.push(x_leg(mana.x));
+            return Ok(());
+        }
+        // CR 107.1b: one unit of the cost; the count scales it (`pay_any`).
+        CostPart::ManaAnyNumberOfTimes(m) if m.x > 0 => return Err("engine:pay X".into()),
+        CostPart::Mana(m)
+        | CostPart::ManaChosenX(m)
+        | CostPart::ManaCounted { mana: m, .. }
+        | CostPart::ManaAnyNumberOfTimes(m) => m,
+        _ => return Err("compile:not a mana part".into()),
+    };
+    for (d, s) in pips_of.iter_mut().zip(pips(m)) {
+        *d = d.saturating_add(s);
+    }
+    // CR 107.3a, 118.12: "pays {X}", the X the resolving object
+    // announced; the engine adds it to the generic part at payment.
+    if m.x > 0 {
+        let once = crate::toggle::on("counted-payment-one-for-each");
+        legs.push(x_leg(if once { 1 } else { m.x }));
+    }
+    Ok(())
+}
+
 /// The words of `x`'s cost entry (see the module docs).
 fn entry(
     x: &Pay,
@@ -304,32 +360,10 @@ fn entry(
     let mut legs = Vec::new();
     for part in &x.cost.parts {
         match part {
-            // CR 107.4e, 118.13b: each hybrid or Phyrexian symbol is a
-            // `FLEX_PIP` leg the payment's frame announces just before it pays.
-            CostPart::Mana(m) if !m.flex.is_empty() => flex_part(m, &mut p, &mut legs)?,
-            CostPart::Mana(m) | CostPart::ManaChosenX(m) => {
-                for (d, s) in p.iter_mut().zip(pips(m)) {
-                    *d = d.saturating_add(s);
-                }
-                // CR 107.3a, 118.12: "pays {X}", the X the resolving object
-                // announced; the engine adds it to the generic part at payment.
-                if m.x > 0 {
-                    legs.push(spell::Leg {
-                        kind: spell::leg::X_MANA,
-                        n: u16::from(m.x),
-                        filter: gx_prog::filter::Filter::ANY,
-                    });
-                }
-            }
-            // CR 107.1b: one unit of the cost; the count scales it (`pay_any`).
-            CostPart::ManaAnyNumberOfTimes(m) if m.x > 0 => {
-                return Err("engine:pay X".into());
-            }
-            CostPart::ManaAnyNumberOfTimes(m) => {
-                for (d, s) in p.iter_mut().zip(pips(m)) {
-                    *d = d.saturating_add(s);
-                }
-            }
+            CostPart::Mana(_)
+            | CostPart::ManaChosenX(_)
+            | CostPart::ManaCounted { .. }
+            | CostPart::ManaAnyNumberOfTimes(_) => mana_part(part, scaled, &mut p, &mut legs)?,
             CostPart::Tap | CostPart::Untap => return Err("engine:pay tap".into()),
             // CR 118.3, 122.6: the payment's synthetic ability has the routine's
             // source as its source (`gx-core` `exec::pay`), so the activation
@@ -484,26 +518,49 @@ fn reads_value(v: &gx_ir::value::Value) -> bool {
     }
 }
 
-/// "Pay life equal to ..." (CR 118.12, 608.2c, 119.4): the amount goes into a
-/// register as the payment is reached and both ops carry [`PAY_SCALE`] with
-/// that register's number above [`PAYER_SHIFT`]; the engine pays the amount
-/// as the one `LIFE_VALUE` leg's units. Returns the bits to add (0 when the
-/// cost reads no amount). One such part, in a cost of that part alone.
+/// "Pay life equal to ..." (CR 118.12, 608.2c, 119.4) and "pays {X}, where X
+/// is ..." (CR 107.3c, 608.2h): the amount goes into a register as the payment
+/// is reached and both ops carry [`PAY_SCALE`] with that register's number
+/// above [`PAYER_SHIFT`]. The engine pays a life amount as the one
+/// `LIFE_VALUE` leg's units, and an `{X}` as the register less one (the ops of
+/// a picked X, `pay_any`). Returns the bits to add (0 when the cost reads no
+/// amount). One such part, in a cost of that part alone.
 fn line_value(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusal> {
     let mut it = x.cost.parts.iter().filter_map(|p| match p {
-        CostPart::PayLife(v) if reads_value(v) => Some(v),
+        CostPart::PayLife(v) if reads_value(v) => Some((v, false, "engine:cost life payment")),
+        CostPart::ManaCounted { x, .. } => Some((x, true, crate::layout::parts::part_reason(p))),
         _ => None,
     });
-    let Some(v) = it.next() else { return Ok(0) };
+    let Some((v, mana, reason)) = it.next() else {
+        return Ok(0);
+    };
     if it.next().is_some() || x.cost.parts.len() != 1 {
-        return Err("engine:cost life payment".into());
+        return Err(reason.into());
     }
+    let mark = t.next;
     let amount = super::value::amount(v, c, t)?;
+    if mana {
+        // What the count was made in is free again: the amount alone is kept.
+        t.release(mark, c);
+    }
     let r = t.reg()?;
     if r > 7 {
-        return Err("engine:cost life payment".into());
+        return Err(reason.into());
     }
-    t.lines.push(format!("MAX r{r}, {amount}, {amount}"));
+    if mana {
+        // CR 107.1b: a value below 0 (a creature's power) is an X of 0.
+        t.lines
+            .push(if crate::toggle::on("counted-payment-is-one") {
+                format!("LOAD r{r}, #1")
+            } else if crate::toggle::on("counted-payment-below-zero") {
+                format!("ADD r{r}, {amount}, #0")
+            } else {
+                format!("MAX r{r}, {amount}, #0")
+            });
+        t.lines.push(format!("ADD r{r}, r{r}, #1"));
+    } else {
+        t.lines.push(format!("MAX r{r}, {amount}, {amount}"));
+    }
     Ok(PAY_SCALE | u16::from(r) << PAYER_SHIFT)
 }
 
@@ -685,13 +742,19 @@ fn pair_one_of(
     Ok(())
 }
 
-/// Whether the cost entry pay-family `line` names is mana alone (no leg): a
-/// payer can always leave it unpaid by activating no mana ability (CR 118.3c).
+/// Whether the cost entry pay-family `line` names is mana alone (no leg but
+/// one that counts an `{X}`): a payer can always leave it unpaid by activating
+/// no mana ability (CR 118.3c).
 fn mana_alone(line: &str, c: &Compiled) -> bool {
     let off = line
         .rsplit_once("#@F")
         .and_then(|(_, o)| o.parse::<usize>().ok());
-    off.and_then(|o| c.words.get(o)) == Some(&0)
+    let word = |i: usize| off.and_then(|o| c.words.get(o + i)).copied();
+    match word(0) {
+        Some(0) => true,
+        Some(1) => word(3).is_some_and(|w| w as u16 == u16::from(spell::leg::X_MANA)),
+        _ => false,
+    }
 }
 
 /// Marks payment `n`'s ask(s) with [`PAY_UNLESS`] when `x` is its `Cond::Paid`
@@ -763,7 +826,7 @@ pub(super) fn cond(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
     if c.closed.iter().any(|r| r.contains(&usize::from(n))) {
         return Err("compile:payment in a skipped branch".into());
     }
-    // A payment made by a pick (`pay_chosen`) is named by its effect index.
+    // A payment made by a pick (`pay_chosen`) has its number and register kept.
     if let Some(&(_, k)) = t.chosen_pays.iter().find(|p| p.0 == usize::from(n)) {
         let d = t.reg()?;
         t.lines.push(format!("MAX r{d}, r{k}, r{k}"));

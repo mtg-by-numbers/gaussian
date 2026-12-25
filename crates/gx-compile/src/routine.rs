@@ -247,8 +247,9 @@ pub(crate) struct Text<'s> {
     /// property is read as the routine runs (CR 608.2h, 400.7j).
     paid_object: bool,
     /// A `Cond::Is(ObjRef::Paid(_), _)` test recorded its pre-move `0`/`1`
-    /// result into `ctx.x` (`spell_legs::MATCHES`, CR 400.7j, 608.2h).
-    paid_cond: bool,
+    /// result into `ctx.x` (`spell_legs::MATCHES`, CR 400.7j, 608.2h): the
+    /// filters tested, the first the lowest bit.
+    paid_cond: Vec<gx_ir::filter::Filter>,
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
     /// inner loops omit `BATCH_OPEN`/`BATCH_CLOSE` and single-object arms are
     /// deduplicated without clobbering target registers.
@@ -304,7 +305,7 @@ pub(crate) struct Text<'s> {
     /// emitted on the current path (`library::look::guard`); saved/restored
     /// across mutually exclusive `ChooseAmong` arms.
     pub(super) look_used: bool,
-    /// Payments made by a pick among a mill's cards (`pay_chosen`): (effect index, register).
+    /// Payments made by a pick among a mill's cards (`pay_chosen`): (payment number, register).
     pub(super) chosen_pays: Vec<(usize, u8)>,
     /// Result registers in body order: manifests, single-card top exiles, returns, picks.
     pub(super) made: Vec<u8>,
@@ -665,7 +666,7 @@ fn new_text<'s>(
         reads_event_subject: false,
         paid_second: targets::paid_second(b),
         paid_object: held_once.2,
-        paid_cond: targets::paid_cond(b).is_some(),
+        paid_cond: targets::paid_cond(b).map_or_else(Vec::new, |(_, fs)| fs),
         batched: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),

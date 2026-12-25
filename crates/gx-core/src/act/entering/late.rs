@@ -188,6 +188,8 @@ fn asked_older(rows: &Rows<'_>) -> usize {
 /// be asked, with `new` rows each, or is `full` already. It then goes on as that engine did, which gave
 /// those tokens no such entry: a saved game never stops here that went on there.
 fn as_older(rows: &Rows<'_>, full: bool, new: usize) -> bool {
+    /// The rows of a batch in that engine.
+    const OLDER_ROWS: usize = 384;
     let older = asked_older(rows);
     // The rows of each token asked before split the effects used on the creation into one more run
     // of the frame.
@@ -200,7 +202,7 @@ fn as_older(rows: &Rows<'_>, full: bool, new: usize) -> bool {
             .any(|r| r.a as u16 == ev.a as u16 && super::chosen::link_of(r).is_some())
     };
     let others = (rows.rows().iter()).filter(|ev| is_create(ev) && !has(ev));
-    rows.n + new * others.count() > crate::replace::MAX_ROWS
+    rows.n + new * others.count() > OLDER_ROWS
 }
 
 /// Records in a batch that creates tokens and stops for a question that their entries are staged

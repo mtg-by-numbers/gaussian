@@ -3,7 +3,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Pay` or `PayBy` (not `must`) of one `Sacrifice` of `One(Target(i))` or of the event's one object (`One(EventSubject)`, lowered as `EventGroup`) | `CHOOSE_OBJS rM, #f, rK` with `rK` the payer's seat and the word "up to one" and `f` the permanents that are that one object; `MOVE_SET s0, #3, #2`; `COUNT_SET rP, s0, #0` | 118.12, 608.2d, 701.21a |
-//! | `Cond::Paid(n)`, `n` this payment's effect index | a copy of `rP` (`pay::cond`) | 608.2c |
+//! | `Cond::Paid(n)`, `n` this payment's number | a copy of `rP` (`pay::cond`) | 608.2c |
 //!
 //! The object is named by the ability, so a cost-only frame (which holds
 //! neither the ability's targets nor its event) cannot read it (CR 601.2c): the

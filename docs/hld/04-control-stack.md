@@ -261,12 +261,12 @@ board wipe in a Commander game with two replacement effects out fits.
 <a id="staged-batch-capacity"></a>**Staged-batch capacity** (the one home of
 these counts, [D8](00-decisions.md)). A staged batch at a replacement choice is
 bounded twice: by the control stack, and by phase 1's row buffer, `MAX_ROWS` =
-384 rows at every seat count (`gx-core::replace`; a four-seat combat staged 225
-rows, #1994). Beside the `Sba` frame and
+768 rows at every seat count (`gx-core::replace`; #6576: a creation of 256 tokens
+with a counter each stages 512). Beside the `Sba` frame and
 its `Choose`, the stack has room for 106 events at four seats and 223 at eight,
 so a batch that waits at a choice holds at most 106 at four seats and 223 at
 eight. Inside an ordinary resolution the stack has room for 223 at four seats,
-and a batch with no choice open is bounded by 384 alone. A batch past these counts
+and a batch with no choice open is bounded by 768 alone. A batch past these counts
 packs its rows ([07](07-replacement.md#packed-rows)); similar rows, as those of many
 equal tokens, then take 4 or 5 bytes each. [01](01-store-identity-zones.md#byte-ledger) holds the store's
 total. A push past capacity is a capacity

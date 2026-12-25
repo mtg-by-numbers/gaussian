@@ -160,7 +160,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
 
 /// A modal spell's options, each mapped by `f` over its own `body.instructions`
 /// (each mode is an independent body starting at effect index 0, CR 700.2).
-fn modal_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {
+pub(in crate::lower) fn modal_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {
     let x = args(a);
     match kind(a) {
         Some("WithPresentation") => {
