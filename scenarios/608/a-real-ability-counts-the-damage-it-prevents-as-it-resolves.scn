@@ -1,0 +1,45 @@
+# Card A (Oracle id a600af0b-ea04-4813-b700-f51820868c86) of p1 prevents as much damage as
+# there are Clerics on the battlefield. There are three as it is activated; p2 kills one (Card
+# B (Oracle id 046923d6-2d58-42ce-afb8-886f4932e76c)) in response, so two of the three damage
+# of Card C (Oracle id 053a90b8-61b1-4390-afc0-c5eaef0138a9) is prevented.
+scenario a-real-ability-counts-the-damage-it-prevents-as-it-resolves
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag prevention damage oracle
+def "Card A" oracle a600af0b-ea04-4813-b700-f51820868c86
+def "Card B" oracle 046923d6-2d58-42ce-afb8-886f4932e76c
+def "Card C" oracle 053a90b8-61b1-4390-afc0-c5eaef0138a9
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @medic
+card p1 battlefield "Card A" as @second
+card p2 battlefield "Card A" as @third
+card p1 battlefield "Card D" as @safe
+card p2 hand "Card B" as @fire
+card p2 hand "Card C" as @rays
+mana p2 {1}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p1 activate @medic target @safe
+p1 pass
+p2 cast @fire target @second
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 cast @rays target @safe
+p2 pass
+p1 pass
+
+[expect]
+zone @second graveyard
+damage @safe 1
+zone @safe battlefield

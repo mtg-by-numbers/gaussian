@@ -16,17 +16,12 @@ use gx_ir::cost::CostPart;
 use gx_ir::effect::Destination;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 
-const LOWERED: [&str; 2] = [
+const LOWERED: [&str; 3] = [
     "7818d6e0-74d8-46ae-94f6-d2a349c9507b",
     "8460abd9-ab5d-4a7e-8132-185b4a310190",
-];
-/// The third real face clears `CostPart::PlayerAction` and stops at its own
-/// effect's `Operation::CreateReplacement`.
-const NEXT: [(&str, &str); 1] = [(
+    // Its effect, prevention of one target spell's damage (CR 615.1), lowers too.
     "a116329a-343e-4f10-a122-38bf8b5ac2c8",
-    "Operation::CreateReplacement",
-)];
-
+];
 fn action_part(player: &str, zone: &str, count: u32, position: &str, order: &str) -> String {
     format!(
         r#"{{"PlayerAction":{{"body":{{"instructions":[
@@ -88,31 +83,25 @@ fn other_shapes_keep_their_refusal() {
     }
 }
 
-/// Two real faces lower in full; the third clears `CostPart::PlayerAction` and
-/// refuses only its own body's `Operation::CreateReplacement`.
+/// Three real faces with this cost lower in full.
 #[test]
 fn real_faces_of_hand_to_top_of_library_cost_lower() {
     let Some(dir) = ogram::default_dir() else {
         println!("pay_hand_top: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let ids = [LOWERED[0], LOWERED[1], NEXT[0].0];
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let mut found: Vec<FaceRec> = Vec::new();
     rel.faces(|f, _| {
-        if ids.contains(&f.oracle_id.as_str()) {
+        if LOWERED.contains(&f.oracle_id.as_str()) {
             found.push(f.clone());
         }
     })
     .expect("faces");
-    assert!(ids.iter().all(|id| found.iter().any(|f| f.oracle_id == *id)));
+    assert!(LOWERED.iter().all(|id| found.iter().any(|f| f.oracle_id == *id)));
     let schema = Schema::new(&rel.schema).expect("schema");
     for f in &found {
         let id = f.oracle_id.as_str();
-        match (NEXT.iter().find(|(n, _)| *n == id), lower::judge(&schema, f)) {
-            (None, Ok(_)) => {}
-            (Some((_, kind)), Err(e)) => assert_eq!(e, vec![(*kind).to_owned()], "{id}"),
-            (_, other) => panic!("{id}: {:?}", other.map(|_| ())),
-        }
+        assert_eq!(lower::judge(&schema, f).map(|_| ()), Ok(()), "{id}");
     }
 }
