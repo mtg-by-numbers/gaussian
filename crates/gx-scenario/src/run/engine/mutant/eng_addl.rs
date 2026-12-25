@@ -54,6 +54,9 @@ group! {
     /// leg needs as mana too, when a mana ability would sacrifice it
     /// (CR 602.2b, 601.2h, 118.3).
     ActCostLegUnreserved,
+    /// The same for a sacrifice whose power, toughness or mana value the ability's effect reads
+    /// alone (CR 602.2b, 601.2h, 118.3).
+    ActReadSacrificeUnreserved,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -97,6 +100,10 @@ pub const POINTS: &[(M, &str)] = &[
         "cost-choice-sacrifice-way-only",
     ),
     (M::ActCostLegUnreserved, "act-cost-leg-unreserved"),
+    (
+        M::ActReadSacrificeUnreserved,
+        "act-read-sacrifice-unreserved",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -197,6 +204,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.2b", "118.3"],
         &["an-ability-sacrificing-a-creature-does-not-also-count-it-as-mana"],
     ),
+    (
+        M::ActReadSacrificeUnreserved,
+        &["602.2b", "118.3"],
+        &[
+            "a-real-creature-given-up-for-mana-is-not-also-the-sacrifice-whose-toughness-is-read",
+            "a-real-creature-given-up-for-mana-is-not-also-the-other-creature-whose-power-is-read",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -248,5 +263,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::ActCostLegUnreserved,
         "gx-core::control::activate::afford",
+    ),
+    (
+        M::ActReadSacrificeUnreserved,
+        "gx-core::control::activate::costs",
     ),
 ];
