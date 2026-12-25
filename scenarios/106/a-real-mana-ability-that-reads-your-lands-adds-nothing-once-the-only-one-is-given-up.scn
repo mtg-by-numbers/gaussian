@@ -3,7 +3,7 @@
 # {W}{B}. Then the first can only be tapped for
 # nothing: its own ability is not read for itself (CR 106.5, 106.7).
 scenario a-real-mana-ability-that-reads-your-lands-adds-nothing-once-the-only-one-is-given-up
-cites 106.5 106.7
+cites 106.7
 source cr-rule 106.7
 seats 2
 format duel

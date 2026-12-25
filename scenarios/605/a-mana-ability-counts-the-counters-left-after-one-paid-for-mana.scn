@@ -2,7 +2,7 @@
 # taps to add {G} for each it has. After one is removed the second ability adds two (CR 605.3b,
 # 608.2h, 122.1).
 scenario a-mana-ability-counts-the-counters-left-after-one-paid-for-mana
-cites 605.3b 608.2h 122.1
+cites 605.3b 608.2h
 source cr-rule 608.2h
 seats 2
 format duel

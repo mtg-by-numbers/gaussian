@@ -2,7 +2,7 @@
 # (Oracle id 71099427-e110-488f-ab29-7867241fc7f0). There are just three, each given up for a mana of
 # its own. When one has gone the condition no longer holds (CR 602.5b, 605.3b).
 scenario a-real-mana-ability-that-needs-three-artifacts-ends-when-one-is-given-up-for-mana
-cites 602.5b 605.3b
+cites 602.5
 source cr-rule 602.5b
 seats 2
 format duel
