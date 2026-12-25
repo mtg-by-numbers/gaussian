@@ -302,17 +302,12 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
 }
 
 /// Whether every change is a rules-layer part (`Op::Rule`, CR 613.11) or a
-/// blocker-rule check (`BlockedBy`, `MaxBlockers`, `MinBlockers`, `CantBlock`).
+/// blocker-rule check (`BlockedBy`, `MaxBlockers`, `MinBlockers`, `BlockExtra`, `CantBlock`).
 fn all_rules(s: &StaticAbility) -> bool {
     !s.changes.is_empty()
         && s.changes.iter().all(|c| {
-            matches!(
-                c,
-                Change::BlockedBy(_)
-                    | Change::MaxBlockers(_)
-                    | Change::MinBlockers(_)
-                    | Change::CantBlock(_)
-            ) || matches!(c, Change::Rule(x)
+            crate::combat::is_blocker_change(c)
+                || matches!(c, Change::Rule(x)
                     if !crate::player_rule::is_seat_rule(x) && !crate::combat::is_tax(x))
         })
 }
@@ -343,6 +338,7 @@ fn blocker_check(
         Change::BlockedBy(f) => crate::combat::blocked_by(f, &s.scope, st),
         Change::MaxBlockers(n) => crate::combat::max_blockers(*n, &s.scope, st),
         Change::MinBlockers(n) => crate::combat::min_blockers(*n, &s.scope, st),
+        Change::BlockExtra(n) => crate::combat::block_extra(*n, &s.scope, st),
         _ => Err("engine:blocked by scope".to_owned()),
     }
 }
@@ -352,13 +348,8 @@ fn blocker_check(
 fn blocker_rules_only(s: &StaticAbility) -> bool {
     !s.changes.is_empty()
         && s.changes.iter().all(|c| {
-            matches!(
-                c,
-                Change::BlockedBy(_)
-                    | Change::MaxBlockers(_)
-                    | Change::MinBlockers(_)
-                    | Change::CantBlock(_)
-            ) || matches!(c, Change::Rule(x) if crate::combat::is_combat_req(x))
+            crate::combat::is_blocker_change(c)
+                || matches!(c, Change::Rule(x) if crate::combat::is_combat_req(x))
         })
 }
 
@@ -733,11 +724,12 @@ pub fn row_with(
                 continue;
             }
             // Blocker rules (`BlockedBy`, `CantBlock`, `MaxBlockers`,
-            // `MinBlockers`, CR 509.1b): combat checks, never layer parts.
+            // `MinBlockers`, CR 509.1b; `BlockExtra`, 509.1a): combat checks, never layer parts.
             Change::BlockedBy(_)
             | Change::CantBlock(_)
             | Change::MaxBlockers(_)
-            | Change::MinBlockers(_) => {
+            | Change::MinBlockers(_)
+            | Change::BlockExtra(_) => {
                 combat.push(blocker_check(c, s, st)?);
                 continue;
             }

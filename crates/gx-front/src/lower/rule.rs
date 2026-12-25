@@ -125,7 +125,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/15";
+pub const VERSION: &str = "rule/16";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -554,6 +554,7 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         }
         Some(("GoadedBy", _)) => Err("RuleChange::GoadedBy".into()),
         Some(("CombatGroup", v)) => combat_group(v),
+        Some(("BlockCapacity", v)) => super::lanes::block_extra::capacity(v),
         Some(("UntapStep", v)) => untap_step(v).map(|r| Change::Rule(Box::new(r))),
         Some(("AttackException", v)) => attack_exception(v).map(|r| Change::Rule(Box::new(r))),
         // CR 510.1c: the creature assigns combat damage by its toughness.

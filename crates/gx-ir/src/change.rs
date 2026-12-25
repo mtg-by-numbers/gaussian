@@ -159,4 +159,7 @@ pub enum Change {
     /// The affected players can't draw cards (CR 101.2, 121.3): the mirror of
     /// [`Change::NoLifeGain`].
     NoDraws,
+    /// Creatures in scope can block this many creatures more than one
+    /// (CR 509.1a); `u8::MAX` is "any number of creatures". Several add.
+    BlockExtra(u8),
 }

@@ -267,6 +267,7 @@ impl super::Mutation {
             Self::PickSet(m) => super::pick_set::toggle(m),
             Self::CrCompilePreventAmounts(m) => Some(super::cr_compile_prevent_amounts::toggle(m)),
             Self::PlayerCant(m) => Some(super::player_cant::toggle(m)),
+            Self::BlockCapacity(m) => Some(super::block_capacity::toggle(m)),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),

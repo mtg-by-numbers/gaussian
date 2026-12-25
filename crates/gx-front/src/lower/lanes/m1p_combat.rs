@@ -124,7 +124,9 @@ fn block_pair(p: &Value) -> Answer<TriggerEvent> {
             return Err("shape:block pair other".into());
         }
         let objects = filter(at(p, "objects"))?;
+        // CR 509.3b: "blocks a creature" is once for each creature blocked, unlike "blocks".
         let inner = match ev {
+            "Blocks" if plain => TriggerEvent::BlocksAttacker(objects),
             "Blocks" => TriggerEvent::Blocks(objects),
             // CR 702.110b: the creature with exploit, and the one sacrificed.
             "Exploits" => TriggerEvent::Exploits(objects),

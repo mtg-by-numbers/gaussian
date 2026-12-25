@@ -155,11 +155,29 @@ fn block_ok<G: EmitStore + ?Sized>(
     if later_blocker_dropped(g, ev.a, ev.b) {
         return false;
     }
+    // CR 509.3a: "blocks" is heard once, however many creatures the blocker blocks.
+    if t.seat & seat::FIRST != 0 && later_attacker(g, ev.a, ev.b) {
+        return false;
+    }
     // Engine point (CR 509.3d): "becomes blocked by" fires for the first
     // blocker only.
     !(blocked_by(t)
         && gx_state::mutant::on("blocked-by-first-blocker-only")
         && not_first_blocker(g, ev.a, ev.b))
+}
+
+/// Whether an earlier block pair names `blocker` with another attacker (CR 509.3a). Engine point:
+/// never, so "blocks" is heard for each creature the blocker blocks.
+fn later_attacker<G: EmitStore + ?Sized>(g: &mut G, blocker: u32, attacker: u32) -> bool {
+    use crate::control::combat::{n_pairs, pair, row};
+    !gx_state::mutant::on("blocks-heard-per-attacker")
+        && (0..n_pairs(g))
+            .find_map(|p| {
+                let pr = pair(g, p)?;
+                let b = row(g, usize::from(pr.blocker))?;
+                (b.obj == blocker).then(|| row(g, usize::from(pr.attacker)).map(|a| a.obj))?
+            })
+            .is_some_and(|first| first != attacker)
 }
 
 /// Whether an earlier live block pair names `attacker` with another blocker.

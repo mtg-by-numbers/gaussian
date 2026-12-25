@@ -1,0 +1,48 @@
+# A creature that can block any number of creatures (oracle id
+# 5c92f375-ae6a-4be5-a499-ab87d6bdc49b) blocks three attackers at once: no damage reaches its
+# player (CR 509.1a, 509.1h).
+scenario a-real-creature-blocks-every-attacker
+cites 509.1a
+source cr-rule 509.1a
+seats 4
+format commander
+tag combat static oracle multiplayer
+def "Wide Guard" oracle 5c92f375-ae6a-4be5-a499-ab87d6bdc49b
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Field Hound" as @one
+card p1 battlefield "Field Hound" as @two
+card p1 battlefield "Field Hound" as @three
+card p2 battlefield "Wide Guard" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 attack @two p2
+p1 attack @three p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @guard @one
+p2 block @guard @two
+p2 block @guard @three
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose 0
+p2 choose 0
+p1 pass-to p1 end-combat
+[expect]
+life p2 40
+zone @guard graveyard

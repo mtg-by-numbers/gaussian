@@ -132,6 +132,7 @@ pub(super) fn trigger_row_with(
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
     let (on, seat, objects) = event_parts(ev)?;
+    let seat = blocked::once(ev, pair_other, seat);
     refuse_shapes(body)?;
     let (modes, mode_targets) = parts::trigger_modes(body, body.targets.len())?;
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
