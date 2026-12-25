@@ -521,11 +521,15 @@ pub mod trial {
         CountedCounters,
         /// That an amount counts what left this turn.
         CountedHistory,
+        /// The mana of a triggered mana ability.
+        Heard,
+        /// That the source of a triggered mana ability can leave.
+        HearerLeaves,
     }
 
     impl Forgets {
         /// All of them.
-        pub const ALL: [Self; 7] = [
+        pub const ALL: [Self; 9] = [
             Self::Givers,
             Self::Life,
             Self::Leaving,
@@ -533,6 +537,8 @@ pub mod trial {
             Self::CountedLeaving,
             Self::CountedCounters,
             Self::CountedHistory,
+            Self::Heard,
+            Self::HearerLeaves,
         ];
     }
 
