@@ -177,7 +177,7 @@ fn a_random_discard_adds_its_flag_to_the_op() {
         (opponents, 2, 6),
     ] {
         for (at_random, flag) in [(false, chosen), (true, random)] {
-            let b = body(vec![cards(players.clone(), Value::Fixed(2), at_random)]);
+            let b = body(vec![cards(players, Value::Fixed(2), at_random)]);
             assert_ops(&b, &format!("DISCARD ctx.controller, #2, #{flag}"));
         }
     }
