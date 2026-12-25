@@ -166,7 +166,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ex.sets = has_tail(f).then_some(f.at + FrameResolve::SIZE as u16);
     // CR 603.3c, 700.2a: `Opcode::Mode` reads this object's chosen mode.
     ex.stack_obj = o.to_u32();
-    ex.explicit_routine = splice::routine(prog, (fused, fl, routine), spell);
+    ex.explicit_routine = splice::routine(prog, (fused, fl, routine), spell, si.is_none());
     // CR 701.27g, 701.28f (ability timestamp) and CR 603.2c (batch event group).
     if let Some(si) = si.filter(|_| ability)
         && let Some(s) = cx.g.regions().slots.get(si)
