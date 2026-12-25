@@ -39,6 +39,20 @@ const TABLES: [([&str; 2], u64); 4] = [
 /// with plain mana alone, those with a step only the rules code can make, those with too much for a table.
 static MET: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
+/// Adds what this thread's games met.
+fn met() {
+    let seen = place::take_held();
+    let of = [place::QUESTIONS, place::PLAIN, place::OPEN, place::FULL];
+    for (all, at) in MET.iter().zip(of) {
+        all.fetch_add(seen[at], Ordering::Relaxed);
+    }
+}
+
+fn say_met() {
+    let n = MET.each_ref().map(|n| n.load(Ordering::Relaxed));
+    eprintln!("watched_games: payment questions {}, with plain mana alone {}, with an open step {}, with too much {}", n[0], n[1], n[2], n[3]);
+}
+
 /// Decisions after which a game counts as capped.
 const CAP: u64 = 6_000;
 const THREADS: usize = 4;
@@ -107,11 +121,7 @@ fn play_all(t: &Tables, ids: &[String], games: impl Fn(u64) -> u64) -> (Vec<(Cou
                     o.0[at].1 += r.decisions;
                     o.1.extend(r.found);
                 }
-                let met = place::take_held();
-                let of = [place::QUESTIONS, place::PLAIN, place::OPEN, place::FULL];
-                for (all, at) in MET.iter().zip(of) {
-                    all.fetch_add(met[at], Ordering::Relaxed);
-                }
+                met();
             });
         }
     });
@@ -147,8 +157,7 @@ fn no_action_is_taken_back_or_repeated_without_progress() {
         }
     }
     if by_hand.is_some() {
-        let met = MET.each_ref().map(|n| n.load(Ordering::Relaxed));
-        eprintln!("watched_games: payment questions {}, with plain mana alone {}, with an open step {}, with too much {}", met[0], met[1], met[2], met[3]);
+        say_met();
         return eprintln!("{bad}");
     }
     for k in KNOWN {
@@ -158,4 +167,48 @@ fn no_action_is_taken_back_or_repeated_without_progress() {
         }
     }
     assert!(bad.is_empty(), "\n{bad}");
+}
+
+/// By hand, `GX_STEP_DECKS=DIR` with a folder of `.ids.tsv` commander decks: 80 four-seat games, half
+/// of them of the heuristic bot, and what their payment questions met.
+#[test]
+fn payment_questions_of_real_decks() {
+    use gx_run::pair::pool::{DeckPool, DeckSchedule, DeckSplit, PoolConfig};
+    let Some(dir) = std::env::var_os("GX_STEP_DECKS") else { return };
+    let pool = DeckPool::load(PoolConfig {
+        dir: dir.into(),
+        standins: true,
+        schedule: DeckSchedule::RoundRobin,
+        split: DeckSplit::All,
+        holdout: 0.15,
+        base_seed: 1,
+        seeds_per_pod: 1,
+        turns: None,
+        count_allocs: false,
+        seats: 4,
+        format: FormatId::Commander,
+    })
+    .expect("the decks load");
+    eprintln!("watched_games: {} decks, {} left out", pool.len(), pool.skipped());
+    let next = AtomicU64::new(1);
+    std::thread::scope(|s| {
+        for _ in 0..2 * THREADS {
+            s.spawn(|| {
+                place::counting(Some(true));
+                loop {
+                    let seed = next.fetch_add(1, Ordering::Relaxed);
+                    if seed > 80 {
+                        break;
+                    }
+                    let t = pool.for_seed(seed).expect("a pod");
+                    let names = [if seed % 2 == 0 { "hbot" } else { "random" }; 4];
+                    let mut arms = arm::seated_for(&Policies::builtin(), &names, &t.book, &t.facts).expect("arms");
+                    let r = gx_run::pair::game::play(&t, seed, &mut arms, CAP);
+                    eprintln!("watched_games: game {seed}: {:?}", r.map(|p| p.decisions));
+                }
+                met();
+            });
+        }
+    });
+    say_met();
 }
