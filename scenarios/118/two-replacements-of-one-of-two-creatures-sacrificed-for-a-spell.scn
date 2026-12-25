@@ -1,0 +1,38 @@
+# One cost sacrifices two creatures. Two effects would exile the one with a finality counter, so its
+# controller picks the one that applies (CR 616.1, 122.1h). The cost is paid all the same (CR 118.11): both
+# creatures are exiled and the spell is cast.
+scenario two-replacements-of-one-of-two-creatures-sacrificed-for-a-spell
+cites 118.11 122.1h
+source cr-rule 118.11
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Card B" oracle 10a66403-606d-4814-9583-50cdcd6976e0
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @r
+card p1 battlefield "Card C" as @a counter finality 1
+card p1 battlefield "Card C" as @b
+card p1 hand "Card B" as @k
+mana p1 {1}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+p1 choose @a
+p1 choose @b
+[expect]
+zone @a battlefield
+decision p1 choose
+[actions]
+p1 choose 0
+[expect]
+zone @a exile
+zone @b exile
+count p1 stack 1
+decision p1 priority

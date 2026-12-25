@@ -128,7 +128,9 @@ impl<P: Program> CanonSession<'_, P> {
         let ck = *r.frames.get(at + offset_of!(FrameChoose, ckind))?;
         let db = r.frames.get(at + offset_of!(FrameChoose, dest)..)?;
         let dest = u16::from_le_bytes([*db.first()?, *db.get(1)?]);
+        // The pick list of a cost part (CR 601.2h) is a decision, not a way to pay mana.
         let ok = ck & 0x0f == choose::kind::OBJECT
+            && choose::several::paid_by(r.frames, r.control.used, f).is_none()
             && frame_at(r.frames, r.control.used, dest)?.kind == FrameKind::Cast;
         ok.then_some((ck & choose::kind::GRAVE_ZONE == 0, dest))
     }

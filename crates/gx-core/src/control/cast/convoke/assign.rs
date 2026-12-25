@@ -182,7 +182,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
         let d = self.0.read(at + offset_of!(FrameChoose, dest), 2) as u16;
         (k == choose::kind::OBJECT)
             .then(|| self.0.frame(d))?
-            .filter(|f| f.kind == FrameKind::Cast)
+            .filter(|f| f.kind == FrameKind::Cast && f.pc != super::super::stage::COSTS)
     }
 
     fn load(&mut self, cf: FrameRef, at: usize, stage: bool) -> Option<Loaded> {

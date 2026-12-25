@@ -76,6 +76,7 @@ pub mod player;
 pub mod role;
 mod round;
 pub(crate) mod set;
+pub mod several;
 
 pub use role::{PickRole, role};
 pub use round::apnap_done;
@@ -412,19 +413,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
     let ck = byte(cx.g, at + CKIND);
-    // CR 614.1c, 614.12, 614.12b: an entering permanent's "as this enters,
-    // choose ..." answers itself, then hands the answer to the `Replace` frame
-    // below it (`choose/chosen.rs`).
-    if matches!(ck & 0x0f, kind::TYPE | kind::COLOUR | kind::WORD) {
-        return chosen::run(cx, f);
-    }
-    // CR 800.4g: the controller of the object a departed chooser's choice was
-    // asked of picks the player who makes it (`choose/player.rs`).
-    if ck & 0x0f == kind::PLAYER {
-        return player::run(cx, f);
-    }
-    if let Some(cast_f) = super::cast::splice::Ops(cx).is_choose(at) {
-        return super::cast::splice::Ops(cx).run(f, cast_f);
+    if let Some(done) = apart(cx, f, ck) {
+        return done;
     }
     delivery::owe_again(cx, at, ck)?;
     let seat = byte(cx.g, at + SEAT);
@@ -504,6 +494,32 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Flow::Continue)
 }
 
+/// [`run`] of a choice that runs apart from the picks below; `None` for any other.
+#[inline]
+fn apart<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ck: u8,
+) -> Option<Result<Flow, StepError>> {
+    // CR 614.1c, 614.12, 614.12b: an entering permanent's "as this enters,
+    // choose ..." answers itself, then hands the answer to the `Replace` frame
+    // below it (`choose/chosen.rs`).
+    if matches!(ck & 0x0f, kind::TYPE | kind::COLOUR | kind::WORD) {
+        return Some(chosen::run(cx, f));
+    }
+    // CR 800.4g: the controller of the object a departed chooser's choice was
+    // asked of picks the player who makes it (`choose/player.rs`).
+    if ck & 0x0f == kind::PLAYER {
+        return Some(player::run(cx, f));
+    }
+    if let Some(cast_f) = super::cast::splice::Ops(cx).is_choose(usize::from(f.at)) {
+        return Some(super::cast::splice::Ops(cx).run(f, cast_f));
+    }
+    // CR 601.2h: the objects of one cost part.
+    let paid = several::of(cx, f)?;
+    Some(several::run(cx, f, paid))
+}
+
 /// The objects picked in the `Choose` frame `f`, as refs written to `out`
 /// (ascending slot order, at most `out.len()`); returns how many.
 pub(crate) fn picked_objs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -553,6 +569,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(cast_f) = super::cast::splice::Ops(cx).is_choose(at) {
         pull_chars(cx)?;
         return super::cast::splice::Ops(cx).answer(cast_f, at, d.seat, action);
+    }
+    if several::of(cx, f).is_some() {
+        return several::answer(cx, at, action);
     }
     // A crew or saddle list answers by the power its picks add up to.
     match power::of(cx, at) {
@@ -683,7 +702,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         power::list(cx, at, &p, sink);
         return Ok(());
     }
-    if discard::list(cx, at, sink) {
+    if several::list(cx, f, sink) || discard::list(cx, at, sink) {
         return Ok(());
     }
     let v = cx.d.view();

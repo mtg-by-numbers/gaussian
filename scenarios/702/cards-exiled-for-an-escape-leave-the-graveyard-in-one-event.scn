@@ -1,0 +1,36 @@
+# A spell cast from a graveyard for its escape cost exiles three other cards from there. The spell leaves
+# in one event and the three cards together in another, so a "one or more" trigger triggers twice
+# (CR 603.2c, 702.138a).
+scenario cards-exiled-for-an-escape-leave-the-graveyard-in-one-event
+cites 702.138a 118.3
+source cr-rule 702.138a
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 3f21c1c6-7992-4036-ad3e-b599153e54fe
+def "Card B" oracle fe983088-6e0d-4544-90bd-f5ebb95c3418
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @i
+card p1 graveyard "Card B" as @s
+card p1 graveyard "Card C" as @g1
+card p1 graveyard "Card C" as @g2
+card p1 graveyard "Card C" as @g3
+mana p1 {4}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s as escape
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+[expect]
+zone @g1 exile
+zone @g2 exile
+zone @g3 exile
+events TriggerPend 2
+decision p1 trigger-order

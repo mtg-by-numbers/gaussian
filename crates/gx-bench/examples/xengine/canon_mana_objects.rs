@@ -16,6 +16,7 @@ use core::mem::offset_of;
 
 use gx_core::control::activate::{self, object_reps};
 use gx_core::control::cast::autopay::plan::{Cand as PlanCand, MAX_CANDS, Yield};
+use gx_core::control::choose;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, FrameKind, Topic, frame_at};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{REF_NONE, unpack};
@@ -175,8 +176,11 @@ impl<P: Program> CanonSession<'_, P> {
         self.mana_plan.taking.is_some_and(|t| t.0 != d.frame)
             && d.kind == DecisionKind::Choose
             && d.topic == Topic::Permanent
-            && frame_at(r.frames, r.control.used, d.frame)
-                .is_some_and(|f| f.kind == FrameKind::Activate)
+            && frame_at(r.frames, r.control.used, d.frame).is_some_and(|f| {
+                // Several objects are picked in a list over the activation (CR 602.2b).
+                let f = choose::several::paid_by(r.frames, r.control.used, f).unwrap_or(f);
+                f.kind == FrameKind::Activate && self.mana_plan.taking.is_some_and(|t| t.0 != f.at)
+            })
     }
 
     /// The object a mana ability's cost takes next in a payment (`canon.rs`

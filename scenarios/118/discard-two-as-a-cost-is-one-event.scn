@@ -1,0 +1,32 @@
+# One cost discards two cards: a "one or more" trigger triggers once (CR 603.2c).
+scenario discard-two-as-a-cost-is-one-event
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 895f23a2-55b7-4cc0-8939-2efaaf097e6f
+def "Card B" oracle a3635b3f-839c-4fe5-83a5-7c70e8630184
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @d
+card p1 battlefield "Card B" as @s counter -1/-1 6
+card p1 hand "Card C" as @x
+card p1 hand "Card C" as @y
+mana p1 {1}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @d
+p1 choose 0
+p1 choose 0
+p1 choose @x
+p1 choose @y
+[expect]
+zone @x graveyard
+zone @y graveyard
+events TriggerPend 1

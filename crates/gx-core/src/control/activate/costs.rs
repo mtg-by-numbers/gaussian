@@ -27,12 +27,11 @@ use core::mem::offset_of;
 
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
-use gx_state::event::{Event, emit::CYCLED};
+use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::ViewId;
 
 use super::super::combat::members;
@@ -74,6 +73,7 @@ mod random;
 pub(super) mod reduce;
 mod requires;
 mod sacrifice_all;
+pub(in crate::control) mod several;
 pub(super) mod tap;
 mod untap;
 mod yard;
@@ -550,6 +550,10 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if ab.mana && super::chosen::auto_pay(cx, f, ab, l, w)? {
         return Ok(Paid::On(Flow::Continue));
     }
+    // CR 603.2c, 603.10a: the objects of one part are picked first and move together.
+    if k == 0 && several::open(cx, f, (ab, l), w)? {
+        return Ok(Paid::On(Flow::Continue));
+    }
     Ok(Paid::On(Flow::Decide(Ask {
         seat,
         answerer: seat,
@@ -761,15 +765,8 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return kw::pay(cx, f, o, &l);
     }
     if l.kind == leg::DISCARD {
-        let mut to = pack_dest(zone::graveyard(usize::from(seat.0)), Pos::Top);
-        // Engine point (CR 701.9a): wrong, a card discarded as a cost is exiled.
-        if gx_state::mutant::on("discard-cost-exiles-the-card") {
-            to = pack_dest(zone::exile(cx.g.regions().n), Pos::Top);
-        }
-        // CR 702.29c: a discard paid as a cycling cost is marked.
-        let cycled = ab.zone & super::hand::CYCLING != 0;
-        let ev = Event::zone_move(0, o.to_u32(), to, Cause::Discard);
-        return emit(cx, f, &if cycled { ev.with_flags(CYCLED) } else { ev }).map(|_| ());
+        let ev = several::discard_row(cx, ab, o);
+        return emit(cx, f, &ev).map(|_| ());
     }
     // CR 701.4a: the beheld object stays where it is; a card in hand is
     // revealed to every player.

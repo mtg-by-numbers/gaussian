@@ -8,7 +8,7 @@
 use super::{CoreEngine, Counts, Either, Game, Layout, ScenarioTape, not_impl, refused};
 use crate::dsl::{Action, Arg};
 use crate::run::Refusal;
-use gx_core::control::{Ctx, DecisionKind, FrameKind, Topic, cast, frame_at};
+use gx_core::control::{Ctx, DecisionKind, FrameKind, Topic, cast};
 use gx_core::legal::{self, class, code};
 use gx_state::event::emit::cast_as;
 use gx_state::{journal::Full, store::ObjRef, zone};
@@ -494,7 +494,7 @@ impl<G: Layout> Game<G> {
         let (mut p, mut ann) = (CastPending::None, None);
         let (ob_h, fa) = {
             let r = self.g.regions();
-            let fa = frame_at(r.frames, r.control.used, r.control.top).is_some_and(|f| {
+            let fa = cast_costs::paying(r.frames, r.control.used, r.control.top).is_some_and(|f| {
                 f.kind == FrameKind::Cast
                     && r.frames[usize::from(f.at) + off!(CF, flags)] & cast::flag::ALT != 0
             });
@@ -504,7 +504,7 @@ impl<G: Layout> Game<G> {
                     .map(|s| (u32::from(s.incarnation) << 16) | i as u32)
             });
             if let Some(d) = d
-                && let Some(f) = frame_at(r.frames, r.control.used, d.frame)
+                && let Some(f) = cast_costs::paying(r.frames, r.control.used, d.frame)
                 && f.kind == FrameKind::Cast
             {
                 match f.pc {
