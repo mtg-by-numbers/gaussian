@@ -1,0 +1,33 @@
+# CR 118.12: with no other creature the sacrifice (Oracle id
+# dd2bbc90-0474-42b7-afe4-3655a120ab02) can't be made: the source is tapped and
+# its controller loses seven life. Opponents lose none.
+scenario a-real-sacrifice-that-cannot-be-made-costs-seven-life
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost trigger oracle multiplayer
+def "Pit Lord" oracle dd2bbc90-0474-42b7-afe4-3655a120ab02
+
+[setup]
+card p1 battlefield "Pit Lord" as @lord
+card p2 battlefield "Filler Card"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+tapped @lord
+life p1 33
+life p2 40

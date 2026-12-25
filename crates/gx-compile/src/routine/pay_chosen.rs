@@ -111,6 +111,10 @@ pub(super) fn by_join(
     let [part] = x.cost.parts.as_slice() else {
         return Err("compile:payer pick".into());
     };
+    // Another payer's own path leaves no set of what they gave up.
+    if t.this_way.read() {
+        return Err(sacrifice::THIS_WAY.into());
+    }
     let skip = t.pc();
     t.lines.push(String::new());
     let pick = t.pc();
@@ -326,7 +330,20 @@ fn move_one(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let (n, set, paid, _) = pick_one(filter, op, word, what, c, t)?;
-    t.lines.push(format!("MOVE_SET s{set}, #{zone}, #{cause}"));
+    // CR 608.2h: what a later step reads of the pick is read before it moves.
+    // Scenario mutant: the read after the move, of a permanent no longer there.
+    let late = crate::toggle::on("paid-object-read-after-move");
+    if !late {
+        sacrifice::capture(set, false, t)?;
+    }
+    t.lines.push(format!(
+        "MOVE_SET s{set}, #{zone}, #{}",
+        u16::from(cause) | t.this_way.lki_flag()
+    ));
+    sacrifice::record_this_way(t);
+    if late {
+        sacrifice::capture(set, false, t)?;
+    }
     t.lines.push(format!("COUNT_SET r{paid}, s{set}, #0"));
     t.chosen_pays.push((n, paid));
     Ok(())

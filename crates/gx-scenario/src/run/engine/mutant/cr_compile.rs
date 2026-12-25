@@ -252,6 +252,7 @@ impl super::Mutation {
             Self::DieRoll(m) => Some(super::die_roll::toggle(m)),
             Self::CombatLeaves(m) => Some(super::combat_leaves::toggle(m)),
             Self::CountedPayment(m) => Some(super::counted_payment::toggle(m)),
+            Self::PaidObject(m) => Some(super::paid_object::toggle(m)),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),
