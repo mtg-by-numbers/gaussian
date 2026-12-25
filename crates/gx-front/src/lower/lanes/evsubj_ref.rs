@@ -148,6 +148,20 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     }))
 }
 
+/// The triggered ability `a` with its body under the test `f` of the event's object, made on
+/// resolution (CR 603.4) with the object as it last existed (CR 608.2h).
+pub(super) fn tested_again(a: Ability, f: &Value) -> Result<Ability, crate::lower::Refusal> {
+    let Ability::Triggered { event, mut body } = a else {
+        return Err(shape("event subject outside a trigger"));
+    };
+    body.effects = vec![Effect::If {
+        cond: retest(&lower_filter(f)?)?,
+        then: std::mem::take(&mut body.effects),
+        otherwise: Vec::new(),
+    }];
+    Ok(Ability::Triggered { event, body })
+}
+
 /// The resolution test of the subject filter `f`: each comparison read of the
 /// one-member event group, which holds a member that left as it last existed.
 fn retest(f: &Filter) -> Result<Cond, crate::lower::Refusal> {

@@ -610,8 +610,14 @@ where
             put(e);
         }
     }
-    if let Some(e) = counters_lost(g, (si, t), ev, (to, src, n)) {
-        put(e);
+    // Engine point (CR 120.3h): damage to a battle marks damage and leaves its
+    // defense counters.
+    if t & (ty::PLANESWALKER | BATTLE) != 0
+        && !(t & BATTLE != 0 && gx_state::mutant::on("battle-damage-keeps-defense"))
+    {
+        let n = battle_loss(t, n);
+        let c = u32::from(counter::LOYALTY + u8::from(t & BATTLE != 0)) | n.min(0xFFFF) << 8;
+        put(damage_removal(ev.batch, to, src, c));
     }
     push_damage_extras(g, pcx.prog, ev, src_slot, (bf, t, life), put);
     Ok(k)
@@ -655,37 +661,6 @@ fn push_damage_extras<G: EmitStore + ?Sized>(
             )
             .with_cause(gx_state::event::emit::LINK_BY_VALUE));
     }
-}
-
-/// The loyalty or defense counters that `n` damage from `src` takes off the permanent `to` of
-/// types `t` at slot `si` (CR 120.3c, 120.3h): no more than it has (CR 122.1), for a trigger that
-/// asks how many were removed. Engine points: damage to a battle marks damage and leaves its
-/// defense counters; the whole damage is said to be removed.
-#[inline(always)]
-fn counters_lost<G: EmitStore + ?Sized>(
-    g: &mut G,
-    (si, t): (usize, u16),
-    ev: &Event,
-    (to, src, n): (u32, u32, u32),
-) -> Option<Event> {
-    if t & (ty::PLANESWALKER | BATTLE) == 0
-        || (t & BATTLE != 0 && gx_state::mutant::on("battle-damage-keeps-defense"))
-    {
-        return None;
-    }
-    let id = counter::LOYALTY + u8::from(t & BATTLE != 0);
-    let n = battle_loss(t, n);
-    let r = g.regions();
-    let have = (r.slots.get(si)).map_or(n, |s| {
-        gx_view::sba_cand::counters_in(r.counter_spill, s, id)
-    });
-    let n = if gx_state::mutant::on("removed-counters-are-the-damage") {
-        n
-    } else {
-        n.min(have)
-    };
-    let c = u32::from(id) | n.min(0xFFFF) << 8;
-    Some(damage_removal(ev.batch, to, src, c))
 }
 
 /// The counters damage `n` removes from a permanent of types `t` (CR 306.8,

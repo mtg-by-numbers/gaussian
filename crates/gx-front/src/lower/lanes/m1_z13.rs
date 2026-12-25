@@ -249,7 +249,11 @@ fn damage_subject_if(x: &Value, ev: &Value) -> Option<Result<Ability, crate::low
 fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     if let Some((x2, ev2)) = super::subj_if::split(x, ev) {
         // Under a test made again on resolution the body reads the event's object.
-        return Some(triggered(&x2, &ev2).unwrap_or_else(|| shared_triggered(&x2, &ev2)));
+        let a = triggered(&x2, &ev2).unwrap_or_else(|| shared_triggered(&x2, &ev2));
+        return Some(match super::subj_if::against_another(x) {
+            Some(f) => a.and_then(|a| super::evsubj_ref::tested_again(a, f)),
+            None => a,
+        });
     }
     if let Some(r) = damage_subject_if(x, ev) {
         return Some(r);

@@ -78,7 +78,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::EventDamageReadsOneSource,
         "gx-core::trigger::cond::damage",
     ),
-    (M::RemovedCountersAreTheDamage, "gx-core::act"),
+    (M::RemovedCountersAreTheDamage, "gx-core::replace::counters"),
     (
         M::RemovalsAtOnceTriggerEach,
         "gx-core::trigger::last_removed",

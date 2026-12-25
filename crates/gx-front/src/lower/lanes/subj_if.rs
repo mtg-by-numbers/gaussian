@@ -68,6 +68,14 @@ fn joined(ev: &Value, f: &Value) -> Option<(Value, bool)> {
     Some((Value::Obj(vec![(k.clone(), Value::Obj(new))]), fixed))
 }
 
+/// The test of the triggered ability `x`, which [`split`] took from it, when it compares the
+/// event's object with another object: that one can still change, so the test is made again on
+/// resolution (CR 603.4, 608.2h). Scoped wrong lowering: it is read once.
+pub fn against_another(x: &Value) -> Option<&Value> {
+    let f = super::evsubj_ref::subject_filter(x.get("intervening_if")?)?;
+    (compares(f) && !crate::toggle::on("subject-if-other-read-once")).then_some(f)
+}
+
 /// Whether the test `f` reads a number of another object.
 fn compares(f: &Value) -> bool {
     match f {
@@ -93,8 +101,7 @@ pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
     if !fixed && super::evsubj_ref::subject_filter(test).is_some() {
         return None;
     }
-    // Scoped wrong lowering (CR 603.4): the number of the other object is read once.
-    let again = !fixed || (compares(f) && !crate::toggle::on("subject-if-other-read-once"));
+    let again = !fixed;
     let _ = x.get("body"); // Read here: the copy holds it under another member's name (#3536).
     let members = (x.obj()?.iter())
         .map(|(n, v)| {
