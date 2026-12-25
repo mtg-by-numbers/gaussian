@@ -22,6 +22,7 @@ const ENTER_CHANGED: &[&str] = &[
     "71ac4d8c-5b58-4ea8-996b-f0289717c4bb",
     "7fca595e-1902-40fd-a359-622caa612b6a",
     "8110f092-41b0-4e53-a7d7-f7e3cbc4a52a",
+    "820052b3-d217-4b30-acc4-fa5af7465e9e",
     "86be501c-6f05-4ce0-adb0-7adb135bfb93",
     "9038a457-ce01-4f6d-9e2b-5220f08b4290",
     "922c6e1b-abcf-40e0-847e-9ebb7d0b6fd4",
@@ -87,4 +88,92 @@ fn every_card_whose_permanents_enter_changed_is_listed() {
     ids.sort();
     ids.dedup();
     assert_eq!(ids, ENTER_CHANGED);
+}
+
+/// CR 611.2e: a one-card return whose separate indefinite effect says what it is enters so.
+#[test]
+fn a_one_card_return_with_a_separate_is_effect_lowers() {
+    let Some(t) = text("820052b3-d217-4b30-acc4-fa5af7465e9e") else { return };
+    assert!(t.contains("Entering(0)"), "{t}");
+}
+
+/// CR 611.2e, last sentence: a returned card that "becomes" something else stays after entry.
+#[test]
+fn a_one_card_return_that_becomes_stays_after_entry() {
+    let Some(t) = text("aaa14260-2537-4668-8517-c825118777cc") else { return };
+    assert!(!t.contains("Entering("), "{t}");
+}
+
+/// CR 611.2e: a one-object return whose separate indefinite type-change reads `InZone(Battlefield,
+/// Transition { After })` (as 0ea58cfe-b37c-49a6-a3be-7e60065b8238 does, without its look-back
+/// intervening-if) lowers to `ObjSet::Entering(0)`.
+#[test]
+fn a_one_object_transition_with_set_card_types_lowers_to_entering() {
+    let raw = r#"{
+        "format_version": 1,
+        "identity": {"face_index": 0, "layout": "normal", "provider_id": "test-one-transition"},
+        "name": "Stand-in Relic",
+        "status": "unique",
+        "context": {"printed_power_toughness": {"kind": "Absent"}},
+        "readings": [{"card": {
+            "name": "Stand-in Relic",
+            "schema_version": 241,
+            "characteristics": {
+                "card_types": ["Sorcery"], "supertypes": [], "subtypes": [],
+                "color_indicator": [], "mana_cost": [{"Color": "White"}],
+                "power_toughness": null, "loyalty": null, "defense": null
+            },
+            "abilities": [{
+                "kind": "Spell",
+                "args": {
+                    "announcement": {
+                        "modes": null,
+                        "targets": [{
+                            "slot": 0, "chooser": null, "constraints": [], "distribute": null,
+                            "players": null,
+                            "count": {"Exactly": {"kind": "Constant", "args": 1}},
+                            "kind": {"Object": {"kind": "Card", "zones": ["Graveyard"]}},
+                            "filter": {"kind": "AllOf", "args": [
+                                {"kind": "CardType", "args": "Creature"},
+                                {"kind": "InZone", "args": {"Players": {
+                                    "players": {"kind": "One", "args": {"kind": "AbilityController"}},
+                                    "zone": "Graveyard"
+                                }}}
+                            ]}
+                        }]
+                    },
+                    "body": {"instructions": [
+                        {"kind": "Effect", "args": {
+                            "result": 0,
+                            "operation": {"kind": "Move", "args": {
+                                "objects": {"kind": "One", "args": {"kind": "Target", "args": {"slot": 0, "index": 0}}},
+                                "destination": {"Battlefield": {
+                                    "controller": {"Player": {"kind": "AbilityController"}},
+                                    "arrival": {"controller": null, "counters": [], "states": [], "tapped": false}
+                                }},
+                                "qualifiers": []
+                            }}
+                        }},
+                        {"kind": "Effect", "args": {
+                            "result": 4294967295,
+                            "operation": {"kind": "CreateContinuousEffect", "args": {
+                                "affected": {"Objects": {"kind": "InZone", "args": {
+                                    "zone": "Battlefield",
+                                    "objects": {"kind": "Transition", "args": {"phase": "After", "result": 0}}
+                                }}},
+                                "changes": [{"kind": "SetCardTypes", "args": ["Artifact"]}],
+                                "duration": "Indefinite",
+                                "evaluation": "Snapshot",
+                                "source": {"kind": "Source"}
+                            }}
+                        }}
+                    ]}
+                }
+            }]
+        }}]
+    }"#;
+    let face = gx_front::ogram::FaceRec::of(gx_front::json::parse(raw.as_bytes()).expect("valid json"));
+    let card = lower::lower(&face).expect("lowers");
+    let dbg = format!("{:?}", card.abilities);
+    assert!(dbg.contains("Entering(0)"), "{dbg}");
 }
