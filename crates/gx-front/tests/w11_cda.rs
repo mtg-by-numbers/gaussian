@@ -146,19 +146,24 @@ fn creature_types_set_add_listed_and_all() {
             types: vec!["Forest".into()],
         })
     );
-    // Another card type's subtypes, a removal and a clearing are neither a
-    // creature-type nor a land-type replacement (CR 205.3g to 205.3i).
-    for other in [
-        r#"{"Replace":{"Artifact":["Clue"]}}"#,
-        r#"{"Remove":["Stub"]}"#,
-        r#"{"Clear":"Land"}"#,
-    ] {
-        assert_eq!(
-            lower(&k("Subtypes", other)),
-            Err("shape:creature types".into()),
-            "{other}"
-        );
-    }
+    // An artifact type replaces those of its own set (CR 205.1a, 205.3g).
+    assert_eq!(
+        lower(&k("Subtypes", r#"{"Replace":{"Artifact":["Clue"]}}"#)),
+        Ok(CdaChange::OtherTypes {
+            mode: Mode::Set,
+            types: vec!["Clue".into()],
+        })
+    );
+    // A removal takes the named ones only (CR 205.1a).
+    assert_eq!(
+        lower(&k("Subtypes", r#"{"Remove":["Stub"]}"#)),
+        Ok(CdaChange::RemoveSubtypes(vec!["Stub".into()]))
+    );
+    // Every subtype of a set taken away at once refuses.
+    assert_eq!(
+        lower(&k("Subtypes", r#"{"Clear":"Land"}"#)),
+        Err("shape:creature types".into())
+    );
 }
 
 #[test]
