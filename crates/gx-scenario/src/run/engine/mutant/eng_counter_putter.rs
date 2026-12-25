@@ -88,12 +88,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::DamageCountersNameNoPutter,
-        &["120.3d"],
+        &["120.3d", "702.90c"],
         &[
             "counters-from-a-real-infect-source-are-put-by-its-controller",
             "counters-from-a-stolen-infect-source-are-put-by-its-last-controller",
             "counters-from-real-wither-combat-damage-are-put-by-the-attacker",
-            "a-replacement-of-the-counters-you-put-hears-wither-damage",
         ],
     ),
 ];

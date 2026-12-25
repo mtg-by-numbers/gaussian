@@ -1,13 +1,13 @@
 # Four seats. A real creature with infect (Oracle id 22446354-e5c3-4f19-9731-79a4562639d1) is
 # owned by the second player and controlled by the first. Its controller, not its owner, puts
-# the counters its damage makes (CR 120.3d, 122.6). Its ability is activated again and the
+# the counters its damage makes (CR 702.90c, 122.6). Its ability is activated again and the
 # creature is destroyed in response: the damage is dealt by the source as it last existed, so
 # the player who last controlled it puts the counters (CR 113.7a, 608.2h). The first, the second
 # and the third player each control the real watcher (Oracle id
 # a8ddea1c-8d80-49c1-a5b4-630d5e51d66e); only the first gets a token, both times.
 scenario counters-from-a-stolen-infect-source-are-put-by-its-last-controller
-cites 120.3d 608.2h
-source cr-rule 120.3d
+cites 702.90c 608.2h
+source cr-rule 702.90c
 seats 4
 format commander
 tag counters damage trigger control oracle multiplayer
