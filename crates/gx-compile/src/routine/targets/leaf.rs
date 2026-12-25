@@ -73,8 +73,6 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
                 }
             }
             CostPart::Behold(f) => filter(f, seen),
-            // CR 702.171a: a constant and no object named.
-            CostPart::TapSaddle { .. } => {}
         }
     }
 }

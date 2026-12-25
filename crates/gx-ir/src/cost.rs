@@ -351,14 +351,6 @@ pub enum CostPart {
         /// What each `{X}` is; below 0 is 0 (CR 107.1b).
         x: Value,
     },
-    // SIGN: saddle, appended
-    /// Saddle's cost (CR 702.171a): tap any number of untapped creatures the activator
-    /// controls, other than the source, whose power totals `power` or more. Unlike
-    /// [`TapPower`](Self::TapPower) it takes no bonus to crewing Vehicles.
-    TapSaddle {
-        /// The least total power.
-        power: u8,
-    },
 }
 
 /// A cost: its parts in printed order.

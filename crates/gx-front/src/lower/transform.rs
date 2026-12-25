@@ -56,7 +56,7 @@ fn lower(a: &Value, node: &Value, make: fn(ObjSet) -> Effect) -> Result<Effect, 
 
 /// The filter an `ObjectFilter::State` atom `v` lowers to, or `None` for any
 /// other state (a permanent whose back face is up, CR 701.27a; equipped,
-/// CR 301.5; enchanted, CR 303.4; saddled, CR 702.171b).
+/// CR 301.5; enchanted, CR 303.4).
 pub fn state(v: &Value) -> Option<Filter> {
     match args(v).str() {
         Some("Transformed") => Some(Filter::Transformed),
@@ -64,7 +64,6 @@ pub fn state(v: &Value) -> Option<Filter> {
         Some("Enchanted") => Some(Filter::Enchanted),
         Some("Unblocked") => Some(Filter::Unblocked),
         Some("HadToAttack") => Some(Filter::HadToAttack),
-        Some("Saddled") => Some(Filter::Saddled),
         _ => None,
     }
 }

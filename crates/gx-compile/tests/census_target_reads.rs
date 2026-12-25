@@ -248,7 +248,6 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
         | Filter::ActivatedThisTurn
-        | Filter::Saddled
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted
@@ -593,7 +592,6 @@ fn effect(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::BecomeDayNight(_)
             | gx_ir::effect::KeywordAct::Exploit
             | gx_ir::effect::KeywordAct::BecomeCrewed => {}
-            gx_ir::effect::KeywordAct::BecomeSaddled(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
             gx_ir::effect::KeywordAct::Suspect(s)

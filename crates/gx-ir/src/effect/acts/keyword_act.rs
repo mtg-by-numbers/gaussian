@@ -138,10 +138,6 @@ pub enum KeywordAct {
     Suspect(ObjSet),
     /// Each object of the set is suspected no longer (CR 701.60a).
     Unsuspect(ObjSet),
-    // SIGN: saddle, appended
-    /// Each permanent of the set becomes saddled until the end of the turn (CR 702.171a,
-    /// 702.171b): the source of a saddle ability, or the Mount an instruction names.
-    BecomeSaddled(ObjSet),
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

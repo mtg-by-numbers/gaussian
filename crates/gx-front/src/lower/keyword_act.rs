@@ -71,29 +71,8 @@ pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, R
     if let Some(x) = act.get("Detain") {
         return Some(detain(actor, x));
     }
-    if let Some(x) = act.get("Saddle") {
-        return Some(saddled(actor, x));
-    }
     let x = act.get("PhaseOut").filter(|x| x.get("object").is_some())?;
     Some(phase_out(actor, x))
-}
-
-/// "[Object] becomes saddled" (CR 702.171b), by the ability's controller: the source, a
-/// target, or the object the trigger fired for (CR 603.2).
-fn saddled(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
-    use gx_ir::filter::ObjSet;
-    super::statics::check_keys(x, &["object"]).map_err(|_| shape("saddle"))?;
-    if !is_you(actor) {
-        return Err(shape("saddle actor"));
-    }
-    let object = field(x, "object");
-    let set = match kind(object) {
-        Some("EventSubject") => ObjSet::EventGroup,
-        _ => ObjSet::One(obj_ref(object)?),
-    };
-    Ok(vec![Effect::KeywordAct(Box::new(
-        KeywordAct::BecomeSaddled(set),
-    ))])
 }
 
 /// "Detain [object]" (CR 701.35a): until the next turn of the ability's controller, the

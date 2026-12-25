@@ -90,8 +90,6 @@ pub const LOWERED: &[&str] = &[
     "ObjectState::Unblocked",
     // "Had to attack this combat" (CR 506.7), `lower::transform::state`.
     "ObjectState::HadToAttack",
-    // Saddled (CR 702.171b), `lower::transform::state`.
-    "ObjectState::Saddled",
     // "Was activated this turn" (CR 700.10), `lower::transform::history`;
     // "that convoked it / this spell" (CR 702.51c), `Filter::ConvokedSource`.
     "ObjectFilter::History",
@@ -347,7 +345,6 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Blight",
     "KeywordAction::Airbend",
     "KeywordAction::Detain",
-    "KeywordAction::Saddle",
     "KeywordAction::CollectEvidence",
     // "Clash with an opponent" (CR 701.30), `lower::clash`.
     "Operation::Clash",
