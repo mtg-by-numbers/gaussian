@@ -1,0 +1,33 @@
+# An Equipment (Oracle id 35f63c60-b0a1-459d-bf51-a8549fb06930) exiles the creature
+# its creature deals damage to, whichever that is. A spell makes the equipped
+# creature deal damage to itself: that creature is exiled.
+scenario a-real-equipment-exiles-its-creature-that-damaged-itself
+cites 608.2c
+source cr-rule 608.2c
+seats 2
+format duel
+tag damage trigger attached oracle
+def "Card A" oracle 35f63c60-b0a1-459d-bf51-a8549fb06930
+def "Card B" oracle bc63e7ca-e62a-4026-803d-eecdbbedf3c6
+def "Card C" oracle e876d1fc-3acd-41a3-a34b-2bfa83204393
+
+[setup]
+card p1 battlefield "Card C" as @it
+card p1 battlefield "Card A" as @sword attached @it
+card p1 hand "Card B" as @strike
+mana p1 {R}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @strike target @it
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @it exile
+zone @sword battlefield
