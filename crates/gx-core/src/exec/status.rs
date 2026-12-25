@@ -68,6 +68,7 @@ fn obj_act_cause(id: u8) -> Option<u8> {
         OBJ_CONNIVED => Some(act_kind::CONNIVED),
         OBJ_CREWED => Some(act_kind::CREWED),
         gx_prog::enter::DESIGNATE_EXPLORED => Some(act_kind::EXPLORED),
+        gx_prog::enter::DESIGNATE_EXPLOITED => Some(act_kind::EXPLOITED),
         _ => None,
     }
 }
@@ -186,6 +187,9 @@ impl Exec<'_> {
         cause: u8,
         pc: u16,
     ) -> Result<(), ExecError> {
+        if cause == act_kind::EXPLOITED {
+            return self.stage_exploited(g, obj, seat, pc);
+        }
         let s = Self::seat(g, seat, pc, Opcode::Designate)?;
         if each::left(g, s)
             || (cause == act_kind::CREWED && gx_state::mutant::on("crewed-not-heard"))
@@ -196,6 +200,30 @@ impl Exec<'_> {
             .with_a(obj)
             .with_seat(s)
             .with_cause(cause);
+        self.stage(ev, pc)
+    }
+
+    /// `DESIGNATE obj, DESIGNATE_EXPLOITED, seat` (CR 702.110b): stages the `Act`
+    /// that the resolving ability's source exploited `obj`, which `seat`
+    /// sacrifices in the same batch.
+    fn stage_exploited<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        obj: u32,
+        seat: u32,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let s = Self::seat(g, seat, pc, Opcode::Designate)?;
+        let source = self.ctx_of(Ctx::Source);
+        // A creature that left before its ability resolved exploits nothing.
+        if live(g, source).is_none() {
+            return Ok(());
+        }
+        let ev = Event::new(K::Act, 0)
+            .with_a(source)
+            .with_b(obj)
+            .with_seat(s)
+            .with_cause(act_kind::EXPLOITED);
         self.stage(ev, pc)
     }
 

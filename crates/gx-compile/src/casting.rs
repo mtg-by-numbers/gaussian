@@ -274,6 +274,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             ..Default::default()
         },
         Casting::Flashback(FlashCost::Cost(c)) => yard::flashback_cost(c, st, rows)?,
+        // CR 702.196a: the way to cast is flashback's; the record says it is not that keyword.
+        Casting::BeamMeUp(c) => yard::beam_me_up(c, st, rows)?,
         Casting::ReduceSelf(m) => prog::Casting {
             flags: flag::REDUCE,
             pips: pips_of(m)?,

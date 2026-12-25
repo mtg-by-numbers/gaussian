@@ -1,0 +1,65 @@
+# Four seats. p1 attacks with a real creature that has firebending 1 (Oracle id
+# 08d1940a-ddc6-4b6d-b6c9-9d2aa470b906) and controls a real 4/4 that keeps unspent red mana as
+# steps and phases end (Oracle id f92aaa00-6ece-4033-b3df-b2fc2c4718d9). The keyword keeps the
+# mana until combat ends, the 4/4 after it: the mana is there in the second main phase (CR
+# 500.5, 702.189a). Then p2 returns the 4/4 to its owner's hand, and as that phase ends the
+# mana is lost like any other.
+scenario a-real-firebending-creatures-mana-is-kept-past-combat-by-a-permanent-that-keeps-red-mana
+cites 500.5 702.189a
+source cr-rule 500.5
+seats 4
+format commander
+tag oracle multiplayer keyword mana turn-step
+def "Coal Monk" oracle 08d1940a-ddc6-4b6d-b6c9-9d2aa470b906
+def "Ember Drake" oracle f92aaa00-6ece-4033-b3df-b2fc2c4718d9
+def "Back Tide" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Coal Monk" as @x
+card p1 battlefield "Ember Drake" as @t
+card p2 hand "Back Tide" as @u
+card p2 battlefield "Blue Shore" as @i
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+pool p1 1
+
+[actions]
+p1 pass-to p1 main2
+[expect]
+decision p1 priority main2
+pool p1 1
+
+[actions]
+p1 pass
+p2 cast @u target @t pay @i
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @t hand
+pool p1 1
+
+[actions]
+p1 pass-to p1 end
+[expect]
+pool p1 0

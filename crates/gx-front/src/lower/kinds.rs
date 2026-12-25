@@ -30,6 +30,8 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::Pair",
     "PairEvent::Blocks",
     "PairEvent::BecomesBlockedBy",
+    // "Whenever this creature exploits a creature" (CR 702.110b), `TriggerEvent::Exploits`.
+    "PairEvent::Exploits",
     "EventSpec::Player",
     "EventSpec::Spell",
     "EventSpec::Batch",
@@ -336,6 +338,9 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Recruit",
     "KeywordAction::Endure",
     "KeywordAction::EmpowerJace",
+    "KeywordAction::Adapt",
+    "KeywordAction::Ascend",
+    "KeywordAction::Bolster",
     "KeywordAction::Forage",
     "KeywordAction::Blight",
     "KeywordAction::Airbend",

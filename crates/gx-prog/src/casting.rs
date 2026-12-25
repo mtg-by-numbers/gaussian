@@ -293,6 +293,17 @@ impl Casting {
         beyond: 0,
     };
 
+    /// The [`Self::subtype`] of a [`flag::FLASHBACK`] record that is another
+    /// keyword with the same way to cast: beam me up (CR 702.196a). A flashback
+    /// record names no subtype, so its own is 0.
+    pub const BEAM_ME_UP: u16 = 1;
+
+    /// Whether this record is of the keyword flashback itself (CR 702.34a), for a
+    /// filter that asks for the keyword and not for the way to cast.
+    pub const fn flashback_keyword(&self) -> bool {
+        self.flashback() && self.subtype != Self::BEAM_ME_UP
+    }
+
     /// Whether this record is a jump-start permission (CR 702.133a).
     pub const fn jump_start(&self) -> bool {
         self.flags & flag::JUMP_START != 0

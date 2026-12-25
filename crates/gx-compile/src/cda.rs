@@ -327,7 +327,8 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::GrantTrigger(_)
         | Op::GrantActivated(_)
         | Op::SetPtLinked(_)
-        | Op::RingBearer(_) => Layer4Kind::Other,
+        | Op::RingBearer(_)
+        | Op::Suspect(_) => Layer4Kind::Other,
     }
 }
 

@@ -66,7 +66,7 @@ pub(super) struct Seen {
     paid_other: bool,
     /// The `(cost part, filter)` test `Cond::Is(ObjRef::Paid(k), f)` makes of a
     /// paid object before it moves (CR 400.7j, 608.2h).
-    paid_cond: Option<(u8, Filter)>,
+    paid_cond: Option<(u8, Vec<Filter>)>,
     /// Bit mask of cost part indexes `0..8` whose attacked defender is read by
     /// `Effect::PutSelfAttacking` (CR 702.49c, 400.7j).
     paid_attacked: u8,
@@ -501,7 +501,7 @@ fn value(v: &Value, seen: &mut Seen) {
                 value(b, seen);
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => folded(s, seen),
-            Expr::ManaSymbols(_, s) => obj_set(s, seen),
+            Expr::Least(_, s) | Expr::ManaSymbols(_, s) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::OpponentsAttacked(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
@@ -536,27 +536,32 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::ManaSpent(o, _) | Expr::ManaSpentColours(o) | Expr::ManaSpentMaxColour(o) => {
                 obj_info(*o, seen);
             }
-            Expr::Of(p, o) => match *o {
-                // CR 400.7j, 608.2h: the power, toughness or mana value of
-                // the object a cost paid; two different ones have no form.
-                ObjRef::Paid(k) => {
-                    seen.refs.push((*o, super::asof::Read::Info));
-                    let known = |q: Option<Prop>| q == Some(*p);
-                    if k >= 8 {
-                        seen.paid_other = true;
-                    } else if seen.paid_prop.is_none() || known(seen.paid_prop) {
-                        seen.paid |= 1 << k;
-                        seen.paid_prop = Some(*p);
-                    } else if seen.paid_second.is_none() || known(seen.paid_second) {
-                        seen.paid |= 1 << k;
-                        seen.paid_second = Some(*p);
-                    } else {
-                        seen.paid_other = true;
-                    }
-                }
-                o => obj_info(o, seen),
-            },
+            Expr::Of(p, o) => characteristic(*p, *o, seen),
         },
+    }
+}
+
+/// A characteristic of one object: of a target, or of the object a cost paid.
+fn characteristic(p: Prop, o: ObjRef, seen: &mut Seen) {
+    match o {
+        // CR 400.7j, 608.2h: the power, toughness or mana value of
+        // the object a cost paid; two different ones have no form.
+        ObjRef::Paid(k) => {
+            seen.refs.push((o, super::asof::Read::Info));
+            let known = |q: Option<Prop>| q == Some(p);
+            if k >= 8 {
+                seen.paid_other = true;
+            } else if seen.paid_prop.is_none() || known(seen.paid_prop) {
+                seen.paid |= 1 << k;
+                seen.paid_prop = Some(p);
+            } else if seen.paid_second.is_none() || known(seen.paid_second) {
+                seen.paid |= 1 << k;
+                seen.paid_second = Some(p);
+            } else {
+                seen.paid_other = true;
+            }
+        }
+        o => obj_info(o, seen),
     }
 }
 
@@ -595,7 +600,10 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::SpellCastFromCaster(_) => {}
         // Seam M1-IR2 (M1L-17, M1L-22).
         Cond::OpponentHasMore(m) => measure(m, seen),
-        Cond::Monarch(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
+        Cond::Monarch(p)
+        | Cond::CitysBlessing(p)
+        | Cond::MaxSpeed(p)
+        | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters
         | Cond::SubjectCounters(..)
@@ -746,8 +754,10 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::ExtraTurn(p)
             | gx_ir::effect::KeywordAct::RingTempts(p)
             | gx_ir::effect::KeywordAct::AttackNextTurn { player: p, .. }
+            | gx_ir::effect::KeywordAct::GetCitysBlessing(p)
             | gx_ir::effect::KeywordAct::SkipNext { player: p, .. } => player_ref(*p, seen),
             gx_ir::effect::KeywordAct::BecomeDayNight(_)
+            | gx_ir::effect::KeywordAct::Exploit
             | gx_ir::effect::KeywordAct::BecomeCrewed => {}
             gx_ir::effect::KeywordAct::AttachAnyToChosen { what, player, host } => {
                 obj_set(what, seen);
@@ -757,7 +767,9 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::Airbend(o) => obj_ref(*o, seen),
             gx_ir::effect::KeywordAct::AirbendEach(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Monstrosity(n) => value(n, seen),
-            gx_ir::effect::KeywordAct::PhaseOut(s) => obj_set(s, seen),
+            gx_ir::effect::KeywordAct::PhaseOut(s)
+            | gx_ir::effect::KeywordAct::Suspect(s)
+            | gx_ir::effect::KeywordAct::Unsuspect(s) => obj_set(s, seen),
             gx_ir::effect::KeywordAct::Manifest { who, count, .. } => {
                 player_ref(*who, seen);
                 value(count, seen);

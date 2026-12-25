@@ -13,7 +13,7 @@
 
 use gx_compile::effects::{EffectPart, Rows, Table};
 use gx_compile::layout::Row;
-use gx_compile::rule::Ring;
+use gx_compile::rule::{Ring, Suspect};
 use gx_compile::statics::{Op as COp, Rel as CRel, Scope};
 use gx_view::ce::part::{Filter, Op, Part, Rel, layer, linked};
 
@@ -23,6 +23,9 @@ use super::{ABILITIES, TRIGGERS, statics::BASE, trigger_routine, trigger_split};
 const LEGENDARY: u64 = (gx_view::sba_cand::ty::LEGENDARY as u64) << 16;
 /// The part marker of a Ring-bearer.
 const RING_BEARER: i16 = gx_core::control::combat::require::RING_BEARER;
+
+/// The part marker of a suspect designation.
+const SUSPECT: i16 = gx_core::control::combat::require::SUSPECT;
 
 /// The `(arg, p, t)` of a rule part an effect marks by `p`: a goad (CR 701.15b,
 /// the must-attack bit), "attacks that player if able" (CR 508.1d; `t` names
@@ -45,7 +48,21 @@ fn marked_rule(b: u16, blocked_by: bool) -> Option<(u64, i16, i16)> {
     }
 }
 
+/// A suspect's parts (CR 701.60c): menace and the bar on blocking, both with the marker
+/// `gx-core::exec::effect` and `UNDESIGNATE` read. The bar is an ability too, so it is of layer 6,
+/// where a later loss of all abilities takes it (CR 613.1f, 613.7), as a granted rule is.
+fn suspect_part(s: Suspect) -> (u8, Op, u64, i16, i16) {
+    let menace = gx_view::chars::kw::MENACE;
+    let cant_block = u64::from(gx_compile::rule::CANT_BLOCK);
+    match s {
+        Suspect::Menace => (layer::L6, Op::AddKeywords, menace, SUSPECT, 0),
+        Suspect::CantBlock => (layer::L6, Op::Rule, cant_block, SUSPECT, 0),
+        Suspect::Unmarked => (layer::L6, Op::AddKeywords, menace, 0, 0),
+    }
+}
+
 fn part_of(e: &EffectPart, routine: u16) -> Part {
+    let added = |n| linked::arg(linked::ADD_TYPES, n);
     let (layer, op, arg, p, t) = match e.op {
         COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t),
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
@@ -68,6 +85,7 @@ fn part_of(e: &EffectPart, routine: u16) -> Part {
             Ring::Rule => (layer::RULES, Op::Rule, 0, RING_BEARER, 0),
             Ring::Unmarked => (layer::L4, Op::AddTypes, LEGENDARY, 0, 0),
         },
+        COp::Suspect(s) => suspect_part(s),
         COp::Rule(b) => (layer::RULES, Op::Rule, u64::from(b), 0, 0),
         COp::SetPt { p, t } => (layer::L7B, Op::SetPt, 0, p, t),
         COp::AddTypes(m) => (layer::L4, Op::AddTypes, u64::from(m), 0, 0),
@@ -96,13 +114,7 @@ fn part_of(e: &EffectPart, routine: u16) -> Part {
         // A static's parts (D-M2): `effects::part` builds none for a resolving
         // effect, which refuses the linked changes by name.
         COp::SetPtLinked(n) => (layer::L7B, Op::SetPt, linked::arg(linked::SET_PT, n), 0, 0),
-        COp::AddTypesLinked(n) => (
-            layer::L4,
-            Op::AddChosenType,
-            linked::arg(linked::ADD_TYPES, n),
-            0,
-            0,
-        ),
+        COp::AddTypesLinked(n) => (layer::L4, Op::AddChosenType, added(n), 0, 0),
         // A counted base size is a CDA's (`effect_op` answers `None` for one).
         COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1),
         // A counted power is a CDA's too (D-M2).

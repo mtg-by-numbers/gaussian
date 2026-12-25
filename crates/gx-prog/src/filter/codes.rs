@@ -125,6 +125,9 @@ pub mod prop {
     /// The owner of the object the operand is attached to or, once that object left while the
     /// ability waited, of the object it was (CR 108.3, 608.2h).
     pub const HOST_OWNER: u8 = 38;
+    /// 1 if the seat the operand names has the city's blessing, else 0 (CR
+    /// 702.131c, 702.131d): any number of seats may have it.
+    pub const CITYS_BLESSING: u8 = 39;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).
@@ -135,7 +138,7 @@ pub mod prop {
     pub const LKI_TYPE: u8 = 0x40;
     /// The properties whose operand is a seat, read by `GET` from the seat's
     /// own fields or the game's header (`gx-core::exec::each`).
-    pub const SEAT_PROPS: [u8; 11] = [
+    pub const SEAT_PROPS: [u8; 12] = [
         LIFE,
         MONARCH,
         ATTACKED_THIS_TURN,
@@ -147,6 +150,7 @@ pub mod prop {
         SPELLS_PREV_MAX,
         DUNGEONS_DONE,
         SEAT_BIT,
+        CITYS_BLESSING,
     ];
 }
 

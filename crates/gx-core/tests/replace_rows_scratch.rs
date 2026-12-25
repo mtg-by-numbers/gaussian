@@ -82,30 +82,30 @@ fn store_hash(g: &St) -> u64 {
 }
 
 /// (a) `Scratch<4, 640>` and `Scratch<8, 1280>` hold `repl_ev` and
-/// `repl_applied` right after `zeta` (21,504 B total) and match the updated
+/// `repl_applied` right after `zeta` (43,008 B total) and match the updated
 /// ledger totals.
 #[test]
 fn scratch_repl_region_size_and_offsets() {
     assert_eq!(REPL_ROWS, MAX_ROWS);
-    assert_eq!(REPL_ROWS, 384);
+    assert_eq!(REPL_ROWS, 768);
     assert_eq!(REPL_SET_WORDS, 5);
-    assert_eq!(size_of::<[Event; REPL_ROWS]>(), 6_144);
-    assert_eq!(size_of::<[[u64; REPL_SET_WORDS]; REPL_ROWS]>(), 15_360);
-    assert_eq!(size_of::<Scratch<4, 640>>(), 172_808);
-    assert_eq!(size_of::<Scratch<8, 1280>>(), 317_328);
+    assert_eq!(size_of::<[Event; REPL_ROWS]>(), 12_288);
+    assert_eq!(size_of::<[[u64; REPL_SET_WORDS]; REPL_ROWS]>(), 30_720);
+    assert_eq!(size_of::<Scratch<4, 640>>(), 194_312);
+    assert_eq!(size_of::<Scratch<8, 1280>>(), 338_832);
 
     let z_size = size_of::<[[u16; 64]; 5]>();
     let off4_ev = offset_of!(scratch::n4::Scratch, repl_ev);
     let off4_app = offset_of!(scratch::n4::Scratch, repl_applied);
     assert_eq!(off4_ev, offset_of!(scratch::n4::Scratch, zeta) + z_size);
-    assert_eq!(off4_app, off4_ev + 6_144);
-    assert_eq!(size_of::<scratch::n4::Scratch>() - off4_ev, 21_504);
+    assert_eq!(off4_app, off4_ev + 12_288);
+    assert_eq!(size_of::<scratch::n4::Scratch>() - off4_ev, 43_008);
 
     let off8_ev = offset_of!(scratch::n8::Scratch, repl_ev);
     let off8_app = offset_of!(scratch::n8::Scratch, repl_applied);
     assert_eq!(off8_ev, offset_of!(scratch::n8::Scratch, zeta) + z_size);
-    assert_eq!(off8_app, off8_ev + 6_144);
-    assert_eq!(size_of::<scratch::n8::Scratch>() - off8_ev, 21_504);
+    assert_eq!(off8_app, off8_ev + 12_288);
+    assert_eq!(size_of::<scratch::n8::Scratch>() - off8_ev, 43_008);
 }
 
 /// (b) Behavioural: a batch of 3 damage rows with a contested/optional shield

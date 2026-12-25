@@ -1,0 +1,49 @@
+# Four seats. A real sorcery destroys its target if no creature has less power (Oracle id
+# dafd4385-e64f-4a4a-93c4-b0ac6bd30d41). A 0/4 with a -1/-1 counter has power -1, the least on
+# the battlefield: the 0/4 beside it is not destroyed, and the one with power -1 is (CR
+# 208.1).
+scenario a-real-spell-destroys-only-a-creature-with-the-least-power
+cites 208.1
+source cr-rule 208.1
+seats 4
+format commander
+tag oracle multiplayer destroy cast
+def "Mud Ox" oracle 19b4cf0b-e1e4-4e50-80bc-673bc6ef8bb8
+def "Leaf Spirit" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Grim Banquet Hour" oracle dafd4385-e64f-4a4a-93c4-b0ac6bd30d41
+
+[setup]
+card p1 hand "Grim Banquet Hour" as @s
+card p1 hand "Grim Banquet Hour" as @t
+card p2 battlefield "Mud Ox" as @a counter -1/-1 1
+card p3 battlefield "Mud Ox" as @b
+card p1 battlefield "Leaf Spirit" as @c
+mana p1 {B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+zone @b battlefield
+power @a -1
+
+[actions]
+p1 cast @t target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+zone @a graveyard
+zone @b battlefield

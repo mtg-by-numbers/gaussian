@@ -41,6 +41,7 @@ pub(in crate::control) fn purse<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 #[cfg(debug_assertions)]
 const COUNT: &[&str] = &[
     "act-cost-leg-unreserved",
+    "act-read-sacrifice-unreserved",
     "act-tap-leg-unreserved",
     "cast-cost-leg-again-unkept",
     "convoke-pays-mana-ability-cost",

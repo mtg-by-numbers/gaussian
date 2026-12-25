@@ -1,0 +1,36 @@
+# Four seats. A real sorcery exiles all cards with flashback from one player's graveyard
+# (Oracle id 37feb05b-1f69-4d0d-837c-592461a431e0). p2's card with flashback goes; p2's card
+# with beam me up (Oracle id b08c5b86-4f84-46a3-877f-bbf71ec17adb) stays: it is cast the same
+# way and is another keyword (CR 702.196a).
+scenario a-real-sweep-of-flashback-cards-leaves-a-card-with-beam-me-up
+cites 702.196a
+source cr-rule 702.196a
+seats 4
+format commander
+tag oracle multiplayer keyword filter graveyard cast
+def "Signal Lost" oracle b08c5b86-4f84-46a3-877f-bbf71ec17adb
+def "Ash Sweep" oracle 37feb05b-1f69-4d0d-837c-592461a431e0
+def "Old Verse" oracle 02e2dbde-2373-4f29-bd9d-787f1805b061
+
+[setup]
+card p1 hand "Ash Sweep" as @s
+card p2 graveyard "Signal Lost" as @x
+card p2 graveyard "Old Verse" as @f
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+zone @f exile
+zone @x graveyard

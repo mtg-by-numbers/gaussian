@@ -1,0 +1,32 @@
+# Four seats. The real 2/2 flyer whose attack trigger asks for the blessing (Oracle id
+# f8bf5df2-b783-4796-b2c6-eb4dd4167d62) attacks for p1, who has five permanents. No seat has
+# the blessing, so nothing triggers and no counter is put (CR 702.131, 603.4).
+scenario a-real-attack-trigger-stays-silent-while-nobody-has-the-blessing
+cites 702.131 603.4
+source cr-rule 702.131
+seats 4
+format commander
+tag oracle multiplayer keyword status trigger combat
+def "Quiet Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Sky Lion" oracle f8bf5df2-b783-4796-b2c6-eb4dd4167d62
+
+[setup]
+card p1 battlefield "Sky Lion" as @x
+card p1 battlefield "Quiet Wood" x 4
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p3
+[expect]
+count p1 stack 0
+counter @x +1/+1 0
