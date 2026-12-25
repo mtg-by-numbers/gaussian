@@ -11,7 +11,8 @@
 //!
 //! `rK` is `CHOOSE_HAND`'s word: the seat, the least and the most, computed when the count is
 //! (`discard::picked::counted`). Refused: a pick in a mana ability (`engine:pick in a mana
-//! ability`) or in a batch, where a choice cannot wait.
+//! ability`) or in a batch, where a choice cannot wait, and one in a loop over players
+//! (`engine:each player picks`, CR 101.4).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
@@ -56,6 +57,11 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
     }
     if t.batched {
         return Err("engine:pick in a batch".into());
+    }
+    // CR 101.4, 608.2e: the picks of every player are made before anything is done with them, and
+    // the body of a loop over players would use one player's before the next has picked.
+    if !t.bound.is_empty() {
+        return Err("engine:each player picks".into());
     }
     c.picks_group |= matches!(x.from, ObjSet::EventGroup);
     let set = sacrifice::free_set(t, "pick")?;

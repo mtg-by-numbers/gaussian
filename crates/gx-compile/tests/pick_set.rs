@@ -7,6 +7,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::routine::{assemble_text, compile};
 use gx_ir::effect::{Body, Destination, Effect, KEPT, Pick, Players, Target, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
+use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
 use gx_prog::op::choose_hand;
 
@@ -70,4 +71,19 @@ fn an_exact_number_is_both_bounds() {
     let word = choose_hand::pack(2, 2, choose_hand::AMONG);
     let c = compile(&body(2, false, None), &Subtypes::default()).expect("compiles");
     assert!(c.words.contains(&word), "{word} in {:?}", c.words);
+}
+
+/// CR 101.4: every player picks before anything is done with the picks, which the
+/// body of a loop over players cannot say.
+#[test]
+fn a_pick_in_a_loop_over_players_is_refused() {
+    let mut b = body(1, false, None);
+    let each = ForEach {
+        binding: 0,
+        seats: Seats::All,
+        body: b.effects,
+    };
+    b.effects = vec![Effect::ForEachPlayer(Box::new(each))];
+    let got = compile(&b, &Subtypes::default());
+    assert_eq!(got.expect_err("in a loop"), "engine:each player picks");
 }
