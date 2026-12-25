@@ -1,0 +1,62 @@
+# A real attack trigger (Oracle id 4cdc2120) makes its source deal damage to the player or
+# planeswalker it is attacking. In response the attacker is dealt lethal damage and regenerates,
+# which removes it from combat (CR 506.4), and is then returned to its owner's hand. As it left
+# it attacked nothing, so nobody is dealt damage (CR 608.2h, 113.7a). It was the only creature
+# in combat.
+scenario an-attacker-that-regenerated-and-then-left-damages-nobody
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+tag combat trigger lki oracle
+def "Biting Attacker" oracle 4cdc2120-7051-45b8-b877-87ffaf396ee7
+def "Regeneration Source" oracle 79791c7f-dd33-406a-8c2e-6b722abd5161
+def "Three Damage" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Return To Hand" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Biting Attacker" as @s
+card p1 battlefield "Regeneration Source" as @fall
+card p2 hand "Three Damage" as @bolt
+card p2 hand "Return To Hand" as @lift
+card p2 battlefield "Red Land" as @r
+card p2 battlefield "Blue Land" as @u
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @s p2
+p1 activate @fall target @s
+p1 pass
+p2 pass
+p1 pass
+p2 activate @r
+p2 cast @bolt target @s
+p2 pass
+p1 pass
+
+[expect]
+zone @s battlefield
+out-of-combat @s
+life p2 20
+
+[actions]
+p1 pass
+p2 activate @u
+p2 cast @lift target @s
+p2 pass
+p1 pass
+
+[expect]
+zone @s hand
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 20

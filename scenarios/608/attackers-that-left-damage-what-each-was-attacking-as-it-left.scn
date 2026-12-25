@@ -1,0 +1,65 @@
+# Each attacker's trigger deals 3 damage to the player or planeswalker it is attacking, and
+# each attacker leaves the battlefield first. @m1 attacked p2: p2 loses 3 life. @m2 attacked
+# a planeswalker: it loses 3 loyalty (CR 608.2h). @m3 was removed from combat and then left:
+# as it left it attacked nothing (CR 506.4), so p4 loses no life.
+scenario attackers-that-left-damage-what-each-was-attacking-as-it-left
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat trigger lki multiplayer
+def "Gear Marshal" creature 2/2 triggered attacks this "GET r0, ctx.self, #14; DEAL_DAMAGE ctx.self, r0, #3; RET"
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Gear Marshal" as @m1
+card p1 battlefield "Gear Marshal" as @m2
+card p1 battlefield "Gear Marshal" as @m3
+card p3 battlefield "Ash Seer" as @seer counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m1 p2
+p1 attack @m2 @seer
+p1 attack @m3 p4
+
+[expect]
+events TriggerPend 3
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+p1 op REMOVE_FROM_COMBAT @m3
+p1 op MOVE @m1 hand
+p1 op MOVE @m2 hand
+p1 op MOVE @m3 hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m1 hand
+zone @m2 hand
+zone @m3 hand
+life p2 37
+counter @seer loyalty 2
+life p3 40
+life p4 40
