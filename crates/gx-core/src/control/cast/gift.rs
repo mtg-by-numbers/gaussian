@@ -19,6 +19,7 @@ use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::costmods::taxed::whole::announced::optional;
 use super::modes::Picked;
 use super::{FLAGS, N_TGT, ask, flag};
 use crate::legal::{Sink, class, code};
@@ -149,7 +150,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     // 702.174m, 601.2c, 734.1, F24: no promise leads to a gift-only target
     // with no legal candidate.
-    if super::announce::gift_dead_end(cx, spell, o, seat)? {
+    if super::announce::gift_dead_end(cx, spell, o, seat)? || optional::gift(cx, f, (o, spell))? {
         return Ok(true);
     }
     let n = cx.seats().min(8);
@@ -194,6 +195,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         || s == seat
         || (cx.live_mask() >> s) & 1 == 0
         || super::announce::gift_dead_end(cx, spell, o, seat)?
+        || optional::gift(cx, f, (o, spell))?
     {
         return Err(StepError::OutOfRange);
     }

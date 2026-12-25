@@ -365,6 +365,7 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
     let at = f.at as usize + FLAGS;
     let fl = cx.read(at, 1) as u8;
+    let mut alt = !printed;
     if printed {
         let alt_tgts = match rec {
             Some(r) => candidates::targets_skip(cx, spell, o.slot, seat, r.unpaid_targets)?,
@@ -377,8 +378,14 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
                 && alt_payable::<_, _, _, _>(cx, f, o, seat, spell)?
                 && alt_x(cx, o, seat, spell)?)
         {
-            return Ok(Some(ask(seat)));
+            // CR 601.2f, 601.2h: nor a cost that cannot be paid with what the targets add.
+            match costmods::taxed::whole::announced::optional::only_cost(cx, f, (o, spell))? {
+                Some(only) => alt = only,
+                None => return Ok(Some(ask(seat))),
+            }
         }
+    }
+    if !alt {
         cx.set(at, 1, u64::from(fl | flag::ALT_ASKED))?;
         return Ok(None);
     }
