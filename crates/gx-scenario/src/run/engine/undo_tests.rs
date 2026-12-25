@@ -5,6 +5,8 @@
 use super::*;
 use gx_state::event::{open_mark, rollback};
 
+mod held_while_out;
+
 /// Two "one of each instead" effects, one that adds a token of the second kind and one that adds
 /// one of the third: 15 tokens after three answers.
 const GAME: &str = "scenario undo-at-a-moved-question
@@ -142,6 +144,32 @@ pub(super) fn four(e: &mut CoreEngine) -> &mut Game<n4::Store> {
         Some(Either::N4(g)) => g,
         _ => panic!("a four-seat game"),
     }
+}
+
+/// The game of `e`, saved.
+fn save(e: &mut CoreEngine) -> Vec<u8> {
+    let mut b = vec![0; <n4::Store as gx_blob::StoreCodec>::MAX_BYTES];
+    let n = gx_blob::StoreCodec::encode(&*four(e).g, &mut b).expect("a save");
+    b.truncate(n);
+    b
+}
+
+/// Goes on with the game saved in `b`.
+fn load(e: &mut CoreEngine, b: &[u8]) {
+    let mut store = Box::new(n4::Store::EMPTY);
+    gx_blob::StoreCodec::decode(&mut *store, b).expect("a load");
+    let g = four(e);
+    (g.g, g.d) = (store, Box::new(n4::Derived::ZERO));
+}
+
+/// What two saves differ in, a line for each; the stamps of a memo are no part of the game.
+fn differences(a: &[u8], b: &[u8]) -> String {
+    let mut w = Box::new(gx_blob::diff::Work::<{ <n4::Store as EmitStore>::SLOTS }>::ZERO);
+    let mut out = vec![0; 1 << 16];
+    let layout = &gx_blob::redact::N4;
+    let r = gx_blob::diff::diff(layout, a, b, ["played on", "loaded"], &mut w, &mut out);
+    let n = r.expect("two saves of one layout").bytes;
+    String::from_utf8_lossy(&out[..n]).into_owned()
 }
 
 /// `text`'s game set up, its actions and its facts; `None` with no card data in this checkout.

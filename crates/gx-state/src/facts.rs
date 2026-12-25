@@ -299,6 +299,21 @@ pub const PHASE_IN_AFTER_LEAVER: Field = field(44, 1, false);
 /// "until end of turn" effects (CR 514.2) or the permanent leaves the
 /// battlefield (CR 400.7). Not carried, not copiable.
 pub const SADDLED: Field = field(45, 1, false);
+/// Its base controller has had this phased-out permanent since their turn
+/// began (bit 46; CR 302.6, 702.26d): what gave another player control ended
+/// while it was out. Set as that turn begins, cleared once the permanent is
+/// phased in and control has followed (`gx-core::control::follow::while_out`).
+/// Not carried.
+pub const HELD_WHILE_OUT: Field = field(46, 1, false);
+
+/// The bits no fact has yet, by container. A new fact takes its bits from here, in the same change:
+/// [`OBJECT`], [`MARK_SRC`], [`SUSPECTED`] and this list hold each bit of the word once.
+pub const FREE: &[Field] = &[
+    field(14, 2, true),
+    field(22, 2, true),
+    field(47, 1, false),
+    field(63, 1, false),
+];
 
 /// Designation ids this registry owns, appended after `PROTECTOR = 11`
 /// (`event::designation` re-exports them). Id 14 is reserved for
@@ -398,6 +413,9 @@ pub mod id {
     pub const ARRIVED: u8 = 53;
     /// This permanent is saddled (battlefield, flag; CR 702.171b).
     pub const SADDLED: u8 = 54;
+    /// The base controller of this phased-out permanent has had it since their
+    /// turn began (battlefield, flag; CR 302.6, 702.26d).
+    pub const HELD_WHILE_OUT: u8 = 55;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -495,6 +513,7 @@ pub const OBJECT: &[Entry] = &[
     val(id::SPLICED, SPLICED, At::Stack),
     val(id::ARRIVED, ARRIVED, At::Graveyard),
     flag(id::SADDLED, SADDLED, At::Battlefield),
+    flag(id::HELD_WHILE_OUT, HELD_WHILE_OUT, At::Battlefield),
 ];
 
 /// The object entry of designation `id`.

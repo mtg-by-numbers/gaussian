@@ -76,6 +76,8 @@ fn single_bits_lie_in_opt_or_desig_and_do_not_overlap() {
         facts::PHASED_INDIRECT,
         facts::PREPARED,
         facts::PHASE_IN_AFTER_LEAVER,
+        facts::SADDLED,
+        facts::HELD_WHILE_OUT,
     ];
     let mut seen = 0u64;
     for b in bits {
@@ -89,6 +91,39 @@ fn single_bits_lie_in_opt_or_desig_and_do_not_overlap() {
         seen |= m;
         assert_eq!(b.carry, m & mask(facts::OPT) != 0);
     }
+}
+
+/// The first bit that `fields` hold twice or not at all.
+fn untiled(fields: &[Field]) -> Option<u32> {
+    let mut seen = 0u64;
+    for f in fields {
+        if seen & mask(*f) != 0 {
+            return Some((seen & mask(*f)).trailing_zeros());
+        }
+        seen |= mask(*f);
+    }
+    (seen != u64::MAX).then(|| seen.trailing_ones())
+}
+
+/// Every bit of the word has one owner: a designation, the sweep's hint, the bit held for
+/// "suspected", or the list of free bits. A fact that takes a free bit leaves that list.
+#[test]
+fn every_bit_of_the_word_is_given_once_or_free() {
+    let mut all: Vec<Field> = OBJECT.iter().map(|e| e.field).collect();
+    all.extend([facts::MARK_SRC, facts::SUSPECTED]);
+    all.extend(facts::FREE);
+    assert_eq!(untiled(&all), None);
+    for f in &all {
+        let carried = mask(*f) & CARRY_MASK;
+        assert_eq!(carried, if f.carry { mask(*f) } else { 0 }, "{f:?}");
+    }
+    // A bit given twice, and a bit that nothing names.
+    let held = facts::HELD_WHILE_OUT;
+    let mut twice = all.clone();
+    twice.push(held);
+    assert_eq!(untiled(&twice), Some(46));
+    all.retain(|f| *f != held);
+    assert_eq!(untiled(&all), Some(46));
 }
 
 const _: () =
@@ -124,7 +159,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert!(!ids.contains(&14), "id 14 is reserved for suspected");
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&54));
+    assert_eq!(sorted.last(), Some(&55));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }

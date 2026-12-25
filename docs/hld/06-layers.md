@@ -1246,10 +1246,19 @@ turn begin, removal from combat) see it.
   do not read.
 - Phased out: the walk skips a phased-out permanent, so its store controller stays
   the player it phased out under, whatever happens to the effect that gave the
-  control (CR 702.26a, 702.26d). `phasing::untap` reads it, and no field is added.
+  control (CR 702.26a, 702.26d). `phasing::untap` reads it.
   Two follow layer 2 while they are out: one whose wait for a departed player is over, so its
   controller has it before the next turn begins (CR 702.26n, 302.6), and one that no player in
   the game controls, which is exiled (CR 800.4c).
+- Back while phased out: as a turn begins, `follow::while_out::turn_began` marks each
+  phased-out permanent that layer 2 gives back to that player, its base controller, with
+  the facts bit `HELD_WHILE_OUT`. The `ControlChange` that follows once it is phased in
+  then clears its sickness (CR 302.6, 702.26d), and the next walk clears the bit. Without
+  it nothing in the state says whether the borrowing ended before or after that turn began.
+  An Aura that is out with the permanent and gives control of it has not ended, so it is
+  not marked. A borrower whose own borrowing shows again under one that ended gets no mark:
+  the permanent is new for them until their next turn begins. A store saved without the
+  bit plays on as if none was marked.
 - Stamp: after a pass that found nothing to move, the sync stores
   `CHARS_OUT + gen(CONTROLLER)` in the last 4 bytes of `sba_cand`
   ([`sba_cand::follow_seen`]). Both generations only go up, so while the stamp

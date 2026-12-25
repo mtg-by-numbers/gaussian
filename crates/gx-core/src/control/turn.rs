@@ -611,6 +611,8 @@ fn ended<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // `after_proposed` kept it): with nothing waiting, this path adds no write.
     super::activate::costs::clear_turn_marks(cx)?;
     crate::facts::clear_turn_history(cx)?;
+    // CR 302.6, 702.26d: what is phased out and back with this seat is theirs since now.
+    super::follow::while_out::turn_began(cx, seat)?;
     Ok(Flow::Continue)
 }
 
