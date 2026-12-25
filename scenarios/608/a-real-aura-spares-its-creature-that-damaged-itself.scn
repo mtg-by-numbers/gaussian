@@ -1,16 +1,16 @@
 # An Aura (Oracle id a1ee715e-bab5-4edc-89ba-610cf71bb048) destroys the other
 # creature whenever the enchanted one deals damage to a creature. A spell makes
-# the enchanted 4/5 deal four damage to itself: there is no other creature, so it
+# the enchanted 2/3 deal two damage to itself: there is no other creature, so it
 # stays, with the damage.
 scenario a-real-aura-spares-its-creature-that-damaged-itself
-cites 608.2c
-source cr-rule 608.2c
+cites 608.2h
+source cr-rule 608.2h
 seats 2
 format duel
 tag damage trigger attached oracle
 def "Card A" oracle a1ee715e-bab5-4edc-89ba-610cf71bb048
 def "Card B" oracle bc63e7ca-e62a-4026-803d-eecdbbedf3c6
-def "Card C" oracle e876d1fc-3acd-41a3-a34b-2bfa83204393
+def "Card C" oracle 09b7ea91-2620-4c45-af3c-60bbeab89966
 
 [setup]
 card p1 battlefield "Card C" as @it
@@ -31,4 +31,4 @@ p2 pass
 
 [expect]
 zone @it battlefield
-damage @it 4
+damage @it 2

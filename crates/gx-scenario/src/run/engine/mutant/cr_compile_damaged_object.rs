@@ -45,7 +45,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::OtherCreatureAsThat,
-        &["608.2c"],
+        &["608.2h"],
         &[
             "a-real-aura-spares-its-creature-that-damaged-itself",
             "a-real-aura-takes-no-creature-that-damaged-itself",

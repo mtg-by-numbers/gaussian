@@ -1,16 +1,16 @@
 # An Aura (Oracle id d2abfcd1-c00c-43fa-a9ca-a9577b3c8a60) of p1 takes the other
 # creature whenever the enchanted one deals damage to a creature. A spell makes
-# p2's enchanted 4/5 deal damage to itself: there is no other creature, and p2
+# p2's enchanted 2/3 deal damage to itself: there is no other creature, and p2
 # keeps it.
 scenario a-real-aura-takes-no-creature-that-damaged-itself
-cites 608.2c
-source cr-rule 608.2c
+cites 608.2h
+source cr-rule 608.2h
 seats 2
 format duel
 tag damage trigger attached oracle
 def "Card A" oracle d2abfcd1-c00c-43fa-a9ca-a9577b3c8a60
 def "Card B" oracle bc63e7ca-e62a-4026-803d-eecdbbedf3c6
-def "Card C" oracle e876d1fc-3acd-41a3-a34b-2bfa83204393
+def "Card C" oracle 09b7ea91-2620-4c45-af3c-60bbeab89966
 
 [setup]
 card p2 battlefield "Card C" as @it
@@ -30,5 +30,5 @@ p1 pass
 p2 pass
 
 [expect]
-damage @it 4
+damage @it 2
 controller @it p2
