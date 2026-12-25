@@ -37,6 +37,8 @@ mod numbering;
 mod phase1;
 mod program_filter;
 pub(crate) mod protection;
+mod put_counters;
+pub(crate) use put_counters::later as later_counters;
 mod qual;
 mod regen;
 pub(crate) mod rider;
@@ -464,6 +466,9 @@ pub fn rewrite<G: EmitStore + ?Sized>(
                 set(rows, with_amount(&ev, left));
             }
             result::PREVENTED
+        }
+        routine::MULTIPLY | routine::ADD if ev.event_kind() == Some(K::AddCounters) => {
+            put_counters::apply(rows, at, id)
         }
         routine::MULTIPLY => {
             set(
