@@ -81,7 +81,11 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
         Change::FlashFor(f) => PlayerRule {
             kind: kind::FLASH_FOR,
             n: 0,
-            filter: crate::filter::compile(f, Site::Other, st)?,
+            filter: crate::filter::refuse_face_down_spell(crate::filter::compile(
+                f,
+                Site::Other,
+                st,
+            )?)?,
         },
         // CR 500.5, 106.4: the mana type is the colour's pip order (W U B R G).
         Change::RetainMana(c) => PlayerRule {
@@ -180,7 +184,11 @@ pub fn ban(
     out.push(PlayerRule {
         kind: kind::CANT_CAST,
         n,
-        filter: crate::filter::compile(spells, Site::Other, st)?,
+        filter: crate::filter::refuse_face_down_spell(crate::filter::compile(
+            spells,
+            Site::Other,
+            st,
+        )?)?,
     });
     Ok(())
 }
