@@ -71,25 +71,35 @@ pub struct Held {
 /// Runs `f`, and at each decision holds the packed rows of the seat that decides against the rules
 /// code (`gx_core::control::activate::rows::held`). `wrong` is what the builder of the rows forgets.
 pub fn packed<R>(wrong: Option<sw::Forgets>, f: impl FnOnce() -> R) -> (R, Held) {
-    let _ = (sw::take_held(), sw::take_apart(), APART.take());
-    sw::forget(wrong);
-    PACKED.set(true);
-    let r = f();
-    PACKED.set(false);
-    sw::forget(None);
-    let held = Held {
-        apart: APART.take(),
-        counts: sw::take_held(),
-    };
-    (r, held)
+    #[cfg(debug_assertions)]
+    {
+        let _ = (sw::take_held(), sw::take_apart(), APART.take());
+        sw::forget(wrong);
+        PACKED.set(true);
+        let r = f();
+        PACKED.set(false);
+        sw::forget(None);
+        let held = Held {
+            apart: APART.take(),
+            counts: sw::take_held(),
+        };
+        (r, held)
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = wrong;
+        (f(), Held::default())
+    }
 }
 
 /// Whether this thread holds the packed rows.
+#[cfg(debug_assertions)]
 pub(super) fn holds() -> bool {
     PACKED.get()
 }
 
 /// Notes what [`sw::apart`] kept at the decision `at`.
+#[cfg(debug_assertions)]
 pub(super) fn came_apart(at: &str) {
     if let Some(x) = sw::take_apart() {
         APART.with_borrow_mut(|v| v.push(format!("{at}: {x:?}")));
