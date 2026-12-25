@@ -67,6 +67,7 @@ pub(in crate::run::engine) fn rebind<G: Layout>(g: &mut Game<G>) {
         return;
     }
     waiting.sort();
+    waiting.retain(|(_, h, _)| !bind_ability(g, h));
     let mut claimed: Vec<usize> = g
         .handles
         .values()
@@ -103,6 +104,44 @@ pub(in crate::run::engine) fn rebind<G: Layout>(g: &mut Game<G>) {
             };
         }
     }
+}
+
+/// Whether `h` waits for an ability (`await-ability @h @src`), and if so binds it to the
+/// oldest ability of `@src` on the stack that no other handle names (CR 113.7, 405.1).
+fn bind_ability<G: Layout>(g: &mut Game<G>, h: &str) -> bool {
+    let Some(src) = g.awaited_abilities.get(h).cloned() else {
+        return false;
+    };
+    let was = g.bound(&src).map_or(0, |b| b.obj.to_u32());
+    let now = g.follow(&src).map_or(0, |si| {
+        let incarnation = g.g.regions().slots[si].incarnation;
+        ObjRef {
+            slot: si as u16,
+            incarnation,
+        }
+        .to_u32()
+    });
+    let named: Vec<ObjRef> = g.handles.values().map(|b| b.obj).collect();
+    let r = g.g.regions();
+    let found = zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
+        .iter()
+        .rev()
+        .find(|&&i| {
+            r.slots.get(usize::from(i)).is_some_and(|s| {
+                let own = ObjRef {
+                    slot: i,
+                    incarnation: s.incarnation,
+                };
+                s.stack_source != 0
+                    && [was, now].contains(&s.stack_source)
+                    && !named.contains(&own)
+            })
+        })
+        .map(|&i| usize::from(i));
+    if let Some(slot) = found {
+        g.bind_slot(h, slot);
+    }
+    true
 }
 
 /// The slot holding the handle's card, an `await` handle included.
@@ -279,6 +318,11 @@ pub(in crate::run::engine) fn setup<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> 
                 .ok_or_else(|| refused(format!("await-copy: @{orig} unbound")))?
                 .card;
             await_card(g, h, card);
+            Ok(())
+        }
+        ("await-ability", [Arg::Handle(h), Arg::Handle(src)]) => {
+            await_card(g, h, 0);
+            g.awaited_abilities.insert(h.clone(), src.clone());
             Ok(())
         }
         ("hide", [Arg::Handle(h)]) => {

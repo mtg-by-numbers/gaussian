@@ -240,6 +240,9 @@ pub(crate) fn held_lki_owner<G: EmitStore + ?Sized>(
     if let Some(l) = top_source_lki_row(g, obj).or_else(|| top_subject_lki_row(g, obj)) {
         return Some(u32::from(l.owner()));
     }
+    if top_host_lki_row(g, obj).is_some() {
+        return departed_host_owner(g);
+    }
     if let Some(l) = group.and_then(|at| group_lki_row(g, at, obj)) {
         return Some(u32::from(l.owner()));
     }
@@ -533,12 +536,50 @@ pub(crate) fn held_lki_host_for<G: EmitStore + ?Sized>(
     if let Some(live) = held_lki_host(g, group, obj) {
         return Some(live);
     }
-    // Engine point (CR 608.2h): wrong, a host that also left is lost.
-    if prop != gx_prog::filter::prop::HOST_LKI || gx_state::mutant::on("departed-host-ref-lost") {
+    // Engine points (CR 608.2h): wrong, a host that also left is lost.
+    if gx_state::mutant::on("departed-host-ref-lost") {
+        return None;
+    }
+    if prop != gx_prog::filter::prop::HOST_LKI && departed_host_attached_lost() {
         return None;
     }
     let host = top_source_lki_row(g, obj)?.attached;
     top_host_lki_row(g, host).map(|_| host)
+}
+
+/// Engine point (CR 608.2h): wrong, a departed source's `prop::ATTACHED`, player
+/// host or host-filter read loses a host that also left (or a departed Aura's
+/// player host). Single site for `tools/static/mutant_points.py`.
+#[inline]
+pub(crate) fn departed_host_attached_lost() -> bool {
+    gx_state::mutant::on("departed-host-attached-lost")
+}
+
+/// Source host for a filter's `FilterCx.attached` during resolution (CR 301.5,
+/// 303.4, 608.2h): live attached link first, else held LKI (live host or player
+/// host) when the source has already left.
+pub(crate) fn attached_for_filter<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    source: u32,
+) -> u32 {
+    if source == 0 {
+        return 0;
+    }
+    let slots = g.regions().slots;
+    if let Some(si) = gx_state::store::resolve(slots, ObjRef::from_u32(source)) {
+        return crate::trigger::attached_of_slot(slots, usize::from(si));
+    }
+    if departed_host_attached_lost() {
+        return 0;
+    }
+    if let Some(h) = held_lki_host(g, group, source) {
+        return h;
+    }
+    top_source_lki_row(g, source)
+        .map(|l| l.attached)
+        .filter(|&a| gx_state::event::emit::host_seat(a).is_some())
+        .unwrap_or(0)
 }
 
 /// Pre-batch attached host held on the top stack ability's `Lki` row or its

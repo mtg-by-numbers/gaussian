@@ -174,6 +174,7 @@ fn optional(a: &Value) -> Result<Effect, Refusal> {
         Some(super::filter::player_ref(d).map_err(|_| shape("optional decider"))?)
     };
     let mut steps = effects(field(a, "body"))?;
+    super::lanes::copy_spell::optional(&mut steps);
     if let Some(one) = super::picks::up_to(who, &mut steps) {
         return Ok(one);
     }

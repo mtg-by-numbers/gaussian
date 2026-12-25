@@ -332,6 +332,13 @@ impl super::Mutation {
             Self::CrCompileDrawn(m) => Some(super::cr_compile_drawn::toggle(m)),
             Self::CrCompileNextTime(m) => Some(super::cr_compile_next_time::toggle(m)),
             Self::SearchZones(m) => super::search_zones::toggle(m),
+            Self::CrCompileStackAbility(m) => Some(super::cr_compile_stack_ability::toggle(m)),
+            Self::Cr2Queries(super::cr2_queries::M::TargetCountLegalOnly) => {
+                Some("target-count-legal-only")
+            }
+            Self::Cr2Queries(super::cr2_queries::M::TargetsAnyAsOnly) => {
+                Some("targets-any-as-only")
+            }
             _ => self.rule_wide_toggle(),
         }
     }

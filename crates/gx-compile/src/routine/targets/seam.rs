@@ -203,23 +203,12 @@ fn planned(e: &Effect, seen: &mut Seen) {
         }
         // CR 603.7c: the target a delayed trigger's event follows or the set it
         // holds; its body is its own routine's (`routine::delayed_trigger`).
-        Effect::DelayedTrigger(d) => {
-            if let Some(i) = d.subject {
-                obj_ref(ObjRef::Target(i), seen);
-            }
-            match &d.hold {
-                Some(ObjSet::One(ObjRef::Paid(k))) if *k < 8 => held_paid(*k, false, seen),
-                Some(s) => obj_set(s, seen),
-                None => {}
-            }
-            // CR 603.7c, 608.2h: the player kept is read as this resolves.
-            if let Some(p) = d.player {
-                player_ref(p, seen);
-            }
-        }
+        Effect::DelayedTrigger(d) => delayed_trigger(d, seen),
         // CR 601.3: the card the permission allows to be cast; the cast
         // itself reads its own characteristics.
-        Effect::MayCastThisTurn(o) | Effect::ChangeTargets(o) => obj_ref(*o, seen),
+        Effect::MayCastThisTurn(o) | Effect::ChangeTargets(o) | Effect::MustChangeTarget(o) => {
+            obj_ref(*o, seen);
+        }
         // CR 611.2a: a rule of the controller names no object.
         Effect::TurnRule(_) | Effect::TurnRuleUntilYourNextTurn(_) | Effect::GameRule(_) => {}
         // CR 615.1: the sources whose damage the shield prevents.
@@ -260,6 +249,21 @@ fn planned(e: &Effect, seen: &mut Seen) {
         // 603.12: a reflexive trigger's body is its own routine's; CR
         // 701.34a, 104.3e, 700.2b: these read no target.
         _ => {}
+    }
+}
+
+/// CR 603.7c, 608.2h: the target, held set and kept player of a delayed trigger.
+fn delayed_trigger(d: &gx_ir::ability::DelayedTrigger, seen: &mut Seen) {
+    if let Some(i) = d.subject {
+        obj_ref(ObjRef::Target(i), seen);
+    }
+    match &d.hold {
+        Some(ObjSet::One(ObjRef::Paid(k))) if *k < 8 => held_paid(*k, false, seen),
+        Some(s) => obj_set(s, seen),
+        None => {}
+    }
+    if let Some(p) = d.player {
+        player_ref(p, seen);
     }
 }
 

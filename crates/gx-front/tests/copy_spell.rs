@@ -186,12 +186,21 @@ fn retarget(actor: &str, object: &str, targets: &str, suppress: &str) -> String 
 /// are one `ChangeTargets`; the source itself too.
 #[test]
 fn a_retarget_lowers_to_a_change_of_the_spells_targets() {
-    for t in ["Must", "May"] {
-        let op = retarget(YOU, TARGET, t, "null");
-        assert_eq!(effects(&spell(&op)), vec![Effect::ChangeTargets(ObjRef::Target(0))]);
-    }
+    let must = retarget(YOU, TARGET, "Must", "null");
+    assert_eq!(
+        effects(&spell(&must)),
+        vec![Effect::MustChangeTarget(ObjRef::Target(0))]
+    );
+    let may = retarget(YOU, TARGET, "May", "null");
+    assert_eq!(
+        effects(&spell(&may)),
+        vec![Effect::ChangeTargets(ObjRef::Target(0))]
+    );
     let op = retarget(YOU, SOURCE, "May", "null");
-    assert_eq!(effects(&spell(&op)), vec![Effect::ChangeTargets(ObjRef::Source)]);
+    assert_eq!(
+        effects(&spell(&op)),
+        vec![Effect::ChangeTargets(ObjRef::Source)]
+    );
 }
 
 /// Another actor, another rule for the new target and a trigger suppression refuse by name.

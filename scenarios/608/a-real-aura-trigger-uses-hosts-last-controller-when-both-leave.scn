@@ -1,0 +1,54 @@
+# CR 608.2h: p2 owns the artifact, p4 gains control of it with an Aura, and p1's Aura
+# (94fa21f1-826a-4d51-9ccd-d72e5cf13f3d) enchants it. When the artifact and p1's Aura
+# return to hand together, the artifact's last known controller p4 takes 2 damage while
+# its owner p2 stays at 40 life.
+scenario a-real-aura-trigger-uses-hosts-last-controller-when-both-leave
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Stand-in Aura" oracle 94fa21f1-826a-4d51-9ccd-d72e5cf13f3d
+def "Stand-in Art" oracle 96230edf-568a-47dd-b877-9d92aa58fac8
+def "Stand-in Steal" oracle cd8ae9f2-edac-473a-8846-c08219e617c3
+def "Stand-in Cedar" oracle 6ee7b00b-b875-48e2-92f2-889c154b0f82
+def "Stand-in Dune" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p2 battlefield "Stand-in Art" as @art
+card p4 battlefield "Stand-in Steal" as @steal attached @art
+card p1 battlefield "Stand-in Aura" as @x attached @art
+card p3 hand "Stand-in Cedar" as @q
+card p3 battlefield "Stand-in Dune" as @i0
+card p3 battlefield "Stand-in Dune" as @i1
+card p3 battlefield "Stand-in Dune" as @i2
+card p3 battlefield "Stand-in Dune" as @i3
+card p3 battlefield "Stand-in Dune" as @i4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 cast @q target @art target @x pay @i0 pay @i1 pay @i2 pay @i3 pay @i4
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+[expect]
+zone @art hand
+zone @x hand
+count p1 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p4 38
+life p2 40

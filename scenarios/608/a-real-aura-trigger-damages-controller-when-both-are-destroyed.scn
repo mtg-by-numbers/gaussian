@@ -1,0 +1,48 @@
+# CR 608.2h: while the end-step trigger of 94fa21f1-826a-4d51-9ccd-d72e5cf13f3d waits,
+# one destruction effect destroys both the artifact and the Aura together. Last known
+# information identifies the artifact and its controller, so p2 drops to 38 life.
+scenario a-real-aura-trigger-damages-controller-when-both-are-destroyed
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Stand-in Aura" oracle 94fa21f1-826a-4d51-9ccd-d72e5cf13f3d
+def "Stand-in Art" oracle 96230edf-568a-47dd-b877-9d92aa58fac8
+def "Stand-in Dune" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p2 battlefield "Stand-in Art" as @art
+card p1 battlefield "Stand-in Aura" as @x attached @art
+card p2 battlefield "Stand-in Dune" as @i0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 activate @art pay @i0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @art graveyard
+zone @x graveyard
+count p1 stack 2
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p2 38
+tokens p1 1 creature

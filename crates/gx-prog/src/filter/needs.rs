@@ -103,6 +103,7 @@ pub const fn of_atom(kind: u8) -> u16 {
         | atom::DEALT_DAMAGE_THIS_TURN
         | atom::ACTIVATED_THIS_TURN
         | atom::SADDLED
+        | atom::STACK_FACT
         | atom::ARRIVED_THIS_TURN => DEFENDER,
         atom::BLOCKED_BY_TARGET | atom::BLOCKING_TARGET => DEFENDER | TARGETS,
         atom::BLOCKING_EVENT_OBJECT => DEFENDER | EVENT_PLAYER,
@@ -172,6 +173,12 @@ pub(super) const fn extra_reads(
         }
         // CR 120.3a, 510.2: the candidate's own per-turn seat rows.
         atom::DEALT_DAMAGE_TO_PLAYER => (0, f::LINK, f::LINK),
+        // CR 113.7, 113.7a: the characteristics of an ability's source.
+        atom::STACK_FACT => (
+            cf::CHARS_TYPES | cf::CHARS_COLORS | cf::CHARS_SUBTYPES,
+            f::STACK | f::ZONE,
+            0,
+        ),
         // CR 700.9: the attachment chain, the counter cells, each attachment's
         // types and controller, and the host's controller.
         atom::WORN => (

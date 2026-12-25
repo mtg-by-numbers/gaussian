@@ -10,7 +10,8 @@
 //! `no-characteristics`, CR 114.3, 114.5), `tokens SEAT N [TYPE]` (CR 111.1).
 //! Setup: `hide @h` leaves a face-down permanent known to its controller
 //! alone (CR 708.5); `await @h "NAME"` binds the handle to the object a token of def
-//! NAME will be (CR 111.1: it exists only once created).
+//! NAME will be (CR 111.1: it exists only once created); `await-ability @h @src` binds it to an
+//! ability of `@src` on the stack, so a spell can target it (CR 113.7).
 
 use super::{Arg, Cur, ExtWord, Problem};
 
@@ -121,6 +122,11 @@ pub(super) const SETUPS: &[ExtWord] = &[
         name: "await-copy",
         parse: await_copy,
         help: "await-copy @h @orig: bind @h to a token copy of @orig's card once it is created (CR 707.2)",
+    },
+    ExtWord {
+        name: "await-ability",
+        parse: await_copy,
+        help: "await-ability @h @src: bind @h to the first ability of @src on the stack, once there is one no other handle names (CR 113.7)",
     },
     ExtWord {
         name: "hide",

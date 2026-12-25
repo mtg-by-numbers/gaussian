@@ -122,15 +122,21 @@ fn a_battlefield_set_is_a_battlefield_filter() {
 /// A player target, one under `AnyOf`, and two targets tests keep refusing.
 #[test]
 fn other_spell_target_shapes_refuse() {
-    assert_eq!(
+    assert!(matches!(
         event(&cast(A_PLAYER)),
-        Err("ObjectFilter::TargetsAny".into())
-    );
+        Ok(TriggerEvent::Cast {
+            spells: Filter::HasTargetPlayer(Some(Relation::You)),
+            ..
+        })
+    ));
     let any_of = format!(r#"{{"kind":"AnyOf","args":[{AURA},{THIS}]}}"#);
-    assert_eq!(
+    assert!(matches!(
         event(&cast(&any_of)),
-        Err("ObjectFilter::TargetsAny".into())
-    );
+        Ok(TriggerEvent::Cast {
+            spells: Filter::AnyOf(_),
+            ..
+        })
+    ));
     let twice = format!(r#"{{"kind":"AllOf","args":[{THIS},{CREATURE_YOU_CONTROL}]}}"#);
     assert_eq!(
         event(&cast(&twice)),
@@ -199,7 +205,13 @@ fn only_a_single_target_lowers_to_its_own_event() {
     assert_eq!((players, spells), (you(), Filter::Subtype("Aura".into())));
     assert!(format!("{targets:?}").contains("Creature"));
     let alone = format!(r#"{{"kind":"AllOf","args":[{SINGLE},{AURA}]}}"#);
-    assert!(event(&cast(&alone)).is_err());
+    assert!(matches!(
+        event(&cast(&alone)),
+        Ok(TriggerEvent::Cast {
+            spells: Filter::AllOf(_),
+            ..
+        })
+    ));
     let twice = format!(r#"{{"kind":"AllOf","args":[{SINGLE},{THIS},{THIS}]}}"#);
     assert_eq!(event(&cast(&twice)), Err("shape:spell targets twice".into()));
 }

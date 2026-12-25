@@ -198,7 +198,10 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
 fn filter(f: &Filter, seen: &mut Seen) {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
-        Filter::Not(x) | Filter::AttachedToMatching(x) | Filter::HasTargetMatching(x) => {
+        Filter::Not(x)
+        | Filter::AttachedToMatching(x)
+        | Filter::HasTargetMatching(x)
+        | Filter::AbilityOf(x) => {
             filter(x, seen)
         }
         Filter::SameObject(o)
@@ -234,6 +237,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Permanent
         | Filter::Keyword(_)
         | Filter::Spell
+        | Filter::StackAbility(_)
+        | Filter::HasTargetPlayer(_)
+        | Filter::SingleTarget
+        | Filter::OneSameTarget
         | Filter::Commander
         | Filter::ChosenType
         | Filter::ChosenColour
@@ -678,7 +685,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);
         }
-        Effect::ChangeTargets(o) => obj_ref(*o, seen),
+        Effect::ChangeTargets(o) | Effect::MustChangeTarget(o) => obj_ref(*o, seen),
         Effect::CopySpellTo(x) => {
             obj_ref(x.spell, seen);
             player_ref(x.controller, seen);

@@ -665,6 +665,7 @@ impl<'w> Exec<'w> {
             | Opcode::CreateTokenSized
             | Opcode::CopyStackObject
             | Opcode::ChangeTargets
+            | Opcode::MustChangeTarget
             | Opcode::TurnFaceUp
             | Opcode::SetFace => self.face_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // CR 701.3: attach and unattach (`attach`).

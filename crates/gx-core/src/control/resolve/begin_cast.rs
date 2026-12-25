@@ -109,7 +109,11 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         } else {
             ctl
         };
-        cast::begin_new_targets(cx, by, card)?;
+        if mode == cast_flag::MUST_CHANGE {
+            cast::begin_must_change(cx, by, card)?;
+        } else {
+            cast::begin_new_targets(cx, by, card)?;
+        }
     } else if flags & cast_flag::TRANSFORMED != 0 {
         cast::begin_resolving_transformed(cx, ctl, card, free)?;
     } else if flags & cast_flag::MADNESS != 0 {

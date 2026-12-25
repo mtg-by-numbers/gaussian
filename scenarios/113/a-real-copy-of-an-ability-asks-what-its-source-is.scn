@@ -1,0 +1,81 @@
+# An ability on the stack has no card types; the card asks for those of its source (CR 113.1c,
+# 113.7). The ability of an artifact may be copied and that of a creature that is no artifact may
+# not. The copy has the same source as the ability it copies (CR 707.10b).
+# Real Oracle cards:
+# - Stand-in Tinkerer (e835da40-f484-4d8b-98de-595cd23b51bc): a creature, {U}{R}, {T}: copy target activated or triggered ability you control from an artifact source.
+# - Stand-in Sparker (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a red 1/1 creature, {T}: 1 damage to any target.
+# - Stand-in Rod (c29a04ab-4e14-45d8-a993-3fffd0e2f6eb): an artifact, {3}, {T}: 1 damage to any target.
+scenario a-real-copy-of-an-ability-asks-what-its-source-is
+cites 113.7 113.1c 707.10b
+source cr-rule 113.7
+seats 4
+format commander
+tag stack copy ability source oracle multiplayer
+def "Stand-in Tinkerer" oracle e835da40-f484-4d8b-98de-595cd23b51bc
+def "Stand-in Sparker" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Rod" oracle c29a04ab-4e14-45d8-a993-3fffd0e2f6eb
+
+[setup]
+card p1 battlefield "Stand-in Tinkerer" as @twin
+card p1 battlefield "Stand-in Sparker" as @spark
+card p1 battlefield "Stand-in Rod" as @rod
+await-ability @ping @spark
+await-ability @zap @rod
+mana p1 {3}{U}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @spark target p2
+p1 activate @rod target p3
+
+[expect]
+stack 2
+offered activate @twin 0
+
+[actions]
+p1 activate @twin
+
+[expect]
+offered target @zap
+not-offered target @ping
+
+[actions]
+p1 choose target @zap
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p4
+
+[expect]
+stack 3
+stack-source 0 @rod
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p4 39
+life p3 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39
+life p2 39

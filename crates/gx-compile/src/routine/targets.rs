@@ -418,9 +418,10 @@ fn folded(s: &ObjSet, seen: &mut Seen) {
 fn filter(f: &Filter, seen: &mut Seen) {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
-        Filter::Not(x) | Filter::AttachedToMatching(x) | Filter::HasTargetMatching(x) => {
-            filter(x, seen)
-        }
+        Filter::Not(x)
+        | Filter::AttachedToMatching(x)
+        | Filter::HasTargetMatching(x)
+        | Filter::AbilityOf(x) => filter(x, seen),
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)
@@ -453,6 +454,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Permanent
         | Filter::Keyword(_)
         | Filter::Spell
+        | Filter::StackAbility(_)
+        | Filter::HasTargetPlayer(_)
+        | Filter::SingleTarget
+        | Filter::OneSameTarget
         | Filter::Commander
         | Filter::Named(_)
         | Filter::ChosenType

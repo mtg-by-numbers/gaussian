@@ -1648,8 +1648,13 @@ ability) and `payment::table::State` (120 bytes, the position). Nothing in a gam
   order of the types, share a row. The ability for a type is then the row's own plus the number of
   the row's types below it.
 - What a row cannot hold makes it **open**: a second pick part, a sum, X, a counter put, a
-  condition that a cost can change, mana that is replaced or that triggers more (CR 106.12a,
-  605.1b), an amount that is not told.
+  condition that a cost can change, mana that is replaced, an amount that is not told.
+- A triggered mana ability resolves at once (CR 605.4a), so what it adds is part of the row that it
+  hears (CR 106.12a; `rows::heard`). Which ones hear a tap is asked with `mana_trigger::hears`, as
+  the rules code does. The row takes the mana where the trigger adds fixed units, or units of a
+  chosen type. It is open beside a trigger that does anything else, that hears one type of a choice,
+  whose mana is another player's, whose source a cost can take, or whose filter reads what a cost
+  can change; and, where one hears a sacrifice (CR 605.1b), if the ability gives anything up.
 - A condition and a counted amount are read once, when the table is built (`rows::reads`). The row
   stays closed only where every thing they read is named there and no step in the table changes it:
   a counted permanent none of which a cost can take, counters that no mana ability moves, what left

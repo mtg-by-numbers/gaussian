@@ -27,6 +27,7 @@ use crate::payment::table::{
 };
 
 mod closed;
+mod heard;
 #[cfg(debug_assertions)]
 pub mod held;
 mod parts;
@@ -143,7 +144,7 @@ fn ways_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         flags: if ab.tap { flag::TAP } else { 0 },
         ..Row::default()
     };
-    let mut open = board.mana || board.for_mana || flex::any(ab);
+    let mut open = board.mana || flex::any(ab);
     if !parts::packed(cx, (seat, slot), ab, board, b, (&mut row, &mut open))? {
         return Ok(());
     }
@@ -152,6 +153,7 @@ fn ways_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         fee.pips = costs::reduce::reduced_total(cx, seat, slot, ab)?;
     }
     let add = adds(cx, (seat, slot), ab, board, &mut row)?;
+    let add = add.and_then(|y| board.triggers.with(cx, (seat, slot), ab, y));
     if open || add.is_none() {
         row.flags |= flag::OPEN;
     }
@@ -276,7 +278,7 @@ impl Yield {
 
     /// The mask of a choice between its types and the one type of `y`, which comes after them.
     fn with(&self, y: &Self) -> Option<u8> {
-        let flat = self.words == [0; 2] && y.words == [0; 2] && self.n == y.n && self.n != 0;
+        let flat = self.words == y.words && self.n == y.n && self.n != 0;
         let one = self.mask & how::BITS
             == if self.types().is_power_of_two() {
                 how::EACH
