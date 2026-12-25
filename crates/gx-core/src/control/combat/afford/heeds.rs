@@ -96,7 +96,7 @@ pub(super) fn changed(p: &Part) -> What {
 }
 
 /// Whether `p` changes no more than the size of its own source (CR 604.3, 611.3a).
-pub(super) fn own_size(e: &CeEntry, p: &Part) -> bool {
+pub(in crate::control) fn own_size(e: &CeEntry, p: &Part) -> bool {
     let own = p.cda || p.filter.self_only && !p.filter.attached;
     own && p.op.is_pt_op() && e.scope == ce_scope::NONE && e.record == NO_RECORD
 }

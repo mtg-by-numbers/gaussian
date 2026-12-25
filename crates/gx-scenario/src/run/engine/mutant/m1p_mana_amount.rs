@@ -28,6 +28,11 @@ group! {
     /// name, so it finds none and a spell only that mana pays is not offered
     /// (wrong, CR 201.5, 601.2g).
     OwnNameUnreadByPotential,
+    /// The mana potential counts a source among the untapped permanents that
+    /// a size counts, though its own `{T}` is paid before its mana is
+    /// counted: a spell that mana does not pay is offered (wrong, CR 602.2b,
+    /// 605.3b).
+    OwnTapUnreadByPotential,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -42,6 +47,7 @@ pub const POINTS: &[(M, &str)] = &[
         "mana-amount-own-counter-ignored",
     ),
     (M::OwnNameUnreadByPotential, "mana-count-own-name-unread"),
+    (M::OwnTapUnreadByPotential, "mana-count-own-tap-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -73,6 +79,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g"],
         &["a-real-source-that-counts-permanents-by-name-lists-the-spell-only-it-can-pay-for"],
     ),
+    (
+        M::OwnTapUnreadByPotential,
+        &["605.3b"],
+        &["a-spell-is-not-offered-when-a-sources-own-tap-lowers-the-size-its-mana-counts"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -92,5 +103,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::OwnNameUnreadByPotential,
         "gx-core::control::activate::potential::branch::cond",
+    ),
+    (
+        M::OwnTapUnreadByPotential,
+        "gx-core::control::activate::potential::branch::own_tap",
     ),
 ];

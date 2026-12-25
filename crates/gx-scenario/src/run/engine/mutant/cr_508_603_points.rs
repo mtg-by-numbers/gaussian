@@ -280,12 +280,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::AttackCostUntappedCountInDoubt,
-        &["605.3a"],
+        &["605.3b"],
         &["an-attack-is-not-offered-when-its-tap-takes-from-a-counted-size"],
     ),
     (
         M::AttackCostSizeInDoubt,
-        &["605.3a"],
+        &["605.3b"],
         &["an-attack-is-not-offered-when-its-tap-ends-the-power-its-mana-counts"],
     ),
     (

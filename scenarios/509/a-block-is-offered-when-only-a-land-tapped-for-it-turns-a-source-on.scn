@@ -1,0 +1,50 @@
+# Three attackers with flying each make a block cost {1}, so one block of the fourth costs {3}. The blocker gets +3/+3 while
+# its controller has no untapped land, and an ability for {G}{G}{G}{G} asks for a creature of power
+# 4, which nothing has yet. While the cost is paid (CR 509.1e, 605.3a) the only land taps for {G}, the
+# blocker has power 4 or more then, and that turns the other on (CR 602.5b, 611.3a).
+scenario a-block-is-offered-when-only-a-land-tapped-for-it-turns-a-source-on
+cites 509.1e 509.1d
+source cr-rule 509.1e
+seats 2
+format duel
+tag combat mana oracle
+def "Card A" oracle 88ef3413-21bc-428a-9803-d275e437c4bd
+def "Card B" oracle 7973820b-fdaf-46ec-9e3e-d4c0e77b5067
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle ff5caed4-0276-476d-8fae-edae2536df7f
+def "Card E" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p2 battlefield "Card A" as @a0
+card p2 battlefield "Card B" as @a1
+card p2 battlefield "Card C" as @a2
+card p1 battlefield "Card D" as @t0
+card p1 battlefield "Card D" as @t1
+card p1 battlefield "Card D" as @t2
+card p1 battlefield "Card E" as @t3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @t0 p2
+p1 attack @t1 p2
+p1 attack @t2 p2
+p1 attack @t3 p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @a0 @t3
+
+[actions]
+p2 block @a0 @t3
+p2 activate @a2
+p2 activate @a1 ability 1
+
+[expect]
+blocking @a0
+blocked @t3

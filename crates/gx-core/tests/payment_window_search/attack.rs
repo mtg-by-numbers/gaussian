@@ -201,7 +201,7 @@ const TURNS: [&str; 10] = [
 /// (CR 508.1f, 508.1i, 602.5b, 611.3a).
 #[test]
 fn an_attack_is_listed_when_what_its_tap_or_a_land_turns_on_can_pay() {
-    let (mut draw, mut found, mut asked) = (Draw(4), vec![], 0);
+    let (mut draw, mut found, mut asked, mut blocks) = (Draw(4), vec![], 0, 0);
     let place = |name| CARDS.iter().position(|c| c.name == name).unwrap();
     for n in 0..120 {
         let mut cards = vec![place("FORGE"), place(TURNS[1 + n % 2])];
@@ -209,8 +209,12 @@ fn an_attack_is_listed_when_what_its_tap_or_a_land_turns_on_can_pay() {
         let (f, a) = walk(&cards, &STARTS[n % 3], false, false);
         asked += a;
         found.extend(f);
+        let (f, a) = walk(&cards, &STARTS[n % 3], true, false);
+        blocks += a;
+        found.extend(f);
     }
     assert!(asked > 14 * 120, "{asked}");
+    assert!(blocks > 2 * 120, "{blocks}");
     assert!(found.is_empty(), "{} of {asked}: {found:#?}", found.len());
 }
 

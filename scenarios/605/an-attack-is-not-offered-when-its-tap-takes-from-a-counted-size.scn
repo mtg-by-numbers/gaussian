@@ -4,8 +4,8 @@
 # (CR 508.1f, 508.1i): the count is 3 then, and each further tap makes it less. So {G} is all there is.
 # The attack of the creature that counts itself is no better. An attack on the other player is free.
 scenario an-attack-is-not-offered-when-its-tap-takes-from-a-counted-size
-cites 605.3a
-source cr-rule 605.3a
+cites 605.3b
+source cr-rule 605.3b
 seats 3
 format commander
 tag combat mana oracle

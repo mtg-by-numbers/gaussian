@@ -3,8 +3,8 @@
 # attacker is tapped before mana abilities are activated (CR 508.1f, 508.1i, 611.3a), so {G} is all.
 # An attack on the other player costs nothing.
 scenario an-attack-is-not-offered-when-its-tap-ends-the-power-its-mana-counts
-cites 605.3a
-source cr-rule 605.3a
+cites 605.3b
+source cr-rule 605.3b
 seats 3
 format commander
 tag combat mana oracle

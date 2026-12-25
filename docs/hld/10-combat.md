@@ -466,7 +466,8 @@ can turn on what pays the rest (605.3a). An offer can still be wrong there, and 
 that needs just some of the plain sources tapped first is not counted.
 
 A block is offered by the same check, one total for all of the seat's blockers
-(509.1d, 509.1e): nothing taps for it, so a blocker may still be tapped for the cost.
+(509.1d, 509.1e): nothing taps for it, so a blocker may still be tapped for the cost. When
+the answer is not known, the plain sources are tapped first here too.
 
 Myriad (702.116a, 702.116b) is one `On::Attacks` row per instance
 (`gx-compile::mech::myriad`): the controller's `CHOOSE_MAY` for each opponent

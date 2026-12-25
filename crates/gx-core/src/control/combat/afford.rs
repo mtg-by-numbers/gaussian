@@ -36,9 +36,10 @@ mod heeds;
 mod offers;
 mod tapped;
 mod unpaid;
+pub(in crate::control) use heeds::own_size;
 pub(super) use offers::{Offers, finish, offer};
 use tapped::Taps;
-pub(in crate::control) use tapped::turns_off;
+pub(in crate::control) use tapped::{counted, turns_off};
 use unpaid::on_payment;
 
 type Slots = [u32; activate::SLOT_WORDS];
@@ -222,7 +223,13 @@ pub(super) fn can_afford_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     }
     let tax = admit::combat_tax(cx);
     let count = |s: &mana::Supply| mana::pays(s, &need, tax);
-    let can = said.unwrap_or_else(|| blocks.supply.as_ref().is_some_and(count));
+    let mut can = said.unwrap_or_else(|| blocks.supply.as_ref().is_some_and(count));
+    // Not known: a tap for mana could turn on what pays the rest.
+    // Engine point (wrong): that is not looked at.
+    let unread = gx_state::mutant::on("block-cost-own-taps-unread");
+    if !can && said.is_none() && !unread && turns_off(cx) {
+        can = on_payment(cx, |cx| first::pays(cx, seat, &need))?;
+    }
     blocks.kept.keep(u16::MAX, &need, can);
     Ok(can)
 }

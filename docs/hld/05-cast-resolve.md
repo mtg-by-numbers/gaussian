@@ -1896,7 +1896,10 @@ answering the window with those abilities in slot order, less the
 - **Mechanical source.** A mana ability (605.1a) with a `{T}` cost and no
   other cost, no target, and an effect of `ADD_MANA` ops whose amounts are
   constant or counted from the board (the units the ability adds if it
-  resolves now, as the mana potential reads them; CR 106.4, 605.3b). A count of
+  resolves now, as the mana potential reads them; CR 106.4, 605.3b). Where a
+  size counts untapped permanents, that reading has the source tapped already:
+  its `{T}` is paid before the amount is counted
+  (`potential::branch::own_tap`, CR 602.2b). A count of
   none adds none (CR 106.5), so that source is not mechanical at that opening.
 - **A source that asks a colour is the seat's.** A mana ability whose routine
   stops for a colour (one unit, or one for each of several units, CR 106.1b,

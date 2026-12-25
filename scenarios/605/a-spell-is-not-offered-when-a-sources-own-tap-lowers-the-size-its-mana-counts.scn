@@ -1,0 +1,29 @@
+# One creature's power is the number of its controller's untapped artifacts, creatures and lands, 4 of
+# them. Another, of power 4, taps for {G} for each creature of power 4 or greater its controller has. The
+# amount is counted as that ability resolves, once its cost is paid (CR 602.2b, 605.3b): 3 are
+# untapped then, and only the source itself still counts. So {G} is all there is, and a spell for
+# {1}{G} cannot be paid for (CR 601.2g).
+scenario a-spell-is-not-offered-when-a-sources-own-tap-lowers-the-size-its-mana-counts
+cites 605.3b
+source cr-rule 605.3b
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle af4b67c5-53dc-4e4d-9ec4-fa51cc3cd49a
+def "Card B" oracle adff8c13-8909-47d0-acad-ba63597f2e96
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @count
+card p1 battlefield "Card B" as @source
+card p1 battlefield "Card C" as @one
+card p1 battlefield "Card C" as @two
+card p1 hand "Card C" as @spell
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+power @count 4
+not-offered cast @spell

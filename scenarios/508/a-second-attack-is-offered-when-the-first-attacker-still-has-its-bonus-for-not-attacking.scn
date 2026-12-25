@@ -45,6 +45,7 @@ offered activate @f 1
 
 [actions]
 p1 activate @f ability 1
+p1 choose done
 
 [expect]
 attacking @a
