@@ -44,6 +44,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-group-returned-with-another-type-enters-with-it",
             "a-creature-card-returned-as-a-zombie-enters-as-one",
             "a-dealt-damage-creature-returned-as-a-zombie-enters-as-one",
+            "a-paid-return-made-a-zombie-enters-as-one",
         ],
     ),
     (
@@ -57,6 +58,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-group-returned-as-creatures-enters-as-creatures",
             "a-group-put-there-as-artifacts-enters-as-artifacts",
+            "a-paid-return-made-a-zombie-gets-type-counter",
         ],
     ),
 ];
