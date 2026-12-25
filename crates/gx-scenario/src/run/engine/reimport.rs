@@ -30,11 +30,12 @@ macro_rules! shift {
         for r in $g.stickers.iter_mut().filter(|r| r.ts != 0) {
             r.ts = r.ts.wrapping_add(by);
         }
-        for r in $g
-            .links
-            .iter_mut()
-            .filter(|r| r.link == gx_core::marks::link::ACT_ONCE_GRANT)
-        {
+        for r in $g.links.iter_mut().filter(|r| {
+            matches!(
+                r.link,
+                gx_core::marks::link::ACT_ONCE_GRANT | gx_core::marks::link::TRIG_ONCE_GRANT
+            )
+        }) {
             r.value = (r.value & 0xE000) | (r.value.wrapping_add(by as u16) & 0x1FFF);
         }
         $g.header.next_ts = $g.header.next_ts.wrapping_add(by);

@@ -64,18 +64,31 @@ pub(super) fn same_ability(o: &TrigEntry, e: &TrigEntry) -> bool {
         && (e.flags & (flags::DELAYED | flags::ONCE_EACH_TURN) == 0 || o.row == e.row)
 }
 
-/// Which of the like abilities of its source once-each-turn entry `e` is, from 0: two effects may
-/// each give an object the same ability, and each instance has a use of its own (CR 113.2c).
-/// The instances are alike, so instance `i` is spent when more than `i` uses are on record.
+/// The per-grant key in `e.row` for a granted once-each-turn trigger, or `None`
+/// for a printed or delayed trigger (CR 113.2c, 602.5c).
+#[inline]
+pub(super) fn grant_key(e: &TrigEntry) -> Option<u16> {
+    (e.flags & flags::ONCE_EACH_TURN != 0
+        && e.flags & flags::DELAYED == 0
+        && trig_index::is_grant_row(e.row))
+    .then_some(e.row)
+}
+
+/// Which of the like printed abilities of its source once-each-turn entry `e` is, from 0.
 fn instance(e: &TrigEntry) -> usize {
-    if e.flags & flags::ONCE_EACH_TURN == 0 || e.flags & flags::DELAYED != 0 || e.row == NIL {
+    if e.flags & flags::ONCE_EACH_TURN == 0
+        || e.flags & flags::DELAYED != 0
+        || e.row == NIL
+        || trig_index::is_grant_row(e.row)
+    {
         return 0;
     }
     usize::from(e.row)
 }
 
 /// Whether once-each-turn entry `e`, whose limit the routines `group` share, has triggered in turn
-/// `turn` (CR 113.2c): each use is a trigger record of its own.
+/// `turn` (CR 113.2c, 602.5c): a granted entry checks its per-turn `TRIG_ONCE_GRANT` link row
+/// keyed by `(source, grant key)`, while a printed entry checks `trig_records`.
 pub(super) fn spent<G: EmitStore + ?Sized>(
     g: &mut G,
     e: &TrigEntry,
@@ -83,6 +96,15 @@ pub(super) fn spent<G: EmitStore + ?Sized>(
     turn: u16,
 ) -> bool {
     let r = g.regions();
+    if let Some(key) = grant_key(e) {
+        return crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
+            r.links.get(i).is_some_and(|rec| {
+                rec.owner == e.source
+                    && rec.link == crate::marks::link::TRIG_ONCE_GRANT
+                    && rec.value == key
+            })
+        });
+    }
     let mut used = r.trig_records.iter().enumerate().filter(|(i, m)| {
         !is_free(r.trig_free, *i)
             && m.source == e.source
@@ -415,6 +437,9 @@ pub(super) fn batch_in_pending<G: EmitStore + ?Sized>(
     e: &TrigEntry,
     batch: u16,
 ) -> bool {
+    if grant_key(e).is_some() {
+        return false;
+    }
     let r = g.regions();
     let mut held = r.pending.iter().enumerate().filter(|(i, p)| {
         !is_free(r.pending_free, *i)
@@ -454,6 +479,12 @@ pub(super) fn limit_mate_taken<G: EmitStore + ?Sized>(
     (batch, m): (u16, &Matches),
 ) -> bool {
     let mate = |a: u16| a != e.ability && group.contains(&a);
+    if let Some(key) = grant_key(e) {
+        return m.as_slice().iter().any(|x| {
+            let o = idx.entry(x.entry as usize);
+            o.source == e.source && mate(o.ability) && grant_key(&o) == Some(key)
+        });
+    }
     let r = g.regions();
     let mut held = r.pending.iter().enumerate().filter(|(i, p)| {
         !is_free(r.pending_free, *i) && p.source == e.source && mate(p.ability) && p.batch == batch
@@ -461,7 +492,10 @@ pub(super) fn limit_mate_taken<G: EmitStore + ?Sized>(
     held.nth(instance(e)).is_some()
         || m.as_slice().iter().any(|x| {
             let o = idx.entry(x.entry as usize);
-            o.source == e.source && mate(o.ability) && instance(&o) == instance(e)
+            o.source == e.source
+                && mate(o.ability)
+                && grant_key(&o).is_none()
+                && instance(&o) == instance(e)
         })
 }
 
