@@ -1,0 +1,53 @@
+# A real Equipment's own ability makes it a 4/4 Spirit artifact creature that is no Equipment until
+# end of turn, if its controller has no creature (Oracle id 84594f86-724b-4f6b-b374-2265a00db566). It
+# was on an opponent's creature: it comes off and stays on the battlefield, and the creature is as
+# large as printed (CR 301.5c, 704.5n, 205.1b). In the cleanup step it is an Equipment again, and it
+# goes back onto nothing.
+scenario a-real-equipment-that-becomes-a-creature-and-no-equipment-comes-off
+cites 301.5c 205.1b
+source cr-rule 301.5c
+seats 2
+format duel
+tag layers attach oracle
+def "Grim Harness" oracle 84594f86-724b-4f6b-b374-2265a00db566
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Plain Bear" as @bear
+card p1 battlefield "Grim Harness" as @mail attached @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[expect]
+power @bear 6
+toughness @bear 6
+subtype @mail Equipment
+not-type @mail creature
+
+[actions]
+p1 activate @mail
+p1 pass
+p2 pass
+
+[expect]
+not-subtype @mail Equipment
+subtype @mail Spirit
+has-type @mail creature
+has-type @mail artifact
+power @mail 4
+toughness @mail 4
+zone @mail battlefield
+unattached @mail
+power @bear 2
+toughness @bear 2
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+subtype @mail Equipment
+not-subtype @mail Spirit
+not-type @mail creature
+unattached @mail

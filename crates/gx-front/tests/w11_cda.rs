@@ -41,9 +41,55 @@ fn registered_with_its_kinds() {
     assert!(families::lowered("Change::AllCreatureTypes"));
     assert!(families::lowered("SubtypeReplacement::Creature"));
     assert!(families::lowered("SubtypeReplacement::Land"));
-    assert!(!families::lowered("SubtypeEdit::Add[NonCreature]"));
-    assert!(!families::lowered("SubtypeEdit::Remove"));
+    assert!(families::lowered("SubtypeEdit::Add[NonCreature]"));
+    assert!(families::lowered("SubtypeEdit::Remove"));
+    assert!(families::lowered("SubtypeReplacement::Artifact"));
+    assert!(!families::lowered("SubtypeReplacement::Enchantment"));
+    assert!(!families::lowered("SubtypeEdit::Clear"));
     assert!(families::lowered("StaticKind::CharacteristicDefining"));
+}
+
+/// CR 205.1a, 205.1b, 205.4b, 613.4d: what is taken away, the subtypes that are not
+/// creature types, and the switch, each its own change.
+#[test]
+fn removed_types_other_subtypes_and_the_switch_lower() {
+    let names = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    assert_eq!(
+        lower(&k("RemoveCardType", r#""Creature""#)),
+        Ok(CdaChange::RemoveTypes(vec![CardType::Creature]))
+    );
+    assert_eq!(
+        lower(&k("RemoveSupertype", r#""Snow""#)),
+        Ok(CdaChange::RemoveSupertypes(vec![gx_front::ir::filter::Supertype::Snow]))
+    );
+    assert_eq!(
+        lower(&k("SwitchPowerToughness", "null")),
+        Ok(CdaChange::SwitchPt)
+    );
+    for (edit, want) in [
+        (
+            r#"{"Add":["Forest"]}"#,
+            CdaChange::LandTypes { mode: Mode::Add, types: names(&["Forest"]) },
+        ),
+        (
+            r#"{"Add":["Food"]}"#,
+            CdaChange::OtherTypes { mode: Mode::Add, types: names(&["Food"]) },
+        ),
+        (
+            r#"{"Replace":{"Artifact":["Treasure"]}}"#,
+            CdaChange::OtherTypes { mode: Mode::Set, types: names(&["Treasure"]) },
+        ),
+        (
+            r#"{"Remove":["Equipment"]}"#,
+            CdaChange::RemoveSubtypes(names(&["Equipment"])),
+        ),
+    ] {
+        assert_eq!(lower(&k("Subtypes", edit)), Ok(want), "{edit}");
+    }
+    assert_eq!(
+        lower(&k("Subtypes", r#"{"Add":["Elf","Food"]}"#)),
+        Err("shape:mixed subtypes".to_owned())
+    );
 }
 
 #[test]

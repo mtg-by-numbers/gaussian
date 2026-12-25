@@ -1,0 +1,44 @@
+# A real creature's second ability makes an artifact creature blue and no artifact until end of
+# turn (Oracle id 08a64b22-49da-415e-98ce-e1a61d3dfff3). The artifact type goes, and only that one:
+# the target is still a creature and keeps its creature type and its size (CR 205.1a). In the cleanup
+# step it is an artifact again.
+scenario a-real-artifact-creature-that-stops-being-an-artifact-stays-a-creature
+cites 205.1a
+source cr-rule 205.1a
+seats 2
+format duel
+tag layers oracle
+def "Coil Adept" oracle 08a64b22-49da-415e-98ce-e1a61d3dfff3
+def "Brass Hound" oracle f27e5e11-0ad0-448b-8760-75ed1b97e7d8
+
+[setup]
+card p1 battlefield "Coil Adept" as @adept
+card p2 battlefield "Brass Hound" as @hound
+mana p1 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[expect]
+has-type @hound artifact
+
+[actions]
+p1 activate @adept ability 1 target @hound
+p1 pass
+p2 pass
+
+[expect]
+not-type @hound artifact
+has-type @hound creature
+subtype @hound Sable
+colour @hound U
+power @hound 2
+toughness @hound 1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+has-type @hound artifact
+has-type @hound creature

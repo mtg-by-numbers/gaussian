@@ -115,6 +115,12 @@ pub enum Op {
     AddTypes(u32),
     /// Layer 4: the card types become these (CR 613.1d).
     SetTypes(u16),
+    /// Layer 4: removes these card types (bits 0 to 15) and supertypes (16 to 23) (CR 613.1d, 205.1a).
+    RemoveTypes(u32),
+    /// Layer 4: removes these subtype ids, 16 bits each (CR 613.1d, 205.1a).
+    RemoveSubtypes(u64),
+    /// Layer 7d: power and toughness are switched (CR 613.4d).
+    Switch,
     /// Layer 5: adds these colours, WUBRG bits 0 to 4, or [`crate::cda::CHOSEN_COLOUR`] (CR 613.1e).
     AddColors(u8),
     /// Layer 5: sets colours; none is colourless, [`crate::cda::CHOSEN_COLOUR`] reads the mark (CR 613.1e).

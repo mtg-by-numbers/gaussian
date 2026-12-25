@@ -19,17 +19,18 @@
 //! needs a value part) or is a count the front end cannot carry, a colour or
 //! card type the tables lack (`CardType::*`), a colour list of another shape
 //! (`shape:colours`) and a subtype edit of another shape
-//! (`shape:creature types`, `shape:land types`). A `Subtypes` edit that
-//! removes or clears, that replaces the subtypes of another card type or that
-//! adds a subtype that is not a creature type refuses by its kind in the census
-//! (`SubtypeEdit::Remove`, `SubtypeEdit::Clear`,
-//! `SubtypeEdit::Add[NonCreature]`), as its own `Change` did until schema 238.
+//! (`shape:creature types`, `shape:land types`). Removed types and artifact and
+//! enchantment subtypes are [`edits`]'s. A `Subtypes` edit that clears a set or
+//! replaces enchantment types refuses by its kind in the census
+//! (`SubtypeEdit::Clear`, `SubtypeReplacement::Enchantment`).
 //!
 //! Every CDA lowered here and in the changeling and devoid lane reads its
 //! `contributes_to_color_identity` flag ([`identity`], CR 903.4): a CDA that
 //! sets a colour and does not contribute it refuses `shape:cda colour identity`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+mod edits;
 
 use super::filter::{card_type, colour, number, subtype};
 use super::{Refusal, args, kind, shape, statics};
@@ -58,6 +59,12 @@ pub const KINDS: &[&str] = &[
     "SubtypeReplacement::Land",
     "Change::Colors",
     "Change::RemoveAllAbilities",
+    "Change::RemoveCardType",
+    "Change::RemoveSupertype",
+    "Change::SwitchPowerToughness",
+    "SubtypeEdit::Add[NonCreature]",
+    "SubtypeEdit::Remove",
+    "SubtypeReplacement::Artifact",
     "Change::ChosenType",
     "Change::ChosenColor",
     "ChangeMode::Set",
@@ -66,7 +73,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/15";
+pub const VERSION: &str = "cda/16";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -97,10 +104,11 @@ fn strings(v: &Value) -> Option<Vec<&str>> {
 
 /// The subtypes one `Subtypes` edit `e` adds (`Add`, creature types) or
 /// replaces (`Replace` of the creature types, CR 205.3m, or of the land types,
-/// CR 205.3i, 305.7). The census refuses an added subtype that is not a
-/// creature type before this is asked (`SubtypeEdit::Add[NonCreature]`,
-/// `crate::census`).
+/// CR 205.3i, 305.7). An edit of any other subtype is [`edits::subtypes`]'s.
 fn subtypes(e: &Value) -> Result<CdaChange, Refusal> {
+    if let Some(x) = edits::subtypes(e) {
+        return x;
+    }
     if let Some(land) = e.get("Replace").and_then(|r| r.get("Land")) {
         let names = strings(land)
             .filter(|v| !v.is_empty())
@@ -191,7 +199,7 @@ fn lower(c: &Value) -> Option<Result<CdaChange, Refusal>> {
         "RemoveAllAbilities" => Ok(CdaChange::LoseAllAbilities),
         "ChosenType" => chosen_type(a),
         "ChosenColor" => chosen_color(a),
-        _ => return None,
+        _ => return edits::change(c),
     })
 }
 

@@ -1,0 +1,42 @@
+# The same ability (Oracle id 08a64b22-49da-415e-98ce-e1a61d3dfff3), then a real spell that destroys
+# a nonartifact creature (Oracle id 2f092562-9e17-43cd-aeb8-d0567f99363e): before, the artifact
+# creature is no legal target; after, it is one, and it dies (CR 205.1a, 115.1).
+scenario a-real-spell-destroys-a-creature-that-is-no-artifact-this-turn
+cites 205.1a
+source cr-rule 205.1a
+seats 2
+format duel
+tag layers target oracle
+def "Coil Adept" oracle 08a64b22-49da-415e-98ce-e1a61d3dfff3
+def "Brass Hound" oracle f27e5e11-0ad0-448b-8760-75ed1b97e7d8
+def "Clean Cut" oracle 2f092562-9e17-43cd-aeb8-d0567f99363e
+
+[setup]
+card p1 battlefield "Coil Adept" as @adept
+card p2 battlefield "Brass Hound" as @hound
+card p2 battlefield "Brass Hound" as @other
+card p1 hand "Clean Cut" as @cut
+mana p1 {U}{1}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @adept ability 1 target @hound
+p1 pass
+p2 pass
+p1 cast @cut
+
+[expect]
+offered target @hound
+not-offered target @other
+
+[actions]
+p1 choose target @hound
+p1 pass
+p2 pass
+
+[expect]
+zone @hound graveyard
+zone @other battlefield

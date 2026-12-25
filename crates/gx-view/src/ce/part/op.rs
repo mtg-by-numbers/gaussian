@@ -11,7 +11,8 @@ pub enum Op {
     AddTypes,
     /// Layer 4: the card types become `arg`'s low 16 bits.
     SetTypes,
-    /// Layer 4: remove the card types in `arg`.
+    /// Layer 4: remove the card types in `arg`'s low 16 bits and the supertypes
+    /// in bits 16..24 (CR 205.1a, 205.4b).
     RemoveTypes,
     /// Layer 4: add the subtype ids packed in `arg`, 16 bits each, 0 an
     /// empty cell (CR 613.1d, 205.3).

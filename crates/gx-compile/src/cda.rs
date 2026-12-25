@@ -14,12 +14,15 @@
 //! | Change | Static (`!cda`) | CDA (`cda`) refusal | Layer |
 //! |---|---|---|---|
 //! | add or set card types | `AddTypes`, `SetTypes` | `engine:cda types` | 4 |
+//! | remove card types or supertypes | `RemoveTypes` | `engine:cda types` | 4 |
+//! | artifact and enchantment types | `AddSubtypes`, `SetSubtypes`, `RemoveSubtypes` | `engine:cda other types` | 4 |
 //! | creature types | `AddSubtypes`, `SetCreatureTypes` | `engine:cda creature types` | 4 |
 //! | land types | `AddSubtypes`, `SetSubtypes` | `engine:cda land types` | 4 |
 //! | colours | `SetColors`, `AddColors` | `engine:cda colours` | 5 |
 //! | base size | `SetPt`, `SetPower`, `SetToughness` | `engine:cda size` (`engine:cda count` for an unencodable counted CDA) | 7b, or 7a |
 //! | counted power alone (`SetPowerCount`, a `*/N` card) | refused (`engine:cda count`) | [`Op::SetPowerCount`] | 7a |
 //! | counted toughness alone (`SetToughnessCount`, an `N/*` card) | refused (`engine:cda count`) | [`Op::SetToughnessCount`] | 7a |
+//! | switch power and toughness | `Switch` | `engine:cda size` | 7d |
 //! | lose all abilities | `RemoveAll` | `engine:cda abilities` | 6 |
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
@@ -82,6 +85,28 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
             Op::AddTypes(v.iter().fold(0u32, |m, s| m | 1u32 << (16 + *s as u8)))
         }
         CdaChange::SetTypes(v) => Op::SetTypes(type_mask(v)),
+        // Wrong compile (CR 205.1a): every card type goes, not the named one.
+        CdaChange::RemoveTypes(_) if toggle::on("type-removal-takes-all") => Op::SetTypes(0),
+        CdaChange::RemoveTypes(v) => Op::RemoveTypes(u32::from(type_mask(v))),
+        // Wrong compile (CR 205.4b): the supertype stays.
+        CdaChange::RemoveSupertypes(_) if toggle::on("supertype-removal-ignored") => {
+            Op::RemoveTypes(0)
+        }
+        CdaChange::RemoveSupertypes(v) => {
+            Op::RemoveTypes(v.iter().fold(0u32, |m, s| m | 1u32 << (16 + *s as u8)))
+        }
+        // CR 205.1a: the engine replaces the subtypes of the same set only.
+        CdaChange::OtherTypes { mode, types } => other_types(*mode, types, st)?,
+        // Wrong compile (CR 205.1a): the subtype stays.
+        CdaChange::RemoveSubtypes(_) if toggle::on("subtype-removal-ignored") => {
+            Op::RemoveSubtypes(0)
+        }
+        CdaChange::RemoveSubtypes(types) => {
+            Op::RemoveSubtypes(pack(types, st, "engine:effect other types")?)
+        }
+        // Wrong compile (CR 613.4d): nothing is switched.
+        CdaChange::SwitchPt if toggle::on("switch-dropped") => Op::ModPt { p: 0, t: 0 },
+        CdaChange::SwitchPt => Op::Switch,
         CdaChange::Colors {
             mode: Mode::Set,
             colours,
@@ -104,6 +129,23 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
         | CdaChange::SetToughnessCount(_) => {
             return Err("engine:cda count".into());
         }
+    })
+}
+
+/// The op of an artifact or enchantment subtype added to an object's own or put
+/// in the place of those of the same set (CR 205.1a, 205.1b).
+fn other_types(mode: Mode, types: &[String], st: &Subtypes) -> Result<Op, Refusal> {
+    if types.is_empty() {
+        return Err("engine:empty other types".into());
+    }
+    let arg = pack(types, st, "engine:effect other types")?;
+    Ok(match mode {
+        // Wrong compile (CR 205.1b): "in addition to its other types" replaces them.
+        Mode::Add if toggle::on("other-type-add-replaces") => Op::SetSubtypes(arg),
+        Mode::Add => Op::AddSubtypes(arg),
+        // Wrong compile (CR 205.1a): the old subtypes of the set stay.
+        Mode::Set if toggle::on("other-type-set-adds") => Op::AddSubtypes(arg),
+        Mode::Set => Op::SetSubtypes(arg),
     })
 }
 
@@ -162,15 +204,19 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
         });
     }
     Err(match x.change {
-        CdaChange::AddTypes(_) | CdaChange::SetTypes(_) | CdaChange::AddSupertypes(_) => {
-            "engine:cda types"
-        }
+        CdaChange::AddTypes(_)
+        | CdaChange::SetTypes(_)
+        | CdaChange::AddSupertypes(_)
+        | CdaChange::RemoveTypes(_)
+        | CdaChange::RemoveSupertypes(_) => "engine:cda types",
+        CdaChange::OtherTypes { .. } | CdaChange::RemoveSubtypes(_) => "engine:cda other types",
         CdaChange::CreatureTypes { .. } => "engine:cda creature types",
         CdaChange::LandTypes { .. } => "engine:cda land types",
         CdaChange::Colors { .. } => "engine:cda colours",
-        CdaChange::SetBasePt(..) | CdaChange::SetPower(_) | CdaChange::SetToughness(_) => {
-            "engine:cda size"
-        }
+        CdaChange::SetBasePt(..)
+        | CdaChange::SetPower(_)
+        | CdaChange::SetToughness(_)
+        | CdaChange::SwitchPt => "engine:cda size",
         CdaChange::LoseAllAbilities => "engine:cda abilities",
         CdaChange::SetChosenType => "engine:static chosen type set",
         CdaChange::SetBasePtCount(_)
@@ -271,8 +317,9 @@ enum Layer4Kind {
 
 const fn layer4_kind(op: Op) -> Layer4Kind {
     match op {
-        Op::AddTypes(_) | Op::SetTypes(_) => Layer4Kind::CardType,
+        Op::AddTypes(_) | Op::SetTypes(_) | Op::RemoveTypes(_) => Layer4Kind::CardType,
         Op::AddSubtypes(_)
+        | Op::RemoveSubtypes(_)
         | Op::SetSubtypes(_)
         | Op::SetCreatureTypes(_)
         | Op::AddChosenType
@@ -293,6 +340,7 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::SetPowerCount(_)
         | Op::SetToughnessCount(_)
         | Op::Double
+        | Op::Switch
         | Op::Copy { .. }
         | Op::GrantTrigger(_)
         | Op::GrantActivated(_)

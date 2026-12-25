@@ -1,0 +1,94 @@
+// group: CompileTypeEdits + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::compile_type_edits`: wrong compiles of an effect that
+//! takes a card type, a supertype or a subtype away, that adds or sets artifact types, and
+//! that switches power and toughness (CR 205.1a, 205.1b, 205.4b, 613.4d), each a branch behind
+//! `toggle::on("name")` in `gx-compile` ([`toggle`] names it), and one engine point ([`POINTS`]):
+//! what is no Equipment any more stays attached (CR 301.5c, 704.5p).
+
+group! {
+    CompileTypeEdits;
+    /// An object that loses one card type loses all of them (wrong, CR 205.1a).
+    RemovalTakesEveryType,
+    /// A supertype that is taken away stays (wrong, CR 205.4b).
+    SupertypeStays,
+    /// A subtype that is taken away stays (wrong, CR 205.1a).
+    SubtypeStays,
+    /// A subtype given in addition to the others takes their place (wrong, CR 205.1b).
+    AddedSubtypeReplaces,
+    /// A subtype that is set keeps the old ones of its set (wrong, CR 205.1a).
+    SetSubtypeAdds,
+    /// Power and toughness are not switched (wrong, CR 613.4d).
+    NothingSwitched,
+    /// An Equipment that an effect made something else stays on its creature (wrong, CR 704.5p).
+    FormerEquipmentStays,
+}
+
+/// The `gx_state::mutant::on` name of the engine point.
+pub const POINTS: &[(M, &str)] = &[(M::FormerEquipmentStays, "former-equipment-stays-attached")];
+
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped: CR ids and the scenario stems each must fail.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::RemovalTakesEveryType,
+        &["205.1a"],
+        &[
+            "a-real-artifact-creature-that-stops-being-an-artifact-stays-a-creature",
+        ],
+    ),
+    (
+        M::SupertypeStays,
+        &["205.4b"],
+        &["a-real-enchantment-takes-snow-from-every-land"],
+    ),
+    (
+        M::SubtypeStays,
+        &["301.5c"],
+        &["a-real-equipment-that-becomes-a-creature-and-no-equipment-comes-off"],
+    ),
+    (
+        M::AddedSubtypeReplaces,
+        &["205.1b"],
+        &["a-real-card-makes-artifacts-foods-and-they-keep-their-other-types"],
+    ),
+    (
+        M::SetSubtypeAdds,
+        &["205.1a"],
+        &["a-real-aura-makes-an-equipment-a-treasure-and-nothing-else"],
+    ),
+    (
+        M::NothingSwitched,
+        &["613.4d"],
+        &["a-real-switch-comes-after-a-pump-made-later"],
+    ),
+    (
+        M::FormerEquipmentStays,
+        &["704.5p"],
+        &["a-real-aura-makes-an-equipment-a-treasure-and-nothing-else"],
+    ),
+];
+
+/// The module each wrong compile breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::RemovalTakesEveryType, "gx-compile::cda"),
+    (M::SupertypeStays, "gx-compile::cda"),
+    (M::SubtypeStays, "gx-compile::cda"),
+    (M::AddedSubtypeReplaces, "gx-compile::cda"),
+    (M::SetSubtypeAdds, "gx-compile::cda"),
+    (M::NothingSwitched, "gx-compile::cda"),
+    (M::FormerEquipmentStays, "gx-view::sba_cand"),
+];
+
+/// The toggle name a wrong compile turns on in `gx_compile::toggle`.
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::RemovalTakesEveryType => Some("type-removal-takes-all"),
+        M::SupertypeStays => Some("supertype-removal-ignored"),
+        M::SubtypeStays => Some("subtype-removal-ignored"),
+        M::AddedSubtypeReplaces => Some("other-type-add-replaces"),
+        M::SetSubtypeAdds => Some("other-type-set-adds"),
+        M::NothingSwitched => Some("switch-dropped"),
+        M::FormerEquipmentStays => None,
+    }
+}

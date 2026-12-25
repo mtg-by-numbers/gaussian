@@ -95,6 +95,24 @@ pub enum CdaChange {
     /// or added ("is the chosen color", CR 105.3, 607.2d, 613.1e); nothing
     /// changes when none was chosen.
     ChosenColor(Mode),
+    // SIGN: #7310, appended
+    /// Layer 4: these card types are removed ("isn't a creature", CR 205.1a, 613.1d).
+    RemoveTypes(Vec<CardType>),
+    /// Layer 4: these supertypes are removed ("isn't legendary", CR 205.4b, 613.1d).
+    RemoveSupertypes(Vec<Supertype>),
+    /// Layer 4: subtypes that are neither creature nor land types (artifact or
+    /// enchantment types, CR 205.3g, 205.3h) added to the old ones, or put in the
+    /// place of those of the same set (CR 205.1a, 205.1b, 613.1d).
+    OtherTypes {
+        /// Set or add.
+        mode: Mode,
+        /// Which, by name.
+        types: Vec<String>,
+    },
+    /// Layer 4: these subtypes are removed, by name (CR 205.1a, 613.1d).
+    RemoveSubtypes(Vec<String>),
+    /// Layer 7d: power and toughness are switched (CR 613.4d).
+    SwitchPt,
 }
 
 /// One change of a characteristic-defining ability or a resolved effect.
@@ -188,6 +206,30 @@ impl Cda {
             }
             CdaChange::SetChosenType => eat(15),
             CdaChange::ChosenColor(m) => [16, mode(*m)].into_iter().for_each(&mut eat),
+            CdaChange::RemoveTypes(v) => {
+                eat(17);
+                v.iter().for_each(|t| eat(*t as u8));
+            }
+            CdaChange::RemoveSupertypes(v) => {
+                eat(18);
+                v.iter().for_each(|s| eat(*s as u8));
+            }
+            CdaChange::OtherTypes { mode: m, types } => {
+                eat(19);
+                eat(mode(*m));
+                for s in types {
+                    s.bytes().for_each(&mut eat);
+                    eat(0);
+                }
+            }
+            CdaChange::RemoveSubtypes(types) => {
+                eat(20);
+                for s in types {
+                    s.bytes().for_each(&mut eat);
+                    eat(0);
+                }
+            }
+            CdaChange::SwitchPt => eat(21),
         }
         ((h >> 32) as i32, h as i32)
     }

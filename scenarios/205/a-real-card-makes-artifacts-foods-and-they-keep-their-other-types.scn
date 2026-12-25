@@ -1,0 +1,46 @@
+# Four seats. A real creature makes the artifacts of its controller Foods in addition to their other
+# types, with a Food's ability (Oracle id 76f5445a-5193-4794-8593-b44f961334b6). An Equipment of p1's
+# is a Food and still an Equipment, and still gives its bonus; an opponent's artifact is no Food. The
+# new ability sacrifices the Equipment for 3 life (CR 205.1b, 613.1d).
+scenario a-real-card-makes-artifacts-foods-and-they-keep-their-other-types
+cites 205.1b
+source cr-rule 205.1b
+seats 4
+format commander
+tag layers oracle multiplayer
+def "Pan Keeper" oracle 76f5445a-5193-4794-8593-b44f961334b6
+def "Bone Cleaver" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Pan Keeper" as @keeper
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Bone Cleaver" as @cleaver attached @bear
+card p2 battlefield "Bone Cleaver" as @theirs
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @cleaver Food
+subtype @cleaver Equipment
+attached @cleaver @bear
+power @bear 4
+not-subtype @theirs Food
+not-subtype @bear Food
+
+[actions]
+p1 activate @cleaver ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cleaver graveyard
+life p1 43
+power @bear 2
