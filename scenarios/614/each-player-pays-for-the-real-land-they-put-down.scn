@@ -1,0 +1,54 @@
+# CR 614.12a, 614.12, 119.4: a spell (Oracle id b83a3ba0-249e-4c39-bbf0-cb005413f7d2) lets
+# each player put a card down from their hand, all at once. p1 and p2 choose lands
+# that ask for 2 life (Oracle id 16052b52-ade1-406f-a06b-ce7ea607fb63). Each is asked for their
+# own: p1 declines, p2 pays. No one else loses life.
+scenario each-player-pays-for-the-real-land-they-put-down
+cites 614.12a
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay life land oracle multiplayer
+def "Red Grove" oracle 16052b52-ade1-406f-a06b-ce7ea607fb63
+def "Shared Gift" oracle b83a3ba0-249e-4c39-bbf0-cb005413f7d2
+
+[setup]
+card p1 hand "Shared Gift" as @gift
+card p1 hand "Red Grove" as @mine
+card p2 hand "Red Grove" as @theirs
+mana p1 {2}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gift
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 choose @mine
+p2 choose @theirs
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+tapped @mine
+untapped @theirs
+life p1 40
+life p2 38
+life p3 40
