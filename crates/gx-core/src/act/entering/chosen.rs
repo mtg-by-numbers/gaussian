@@ -107,12 +107,17 @@ pub(crate) fn is_ahead(link: u16) -> bool {
 }
 
 /// Whether `ev` is the pending mark of a choice of the object the move `mv` makes that is part of
-/// its own option of the order (CR 616.1e): a reveal or riot. Phase 1 stops at that move until it
-/// is answered.
+/// its own option of the order (CR 616.1e; [`super::asks`]). Phase 1 stops at that move until it is
+/// answered. Devour, amplify, tribute and a copy are asked outside the order.
 pub(crate) fn own_asked(mv: &Event, ev: &Event) -> bool {
     mv.kind == K::ZoneMove as u8
         && ObjRef::from_u32(mv.a).slot == ObjRef::from_u32(ev.a).slot
-        && matches!(link_of(ev), Some(REVEAL_LINK | RIOT_LINK))
+        && link_of(ev).is_some_and(|l| {
+            !matches!(
+                l,
+                DEVOUR_LINK | AMPLIFY_LINK | TRIBUTE_LINK | ENTRY_COPY_LINK
+            )
+        })
         && pending(ev)
 }
 

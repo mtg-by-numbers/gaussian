@@ -122,7 +122,7 @@ fn asks_early(new: &[Event]) -> bool {
 
 /// Whether the batch holds the answered question of token `ev`: its entry was staged with the batch,
 /// whatever an effect has made of the token since (CR 614.5).
-fn asked_early(rows: &Rows<'_>, ev: &Event) -> bool {
+pub(super) fn asked_early(rows: &Rows<'_>, ev: &Event) -> bool {
     // Engine point (CR 614.5, wrong): the token changed since gets a second entry.
     !gx_state::mutant::on("early-entry-staged-again")
         && rows.rows().iter().any(|r| {

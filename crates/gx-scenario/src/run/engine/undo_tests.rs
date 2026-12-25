@@ -75,6 +75,8 @@ p3 pass
 p4 pass
 p1 choose @untaps
 p1 choose @taps
+p1 choose @taps
+p1 choose @untaps
 
 [expect]
 decision p1 priority main1
@@ -197,7 +199,7 @@ fn a_question_about_a_creation_is_undone_and_forked() {
 
 #[test]
 fn a_question_about_an_entry_is_undone_and_forked() {
-    undone_and_forked(ENTRY, 2);
+    undone_and_forked(ENTRY, 4);
 }
 
 /// The frame of a question asked before phase 1 holds cursor 0 and no applied effect: the entry

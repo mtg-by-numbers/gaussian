@@ -3,6 +3,7 @@
 //! fork and a save at each question, a player who leaves in the middle, a game saved before the choice was
 //! part of the order, and a frame with no option left.
 
+use super::mutant::own_entry_choice::M;
 use super::undo_tests::{four, held};
 use super::*;
 use gx_blob::StoreCodec as _;
@@ -56,6 +57,59 @@ p3 pass
 p4 pass
 ";
 
+/// A land that enters tapped and asks for a colour, "other permanents enter untapped" and
+/// "permanents enter tapped".
+const COLOUR: &str = "scenario own-colour-in-the-middle
+cites 616.1f
+source cr-rule 616.1f
+seats 4
+format commander
+def \"Stand-in Land\" oracle d23c3613-bc5e-4fc5-939c-62a090c53a79
+def \"Stand-in Scout\" oracle fd19a009-d1ab-4148-a829-3d4c3af1b0b2
+def \"Stand-in Still\" oracle 2c24b7c3-7c90-4109-a4aa-d9cae6febf34
+
+[setup]
+card p1 battlefield \"Stand-in Scout\" as @scout
+card p2 battlefield \"Stand-in Still\" as @still
+card p1 hand \"Stand-in Land\" as @land
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+";
+
+/// A token copy that enters tapped by its own words, beside the same two effects.
+const TOKEN: &str = "scenario own-token-in-the-middle
+cites 616.1f
+source cr-rule 616.1f
+seats 4
+format commander
+def \"Stand-in Ghoul\" oracle 2acc1657-d716-41d7-aedf-9b080a58ec83
+def \"Stand-in Scout\" oracle fd19a009-d1ab-4148-a829-3d4c3af1b0b2
+def \"Stand-in Still\" oracle 2c24b7c3-7c90-4109-a4aa-d9cae6febf34
+def \"Stand-in Copier\" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 battlefield \"Stand-in Ghoul\" as @ghoul
+card p1 battlefield \"Stand-in Scout\" as @scout
+card p2 battlefield \"Stand-in Still\" as @still
+card p1 hand \"Stand-in Copier\" as @copier
+mana p1 {1}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copier target @ghoul
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+";
+
+/// The token's own words in the order: the option after every other effect (`replace::OWN_ENTRY`).
+const OWN: &str = "p1 choose 320";
+
 /// The handles an answer may name, for the parser alone.
 const HANDLES: &str = "card p1 hand \"Filler Card\" as @land
 card p1 hand \"Filler Card\" as @scout
@@ -85,8 +139,8 @@ fn start(game: &str) -> Option<CoreEngine> {
 
 /// The game as the engine played it before the choice was part of the order, its save loaded into
 /// the engine of now.
-fn start_before(game: &str) -> Option<CoreEngine> {
-    let before = Mutation::OwnEntryChoice(mutant::own_entry_choice::M::OwnEntryChoiceAlwaysLast);
+fn start_before(game: &str, before: M) -> Option<CoreEngine> {
+    let before = Mutation::OwnEntryChoice(before);
     let mut e = start_with(game, CoreEngine::mutant(before))?;
     e.mutation = Mutation::None;
     save_and_load(&mut e);
@@ -249,7 +303,7 @@ fn a_player_leaves_while_the_choice_is_open() {
 /// it was, and the order has no new option.
 #[test]
 fn a_save_from_before_goes_on_as_it_did() {
-    let Some(mut e) = start_before(LAND) else {
+    let Some(mut e) = start_before(LAND, M::OwnEntryChoiceAlwaysLast) else {
         return;
     };
     assert!(act(&mut e, "p1 choose @land").is_err(), "no new option");
@@ -257,11 +311,65 @@ fn a_save_from_before_goes_on_as_it_did() {
     act(&mut e, "p1 choose 1").expect("the reveal, last");
     entered(&mut e, "land", true);
 
-    let Some(mut e) = start_before(RIOT) else {
+    let Some(mut e) = start_before(RIOT, M::OwnEntryChoiceAlwaysLast) else {
         return;
     };
     act(&mut e, "p1 choose 1").expect("riot, first");
     entered(&mut e, "rioter", true);
+
+    // Before, the colour came after the order, and the token was tapped before it.
+    let Some(mut e) = start_before(COLOUR, M::OwnEntryChoiceAlwaysLast) else {
+        return;
+    };
+    act(&mut e, "p1 choose @still").expect("the order");
+    act(&mut e, "p1 choose @land").expect("the land's own");
+    act(&mut e, "p1 choose G").expect("the colour");
+    entered(&mut e, "land", false);
+
+    let Some(mut e) = start_before(TOKEN, M::TokenEntryGoesFirst) else {
+        return;
+    };
+    assert!(act(&mut e, OWN).is_err(), "no new option");
+    act(&mut e, "p1 choose @still").expect("the order");
+    assert!(!token_tapped(&mut e), "untapped last");
+}
+
+/// CR 616.1e, 616.1f, 614.12a: a colour, and what a token does itself, in every order.
+#[test]
+fn a_colour_and_a_tokens_own_words_are_undone_forked_and_saved() {
+    let scout = "p1 choose @scout";
+    let still = "p1 choose @still";
+    for (lines, tapped) in [
+        (&["p1 choose @land", "p1 choose G", still][..], false),
+        (&["p1 choose @land", "p1 choose G", scout], true),
+        (&[still, "p1 choose @land", "p1 choose G"], false),
+        (&[scout, "p1 choose @land", "p1 choose G"], true),
+    ] {
+        let Some(mut e) = start(COLOUR) else { return };
+        walk(&mut e, lines);
+        entered(&mut e, "land", tapped);
+    }
+    for (lines, tapped) in [
+        (&[OWN, still][..], false),
+        (&[OWN, scout], true),
+        (&[still, OWN], false),
+        (&[scout, OWN], true),
+    ] {
+        let Some(mut e) = start(TOKEN) else { return };
+        walk(&mut e, lines);
+        assert_eq!(token_tapped(&mut e), tapped, "{lines:?}");
+    }
+}
+
+/// Whether the token on the battlefield is tapped.
+fn token_tapped(e: &mut CoreEngine) -> bool {
+    use gx_state::zone::{battlefield, status};
+    let g = four(e);
+    let of = |s: &&gx_state::store::d01_store_identity_zones::Slot| {
+        s.zone == battlefield(4) && s.status & status::TOKEN != 0
+    };
+    let token = g.g.slots.iter().find(of).expect("a token");
+    token.status & status::TAPPED != 0
 }
 
 /// A frame at the order with its options wiped is refused, not a crash.

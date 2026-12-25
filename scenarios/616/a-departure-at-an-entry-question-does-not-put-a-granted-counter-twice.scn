@@ -1,0 +1,56 @@
+# CR 616.1, 616.1g: Card D (Oracle id 9e2adca5-f39c-4a09-bcce-8238ebac2c4a) makes a token that is a
+# copy of Card A (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0). Card E (Oracle id
+# cf612cbe-7af8-48fd-875e-a669e05cfb49) puts a counter on it, Card B (Oracle id
+# fd19a009-d1ab-4148-a829-3d4c3af1b0b2) has it enter untapped and Card C (Oracle id
+# 2c24b7c3-7c90-4109-a4aa-d9cae6febf34) tapped. A player leaves while the order is asked: it is
+# asked again, and the counter is still put once.
+scenario a-departure-at-an-entry-question-does-not-put-a-granted-counter-twice
+cites 616.1
+source cr-rule 616.1
+seats 4
+format commander
+tag replace token oracle multiplayer
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle fd19a009-d1ab-4148-a829-3d4c3af1b0b2
+def "Card C" oracle 2c24b7c3-7c90-4109-a4aa-d9cae6febf34
+def "Card E" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
+def "Card D" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card E" as @gives
+card p2 battlefield "Card B" as @untaps
+card p3 battlefield "Card C" as @taps
+card p1 hand "Card D" as @spell
+await-copy @made @source
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @source
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p4 concede
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @untaps
+
+[expect]
+tapped @made
+now-counter @made +1/+1 1
+decision p1 priority main1

@@ -1,0 +1,38 @@
+# CR 702.98a, 614.1c, 616.1: a Dog with unleash of its own is given another by a
+# copy of it, while an opponent's effect taps creatures as they enter. Each
+# instance is asked once. The first takes its counter, the second does not: a 3/3
+# with one counter.
+scenario an-own-and-a-granted-unleash-are-both-asked-before-the-order
+cites 702.98a
+source cr-rule 702.98a
+seats 2
+format duel
+tag keyword replace counter oracle
+def "Card A" oracle 4117e428-0c78-4dea-9019-dd1836fbb03e
+def "Card B" oracle 81fdd1c4-d43b-4f8b-8712-7c2bf45a3e0b
+
+[setup]
+card p1 battlefield "Card A" as @old
+card p1 hand "Card A" as @new
+card p2 battlefield "Card B" as @edict
+mana p1 {R}{4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @new
+p1 pass
+p2 pass
+p1 choose 0
+p1 choose 1
+[expect]
+decision p1 choose
+zone @new battlefield
+[actions]
+p1 choose @new
+[expect]
+zone @new battlefield
+tapped @new
+stats @new 4 4

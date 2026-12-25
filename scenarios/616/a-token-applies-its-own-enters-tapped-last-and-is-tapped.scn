@@ -1,0 +1,32 @@
+# CR 616.1e, 616.1f, 707.2: a token copy enters tapped by its own words and
+# another permanent makes it enter untapped. The token's controller applies the
+# other effect first, so the token enters tapped.
+scenario a-token-applies-its-own-enters-tapped-last-and-is-tapped
+cites 616.1e 616.1f
+source cr-rule 616.1f
+seats 2
+format duel
+tag replace token oracle
+def "Card A" oracle 2acc1657-d716-41d7-aedf-9b080a58ec83
+def "Card B" oracle fd19a009-d1ab-4148-a829-3d4c3af1b0b2
+def "Card C" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @scout
+card p1 hand "Card C" as @copier
+await-copy @copy @source
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copier target @source
+p1 pass
+p2 pass
+p1 choose @scout
+[expect]
+decision p1 priority
+tapped @copy

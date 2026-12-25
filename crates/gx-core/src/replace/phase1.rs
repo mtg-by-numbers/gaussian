@@ -61,34 +61,35 @@ pub fn phase1_via<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    if rows.result & result::OWN_DEFERRED != 0 {
-        if let Some(c) = phase1_own((g, d, pcx), rows, (cursor, chosen, shuf))? {
-            return Ok(c);
-        }
-        rows.result &= !(result::OWN_DEFERRED | result::OWN_APPLIED);
-    } else {
-        let mut settled = rows.entered;
-        let mut entries = Late::new();
-        while cursor < rows.n {
-            // The pull refreshes `chars` first; both are then read shared.
-            repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
-            let dv: &G::Derived = d;
-            let ic = (repl_index::read(dv)?, dv.view());
-            let from = (cursor, chosen.take(), shuf);
-            match phase1_pass(g, pcx, ic, rows, from, settled)? {
-                Pass::Done => break,
-                Pass::Choose(choose) => return Ok(choose),
-                Pass::Damage(at) => cursor = advance(g, d, pcx, rows, at)?,
-                Pass::Creation(at, answer) => {
-                    (cursor, chosen) = (at, answer);
-                    if let Some(ask) =
-                        creation::settle((g, d, pcx), rows, (at, &mut chosen), shuf, &mut entries)?
-                    {
-                        return Ok(ask);
-                    }
-                    settled = creation::made(rows, at);
+    let mut settled = rows.entered;
+    let mut entries = Late::new();
+    while cursor < rows.n && rows.result & result::OWN_DEFERRED == 0 {
+        // The pull refreshes `chars` first; both are then read shared.
+        repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
+        let dv: &G::Derived = d;
+        let ic = (repl_index::read(dv)?, dv.view());
+        let from = (cursor, chosen.take(), shuf);
+        match phase1_pass(g, pcx, ic, rows, from, settled)? {
+            Pass::Done => break,
+            Pass::Choose(choose) => return Ok(choose),
+            Pass::Damage(at) => cursor = advance(g, d, pcx, rows, at)?,
+            Pass::Creation(at, answer) => {
+                (cursor, chosen) = (at, answer);
+                if let Some(ask) =
+                    creation::settle((g, d, pcx), rows, (at, &mut chosen), shuf, &mut entries)?
+                {
+                    return Ok(ask);
                 }
+                settled = creation::made(rows, at);
             }
+        }
+    }
+    // What an object does itself is an option of the order (CR 616.1e): a card's from the start, a
+    // token's once its creation is settled.
+    if rows.result & result::OWN_DEFERRED != 0 {
+        let from = (cursor, chosen, shuf);
+        if let Some(c) = phase1_own((g, d, pcx), rows, from, (settled, entries))? {
+            return Ok(c);
         }
     }
     if rows.result & result::HAS_PATCH != 0 {
@@ -342,21 +343,20 @@ fn protected<G: EmitStore + Source + ?Sized>(
     Ok(Prot::Done)
 }
 
-/// [`phase1_via`] when a non-`Create` entering permanent deferred its own
-/// tapped / counters modifier (`result::OWN_DEFERRED`; CR 614.1c, 616.1e).
+/// [`phase1_via`] from `cursor` on when an entering permanent deferred its own modifiers or choices
+/// (`result::OWN_DEFERRED`; CR 614.1c, 616.1e): `settled` and `entries` as there.
 #[cold]
 #[inline(never)]
-fn phase1_own<G: EmitStore + Source>(
-    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+fn phase1_own<'a, G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'a>),
     rows: &mut Rows<'_>,
     (mut cursor, mut chosen, shuf): (usize, Option<Chosen>, Option<&dyn ShuffleSource>),
+    (mut settled, mut entries): (u32, Late<'a>),
 ) -> Result<Option<Phase1>, ReplError>
 where
     G::Derived: Buffer,
 {
     let mut stale = true;
-    let mut settled = rows.entered;
-    let mut entries = Late::new();
     while cursor < rows.n {
         if stale {
             repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
@@ -410,6 +410,7 @@ where
             return Ok(Some(c));
         }
     }
+    rows.result &= !(result::OWN_DEFERRED | result::OWN_APPLIED);
     Ok(None)
 }
 

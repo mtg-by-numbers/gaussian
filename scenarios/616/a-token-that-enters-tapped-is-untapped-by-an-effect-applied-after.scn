@@ -1,0 +1,36 @@
+# CR 616.1f, 614.12, 707.2: a token copy enters tapped by its own words and
+# another permanent makes it enter untapped. The token's controller orders the
+# two. The token's own words first: it enters untapped.
+scenario a-token-that-enters-tapped-is-untapped-by-an-effect-applied-after
+cites 616.1f 614.12
+source cr-rule 616.1f
+seats 2
+format duel
+tag replace token oracle
+def "Card A" oracle 2acc1657-d716-41d7-aedf-9b080a58ec83
+def "Card B" oracle fd19a009-d1ab-4148-a829-3d4c3af1b0b2
+def "Card C" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 battlefield "Card A" as @source
+card p1 battlefield "Card B" as @scout
+card p1 hand "Card C" as @copier
+await-copy @copy @source
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copier target @source
+p1 pass
+p2 pass
+[expect]
+decision p1 choose
+[actions]
+# The token's own words are option 320, after every other effect.
+p1 choose 320
+[expect]
+decision p1 priority
+untapped @copy

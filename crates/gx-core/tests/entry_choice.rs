@@ -14,7 +14,9 @@ use gx_core::act::{self, Acted};
 use gx_core::chosen::{chosen_colour, chosen_type};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::step::{Proposed, propose, stage};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step,
+};
 use gx_core::legal;
 use gx_core::replace::OwnRepl;
 use gx_prog::enter::{Entry, flags};
@@ -554,8 +556,7 @@ fn cant_enter_skips_entry_choice() {
 }
 
 /// #1427 item 19 (CR 614.12, 616.1): a replacement redirecting an entering
-/// move to exile runs before `Replace(ENTRY)` so no `Choose(TYPE)` decision is
-/// posed; an optional redirect that is declined still poses `Choose(TYPE)`.
+/// move to exile that is applied first leaves no `Choose(TYPE)` decision; an optional redirect that is declined still poses `Choose(TYPE)`.
 #[test]
 fn redirect_to_exile_skips_entry_choice() {
     use gx_core::legal::{class, code};
@@ -565,10 +566,22 @@ fn redirect_to_exile_skips_entry_choice() {
     let lib = zone::library(0);
     let _gate = w.card(EXILE_GATE, 1, bf);
     let flag = w.card(FLAG, 0, lib);
-    let acted = w.move_to_bf(flag);
+    // CR 616.1e: the redirect and the type choice are ordered; the redirect first asks no type.
+    assert!(matches!(w.move_to_bf(flag), Acted::Suspended { .. }));
+    let order = decision(w.step());
+    assert_eq!((order.topic, order.count), (Topic::Replacement, 2));
+    let own = u32::from(gx_core::replace::OWN_ENTRY);
+    let gate = w.index_where(&order, |c| gx_core::legal::arg_of(c) != own);
+    let after = w.apply(&order, gate.expect("the redirect"));
     assert!(
-        matches!(acted, Acted::Done { .. }),
-        "mandatory redirect to exile must not pose Choose(TYPE), got {acted:?}"
+        !matches!(
+            after,
+            Outcome::Decision(Decision {
+                kind: DecisionKind::Choose,
+                ..
+            })
+        ),
+        "mandatory redirect to exile must not pose Choose(TYPE), got {after:?}"
     );
     assert_eq!(w.zone_of(flag), exile, "card went to exile");
     assert_eq!(chosen_type(&mut *w.g, flag.slot as usize), None);
