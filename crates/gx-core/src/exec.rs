@@ -44,7 +44,7 @@ mod damage;
 mod discard;
 pub mod each;
 mod each_enchanted;
-mod effect;
+pub(crate) mod effect;
 mod entry_mutant;
 mod error;
 pub(crate) mod faces;

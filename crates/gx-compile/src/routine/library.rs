@@ -43,9 +43,7 @@ mod piles;
 mod zones;
 
 use super::cast_permit::permit;
-use super::{
-    Compiled, Text, each_obj, each_obj_ops, each_seat, filter_ref, filter_ref_regs, hidden, player,
-};
+use super::{Compiled, Text, each_obj_ops, each_seat, filter_ref, filter_ref_regs, hidden, player};
 use crate::filter::Refusal;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Destination;
@@ -341,6 +339,7 @@ fn put_set_battlefield(
     if let Some(link) = super::linked::reader(set) {
         return put_linked_battlefield(link, flags, controller, under_owner, c, t);
     }
+    let enter = super::entering::take(t);
     let moved_filter = match set {
         ObjSet::MovedWhere(k, f) => Some((*k, &**f)),
         ObjSet::Moved(k) if super::sacrifice::drawn_reg(*k, t).is_none() => {
@@ -364,9 +363,11 @@ fn put_set_battlefield(
             if let Some(r) = pin {
                 lines.push(format!("LOAD r{r}, {o}"));
                 lines.push(format!("PUT_ONTO_BATTLEFIELD r{r}, {who}, #{flags}"));
+                super::entering::with(&enter, &format!("r{r}"), lines);
                 return;
             }
             lines.push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}"));
+            super::entering::with(&enter, o, lines);
             if let Some(i) = follow {
                 lines.push(format!("LOAD r{i}, {o}"));
             }
@@ -382,14 +383,22 @@ fn put_set_battlefield(
     };
     // CR 400.7, 608.2c: a later instruction reads the object this made.
     if let Some(r) = t.pin_returned(set)? {
-        return each_obj_ops(set, (false, true, false), t, c, |o, lines| {
+        return each_obj_ops(set, (false, true, !enter.is_empty()), t, c, |o, lines| {
             lines.push(format!("LOAD r{r}, {o}"));
             lines.push(format!("PUT_ONTO_BATTLEFIELD r{r}, {who}, #{flags}"));
+            super::entering::with(&enter, &format!("r{r}"), lines);
         });
     }
-    each_obj(set, t.batched, true, t, c, |o| {
-        format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}")
-    })
+    each_obj_ops(
+        set,
+        (t.batched, true, !enter.is_empty()),
+        t,
+        c,
+        |o, lines| {
+            lines.push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{flags}"));
+            super::entering::with(&enter, o, lines);
+        },
+    )
 }
 
 /// Puts the cards exiled with this under `link` onto the battlefield in one

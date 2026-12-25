@@ -95,14 +95,14 @@ pub(super) fn project<G: EmitStore + Source>(
     pcx: &mut PullCx<'_>,
     ent: &mut Entering,
     si: usize,
-    ev: &Event,
+    at: (&Event, &[Event]),
 ) -> Result<(), ReplError>
 where
     G::Derived: Buffer,
 {
     if !ent.bare()
         && !gx_state::mutant::on("entry-grant-reads-printed-only")
-        && let Some((p, _)) = remove_all::project(g, d, pcx, ent.target(si), ev)?
+        && let Some((p, _)) = remove_all::project(g, d, pcx, ent.target(si), at)?
     {
         ent.project(p);
     }
@@ -153,7 +153,7 @@ where
     let Some(mut ent) = grant::entering_info(g, prog, rows.rows(), si, &ev, None) else {
         return Ok(false);
     };
-    project(g, d, pcx, &mut ent, si, &ev)?;
+    project(g, d, pcx, &mut ent, si, (&ev, rows.rows()))?;
     let mut granters = Granters::read(g, d, pcx)?;
     let none: Counters = [(0, 0); grant::KINDS];
     // A choice a grant poses is asked when the object enters, never here.
