@@ -367,6 +367,7 @@ files! {
     this_way_tapped = "this_way_tapped.rs",
     times_kicked = "times_kicked.rs",
     token_entry = "token_entry.rs",
+    token_maker_name = "token_maker_name.rs",
     token_names = "token_names.rs",
     token_predefined = "token_predefined.rs",
     token_size_pair = "token_size_pair.rs",
