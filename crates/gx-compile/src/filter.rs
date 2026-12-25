@@ -405,6 +405,7 @@ pub(super) fn literal(
         return lit;
     }
     let st = |b: u32| sig_lit(sig::STATUS + b, neg);
+    let eq = |kind, v| Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], v);
     Ok(match f {
         Filter::Type(t) => sig_lit(sig::TYPES + type_bit(*t), neg),
         Filter::Supertype(s) => sig_lit(sig::SUPER + supertype_bit(*s), neg),
@@ -433,9 +434,7 @@ pub(super) fn literal(
         // CR 509.1h, 702.49c: unblocked attacking creature (declare blockers through end of combat).
         Filter::Unblocked => Lit::Atom(atom::UNBLOCKED, if neg { cmp::NE } else { cmp::EQ }, 1),
         // CR 506.7: the combat row's had-to-attack bit.
-        Filter::HadToAttack => {
-            Lit::Atom(atom::HAD_TO_ATTACK, if neg { cmp::NE } else { cmp::EQ }, 1)
-        }
+        Filter::HadToAttack => eq(atom::HAD_TO_ATTACK, 1),
         // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
         // engine fills it (it shares the counters' sites).
         Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),
@@ -443,16 +442,10 @@ pub(super) fn literal(
         Filter::Enchanted => worn_lit(atom::worn::ENCHANTED, neg),
         // CR 301.5, 303.4, 702.151a: the candidate is attached to some object
         // (its own slot's attachment, read where the attachment is filled).
-        Filter::IsAttached => {
-            Lit::Atom(atom::ATTACHED_ANY, [cmp::EQ, cmp::NE][usize::from(neg)], 1)
-        }
+        Filter::IsAttached => eq(atom::ATTACHED_ANY, 1),
         // CR 702.51a: a fact of the face the candidate has, read where the engine
         // fills it (it shares the printed kinds' sites).
-        Filter::HasFamily(f) => Lit::Atom(
-            atom::FAMILY,
-            [cmp::EQ, cmp::NE][usize::from(neg)],
-            i16::from(family::bit(*f)),
-        ),
+        Filter::HasFamily(f) => eq(atom::FAMILY, i16::from(family::bit(*f))),
         // Handled by `turn_history_lit` above.
         Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
@@ -480,9 +473,7 @@ pub(super) fn literal(
         // CR 607.2, 614.1c: the source's own entry choice, read through the
         // filter context (`FilterCx::chosen_type`, `chosen_colour`).
         Filter::ChosenType => Lit::Atom(atom::CHOSEN_TYPE, if neg { cmp::NE } else { cmp::EQ }, 1),
-        Filter::ChosenColour => {
-            Lit::Atom(atom::CHOSEN_COLOUR, if neg { cmp::NE } else { cmp::EQ }, 1)
-        }
+        Filter::ChosenColour => eq(atom::CHOSEN_COLOUR, 1),
         Filter::Keyword(k) => sig_lit(keyword_at(k.clone())?, neg),
         Filter::Controller(r) => relation_lit(false, *r, neg)?,
         Filter::Owner(r) => relation_lit(true, *r, neg)?,
