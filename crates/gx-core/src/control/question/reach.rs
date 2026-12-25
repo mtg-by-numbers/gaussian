@@ -122,6 +122,12 @@ pub(in crate::control) fn within<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let Some(more) = more else {
         return true;
     };
+    // CR 611.3b: what a permanent given up has stopped until then is in no walk.
+    holds((pot, more, help), total) || activate::question::freed::could(cx, met.objects())
+}
+
+/// Whether `pot`, what `more` adds and `help` more units of any type could be `total`.
+fn holds((pot, more, help): (&Supply, Reach, u32), total: &Pips) -> bool {
     let need = total.iter().map(|&n| u32::from(n)).sum::<u32>();
     if pot.units() + u32::from(more.units) + help < need {
         return false;

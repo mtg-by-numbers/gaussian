@@ -19,6 +19,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::activate::question::fall::Fall;
+use super::super::activate::question::freed::Freed;
 use super::super::{Ctx, GameStore, StepError, activate, cast};
 use super::{
     Answer, Asked, Change, Plan, Skip, Use, WORK, Way, Why, begin, closed, finish_of,
@@ -67,6 +68,8 @@ struct Kept {
     part: Option<(u8, u32)>,
     /// The discard for mana that is tried, once one was looked for ([`fall`](activate::question::fall)).
     fall: Option<Option<Fall>>,
+    /// The permanents given up for mana that are tried ([`freed`](activate::question::freed)).
+    freed: Option<Freed>,
     /// What the questions about paid mana abilities took so far ([`Listing::asks_mana`]).
     mana: u32,
     /// The cards of graveyards counted while one question is read ([`Listing::count`]); `None` outside.
@@ -81,6 +84,7 @@ impl Kept {
             n: 0,
             part: None,
             fall: None,
+            freed: None,
             mana: 0,
             counts: None,
         }
@@ -211,7 +215,7 @@ impl Listing {
         let kept = self.held();
         if !live {
             (kept.said, kept.n, kept.part) = ([None; SAID], 0, None);
-            (kept.fall, kept.mana) = (None, 0);
+            (kept.fall, kept.freed, kept.mana) = (None, None, 0);
             kept.read.iter_mut().for_each(|r| *r = Held::Nothing);
         }
         Some(kept)
@@ -233,6 +237,36 @@ impl Listing {
         if let Some(kept) = self.keeps() {
             kept.fall = Some(found);
         }
+    }
+
+    /// The permanents to give up that this listing looked for already.
+    pub(in crate::control) fn freed(&self) -> Option<Freed> {
+        self.kept()?.freed
+    }
+
+    /// Whether it looked and there are none.
+    pub(in crate::control) fn nothing_freed(&self) -> bool {
+        let freed = self.kept().and_then(|k| k.freed.as_ref());
+        freed.is_some_and(|f| f[0].is_none())
+    }
+
+    /// Keeps them while the listing lasts.
+    pub(in crate::control) fn keep_freed(&mut self, found: Freed) {
+        if let Some(kept) = self.keeps() {
+            kept.freed = Some(found);
+        }
+    }
+
+    /// Lets the next questions read another board, as outside a listing; [`Self::back`] ends that.
+    pub(in crate::control) const fn aside(&mut self) -> (bool, bool) {
+        let was = (self.on, self.live);
+        (self.on, self.live) = (false, false);
+        was
+    }
+
+    /// The listing goes on with what it kept.
+    pub(in crate::control) const fn back(&mut self, was: (bool, bool)) {
+        (self.on, self.live) = was;
     }
 
     /// Whether the judge said yes to the cast of face `face` of the card in `slot`, at any price.

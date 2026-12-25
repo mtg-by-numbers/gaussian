@@ -29,7 +29,7 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, leg};
 
 use super::super::{SLOT_WORDS, costs, filter, stage};
-use crate::control::activate::question::fall;
+use crate::control::activate::question::{fall, freed};
 use crate::control::question::listing::Purse;
 use crate::control::question::{self, Asked, Change, Way};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast};
@@ -60,8 +60,31 @@ pub(crate) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     match cx.env.judge.way(&a) {
         Ok(w) => any || !w.circles(none),
-        Err(e) => discards(cx, f, who, (&a, e)).is_some(),
+        Err(e) => gives_up(cx, f, who, (&a, e)).is_some(),
     }
+}
+
+/// Where the judge finds no way to pay `a`, the mana ability that gives something up with a yes after it:
+/// a card discarded ([`discards`]), or a permanent whose effect stops mana ([`freed::first`]).
+fn gives_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    who: (u8, &WidePips, u128),
+    (a, (said, mut purse)): (&Asked, (Answer, Purse)),
+) -> Option<Next> {
+    if let Some(next) = discards(cx, f, who, (a, (said, purse))) {
+        return Some(next);
+    }
+    // Engine point (wrong): the listing alone reads the mana once a permanent is gone.
+    if gx_state::mutant::on("pay-window-freed-mana-unread") {
+        return None;
+    }
+    let ask = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+        asked(cx, f, who, Yield::default()).ok_or(question::Skip::Frame)
+    };
+    let first = freed::first(cx, who.0, &mut purse, ask);
+    let ((slot, ability), ()) = first.ok()??;
+    Some(Next { slot, ability })
 }
 
 /// Where the judge does not know (`said`) whether `a` can be paid, the mana ability that discards a card
@@ -211,7 +234,7 @@ impl Said {
             Ok(next) => (Some(Plan { asked, next }), false),
             Err(e) => {
                 let lost = e.0 == Answer::No;
-                let next = discards(cx, f, who, (&asked, e));
+                let next = gives_up(cx, f, who, (&asked, e));
                 (next.map(|_| Plan { asked, next }), lost)
             }
         };
