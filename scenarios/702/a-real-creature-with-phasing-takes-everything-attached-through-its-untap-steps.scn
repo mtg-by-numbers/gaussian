@@ -1,0 +1,64 @@
+# Four seats. p1's creature with phasing (Oracle id e11926bf-ca14-4e1e-aca5-9ffedb91868c) has nine
+# Auras (9357de36-f8be-4f49-b2c8-9fe9eaf82b07) of all four players and an Equipment
+# (452e3f5f-ce17-4682-966b-5cc100210aee), which has p3's Aura (f4b18451-1f40-48bd-8ca9-eec784ad5dd7).
+# All twelve phase out in p1's untap step and in again in the next one (CR 702.26a, 702.26g). None
+# comes back in the untap step of its own controller.
+scenario a-real-creature-with-phasing-takes-everything-attached-through-its-untap-steps
+cites 702.26g 702.26a
+source cr-rule 702.26g
+seats 4
+format commander
+tag status keyword aura equipment multiplayer oracle
+def "Fading Beast" oracle e11926bf-ca14-4e1e-aca5-9ffedb91868c
+def "Bright Mark" oracle 9357de36-f8be-4f49-b2c8-9fe9eaf82b07
+def "Bone Edge" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Rust Mark" oracle f4b18451-1f40-48bd-8ca9-eec784ad5dd7
+
+[setup]
+card p1 battlefield "Fading Beast" as @host
+card p1 battlefield "Bright Mark" as @m0 attached @host
+card p2 battlefield "Bright Mark" as @m1 attached @host
+card p3 battlefield "Bright Mark" as @m2 attached @host
+card p4 battlefield "Bright Mark" as @m3 attached @host
+card p1 battlefield "Bright Mark" as @m4 attached @host
+card p2 battlefield "Bright Mark" as @m5 attached @host
+card p3 battlefield "Bright Mark" as @m6 attached @host
+card p4 battlefield "Bright Mark" as @m7 attached @host
+card p1 battlefield "Bright Mark" as @m8 attached @host
+card p1 battlefield "Bone Edge" as @bone attached @host
+card p3 battlefield "Rust Mark" as @mark attached @bone
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 main2
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+events PhaseOut 12
+phased-out @host
+phased-out @m8
+phased-out @mark
+
+[actions]
+p1 pass-to p4 upkeep
+
+[expect]
+events PhaseIn 0
+phased-out @m1
+phased-out @m2
+phased-out @mark
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+events PhaseIn 12
+phased-in @host
+phased-in @m8
+phased-in @bone
+phased-in @mark
+attached @mark @bone

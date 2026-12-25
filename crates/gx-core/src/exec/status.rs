@@ -2,9 +2,9 @@
 //! (CR 702.26, 726, 727, 702.131): the status lane's family.
 //!
 //! - `PHASE_OUT obj`: the battlefield permanent phases out, and every Aura,
-//!   Equipment and Fortification attached to it phases out with it, at the
-//!   same time (702.26b, 702.26g), marked with the `phased_indirect` fact
-//!   (`gx_state::facts`, D-ARCH1). A permanent already phased out, or not on
+//!   Equipment and Fortification attached to it, or to one of those, phases
+//!   out with it, at the same time (702.26b, 702.26g), marked with the
+//!   `phased_indirect` fact (`gx_state::facts`, D-ARCH1). A permanent already phased out, or not on
 //!   the battlefield, does nothing, and one that phased out on its own is left
 //!   unmarked: it does not wait for its host (702.26a).
 //! - `PHASE_IN obj`: the phased-out battlefield permanent phases in, and every
@@ -39,7 +39,7 @@
 //! battlefield or a seat row and one staged event per change.
 
 use gx_prog::op::{Arg, Ctx, Opcode};
-use gx_state::event::emit::{act_kind, attached_to};
+use gx_state::event::emit::act_kind;
 use gx_state::event::{EmitStore, Event, EventKind as K, designation};
 use gx_state::facts;
 use gx_state::free_scan;
@@ -255,6 +255,11 @@ impl Exec<'_> {
         self.stage(ev, pc)
     }
 
+    /// Whether the batch already holds this very event.
+    fn adds_nothing(&self, ev: &Event) -> bool {
+        self.work.staged.iter().take(self.staged).any(|e| e == ev)
+    }
+
     /// Whether the batch already holds an event of `kind` for `obj`.
     fn staged_for(&self, kind: K, obj: u32) -> bool {
         self.work
@@ -346,6 +351,10 @@ impl Exec<'_> {
         let ev = Event::new(kind, 0)
             .with_a(obj)
             .with_c(u32::from(facts::id::PHASED_INDIRECT));
+        // Its host may phase out by itself and with what that is attached to: one row is enough.
+        if self.adds_nothing(&ev) {
+            return Ok(());
+        }
         self.stage(ev, pc)
     }
 
@@ -373,37 +382,24 @@ impl Exec<'_> {
         {
             return Ok(());
         }
-        let mut at = [0usize; 16];
-        let mut k = 0;
-        {
-            let r = g.regions();
-            for x in attached_to(r.slots, si) {
-                if let Some(slot) = at.get_mut(k) {
-                    *slot = x;
-                    k += 1;
-                }
-            }
-        }
-        for x in at.iter().take(k) {
-            if !out
-                && u16::try_from(*x)
-                    .is_ok_and(|slot| crate::control::phasing::phased_until(g, slot))
-            {
-                continue;
-            }
+        // At any depth (702.26g): what is attached to an attachment goes with that.
+        let mut walk = crate::control::phasing::Attached::to(si, out);
+        while let Some(x) = walk.next(g.regions().slots) {
             // 702.26g: only an attachment that phased out with this host
             // comes in with it; out, every attachment that was phased in
             // phases out with it and is then marked indirect.
             if !out
-                && !u16::try_from(*x).is_ok_and(|slot| {
-                    crate::control::phasing::phased_indirect(g, usize::from(slot))
-                })
+                && (crate::control::phasing::phased_until(g, x as u16)
+                    || !crate::control::phasing::phased_indirect(g, x))
             {
                 continue;
             }
             // Phasing in, `phase_one` already clears the mark (702.26g).
-            if self.phase_one(g, d, *x, out, pc)? && out {
-                self.mark_indirect(g, *x, true, pc)?;
+            if self.phase_one(g, d, x, out, pc)? {
+                walk.enter();
+                if out {
+                    self.mark_indirect(g, x, true, pc)?;
+                }
             }
         }
         Ok(())

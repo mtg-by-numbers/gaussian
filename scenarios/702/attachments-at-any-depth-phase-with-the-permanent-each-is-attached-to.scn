@@ -1,0 +1,99 @@
+# Attachments three deep on a token, of four players: each phases out indirectly, with what it is
+# attached to, and in again with the token (CR 702.26g). An effect does not phase one of them in by
+# itself. An Aura that had phased out on its own takes what is on it along, and both stay out when
+# the token phases in: they come back with that Aura (CR 702.26a, 702.26g). What a player who
+# leaves owns leaves too, phased out or not (CR 702.26k); the rest phases in as before.
+scenario attachments-at-any-depth-phase-with-the-permanent-each-is-attached-to
+cites 702.26g
+source cr-rule 702.26g
+seats 4
+format commander
+tag status aura equipment multiplayer leave
+def "Field Hound" creature 2/2
+def "Iron Spur" artifact equipment equip {1}
+def "Vine Seal" enchantment aura cost {0} target permanent
+
+[setup]
+card p1 battlefield "Field Hound" token as @host
+card p2 battlefield "Iron Spur" as @spur attached @host
+card p3 battlefield "Vine Seal" as @two attached @spur
+card p4 battlefield "Vine Seal" as @three attached @two
+card p2 battlefield "Vine Seal" as @alone attached @host
+card p1 battlefield "Vine Seal" as @onalone attached @alone
+card p4 battlefield "Vine Seal" as @leaver attached @spur
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PHASE_OUT @alone
+
+[expect]
+events PhaseOut 2
+phased-out @alone
+phased-out @onalone
+phased-in @host
+phased-in @spur
+
+[actions]
+p1 op PHASE_OUT @host
+
+[expect]
+events PhaseOut 7
+phased-out @spur
+phased-out @two
+phased-out @three
+phased-out @leaver
+
+[actions]
+p1 op PHASE_IN @two
+
+[expect]
+phased-out @two
+phased-out @three
+
+[actions]
+p1 op PHASE_IN @host
+
+[expect]
+events PhaseIn 5
+phased-in @three
+phased-in @leaver
+phased-out @alone
+phased-out @onalone
+attached @three @two
+attached @two @spur
+attached @spur @host
+
+[actions]
+p1 op PHASE_IN @alone
+
+[expect]
+events PhaseIn 7
+phased-in @alone
+phased-in @onalone
+attached @alone @host
+attached @onalone @alone
+
+[actions]
+p1 op PHASE_OUT @host
+p4 concede
+
+[expect]
+lost p4
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p1 upkeep
+
+[expect]
+phased-in @host
+phased-in @spur
+phased-in @two
+phased-in @alone
+phased-in @onalone
+attached @two @spur

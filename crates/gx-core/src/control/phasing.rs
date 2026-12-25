@@ -5,8 +5,9 @@
 //! phasing the active seat controls phases out, and every phased-out
 //! permanent that phased out under the active seat's control phases in, all
 //! simultaneously (702.26a). An Aura, Equipment or Fortification attached to
-//! a permanent that phases out phases out with it, indirectly (702.26g): it
-//! gets the `phased_indirect` fact (`gx_state::facts`, D-ARCH1; 702.26g), and
+//! a permanent that phases out phases out with it, indirectly (702.26g), and so
+//! does what is attached to that, at any depth and in any number ([`Attached`]).
+//! Each gets the `phased_indirect` fact (`gx_state::facts`, D-ARCH1; 702.26g), and
 //! an attachment whose bit is set phases in only with its host, never by
 //! itself. One that phased out on its own is not marked and phases in at its
 //! own controller's untap step (702.26a). What phased out under a player who has left
@@ -21,15 +22,18 @@
 
 use super::step::{propose, stage};
 use super::{Ctx, GameStore, StepError, choose};
-use gx_state::event::emit::attached_to;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::facts;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
+
+mod attached;
+pub(crate) use attached::Attached;
 
 /// What the walk reads of one battlefield slot.
 struct Seen {
@@ -79,6 +83,10 @@ fn put_indirect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let ev = Event::new(kind, 0)
         .with_a(obj)
         .with_c(u32::from(facts::id::PHASED_INDIRECT));
+    // Its host may phase out by itself and with what that is attached to: one row is enough.
+    if cx.env.staged.iter().take(*n).any(|e| *e == ev) {
+        return Ok(());
+    }
     stage(cx, *n, ev)?;
     *n += 1;
     Ok(())
@@ -151,31 +159,6 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// The attachments of `host`, as slots (at most eight; a host with more keeps
-/// the rest as they are): with `indirect` the ones that phase in with it (their
-/// `phased_indirect` bit is set, 702.26g), else the ones that phase out with it
-/// (they are phased in now).
-fn attachments<G: EmitStore>(g: &mut G, host: u16, indirect: bool, into: &mut [u16; 8]) -> usize {
-    let r = g.regions();
-    let mut k = 0;
-    for x in attached_to(r.slots, usize::from(host)) {
-        let picked = if indirect {
-            r.facts
-                .get(x)
-                .is_some_and(|w| facts::get(*w, facts::PHASED_INDIRECT) != 0)
-        } else {
-            r.slots
-                .get(x)
-                .is_some_and(|s| s.status & status::PHASED_OUT == 0)
-        };
-        if picked && let Some(c) = into.get_mut(k) {
-            *c = x as u16;
-            k += 1;
-        }
-    }
-    k
-}
-
 /// Engine point (CR 702.26g): wrong, the Auras, Equipment and Fortifications
 /// attached to a permanent that phases out stay phased in. Debug builds only.
 #[cold]
@@ -191,14 +174,30 @@ fn waits(indirect: bool) -> bool {
     indirect && !gx_state::mutant::on("indirect-phases-in-alone")
 }
 
-/// [`attachments`] of a host phasing out, none under [`attachments_stay_point`].
-#[inline]
-fn attachments_out<G: EmitStore>(g: &mut G, host: u16, into: &mut [u16; 8]) -> usize {
+/// Stages the phase-out of what is attached to `host`, which phases out, at any depth: each
+/// phases out indirectly (CR 702.26g, 702.26h). One that is out already keeps the way it went
+/// out, and so does what is attached to it.
+fn attachments_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: &mut usize,
+    host: u16,
+) -> Result<(), StepError> {
     if attachments_stay_point() {
-        0
-    } else {
-        attachments(g, host, false, into)
+        return Ok(());
     }
+    let mut walk = Attached::to(usize::from(host), true);
+    while let Some(x) = walk.next(cx.g.regions().slots) {
+        let out = |s: &Slot| s.status & status::PHASED_OUT != 0;
+        if cx.g.regions().slots.get(x).is_none_or(out) {
+            continue;
+        }
+        walk.enter();
+        let x = x as u16;
+        put(cx, n, K::PhaseOut, x)?;
+        put_indirect(cx, n, x, true)?;
+        put_unattach(cx, n, x, true)?;
+    }
+    Ok(())
 }
 
 /// Engine points (CR 702.26i, 702.26j): wrong, an attached permanent that
@@ -272,12 +271,14 @@ fn come_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 723.3c: a prepared permanent has its copy again as it phases in.
     remake_copy(cx, n, s.slot, floor)?;
-    let mut at = [0u16; 8];
-    let k = attachments(cx.g, s.slot, true, &mut at);
-    for x in at.iter().take(k) {
-        if !phased_until(cx.g, *x) {
-            put(cx, n, K::PhaseIn, *x)?;
-            put_indirect(cx, n, *x, false)?;
+    // 702.26g: with what phased out with it, at any depth.
+    let mut walk = Attached::to(usize::from(s.slot), false);
+    while let Some(x) = walk.next(cx.g.regions().slots) {
+        let slot = x as u16;
+        if phased_indirect(cx.g, x) && !phased_until(cx.g, slot) {
+            walk.enter();
+            put(cx, n, K::PhaseIn, slot)?;
+            put_indirect(cx, n, slot, false)?;
         }
     }
     Ok(())
@@ -308,13 +309,7 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             }
             put(cx, &mut n, K::PhaseOut, s.slot)?;
             put_unattach(cx, &mut n, s.slot, true)?;
-            let mut at = [0u16; 8];
-            let k = attachments_out(cx.g, s.slot, &mut at);
-            for x in at.iter().take(k) {
-                put(cx, &mut n, K::PhaseOut, *x)?;
-                put_indirect(cx, &mut n, *x, true)?;
-                put_unattach(cx, &mut n, *x, true)?;
-            }
+            attachments_out(cx, &mut n, s.slot)?;
         }
     }
     propose(cx, 0, n)?;
