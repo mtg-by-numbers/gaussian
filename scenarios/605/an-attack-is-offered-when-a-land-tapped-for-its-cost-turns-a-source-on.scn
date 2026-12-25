@@ -1,0 +1,51 @@
+# Two taxes of {2} make one attack cost {4}. The attacker gives its controller's other green
+# creatures +1/+1 only while it is untapped. It is tapped before mana abilities are activated
+# (CR 508.1f, 508.1i), and then nothing has power 4, which a mana ability for {G}{G}{G}{G} asks for.
+# Another creature gets +3/+3 while its controller has no untapped land. Tapping the only land for
+# {G} turns that on, and with it the ability (CR 602.5b, 611.3a): five mana in all (CR 605.3a).
+scenario an-attack-is-offered-when-a-land-tapped-for-its-cost-turns-a-source-on
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana oracle
+def "Card A" oracle ded2fc21-1a69-48f8-865a-467e21b2758b
+def "Card B" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Card C" oracle 88ef3413-21bc-428a-9803-d275e437c4bd
+def "Card D" oracle 7973820b-fdaf-46ec-9e3e-d4c0e77b5067
+def "Card E" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card F" oracle 75e09ac6-d789-4c4d-9aca-845d68f3899f
+
+[setup]
+card p1 battlefield "Card A" as @a0
+card p1 battlefield "Card B" as @a1
+card p1 battlefield "Card C" as @a2
+card p1 battlefield "Card D" as @a3
+card p1 battlefield "Card E" as @a4
+card p2 battlefield "Card F" as @t0
+card p2 battlefield "Card F" as @t1
+card p1 library "Card E" x 9
+card p2 library "Card E" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @a0 p2
+
+[actions]
+p1 attack @a0 p2
+p1 activate @a4
+
+[expect]
+power @a2 6
+
+[actions]
+p1 activate @a3 ability 1
+
+[expect]
+tapped @a3
+attacking @a0

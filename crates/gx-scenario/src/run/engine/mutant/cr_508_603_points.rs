@@ -85,12 +85,13 @@ group! {
     /// An attack whose cost the payment judge is not sure about is not offered,
     /// though it can be paid (CR 508.1h).
     AttackCostInDoubtHides,
-    /// A mana ability that works as attackers are declared counts for their
-    /// cost, though it is off once they are tapped (CR 508.1f, 508.1i, 602.5b).
-    AttackCostTapTurnsNothingOff,
-    /// A yes of the payment judge counts although its question leaves out a cost or what a tap
-    /// changes (CR 508.1f, 508.1i, 605.3a).
-    JudgePartialSaysYes,
+    /// Whether an attack's cost can be paid is judged on the board as it is
+    /// before the attackers tap, so what their tap turns on, turns off or lets
+    /// a cost take is missed (CR 508.1f, 508.1i, 602.5b).
+    AttackCostJudgedBeforeTheTap,
+    /// A mana ability that is off once the attackers are tapped is taken to stay
+    /// off, though a land tapped for the cost can turn it on (CR 605.3a, 602.5b).
+    AttackCostNothingTurnsOn,
     /// No card in hand is discarded for the mana that pays an attack's cost
     /// (CR 605.3a, 508.1i).
     AttackCostKeepsTheHand,
@@ -124,8 +125,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DeclaredAttackerAlwaysTapsOthers, "declared-attacker-always-taps-others"),
     (M::AttackCostJudgeUnread, "attack-cost-judge-unread"),
     (M::AttackCostInDoubtHides, "attack-cost-in-doubt-hides"),
-    (M::AttackCostTapTurnsNothingOff, "attack-cost-tap-turns-nothing-off"),
-    (M::JudgePartialSaysYes, "judge-partial-says-yes"),
+    (M::AttackCostJudgedBeforeTheTap, "attack-cost-judged-before-the-tap"),
+    (M::AttackCostNothingTurnsOn, "attack-cost-nothing-turns-on"),
     (M::AttackCostKeepsTheHand, "attack-cost-keeps-the-hand"),
 ];
 
@@ -249,14 +250,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-attacker-that-makes-five-colours-of-mana-pays-for-two-attacks-and-not-three"],
     ),
     (
-        M::AttackCostTapTurnsNothingOff,
+        M::AttackCostJudgedBeforeTheTap,
         &["605.3a"],
-        &["an-attack-is-not-offered-when-tapping-the-attacker-turns-a-source-off"],
+        &[
+            "an-attack-is-not-offered-when-tapping-the-attacker-turns-a-source-off",
+            "an-attack-is-not-offered-when-its-tap-turns-a-source-off",
+            "an-attack-is-offered-when-its-tap-turns-a-source-on",
+            "an-attack-is-offered-when-a-source-counts-its-tapped-attacker",
+            "an-attack-is-offered-when-a-source-can-sacrifice-the-tapped-attacker",
+            "a-sacrifice-of-an-untapped-creature-does-not-take-the-attacker",
+        ],
     ),
     (
-        M::JudgePartialSaysYes,
+        M::AttackCostNothingTurnsOn,
         &["605.3a"],
-        &["an-attack-is-not-offered-when-tapping-the-attacker-turns-a-source-off"],
+        &["an-attack-is-offered-when-a-land-tapped-for-its-cost-turns-a-source-on"],
     ),
     (
         M::AttackCostKeepsTheHand,
@@ -293,7 +301,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DeclaredAttackerAlwaysTapsOthers, "gx-core::control::activate::bar"),
     (M::AttackCostJudgeUnread, "gx-core::control::combat::afford"),
     (M::AttackCostInDoubtHides, "gx-core::control::combat::afford"),
-    (M::AttackCostTapTurnsNothingOff, "gx-core::control::combat::afford"),
-    (M::JudgePartialSaysYes, "gx-core::control::question"),
+    (M::AttackCostJudgedBeforeTheTap, "gx-core::control::combat::afford::tapped"),
+    (M::AttackCostNothingTurnsOn, "gx-core::control::question::steady::off"),
     (M::AttackCostKeepsTheHand, "gx-core::control::combat::afford"),
 ];

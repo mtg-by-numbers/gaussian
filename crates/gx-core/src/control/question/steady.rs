@@ -24,6 +24,11 @@ use super::super::activate::question::{gives_up, lasting, life_replaced};
 use super::super::{Ctx, GameStore};
 use super::Asked;
 
+mod off;
+#[cfg(test)]
+mod tests;
+pub(in crate::control) use off::stays_off;
+
 /// What could change a condition, a bit each.
 pub(in crate::control) mod by {
     /// An object that leaves its zone or comes.
@@ -226,11 +231,20 @@ fn settled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     a: &Asked,
 ) -> bool {
     // Engine point (wrong): any condition could change.
-    !gx_state::mutant::on("judge-any-condition-in-doubt")
-        && !a.q.delves
-        && a.q.delve == 0
-        && (!gives_up(a) || taken_to_stay())
-        && !life_replaced(cx, a)
+    !gx_state::mutant::on("judge-any-condition-in-doubt") && !leaves(a) && pays_alone(cx, a)
+}
+
+/// Whether some way to pay gives up a card or a permanent.
+fn leaves(a: &Asked) -> bool {
+    gives_up(a) && !taken_to_stay()
+}
+
+/// Whether no card is exiled to pay and no life paid or lost is replaced by something else.
+fn pays_alone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &Asked,
+) -> bool {
+    !a.q.delves && a.q.delve == 0 && !life_replaced(cx, a)
 }
 
 /// Engine point (wrong): what is given up is taken to stay.

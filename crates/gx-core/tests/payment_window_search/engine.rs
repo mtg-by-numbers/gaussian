@@ -16,7 +16,10 @@ use gx_prog::spell_legs::EXILE_FROM_GRAVEYARD;
 use gx_state::event::{Event, EventKind, emit::set_decision, mana};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_state::{journal::NoJournal, rng::Xoshiro256, scratch::n4::Scratch, store::n4};
-use gx_view::ce::part::{Face, Program, features::Features};
+use gx_view::ce::part::{Face, Part, Program, Static, features::Features, static_cond};
+
+#[path = "battle.rs"]
+mod battle;
 
 use super::own::{Own, SOURCES};
 use super::{Act, CARDS, Cost, Made, Mode, Pool, Start};
@@ -68,6 +71,7 @@ fn legs(cost: Cost) -> &'static [Leg] {
         Cost::Discard => &DISCARD,
         Cost::Exile => &YARD,
         Cost::TwoLife => &LIFE,
+        Cost::Big => &battle::BIG,
     }
 }
 
@@ -112,6 +116,9 @@ struct Book {
     flex: bool,
     /// A [`TOLL`] is about.
     toll: bool,
+    /// It works only while it is untapped, though it does nothing (CR 611.3a): the board reads what
+    /// is tapped.
+    reads: bool,
     /// A part of a cost the cards do not tell of while the judge is asked.
     forgets: Option<Cost>,
     /// The card with the ability of [`Mode::Given`].
@@ -185,6 +192,7 @@ impl Book {
             casting,
             flex,
             toll: false,
+            reads: false,
             forgets: None,
             given: board.last().copied().filter(|_| mode.gives()),
             chosen: mode == Mode::Chosen,
@@ -212,7 +220,7 @@ impl Program for Book {
             // Black, red and green, of the five colours in order.
             f.colours = card.hues() << 2;
             if card.types & ty::CREATURE != 0 {
-                (f.power, f.toughness) = (1, 1);
+                (f.power, f.toughness) = (if c == battle::SWARM { 5 } else { 1 }, 1);
             }
         }
         f.name = u32::from(c);
@@ -290,6 +298,34 @@ impl Program for Book {
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
         let r = r.checked_sub(100)?;
         self.ability(r / 4, 0, (r % 4) as u8)
+    }
+    fn statics(&self, c: u16, _: u8) -> &[Static] {
+        battle::statics(c, self.reads)
+    }
+    fn has_static_conds(&self) -> bool {
+        true
+    }
+    fn has_dynamic_static_conds(&self) -> bool {
+        true
+    }
+    fn static_cond(&self, c: u16, _: u8, _: u8) -> u8 {
+        match c {
+            battle::ECHO => static_cond::CONTROLS_AT_LEAST,
+            battle::SWARM => static_cond::NONE,
+            _ => static_cond::SOURCE_UNTAPPED,
+        }
+    }
+    fn static_cond_arg(&self, c: u16, _: u8, _: u8) -> (u16, u8) {
+        if c == battle::ECHO { (ty::LAND, 1 | static_cond::NOT) } else { (0, 0) }
+    }
+    fn static_cond_filter(&self, c: u16, _: u8, _: u8) -> Option<&Filter> {
+        (c == battle::ECHO).then_some(&battle::UNTAPPED)
+    }
+    fn has_count_status(&self) -> bool {
+        true
+    }
+    fn part(&self, r: u16, i: u8) -> Option<Part> {
+        battle::part(r, i)
     }
     fn has_combat_checks(&self) -> bool {
         self.toll
@@ -447,38 +483,6 @@ impl Payment {
         });
         (me.slots, at.asked) = slots;
         (me, at)
-    }
-
-    /// The position in which the seat may attack with `cards`, and the seat after it has a
-    /// [`TOLL`].
-    pub fn attack(cards: &[usize], start: &Start) -> (Self, Spot) {
-        let (mut me, mut at) = Self::new(cards, (0, 0, 0, 0), Mode::Plain, start);
-        me.book.toll = true;
-        let taxed = me.taxed();
-        me.with(&mut at, |cx| {
-            let (b, to) = (
-                cx.batch().unwrap(),
-                pack_dest(zone::battlefield(4), Pos::Bottom),
-            );
-            let ev = Event::zone_move(b, 350, to, Cause::Create)
-                .with_b(u32::from(TOLL) | u32::from(taxed) << 24);
-            let slot = cx.emit_with(&ev, &[]).unwrap().slot;
-            cx.g.slots[usize::from(slot)].set_controller(taxed);
-        });
-        while at.asked.kind != DecisionKind::DeclareAttackers {
-            let pass = me
-                .list(&mut at)
-                .iter()
-                .position(|&c| matches!(legal::operand::decode(c), legal::operand::Action::Pass));
-            assert!(pass.is_some(), "{:?}", at.asked);
-            at = me.answer(&at, pass.unwrap());
-        }
-        (me, at)
-    }
-
-    /// The seat whose attackers pay.
-    pub fn taxed(&self) -> u8 {
-        (self.seat + 1) % 4
     }
 
     fn with<T>(&mut self, at: &mut Spot, f: impl FnOnce(&mut Cx<'_, '_>) -> T) -> T {

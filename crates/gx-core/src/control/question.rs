@@ -229,11 +229,7 @@ impl Partial {
     /// [`Asked::says`], without a yes.
     pub fn says(&self, c: &Change<'_>) -> Answer {
         match self.0.says(c) {
-            // Engine point (wrong): a yes counts, whatever the question leaves out.
-            Answer::Yes if !gx_state::mutant::on("judge-partial-says-yes") => {
-                Answer::Unknown(Why::Partial)
-            }
-            Answer::Unknown(Why::Gain) => Answer::Unknown(Why::Partial),
+            Answer::Yes | Answer::Unknown(Why::Gain) => Answer::Unknown(Why::Partial),
             a => a,
         }
     }

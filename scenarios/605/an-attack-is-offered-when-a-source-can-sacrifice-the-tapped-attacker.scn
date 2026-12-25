@@ -1,0 +1,38 @@
+# A mana ability sacrifices a tapped creature. The attacker is the only creature, and it is
+# tapped before mana abilities are activated (CR 508.1f, 508.1i), so it can be sacrificed to
+# pay for its own attack (CR 605.3a).
+scenario an-attack-is-offered-when-a-source-can-sacrifice-the-tapped-attacker
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana
+def "Card A" creature 2/2
+def "Card B" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} cost sacrifice 1 "creature tapped"
+def "Card C" enchantment attack-cost "{2}" attacking-you
+
+[setup]
+card p1 battlefield "Card A"  as @a0
+card p1 battlefield "Card B"  as @a1
+card p2 battlefield "Card C"  as @t0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @a0 p2
+
+[actions]
+p1 attack @a0 p2
+p1 activate @a1
+p1 choose @a0
+
+[expect]
+zone @a0 graveyard

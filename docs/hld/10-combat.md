@@ -436,12 +436,27 @@ one total for all chosen creatures can be paid once they are tapped (508.1f,
 508.1h): such a creature gives no `{T}` mana and no other cost taps it, but its
 mana abilities with no `{T}` count, and so does a mana ability that sacrifices
 it (508.1i, 508.1k). The payment judge answers that (`combat::afford`): yes
-offers the attack, no leaves it out. It reads the board before the creatures tap,
-so where their tap could turn a mana ability off a yes is not known, and where it
-could turn one on a no is not (602.5b, 611.3a). When the answer is not known, and
-when a replacement effect watches taps (614.1), the mana there could be is counted
+offers the attack, no leaves it out. The board it reads is the one the cost is paid
+on. When something on it reads whether one of these creatures is tapped (a condition,
+a filter, a prohibition), that creature is tapped for the question: its `Tap` event
+goes through `emit` under an undo mark, which is rolled back before the list goes on
+(`afford::tapped`), so nothing that counts events, no log and no random draw sees it.
+So a mana ability that its tap turns on or off, or a cost that takes a tapped or an
+untapped creature, is read as it will be (602.5b, 611.3a). The set of the others says
+enough, and no event is made for them. Beside a static ability in effect that applies
+to tapped or untapped creatures, or counts untapped permanents, every one is tapped.
+When the answer is not known, when no mark is free, and when a
+replacement effect watches taps (614.1), the mana there could be is counted
 instead (`activate::bar::pays_tapped`): with the chosen creatures, then without
 them, since an ability of theirs that taps others need not be used (605.3a).
+
+A source that is off once the attackers are tapped is the hard case. The count on that
+board leaves it out, and its no stands only when paying can turn nothing on
+(`question::steady::stays_off`): what a tap or a sacrifice changes can only end, and
+what ends only gave something, as a bonus that lasts while its source is untapped. Else
+a land tapped for mana may turn the source on, and the answer is the one on the board
+before the taps. That one can be wrong both ways: a source that is off there too, and
+that only a land tapped for the payment turns on, is not counted.
 
 Myriad (702.116a, 702.116b) is one `On::Attacks` row per instance
 (`gx-compile::mech::myriad`): the controller's `CHOOSE_MAY` for each opponent

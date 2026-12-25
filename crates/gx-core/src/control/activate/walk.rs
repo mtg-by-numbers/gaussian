@@ -297,3 +297,29 @@ pub(in crate::control) fn cost_mana<
     }
     Ok(n)
 }
+
+/// Whether `test` holds for a mana ability of `seat`, one that is off now too. Propagates a
+/// `SbaCand` capacity stall (D5).
+pub(in crate::control) fn any_mana_ability<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mut test: impl FnMut(u16, &gx_prog::spell::Ability<'_>) -> bool,
+) -> Result<bool, StepError> {
+    let mut found = false;
+    each(cx, seat, true, |cx, slot| {
+        let mut want = mana_mask(cx, slot)?;
+        while want != 0 && !found {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            let ab = super::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i);
+            found = ab.is_some_and(|ab| ab.mana && test(slot, &ab));
+        }
+        Ok(!found)
+    })?;
+    Ok(found)
+}

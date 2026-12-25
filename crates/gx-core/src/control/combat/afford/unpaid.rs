@@ -32,33 +32,62 @@ pub(in crate::control::combat) fn on_payment<
 ) -> Result<R, StepError> {
     // Engine point (CR 508.1k, 509.1g): wrong, the offer counts those chosen before as attacking
     // or blocking.
-    let Some(who) =
-        declaring(cx).filter(|_| !gx_state::mutant::on("chosen-count-in-the-next-offer"))
-    else {
-        return ask(cx);
+    let wrong = gx_state::mutant::on("chosen-count-in-the-next-offer");
+    let who = declaring(cx).filter(|&who| !wrong && next(cx, who, 0).is_some());
+    let said = match who {
+        Some(who) => out_of_combat(cx, who, ask)?,
+        None => ask(cx)?,
     };
-    if next(cx, who, 0).is_none() {
-        return ask(cx);
-    }
+    // What was asked may have put the board otherwise, and back.
+    super::super::pull(cx)?;
+    Ok(said)
+}
+
+/// What `ask` answers with the creatures `who` names out of combat.
+fn out_of_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    who: unpaid::Unpaid,
+    ask: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Result<R, StepError>,
+) -> Result<R, StepError> {
+    let out = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+        let mut from = 0;
+        while let Some((at, obj)) = next(cx, who, from) {
+            let ev = Event::new(EventKind::RemoveFromCombat, 0).with_a(obj);
+            cx.emit_with(&ev, &[])?;
+            from = at + 1;
+        }
+        Ok(())
+    };
+    under_mark(cx, out, ask)?.or_else(|ask| {
+        super::super::pull(cx)?;
+        ask(cx)
+    })
+}
+
+/// What `ask` answers on the board as `put` makes it, by events under an undo mark that is rolled
+/// back, as a listed cast is judged with its card on the stack (`cast::on_stack`). They go through
+/// `emit` alone, so nothing is replaced and nothing triggers. `ask` itself, not called, with no room
+/// for the mark or the events. The caller brings the views up to date after it.
+pub(super) fn under_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R, A>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    put: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Result<(), StepError>,
+    ask: A,
+) -> Result<Result<R, A>, StepError>
+where
+    A: FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Result<R, StepError>,
+{
     cx.env.listing_memo.1 = 0;
     let Ok(h) = open_mark::<J, L, G>(cx.g, cx.log) else {
-        return ask(cx);
+        return Ok(Err(ask));
     };
-    let (mut from, mut out) = (0, Ok(()));
-    while let Some((at, obj)) = next(cx, who, from).filter(|_| out.is_ok()) {
-        let ev = Event::new(EventKind::RemoveFromCombat, 0).with_a(obj);
-        out = cx.emit_with(&ev, &[]).map(|_| ());
-        from = at + 1;
-    }
-    let said = match out {
+    let said = match put(cx) {
         Ok(()) => super::super::pull(cx).and_then(|()| ask(cx)).map(Ok),
         Err(StepError::Stall(_)) => Ok(Err(ask)),
         Err(e) => Err(e),
     };
     crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
     cx.env.listing_memo.1 = 0;
-    super::super::pull(cx)?;
-    said?.or_else(|ask| ask(cx))
+    said
 }
 
 /// The combat status and the seat of the creatures being declared, when something on the board may read a

@@ -19,8 +19,8 @@ use gx_core::replace::DECLINE;
 use gx_prog::casting::{Casting, flag};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{GENERIC, Pips, Spell, Timing};
-use gx_state::event::Event;
+use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing, mana_bit};
+use gx_state::event::{Event, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -41,6 +41,13 @@ const STILL: u16 = 5; // "if a creature you control would become tapped, it does
 const MAYBE_STILL: u16 = 6; // the same, optional ("you may")
 const TWO_SONG: u16 = 7; // {2}{W} convoke
 const STILL_TOO: u16 = 8; // `STILL` printed on another card, so the two are ordered
+
+const DUET: u16 = 9; // {W}{G} convoke
+const PRIEST: u16 = 10; // W and G 1/1 creature, "{T}: Add {W}"
+const DRUID: u16 = 11; // W and G 1/1 creature, "{T}: Add {G}"
+
+const WHITE: [u32; 1] = [mana::word(mana::key(0, 0, mana::GENERIC), 1)];
+const GREEN: [u32; 1] = [mana::word(mana::key(0, 4, mana::GENERIC), 1)];
 
 /// A mandatory `class::OTHER` `routine::DROP` replacement on a tap of an
 /// object its controller controls (CR 614.1a, 614.6, 118.11).
@@ -64,6 +71,7 @@ const MAYBE_STILL_TAP: [ReplDef; 1] = [ReplDef {
 
 struct Book {
     ret: [Op; 2],
+    add: [Op; 2],
     convoke_rec: [Casting; 1],
 }
 
@@ -71,8 +79,11 @@ impl Book {
     fn new() -> Self {
         let mut ret = [Op::ZERO; 2];
         assemble("RET", &mut ret).unwrap();
+        let mut add = [Op::ZERO; 2];
+        assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
         Self {
             ret,
+            add,
             convoke_rec: [Casting {
                 flags: flag::TAP_PAY,
                 pips: [1, 1, 1, 1, 1, 0, 0, 1],
@@ -87,6 +98,7 @@ impl Book {
             SONG => [0, 0, 0, 0, 0, 0, 0, 3],
             ONE_SONG => [0, 0, 0, 0, 0, 0, 0, 1],
             TWO_SONG => [1, 0, 0, 0, 0, 0, 0, 2],
+            DUET => [1, 0, 0, 0, 1, 0, 0, 0],
             _ => return None,
         };
         Some(Spell {
@@ -104,7 +116,7 @@ impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let name = u32::from(card) + 1;
         match card {
-            SONG | ONE_SONG | TWO_SONG => Face {
+            SONG | ONE_SONG | TWO_SONG | DUET => Face {
                 types: SORCERY,
                 name,
                 ..Face::default()
@@ -112,6 +124,14 @@ impl Program for Book {
             PALE => Face {
                 types: CREATURE,
                 colours: 1 << 0,
+                power: 1,
+                toughness: 1,
+                name,
+                ..Face::default()
+            },
+            PRIEST | DRUID => Face {
+                types: CREATURE,
+                colours: 1 << 0 | 1 << 4,
                 power: 1,
                 toughness: 1,
                 name,
@@ -146,7 +166,7 @@ impl Program for Book {
             return &[];
         }
         match card {
-            SONG | ONE_SONG | TWO_SONG => &self.convoke_rec,
+            SONG | ONE_SONG | TWO_SONG | DUET => &self.convoke_rec,
             _ => &[],
         }
     }
@@ -157,6 +177,18 @@ impl Program for Book {
 
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         self.spell_of(r.checked_sub(100)?)
+    }
+
+    fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+        let consts = match (card, i) {
+            (PRIEST, 0) => &WHITE,
+            (DRUID, 0) => &GREEN,
+            _ => return None,
+        };
+        let mut a = Ability::default();
+        (a.tap, a.mana) = (true, mana_bit(false, true, false, false));
+        (a.effect.ops, a.effect.consts, a.effect.routine) = (&self.add, consts, 200 + card);
+        Some(a)
     }
 
     fn has_repl_defs(&self) -> bool {
@@ -490,4 +522,38 @@ fn an_optional_skip_suspends_and_pays_either_way() {
         w.apply_code(win3, code(class::DONE, 0));
     }
     assert_eq!(w.step_dec().kind, DecisionKind::Priority);
+}
+
+/// CR 601.2h, 614.6, 702.51a: which colour a creature's tap pays is settled before its controller
+/// says whether an effect stops the tap. It is the colour that the pool does not pay: the mana that
+/// the creature's own ability could still make, should it stay untapped, may never come.
+#[test]
+fn a_creature_whose_tap_may_be_stopped_is_not_counted_for_its_mana() {
+    for (creature, held) in [(PRIEST, 0), (PRIEST, 4), (DRUID, 0), (DRUID, 4)] {
+        let mut w = World::new();
+        let bf = zone::battlefield(4);
+        let spell = w.add_card(0, zone::hand(0), DUET); // {W}{G} convoke
+        let one = w.add_card(0, bf, creature);
+        let _maybe = w.add_card(0, bf, MAYBE_STILL);
+        w.add_mana(0, held, 1);
+
+        let d = w.enter_main1();
+        w.apply_code(d, code(class::CAST, cast::operand(spell, 0, 0)));
+        let win = w.step_dec();
+        w.convoke_one(win, one, false);
+        let stop = w.step_dec();
+        let list = w.list(stop);
+        let taps = list.iter().find(|&&c| c & u32::from(DECLINE) != 0);
+        w.apply_code(stop, *taps.expect("the tap may go on"));
+        let mut after = w.step_dec();
+        if w.list(after).contains(&code(class::DONE, 0)) {
+            w.apply_code(after, code(class::DONE, 0));
+            after = w.step_dec();
+        }
+        let case = (creature, held);
+        assert!(w.tapped(one), "{case:?}");
+        let zone = w.g.slots[usize::from(spell)].zone;
+        assert_eq!(zone, zone::stack(4), "{case:?}: {after:?}");
+        assert_eq!(after.kind, DecisionKind::Priority, "{case:?}");
+    }
 }
