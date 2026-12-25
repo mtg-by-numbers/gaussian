@@ -261,6 +261,15 @@ pub(super) fn arrived(tested: Vec<(Value, u8)>, set: u8, t: &mut Text<'_>) -> Re
     Ok(())
 }
 
+/// Whether the read `v` of what `e` moved gives the same number whenever it is made: the size
+/// of the set a move left (CR 608.2h). The cards a reveal shows can move on ([`reveals`]).
+fn any_time(v: &Value, e: &Effect) -> bool {
+    let size = matches!(v, Value::Count(s) if matches!(**s, ObjSet::Moved(_)));
+    // Wrong compile (scenario mutant, CR 608.2c): only the cards still there are counted.
+    let gone = crate::toggle::on("shown-count-read-late");
+    size && (gone || !reveals(mover(e)))
+}
+
 /// Right after effect `i` of `list`: compiles each read of its moved cards that a later
 /// instruction makes once cards can have moved again, and keeps the register (CR 608.2i).
 pub(super) fn keep(
@@ -290,11 +299,7 @@ pub(super) fn keep(
         if described && permanent_test(&v, i).is_some() {
             return Err(super::sacrifice::THIS_WAY.into());
         }
-        // The size of a moved set is the same whenever it is read.
-        let size = matches!(&v, Value::Count(s) if matches!(**s, ObjSet::Moved(_)));
-        // Wrong compile (scenario mutant, CR 608.2c): only the cards still there are counted.
-        let gone = size && crate::toggle::on("shown-count-read-late");
-        if !late || gone || (size && !reveals(mover(e))) {
+        if !late || any_time(&v, e) {
             continue;
         }
         // A read by player is made for one seat at a time, so no register here holds it. In
