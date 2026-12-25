@@ -360,6 +360,20 @@ compare. Three readings of the design above:
   ability's source against `FilterCx::source_ref` (`gx-core::filter_cx::source_ref`:
   live, else as the resolving ability's held last-known row has it). Compiled only at
   a routine's filter site.
+- **Abilities on the stack, and what an object there targets** (`atom::STACK_FACT`,
+  `atom::stack_fact`; CR 113.3, 113.7, 115.9). `Filter::StackAbility` is the status bit
+  `ABILITY`, or that and `ACTIVATED` (both set in the candidate of an ability on the stack,
+  never on a card or a permanent). The other tests are one mask over `Candidate::worn`, which
+  no object on the stack uses, and are filled only by a target's judge
+  (`gx-core::target::ability_source`); every other site refuses by name.
+  `Filter::AbilityOf(F)`: the clauses of `F` carry `SOURCE` and are tested on the ability's
+  source, live or as it last existed (CR 113.7a), beside the ability's own controller, zone
+  and status. `Filter::HasTargetMatching(F)`: the clauses of `F` carry `TARGET` and are
+  tested on each target as it is now, a target that is gone being passed over (CR 115.9b);
+  the object's own clause asks for `AIMS_AT_MATCH`. `Filter::HasTargetPlayer` asks for
+  `AIMS_AT_YOU`, `AIMS_AT_OTHER` or either. `Filter::SingleTarget` counts the targets
+  chosen, those that left too (`SINGLE`, CR 115.9a); `Filter::OneSameTarget` is "targets
+  only" (`ONE_SAME`, CR 115.9c). One filter takes one `HasTargetMatching` operand.
 - **Colour among a set** (`Filter::SharesColourAmong`, `atom::COMMON_COLOUR`; CR 105.1,
   105.2, 109.4): "shares a colour with the most common colour among all permanents, or
   one tied for it" (`value` 1) and "shares a colour with a creature you control"
