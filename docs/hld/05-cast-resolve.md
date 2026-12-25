@@ -1992,9 +1992,9 @@ of every way; one way left is taken without a question. The judge is asked where
 filter's own pick asks it (`filter::judged`), and for at most 32 ways: with more,
 all are listed. With more ways than a list of actions holds (`legal::LIST`,
 1,024), or where that is not known after 4,096 takings tried, nothing is asked and
-the engine takes its own way. Automatic payment asks nothing. Attack and block
-costs (508.1, 509.1) and the mana paid to change or repeat a die roll (706.2) still
-take the engine's own way.
+the engine takes its own way. Automatic payment asks nothing. A declaration of
+attackers or blockers asks the same at its stage `PAY` (508.1j, 509.1f); it is a payment inside no other, so no
+way is left out. The mana paid to change or repeat a die roll (706.2) still takes the engine's own way.
 
 **A tap in the cost comes after the mana (601.2g, 601.2h).** The permanents
 that conspire, an alternative, an additional, a flashback or a spliced cost taps
