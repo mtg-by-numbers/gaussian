@@ -98,8 +98,20 @@ pub(super) fn has_any_group<B: ?Sized>(
     pend || stk
 }
 
-/// Whether any `ZoneMove` in `rows` moves a live member (`incarnation != 0`)
-/// of a pending trigger's or stack triggered ability's event group.
+/// Whether `ev` counters an ability (CR 701.6a, 113.9). No other way off the stack is read
+/// afterwards: one that resolves is on top, so nothing that waits is about it, and one that
+/// ceases to exist left with its controller or with the whole stack (CR 800.4a, 725.1b).
+#[inline]
+pub(super) fn counters_ability(ev: &Event) -> bool {
+    ev.event_kind() == Some(K::PopStack)
+        && ev.a != 0
+        && ev.cause == zone::Cause::Counter as u8
+        // Engine point (CR 608.2h, 118.12a; wrong): nothing is known of it afterwards.
+        && !gx_state::mutant::on("gone-ability-unknown")
+}
+
+/// Whether any `ZoneMove` or [countered ability](counters_ability) in `rows` is a live member
+/// (`incarnation != 0`) of a pending trigger's or stack triggered ability's event group.
 #[cold]
 #[inline(never)]
 pub(super) fn group_watching<B: ?Sized>(
@@ -113,7 +125,7 @@ pub(super) fn group_watching<B: ?Sized>(
         return false;
     }
     rows.iter().any(|ev| {
-        if !is_object_move(ev) {
+        if !is_object_move(ev) && !counters_ability(ev) {
             return false;
         }
         let obj = ObjRef::from_u32(ev.a);
@@ -147,7 +159,11 @@ pub(super) fn pack_group_lki(
     let mut rec = Lki::ZERO;
     rec.old = ev.a;
     rec.from = src_slot.zone;
-    rec.to = zone::unpack_dest(ev.c()).0;
+    rec.to = if is_object_move(ev) {
+        zone::unpack_dest(ev.c()).0
+    } else {
+        zone::NONE
+    };
     // CR 400.7e: forward-trigger group members departing after the trigger
     // event must NOT track into their new public zone.
     rec.new_ref = ObjRef::NONE.to_u32();

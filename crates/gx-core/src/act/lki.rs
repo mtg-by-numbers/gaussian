@@ -411,6 +411,7 @@ fn awaited(
 pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], batch: u16) -> bool {
     let mut has_move = false;
     let mut has_pop = false;
+    let mut gone = false;
     for ev in rows {
         if is_object_move(ev) {
             has_move = true;
@@ -418,6 +419,7 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], batch: 
         }
         if kind_of(ev.kind) == Some(K::PopStack) && ev.a != 0 {
             has_pop = true;
+            gone |= group::counters_ability(ev);
         }
     }
     if has_move && source_watching(g, rows) {
@@ -426,10 +428,24 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], batch: 
     if has_move && g.regions().set_captures(batch) {
         return true;
     }
+    if gone && ability_watching(g, rows) {
+        return true;
+    }
     if has_move || has_pop {
         return target_watching(g, rows);
     }
     false
+}
+
+/// [`watching`]'s half for a countered ability: a pending trigger or a stack
+/// ability has it as a live event-group member (CR 608.2h).
+#[cold]
+#[inline(never)]
+fn ability_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
+    let r = g.regions();
+    let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+    let pending_any = has_pending(r.pending.len(), r.pending_free);
+    group::group_watching(&r, stack, pending_any, rows)
 }
 
 /// [`watching`]'s source and event-group half: a stack ability or live pending
@@ -569,7 +585,8 @@ where
         let capture_ctl = pending_any || tail.is_some() || group_any || !stack.is_empty() || set.on;
         for ev in rows {
             let is_move = is_object_move(ev);
-            if !is_move && !(tail.is_some() && is_target_departure(ev)) {
+            let member = group_any && (is_move || group::counters_ability(ev));
+            if !is_move && !member && !(tail.is_some() && is_target_departure(ev)) {
                 continue;
             }
             let Some(src_si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
@@ -626,7 +643,7 @@ where
                     )?;
                 }
             }
-            if is_move && group_any {
+            if member {
                 group::record_group(
                     &r,
                     stack,

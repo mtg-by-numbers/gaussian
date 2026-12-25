@@ -1,0 +1,47 @@
+# Four seats. An activated ability of a real card (Oracle id 9fee2572-8864-475c-bade-a64e36ef69c4)
+# targets two creatures with ward {3} (Oracle id dfb13eca-55fd-4ac6-aee3-2bdbfe9e1c4e) of another
+# seat. Each target fires its own ward trigger (CR 702.21a). The first payment is declined and the
+# ability is countered; the second trigger still asks the ability's controller, as it was last known
+# (CR 608.2h), and paying is a choice (CR 118.12a).
+scenario a-second-ward-trigger-still-asks-after-the-first-countered-the-ability
+cites 702.21a 118.12a
+source cr-rule 702.21a
+seats 4
+format commander
+tag keyword ward trigger oracle multiplayer
+def "Rotting Demon" oracle 9fee2572-8864-475c-bade-a64e36ef69c4
+def "Warded Frog" oracle dfb13eca-55fd-4ac6-aee3-2bdbfe9e1c4e
+
+[setup]
+card p2 battlefield "Warded Frog" as @f1
+card p2 battlefield "Warded Frog" as @f2
+card p1 graveyard "Rotting Demon" as @bell
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bell x 2 target @f1 target @f2
+p2 choose ordered-ordinals 1 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+count p2 stack 0

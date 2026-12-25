@@ -1,0 +1,67 @@
+# Four seats. A triggered ability of the third seat's creature targets two creatures with ward {2} of
+# the second seat, and each target fires a ward trigger of its own (CR 702.21a). The third seat
+# declines the first payment and its ability is countered. The second trigger still asks that seat,
+# the ability's controller as it was last known (CR 608.2h); it pays (CR 118.12a), and the ability
+# stays countered.
+scenario a-second-ward-trigger-still-asks-after-the-first-countered-a-triggered-ability
+cites 702.21a 118.12a 608.2h
+source cr-rule 702.21a
+seats 4
+format commander
+tag keyword ward trigger multiplayer
+def "Aegis Warden" creature 2/2 ward {2}
+def "Twin Herald" creature 1/1 cost {0} triggered enters this "DESTROY r0; DESTROY r1; RET" target creature target creature
+
+[setup]
+card p2 battlefield "Aegis Warden" as @w1
+card p2 battlefield "Aegis Warden" as @w2
+card p3 hand "Twin Herald" as @herald
+mana p3 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @herald
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose target @w1
+p3 choose target @w2
+p2 choose ordered-ordinals 1 2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p3 choose 0
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 choose
+offered mode 0
+offered mode 1
+pool p3 2
+
+[actions]
+p3 choose 1
+
+[expect]
+pool p3 0
+count p2 stack 0
+zone @w1 battlefield
+zone @w2 battlefield
+decision p3 priority main1
