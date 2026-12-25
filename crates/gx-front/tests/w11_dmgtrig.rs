@@ -300,3 +300,71 @@ fn those_creatures_of_a_recipient_group() {
         Some("ObjectSet::Damage".to_owned())
     );
 }
+
+/// CR 603.2, 120.3: a body that names the damaged object lowers about the
+/// recipient; a tested source is the pair's other object, and a body that reads
+/// a source which is not the ability's own refuses by name.
+#[test]
+fn that_creature_is_the_damaged_object() {
+    const HIT: &str = r#"{"kind":"One","args":{"kind":"Damage","args":"Recipient"}}"#;
+    const DEALER: &str = r#"{"kind":"One","args":{"kind":"EventSubject"}}"#;
+    let destroy = |sets: &[&str]| {
+        let ops: Vec<String> = sets
+            .iter()
+            .map(|s| {
+                format!(
+                    r#"{{"kind":"Effect","args":{{"operation":{{"kind":"Destroy",
+                    "args":{{"objects":{s},"regeneration":true}}}}}}}}"#
+                )
+            })
+            .collect();
+        format!(r#"{{"instructions":[{}]}}"#, ops.join(","))
+    };
+    let creature = r#"{"Objects":{"kind":"CardType","args":"Creature"}}"#;
+    let lower = |sources: &str, per: &str, sets: &[&str]| {
+        let (ev, body) = (
+            spec(sources, creature, "Combat", per, "Source"),
+            destroy(sets),
+        );
+        ability::ability(&json(&format!(
+            r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[]}},"body":{body},"event":{ev}}}}}"#
+        )))
+    };
+    let own = lower(SRC, "SourceRecipient", &[HIT, DEALER]).expect("lowers");
+    let Ability::Triggered { event, body } = own else {
+        panic!("a trigger");
+    };
+    let TriggerEvent::Damage(d) = event else {
+        panic!("{event:?}");
+    };
+    assert_eq!(d.subject, Subject::Recipient);
+    assert_eq!(d.sources, Filter::SameObject(ObjRef::Source));
+    let said = format!("{:?}", body.effects);
+    assert!(said.contains("EventGroup") && said.contains("One(Source)"), "{said}");
+
+    let beast = r#"{"kind":"Subtype","args":"Beast"}"#;
+    let tested = lower(beast, "SourceRecipient", &[HIT]).expect("lowers");
+    let Ability::Triggered { event, .. } = tested else {
+        panic!("a trigger");
+    };
+    let TriggerEvent::PairOther(inner, other) = event else {
+        panic!("{event:?}");
+    };
+    assert_eq!(other, Filter::Subtype("Beast".into()));
+    assert!(matches!(&*inner, TriggerEvent::Damage(d) if d.sources == Filter::Any));
+
+    let refused = |r: Result<Ability, String>| r.expect_err("refused");
+    assert_eq!(
+        refused(lower(beast, "SourceRecipient", &[HIT, DEALER])),
+        "shape:damage trigger names both objects"
+    );
+    assert_eq!(
+        refused(lower(beast, "SourceRecipient", &[DEALER])),
+        "shape:damage trigger names its source"
+    );
+    assert_eq!(
+        refused(lower(SRC, "Source", &[HIT])),
+        "shape:damage recipients of one source"
+    );
+}

@@ -681,6 +681,9 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 509.3a, 509.3d, 603.2: the creature of the block pair the row's
         // own filter does not read: the blocker (`a` of the event, value 1, for a
         // "becomes blocked by" row) or the attacker (`b`, value 0).
+        cond::BLOCK_PAIR_OTHER if c.value == cond::PAIR_DAMAGE_SOURCE => {
+            ev.is_some_and(|e| super::dmgtrig::source_ok(g, &v, prog, (&c.filter, &cx), e))
+        }
         cond::BLOCK_PAIR_OTHER => ev.is_some_and(|e| {
             // Engine points (CR 509.3a, 603.2): the test is skipped; or it reads
             // the row's own creature.

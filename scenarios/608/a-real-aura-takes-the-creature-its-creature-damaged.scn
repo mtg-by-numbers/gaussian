@@ -1,0 +1,36 @@
+# A real Aura (Oracle id d2abfcd1-c00c-43fa-a9ca-a9577b3c8a60) gives its
+# controller the creature the enchanted creature deals damage to, for as long as
+# the Aura stays (CR 603.2, 611.2b). The enchanted 2/2 is blocked by a 0/4: p1
+# controls the 0/4 from then on, and keeps the 2/2.
+scenario a-real-aura-takes-the-creature-its-creature-damaged
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag combat damage trigger aura control oracle
+def "Siren Veil" oracle d2abfcd1-c00c-43fa-a9ca-a9577b3c8a60
+def "Blue Cub" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Siren Veil" as @veil attached @bear
+card p2 battlefield "Blue Cub" as @cub
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p2 block @cub @bear
+p1 pass-to p1 main2
+
+[expect]
+events TriggerPend 1
+controller @cub p1
+controller @bear p1
+zone @cub battlefield
