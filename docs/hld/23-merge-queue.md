@@ -309,7 +309,11 @@ main gained after the pull request opened (#5514). At that API's cap of 300 file
 
 **`test-times`** (`tools/static/test_times.py`): timed-out tests, then tests over half their
 Bazel timeout, from the run's build events; over 60% fails the `pr` check and is a report in a
-full-mode run. A waiver is a line in `tools/static/baseline/test-times-waivers.txt` (label, a
+full-mode run. The time the machine kept it waiting for a processor (other programs, or the limit on all CI jobs
+together) is taken off first (#6697): `tools/build/own_time.py`, which `.bazelrc` puts before every
+test, ends the test's log with its own time, the threads that were ready and the load. A test that runs
+more threads than its `RUST_TEST_THREADS` waits on its own account, and a log without that line counts
+the whole time. A waiver is a line in `tools/static/baseline/test-times-waivers.txt` (label, a
 ceiling in seconds, why).
 
 **Timeouts and retry.** A timeout is not a red test: when every failed step or test only timed

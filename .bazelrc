@@ -9,6 +9,8 @@ build --sandbox_default_allow_network=false
 
 test --test_output=errors
 test --test_summary=terse
+# Ends each test's log with how much of its time was its own (tools/static/test_times.py).
+test --run_under=//tools/build:own_time.py
 test --test_verbose_timeout_warnings
 
 # Optimised programs (gx-bench, offers, xengine, play, ...), from the shared cache like the tests:
