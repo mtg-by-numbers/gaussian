@@ -262,6 +262,7 @@ impl super::Mutation {
                 Some(super::cr_compile_damaged_object::toggle(m))
             }
             Self::TopCard(m) => Some(super::top_card::toggle(m)),
+            Self::SkipThisTurn(m) => Some(super::skip_this_turn::toggle(m)),
             Self::PickSet(m) => super::pick_set::toggle(m),
             Self::CrCompilePreventAmounts(m) => Some(super::cr_compile_prevent_amounts::toggle(m)),
             Self::EngMeld(m) => super::eng_meld::toggle(m),

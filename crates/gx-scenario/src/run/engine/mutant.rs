@@ -492,7 +492,9 @@ impl<G: Layout> Game<G> {
             return i;
         }
         let m = match kind {
-            _ if replace => Mutation::ReplaceChoiceIgnored,
+            _ if replace || dec.topic == gx_core::control::Topic::Replacement => {
+                Mutation::ReplaceChoiceIgnored
+            }
             Kind::Target => Mutation::TargetIgnored,
             Kind::Announce => Mutation::AnnounceIgnored,
             Kind::Block => Mutation::BlockChoiceIgnored,

@@ -184,3 +184,21 @@ fn skip_next_refuses_turn_bounded_parts_bad_times_and_non_single_actors() {
     let op = keyword(r#"{"Skip":{"part":"Turn","times":null}}"#, r#"{"kind":"All"}"#);
     assert_eq!(effects_of(&op), Err("shape:skip actor".to_owned()));
 }
+
+#[test]
+fn skip_this_turn_lowers_step_parts() {
+    for (part, code) in [
+        ("UntapStepThisTurn", 0),
+        ("UpkeepStepThisTurn", 1),
+        ("DrawStepThisTurn", 2),
+    ] {
+        let op = keyword(&format!(r#"{{"Skip":{{"part":"{part}","times":null}}}}"#), YOU);
+        assert_eq!(
+            effects_of(&op),
+            Ok(vec![act(KeywordAct::SkipThisTurn {
+                player: PlayerRef::You,
+                part: code,
+            })])
+        );
+    }
+}
