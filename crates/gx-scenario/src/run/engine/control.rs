@@ -201,8 +201,7 @@ impl<G: Layout> Game<G> {
                     // A milled card is a new object in the graveyard (CR 400.7j):
                     // its handle follows the card to the candidate list.
                     let slot = self
-                        .live_slot(h)
-                        .or_else(|| self.follow(h))
+                        .chosen_slot(h)
                         .ok_or_else(|| refused(format!("@{h} is gone")))?;
                     code(class::CHOOSE, OBJECT_BASE + slot as u32)
                 }
@@ -601,7 +600,7 @@ impl<G: Layout> Game<G> {
         // `choose @h` at a `Replace` frame names the replacement whose source
         // is `@h` (CR 616.1): its code is the candidate entry, not the slot.
         let source = match (a.verb, a.args.as_slice()) {
-            (Verb::Choose, [Arg::Handle(h)]) => self.live_slot(h).or_else(|| self.follow(h)),
+            (Verb::Choose, [Arg::Handle(h)]) => self.chosen_slot(h),
             _ => None,
         };
         let want = match (dec.topic, source) {

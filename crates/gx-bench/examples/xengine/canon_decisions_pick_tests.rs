@@ -278,3 +278,58 @@ fn an_emblem_is_picked_by_its_owner() {
     );
     assert_eq!(picked(&[(5, false, 0)]), None, "a permanent has a ref");
 }
+
+/// A source of damage that has ceased to exist is picked by the ref and the owner it had
+/// (CR 609.7a, 111.7), though the option carries the slot of the ability on the stack that
+/// refers to it.
+#[test]
+fn a_token_that_is_gone_is_picked_by_the_ref_it_had() {
+    use gx_core::control::{FrameKind, choose};
+    use gx_state::event::emit::frame;
+    use gx_state::store::d04_control_stack::FrameChoose;
+    use std::mem::offset_of;
+
+    const TOKEN: u16 = 5;
+    const ABILITY: u16 = 6;
+    let book = StandInBook::new();
+    let (mut g, mut d, mut x) = (
+        Box::new(St::EMPTY),
+        Box::new(Dv::ZERO),
+        Box::new(Scratch::ZERO),
+    );
+    {
+        let r = EmitStore::regions(&mut *g);
+        let s = &mut r.slots[usize::from(TOKEN)];
+        (s.card, s.incarnation, s.zone) = (7, 3, zone::battlefield(r.n));
+        s.status |= zone::status::TOKEN;
+        s.set_owner(1);
+    }
+    let mut sess = empty_session(&mut g, &mut d, &mut x, &book);
+    let had = sess.refs.ref_of(sess.g, TOKEN).expect("a ref");
+    {
+        let r = EmitStore::regions(sess.g);
+        let old = gx_state::store::ObjRef {
+            slot: TOKEN,
+            incarnation: 3,
+        };
+        r.slots[usize::from(TOKEN)].zone = zone::NONE;
+        let a = &mut r.slots[usize::from(ABILITY)];
+        (a.zone, a.stack_source) = (zone::stack(r.n), old.to_u32());
+        a.cast_flags |= 1; // Its source's last known information is row 0.
+        r.lki[0].old = old.to_u32();
+        // A choice of a source of damage: the record, two slot sets, the seat bytes.
+        let tail = FrameChoose::SIZE + 2 * r.slots.len().div_ceil(8).next_multiple_of(8);
+        let f = &mut r.frames[..tail + 8];
+        f[frame::KIND] = FrameKind::Choose as u8;
+        f[frame::SIZE..frame::SIZE + 2].copy_from_slice(&(tail as u16 + 8).to_le_bytes());
+        f[frame::BELOW..frame::BELOW + 2].copy_from_slice(&frame::NONE_BELOW.to_le_bytes());
+        f[offset_of!(FrameChoose, ckind)] = choose::kind::OBJECT | choose::MIXED;
+        f[tail + 2] = 1;
+        (r.control.depth, r.control.top, r.control.used) = (1, 0, tail as u16 + 8);
+    }
+    let pick = code(class::CHOOSE, OBJECT_BASE + u32::from(ABILITY));
+    sess.encode_picks(&[pick], OBJECT_BASE).expect("encodable");
+    let want = pack(act::PICK, had, 0, 0, owner_flag(Some(1)));
+    assert_eq!(sess.cands[0].code, want);
+    assert_eq!(sess.cands[0].native_code, pick);
+}

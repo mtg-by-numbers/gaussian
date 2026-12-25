@@ -6,6 +6,7 @@
 
 use core::mem::offset_of;
 
+use gx_core::control::choose::departed;
 use gx_core::control::{FrameKind, Topic, frame_at};
 use gx_core::legal::operand::{self as legal_operand, Ref};
 use gx_state::event::EmitStore;
@@ -26,7 +27,9 @@ const SBA_CHOICE: usize = offset_of!(SbaFrame, choice);
 /// for an object choice (targets, hand, permanent, or legend choices:
 /// CR 601.2c, 701.9, 701.21, 704.5j), `"src"` (the object, its `"card"` only
 /// where the seat may know it) for each of them but a target, and `"target"`
-/// for `Topic::Target`. A library choice (CR 701.23a) names its slot likewise.
+/// for `Topic::Target`. A source of damage that has ceased to exist (CR 609.7a) is
+/// written as it last was, with `"gone":1`; its `"o"` is the slot of the ability on the
+/// stack that refers to it. A library choice (CR 701.23a) names its slot likewise.
 pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
     if topic == Topic::Mana {
         let (slot, pip) = gx_core::control::cast::convoke::decode(n);
@@ -52,7 +55,25 @@ pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
         Topic::Library => u16::try_from(n).ok(),
         _ => None,
     };
-    if let Some(slot) = slot {
+    // CR 609.7a: a source of damage that has ceased to exist, by its last known information.
+    let gone = slot.filter(|_| topic == Topic::Permanent);
+    let gone = gone.and_then(|s| departed::shown(&f.g.regions_ref().into(), s).map(|d| (s, d)));
+    if let Some((slot, d)) = gone {
+        o.int("own", i64::from(d.owner));
+        o.obj_at("src");
+        o.int("o", i64::from(slot));
+        if d.card != 0 {
+            o.int("card", i64::from(d.card));
+            if d.face != 0 {
+                o.int("face", i64::from(d.face));
+            }
+            f.defs.saw(d.card);
+        }
+        o.int("own", i64::from(d.owner));
+        o.int("ctl", i64::from(d.controller));
+        o.int("gone", 1);
+        o.end_obj();
+    } else if let Some(slot) = slot {
         let own = EmitStore::regions(f.g)
             .slots
             .get(usize::from(slot))

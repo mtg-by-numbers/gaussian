@@ -243,7 +243,7 @@ impl<G: Layout> Game<G> {
                 };
                 // A milled card is a new object in the graveyard (CR 400.7j):
                 // its handle follows the card there.
-                let slot = self.live_slot(h).or_else(|| self.follow(h))?;
+                let slot = self.chosen_slot(h)?;
                 let c = code(class::CHOOSE, base + slot as u32);
                 Some([c, c])
             }

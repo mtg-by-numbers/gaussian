@@ -29,6 +29,7 @@ files! {
     deal_concede = "deal_concede.rs",
     decl_order = "decl_order.rs",
     decl_order_block = "decl_order_block.rs",
+    departed_source = "departed_source.rs",
     face_down_wire = "face_down_wire.rs",
     fx_session = "fx_session.rs",
     hello_deadline = "hello_deadline.rs",

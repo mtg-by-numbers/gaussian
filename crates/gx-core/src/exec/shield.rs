@@ -70,7 +70,9 @@ impl Exec<'_> {
         let Some(chosen) = self.val(routine, b, pc, op)? else {
             return Ok(());
         };
-        if live(g, chosen).is_none() {
+        // CR 609.7a: an ability on the stack stands for its source that is gone.
+        let departed = crate::control::choose::departed::named(g, chosen);
+        if departed.is_none() && live(g, chosen).is_none() {
             return Ok(());
         }
         let ctl = self
@@ -80,7 +82,7 @@ impl Exec<'_> {
             .map_or(0, |&s| s as u8);
         let sh = Shield {
             recipient,
-            source: chosen,
+            source: departed.unwrap_or(chosen),
             remaining: crate::replace::SHIELD_ALL,
             source_filter: if any_recip {
                 filter::SHIELD_SOURCE_ANY

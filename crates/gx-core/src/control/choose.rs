@@ -62,6 +62,7 @@ use gx_view::derive::{Buffer, ViewId};
 // `DAMAGE`, `PLAYER`), and the kind table itself (`kind`).
 mod chosen;
 mod damage;
+pub mod departed;
 pub(super) mod discard;
 mod flow;
 pub mod kind;

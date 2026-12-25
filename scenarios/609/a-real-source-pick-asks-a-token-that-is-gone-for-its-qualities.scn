@@ -1,0 +1,53 @@
+# Real cards. p1 sacrifices a red token that is no artifact for its own ability. p2 may
+# choose an artifact source, and later a red one. The token is judged as it last existed
+# (CR 608.2h, 609.7a): it is no choice for the first, and it is one for the second.
+scenario a-real-source-pick-asks-a-token-that-is-gone-for-its-qualities
+cites 609.7a 608.2h
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage prevent token oracle
+def "Small Bomb" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Artifact Circle" oracle 2e61e9c0-a2b9-4a24-8cb0-5160accce183
+def "Red Circle" oracle df2738fe-9cd1-4347-8808-105fcfde1190
+
+[setup]
+card p1 battlefield "Small Bomb" as @bomb token
+card p2 battlefield "Artifact Circle" as @metal
+card p2 battlefield "Red Circle" as @red
+mana p2 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bomb target p2
+p1 pass
+p2 activate @metal
+p2 pass
+p1 pass
+
+[expect]
+stale @bomb
+decision p1 priority
+stack 1
+
+[actions]
+p1 pass
+p2 activate @red
+p2 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @bomb
+
+[actions]
+p2 choose @bomb
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+life p2 20

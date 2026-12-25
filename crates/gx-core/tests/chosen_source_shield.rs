@@ -20,7 +20,7 @@ use gx_ir::filter::{CardType, Colour, Filter, PlayerRef, PlayerSet};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{SHIELD_ONCE_SOURCE, SHIELD_ONCE_SOURCE_ANY, assemble};
 use gx_prog::spell::{Spell, Timing};
-use gx_state::event::{Event, EventKind as K, emit, emit::shield_flag};
+use gx_state::event::{Event, EventKind as K, emit, emit::shield_flag, push_ability};
 use gx_state::journal::NoJournal as J;
 use gx_state::rng::{Rng, Xoshiro256};
 use gx_state::scratch::n4::Scratch;
@@ -118,6 +118,26 @@ impl Fix {
         let ev = Event::zone_move(0, u32::from(s), dst, Cause::Create)
             .with_b(u32::from(card) | (u32::from(own) << 24));
         emit::<J, (), St>(&mut self.g, &mut self.d, &mut (), &ev, &[]).unwrap()
+    }
+    /// An activated ability of `src` on the stack.
+    fn ability(&mut self, src: ObjRef) -> ObjRef {
+        let slot = self.g.header.slot_high;
+        let ev = Event::new(K::PushAbility, 1)
+            .with_seat(1)
+            .with_a(u32::from(slot))
+            .with_b(src.to_u32())
+            .with_c(1)
+            .with_flags(push_ability::ACTIVATED_FLAG);
+        emit::<J, (), St>(&mut self.g, &mut self.d, &mut (), &ev, &[]).unwrap();
+        self.g.obj(slot).unwrap()
+    }
+    /// `o` is destroyed.
+    fn leave(&mut self, o: ObjRef) {
+        let to = pack_dest(zone::graveyard(1), Pos::Top);
+        let mv = Event::zone_move(0, o.to_u32(), to, Cause::Destroy);
+        let mut pcx = PullCx::new(&self.prog, &mut *self.x);
+        act::act::<J, (), St>(&mut self.g, &mut self.d, &mut (), &mut pcx, &[mv], &[], &[])
+            .unwrap();
     }
     fn run(&mut self, ctl: u8, r0: u32, r1: u32, asm: &str) {
         let (mut ops, mut st, mut pl) = ([Op::ZERO; 16], [Event::ZERO; 16], [0u16; 64]);
@@ -297,6 +317,16 @@ fn compiled_prevent_next_from_chosen_source_offers_all_source_zones() {
     let red_cmd = f.spawn(RED_BEAR, cmd, 1);
     let red_hand = f.spawn(RED_BEAR, hand, 0);
     let red_gy = f.spawn(RED_BEAR, gy, 1);
+    // CR 609.7a, 111.7, 608.2h: a token that is gone is one source, however many abilities
+    // on the stack name it, and is asked for the colour it had.
+    let [gone_red, gone_blue] = [RED_BEAR, BLUE_BEAR].map(|c| {
+        let token = f.spawn(c, bf, 1);
+        f.g.slots[token.slot as usize].status |= status::TOKEN;
+        let of_it = [(); 2].map(|()| f.ability(token));
+        f.leave(token);
+        of_it
+    });
+    let under = f.g.zones[usize::from(zone::stack(n4::N))].len;
     let ward = f.spawn(WARD, hand, 0);
 
     let mut out = f.cast_ward(ward);
@@ -321,6 +351,8 @@ fn compiled_prevent_next_from_chosen_source_offers_all_source_zones() {
             .iter()
             .all(|&o| !offered.contains(&ch(o)))
     );
+    let count = |of: [ObjRef; 2]| of.iter().filter(|&&o| offered.contains(&ch(o))).count();
+    assert_eq!([count(gone_red), count(gone_blue)], [1, 0]);
 
     assert!(matches!(
         f.pick(&choose, ch(red_stack)),
@@ -345,7 +377,7 @@ fn compiled_prevent_next_from_chosen_source_offers_all_source_zones() {
     let mut out2 = f.cast_ward(ward2);
     while let Outcome::Decision(dec) = out2 {
         assert_eq!(dec.kind, DK::Priority);
-        if f.g.zones[usize::from(zone::stack(n4::N))].len == 2 {
+        if f.g.zones[usize::from(zone::stack(n4::N))].len == under {
             break;
         }
         out2 = f.pick(&dec, code(class::PASS, 0));

@@ -314,7 +314,7 @@ fn asks_defender(ops: &[gx_prog::op::d02_ir_program_filters::Op], at: usize) -> 
 /// referred to by an object on the stack, by a replacement or prevention effect
 /// waiting to apply, or by a delayed triggered ability waiting to trigger ...
 /// even if that object is no longer in the zone"): the `stack_source` of an
-/// ability on the stack whose incarnation has moved on (its card, not what took a freed slot), each target of a spell
+/// ability on the stack (its card, wherever it is, not what took a freed slot), each target of a spell
 /// or ability on the stack, the source a "next time" shield names, and the
 /// object or the objects a delayed trigger names, while it waits and once it is on
 /// the stack. An "until" return is no trigger (CR 610.3), so what it returns is no
@@ -326,11 +326,14 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
     let src = stack.clone().filter_map(|a| {
         let live = a.stack_source != 0 && a.stack_source != gx_state::event::emit::SOURCELESS;
         let o = gx_state::store::ObjRef::from_u32(a.stack_source);
-        let moved = live
+        // Engine point (CR 609.7a): wrong, a card still where its ability was activated, such as in a
+        // graveyard, is not offered.
+        let stayed = !gx_state::mutant::on("source-pick-forgets-a-card-that-stayed");
+        let refers = live
             && r.slots.get(usize::from(o.slot)).is_some_and(|s| {
-                there(s) && s.incarnation != o.incarnation && !another(s, o.incarnation)
+                there(s) && (stayed || s.incarnation != o.incarnation) && !another(s, o.incarnation)
             });
-        moved.then_some(usize::from(o.slot))
+        refers.then_some(usize::from(o.slot))
     });
     let targets = stack.flat_map(|a| {
         let (first, k) = gx_state::event::stack_word::run(a.targets_at).unwrap_or((0, 0));
