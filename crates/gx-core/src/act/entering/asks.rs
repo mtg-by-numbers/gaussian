@@ -7,8 +7,9 @@
 //! for the answers ([`chosen::own_asked`]). With no other effect they are staged with the batch and
 //! asked where they always were: a counter's choice before phase 1, any other after it.
 //!
-//! Devour, amplify, tribute and "may enter as a copy" ask more than one question and stay outside
-//! the order (`own::pick_marks`, `copying`; #7134).
+//! "May enter as a copy" is applied before every other effect (CR 616.1c); what the copied card does
+//! itself is then in the order like a printed card's (`copying`). Devour, amplify and tribute are asked
+//! before the order (`own::pick_marks`), which is one of the orders the rule allows.
 
 use gx_prog::enter::{Entry, flags};
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -151,8 +152,8 @@ pub(super) fn along(
 }
 
 /// Whether another replacement effect applies to the move at row `i`, so that the object's own
-/// choice waits for the order (CR 616.1, 616.1e). `defer` is the batch's answer, read once; a copy
-/// answered before phase 1 holds `Some(false)`.
+/// choice waits for the order (CR 616.1, 616.1e). `defer` is the batch's answer, read once, or for a
+/// copy the answer of `copying`.
 #[cold]
 #[inline(never)]
 pub(super) fn beside<G: EmitStore + Source>(
@@ -202,7 +203,7 @@ where
 /// token counts only when it is the one asked about.
 #[cold]
 #[inline(never)]
-fn meets_other<G: EmitStore + Source>(
+pub(super) fn meets_other<G: EmitStore + Source>(
     (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
     rows: &Rows<'_>,
     span: core::ops::Range<usize>,

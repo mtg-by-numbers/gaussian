@@ -107,6 +107,33 @@ p3 pass
 p4 pass
 ";
 
+/// A land that enters tapped as a copy of a land that asks for a reveal, beside "lands you control enter
+/// untapped" and "permanents enter tapped".
+const COPIED: &str = "scenario copied-choice-in-the-middle
+cites 616.1c
+source cr-rule 616.1c
+seats 4
+format commander
+def \"Stand-in Land\" oracle 458d2b12-f578-4392-98d3-c3bc83f316c4
+def \"Stand-in Scout\" oracle e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2
+def \"Stand-in Still\" oracle 2c24b7c3-7c90-4109-a4aa-d9cae6febf34
+def \"Stand-in Mirror\" oracle 4001b868-ada1-43f4-92e2-27ab0e80c913
+def \"Blue Shore\" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield \"Stand-in Scout\" as @scout
+card p2 battlefield \"Stand-in Still\" as @still
+card p2 battlefield \"Stand-in Land\" as @town
+card p1 hand \"Stand-in Mirror\" as @land
+card p1 hand \"Blue Shore\" as @shore
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+p1 choose @town
+";
+
 /// The token's own words in the order: the option after every other effect (`replace::OWN_ENTRY`).
 const OWN: &str = "p1 choose 320";
 
@@ -359,6 +386,38 @@ fn a_colour_and_a_tokens_own_words_are_undone_forked_and_saved() {
         walk(&mut e, lines);
         assert_eq!(token_tapped(&mut e), tapped, "{lines:?}");
     }
+}
+
+/// CR 616.1c, 616.1e, 616.1f, 707.5: what a copied land asks as the copy enters is in the order of the other
+/// effects, at each of them the game is undone, forked and saved, and a player may leave.
+#[test]
+fn a_copied_lands_reveal_is_undone_forked_and_saved() {
+    let (scout, still, own) = ("p1 choose @scout", "p1 choose @still", "p1 choose @land");
+    for (lines, tapped) in [
+        (&[own, "p1 choose 1", still][..], false),
+        (&[own, "p1 choose 1", scout], true),
+        (&[scout, own, "p1 choose 1"], true),
+        (&[still, own, "p1 choose 0"], false),
+        (&[still, scout, "p1 choose 1"], true),
+    ] {
+        let Some(mut e) = start(COPIED) else { return };
+        walk(&mut e, lines);
+        entered(&mut e, "land", tapped);
+    }
+    let Some(mut e) = start(COPIED) else { return };
+    act(&mut e, scout).expect("the first effect");
+    act(&mut e, own).expect("the copied land's own");
+    act(&mut e, "p3 concede").expect("a bystander leaves");
+    act(&mut e, "p1 choose 1").expect("the reveal is asked again");
+    entered(&mut e, "land", true);
+
+    // A game saved before the copied card's own words were part of the order goes on as it did.
+    let Some(mut e) = start_before(COPIED, M::CopiedEntryGoesFirst) else {
+        return;
+    };
+    assert!(act(&mut e, own).is_err(), "no new option");
+    act(&mut e, still).expect("the order");
+    entered(&mut e, "land", false);
 }
 
 /// Whether the token on the battlefield is tapped.

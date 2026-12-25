@@ -12,6 +12,8 @@ group! {
     OwnEntryChoiceForgetsApplied,
     /// What a created token does itself as it enters is applied before the other effects, unasked (wrong, CR 616.1e).
     TokenEntryGoesFirst,
+    /// What a copied card does itself as the copy enters is applied before the other effects, unasked (wrong, CR 616.1e).
+    CopiedEntryGoesFirst,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -19,6 +21,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OwnEntryChoiceAlwaysLast, "own-entry-choice-always-last"),
     (M::OwnEntryChoiceForgetsApplied, "own-entry-choice-forgets-applied"),
     (M::TokenEntryGoesFirst, "token-entry-goes-first"),
+    (M::CopiedEntryGoesFirst, "copied-entry-goes-first"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -51,6 +54,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "each-doubled-token-orders-its-own-enters-tapped",
         ],
     ),
+    (
+        M::CopiedEntryGoesFirst,
+        &["616.1f"],
+        &[
+            "a-copied-land-declined-to-reveal-for-after-the-other-effect-stays-tapped",
+            "a-copied-land-declined-to-reveal-for-before-the-other-effect-enters-untapped",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -58,4 +69,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OwnEntryChoiceAlwaysLast, "gx-core::act::entering"),
     (M::OwnEntryChoiceForgetsApplied, "gx-core::control::replace"),
     (M::TokenEntryGoesFirst, "gx-core::act::entering"),
+    (M::CopiedEntryGoesFirst, "gx-core::act::entering"),
 ];

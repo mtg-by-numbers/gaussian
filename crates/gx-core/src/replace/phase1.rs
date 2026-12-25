@@ -418,6 +418,7 @@ where
             return Ok(Some(c));
         }
     }
+    crate::act::entering::copying::settled(rows);
     rows.result &= !(result::OWN_DEFERRED | result::OWN_APPLIED);
     Ok(None)
 }

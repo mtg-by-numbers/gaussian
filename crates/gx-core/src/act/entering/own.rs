@@ -431,7 +431,7 @@ where
 }
 
 /// The move `ev` onto the battlefield, tapped (CR 614.1d).
-fn entered_tapped(ev: &Event) -> Event {
+pub(super) fn entered_tapped(ev: &Event) -> Event {
     if ev.cause == Cause::Create as u8 {
         ev.with_flags(ev.flags() | enter_face::CREATE_TAPPED)
     } else {
@@ -468,18 +468,24 @@ where
     let rs = rows.rows();
     let create = ev.cause == Cause::Create as u8;
     let whole = create && (rows.entered == Rows::ALL || super::late::with_batch(rows, &ev));
-    let Some((si, Some(e))) = (!whole)
+    let Some((si, Some(mut e))) = (!whole)
         .then(|| entering_move(g, pcx.prog, rs, &ev, true, false))
         .flatten()
     else {
         return Ok(false);
     };
+    if asks_copy(Some(e), &ev) {
+        // What enters as a copy does what the copied card says (CR 616.1c, 707.5).
+        match super::copying::waiting(pcx.prog, rs, &ev) {
+            Some(copied) => e = copied,
+            None => return Ok(false),
+        }
+    }
     let down = (!create)
         .then(|| super::face_down_profile(rs, &ev))
         .flatten();
     let mf = super::meld::face(rs, &ev);
-    if asks_copy(Some(e), &ev)
-        || (down.is_some() && !super::face_down_entry_kept())
+    if (down.is_some() && !super::face_down_entry_kept())
         || super::remove_all::check(g, d, pcx, (si, mf, 0), &ev)?
     {
         return Ok(false);
@@ -504,7 +510,9 @@ where
     let has = tap || acc[0].1 != 0 || !asks.none();
     if apply && has {
         // Right after the move and what belongs to it.
-        let own = |r: &&Event| super::meld::is_child_after_move(r) && r.a == me;
+        let own = |r: &&Event| {
+            super::meld::is_child_after_move(r) && r.a == me || r.kind == K::CeAdd as u8
+        };
         let at = cursor + 1;
         let at = at + rows.rows().iter().skip(at).take_while(own).count();
         asks.stage(g, rows, (at, ev.batch, me), &mut acc)?;
@@ -533,6 +541,7 @@ fn merge_own_counters<G: EmitStore + ?Sized>(
     let mut at = cursor + 1;
     let is_child = |r: &Event| {
         r.kind == K::Reveal as u8
+            || r.kind == K::CeAdd as u8
             || (r.a == me
                 && (super::meld::is_child_after_move(r)
                     || chosen::is_mark(r)
