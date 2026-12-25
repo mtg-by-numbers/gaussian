@@ -1,0 +1,38 @@
+# CR 400.7j, 608.2h: a creature that an enchantment (Oracle id
+# 087f9ad7-e74f-40e2-8102-1ed2925d0418) exiles as it is sacrificed was paid all
+# the same: the counter comes (Oracle id cd2a87c4-d1c3-4a9e-b2df-e6fe251421c4).
+scenario a-real-paid-creature-exiled-as-it-is-paid-still-counts
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Mist Shape" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+def "Grave Ban" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Night Lord" oracle cd2a87c4-d1c3-4a9e-b2df-e6fe251421c4
+
+[setup]
+card p1 battlefield "Night Lord" as @lord
+card p1 battlefield "Mist Shape" as @shape
+card p2 battlefield "Grave Ban"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @lord sacrifice @shape
+
+[expect]
+zone @shape exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @lord +1/+1 1

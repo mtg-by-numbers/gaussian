@@ -81,7 +81,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.80c | Wither: functions from any zone | `DEAL_DAMAGE` reads `chars` in any zone | `op` | follows (`a-wither-source-in-a-graveyard-deals-counters`); gx follows (1 scn) |
 | 702.80d | Wither: redundant instances | sig bit, instances `redundant` | `compile` | follows (`wither-twice-deals-minus-counters`); gx follows (1 scn) |
 | 702.90-702.90a | Infect: a static ability | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (1 scn) |
-| 702.90b-702.90e | Infect: -1/-1 counters on creatures, poison on players, from any zone, LKI | `DEAL_DAMAGE` results stage (120.3b, 120.3d) | `op` | follows; gx follows (4 scn) |
+| 702.90b-702.90e | Infect: -1/-1 counters on creatures, poison on players, from any zone, LKI | `DEAL_DAMAGE` results stage (120.3b, 120.3d); the counters on a creature are put by the source's last controller (`counters-from-a-stolen-infect-source-are-put-by-its-last-controller`, wrong engine `DamageCountersNameNoPutter`) | `op` | follows; gx follows (4 scn) |
 | 702.90f | Infect: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
 
 ## How the reference engines do it

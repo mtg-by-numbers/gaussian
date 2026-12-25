@@ -202,8 +202,17 @@ fn line_fixed(
     if *set == ObjSet::One(ObjRef::Source) {
         return source(players, t);
     }
-    if *set == ObjSet::Held && *players == PlayerSet::One(PlayerRef::You) && t.held {
-        return super::sacrifice_special::held_sacrifice(c, t);
+    if *set == ObjSet::Held && t.held {
+        match players {
+            PlayerSet::One(PlayerRef::You) => {
+                return super::sacrifice_special::held_sacrifice(c, t);
+            }
+            // CR 701.21a: "its controller sacrifices it", whoever that is now.
+            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::EventSubject)) => {
+                return super::sacrifice_special::held_sacrifice_own(c, t);
+            }
+            _ => {}
+        }
     }
     if matches!(
         (set, players),
@@ -667,7 +676,7 @@ pub(super) fn move_this_way(
     record_this_way(t);
     super::look_back::arrived(tested, reg, t)?;
     super::mill_this_way::note_target_move(s, reg, c, t)?;
-    Ok(())
+    super::linked::moved(reg, zone, t)
 }
 
 /// The set register effect `k` left, when nothing since has changed it.
@@ -704,6 +713,10 @@ pub(super) fn count_this_way(k: u8, t: &mut Text<'_>) -> Result<String, Refusal>
     // Scenario mutant: the moved set is read as empty, as when the move kept no set.
     if crate::toggle::on("moved-count-reads-empty") {
         return Ok("#0".into());
+    }
+    // Scenario mutant: the sacrifice nobody could make counts as made.
+    if crate::toggle::on("moved-count-never-none") {
+        return Ok("#1".into());
     }
     let d = t.reg()?;
     t.lines.push(format!("COUNT_SET r{d}, s{reg}, #0"));

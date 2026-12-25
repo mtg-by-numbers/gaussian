@@ -21,6 +21,7 @@
 //! An `op` naming several objects runs as one event batch. Verbs `control`
 //! has no frame for, and ops `exec` does not run, are [`Refusal::NotImpl`].
 
+pub mod acted;
 mod ask;
 mod combat;
 mod commander;
@@ -31,6 +32,8 @@ mod ext;
 mod flags;
 mod flex;
 mod follow;
+#[cfg(debug_assertions)]
+mod lists;
 mod may;
 mod meld;
 mod mutant;
@@ -96,6 +99,9 @@ pub trait Layout:
     fn fresh() -> Box<Self>;
     /// A boxed zero `derived`.
     fn fresh_derived() -> Box<Self::Derived>;
+    /// Copies a whole `derived`.
+    #[cfg(debug_assertions)]
+    fn copy_derived(from: &Self::Derived, to: &mut Self::Derived);
     /// The `Scratch` the derive walk works in (D2).
     type Walk: gx_view::derive::Work + gx_core::control::CoreScratch;
     /// A boxed zero walk `Scratch`.
@@ -121,6 +127,10 @@ macro_rules! layout {
             }
             fn fresh_derived() -> Box<$m::Derived> {
                 Box::new($m::Derived::ZERO)
+            }
+            #[cfg(debug_assertions)]
+            fn copy_derived(from: &$m::Derived, to: &mut $m::Derived) {
+                *to = *from;
             }
             type Walk = gx_state::scratch::$m::Scratch;
             fn fresh_walk() -> Box<Self::Walk> {

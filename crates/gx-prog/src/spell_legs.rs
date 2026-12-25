@@ -8,31 +8,25 @@
 //! the cost is paid (CR 118.3, 602.2b), so its effect reads the source's
 //! last-known information (CR 608.2h).
 
-/// [`crate::spell::leg::SACRIFICE_OTHER_POWER`] that may take the source (CR 400.7j).
-pub const SACRIFICE_POWER: u8 = 24;
-/// [`SACRIFICE_POWER`] recording toughness instead (CR 400.7j, 208.1).
-pub const SACRIFICE_TOUGHNESS: u8 = 25;
-/// [`crate::spell::leg::SACRIFICE_OTHER_POWER`] recording toughness instead.
-pub const SACRIFICE_OTHER_TOUGHNESS: u8 = 26;
-/// [`SACRIFICE_POWER`] recording mana value instead (CR 202.3).
-pub const SACRIFICE_MANA_VALUE: u8 = 27;
-/// [`crate::spell::leg::MOVE`] of the ability's own source: it returns to its
-/// owner's hand as the cost is paid (CR 118.3, 602.2b, 400.3). One object and
-/// no filter, so no `Choose` decision; the source is gone before the ability
-/// resolves, which reads its last-known information (CR 608.2h).
-pub const MOVE_SELF: u8 = 28;
-/// [`MOVE_SELF`], to exile (CR 118.3, 406.2).
-pub const MOVE_SELF_EXILE: u8 = 29;
-/// `{Q}` (CR 107.6): untap the ability's own source as the cost is paid. Unpayable
-/// while the source is untapped (CR 602.2b, 118.3), and a summoning-sick creature
-/// without haste cannot pay it (CR 302.6). No decision is posed.
-pub const UNTAP_SELF: u8 = 31;
+/// Behold `n` objects that pass the filter (CR 701.4a): each a `Choose`
+/// decision over the permanents the activator controls and the cards in
+/// their hand; a chosen card in hand is revealed to every player, and
+/// nothing moves. The same object is never chosen twice for one leg.
+pub use crate::part::BEHOLD;
 /// Exile `n` cards from the activator's own graveyard as a cost (CR 118.3,
 /// 602.2b, 406.2): one `Choose` decision per card, each a card of that
 /// graveyard that passes the filter, whoever controls nothing (a card in a
 /// graveyard has no controller); the ability's own source is no candidate when
 /// the cost also takes it away.
-pub const EXILE_FROM_GRAVEYARD: u8 = 30;
+pub use crate::part::EXILE_FROM_GRAVEYARD;
+/// Exile `n` cards from the activator's own hand as a cost (CR 118.3, 602.2b,
+/// 406.2): one `Choose` decision per card, each a card of that hand that
+/// passes the filter.
+pub use crate::part::EXILE_FROM_HAND;
+/// Pay life equal to half the activator's life, rounded up (CR 119.4, 107.1a):
+/// read as the cost is paid, so a life total of 0 or less pays 0 (CR 119.4b).
+/// `n` unused.
+pub use crate::part::LIFE_HALF;
 /// A `-X` loyalty cost (CR 606.4, 107.3a): remove `n` times the announced X
 /// loyalty counters from the source (`n` is 1 for a printed `-X`). X is
 /// announced as the activation begins (CR 602.2b, 601.2b), so that the
@@ -40,30 +34,17 @@ pub const EXILE_FROM_GRAVEYARD: u8 = 30;
 /// effect reads the same X; the leg carries
 /// [`crate::spell::leg::LOYALTY_REMOVE`]'s timing and once-per-turn limit
 /// (CR 606.3).
-pub const LOYALTY_REMOVE_X: u8 = 32;
-/// Behold `n` objects that pass the filter (CR 701.4a): each a `Choose`
-/// decision over the permanents the activator controls and the cards in
-/// their hand; a chosen card in hand is revealed to every player, and
-/// nothing moves. The same object is never chosen twice for one leg.
-pub const BEHOLD: u8 = 33;
-/// Pay life equal to half the activator's life, rounded up (CR 119.4, 107.1a):
-/// read as the cost is paid, so a life total of 0 or less pays 0 (CR 119.4b).
-/// `n` unused.
-pub const LIFE_HALF: u8 = 34;
+pub use crate::part::LOYALTY_REMOVE_X;
+/// [`crate::spell::leg::MOVE`] of the ability's own source: it returns to its
+/// owner's hand as the cost is paid (CR 118.3, 602.2b, 400.3). One object and
+/// no filter, so no `Choose` decision; the source is gone before the ability
+/// resolves, which reads its last-known information (CR 608.2h).
+pub use crate::part::MOVE_SELF;
+/// [`MOVE_SELF`], to exile (CR 118.3, 406.2).
+pub use crate::part::MOVE_SELF_EXILE;
 /// Activate only once (CR 602.5b): tracked per object and ability for the
 /// object's life (CR 400.7), so a later turn does not free it. `n` unused.
-pub const ONCE_EVER: u8 = 35;
-/// [`crate::spell::leg::SACRIFICE_OTHER_POWER`] recording mana value instead
-/// (CR 400.7j, 202.3, 109.2).
-pub const SACRIFICE_OTHER_MANA_VALUE: u8 = 36;
-/// Return `n` cards from the activator's own graveyard to their owner's hand
-/// as a cost (CR 118.3, 602.2b, 400.3): one `Choose` decision per card, each
-/// a card of that graveyard that passes the filter.
-pub const RETURN_FROM_GRAVEYARD: u8 = 37;
-/// Exile `n` cards from the activator's own hand as a cost (CR 118.3, 602.2b,
-/// 406.2): one `Choose` decision per card, each a card of that hand that
-/// passes the filter.
-pub const EXILE_FROM_HAND: u8 = 38;
+pub use crate::part::ONCE_EVER;
 /// Not a part to pay: it marks that the effect reads the object the leg of kind
 /// `n >> 8` paid, as the number `n & 0xFF` (a [`crate::filter::prop`] code), and
 /// the engine writes that number into the ability's X as the object is paid
@@ -72,7 +53,26 @@ pub const EXILE_FROM_HAND: u8 = 38;
 /// leg paid is the one chosen leg of that kind in the cost. With [`SECOND`]
 /// set in the code the number goes into word 0 of the activation's choice run
 /// instead of X: a second number of the same object (CR 602.2b).
-pub const RECORD_PAID: u8 = 40;
+pub use crate::part::RECORD_PAID;
+/// Return `n` cards from the activator's own graveyard to their owner's hand
+/// as a cost (CR 118.3, 602.2b, 400.3): one `Choose` decision per card, each
+/// a card of that graveyard that passes the filter.
+pub use crate::part::RETURN_FROM_GRAVEYARD;
+/// [`SACRIFICE_POWER`] recording mana value instead (CR 202.3).
+pub use crate::part::SACRIFICE_MANA_VALUE;
+/// [`crate::spell::leg::SACRIFICE_OTHER_POWER`] recording mana value instead
+/// (CR 400.7j, 202.3, 109.2).
+pub use crate::part::SACRIFICE_OTHER_MANA_VALUE;
+/// [`crate::spell::leg::SACRIFICE_OTHER_POWER`] recording toughness instead.
+pub use crate::part::SACRIFICE_OTHER_TOUGHNESS;
+/// [`crate::spell::leg::SACRIFICE_OTHER_POWER`] that may take the source (CR 400.7j).
+pub use crate::part::SACRIFICE_POWER;
+/// [`SACRIFICE_POWER`] recording toughness instead (CR 400.7j, 208.1).
+pub use crate::part::SACRIFICE_TOUGHNESS;
+/// `{Q}` (CR 107.6): untap the ability's own source as the cost is paid. Unpayable
+/// while the source is untapped (CR 602.2b, 118.3), and a summoning-sick creature
+/// without haste cannot pay it (CR 302.6). No decision is posed.
+pub use crate::part::UNTAP_SELF;
 /// The flag bit of a [`RECORD_PAID`] code: write the number into choice word 0.
 pub const SECOND: u8 = 0x80;
 /// The flag bit of a [`RECORD_PAID`] code: write the paid object itself into
@@ -88,10 +88,9 @@ pub const BECAME: u8 = 0x20;
 /// The whole code of a [`RECORD_PAID`] casting record whose spell effect tests
 /// the paid object against `alt.filter` before it moves (CR 400.7j, 608.2h):
 /// writes `1` into the spell's X when the object passes `alt.filter`, else `0`.
+/// On an activated ability each such leg writes one bit of X, the first the
+/// lowest, by the leg's own filter.
 pub const MATCHES: u8 = 0x10;
-/// Discards every card of the activator's hand at once as a cost, in one
-/// batch, asking nothing; an empty hand pays it (CR 118.3, 701.9a, 602.2b).
-pub const DISCARD_HAND: u8 = 41;
 /// Never paid: activate only if some permanent passing the filter (the
 /// controller read from the filter against the activator) has a mana ability
 /// that could add mana of type `n` (a `mana` type nibble, W U B R G C = 0..5),
@@ -103,24 +102,27 @@ pub const DISCARD_HAND: u8 = 41;
 /// could add any type whose bit (`1 << type`) is set in the low bits of `n`,
 /// and its body adds no mana (CR 106.7: "there's no type of mana it could
 /// produce"; the activation is still legal).
-pub const COULD_PRODUCE: u8 = 42;
+pub use crate::part::COULD_PRODUCE;
+/// Discards every card of the activator's hand at once as a cost, in one
+/// batch, asking nothing; an empty hand pays it (CR 118.3, 701.9a, 602.2b).
+pub use crate::part::DISCARD_HAND;
 /// The bit of a [`COULD_PRODUCE`] leg's `n` that turns it into the "none of
 /// these types" twin; the low bits are a set of mana types, one bit each.
 pub const COULD_NONE: u16 = 0x100;
-/// Tap as many untapped permanents of the filter as the announced X (CR 602.2b,
-/// 107.3a), which no mana symbol shows. `n` is how many each X taps (1); the
-/// cost stage pays it as the [`crate::spell::leg::TAP_UNTAPPED`] leg of `n` times X.
-pub const TAP_UNTAPPED_X: u8 = 43;
 /// Never paid: activate only if the activator controls permanents passing the
 /// filter whose total power is at least `n` (CR 602.5b, 208.1); a negative
 /// power lowers the total (CR 107.1b).
-pub const REQUIRES_POWER_SUM: u8 = 44;
+pub use crate::part::REQUIRES_POWER_SUM;
 /// Never paid: activate only if the activator controls permanents passing the
 /// filter that show at least `n` different powers (CR 602.5b, 208.1).
-pub const REQUIRES_POWERS: u8 = 45;
+pub use crate::part::REQUIRES_POWERS;
 /// Never paid: activate only if the activator's graveyard holds at least `n`
 /// cards passing the filter (CR 602.5b, 404.1).
-pub const REQUIRES_YARD: u8 = 46;
+pub use crate::part::REQUIRES_YARD;
+/// Tap as many untapped permanents of the filter as the announced X (CR 602.2b,
+/// 107.3a), which no mana symbol shows. `n` is how many each X taps (1); the
+/// cost stage pays it as the [`crate::spell::leg::TAP_UNTAPPED`] leg of `n` times X.
+pub use crate::part::TAP_UNTAPPED_X;
 /// The bit of a [`REQUIRES_YARD`] leg's `n` that counts the different card
 /// types among the activator's graveyard cards passing the filter, at least
 /// `n & 0xFF` of them, not the cards (delirium; CR 602.5b, 205.2a).
@@ -159,94 +161,94 @@ pub const HOST_MATCHES: u16 = 0x0004;
 /// ability, not the [`MAX_PER_TURN_N`] marks of a fixed most, so the count is
 /// not capped.
 pub const MAX_PER_COUNT: u16 = 0x8000;
-/// Pays `n` energy as a cost: removes that many energy counters from the
-/// activator, a payment that cannot be made in full is never offered (CR 107.14,
-/// 118.3, 602.2b).
-pub const PAY_ENERGY: u8 = 47;
-/// Sacrifice as many permanents of the filter as the announced X (CR 602.2b,
-/// 107.3a, 701.21a), which no mana symbol shows. `n` is how many each X
-/// sacrifices (1); the cost stage pays it as the [`crate::spell::leg::SACRIFICE`]
-/// leg of `n` times X.
-pub const SACRIFICE_X: u8 = 48;
-/// Collect evidence `n`: exile any number of cards from the activator's
-/// graveyard whose total mana value is `n` or more (CR 701.59a); never offered
-/// unless the graveyard's cards total that much (CR 701.59b).
-pub const COLLECT_EVIDENCE: u8 = 49;
 /// Blight `n` as a cost (CR 701.68a): one `Choose` decision over the
 /// creatures the activator controls, the chosen one gaining `n` -1/-1 counters
 /// at once. `n` is the counters, never the picks (one creature): see
 /// `picks`.
-pub const BLIGHT: u8 = 50;
+pub use crate::part::BLIGHT;
+/// Collect evidence `n`: exile any number of cards from the activator's
+/// graveyard whose total mana value is `n` or more (CR 701.59a); never offered
+/// unless the graveyard's cards total that much (CR 701.59b).
+pub use crate::part::COLLECT_EVIDENCE;
+/// Exert the source as a cost (CR 701.43a, 602.2b): no decision; it will not
+/// untap during its controller's next untap step, and "whenever you exert"
+/// triggers hear it (`gx-core` `activate::costs::exert`).
+pub use crate::part::EXERT_SELF;
 /// Forage as a cost (CR 701.61a): exile `n` (three) cards from the
 /// activator's graveyard, one `Choose` decision each, or sacrifice one
 /// permanent passing the filter (a Food) in one decision. Once a card is
 /// exiled only graveyard cards are offered; a graveyard card passes whatever
 /// the filter says, which only tests a permanent (CR 701.61a).
-pub const FORAGE: u8 = 51;
-/// Exert the source as a cost (CR 701.43a, 602.2b): no decision; it will not
-/// untap during its controller's next untap step, and "whenever you exert"
-/// triggers hear it (`gx-core` `activate::costs::exert`).
-pub const EXERT_SELF: u8 = 52;
+pub use crate::part::FORAGE;
+/// Activate no more than `n` times each turn (CR 602.5, 602.5b): tracked on
+/// the object and the ability, freed when the turn ends, and paid as the
+/// ability is activated by one more use. `n` is 1 to
+/// [`crate::spell_legs::MAX_PER_TURN_N`].
+pub use crate::part::MAX_PER_TURN;
+/// Pays `n` energy as a cost: removes that many energy counters from the
+/// activator, a payment that cannot be made in full is never offered (CR 107.14,
+/// 118.3, 602.2b).
+pub use crate::part::PAY_ENERGY;
 /// Remove counters from one permanent the activator controls and chooses, as a
 /// cost (CR 118.3, 602.2b, 122.8): one `Choose` decision over the permanents
 /// passing the filter that hold the counters. `n` is the amount in bits 0 to 7
 /// and the counter kind in bits 8 to 15 (`gx_prog::filter::atom::ANY_COUNTER`
 /// for any kind), as the source-counter legs pack them; one pick is all it owes.
-pub const REMOVE_COUNTERS_FROM: u8 = 53;
-/// Activate no more than `n` times each turn (CR 602.5, 602.5b): tracked on
-/// the object and the ability, freed when the turn ends, and paid as the
-/// ability is activated by one more use. `n` is 1 to
-/// [`crate::spell_legs::MAX_PER_TURN_N`].
-pub const MAX_PER_TURN: u8 = 54;
+pub use crate::part::REMOVE_COUNTERS_FROM;
+/// Sacrifice as many permanents of the filter as the announced X (CR 602.2b,
+/// 107.3a, 701.21a), which no mana symbol shows. `n` is how many each X
+/// sacrifices (1); the cost stage pays it as the [`crate::spell::leg::SACRIFICE`]
+/// leg of `n` times X.
+pub use crate::part::SACRIFICE_X;
 /// The most activations a [`MAX_PER_TURN`] leg counts (one engine mark id each).
 pub const MAX_PER_TURN_N: u16 = 8;
-/// Tap the permanent the source is attached to as a cost (CR 602.2b, 701.26a,
-/// 303.4): no decision, no summoning sickness test (CR 302.6); unpayable
-/// while the source is attached to nothing or the host is tapped, phased out
-/// or cannot be tapped (CR 614.17b). `n` unused.
-pub const TAP_HOST: u8 = 55;
-/// [`leg::TAP_POWER`] for saddle (CR 702.171a): any number of untapped creatures
-/// other than the source, total power `n` or more, each pick a `Choose`
-/// decision. Unlike crew's, its picks never take the "crews Vehicles as though
-/// its power were 2 greater" bonus (CR 702.122a), which is crew's alone.
-pub const TAP_POWER_SADDLE: u8 = 56;
 /// Pay `n` life for each unit of the amount a resolving payment reads as it is
 /// made (CR 118.12, 608.2c, 119.4): the count the payment's register holds
 /// (`exec::pay` `SCALE_AT`; `gx-compile` `routine::pay`), "you may pay life
 /// equal to its power". Only a resolving payment carries it. 0 pays nothing;
 /// an amount above the payer's life total cannot be paid (CR 119.4).
-pub const LIFE_VALUE: u8 = 57;
+pub use crate::part::LIFE_VALUE;
+/// Tap the permanent the source is attached to as a cost (CR 602.2b, 701.26a,
+/// 303.4): no decision, no summoning sickness test (CR 302.6); unpayable
+/// while the source is attached to nothing or the host is tapped, phased out
+/// or cannot be tapped (CR 614.17b). `n` unused.
+pub use crate::part::TAP_HOST;
+/// [`leg::TAP_POWER`] for saddle (CR 702.171a): any number of untapped creatures
+/// other than the source, total power `n` or more, each pick a `Choose`
+/// decision. Unlike crew's, its picks never take the "crews Vehicles as though
+/// its power were 2 greater" bonus (CR 702.122a), which is crew's alone.
+pub use crate::part::TAP_POWER_SADDLE;
 
 /// Pay life equal to the X the caster announces for a spell, though no `{X}`
 /// of its mana cost shows it (CR 107.3a, 601.2b, 119.4): an additional cost of
 /// a spell. Read at the cost stage as a [`crate::spell::leg::LIFE`] of that
 /// many; `n` unused.
-pub const LIFE_X: u8 = 57;
+pub const LIFE_X: u8 = LIFE_VALUE;
 
 /// Discard as many cards as the X the caster announces for a spell, though no
 /// `{X}` of its mana cost shows it (CR 107.3a, 601.2b, 701.9a): an additional
 /// cost of a spell. Read at the cost stage as a [`crate::spell::leg::DISCARD`]
 /// of that many; `n` unused, the filter the cards' own.
-pub const DISCARD_X: u8 = 58;
+pub use crate::part::DISCARD_X;
 
 /// Exile as many cards from the caster's graveyard as the announced X (CR
 /// 107.3a, 601.2b, 406.2): an additional cost of a spell. Read at the cost
 /// stage as an [`EXILE_FROM_GRAVEYARD`] of that many; `n` unused.
-pub const EXILE_GY_X: u8 = 59;
+pub use crate::part::EXILE_GY_X;
 
 /// Reveals every card in the caster's hand at once as a casting cost, asking
 /// nothing; an empty hand pays it (CR 118.3, 118.9, 601.2b, 701.16a).
-pub const REVEAL_HAND: u8 = 60;
+pub use crate::part::REVEAL_HAND;
 
 /// Put `n` cards from the activator's own hand on top of their owner's library
 /// as a cost (CR 118.3, 400.3, 602.2b): one `Choose` decision per card, each a
 /// card of that hand that passes the filter.
-pub const PUT_FROM_HAND_TOP: u8 = 61;
+pub use crate::part::PUT_FROM_HAND_TOP;
 
 /// Exile `n` objects as a cost, each a permanent the activator controls or a
 /// card in the activator's graveyard that passes the filter (CR 118.3, 602.2b,
 /// 406.2, 702.167a): craft's materials. One `Choose` decision per object.
-pub const CRAFT_EXILE: u8 = 62;
+pub use crate::part::CRAFT_EXILE;
 
 /// The mana cost of the ability's own source is part of the ability's mana
 /// cost (CR 118.6, 202.1, 602.2b): the granted-ability decode adds that face's
@@ -255,7 +257,7 @@ pub const CRAFT_EXILE: u8 = 62;
 /// 107.3g), its hybrid and Phyrexian symbols are announced as the ability's
 /// own (CR 107.4e, 107.4f), and a source with no mana cost cannot pay it (CR
 /// 118.6). Not paid at the cost stage; `n` unused.
-pub const MANA_COST_OF_SOURCE: u8 = 63;
+pub use crate::part::MANA_COST_OF_SOURCE;
 
 /// Never paid: activate only if some opponent of the activator still in the
 /// game passes the [`crate::spell::leg::REQUIRES_CONTROL`] test of the same `n`
@@ -263,11 +265,11 @@ pub const MANA_COST_OF_SOURCE: u8 = 63;
 /// 102.2, 800.4a): permanents they control, cards in their graveyard, a tally
 /// of theirs this turn, their turn. With [`OPP_POISON`] in `n` it tests their
 /// poison counters instead.
-pub const REQUIRES_OPPONENT: u8 = 64;
+pub use crate::part::REQUIRES_OPPONENT;
 /// Sacrifice every permanent the activator controls that passes the filter,
 /// all at once (CR 602.2b, 701.21a): nothing is chosen, so no `Choose`
 /// decision, and none at all pays it. `n` unused.
-pub const SACRIFICE_ALL: u8 = 65;
+pub use crate::part::SACRIFICE_ALL;
 /// With [`REQUIRES_OPPONENT`]: the opponent has at least `n & 0xFF` poison
 /// counters (CR 122.1f). The bit is `REQUIRES_CONTROL`'s max-speed mode, which
 /// no opponent leg carries; the filter is unused.

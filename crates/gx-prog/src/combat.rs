@@ -67,7 +67,8 @@ pub enum Kind {
     /// Creatures in scope that pass [`Check::who`] can block an additional
     /// `n` creatures each combat (CR 509.1a, "can block an
     /// additional creature"): `n` is the check's first pip byte
-    /// ([`Check::pips`]`[0]`, at least 1); several add.
+    /// ([`Check::pips`]`[0]`, at least 1; [`ANY_NUMBER`] is any number);
+    /// several add.
     BlockExtra = 13,
     /// Attackers in scope that pass [`Check::who`] can't be blocked except by
     /// `n` or more creatures (CR 509.1b, 702.111a): `n` is the check's first
@@ -78,7 +79,14 @@ pub enum Kind {
     /// +X/+0 until end of turn, X the tapped creature's power (CR 702.154a).
     /// [`Check::scope`] is [`Scope::SelfOnly`]; `pips[0]` is unused (0).
     MayEnlist = 15,
+    /// The creature assigns no combat damage (CR 510.1a): from a resolving
+    /// effect's one locked object only (`Program::effect_block`).
+    NoCombatDamage = 16,
 }
+
+/// The count of a [`Kind::BlockExtra`] check of a creature that can block any number of
+/// creatures (CR 509.1a).
+pub const ANY_NUMBER: u8 = u8::MAX;
 
 /// Which creatures or pairs a combat check applies to, relative to its source
 /// permanent's slot, attachment link and layer-2 controller.

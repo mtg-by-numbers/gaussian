@@ -1,0 +1,54 @@
+# An enchantment that lets its controller draw as many cards as +1/+1 counters they
+# put on a creature of theirs, once each turn (oracle id
+# 4ac94586-3ac7-4ade-af31-ad0d0e3ffc4a): two counters are two cards (CR 608.2h).
+# The spell's second creature gets two counters too; both abilities trigger, and
+# once the first draw is taken the second draws nothing (CR 603.2h).
+scenario a-real-counters-trigger-draws-as-many-cards-and-only-once-each-turn
+cites 603.2h 608.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger counter oracle multiplayer
+def "Deep Roots" oracle 4ac94586-3ac7-4ade-af31-ad0d0e3ffc4a
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twin Growth" oracle 54bfd255-cce6-4c67-8a18-2bc01400f4b6
+def "Green Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Deep Roots" as @roots
+card p1 battlefield "Field Hound" as @h1
+card p1 battlefield "Field Hound" as @h2
+card p1 hand "Twin Growth" as @growth
+card p1 library "Field Hound" x 8
+card p1 battlefield "Green Glade" as @g1
+card p1 battlefield "Green Glade" as @g2
+card p1 battlefield "Green Glade" as @g3
+card p1 battlefield "Green Glade" as @g4
+card p1 battlefield "Green Glade" as @g5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 cast @growth target @h1 target @h2 pay @g1 pay @g2 pay @g3 pay @g4 pay @g5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+count p1 hand 2
+count p1 stack 0

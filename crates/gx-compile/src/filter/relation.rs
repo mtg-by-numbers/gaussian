@@ -66,6 +66,16 @@ pub(super) fn blocked_by(i: u8, neg: bool) -> Result<Lit, Refusal> {
     Ok(Lit::Atom(atom::BLOCKED_BY_TARGET, op, i16::from(i)))
 }
 
+/// "Blocking target `i`" (`neg`: "not blocking target `i`"): the `BLOCKING_TARGET`
+/// atom (CR 509.1g, 115.3, 608.2c).
+pub(super) fn blocking(i: u8, neg: bool) -> Result<Lit, Refusal> {
+    if usize::from(i) >= MAX_TARGET_REFS {
+        return Err("engine:filter blocking target".into());
+    }
+    let op = if neg { cmp::NE } else { cmp::EQ };
+    Ok(Lit::Atom(atom::BLOCKING_TARGET, op, i16::from(i)))
+}
+
 /// "Owned by target `i`", a player an earlier target chose (`neg`: "not owned
 /// by"): the `OWNER_TARGET_PLAYER` atom (CR 108.3, 115.1, 115.3).
 pub(super) fn owned_by_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
@@ -151,6 +161,7 @@ pub(crate) fn forward_ref(f: &Filter, k: usize) -> bool {
         Filter::SameObject(ObjRef::Target(i) | ObjRef::HostOfTarget(i))
         | Filter::AttachedTo(ObjRef::Target(i))
         | Filter::BlockedBy(ObjRef::Target(i))
+        | Filter::BlockingObject(ObjRef::Target(i))
         | Filter::SharesNameWith(ObjRef::Target(i))
         | Filter::SharesWith(_, ObjRef::Target(i)) => usize::from(*i) >= k,
         Filter::Owner(Relation::TargetPlayer(i))

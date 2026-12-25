@@ -115,6 +115,12 @@ pub enum Op {
     AddTypes(u32),
     /// Layer 4: the card types become these (CR 613.1d).
     SetTypes(u16),
+    /// Layer 4: removes these card types (bits 0 to 15) and supertypes (16 to 23) (CR 613.1d, 205.1a).
+    RemoveTypes(u32),
+    /// Layer 4: removes these subtype ids, 16 bits each (CR 613.1d, 205.1a).
+    RemoveSubtypes(u64),
+    /// Layer 7d: power and toughness are switched (CR 613.4d).
+    Switch,
     /// Layer 5: adds these colours, WUBRG bits 0 to 4, or [`crate::cda::CHOSEN_COLOUR`] (CR 613.1e).
     AddColors(u8),
     /// Layer 5: sets colours; none is colourless, [`crate::cda::CHOSEN_COLOUR`] reads the mark (CR 613.1e).
@@ -183,6 +189,8 @@ pub enum Op {
     AddTypesLinked(u8),
     /// A part of an effect's Ring-bearer designation (CR 701.54a, 701.54c).
     RingBearer(crate::rule::Ring),
+    /// A part of a suspect designation (CR 701.60c).
+    Suspect(crate::rule::Suspect),
 }
 
 /// One layer part of a static.
@@ -294,17 +302,12 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
 }
 
 /// Whether every change is a rules-layer part (`Op::Rule`, CR 613.11) or a
-/// blocker-rule check (`BlockedBy`, `MaxBlockers`, `MinBlockers`, `CantBlock`).
+/// blocker-rule check (`BlockedBy`, `MaxBlockers`, `MinBlockers`, `BlockExtra`, `CantBlock`).
 fn all_rules(s: &StaticAbility) -> bool {
     !s.changes.is_empty()
         && s.changes.iter().all(|c| {
-            matches!(
-                c,
-                Change::BlockedBy(_)
-                    | Change::MaxBlockers(_)
-                    | Change::MinBlockers(_)
-                    | Change::CantBlock(_)
-            ) || matches!(c, Change::Rule(x)
+            crate::combat::is_blocker_change(c)
+                || matches!(c, Change::Rule(x)
                     if !crate::player_rule::is_seat_rule(x) && !crate::combat::is_tax(x))
         })
 }
@@ -335,6 +338,7 @@ fn blocker_check(
         Change::BlockedBy(f) => crate::combat::blocked_by(f, &s.scope, st),
         Change::MaxBlockers(n) => crate::combat::max_blockers(*n, &s.scope, st),
         Change::MinBlockers(n) => crate::combat::min_blockers(*n, &s.scope, st),
+        Change::BlockExtra(n) => crate::combat::block_extra(*n, &s.scope, st),
         _ => Err("engine:blocked by scope".to_owned()),
     }
 }
@@ -344,13 +348,8 @@ fn blocker_check(
 fn blocker_rules_only(s: &StaticAbility) -> bool {
     !s.changes.is_empty()
         && s.changes.iter().all(|c| {
-            matches!(
-                c,
-                Change::BlockedBy(_)
-                    | Change::MaxBlockers(_)
-                    | Change::MinBlockers(_)
-                    | Change::CantBlock(_)
-            ) || matches!(c, Change::Rule(x) if crate::combat::is_combat_req(x))
+            crate::combat::is_blocker_change(c)
+                || matches!(c, Change::Rule(x) if crate::combat::is_combat_req(x))
         })
 }
 
@@ -457,6 +456,15 @@ fn cond_arg(
         None => (cond::NONE, (0, 0)),
         Some(StaticCond::Monarch) => (cond::MONARCH, (0, 0)),
         Some(StaticCond::TenPermanents) => (cond::TEN_PERMANENTS, (0, 0)),
+        // CR 702.131d: the controller's designation, read in the layer walk.
+        Some(StaticCond::CitysBlessing) => {
+            // Wrong compile (scenario mutant): the static always applies.
+            if crate::toggle::on("blessing-static-gate-dropped") {
+                (cond::NONE, (0, 0))
+            } else {
+                (cond::CITYS_BLESSING, (0, 0))
+            }
+        }
         // A tax reads "while untapped" and "while attacking" off its checks'
         // flags; a static with layer parts keeps the code too (CR 611.3a).
         Some(StaticCond::SourceUntapped) if no_parts && tax_flags != 0 => (cond::NONE, (0, 0)),
@@ -491,6 +499,13 @@ fn cond_arg(
         Some(&StaticCond::YardTypesAtLeast(n)) => (cond::YARD_TYPES_AT_LEAST, (0, n)),
         // CR 611.3a, 402.1: the controller's hand is counted in the walk.
         Some(&StaticCond::HandAtLeast(n)) => (cond::HAND_AT_LEAST, (0, n)),
+        // CR 611.3a, 700.5: the symbols are counted in the walk.
+        Some(&StaticCond::DevotionAtLeast(mask, n)) => {
+            // Wrong compile (CR 700.5): a symbol of any colour counts.
+            let any = crate::toggle::on("devotion-gate-any-colour");
+            let mask = if any { 0b1_1111 } else { mask };
+            (cond::DEVOTION_AT_LEAST, (u16::from(mask), n))
+        }
         // CR 611.3a, 500.4: the controller's tally id rides in the mask.
         Some(&StaticCond::TurnHistory(h, n)) => {
             let own = PlayerSet::One(PlayerRef::You);
@@ -685,7 +700,11 @@ pub fn row_with(
             // copy (CR 707.2, 613.1a) keeps refusing as a static: a walk part
             // has no `COPY_VALUE` to read; `crate::layout::copy` builds the
             // copy a resolving effect makes.
-            Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::CopyOf(_) => {
+            Change::FlashFor(_)
+            | Change::ProhibitGameEnd { .. }
+            | Change::NoDraws
+            | Change::NoCombatDamage
+            | Change::CopyOf(_) => {
                 return Err(no_part(c));
             }
             // CR 607.2a, 613.4b, 613.1d: the source's own size and types, from
@@ -706,11 +725,12 @@ pub fn row_with(
                 continue;
             }
             // Blocker rules (`BlockedBy`, `CantBlock`, `MaxBlockers`,
-            // `MinBlockers`, CR 509.1b): combat checks, never layer parts.
+            // `MinBlockers`, CR 509.1b; `BlockExtra`, 509.1a): combat checks, never layer parts.
             Change::BlockedBy(_)
             | Change::CantBlock(_)
             | Change::MaxBlockers(_)
-            | Change::MinBlockers(_) => {
+            | Change::MinBlockers(_)
+            | Change::BlockExtra(_) => {
                 combat.push(blocker_check(c, s, st)?);
                 continue;
             }

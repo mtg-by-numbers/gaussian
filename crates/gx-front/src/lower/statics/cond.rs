@@ -37,6 +37,10 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         Some("PlayerState") if crate::lower::lanes::m1_l17::is_max_speed_you(a) => {
             Ok(StaticCond::MaxSpeed)
         }
+        // CR 702.131d: "as long as you have the city's blessing".
+        Some("PlayerState") if crate::lower::lanes::m1_l17::is_blessed_you(a) => {
+            Ok(StaticCond::CitysBlessing)
+        }
         // CR 700.13, 700.11, 611.3a, 500.4: a crime or a descent this turn.
         Some("PlayerState") => turn_tally(a).ok_or_else(refuse),
         // CR 122.1f, 611.3a: an opponent has N or more poison counters
@@ -124,8 +128,14 @@ fn negation(inner: &Value, s: &StaticAbility) -> Option<StaticCond> {
         | StaticCond::YardAtLeast { .. }
         | StaticCond::YardTypesAtLeast(_)
         | StaticCond::HandAtLeast(_)
+        | StaticCond::DevotionAtLeast(..)
         | StaticCond::TurnHistory(..)
         | StaticCond::SourceMatches(_)) => Some(StaticCond::Not(Box::new(c))),
+        // CR 508.1c, 509.1b, 702.131d: "unless you have the city's blessing", on
+        // attack and block rules alone.
+        c @ StaticCond::CitysBlessing if s.changes.iter().all(|x| matches!(x, Change::Rule(_))) => {
+            Some(StaticCond::Not(Box::new(c)))
+        }
         _ => None,
     }
 }
@@ -225,6 +235,7 @@ fn compare(c: &Value) -> Result<StaticCond, Refusal> {
                 gate::yard_types_at_least(left, n).unwrap_or_else(|| Err(refuse()))
             }
             Some("PlayerNumber") => life_at_least(args(left), n),
+            Some("CountManaSymbols") => gate::devotion_at_least(left, n),
             // CR 611.3a, 500.4: a this-turn count of the controller's own.
             Some("EventHistory") => gate::turn_history(left, n).unwrap_or_else(|| Err(refuse())),
             _ => Err(refuse()),
@@ -234,6 +245,12 @@ fn compare(c: &Value) -> Result<StaticCond, Refusal> {
     // controller's hand and life.
     if let Some((n, exactly)) = at_most(args(t)) {
         return at_most_of(left, n, exactly);
+    }
+    // "Less than `n`" is the negation of "at least `n`" (CR 700.5).
+    if let Some(n) = less_than(args(t))
+        && kind(left) == Some("CountManaSymbols")
+    {
+        return gate::devotion_at_least(left, n).map(|c| StaticCond::Not(Box::new(c)));
     }
     // A threshold over the seat's recorded start (CR 119.1, 103.4): the bonus
     // is a constant, and only the controller's own life total reads it.
@@ -283,8 +300,19 @@ fn at_most(t: &Value) -> Option<(u8, bool)> {
 /// The constant `n` a `Compare` test asserts at least, or `None` for any other
 /// comparison or value.
 fn at_least(t: &Value) -> Option<u8> {
+    constant_of(t, "GreaterOrEqual")
+}
+
+/// The constant `n` a `Compare` test asserts a number is less than; the count
+/// byte of a negated gate holds at most 127.
+fn less_than(t: &Value) -> Option<u8> {
+    constant_of(t, "Less").filter(|n| *n <= 127)
+}
+
+/// The constant of a `Compare` test of kind `comparison`.
+fn constant_of(t: &Value, comparison: &str) -> Option<u8> {
     if !keys_are(t, &["comparison", "value"])
-        || t.get("comparison").and_then(Value::str) != Some("GreaterOrEqual")
+        || t.get("comparison").and_then(Value::str) != Some(comparison)
     {
         return None;
     }

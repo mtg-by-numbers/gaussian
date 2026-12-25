@@ -103,6 +103,11 @@ pub const DESIGNATE_EXPLORED: u8 = 22;
 /// engine stages `Act(AMASSED)`.
 pub const DESIGNATE_AMASSED: u8 = 23;
 
+/// `DESIGNATE obj, DESIGNATE_EXPLOITED, seat`: the resolving ability's source
+/// exploited `obj`, the creature `seat` sacrifices in the same batch (CR
+/// 702.110b); the engine stages `Act(EXPLOITED)`.
+pub const DESIGNATE_EXPLOITED: u8 = 25;
+
 /// The bits of [`Entry::flags`].
 pub mod flags {
     /// It enters tapped (CR 614.1d).
@@ -187,7 +192,8 @@ pub struct Entry {
     /// controller holds a card to reveal, read as it would enter.
     /// [`Cond::NONE`] for no reveal. With a card to reveal, its controller
     /// chooses whether to reveal one (every player sees it) or have it enter
-    /// tapped; with none, it enters tapped and nothing is asked.
+    /// tapped; with none, it enters tapped and nothing is asked. A
+    /// [`cond::LIFE`] test is no reveal but a price in life ([`Entry::price`]).
     pub reveal: Cond,
     /// With [`flags::CHOOSE_COLOUR`]: the colour it may not choose ("choose a
     /// colour other than black", CR 105.1, 614.1c), as a colour index 0 to 4
@@ -290,6 +296,18 @@ impl Entry {
             Some(&self.conds[1])
         } else {
             None
+        }
+    }
+
+    /// The life its controller may pay as it enters, or have it enter tapped
+    /// (CR 614.1c, 614.12a, 119.4); 0 for none. Every flag bit is taken, so it
+    /// is the [`cond::LIFE`] form of [`Entry::reveal`]: the player's life is
+    /// at least `value`.
+    pub const fn price(&self) -> u16 {
+        if self.reveal.kind == cond::LIFE && self.reveal.value > 0 {
+            self.reveal.value as u16
+        } else {
+            0
         }
     }
 

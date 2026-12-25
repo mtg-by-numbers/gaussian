@@ -132,6 +132,7 @@ pub(super) fn trigger_row_with(
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
     let for_mana = manatrig::marks(ev, batch, nth)?;
     let (on, seat, objects) = event_parts(ev)?;
+    let seat = blocked::once(ev, pair_other, seat);
     refuse_shapes(body)?;
     let (modes, mode_targets) = parts::trigger_modes(body, body.targets.len())?;
     let (targets, extra_up_to) = parts::trigger_targets(&body.targets, modes > 0, st)?;
@@ -335,7 +336,10 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u
             TriggerEvent::CastGiven { .. } => this::SPELL_SOURCE,
             TriggerEvent::Damage(x) => crate::dmgtrig::this_bits(x),
             TriggerEvent::Discarded { .. } => crate::discard::this_bits(ev),
-            TriggerEvent::CountersPut { counter, .. } => counters::this_bits(*counter, nth),
+            TriggerEvent::CountersPut { counter, .. } => counters::this_bits(*counter, false, nth),
+            TriggerEvent::EachCounterPut { counter, .. } => {
+                counters::this_bits(*counter, true, nth)
+            }
             TriggerEvent::LastCounterRemoved { .. } => counters::last_bits(nth),
             // Checked by `event_parts`, which refuses a kind with no code.
             TriggerEvent::CountersRemoved { counter, each, .. } => {
@@ -352,7 +356,13 @@ static ME: Filter = Filter::SameObject(gx_ir::filter::ObjRef::Source);
 
 /// The row of a block event: `Blocks`, with the seat bits of [`block_seat`].
 fn block_row<'a>(ev: &TriggerEvent, f: &'a Filter) -> (On, u8, &'a Filter) {
-    (On::Blocks, block_seat(ev), f)
+    // Wrong compile (rule-wide `BlocksReadAsAttacks`, CR 509.3a): heard on attacks instead.
+    let on = if crate::toggle::on("blocks-read-as-attacks") {
+        On::Attacks
+    } else {
+        On::Blocks
+    };
+    (on, block_seat(ev), f)
 }
 
 /// The seat bits of a block row: "becomes blocked by" reads the attacker (CR 509.3d);
@@ -409,7 +419,9 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::PhasesIn(f) => (On::PhasesIn, seat::ANY, f),
         T::BecomesMonstrous(f) => (On::BecomesMonstrous, seat::ANY, f), // CR 701.37a: subject
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,
-        T::Crewed(_) | T::Scries(_) | T::Surveils(_) | T::Explores(_) => keyword_parts(ev)?,
+        T::Crewed(_) | T::Scries(_) | T::Surveils(_) | T::Explores(_) | T::Exploits(_) => {
+            keyword_parts(ev)?
+        }
         // CR 701.21a, 603.10a: the sacrificer is the object's controller, as it
         // last existed.
         T::Sacrifices { players, objects } => (On::Sacrifice, seat_of(players)?, objects),
@@ -436,7 +448,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
         // `counters` marker bits; `gx-view::trig_index` reads them as the
         // `K::AddCounters` event and the counter id.
-        T::CountersPut { objects, by, .. } => (
+        T::CountersPut { objects, by, .. } | T::EachCounterPut { objects, by, .. } => (
             On::Enter,
             match by {
                 Some(p) => seat_of(p)?,
@@ -575,6 +587,8 @@ fn keyword_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         TriggerEvent::Scries(p) => Ok((On::Scries, seat_of(p)?, &ANY)),
         TriggerEvent::Surveils(p) => Ok((On::Surveils, seat_of(p)?, &ANY)),
         TriggerEvent::Explores(f) => Ok((On::Explores, seat::ANY, f)),
+        // CR 702.110b: the creature with exploit is the event's subject.
+        TriggerEvent::Exploits(f) => Ok((On::Exploits, seat::ANY, f)),
         _ => unreachable!(),
     }
 }
@@ -593,7 +607,13 @@ fn control_parts<'a>(
 /// known information, which keeps neither its counters nor the attachment chain
 /// of a departed one: opening the trigger site to both must not let the row
 /// answer no. A combat-damage row on its source reads both live.
+///
+/// No row's subject is tested against the colours of a set of permanents (CR 105.2): the
+/// engine does not read the set there, so the test would never hold.
 fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(), Refusal> {
+    if filter.common_colour_set().is_some() {
+        return Err("engine:shared colour of a trigger subject".into());
+    }
     let TriggerEvent::Damage(x) = ev else {
         return Ok(());
     };
@@ -658,6 +678,12 @@ mod tests {
         assert_eq!(worn_subject(&site(&creature), &damage()), Ok(()));
         // Combat damage tested on its source: read live (CR 510.2, 704.3).
         assert_eq!(worn_subject(&site(&worn), &damage()), Ok(()));
+        // CR 105.2: the colours of a set of permanents are read for no trigger row.
+        let shared = Filter::SharesColourAmong(gx_ir::filter::ColourAmong::YourCreatures);
+        assert_eq!(
+            worn_subject(&site(&shared), &damage()),
+            Err("engine:shared colour of a trigger subject".to_owned())
+        );
         let refused = Err("engine:attachment state of a gone object".to_owned());
         let mut noncombat = damage();
         if let TriggerEvent::Damage(n) = &mut noncombat {

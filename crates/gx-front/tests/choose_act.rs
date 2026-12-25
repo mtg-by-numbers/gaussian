@@ -181,7 +181,9 @@ fn every_other_shape_keeps_its_refusal() {
             body(&[choose(TARGET, &creature_of(TARGET), &n_of(1)), destroy(), destroy()]),
         ),
     ] {
-        assert!(got.is_err(), "{label}: {got:?}");
+        // Refused, or the plain pick of `pick_set.rs`.
+        let plain = matches!(got.as_deref(), Ok([Effect::Pick(_), ..]));
+        assert!(got.is_err() || plain, "{label}: {got:?}");
     }
 }
 

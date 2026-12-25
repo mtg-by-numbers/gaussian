@@ -25,6 +25,7 @@
 
 use core::mem::offset_of;
 
+use gx_prog::part::{self, Does, Part, Takes, To, flag, from};
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::Event;
@@ -44,6 +45,7 @@ pub(crate) mod could;
 mod counters;
 mod discard_hand;
 mod energy;
+pub(in crate::control) mod event;
 mod evidence;
 mod exert;
 mod taphost;
@@ -77,17 +79,17 @@ pub(in crate::control) mod several;
 pub(super) mod tap;
 mod untap;
 mod yard;
+pub(in crate::control) use event::{cant_give, gives_watched};
 use life::pay_life;
 pub(super) use lost::{kept_leg, lost, lost_with};
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use loyalty::{cant as cant_loyalty, counters as loyalty_counters};
-use moved::sacrifice;
 pub(super) use moved::{could_tap_own, needs_self, removes_self, spent};
-pub(super) use pick::{Who, each_unordered, needs_candidates, x_window};
-pub(in crate::control) use pick::{cant_give, gives_watched};
-use pick::{chosen, each, fit_set, fits, pool_ok};
-pub(super) use requires::{never_paid, outlasts, stays_off};
+pub(super) use pick::{Who, each_unordered, x_window};
+use pick::{each, fit_set, fits, pool_ok};
+pub(super) use requires::{outlasts, stays_off};
 pub(super) use tap::{Crew, crew_payable};
+pub(in crate::control) use yard::{takes_from, zones};
 
 const PART: usize = offset_of!(CastFrame, part);
 pub(super) const SEAT: usize = offset_of!(CastFrame, seat);
@@ -118,36 +120,31 @@ pub(super) fn sacrifices_self(ab: &Ability<'_>) -> bool {
 /// frame keeps that object in [`targets`] for it, as it does for an ability
 /// with targets.
 pub(super) fn records_x(ab: &Ability<'_>) -> bool {
-    ab.costs.iter().any(|l| {
-        matches!(
-            l.kind,
-            leg::X_MANA
-                | spell_legs::LOYALTY_REMOVE_X
-                | spell_legs::TAP_UNTAPPED_X
-                | spell_legs::SACRIFICE_X
-                | spell_legs::RECORD_PAID
-        ) || power_x::records(l.kind).is_some()
-    })
+    ab.costs.iter().any(|l| l.part().has(flag::KEEPS_X))
 }
 
 /// Whether leg kind `k` takes objects the activator chooses.
-pub(super) const fn takes_objects(k: u8) -> bool {
+pub(super) fn takes_objects(k: u8) -> bool {
     needs_candidates(k)
+}
+
+/// Whether leg kind `k` takes objects the payer picks a number of: what can be taken decides whether
+/// it is paid (CR 602.2b, 702.122a). A mana ability that spends one of them leaves such a leg short, as
+/// it does a sacrifice leg ([`lost`]).
+pub(super) fn needs_candidates(k: u8) -> bool {
+    let p = part::of(k);
+    p.chosen() || p.taps()
 }
 
 /// Whether leg kind `k` is no part of what the activator pays: a limit, a test made as
 /// the activation begins, or a change of the total (CR 602.5b, 601.2f).
-pub(in crate::control) const fn no_payment(k: u8) -> bool {
-    matches!(
-        k,
-        leg::INSTANT_ONLY
-            | leg::ONCE_PER_TURN
-            | leg::REDUCE_EACH
-            | leg::REDUCE_IF
-            | spell_legs::ONCE_EVER
-            | spell_legs::MAX_PER_TURN
-            | spell_legs::RECORD_PAID
-    ) || requires::never_paid(k)
+pub(in crate::control) fn no_payment(k: u8) -> bool {
+    part::of(k).unpaid()
+}
+
+/// Whether leg kind `k` is a restriction that is never paid (CR 602.1b, 602.5b).
+pub(super) fn never_paid(k: u8) -> bool {
+    part::of(k).does == Does::Test
 }
 
 /// Whether `ab` carries an "activate only as an instant" restriction
@@ -196,7 +193,10 @@ pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let ok = payable_without(cx, seat, slot, ab, (None, None), at);
     if !ok && ab.mana {
         // Another mana ability can still put the cards there (CR 601.2g).
-        let digs = |l: &Leg| yard::digs(l.kind);
+        let digs = |l: &Leg| {
+            let p = l.part();
+            p.draws(from::YARD) && (p.picked() || p.does == Does::Test)
+        };
         // Engine point (wrong): what cannot be activated now never can.
         let never = gx_state::mutant::on("listing-unready-source-is-never-ready");
         if !never && ab.costs.iter().any(digs) {
@@ -259,119 +259,143 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if ab.costs.len() > NIBBLE {
         return false;
     }
-    let (mut life, mut picks, mut has_random) = (0i64, 0usize, false);
-    let (mut has_loyalty, mut remove_loyalty) = (false, 0u32);
     let who = (seat, slot, spent(cx, (seat, slot), ab), gone, tapped);
+    let mut owes = Owes::default();
     for l in ab.costs {
         cx.env.cond_fields |= requires::leg_reads(l); // even if the test fails (CR 601.2a)
-        match l.kind {
-            leg::LIFE => life += i64::from(l.n),
-            leg::LIFE_IDENTITY | spell_legs::LIFE_HALF => {
-                match identity_life::of(cx.g, seat, l.kind) {
-                    Some(k) => life += i64::from(k),
-                    None => return false,
-                }
-            }
-            // CR 614.17b: a sacrifice that can't happen is no cost to pay.
-            leg::SACRIFICE_SELF if !moved::sacrifice_payable(cx, seat, slot) => return false,
-            leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {}
-            // CR 606.4, 107.3a: `-X` may announce 0, so it needs no counter yet.
-            leg::LOYALTY_ADD | spell_legs::LOYALTY_REMOVE_X => has_loyalty = true,
-            leg::LOYALTY_REMOVE => {
-                has_loyalty = true;
-                remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
-            }
-            leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN
-                if loyalty::limit_spent(cx, (seat, slot), (ab, l, at)) =>
-            {
-                return false;
-            }
-            leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN => {}
-            // CR 107.6, 602.2b, 302.6: a tapped source that may be untapped.
-            spell_legs::UNTAP_SELF if !untap::payable(cx, slot) => return false,
-            spell_legs::UNTAP_SELF => {}
-            // CR 602.2b, 701.26a: the host must be untapped and tappable.
-            spell_legs::TAP_HOST if !taphost::payable(cx, slot) => return false,
-            spell_legs::TAP_HOST => {}
-            leg::DISCARD_RANDOM => has_random = true,
-            spell_legs::EXERT_SELF => {}
-            // CR 614.17b: a whole set one permanent of which can't be sacrificed.
-            _ if sacrifice_all::short(cx, l, who) => return false,
-            // CR 107.14, 118.3: every energy leg together, summed.
-            spell_legs::PAY_ENERGY if !energy::payable(cx, seat, ab.costs) => return false,
-            // CR 118.3, 701.9a: an empty hand or set pays the leg.
-            spell_legs::DISCARD_HAND
-            | spell_legs::SACRIFICE_ALL
-            | spell_legs::TAP_UNTAPPED_X
-            | spell_legs::SACRIFICE_X
-            | spell_legs::PAY_ENERGY
-            | spell_legs::LIFE_VALUE => {}
-            // CR 118.13, 118.6: options tested by `flex::pays`; no cost: `source_cost`.
-            leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA | spell_legs::MANA_COST_OF_SOURCE => {}
-            // CR 601.2f, 118.7: no part to pay, it lowers the locked total ([`reduce`]).
-            leg::REDUCE_EACH | leg::REDUCE_IF | spell_legs::RECORD_PAID => {}
-            // CR 602.1b, 602.5: checked as the activation begins, so a
-            // permanent a mana ability sacrifices later (`gone`) still counts.
-            leg::REQUIRES_CONTROL => {
-                if !requires::holds(cx, seat, slot, l) {
-                    return false;
-                }
-            }
-            // CR 602.5b, 201.2: as REQUIRES_CONTROL, `n` of one name; or
-            // (CR 106.7) a permanent passing the filter could make type `n`.
-            k if requires::is_other(k) => {
-                if !requires::other(cx, seat, slot, l) {
-                    return false;
-                }
-            }
-            // A leg that records the sacrificed object's number records
-            // exactly one object's: any other count is a program error.
-            k if power_x::records(k).is_some() && l.n != 1 => return false,
-            // CR 602.2b, 702.122a: enough candidates, or enough total power.
-            // A tap leg takes no pick of the sacrifice pool (`picks`).
-            k if tap::taps(k) || k == spell_legs::COLLECT_EVIDENCE => {
-                // CR 107.5, 601.2h: `{T}` taps the source before the cost
-                // stage, so it is no candidate for the leg it would pay, whichever
-                // permanent is gone.
-                let w = (who.0, who.1, who.2 || ab.tap, who.3, who.4);
-                if !tap::payable(cx, l, w) {
-                    return false;
-                }
-            }
-            // CR 118.3, 602.2b, 122.6: put or remove counters on the source.
-            leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF => {
-                if !counters::payable(cx, (slot, seat), l) {
-                    return false;
-                }
-            }
-            spell_legs::FORAGE if !kw::forage_payable(cx, who, l) => return false,
-            spell_legs::FORAGE => {}
-            k if chosen(k) => picks += 1,
-            _ => return false,
+        if !can_pay(cx, who, (ab, l, at), &mut owes) {
+            return false;
         }
     }
-    if has_loyalty && !loyalty::ready(cx, (seat, slot), ab, remove_loyalty) {
+    if let Some(remove) = owes.loyalty
+        && !loyalty::ready(cx, (seat, slot), ab, remove)
+    {
         return false;
     }
     // CR 119.4, 119.8, 118.12, 614.17c: paying life is loss of life, so a
     // player under a `class::CANT` loss replacement cannot pay a non-zero life
     // cost. A view that cannot be pulled proves no prohibition.
-    if life > 0
-        && !super::super::pay::can_pay_life(cx, seat, i32::try_from(life).unwrap_or(i32::MAX))
-    {
+    let life = i32::try_from(owes.life).unwrap_or(i32::MAX);
+    if life > 0 && !super::super::pay::can_pay_life(cx, seat, life) {
         return false;
     }
-    if has_random && !random::payable(cx, (seat, slot), ab.costs) {
+    if owes.random && !random::payable(cx, (seat, slot), ab.costs) {
         return false;
     }
-    match picks {
+    match owes.picks {
         0 => true,
-        1 => ab
-            .costs
-            .iter()
-            .filter(|l| chosen(l.kind))
+        1 => (ab.costs.iter())
+            .filter(|l| l.part().chosen())
             .all(|l| pick::one_ok(cx, l, who)),
-        _ => (0..4).chain(Some(5)).all(|c| pool_ok(cx, who, ab.costs, c)),
+        _ => POOLS.iter().all(|&from| pool_ok(cx, who, ab.costs, from)),
+    }
+}
+
+/// The zones that several parts of one cost take from together ([`pool_ok`]).
+const POOLS: [u8; 5] = [
+    from::FIELD,
+    from::HAND,
+    from::YARD,
+    from::FIELD | from::HAND,
+    from::FIELD | from::YARD,
+];
+
+/// What the parts of one cost owe together, summed over them.
+#[derive(Default)]
+struct Owes {
+    life: i64,
+    /// Parts that take objects the payer picks.
+    picks: usize,
+    /// Some part takes cards at random.
+    random: bool,
+    /// The loyalty counters removed, if a part is a loyalty cost.
+    loyalty: Option<u32>,
+}
+
+/// Whether part `l` of `ab`, which has place `at`, can be paid as the board is, and adds what it owes
+/// with the others to `owes`.
+fn can_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    who: Who,
+    (ab, l, at): (&Ability<'_>, &Leg, u8),
+    owes: &mut Owes,
+) -> bool {
+    let (seat, slot, ..) = who;
+    let p = l.part();
+    match p.does {
+        // A part only a spell has, or a number that names no kind.
+        _ if p.has(flag::SPELL) => false,
+        Does::Unknown => false,
+        // CR 601.2f, 118.7: a change of the total. CR 118.13, 118.6: `flex::pays`, `source_cost`.
+        Does::Nothing | Does::Mana => true,
+        // CR 602.1b, 602.5: checked as the activation begins, so a
+        // permanent a mana ability sacrifices later (`gone`) still counts.
+        Does::Test => requires::met(cx, seat, slot, l),
+        Does::Mark => !loyalty::limit_spent(cx, (seat, slot), (ab, l, at)),
+        Does::Life => {
+            let n = life::listed(cx.g, seat, l);
+            owes.life += i64::from(n.unwrap_or(0));
+            n.is_some()
+        }
+        // CR 107.14, 118.3: every energy leg together, summed.
+        Does::Energy => energy::payable(cx, seat, ab.costs),
+        Does::Loyalty => {
+            // CR 606.4, 107.3a: `-X` may announce 0, so it needs no counter yet.
+            let n = if l.kind == leg::LOYALTY_REMOVE {
+                l.n
+            } else {
+                0
+            };
+            let sum = owes.loyalty.unwrap_or(0).saturating_add(u32::from(n));
+            owes.loyalty = Some(sum);
+            true
+        }
+        _ => match p.takes {
+            Takes::Nobody => false,
+            Takes::Source | Takes::Host => own_can_pay(cx, (seat, slot), l),
+            // CR 118.3, 701.9a: none at all pays it.
+            Takes::All => !sacrifice_all::short(cx, l, who),
+            // Any X may be 0 (CR 107.3a).
+            Takes::PickX => true,
+            Takes::Random => {
+                owes.random = true;
+                true
+            }
+            // A leg that records the sacrificed object's number records
+            // exactly one object's: any other count is a program error.
+            Takes::Pick if p.records() && l.n != 1 => false,
+            // CR 602.2b, 702.122a: enough candidates, or enough total power. CR 107.5, 601.2h:
+            // `{T}` taps the source before the cost stage, so it is no candidate for the leg it
+            // would pay, whichever permanent is gone.
+            Takes::Pick | Takes::Sum if !p.chosen() => {
+                tap::payable(cx, l, (who.0, who.1, who.2 || ab.tap, who.3, who.4))
+            }
+            Takes::Pick if p.to == To::Forage => kw::forage_payable(cx, who, l),
+            Takes::Pick | Takes::Sum => {
+                owes.picks += 1;
+                true
+            }
+        },
+    }
+}
+
+/// Whether the source of an ability in `slot`, or its host, can pay part `l` for `seat` (CR 602.2b).
+fn own_can_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    l: &Leg,
+) -> bool {
+    let p = l.part();
+    match p.does {
+        // CR 614.17b: a sacrifice that can't happen is no cost to pay.
+        Does::Give => p.to != To::Sacrificed || moved::sacrifice_payable(cx, seat, slot),
+        // CR 107.6, 602.2b, 302.6: a tapped source that may be untapped.
+        Does::Untap => untap::payable(cx, slot),
+        // CR 602.2b, 701.26a: the host must be untapped and tappable.
+        Does::Tap => taphost::payable(cx, slot),
+        // CR 118.3, 602.2b, 122.6: put or remove counters on the source.
+        Does::Put | Does::Take => counters::payable(cx, (slot, seat), l),
+        _ => true,
     }
 }
 
@@ -398,7 +422,12 @@ pub(super) fn gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// Whether the cost of `ab` taps, moves or untaps its own source, so that it needs one that is not
 /// [`gone`].
 pub(super) fn needs_source(ab: &Ability<'_>) -> bool {
-    ab.tap || ab.costs.iter().any(|l| moved::by_source(l.kind))
+    ab.tap || ab.costs.iter().any(|l| of_source(l.part()))
+}
+
+/// Whether part `p` moves, untaps or exerts the ability's own source.
+fn of_source(p: Part) -> bool {
+    p.takes == Takes::Source && matches!(p.does, Does::Give | Does::Untap | Does::Exert)
 }
 
 /// What becomes of the part of the cost at `at` that taps, moves or untaps a source that is
@@ -436,94 +465,98 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let Some(nx) = i.checked_add(1).filter(|&x| usize::from(x) <= NIBBLE) else {
         return Ok(Paid::Fail);
     };
-    match l.kind {
-        k if moved::by_source(k) && gone(cx, src) => return of_gone(cx, at, nx),
-        leg::LIFE => return pay_life(cx, f, src, seat, l.n, nx),
-        spell_legs::LIFE_VALUE => return life::pay_value(cx, f, src, seat, l.n, nx),
-        leg::LIFE_IDENTITY | spell_legs::LIFE_HALF => match identity_life::of(cx.g, seat, l.kind) {
-            Some(n) => {
-                return pay_life(cx, f, src, seat, u16::try_from(n).unwrap_or(u16::MAX), nx);
-            }
-            None => return Ok(Paid::Fail),
-        },
-        leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {
-            cx.set(at + PART, 1, u64::from(nx))?;
-            // CR 701.21a: the object goes to its owner's graveyard; CR 118.3,
-            // 602.2b: the source returns to its owner's hand (400.3) or is
-            // exiled (406.2).
-            if l.kind == leg::SACRIFICE_SELF {
-                sacrifice(cx, f, src)?;
-            } else {
-                moved::pay(cx, f, src, l.kind == spell_legs::MOVE_SELF_EXILE)?;
-            }
-        }
-        // CR 107.4f, 119.4: a symbol announced as 2 life is paid here (the source's at its leg).
-        leg::FLEX_PIP | spell_legs::MANA_COST_OF_SOURCE => {
-            let n = super::flex::life_at(cx, f, ab, usize::from(i));
-            return pay_life(cx, f, src, seat, n, nx);
-        }
-        // CR 701.9b: no one chooses the cards.
-        leg::DISCARD_RANDOM => return random::pay(cx, f, seat, (ab, l), nx),
-        // CR 701.9a, 118.3: the whole hand, one batch, no decision.
-        spell_legs::DISCARD_HAND => return discard_hand::pay(cx, f, seat, nx),
-        spell_legs::SACRIFICE_ALL => return sacrifice_all::pay(cx, f, (ab, l), nx),
-        // CR 107.14, 118.3: energy counters leave the payer.
-        spell_legs::PAY_ENERGY => return energy::pay(cx, f, seat, l.n, nx),
-        // CR 107.6: the source untaps.
-        spell_legs::UNTAP_SELF => return untap::pay(cx, f, src, nx),
-        spell_legs::EXERT_SELF => return exert::pay(cx, f, src, (seat, nx)),
-        // CR 701.26a: the permanent the source is attached to taps.
-        spell_legs::TAP_HOST => return taphost::pay(cx, f, src, nx),
-        leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
-        leg::LOYALTY_REMOVE => return loyalty::pay_loyalty(cx, f, src, false, l.n, nx),
-        // CR 606.4, 107.3a: `n` times the announced X.
-        spell_legs::LOYALTY_REMOVE_X => {
-            let x = u16::from(super::xcost::announced(cx, f)).saturating_mul(l.n);
-            return loyalty::pay_loyalty(cx, f, src, false, x, nx);
-        }
-        leg::ONCE_PER_TURN => {
-            return loyalty::pay_once(cx, f, src, once_per_turn_key(l.n, ab.effect.routine), nx);
-        }
-        spell_legs::MAX_PER_TURN => {
-            return loyalty::pay_max_per_turn(cx, f, src, (ab.effect.routine, l.n), nx);
-        }
-        spell_legs::ONCE_EVER => {
-            let grant = cx.read(at + GRANT_KEY, 2) as u16;
-            let key = once_ever_key(l.n, ab.effect.routine);
-            return loyalty::pay_once_ever(cx, f, src, (key, grant), nx);
-        }
+    let p = l.part();
+    if of_source(p) && gone(cx, src) {
+        return of_gone(cx, at, nx);
+    }
+    match p.does {
         // An activation instruction, not a cost: it was checked when the
         // ability was offered and is never paid; a permanent it counted may
-        // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h). The
-        // reduction is not a part either: it lowered the total when that was
-        // locked (CR 601.2f, 118.7).
-        // Read as a `leg::TAP_UNTAPPED` of the announced X (`xcost::at_costs`).
-        spell_legs::TAP_UNTAPPED_X | spell_legs::SACRIFICE_X => return Ok(Paid::Fail),
-        leg::INSTANT_ONLY
-        | leg::REDUCE_EACH
-        | leg::REDUCE_IF
-        | spell_legs::RECORD_PAID
-        | leg::X_MANA => cx.set(at + PART, 1, u64::from(nx))?,
-        k if requires::never_paid(k) => cx.set(at + PART, 1, u64::from(nx))?,
-        // CR 702.122a: any number of creatures whose total power is at least
-        // `n`, one pick list.
-        leg::TAP_POWER | spell_legs::TAP_POWER_SADDLE => {
-            let w = who(cx, f, ab);
-            return power::run(cx, f, w, l, (part, nx));
+        // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h). A
+        // change of the total and X are not parts either (CR 601.2f, 118.7).
+        Does::Nothing | Does::Test => pass(cx, at, nx),
+        Does::Mana if l.kind == leg::X_MANA => pass(cx, at, nx),
+        Does::Mana | Does::Life => match life::owed(cx, f, (ab, l), usize::from(i)) {
+            Some(n) => pay_life(cx, f, src, seat, n, nx),
+            None => Ok(Paid::Fail),
+        },
+        // CR 107.14, 118.3: energy counters leave the payer.
+        Does::Energy => energy::pay(cx, f, seat, l.n, nx),
+        Does::Mark => loyalty::pay_mark(cx, f, src, (ab, l), nx),
+        Does::Loyalty => {
+            // CR 606.4, 107.3a: `n` times the announced X.
+            let n = if l.kind == spell_legs::LOYALTY_REMOVE_X {
+                u16::from(super::xcost::announced(cx, f)).saturating_mul(l.n)
+            } else {
+                l.n
+            };
+            loyalty::pay_loyalty(cx, f, src, l.kind == leg::LOYALTY_ADD, n, nx)
         }
-        spell_legs::COLLECT_EVIDENCE => {
-            let w = who(cx, f, ab);
-            return evidence::run(cx, f, w, l, (part, nx));
+        Does::Unknown => Ok(Paid::Fail),
+        _ => match p.takes {
+            Takes::Source | Takes::Host => own_pay(cx, f, src, (ab, l), nx),
+            // CR 118.3: all of them, one batch, no decision.
+            Takes::All if p.from == from::HAND => discard_hand::pay(cx, f, ab, (seat, nx)),
+            Takes::All => sacrifice_all::pay(cx, f, (ab, l), nx),
+            // CR 701.9b: no one chooses the cards.
+            Takes::Random => random::pay(cx, f, seat, (ab, l), nx),
+            // Read as the plain leg of the announced X (`xcost::at_costs`).
+            Takes::Nobody | Takes::PickX => Ok(Paid::Fail),
+            // CR 702.122a: any number of creatures whose total power is at least
+            // `n`, one pick list. CR 701.59a: cards by their mana value.
+            Takes::Sum => {
+                let w = who(cx, f, ab);
+                if p.gives() {
+                    evidence::run(cx, f, w, l, (part, nx))
+                } else {
+                    power::run(cx, f, w, l, (part, nx))
+                }
+            }
+            Takes::Pick if k >= kw::picks(l) => pass(cx, at, nx),
+            Takes::Pick => ask(cx, f, ab, (l, k), seat),
+        },
+    }
+}
+
+/// Moves on past the leg, to leg `next`.
+fn pass<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    next: u8,
+) -> Result<Paid, StepError> {
+    cx.set(at + PART, 1, u64::from(next))?;
+    Ok(Paid::On(Flow::Continue))
+}
+
+/// Pays the part `l` that takes the source `src` itself, or its host, and moves on to leg `nx`.
+fn own_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    src: ObjRef,
+    (ab, l): (&Ability<'_>, &Leg),
+    nx: u8,
+) -> Result<Paid, StepError> {
+    match l.part().does {
+        // CR 107.6: the source untaps.
+        Does::Untap => untap::pay(cx, f, src, nx),
+        Does::Exert => {
+            let seat = cx.read(usize::from(f.at) + SEAT, 1) as u8;
+            exert::pay(cx, f, src, (seat, nx))
         }
+        // CR 701.26a: the permanent the source is attached to taps.
+        Does::Tap => taphost::pay(cx, f, src, nx),
         // CR 118.3, 602.2b, 122.6: the source gains or loses the counters as
         // a cost, in the cost stage under the undo mark.
-        leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF => {
-            return counters::pay(cx, f, src, l, nx);
+        Does::Put | Does::Take => counters::pay(cx, f, src, l, nx),
+        // CR 701.21a: the object goes to its owner's graveyard; CR 118.3,
+        // 602.2b: the source returns to its owner's hand (400.3) or is
+        // exiled (406.2).
+        _ => {
+            cx.set(usize::from(f.at) + PART, 1, u64::from(nx))?;
+            event::pay(cx, f, (ab, l), src)?;
+            Ok(Paid::On(Flow::Continue))
         }
-        _ if k >= kw::picks(l) => cx.set(at + PART, 1, u64::from(nx))?,
-        _ => return ask(cx, f, ab, (l, k), seat),
     }
-    Ok(Paid::On(Flow::Continue))
 }
 
 /// The decision for the chosen leg `l` with `k` objects chosen: a leg with
@@ -636,7 +669,7 @@ fn chosen_leg<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Option<(Leg, u8)> {
     let part = cx.read(f.at as usize + PART, 1) as u8;
     let l = *ab.costs.get(usize::from(part & 15))?;
-    (chosen(l.kind) || tap::taps(l.kind) || evidence::is(l.kind)).then_some((l, part))
+    l.part().picked().then_some((l, part))
 }
 
 /// The cost decision's list: each candidate for the leg in `part`, as
@@ -654,11 +687,11 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         return Ok(());
     };
     let seat = who(cx, f, ab);
-    if l.kind == spell_legs::COLLECT_EVIDENCE {
+    if l.part().takes == Takes::Sum && l.part().gives() {
         evidence::list(cx, f, &l, seat, sink);
         return Ok(());
     }
-    if l.kind == spell_legs::FORAGE {
+    if l.part().to == To::Forage {
         kw::list(cx, f, &l, seat, sink);
         return Ok(());
     }
@@ -723,10 +756,11 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     action: u32,
 ) -> Result<(), StepError> {
     let (l, part) = chosen_leg(cx, f, ab).ok_or(StepError::OutOfRange)?;
+    let p = l.part();
     // CR 701.59a: `DONE` ends a collect-evidence leg once its total reaches
     // `n`; no other leg of this stage takes it (a crew leg's is its list's).
     if class_of(action) == class::DONE {
-        return if evidence::is(l.kind) {
+        return if p.takes == Takes::Sum && p.gives() {
             evidence::stop(cx, f, &l, part)
         } else {
             Err(StepError::OutOfRange)
@@ -739,8 +773,13 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let si = (a - SLOT_BASE) as usize;
     let seat = who(cx, f, ab);
     cx.pull(ViewId::Chars)?;
-    if evidence::is(l.kind) {
-        return evidence::pick(cx, f, (si, seat), &l);
+    if p.takes == Takes::Sum {
+        return if p.gives() {
+            evidence::pick(cx, f, (si, seat), (ab, &l))
+        } else {
+            // One pick list ([`power`]).
+            Err(StepError::OutOfRange)
+        };
     }
     if !fits(cx, &l, seat, si) {
         return Err(StepError::OutOfRange);
@@ -748,46 +787,26 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     kw::check(cx, &l, part, si)?;
     // CR 400.7j: the number a paid card or tapped creature hands the effect.
     power_x::record_paid(cx, f, ab, &l, si)?;
-    if tap::taps(l.kind) {
-        return tap::pick(cx, f, si, &l, part);
-    }
-    let inc = cx.g.regions().slots.get(si).map_or(0, |s| s.incarnation);
-    let o = ObjRef {
-        slot: si as u16,
-        incarnation: inc,
-    };
-    let before = picked(cx, f, &l, part);
-    if l.kind == spell_legs::FORAGE {
-        return kw::forage(cx, f, o, (&l, part, before));
+    let (o, before) = (event::object(cx.g, si), picked(cx, f, &l, part));
+    if p.to == To::Forage {
+        return kw::forage(cx, f, o, (ab, &l), (part, before));
     }
     count_pick(cx, f, &l, part)?;
-    if kw::pays(l.kind) {
-        return kw::pay(cx, f, o, &l);
-    }
-    if l.kind == leg::DISCARD {
-        let ev = several::discard_row(cx, ab, o);
-        return emit(cx, f, &ev).map(|_| ());
-    }
-    // CR 701.4a: the beheld object stays where it is; a card in hand is
-    // revealed to every player.
-    if l.kind == spell_legs::BEHOLD {
-        return yard::behold(cx, f, o);
-    }
-    // CR 118.3, 602.2b, 400.3, 406.2: chosen move legs (battlefield, graveyard, hand).
-    if moved::pay_chosen(cx, f, o, l.kind)? {
-        return power_x::record_became(cx, f, ab, &l, si);
-    }
     // CR 400.7j: the power the leg records is the object's as it is
     // sacrificed, so it is read before the move.
-    if power_x::records(l.kind).is_some() {
+    if p.records() {
         power_x::record(cx, f, si, l.kind)?;
     }
-    if !sacrifice(cx, f, o)? {
+    // Replacements and look-back triggers see the event (D4, CR 603.2). An effect that says "can't"
+    // makes the object no candidate; a row that suspends is decided when its `Replace` frame resolves.
+    if !event::pay(cx, f, (ab, &l), o)? && p.to == To::Sacrificed {
         cx.set(f.at as usize + PART, 1, u64::from(part))?;
-        cx.set(f.at as usize + PICKS_AT, 2, u64::from(before))?;
-        return Ok(());
+        return cx.set(f.at as usize + PICKS_AT, 2, u64::from(before));
     }
-    power_x::record_became(cx, f, ab, &l, si)
+    if p.gives() && p.to != To::Discarded {
+        return power_x::record_became(cx, f, ab, &l, si);
+    }
+    Ok(())
 }
 
 /// Whether leg `l` counts its picks in the frame's word ([`PICKS_AT`]) and not
@@ -795,10 +814,8 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// [`NIBBLE`] objects, as "sacrifice X" and "tap X" make with a large X
 /// (CR 107.3a). A [`leg::TAP_POWER`] leg keeps its power total elsewhere.
 fn counts_in_word(l: &Leg) -> bool {
-    usize::from(l.n) > NIBBLE
-        && !spell_legs::taps_power(l.kind)
-        && l.kind != spell_legs::REMOVE_COUNTERS_FROM
-        && (chosen(l.kind) || tap::taps(l.kind))
+    let p = l.part();
+    usize::from(l.n) > NIBBLE && p.takes == Takes::Pick && p.does != Does::Take
 }
 
 /// The picks leg `l` has made, given the frame's `part` byte.

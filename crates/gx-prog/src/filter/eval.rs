@@ -164,12 +164,14 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             },
             1,
         )),
-        // CR 509.1h, 509.2, 608.2h: candidate is blocked by the ability's source.
-        atom::BLOCKED_BY_SOURCE => {
+        // CR 509.1g, 509.1h, 509.2, 603.2, 608.2h: candidate is blocked by, or blocks, the
+        // ability's source, or blocks the object the event names.
+        atom::BLOCKED_BY_SOURCE | atom::BLOCKING_SOURCE | atom::BLOCKING_EVENT_OBJECT => {
             Some((i16::from(c.blocked_by & super::blocked_by::SOURCE != 0), 1))
         }
-        // CR 509.1h, 509.2, 115.3: candidate is blocked by earlier target `value`.
-        atom::BLOCKED_BY_TARGET => Some((
+        // CR 509.1g, 509.1h, 509.2, 115.3: candidate is blocked by, or blocks, earlier
+        // target `value`.
+        atom::BLOCKED_BY_TARGET | atom::BLOCKING_TARGET => Some((
             i16::from(
                 u8::try_from(a.value)
                     .is_ok_and(|i| c.blocked_by & super::blocked_by::target(i) != 0),

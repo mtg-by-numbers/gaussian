@@ -6,6 +6,7 @@
 
 use super::Row;
 use crate::filter::{Refusal, RiderKey, Subtypes};
+use gx_ir::continuous::Duration;
 use gx_ir::mana::{RiderUntil, SpentOn};
 use gx_prog::mana_rider as table;
 
@@ -65,6 +66,7 @@ pub(super) fn finish(st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
             test,
             arg: match (&key, name) {
                 (RiderKey::Trigger(SpentOn::ManaValueAtLeast(n), _), _) => u16::from(*n),
+                (RiderKey::Persist(Duration::EndOfCombat), _) => 2,
                 (RiderKey::Persist(_), _) => 1,
                 (_, name) => name.map_or(Ok(0), |n| st.id(n))?,
             },

@@ -48,6 +48,7 @@ mod name;
 mod objs;
 pub mod option;
 mod random;
+mod random_among;
 
 impl Exec<'_> {
     /// Whether `CHOOSE_MAY` at `pc` guards a `DRAW` from an empty library:
@@ -128,17 +129,13 @@ impl Exec<'_> {
                 {
                     return Ok(());
                 }
-                // CR 122.5, 608.2d, 702.58a: skip posing a `may` choice when
-                // its sole guarded counter move is impossible.
-                if self.skip_impossible_move_counters(g, routine, a, pc) {
-                    return Ok(());
-                }
-                // CR 608.2d, 701.14b: likewise for a guarded fight that cannot happen.
-                if self.skip_impossible_fight(g, d, routine, a, pc) {
-                    return Ok(());
-                }
-                // CR 608.2d, 701.26a: likewise for a tap of a permanent that has left.
-                if self.skip_tap_of_gone(g, routine, a, pc) {
+                // CR 121.3, 122.5, 608.2d, 701.14b, 701.26a, 702.58a: skip posing
+                // a `may` choice when its guarded action cannot happen.
+                if self.skip_impossible_move_counters(g, routine, a, pc)
+                    || self.skip_impossible_fight(g, d, routine, a, pc)
+                    || self.skip_tap_of_gone(g, routine, a, pc)
+                    || self.skip_cant_draw(g, d, routine, a, pc)
+                {
                     return Ok(());
                 }
                 return Err(ExecError::Choose {

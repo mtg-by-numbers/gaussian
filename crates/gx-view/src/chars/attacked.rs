@@ -11,7 +11,7 @@
 //! pays one pass over the live combatant rows per candidate tested.
 
 use crate::derive::Facts;
-use gx_prog::filter::{Filter, blocked_by, defender};
+use gx_prog::filter::{Filter, atom, blocked_by, defender};
 use gx_state::event::emit::unpaid;
 use gx_state::event::emit::{combat_at, combat_blocked_by, combat_role};
 use gx_state::store::ObjRef;
@@ -84,23 +84,33 @@ fn in_combat(f: &Facts<'_>, si: usize, bit: u16) -> bool {
     f.slots.get(si).is_some_and(|s| f.status(s) & bit != 0)
 }
 
-/// [`blocked_by::SOURCE`] when `fl` reads it and slot `si` is blocked by `src`.
+/// [`blocked_by::SOURCE`] when `fl` reads it and slot `si` is blocked by, or blocks, `src`.
 #[inline]
 pub(super) fn blocked_by_source(f: &Facts<'_>, fl: &Filter, si: usize, src: u32) -> u8 {
-    let atk = f
-        .slots
-        .get(si)
-        .map_or(0, |s| si as u32 | u32::from(s.incarnation) << 16);
-    if fl.reads_blocked_by()
-        && {
-            let (combat, combatants, pairs) = f.fight.rows();
-            combat_blocked_by(combat, combatants, pairs, atk, Some(src))
-        }
-        // CR 509.1g: not while the block is still being paid for.
-        && in_combat(f, usize::from(ObjRef::from_u32(src).slot), status::BLOCKING)
-    {
-        blocked_by::SOURCE
+    if fl.reads_blocked_by() {
+        pair_with_source(f, fl, si, src)
     } else {
         0
     }
+}
+
+/// [`blocked_by_source`] of a filter that reads a pair: the sides its atoms name.
+#[inline(never)]
+fn pair_with_source(f: &Facts<'_>, fl: &Filter, si: usize, src: u32) -> u8 {
+    let obj = f
+        .slots
+        .get(si)
+        .map_or(0, |s| si as u32 | u32::from(s.incarnation) << 16);
+    let (combat, combatants, pairs) = f.fight.rows();
+    let blocks = |atk: u32, blk: u32| {
+        combat_blocked_by(combat, combatants, pairs, atk, Some(blk))
+            // CR 509.1g: not while the block is still being paid for.
+            && in_combat(f, usize::from(ObjRef::from_u32(blk).slot), status::BLOCKING)
+    };
+    let hit = (fl.holds(atom::BLOCKED_BY_SOURCE) && blocks(obj, src))
+        || (fl.holds(atom::BLOCKING_SOURCE)
+            && blocks(src, obj)
+            // Engine point (CR 509.1g, 611.3a): a static ability does not see the blockers.
+            && !gx_state::mutant::on("blocking-unread-in-statics"));
+    if hit { blocked_by::SOURCE } else { 0 }
 }

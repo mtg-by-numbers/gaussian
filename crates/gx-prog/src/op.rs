@@ -74,6 +74,9 @@ pub const SHIELD_REDIRECT_YOU: u16 = 0x91;
 pub const SHIELD_ONCE_SOURCE_YOU: u16 = 0x92;
 /// `SHIELD` form: `SHIELD_ONCE_SOURCE_ANY` that redirects to the controller (CR 614.9).
 pub const SHIELD_ONCE_SOURCE_ANY_YOU: u16 = 0x93;
+/// `SHIELD` form: single-event (`ONCE`) step-skip shield for seat `a` ending at
+/// cleanup (CR 500.11, 614.10, 514.2); `b` holds `1 + step_id` (1 untap, 2 upkeep, 3 draw).
+pub const SHIELD_SKIP_STEP_THIS_TURN: u16 = 0x94;
 
 /// Whether `ops` make a shield of a source of damage a player chooses (CR 609.7a).
 pub fn picks_source(ops: &[d02_ir_program_filters::Op]) -> bool {

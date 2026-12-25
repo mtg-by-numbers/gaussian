@@ -1515,6 +1515,125 @@ pair (651 left). With `devotion-cost` (#6647): 194 killed by a template's case, 
 by no tracked scenario; it deepens one family (cost reductions of real cards) and crosses no new pair
 (651 left).
 
+### Proof templates
+
+A template above plays a sample of cards to test an interaction. A **proof template**
+(`gx-scenario::proof`) plays *every* card whose typed text it can read, and asks one thing: does
+the card do what it says? Its unit is the card, and nothing it generates is tracked: the
+repository holds the templates, how many cards each must prove and the cards it is known to
+differ on (`tests/proof.rs`), not a file per card.
+
+The expected result comes neither from the engine nor from the front end:
+
+- `proof::text` reads the **release's own typed form** of one ability (the record of
+  `faces.jsonl.gz`, before `gx-front` lowers it) into a small form of its own. A card that is
+  lowered wrongly therefore fails. The reader is strict: a field it does not know is no case,
+  never a guess.
+- `proof::world` follows that form by the rules on a model of the board: life, zones, tokens,
+  counters, sizes, keywords, legal targets, state-based actions. It shares no code with the
+  engine or the compiler. What it does not model is no case.
+- `proof::cases` writes a four-seat board (`proof::board`), plays the card, answers every question
+  with what the model chose, and states every fact of the board after it: each seat's life, hand,
+  library, graveyard and tokens, and each object's zone, controller, tapped state, size, damage,
+  counters and keywords. At each question it states what is offered and what is not. A text that
+  would change nothing on the board is no case.
+
+The front end answers one question only: whether the card compiles. The form of the questions
+(that a sacrifice is asked for with one way to do it, in which order the ways to make mana are
+listed) is the engine's own, so these cases do not judge it.
+
+| Template | Plays | Wrong engine |
+|---|---|---|
+| `proof-spell` | an instant or sorcery with one spell ability, each of its modes in turn | `ResolvingSpellDoesNothing` |
+| `proof-enters` | a permanent with one ability that triggers as it enters | `ResolvingAbilityDoesNothing` |
+| `proof-activated` | a permanent on the battlefield, each activated ability in turn, its cost paid | `ResolvingAbilityDoesNothing` |
+| `proof-mana` | a permanent tapped for mana, each way in turn, and what the pool then pays for | `ManaAbilityAtPriorityProducesNothing` |
+
+The first two wrong engines finish the object without following its text (an engine point in
+`gx-core::control::resolve`), so a case that passes under one checked only that the card was
+played. Two **wrong lowerings** (`gx-front::lower::misread`) test the other half:
+`AmountsReadOneHigher` lowers every written number one too high, and `OpponentsReadAsEveryone`
+lowers "your opponents" as every player. The model follows the same misread text, which says for
+each case whether a stated fact would change; every case where one would must fail. The choices of
+a case are picked so that a wrong number shows where the board allows it (damage goes to an object
+that survives it).
+
+A card of a template's kind with no case is counted and named with its reason in the test's log
+and by `gx-template --proof [--out DIR]`, which also prints one line per card that differs and
+writes its scenario to `DIR`. A difference is the engine's, the front end's or the template's
+mistake: settle it with the rule and the card's text before any of them is changed.
+`GX_ACTED=FILE` makes any run append one line per scenario with what each card in it did
+(`run::engine::acted`), from which coverage is counted.
+
+### The payment check
+
+`crates/gx-scenario/tests/payment_truth.rs` compares what the engine offers with a second program
+that tries every order of making mana. A play that some order pays for has to be offered (CR
+601.2g, 601.3, 602.2b), and one that no order pays for must not be. The second program
+(`payment_truth/truth.rs`) is written from the rules and shares no code with the engine: not its
+payment judge, not its count of mana, not its reading of the cards.
+
+| File in `tests/payment_truth/` | What it holds |
+|---|---|
+| `cards.txt` | what each card costs and makes, read by hand from the printed card, by Oracle id |
+| `fixed.txt` | the smallest boards of the payment bugs so far, each with the answer that the rules give |
+| `known.txt` | the boards that the engine gets wrong today, each with its open issue and what is wrong |
+
+The other boards are dealt from a fixed seed (`deal.rs`): board `i` of a deal has its own seed, so
+adding a card or a deal changes no other board.
+
+**Automatic payment.** Where the play can be paid for and is offered, a second board (`auto ...`)
+begins it with automatic payment on. That may ask, so every answer that the engine lists is tried
+(`auto.rs`), until one leaves the play on the stack. If none does, automatic payment has lost a
+play that it had to pay for (CR 601.2g, 601.2h). A play that is still hidden is not tried: its
+`auto` board counts from the change that offers it.
+
+**The payment window.** A third board (`window ...`) begins the play and reads the first window. For
+each mana ability `truth.rs` says whether it can be used now and whether some order still pays
+after it. The window fails when nothing it lists leads to a finished payment (`window-stuck`), and
+when it leaves out an ability that does (`window-hides`, CR 601.2g, 605.3a). It also fails when it
+lists one that leads nowhere (`window-dead-end`), but only where 05 promises not to ("A tap gives
+up the source's other abilities"): the source only taps, and another of its abilities does lead
+there. Not read: a window whose pool pays already, permanents that give others a mana ability, and
+abilities that pick several colours at once.
+
+**Taps only.** `truth.rs` can leave out every source whose cost is more than its own tap
+(`Sources::TapsOnly`), for the game option of that name. The engine is not compared with it yet.
+
+**When it fails.** A board outside `known.txt` came out wrong, or a listed one is wrong in another
+way than its line says: the message has the board, the
+smallest one with the same mistake, and a scenario that shows it. Or a listed board came out
+right: take its line out, in the change that cured it. Never add a line for a mistake that the
+change itself brings; a line needs an open issue.
+
+**When it runs.** On a pull request that touches the engine: the fixed boards, all known ones and
+1,500 of each deal, about 9,600 different ones, and automatic payment and the window on the first
+500 of each. The deals in full (6,000 of each, 36,506 different boards) are four targets of their
+own (`payment_truth_a` to `_d`, tagged `manual`), which only the full run on main names (`MAIN_ONLY`
+in `tools/ci/shard.py`). By hand: `bazelisk test //crates/gx-scenario:payment_truth_a`.
+
+**What it does not see.** Convoke, delve, X, craft, costs paid with cards in hand, hybrid mana,
+restricted mana, reductions and permanents that stop abilities; and, but for the few boards that
+begin with `pay`, `auto` or `window`, what happens after the play is begun. That automatic payment
+taps a source too many, or asks when it need not, is no failure here.
+
+### Real steps inside a listing
+
+`crates/gx-scenario/tests/trials.rs` runs every scenario of the corpus once more and, at each
+decision, does two things that must change nothing (`run::trials`):
+
+| Check | What must hold |
+|---|---|
+| Real steps ([05](05-cast-resolve.md#real-steps-inside-a-listing)) are made and taken back at several places inside every listing, for each seat's mana abilities | the list, the state hash and every generation but the undone facets' are those of a run without them |
+| The same decision is listed from the `derived` the game has, from one whose keys are cleared, and from one of zeros | the three lists are equal |
+| A listed mana ability is made as a trial and by the player's own answers | the two boards are equal |
+
+Three engines that are wrong on purpose show that it can fail: one that keeps the undone `CONTROL`
+generation, one that puts every generation back, one that puts nothing aside. The check is on in
+builds with debug assertions only and only on the thread that asks for it.
+
+**What it does not see.** Trials in whole games, and abilities a trial does not begin.
+
 ### Failure modes
 
 <details>

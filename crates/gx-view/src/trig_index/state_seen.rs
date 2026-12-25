@@ -22,6 +22,18 @@ use gx_state::event::facet::{self, FacetSet};
 /// record is on the stack.
 const COMMON: FacetSet = facet::PENDING | facet::STACK;
 
+// A trial puts the `CONTROL` generation back (`put_back_control`): the stamp may not hold it.
+const _: () = {
+    assert!(COMMON & facet::CONTROL == 0);
+    let mut c = 0;
+    while c < 64 {
+        if let Some(f) = condition::read_set(c) {
+            assert!(f & facet::CONTROL == 0);
+        }
+        c += 1;
+    }
+};
+
 /// The union of the read-sets of the live state entries, or `None` when one
 /// has no declared read-set (never gated).
 pub fn read_sets<D: Buffer + ?Sized>(d: &D) -> Option<FacetSet> {

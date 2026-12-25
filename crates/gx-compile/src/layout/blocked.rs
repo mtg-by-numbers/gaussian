@@ -14,7 +14,7 @@
 
 use gx_ir::ability::TriggerEvent;
 use gx_prog::filter::{Filter, cmp};
-use gx_prog::spell::{Cond, cond};
+use gx_prog::spell::{Cond, cond, seat};
 
 use crate::filter::{self, Refusal, Site, Subtypes};
 
@@ -51,6 +51,16 @@ pub(super) fn peel(ev: &TriggerEvent) -> (&TriggerEvent, Option<&gx_ir::filter::
     }
 }
 
+/// The seat bits of a row on `ev`: "whenever [a creature] blocks" is heard once per combat for the
+/// creature (CR 509.3a), "blocks a creature" once for each creature it blocks (CR 509.3b).
+pub(super) fn once(ev: &TriggerEvent, other: Option<&gx_ir::filter::Filter>, bits: u8) -> u8 {
+    if matches!(ev, TriggerEvent::Blocks(_)) && other.is_none() {
+        bits | seat::FIRST
+    } else {
+        bits
+    }
+}
+
 /// The row's condition for the other creature of a block pair (CR 509.3d,
 /// 603.2): the test of the creature the row's own filter does not read, made
 /// as the event occurs. `got`, from the earlier steps, must be empty.
@@ -65,6 +75,18 @@ pub(super) fn pair_cond(
     };
     if got.0.kind != cond::NONE || got.1 != 0 {
         return Err("engine:block pair other with a condition".into());
+    }
+    // CR 702.110b: the creature sacrificed to an exploit.
+    if matches!(ev, TriggerEvent::Exploits(_)) {
+        return Ok((
+            Cond {
+                kind: cond::EXPLOITED_OTHER,
+                filter: filter::compile(other, Site::Other, st)?,
+                cmp: cmp::EQ,
+                value: 0,
+            },
+            0,
+        ));
     }
     // The blocked creature's row reads the blocker as the other one, and a row
     // about the object dealt damage reads the source of that damage (CR 120.3).

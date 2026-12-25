@@ -30,6 +30,8 @@ mod view;
 pub(crate) use arms::source_cast_x;
 pub(crate) use view::holds_view;
 mod compare;
+mod damage;
+mod distinct;
 mod nth;
 mod some_player;
 mod targets;
@@ -281,6 +283,19 @@ pub(super) fn monarch_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
             .is_some_and(|s| s.designations & bit != 0)
 }
 
+/// CR 702.131c, 702.131d, 603.4: whether seat `ctl` has the city's blessing.
+/// Engine points: any seat's blessing counts, or everybody has it.
+pub(crate) fn blessed_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
+    let bit = 1u8 << gx_state::event::designation::CITYS_BLESSING;
+    let rows = g.regions().seats;
+    gx_state::mutant::on("blessing-read-always")
+        || (gx_state::mutant::on("blessing-read-any-seat")
+            && rows.iter().any(|s| s.designations & bit != 0))
+        || rows
+            .get(usize::from(ctl))
+            .is_some_and(|s| s.designations & bit != 0)
+}
+
 /// CR 702.112a, 603.4: the source's renowned designation against the row.
 /// Engine point: the designation reads as unset.
 pub(super) fn renowned_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
@@ -327,6 +342,27 @@ pub(super) fn tally<G: EmitStore + ?Sized>(
     cx: &FilterCx,
     power: bool,
 ) -> i32 {
+    let mut n = 0i32;
+    each_passing(g, v, prog, f, cx, |si, _| {
+        n += if power {
+            i32::from(chars::power(v, si).unwrap_or(0))
+        } else {
+            1
+        };
+    });
+    n
+}
+
+/// Calls `on` with the slot and the entry of each object [`tally`] counts, in slot order.
+#[inline(always)]
+fn each_passing<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    f: &pf::Filter,
+    cx: &FilterCx,
+    mut on: impl FnMut(usize, &gx_state::store::d06_layers::ChEntry),
+) {
     // CR 701.42b: a name test reads the source's meld partner through the program.
     let fixed;
     let cx = if f.reads_meld_partner() || f.reads_source_name() {
@@ -344,7 +380,6 @@ pub(super) fn tally<G: EmitStore + ?Sized>(
     // permanents also takes cards of other zones, as if they stood on the board.
     let off_board = gx_state::mutant::on("permanent-scan-takes-other-zones");
     let named = f.only_zone(zone_bit::BATTLEFIELD) && !off_board;
-    let mut n = 0i32;
     for (si, s) in r.slots.iter().enumerate() {
         if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
             continue;
@@ -378,14 +413,9 @@ pub(super) fn tally<G: EmitStore + ?Sized>(
             c.blocked_by = crate::control::combat::blocked_by_bits(&r, f, o, cx, 0);
         }
         if pf::test(f, &c, cx) {
-            n += if power {
-                i32::from(chars::power(v, si).unwrap_or(0))
-            } else {
-                1
-            };
+            on(si, &e);
         }
     }
-    n
 }
 
 /// The first object (lowest slot) passing the filter of [`cond::COUNT`] row
@@ -557,21 +587,28 @@ fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> boo
         .is_some_and(|w| i16::from(w) == value)
 }
 
-/// Whether the other object of `e`'s pair passes `f` (CR 603.2): the blocker (`a`,
+/// Whether the other object of `e`'s pair passes `c`'s filter (CR 603.2): the blocker (`a`,
 /// value 1, for a "becomes blocked by" row) or the attacker (`b`, value 0) of a
-/// block (CR 509.3a, 509.3d), the source of damage for a row about its recipient.
+/// block (CR 509.3a, 509.3d), the source of damage for a row about its recipient, the
+/// creature sacrificed to an exploit (`b`, read before the batch; CR 702.110b).
 fn pair_other<G: EmitStore + ?Sized>(
     (g, v, prog): (&mut G, &gx_view::derive::View<'_>, &dyn Program),
-    (f, cx, value): (&pf::Filter, &FilterCx, i16),
+    (c, cx): (&Cond, &FilterCx),
     e: &Event,
 ) -> bool {
-    if value == cond::PAIR_DAMAGE_SOURCE {
+    let f = &c.filter;
+    // Engine points (CR 509.3a, 702.110b, 603.2): the test is skipped; or it reads
+    // the row's own creature.
+    if c.kind == cond::EXPLOITED_OTHER {
+        let own = gx_state::mutant::on("exploited-other-reads-own");
+        return gx_state::mutant::on("exploited-other-ignored")
+            || obj_matches((g, v, prog), (if own { e.a } else { e.b }, f, cx), false);
+    }
+    if c.value == cond::PAIR_DAMAGE_SOURCE {
         return super::dmgtrig::source_ok(g, v, prog, (f, cx), e);
     }
-    // Engine points (CR 509.3a, 603.2): the test is skipped; or it reads
-    // the row's own creature.
     let own = gx_state::mutant::on("block-pair-other-reads-own");
-    let other = if (value == 1) != own { e.a } else { e.b };
+    let other = if (c.value == 1) != own { e.a } else { e.b };
     e.event_kind() == Some(K::DeclareBlocker)
         && (gx_state::mutant::on("block-pair-other-ignored")
             || obj_matches((g, v, prog), (other, f, cx), false))
@@ -598,6 +635,19 @@ pub(super) fn obj_matches<G: EmitStore + ?Sized>(
             chars::fill_worn(&mut k, f, (v, prog), st, (si, cx.controller));
             pf::test(f, &k, cx)
         })
+    })
+}
+
+/// Whether `c`'s count holds with the seat of event `ev` as the filter's "you" (CR 603.4).
+fn event_count<G: EmitStore + ?Sized>(
+    (g, v, prog): (&mut G, &gx_view::derive::View<'_>, &dyn Program),
+    c: &Cond,
+    mut cx: FilterCx,
+    ev: Option<&Event>,
+) -> bool {
+    event_seat(g, v, ev).is_some_and(|s| {
+        cx.controller = s;
+        compare(tally(g, v, prog, &c.filter, &cx, false), c.cmp, c.value)
     })
 }
 
@@ -650,7 +700,14 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::SUM_POWER_AT_LEAST => {
             compare(tally(g, &v, prog, &c.filter, &cx, true), c.cmp, c.value)
         }
+        cond::DISTINCT_POWERS | cond::DISTINCT_TYPES | cond::DISTINCT_NAMES => {
+            distinct::holds(g, &v, prog, c, &cx)
+        }
         cond::LIFE | cond::EVENT_LIFE => life(g, &v, c, ctl, ev),
+        cond::EVENT_DAMAGE | cond::EVENT_DAMAGE_TO | cond::EVENT_DAMAGE_BY => {
+            seen.is_some_and(|(e, later)| damage::holds(c, e, later))
+        }
+        cond::OPP_POISON => some_player::opponent_poison(g, c, ctl),
         cond::LOWEST_LIFE => some_player::lowest_life(g, c),
         // CR 603.4, 601.2i: the most spells one player cast in the turn before.
         cond::SPELLS_LAST_TURN_MAX => compare(
@@ -659,13 +716,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             c.value,
         ),
         // CR 603.4: "that player" is the filter's "you".
-        cond::EVENT_COUNT => event_seat(g, &v, ev).is_some_and(|s| {
-            let cx = FilterCx {
-                controller: s,
-                ..cx
-            };
-            compare(tally(g, &v, prog, &c.filter, &cx, false), c.cmp, c.value)
-        }),
+        cond::EVENT_COUNT => event_count((g, &v, prog), c, cx, ev),
         // CR 603.4, 603.2: "that player" against the controller, the one
         // filter read with each as "you". Engine point: the event's seat is
         // counted as the controller.
@@ -699,10 +750,10 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 601.2a, 603.2, 108.3: the cast zone `CastCommitted` carries,
         // optional caster-ownership test, and optional negation.
         cond::EVENT_CAST_FROM => ev.is_some_and(|e| arms::event_cast_from(g, e, c, ctl)),
-        // CR 509.3a, 509.3d, 603.2: the object of the pair the row's own filter
-        // does not read.
-        cond::BLOCK_PAIR_OTHER => {
-            ev.is_some_and(|e| pair_other((g, &v, prog), (&c.filter, &cx, c.value), e))
+        // CR 509.3a, 509.3d, 702.110b, 603.2: the object of the pair the row's own
+        // filter does not read.
+        cond::BLOCK_PAIR_OTHER | cond::EXPLOITED_OTHER => {
+            ev.is_some_and(|e| pair_other((g, &v, prog), (c, &cx), e))
         }
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
@@ -727,6 +778,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // designation bit when the event occurs (`prop::MONARCH` reads the
         // same bit on resolution). Engine point: the test always holds.
         cond::MONARCH => monarch_row(g, ctl),
+        cond::CITYS_BLESSING => blessed_row(g, ctl),
         // CR 603.4, 500.4: a this-turn tally when the event occurs, the same
         // read `GET_TALLY` makes as the ability resolves.
         cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {

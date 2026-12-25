@@ -37,6 +37,8 @@ mod numbering;
 mod phase1;
 mod program_filter;
 pub(crate) mod protection;
+mod put_counters;
+pub(crate) use put_counters::later as later_counters;
 mod qual;
 mod regen;
 pub(crate) mod rider;
@@ -62,9 +64,9 @@ pub(crate) use shield::{offered, shield_answer_ok, zero_damage_stays};
 use shield::{shield_serves, use_shield};
 use values::{HALF_UP, amount, half_left, redirect_zone, with_amount};
 
-/// Staged rows a batch may hold in phase 1 (07 "Failure modes"). A four-seat
-/// combat staged 225 (#1994); the control stack bounds a batch at a choice.
-pub const MAX_ROWS: usize = 384;
+/// Staged rows a batch may hold in phase 1 (07 "Failure modes"): more than the undo record takes at four
+/// seats, 288 tokens with a counter each (#6576). The control stack bounds a batch at a choice.
+pub const MAX_ROWS: usize = 768;
 
 const _: () = assert!(MAX_ROWS == gx_state::scratch::REPL_ROWS);
 const _: () = assert!(
@@ -420,6 +422,21 @@ fn add_arg(ev: &Event, arg: u16) -> u32 {
     u32::from(arg)
 }
 
+/// Runs `e`'s rewrite routine, consuming a `ONCE` drop shield row when one
+/// replaces the event (CR 614.10).
+fn apply_rewrite<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<u8, ReplError> {
+    if routine::form(e.routine) == routine::DROP && shield::shield_once(g, e) {
+        return shield::drop_once(g, rows, at, e);
+    }
+    rewrite(g, ch, rows, at, e.routine)
+}
+
 /// Runs routine `id` on row `at`; returns the result bit. A row that ends
 /// dropped is removed.
 pub fn rewrite<G: EmitStore + ?Sized>(
@@ -464,6 +481,9 @@ pub fn rewrite<G: EmitStore + ?Sized>(
                 set(rows, with_amount(&ev, left));
             }
             result::PREVENTED
+        }
+        routine::MULTIPLY | routine::ADD if ev.event_kind() == Some(K::AddCounters) => {
+            put_counters::apply(rows, at, id)
         }
         routine::MULTIPLY => {
             set(
@@ -561,7 +581,7 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
         routine::ZONE_REPL if repl_index::everywhere::is_dredge(e.routine) => {
             zone_redirect::apply_dredge(g, rows, at, &e)?
         }
-        _ => rewrite(g, ch, rows, at, e.routine)?,
+        _ => apply_rewrite(g, ch, rows, at, &e)?,
     };
     // CR 614.6: a replacement matching destruction itself ("would be destroyed,
     // exile it instead", `qual::DESTROYED`) replaces destruction away, so a
@@ -685,6 +705,8 @@ where
         rows.remove(cursor);
         return Ok(cursor);
     }
+    let done = rows.ev.get(..cursor).unwrap_or(&[]);
+    let n = counters::only_what_is_there(g, done, &mut out, n);
     lifelink::stage_results(rows, cursor, out.get(..n).ok_or(ReplError::Staging)?)?;
     // Engine point (CR 120.4d): wrong, the results happen but the damage event
     // does not: the row goes and its results, now at `cursor`, are probed next.

@@ -1,0 +1,56 @@
+# Four seats. A real creature (Oracle id 14934ab0-41ab-44f8-bb28-2b0457eb6f5f) attacks and becomes
+# tapped: its controller looks at the top card, which nobody else sees (CR 401.2, 701.20e), and
+# may show the land card and take it into the hand. Taken, it leaves nothing to put into the
+# graveyard, so nothing more is asked.
+scenario a-real-tapped-creature-shows-the-land-it-takes-from-the-top
+cites 401.2
+source cr-rule 401.2
+seats 4
+format commander
+tag multiplayer oracle library look land attack
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Scout" oracle 14934ab0-41ab-44f8-bb28-2b0457eb6f5f
+
+[setup]
+card p1 battlefield "Stand-in Scout" as @x
+card p1 library "Pale Field" as @a
+card p1 library "Moss Bear" as @b
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @x
+decision p1 choose
+known @a p1
+not-known @a p3
+events Reveal 0
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a hand
+events Reveal 1
+library p1 @b
+count p1 graveyard 0
+decision p1 priority

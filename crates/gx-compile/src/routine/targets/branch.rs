@@ -2,8 +2,10 @@
 //! conditional, a mode, a choice and a per-player run, moved unchanged out of
 //! `targets.rs` for its line cap.
 
-use super::{Seen, cond, effects};
+use super::{Seen, cond, effects, obj_set};
+use gx_ir::each::ForEachObj;
 use gx_ir::effect::Effect;
+use gx_ir::filter::ObjSet;
 use gx_ir::flow::Cond;
 
 /// A conditional's two bodies (CR 608.2c): a return in one branch does not
@@ -57,4 +59,14 @@ pub(super) fn for_each_player(body: &[Effect], seen: &mut Seen) {
         seen.refs.truncate(met);
         effects(body, seen);
     }
+}
+
+/// A body run once per object of a set (`each_object`): the set's reads, then the body's. Over
+/// what effect `k` moved, that move keeps each member's last-known image (CR 608.2h).
+pub(super) fn for_each_object(x: &ForEachObj, seen: &mut Seen) {
+    obj_set(&x.set, seen);
+    if let ObjSet::Moved(k) | ObjSet::MovedWhere(k, _) = x.set {
+        seen.this_way_lki |= 1u8.checked_shl(u32::from(k)).unwrap_or(0);
+    }
+    for_each_player(&x.body, seen);
 }

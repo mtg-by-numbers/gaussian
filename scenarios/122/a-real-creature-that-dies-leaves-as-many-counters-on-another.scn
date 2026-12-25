@@ -1,0 +1,51 @@
+# Four seats. A real creature with three +1/+1 counters is destroyed: its leaves-the-battlefield
+# ability puts as many on a creature its controller controls (Oracle id
+# ece77a64-8d99-430e-8407-bdb321828d63). They are new counters and not moved ones: the card in the
+# graveyard has none, and the number is the one it had as it left (CR 122.8, 608.2h).
+scenario a-real-creature-that-dies-leaves-as-many-counters-on-another
+cites 122.8
+source cr-rule 122.8
+seats 4
+format commander
+tag counters trigger oracle multiplayer
+def "Watch Captain" oracle ece77a64-8d99-430e-8407-bdb321828d63
+def "Marsh Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Snuff" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+
+[setup]
+card p1 battlefield "Watch Captain" as @captain counter +1/+1 3
+card p1 battlefield "Marsh Vole" as @vole
+card p2 battlefield "Marsh Vole" as @theirs
+card p2 hand "Quick Snuff" as @snuff
+mana p2 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @snuff target @captain
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose target @vole
+
+[expect]
+zone @captain graveyard
+counter @vole +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @vole +1/+1 3
+power @vole 5
+toughness @vole 5
+counter @theirs +1/+1 0

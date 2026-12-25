@@ -298,8 +298,8 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
         Some(K::GainLife | K::LoseLife) => ev.b,
         Some(K::DamageDealt) => ev.c(),
         // CR 603.2c, 608.2h: the sum of the batch's placements on this object.
-        Some(K::AddCounters) if x.amount != 0 => u32::from(x.amount),
-        Some(K::AddCounters) => ev.c() >> 8,
+        Some(K::AddCounters | K::RemoveCounters) if x.amount != 0 => u32::from(x.amount),
+        Some(K::AddCounters | K::RemoveCounters) => ev.c() >> 8,
         // CR 509.3e, 509.3g: the declaration of blockers counts the
         // attacker's blockers in `c`, the amount the trigger tests at
         // resolution (`ctx.event_n`).
@@ -550,16 +550,6 @@ fn on_stack<G: EmitStore + ?Sized>(g: &mut G, source: u32, ability: u16) -> bool
 /// (15 bits; 0 before the first turn).
 fn turn_no<G: EmitStore + ?Sized>(g: &mut G) -> u16 {
     (g.regions().turn_plan.turn_no & u32::from(u16::MAX >> 1)) as u16
-}
-
-/// The turn (source, ability) last triggered, from its trigger record
-/// (CR 603.2h); `None` when it has no record.
-fn last_turn<G: EmitStore + ?Sized>(g: &mut G, source: u32, ability: u16) -> Option<u16> {
-    let r = g.regions();
-    r.trig_records.iter().enumerate().find_map(|(i, m)| {
-        (!is_free(r.trig_free, i) && m.source == source && m.ability == ability)
-            .then(|| m.last_turn())
-    })
 }
 
 /// Whether the `trig_index` as last built holds a live state entry: one word,

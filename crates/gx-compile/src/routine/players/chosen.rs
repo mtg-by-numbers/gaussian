@@ -86,7 +86,10 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         return Ok(true);
     }
     match moved {
-        Some((zone, cause, _)) => t.lines.push(format!("MOVE_SET s{all}, #{zone}, #{cause}")),
+        Some((zone, cause, _)) => {
+            t.lines.push(format!("MOVE_SET s{all}, #{zone}, #{cause}"));
+            crate::routine::linked::moved(all, zone, t)?;
+        }
         None => {
             // Wrong compile (scenario mutant): each card enters under its owner.
             let owners = crate::toggle::on("yours-put-under-chooser");

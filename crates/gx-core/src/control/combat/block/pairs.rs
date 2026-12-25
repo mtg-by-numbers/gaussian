@@ -31,7 +31,7 @@ pub(crate) struct Blockers {
     pub(crate) slots: SlotSet,
     /// Creatures already blocking that may block one more (CR 509.1a, "can
     /// block an additional creature"); empty until [`Blockers::with_extra`].
-    pub(super) more: SlotSet,
+    pub(crate) more: SlotSet,
     pub(super) lands: u16,
     pub(super) bearers: super::super::require::RingBearers,
 }
@@ -46,13 +46,12 @@ pub(crate) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 ) -> (BlockProblem, i32) {
     let mut prob = BlockProblem::empty();
     let mut b_units = [None; super::super::solver::MAX_SIDE];
-    for slot in super::super::members(&mine.slots, 0) {
-        let Some(u) = super::super::unit(cx, slot) else {
-            continue;
-        };
-        if let Some(i) = prob.push_blocker(&u, active)
+    for slot in super::super::members(&mine.offered(), 0) {
+        if let Some(u) = super::super::unit(cx, slot)
+            && let Some(i) = prob.push_blocker(&u, active)
             && let Some(dst) = b_units.get_mut(i)
         {
+            super::set_solver_cap(cx, &mut prob, i, &u, active);
             *dst = Some(u);
         }
     }
@@ -80,10 +79,7 @@ pub(crate) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             let Some(a) = au else {
                 break;
             };
-            if pair_may_block(cx, a, b, mine, active) {
-                let lure = active.lure_req(cx, a, b);
-                prob.set_edge(i, j, super::super::solver::pair_is_free(active, b, a), lure);
-            }
+            super::add_solver_edge(cx, &mut prob, (i, b), (j, a), mine, active);
         }
     }
     let m = prob
@@ -142,7 +138,7 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 }
 
 /// What declaring that `b` blocks `a` adds to the cost of the blocks declared (CR 509.1d).
-fn added_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn added_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     active: &Active,
     b: &Unit,
@@ -594,7 +590,12 @@ impl Blockers {
     /// Adds the creatures of this seat that already block and may block another
     /// attacker: fewer pairs than `1 +` their [`Active::extra_blocks`] (CR 509.1a).
     #[inline(never)]
-    pub(super) fn with_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    pub(in super::super) fn with_extra<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
         mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         active: &Active,
@@ -625,7 +626,7 @@ impl Blockers {
     }
 
     /// The creatures that may be offered a block: a first block, or one more.
-    pub(super) fn offered(&self) -> SlotSet {
+    pub(in super::super) fn offered(&self) -> SlotSet {
         let mut all = self.slots;
         for (a, m) in all.iter_mut().zip(&self.more) {
             *a |= m;
@@ -634,7 +635,7 @@ impl Blockers {
     }
 
     /// Whether slot `slot` may be offered a block.
-    pub(super) fn offers(&self, slot: usize) -> bool {
+    pub(in super::super) fn offers(&self, slot: usize) -> bool {
         self.offered()
             .get(slot / 32)
             .is_some_and(|w| w & (1 << (slot % 32)) != 0)
@@ -642,7 +643,7 @@ impl Blockers {
 }
 
 /// Whether the blocker object `obj` already has a pair with attacker row `arow`.
-fn blocks_pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn blocks_pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     obj: u32,
     arow: usize,
@@ -656,7 +657,7 @@ fn blocks_pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Block pairs naming the blocker object `obj` (CR 509.1a).
-fn blocks_made<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn blocks_made<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     obj: u32,
 ) -> usize {

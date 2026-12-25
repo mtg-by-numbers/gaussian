@@ -13,7 +13,8 @@
 //! [`game_end`] compiles the two player prohibitions of CR 101.2, 104.3a and
 //! 104.2b: a static whose only change is `Change::ProhibitGameEnd` is one
 //! `SeatLeaves` (loss) or `GameOver` (win) row of the can't class, affected
-//! its controller or their opponents (see [`game_end`]).
+//! its controller or their opponents (see [`game_end`]). [`cant::seat_event`] compiles "can't gain
+//! life" and "can't draw cards" the same way (CR 119.7, 121.3).
 
 use crate::filter::{Refusal, Subtypes};
 use gx_ir::ability::{CounterRider, DamageClass, DamageThen, RedirectTo, Repl};
@@ -22,9 +23,10 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Rela
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
-mod cant;
+pub(crate) mod cant;
 mod dies_rider;
 mod from;
+pub mod put_counters;
 mod token_rows;
 pub mod turn;
 
@@ -86,6 +88,9 @@ pub mod qual {
     /// The energy a seat gets (`gx_view::repl_index::energy::QUAL`): an
     /// `AddCounters` row of the seat energy counter (CR 107.14, 122.1).
     pub const ENERGY: u8 = 12;
+    /// Counters put on a permanent (`gx_view::repl_index::put_counters::QUAL`): the
+    /// routine argument names their kind (CR 122.6).
+    pub const PUT_COUNTERS: u8 = 15;
 }
 
 /// The affected and source filters (`gx_view::repl_index::filter`).
@@ -688,9 +693,10 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         | Repl::SelfDiscardedInstead { .. }
         | Repl::RegenerateSelf
         | Repl::CantEnter { .. } => return crate::routine::m1p::zonerepl::row(r, out, pf),
-        // A player's rule, not an event's (`player_rule::ban`): a face compiles it
-        // itself, so one that comes here is inside another ability.
+        // A player's rule, not an event's (`player_rule::ban`, `player_rule::skip_step`):
+        // a face compiles it itself, so one that comes here is inside another ability.
         Repl::CantCast { .. } => return Err("engine:cast ban site".into()),
+        Repl::SkipStep { .. } => return Err("engine:skip step site".into()),
         Repl::RedirectDamage {
             sources,
             objects,
@@ -732,6 +738,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             return token_rows::tokens_each(kind, tokens.len(), out, pf);
         }
         Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) | Repl::GetEnergyTimes(_) => amount_def(r),
+        Repl::PutCounters(p) => put_counters::def(p, pf)?,
         // CR 614.1a, 111.1: each creation row under your control is repeated.
         Repl::TokensTimes(n) => ReplDef {
             kind: kind::ZONE_MOVE,

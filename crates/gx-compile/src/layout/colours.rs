@@ -98,7 +98,7 @@ pub(super) fn parts_colours(parts: &[CostPart]) -> u8 {
     parts
         .iter()
         .filter_map(|p| match p {
-            CostPart::Mana(m) => Some(cost_colours(m)),
+            CostPart::Mana(m) | CostPart::ManaCounted { mana: m, .. } => Some(cost_colours(m)),
             // CR 903.4: the symbols of every cost in a choice of costs.
             CostPart::OneOf(costs) => {
                 Some(costs.iter().fold(0, |id, c| id | parts_colours(&c.parts)))
@@ -328,6 +328,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::Entwine(c)
         | Casting::Escape(c)
         | Casting::YardCost(c)
+        | Casting::BeamMeUp(c)
         | Casting::PerTarget { cost: c, .. } => parts_colours(&c.parts),
         // M1P-13b: a condition on a way to cast adds no symbol.
         Casting::If(_, inner) => casting_colours(inner),

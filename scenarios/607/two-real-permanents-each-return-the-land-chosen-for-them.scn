@@ -1,0 +1,79 @@
+# Four seats. Two real creatures (Oracle ids be014a79-5550-4f79-8789-b4d6783d7ec8 and
+# 771f9ba4-6c65-4497-ad48-869994435556), each of which exiles a land its controller chooses as
+# it enters and returns the exiled card as it leaves. Each pair of abilities refers only to what
+# its own object exiled (CR 607.1, 607.2a), also when one player controls both: the second one
+# leaves first and only its land comes back, then the first one leaves and the other land does.
+scenario two-real-permanents-each-return-the-land-chosen-for-them
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile choose oracle multiplayer
+def "Land Eater" oracle be014a79-5550-4f79-8789-b4d6783d7ec8
+def "Shell Eater" oracle 771f9ba4-6c65-4497-ad48-869994435556
+def "Forest Land" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Land Eater" as @first
+card p1 hand "Shell Eater" as @second
+card p1 battlefield "Forest Land" as @one
+card p1 battlefield "Forest Land" as @two
+card p1 battlefield "Forest Land" as @three
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {3}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @one
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @two
+
+[expect]
+zone @one exile
+zone @two exile
+zone @three battlefield
+
+[actions]
+p1 op DESTROY @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two battlefield
+zone @one exile
+
+[actions]
+p1 op DESTROY @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+zone @two battlefield
+zone @three battlefield
+stack 0

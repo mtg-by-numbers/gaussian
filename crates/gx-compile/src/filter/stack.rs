@@ -34,9 +34,7 @@ pub(super) fn sort(a: StackAbility, neg: bool) -> Result<Lit, Refusal> {
         (StackAbility::Any, true) => Ok(Lit::Sig(ability, 0)),
         // Scoped wrong compile (CR 113.3): the word takes the other sort too.
         (_, false) if crate::toggle::on("ability-sort-unread") => Ok(Lit::Sig(ability, ability)),
-        (StackAbility::Activated, false) => {
-            Ok(Lit::Sig(ability | activated, ability | activated))
-        }
+        (StackAbility::Activated, false) => Ok(Lit::Sig(ability | activated, ability | activated)),
         (StackAbility::Triggered, false) => Ok(Lit::Sig(ability | activated, ability)),
         (_, true) => Err("engine:not one sort of ability filter".into()),
     }
@@ -50,7 +48,11 @@ pub(super) fn of_source() -> Vec<Lit> {
     }
     vec![
         Lit::Sig(bit(status::ABILITY), bit(status::ABILITY)),
-        Lit::Atom(atom::STACK_FACT, cmp::EQ, i16::from(atom::stack_fact::SOURCE)),
+        Lit::Atom(
+            atom::STACK_FACT,
+            cmp::EQ,
+            i16::from(atom::stack_fact::SOURCE),
+        ),
     ]
 }
 
@@ -100,12 +102,12 @@ pub(super) fn aimed(f: &Filter) -> Result<Option<&Filter>, Refusal> {
     match f {
         Filter::HasTargetMatching(x) => Ok(Some(x)),
         Filter::Not(x) => aimed(x),
-        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().try_fold(None, |a, x| {
-            match (a, aimed(x)?) {
+        Filter::AllOf(v) | Filter::AnyOf(v) => {
+            v.iter().try_fold(None, |a, x| match (a, aimed(x)?) {
                 (Some(a), Some(b)) if a != b => Err("engine:two spell target filters".into()),
                 (a, b) => Ok(a.or(b)),
-            }
-        }),
+            })
+        }
         _ => Ok(None),
     }
 }

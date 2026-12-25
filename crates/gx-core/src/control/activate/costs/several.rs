@@ -15,38 +15,24 @@
 //!
 //! Cost: a part that takes one object pays one compare.
 
-use gx_prog::spell::{Ability, Leg, leg};
+use gx_prog::part::{Takes, To};
+use gx_prog::spell::{Ability, Leg};
 use gx_prog::spell_legs;
-use gx_state::event::{Event, emit::CYCLED};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::ViewId;
 
 use super::super::super::choose::several as list;
 use super::super::super::combat::{SlotSet, members};
-use super::super::super::step::{self, Proposed};
+use super::super::super::step::Proposed;
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::super::{frame_ability, xcost};
-use super::{PART, Who, chosen_leg, dropped_pays, evidence, fit_set, kw, moved, pick, power_x};
+use super::{PART, Who, chosen_leg, dropped_pays, event, evidence, fit_set, kw, power_x};
 
 /// Whether leg `l` moves two objects or more, each of the player's choice.
-fn takes_several(l: &Leg) -> bool {
-    let moves = matches!(
-        l.kind,
-        leg::SACRIFICE
-            | leg::SACRIFICE_OTHER
-            | leg::DISCARD
-            | leg::MOVE
-            | leg::MOVE_EXILE
-            | spell_legs::EXILE_FROM_GRAVEYARD
-            | spell_legs::EXILE_FROM_HAND
-            | spell_legs::RETURN_FROM_GRAVEYARD
-            | spell_legs::CRAFT_EXILE
-            | spell_legs::FORAGE
-    ) || power_x::records(l.kind).is_some();
-    moves && l.n > 1
+pub(in crate::control) fn takes_several(l: &Leg) -> bool {
+    let p = l.part();
+    p.takes == Takes::Pick && p.gives() && p.to != To::Library && l.n > 1
 }
 
 /// Opens the pick list of leg `l` over the activation `f`, before the first pick, and says
@@ -128,16 +114,13 @@ fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 400.7j: the numbers the leg records are the objects' as they are paid.
     for si in members(set, 0) {
         power_x::record_paid(cx, f, ab, &l, si)?;
-        if power_x::records(l.kind).is_some() {
+        if l.part().records() {
             power_x::record(cx, f, si, l.kind)?;
         }
     }
-    let mut n = 0;
+    let (mut n, by) = (0, event::by(cx, f, ab));
     for si in members(set, 0) {
-        if let Some(ev) = row(cx, ab, &l, si) {
-            step::stage(cx, n, ev)?;
-            n += 1;
-        }
+        n = event::stage(cx, n, (l.kind, l.n), si, by)?;
     }
     // `run` found room for the next leg's index before it opened the list.
     let at = usize::from(f.at) + PART;
@@ -158,47 +141,4 @@ fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         power_x::record_became(cx, f, ab, &l, si)?;
     }
     Ok(())
-}
-
-/// The move that pays leg `l` of `ab` with the object in `si`.
-fn row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    ab: &Ability<'_>,
-    l: &Leg,
-    si: usize,
-) -> Option<Event> {
-    let incarnation = cx.g.regions().slots.get(si)?.incarnation;
-    let o = ObjRef {
-        slot: si as u16,
-        incarnation,
-    };
-    match l.kind {
-        leg::DISCARD => Some(discard_row(cx, ab, o)),
-        k if pick::sacrifices(k) || power_x::records(k).is_some() => moved::sacrifice_row(cx, o),
-        spell_legs::FORAGE if kw::on_battlefield(cx, si) => moved::sacrifice_row(cx, o),
-        // A forage's cards and evidence are exiled.
-        k => Some(moved::move_row(cx, o, moved::exiles(k).unwrap_or(true))),
-    }
-}
-
-/// The discard of `o` that pays a cost of `ab` (CR 701.9a).
-pub(super) fn discard_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    ab: &Ability<'_>,
-    o: ObjRef,
-) -> Event {
-    let r = cx.g.regions();
-    let owner = (r.slots.get(usize::from(o.slot))).map_or(0, |s| s.owner());
-    let mut to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
-    // Engine point (CR 701.9a): wrong, a card discarded as a cost is exiled.
-    if gx_state::mutant::on("discard-cost-exiles-the-card") {
-        to = pack_dest(zone::exile(r.n), Pos::Top);
-    }
-    let ev = Event::zone_move(0, o.to_u32(), to, Cause::Discard);
-    // CR 702.29c: a discard paid as a cycling cost is marked.
-    if ab.zone & super::super::hand::CYCLING != 0 {
-        ev.with_flags(CYCLED)
-    } else {
-        ev
-    }
 }

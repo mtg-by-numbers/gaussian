@@ -479,4 +479,24 @@ pub enum TriggerEvent {
         /// Only a card that was cycled.
         cycled: bool,
     },
+    // SIGN: gx-4e1d exploit (D-LABEL, appended)
+    /// A creature passing the filter exploits a creature (CR 702.110b, 603.2):
+    /// the controller of its exploit ability sacrifices a creature as that
+    /// ability resolves. The filter reads the creature with exploit as it was
+    /// right before, for it may be the one sacrificed. "Exploits a nontoken
+    /// creature" is [`Self::PairOther`] of this and the filter of the sacrificed
+    /// creature.
+    Exploits(Filter),
+    // #7503 (D-LABEL, appended)
+    /// A counter is put on an object: as [`Self::CountersPut`], which hears one
+    /// or more as one occurrence, but every counter put is an occurrence of its
+    /// own (CR 603.2c, 122.6).
+    EachCounterPut {
+        /// What the object must be.
+        objects: Filter,
+        /// The counter kind.
+        counter: crate::effect::Counter,
+        /// Who puts them, any when `None`.
+        by: Option<PlayerSet>,
+    },
 }

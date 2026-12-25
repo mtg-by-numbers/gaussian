@@ -98,6 +98,7 @@ fn atoms() -> Vec<(&'static str, Filter, bool)> {
         ("dealt damage to controller", Filter::DealtDamageToControllerBySource, false),
         ("attacking player", Filter::AttackingPlayer(Relation::You), false),
         ("blocked by", Filter::BlockedBy(ObjRef::Source), false),
+        ("blocking", Filter::BlockingObject(ObjRef::Source), false),
         ("source card", Filter::SameObject(ObjRef::SourceCard), false),
         ("event player", Filter::Controller(Relation::EventSubject), false),
         ("target", Filter::SameObject(ObjRef::Target(0)), false),

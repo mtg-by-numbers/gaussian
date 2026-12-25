@@ -210,7 +210,10 @@ pub(super) fn dnf(
         Filter::AnyOf(v) => disj(&word::cut(v))?,
         // CR 113.7: the source of an ability on the stack matches the inner filter.
         Filter::AbilityOf(_) if neg => return Err("engine:not an ability of filter".into()),
-        Filter::AbilityOf(x) => product(vec![super::stack::of_source()], dnf(x, false, site, st, sx)?)?,
+        Filter::AbilityOf(x) => product(
+            vec![super::stack::of_source()],
+            dnf(x, false, site, st, sx)?,
+        )?,
         other => vec![vec![literal(other, neg, site, st, sx)?]],
     })
 }

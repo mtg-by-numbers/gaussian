@@ -22,7 +22,8 @@
 //!
 //! An open run is allocated with at most [`MAX_RUN`] entries and grows when it is full with a
 //! candidate left ([`grows`]), up to [`MAX_TARGETS`], so a word with many candidates and few
-//! picks takes no more of the pool than it did. A run a spell divides over does not grow.
+//! picks takes no more of the pool than it did. A run a spell divides over grows up to
+//! [`divide::MAX_SHARES`], the entries that have room for a share.
 //!
 //! A word a spell divides an amount over is open, and its run is sized by that amount as
 //! well: each pick takes at least 1 (CR 601.2d; `divide::run_cap`), and each chosen pick is
@@ -55,7 +56,7 @@ use gx_state::store::ObjRef;
 
 use super::costmods::taxed::{Set, holds, number};
 use super::{
-    CURSOR, Ctx, Decision, DecisionKind, FrameRef, GameStore, StepError, X_AT, candidates,
+    CURSOR, Ctx, Decision, DecisionKind, FrameRef, GameStore, StepError, X_AT, candidates, divide,
 };
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::target;
@@ -213,9 +214,9 @@ fn sized<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (o, spell, ability): (ObjRef, &Spell<'_>, bool),
     mut run: Run,
 ) -> Result<Run, StepError> {
-    // CR 601.2d: a share is kept for each entry, in a choice run of [`MAX_RUN`] words.
-    if spell.divide != 0 && run.total > MAX_RUN {
-        return Err(full(run.total, MAX_RUN));
+    // CR 601.2d: a share is kept for each entry.
+    if spell.divide != 0 && run.total > divide::MAX_SHARES {
+        return Err(full(run.total, divide::MAX_SHARES));
     }
     let bounded = run.x != usize::MAX;
     if super::count::ignores_max() || bounded && run.total == run.start + run.x {
@@ -238,7 +239,7 @@ fn sized<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 601.2d: a word an amount is divided over takes no more picks than the amount.
     let most = read_cap(cx, (o, by), (spell, ability), run.place)?
         .min(room(run.start))
-        .min(super::divide::run_cap(cx, spell, by)?);
+        .min(divide::run_cap(cx, spell, by)?);
     let mut have = 0usize;
     // CR 601.2c: the run is sized before any place is chosen, so a word that reads an
     // earlier place counts its candidates for the choice there that leaves it the most.
@@ -581,7 +582,7 @@ fn grow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // A run the number read from the game, or the amount divided, ended is whole, though
     // candidates are left.
     let cap = read_cap(cx, (o, by), (spell, ability), run.place)?
-        .min(super::divide::run_cap(cx, spell, by)?)
+        .min(divide::run_cap(cx, spell, by)?)
         .min(run.x);
     let want = cap.saturating_sub(run.total - run.start);
     if want == 0 {
@@ -595,11 +596,10 @@ fn grow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if left == 0 {
         return Ok(false);
     }
-    let end = if spell.divide != 0 {
-        run.total
-    } else {
-        run.start + most(run.start)
-    };
+    let mut end = run.start + most(run.start);
+    if spell.divide != 0 {
+        end = end.min(divide::MAX_SHARES);
+    }
     let total = (run.total + want.min(left).min(GROW)).min(end);
     if total == run.total {
         return Err(full(run.total + 1, end));

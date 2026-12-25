@@ -275,10 +275,22 @@ pub const SADDLED: u8 = 58;
 /// [`Candidate::blocked_by`](super::Candidate::blocked_by) bits 6-7
 /// ([`blocked_by::ARRIVED_SHIFT`]): `Candidate` is full at 64 bytes.
 pub const ARRIVED_THIS_TURN: u8 = 59;
+/// The candidate is a creature blocking the ability's source (CR 509.1g, 509.1h, 608.2h):
+/// the pair of [`BLOCKED_BY_SOURCE`] read from its other side, against the same
+/// [`blocked_by::SOURCE`] bit. A creature attacks or blocks, never both, so a filter
+/// that holds both atoms ("blocking or blocked by") reads each candidate from its side.
+pub const BLOCKING_SOURCE: u8 = 60;
+/// The candidate is a creature blocking earlier target `value` (CR 509.1g, 115.3), read
+/// against the [`blocked_by::target`] bit [`BLOCKED_BY_TARGET`] reads.
+pub const BLOCKING_TARGET: u8 = 61;
+/// The candidate is a creature blocking the object the triggering event names (CR 509.1g,
+/// 603.2), read against the [`blocked_by::SOURCE`] bit: no filter holds it beside an
+/// atom about the source's own pairs (`gx-compile` refuses one).
+pub const BLOCKING_EVENT_OBJECT: u8 = 62;
 /// The candidate has a [`stack_fact`] of `value` (CR 113.7, 113.7a): `EQ` only.
 /// It reads the high bits of [`Candidate::worn`](super::Candidate::worn), which no
 /// object on the stack has otherwise. Filled for a target spec only.
-pub const STACK_FACT: u8 = 60;
+pub const STACK_FACT: u8 = 63;
 
 /// Bits of [`Candidate::worn`](super::Candidate::worn) for an object on the stack.
 pub mod stack_fact {
@@ -381,6 +393,9 @@ pub const ALL: &[(u8, &str)] = &[
     (NAME_IS, "NAME_IS"),
     (SADDLED, "SADDLED"),
     (ARRIVED_THIS_TURN, "ARRIVED_THIS_TURN"),
+    (BLOCKING_SOURCE, "BLOCKING_SOURCE"),
+    (BLOCKING_TARGET, "BLOCKING_TARGET"),
+    (BLOCKING_EVENT_OBJECT, "BLOCKING_EVENT_OBJECT"),
     (STACK_FACT, "STACK_FACT"),
 ];
 
@@ -474,9 +489,10 @@ pub mod family {
 
 /// Bits of [`Candidate::blocked_by`](super::Candidate::blocked_by) (CR 509.1h, 509.2, 608.2h).
 pub mod blocked_by {
-    /// Blocked by the ability's source (live or departed-blocker LKI).
+    /// Blocked by the ability's source (live or departed-blocker LKI), or blocking it
+    /// or the event's object ([`BLOCKING_SOURCE`](super::BLOCKING_SOURCE)).
     pub const SOURCE: u8 = 1 << 0;
-    /// Blocked by earlier target `i` (`0..4`).
+    /// Blocked by, or blocking, earlier target `i` (`0..4`).
     pub const fn target(i: u8) -> u8 {
         if i < 4 { 1u8 << (1 + i) } else { 0 }
     }

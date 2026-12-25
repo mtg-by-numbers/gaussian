@@ -1,0 +1,35 @@
+# Three, one and no cards: three seats lose different amounts and the controller loses none.
+scenario a-real-loyalty-ability-counts-each-opponents-own-graveyard
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Chain" oracle 092ceffb-1ee4-452c-b15e-5b79267d42a6
+def "Stand-in Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Chain" as @w counter loyalty 9
+card p2 graveyard "Stand-in Moss Cub" x 3
+card p3 graveyard "Stand-in Moss Cub" x 1
+card p1 graveyard "Stand-in Moss Cub" x 4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 37
+life p3 39
+life p4 40
+counter @w loyalty 1

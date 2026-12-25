@@ -35,6 +35,7 @@
 //!
 //! Cost: only an ability that carries the leg reaches this module.
 
+use gx_prog::part::{self, flag};
 use gx_prog::spell::{Ability, Leg};
 use gx_prog::spell_legs::RECORD_PAID;
 use gx_state::event::Event;
@@ -44,25 +45,22 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, ViewId};
 
-use super::super::super::cast::paid_object;
+use super::super::super::cast::{paid_cost, paid_object};
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::super::{X_AT, targets};
 
 /// The number a recording leg of kind `k` writes as X, as a
-/// `gx_prog::filter::prop` code, and whether it may not take the source
-/// (CR 109.2); `None` for a leg that records nothing.
-pub(in crate::control::activate) const fn records(k: u8) -> Option<(u8, bool)> {
+/// `gx_prog::filter::prop` code; `None` for a leg that records nothing.
+fn records(k: u8) -> Option<u8> {
     use gx_prog::filter::prop;
-    use gx_prog::spell::leg;
-    Some(match k {
-        leg::SACRIFICE_OTHER_POWER => (prop::POWER, true),
-        gx_prog::spell_legs::SACRIFICE_POWER => (prop::POWER, false),
-        gx_prog::spell_legs::SACRIFICE_TOUGHNESS => (prop::TOUGHNESS, false),
-        gx_prog::spell_legs::SACRIFICE_OTHER_TOUGHNESS => (prop::TOUGHNESS, true),
-        gx_prog::spell_legs::SACRIFICE_MANA_VALUE => (prop::MANA_VALUE, false),
-        gx_prog::spell_legs::SACRIFICE_OTHER_MANA_VALUE => (prop::MANA_VALUE, true),
-        _ => return None,
-    })
+    let p = part::of(k);
+    [
+        (flag::POWER, prop::POWER),
+        (flag::TOUGHNESS, prop::TOUGHNESS),
+        (flag::MANA_VALUE, prop::MANA_VALUE),
+    ]
+    .into_iter()
+    .find_map(|(f, n)| p.has(f).then_some(n))
 }
 
 /// Writes the power (or the toughness or mana value a leg of kind `k`
@@ -78,12 +76,13 @@ pub(super) fn record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 ) -> Result<(), StepError> {
     use gx_prog::filter::prop;
     let p = match records(k) {
-        Some((prop::MANA_VALUE, true))
-            if gx_state::mutant::on("sacrifice-other-mv-records-power") =>
+        Some(prop::MANA_VALUE)
+            if part::of(k).has(flag::OTHER)
+                && gx_state::mutant::on("sacrifice-other-mv-records-power") =>
         {
             prop::POWER
         }
-        Some((p, _)) => p,
+        Some(p) => p,
         None => prop::POWER,
     };
     write(cx, f, si, p)
@@ -114,6 +113,9 @@ pub(super) fn record_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     if p == gx_prog::spell_legs::BECAME {
         return Ok(());
     }
+    if p == gx_prog::spell_legs::MATCHES {
+        return write_tests(cx, f, ab, l, si);
+    }
     if p & gx_prog::spell_legs::OBJECT != 0 {
         // The number too: it stands if the creature has left (CR 608.2h).
         write(cx, f, si, p & !gx_prog::spell_legs::OBJECT)?;
@@ -126,6 +128,40 @@ pub(super) fn record_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return write_second(cx, f, si, (l.kind, p & !gx_prog::spell_legs::SECOND));
     }
     write(cx, f, si, p)
+}
+
+/// Writes which of the tests named for the leg `l` the object in `si` passes
+/// as it is paid, one bit for each [`RECORD_PAID`] leg with the code `MATCHES`,
+/// the first the lowest (CR 400.7j, 608.2h).
+fn write_tests<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+    l: &Leg,
+    si: usize,
+) -> Result<(), StepError> {
+    let want = u16::from(l.kind) << 8 | u16::from(gx_prog::spell_legs::MATCHES);
+    let at = f.at as usize;
+    let seat = cx.read(at + super::super::SEAT, 1) as u8;
+    let src = gx_state::store::ObjRef::from_u32(cx.read(at + super::super::OBJ, 4) as u32);
+    cx.pull(ViewId::Chars)?;
+    let mut x = 0;
+    let named = (ab.costs.iter()).filter(|r| r.kind == RECORD_PAID && r.n == want);
+    let first = usize::from(gx_state::mutant::on("paid-tests-swapped"));
+    for (bit, r) in named.enumerate() {
+        // Wrong engine: the two tests answer for each other.
+        let bit = bit ^ first;
+        x |= (paid_cost::paid_matches(cx, src, seat, &r.filter, si) as u16) << (bit & 15);
+    }
+    // Wrong: the paid object passes no test.
+    if gx_state::mutant::on("paid-tests-never-hold") {
+        x = 0;
+    }
+    // Wrong: it passes every test.
+    if gx_state::mutant::on("paid-tests-always-hold") {
+        x = 3;
+    }
+    write_x(cx, f, si, x)
 }
 
 /// Once leg `l` is paid: writes what the payment made of the object in `si`
@@ -172,7 +208,7 @@ fn write_second<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let p = if gx_state::mutant::on("paid-second-number-is-the-first") {
         // Wrong: repeats the number X took.
-        records(kind).map_or(p, |(q, _)| q)
+        records(kind).unwrap_or(p)
     } else {
         p
     };
@@ -299,6 +335,16 @@ fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     p: u8,
 ) -> Result<(), StepError> {
     let x = number(cx, si, swapped(p))?;
+    write_x(cx, f, si, x)
+}
+
+/// Writes `x`, read of the object in `si`, as the ability's X.
+fn write_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    si: usize,
+    x: u16,
+) -> Result<(), StepError> {
     let o = targets::stack_obj(cx, f);
     // A mana ability runs its effect in its own frame and never pushes a
     // stack object (CR 605.3b), so the frame's cost plan `x` carries the

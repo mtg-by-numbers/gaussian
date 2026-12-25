@@ -30,6 +30,9 @@ pub const ROOM: u32 = 1 << 8;
 pub const CAST_BAN: u32 = 1 << 9;
 /// Some card has a player choose a source of damage (CR 609.7a).
 pub const SOURCE_PICK: u32 = 1 << 10;
+/// Some permanent skips a step for players (CR 614.10), or the program has
+/// player rules and cannot say which.
+pub const SKIP_STEP: u32 = 1 << 11;
 
 /// The bits whose rule reads the rows of a batch.
 pub const ROWS: u32 = DUNGEON | NAMED | SIEGE | MADNESS | SUSPEND | ROOM;

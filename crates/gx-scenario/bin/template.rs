@@ -36,7 +36,8 @@ use gx_scenario::template::face::Corpus;
 use gx_scenario::template::relate::{self, Relation};
 use gx_scenario::template::report;
 use gx_scenario::template::{self, Case, Expansion, SPECS, Spec, Verdict};
-use gx_scenario::{dsl, ledger};
+use gx_scenario::{dsl, ledger, proof};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -48,6 +49,8 @@ struct Args {
     /// `--gaps`: the top this many uncovered pairs.
     gaps: Option<usize>,
     kills: bool,
+    /// `--proof`: the proof templates, every card each one reads.
+    proof: bool,
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -57,6 +60,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         out: None,
         gaps: None,
         kills: false,
+        proof: false,
     };
     let mut it = args.iter().peekable();
     while let Some(arg) = it.next() {
@@ -86,12 +90,13 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 a.gaps = Some(n.ok_or("--top needs a number")?);
             }
             "--kills" => a.kills = true,
+            "--proof" => a.proof = true,
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
-    if a.relations.is_empty() && a.specs.is_empty() && a.gaps.is_none() && !a.kills {
+    if a.relations.is_empty() && a.specs.is_empty() && a.gaps.is_none() && !a.kills && !a.proof {
         return Err(
-            "usage: gx-template [--relations [rotate|pad]] [--all | --only NAME] [--out DIR] [--gaps [--top N]] [--kills]"
+            "usage: gx-template [--relations [rotate|pad]] [--all | --only NAME] [--out DIR] [--gaps [--top N]] [--kills] [--proof]"
                 .into(),
         );
     }
@@ -200,6 +205,69 @@ fn run_template(spec: &Spec, corpus: &Corpus, ctx: &Ctx) {
     );
 }
 
+/// Every card each proof template reads: one line per template, one per card that did not pass.
+fn run_proofs(corpus: &Corpus, ctx: &Ctx) {
+    let Some(stock) = proof::board::Stock::new(corpus) else {
+        eprintln!("gx-template: the release lacks a card of the proof board");
+        return;
+    };
+    for p in proof::PROOFS {
+        let made = proof::cases(p, corpus, &stock);
+        made.skips()
+            .iter()
+            .for_each(|s| eprintln!("{}\t{s}", p.name));
+        let cases = made.cases;
+        let ends = proof::judge_all(&cases, &ctx.pin, Mutation::None);
+        let [cards, blind] = proof::proved(&cases, &ends);
+        let (mut passed, mut findings, mut misfits) = (0, 0, 0);
+        for ((id, case), v) in cases.iter().zip(ends) {
+            let (word, why) = match v {
+                Verdict::Pass => {
+                    passed += 1;
+                    continue;
+                }
+                Verdict::Finding(why) => ("finding", why),
+                Verdict::Misfit(why) | Verdict::Unsupported(why) => ("misfit", why),
+            };
+            if word == "finding" {
+                findings += 1;
+            } else {
+                misfits += 1;
+            }
+            eprintln!("{}\t{word}\t{id}\t{why}", p.name);
+            if let Err(e) = template::write_failure(&ctx.out, &case.case) {
+                eprintln!("gx-template: {}: {e}", ctx.out.display());
+            }
+        }
+        println!(
+            "{}: {} cards proved, {} left out as blind; {passed} of {} cases passed, {misfits} misfits, {findings} findings",
+            p.name,
+            cards.len(),
+            blind.len(),
+            cases.len()
+        );
+        let ids = |s: &BTreeSet<&str>| s.iter().copied().collect::<Vec<_>>().join(" ");
+        eprintln!("{}\tproved: {}", p.name, ids(&cards));
+        eprintln!("{}\tblind: {}", p.name, ids(&blind));
+        if !report::LIVE {
+            continue;
+        }
+        for c in proof::caught(p, &cases, &ctx.pin, 1) {
+            let (n, of) = (c.must - c.unseen.len(), c.must);
+            println!(
+                "{}: {} fails {n} of the {of} that must show it",
+                p.name, c.wrong
+            );
+            eprintln!(
+                "{}\tunseen under {}: {}",
+                p.name,
+                c.wrong,
+                c.unseen.join(" ")
+            );
+        }
+    }
+}
+
 /// Runs what reads the release: the named templates, then `--gaps` and `--kills` over every
 /// template's cases. Without card data it says so and runs none.
 fn run_corpus(args: &Args, files: &[PathBuf], ctx: &Ctx) -> Result<(), String> {
@@ -209,6 +277,9 @@ fn run_corpus(args: &Args, files: &[PathBuf], ctx: &Ctx) -> Result<(), String> {
     };
     for spec in &args.specs {
         run_template(spec, &corpus, ctx);
+    }
+    if args.proof {
+        run_proofs(&corpus, ctx);
     }
     if args.gaps.is_none() && !args.kills {
         return Ok(());
@@ -275,7 +346,7 @@ fn run_args(args: &[String]) -> ExitCode {
         eprintln!("gx-template: --kills runs wrong engines; run it in a debug build");
         return ExitCode::from(2);
     }
-    if (!args.specs.is_empty() || args.gaps.is_some() || args.kills)
+    if (!args.specs.is_empty() || args.gaps.is_some() || args.kills || args.proof)
         && let Err(e) = run_corpus(&args, &files, &ctx)
     {
         eprintln!("gx-template: {e}");

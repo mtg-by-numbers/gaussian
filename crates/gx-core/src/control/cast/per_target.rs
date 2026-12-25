@@ -6,7 +6,7 @@
 
 use gx_prog::casting::Casting;
 use gx_prog::filter::Filter;
-use gx_prog::spell::{Leg, Pips, Spell, leg};
+use gx_prog::spell::{Leg, Spell, leg};
 use gx_state::event::{EmitStore, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -86,14 +86,15 @@ pub(super) fn life_leg<G: EmitStore + ?Sized>(
 }
 
 /// The surcharge `o`'s `PER_TARGET` records add for `chosen + extra` targets
-/// (CR 601.2c, 601.2f, 118.9d); `None` when none applies.
+/// (CR 601.2c, 601.2f, 118.9d); `None` when none applies. Each lane in 16 bits: with many
+/// targets it can pass the byte a [`Pips`] lane has.
 pub(super) fn surcharge_with<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     o: ObjRef,
     fl: u8,
     extra: usize,
-) -> Option<Pips> {
+) -> Option<[u16; 8]> {
     if !prog.has_casting() {
         return None;
     }
@@ -114,7 +115,7 @@ pub(super) fn surcharge_with<G: EmitStore + ?Sized>(
     }
     let count_first = gx_state::mutant::on("targets-beyond-counts-first");
     let once = gx_state::mutant::on("targets-beyond-once");
-    let mut sum = [0u8; 8];
+    let mut sum = [0u16; 8];
     for r in recs.iter().filter(|c| c.per_target()) {
         let beyond = if count_first {
             r.beyond.saturating_sub(1)
@@ -125,13 +126,17 @@ pub(super) fn surcharge_with<G: EmitStore + ?Sized>(
         if once && times > 1 {
             times = 1;
         }
-        let mult = u8::try_from(times).unwrap_or(u8::MAX);
+        let mult = u16::try_from(times).unwrap_or(u16::MAX);
         if mult == 0 {
             continue;
         }
         for (s, p) in sum.iter_mut().zip(r.pips) {
-            *s = s.saturating_add(p.saturating_mul(mult));
+            *s = s.saturating_add(u16::from(p).saturating_mul(mult));
         }
+    }
+    // Engine point (CR 601.2f, wrong): the sum ends at a byte.
+    if gx_state::mutant::on("targets-beyond-sum-in-a-byte") {
+        sum = sum.map(|n| n.min(255));
     }
     (sum != [0; 8]).then_some(sum)
 }

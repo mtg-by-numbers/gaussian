@@ -51,6 +51,8 @@ pub mod sig {
 pub mod status {
     /// Tapped.
     pub const TAPPED: u32 = 0;
+    /// Face down (CR 708.2, 406.3): the slot's FACE_DOWN bit, signature status bit 2.
+    pub const FACE_DOWN: u32 = 2;
     /// A token (CR 111.1).
     pub const TOKEN: u32 = 4;
     /// Transformed (CR 712.6, 701.27): the slot's TRANSFORMED bit, signature status bit 6.
@@ -452,12 +454,9 @@ impl Filter {
         self.needs & needs::MARK != 0
     }
 
-    /// The read-sets of the bits in `mask` and of the atoms, as 02
-    /// "Read-sets and write-sets" lists them: the compiler calls it once.
-    pub fn with_reads(mut self) -> Self {
-        let mut chars: FieldMask = 0;
-        let mut own: FacetSet = 0;
-        let mut ctx: FacetSet = 0;
+    /// The read-sets of the signature clauses alone.
+    fn clause_reads(&self) -> (FieldMask, FacetSet, FacetSet) {
+        let (mut chars, mut own, mut ctx) = (0, 0, 0);
         let field = |m: u128, at: u32, bits: u32| (m >> at) & ((1u128 << bits) - 1) != 0;
         for c in self.clauses.iter().take(usize::from(self.n)) {
             let m = c.mask;
@@ -479,6 +478,9 @@ impl Filter {
             if field(m, sig::STATUS + status::TAPPED, 1) {
                 own |= f::TAPPED;
             }
+            if field(m, sig::STATUS + status::FACE_DOWN, 1) {
+                own |= f::FACE_DOWN;
+            }
             if field(m, sig::STATUS + status::ATTACKING, 2) {
                 own |= f::COMBAT;
             }
@@ -489,6 +491,13 @@ impl Filter {
                 ctx |= f::CONTROLLER;
             }
         }
+        (chars, own, ctx)
+    }
+
+    /// The read-sets of the bits in `mask` and of the atoms, as 02
+    /// "Read-sets and write-sets" lists them: the compiler calls it once.
+    pub fn with_reads(mut self) -> Self {
+        let (mut chars, mut own, mut ctx) = self.clause_reads();
         for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
             match a.kind {
                 atom::MANA_VALUE | atom::PRINTED | atom::FAMILY => chars |= cf::CHARS_COPY,

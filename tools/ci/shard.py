@@ -1,6 +1,7 @@
 """Split a gate group into K jobs that are disjoint and together cover the group.
 
     python3 tools/ci/shard.py test I/K [--only PATTERNFILE]   Bazel patterns of test shard I of K
+    python3 tools/ci/shard.py test I/K --main                 the same, and the shard's part of MAIN_ONLY
     python3 tools/ci/shard.py bench J/B                       gated bench rows of shard J, comma-separated
     python3 tools/ci/shard.py bench-matrix [B]                the pins bot's matrix (JSON), B default from the recorded cost
     python3 tools/ci/shard.py bench-all J/B                   every baseline row of shard J, comma-separated
@@ -15,6 +16,9 @@ is `//...` by construction. K=1 prints `//...` alone.
 
 `--only FILE` keeps only the crates named in the patterns scope.py printed (`//...` means all): a
 shard that is left with nothing prints nothing. A pattern that names no crate here goes to shard 1.
+
+`--main` (the full run on main, never a pull request) adds the targets of MAIN_ONLY, which are tagged `manual` so
+that no `//...` runs them: one each, from the last shard down, since shard 1 also carries what lies outside crates/.
 
 `bench-all` leaves out the rows the baseline marks `waiting` (the @8 rows the bench skips: they measure nothing);
 shard 1 carries them so the merge still sees every row. The default shard count is `bench_default_shards()`.
@@ -39,6 +43,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
 COST = os.path.join(HERE, "shard-cost.json")
+# Tests too long for a pull request, one Bazel target each: the payment check's full deal
+# (docs/hld/16-scenarios.md, "The payment check").
+MAIN_ONLY = ["//crates/gx-scenario:payment_truth_" + s for s in "abcd"]
 
 
 def load_cost(path=COST):
@@ -106,6 +113,11 @@ def test_patterns(weights, i, k, only=None):
     if i == 1:
         out += sorted(p for p in only if p not in known)
     return out
+
+
+def main_only(i, k, targets=None):
+    """The targets of MAIN_ONLY that shard `i` of `k` runs: dealt one each, from the last shard down."""
+    return [t for n, t in enumerate(MAIN_ONLY if targets is None else targets) if k - n % k == i]
 
 
 def bench_rows(j, b):
@@ -210,6 +222,7 @@ def main(argv=None):
     t = sub.add_parser("test")
     t.add_argument("shard", help="I/K")
     t.add_argument("--only", help="file of Bazel patterns, one per line (scope.py --bazel-tests)")
+    t.add_argument("--main", action="store_true", help="add this shard's part of MAIN_ONLY")
     t.add_argument("--root", default=ROOT, help=argparse.SUPPRESS)
     bn = sub.add_parser("bench")
     bn.add_argument("shard", help="J/B")
@@ -239,6 +252,8 @@ def run_group(a, i, k):
             with open(a.only) as fh:
                 only = {ln.strip() for ln in fh if ln.strip()}
         for ln in test_patterns(crate_weights(a.root, load_cost()["test"]), i, k, only):
+            print(ln)
+        for ln in main_only(i, k) if a.main else []:
             print(ln)
     elif a.group == "bench-all":
         print(",".join(bench_all_rows(i, k)))

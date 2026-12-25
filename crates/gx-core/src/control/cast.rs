@@ -77,7 +77,7 @@ mod must;
 pub(in crate::control) mod on_stack;
 pub(crate) mod origin;
 mod origin_sig;
-mod paid_cost;
+pub(in crate::control) mod paid_cost;
 pub(crate) mod paid_object;
 mod per_target;
 pub(super) mod question;
@@ -114,8 +114,8 @@ pub use begin::{Ready, begin, open, prepare, push_spell};
 pub(crate) use resolving::face_payable;
 pub(super) use resolving::keep_unlisted;
 pub use resolving::{
-    begin_must_change, begin_new_targets, begin_resolving, begin_resolving_as, begin_resolving_madness,
-    begin_resolving_transformed, flag,
+    begin_must_change, begin_new_targets, begin_resolving, begin_resolving_as,
+    begin_resolving_madness, begin_resolving_transformed, flag,
 };
 
 pub(in crate::control) use walk::SlotWalk;
