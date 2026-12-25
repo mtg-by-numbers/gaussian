@@ -1,0 +1,38 @@
+# A creature gets +1/+1 for each other untapped creature its controller has, and adds {G} two times
+# less its power. The one attacker is tapped before mana abilities are activated (CR 508.1f,
+# 508.1i), so the power is 0 then (CR 611.3a) and it makes the {2} that the attack costs.
+scenario an-attack-is-offered-when-its-tap-shrinks-a-source-that-adds-less-with-power
+cites 605.3a 611.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana
+def "Card A" creature 2/2
+def "Card B" creature 0/1 static pump-per creature yours other untapped self activated {T} "GET r0, ctx.self, #1; LOAD r1, #2; SUB r0, r1, r0; MUL r0, r0, #256; MUL r0, r0, #256; ADD r0, r0, #9216; ADD_MANA ctx.controller, r0; RET" adds {G}{G}
+def "Card D" enchantment attack-cost "{2}" attacking-you
+
+[setup]
+card p1 battlefield "Card A"  as @a0
+card p1 battlefield "Card B"  as @a2
+card p2 battlefield "Card D"  as @t0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @a0 p2
+
+[actions]
+p1 attack @a0 p2
+p1 activate @a2
+
+[expect]
+tapped @a2
+attacking @a0

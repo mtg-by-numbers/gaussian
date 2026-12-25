@@ -1,5 +1,5 @@
 //! `gx-core::control::combat::afford`: whether an attack's cost can be paid (CR 508.1d,
-//! 508.1f, 508.1h to 508.1j).
+//! 508.1f, 508.1h to 508.1j), and a block's (CR 509.1d to 509.1f).
 //!
 //! The cost is one total for all attackers together, and it is paid once they are tapped. So
 //! [`Offers`] asks about the attackers declared so far and one more. The payment judge
@@ -10,6 +10,9 @@
 //! what is tapped, the attackers are tapped under an undo mark while the question is asked
 //! ([`tapped::once`]), so what their tap turns on, turns off or lets a cost take is read as it
 //! will be (CR 602.5b, 611.3a). Anywhere else the set of them says enough.
+//!
+//! Blocks are asked about the same way ([`can_afford_block`]): one total for all the seat's
+//! blockers. Nothing taps for a block, so what the judge reads is the board as it is paid on.
 //!
 //! Design: [10-combat.md](../../../../../docs/hld/10-combat.md).
 
@@ -27,6 +30,7 @@ use crate::control::{Ctx, GameStore, StepError, activate, admit};
 use crate::judge::{Answer, Why, Yield};
 use crate::mana;
 
+mod heeds;
 mod offers;
 mod tapped;
 mod unpaid;
@@ -38,7 +42,8 @@ use unpaid::on_payment;
 type Slots = [u32; activate::SLOT_WORDS];
 
 /// The answers a listing keeps, known or not: for each the attacker's slot, the total and whether
-/// it can be paid. With two different costs the totals asked about take turns.
+/// it can be paid. With two different costs, or a creature that two must block, the totals asked
+/// about take turns.
 struct Kept {
     said: [Option<(u16, Pips, bool)>; 16],
     /// The place of the next answer.
@@ -146,20 +151,38 @@ pub(super) fn can_afford_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     on_payment(cx, |cx| pays(cx, &mut Payer::new(), (seat, &taps), &ask))
 }
 
-/// What the blocks of one listing cost: the total of those declared, and what mana the seat could
-/// have, counted once.
+/// What the blocks of one listing cost: the total of those declared, the seat's payment as the
+/// judge reads it, if it is asked at all, and what mana the seat could have. Each is read once.
 pub(super) struct Blocks {
     pub(super) base: Pips,
+    asked: Option<Option<Asked>>,
     supply: Option<mana::Supply>,
+    kept: Kept,
 }
 
 impl Blocks {
     pub(super) const fn new(base: Pips) -> Self {
-        Self { base, supply: None }
+        Self {
+            base,
+            asked: None,
+            supply: None,
+            kept: Kept::NONE,
+        }
+    }
+
+    /// Counts what mana `seat` could have, on the board it pays on.
+    fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) -> Result<(), StepError> {
+        let none = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+        activate::try_potential_into(cx, seat, self.supply.insert(none))
     }
 }
 
-/// Whether `seat` can pay `first` and `extra` on top of what its blocks cost (CR 509.1e).
+/// Whether `seat` can pay `first` and `extra` on top of what its blocks cost (CR 509.1d, 509.1e):
+/// what the judge says, or when it does not know, the count of the mana there could be.
 /// Propagates a `SbaCand` capacity stall (D5).
 pub(super) fn can_afford_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -173,16 +196,33 @@ pub(super) fn can_afford_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let mut need = blocks.base;
     add_pips(&mut need, first);
     add_pips(&mut need, extra);
-    if blocks.supply.is_none() {
-        let s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
-        let s = blocks.supply.insert(s);
-        on_payment(cx, |cx| activate::try_potential_into(cx, seat, s))?;
+    if let Some(can) = blocks.kept.find(u16::MAX, &need) {
+        return Ok(can);
+    }
+    let none = [0; activate::SLOT_WORDS];
+    let says = |a: &Option<Asked>| known(answer(a.as_ref()?, [&none; 2], &need));
+    let said = match &blocks.asked {
+        Some(a) => says(a),
+        // Both are read under one mark when the first question needs the count too.
+        None => on_payment(cx, |cx| {
+            // Engine point (wrong): only the supply is counted.
+            let unread = gx_state::mutant::on("block-cost-judge-unread");
+            let asked = if unread { None } else { read(cx, seat) };
+            let said = says(blocks.asked.insert(asked));
+            if said.is_none() {
+                blocks.count(cx, seat)?;
+            }
+            Ok(said)
+        })?,
+    };
+    if said.is_none() && blocks.supply.is_none() {
+        on_payment(cx, |cx| blocks.count(cx, seat))?;
     }
     let tax = admit::combat_tax(cx);
-    Ok(blocks
-        .supply
-        .as_ref()
-        .is_some_and(|s| mana::pays(s, &need, tax)))
+    let count = |s: &mana::Supply| mana::pays(s, &need, tax);
+    let can = said.unwrap_or_else(|| blocks.supply.as_ref().is_some_and(count));
+    blocks.kept.keep(u16::MAX, &need, can);
+    Ok(can)
 }
 
 /// What the judge knows. CR 119.4, 601.2g, 508.1i: a mana ability gives the life that another
@@ -221,7 +261,11 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (how, seen) = match payer.how {
         _ if taps == none => (Taps::Unread, none),
         Some(how) => how,
-        None => *payer.how.insert(tapped::how(cx, seat)?),
+        None => {
+            // The attackers declared, and one more.
+            let most = declared.iter().map(|w| w.count_ones()).sum::<u32>() + 1;
+            *payer.how.insert(tapped::how(cx, seat, most)?)
+        }
     };
     let mut key = taps;
     key.iter_mut().zip(seen).for_each(|(k, s)| *k &= s);
@@ -363,7 +407,7 @@ fn pays_nothing() -> bool {
     gx_state::mutant::on("declared-attacker-pays-nothing")
 }
 
-/// The mana `seat` can pay an attack cost with, as a question with no total.
+/// The mana `seat` can pay the cost of its attacks or blocks with, as a question with no total.
 /// `None` when the judge is not asked.
 fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
