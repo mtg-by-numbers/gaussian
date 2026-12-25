@@ -738,6 +738,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(&x.set, seen);
         }
         Effect::ChooseEach(x) => obj_set(&x.set, seen),
+        Effect::Pick(x) => {
+            player_ref(x.by, seen);
+            obj_set(&x.from, seen);
+            if let Some(n) = &x.n {
+                value(n, seen);
+            }
+        }
         Effect::ChooseKinds(x) => {
             obj_set(&x.pick, seen);
             obj_set(&x.rest, seen);

@@ -61,6 +61,7 @@
 mod escaped;
 mod haste;
 mod own;
+mod price;
 mod sums;
 use sums::{counts_own_yard, on_battlefield};
 
@@ -319,7 +320,7 @@ fn entry(x: &Value) -> Result<Entry, Refusal> {
     {
         return conditional(args(i));
     }
-    if let Some(r) = reveal_land(ins) {
+    if let Some(r) = price::life(ins).or_else(|| reveal_land(ins)) {
         return r;
     }
     if let [i] = ins

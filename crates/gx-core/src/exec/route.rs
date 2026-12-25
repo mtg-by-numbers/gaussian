@@ -238,7 +238,7 @@ impl Exec<'_> {
                 self.choice_step(g, d, routine, ins, pc)?
             }
             // CR 608.2c, 701.20: a card picked at random from a hand (`choice::random`).
-            Opcode::ChooseRandom => self.choose_random_step::<G, C>(g, d, chance, at)?,
+            Opcode::ChooseRandom => self.choose_random_step::<J, L, G, C>(g, d, log, chance, at)?,
             _ => self.mana_step(g, d, routine, ins, pc)?,
         }
         Ok(None)

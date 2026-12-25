@@ -3,7 +3,8 @@
 //! 615.7).
 //!
 //! A `CreateReplacement` with `duration` `EndOfTurn`, `limit` `TotalDamage` of
-//! a positive constant `N` (`1..u16::MAX`), a `Damage` event (`grouping`
+//! a positive constant `N` (`1..u16::MAX`), X or a count read as the effect
+//! resolves (CR 608.2h), a `Damage` event (`grouping`
 //! `SourceRecipient`, `kind` `Any`, `source_kind` `Any`, `sources` `Any`,
 //! `subject` `Recipient`), and a body of one `ModifyEvent` `PreventDamage`
 //! `All` lowers to [`Effect::PreventNext`] for three recipient shapes:
@@ -15,12 +16,13 @@
 //! A `DamageToEach` limit of a positive constant over `DamageRecipients::Objects`
 //! of a set of permanents (an untargeted "each creature you control") lowers to
 //! the same effect with `Recipient::Objects` of a battlefield set: one shield row
-//! for each member when the effect resolves (CR 615.11).
+//! for each member when the effect resolves (CR 615.11). "Each creature and each
+//! player" is the same for the players and for the set ([`multi`]).
 //!
 //! Lowered across spells, activated abilities and triggered abilities alike: a
 //! plain prevention shield row needs no created definition. Every other shape
-//! (combat-only, `RedirectDamage`, extra body instructions, non-constant or
-//! zero limit) answers `None` and keeps today's refusal.
+//! (combat-only, `RedirectDamage`, extra body instructions, another
+//! amount or a zero limit) answers `None` and keeps today's refusal.
 //! A body instruction whose own `result` another instruction reads (an id
 //! below `0x8000_0000`) has no place in the shield row and refuses with
 //! `shape:prevention result` (CR 615.5).
@@ -90,7 +92,10 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     // A redirect of all the damage this turn has no amount (CR 614.9).
     let amount = match field(a, "limit").str() {
         Some("UntilExpired") if dest.is_some() => Num::Fixed(i32::from(u16::MAX)),
-        _ => limit_amount(field(a, "limit"))?,
+        _ => match limit_amount(field(a, "limit"))? {
+            Ok(n) => n,
+            Err(e) => return Some(Err(e)),
+        },
     };
     let each = keys(field(a, "limit"), &["DamageToEach"]);
     let event = field(a, "event");
@@ -107,7 +112,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         return Some(Err(shape("prevention result")));
     }
     let to = if each {
-        each_recipient(field(damage, "recipients"))?
+        each_recipient(field(damage, "recipients").get("Objects")?)?
     } else {
         recipient(field(damage, "recipients"))?
     };
@@ -153,8 +158,7 @@ pub(crate) fn redirect_dest(body: &Value) -> Option<RedirectTo> {
 /// The recipients of a `DamageToEach` shield: every permanent of an untargeted
 /// set, read when the effect resolves (CR 615.11). A single named object or a
 /// target is not such a set.
-fn each_recipient(r: &Value) -> Option<Result<Recipient, Refusal>> {
-    let o = r.get("Objects")?;
+fn each_recipient(o: &Value) -> Option<Result<Recipient, Refusal>> {
     if kind(o) == Some("SameObject") {
         return None;
     }
@@ -175,13 +179,64 @@ fn each_recipient(r: &Value) -> Option<Result<Recipient, Refusal>> {
     Some(set)
 }
 
-/// The positive constant damage total of `ReplacementLimit::TotalDamage` or
-/// `DamageToEach` (CR 615.7, 615.11), or `None` for any other limit or non-constant / out-of-range
-/// expression.
-fn limit_amount(limit: &Value) -> Option<Num> {
+/// "Prevent the next `N` damage that would be dealt to each creature and each
+/// player this turn" (CR 615.11): a `DamageToEach` prevention over
+/// `ObjectsAndPlayers`, one shield for each player and each object of the set as
+/// the effect resolves. `None` for any other operation.
+pub(crate) fn multi(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let limit = field(a, "limit");
+    let damage = field(a, "event").get("Damage")?;
+    let both = field(damage, "recipients").get("ObjectsAndPlayers")?;
+    if !keys(a, CREATE_KEYS)
+        || field(a, "duration").str() != Some("EndOfTurn")
+        || !keys(limit, &["DamageToEach"])
+        || !plain_damage(damage)
+        || !prevents_all_only(field(a, "body"))
+        || live_result(field(a, "body"))
+    {
+        return None;
+    }
+    let amount = limit_amount(limit)?;
+    let objects = each_recipient(field(both, "objects"))?;
+    let seats = filter::player_set(match field(both, "players") {
+        // A union of one set is that set.
+        p if kind(p) == Some("Union") => match args(p).arr() {
+            Some([one]) => one,
+            _ => return None,
+        },
+        p => p,
+    });
+    Some(amount.and_then(|amount| {
+        let players = Effect::PreventNext {
+            to: Recipient::Players(seats?),
+            amount: amount.clone(),
+        };
+        let objects = Effect::PreventNext {
+            to: objects?,
+            amount,
+        };
+        // Wrong lowering (scenario mutant `PreventEachForgetsPlayers`): the
+        // creatures alone are shielded (CR 615.11).
+        if crate::toggle::on("prevent-each-forgets-players") {
+            return Ok(vec![objects]);
+        }
+        Ok(vec![players, objects])
+    }))
+}
+
+/// The damage total of `ReplacementLimit::TotalDamage` or `DamageToEach` (CR
+/// 615.7, 615.11): a positive constant, or X or a count, which is read as the
+/// effect resolves (CR 608.2h). `None` for any other limit or expression.
+fn limit_amount(limit: &Value) -> Option<Result<Num, Refusal>> {
     let expr = limit.get("TotalDamage").or_else(|| limit.get("DamageToEach"))?;
     if !keys(limit, &["TotalDamage"]) && !keys(limit, &["DamageToEach"]) {
         return None;
+    }
+    if matches!(
+        kind(expr),
+        Some("AnnouncedX" | "CountObjects" | "CountDistinct")
+    ) {
+        return Some(filter::number(expr));
     }
     if kind(expr) != Some("Constant") {
         return None;
@@ -197,7 +252,7 @@ fn limit_amount(limit: &Value) -> Option<Num> {
     } else {
         n
     };
-    Some(Num::Fixed(n))
+    Some(Ok(Num::Fixed(n)))
 }
 
 /// Whether `d` is an unrestricted `Damage` event (`Any` kind, `Any` source,

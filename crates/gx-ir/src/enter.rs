@@ -79,6 +79,10 @@ pub enum Choose {
     /// permanent for the abilities that ask whether tribute was paid
     /// (CR 702.104b, [`crate::flow::Cond::TributeNotPaid`]).
     Tribute(u8),
+    // SIGN: gx-c05d #7307 (a life payment as a permanent enters), appended
+    /// As it enters, its controller may pay this much life (CR 614.1c,
+    /// 614.12a, 119.4); if they don't, or can't, it enters tapped.
+    PayLife(u8),
 }
 
 /// "As this enters, you may have it enter as a copy of a permanent on the battlefield that

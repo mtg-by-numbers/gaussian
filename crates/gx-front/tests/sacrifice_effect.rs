@@ -199,6 +199,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         | Effect::ChooseRest(_)
         | Effect::ChooseKinds(_)
         | Effect::ChooseEach(_)
+        | Effect::Pick(_)
         | Effect::PutFromHand { upto: 1, .. }
         | Effect::LookAtRandomInHand { .. }
         | Effect::PutAttacking { .. } => true,
@@ -255,7 +256,9 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         Effect::If {
             then, otherwise, ..
         } => effects_have_sacrifice_one(then) || effects_have_sacrifice_one(otherwise),
-        Effect::May(v) | Effect::MayBy(_, v) => effects_have_sacrifice_one(v),
+        Effect::May(v) | Effect::MayOnceEachTurn(v) | Effect::MayBy(_, v) => {
+            effects_have_sacrifice_one(v)
+        }
         Effect::ChooseOne(arms) | Effect::MayCast(arms) => {
             arms.iter().any(|v| effects_have_sacrifice_one(v))
         }
