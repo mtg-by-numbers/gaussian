@@ -1583,6 +1583,9 @@ out when no choice of targets after them can be paid for, with what is announced
 the total, counted once: an X announced before a symbol pays for the target that needs it.
 A symbol still to be announced is asked about in each way it can be paid, up to 32 ways for all of
 them together (`whole::begun`); with more it counts as nothing.
+A kicker, an entwine cost, a gift and an alternative cost come before the modes, and are asked
+about with each mode that could follow (`announced::optional`): a kicker or gift after which no
+targets can be paid for is not offered, and with one cost left the cast takes it unasked.
 When that would leave out every choice, all are listed. An announced X counts in the mana
 value (CR 202.3e), so where a cost modifier reads that of a spell with `{X}` a higher X can
 cost less: the listing and the choice of X then ask at each X ("X max"), and another decision

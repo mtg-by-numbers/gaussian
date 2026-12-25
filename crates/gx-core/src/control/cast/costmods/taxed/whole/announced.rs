@@ -22,6 +22,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::super::super::announce::{kicks_of, mode_of};
+use super::super::super::super::gift;
 use super::super::super::super::modes::{extra_of, target_range};
 use super::super::super::super::origin::inactive_alt_mask_for;
 use super::super::super::super::origin::target_match::records;
@@ -34,6 +35,8 @@ use crate::control::question::{self, Asked};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
 use crate::judge::Yield;
 
+pub(in crate::control::cast) mod optional;
+
 /// The cast in a frame, and what the choice asked about adds to the total it has so far.
 #[derive(Clone, Copy)]
 pub(in crate::control::cast) struct Begun {
@@ -45,6 +48,21 @@ pub(in crate::control::cast) struct Begun {
     pub less: Pips,
     /// How many of those the choice asked about announces.
     pub told: usize,
+}
+
+/// What the choice asked about makes of the cast besides its cost (CR 702.33d, 702.174a).
+#[derive(Clone, Copy)]
+struct Then {
+    kicked: bool,
+    gift: bool,
+}
+
+impl Then {
+    /// The cast as announced so far.
+    const SAME: Self = Self {
+        kicked: false,
+        gift: false,
+    };
 }
 
 /// The question of one decision: its cast, and the modifiers in play.
@@ -63,6 +81,16 @@ impl<'a> Asking<'a> {
         f: FrameRef,
         o: ObjRef,
         spell: &'a Spell<'a>,
+    ) -> Option<Self> {
+        Self::then(cx, (f, o), spell, Then::SAME)
+    }
+
+    /// [`Self::of`] for the cast once `then` holds as well.
+    fn then<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (f, o): (FrameRef, ObjRef),
+        spell: &'a Spell<'a>,
+        then: Then,
     ) -> Option<Self> {
         let prog = cx.env.derive.prog;
         if !prog.has_cost_mods() || spell.targets.is_empty() {
@@ -86,8 +114,9 @@ impl<'a> Asking<'a> {
         } else {
             0
         };
-        let kicked = kick::total(kicks_of(cx.g, o)) != 0;
-        let skip = joint::inactive_mask(spell.targets, true, kicked, skip);
+        let kicked = then.kicked || kick::total(kicks_of(cx.g, o)) != 0;
+        let no_gift = !then.gift && !(spell.gift && gift::promised(cx.g, o));
+        let skip = joint::inactive_mask(spell.targets, no_gift, kicked, skip);
         let empty = |i| upto::optional(up_to, i) || skip >> i & 1 != 0;
         let modes = spell.modes != 0 && prog.mode_pick(spell.routine).max > 1;
         if active.eases() && (modes || (0..spell.targets.len().min(8)).any(empty)) {
@@ -136,7 +165,16 @@ impl<'a> Asking<'a> {
         o: ObjRef,
         spell: &'a Spell<'a>,
     ) -> Option<Self> {
-        let q = Self::of(cx, f, o, spell)?;
+        Self::then_before_x(cx, (f, o), spell, Then::SAME)
+    }
+
+    fn then_before_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        of: (FrameRef, ObjRef),
+        spell: &'a Spell<'a>,
+        then: Then,
+    ) -> Option<Self> {
+        let q = Self::then(cx, of, spell, then)?;
         (spell.x == 0 || !q.active.by_value(cx.env.derive.prog)).then_some(q)
     }
 

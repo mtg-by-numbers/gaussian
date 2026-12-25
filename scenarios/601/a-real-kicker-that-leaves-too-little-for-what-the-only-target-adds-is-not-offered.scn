@@ -1,0 +1,37 @@
+# A {1}{G} spell (0611beb7-a38d-4fbf-af9b-ee2a5b9a2896) with a kicker of {R} takes a creature. The only one is
+# an opponent's and makes a spell that targets it cost {2} more (CR 601.2f). Kicked it costs five mana and
+# the caster has four, so the kicker is not asked about (CR 601.2b, 601.2h, 702.33a).
+scenario a-real-kicker-that-leaves-too-little-for-what-the-only-target-adds-is-not-offered
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Card A" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card B" oracle 0611beb7-a38d-4fbf-af9b-ee2a5b9a2896
+
+[setup]
+card p2 battlefield "Card A" as @taxed
+card p1 hand "Card B" as @spell
+mana p1 {G}{G}{G}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered target @taxed
+
+[actions]
+p1 choose target @taxed
+
+[expect]
+zone @spell stack
+pool p1 0

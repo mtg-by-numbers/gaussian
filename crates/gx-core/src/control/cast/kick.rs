@@ -141,8 +141,7 @@ pub(super) fn advance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     };
     while let Some(rec) = at(cx.g, prog, o.slot, i) {
         let offer = match pay.as_ref() {
-            Some(p) if rec.multikicker() => p.max_kicks(cx, seat, rec.pips)? >= 1,
-            Some(p) => can_pay_single(cx, seat, o, spell, &rec, p)?,
+            Some(p) => most(cx, (f, seat), (o, spell), &rec, p)? >= 1,
             None => false,
         };
         if offer {
@@ -206,10 +205,8 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // offers none (CR 601.2b, 601.2c).
     let hi = if announce::kick_dead_end(cx, spell, o, seat, true)? {
         0
-    } else if rec.multikicker() {
-        u32::from(p.max_kicks(cx, seat, rec.pips)?)
     } else {
-        u32::from(can_pay_single(cx, seat, o, spell, &rec, &p)?)
+        u32::from(most(cx, (f, seat), (o, spell), &rec, &p)?)
     };
     let lo = u32::from(dead_end_v(cx, f, (o, spell, seat), (idx, 0))?);
     for v in lo..=hi.min(crate::legal::LIST as u32) {
@@ -244,13 +241,13 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let pay = Pay::build(cx, f, seat, spell, (o, true))?.ok_or(StepError::OutOfRange)?;
     let prev = cx.read(at_off + ADDL_AT, 2) as u16;
     let next = if rec.multikicker() {
-        let max = u32::from(pay.max_kicks(cx, seat, rec.pips)?);
+        let max = u32::from(most(cx, (f, seat), (o, spell), &rec, &pay)?);
         if v > max {
             return Err(StepError::OutOfRange);
         }
         casting::kick::with_multi(prev, v as u8)
     } else {
-        if v > 1 || (v == 1 && !can_pay_single(cx, seat, o, spell, &rec, &pay)?) {
+        if v > 1 || (v == 1 && most(cx, (f, seat), (o, spell), &rec, &pay)? == 0) {
             return Err(StepError::OutOfRange);
         }
         // Engine point (CR 118.8b): a kicker that can be paid is paid, however
@@ -289,6 +286,22 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     } else {
         Ok(Answer::Declined)
     }
+}
+
+/// The most times `rec` can be paid, with what the targets then add (CR 601.2f, 702.33a, 702.33c).
+fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat): (FrameRef, u8),
+    (o, spell): (ObjRef, &Spell<'_>),
+    rec: &Casting,
+    p: &Pay,
+) -> Result<u8, StepError> {
+    let n = if rec.multikicker() {
+        p.max_kicks(cx, seat, rec.pips)?
+    } else {
+        u8::from(can_pay_single(cx, seat, o, spell, rec, p)?)
+    };
+    costmods::taxed::whole::announced::optional::kicks(cx, f, (o, spell), rec, n)
 }
 
 /// Whether a single kicker or entwine record `rec` is affordable and (for

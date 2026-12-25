@@ -65,6 +65,9 @@ group! {
     /// While a mode or the way to pay a symbol is chosen, the symbols announced after it are taken to cost
     /// nothing (wrong, CR 107.4e, 601.2b, 601.2f; #7049).
     TargetTaxSymbolsToComeFree,
+    /// A kicker, an entwine cost, a gift or an alternative cost is offered though what the targets add
+    /// after it cannot be paid (wrong, CR 601.2b, 601.2f, 601.2h; #7049).
+    TargetTaxOptionalCostUnread,
     /// The judge's question leaves out every mana ability whose amount counts the board, so a spell
     /// is listed that they cannot pay for (wrong, CR 106.4, 601.2g, 601.2h; #7049).
     JudgeCountUnread,
@@ -94,6 +97,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetTaxLaterPicksFree, "target-tax-later-picks-free"),
     (M::TargetTaxEachXUnread, "target-tax-each-x-unread"),
     (M::TargetTaxSymbolsToComeFree, "target-tax-symbols-to-come-free"),
+    (M::TargetTaxOptionalCostUnread, "target-tax-optional-cost-unread"),
     (M::JudgeCountUnread, "judge-count-unread"),
     (M::JudgeCountTakenToStay, "judge-count-taken-to-stay"),
 ];
@@ -267,6 +271,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::TargetTaxOptionalCostUnread,
+        &["601.2f"],
+        &[
+            "a-real-kicker-that-leaves-too-little-for-what-the-only-target-adds-is-not-offered",
+            "a-real-entwine-cost-that-leaves-too-little-for-what-the-only-target-adds-is-not-offered",
+            "a-real-gift-whose-only-target-adds-more-than-can-be-paid-is-not-offered",
+            "a-real-mana-cost-that-cannot-be-paid-with-what-the-only-target-adds-is-not-offered-beside-another-cost",
+        ],
+    ),
+    (
         M::JudgeCountUnread,
         &["601.2f"],
         &[
@@ -304,6 +318,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetTaxLaterPicksFree, "gx-core::control::cast::costmods"),
     (M::TargetTaxEachXUnread, "gx-core::control::cast::costmods"),
     (M::TargetTaxSymbolsToComeFree, "gx-core::control::cast::costmods"),
+    (M::TargetTaxOptionalCostUnread, "gx-core::control::cast::costmods"),
     (M::JudgeCountUnread, "gx-core::control::activate::question"),
     (M::JudgeCountTakenToStay, "gx-core::control::activate::question"),
 ];
