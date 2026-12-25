@@ -25,7 +25,7 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_state::event::{EmitDerived, EventKind as K, Guard, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_view::derive::{ViewId, fresh_by_mask};
+use gx_view::derive::ViewId;
 
 use super::{Ask, Ctx, Decision, Flow, FrameKind, GameStore, StepError, Topic, activate, stall};
 
@@ -100,7 +100,7 @@ pub fn trial<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R>(
         Err(e) => Err(stall(e)),
     };
     aside.put_back(cx);
-    aside.pull_again(cx)?;
+    aside::pull_again(cx)?;
     r
 }
 

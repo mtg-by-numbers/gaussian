@@ -6,7 +6,7 @@
 use super::*;
 use crate::control::activate::{HandFor, Left, held::Held};
 
-/// The built views a trial can leave stale, in dependency order.
+/// The built views, in dependency order: a trial leaves those stale that it read.
 pub(super) const VIEWS: [ViewId; 5] = [
     ViewId::Ce,
     ViewId::Chars,
@@ -37,7 +37,6 @@ pub(super) struct Aside<'e> {
     cost_x: i16,
     x_value: u8,
     ban_for: Option<crate::control::cast::ban::Asked>,
-    fresh: [bool; VIEWS.len()],
 }
 
 impl<'e> Aside<'e> {
@@ -46,10 +45,8 @@ impl<'e> Aside<'e> {
         cx: &mut Ctx<'_, 'e, J, L, G, C>,
     ) -> Self {
         use core::mem::{replace, take};
-        let fresh = VIEWS.map(|v| fresh_by_mask(&*cx.d, v));
         let env = &mut *cx.env;
         Self {
-            fresh,
             legal: take(&mut env.legal),
             tag: *env.legal_tag,
             memo: take(&mut env.listing_memo),
@@ -111,17 +108,13 @@ impl<'e> Aside<'e> {
         cx.x_value = self.x_value;
         cx.ban_for = self.ban_for.take();
     }
+}
 
-    /// Pulls again what was fresh, as the caller goes on reading it.
-    pub(super) fn pull_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-        &self,
-        cx: &mut Ctx<'_, 'e, J, L, G, C>,
-    ) -> Result<(), StepError> {
-        for (v, fresh) in VIEWS.into_iter().zip(self.fresh) {
-            if fresh {
-                cx.pull(v)?;
-            }
-        }
-        Ok(())
-    }
+/// Pulls every view again: a listing goes on reading what it pulled before the trial. Which of them
+/// were fresh does not say it: beside a condition that has to be asked again (`derive`'s `DYN`) none
+/// is, though the listing pulled it.
+pub(super) fn pull_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    VIEWS.into_iter().try_for_each(|v| cx.pull(v).map(|_| ()))
 }
