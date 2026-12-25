@@ -36,7 +36,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PutCountersNotOnEntry,
         &["122.6"],
         &[
-            "a-real-creature-enters-with-one-more-counter-than-it-names",
+            "a-real-planeswalker-enters-with-and-is-paid-one-more-loyalty-counter",
             "a-real-artifact-enters-with-one-more-charge-counter",
         ],
     ),
