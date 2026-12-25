@@ -1,0 +1,49 @@
+# CR 604.3a, 613.4a, 201.2: a real */* creature (Oracle id
+# 51a2671b-677e-434c-9f1a-d768fe1190c9) defines its power and toughness as the
+# number of lands with different names its controller controls. Two lands of
+# one name plus a second name give 2/2 on the battlefield, in hand, and in a
+# graveyard (ignoring an opponent's land); adding a third distinct land name
+# raises all three to 3/3.
+scenario a-real-creature-defines-pt-by-distinct-land-names-in-all-zones
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda names oracle
+def "Scout Officer" oracle 51a2671b-677e-434c-9f1a-d768fe1190c9
+def "Deep Woods" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Tide Shoal" oracle 5b2460a5-6ae5-4cad-ba94-1a9e98e6e4c0
+def "Dark Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Scout Officer" as @scout
+card p1 hand "Scout Officer" as @in_hand
+card p1 graveyard "Scout Officer" as @in_gy
+card p1 battlefield "Deep Woods"
+card p1 battlefield "Deep Woods"
+card p1 battlefield "Tide Shoal"
+card p1 hand "Dark Bog" as @bog
+card p2 battlefield "Dark Bog"
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @scout 2
+toughness @scout 2
+power @in_hand 2
+toughness @in_hand 2
+power @in_gy 2
+toughness @in_gy 2
+
+[actions]
+p1 play @bog
+
+[expect]
+power @scout 3
+toughness @scout 3
+power @in_hand 3
+toughness @in_hand 3
+power @in_gy 3
+toughness @in_gy 3

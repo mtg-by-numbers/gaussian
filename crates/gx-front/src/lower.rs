@@ -623,6 +623,7 @@ pub(crate) fn judge_as(
                 && !(tap_ok && k == "Count::AnyNumber")
                 && !lanes::exempt(a, k)
                 && !cast_filter::exempt(a, k)
+                && !cda::exempt(a, k)
                 && !costred::exempt(a, k)
                 && !lossactive::exempt(a, k)
                 && !token_may::exempt(a, k)
