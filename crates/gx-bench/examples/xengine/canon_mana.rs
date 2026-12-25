@@ -346,6 +346,9 @@ impl<P: Program> CanonSession<'_, P> {
         if codes.iter().any(abandon) && !self.plans(&d, codes) {
             // XPAY2a: a window that rolls back pays nothing and writes no `M`.
             self.pay_discard();
+            if let Some(out) = self.give_up(&d, codes)? {
+                return Ok(out);
+            }
             self.stop_with(ExceptionClass::Unencodable, "mana plan unpayable");
             return Ok(Outcome::Decision(d));
         }
@@ -354,6 +357,7 @@ impl<P: Program> CanonSession<'_, P> {
         // recorded the same way. XPAY5: the window's offered-source set is
         // read at this first pose, while every source is still offered.
         self.pay_open(&d, codes);
+        self.gave.pays();
         if let Some(i) = codes
             .iter()
             .position(|&c| matches!(decode(c), Action::Done))
