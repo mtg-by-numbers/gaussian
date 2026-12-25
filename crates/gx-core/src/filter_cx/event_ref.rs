@@ -33,7 +33,7 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
     let Some(at) = at else {
         return HostRef::EMPTY;
     };
-    let Some((first, _)) = gx_state::event::stack_word::run(at) else {
+    let Some((first, _)) = crate::trigger::held::group_run(g.regions().targets, at) else {
         return HostRef::EMPTY;
     };
     let Some(obj) = crate::exec::Exec::group_member_at(g, first) else {
