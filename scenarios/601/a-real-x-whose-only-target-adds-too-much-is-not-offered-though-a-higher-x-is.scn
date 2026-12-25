@@ -1,0 +1,45 @@
+# An {X}{U} instant (b1f2b26c-91b2-4f3c-9f48-6429ec3fde48) returns a nonland permanent whose mana value is
+# X. Its caster has five mana. An opponent's flying creature of mana value 3 makes a spell that targets
+# it cost {2} more, so X = 3 costs six with its only target and is not offered (CR 601.2c, 601.2f,
+# 601.2h). The caster's own creature of mana value 4 adds nothing, so X = 4 costs five and is offered.
+scenario a-real-x-whose-only-target-adds-too-much-is-not-offered-though-a-higher-x-is
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost mana x target oracle
+def "Card A" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card B" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Card C" oracle b1f2b26c-91b2-4f3c-9f48-6429ec3fde48
+def "Card D" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p2 battlefield "Card A" as @taxed
+card p1 battlefield "Card B" as @mine
+card p1 battlefield "Card D" as @relic
+card p1 hand "Card C" as @spell
+mana p1 {U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered amount 0
+not-offered amount 3
+offered amount 4
+
+[actions]
+p1 choose 4
+p1 choose target @mine
+
+[expect]
+zone @spell stack
+pool p1 0

@@ -215,6 +215,8 @@ pub(super) struct Asker {
     asked: Option<Partial>,
     /// The last change of the cost asked about, and whether its total cannot be paid.
     last: Option<(Delta, bool)>,
+    /// What was said of every change, while nothing else changes from one question to the next.
+    said: Option<Said>,
 }
 
 impl Asker {
@@ -222,13 +224,27 @@ impl Asker {
     pub(super) const SILENT: Self = Self {
         asked: None,
         last: None,
+        said: None,
     };
 
     pub(super) fn new(asked: Result<Partial, Skip>) -> Self {
         Self {
             asked: asked.ok(),
             last: None,
+            said: None,
         }
+    }
+
+    /// One that keeps what it is told, for costs that differ in their mana alone.
+    pub(super) fn keeping(mut self) -> Self {
+        self.said = Some(Said([None; KINDS]));
+        self
+    }
+
+    /// The mana that the targets last asked about add.
+    pub(super) fn last_mana(&self) -> u16 {
+        let last = self.last.as_ref();
+        last.map_or(0, |(d, _)| d.more.iter().map(|&p| u16::from(p)).sum())
     }
 
     /// Whether `total`, with `life` owed besides, cannot be paid, on a clear no alone.

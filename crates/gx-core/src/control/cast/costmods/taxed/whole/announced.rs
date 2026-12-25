@@ -398,8 +398,11 @@ pub(in crate::control::cast) fn priced<
     by: Option<&ByX>,
     top: XTop,
 ) -> Result<XTop, StepError> {
-    let Some(by) = by.filter(|_| !tax_unread() && !x_untaxed()) else {
+    if tax_unread() || x_untaxed() {
         return Ok(top);
+    }
+    let Some(by) = by else {
+        return by_targets(cx, f, (o, spell), top);
     };
     let Some(mut q) = Asking::of(cx, f, o, spell) else {
         return Ok(top);
@@ -425,6 +428,59 @@ pub(in crate::control::cast) fn priced<
         }
     }
     Ok(if by.some(&out) { out } else { top })
+}
+
+/// [`priced`] where X alone changes the price, and the filter of a target reads X: a higher X has
+/// other targets, which can add less, so a no at one X says nothing of the next (CR 601.2c, 601.2f).
+/// Every X asked about has a total of its own, and what the judge says of one mostly tells the others.
+fn by_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, spell): (ObjRef, &Spell<'_>),
+    top: XTop,
+) -> Result<XTop, StepError> {
+    let prog = cx.env.derive.prog;
+    // In a cast for an alternative cost, or for free, no `{X}` is paid (CR 118.9).
+    let fl = cx.read(usize::from(f.at) + FLAGS, 1) as u8;
+    let reads = spell.targets.iter().any(|t| t.filter.reads_x());
+    // Engine point (CR 601.2c, 601.2f, wrong): no X is asked about with the targets it has.
+    if !prog.has_cost_mods()
+        || !reads
+        || spell.x == 0
+        || prog.target_counts(spell.routine) != 0
+        || fl & (flag::ALT | flag::FREE) != 0
+        || gx_state::mutant::on("target-tax-each-x-unread")
+    {
+        return Ok(top);
+    }
+    let Some(mut q) = Asking::before_x(cx, f, o, spell) else {
+        return Ok(top);
+    };
+    let Some(at) = q.places(cx) else {
+        return Ok(top);
+    };
+    let seat = q.cast.who.0;
+    let mut can = feasible_x::under(cx, spell, (o.slot, seat, 0), false)?;
+    can &= !(!0u64).checked_shl(u32::from(top.most) + 1).unwrap_or(0);
+    // The highest X that leaves what its targets add, and the one above it, tell most of the others.
+    let most = 63 - can.leading_zeros().min(63) as u16;
+    let ask = q.ask.replace(Asker::SILENT);
+    q.no_x(cx, &at, (most, true))?;
+    let adds = q.ask.as_ref().map_or(0, Asker::last_mana);
+    q.ask = ask.map(Asker::keeping);
+    let first = most.saturating_sub(adds.div_ceil(u16::from(spell.x)));
+    let (all, mut out) = (can, top);
+    for x in [first, first + 1].into_iter().chain((0..=most).rev()) {
+        let bit = 1u64.checked_shl(u32::from(x)).unwrap_or(0);
+        if can & bit != 0 {
+            can &= !bit;
+            if q.no_x(cx, &at, (x, true))? {
+                out.short |= bit;
+            }
+        }
+    }
+    let left = all & !out.short != 0 || usize::from(top.most) >= 64;
+    Ok(if left { out } else { top })
 }
 
 /// Of the ways `can` to pay the symbol `pip`, a bit each, those to offer (CR 107.4e, 107.4f).
