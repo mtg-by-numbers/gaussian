@@ -1,0 +1,60 @@
+# A real sorcery (Oracle id 72075231-e3b3-46cc-b994-2d95b24cf904) has a target player search their library
+# and/or graveyard for a named card. The target answers, sees their own library, and shuffles it; the spell's
+# controller sees only what is revealed.
+scenario a-target-player-searches-their-own-library-and-graveyard
+cites 701.23a 701.24a
+source cr-rule 701.23a
+seats 4
+format commander
+tag decision oracle multiplayer
+def "Stand-in Order" oracle 72075231-e3b3-46cc-b994-2d95b24cf904
+def "Stand-in Blade" oracle 2127a245-d664-45cb-8ed1-0024de1a10df
+
+[setup]
+tape shuffle p3 3 2 1
+card p1 hand "Stand-in Order" as @order
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+card p3 library "Stand-in Blade" as @deep
+card p3 library "Filler Card" as @other
+card p3 library "Filler Card" x 2
+card p3 graveyard "Stand-in Blade" as @worn
+mana p1 {2}{U}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @order mode 1 mode done target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+offered choose yes
+
+[actions]
+p3 choose yes
+
+[expect]
+decision p3 choose
+offered choose @deep
+offered choose @worn
+not-offered choose @other
+known @other p3
+not-known @other p1
+not-known @deep p1
+
+[actions]
+p3 choose @deep
+
+[expect]
+decision p1 priority main1
+zone @deep hand
+count p3 hand 1
+known @deep p1
+zone @worn graveyard
+events Shuffle 1
+tape-empty

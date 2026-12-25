@@ -47,13 +47,13 @@ use super::{
     Compiled, Text, each_obj, each_obj_ops, each_seat, filter_ref, filter_ref_regs, hidden, player,
 };
 use crate::filter::Refusal;
-use look::looked;
-pub(super) use zones::library_searched;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Destination;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
+use look::looked;
+pub(super) use zones::library_searched;
 
 /// Whether the routine so far holds a search: a `SEARCH` that is not a
 /// look's choice (`look`).

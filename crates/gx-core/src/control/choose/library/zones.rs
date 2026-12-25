@@ -95,7 +95,10 @@ fn public<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let cands = base + SET + set_bytes(cx.g.regions().slots.len());
     let n = (0..cx.g.regions().slots.len())
         .filter(|&i| {
-            cx.g.regions().slots.get(i).is_some_and(|sl| sl.zone == yard)
+            cx.g.regions()
+                .slots
+                .get(i)
+                .is_some_and(|sl| sl.zone == yard)
                 && byte(cx.g, cands + i / 8) & 1 << (i % 8) != 0
         })
         .count();
