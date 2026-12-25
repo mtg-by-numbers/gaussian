@@ -261,6 +261,7 @@ impl super::Mutation {
             Self::CrCompileDamagedObject(m) => {
                 Some(super::cr_compile_damaged_object::toggle(m))
             }
+            Self::TopCard(m) => Some(super::top_card::toggle(m)),
             Self::PickSet(m) => super::pick_set::toggle(m),
             Self::CrCompilePreventAmounts(m) => Some(super::cr_compile_prevent_amounts::toggle(m)),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
@@ -377,6 +378,7 @@ impl super::Mutation {
             Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
+            Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
             Self::BoundCount(_)
             | Self::EachObject(_)
             | Self::MovedPerPlayer(_) => self.loop_toggle(),

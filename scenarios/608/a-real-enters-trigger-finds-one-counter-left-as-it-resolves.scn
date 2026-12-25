@@ -1,0 +1,60 @@
+# Four seats. A real enchantment (Oracle id 2feca0cd-6bd3-4e19-8cfd-81d7bd1118ee) gives a
+# creature that enters under its controller an oil counter, if it has one. The creature enters
+# with three, so the ability triggers. In response two of them are removed. One is left as the
+# ability resolves (CR 608.2h), so the "if" still holds and the creature has two again.
+scenario a-real-enters-trigger-finds-one-counter-left-as-it-resolves
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer trigger enters counter
+def "Forge" oracle 2feca0cd-6bd3-4e19-8cfd-81d7bd1118ee
+def "Oil Bird" oracle 6096b221-7b6e-4528-8b5d-8ad0fcef3fba
+
+[setup]
+card p1 battlefield "Forge" as @t
+card p1 hand "Oil Bird" as @h
+mana p1 {2}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @h oil 3
+stack 1
+
+[actions]
+p1 activate @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @h oil 1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @h oil 2
