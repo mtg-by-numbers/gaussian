@@ -571,7 +571,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TapCostSourceKeepsMana,
         &["118.10"],
-        &["a-source-that-taps-another-permanent-needs-one"],
+        &[
+            "a-source-that-taps-another-permanent-needs-one",
+            "five-sources-that-each-tap-a-creature-share-four-creatures",
+        ],
     ),
     (
         M::TapSacSourceAlsoHelps,

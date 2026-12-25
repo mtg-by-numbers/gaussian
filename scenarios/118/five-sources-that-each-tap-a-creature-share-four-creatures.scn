@@ -1,0 +1,63 @@
+# Five artifacts (Oracle id bdeb440d-a714-40e8-9038-f651e6ae45fb) each make one mana of any colour
+# for {T} and the tap of a creature (CR 605.3a), and four creatures (Oracle id
+# 2fcc69ff-8ab5-4e14-afe3-db892049a872) each make {C} for {T}. The fifth artifact has no untapped
+# creature left for its cost, and a creature tapped for that cost makes no mana of its own (CR 118.3,
+# 118.10). So four mana are the most: a {3}{G} spell is paid for, a {4}{G} spell and a
+# {W}{U}{B}{R}{G} spell can't be (#6588).
+scenario five-sources-that-each-tap-a-creature-share-four-creatures
+cites 118.3 118.10 605.3a
+source cr-rule 118.3
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle bdeb440d-a714-40e8-9038-f651e6ae45fb
+def "Card B" oracle 2fcc69ff-8ab5-4e14-afe3-db892049a872
+def "Card C" oracle a152674f-be29-40ab-8dd9-376fd4eb3bb8
+def "Card D" oracle 05425f2f-7228-4bf5-8fe1-6fe99107e8e0
+def "Card E" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Card A" as @source1
+card p1 battlefield "Card A" as @source2
+card p1 battlefield "Card A" as @source3
+card p1 battlefield "Card A" as @source4
+card p1 battlefield "Card A" as @source5
+card p1 battlefield "Card B" as @helper1
+card p1 battlefield "Card B" as @helper2
+card p1 battlefield "Card B" as @helper3
+card p1 battlefield "Card B" as @helper4
+card p1 hand "Card C" as @colours
+card p1 hand "Card D" as @fifth
+card p1 hand "Card E" as @fourth
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @fourth
+not-castable @fifth
+not-castable @colours
+
+[actions]
+p1 cast @fourth
+p1 activate @source1 ability 4
+p1 choose @helper1
+p1 activate @source2 ability 4
+p1 choose @helper2
+p1 activate @source3 ability 4
+p1 choose @helper3
+p1 activate @source4 ability 4
+p1 choose @helper4
+
+[expect]
+zone @fourth stack
+tapped @source1
+tapped @helper1
+tapped @source2
+tapped @helper2
+tapped @source3
+tapped @helper3
+tapped @source4
+tapped @helper4
+pool p1 0

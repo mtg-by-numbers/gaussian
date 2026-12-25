@@ -1,0 +1,40 @@
+# As with two creatures, and a red one (Oracle id 342199e0-15b6-4824-83da-25caef2592b3) beside them. For a
+# {1}{W} spell with convoke the first two make the {W}, and the third is tapped for the {1}, each
+# creature once (CR 601.2g, 601.2h, 602.2b, 702.51a; #6588).
+scenario a-creature-convokes-beside-two-that-one-source-s-mana-taps
+cites 601.2g 601.2h 602.2b 702.51a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana convoke oracle
+def "Card A" oracle 5e2736e6-b812-43a4-bd79-6f6095344fe1
+def "Card B" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card D" oracle d7fa5c42-7cd5-42e7-a42e-724c1a3df96a
+
+[setup]
+card p1 battlefield "Card A" as @any
+card p1 battlefield "Card B" as @green
+card p1 battlefield "Card C" as @red
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell target @red
+p1 activate @any ability 0
+p1 choose @green
+p1 convoke
+p1 choose @red
+
+[expect]
+zone @spell stack
+tapped @any
+tapped @green
+tapped @red
+pool p1 0

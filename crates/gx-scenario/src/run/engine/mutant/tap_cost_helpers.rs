@@ -55,13 +55,15 @@ const LIMITED: &str = "a-real-creature-of-restricted-mana-may-be-tapped-for-any-
 const NONE: &str = "a-real-creature-whose-own-mana-is-none-is-tapped-for-another-source";
 const PAIR: &str = "a-real-creature-of-restricted-mana-is-one-of-two-creatures-tapped";
 const BLOOM: &str = "a-real-creature-may-tap-an-artifact-counted-for-its-own-mana";
+const CONVOKE: &str = "a-creature-tapped-for-another-source-s-mana-does-not-convoke-too";
+const BOTH: &str = "a-source-that-taps-two-creatures-takes-two-that-make-mana-themselves";
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TapPairSkipsOwnTapped, &["605.3a"], &[GRAVE]),
-    (M::TaplessTapLegNeverPaired, &["605.3a"], &[ELVES, PAIR]),
-    (M::TapCostHelperCountedTwice, &["605.3a"], &[GRAVE, ELVES]),
-    (M::TapPairHelpersNotTaken, &["605.3a"], &[ELVES]),
+    (M::TaplessTapLegNeverPaired, &["605.3a"], &[ELVES, PAIR, BOTH]),
+    (M::TapCostHelperCountedTwice, &["605.3a"], &[GRAVE, ELVES, CONVOKE]),
+    (M::TapPairHelpersNotTaken, &["605.3a"], &[ELVES, CONVOKE]),
     (M::TapAltNeverWalked, &["605.3a"], &[EITHER, COLOURS, LIMITED, NONE]),
     (M::TapAltFodderKeepsMana, &["605.3a"], &[BLOOM]),
 ];
