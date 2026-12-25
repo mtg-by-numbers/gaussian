@@ -1,0 +1,50 @@
+# Four seats. When the creature that wears a real Aura (Oracle id
+# ab2dfe99-bd77-44d7-92be-81643ea901f0) deals combat damage to an opponent, that creature
+# deals as much to each other opponent. It is a 9/9 and hits p3: p2 and p4 lose 9 as well, p3
+# is not hit again, and p1 loses nothing (CR 608.2h).
+scenario a-real-aura-has-its-bearer-hit-each-other-opponent
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer trigger combat damage aura
+def "Great Shape" oracle ab2dfe99-bd77-44d7-92be-81643ea901f0
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Bear" as @h
+card p1 battlefield "Great Shape" attached @h
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @h p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 damage
+
+[expect]
+life p3 31
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 31
+life p3 31
+life p4 31
