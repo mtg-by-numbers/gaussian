@@ -1,0 +1,50 @@
+# Two seats. A real creature (Oracle id 771f9ba4-6c65-4497-ad48-869994435556) exiles a land
+# token as it enters. The token stops existing in exile (CR 111.7, 704.5d), so as the creature
+# leaves, there is no exiled card and nothing returns (CR 607.2a, 111.8).
+scenario a-real-token-exiled-by-a-choice-does-not-return
+cites 607.2a 111.7
+source cr-rule 607.2a
+seats 2
+format duel
+tag linked exile choose tokens oracle
+def "Shell Eater" oracle 771f9ba4-6c65-4497-ad48-869994435556
+def "Forest Land" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Shell Eater" as @shell
+card p1 battlefield "Forest Land" token as @token
+card p1 battlefield "Forest Land" as @kept
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+mana p1 {2}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @shell
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @token
+
+[actions]
+p1 choose @token
+
+[expect]
+count p1 battlefield 2
+zone @kept battlefield
+
+[actions]
+p1 op DESTROY @shell
+p1 pass
+p2 pass
+
+[expect]
+zone @shell graveyard
+count p1 battlefield 1
+count p1 exile 0
+stack 0

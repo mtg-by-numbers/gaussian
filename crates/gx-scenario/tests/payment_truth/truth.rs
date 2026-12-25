@@ -46,6 +46,24 @@ struct Table<'a> {
     gain: i8,
 }
 
+/// The mana abilities that may be used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sources {
+    /// Every one: the rules.
+    All,
+    /// Those whose whole cost is to tap their own permanent (the game option "taps only"). What
+    /// such an ability does as it resolves, the life it takes too, is no part of its cost.
+    TapsOnly,
+}
+
+impl Sources {
+    fn allow(self, c: &Cost) -> bool {
+        let more = !c.mana.is_empty() || c.life > 0 || c.sac_self || c.exile > 0;
+        let others = c.sac.is_some() || c.tap_others.is_some();
+        self == Sources::All || (c.tap && !more && !others)
+    }
+}
+
 fn has(set: u16, i: usize) -> bool {
     set >> i & 1 == 1
 }
@@ -270,6 +288,116 @@ impl Table<'_> {
 /// Whether some order of mana abilities pays for the board's play; `None` when there are too
 /// many positions to say.
 pub fn payable(cards: &Cards, b: &Board) -> Option<bool> {
+    payable_from(cards, b, Sources::All)
+}
+
+/// [`payable`], with these mana abilities only.
+pub fn payable_from(cards: &Cards, b: &Board, from: Sources) -> Option<bool> {
+    let p = Payment::new(cards, b, from);
+    p.can(vec![p.start])
+}
+
+/// One entry that a payment window may list: a mana ability, and the colour where it has a choice.
+pub struct Entry {
+    /// The permanent: its place in `perms`, or `None` for the one whose ability is paid for.
+    pub of: Option<usize>,
+    /// The engine numbers the abilities of a permanent from 0, one for each colour of a choice.
+    pub index: usize,
+    /// It can be used at once, and after it some order of mana abilities still pays for the play.
+    pub leads: bool,
+    /// The engine's design promises to list it only if it leads there: its permanent only taps for
+    /// mana, and another of its abilities does lead there (docs/hld/05-cast-resolve.md, "A tap gives
+    /// up the source's other abilities").
+    pub promised: bool,
+}
+
+/// What the first payment window may list; empty where the pool pays already, and where the place
+/// of an ability in the engine's numbers is not known here. `None`: too many positions.
+pub fn window(cards: &Cards, b: &Board) -> Option<Vec<Entry>> {
+    let p = Payment::new(cards, b, Sources::All);
+    let mut out = Vec::new();
+    if p.done(&p.start) {
+        return Some(out);
+    }
+    let unknown = |p: &&Perm| {
+        !p.grants.is_empty() || p.abilities.iter().any(|a| each_colour(&a.made).is_none())
+    };
+    if p.table.perms.iter().any(unknown) {
+        return Some(out);
+    }
+    let first = usize::from(matches!(b.play, Play::Use(_)));
+    for (of, perm) in p.table.perms.iter().enumerate() {
+        let (mut index, before) = (0, out.len());
+        for a in &perm.abilities {
+            index += a.after;
+            for made in each_colour(&a.made).into_iter().flatten() {
+                let h = Here {
+                    of,
+                    by: of,
+                    a: Ability { made, ..a.clone() },
+                };
+                let mut after = Vec::new();
+                if p.table.allowed(&p.start, &h) {
+                    p.table.paid(p.start, &h, &mut after);
+                }
+                let now = !after.is_empty();
+                out.push(Entry {
+                    of: of.checked_sub(first),
+                    index,
+                    leads: now && p.can(after)?,
+                    promised: false,
+                });
+                index += 1;
+            }
+        }
+        let taps = perm.abilities.iter().all(|a| {
+            Sources::TapsOnly.allow(&Cost {
+                life: 0,
+                ..a.cost.clone()
+            })
+        });
+        let leads = out[before..].iter().any(|e| e.leads);
+        for e in &mut out[before..] {
+            e.promised = taps && leads;
+        }
+    }
+    Some(out)
+}
+
+/// The ability once for each colour that its player picks, in the order W, U, B, R, G, C; `None`
+/// for a choice of more mana.
+fn each_colour(made: &Made) -> Option<Vec<Made>> {
+    let Made::OneOf(all) = made else {
+        return Some(vec![made.clone()]);
+    };
+    let single = |m: &Pool| m.iter().sum::<u8>() == 1;
+    if all.len() == 1 && all[0][ANY] == 0 {
+        return Some(vec![made.clone()]);
+    }
+    if !all.iter().all(single) {
+        return None;
+    }
+    let picks = (0..ANY).filter(|&c| all.iter().any(|m| m[c] == 1 || (m[ANY] == 1 && c < 5)));
+    let one = |c: usize| {
+        let mut one = Pool::default();
+        one[c] = 1;
+        Made::OneOf(vec![one])
+    };
+    Some(picks.map(one).collect())
+}
+
+/// The play of a board, to be paid for.
+struct Payment<'a> {
+    table: Table<'a>,
+    /// Its mana and life, each way.
+    ways: Vec<(Vec<u8>, i8)>,
+    /// Its other costs.
+    rest: Cost,
+    start: At,
+}
+
+impl<'a> Payment<'a> {
+fn new(cards: &'a Cards, b: &Board, from: Sources) -> Payment<'a> {
     let mut perms: Vec<&Perm> = Vec::new();
     let cost = match &b.play {
         Play::Cast(s) => &cards.spell(s).cost,
@@ -298,6 +426,7 @@ pub fn payable(cards: &Cards, b: &Board) -> Option<bool> {
             }));
         }
     }
+    abilities.retain(|h: &Here| from.allow(&h.a.cost));
     let table = Table {
         gain: life_mod.map_or(1, |m| m.1),
         perms,
@@ -308,8 +437,9 @@ pub fn payable(cards: &Cards, b: &Board) -> Option<bool> {
         ..cost.clone()
     };
     let ways = ways(cost, if b.dear { 2 } else { 0 });
+    let perms = table.perms.len();
     let start = At {
-        on: ((1u32 << table.perms.len()) - 1) as u16,
+        on: ((1u32 << perms) - 1) as u16,
         tapped: 0,
         used: 0,
         exiled: 0,
@@ -318,21 +448,37 @@ pub fn payable(cards: &Cards, b: &Board) -> Option<bool> {
         pool: super::cards::pool(&b.pool),
         life: b.life,
     };
-    let (mut seen, mut todo) = (BTreeSet::from([start]), vec![start]);
-    while let Some(s) = todo.pop() {
-        let mana_and_life = |w: &(Vec<u8>, i8)| (w.1 == 0 || s.life >= w.1) && pays(s.pool, &w.0);
-        if s.waiting[0] == 0
-            && ways.iter().any(mana_and_life)
-            && !table.objects(s, 0, &rest).is_empty()
-        {
-            return Some(true);
-        }
-        if seen.len() > CAP {
-            return None;
-        }
-        todo.extend(table.next(s).into_iter().filter(|t| seen.insert(*t)));
+    Payment {
+        table,
+        ways,
+        rest,
+        start,
     }
-    Some(false)
+}
+
+    /// Whether the play is paid for as things stand.
+    fn done(&self, s: &At) -> bool {
+        let mana_and_life = |w: &(Vec<u8>, i8)| (w.1 == 0 || s.life >= w.1) && pays(s.pool, &w.0);
+        s.waiting[0] == 0
+            && self.ways.iter().any(mana_and_life)
+            && !self.table.objects(*s, 0, &self.rest).is_empty()
+    }
+
+    /// Whether some order of mana abilities pays from one of these positions.
+    fn can(&self, mut todo: Vec<At>) -> Option<bool> {
+        let mut seen: BTreeSet<At> = todo.iter().copied().collect();
+        while let Some(s) = todo.pop() {
+            if self.done(&s) {
+                return Some(true);
+            }
+            if seen.len() > CAP {
+                return None;
+            }
+            let next = self.table.next(s).into_iter();
+            todo.extend(next.filter(|t| seen.insert(*t)));
+        }
+        Some(false)
+    }
 }
 
 /// What is so after the player taps every permanent of the board for mana, in order, while paying.

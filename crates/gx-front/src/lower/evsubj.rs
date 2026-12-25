@@ -47,6 +47,54 @@ std::thread_local! {
     /// Whether the body belongs to a "whenever enchanted player is attacked"
     /// trigger, whose event player is the enchanted player (CR 508.3b, 303.4).
     static ENCHANTED_ATTACKED: Cell<bool> = const { Cell::new(false) };
+    /// Whether the trigger being lowered is a delayed one that holds one object
+    /// its body names ([`holding`]).
+    static HOLDS_ONE: Cell<bool> = const { Cell::new(false) };
+    /// Whether the body belongs to such a trigger ([`in_held_body`]).
+    static IN_HELD: Cell<bool> = const { Cell::new(false) };
+    /// Whether the body belongs to a trigger on an attack, a block, a tap, a
+    /// leave or a move of the source alone ([`own_event`]).
+    static OWN_EVENT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `f`, the lowering of a delayed trigger, with the one object it holds
+/// nameable as its event's object when `one` (CR 603.7c): the group of such a
+/// trigger is what it holds.
+pub(crate) fn holding<T>(one: bool, f: impl FnOnce() -> T) -> T {
+    let before = HOLDS_ONE.with(|c| c.replace(one));
+    let out = f();
+    HOLDS_ONE.with(|c| c.set(before));
+    out
+}
+
+/// Whether the trigger being lowered names one object it holds ([`holding`]).
+pub(crate) fn holds_one() -> bool {
+    HOLDS_ONE.with(Cell::get)
+}
+
+/// Whether the body being lowered is that of a delayed trigger whose event's
+/// object is the one it holds ([`holding`]).
+pub(crate) fn in_held_body() -> bool {
+    IN_HELD.with(Cell::get)
+}
+
+/// Whether the body being lowered belongs to a trigger whose event is about the
+/// source and nothing else, so that "it" is the source (CR 603.2).
+pub(crate) fn own_event() -> bool {
+    OWN_EVENT.with(Cell::get)
+}
+
+/// Whether `ev` is about one object that is always the source.
+fn about_source(ev: &TriggerEvent) -> bool {
+    match ev {
+        TriggerEvent::ZoneChange { objects: f, .. }
+        | TriggerEvent::Leaves(f)
+        | TriggerEvent::BecomesTapped(f)
+        | TriggerEvent::Attacks(f)
+        | TriggerEvent::AttacksAlone(f)
+        | TriggerEvent::Blocks(f) => is_self_source(f),
+        _ => false,
+    }
 }
 
 /// Restores the previous flags when dropped.
@@ -144,6 +192,20 @@ fn names_side(d: &DamageEvent) -> bool {
 /// nameable when `event` is one single-object event (CR 603.2, 608.2h).
 pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     let ev = single_event(event);
+    // A trigger inside this body holds nothing of this one's.
+    let held = HOLDS_ONE.with(|c| c.replace(false));
+    let inside = IN_HELD.with(|c| c.replace(held));
+    let own = OWN_EVENT.with(|c| c.replace(about_source(ev)));
+    let out = object_scope(ev, held, f);
+    HOLDS_ONE.with(|c| c.set(held));
+    IN_HELD.with(|c| c.set(inside));
+    OWN_EVENT.with(|c| c.set(own));
+    out
+}
+
+/// [`body`] with the event's object nameable; `held`: the trigger holds one
+/// object, which is then the one it names.
+fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
     let zc = matches!(ev, TriggerEvent::ZoneChange { .. });
     let obj = matches!(
         ev,
@@ -163,7 +225,8 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::Explores(_)
             | TriggerEvent::Fights(_)
             | TriggerEvent::TurnedFaceUp(_)
-    ) || matches!(ev, TriggerEvent::Damage(d) if names_one_object(ev) && names_side(d));
+    ) || matches!(ev, TriggerEvent::Damage(d) if names_one_object(ev) && names_side(d))
+        || held;
     let target = matches!(ev, TriggerEvent::BecomesTarget { .. });
     let self_subj = matches!(
         ev,

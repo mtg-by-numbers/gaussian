@@ -11,6 +11,7 @@
 pub mod engine;
 mod files;
 pub mod monitors;
+pub mod trials;
 
 pub use engine::CoreEngine;
 pub use files::{

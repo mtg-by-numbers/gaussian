@@ -30,7 +30,6 @@ use super::super::walk::decode_overflow_slot;
 use super::super::{SLOT_WORDS, bits, plain, try_controlled};
 use super::{
     Outer, Who, each_unordered, needs_candidates, needs_self, payable_without, removes_self, spent,
-    tap,
 };
 
 mod spare;
@@ -157,7 +156,7 @@ pub(in super::super) fn lost_with<
             set
         }
     };
-    let tap_leg = ab.costs.iter().any(|l| tap::taps(l.kind));
+    let tap_leg = ab.costs.iter().any(|l| l.part().taps());
     // The sources to decide: `among` was built from `try_controlled(cx, seat, true)`
     // on this same board, so every bit in `sacrificed` and `tapped` is already owned.
     let (sacrificed, tapped) = among.split_at(SLOT_WORDS);
@@ -182,7 +181,7 @@ pub(in super::super) fn lost_with<
 /// when it is `ab`'s only leg that needs candidates: one that sacrifices, returns
 /// or exiles permanents, or puts counters on one or removes them from one
 /// (CR 601.2h: it is paid after the mana, CR 118.3). A sacrifice whose power, toughness
-/// or mana value the effect reads ([`super::power_x::records`]) is one too. `afford::kept`
+/// or mana value the effect reads (`gx_prog::part::Part::records`) is one too. `afford::kept`
 /// keeps a set of its candidates out of the potential; `None` for every other ability.
 pub(in super::super) fn kept_leg<'a>(ab: &'a Ability<'_>) -> Option<&'a gx_prog::spell::Leg> {
     let mut legs = ab.costs.iter().filter(|l| needs_candidates(l.kind));
@@ -195,7 +194,7 @@ pub(in super::super) fn kept_leg<'a>(ab: &'a Ability<'_>) -> Option<&'a gx_prog:
             | leg::MOVE_EXILE
             | spell_legs::BLIGHT
             | spell_legs::REMOVE_COUNTERS_FROM
-    ) || (super::power_x::records(l.kind).is_some()
+    ) || (l.part().records()
         // Engine point (CR 118.3): wrong, what such a sacrifice takes is counted as mana too.
         && !gx_state::mutant::on("act-read-sacrifice-unreserved"));
     (kept && legs.next().is_none()).then_some(l)
@@ -356,7 +355,7 @@ fn mark_tap_helpers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         None,
     );
     let mut cands = [0u32; SLOT_WORDS];
-    for l in ab.costs.iter().filter(|l| tap::taps(l.kind)) {
+    for l in ab.costs.iter().filter(|l| l.part().taps()) {
         each_unordered(cx, l, who, |c| {
             if !bar::lost_bit(out, 1, c)
                 && let Some(w) = cands.get_mut(usize::from(c) / 32)

@@ -31,6 +31,9 @@ group! {
     /// controller of the damaged creature is heard as the one who puts them
     /// (CR 120.3d broken).
     DamageCountersNameNoPutter,
+    /// Several counters put at once are one occurrence for a row that hears
+    /// each counter (CR 603.2c, 122.6 broken).
+    PutOneOccurrence,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -43,6 +46,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RemoverIsHolder, "removal-by-the-holder"),
     (M::RemovalOneOccurrence, "removed-counters-one-occurrence"),
     (M::DamageCountersNameNoPutter, "damage-counters-name-no-putter"),
+    (M::PutOneOccurrence, "put-counters-one-occurrence"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -95,6 +99,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "counters-from-real-wither-combat-damage-are-put-by-the-attacker",
         ],
     ),
+    (
+        M::PutOneOccurrence,
+        &["122.6"],
+        &[
+            "a-real-trigger-on-a-counter-triggers-for-each-counter-put-at-once",
+            "a-real-trigger-on-a-counter-hears-each-counter-a-creature-enters-with",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -107,4 +119,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RemoverIsHolder, "gx-core::trigger::program"),
     (M::RemovalOneOccurrence, "gx-core::trigger::last_removed"),
     (M::DamageCountersNameNoPutter, "gx-core::act::points"),
+    (M::PutOneOccurrence, "gx-core::trigger::last_removed"),
 ];

@@ -422,6 +422,21 @@ fn add_arg(ev: &Event, arg: u16) -> u32 {
     u32::from(arg)
 }
 
+/// Runs `e`'s rewrite routine, consuming a `ONCE` drop shield row when one
+/// replaces the event (CR 614.10).
+fn apply_rewrite<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<u8, ReplError> {
+    if routine::form(e.routine) == routine::DROP && shield::shield_once(g, e) {
+        return shield::drop_once(g, rows, at, e);
+    }
+    rewrite(g, ch, rows, at, e.routine)
+}
+
 /// Runs routine `id` on row `at`; returns the result bit. A row that ends
 /// dropped is removed.
 pub fn rewrite<G: EmitStore + ?Sized>(
@@ -566,7 +581,7 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
         routine::ZONE_REPL if repl_index::everywhere::is_dredge(e.routine) => {
             zone_redirect::apply_dredge(g, rows, at, &e)?
         }
-        _ => rewrite(g, ch, rows, at, e.routine)?,
+        _ => apply_rewrite(g, ch, rows, at, &e)?,
     };
     // CR 614.6: a replacement matching destruction itself ("would be destroyed,
     // exile it instead", `qual::DESTROYED`) replaces destruction away, so a

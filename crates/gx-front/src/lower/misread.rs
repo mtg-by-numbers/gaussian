@@ -33,6 +33,22 @@ pub const OTHER_CREATURE: [&str; 2] = [
     "d2abfcd1-c00c-43fa-a9ca-a9577b3c8a60",
 ];
 
+/// The enchantment whose upkeep ability skips its controller's draw step this
+/// turn (CR 614.10, 500.11), which schema 241 records as `DrawStep` (next).
+pub const DRAW_STEP_THIS_TURN: &str = "6f98f270-f6ff-4029-bcdd-3e7f6483eb5d";
+
+/// Rewrites `Skip { part: "DrawStep" }` to `"DrawStepThisTurn"` so a skip bound
+/// to this turn does not carry over into the next turn (CR 614.10, 500.11).
+fn draw_step_this_turn(v: &mut Value) -> Option<()> {
+    let sk = at(v, "Skip")?;
+    let part = at(sk, "part")?;
+    if part.str() != Some("DrawStep") {
+        return None;
+    }
+    *part = Value::Str("DrawStepThisTurn".into());
+    Some(())
+}
+
 /// Takes the enchanted creature, the source of the damage, out of the recipients
 /// of a damage event: where it damages itself there is no other creature (CR
 /// 603.2, 608.2c).
@@ -54,17 +70,20 @@ fn other_than_host(v: &mut Value) -> Option<()> {
     Some(())
 }
 
-/// The face with its misread text put right, for one of [`OTHER_CREATURE`];
-/// `None` for any other face.
+/// The face with its misread text put right, for one of [`OTHER_CREATURE`] or
+/// [`DRAW_STEP_THIS_TURN`]; `None` for any other face.
 pub fn corrected(f: &FaceRec) -> Option<FaceRec> {
-    // Wrong lowering (scenario mutant `OtherCreatureAsThat`): the data as it is.
-    if !OTHER_CREATURE.contains(&f.oracle_id.as_str())
-        || crate::toggle::on("other-creature-as-that")
-    {
-        return None;
-    }
+    let id = f.oracle_id.as_str();
+    let fix: fn(&mut Value) -> Option<()> =
+        if OTHER_CREATURE.contains(&id) && !crate::toggle::on("other-creature-as-that") {
+            other_than_host
+        } else if id == DRAW_STEP_THIS_TURN && !crate::toggle::on("draw-step-this-turn-as-next") {
+            draw_step_this_turn
+        } else {
+            return None;
+        };
     let mut card = f.card.clone();
-    let n = walk(at(&mut card, "abilities")?, other_than_host);
+    let n = walk(at(&mut card, "abilities")?, fix);
     (n > 0).then(|| FaceRec { card, ..f.clone() })
 }
 

@@ -42,7 +42,7 @@ impl Own {
 
 /// Whether a cost part of kind `k` is no payment, or is told apart: mana is in the total, and life in
 /// [`Bar::owes`].
-const fn takes_none(k: u8) -> bool {
+fn takes_none(k: u8) -> bool {
     activate::costs::no_payment(k) || matches!(k, leg::LIFE | leg::FLEX_PIP | leg::X_MANA)
 }
 

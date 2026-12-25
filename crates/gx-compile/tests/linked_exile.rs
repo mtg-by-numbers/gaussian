@@ -1,8 +1,8 @@
 //! "Cards exiled with this" (CR 607.1, 607.2a), compile only, from hand-built
 //! IR: a move out of exile of `Filter::ExiledWith { link }` reads the linked
 //! set (`LINKED_SET`, then `MOVE_SET`), and an exile of a target on a face that
-//! holds such a reader writes the link (`LINK` after `EXILE`). The op text is
-//! the sequence `gx-core`'s `tests/exiled_with.rs` runs. The per-object filter
+//! holds such a reader writes the link (`LINK` after `EXILE`), as do the exile of
+//! chosen objects (a `LINK` of each member of the set `MOVE_SET` left). The op text is the sequence `gx-core`'s `tests/exiled_with.rs` runs. The per-object filter
 //! use keeps its refusal (`tests/ir_seam_core.rs`).
 //!
 //! The bodies are invented IR: no card text.
@@ -15,7 +15,9 @@ use gx_compile::routine::assemble_text;
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart};
-use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
+use gx_ir::effect::{
+    Body, ChooseAct, ChooseActKind, Destination, Effect, Players, Target, TargetKind,
+};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::pay::Pay;
 
@@ -130,6 +132,68 @@ fn the_unbuilt_uses_refuse() {
     };
     let got = face(vec![activated(body), return_linked(0, Destination::Hand)]).err();
     assert_eq!(got.as_deref(), Some("engine:linked exile of this object"));
+}
+
+/// The lands `players` control.
+fn lands(players: Option<PlayerSet>) -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players,
+        filter: Filter::Type(CardType::Land),
+    }
+}
+
+fn untargeted(effect: Effect) -> Ability {
+    activated(Body {
+        effects: vec![effect],
+        ..Default::default()
+    })
+}
+
+/// "Exile `n` lands you control."
+fn exile_chosen(n: u8) -> Ability {
+    untargeted(Effect::ChooseAct(Box::new(ChooseAct {
+        player: PlayerRef::You,
+        set: lands(None),
+        n,
+        act: ChooseActKind::Move(Destination::Exile),
+    })))
+}
+
+/// The one loop a linked exile adds after its `MOVE_SET`, which is line `at - 1`.
+fn loop_at(at: usize, link: u8) -> String {
+    format!(
+        "FOR_EACH_IN r0, s0, #{}\nLINK r0, #{link}\nNEXT #{at}",
+        at + 3
+    )
+}
+
+/// CR 607.2a, 607.3: every object the choice exiled gets the reader's link,
+/// one or several.
+#[test]
+fn an_exile_of_chosen_objects_writes_the_link() {
+    let one = "CHOOSE_OBJ r0, #0, ctx.controller\nMOVE_SET s0, #5, #3";
+    let two = "ADD r0, ctx.controller, #512\nCHOOSE_OBJ r0, #0, r0\nMOVE_SET s0, #5, #3";
+    for (n, exile, at) in [(1, one, 2), (2, two, 3)] {
+        let row = face(vec![exile_chosen(n), return_linked(3, Destination::Hand)]).unwrap();
+        let want = format!("{exile}\n{}\nRET", loop_at(at, 3));
+        assert_eq!(ops(&row, 0), text(&want), "{n}");
+        // CR 607.1: with no reader on the face, no link is written.
+        let row = face(vec![exile_chosen(n)]).unwrap();
+        assert_eq!(ops(&row, 0), text(&format!("{exile}\nRET")), "{n}");
+    }
+}
+
+/// The wrong compile that links the exile of a target only leaves the choice
+/// with no link.
+#[test]
+fn the_unlinked_choice_is_told_apart() {
+    let abilities = || vec![exile_chosen(1), return_linked(0, Destination::Hand)];
+    let good = face(abilities()).unwrap();
+    let bad =
+        gx_compile::toggle::with(Some("chosen-exile-unlinked"), || face(abilities())).unwrap();
+    assert_ne!(ops(&good, 0), ops(&bad, 0));
+    assert_eq!(ops(&good, 1), ops(&bad, 1));
 }
 
 /// "You may pay by moving a creature to `to`", of the players `of`.

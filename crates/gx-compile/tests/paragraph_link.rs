@@ -16,8 +16,10 @@ use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::cost::{Cost, CostPart};
-use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+use gx_ir::effect::{
+    Body, ChooseAct, ChooseActKind, Destination, Effect, Players, Target, TargetKind,
+};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 
 fn activated(effect: Effect, targets: Vec<Target>) -> Ability {
@@ -98,6 +100,38 @@ fn two_paragraphs_keep_two_links() {
         ops(&row, 3),
         text("LINKED_SET s0, #2\nMOVE_SET s0, #1, #0\nRET")
     );
+}
+
+/// CR 607.2a, 607.2h: the exile of a chosen object writes its own paragraph's
+/// link too, so the two pairs of one card stay apart.
+#[test]
+fn two_paragraphs_keep_two_links_of_chosen_objects() {
+    let chosen = || {
+        let choice = ChooseAct {
+            player: PlayerRef::You,
+            set: ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::Type(CardType::Land),
+            },
+            n: 1,
+            act: ChooseActKind::Move(Destination::Exile),
+        };
+        activated(Effect::ChooseAct(Box::new(choice)), Vec::new())
+    };
+    let abilities = vec![chosen(), return_linked(), chosen(), return_linked()];
+    let row = face(abilities, vec![1, 1, 2, 2]).expect("compiles");
+    for (i, link) in [(0, 1), (2, 2)] {
+        let want = format!(
+            "CHOOSE_OBJ r0, #0, ctx.controller\nMOVE_SET s0, #5, #3\n\
+             FOR_EACH_IN r0, s0, #5\nLINK r0, #{link}\nNEXT #2\nRET"
+        );
+        assert_eq!(ops(&row, i), text(&want));
+        assert_eq!(
+            ops(&row, i + 1),
+            text(&format!("LINKED_SET s0, #{link}\nMOVE_SET s0, #1, #0\nRET"))
+        );
+    }
 }
 
 /// The wrong compile that links the whole face once (the paragraphs ignored)

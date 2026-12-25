@@ -138,6 +138,16 @@ pub enum KeywordAct {
     Suspect(ObjSet),
     /// Each object of the set is suspected no longer (CR 701.60a).
     Unsuspect(ObjSet),
+    // SIGN: gx-7c4e #7481, appended
+    /// The player skips their next occurrence of `part` this turn (CR 500.11,
+    /// 614.10): `0` untap step, `1` upkeep step, `2` draw step. An unused skip
+    /// bound to this turn ends at cleanup (CR 514.2).
+    SkipThisTurn {
+        /// Who skips the step this turn.
+        player: PlayerRef,
+        /// Which step (`0` untap, `1` upkeep, `2` draw).
+        part: u8,
+    },
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

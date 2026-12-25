@@ -1,0 +1,55 @@
+# The same ability on a creature of mana value 6: the trigger resolves and does nothing,
+# and control goes back as the turn ends.
+scenario a-real-taken-creature-of-large-mana-value-is-not-sacrificed-later
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Chain" oracle 092ceffb-1ee4-452c-b15e-5b79267d42a6
+def "Stand-in Great Ox" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+card p1 battlefield "Stand-in Chain" as @w counter loyalty 4
+card p2 battlefield "Stand-in Great Ox" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+controller @b p1
+count p1 stack 0
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+controller @b p2
+not-keyword @b haste
