@@ -197,6 +197,30 @@ fn a_band_join_replays() {
     });
 }
 
+/// `StopBlock` (CR 506.4d) after an attacked permanent blocked: the tampered
+/// row names the attacker.
+#[test]
+fn a_stopped_block_replays() {
+    big(|| {
+        let mut b = Bench::new();
+        let (att, pw) = (b.obj(BF), b.obj(BF + 1));
+        b.emit(
+            |id| Event::new(K::DeclareAttacker, id).with_a(att).with_b(pw),
+            &[],
+        );
+        b.emit(
+            |id| Event::new(K::DeclareBlocker, id).with_a(pw).with_b(att),
+            &[],
+        );
+        let ev = b.emit(|id| Event::new(K::StopBlock, id).with_a(pw), &[]);
+        assert_eq!(b.replays(), 3);
+        assert!(
+            b.tampered(ev.with_a(att), &[]).is_some(),
+            "a row naming an attacker that blocks nothing must not replay"
+        );
+    });
+}
+
 /// A plain `CeAdd` (CR 611.2, no locked set; the locked-set form is in
 /// `replay_branches.rs`) and `CeEnd` (CR 611.2b).
 #[test]

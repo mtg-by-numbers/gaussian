@@ -1,0 +1,39 @@
+# CR 506.4d: a permanent that is no longer a creature stops blocking, and is still attacked as a planeswalker.
+# The Aura that made it a creature is destroyed after blocks: only the unblocked attacker damages it.
+scenario a-planeswalker-that-an-aura-made-a-creature-stops-blocking-when-the-aura-leaves
+cites 506.4d
+source cr-rule 506.4d
+seats 2
+format duel
+tag combat type layer
+def "Seer" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Veil" oracle c56ea5ce-c8de-46c2-a8dd-bdd41467a28c
+def "Armor" oracle d13c111a-ebfc-48ac-b734-f203c7c29d21
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Bear" as @atk
+card p1 battlefield "Bear" as @second
+card p2 battlefield "Veil" as @veil
+card p2 battlefield "Seer" as @seer counter loyalty 7
+card p2 battlefield "Armor" attached @seer as @armor
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @atk @seer
+p1 attack @second p2
+p1 pass
+p2 pass
+p2 block @seer @second
+p1 op DESTROY @armor
+p1 pass-to p1 main2
+
+[expect]
+loyalty @seer 5
+life p2 20
+damage @second 0
+zone @second battlefield

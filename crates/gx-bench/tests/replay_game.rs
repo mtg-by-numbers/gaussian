@@ -102,6 +102,7 @@ const NEVER_LOGGED: &[&str] = &[
     "PatchRef",
     "BandJoin",
     "SetLki",
+    "StopBlock",
 ];
 
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());

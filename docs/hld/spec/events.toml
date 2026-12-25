@@ -850,3 +850,12 @@ internal = true
 writes = ["STACK", "LKI", "CONTROL"]
 payload = [{ operand = "a", width = 32, means = "payload offset of the staged 36-word Lki image (cause 0; none for cause 1)" }, { operand = "b", width = 32, means = "entry index i of the run (cause 0)" }, { operand = "c", width = 24, means = "the run's length n, 1 to 32 (cause 0); entry 0 allocates it" }, { operand = "cause", width = 8, means = "0 = capture entry i, 1 = free the rows and the run" }]
 names = "608.2h, 400.7j: the last-known images of the members a MOVE_SET batch moved are held in a targets-pool run the innermost Resolve frame's set tail names (`run`); a capture is all or nothing, a full pool or LKI table is a capacity stall, and the frame's FramePop frees the run"
+
+[[kind]]
+ordinal = 132
+name = "StopBlock"
+group = "combat"
+internal = true
+writes = ["COMBAT"]
+payload = [{ operand = "a", width = 32, means = "obj" }]
+names = "506.4d, 509.1h: an attacked planeswalker or battle that also blocks and is no creature now stops blocking and stays attacked; its block pairs and BLOCKING status go, and the attackers it blocked stay blocked"
