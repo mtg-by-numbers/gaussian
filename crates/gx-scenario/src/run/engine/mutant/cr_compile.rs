@@ -255,6 +255,7 @@ impl super::Mutation {
             Self::CrCompileDamagedObject(m) => {
                 Some(super::cr_compile_damaged_object::toggle(m))
             }
+            Self::PickSet(m) => super::pick_set::toggle(m),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),

@@ -143,12 +143,15 @@ fn every_other_attacking_arrival_keeps_its_refusal() {
         ("a named player", attacking_arrival(true, false, named)),
     ] {
         let got = body(&[choose(YOU, &hand(CREATURE), ONE, 0), mv(0, &dest)]);
-        assert!(got.is_err(), "{label}: {got:?}");
+        // Refused, or the plain pick of `pick_set.rs`.
+        let plain = matches!(got.as_deref(), Ok([Effect::Pick(_), ..]));
+        assert!(got.is_err() || plain, "{label}: {got:?}");
     }
     let yard = r#"{"kind":"Zone","args":{"kind":"Card","filter":{"kind":"CardType","args":"Creature"},"scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Graveyard"}}}}"#;
     let dest = attacking_arrival(true, false, "null");
     let got = body(&[choose(YOU, yard, ONE, 0), mv(0, &dest)]);
-    assert!(got.is_err(), "from a graveyard: {got:?}");
+    let plain = matches!(got.as_deref(), Ok([Effect::Pick(_), ..]));
+    assert!(plain, "from a graveyard: {got:?}");
 }
 
 /// Every shape the pair does not take keeps its refusal: a chooser who is
@@ -186,6 +189,8 @@ fn every_other_shape_keeps_its_refusal() {
             body(&[choose(YOU, &land_hand, ONE, 0), mv(1, &plain)]),
         ),
     ] {
-        assert!(got.is_err(), "{label}: {got:?}");
+        // Refused, or the plain pick of `pick_set.rs`.
+        let plain = matches!(got.as_deref(), Ok([Effect::Pick(_), ..]));
+        assert!(got.is_err() || plain, "{label}: {got:?}");
     }
 }

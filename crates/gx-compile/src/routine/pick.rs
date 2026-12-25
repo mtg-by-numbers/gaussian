@@ -1,0 +1,121 @@
+//! `gx-compile::routine::pick`: `Effect::Pick`, objects picked out of a set by a player or at
+//! random and kept for the instructions after it (CR 608.2c, 608.2d, 609.3).
+//!
+//! | IR | Ops | CR |
+//! |---|---|---|
+//! | the objects offered | `SET_OP sP, sP, #0`; one `SET_ADD sP` for each (`mill_this_way::collect_into`) | 608.2c |
+//! | a player picks | `CHOOSE_HAND rP, #0, rK` in the mode `AMONG`: one pick list over `sP`; the picks replace it | 608.2d, 609.3 |
+//! | picked at random | `CHOOSE_RANDOM rP, #0, rK` in the mode `AMONG`: one draw for each pick, among those left | 608.2d, 701.9b |
+//! | `rest` | `SET_OP sR, sP, #2` before the pick and `#3` after it: what was offered and not picked | 608.2c |
+//! | a later read of `Moved(keep)` | the ops of a move's set (`mill_this_way::each_moved`): `FOR_EACH_IN`, `COUNT_SET` | 608.2c |
+//!
+//! `rK` is `CHOOSE_HAND`'s word: the seat, the least and the most, computed when the count is
+//! (`discard::picked::counted`). Refused: a pick in a mana ability (`engine:pick in a mana
+//! ability`) or in a batch, where a choice cannot wait.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
+
+use super::{
+    Compiled, Text, discard, emit_choose_hand_word, mill_this_way, pick_together, player, sacrifice,
+};
+use crate::filter::Refusal;
+use crate::toggle::on;
+use gx_ir::effect::{Effect, KEPT, Pick};
+use gx_ir::filter::ObjSet;
+use gx_ir::value::Value;
+use gx_prog::op::choose_hand;
+
+/// `SET_OP`'s codes of the union and of the difference of two sets.
+const UNION: u8 = 2;
+const DIFFERENCE: u8 = 3;
+
+/// Whether `Moved(k)` names a set a [`Pick`] kept.
+pub(super) fn kept(k: u8) -> bool {
+    k >= KEPT
+}
+
+/// Whether a total over `Moved(k)` is a loop over its register: cards milled this way, or picks.
+pub(super) fn folds(k: u8, t: &Text<'_>) -> bool {
+    kept(k) || t.this_way.is_milled(k)
+}
+
+/// Compiles a pick into `t`: `Effect::Pick` (module docs), or the cards several players choose
+/// together (`pick_together`).
+pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
+        Effect::ChooseCardsTogether(picks) => pick_together::line(picks, c, t),
+        Effect::Pick(x) => kept_set(x, c, t),
+        _ => Ok(()),
+    }
+}
+
+/// Compiles `Effect::Pick(x)`.
+fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:pick in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:pick in a batch".into());
+    }
+    c.picks_group |= matches!(x.from, ObjSet::EventGroup);
+    let set = sacrifice::free_set(t, "pick")?;
+    t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+    let mark = t.next;
+    mill_this_way::collect_into(&x.from, set, c, t)?;
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    let rest = match x.rest {
+        Some(id) => {
+            let r = sacrifice::free_set(t, "pick")?;
+            t.lines.push(format!("SET_OP s{r}, s{r}, #0"));
+            t.lines.push(format!("SET_OP s{r}, s{set}, #{UNION}"));
+            Some((id, r))
+        }
+        None => None,
+    };
+    let k = word(x, c, t)?;
+    let op = if x.at_random {
+        "CHOOSE_RANDOM"
+    } else {
+        "CHOOSE_HAND"
+    };
+    t.lines.push(format!("{op} r{set}, #0, r{k}"));
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    if let Some((_, r)) = rest {
+        left_over(r, set, t);
+    }
+    let end = t.lines.len();
+    t.this_way.moves.push((usize::from(x.keep), set, end));
+    if let Some((id, r)) = rest {
+        t.this_way.moves.push((usize::from(id), r, end));
+    }
+    Ok(())
+}
+
+/// Takes the picks `set` out of the offered objects in `r`.
+pub(super) fn left_over(r: u8, set: u8, t: &mut Text<'_>) {
+    t.lines.push(format!("SET_OP s{r}, s{set}, #{DIFFERENCE}"));
+}
+
+/// The register of the pick's seat word.
+fn word(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    // Test-only wrong compile (CR 608.2d): fewer may be picked, or may not.
+    let forced = on("split-found-choice-skipped");
+    let up_to = !forced && x.up_to != on("pick-up-to-swapped");
+    let (least, most) = match &x.n {
+        None => (if forced { u8::MAX } else { 0 }, u8::MAX),
+        Some(Value::Fixed(n)) => {
+            let n = u8::try_from(*n)
+                .ok()
+                .filter(|&n| n < u8::MAX)
+                .ok_or("engine:pick count")?;
+            (if up_to { 0 } else { n }, n)
+        }
+        Some(n) => return discard::picked::counted((n, up_to), &x.by, choose_hand::AMONG, c, t),
+    };
+    let seat = player(&x.by, t)?;
+    let k = t.reg()?;
+    emit_choose_hand_word(k, &seat, least, most, choose_hand::AMONG, c, t);
+    Ok(k)
+}

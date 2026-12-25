@@ -1,0 +1,73 @@
+//! Routine compilation for objects picked out of a set and kept (CR 608.2c,
+//! 608.2d).
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::routine::{assemble_text, compile};
+use gx_ir::effect::{Body, Destination, Effect, KEPT, Pick, Players, Target, TargetKind};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Zone};
+use gx_ir::value::Value;
+use gx_prog::op::choose_hand;
+
+/// Three target cards; `n` of them are picked and moved to hand, then what
+/// `rest` keeps is moved to the graveyard.
+fn body(n: i32, at_random: bool, rest: Option<u8>) -> Body {
+    let card = Target {
+        kind: TargetKind::Object(Zone::Graveyard),
+        filter: Filter::Any,
+        players: Players::All,
+    };
+    let arms = [0, 1, 2].map(|i| ObjSet::One(ObjRef::Target(i))).to_vec();
+    let mut effects = vec![
+        Effect::Pick(Box::new(Pick {
+            by: PlayerRef::You,
+            from: ObjSet::Union(arms),
+            n: Some(Value::Fixed(n)),
+            up_to: false,
+            at_random,
+            keep: KEPT,
+            rest,
+        })),
+        Effect::Move(ObjSet::Moved(KEPT), Destination::Hand),
+    ];
+    effects.extend(rest.map(|r| Effect::Move(ObjSet::Moved(r), Destination::Graveyard)));
+    Body {
+        targets: vec![card.clone(), card.clone(), card],
+        effects,
+        ..Default::default()
+    }
+}
+
+fn ops(b: &Body) -> Vec<String> {
+    let c = compile(b, &Subtypes::default()).expect("compiles");
+    c.ops.iter().map(|o| format!("{o:?}")).collect()
+}
+
+fn op(text: &str) -> String {
+    format!("{:?}", assemble_text(text).expect("assembles")[0])
+}
+
+#[test]
+fn a_pick_reads_its_set_once_and_keeps_the_rest_only_when_read() {
+    let hand = ops(&body(2, false, None));
+    let random = ops(&body(2, true, None));
+    assert_eq!(hand.len(), random.len());
+    let differ = hand.iter().zip(&random).filter(|(a, b)| a != b).count();
+    assert_eq!(differ, 1, "only the pick itself differs");
+    let clear = op("SET_OP s0, s0, #0");
+    assert!(hand.contains(&clear), "{hand:?}");
+    let kept = ops(&body(2, true, Some(KEPT + 64)));
+    let minus = op("SET_OP s1, s0, #3");
+    assert!(kept.contains(&minus), "{kept:?}");
+    assert!(!random.contains(&minus));
+}
+
+/// CR 609.3: as many as there are is the engine's to find; the least and the
+/// most are the number.
+#[test]
+fn an_exact_number_is_both_bounds() {
+    let word = choose_hand::pack(2, 2, choose_hand::AMONG);
+    let c = compile(&body(2, false, None), &Subtypes::default()).expect("compiles");
+    assert!(c.words.contains(&word), "{word} in {:?}", c.words);
+}
