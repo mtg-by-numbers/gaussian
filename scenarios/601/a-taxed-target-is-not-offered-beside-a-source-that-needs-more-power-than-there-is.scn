@@ -1,0 +1,42 @@
+# A real {W} spell (Oracle id cc7dcb89-534b-4e86-abd2-8362855e2f66) takes a creature. Its player has a
+# Plains and one creature, which adds {C}{C}{C} while its player's creatures have total power 8 or more
+# (Oracle id f720f80a-74bc-4681-ad4f-d33152ff988b): they have 2, and nothing here can raise that while the
+# cost is paid. An opponent's creature makes a spell that takes it cost {2} more (Oracle id
+# aab55af7-8084-47b6-910f-75a75a6313a4), 3 mana against 1, so it is not offered as a target, and the
+# player's own is (CR 601.2c, 601.2f, 601.2h, 602.5b).
+scenario a-taxed-target-is-not-offered-beside-a-source-that-needs-more-power-than-there-is
+cites 601.2f 601.2h
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Zest" oracle cc7dcb89-534b-4e86-abd2-8362855e2f66
+def "Stand-in Ward" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Ring" oracle f720f80a-74bc-4681-ad4f-d33152ff988b
+def "Stand-in Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Field" as @field
+card p1 battlefield "Stand-in Ring" as @ring
+card p2 battlefield "Stand-in Ward" as @ward
+card p1 hand "Stand-in Zest" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+offered target @ring
+not-offered target @ward
+
+[actions]
+p1 choose target @ring
+p1 activate @field
+
+[expect]
+zone @h0 stack
+pool p1 0

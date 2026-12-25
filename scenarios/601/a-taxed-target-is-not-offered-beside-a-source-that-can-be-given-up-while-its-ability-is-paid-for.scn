@@ -1,0 +1,51 @@
+# A real {X}{B} spell (Oracle id 7b47891f-130a-4d76-b262-53f5e3bb6b95) takes a creature with power X or
+# less. An opponent's creature with power 2 (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) makes it cost
+# {2} more, so 5 mana for that one. There are a Swamp, a creature that turns {1} into one mana of any
+# color once each turn (Oracle id 9ea58a77-9b2e-4ae2-8a31-a51804900a3b), and one with power 2 that taps
+# and gives up an artifact, only the other being one, for {R}{R} (Oracle id
+# 756b4bc9-6f3f-4eae-b6b0-63c94ed8482f). That is 3 mana in any order, also when the artifact is given up
+# for the {1} of its own ability (CR 113.7a, 605.3a). So with X = 2 the opponent's creature is not
+# offered as a target, and the player's own is: its {2}{B} can be paid (CR 601.2c, 601.2f, 601.2h).
+scenario a-taxed-target-is-not-offered-beside-a-source-that-can-be-given-up-while-its-ability-is-paid-for
+cites 601.2f 601.2h
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost x target oracle
+def "Stand-in Dim" oracle 7b47891f-130a-4d76-b262-53f5e3bb6b95
+def "Stand-in Ward" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Marker" oracle 9ea58a77-9b2e-4ae2-8a31-a51804900a3b
+def "Stand-in Furnace" oracle 756b4bc9-6f3f-4eae-b6b0-63c94ed8482f
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Bog" as @bog
+card p1 battlefield "Stand-in Marker" as @marker
+card p1 battlefield "Stand-in Furnace" as @furnace
+card p2 battlefield "Stand-in Ward" as @ward
+card p1 hand "Stand-in Dim" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h0
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered target @furnace
+not-offered target @ward
+
+[actions]
+p1 choose target @furnace
+p1 activate @bog
+p1 activate @marker ability 2
+p1 activate @furnace
+p1 choose @marker
+
+[expect]
+zone @h0 stack
+zone @marker graveyard
+pool p1 0

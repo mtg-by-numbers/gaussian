@@ -1157,7 +1157,7 @@ its line, and asks a `Partial` unless the last column says "nothing".
 |---|---|---|
 | the colour of one unit (`activate::unit_pick`) | no | nothing |
 | the pips a creature's tap pays (`cast::convoke::split`) | yes, no | nothing; where an effect replaces a tap, what is chosen but not tapped yet could be counted twice: `Partial` then |
-| a listed target, with what it adds to the total (`cast::costmods::taxed`) | no | what the cast's own cost takes besides mana: `Partial` |
+| a listed target, with what it adds to the total (`cast::costmods::taxed`) | no | what the cast's own cost takes besides mana: `Partial`. An ability that could be activated before its source is given up works on after that too (`Asked::outlast`, `question::for_no`) |
 | the mana that a mana ability's own cost takes (`activate::filter::judged`) | yes, no | nothing: the objects its cost takes, the life and the use are in the question (`question::used`), and a loss of life besides counts for a yes and not for a no. Where it takes graveyard cards: `Partial`, and the count's units stand. After 32 questions for one pick: not known |
 | a play the walk hides (`question::ask::{cast, alternative, activation}`), and the cost or the X of a begun cast (`question::ask::announced`) | yes | nothing: the play's own cost is in the question |
 | a hidden mana ability, and each other one of its source (`activate::sacrifice::judged::{next, rows}`) | yes | nothing; the mana the ability's own cost takes is tried unit by unit |
@@ -1354,7 +1354,8 @@ counters and adds mana. Each condition of a static ability (CR 611.3a), and of a
 | a life total, life gained or lost this turn, max speed | life paid, lost or gained |
 | the cards in a hand | the payer's own spell as it goes to the stack (CR 601.2a): once it is there, or where the listing asks again with it there, nothing; nor for another player |
 | whose turn it is, the city's blessing (CR 702.131c) | nothing |
-| power, mana value, and every kind not named here | taken to change |
+| a total of power | what gives up, puts a counter, takes or gives life or empties the hand; not a tap |
+| a power or a mana value otherwise, and every kind not named here | taken to change |
 
 </details>
 

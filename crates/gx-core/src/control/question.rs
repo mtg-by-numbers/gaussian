@@ -845,7 +845,18 @@ pub(super) fn window_no<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let mut a = window(cx, f, Yield::default())?;
     let seat = super::pay::payer(cx, f);
     activate::question::most::read(cx, seat, &mut a)?;
-    Ok(a.partial())
+    Ok(for_no(a))
+}
+
+/// `a` for a caller who reads its no alone: an ability that could be activated before its source is
+/// given up for the mana it costs works on after that ([`Asked::outlast`]; CR 605.3a, 113.7a), so a no
+/// is certain beside one too.
+fn for_no(mut a: Asked) -> Partial {
+    // Engine point (wrong): beside such an ability nothing is told.
+    if !gx_state::mutant::on("target-tax-fed-source-in-doubt") {
+        a.outlast();
+    }
+    a.partial()
 }
 
 /// [`window`] while the cost `hand` is still being paid, with one of the ways `to_come` to come.
@@ -964,7 +975,7 @@ pub(super) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 601.2a: the card is on the stack while its cost is paid.
     a.cast(slot);
     activate::question::most::read(cx, seat, &mut a)?;
-    Ok(a.partial())
+    Ok(for_no(a))
 }
 
 /// The payment of a cost of mana alone that `seat` pays outside a cast or an activation (an attack

@@ -171,6 +171,11 @@ pub(in crate::control) fn of_leg(l: &Leg) -> u8 {
             counts
         }
         spell_legs::REQUIRES_YARD => counts,
+        // CR 208.1, 613.4: a total of power. An effect that sizes something by what is tapped is asked
+        // about apart ([`changes`]). Engine point (wrong): a tap could change any size.
+        spell_legs::REQUIRES_POWER_SUM if !gx_state::mutant::on("judge-power-total-in-doubt") => {
+            !(by::TAP | by::OTHER) | of_filter(&l.filter)
+        }
         spell_legs::REQUIRES_OPPONENT if l.n & spell_legs::OPP_POISON != 0 => by::SEAT,
         spell_legs::REQUIRES_OPPONENT if l.n & spell_legs::OPP_MORE != 0 => counts,
         spell_legs::REQUIRES_OPPONENT => control(l),
