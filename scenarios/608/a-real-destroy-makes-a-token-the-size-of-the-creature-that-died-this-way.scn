@@ -1,0 +1,40 @@
+# A real creature's activated ability (Oracle id
+# 003bf21f-6815-4098-a186-aa15f5947541) destroys target creature; if it dies
+# this way, a token is made with that creature's power and toughness as it last
+# existed on the battlefield (CR 608.2h). The target is a 2/2 that its
+# controller's enchantment makes 3/3: p1's token is 3/3.
+scenario a-real-destroy-makes-a-token-the-size-of-the-creature-that-died-this-way
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer oracle destroy token activate
+def "Blood Chief" oracle 003bf21f-6815-4098-a186-aa15f5947541
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bright Hymn" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+
+[setup]
+card p1 battlefield "Blood Chief" as @chief
+card p2 battlefield "Moss Bear" as @bear
+card p2 battlefield "Bright Hymn" as @hymn
+await @heir "Vampire"
+mana p1 {B}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @chief target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @bear graveyard
+tokens p1 1 creature
+stats @heir 3 3

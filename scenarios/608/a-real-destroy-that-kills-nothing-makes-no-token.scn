@@ -1,0 +1,35 @@
+# The ability of a real creature (Oracle id
+# 003bf21f-6815-4098-a186-aa15f5947541) destroys target creature and makes a
+# token if that creature dies this way. An indestructible target stays, so no
+# token is made (CR 702.12b, 608.2c).
+scenario a-real-destroy-that-kills-nothing-makes-no-token
+cites 608.2h 702.12b
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer oracle destroy token activate indestructible
+def "Blood Chief" oracle 003bf21f-6815-4098-a186-aa15f5947541
+def "Iron Mite" oracle f90fe86c-5cca-483b-93c2-6e856fa01c88
+
+[setup]
+card p1 battlefield "Blood Chief" as @chief
+card p2 battlefield "Iron Mite" as @mite
+mana p1 {B}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @chief target @mite
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @mite battlefield
+tokens p1 0

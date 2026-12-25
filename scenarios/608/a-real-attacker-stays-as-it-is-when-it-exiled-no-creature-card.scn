@@ -1,0 +1,38 @@
+# The attack trigger of a real creature (Oracle id
+# f39777be-39af-4a97-a70d-824d713bf145) exiles the top card of its controller's
+# library and gives the creature +X/+Y only if that is a creature card. The top
+# card is a land card: it is exiled and the creature stays 4/4 (CR 608.2c).
+scenario a-real-attacker-stays-as-it-is-when-it-exiled-no-creature-card
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer oracle attack exile library pump
+def "Mire Growth" oracle f39777be-39af-4a97-a70d-824d713bf145
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Mire Growth" as @ooze
+card p1 library "Pale Field" as @top
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ooze p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top exile
+stats @ooze 4 4

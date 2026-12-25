@@ -1,0 +1,46 @@
+# A real enchantment (Oracle id 7c5cd912-eddb-47c8-a31b-8ad2af46abd3) gives
+# commander creatures its controller owns an upkeep trigger: exile the top card
+# of the library, the creature gets +X/+0 until end of turn, X that card's mana
+# value, and the card may be played this turn (CR 608.2h, 400.7j). The top card
+# has mana value 4: p1's 2/2 commander is 6/2, and the card is castable from
+# exile in the main phase.
+scenario a-real-granted-upkeep-trigger-pumps-by-the-mana-value-of-the-card-it-exiled
+cites 608.2h 400.7j
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer oracle trigger exile library pump commander grant
+def "Loud Tavern" oracle 7c5cd912-eddb-47c8-a31b-8ad2af46abd3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Gilt Watcher" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+commander p1 "Moss Bear" battlefield as @bear
+card p1 battlefield "Loud Tavern" as @tavern
+card p1 library "Gilt Watcher" as @top
+card p1 library "Filler Card" x 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+card p1 battlefield "Pale Field" x 4
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top exile
+stats @bear 6 2
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+castable-impulse @top

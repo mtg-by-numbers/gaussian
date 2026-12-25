@@ -1,0 +1,474 @@
+//! `gx-front::lower::lanes::m1_earlier`: an earlier instruction of the same body, named
+//! by its result or by a word for its action (CR 608.2c), read by a later one.
+//!
+//! | Parser kind | Earlier instruction | IR | CR |
+//! |---|---|---|---|
+//! | `Recorded(r)`, bare or in a `Matching { filter, .. }` | a mill or a discard | `ObjSet::Moved(i)`, `ObjSet::MovedWhere(i, filter)` | 608.2c, 701.17a, 701.9a |
+//! | `Recorded(r)`, counted | a move to exile | `ObjSet::Moved(i)` | 608.2c, 406.1 |
+//! | `MovedBy { player: AbilityController, result: r }`, counted | a discard | `ObjSet::MovedWhere(i, owned by you)` | 701.9a, 109.5 |
+//! | `Earlier { what: Milled }`, bare or in a `Matching` | the body's only mill | as `Recorded` | 608.2c |
+//! | `Zone { a graveyard's cards, InSet(Earlier { what: PutInGraveyard }) }` | the body's only instruction that puts permanents into a graveyard, a destroy or a sacrifice | `ObjSet::MovedWhere(i, in a graveyard)` | 608.2c, 400.7j |
+//! | `ObjectMatches` of a destroy's, a sacrifice's or a return's `Result { phase: Before }` | that instruction | `Count(MovedWhere(i, filter)) >= 1`; for "dies", `filter` is "in a graveyard" | 608.2c, 608.2h, 700.4 |
+//! | `Expr::Earlier { what: Returned, measure: Count, by }` | a move to its owner's hand | the count of `ObjSet::Moved(i)`; by you, of `MovedWhere(i, owned by you)` | 608.2c, 108.3 |
+//! | `Expr::Earlier { what: Milled, measure: Total(p) }` | the body's only mill | `Expr::Sum(p, Moved(i))` | 608.2h |
+//! | `Expr::Earlier { what: Exiled, measure: Of(p) }`, and `ObjectProperty` of that instruction's `Result` | an exile of one top card | `Expr::Sum(p, Moved(i))` | 608.2h, 400.7j |
+//!
+//! `m1_thisway` finds the reads and shifts their marks; it asks [`resolve`] first. The
+//! instruction is found by its `result`, else by the word when exactly one instruction
+//! before the read does that action; with two, or one inside a nested body, the read
+//! refuses `shape:earlier ambiguous`. Any other reader of such an instruction refuses
+//! `shape:earlier read`, a read for each looped player `shape:earlier per player`; a node
+//! no instruction resolves keeps its kind's refusal.
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
+
+use super::m1_thisway::{EFFECT, Swap, index, mover, with};
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::{Refusal, args, kind, null, shape};
+use gx_ir::arith::Expr;
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Relation, Zone};
+use gx_ir::value::Value as Num;
+
+/// The parser kinds this lane lowers (joined to `lower::lowered`).
+pub const KINDS: &[&str] = &[
+    "ObjectSet::Recorded",
+    "ObjectSet::MovedBy",
+    "ObjectSet::Earlier",
+    "Expr::Earlier",
+    "EarlierObjects::Exiled",
+    "EarlierObjects::Milled",
+    "EarlierObjects::PutInGraveyard",
+    "EarlierObjects::Returned",
+    "ObjectMeasure::Count",
+    "ObjectMeasure::Of",
+    "ObjectMeasure::Total",
+];
+
+/// This lane's hooks: they read the marks [`resolve`] leaves.
+pub const HOOKS: Hooks = Hooks {
+    number: Some(number),
+    set: Some(set),
+    ..Hooks::NONE
+};
+
+/// The member that says how a marked node is read.
+const HOW: &str = "earlier";
+/// Whether [`resolve`] marked `n`.
+pub(in crate::lower) fn marked(n: &Value) -> bool {
+    n.get(HOW).is_some()
+}
+
+/// Every object the instruction moved.
+const ALL: &str = "all";
+/// Those that pass the node's own `Matching` filter.
+const MATCHING: &str = "matching";
+/// Those the ability's controller owns.
+const YOURS: &str = "yours";
+/// Those now in a graveyard.
+const YARD: &str = "graveyard";
+
+/// Whether `v` is a read this lane marks and has not marked.
+pub(super) fn is_read(v: &Value) -> bool {
+    matches!(kind(v), Some("Recorded" | "MovedBy" | "Earlier")) && v.get(HOW).is_none()
+}
+
+/// The operation of an instruction before the read, and its effect's index.
+struct Producer<'a> {
+    at: i64,
+    kind: &'a str,
+    op: &'a Value,
+}
+
+/// Whether the operation `op` does the action the word `what` names.
+fn does(op: &Value, what: &str) -> bool {
+    kind(op).is_some_and(|k| Producer { at: 0, kind: k, op: args(op) }.does(what))
+}
+
+/// How many operations of `v`, at any depth, do the action `what`.
+fn doers(v: &Value, what: &str) -> usize {
+    match v {
+        Value::Obj(m) => {
+            usize::from(does(v, what)) + m.iter().map(|(_, x)| doers(x, what)).sum::<usize>()
+        }
+        Value::Arr(xs) => xs.iter().map(|x| doers(x, what)).sum(),
+        _ => 0,
+    }
+}
+
+/// Whether result `r` before `j` is one of the operations this lane reads; any other
+/// (a discover) is another lane's.
+fn ours(ins: &[Value], j: usize, r: i64) -> bool {
+    ins[..j].iter().any(|x| {
+        args(x).get("result").and_then(Value::int) == Some(r)
+            && kind(args(x).get("operation").unwrap_or(&Value::Null))
+                .is_some_and(|k| PRODUCERS.contains(&k))
+    })
+}
+
+/// The operations whose moved objects this lane reads.
+const PRODUCERS: &[&str] = &["Mill", "Discard", "Destroy", "Sacrifice", "Move"];
+
+/// The instruction before `j` that `r` (its result) or else `what` names, when it lowers
+/// to one effect. A word that two instructions answer names neither (CR 608.2c).
+fn producer<'a>(
+    ins: &'a [Value],
+    j: usize,
+    r: Option<i64>,
+    what: Option<&str>,
+) -> Result<Producer<'a>, Refusal> {
+    let r = match (r, what) {
+        (Some(r), _) => r,
+        (None, Some(w)) => {
+            let own = |x: &&Value| {
+                kind(x) == Some("Effect") && does(args(x).get("operation").unwrap_or(&Value::Null), w)
+            };
+            let one = ins[..j].iter().find(own).and_then(|x| args(x).get("result"));
+            let all: usize = ins[..j].iter().map(|x| doers(x, w)).sum();
+            one.and_then(Value::int)
+                .filter(|_| all == 1)
+                .ok_or_else(|| shape("earlier ambiguous"))?
+        }
+        (None, None) => return Err(shape("earlier read")),
+    };
+    let Some((at, op)) = mover(ins, j, r, PRODUCERS)? else {
+        return Err(shape("earlier read"));
+    };
+    let k = ins[..j]
+        .iter()
+        .find(|x| args(x).get("result").and_then(Value::int) == Some(r))
+        .and_then(|x| kind(args(x).get("operation").unwrap_or(&Value::Null)));
+    let p = Producer { at, kind: k.unwrap_or(""), op };
+    if what.is_some_and(|w| !p.does(w)) {
+        return Err(shape("earlier read"));
+    }
+    Ok(p)
+}
+
+impl Producer<'_> {
+    fn to(&self, zone: &str) -> bool {
+        self.op.get("destination").is_some_and(|d| d.get(zone).is_some())
+    }
+
+    /// Whether it does the action the word `what` names.
+    fn does(&self, what: &str) -> bool {
+        match (what, self.kind) {
+            ("Milled", "Mill") => true,
+            ("PutInGraveyard", "Destroy" | "Sacrifice" | "Mill" | "Discard") => true,
+            ("PutInGraveyard", "Move") => self.to("Graveyard"),
+            ("Exiled", "Move") => self.to("Exile"),
+            ("Returned", "Move") => self.to("OwnersHand") || self.to("Battlefield"),
+            _ => false,
+        }
+    }
+
+    /// Whether it exiles the one top card of a library.
+    fn exiles_top_card(&self) -> bool {
+        let o = self.op.get("objects").unwrap_or(&Value::Null);
+        let n = args(o).get("count").unwrap_or(&Value::Null);
+        self.kind == "Move"
+            && self.to("Exile")
+            && kind(o) == Some("Take")
+            && args(o).get("from").and_then(Value::str) == Some("Top")
+            && kind(n) == Some("Constant")
+            && args(n).int() == Some(1)
+    }
+}
+
+/// Who a read's `by` or `player` member names.
+enum By {
+    Nobody,
+    You,
+}
+
+/// The player a read names: nobody, or the ability's controller.
+fn by(v: Option<&Value>) -> Result<By, Refusal> {
+    let Some(v) = v.filter(|v| !null(Some(v))) else {
+        return Ok(By::Nobody);
+    };
+    let p = if kind(v) == Some("One") { args(v) } else { v };
+    match kind(p) {
+        Some("AbilityController") => Ok(By::You),
+        Some("Bound") => Err(shape("earlier per player")),
+        _ => Err(shape("earlier read")),
+    }
+}
+
+/// What a set read names: its instruction, and who it says did it.
+fn set_read<'a>(ins: &'a [Value], j: usize, n: &Value) -> Result<(Producer<'a>, By), Refusal> {
+    let a = args(n);
+    if kind(n) == Some("Recorded") && a.int().is_some() {
+        return Ok((producer(ins, j, a.int(), None)?, By::Nobody));
+    }
+    let r = a.get("result").and_then(Value::int);
+    match kind(n) {
+        Some("MovedBy") => {
+            let who = by(a.get("player"))?;
+            // A discarded card is the same card before the move and after it (CR 701.9a).
+            let _ = a.get("phase");
+            Ok((producer(ins, j, r, None)?, who))
+        }
+        Some("Earlier") if a.get("measure").is_none() => {
+            let who = by(a.get("by"))?;
+            Ok((producer(ins, j, r, a.get("what").and_then(Value::str))?, who))
+        }
+        _ => Err(shape("earlier read")),
+    }
+}
+
+/// `n` marked as a read of effect `at`, read as `how`.
+fn mark(n: &Value, at: i64, how: &str) -> Value {
+    with(&with(n, EFFECT, Value::Int(at)), HOW, Value::Str(how.to_owned()))
+}
+
+/// The marked copy of node `n`, read by instruction `j` of `ins`, when it holds one of this
+/// lane's reads in a place the lane reads; `Ok(None)` for any other node.
+pub(super) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let a = args(n);
+    // A bare result id of an instruction another lane reads.
+    let e = match kind(n) {
+        Some("Matching") => a.get("objects").unwrap_or(&Value::Null),
+        Some("CountObjects") => a,
+        _ => n,
+    };
+    let bare = (kind(e) == Some("Recorded")).then(|| args(e).int()).flatten();
+    if n.get(HOW).is_some() || bare.is_some_and(|r| !ours(ins, j, r)) {
+        return Ok(None);
+    }
+    match kind(n) {
+        Some("Matching") if is_read(e) => passing(ins, j, n, e),
+        Some("Zone") => graveyard_of(ins, j, n),
+        Some("ObjectMatches") => was_moved(ins, j, n),
+        Some("CountObjects") if is_read(a) => {
+            let (p, who) = set_read(ins, j, a)?;
+            let how = match (p.kind, who) {
+                ("Mill" | "Discard", By::Nobody) => ALL,
+                ("Move", By::Nobody) if p.to("Exile") => ALL,
+                ("Discard", By::You) => YOURS,
+                _ => return Err(shape("earlier read")),
+            };
+            Ok(Some(with(n, "args", mark(a, p.at, how))))
+        }
+        Some("ObjectProperty") => exiled_card(ins, j, n),
+        Some("Earlier") if a.get("measure").is_some() => measured(ins, j, n),
+        Some("Recorded" | "Earlier" | "MovedBy") => match set_read(ins, j, n)? {
+            (p, By::Nobody) if matches!(p.kind, "Mill" | "Discard") => Ok(Some(mark(n, p.at, ALL))),
+            _ => Err(shape("earlier read")),
+        },
+        _ => Ok(None),
+    }
+}
+
+/// `Matching { filter, objects }` of `objects` `e`: the milled or discarded cards that pass.
+fn passing(ins: &[Value], j: usize, n: &Value, e: &Value) -> Swap<Value> {
+    crate::fields::read(e);
+    match set_read(ins, j, e)? {
+        (p, By::Nobody) if matches!(p.kind, "Mill" | "Discard") => {
+            let inner = with(args(n), "objects", mark(e, p.at, ALL));
+            Ok(Some(mark(&with(n, "args", inner), p.at, MATCHING)))
+        }
+        _ => Err(shape("earlier read")),
+    }
+}
+
+/// `ins[..=i]` with the earlier read of instruction `i`'s own `objects` marked, as the body
+/// lowers it: what counts its effects. `None` when the objects hold no such read.
+pub(super) fn prefix(ins: &[Value], i: usize) -> Swap<Vec<Value>> {
+    let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
+    let objects = args(op).get("objects").unwrap_or(&Value::Null);
+    if !matching(objects) {
+        return Ok(None);
+    }
+    Ok(resolve(&ins[..i], i, objects)?.map(|read| {
+        let op = with(op, "args", with(args(op), "objects", read));
+        let mut upto = ins[..=i].to_vec();
+        upto[i] = with(&ins[i], "args", with(args(&ins[i]), "operation", op));
+        upto
+    }))
+}
+
+/// Whether `objects` are the cards of an earlier instruction that pass a test ("each
+/// creature card milled this way"), marked or not.
+pub(super) fn matching(objects: &Value) -> bool {
+    let of = args(objects).get("objects").and_then(kind);
+    kind(objects) == Some("Matching") && matches!(of, Some("Recorded" | "MovedBy" | "Earlier"))
+}
+
+/// `Zone { graveyards of all, cards, InSet(Earlier { PutInGraveyard }) }`: the cards a
+/// destroy or a sacrifice put there (CR 400.7j). A card that went elsewhere is not one.
+fn graveyard_of(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let a = args(n);
+    let f = a.get("filter").unwrap_or(&Value::Null);
+    if kind(f) != Some("InSet") || !is_read(args(f)) {
+        return Ok(None);
+    }
+    let scope = a.get("scope").and_then(|s| s.get("Players"));
+    let field = |k: &str| scope.and_then(|s| s.get(k)).and_then(Value::str);
+    let cards = a.get("kind").and_then(Value::str) == Some("Card");
+    let (p, who) = set_read(ins, j, args(f))?;
+    let whose = scope.and_then(|s| s.get("players"));
+    let all = field("zone") == Some("Graveyard") && whose.and_then(kind) == Some("All") && cards;
+    let named = args(args(f)).get("what").and_then(Value::str) == Some("PutInGraveyard");
+    if !(all && named && matches!(p.kind, "Destroy" | "Sacrifice") && matches!(who, By::Nobody)) {
+        return Err(shape("earlier read"));
+    }
+    crate::fields::read(f);
+    // The read inside is marked too, so that no later walk resolves it again.
+    let inner = with(f, "args", mark(args(f), p.at, ALL));
+    Ok(Some(mark(&with(n, "args", with(a, "filter", inner)), p.at, YARD)))
+}
+
+/// `ObjectProperty { object: Result { index: 0, result: r } }` of an exile of one top card:
+/// the card as it is in exile (CR 400.7j, 608.2h). Any other instruction: not this lane's.
+fn exiled_card(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let a = args(n);
+    let o = a.get("object").unwrap_or(&Value::Null);
+    let (Some("Result"), Some(0)) = (kind(o), args(o).get("index").and_then(Value::int)) else {
+        return Ok(None);
+    };
+    let Some(r) = args(o).get("result").and_then(Value::int) else {
+        return Ok(None);
+    };
+    let Some((at, op)) = mover(ins, j, r, &["Move"])? else {
+        return Ok(None);
+    };
+    let p = Producer { at, kind: "Move", op };
+    let known = a.get("information").and_then(Value::str) == Some("CurrentOrLastKnown");
+    if !p.exiles_top_card() || !known || prop(a.get("property")).is_err() {
+        return Ok(None);
+    }
+    // A card in exile has its own characteristics, as it had in the library.
+    let _ = args(o).get("phase");
+    crate::fields::read(o);
+    Ok(Some(mark(n, at, ALL)))
+}
+
+/// `ObjectMatches { object: Result { index: 0, phase: Before, result: r }, filter }` ("if an
+/// artifact was destroyed this way"): whether instruction `r` moved a permanent that passes
+/// the filter as it last existed (CR 608.2c, 608.2h), marked for `found_read::cond`.
+///
+/// The release writes "if you controlled that permanent" and "if it had counters on it" the
+/// same way, and those hold of a target the instruction did not destroy: a test of its
+/// controller alone or of its counters refuses `shape:earlier held`. A destroy of one target
+/// creature with no further test is "if that creature dies this way", every such text of the
+/// release; of any other permanent it is "if that permanent is destroyed this way". After a return to a hand
+/// only "a permanent" and "a token" are read here, since a commander its owner puts into the
+/// command zone instead (CR 903.9b) was an artifact too; any other test is `m1_l19`'s.
+fn was_moved(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let a = args(n);
+    let o = a.get("object").unwrap_or(&Value::Null);
+    let of = |k: &str| args(o).get(k);
+    if n.get(EFFECT).is_some()
+        || kind(o) != Some("Result")
+        || of("phase").and_then(Value::str) != Some("Before")
+        || of("index").and_then(Value::int) != Some(0)
+    {
+        return Ok(None);
+    }
+    let Some(r) = of("result").and_then(Value::int) else {
+        return Ok(None);
+    };
+    let Some((at, op)) = mover(ins, j, r, &["Destroy", "Sacrifice", "Move"])? else {
+        return Ok(None);
+    };
+    let f = a.get("filter").unwrap_or(&Value::Null);
+    let test = kind(f).or(f.str());
+    if let Some(to) = op.get("destination") {
+        if !matches!(test, Some("Any" | "Token")) || to.get("OwnersHand").is_none() {
+            return Ok(None);
+        }
+    } else if matches!(test, Some("ControlledBy" | "Counters")) {
+        return Err(shape("earlier held"));
+    }
+    // "If that creature dies this way": it was put into a graveyard (CR 700.4). A destroyed
+    // permanent that a replacement exiled was destroyed and did not die (CR 614.6).
+    let objects = op.get("objects").unwrap_or(&Value::Null);
+    if test == Some("Any") && crate::lower::thisway_lki::one_creature_target(objects) {
+        return Ok(Some(mark(n, at, YARD)));
+    }
+    Ok(Some(mark(n, at, MATCHING)))
+}
+
+/// `Expr::Earlier`: a measure of what an earlier instruction moved.
+fn measured(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let a = args(n);
+    if !null(a.get("filter")) {
+        return Err(shape("earlier read"));
+    }
+    let what = a.get("what").and_then(Value::str);
+    let who = by(a.get("by"))?;
+    let p = producer(ins, j, a.get("result").and_then(Value::int), what)?;
+    let m = a.get("measure").unwrap_or(&Value::Null);
+    let how = match (what, who) {
+        (Some("Returned"), By::Nobody) if p.to("OwnersHand") && m.str() == Some("Count") => ALL,
+        (Some("Returned"), By::You) if p.to("OwnersHand") && m.str() == Some("Count") => YOURS,
+        (Some("Milled"), By::Nobody) if m.get("Total").is_some() => ALL,
+        (Some("Exiled"), By::Nobody) if m.get("Of").is_some() && p.exiles_top_card() => ALL,
+        _ => return Err(shape("earlier read")),
+    };
+    Ok(Some(mark(n, p.at, how)))
+}
+
+/// The characteristic a measure or a property names.
+fn prop(p: Option<&Value>) -> Result<Prop, Refusal> {
+    match p.and_then(Value::str) {
+        Some("Power") => Ok(Prop::Power),
+        Some("Toughness") => Ok(Prop::Toughness),
+        Some("ManaValue") => Ok(Prop::ManaValue),
+        _ => Err(shape("earlier read")),
+    }
+}
+
+/// The objects a marked node names.
+pub(in crate::lower) fn moved(v: &Value) -> Result<ObjSet, Refusal> {
+    let i = index(v)?;
+    let only = |f| ObjSet::MovedWhere(i, Box::new(f));
+    match v.get(HOW).and_then(Value::str) {
+        // Wrong lowering (scenario mutant): every player's part is read.
+        Some(YOURS) if crate::toggle::on("earlier-yours-reads-all") => Ok(ObjSet::Moved(i)),
+        Some(ALL) => Ok(ObjSet::Moved(i)),
+        Some(YOURS) => Ok(only(Filter::Owner(Relation::You))),
+        // Wrong lowering (scenario mutant): what was destroyed is read, wherever it went.
+        Some(YARD) if crate::toggle::on("earlier-died-anywhere") => Ok(ObjSet::Moved(i)),
+        Some(YARD) => Ok(only(Filter::Zone(Zone::Graveyard))),
+        // Wrong lowering (scenario mutant): every moved object passes.
+        Some(MATCHING) if crate::toggle::on("earlier-filter-ignored") => Ok(ObjSet::Moved(i)),
+        Some(MATCHING) => {
+            let f = args(v).get("filter").unwrap_or(&Value::Null);
+            crate::lower::filter::filter(f).map(only)
+        }
+        _ => Err(shape("earlier read")),
+    }
+}
+
+/// An `ObjectSet` of this lane.
+fn set(v: &Value) -> Answer<ObjSet> {
+    match kind(v) {
+        Some("Matching" | "Zone") if v.get(HOW).is_some() => Some(moved(v)),
+        Some("Recorded" | "MovedBy" | "Earlier") if v.get(HOW).is_some() => Some(moved(v)),
+        _ => None,
+    }
+}
+
+/// A number of this lane.
+fn number(v: &Value) -> Answer<Num> {
+    let a = args(v);
+    let sum = |p: Result<Prop, Refusal>| -> Result<Num, Refusal> {
+        // Wrong lowering (scenario mutant): the ability's source is read.
+        if crate::toggle::on("earlier-source-read") {
+            return Ok(Num::Expr(Box::new(Expr::Of(p?, ObjRef::Source))));
+        }
+        Ok(Num::Expr(Box::new(Expr::Sum(p?, ObjSet::Moved(index(v)?)))))
+    };
+    match kind(v) {
+        Some("ObjectProperty") if v.get(HOW).is_some() => Some(sum(prop(a.get("property")))),
+        Some("Earlier") if v.get(HOW).is_some() => {
+            let m = a.get("measure").unwrap_or(&Value::Null);
+            Some(match m.str() {
+                Some("Count") => moved(v).map(|s| Num::Count(Box::new(s))),
+                _ => sum(prop(m.get("Total").or_else(|| m.get("Of")))),
+            })
+        }
+        _ => None,
+    }
+}

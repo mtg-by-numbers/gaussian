@@ -304,6 +304,7 @@ pub(in crate::lower) fn refers(v: &Value) -> bool {
         Value::Obj(m) => {
             (matches!(kind(v), Some("Transition" | "Performed")) && v.get(EFFECT).is_none())
                 || crate::lower::found_read::is_read(v)
+                || super::m1_earlier::is_read(v)
                 || m.iter().any(|(_, x)| refers(x))
         }
         Value::Arr(xs) => xs.iter().any(refers),
@@ -533,6 +534,9 @@ pub(in crate::lower) fn map_node(v: &Value, f: &mut dyn FnMut(&Value) -> Swap<Va
 /// node for its hook's refusal.
 pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(m) = crate::lower::found_read::resolve(ins, j, n)? {
+        return Ok(Some(m));
+    }
+    if let Some(m) = super::m1_earlier::resolve(ins, j, n)? {
         return Ok(Some(m));
     }
     if let Some(m) = milled_ref(ins, j, n)? {
