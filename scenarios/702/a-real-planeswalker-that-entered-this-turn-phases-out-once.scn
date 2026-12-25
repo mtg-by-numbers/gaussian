@@ -1,0 +1,80 @@
+# Four seats. A real planeswalker (Oracle id ba48e067-f4d9-45b2-ade1-71cf8cda418c) phases out at the
+# beginning of its controller's end step if it entered this turn. Cast by p1 it does. It returns in
+# p1's next untap step with its counters (CR 702.26a, 702.26d); phasing in is no entering, so at
+# that turn's end step the condition is false and it stays (CR 603.4, 702.26d).
+scenario a-real-planeswalker-that-entered-this-turn-phases-out-once
+cites 702.26d 702.26a 603.4
+source cr-rule 702.26d
+seats 4
+format commander
+tag status planeswalker triggered multiplayer oracle
+def "Shade Walker" oracle ba48e067-f4d9-45b2-ade1-71cf8cda418c
+
+[setup]
+card p1 hand "Shade Walker" as @walker
+mana p1 {1}{U}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @walker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @walker battlefield
+loyalty @walker 3
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events PhaseOut 1
+zone @walker battlefield
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+events PhaseIn 1
+loyalty @walker 3
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+offered activate @walker 0
+
+[actions]
+p1 activate @walker ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+loyalty @walker 1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+events PhaseOut 1
+loyalty @walker 1

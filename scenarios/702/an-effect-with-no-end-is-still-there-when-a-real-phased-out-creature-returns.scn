@@ -1,0 +1,61 @@
+# Four seats. p1's real creature (Oracle id 448f5c55-7334-4fa4-9d90-0e57bae19444) gains flying by its
+# own ability for no stated time, then phases itself out. Phasing changes no zone (CR 702.26d) and
+# the effect does not expire while it is out (CR 702.26f), so it returns with flying. The ability
+# that takes flying away then works as before.
+scenario an-effect-with-no-end-is-still-there-when-a-real-phased-out-creature-returns
+cites 702.26d
+source cr-rule 702.26d
+seats 4
+format commander
+tag status continuous activated multiplayer oracle
+def "Vapour Wyrm" oracle 448f5c55-7334-4fa4-9d90-0e57bae19444
+
+[setup]
+card p1 battlefield "Vapour Wyrm" as @wyrm
+mana p1 {U}{U}{C}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-keyword @wyrm flying
+
+[actions]
+p1 activate @wyrm ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @wyrm flying
+
+[actions]
+p1 activate @wyrm ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @wyrm
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+phased-in @wyrm
+has-keyword @wyrm flying
+
+[actions]
+p1 activate @wyrm ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-keyword @wyrm flying
