@@ -1,0 +1,49 @@
+# "Choose a source of damage" (CR 609.7a), real cards. p1 sacrifices a token for its own
+# ability, which is to deal damage to p2. The token has ceased to exist (CR 111.7), and the
+# ability on the stack still refers to it, so p2 may choose it. The damage the ability deals
+# is dealt by that token (CR 113.7a), so it is prevented.
+scenario a-real-source-pick-offers-a-token-sacrificed-for-its-own-ability
+cites 609.7a
+source cr-rule 609.7a
+seats 4
+format commander
+tag choose source damage prevent token oracle
+def "Small Bomb" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Star" oracle 265204a9-0ce2-4a0a-a9ea-8537cd94b079
+
+[setup]
+card p1 battlefield "Small Bomb" as @bomb token
+card p2 battlefield "Star" as @star
+mana p2 {4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bomb target p2
+p1 pass
+p2 activate @star
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stale @bomb
+decision p2 choose
+offered choose @bomb
+offered choose @star
+
+[actions]
+p2 choose @bomb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p2 40

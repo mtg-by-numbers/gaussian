@@ -323,8 +323,7 @@ impl<G: Layout> Game<G> {
             Arg::Seat(s) => code(class::CHOOSE, u32::from(s.0)),
             Arg::Handle(h) => {
                 let slot = self
-                    .live_slot(h)
-                    .or_else(|| self.follow(h))
+                    .chosen_slot(h)
                     .ok_or_else(|| refused(format!("@{h} is gone")))?;
                 match dec.topic {
                     ctl::Topic::Library => code(class::CHOOSE, slot as u32),

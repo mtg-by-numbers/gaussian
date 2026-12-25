@@ -330,7 +330,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             cx.set(base + 8 * k, 8, word)?;
         }
     }
-    Ok(())
+    super::departed::mark(cx, at, sources, (f, &fcx))
 }
 
 /// The kind of cost that makes the move of `cause`, for the test that a cost asks (`activate::costs::pick::cant_give`).

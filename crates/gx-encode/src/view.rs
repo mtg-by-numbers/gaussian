@@ -374,7 +374,9 @@ pub struct Act {
     /// Its action class (`gx_core::legal::class`).
     pub class: u8,
     /// The object that acts (the land, spell, ability source, a trigger's
-    /// source, attacker or blocker), or the object or seat a choice names.
+    /// source, attacker or blocker), or the object or seat a choice names. A source of damage
+    /// that has ceased to exist is listed nowhere: its ability on the stack stands for it, and
+    /// [`SeatView::departed_source`] says what it was.
     pub subject: Named,
     /// An attack's or a target choice's target.
     pub target: Named,

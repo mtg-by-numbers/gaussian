@@ -26,6 +26,7 @@ mod types;
 
 use std::mem::offset_of;
 
+use gx_core::control::choose::departed;
 use gx_core::control::{
     Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, activate, cast, combat,
     frame_at,
@@ -562,6 +563,14 @@ impl<P: Program> CanonSession<'_, P> {
         zone == Some(zone::command(r.n))
     }
 
+    /// The ref and owner of the departed source that the picked ability in `slot` stands
+    /// for in a choice of a source of damage (CR 609.7a, 111.7).
+    fn departed_source(&mut self, slot: u16) -> Option<(u16, Option<u8>)> {
+        let source = departed::shown(&self.g.regions_ref().into(), slot)?.obj;
+        self.refs.name_gone(self.g, &[source]);
+        self.refs.ref_and_owner_of_objref(self.g, source)
+    }
+
     fn encode_picks(&mut self, codes: &[u32], base: u32) -> Option<()> {
         self.cands.clear();
         for (i, &c) in codes.iter().enumerate() {
@@ -582,14 +591,19 @@ impl<P: Program> CanonSession<'_, P> {
                     // An object of the command zone that is no card has no ref
                     // (canon.rs): its owner names it (CR 114.1, 609.7a).
                     let mut r = self.refs.ref_of(self.g, sl);
+                    let mut owner = self.owner_of(sl);
                     if r.is_none() && self.in_command_zone(sl) {
                         r = Some(REF_NONE);
+                    } else if r.is_none()
+                        && let Some((gone, of)) = self.departed_source(sl)
+                    {
+                        (r, owner) = (Some(gone), of);
                     }
                     let Some(r) = r else {
                         self.stop_with(ExceptionClass::Unencodable, "pick object has no ref");
                         return None;
                     };
-                    pack(act::PICK, r, 0, 0, owner_flag(self.owner_of(sl)))
+                    pack(act::PICK, r, 0, 0, owner_flag(owner))
                 }
                 _ => {
                     self.stop_with(ExceptionClass::Unencodable, "unexpected pick code");

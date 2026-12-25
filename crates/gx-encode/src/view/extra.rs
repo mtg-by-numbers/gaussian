@@ -14,6 +14,7 @@
 use core::mem::offset_of;
 
 use gx_core::control::choose::PickRole;
+use gx_core::control::choose::departed::{self, Departed};
 use gx_core::control::{FrameKind, FrameRef, Topic, choose, frame_at};
 use gx_core::legal::{class, class_of};
 use gx_state::event::emit::{SOURCELESS, class_level, frame, is_solved, protector_of};
@@ -157,6 +158,20 @@ impl SeatView<'_> {
         let l = *l;
         let slot = *self.b.zone(l.zone).get(usize::from(at - offs[i]))?;
         Some((l, slot))
+    }
+
+    /// The source of damage that choosing the listed object at `at` names when it is not that
+    /// object (CR 609.7a): at such a choice an ability on the stack stands for its source
+    /// that has ceased to exist, by its last known information. Its seats are absolute.
+    pub fn departed_source(&self, at: u16) -> Option<Departed> {
+        let (_, slot) = self.listed_at(at)?;
+        let read = departed::Read {
+            frames: (self.b.frames, self.b.used, self.b.top),
+            n: self.b.n,
+            slots: self.b.slots,
+            lki: self.b.lki,
+        };
+        departed::shown(&read, slot)
     }
 
     /// Resolves a non-zero `ObjRef` word to its listed position, if live and listed.

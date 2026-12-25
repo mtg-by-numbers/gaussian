@@ -6,7 +6,7 @@
 use gx_core::control::combat;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{combat_at, combat_role};
-use gx_state::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
+use gx_state::store::d01_store_identity_zones::{CounterCell, Lki, Seat, Slot};
 use gx_state::store::d04_control_stack::TurnPlan;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeRecord, ChEntry};
@@ -58,6 +58,8 @@ pub struct Board<'a> {
     /// CR 607 linked-ability / object-mark records (05) and their free mask.
     links: &'a [LinkedAbilityRecord],
     links_free: &'a [u32],
+    /// The last-known-information rows (01), for [`super::SeatView::departed_source`].
+    pub(super) lki: &'a [Lki],
 }
 
 impl<'a> Board<'a> {
@@ -99,6 +101,7 @@ impl<'a> Board<'a> {
             locked: r.locked,
             links: r.links,
             links_free: r.links_free,
+            lki: r.lki,
         }
     }
 
