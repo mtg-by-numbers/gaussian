@@ -122,6 +122,7 @@ pub use potential::{
     potential, potential_except, potential_into, potential_into_bar, potential_into_except,
     potential_into_without,
 };
+pub(crate) use sacrifice::auto::instead as judged_instead;
 pub(crate) use sacrifice::judged::{
     filter as judged_filter, next as judged_next, pays as judged_pays,
 };

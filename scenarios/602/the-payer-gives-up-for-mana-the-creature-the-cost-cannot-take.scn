@@ -1,0 +1,41 @@
+# Under automatic payment, p1 activates a creature's ability of {1} and the sacrifice of another
+# creature (Oracle id 2121bcb4-f5fe-447f-9112-c7e5b5c45baf). The only mana is an artifact
+# that adds {C}{C} for a creature sacrificed (Oracle id 4d18bcba-a346-445e-a182-6cc30b7e066d),
+# and p1 has one creature more (Oracle id 0b7f9c71-6f3c-4056-9bed-04b9f2296f3b). That one is
+# all the ability's own cost can take, so the creature with the ability is given up for the mana
+# (CR 601.2g before 601.2h, 602.2b): the ability is independent of its source (#6746).
+scenario the-payer-gives-up-for-mana-the-creature-the-cost-cannot-take
+cites 602.2b 601.2g 118.3
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana oracle
+def "Stand-in Eater" oracle 2121bcb4-f5fe-447f-9112-c7e5b5c45baf
+def "Stand-in Outlet" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Creature" oracle 0b7f9c71-6f3c-4056-9bed-04b9f2296f3b
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Outlet" as @outlet
+card p1 battlefield "Stand-in Creature" as @creature
+card p1 battlefield "Stand-in Eater" as @eater
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @eater ability 0
+
+[expect]
+decision p1 choose
+zone @eater graveyard
+zone @creature battlefield
+
+[actions]
+p1 choose @creature
+
+[expect]
+zone @creature graveyard
+zone @outlet battlefield
+stack 1
