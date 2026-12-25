@@ -1,0 +1,64 @@
+# CR 611.2e, 603.6a: a creature (Oracle id 820052b3-d217-4b30-acc4-fa5af7465e9e) triggers when an
+# opponent's creature dies; paying the cost returns that card under its controller's control, and
+# says that if it is a creature it is a Zombie in addition. It enters so: the creature of p1
+# (Oracle id 2916f041-f080-450f-ae79-dc09076d971a) that triggers when another Zombie enters sees it.
+# Its regenerate ability then shields the returned Zombie from destruction.
+scenario a-paid-return-made-a-zombie-enters-as-one
+cites 611.2e
+source cr-rule 611.2e
+seats 4
+format commander
+tag battlefield layers entry trigger oracle multiplayer
+def "Stand-in Necro" oracle 820052b3-d217-4b30-acc4-fa5af7465e9e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mourner" oracle 2916f041-f080-450f-ae79-dc09076d971a
+
+[setup]
+card p1 battlefield "Stand-in Necro" as @necro
+card p1 battlefield "Stand-in Mourner" as @mourner
+card p2 battlefield "Moss Bear" as @bear
+life p1 20
+life p2 20
+mana p1 {2}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @bear battlefield
+controller @bear p1
+subtype @bear Zombie
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 21
+life p2 19
+
+[actions]
+p1 activate @necro ability 0 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @bear
+
+[expect]
+zone @bear battlefield
+tapped @bear

@@ -62,10 +62,15 @@ pub(super) fn with(enter: &[usize], o: &str, lines: &mut Vec<String>) {
     if crate::toggle::on("created-effect-skipped") {
         return;
     }
+    let dst = if crate::toggle::on("returned-object-is-the-old-one") {
+        "ctx.self"
+    } else {
+        o
+    };
     lines.extend(
         enter
             .iter()
-            .map(|part| format!("ADD_EFFECT #{part}, {o}, #{}", crate::effects::INDEFINITE)),
+            .map(|part| format!("ADD_EFFECT #{part}, {dst}, #{}", crate::effects::INDEFINITE)),
     );
 }
 

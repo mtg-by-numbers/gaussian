@@ -6,32 +6,41 @@
 //! |---|---|
 //! | `Transition { phase: After, result: r }` over a `Move` of a zone set onto the battlefield, the affected set of a `CreateContinuousEffect` | `ObjSet::Created(i)`, `i` the mover's effect index: the objects it put onto the battlefield | 608.2c, 611.2c, 400.7 |
 //! | the same `Transition`, the `Move` returning the cards an earlier exile left in exile (`InZone { zone: Exile, objects: Transition { phase: After, result: r } }`; "exile it, then return that card ... it gains first strike") | `ObjSet::Created(i)`, the exile read as `MovedWhere(j, Zone(Exile))` | 400.7, 406.1, 608.2c |
+//! | `Transition { phase: After, result: r }` (or `One(Result { phase: After, result: r, index: 0 })`, also inside a creature-type guard on `EventSubject` when adding creature subtypes) over a `Move` of one object onto the battlefield, the affected set of an indefinite type- or colour-changing `CreateContinuousEffect` | `ObjSet::Entering(i)` | 611.2e, 614.12 |
 //!
 //! `m1_thisway` asks [`run`] while it resolves a node and [`moved`] when it
-//! reads one back; any other read of such a move keeps its refusal.
+//! reads one back; any other read of such a move keeps its refusal. The
+//! `ability` hook rewrites a one-object `Move` onto the battlefield followed
+//! by an indefinite type- or colour-changing effect over
+//! `One(Result { phase: After, index: 0 })` before `m1_z13` runs.
 //!
-//! An effect with no end that changes the types or colours of what a zone set's
-//! move put there ("they are artifacts ...") is on the group as it enters
-//! ([`says_is`], CR 611.2e): `ObjSet::Entering(i)`. The release has no verb, but
-//! what a text says a permanent "becomes" sets its power and toughness too; that
-//! shape refuses `shape:group enters with other types`. A keyword or an ability alone is
-//! gained once the group is there. `tests/arrival_changes_target.rs` lists
+//! An effect with no end that changes the types or colours of what a move put
+//! there ("they are artifacts ...", "it's a Zombie ...") is on the object(s)
+//! as they enter ([`says_is`], CR 611.2e): `ObjSet::Entering(i)`. The release
+//! has no verb, but what a text says a permanent "becomes" sets its power and
+//! toughness too; for a group that shape refuses `shape:group enters with other types`,
+//! and for one object it stays after the entry. A keyword or an ability alone
+//! is gained once the object is there. `tests/arrival_changes_target.rs` lists
 //! every card of the release this reads so.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::Hooks;
-use super::m1_thisway::{EFFECT, Swap, index, with};
+use super::m1_thisway::{EFFECT, Swap, body_map_with, index, lowered_copy, with};
+use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::instructions;
-use crate::lower::{args, kind, shape, Refusal};
+use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::ability::Ability;
 use gx_ir::filter::{Filter, ObjSet};
 
 /// The parser kinds this lane lowers: none, it only marks nodes for `m1_thisway`.
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: none.
-pub const HOOKS: Hooks = Hooks::NONE;
+/// This lane's hooks: rewrites one-object entering-change pairs over `Result`.
+pub const HOOKS: Hooks = Hooks {
+    ability: Some(ability),
+    ..Hooks::NONE
+};
 
 /// The member of a resolved `Transition` whose mover put its objects onto the
 /// battlefield: the set is the objects that arrived, read as `ObjSet::Created`.
@@ -64,10 +73,11 @@ pub(super) fn moved(v: &Value) -> Result<ObjSet, Refusal> {
 }
 
 /// `n` when it is `Transition { phase: After, result: r }` read by a
-/// `CreateContinuousEffect` and `r` names an earlier `Move` of a zone set onto
-/// the battlefield that lowers to one effect: the node marked with that
-/// effect's index and [`ENTERED`] (CR 608.2c, 611.2c, 400.7). Any other read of
-/// such a move keeps its refusal.
+/// `CreateContinuousEffect` and `r` names an earlier `Move` of a zone set (or
+/// one object whose effect says what it is) onto the battlefield that lowers
+/// to one effect: the node marked with that effect's index and [`ENTERED`]
+/// (CR 608.2c, 611.2c, 611.2e, 400.7). Any other read of such a move keeps its
+/// refusal.
 pub(super) fn run(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     // The arrivals still on the battlefield: the same objects, read where they
     // are (CR 400.7).
@@ -112,17 +122,41 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         let idx = i64::try_from(instructions(&ins[..i])?.len()).map_err(|_| shape("this way source"))?;
         return Ok(Some(with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true))));
     }
+    let objects = o.get("objects").unwrap_or(&Value::Null);
+    let single = kind(objects) == Some("One");
     if kind(op) != Some("Move")
-        || !zone_set(o.get("objects").unwrap_or(&Value::Null))
+        || (!zone_set(objects) && !(single && i + 1 == j))
         || o.get("destination").and_then(|d| d.get("Battlefield")).is_none()
     {
         return Ok(None);
     }
+    let enters = says_is(args(op_j), single)?;
+    if single && !enters {
+        return Ok(None);
+    }
     let before = instructions(&ins[..i])?.len();
+    let Some(upto) = prefix_upto(ins, i, op, o, objects)? else {
+        return Ok(None);
+    };
+    if instructions(&upto)?.len() != before + 1 {
+        return Ok(None);
+    }
+    let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
+    let made = with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true));
+    Ok(Some(if enters { with(&made, ENTERS, Value::Bool(true)) } else { made }))
+}
+
+/// The prefix `ins[..=i]` with any earlier-mill or exile read on `objects` marked.
+fn prefix_upto(
+    ins: &[Value],
+    i: usize,
+    op: &Value,
+    o: &Value,
+    objects: &Value,
+) -> Swap<Vec<Value>> {
     // A return of an earlier exile's cards reads that exile: the prefix is
     // counted with the read marked, as the body lowers it (CR 400.7, 406.1).
     let mut upto = ins[..=i].to_vec();
-    let objects = o.get("objects").unwrap_or(&Value::Null);
     if let Some(marked) = super::m1_earlier::prefix(ins, i)? {
         upto = marked;
     } else if kind(objects) == Some("InZone") {
@@ -133,21 +167,14 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         let op = with(op, "args", with(o, "objects", read));
         upto[i] = with(&ins[i], "args", with(args(&ins[i]), "operation", op));
     }
-    if instructions(&upto)?.len() != before + 1 {
-        return Ok(None);
-    }
-    let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
-    let made = with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true));
-    Ok(Some(if says_is(args(op_j))? {
-        with(&made, ENTERS, Value::Bool(true))
-    } else {
-        made
-    }))
+    Ok(Some(upto))
 }
 
-/// Whether the effect `a` says what the objects are, so that they enter so (CR 611.2e): it has no end
-/// and changes their types or colours. Refuses one that sets their size as well.
-fn says_is(a: &Value) -> Result<bool, Refusal> {
+/// Whether the effect `a` says what the object(s) are, so that they enter so (CR 611.2e): it has
+/// no end and changes their types or colours. When `single` is false, refuses one that sets size or
+/// has an end (`shape:group enters with other types`); when `single` is true, those stay after the
+/// entry (`Ok(false)`).
+fn says_is(a: &Value, single: bool) -> Result<bool, Refusal> {
     const KINDS: [&str; 6] =
         ["SetCardTypes", "ReplaceCardTypes", "AddCardType", "RemoveCardType", "Subtypes", "Colors"];
     let has = |ks: &[&str]| {
@@ -159,9 +186,182 @@ fn says_is(a: &Value) -> Result<bool, Refusal> {
         return Ok(false);
     }
     if has(&["SetBasePowerToughness"]) || a.get("duration").and_then(Value::str) != Some("Indefinite") {
-        return Err(shape("group enters with other types"));
+        return if single { Ok(false) } else { Err(shape("group enters with other types")) };
     }
     Ok(true)
+}
+
+/// Rewrites an ability whose body (or nested `If`/`Optional` arm) has a one-object `Move` onto the
+/// battlefield followed by an indefinite type- or colour-changing effect over
+/// `One(Result { phase: After, index: 0 })` (CR 611.2e, 614.12).
+fn ability(a: &Value) -> Answer<Ability> {
+    if !has_one_pair(a) {
+        return None;
+    }
+    match body_map_with(a, &|ins, lead| rewrite_list(ins, lead)) {
+        Ok(Some(copy)) => Some(lowered_copy(a, &copy)),
+        Ok(None) => None,
+        Err(e) => Some(Err(e)),
+    }
+}
+
+/// Fast check: whether `v` contains any `CreateContinuousEffect` over `One(Result { After, 0 })`.
+fn has_one_pair(v: &Value) -> bool {
+    match v {
+        Value::Obj(m) => {
+            (kind(v) == Some("CreateContinuousEffect")
+                && args(v).get("affected").is_some_and(|x| reads_after(x, None)))
+                || m.iter().any(|(_, x)| has_one_pair(x))
+        }
+        Value::Arr(xs) => xs.iter().any(has_one_pair),
+        _ => false,
+    }
+}
+
+/// Rewrites any `(Move(One -> Battlefield), entering CCE)` pair in `ins` and in nested `If` arms.
+fn rewrite_list(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
+    let mut out = ins.to_vec();
+    let mut changed = false;
+    for j in 0..ins.len() {
+        if j > 0
+            && let Some(new) = one_after(ins, j, lead)?
+        {
+            out[j] = new;
+            changed = true;
+            continue;
+        }
+        if kind(&ins[j]) == Some("If")
+            && let Some(new) = rewrite_if(&ins[j])?
+        {
+            out[j] = new;
+            changed = true;
+        }
+    }
+    Ok(changed.then_some(out))
+}
+
+/// Rewrites the `then` and `otherwise` arms of an `If` instruction (each arm starts at effect 0).
+fn rewrite_if(inst: &Value) -> Swap<Value> {
+    let mut a = args(inst).clone();
+    let mut changed = false;
+    for arm in ["then", "otherwise"] {
+        let body = a.get(arm).unwrap_or(&Value::Null);
+        let Some(nested) = body.get("instructions").and_then(Value::arr) else {
+            continue;
+        };
+        if let Some(new) = rewrite_list(nested, 0)? {
+            a = with(&a, arm, with(body, "instructions", Value::Arr(new)));
+            changed = true;
+        }
+    }
+    Ok(changed.then(|| with(inst, "args", a)))
+}
+
+/// When `ins[j - 1]` is a plain one-object `Move` onto the battlefield and `ins[j]` is an entering
+/// continuous effect over its `One(Result { After, r, 0 })`, returns `ins[j]` rewritten as a bare
+/// `CreateContinuousEffect` over a marked `Transition` (`ObjSet::Entering`).
+fn one_after(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
+    let prev = &ins[j - 1];
+    if kind(prev) != Some("Effect") {
+        return Ok(None);
+    }
+    let Some(r) = args(prev).get("result").and_then(Value::int) else {
+        return Ok(None);
+    };
+    let move_op = args(prev).get("operation").unwrap_or(&Value::Null);
+    let ma = args(move_op);
+    let Some(b) = ma.get("destination").and_then(|d| d.get("Battlefield")) else {
+        return Ok(None);
+    };
+    let states = b.get("arrival").and_then(|x| x.get("states")).and_then(Value::arr);
+    if kind(move_op) != Some("Move")
+        || kind(ma.get("objects").unwrap_or(&Value::Null)) != Some("One")
+        || !states.is_some_and(<[Value]>::is_empty)
+    {
+        return Ok(None);
+    }
+    let Some(cce) = entering_cce(&ins[j], r) else {
+        return Ok(None);
+    };
+    let before = instructions(&ins[..j - 1])?.len();
+    if instructions(&ins[..j])?.len() != before + 1 {
+        return Ok(None);
+    }
+    let idx = i64::try_from(before + lead).map_err(|_| shape("this way source"))?;
+    let t = Value::Obj(vec![
+        ("kind".into(), Value::Str("Transition".into())),
+        ("args".into(), Value::Obj(vec![("phase".into(), Value::Str("After".into())), ("result".into(), Value::Int(r))])),
+        (EFFECT.into(), Value::Int(idx)),
+        (ENTERED.into(), Value::Bool(true)),
+        (ENTERS.into(), Value::Bool(true)),
+    ]);
+    let cce_new = with(cce, "affected", Value::Obj(vec![("Objects".into(), t)]));
+    let op = Value::Obj(vec![
+        ("kind".into(), Value::Str("CreateContinuousEffect".into())),
+        ("args".into(), cce_new),
+    ]);
+    Ok(Some(Value::Obj(vec![
+        ("kind".into(), Value::Str("Effect".into())),
+        ("args".into(), Value::Obj(vec![("operation".into(), op), ("result".into(), Value::Int(4294967295))])),
+    ])))
+}
+
+/// The `CreateContinuousEffect` arguments of `inst` when it applies to `One(Result { After, r, 0 })`
+/// as the object enters (CR 611.2e, 205.3d).
+fn entering_cce(inst: &Value, r: i64) -> Option<&Value> {
+    if kind(inst) == Some("Effect") {
+        let op = args(inst).get("operation")?;
+        let a = args(op);
+        return (kind(op) == Some("CreateContinuousEffect")
+            && reads_after(a.get("affected")?, Some(r))
+            && says_is(a, true).ok() == Some(true))
+        .then_some(a);
+    }
+    if kind(inst) != Some("If") {
+        return None;
+    }
+    let ia = args(inst);
+    let cond = ia.get("condition")?;
+    let ca = args(cond);
+    let empty_else = ia.get("otherwise").and_then(|o| o.get("instructions")).and_then(Value::arr);
+    let [only] = ia.get("then").and_then(|t| t.get("instructions")).and_then(Value::arr)? else {
+        return None;
+    };
+    let op = args(only).get("operation")?;
+    let a = args(op);
+    let ok = kind(cond) == Some("ObjectMatches")
+        && kind(ca.get("object")?) == Some("EventSubject")
+        && kind(ca.get("filter")?) == Some("CardType")
+        && args(ca.get("filter")?).str() == Some("Creature")
+        && empty_else.is_some_and(<[Value]>::is_empty)
+        && kind(only) == Some("Effect")
+        && kind(op) == Some("CreateContinuousEffect")
+        && reads_after(a.get("affected")?, Some(r))
+        && a.get("duration").and_then(Value::str) == Some("Indefinite")
+        && only_add_subtypes(a);
+    ok.then_some(a)
+}
+
+/// Whether `affected` is `Objects(One(Result { phase: After, result, index: 0 }))`.
+fn reads_after(affected: &Value, want: Option<i64>) -> bool {
+    let Some(one) = affected.get("Objects") else {
+        return false;
+    };
+    let res = args(one);
+    let ra = args(res);
+    kind(one) == Some("One")
+        && kind(res) == Some("Result")
+        && ra.get("phase").and_then(Value::str) == Some("After")
+        && ra.get("index").and_then(Value::int) == Some(0)
+        && want.is_none_or(|r| ra.get("result").and_then(Value::int) == Some(r))
+}
+
+/// Whether `a.changes` is non-empty and every change adds subtypes (`Subtypes { Add }`).
+fn only_add_subtypes(a: &Value) -> bool {
+    let Some(cs) = a.get("changes").and_then(Value::arr) else {
+        return false;
+    };
+    !cs.is_empty() && cs.iter().all(|c| kind(c) == Some("Subtypes") && args(c).get("Add").is_some())
 }
 
 /// Whether a `Move`'s objects are a zone set, or the cards an earlier exile
