@@ -184,10 +184,13 @@ fn compile(
     if let Some(w) = &f.intervening {
         let fl = filter(w, ids, m)?;
         let k = put(pool, &fl);
-        // A step window or attacked-player count is a fact of the event, never
-        // tested again (CR 603.4, 508.3a).
+        // A step window, attacked-player count, or cast-event zone is a fact of
+        // the event, never tested again (CR 601.2a, 603.4, 508.3a).
         if m != Mutation::InterveningOnEventOnly
-            && !matches!(w.kind, cond::STEP | cond::DEFENDER_COUNT)
+            && !matches!(
+                w.kind,
+                cond::STEP | cond::DEFENDER_COUNT | cond::EVENT_CAST_FROM
+            )
         {
             let mut head = test_of(w, k)?;
             let next = head.len() + 2;

@@ -189,8 +189,9 @@ fn trigger_on(word: &str, mutation: Mutation) -> Result<(On, u8), String> {
         "draw" => (On::Draw, seat::YOU),
         // CR 111.2: "whenever you create a token", the creator is "you".
         "creates-token" => (On::CreatesToken, seat::YOU),
-        // "Whenever you cast a spell" (CR 601.2i).
+        // "Whenever you cast a spell" / "whenever an opponent casts a spell" (CR 601.2i).
         "cast" => (mutation.cast_trigger_on(), seat::YOU),
+        "opponent-casts" => (mutation.cast_trigger_on(), seat::OPPONENT),
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
         // `counters` marker bits; `gx-view::trig_index` reads them as the
         // `K::AddCounters` event and its counter id.

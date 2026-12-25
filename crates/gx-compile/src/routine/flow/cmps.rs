@@ -60,6 +60,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::AltCostPaid => "AltCostPaid",
         C::SourceCast(_) => "SourceCast",
         C::SpellCastFrom(_) => "SpellCastFrom",
+        C::SpellCastFromCaster(_) => "SpellCastFromCaster",
         C::Renowned => "Renowned",
         C::DefenderHasMostLife => "DefenderHasMostLife",
         C::DefenderCount(..) => "DefenderCount",
@@ -123,11 +124,12 @@ pub(super) fn early(
     k: &C,
     on: Option<gx_prog::spell::On>,
 ) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
-    // CR 601.2a, 603.2: the zone the event's spell was cast from.
+    // CR 601.2a, 603.2, 108.3: the zone the event's spell was cast from
+    // (optionally requiring the caster to own the card, and/or negated).
     if let C::OnEvent(x) = k
-        && let C::SpellCastFrom(z) = &**x
+        && let Some(cond) = super::row::cast::event_row_of(x)
     {
-        return Ok(Some(super::row::cast::event_row(*z)));
+        return Ok(Some(cond));
     }
     // CR 603.2, 726.2: "while you're the monarch" is a condition of the event
     // itself: the monarch row test, with no re-test on resolution.
