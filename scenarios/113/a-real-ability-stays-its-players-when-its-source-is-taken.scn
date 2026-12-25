@@ -41,6 +41,7 @@ p1 pass
 [expect]
 controller @spark p2
 live @ping
+offered activate @prod 0
 
 [actions]
 p1 activate @prod

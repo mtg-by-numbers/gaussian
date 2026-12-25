@@ -42,6 +42,54 @@ fn null_v() -> &'static Value {
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(null_v())
 }
+/// Lowers an `Object` target kind (single zone, or stack-or-battlefield; CR 113.1, 115.1).
+fn object_target(tk: &Value, f: Filter) -> Result<Target, Refusal> {
+    use gx_ir::filter::Zone;
+    let obj = tk
+        .get("Object")
+        .ok_or_else(|| format!("TargetKind::{}", tk.str().unwrap_or("?")))?;
+    let mut f = super::lanes::stack_ability::only(f);
+    let zones = field(obj, "zones").arr().unwrap_or(&[]);
+    if let [a, b] = zones
+        && field(obj, "kind").str() == Some("Any")
+        && (a.str(), b.str()) == (Some("Stack"), Some("Battlefield"))
+    {
+        let kind = if crate::toggle::on("spell-or-permanent-as-permanent") {
+            TargetKind::Object(Zone::Battlefield)
+        } else {
+            TargetKind::Either(Zone::Stack, Zone::Battlefield)
+        };
+        return Ok(Target {
+            kind,
+            filter: f,
+            players: Players::All,
+        });
+    }
+    let [z] = zones else {
+        return Err(shape("target zones"));
+    };
+    let z = zone(z.str())?;
+    match field(obj, "kind").str() {
+        Some("Permanent") if z == Zone::Battlefield => {}
+        Some("Card") if z != Zone::Battlefield => {}
+        Some("Ability") if z == Zone::Stack => f = super::lanes::stack_ability::ability(f),
+        Some("Any") if z == Zone::Stack => {}
+        Some("Spell") if z == Zone::Stack => {
+            f = if f == Filter::Any {
+                Filter::Spell
+            } else {
+                Filter::AllOf(vec![Filter::Spell, f])
+            };
+        }
+        other => return Err(format!("ObjectKind::{}", other.unwrap_or("?"))),
+    }
+    Ok(Target {
+        kind: TargetKind::Object(z),
+        filter: f,
+        players: Players::All,
+    })
+}
+
 /// One `TargetSpec` at announcement position `at`.
 fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
     // An M1 lane's target spec (SEAM-M1), else today's checks.
@@ -58,7 +106,7 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
     {
         return Err(shape("target count"));
     }
-    let mut f = filter(field(t, "filter"))?;
+    let f = filter(field(t, "filter"))?;
     let tk = field(t, "kind");
     // The players a target may name: any player, or an opponent of the
     // controller ("target opponent", CR 102.2, 115.1c); any other set refuses.
@@ -86,58 +134,7 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
             }
             TargetKind::Any
         }
-        _ => {
-            let obj = tk
-                .get("Object")
-                .ok_or_else(|| format!("TargetKind::{}", tk.str().unwrap_or("?")))?;
-            f = super::lanes::stack_ability::only(f);
-            let zones = field(obj, "zones").arr().unwrap_or(&[]);
-            // CR 115.1, 601.2c: "target spell or permanent", one target of either zone; the
-            // filter names what it may be in each.
-            if let [a, b] = zones
-                && field(obj, "kind").str() == Some("Any")
-                && (a.str(), b.str()) == (Some("Stack"), Some("Battlefield"))
-            {
-                // Scoped wrong lowering (CR 115.1): the word takes a permanent alone.
-                if crate::toggle::on("spell-or-permanent-as-permanent") {
-                    return Ok(Target {
-                        kind: TargetKind::Object(gx_ir::filter::Zone::Battlefield),
-                        filter: f,
-                        players: Players::All,
-                    });
-                }
-                return Ok(Target {
-                    kind: TargetKind::Either(
-                        gx_ir::filter::Zone::Stack,
-                        gx_ir::filter::Zone::Battlefield,
-                    ),
-                    filter: f,
-                    players: Players::All,
-                });
-            }
-            let [z] = zones else {
-                return Err(shape("target zones"));
-            };
-            let z = zone(z.str())?;
-            match field(obj, "kind").str() {
-                Some("Permanent") if z == gx_ir::filter::Zone::Battlefield => {}
-                Some("Card") if z != gx_ir::filter::Zone::Battlefield => {}
-                // CR 113.1, 115.1: an ability on the stack, or a spell or an ability.
-                Some("Ability") if z == gx_ir::filter::Zone::Stack => {
-                    f = super::lanes::stack_ability::ability(f);
-                }
-                Some("Any") if z == gx_ir::filter::Zone::Stack => {}
-                Some("Spell") if z == gx_ir::filter::Zone::Stack => {
-                    f = if f == Filter::Any {
-                        Filter::Spell
-                    } else {
-                        Filter::AllOf(vec![Filter::Spell, f])
-                    };
-                }
-                other => return Err(format!("ObjectKind::{}", other.unwrap_or("?"))),
-            }
-            TargetKind::Object(z)
-        }
+        _ => return object_target(tk, f),
     };
     // An object target names no player: its `players` stays at `All`.
     let players = match tkind {

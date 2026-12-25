@@ -7,7 +7,7 @@
 # - Stand-in Savant (7085d5c6-da96-465e-90cf-8469fcacb474): a legendary 0/1, {T}: 2 damage to any target.
 # - Stand-in Sparker (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a red 1/1 creature, {T}: 1 damage to any target.
 scenario a-real-copy-of-an-ability-from-a-legend-that-is-no-commander
-cites 113.7 903.3
+cites 113.7 903.3d
 source cr-rule 113.7
 seats 4
 format commander
@@ -40,6 +40,7 @@ p1 activate @spark target p2
 
 [expect]
 stack 3
+offered activate @dyn 0
 
 [actions]
 p1 activate @dyn

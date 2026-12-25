@@ -31,6 +31,7 @@ p1 activate @vial sacrifice @vial target p2
 [expect]
 stack 1
 zone @vial graveyard
+offered activate @twin 0
 
 [actions]
 p1 activate @twin

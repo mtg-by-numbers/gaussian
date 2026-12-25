@@ -55,6 +55,74 @@ pub(super) const COPY_HAS_TARGETS: u32 = 1 << 31;
 const CHANGE_ASKED: u32 = 1 << 30;
 
 impl Exec<'_> {
+    /// Runs `CREATE_TOKEN` or `CREATE_TOKEN_SIZED` (CR 111.3, 208.2, 608.2h).
+    fn create_token_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let bad = ExecError::Operand { pc, op };
+        let (dst, size) = if op == Opcode::CreateTokenSized {
+            let imm = Self::imm(a);
+            let (dst, size) = (gx_prog::copy::sized_dst(imm), gx_prog::copy::sized_reg(imm));
+            let tough = gx_prog::copy::sized_toughness_reg(imm).map(Arg::Reg);
+            (Arg::Reg(dst), Some((Arg::Reg(size), tough)))
+        } else {
+            (a, None)
+        };
+        let Some(card) = self.val(routine, card_operand(b), pc, op)? else {
+            self.kill(dst);
+            return Ok(());
+        };
+        let Some(who) = self.val(routine, c, pc, op)? else {
+            self.kill(dst);
+            return Ok(());
+        };
+        let seat = Self::seat(g, who, pc, op)?;
+        let card = face_of(u16::try_from(card).map_err(|_| bad)?);
+        // CR 111.3, 608.2h: the size is read once, here, before the token exists; a count that
+        // moves later does not move it. CR 208.2: toughness has a register of its own when the
+        // two numbers differ.
+        let size = match size {
+            Some((r, tough)) => {
+                let p = self.val(routine, r, pc, op)?;
+                let t = match tough {
+                    Some(t) => self.val(routine, t, pc, op)?,
+                    None => p,
+                };
+                let Some((p, t)) = p.zip(t) else {
+                    self.kill(dst);
+                    return Ok(());
+                };
+                Some(token_size(g, (p, t), seat))
+            }
+            None => None,
+        };
+        if !self.open {
+            self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
+        }
+        // CR 111.3, 614.1d: the making effect's "tapped"; the event carries it, so a copy of the
+        // token does not (707.2).
+        let tapped = self.work.derive.prog.entry(card, 0).made_tapped;
+        self.create_token::<J, L, G>(
+            g,
+            d,
+            log,
+            dst,
+            (copy_val::pack(card, 0, 0), seat, tapped, size),
+            pc,
+        )
+    }
+
     /// Runs one op of this module.
     pub(super) fn face_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
@@ -70,61 +138,9 @@ impl Exec<'_> {
     {
         let op = ins.op;
         let [a, b, c] = ins.args;
-        let bad = ExecError::Operand { pc, op };
         match op {
             Opcode::CreateToken | Opcode::CreateTokenSized => {
-                let (dst, size) = if op == Opcode::CreateTokenSized {
-                    let imm = Self::imm(a);
-                    let (dst, size) =
-                        (gx_prog::copy::sized_dst(imm), gx_prog::copy::sized_reg(imm));
-                    let tough = gx_prog::copy::sized_toughness_reg(imm).map(Arg::Reg);
-                    (Arg::Reg(dst), Some((Arg::Reg(size), tough)))
-                } else {
-                    (a, None)
-                };
-                let Some(card) = self.val(routine, card_operand(b), pc, op)? else {
-                    self.kill(dst);
-                    return Ok(());
-                };
-                let Some(who) = self.val(routine, c, pc, op)? else {
-                    self.kill(dst);
-                    return Ok(());
-                };
-                let seat = Self::seat(g, who, pc, op)?;
-                let card = face_of(u16::try_from(card).map_err(|_| bad)?);
-                // CR 111.3, 608.2h: the size is read once, here, before the
-                // token exists; a count that moves later does not move it.
-                let size = match size {
-                    Some((r, tough)) => {
-                        let p = self.val(routine, r, pc, op)?;
-                        // CR 208.2: toughness has a register of its own when
-                        // the two numbers differ; both are read before the token.
-                        let t = match tough {
-                            Some(t) => self.val(routine, t, pc, op)?,
-                            None => p,
-                        };
-                        let Some((p, t)) = p.zip(t) else {
-                            self.kill(dst);
-                            return Ok(());
-                        };
-                        Some(token_size(g, (p, t), seat))
-                    }
-                    None => None,
-                };
-                if !self.open {
-                    self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
-                }
-                // CR 111.3, 614.1d: the making effect's "tapped"; the event
-                // carries it, so a copy of the token does not (707.2).
-                let tapped = self.work.derive.prog.entry(card, 0).made_tapped;
-                self.create_token::<J, L, G>(
-                    g,
-                    d,
-                    log,
-                    dst,
-                    (copy_val::pack(card, 0, 0), seat, tapped, size),
-                    pc,
-                )
+                self.create_token_step::<J, L, G>(g, d, log, routine, ins, pc)
             }
             Opcode::CreateTokenCopy
             | Opcode::CreateTokenCopyTapped

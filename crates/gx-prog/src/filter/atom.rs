@@ -292,28 +292,6 @@ pub const BLOCKING_EVENT_OBJECT: u8 = 62;
 /// object on the stack has otherwise. Filled for a target spec only.
 pub const STACK_FACT: u8 = 63;
 
-/// Bits of [`Candidate::worn`](super::Candidate::worn) for an object on the stack.
-pub mod stack_fact {
-    /// The candidate holds the characteristics of the source of the ability it stands
-    /// for (CR 113.7), under the ability's own controller, zone and status.
-    pub const SOURCE: u8 = 1 << 7;
-    /// The candidate is a target of the object the filter is about: a clause with this bit
-    /// describes that target (CR 115.9b) and never holds for the object itself.
-    pub const TARGET: u8 = 1 << 6;
-    /// Some target of the object passes the clauses that carry [`TARGET`].
-    pub const AIMS_AT_MATCH: u8 = 1 << 5;
-    /// The filter's "you" is a target of the object (CR 115.9b, 109.5).
-    pub const AIMS_AT_YOU: u8 = 1 << 4;
-    /// A player who is not the filter's "you" is a target of the object.
-    pub const AIMS_AT_OTHER: u8 = 1 << 3;
-    /// The object has one target (CR 115.9a). The bit is `worn::ENCHANTED`'s, which no
-    /// object on the stack has.
-    pub const SINGLE: u8 = 1 << 1;
-    /// Every target of the object is one same object or player (CR 115.9c). The bit is
-    /// `worn::EQUIPPED`'s, which no object on the stack has.
-    pub const ONE_SAME: u8 = 1;
-}
-
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
 /// [`FilterCx::sigs`](super::FilterCx::sigs); a target that is gone, not an object or
@@ -398,6 +376,28 @@ pub const ALL: &[(u8, &str)] = &[
     (BLOCKING_EVENT_OBJECT, "BLOCKING_EVENT_OBJECT"),
     (STACK_FACT, "STACK_FACT"),
 ];
+
+/// Bits of [`Candidate::worn`](super::Candidate::worn) for an object on the stack.
+pub mod stack_fact {
+    /// The candidate holds the characteristics of the source of the ability it stands
+    /// for (CR 113.7), under the ability's own controller, zone and status.
+    pub const SOURCE: u8 = 1 << 7;
+    /// The candidate is a target of the object the filter is about: a clause with this bit
+    /// describes that target (CR 115.9b) and never holds for the object itself.
+    pub const TARGET: u8 = 1 << 6;
+    /// Some target of the object passes the clauses that carry [`TARGET`].
+    pub const AIMS_AT_MATCH: u8 = 1 << 5;
+    /// The filter's "you" is a target of the object (CR 115.9b, 109.5).
+    pub const AIMS_AT_YOU: u8 = 1 << 4;
+    /// A player who is not the filter's "you" is a target of the object.
+    pub const AIMS_AT_OTHER: u8 = 1 << 3;
+    /// The object has one target (CR 115.9a). The bit is `worn::ENCHANTED`'s, which no
+    /// object on the stack has.
+    pub const SINGLE: u8 = 1 << 1;
+    /// Every target of the object is one same object or player (CR 115.9c). The bit is
+    /// `worn::EQUIPPED`'s, which no object on the stack has.
+    pub const ONE_SAME: u8 = 1;
+}
 
 /// The sets of [`COMMON_COLOUR`] (`value`).
 pub mod colour_among {

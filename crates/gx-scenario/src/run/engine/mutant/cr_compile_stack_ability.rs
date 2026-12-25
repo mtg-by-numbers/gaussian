@@ -18,9 +18,6 @@ group! {
     SpellOrPermanentAsPermanent,
     /// "That targets a creature you control" takes a spell at any player (wrong, CR 115.9b).
     SpellTargetUnread,
-    /// "That targets only this creature" takes a spell that targets another too (wrong,
-    /// CR 115.9c).
-    OnlyTargetAmongOthers,
     /// "Change the target" lets the target stay as it is (wrong, CR 115.7a).
     MustChangeTargetOptional,
 }
@@ -52,18 +49,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::SpellOrPermanentAsPermanent,
-        &["115.1"],
+        &["115.1a"],
         &["a-real-spell-no-one-can-counter-goes-back-to-its-owners-hand"],
     ),
     (
         M::SpellTargetUnread,
         &["115.9b"],
-        &["a-real-counter-asks-what-a-spell-or-ability-targets"],
-    ),
-    (
-        M::OnlyTargetAmongOthers,
-        &["115.9c"],
-        &["a-real-spell-that-targets-only-this-creature-is-turned-away"],
+        &[
+            "a-real-counter-asks-what-a-spell-or-ability-targets",
+            "a-real-spell-that-targets-this-creature-is-countered",
+        ],
     ),
     (
         M::MustChangeTargetOptional,
@@ -85,7 +80,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AbilitySourceUnread, "gx-compile::filter::stack"),
     (M::SpellOrPermanentAsPermanent, "gx-front::lower::ability"),
     (M::SpellTargetUnread, "gx-compile::filter::stack"),
-    (M::OnlyTargetAmongOthers, "gx-compile::filter::stack"),
     (
         M::MustChangeTargetOptional,
         "gx-compile::routine::copy_spell",
@@ -100,7 +94,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::AbilitySourceUnread => "ability-source-unread",
         M::SpellOrPermanentAsPermanent => "spell-or-permanent-as-permanent",
         M::SpellTargetUnread => "spell-target-unread",
-        M::OnlyTargetAmongOthers => "only-target-among-others",
         M::MustChangeTargetOptional => "must-change-target-optional",
     }
 }

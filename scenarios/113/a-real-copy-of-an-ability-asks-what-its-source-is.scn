@@ -35,6 +35,7 @@ p1 activate @rod target p3
 
 [expect]
 stack 2
+offered activate @twin 0
 
 [actions]
 p1 activate @twin

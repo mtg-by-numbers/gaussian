@@ -6,7 +6,7 @@
 # - Stand-in Sparker (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a red 1/1 creature, {T}: 1 damage to any target.
 # - Stand-in Rod (c29a04ab-4e14-45d8-a993-3fffd0e2f6eb): an artifact, {3}, {T}: 1 damage to any target.
 scenario a-real-ability-from-a-noncreature-source-is-countered
-cites 113.7 113.1c 701.6a
+cites 113.7 113.1c
 source cr-rule 113.7
 seats 4
 format commander

@@ -94,7 +94,7 @@ pub fn only(f: Filter) -> Filter {
 pub fn ability(f: Filter) -> Filter {
     // Scoped wrong lowering (CR 112.1, 113.1): the word takes a spell too.
     if crate::toggle::on("ability-word-takes-spells") {
-        return f;
+        return Filter::AnyOf(vec![Filter::Spell, f]);
     }
     filter::and(Filter::StackAbility(StackAbility::Any), f)
 }

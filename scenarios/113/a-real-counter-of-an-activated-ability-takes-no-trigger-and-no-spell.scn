@@ -4,7 +4,7 @@
 # Real Oracle cards:
 # - Stand-in Damper (b8fe20ee-d52d-4494-acf4-202808a2a22d): an instant, counter target activated ability; draw a card.
 # - Stand-in Sparker (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a red 1/1 creature, {T}: 1 damage to any target.
-# - Stand-in Jolt (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
+# - Stand-in Zapper (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
 # - Stand-in Musing (fa7efcef-a688-4e25-a823-4d53b2e96508): an enchantment, whenever you cast a spell you gain 1 life.
 scenario a-real-counter-of-an-activated-ability-takes-no-trigger-and-no-spell
 cites 113.3b 113.3c 701.6a
@@ -14,14 +14,14 @@ format commander
 tag stack counter ability oracle multiplayer
 def "Stand-in Damper" oracle b8fe20ee-d52d-4494-acf4-202808a2a22d
 def "Stand-in Sparker" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
-def "Stand-in Jolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Zapper" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
 def "Stand-in Musing" oracle fa7efcef-a688-4e25-a823-4d53b2e96508
 
 [setup]
 card p1 hand "Stand-in Damper" as @damp
 card p2 battlefield "Stand-in Sparker" as @spark
 card p2 battlefield "Stand-in Musing" as @muse
-card p2 hand "Stand-in Jolt" as @jolt
+card p2 hand "Stand-in Zapper" as @jolt
 await-ability @ping @spark
 await-ability @gain @muse
 mana p1 {1}{U}

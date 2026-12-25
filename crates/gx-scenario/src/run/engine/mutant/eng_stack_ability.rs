@@ -20,6 +20,10 @@ group! {
     AbilityNewTargetsSkipped,
     /// A spell with two targets has a single target (wrong, CR 115.9a).
     SingleTargetUncounted,
+    /// A spell target that left the battlefield still matches (wrong, CR 115.9b).
+    DepartedTargetStillMatches,
+    /// Changing a target judges legality for the changer, not the spell's controller (wrong, CR 115.7a).
+    MustChangeJudgesChangersController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -35,6 +39,14 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::AbilityNewTargetsSkipped, "ability-new-targets-skipped"),
     (M::SingleTargetUncounted, "single-target-uncounted"),
+    (
+        M::DepartedTargetStillMatches,
+        "departed-target-still-matches",
+    ),
+    (
+        M::MustChangeJudgesChangersController,
+        "must-change-judges-changers-controller",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -68,6 +80,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["115.9a"],
         &["a-real-change-of-a-target-has-to-name-another-one"],
     ),
+    (
+        M::DepartedTargetStillMatches,
+        &["115.9b"],
+        &["a-real-counter-ignores-a-target-that-is-gone"],
+    ),
+    (
+        M::MustChangeJudgesChangersController,
+        &["115.7a"],
+        &["a-real-target-with-no-other-to-take-its-place-stays"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -83,4 +105,12 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::AbilityNewTargetsSkipped, "gx-core::control::cast"),
     (M::SingleTargetUncounted, "gx-core::target::ability_source"),
+    (
+        M::DepartedTargetStillMatches,
+        "gx-core::target::ability_source",
+    ),
+    (
+        M::MustChangeJudgesChangersController,
+        "gx-core::control::cast::must",
+    ),
 ];

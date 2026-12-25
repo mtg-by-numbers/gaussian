@@ -35,7 +35,7 @@ const OWN: u128 = 0xffff_ffff << sig::CTL | 0xffff << sig::STATUS;
 pub(super) fn bits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Target,
-    (v, si): (u32, usize),
+    (v, si, aims): (u32, usize, u8),
     (fx, base): (&FilterCx, Option<u16>),
 ) -> Result<u64, StepError> {
     let own = chars::get(&cx.d.view(), si).map_or(0, |e| u128::from_le_bytes(e.signature));
@@ -61,7 +61,7 @@ pub(super) fn bits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         OWN
     };
     c.sig = c.sig & !own_bits | own & own_bits;
-    c.worn = stack_fact::SOURCE;
+    c.worn = stack_fact::SOURCE | aims;
     Ok(match base {
         Some(base) => filter::x_mask_from(&spec.filter, &c, fx, base),
         None if filter::test(&spec.filter, &c, fx) => !0,
@@ -96,16 +96,32 @@ pub(super) fn aims<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         same &= last.is_none_or(|l| l == t);
         last = Some(t);
         if t < crate::exec::SEAT_LIMIT {
-            bits |= if t == u32::from(fx.controller) {
-                stack_fact::AIMS_AT_YOU
-            } else {
-                stack_fact::AIMS_AT_OTHER
-            };
+            // CR 115.9b: a target player who left the game is ignored.
+            let left_at = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left);
+            let left_mask = r.header.seat_fields.get(left_at).copied().unwrap_or(0);
+            if left_mask & (1u8 << t) == 0 {
+                bits |= if t == u32::from(fx.controller) {
+                    stack_fact::AIMS_AT_YOU
+                } else {
+                    stack_fact::AIMS_AT_OTHER
+                };
+            }
             continue;
         }
         let Some(i) = store::resolve(r.slots, ObjRef::from_u32(t)).map(usize::from) else {
+            // Engine point (CR 115.9b): wrong, a target that left still matches.
+            if gx_state::mutant::on("departed-target-still-matches") {
+                bits |= stack_fact::AIMS_AT_MATCH;
+            }
             continue;
         };
+        // CR 702.26b: a phased-out permanent is treated as though it does not exist.
+        if r.slots
+            .get(i)
+            .is_some_and(|s| s.status & gx_state::zone::status::PHASED_OUT != 0)
+        {
+            continue;
+        }
         if let Some(e) = chars::get(&v, i) {
             let mut c = chars::candidate(prog, &e, t, &spec.filter, r.slots.get(i));
             c.worn = stack_fact::TARGET;

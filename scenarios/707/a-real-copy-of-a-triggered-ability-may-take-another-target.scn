@@ -6,7 +6,7 @@
 # - Stand-in Initiate (69003cbc-8e5a-41dc-ac53-18f6e776217b): a 1/1 creature, when it enters it deals 1 damage to any target.
 # - Stand-in Sparker (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a red 1/1 creature, {T}: 1 damage to any target.
 # - Stand-in Musing (fa7efcef-a688-4e25-a823-4d53b2e96508): an enchantment, whenever you cast a spell you gain 1 life.
-# - Stand-in Jolt (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
+# - Stand-in Zapper (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
 scenario a-real-copy-of-a-triggered-ability-may-take-another-target
 cites 707.10c 707.10 113.3c
 source cr-rule 707.10c
@@ -17,14 +17,14 @@ def "Stand-in Echoer" oracle cf751552-156f-4f81-ac94-9814dce099f9
 def "Stand-in Initiate" oracle 69003cbc-8e5a-41dc-ac53-18f6e776217b
 def "Stand-in Sparker" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
 def "Stand-in Musing" oracle fa7efcef-a688-4e25-a823-4d53b2e96508
-def "Stand-in Jolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Zapper" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
 
 [setup]
 card p1 battlefield "Stand-in Echoer" as @echo
 card p1 battlefield "Stand-in Sparker" as @spark
 card p1 hand "Stand-in Initiate" as @init
 card p2 battlefield "Stand-in Musing" as @muse
-card p2 hand "Stand-in Jolt" as @jolt
+card p2 hand "Stand-in Zapper" as @jolt
 await-ability @enter @init
 await-ability @ping @spark
 await-ability @gain @muse
@@ -72,10 +72,14 @@ p4 pass
 
 [expect]
 decision p1 choose
-stack 5
 
 [actions]
 p1 choose target p4
+
+[expect]
+stack 5
+
+[actions]
 p1 pass
 p2 pass
 p3 pass

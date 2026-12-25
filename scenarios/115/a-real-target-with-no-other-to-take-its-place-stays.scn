@@ -1,23 +1,26 @@
-# With no other legal target the target of the spell is unchanged and nothing is asked (CR 115.7a).
-# The one creature on the battlefield is the only one the spell may have.
+# With no other legal target for the spell's controller, the target is unchanged and nothing is
+# asked (CR 115.7a). A hexproof creature p1 controls is legal for p1 but not for p2's spell.
 # Real Oracle cards:
-# - Stand-in Swerve (c68627b1-025c-48c9-9646-98eb2d268e71): an instant, change the target of target spell with a single target.
-# - Stand-in Throttle (01823ab7-b9f6-48bc-b45c-9b0fabc6f657): an instant, target creature gets -4/-4 until end of turn.
+# - Stand-in Shifter (c68627b1-025c-48c9-9646-98eb2d268e71): an instant, change the target of target spell with a single target.
+# - Stand-in Shrinker (01823ab7-b9f6-48bc-b45c-9b0fabc6f657): an instant, target creature gets -4/-4 until end of turn.
 # - Stand-in Bear (14c8f55d-d177-4c25-a931-ebeb9e6062a0): a 2/2 with no abilities.
+# - Stand-in Hexer (39daa265-8d02-4449-9c45-ae8ec2b13e5b): a creature with hexproof.
 scenario a-real-target-with-no-other-to-take-its-place-stays
 cites 115.7a
 source cr-rule 115.7a
 seats 4
 format commander
 tag stack target change oracle multiplayer
-def "Stand-in Swerve" oracle c68627b1-025c-48c9-9646-98eb2d268e71
-def "Stand-in Throttle" oracle 01823ab7-b9f6-48bc-b45c-9b0fabc6f657
+def "Stand-in Shifter" oracle c68627b1-025c-48c9-9646-98eb2d268e71
+def "Stand-in Shrinker" oracle 01823ab7-b9f6-48bc-b45c-9b0fabc6f657
 def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Hexer" oracle 39daa265-8d02-4449-9c45-ae8ec2b13e5b
 
 [setup]
-card p1 hand "Stand-in Swerve" as @sw
+card p1 hand "Stand-in Shifter" as @sw
 card p1 battlefield "Stand-in Bear" as @mine
-card p2 hand "Stand-in Throttle" as @thr
+card p1 battlefield "Stand-in Hexer" as @hex
+card p2 hand "Stand-in Shrinker" as @thr
 mana p1 {U}{R}
 mana p2 {4}{B}
 card p1 library "Filler Card" x 5

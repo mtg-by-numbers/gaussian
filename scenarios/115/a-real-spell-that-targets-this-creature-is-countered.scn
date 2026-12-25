@@ -1,0 +1,69 @@
+# The ability counters a spell that targets this creature; a spell aimed at another creature or at
+# a player is not among its targets (CR 115.9b, 115.1).
+# Real Oracle cards:
+# - Stand-in Mist (d57409dc-22fa-40c1-a043-cab94d5f3b5f): a creature, {U}: counter target spell that targets this creature.
+# - Stand-in Zapper (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
+# - Stand-in Bear (14c8f55d-d177-4c25-a931-ebeb9e6062a0): a 2/2 with no abilities.
+scenario a-real-spell-that-targets-this-creature-is-countered
+cites 115.9b
+source cr-rule 115.9b
+seats 4
+format commander
+tag stack counter target oracle multiplayer
+def "Stand-in Mist" oracle d57409dc-22fa-40c1-a043-cab94d5f3b5f
+def "Stand-in Zapper" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Mist" as @mist
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 hand "Stand-in Zapper" as @atself
+card p2 hand "Stand-in Zapper" as @atbear
+card p2 hand "Stand-in Zapper" as @atp1
+mana p1 {U}
+mana p2 {R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @atp1 target p1
+p2 cast @atbear target @bear
+p2 cast @atself target @mist
+p2 pass
+p3 pass
+p4 pass
+p1 activate @mist
+
+[expect]
+offered target @atself
+not-offered target @atbear
+not-offered target @atp1
+
+[actions]
+p1 choose target @atself
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @atself graveyard
+zone @mist battlefield
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear graveyard
+life p1 38

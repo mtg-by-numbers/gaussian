@@ -326,37 +326,12 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
             e.controller(),
         )
     });
-    // CR 113.6: a card's static abilities work only on the battlefield, so
-    // shroud, hexproof and protection guard only a permanent (AUDIT-w5
-    // W5-11): a card in a graveyard with shroud is a legal target.
-    if z == zone::battlefield(n) {
-        // CR 702.16b, 702.16j: protection from a quality the source has, or from everything.
-        if prot & ((colours & 0x1f) | chars::PROTECTION_EVERYTHING) != 0 {
-            return Ok(0);
-        }
-        // CR 702.16a: protection from a subtype, card type or mana value.
-        if prot & chars::PROTECTION_FILTERED != 0
-            && let Some(entry) = e
-            && filter_protection_blocks(cx, &entry, lc, (si, q), fx.proposed_spell)?
-        {
-            return Ok(0);
-        }
-        // CR 702.18a, 702.11a, 702.11d: shroud, hexproof, hexproof from [quality].
-        const TARGET_KW: u64 = chars::kw::SHROUD | chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM;
-        if k & TARGET_KW != 0 {
-            if shroud_or_hexproof_bars(k, by == lc) {
-                return Ok(0);
-            }
-            // CR 702.11d: only objects an opponent controls (engine point
-            // `hexproof-from-ignores-controller` blocks the controller's own).
-            if k & chars::kw::HEXPROOF_FROM != 0
-                && (by != lc || gx_state::mutant::on("hexproof-from-ignores-controller"))
-                && let Some(entry) = e
-                && hexproof_from_blocks(cx, &entry, q, colours)?
-            {
-                return Ok(0);
-            }
-        }
+    // CR 113.6: a card's static abilities work only on the battlefield, so shroud, hexproof and
+    // protection guard only a permanent: a card in a graveyard with shroud is a legal target.
+    if z == zone::battlefield(n)
+        && battlefield_bars(cx, e, (si, k, prot, lc), (by, colours, q), fx)?
+    {
+        return Ok(0);
     }
     // CR 702.6a, 115.1: "you control" names the source's controller, the
     // layer-2 one (613.1b).
@@ -374,15 +349,15 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         return Ok(!0);
     }
     let prog = cx.env.derive.prog;
-    // CR 113.7: a clause may ask for the source of an ability on the stack.
-    let of_source = if spec.filter.reads_ability_source() {
-        ability_source::bits(cx, spec, (v, si), (fx, MASK.then_some(base)))?
-    } else {
-        0
-    };
     // CR 115.9: what the spell or ability targets, as its targets are now.
     let aims = if spec.filter.reads_targets_of_stack() {
         ability_source::aims(cx, spec, si, fx)
+    } else {
+        0
+    };
+    // CR 113.7: a clause may ask for the source of an ability on the stack.
+    let of_source = if spec.filter.reads_ability_source() {
+        ability_source::bits(cx, spec, (v, si, aims), (fx, MASK.then_some(base)))?
     } else {
         0
     };
@@ -424,6 +399,44 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     } else {
         0
     })
+}
+
+/// Whether protection, shroud or hexproof on battlefield permanent `si` bars targeting by `q`.
+fn battlefield_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    e: Option<gx_state::store::d06_layers::ChEntry>,
+    (si, k, prot, lc): (usize, u64, u8, u8),
+    (by, colours, q): (u8, u8, u32),
+    fx: &FilterCx,
+) -> Result<bool, StepError> {
+    // CR 702.16b, 702.16j: protection from a quality the source has, or from everything.
+    if prot & ((colours & 0x1f) | chars::PROTECTION_EVERYTHING) != 0 {
+        return Ok(true);
+    }
+    // CR 702.16a: protection from a subtype, card type or mana value.
+    if prot & chars::PROTECTION_FILTERED != 0
+        && let Some(entry) = e
+        && filter_protection_blocks(cx, &entry, lc, (si, q), fx.proposed_spell)?
+    {
+        return Ok(true);
+    }
+    // CR 702.18a, 702.11a, 702.11d: shroud, hexproof, hexproof from [quality].
+    const TARGET_KW: u64 = chars::kw::SHROUD | chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM;
+    if k & TARGET_KW != 0 {
+        if shroud_or_hexproof_bars(k, by == lc) {
+            return Ok(true);
+        }
+        // CR 702.11d: only objects an opponent controls (engine point
+        // `hexproof-from-ignores-controller` blocks the controller's own).
+        if k & chars::kw::HEXPROOF_FROM != 0
+            && (by != lc || gx_state::mutant::on("hexproof-from-ignores-controller"))
+            && let Some(entry) = e
+            && hexproof_from_blocks(cx, &entry, q, colours)?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The X values (0 to 63) for which the object or seat `v` is a legal target

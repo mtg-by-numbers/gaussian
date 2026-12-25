@@ -525,7 +525,7 @@ pub(super) fn literal(
         // CR 115.9b: some target passes the clauses `build` adds for it.
         Filter::HasTargetMatching(_) => stack::fact(stack::matched(), neg),
         Filter::HasTargetPlayer(r) => stack::fact(stack::player(*r)?, neg),
-        Filter::SingleTarget => stack::fact(atom::stack_fact::SINGLE, neg),
+        Filter::SingleTarget => stack::single(neg),
         Filter::OneSameTarget => stack::fact(stack::only(), neg),
         Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,
         Filter::Any

@@ -321,6 +321,20 @@ impl super::Mutation {
             Self::EarlierReads(m) => Some(super::earlier_reads::toggle(m)),
             Self::LookPlaces(m) => Some(super::look_places::toggle(m)),
             Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),
+            _ => self.newest_toggle(),
+        }
+    }
+
+    /// [`Self::later_toggle`], split for its length: new mutants go here.
+    const fn newest_toggle(self) -> Option<&'static str> {
+        match self {
+            Self::CrCompileStackAbility(m) => Some(super::cr_compile_stack_ability::toggle(m)),
+            Self::Cr2Queries(super::cr2_queries::M::TargetCountLegalOnly) => {
+                Some("target-count-legal-only")
+            }
+            Self::Cr2Queries(super::cr2_queries::M::TargetsAnyAsOnly) => {
+                Some("targets-any-as-only")
+            }
             _ => self.rule_wide_toggle(),
         }
     }

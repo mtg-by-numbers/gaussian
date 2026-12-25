@@ -69,6 +69,10 @@ pub(super) const fn fact(bits: u8, neg: bool) -> Lit {
 /// The facts of "that targets [an object]" (CR 115.9b).
 pub(super) fn matched() -> u8 {
     use atom::stack_fact::{AIMS_AT_MATCH, AIMS_AT_OTHER, AIMS_AT_YOU};
+    // Rule-wide wrong compile (CR 115.9b): no object target matches.
+    if crate::toggle::on("targets-any-as-only") {
+        return 0;
+    }
     // Scoped wrong compile (CR 115.9b): a player is a target like the object it names.
     if crate::toggle::on("spell-target-unread") {
         return AIMS_AT_MATCH | AIMS_AT_YOU | AIMS_AT_OTHER;
@@ -76,12 +80,17 @@ pub(super) fn matched() -> u8 {
     AIMS_AT_MATCH
 }
 
-/// The fact of "that targets only [an object]" (CR 115.9c).
-pub(super) fn only() -> u8 {
-    // Scoped wrong compile (CR 115.9c): one such target among others is enough.
-    if crate::toggle::on("only-target-among-others") {
-        return atom::stack_fact::AIMS_AT_MATCH;
+/// The literal of "with a single target" (CR 115.9a).
+pub(super) fn single(neg: bool) -> Lit {
+    // Rule-wide wrong compile (CR 115.9a): every spell counts as one target.
+    if crate::toggle::on("target-count-legal-only") {
+        return fact(0, !neg);
     }
+    fact(atom::stack_fact::SINGLE, neg)
+}
+
+/// The fact of "that targets only [an object]" (CR 115.9c).
+pub(super) const fn only() -> u8 {
     atom::stack_fact::ONE_SAME
 }
 

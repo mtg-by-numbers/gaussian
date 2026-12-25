@@ -3,9 +3,9 @@
 # was given one of its two has (CR 115.9a). The new target is judged for the spell and its own
 # controller; the player who changes it only picks it.
 # Real Oracle cards:
-# - Stand-in Swerve (c68627b1-025c-48c9-9646-98eb2d268e71): an instant, change the target of target spell with a single target.
-# - Stand-in Hobble (9e8e5ad4-05a3-4757-8797-c37bf49506d5): an instant, tap up to two target creatures.
-# - Stand-in Jolt (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
+# - Stand-in Shifter (c68627b1-025c-48c9-9646-98eb2d268e71): an instant, change the target of target spell with a single target.
+# - Stand-in Pinning (9e8e5ad4-05a3-4757-8797-c37bf49506d5): an instant, tap up to two target creatures.
+# - Stand-in Zapper (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
 # - Stand-in Bear (14c8f55d-d177-4c25-a931-ebeb9e6062a0): a 2/2 with no abilities.
 scenario a-real-change-of-a-target-has-to-name-another-one
 cites 115.7a 115.9a
@@ -13,18 +13,18 @@ source cr-rule 115.7a
 seats 4
 format commander
 tag stack target change oracle multiplayer
-def "Stand-in Swerve" oracle c68627b1-025c-48c9-9646-98eb2d268e71
-def "Stand-in Hobble" oracle 9e8e5ad4-05a3-4757-8797-c37bf49506d5
-def "Stand-in Jolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Shifter" oracle c68627b1-025c-48c9-9646-98eb2d268e71
+def "Stand-in Pinning" oracle 9e8e5ad4-05a3-4757-8797-c37bf49506d5
+def "Stand-in Zapper" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
 def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
-card p1 hand "Stand-in Swerve" as @sw
+card p1 hand "Stand-in Shifter" as @sw
 card p1 battlefield "Stand-in Bear" as @mine
 card p2 battlefield "Stand-in Bear" as @theirs
-card p2 hand "Stand-in Hobble" as @both
-card p2 hand "Stand-in Hobble" as @one
-card p2 hand "Stand-in Jolt" as @jolt
+card p2 hand "Stand-in Pinning" as @both
+card p2 hand "Stand-in Pinning" as @one
+card p2 hand "Stand-in Zapper" as @jolt
 mana p1 {U}{R}
 mana p2 {1}{W}{1}{W}{R}
 card p1 library "Filler Card" x 5

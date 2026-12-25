@@ -246,7 +246,7 @@ pub fn begin_must_change<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     seat: u8,
     spell: ObjRef,
 ) -> Result<(), StepError> {
-    if super::must::another(cx, spell)? {
+    if super::must::another(cx, spell, seat)? {
         open_new_targets(cx, seat, spell, flag::MUST_CHANGE)
     } else {
         Ok(())
@@ -295,7 +295,8 @@ fn open_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let mut start = 0;
     let mut stale = false;
     if let Some(spell) = &spell {
-        if !super::modes::feasible_copy(cx, prog, spell, copy, seat)? {
+        let by = super::controller(cx.g, copy);
+        if !super::modes::feasible_copy(cx, prog, spell, copy, by)? {
             return Ok(());
         }
         start = super::modes::range_with(cx.g, prog, spell, copy, cx.env.has_casting).start();
