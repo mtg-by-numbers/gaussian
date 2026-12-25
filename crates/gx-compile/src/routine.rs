@@ -642,6 +642,7 @@ fn compile_tried(
     // #6522: a fixed word's `WordPlace` compiles as `SameObject(Target(_))` (CR 115.3).
     let unmarked = crate::filter::unmarked_body(b);
     let b = unmarked.as_ref().unwrap_or(b);
+    attach::picked::past_eight(b)?;
     let first = compile_at(b, st, (trigger, became, held_once), None);
     word::retry(first, b, st, (trigger, became, held_once))
 }
