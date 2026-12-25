@@ -42,6 +42,6 @@ p4 choose 0
 
 [expect]
 decision p1 priority main1
-power @shade 3
+power @shade 2
 pool p2 2
 pool p4 2

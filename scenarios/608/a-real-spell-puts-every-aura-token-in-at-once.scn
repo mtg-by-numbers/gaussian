@@ -32,6 +32,11 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
+
+[expect]
+decision p1 priority main1
+
+[actions]
 p1 pass
 p2 pass
 p3 pass
