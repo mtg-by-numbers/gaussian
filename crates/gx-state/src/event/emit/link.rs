@@ -29,6 +29,11 @@ const ENGINE_MARK_MIN: u16 = 0x7F00;
 /// only once its owner is dead and its tag names no card in exile either.
 const CARD_LINK_MAX: u16 = 0x00FF;
 
+/// `gx_core::marks::link::PAID_OBJECT`: which object paid for a spell or ability.
+/// It only widens a choice of a source of damage (CR 609.7a), so it gives its row
+/// up to any other record that finds the pool full.
+pub const PAID_OBJECT_LINK: u16 = 0x7F82;
+
 fn to_bytes(r: &Rec) -> [u8; SIZE] {
     let mut b = [0u8; SIZE];
     b[0..4].copy_from_slice(&r.owner.to_le_bytes());
@@ -71,7 +76,23 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save::<{ region::POOLS }>(pool::LINKS_FREE, 4 * (row / 32), &w.to_le_bytes(), batch)
     }
 
-    /// Cold fallback when `links_free` has no free row: reclaims the lowest
+    /// Cold: the row a record takes when `links_free` has no free row: a
+    /// [`PAID_OBJECT_LINK`] row, one with a dead owner first, else
+    /// [`Self::reclaim_dead_mark`]'s. So those rows take no room from any other record.
+    #[cold]
+    #[inline(never)]
+    fn reclaim(&self) -> Option<usize> {
+        let paid = |dead: bool| {
+            self.links
+                .iter()
+                .position(|r| r.link == PAID_OBJECT_LINK && !(dead && self.live(r.owner).is_ok()))
+        };
+        paid(true)
+            .or_else(|| paid(false))
+            .or_else(|| self.reclaim_dead_mark())
+    }
+
+    /// Cold fallback of [`Self::reclaim`]: reclaims the lowest
     /// row whose owner `ObjRef` no longer resolves (CR 400.7) and that no
     /// reader can reach again: an engine mark (`link >= ENGINE_MARK_MIN`), or
     /// a CR 607 card-ability link (`link <= CARD_LINK_MAX`) whose tag names no
@@ -143,7 +164,7 @@ impl<B: MarkOps> Regions<'_, B> {
             Some(i) => (i, false),
             None => match first_free {
                 Some(i) => (i, true),
-                None => (self.reclaim_dead_mark().ok_or(full)?, false),
+                None => (self.reclaim().ok_or(full)?, false),
             },
         };
         self.save_link(row, ev.batch)?;

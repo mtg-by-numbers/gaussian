@@ -77,6 +77,7 @@ pub(in crate::control) mod on_stack;
 pub(crate) mod origin;
 mod origin_sig;
 mod paid_cost;
+pub(crate) mod paid_object;
 mod per_target;
 pub(super) mod question;
 mod required_cost;

@@ -119,6 +119,32 @@ fn link_set_reclaims_dead_engine_marks_past_pool_capacity() {
     assert_eq!(armed.disarm(), 0);
 }
 
+/// A row of a paid object (`PAID_OBJECT_LINK`) gives way to any other record that finds the pool full:
+/// one of a dead owner first, then one of a live owner, and only then a dead engine mark.
+#[test]
+fn link_set_takes_a_paid_objects_row_before_a_dead_mark() {
+    use gx_state::event::emit::PAID_OBJECT_LINK;
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let obj = create_on_bf(&mut g, &mut d);
+    let (live, dead) = (obj.to_u32(), obj.to_u32() + (1 << 16));
+    for (i, l) in g.links.iter_mut().enumerate() {
+        (l.owner, l.link, l.value) = (dead, 0x7F80, i as u16);
+    }
+    g.links_free.fill(0);
+    (g.links[5].owner, g.links[5].link) = (live, PAID_OBJECT_LINK);
+    g.links[9].link = PAID_OBJECT_LINK;
+    for (n, want) in [(1u32, 9usize), (2, 5), (3, 0)] {
+        let ev = Event::new(K::LinkSet, 1)
+            .with_a(live)
+            .with_b((CHOSEN_TYPE_LINK + n) | n << 16);
+        let before = g.links;
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+        let changed: Vec<_> = (0..before.len()).filter(|&i| g.links[i] != before[i]).collect();
+        assert_eq!(changed, [want], "record {n}");
+    }
+}
+
 /// The 16-bit tag a link record's `value` holds for `o`: its slot and the
 /// low four bits of its incarnation (`gx_core::trigger::link::tag`).
 fn tag(o: ObjRef) -> u32 {

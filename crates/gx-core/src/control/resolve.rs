@@ -179,6 +179,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
     let (regs, last, iter, aux) = (ex.regs, ex.pc.saturating_sub(1), ex.iter, ex.aux);
+    env.stalls = env.stalls.saturating_add(ex.unlinked);
     match r {
         Ok(_) => {
             if super::turn_end::ending(cx) {

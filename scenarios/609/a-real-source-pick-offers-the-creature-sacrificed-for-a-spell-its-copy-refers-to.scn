@@ -1,0 +1,57 @@
+# A creature is sacrificed for a spell that reads its power. The spell is copied and then countered, so only the
+# copy is on the stack. The copy refers to the creature that paid for the original (CR 707.10), and the creature is
+# a choice of a source of damage (CR 609.7a).
+scenario a-real-source-pick-offers-the-creature-sacrificed-for-a-spell-its-copy-refers-to
+cites 609.7a 707.10
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage cost oracle
+def "Shield Card" oracle 49b689a3-9197-4a04-a62f-218b245d6e23
+def "Bear Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Throw Card" oracle 24227761-b50e-4b9e-93a2-e82d053b3e3d
+def "Echo Card" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+def "Halt Card" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Shield Card" as @k
+card p1 hand "Throw Card" as @b
+card p1 hand "Echo Card" as @e
+card p1 hand "Halt Card" as @h
+card p1 battlefield "Bear Card" as @c
+card p1 graveyard "Bear Card" as @no
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {W}{W}{B}{R}{R}{R}{U}{U}{U}{U}{U}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b target p2 sacrifice @c
+p1 cast @e target @b
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p2
+p1 cast @h target @b
+p1 pass
+p2 pass
+
+[expect]
+zone @c graveyard
+zone @b graveyard
+stack 1
+
+[actions]
+p1 activate @k
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @c
+not-offered choose @no

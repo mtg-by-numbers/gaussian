@@ -536,3 +536,65 @@ fn a_rolled_back_activation_records_nothing() {
     assert_eq!(w.life(0), 20, "the ability never resolved");
     assert_eq!(armed.disarm(), 0);
 }
+
+/// The links pool can be full. The payment then takes the row of a paid object whose ability is gone,
+/// never another record's, not even a dead one's; with no such row it goes on without its own and the
+/// ability still resolves (CR 400.7j).
+#[test]
+fn a_full_links_pool_never_stops_the_payment() {
+    use gx_core::marks::link::{CONVOKED, PAID_OBJECT, tag};
+    for spare in [false, true] {
+        let (mut w, [altar, beast, ..], dec) = at_main(&[(0, ALTAR), (0, BEAST)]);
+        let life = w.life(0);
+        let gone = beast.to_u32() + (1 << 16);
+        for i in 0..w.g.links.len() {
+            let l = &mut w.g.links[i];
+            // Every row is of an object that is gone.
+            (l.owner, l.link, l.value) = (gone, CONVOKED, i as u16);
+        }
+        w.g.links_free.fill(0);
+        if spare {
+            w.g.links[7].link = PAID_OBJECT;
+        }
+        let before = w.g.links;
+        let dec = w.apply_code(&dec, act(altar, 0));
+        let dec = w.apply_code(&dec, code(class::CHOOSE, u32::from(beast.slot) + 16));
+        let changed = (0..before.len()).filter(|&i| w.g.links[i] != before[i]);
+        assert_eq!(changed.collect::<Vec<_>>(), if spare { vec![7] } else { vec![] });
+        if spare {
+            assert_eq!(w.g.links[7].value, tag(beast.to_u32()));
+        }
+        w.pass_both(dec);
+        assert_eq!(w.life(0), life + 4, "the 4/4's power, spare row: {spare}");
+    }
+}
+
+/// CR 400.7j, 609.7a: while the ability is on the stack one row names the creature it reads; the
+/// ability that never is there writes none (CR 605.3b). A game saved by an engine that wrote no such
+/// row has the ability alone, and it resolves the same.
+#[test]
+fn the_ability_names_the_creature_it_reads_while_it_waits() {
+    use gx_core::marks::link::{PAID_OBJECT, tag};
+    let rows = |w: &World| {
+        let named = |l: &&_| matches!(l, gx_state::store::d05_cast_resolve::LinkedAbilityRecord { link: PAID_OBJECT, .. });
+        w.g.links.iter().filter(named).map(|l| l.value).collect::<Vec<_>>()
+    };
+    for old in [false, true] {
+        let (mut w, [altar, beast, ..], dec) = at_main(&[(0, ALTAR), (0, BEAST)]);
+        let life = w.life(0);
+        let dec = w.apply_code(&dec, act(altar, 0));
+        let dec = w.apply_code(&dec, code(class::CHOOSE, u32::from(beast.slot) + 16));
+        assert_eq!(rows(&w), [tag(beast.to_u32())]);
+        if old {
+            let at = w.g.links.iter().position(|l| l.link == PAID_OBJECT).unwrap();
+            w.g.links[at] = gx_state::store::d05_cast_resolve::LinkedAbilityRecord::ZERO;
+            w.g.links_free[at / 32] |= 1 << (at % 32);
+        }
+        w.pass_both(dec);
+        assert_eq!(w.life(0), life + 4, "the 4/4's power, old save: {old}");
+    }
+    let (mut w, [altar, beast, ..], dec) = at_main(&[(0, ALTAR), (0, BEAST)]);
+    let dec = w.apply_code(&dec, mana_act(altar, 3));
+    w.apply_code(&dec, code(class::CHOOSE, u32::from(beast.slot) + 16));
+    assert_eq!(rows(&w), [0u16; 0]);
+}

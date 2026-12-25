@@ -90,6 +90,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
+        "0x7F82",
+        "mirror of link::PAID_OBJECT (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
         "0x7F88",
         "mirror of link::LATER_OBJECT (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),
@@ -162,6 +167,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "gx-server/src/posed.rs",
         "0x7fff",
         "mask of a posed operand, not a link id",
+    ),
+    (
+        "gx-state/src/event/emit/link.rs",
+        "0x7F82",
+        "a mirror of `marks::link::PAID_OBJECT`, held equal by a test below",
     ),
     (
         "gx-state/src/event/emit/link.rs",
@@ -555,6 +565,12 @@ fn every_engine_mark_is_swept_or_says_why_not() {
     for &(id, _) in NOT_SWEPT {
         assert!(link::ALL.iter().any(|&(a, _)| a == id), "{id:#06X} unknown");
     }
+}
+
+/// The row `gx-state` gives up first when the links pool is full is a paid object's.
+#[test]
+fn the_link_a_full_pool_gives_up_is_the_registrys() {
+    assert_eq!(gx_state::event::emit::PAID_OBJECT_LINK, gx_core::marks::link::PAID_OBJECT);
 }
 
 /// The ids `gx_view::seat_view::PUBLIC_LINKS` restates are the registry's, and

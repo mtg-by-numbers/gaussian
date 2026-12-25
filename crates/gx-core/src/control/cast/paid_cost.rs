@@ -118,5 +118,5 @@ pub(super) fn record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         .with_b(x)
         .with_c(stack_word::c(stack_word::X, 0, 1));
     cx.emit_with(&ev, &[])?;
-    Ok(())
+    super::paid_object::write(cx, o, si)
 }

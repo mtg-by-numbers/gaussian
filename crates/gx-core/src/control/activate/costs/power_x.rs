@@ -29,6 +29,10 @@
 //! reads its power as the ability resolves; the leg also writes the power as
 //! X, which stands if the creature has left (CR 608.2h).
 //!
+//! With the number or the object goes which object it was
+//! ([`paid_object::write`]), but not with the attack target of a returned
+//! attacker: that text names the player, not the attacker (CR 508.5, 609.7a).
+//!
 //! Cost: only an ability that carries the leg reaches this module.
 
 use gx_prog::spell::{Ability, Leg};
@@ -40,6 +44,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, ViewId};
 
+use super::super::super::cast::paid_object;
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::super::{X_AT, targets};
 
@@ -255,7 +260,7 @@ fn write_object<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_b(r.to_u32())
         .with_c(stack_word::c(stack_word::CHOICES, 0, 1));
     cx.emit_with(&ev, &[])?;
-    Ok(())
+    paid_object::write(cx, o, si)
 }
 
 /// Writes the attack target (player seat, planeswalker or battle `ObjRef`) of
@@ -307,5 +312,5 @@ fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_b(u32::from(x))
         .with_c(stack_word::c(stack_word::X, 0, 1));
     cx.emit_with(&ev, &[])?;
-    Ok(())
+    paid_object::write(cx, o, si)
 }
