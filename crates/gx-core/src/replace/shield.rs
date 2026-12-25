@@ -23,7 +23,7 @@ pub(super) fn unpreventable(ev: Option<&Event>) -> bool {
 
 /// The amount `ShieldUse` rows already staged in `rows` take from shield
 /// row `k` (CR 615.7: one shield spread over a batch).
-fn staged_use(rows: &[Event], k: u16) -> u32 {
+pub(super) fn staged_use(rows: &[Event], k: u16) -> u32 {
     rows.iter()
         .filter(|r| r.event_kind() == Some(K::ShieldUse) && r.c() == u32::from(k))
         .map(|r| r.b)

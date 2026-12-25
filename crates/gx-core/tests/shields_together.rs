@@ -436,6 +436,15 @@ fn end(b: &Board, sources: &[ObjRef], at: &Batch) -> End {
             .map(|r| r.0.b)
             .fold(None, |n, b| Some(n.unwrap_or(0) + b))
     };
+    // CR 615.5: each shield that gives life gives it once, for all it prevented.
+    let life = |r: &(Event, _)| (r.0.event_kind() == Some(K::GainLife)).then_some(r.0.b);
+    let mut lives: Vec<u32> = at.0.iter().filter_map(life).collect();
+    let of = |k: &usize| b.gains >> k & 1 != 0;
+    let gave = (0..b.shields.len()).filter(of).filter_map(used);
+    let mut due: Vec<u32> = gave.filter(|&n| n != 0).collect();
+    lives.sort_unstable();
+    due.sort_unstable();
+    assert_eq!(lives, due, "{b:?}");
     let left = b.shields.iter().enumerate().map(|(k, &n)| match used(k) {
         None if n == ONCE => u16::MAX,
         Some(_) if n == ONCE => 0,
@@ -837,4 +846,36 @@ fn moved_damage_does_not_hold_the_shield_to_more() {
         assert_eq!(w.go(&at, Some(pass)).is_some(), passes, "{n}");
         assert!(w.go(&at, Some(Chosen { entry, amount: 0 })).is_some(), "{n}");
     }
+}
+
+/// A shield for 3 that gains life, used on two sources: one gain of 3 behind the damage (CR 615.5).
+/// A batch saved by a build that staged the life of the first source at once has it before the open
+/// row; the rest is then a gain of its own, and none is lost.
+#[test]
+fn the_life_of_one_shield_is_one_gain() {
+    let b = Board {
+        shields: vec![3],
+        sources: vec![(2, 0b001), (2, 0b001)],
+        gains: 1,
+    };
+    let (mut w, sources) = World::new(&b);
+    let (at, cand) = w.go(&batch(&b, &sources), None).unwrap();
+    let entry = repl_index::first(&cand.unwrap()).unwrap() as u16;
+    let both = Chosen { entry, amount: 2 };
+    let gains = |of: &Batch| -> Vec<u32> {
+        let rows = of.0.iter().map(|r| r.0);
+        let life = rows.filter(|r| r.event_kind() == Some(K::GainLife));
+        life.map(|r| r.b).collect()
+    };
+    let (done, more) = w.go(&at, Some(both)).unwrap();
+    assert!(more.is_none());
+    assert_eq!(gains(&done), [3]);
+    // The same batch with the first source done and its life staged behind the use.
+    let ev = |i: usize| at.0[i].0;
+    let used = Event::new(K::ShieldUse, 0).with_a(ev(0).a).with_b(2);
+    let life = Event::gain_life(0, 0, 2, 0);
+    let rows = [used, life, ev(1)].map(|e| (e, repl_index::EMPTY)).to_vec();
+    let (done, more) = w.go(&Batch(rows, at.1, 2), None).unwrap();
+    assert!(more.is_none());
+    assert_eq!(gains(&done), [2, 1]);
 }

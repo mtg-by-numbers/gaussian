@@ -517,7 +517,10 @@ strictly ascending canonical order; `use_shield` then prevents `a` on that row
 and stages `ShieldUse` for `a`, leaving `left - a` for later rows. A shield with
 no other answer than all it can lists the plain code. Nothing is asked when one answer
 is left in all, or when the candidates are equal plain shields that each apply for as much as
-they can; two shields that differ, or one with a further effect (CR 615.5), stay a choice. A
+they can; two shields that differ, or one with a further effect (CR 615.5), stay a choice. The life
+of such an effect is one gain for all the damage its shield prevents of the batch
+(`replace::rider::shield_gain`): its row stands behind the last damage the shield can still be used
+on, so an effect on the gain meets the whole of it, once (614.5). A
 contest weighs the shields and the later damage that are linked to the open row: a shield applies
 to both, directly or through other rows. Shields of other permanents have no part in it. It
 holds 32 shields and 32 kinds of damage rows (`replace::matching`): a kind is the set of shields that

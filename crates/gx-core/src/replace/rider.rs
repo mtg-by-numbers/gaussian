@@ -19,7 +19,7 @@
 //! its child row, the one mark `trigger::madness` pends the madness trigger
 //! from ("when this card is exiled this way").
 
-use super::{Event, K, ReplEntry, ReplError, Rows, controller_of, slot_of};
+use super::{Event, K, ReplEntry, ReplError, Rows, controller_of, shield, slot_of};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::CREATE_TOKEN;
 use gx_state::free_scan;
@@ -67,9 +67,6 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
 ) -> Result<(), ReplError> {
     if routine::form(e.routine) == routine::MADNESS {
         return madness(g, ch, rows, at, e);
-    }
-    if routine::form(e.routine) == routine::SHIELD_GAIN {
-        return shield_gain(g, rows, at, e);
     }
     if super::then_from::is_from(e.routine) {
         return super::then_from::after(g, prog, ch, rows, at, e);
@@ -219,28 +216,25 @@ fn madness<G: EmitStore + ?Sized>(
     rows.set_applied(at + 1, EMPTY)
 }
 
-/// After a `routine::SHIELD_GAIN` entry applied to row `at` (CR 615.5): the
-/// shield's controller gains life equal to the damage the shield has prevented
-/// from the event, as a `GainLife` row right after the `ShieldUse` the
-/// prevention staged, so it follows the prevention at once and is no trigger.
-/// A "next time" shield's further rows of its source add to that one use, so
-/// the gain row, which reads that use, follows its total. Nothing prevented
-/// (unpreventable damage, CR 615.12) gains nothing; a controller who has left
-/// the game gains none (CR 800.4b).
-fn shield_gain<G: EmitStore + Source + ?Sized>(
+/// After a `routine::SHIELD_GAIN` entry was used on row `at` (CR 615.5): the shield's controller
+/// gains life equal to all the damage the shield prevents of the batch, `before` of it until this use.
+/// It is one gain, whatever number of sources the damage is from, so an effect on it applies once
+/// (CR 614.5). The `GainLife` row therefore stands behind the last damage the shield can still be used
+/// on, and right after its use where there is none: no such effect has met it while it grows. It follows
+/// the prevention at once and is no trigger. Nothing prevented (unpreventable damage, CR 615.12) gains
+/// nothing; a controller who has left the game gains none (CR 800.4b).
+pub(super) fn shield_gain<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     rows: &mut Rows<'_>,
     at: usize,
     e: &ReplEntry,
+    before: u32,
 ) -> Result<(), ReplError> {
-    let Some(k) = rows
-        .rows()
-        .iter()
-        .position(|r| r.event_kind() == Some(K::ShieldUse) && r.c() == u32::from(e.shield))
-    else {
+    let mine = |r: &Event| r.event_kind() == Some(K::ShieldUse) && r.c() == u32::from(e.shield);
+    let Some(k) = rows.rows().iter().rposition(mine) else {
         return Ok(());
     };
-    let used = rows.ev.get(k).map_or(0, |r| r.b);
+    let used = shield::staged_use(rows.rows(), e.shield);
     // The shield row stores its controller; `e.source` can be empty (no single
     // source), which `controller_of` would read as seat 0.
     let Some(seat) = g
@@ -269,21 +263,31 @@ fn shield_gain<G: EmitStore + Source + ?Sized>(
     } else {
         used
     };
-    if n == 0 || crate::exec::each::left(g, seat) {
+    if n <= before || crate::exec::each::left(g, seat) {
         return Ok(());
     }
-    let next = k + 1;
-    let own = rows
-        .ev
-        .get(next)
-        .is_some_and(|r| r.event_kind() == Some(K::GainLife) && r.seat() == seat);
-    if own && next < rows.n {
-        if let Some(r) = rows.ev.get_mut(next) {
-            r.b = n;
-        }
+    // Engine point (CR 615.5, wrong): only the first source's damage gives life.
+    if before != 0 && gx_state::mutant::on("shared-shield-gains-once") {
         return Ok(());
     }
     let batch = rows.ev.get(k).map_or(0, |r| r.batch);
-    rows.insert_child(k, Event::gain_life(batch, seat, n, 0))?;
-    rows.set_applied(k + 1, EMPTY)
+    let later = |r: &Event| {
+        r.event_kind() == Some(K::DamageDealt) && shield::shield_serves(g, e, rows.rows(), r)
+    };
+    let last = rows.rows().iter().rposition(later).map_or(0, |j| j + 1);
+    let from = last.max(at);
+    // The gain staged so far, behind that damage. Where two shields have an equal one, either may be
+    // the one that grows: the nearest leaves the other shield the one behind more damage. A game saved
+    // in between by an older build has the gain before `at`, settled: the rest is a gain of its own.
+    let old = Event::gain_life(batch, seat, before, 0);
+    let staged = rows.rows().iter().skip(from).position(|r| *r == old);
+    if let Some(r) = staged
+        .filter(|_| before != 0)
+        .and_then(|j| rows.ev.get_mut(from + j))
+    {
+        r.b = n;
+        return Ok(());
+    }
+    let gain = Event::gain_life(batch, seat, n - before, 0);
+    crate::act::entering::insert(rows, from.max(k + 1), gain)
 }

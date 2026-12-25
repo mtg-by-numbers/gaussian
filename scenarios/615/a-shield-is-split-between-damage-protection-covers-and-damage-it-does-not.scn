@@ -1,7 +1,8 @@
 # Two sources deal 2 damage each to p2's creature at once. It has protection from the green
 # one and a shield for the next 3 damage that also gives life. Protection and the shield are
 # ordered by p2 (CR 616.1), and p2 chooses which damage the shield prevents (CR 615.7): 1 of
-# the green 2 and both red. Protection prevents the other green 1, so nothing is dealt.
+# the green 2 and both red. Protection prevents the other green 1, so nothing is dealt, and p2
+# gains 3 life (CR 615.5).
 scenario a-shield-is-split-between-damage-protection-covers-and-damage-it-does-not
 cites 615.7
 source cr-rule 615.7
@@ -44,3 +45,4 @@ p2 choose 65536
 [expect]
 damage @knight 0
 events ShieldUse 2
+life p2 23

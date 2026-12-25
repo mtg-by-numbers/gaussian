@@ -527,7 +527,13 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     let prevent = e.flags() & flags::PREVENTION != 0;
     let unprev = prevent && shield::unpreventable(rows.ev.get(at)); // CR 615.12
     let bit = match routine::form(e.routine) {
-        routine::SHIELD | routine::SHIELD_GAIN => use_shield(g, rows, at, &e, amount)?,
+        routine::SHIELD => use_shield(g, rows, at, &e, amount)?,
+        routine::SHIELD_GAIN => {
+            let before = shield::staged_use(rows.rows(), e.shield);
+            let bit = use_shield(g, rows, at, &e, amount)?;
+            rider::shield_gain(g, rows, at, &e, before)?;
+            bit
+        }
         _ if unprev
             && (counters::is_rider(e.routine)
                 || routine::form(e.routine) == routine::COUNTER_INSTEAD) =>
