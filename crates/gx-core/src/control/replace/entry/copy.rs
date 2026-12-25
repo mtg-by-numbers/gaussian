@@ -8,7 +8,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::Buffer as _;
 
 use super::super::{Ctx, FrameRef, GameStore, Off, StepError, act, step_error};
-use super::{frame_row, mark_seat, pending_mark, rebuilt_ahead};
+use super::{frame_row, mark_seat, packed, pending_mark, rebuilt_ahead};
 use crate::act::entering::copying::{Chain, enters_as};
 use crate::replace::Rows;
 
@@ -164,7 +164,11 @@ fn answers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     let me = frame_row(cx, f, &o, row).a;
     let (k, m) = (cx.read(at + o.count(), 2), cx.read(at + o.runs(), 1));
-    let pay = at + o.run(k as usize, m as usize);
+    let pay = if packed::is(f) {
+        packed::pay_at(cx.g, f, &o).map_or(usize::MAX / 2, |pay| at + pay)
+    } else {
+        at + o.run(k as usize, m as usize)
+    };
     let mut chain = Chain::new(printed);
     for i in 0..row {
         let ev = frame_row(cx, f, &o, i);
@@ -214,7 +218,7 @@ pub(super) fn copy_none<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     row: usize,
 ) -> Result<(), StepError> {
     let o = Off::at(G::SLOTS);
-    let at = f.at as usize + o.rows() + 16 * row + 8;
+    let at = packed::spot(cx.g, f, &o, row)? + 8;
     cx.set(at, 4, u64::from(crate::chosen::ENTRY_COPY_LINK))
 }
 

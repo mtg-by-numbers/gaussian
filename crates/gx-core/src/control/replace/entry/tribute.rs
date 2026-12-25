@@ -43,7 +43,7 @@ fn set_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     value: u16,
 ) -> Result<(), StepError> {
     let o = Off::at(G::SLOTS);
-    let at = f.at as usize + o.rows() + 16 * row + 8;
+    let at = super::packed::spot(cx.g, f, &o, row)? + 8;
     cx.set(at, 4, u64::from(TRIBUTE_LINK) | u64::from(value) << 16)
 }
 
@@ -135,7 +135,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         dest: f.at,
         reg: 0,
     };
-    choose::push(cx, &spec)?;
+    super::packed::ask(cx, f, &spec)?;
     Ok(Flow::Continue)
 }
 

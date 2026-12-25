@@ -1,0 +1,33 @@
+# CR 614.12a, 702.136a: Card C (Oracle id 690bd111-5b32-4156-b650-9afad3d6ef3d) copies each of the 226
+# creatures of one player; one of them, Card R (Oracle id 1003304f-af01-4235-af82-6ef901bd00bf), has
+# riot, the others (Card B, Oracle id 0994d596-0b15-4156-8e94-5b566dcad6cd) nothing. Its token is asked about while the other 225 wait to enter with it: all 226 enter, and that
+# one has a counter.
+scenario a-real-riot-choice-among-very-many-tokens-keeps-every-token
+cites 614.12a 702.136a
+source cr-rule 614.12a
+seats 4
+format commander
+def "Card C" oracle 690bd111-5b32-4156-b650-9afad3d6ef3d
+def "Card R" oracle 1003304f-af01-4235-af82-6ef901bd00bf
+def "Card B" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p4 battlefield "Card R"
+card p4 battlefield "Card B" x 225
+card p1 hand "Card C" as @spell
+mana p1 {7}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+tokens p1 226 creature
+events AddCounters 1
+decision p1 priority

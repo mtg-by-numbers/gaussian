@@ -8,8 +8,8 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::repl_index::{self, Bits};
 
-use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, replace_size};
-use super::{Frame, MAX_PAY, MAX_RUNS, Off, RUN_LEN, RUN_SET, carry_on, load, stall, step_error};
+use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, replace_run};
+use super::{Frame, Off, RUN_LEN, RUN_SET, carry_on, load, stall, step_error};
 use crate::replace::{self as repl, MAX_ROWS, Rows};
 
 mod keyed;
@@ -29,18 +29,14 @@ fn load_runs_before(
     cursor: usize,
     staging_len: usize,
 ) -> Result<Bits, StepError> {
-    let m = usize::from(frame.u8_at(o.runs())?);
-    let p = usize::from(frame.u16_at(o.pay())?);
     let k = rows.n;
-    if frame.len() != replace_size(o.s, k, m, p) || m > MAX_RUNS || p > MAX_PAY {
-        return Err(StepError::BadFrame(frame.at()));
-    }
+    let (runs, m, p) = super::decode::tail(frame, o, k)?;
     if staging_len < p {
         return Err(stall(p, staging_len));
     }
     let (mut union, mut next) = (repl_index::EMPTY, cursor + 1);
     for j in 0..m {
-        let at = o.run(k, j);
+        let at = runs + j * replace_run(o.s);
         let first = usize::from(frame.u16_at(at)?);
         let len = usize::from(frame.u16_at(at + RUN_LEN)?);
         if first < next || len == 0 || first + len > k {
@@ -74,10 +70,7 @@ fn load_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cursor >= k {
         return Err(StepError::BadFrame(f.at));
     }
-    for b in frame.rows(o.rows(), k)? {
-        rows.push(Event::from_bytes(b))
-            .map_err(|_| StepError::BadFrame(f.at))?;
-    }
+    super::decode::load_rows(&frame, &o, k, rows)?;
     let applied = frame.set(o.applied(), o.sets)?;
     rows.set_applied(cursor, applied)
         .map_err(|_| StepError::BadFrame(f.at))?;

@@ -19,9 +19,9 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::repl_index::{self, Bits};
 
-use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
+use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, replace_run};
 use super::rebuild::{Keys, build_translation, entry_replace_frame, remap_set};
-use super::{Frame, MAX_RUNS, Off, RUN_SET};
+use super::{Frame, Off, RUN_SET};
 
 /// A buried `Replace` frame keyed right before the `Replace` frame above it
 /// commits.
@@ -110,22 +110,19 @@ pub(in crate::control) fn translate_buried<
         return Ok(());
     }
     let to = build_translation(cx, &keys.entries)?;
-    let (o, k, m, cursor_applied) = {
+    let (o, runs, m, cursor_applied) = {
         let r = cx.g.regions();
         let o = Off::at(G::SLOTS);
         let frame = Frame::new(r.frames, f)?;
         let k = usize::from(frame.u16_at(o.count())?);
-        let m = usize::from(frame.u8_at(o.runs())?);
-        if m > MAX_RUNS {
-            return Err(StepError::BadFrame(f.at));
-        }
+        let (runs, m, _) = super::decode::tail(&frame, &o, k)?;
         let applied = frame.set(o.applied(), o.sets)?;
-        (o, k, m, applied)
+        (o, runs, m, applied)
     };
     let remapped = remap_set(cursor_applied, &to);
     write_set(cx, usize::from(f.at) + o.applied(), &remapped, o.sets)?;
     for j in 0..m {
-        let off = o.run(k, j) + RUN_SET;
+        let off = runs + j * replace_run(o.s) + RUN_SET;
         let run_set = {
             let r = cx.g.regions();
             let frame = Frame::new(r.frames, f)?;

@@ -16,13 +16,14 @@ use gx_view::ce::part::Program;
 use gx_view::derive::View;
 use gx_view::repl_index::{self, Bits};
 
-use super::super::{Ctx, FrameRef, GameStore, StepError, replace_size};
-use super::{MAX_PAY, MAX_RUNS, Off, RUN_LEN, RUN_SET, stall};
+use super::super::{Ctx, FrameRef, GameStore, StepError, replace_run, replace_size};
+use super::{MAX_PAY, MAX_RUNS, Off, RUN_LEN, RUN_SET, packed, stall};
 use crate::replace::Rows;
 
 /// One borrowed slice of a `Replace` frame (`f.at..f.at + f.size`).
 pub(super) struct Frame<'a> {
     at: u16,
+    flags: u8,
     bytes: &'a [u8],
 }
 
@@ -33,7 +34,11 @@ impl<'a> Frame<'a> {
         let start = usize::from(f.at);
         let end = start + usize::from(f.size);
         let bytes = frames.get(start..end).ok_or(StepError::BadFrame(f.at))?;
-        Ok(Self { at: f.at, bytes })
+        Ok(Self {
+            at: f.at,
+            flags: f.flags,
+            bytes,
+        })
     }
 
     pub(super) const fn at(&self) -> u16 {
@@ -42,6 +47,20 @@ impl<'a> Frame<'a> {
 
     pub(super) const fn len(&self) -> usize {
         self.bytes.len()
+    }
+
+    /// Whether the rows are not plain. The readers of packed rows refuse a form they do not know.
+    #[inline(always)]
+    pub(super) const fn packed(&self) -> bool {
+        self.flags != 0
+    }
+
+    pub(super) const fn flags(&self) -> u8 {
+        self.flags
+    }
+
+    pub(super) fn bytes(&self, off: usize, len: usize) -> Result<&'a [u8], StepError> {
+        self.slice(off, len)
     }
 
     fn slice(&self, off: usize, len: usize) -> Result<&'a [u8], StepError> {
@@ -117,6 +136,45 @@ fn load_payload(
     Ok(())
 }
 
+/// The offset of the first run of `frame`, which has `k` rows, its runs and its payload words, the frame's size checked against them.
+#[inline(always)]
+pub(super) fn tail(
+    frame: &Frame<'_>,
+    o: &Off,
+    k: usize,
+) -> Result<(usize, usize, usize), StepError> {
+    let m = usize::from(frame.u8_at(o.runs())?);
+    let p = usize::from(frame.u16_at(o.pay())?);
+    let (runs, size) = if frame.packed() {
+        let runs = packed::runs_at(frame, o)?;
+        (runs, replace_size(o.s, 0, m, p) - o.rows() + runs)
+    } else {
+        (o.run(k, 0), replace_size(o.s, k, m, p))
+    };
+    if frame.len() != size || m > MAX_RUNS || p > MAX_PAY {
+        return Err(StepError::BadFrame(frame.at()));
+    }
+    Ok((runs, m, p))
+}
+
+/// Pushes the frame's `k` rows onto `rows`.
+#[inline(always)]
+pub(super) fn load_rows(
+    frame: &Frame<'_>,
+    o: &Off,
+    k: usize,
+    rows: &mut Rows<'_>,
+) -> Result<(), StepError> {
+    let bad = StepError::BadFrame(frame.at());
+    if frame.packed() {
+        return packed::load(frame, o, k, rows);
+    }
+    for b in frame.rows(o.rows(), k)? {
+        rows.push(Event::from_bytes(b)).map_err(|_| bad)?;
+    }
+    Ok(())
+}
+
 /// Reads the frame's runs back into `rows`: each must lie after the cursor,
 /// inside the rows, ascending and disjoint, or the frame is bad.
 #[inline]
@@ -127,16 +185,12 @@ fn load_runs(
     cursor: usize,
     staging: &mut [u16],
 ) -> Result<(), StepError> {
-    let m = usize::from(frame.u8_at(o.runs())?);
-    let p = usize::from(frame.u16_at(o.pay())?);
     let k = rows.n;
-    if frame.len() != replace_size(o.s, k, m, p) || m > MAX_RUNS || p > MAX_PAY {
-        return Err(StepError::BadFrame(frame.at()));
-    }
-    load_payload(frame, o.run(k, m), p, staging)?;
+    let (runs, m, p) = tail(frame, o, k)?;
+    load_payload(frame, runs + m * replace_run(o.s), p, staging)?;
     let mut next = cursor + 1;
     for j in 0..m {
-        let at = o.run(k, j);
+        let at = runs + j * replace_run(o.s);
         let first = usize::from(frame.u16_at(at)?);
         let len = usize::from(frame.u16_at(at + RUN_LEN)?);
         if first < next || len == 0 || first + len > k {
@@ -166,10 +220,7 @@ fn decode_into<G: EmitStore + ?Sized>(
     if cursor >= k {
         return Err(StepError::BadFrame(f.at));
     }
-    for b in frame.rows(o.rows(), k)? {
-        rows.push(Event::from_bytes(b))
-            .map_err(|_| StepError::BadFrame(f.at))?;
-    }
+    load_rows(&frame, &o, k, rows)?;
     let applied = frame.set(o.applied(), o.sets)?;
     rows.set_applied(cursor, applied)
         .map_err(|_| StepError::BadFrame(f.at))?;
@@ -199,6 +250,9 @@ pub fn cursor_event<G: EmitStore + ?Sized>(g: &mut G, f: FrameRef) -> Option<Eve
     let frame = Frame::new(r.frames, f).ok()?;
     let k = usize::from(frame.u16_at(o.count()).ok()?);
     let cursor = usize::from(frame.u16_at(o.cursor()).ok()?);
+    if frame.packed() {
+        return (cursor < k).then(|| packed::row(g, f, &o, cursor));
+    }
     frame
         .rows(o.rows(), k)
         .ok()?
@@ -232,6 +286,14 @@ pub fn batch_rows<G: EmitStore + ?Sized>(
     let frame = Frame::new(r.frames, f).ok()?;
     let k = usize::from(frame.u16_at(o.count()).ok()?);
     let cursor = usize::from(frame.u16_at(o.cursor()).ok()?);
+    if frame.packed() {
+        let out = out.get_mut(..k)?;
+        packed::each_row(&frame, &o, |i, ev| {
+            out.get_mut(i).map(|slot| *slot = ev).is_some()
+        })
+        .ok()?;
+        return (cursor < k).then_some((cursor, k));
+    }
     let rows = frame.rows(o.rows(), k).ok()?;
     for (slot, b) in out.get_mut(..k)?.iter_mut().zip(rows) {
         *slot = Event::from_bytes(b);
