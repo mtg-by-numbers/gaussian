@@ -24,8 +24,10 @@ fn eleven_cells_fits_with_free() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 1;
+    let mut state = State {
+        field: 1,
+        ..State::default()
+    };
     for c in 1u8..=11 {
         assert!(state.add(mana::word(restr_key(c, C, mana::GENERIC), 1)));
     }
@@ -52,8 +54,10 @@ fn twelve_cells_same_key_merges() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 1;
+    let mut state = State {
+        field: 1,
+        ..State::default()
+    };
     assert!(state.add(w_word(W, 1)));
     for c in 1u8..=11 {
         assert!(state.add(mana::word(restr_key(c, C, mana::GENERIC), 1)));
@@ -116,8 +120,10 @@ fn twelve_cells_key_zero_freed_in_fits() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b11;
+    let mut state = State {
+        field: 0b11,
+        ..State::default()
+    };
     assert!(state.add(w_word(G, 1)));
     assert!(state.add(mana::word(mana::key(0, W, 0), 1))); // key == 0u16!
     for c in 1u8..=10 {
@@ -164,8 +170,10 @@ fn thirteen_cells_three_step_seen_poison() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b111;
+    let mut state = State {
+        field: 0b111,
+        ..State::default()
+    };
     assert!(state.add(w_word(W, 1)));
     assert!(state.add(w_word(G, 1)));
     for c in 1u8..=10 {
@@ -188,12 +196,29 @@ fn three_yard_parts_chain() {
     seat.objs = 4;
     seat.yard = 0b1111;
     seat.card = 0b1111;
-    let mut state = State::default();
-    state.yard = 0b1111;
+    let state = State {
+        yard: 0b1111,
+        ..State::default()
+    };
     let own = [
-        Own { set: 0b0110, from: Zone::Yard, n: 1, goes: Goes::Away }, // {1, 2}
-        Own { set: 0b1100, from: Zone::Yard, n: 1, goes: Goes::Away }, // {2, 3}
-        Own { set: 0b0011, from: Zone::Yard, n: 1, goes: Goes::Away }, // {0, 1}
+        Own {
+            set: 0b0110,
+            from: Zone::Yard,
+            n: 1,
+            goes: Goes::Away,
+        }, // {1, 2}
+        Own {
+            set: 0b1100,
+            from: Zone::Yard,
+            n: 1,
+            goes: Goes::Away,
+        }, // {2, 3}
+        Own {
+            set: 0b0011,
+            from: Zone::Yard,
+            n: 1,
+            goes: Goes::Away,
+        }, // {0, 1}
     ];
     let mut play = empty_play([0, 0, 0, 0, 0, 0, 0, 1]);
     play.own = &own;
@@ -212,12 +237,29 @@ fn one_delve_must_be_eaten() {
     seat.objs = 4;
     seat.yard = 0b1111;
     seat.card = 0b1111;
-    let mut state = State::default();
-    state.yard = 0b1111;
+    let state = State {
+        yard: 0b1111,
+        ..State::default()
+    };
     let own = [
-        Own { set: 0b1100, from: Zone::Yard, n: 1, goes: Goes::Away }, // {2, 3}
-        Own { set: 0b0101, from: Zone::Yard, n: 1, goes: Goes::Away }, // {0, 2}
-        Own { set: 0b1010, from: Zone::Yard, n: 1, goes: Goes::Away }, // {1, 3}
+        Own {
+            set: 0b1100,
+            from: Zone::Yard,
+            n: 1,
+            goes: Goes::Away,
+        }, // {2, 3}
+        Own {
+            set: 0b0101,
+            from: Zone::Yard,
+            n: 1,
+            goes: Goes::Away,
+        }, // {0, 2}
+        Own {
+            set: 0b1010,
+            from: Zone::Yard,
+            n: 1,
+            goes: Goes::Away,
+        }, // {1, 3}
     ];
     let mut play1 = empty_play([0, 0, 0, 0, 0, 0, 0, 1]);
     play1.own = &own;
@@ -244,14 +286,36 @@ fn four_parts_mixed_field_and_yard_delve() {
     seat.field = 0b00011;
     seat.yard = 0b11100;
     seat.card = 0b11111;
-    let mut state = State::default();
-    state.field = 0b00011;
-    state.yard = 0b11100;
+    let state = State {
+        field: 0b00011,
+        yard: 0b11100,
+        ..State::default()
+    };
     let own = [
-        Own { set: 0b00011, from: Zone::Field, n: 1, goes: Goes::Yard },
-        Own { set: 0b00010, from: Zone::Field, n: 1, goes: Goes::Away },
-        Own { set: 0b11000, from: Zone::Yard, n: 1, goes: Goes::Away }, // {3, 4}
-        Own { set: 0b01100, from: Zone::Yard, n: 1, goes: Goes::Away }, // {2, 3}
+        Own {
+            set: 0b00011,
+            from: Zone::Field,
+            n: 1,
+            goes: Goes::Yard,
+        },
+        Own {
+            set: 0b00010,
+            from: Zone::Field,
+            n: 1,
+            goes: Goes::Away,
+        },
+        Own {
+            set: 0b11000,
+            from: Zone::Yard,
+            n: 1,
+            goes: Goes::Away,
+        }, // {3, 4}
+        Own {
+            set: 0b01100,
+            from: Zone::Yard,
+            n: 1,
+            goes: Goes::Away,
+        }, // {2, 3}
     ];
     let mut play = empty_play([0, 0, 0, 0, 0, 0, 0, 1]);
     play.own = &own;
@@ -283,8 +347,10 @@ fn net_255_765_766() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 1;
+    let state = State {
+        field: 1,
+        ..State::default()
+    };
 
     let play255 = empty_play([255, 0, 0, 0, 0, 0, 0, 0]);
     let (b, w, rep) = run_case(&seat, &state, &play255, false);
@@ -322,8 +388,10 @@ fn cell_254_vs_255() {
         uses: 254,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 1;
+    let mut state = State {
+        field: 1,
+        ..State::default()
+    };
     state.left[0] = 254;
 
     let (b, w, rep) = run_case(&seat, &state, &empty_play([1, 0, 0, 0, 0, 0, 0, 0]), false);
@@ -361,8 +429,18 @@ fn sixty_eight_items_with_delve_and_tappers() {
     seat.yard = 1u32 << 31;
     seat.card = 1u32 << 31;
     seat.yields = 2;
-    seat.add[0] = Yield { words: [0; 2], key: 0, mask: (1 << W) | how::HELP, n: 1 };
-    seat.add[1] = Yield { words: [0; 2], key: 0, mask: (1 << U) | how::HELP, n: 1 };
+    seat.add[0] = Yield {
+        words: [0; 2],
+        key: 0,
+        mask: (1 << W) | how::HELP,
+        n: 1,
+    };
+    seat.add[1] = Yield {
+        words: [0; 2],
+        key: 0,
+        mask: (1 << U) | how::HELP,
+        n: 1,
+    };
     seat.rows = 31;
     for i in 0u8..31 {
         seat.row[usize::from(i)] = Row {
@@ -372,9 +450,11 @@ fn sixty_eight_items_with_delve_and_tappers() {
             ..Row::default()
         };
     }
-    let mut state = State::default();
-    state.field = seat.field;
-    state.yard = seat.yard;
+    let mut state = State {
+        field: seat.field,
+        yard: seat.yard,
+        ..State::default()
+    };
     for t in 0u8..6 {
         assert!(state.add(mana::word(mana::key(0, t, 0), 1)));
         assert!(state.add(mana::word(mana::key(0, t, mana::SNOW), 1)));
@@ -382,14 +462,22 @@ fn sixty_eight_items_with_delve_and_tappers() {
     let mut plain = Vec::new();
     for a in 0u8..6 {
         for b in (a + 1)..6 {
-            plain.push(Plain { key: mana::key(0, 0, 0), mask: (1 << a) | (1 << b), n: 1 });
+            plain.push(Plain {
+                key: mana::key(0, 0, 0),
+                mask: (1 << a) | (1 << b),
+                n: 1,
+            });
         }
     }
     for a in 0u8..6 {
         for b in (a + 1)..6 {
             for c in (b + 1)..6 {
                 if plain.len() < 24 {
-                    plain.push(Plain { key: mana::key(0, 0, 0), mask: (1 << a) | (1 << b) | (1 << c), n: 1 });
+                    plain.push(Plain {
+                        key: mana::key(0, 0, 0),
+                        mask: (1 << a) | (1 << b) | (1 << c),
+                        n: 1,
+                    });
                 }
             }
         }
@@ -397,17 +485,37 @@ fn sixty_eight_items_with_delve_and_tappers() {
     let mut sets = [0u32; 4];
     for i in 0u32..31 {
         let pat = i & 15;
-        for b in 0..4 {
+        for (b, set) in sets.iter_mut().enumerate() {
             if pat >> b & 1 != 0 {
-                sets[b] |= 1 << i;
+                *set |= 1 << i;
             }
         }
     }
     let own = [
-        Own { set: sets[0], from: Zone::Field, n: 0, goes: Goes::Stays },
-        Own { set: sets[1], from: Zone::Field, n: 0, goes: Goes::Stays },
-        Own { set: sets[2], from: Zone::Field, n: 0, goes: Goes::Stays },
-        Own { set: sets[3], from: Zone::Field, n: 15, goes: Goes::Stays },
+        Own {
+            set: sets[0],
+            from: Zone::Field,
+            n: 0,
+            goes: Goes::Stays,
+        },
+        Own {
+            set: sets[1],
+            from: Zone::Field,
+            n: 0,
+            goes: Goes::Stays,
+        },
+        Own {
+            set: sets[2],
+            from: Zone::Field,
+            n: 0,
+            goes: Goes::Stays,
+        },
+        Own {
+            set: sets[3],
+            from: Zone::Field,
+            n: 15,
+            goes: Goes::Stays,
+        },
     ];
     let play = Play {
         total: [1, 1, 1, 1, 1, 1, 1, 1],
@@ -439,9 +547,16 @@ fn thirty_six_and_37_kinds_unpaid() {
     seat.yields = 1;
     seat.add[0].words[0] = mana::word(mana::key(0, C, mana::SNOW), 1);
     seat.rows = 1;
-    seat.row[0] = Row { obj: 0, add: 1, flags: flag::TAP, ..Row::default() };
-    let mut state = State::default();
-    state.field = 1;
+    seat.row[0] = Row {
+        obj: 0,
+        add: 1,
+        flags: flag::TAP,
+        ..Row::default()
+    };
+    let mut state = State {
+        field: 1,
+        ..State::default()
+    };
     for t in 0u8..6 {
         assert!(state.add(mana::word(mana::key(0, t, 0), 1)));
     }
@@ -451,7 +566,11 @@ fn thirty_six_and_37_kinds_unpaid() {
     let mut plain = Vec::new();
     for m in (1u8..64).rev() {
         if m.count_ones() >= 2 && plain.len() < 24 {
-            plain.push(Plain { key: mana::key(0, 0, 0), mask: m, n: 1 });
+            plain.push(Plain {
+                key: mana::key(0, 0, 0),
+                mask: m,
+                n: 1,
+            });
         }
     }
     // Pool alone has 11 units (6 types + 5 snow), total asks 6 snow (needs the row's C-snow!) + 6 non-snow + 0 plain needed:
@@ -474,9 +593,18 @@ fn thirty_six_and_37_kinds_unpaid() {
     assert_eq!(rep, Some(Ok(())));
 
     // Now add 1 more yield with a 37th distinct reach (a 25th multi-color mask) -> Limit(Size)!
-    let m37 = (1u8..64).rev().filter(|m| m.count_ones() >= 2).nth(24).unwrap();
+    let m37 = (1u8..64)
+        .rev()
+        .filter(|m| m.count_ones() >= 2)
+        .nth(24)
+        .unwrap();
     seat.yields = 2;
-    seat.add[1] = Yield { words: [0; 2], key: mana::key(0, 0, 0), mask: m37 | how::EACH, n: 1 };
+    seat.add[1] = Yield {
+        words: [0; 2],
+        key: mana::key(0, 0, 0),
+        mask: m37 | how::EACH,
+        n: 1,
+    };
     let (b, w, _) = run_case(&seat, &state, &play, false);
     assert_eq!(b, Answer::Limit(Why::Size));
     assert_eq!(w, Answer::Limit(Why::Size));
@@ -492,13 +620,25 @@ fn open_helpers() {
     seat.field = 0b11;
     seat.tap_open = 0b01;
     seat.yields = 1;
-    seat.add[0] = Yield { words: [0; 2], key: 0, mask: (1 << W) | how::HELP, n: 1 };
+    seat.add[0] = Yield {
+        words: [0; 2],
+        key: 0,
+        mask: (1 << W) | how::HELP,
+        n: 1,
+    };
     seat.rows = 1;
-    seat.row[0] = Row { obj: 0, add: 1, flags: flag::TAP | flag::OPEN, ..Row::default() };
+    seat.row[0] = Row {
+        obj: 0,
+        add: 1,
+        flags: flag::TAP | flag::OPEN,
+        ..Row::default()
+    };
 
-    let mut state = State::default();
-    state.field = 0b11;
-    state.tapped = 0b01; // already tapped!
+    let mut state = State {
+        field: 0b11,
+        tapped: 0b01, // already tapped!
+        ..State::default()
+    };
     let play = empty_play([1, 0, 0, 0, 0, 0, 0, 0]);
     let (b, w, _) = run_case(&seat, &state, &play, false);
     assert_eq!(b, Answer::No);
@@ -507,7 +647,12 @@ fn open_helpers() {
     // (b) Untapped open helper + closed helper on obj 1 -> Yes!
     state.tapped = 0;
     seat.rows = 2;
-    seat.row[1] = Row { obj: 1, add: 1, flags: flag::TAP, ..Row::default() };
+    seat.row[1] = Row {
+        obj: 1,
+        add: 1,
+        flags: flag::TAP,
+        ..Row::default()
+    };
     let (b, w, rep) = run_case(&seat, &state, &play, false);
     assert_eq!(b, Answer::Yes);
     assert_eq!(w, Answer::Yes);

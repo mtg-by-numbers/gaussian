@@ -9,8 +9,8 @@
 
 use gx_prog::spell::GENERIC;
 
-use super::fit::{Parts, There, WANTS, Want, wants};
 use super::Ask;
+use super::fit::{Parts, There, WANTS, Want, wants};
 use super::unit::{at, bits};
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, OWN, Play, Row, Seat, Set, State, Zone, how};

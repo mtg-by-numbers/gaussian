@@ -189,7 +189,7 @@ struct Paid {
 /// search goes on from there, so the way stands when it ends paid.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Path {
-    last: State,
+    pub last: State,
     units: [u16; KINDS],
     n: u8,
     /// Row, picks, and the types chosen (a bit each).

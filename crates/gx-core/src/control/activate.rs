@@ -108,6 +108,7 @@ pub(crate) use mana_trigger::{paying_mana_ability, top_activate_flags};
 pub(in crate::control) use pay::{own_way, refused};
 pub(in crate::control) use plain::Memo as PlainMemo;
 pub use potential::Left;
+pub(in crate::control) use potential::manatrig::in_play as heard_for_mana;
 pub use potential::plain_ability_word;
 pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield};
 pub(crate) use potential::surely::{Helps, surely, two_stay};

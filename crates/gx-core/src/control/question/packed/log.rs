@@ -324,6 +324,11 @@ impl Log {
         of: (u16, u8),
     ) -> Result<Option<()>, StepError> {
         let mut found = None;
+        // What a trigger adds to it is in the rows alone (CR 106.12a, 605.4a).
+        let (heard, mut rows) = (activate::heard_for_mana(cx)?, Built::NONE);
+        if heard {
+            build(cx, t.seat, true, &mut rows)?;
+        }
         let used = |log: &Self, slot| {
             let mut since = log.recs().iter().skip(first.into());
             since.any(|r| r.slot == slot)
@@ -340,7 +345,11 @@ impl Log {
             if !up || place(t, slot).is_some_and(mine) || used(self, slot) {
                 return Ok(true);
             }
-            let units = plain(cx, t.seat, slot)?;
+            let units = if heard {
+                all_of(&rows, slot)
+            } else {
+                plain(cx, t.seat, slot)?
+            };
             let such = units.iter().any(|u| (u.0, u.1) == of && u.2 != 0);
             found = such.then_some((slot, units));
             Ok(!such)
@@ -401,12 +410,48 @@ impl Log {
     }
 }
 
-/// What the source of plain mana in `slot` adds when it is tapped: key without its type, types, units.
+/// Units of mana: their key without its type, the types each can have, how many.
+type Units = (u16, u8, u8);
+
+/// Puts what one more ability of a source adds beside `out`, what those before it do: they differ in
+/// their type alone.
+fn put(out: &mut [Units; 3], (words, key, mask, n): ([u32; 2], u16, u8, u8)) {
+    let word = |w: u32| {
+        let k = mana::key_of(w);
+        let bare = mana::key(mana::class(k), 0, mana::attr(k));
+        (bare, crate::mana::type_mask(k), mana::count(w) as u8)
+    };
+    // One word alone is a choice of one type: another ability of the source may have the next.
+    let units = match (words, n) {
+        ([w, 0], 0) => [(0, 0, 0), (0, 0, 0), word(w)],
+        ([a, b], _) => [word(a), word(b), (key, mask & !how::BITS, n)],
+    };
+    for (o, u) in out.iter_mut().zip(units) {
+        if u.2 != 0 {
+            *o = (u.0, o.1 | u.1, u.2);
+        }
+    }
+}
+
+/// What the source of plain mana in `slot` adds by its rows in `b`; nothing if they don't tell.
+fn all_of(b: &Built, slot: u16) -> [Units; 3] {
+    let mut out = [(0, 0, 0); 3];
+    let at = place(&b.t, slot);
+    for r in b.t.rows().iter().filter(|r| Some(r.obj) == at) {
+        match b.t.adds(r) {
+            Some(y) if !r.has(flag::OPEN) => put(&mut out, (y.words, y.key, y.mask, y.n)),
+            _ => return [(0, 0, 0); 3],
+        }
+    }
+    out
+}
+
+/// What the source of plain mana in `slot` adds when it is tapped, where no trigger adds to it.
 fn plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-) -> Result<[(u16, u8, u8); 3], StepError> {
+) -> Result<[Units; 3], StepError> {
     let mut out = [(0, 0, 0); 3];
     let mut want = activate::mana_mask(cx, slot)?;
     while want != 0 {
@@ -420,22 +465,7 @@ fn plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(y) = activate::question::adds(cx, (seat, slot), i, true)? else {
             return Ok([(0, 0, 0); 3]);
         };
-        let [a, b] = y.words;
-        let word = |w: u32| {
-            let k = mana::key_of(w);
-            let bare = mana::key(mana::class(k), 0, mana::attr(k));
-            (bare, crate::mana::type_mask(k), mana::count(w) as u8)
-        };
-        // One word alone is a choice of one type: another ability of the source may have the next.
-        let units = match (a, b, y.n) {
-            (w, 0, 0) => [(0, 0, 0), (0, 0, 0), word(w)],
-            _ => [word(a), word(b), (y.key, y.mask, y.n)],
-        };
-        for (o, u) in out.iter_mut().zip(units) {
-            if u.2 != 0 {
-                *o = (u.0, o.1 | u.1, u.2);
-            }
-        }
+        put(&mut out, (y.words, y.key, y.mask, y.n));
     }
     Ok(out)
 }

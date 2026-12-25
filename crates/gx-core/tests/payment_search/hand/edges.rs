@@ -41,8 +41,10 @@ fn free_row_fills_12th_pool_cell() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b11;
+    let mut state = State {
+        field: 0b11,
+        ..State::default()
+    };
     assert!(state.add(w_word(W, 1)));
     assert!(state.add(w_word(G, 1)));
     for c in 1u8..=10 {
@@ -89,8 +91,10 @@ fn free_row_shared_cell_across_objects() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b11;
+    let mut state = State {
+        field: 0b11,
+        ..State::default()
+    };
     state.left[0] = 1;
     assert!(state.add(w_word(W, 1)));
     let play = empty_play([0, 1, 0, 0, 0, 0, 0, 1]);
@@ -132,8 +136,10 @@ fn free_row_how_same_needs_second_color() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b11;
+    let state = State {
+        field: 0b11,
+        ..State::default()
+    };
     let play = empty_play([0, 1, 0, 1, 0, 0, 0, 0]);
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
     assert_eq!(bare, Answer::Yes);
@@ -165,9 +171,11 @@ fn free_row_hurts_when_play_costs_life() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b11;
-    state.life = 2;
+    let state = State {
+        field: 0b11,
+        life: 2,
+        ..State::default()
+    };
     let mut play = empty_play([0, 0, 0, 0, 0, 0, 0, 1]);
     play.life = 2;
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
@@ -187,8 +195,10 @@ fn delve_with_two_yard_own_parts() {
     seat.objs = 3;
     seat.yard = 0b111;
     seat.card = 0b111;
-    let mut state = State::default();
-    state.yard = 0b111;
+    let state = State {
+        yard: 0b111,
+        ..State::default()
+    };
     let own = [
         Own {
             set: 0b110,
@@ -235,9 +245,11 @@ fn pool_full_12_cells_unpayable() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b1;
-    state.life = 1;
+    let mut state = State {
+        field: 0b1,
+        life: 1,
+        ..State::default()
+    };
     for c in 1u8..=12 {
         assert!(state.add(mana::word(restr_key(c, C, mana::GENERIC), 1)));
     }
@@ -282,8 +294,10 @@ fn there_items_overflow_65() {
             ..Row::default()
         };
     }
-    let mut state = State::default();
-    state.field = u32::MAX;
+    let mut state = State {
+        field: u32::MAX,
+        ..State::default()
+    };
     // 12 distinct single-type pool cells (none with GENERIC): 6 non-snow + 6 snow.
     for t in 0u8..6 {
         assert!(state.add(mana::word(mana::key(0, t, 0), 1)));
@@ -319,9 +333,9 @@ fn there_items_overflow_65() {
     let mut sets = [0u32; 4];
     for i in 0u32..32 {
         let pat = i & 15;
-        for b in 0..4 {
+        for (b, set) in sets.iter_mut().enumerate() {
             if pat >> b & 1 != 0 {
-                sets[b] |= 1 << i;
+                *set |= 1 << i;
             }
         }
     }
@@ -396,8 +410,10 @@ fn open_helper_row_ignored() {
         flags: flag::TAP | flag::OPEN,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b1;
+    let state = State {
+        field: 0b1,
+        ..State::default()
+    };
     let play = empty_play([1, 0, 0, 0, 0, 0, 0, 0]);
     let (bare, with_plan, _) = run_case(&seat, &state, &play, false);
     assert!(
@@ -445,8 +461,10 @@ fn limits_never_no() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut st = State::default();
-    st.field = 1;
+    let st = State {
+        field: 1,
+        ..State::default()
+    };
     let (b, w, _) = run_case(&seat, &st, &play, false);
     assert_eq!(b, Answer::Limit(Why::Size));
     assert_eq!(w, Answer::Limit(Why::Size));
@@ -466,8 +484,10 @@ fn limits_never_no() {
         uses: 1,
         ..Row::default()
     };
-    let mut st = State::default();
-    st.field = 1;
+    let mut st = State {
+        field: 1,
+        ..State::default()
+    };
     st.left[0] = 40;
     let play33 = empty_play([33, 0, 0, 0, 0, 0, 0, 0]);
     let (b, w, _) = run_case(&seat, &st, &play33, false);
@@ -508,8 +528,10 @@ fn limits_never_no() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut st = State::default();
-    st.field = 1;
+    let st = State {
+        field: 1,
+        ..State::default()
+    };
     // 24 plain units + 1 row adding 1 unit = 25 units; total asks 25 (needs the row, passes ahead.hope, enters hard()).
     let play_kinds_unpaid = Play {
         total: [5, 4, 4, 4, 4, 4, 0, 0],
@@ -565,8 +587,10 @@ fn kinds_paid_bare_vs_plan() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut st = State::default();
-    st.field = 1;
+    let st = State {
+        field: 1,
+        ..State::default()
+    };
     let play_kinds_paid = Play {
         total: [1, 1, 1, 1, 1, 1, 0, 0],
         admit: 0,
@@ -649,8 +673,10 @@ fn uses_and_positions_limits() {
         uses: 1,
         ..Row::default()
     };
-    let mut st = State::default();
-    st.field = 1;
+    let mut st = State {
+        field: 1,
+        ..State::default()
+    };
     st.left[0] = 22;
     assert!(st.add(w_word(W, 1)));
     assert!(st.add(w_word(U, 1)));
@@ -689,9 +715,11 @@ fn uses_and_positions_limits() {
         };
     }
     seat.cells = 11;
-    let mut st = State::default();
-    st.field = (1 << 11) - 1;
-    st.life = 11;
+    let mut st = State {
+        field: (1 << 11) - 1,
+        life: 11,
+        ..State::default()
+    };
     for i in 0..11 {
         st.left[i] = 1 + (i as u8);
     }

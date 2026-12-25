@@ -15,6 +15,8 @@ mod edges;
 mod full;
 #[path = "hand/late.rs"]
 mod late;
+#[path = "hand/odd.rs"]
+mod odd;
 
 const W: u8 = 0;
 const U: u8 = 1;
@@ -108,8 +110,10 @@ fn leave_field_then_exile_from_yard() {
         flags: (Goes::Away as u8) << flag::PICKED,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b111;
+    let state = State {
+        field: 0b111,
+        ..State::default()
+    };
     let play = empty_play([0, 0, 0, 1, 1, 0, 0, 0]);
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
     assert_eq!(bare, Answer::Yes);
@@ -163,8 +167,10 @@ fn hand_to_yard_cycle_for_delve_and_pick() {
         flags: (Goes::Yard as u8) << flag::PICKED,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b111;
+    let mut state = State {
+        field: 0b111,
+        ..State::default()
+    };
     state.left[0] = 1;
     state.left[1] = 1;
     let mut play = empty_play([1, 1, 1, 0, 0, 0, 0, 1]);
@@ -205,8 +211,10 @@ fn row_uses_two_things_tap_and_pick() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b11;
+    let state = State {
+        field: 0b11,
+        ..State::default()
+    };
     let play = empty_play([0, 0, 0, 1, 2, 0, 0, 0]);
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
     assert_eq!(bare, Answer::Yes);
@@ -241,10 +249,12 @@ fn tap_plus_life_and_energy_cost() {
         flags: flag::TAP | flag::HURTS,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b11;
-    state.life = 2;
-    state.energy = 1;
+    let state = State {
+        field: 0b11,
+        life: 2,
+        energy: 1,
+        ..State::default()
+    };
     let play = empty_play([1, 1, 0, 0, 0, 0, 0, 0]);
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
     assert_eq!(bare, Answer::Yes);
@@ -274,8 +284,10 @@ fn self_funding_loop() {
         uses: 1,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b1;
+    let mut state = State {
+        field: 0b1,
+        ..State::default()
+    };
     state.left[0] = 3;
     assert!(state.add(w_word(W, 1)));
     let play = empty_play([0, 0, 0, 0, 4, 0, 0, 0]);
@@ -309,8 +321,10 @@ fn hybrid_fee_paid_by_either_half() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b1;
+    let mut state = State {
+        field: 0b1,
+        ..State::default()
+    };
     assert!(state.add(mana::word(restr_key(1, U, mana::GENERIC), 1)));
     let mut play = empty_play([0, 0, 0, 1, 0, 0, 0, 0]);
     play.fees[0] = 1 << 1;
@@ -354,8 +368,10 @@ fn how_same_and_how_different() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b11;
+    let state = State {
+        field: 0b11,
+        ..State::default()
+    };
     let play = empty_play([1, 3, 0, 1, 0, 0, 0, 0]);
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
     assert_eq!(bare, Answer::Yes);
@@ -385,8 +401,10 @@ fn how_same_unpayable_split() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b1;
+    let state = State {
+        field: 0b1,
+        ..State::default()
+    };
     let play = empty_play([1, 1, 0, 0, 0, 0, 0, 0]);
     let (bare, with_plan, _) = run_case(&seat, &state, &play, false);
     assert_eq!(bare, Answer::No);
@@ -420,8 +438,10 @@ fn snow_and_restricted_filter_chain() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b11;
+    let state = State {
+        field: 0b11,
+        ..State::default()
+    };
     let mut play = empty_play([0, 0, 0, 0, 0, 0, 1, 0]);
     play.fees[0] = 1 << 1;
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
@@ -447,8 +467,10 @@ fn ahead_net_clamped_at_255() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b1;
+    let state = State {
+        field: 0b1,
+        ..State::default()
+    };
     let play = empty_play([200, 200, 0, 0, 0, 0, 0, 0]);
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
     assert_eq!(bare, Answer::Yes, "ahead.rs clamped Gives::net at 255");
@@ -476,8 +498,10 @@ fn ahead_many_div_uses_on_unlimited_cell() {
         uses: 250,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b1;
+    let mut state = State {
+        field: 0b1,
+        ..State::default()
+    };
     state.left[0] = u8::MAX;
     let play = empty_play([17, 0, 0, 0, 0, 0, 0, 0]);
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
@@ -509,8 +533,10 @@ fn ahead_pick_two_plus_own_away() {
         flags: (Goes::Yard as u8) << flag::PICKED,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b111;
+    let state = State {
+        field: 0b111,
+        ..State::default()
+    };
     let own = [Own {
         set: 0b111,
         from: Zone::Field,
@@ -548,9 +574,11 @@ fn like_one_tapped_one_untapped() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b11;
-    state.tapped = 0b01;
+    let state = State {
+        field: 0b11,
+        tapped: 0b01,
+        ..State::default()
+    };
     let play = empty_play([1, 0, 0, 0, 0, 0, 0, 0]);
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
     assert_eq!(bare, Answer::Yes);
@@ -594,8 +622,10 @@ fn like_one_picked_by_other_cost() {
         flags: (Goes::Yard as u8) << flag::PICKED,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b111;
+    let state = State {
+        field: 0b111,
+        ..State::default()
+    };
     let play = empty_play([1, 1, 0, 0, 0, 0, 0, 0]);
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
     assert_eq!(bare, Answer::Yes);
@@ -627,8 +657,10 @@ fn like_one_needed_by_own_cost() {
         flags: (Goes::Yard as u8) << flag::OWN,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b11;
+    let state = State {
+        field: 0b11,
+        ..State::default()
+    };
     let own = [Own {
         set: 0b01,
         from: Zone::Field,
@@ -667,8 +699,10 @@ fn like_one_gives_snow() {
         flags: flag::TAP,
         ..Row::default()
     };
-    let mut state = State::default();
-    state.field = 0b11;
+    let state = State {
+        field: 0b11,
+        ..State::default()
+    };
     let own = [Own {
         set: 0b11,
         from: Zone::Field,
@@ -677,43 +711,6 @@ fn like_one_gives_snow() {
     }];
     let mut play = empty_play([0, 0, 0, 0, 0, 0, 1, 0]);
     play.own = &own;
-    let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
-    assert_eq!(bare, Answer::Yes);
-    assert_eq!(with_plan, Answer::Yes);
-    assert_eq!(rep, Some(Ok(())));
-}
-
-/// Two objects with private counter cells holding different counts (0 vs 1).
-/// Expected: Yes (valid plan).
-#[test]
-fn like_private_cells_different_counts() {
-    let mut seat = Seat::NONE;
-    seat.key = 1;
-    seat.objs = 2;
-    seat.field = 0b11;
-    seat.yields = 1;
-    seat.add[0].words[0] = w_word(W, 1);
-    seat.cells = 2;
-    seat.rows = 2;
-    seat.row[0] = Row {
-        obj: 0,
-        add: 1,
-        cell: 1,
-        uses: 1,
-        ..Row::default()
-    };
-    seat.row[1] = Row {
-        obj: 1,
-        add: 1,
-        cell: 2,
-        uses: 1,
-        ..Row::default()
-    };
-    let mut state = State::default();
-    state.field = 0b11;
-    state.left[0] = 0;
-    state.left[1] = 1;
-    let play = empty_play([1, 0, 0, 0, 0, 0, 0, 0]);
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
     assert_eq!(bare, Answer::Yes);
     assert_eq!(with_plan, Answer::Yes);

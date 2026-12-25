@@ -52,6 +52,7 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             at: 0,
             ways: 0,
             stands: None,
+            there: true,
             made: 0,
             last: b,
         };
@@ -127,6 +128,8 @@ struct Steps<'c, 'a, 'e, J, L: ?Sized, G: GameStore, C> {
     /// How many ways the open step has that was made last, as far as they are known.
     ways: u32,
     stands: Option<Guard>,
+    /// Whether the game is at the end of the way `at`, and not where a later try left it.
+    there: bool,
     made: u32,
     /// The board that stands, as the search has it.
     last: Board,
@@ -198,6 +201,11 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '
             return Ok(Made::NoWay);
         }
         let mut log = self.way.get(self.at).copied().unwrap_or(Log::NONE);
+        // The sources of plain mana are looked for on the board of `from`.
+        if !self.there && path.1.iter().any(|u| u.from != 0) {
+            self.run(&log)?;
+        }
+        self.there = false;
         if log.add(self.cx, from, path, Some(way))?.is_none() {
             return Ok(Made::Unseen);
         }
@@ -219,6 +227,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Steps<'_, '
         };
         *at = log;
         self.at += 1;
+        self.there = true;
         self.last = *to;
         Ok(Made::Yes)
     }
@@ -233,6 +242,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Real
 
     fn back(&mut self) {
         self.at = self.at.saturating_sub(1);
+        self.there = false;
     }
 }
 
@@ -309,6 +319,7 @@ fn ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if rec.plain {
         cx.pull(ViewId::Chars)?;
         let mut want = activate::mana_mask(cx, rec.slot)?;
+        let mut other = None;
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
@@ -319,16 +330,22 @@ fn ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if ready && y.is_some_and(|y| types(y) & ty != 0) {
                 return Ok(Some(i));
             }
+            other = other.or(ready.then_some(i));
         }
-        return Ok(None);
+        // The type may be that of what a trigger adds to it (CR 106.12a).
+        return Ok(other);
     }
     if rec.mask.count_ones() < 2 {
         return Ok(Some(rec.ability));
     }
-    let y = activate::question::adds(cx, (seat, rec.slot), rec.ability, true)?;
-    let one = y.map(types).is_some_and(u8::is_power_of_two);
     let before = (rec.mask & (ty - 1)).count_ones() as u8;
-    Ok(Some(rec.ability + if one { before } else { 0 }))
+    let mut adds = |i| activate::question::adds(cx, (seat, rec.slot), i, true);
+    let one = adds(rec.ability)?
+        .map(types)
+        .is_some_and(u8::is_power_of_two);
+    // Else the choice is a trigger's (CR 106.12a), and the row is one ability.
+    let each = one && adds(rec.ability + before)?.map(types) == Some(ty);
+    Ok(Some(rec.ability + if each { before } else { 0 }))
 }
 
 /// How one step answers what it asks.
@@ -392,6 +409,18 @@ impl<'r> Says<'r> {
             }
         } else if top.pc == activate::stage::PAY && top.kind == FrameKind::Activate {
             return spends(cx, top, list, self.log.pays(self.i));
+        } else if self.rec.way.is_none() && of.is_some_and(|f| f.pc == activate::stage::FOR_MANA) {
+            // A trigger that hears the tap asks for the type of its mana (CR 605.4a).
+            let mut words = [0; mana::TYPES];
+            let types = (0..mana::TYPES as u8).filter(|t| self.rec.mask >> t & 1 != 0);
+            for (w, t) in words.iter_mut().zip(types) {
+                *w = mana::word(mana::key(0, t, 0), 1);
+            }
+            let n = self.rec.mask.count_ones() as usize;
+            let same = n == list.len();
+            return Ok(same
+                .then(|| self.colour(words.get(..n).unwrap_or(&[]), list))
+                .flatten());
         } else if let Some(f) = of
             && (self.rec.way.is_none() || self.rec.mask.count_ones() > 1)
             && let Some((_, words, n)) = unit_pick::words(cx, f)

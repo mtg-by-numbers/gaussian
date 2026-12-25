@@ -19,9 +19,9 @@ use crate::payment::board::Board;
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, Own, Row, Seat, Set, Yield as Adds, Zone, flag, how};
 use activate::rows::{Built, build};
-use steady::by;
 use gx_prog::part::Does;
 use gx_prog::spell::FlexPip;
+use steady::by;
 
 #[cfg(debug_assertions)]
 pub mod held;

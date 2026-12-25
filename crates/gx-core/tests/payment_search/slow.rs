@@ -285,7 +285,9 @@ impl Try<'_> {
         }
         out.extend(next.drain(..).map(|q| (q, begun.clone())));
         // With its source there it could as well be begun only now.
-        let Some((&i, rest)) = begun.split_last() else { return };
+        let Some((&i, rest)) = begun.split_last() else {
+            return;
+        };
         let r = &seat.rows()[usize::from(i)];
         if s.field >> r.obj & 1 != 0 || !affords(seat, r, s) {
             return;

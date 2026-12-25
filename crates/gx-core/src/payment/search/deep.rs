@@ -9,12 +9,12 @@
 
 use gx_state::event::mana;
 
-use super::unit::at;
+use super::unit::{at, mask_of};
 use super::{Ahead, Answer, Ask, End, Pos, SEEN, Search, Told, Turn, Why, hard, search, split};
 use crate::payment::board::Board;
-use crate::payment::search::plan::Plan;
+use crate::payment::search::plan::{Plan, Use};
 use crate::payment::step::bit;
-use crate::payment::table::{Made, Real, Row, Seat, State};
+use crate::payment::table::{Made, PLAIN, Real, Row, Seat, State, flag};
 
 /// Real steps of a question.
 pub const REALS: u8 = 32;
@@ -71,8 +71,9 @@ fn deep(ask: &Ask, plan: &mut Plan, run: &mut Run, seen: &mut [u64]) -> Answer {
 
 /// Whether an ability of `from` that can be begun before the step and be paid for after it
 /// ([`Seat::begun`]) is not the same in `to`: its source may have left, or not have it any more, or its
-/// cost may be another one. The search does not know its row there.
-fn lost_row(from: &Ask, to: &Board) -> bool {
+/// cost may be another one. The search does not know its row there. One that has no use left at `s`, before
+/// the step, is not missed.
+fn lost_row(from: &Ask, s: &State, to: &Board) -> bool {
     let there = |t: &Seat, s: &State, r: &Row| t.field & s.field & bit(r.obj) != 0;
     let like = |r: &Row, q: &Row| {
         let same = Row {
@@ -88,17 +89,67 @@ fn lost_row(from: &Ask, to: &Board) -> bool {
             && from.seat.costs(r) == to.seat.costs(q)
             && there(&to.seat, &to.state, q)
     };
-    let mut rows = from.seat.rows().iter().filter(|r| from.seat.begun(r));
-    rows.any(|r| {
-        there(from.seat, from.state, r) && !to.seat.rows().iter().any(|q| like(r, q))
-    })
+    let left = |r: &Row| {
+        let cell = usize::from(r.cell)
+            .checked_sub(1)
+            .filter(|_| !r.has(flag::ENERGY));
+        cell.is_none_or(|i| at(&s.left, i) >= r.uses)
+    };
+    let mut rows = from
+        .seat
+        .rows()
+        .iter()
+        .filter(|r| from.seat.begun(r) && left(r));
+    rows.any(|r| there(from.seat, from.state, r) && !to.seat.rows().iter().any(|q| like(r, q)))
 }
 
-/// How much mana of the pool and of plain sources is there on `b`.
-fn units(b: &Board) -> u32 {
-    let pool: u32 = b.state.pool.iter().map(|&c| u32::from(mana::count(c))).sum();
-    let plain = b.plain.iter().zip(&b.state.spent).take(b.plains.into());
-    pool + plain.map(|(p, &n)| u32::from(p.n.saturating_sub(n))).sum::<u32>()
+/// The mana of the pool and of plain sources on a board: key without its type, the types a unit can
+/// have, how many.
+#[derive(Clone, Copy)]
+struct Stock {
+    kind: [(u16, u8, u16); mana::CELLS + PLAIN],
+    n: usize,
+}
+
+impl Stock {
+    fn of(b: &Board) -> Self {
+        let mut all = Self {
+            kind: [(0, 0, 0); mana::CELLS + PLAIN],
+            n: 0,
+        };
+        for &c in &b.state.pool {
+            let k = mana::key_of(c);
+            let bare = mana::key(mana::class(k), 0, mana::attr(k));
+            all.put(bare, mask_of(c), mana::count(c));
+        }
+        let plain = b.plain.iter().zip(&b.state.spent).take(b.plains.into());
+        for (p, &spent) in plain {
+            all.put(p.key, p.mask, p.n.saturating_sub(spent).into());
+        }
+        all
+    }
+
+    fn put(&mut self, key: u16, mask: u8, n: u16) {
+        if n == 0 {
+            return;
+        }
+        let same = |k: &(u16, u8, u16)| (k.0, k.1) == (key, mask);
+        let mine = self.kind.iter().take(self.n).position(same);
+        if let Some(k) = self.kind.get_mut(mine.unwrap_or(self.n)) {
+            *k = (key, mask, k.2 + n);
+            self.n += usize::from(mine.is_none());
+        }
+    }
+
+    fn units(&self) -> u32 {
+        self.kind.iter().map(|k| u32::from(k.2)).sum()
+    }
+
+    /// Whether `to` is the same mana.
+    fn same(&self, to: &Self) -> bool {
+        let mut mine = self.kind.iter().take(self.n);
+        self.units() == to.units() && mine.all(|k| to.kind.contains(k))
+    }
 }
 
 impl Search<'_, '_> {
@@ -141,9 +192,9 @@ impl Search<'_, '_> {
     }
 
     /// Makes the way `path` to an open step and the step in its `way`-th way, and searches on from
-    /// there. `there`: how much mana there is then. `again`: that is known of the step without the plain
-    /// mana that `path` makes before it; as much mana with it is the same board.
-    fn go_on(&mut self, path: &Plan, way: u16, (again, there): (bool, &mut Option<u32>)) -> Came {
+    /// there. `there`: the mana that is there then. `again`: that is known of the step without the plain
+    /// mana that `path` makes before it; the same mana with it is the same board.
+    fn go_on(&mut self, path: &Plan, way: u16, (again, there): (bool, &mut Option<Stock>)) -> Came {
         let (Some(run), Some(out)) = (self.run.as_deref_mut(), self.out.as_deref_mut()) else {
             return Came::Stops;
         };
@@ -159,15 +210,19 @@ impl Search<'_, '_> {
             return Came::Stops;
         }
         run.left -= 1;
-        let had = there.replace(units(&to)).unwrap_or(0);
+        let floats = path.uses().iter().filter(|u| u.at == Use::FLOAT);
+        let units: u16 = floats.map(|u| mana::count(u.word)).sum();
+        let now = Stock::of(&to);
+        let had = there.replace(now);
         match made {
-            Made::Yes if again && *there <= Some(had) => {
-                // With less the step is another one: nobody knows what it takes away.
-                if *there < Some(had) {
-                    self.why = self.why.or(Some(Why::Open));
-                }
+            Made::Yes if had.is_some_and(|h| h.same(&now)) => {
                 run.real.back();
                 return Came::Not;
+            }
+            // To make a part of it before is a way too, and one that is not tried; and with less mana the
+            // step is another one, so that nobody knows what it takes away.
+            Made::Yes if had.is_some_and(|h| units > 1 || now.units() < h.units()) => {
+                self.why = self.why.or(Some(Why::Open));
             }
             Made::Yes => {}
             Made::Fails if !again => {
@@ -191,7 +246,9 @@ impl Search<'_, '_> {
                 self.beyond = true;
                 return Came::Paid;
             }
-            Answer::No if lost_row(self.ask, &to) => self.why = self.why.or(Some(Why::Open)),
+            Answer::No if lost_row(self.ask, &self.path.last, &to) => {
+                self.why = self.why.or(Some(Why::Open))
+            }
             Answer::No => {}
             Answer::Limit(w) => self.why = self.why.or(Some(w)),
         }
