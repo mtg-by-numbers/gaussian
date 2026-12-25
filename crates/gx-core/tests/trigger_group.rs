@@ -655,6 +655,59 @@ fn a_live_batch_trigger_acts_on_entering_members() {
     assert_eq!(w.pools_empty(), (true, true, true));
 }
 
+/// Three triggers wait for the same creatures, which leave at once (CR 603.2c, 608.2h): each creature
+/// counts once towards the 64 that one batch can hold, each trigger keeps every one of them, and undo
+/// gives back every byte. 65 are a counted stall that writes nothing.
+#[test]
+fn members_that_leave_at_once_count_once_for_all_triggers() {
+    let book = Book::new();
+    let bf = zone::battlefield(n4::N);
+    for (n, on_stack) in [(64, true), (64, false), (65, true)] {
+        let mut w = World::<Undo, ()>::new(9, &book, ());
+        let (s0, _) = w.main1();
+        for _ in 0..3 {
+            w.spawn(s0, WATCH_ENTERS, bf, false);
+        }
+        let yard = zone::graveyard(usize::from(s0));
+        let cards: Vec<ObjRef> = (0..n).map(|_| w.spawn(s0, VOLE, yard, false)).collect();
+        let to = pack_dest(bf, Pos::Bottom);
+        let enter = |o: &ObjRef| Event::zone_move(0, o.to_u32(), to, Cause::Effect);
+        w.act_evs(&cards.iter().map(enter).collect::<Vec<_>>())
+            .expect("they enter");
+        assert_eq!(w.pending_count(), 3);
+        if on_stack {
+            w.put_pending_on_stack();
+        }
+        let now = |c: &ObjRef| ObjRef {
+            slot: c.slot,
+            incarnation: w.g.slots[usize::from(c.slot)].incarnation,
+        };
+        let there: Vec<ObjRef> = cards.iter().map(now).collect();
+        let snap = *w.g;
+        let mark = open_mark::<Undo, (), St>(&mut *w.g, &()).unwrap();
+        let left = w.destroy_all(&there);
+        assert_eq!(left.is_ok(), n == 64, "{left:?}");
+        if left.is_ok() {
+            // The three runs name records now, the same ones: no live creature, `n` in all.
+            let used = |i: &usize| !zone::bit(&w.g.targets_free, *i);
+            let runs = (0..w.g.targets.len()).filter(used).map(|i| w.g.targets[i]);
+            let mut rows: Vec<u16> = runs
+                .map(|t| (t.incarnation == 0).then_some(t.slot).unwrap())
+                .collect();
+            assert_eq!(rows.len(), 3 * n);
+            rows.sort_unstable();
+            rows.dedup();
+            assert_eq!(rows.len(), n);
+        }
+        let mut keeps = [Event::ZERO; 16];
+        rollback::<Undo, (), St>(&mut *w.g, &mut *w.d, &mut (), mark, &mut keeps, &[]).unwrap();
+        assert!(
+            *w.g == snap,
+            "undo, {n} creatures, on the stack: {on_stack}"
+        );
+    }
+}
+
 /// A group of 32 and larger ones (CR 603.2c, 608.2c): every member is there, and its last
 /// known information, and the pools are empty again afterwards.
 #[test]
@@ -728,7 +781,10 @@ fn groups_of_40_are_copied_undone_and_replayed() {
     };
     let (a, b) = (run(usize::from(top)), run(to.unwrap()));
     assert_eq!((a.1, b.1), (40, 40));
-    assert!(a.0 + 40 <= b.0 || b.0 + 40 <= a.0, "each has its own entries");
+    assert!(
+        a.0 + 40 <= b.0 || b.0 + 40 <= a.0,
+        "each has its own entries"
+    );
     let _ = w.drain_stack(dec);
     assert_eq!(w.g.seats[usize::from(s0)].life, 20 + 2 * 480);
     assert_eq!(w.pools_empty(), (true, true, true));

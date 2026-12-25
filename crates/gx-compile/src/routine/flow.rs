@@ -601,7 +601,7 @@ fn drawn_not_test(x: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<St
 /// [`fold`] does: `TEST` returns 0 for a dead or gone object regardless of the
 /// filter (CR 603.4, 608.2b), whereas a trailing `EQ r, r, #0` would flip 0 to
 /// 1. Other `Not` shapes keep the `EQ` path.
-fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(match k {
         // CR 508.1, 508.4: "if you attacked this turn".
         C::Compare(l, op, r) if super::m1p::raid::is_history(l) => {
@@ -688,6 +688,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::HighestAmong(p, f) => super::players::highest(*p, f, c, t)?,
         // CR 726.2, 726.3, 702.179e, 608.2c: seat-valued designation checks.
         C::Monarch(p) => seat_prop(p, prop::MONARCH, t)?,
+        C::CitysBlessing(p) => seat_prop(p, prop::CITYS_BLESSING, t)?,
         C::MaxSpeed(p) => seat_prop(p, prop::MAX_SPEED, t)?,
         C::AttacksEnchanted(p) => seat_prop(p, prop::ATTACKS_ENCHANTED, t)?,
         // CR 732.1: the game's designation, read as the instruction runs.

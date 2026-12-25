@@ -1,0 +1,45 @@
+# Four seats. A real sorcery (Oracle id e0d221da-16cd-4399-830f-eecc9a0912eb) gains
+# control of all artifacts the caster's opponents control until end of turn and untaps
+# them. The set is fixed as the effect begins (CR 608.2h, 611.2c), so the artifacts untap
+# although no opponent controls them any more. The caster's own artifact and an opponent's
+# creature that is no artifact stay tapped.
+scenario a-real-spell-untaps-the-artifacts-it-took-control-of
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer control untap
+def "Seize the Works" oracle e0d221da-16cd-4399-830f-eecc9a0912eb
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Relic Stone" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Tin Walker" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+
+[setup]
+card p1 hand "Seize the Works" as @x
+card p1 battlefield "Tin Walker" as @mine tapped
+card p2 battlefield "Tin Walker" as @t tapped
+card p3 battlefield "Relic Stone" as @r tapped
+card p3 battlefield "Moss Bear" as @b tapped
+mana p1 {2}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @t p1
+controller @r p1
+controller @b p3
+untapped @t
+untapped @r
+tapped @mine
+tapped @b

@@ -100,6 +100,8 @@ pub const MECHANICS: &[&str] = &[
     "Banding",
     "Dredge",
     "SpliceOnto",
+    "Ascend",
+    "Exploit",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -648,6 +650,11 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // CR 702.89a: umbra armor — if enchanted permanent would be destroyed,
         // instead remove all damage marked on it and destroy this Aura.
         "UmbraArmor" => unit_repl(x, Repl::UmbraArmor, &refused),
+        // CR 702.131b: a permanent's ascend is a static ability with no change
+        // of its own; the engine hands out the blessing.
+        "Ascend" => unit::ascend(x, &refused),
+        // CR 702.110a: "when this enters, you may sacrifice a creature".
+        "Exploit" => unit::exploit(x, &refused),
         _ => match plain_keyword(name) {
             Some(k) => unit_keyword(x, k, &refused),
             None => kw2::echo::mechanic(name, x).unwrap_or_else(|| Err(refused())),

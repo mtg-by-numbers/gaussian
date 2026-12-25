@@ -1,0 +1,79 @@
+# Four seats. A real creature (Oracle id 65bc4f8a-3226-4648-862b-3f62736ff1ae) enters:
+# each player may discard a card, then each player who did may search their library for a
+# basic land card. The first and the last player discard, the second declines and the
+# third has no card. The players choose in turn order before any card moves (CR 101.4),
+# and only the two who discarded are asked to search (CR 608.2c).
+scenario a-real-creature-lets-only-the-players-who-discarded-search
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer players
+def "Trail Scout" oracle 65bc4f8a-3226-4648-862b-3f62736ff1ae
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Trail Scout" as @x
+tape shuffle p1 8 7 6 5 4 3 2 1
+card p1 hand "Moss Bear" as @h10
+card p2 hand "Moss Bear" as @h20
+card p4 hand "Moss Bear" as @h40
+card p4 hand "Moss Bear" as @h41
+card p1 library "Plain Forest" as @f1
+card p2 library "Plain Forest" as @f2
+card p3 library "Plain Forest" as @f3
+card p4 library "Plain Forest" as @f4
+mana p1 {1}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @h10
+
+[expect]
+decision p2 choose
+zone @h10 hand
+
+[actions]
+p2 choose done
+p4 choose @h41
+
+[expect]
+zone @h10 graveyard
+zone @h20 hand
+zone @h41 graveyard
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @f1
+
+[expect]
+decision p4 choose
+zone @f1 library
+
+[actions]
+p4 choose no
+
+[expect]
+zone @f1 hand
+zone @f2 library
+zone @f4 library
+count p1 hand 1
+count p2 hand 1
+count p3 hand 0
+count p4 hand 1

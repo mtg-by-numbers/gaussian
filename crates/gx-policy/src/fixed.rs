@@ -30,9 +30,10 @@
 //! The payment rule: a mana ability with a mana cost that does not tap is
 //! listed again in the window that pays its own cost, and taking it there
 //! (CR 605.3a) nests for ever, so the policy remembers the mana option codes
-//! it took since the last decision that was not a choose listing a mana
-//! option and takes the first one not among them (a full memory of 16
-//! records no more and still skips those 16). A choose that lists `abandon`
+//! it took since the last decision that was not a choose and takes the first
+//! one not among them (a full memory of 16 records no more and still skips
+//! those 16). A choose inside the payment, such as the colour that the ability
+//! adds, does not end it: "{1}: add one mana" would nest for ever there too. A choose that lists `abandon`
 //! is one the engine found unpayable (CR 601.2g): the policy takes it
 //! (CR 601.2h) and casts nothing more that turn.
 //!
@@ -81,8 +82,7 @@ struct Memory {
     land_turn: u32,
     /// The turn and the activations made in it.
     acts: (u32, u32),
-    /// Mana option codes taken since the last decision that was not a mana
-    /// window.
+    /// Mana option codes taken since the last decision that was not a choose.
     taken: [u32; TAKEN],
     /// How many of `taken` are used.
     n: u8,
@@ -287,8 +287,7 @@ impl Policy for Fixed {
     }
 
     fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, _cx: &Ctx) -> u16 {
-        let window = p.kind == DecisionKind::Choose && first(p, class::MANA).is_some();
-        if !window {
+        if p.kind != DecisionKind::Choose {
             self.m.n = 0;
         }
         let i = match p.kind {

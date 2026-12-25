@@ -1,0 +1,45 @@
+# Four seats. A real sorcery (Oracle id 59925461-99f5-4217-8343-49c9b1ce24c1) is cast for
+# its overload cost: each noncreature artifact its controller controls becomes a 0/0
+# artifact creature and gets four +1/+1 counters. The set is fixed as the first effect
+# begins (CR 611.2c), so the counters go to the two artifacts it changed, which are
+# creatures by then, and not to an artifact that already was one or to an opponent's.
+scenario a-real-overloaded-spell-puts-counters-on-each-artifact-it-changed
+cites 611.2c
+source cr-rule 611.2c
+seats 4
+format commander
+tag oracle multiplayer overload counters
+def "Wake the Relics" oracle 59925461-99f5-4217-8343-49c9b1ce24c1
+def "Relic Stone" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Tin Walker" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+
+[setup]
+card p1 hand "Wake the Relics" as @x
+card p1 battlefield "Relic Stone" as @r tapped
+card p1 battlefield "Relic Stone" as @s tapped
+card p1 battlefield "Tin Walker" as @b
+card p2 battlefield "Relic Stone" as @o
+mana p1 {4}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @r 4 4
+stats @s 4 4
+counter @r +1/+1 4
+counter @s +1/+1 4
+counter @b +1/+1 0
+stats @b 2 2
+counter @o +1/+1 0

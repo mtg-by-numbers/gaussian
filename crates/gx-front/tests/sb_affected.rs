@@ -2,13 +2,14 @@
 //! `SetTapped { Affected(r), tapped: false }` names the objects the earlier
 //! `CreateContinuousEffect` with result `r` affected, so it lowers to
 //! `Effect::Untap` of that effect's own set. A reference to an instruction
-//! that is not such an effect, or to an effect that changes control, keeps
-//! the `ObjectSet::Affected` refusal.
+//! that is not such an effect keeps the `ObjectSet::Affected` refusal; after one
+//! that changes control the untap names the group itself (`ObjSet::Affected`).
 
 gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
 use gx_front::ir::effect::{Effect, Recipient};
+use gx_front::ir::filter::ObjSet;
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
@@ -30,8 +31,7 @@ fn with_filter(filter: &str, change: &str, result: u32) -> String {
 }
 
 const PUMP: &str = r#"{"kind":"Pump","args":{"power":{"kind":"Constant","args":2},"toughness":{"kind":"Constant","args":2}}}"#;
-const CONTROL: &str =
-    r#"{"kind":"SetController","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+const CONTROL: &str = r#"{"kind":"SetController","args":{"kind":"AbilityController"}}"#;
 
 /// "Untap them": the objects of the effect with result `r`.
 fn untap(r: u32) -> String {
@@ -87,21 +87,28 @@ fn a_reference_to_another_result_refuses() {
     assert!(r.is_err(), "refuses: {r:?}");
 }
 
-/// A set whose membership the effect itself moves (control) keeps the refusal.
-#[test]
-fn a_control_change_refuses() {
-    let r = effects(&[pump(CONTROL, 0), untap(0)]);
-    assert!(r.is_err(), "refuses: {r:?}");
+/// Whether the untap names the group the first effect took (`lanes::affected_set`)
+/// instead of its description again.
+fn kept(es: &[Effect]) -> bool {
+    matches!(es, [Effect::Continuous(_), Effect::Untap(ObjSet::Affected(0))])
 }
 
-/// A first that sets what its own filter reads keeps the refusal ("green creatures
+/// A set whose membership the effect itself moves (control) is the group fixed as the
+/// effect began (CR 611.2c).
+#[test]
+fn a_control_change_keeps_the_group() {
+    let r = effects(&[pump(CONTROL, 0), untap(0)]).expect("lowers");
+    assert!(kept(&r), "the group: {r:?}");
+}
+
+/// A first that sets what its own filter reads is not read again by its description ("green creatures
 /// become black", "each creature becomes an artifact"; CR 613.1d, 613.1e, 608.2c);
 /// one that only adds does not; a colour change leaves a subtype test alone.
 #[test]
-fn a_change_of_what_the_filter_reads_keeps_the_refusal() {
+fn a_change_of_what_the_filter_reads_keeps_the_group() {
     let t = |kind: &str, test: &str, change: &str| {
         let f = format!(r#"{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Creature"}},{{"kind":"{kind}","args":"{test}"}}]}}"#);
-        effects(&[with_filter(&f, change, 0), untap(0)]).is_ok()
+        !kept(&effects(&[with_filter(&f, change, 0), untap(0)]).expect("lowers"))
     };
     let set = |k: &str, a: &str, mode: &str| format!(r#"{{"kind":"{k}","args":{a}{mode}}}"#);
     let colours = |m: &str| format!(r#"{{"kind":"Colors","args":{{"mode":"{m}","colors":["Black"]}}}}"#);

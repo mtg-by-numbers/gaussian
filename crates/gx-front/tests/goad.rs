@@ -214,7 +214,9 @@ fn real_cards_with_a_set_goad_lower() {
     assert!(matches!(g.on, Recipient::Objects(_)), "{:?}", g.on);
     assert_eq!(n.on, g.on, "the same fixed group, never live");
     for id in ["e0d221da-16cd-4399-830f-eecc9a0912eb", "acca2128-6ebb-48a5-a6a2-1bc5e4aa86ce"] {
-        assert!(card(id).is_none(), "{id} stays refused");
+        // CR 611.2c: "those permanents" after a change of control are the group it took.
+        let c = card(id).unwrap_or_else(|| panic!("{id} lowers"));
+        assert!(format!("{:?}", c.abilities).contains("Untap(Affected(0))"), "{id}");
     }
 }
 

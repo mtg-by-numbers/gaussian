@@ -610,9 +610,8 @@ pub fn position<D: Buffer + ?Sized>(
     let pools = any(&[Id::Pool]) && mem[STEP] != 0 && (mem[TURN], mem[STEP]) != step;
     if pools && !prog.has_retain_mana() {
         for (s, seat) in r.seats.iter().enumerate() {
-            let stays = |c: u32| {
-                c == 0 || mana::class(mana::key_of(c)) == gx_prog::mana_rider::PERSIST_CLASS
-            };
+            let stays =
+                |c: u32| c == 0 || gx_prog::mana_rider::persists(mana::class(mana::key_of(c)));
             if !(0..mana::CELLS).all(|i| stays(mana::cell(&seat.mana_pool, i))) {
                 note(Id::Pool, 1, s as u32);
             }
