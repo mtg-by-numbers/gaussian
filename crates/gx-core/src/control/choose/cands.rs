@@ -16,6 +16,22 @@ pub(crate) fn picked_slot<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool 
     byte(g, at + SET + i / 8) & (1 << (i % 8)) != 0
 }
 
+/// The first slot from `from` on in the pick set of the frame at `at`. A set holds few picks of many slots, so a
+/// delivery reads it a byte at a time; out of line, so that the scan keeps its registers whatever its callers do.
+#[inline(never)]
+pub(super) fn next_picked<G: EmitStore>(g: &mut G, at: usize, from: usize) -> Option<usize> {
+    let r = g.regions();
+    let set = r.frames.get(at + SET..)?.get(..r.slots.len() / 8)?;
+    let (mut b, mut mask) = (from / 8, 0xFFu8 << (from % 8));
+    loop {
+        let bits = *set.get(b)? & mask;
+        if bits != 0 {
+            return Some(b * 8 + bits.trailing_zeros() as usize);
+        }
+        (b, mask) = (b + 1, 0xFF);
+    }
+}
+
 /// Whether slot `i` is a candidate of `k` for `seat`: in its hand, or a
 /// permanent it controls that is phased in (CR 702.26b). The controller is
 /// layer 2's, from `chars` (`v`, pulled by the caller; D12, CR 613.1b).

@@ -277,6 +277,16 @@ pub fn leave_rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if !owed(cx) || cx.g.regions().control.flags & DECISION_PENDING != 0 {
         return Ok(false);
     }
+    land(cx)
+}
+
+/// [`leave_rest`] while a rest is owed. Out of line: the step loop tests [`owed`] at every step, and a
+/// departure's batches inside that loop would take its registers.
+#[cold]
+#[inline(never)]
+fn land<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<bool, StepError> {
     if cx.top().is_none_or(|t| t.kind == FrameKind::Replace) {
         return Ok(false);
     }
