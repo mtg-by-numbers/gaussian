@@ -3,12 +3,13 @@
 //!
 //! [`table`] holds the records and says what every field means: the rows of a seat, the position a
 //! search moves on, the play to be paid. [`step`] is what one step changes, [`search`] whether and how
-//! it can be paid. The builder of the rows
-//! is `control::activate::rows`; a step the records do not hold is made by the rules code itself
-//! (`control::real`). Nothing here reads a store.
+//! it can be paid; [`board`] is a question with all that it borrows. The builder of the rows is
+//! `control::activate::rows`, the play is read by `control::question::packed`, and a step the records
+//! do not hold is made there by the rules code itself. Nothing here reads a store.
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
+pub mod board;
 pub mod search;
 pub mod step;
 pub mod table;

@@ -123,10 +123,11 @@ impl<'a> End<'a> {
         there.covers(&self.want, u16::MAX, |_| 0)
     }
 
-    /// Whether the life and the energy of its own cost are there (CR 119.4).
+    /// Whether the life and the energy of its own cost are there (CR 119.4), and what it keeps.
     pub fn owed(&self, s: &State) -> bool {
         let life = i32::from(self.play.life);
-        (life == 0 || s.life >= life) && s.energy >= self.play.energy
+        let kept = self.play.keep & !s.field == 0;
+        (life == 0 || s.life >= life) && s.energy >= self.play.energy && kept
     }
 }
 

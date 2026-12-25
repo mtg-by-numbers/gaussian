@@ -14,6 +14,8 @@ use gx_core::payment::search::{Answer, Plan, Why, search};
 
 #[path = "payment_search/deal.rs"]
 mod deal;
+#[path = "payment_search/open.rs"]
+mod open;
 #[path = "payment_search/replay.rs"]
 mod replay;
 #[path = "payment_search/slow.rs"]
@@ -130,4 +132,41 @@ fn it_finds_what_was_played() {
     );
     let n = n as u32;
     assert!(yes > n / 2 && searched > n / 4 && stopped <= n / 100 && idles <= n / 1_000);
+}
+
+/// Tables of which some steps are not in the records, but made by [`open::Rules`], which knows them:
+/// what is said is what the slow search says of the whole table, or a limit.
+#[test]
+fn it_goes_on_after_steps_that_the_records_do_not_hold() {
+    let (first, n) = (number("GX_PAY_SEED", 0), number("GX_PAY_TABLES", 4_000));
+    // Paid, not, a limit; those with steps made by the rules, and paid after one.
+    let mut seen = [0u32; 5];
+    for seed in first..first + n {
+        let (t, marks) = open::deal(seed);
+        let Some(truth) = truth(&t) else { continue };
+        let said = open::ask(&t, marks);
+        if let Some(e) = open::wrong(truth, &said) {
+            let bad = |t: &Table| {
+                let truth = self::truth(t);
+                truth.is_some_and(|s| open::wrong(s, &open::ask(t, marks)).is_some())
+            };
+            let t = if bad(&t) { t.least(bad) } else { t };
+            panic!("table {seed}: {e}\n{marks:x?}\nleast: {:?}\n{t}", self::truth(&t));
+        }
+        let place = match said.told.answer {
+            Answer::Yes => 0,
+            Answer::No => 1,
+            Answer::Limit(_) => 2,
+        };
+        seen[place] += 1;
+        seen[3] += u32::from(said.made != 0);
+        seen[4] += u32::from(said.stands != 0);
+    }
+    let [yes, no, limit, made, after] = seen;
+    println!(
+        "{n} tables: {yes} paid, {no} not, {limit} at a limit; {made} with real steps, {after} paid \
+         after one"
+    );
+    let n = n as u32;
+    assert!(yes > n / 5 && no > n / 5 && limit < n / 20 && made > n / 5 && after > n / 50);
 }

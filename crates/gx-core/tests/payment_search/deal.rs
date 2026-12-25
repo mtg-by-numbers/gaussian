@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use gx_core::payment::board::Board;
 use gx_core::payment::search::Ask;
 use gx_core::payment::table::{
     FEES, Fee, Goes, Own, Plain, Play, Row, Seat, State, Yield, Zone, flag, how,
@@ -14,16 +15,18 @@ use super::slow;
 /// A question that owns its parts.
 #[derive(Clone)]
 pub struct Table {
-    seat: Seat,
-    state: State,
+    pub seat: Seat,
+    pub state: State,
     total: Pips,
     admit: u128,
     fees: [u128; FEES],
-    plain: Vec<Plain>,
+    pub plain: Vec<Plain>,
     life: u16,
     energy: u16,
     own: Vec<Own>,
     delve: u32,
+    help: u64,
+    keep: u32,
     taps_only: bool,
 }
 
@@ -89,7 +92,62 @@ impl Table {
             energy: self.energy,
             own: &self.own,
             delve: self.delve,
+            help: self.help,
+            keep: self.keep,
         }
+    }
+
+    /// It as a board.
+    pub fn board(&self) -> Board {
+        let mut b = Board {
+            seat: self.seat,
+            state: self.state,
+            total: self.total,
+            admit: self.admit,
+            fees: self.fees,
+            plains: self.plain.len() as u8,
+            life: self.life,
+            energy: self.energy,
+            owns: self.own.len() as u8,
+            delve: self.delve,
+            help: self.help,
+            keep: self.keep,
+            ..Board::NONE
+        };
+        b.plain[..self.plain.len()].copy_from_slice(&self.plain);
+        b.own[..self.own.len()].copy_from_slice(&self.own);
+        b
+    }
+
+    /// The same table with its objects numbered the other way round.
+    pub fn turned(&self) -> Self {
+        let n = u32::from(self.seat.objs);
+        let set = |x: u32| x.reverse_bits() >> (32 - n);
+        let mut t = self.clone();
+        let (a, s) = (&mut t.seat, &mut t.state);
+        for x in [
+            &mut a.field,
+            &mut a.hand,
+            &mut a.yard,
+            &mut a.card,
+            &mut a.tap_open,
+            &mut a.go_open,
+            &mut s.tapped,
+            &mut s.field,
+            &mut s.hand,
+            &mut s.yard,
+            &mut t.delve,
+            &mut t.keep,
+        ] {
+            *x = set(*x);
+        }
+        a.pick.iter_mut().for_each(|p| *p = set(*p));
+        t.own.iter_mut().for_each(|p| p.set = set(p.set));
+        let rows = usize::from(a.rows);
+        a.row[..rows]
+            .iter_mut()
+            .for_each(|r| r.obj = n as u8 - 1 - r.obj);
+        t
     }
 
     pub fn ask<'a>(&'a self, play: &'a Play<'a>) -> Ask<'a> {
@@ -115,6 +173,8 @@ impl Table {
             energy: 0,
             own: Vec::new(),
             delve: 0,
+            help: if d.often(90) { !0 } else { !1 },
+            keep: 0,
             taps_only: d.often(15),
         };
         t.shared(d, objs);
@@ -414,6 +474,9 @@ impl Table {
         if d.often(15) {
             self.delve = self.seat.card & (d.some(self.seat.objs) | d.some(self.seat.objs));
         }
+        if d.often(10) {
+            self.keep = self.seat.field & 1 << d.below(self.seat.objs.into());
+        }
     }
 
     /// Uses rows at will and then asks for exactly what is there: it can be paid. `None` where a
@@ -449,6 +512,7 @@ impl Table {
         }
         self.life = u16::try_from(s.life).unwrap_or(0) * u16::from(self.life != 0);
         self.energy = s.energy;
+        self.keep &= self.seat.same(&s);
         // Its own parts take what is left.
         let (mut taps, mut gone) = (0, 0);
         self.own.retain_mut(|p| {
@@ -489,6 +553,8 @@ impl Table {
             with(&|t| {
                 t.seat.row.copy_within(i + 1.., i);
                 t.seat.rows -= 1;
+                let low = (1 << i) - 1;
+                t.help = t.help & low | t.help >> 1 & !low;
             });
             for f in 0..5 {
                 with(&|t| {
@@ -518,6 +584,7 @@ impl Table {
         }
         with(&|t| (t.life, t.energy) = (0, 0));
         with(&|t| t.delve = 0);
+        with(&|t| t.keep = 0);
         with(&|t| (t.seat.tap_open, t.seat.go_open) = (0, 0));
         with(&|t| t.state.tapped = 0);
         with(&|t| (t.admit, t.fees) = (0, [0; FEES]));
@@ -568,7 +635,7 @@ impl fmt::Display for Table {
         writeln!(f, "{:x?}", self.state)?;
         writeln!(
             f,
-            "total {:?} admit {:x} fees {:x?} plain {:x?} life {} energy {} own {:?} delve {:b} taps only {}",
+            "total {:?} admit {:x} fees {:x?} plain {:x?} life {} energy {} own {:?} delve {:b} help {:x} keep {:b} taps only {}",
             self.total,
             self.admit,
             self.fees,
@@ -577,6 +644,8 @@ impl fmt::Display for Table {
             self.energy,
             self.own,
             self.delve,
+            self.help,
+            self.keep,
             self.taps_only
         )
     }

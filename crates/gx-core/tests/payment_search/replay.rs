@@ -42,7 +42,7 @@ fn places(pips: &[u8; 8]) -> Vec<usize> {
 }
 
 /// Taps the plain sources of the uses at `i`, takes the units out of the pool and returns their keys.
-fn units(ask: &Ask, plan: &Plan, i: usize, s: &mut State) -> Result<Vec<u16>, String> {
+pub fn units(ask: &Ask, plan: &Plan, i: usize, s: &mut State) -> Result<Vec<u16>, String> {
     let mut out = Vec::new();
     let mine = || plan.uses().iter().filter(|u| usize::from(u.at) == i);
     for &Use { from, word, .. } in mine().filter(|u| u.from != 0) {
@@ -167,7 +167,7 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
     {
         let y = seat.adds(r).ok_or("a helper without mana")?;
         must!(
-            y.mask & how::BITS == how::HELP && seat.can(r, &s),
+            y.mask & how::BITS == how::HELP && seat.can(r, &s) && play.help >> i & 1 != 0,
             "row {i} can't help"
         );
         must!(taps & 1 << r.obj == 0, "an object helps twice");
@@ -197,6 +197,10 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
         "too little life"
     );
     must!(s.energy >= play.energy, "too little energy");
+    must!(
+        play.keep & !s.field == 0,
+        "what the cost keeps is gone"
+    );
     let wants = places(&play.total);
     let cards = paid.len() + masks.len();
     let pays = |u: usize, w: usize| match (paid.get(u), masks.get(u.wrapping_sub(paid.len()))) {

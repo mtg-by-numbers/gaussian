@@ -14,7 +14,10 @@
 //! are one kind, and a pip takes the unit that can do the least; of objects that are alike the first
 //! is used; a row whose use takes nothing from anything else is used at once.
 //!
-//! **Limit is not no.** Where the search stops early, or a step is not in the records, the answer is
+//! A step that is not in the records is left out by [`search`]. [`search_real`] has the rules code make
+//! it ([`deep`]) and goes on from the board there is then, which has another table.
+//!
+//! **Limit is not no.** Where the search stops early, or leaves a step out, the answer is
 //! [`Answer::Limit`] with the reason.
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md), "Packed rows".
@@ -25,15 +28,18 @@ use super::step::bit;
 use super::table::{OBJS, OWN, PLAIN, Play, ROWS, Row, Seat, Set, State, flag, how};
 
 mod ahead;
+mod deep;
 mod end;
 mod fit;
 mod like;
 mod plan;
 mod unit;
 
+pub use deep::{LEVELS, REALS, search_real};
 pub use plan::{Move, Plan, STEPS, USES, Use};
 
 use ahead::Ahead;
+use deep::Run;
 use end::End;
 use fit::There;
 use like::Like;
@@ -66,7 +72,8 @@ pub enum Why {
     Table,
     /// The play or a row has more of something than the search takes.
     Size,
-    /// A step is not in the records.
+    /// A step is not in the records, and the rules code did not make it: it was not asked to, may
+    /// not look, or had made [`REALS`].
     Open,
     /// [`POSITIONS`], or too many ways between them.
     Positions,
@@ -105,20 +112,13 @@ pub fn search(ask: &Ask, plan: Option<&mut Plan>) -> Told {
     if ask.play.own.len() > OWN || ask.play.plain.len() > PLAIN {
         return told(Answer::Limit(Why::Size));
     }
-    let (rows, help, odd) = split(ask);
+    let (rows, help, none) = split(ask);
     let end = End::new(ask.seat, ask.play, help);
     let (there, units) = plain(ask);
     let paid = end.paid(ask.state, there);
     if paid && plan.is_none() {
         return told(Answer::Yes);
     }
-    let none = if ask.seat.full != 0 {
-        Answer::Limit(Why::Table)
-    } else if odd {
-        Answer::Limit(Why::Size)
-    } else {
-        Answer::No
-    };
     if !paid && rows == 0 {
         return told(none);
     }
@@ -127,20 +127,22 @@ pub fn search(ask: &Ask, plan: Option<&mut Plan>) -> Told {
         return told(none);
     }
     if paid {
-        hard(ask, (end, ahead), none, (&mut [], plan))
+        hard(ask, (end, ahead), none, (&mut [], plan), None)
     } else {
-        hard(ask, (end, ahead), none, (&mut [0; SEEN], plan))
+        hard(ask, (end, ahead), none, (&mut [0; SEEN], plan), None)
     }
 }
 
-/// The rows that may be used, those that help at the end, and whether one was left out.
-fn split(ask: &Ask) -> (u64, u64, bool) {
+/// The rows that may be used, those that help at the end, and what it means when nothing pays.
+fn split(ask: &Ask) -> (u64, u64, Answer) {
     let (mut rows, mut help, mut odd) = (0, 0, false);
     for (i, r) in ask.seat.rows().iter().enumerate() {
         let helps = |y: &super::table::Yield| y.mask & how::BITS == how::HELP;
         if ask.seat.adds(r).is_some_and(helps) {
             let one = ask.seat.adds(r).is_some_and(|y| y.n == 1);
-            if one && r.only_taps() && r.life == 0 {
+            if ask.play.help >> i & 1 == 0 {
+                // It helps another play.
+            } else if one && r.only_taps() && r.life == 0 {
                 help |= 1 << i;
             } else {
                 odd = true;
@@ -149,7 +151,14 @@ fn split(ask: &Ask) -> (u64, u64, bool) {
             rows |= 1 << i;
         }
     }
-    (rows, help, odd)
+    let none = if ask.seat.full != 0 {
+        Answer::Limit(Why::Table)
+    } else if odd {
+        Answer::Limit(Why::Size)
+    } else {
+        Answer::No
+    };
+    (rows, help, none)
 }
 
 /// The mana of the pool and the plain sources as the total sees it, and how many units it is.
@@ -232,7 +241,14 @@ struct Turn {
 }
 
 /// A search on its way.
-struct Search<'a> {
+struct Search<'a, 'r> {
+    ask: &'a Ask<'a>,
+    /// What the rules code makes of open steps, if it is asked to.
+    run: Option<&'a mut Run<'r>>,
+    /// Whether the end was found on a board after one of them.
+    beyond: bool,
+    /// Where the plan goes, if one is wanted.
+    out: Option<&'a mut Plan>,
     seat: &'a Seat,
     end: End<'a>,
     ahead: Ahead,
@@ -242,6 +258,10 @@ struct Search<'a> {
     like: Like,
     /// Whether a step out of the records may come at all.
     open: bool,
+    /// The rows of which every use is one, a bit each.
+    open_rows: u64,
+    /// Which table of the question this is ([`Run::tables`]).
+    table: u64,
     seen: &'a mut [u64],
     positions: u32,
     ways: u32,
@@ -253,11 +273,12 @@ struct Search<'a> {
 /// [`search`] where the plain mana does not settle it, or a plan is asked for.
 #[cold]
 #[inline(never)]
-fn hard(
-    ask: &Ask,
-    (end, mut ahead): (End, Ahead),
+fn hard<'a>(
+    ask: &'a Ask<'a>,
+    (end, mut ahead): (End<'a>, Ahead),
     none: Answer,
-    (seen, plan): (&mut [u64], Option<&mut Plan>),
+    (seen, plan): (&'a mut [u64], Option<&'a mut Plan>),
+    run: Option<&'a mut Run<'_>>,
 ) -> Told {
     let bills = Bills::new(ask.seat, ask.play);
     let limit = |answer, positions| Told { answer, positions };
@@ -303,23 +324,32 @@ fn hard(
     let like = Like::new(ask.seat, ask.play, ahead.rows, end.help);
     like.trim(&mut pos.s);
     let mut search = Search {
+        ask,
+        beyond: false,
+        out: plan,
         seat: ask.seat,
         bills,
         kinds,
         gains,
         like,
         open: open_ahead(&ahead, &end, ask.state),
+        open_rows: bits(ahead.rows)
+            .filter(|&i| ask.seat.open(&at(&ask.seat.row, i), 0))
+            .fold(0, |s, i| s | 1 << i),
         end,
         ahead,
+        table: run.as_ref().map_or(0, |r| r.tables),
         seen,
-        positions: 0,
-        ways: 0,
+        positions: run.as_ref().map_or(0, |r| r.positions),
+        ways: run.as_ref().map_or(0, |r| r.ways),
+        run,
         why: None,
         halt: false,
         path: plan::Path::EMPTY,
     };
     let answer = if search.go(&pos, 0) {
-        if plan.is_none_or(|p| search.plan(ask, &pos, p)) {
+        let out = search.out.take().filter(|_| !search.beyond);
+        if out.is_none_or(|p| search.plan(ask, &pos, p)) {
             Answer::Yes
         } else {
             Answer::Limit(Why::Uses)
@@ -327,10 +357,13 @@ fn hard(
     } else {
         search.why.map_or(none, Answer::Limit)
     };
+    if let Some(run) = search.run {
+        (run.positions, run.ways) = (search.positions, search.ways);
+    }
     limit(answer, search.positions)
 }
 
-impl Search<'_> {
+impl Search<'_, '_> {
     /// Whether the play can be paid from `p`, `depth` steps on.
     fn go(&mut self, p: &Pos, depth: u8) -> bool {
         let (there, units) = self.there(p);
@@ -338,8 +371,10 @@ impl Search<'_> {
             self.path.finish(p.s, p.units, depth);
             return true;
         }
-        // Once a step out of the records was met the answer is no longer no.
-        let open = self.open && self.why.is_none() && open_ahead(&self.ahead, &self.end, &p.s);
+        // Once a step out of the records was left out the answer is no longer no.
+        let open = self.open
+            && (self.why.is_none() || self.run.is_some())
+            && open_ahead(&self.ahead, &self.end, &p.s);
         if !open && !self.ahead.hope(&self.end, &p.s, there, units) || !self.fresh(p.hash()) {
             return false;
         }
@@ -353,7 +388,14 @@ impl Search<'_> {
                 return self.take(p, i, 0, depth);
             }
         }
-        for i in bits(self.ahead.rows & !self.like.free) {
+        // What the rules code makes comes first: it is best made while everything is still there.
+        let rows = self.ahead.rows & !self.like.free;
+        let first = if self.run.is_some() {
+            self.open_rows
+        } else {
+            0
+        };
+        for i in bits(rows & first).chain(bits(rows & !first)) {
             let r = at(&self.seat.row, i);
             if self.useful(&r)
                 && self.seat.can(&r, &p.s)
@@ -371,6 +413,7 @@ impl Search<'_> {
 
     /// Notes a position; `false` for one seen before, or when there is no room for more.
     fn fresh(&mut self, h: u64) -> bool {
+        let h = (h ^ self.table.wrapping_mul(0x9e37_79b9_7f4a_7c15)).max(1);
         let first = h as usize % SEEN;
         for i in (first..SEEN).chain(0..first) {
             match self.seen.get_mut(i) {
@@ -476,9 +519,12 @@ impl Search<'_> {
             if let Some(u) = q.units.get_mut(k) {
                 *u = there - n;
             }
+            let m = self.path.m;
+            self.path.paid(t.depth, g, k, n);
             if self.pay(q, t, (g, Some(need - n)), k as u32) {
-                return self.path.paid(t.depth, g, k, n);
+                return true;
             }
+            self.path.m = m;
             if let Some(u) = q.units.get_mut(k) {
                 *u = there;
             }
@@ -492,8 +538,7 @@ impl Search<'_> {
     /// Adds the mana of `t`, its types chosen in every way that matters, and goes on.
     fn gain(&mut self, q: &mut Pos, t: &Turn) -> bool {
         if t.open {
-            self.why = self.why.or(Some(Why::Open));
-            return false;
+            return self.make(q, t);
         }
         let gain = self.gain_of(t.add);
         let types = match gain.how {
@@ -507,8 +552,9 @@ impl Search<'_> {
                 continue;
             }
             gain.add(&mut q.units, set);
+            self.path.step(t.depth, t.row, t.picks, set);
             if self.go(q, t.depth + 1) {
-                return self.path.step(t.depth, t.row, t.picks, set);
+                return true;
             }
             q.units = before;
             if self.halt {

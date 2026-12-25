@@ -126,7 +126,7 @@ pub fn uses(ask: &Ask, s: &State, r: &Row, out: &mut Vec<State>) -> bool {
 }
 
 /// `s` with the mana of `r`, for every choice of types.
-fn adds(ask: &Ask, mut s: State, r: &Row) -> Vec<State> {
+pub fn adds(ask: &Ask, mut s: State, r: &Row) -> Vec<State> {
     let Some(y) = ask.seat.adds(r) else {
         return vec![s];
     };
@@ -206,7 +206,8 @@ impl Try<'_> {
     /// Whether the play is paid from the pool of `s`, with every choice of what its parts take.
     fn end(&self, s: &State) -> bool {
         let play = self.ask.play;
-        if play.life != 0 && s.life < play.life.into() || s.energy < play.energy {
+        let gone = play.keep & !s.field != 0;
+        if gone || play.life != 0 && s.life < play.life.into() || s.energy < play.energy {
             return false;
         }
         self.parts(s, 0, 0, 0)
@@ -216,7 +217,8 @@ impl Try<'_> {
         let play = self.ask.play;
         let Some(p) = play.own.get(i) else {
             let mut helpers: Vec<(Set, u8)> = Vec::new();
-            for r in self.ask.seat.rows() {
+            let rows = self.ask.seat.rows().iter().enumerate();
+            for (_, r) in rows.filter(|r| play.help >> r.0 & 1 != 0) {
                 let y = self.ask.seat.adds(r).copied().unwrap_or_default();
                 let own = 1 << r.obj;
                 if y.mask & how::BITS == how::HELP && self.ask.seat.can(r, s) && taps & own == 0 {
