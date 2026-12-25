@@ -227,7 +227,10 @@ there. Each one's source is the permanent with the keyword (CR 113.7,
 603.3a); the object it affects (exalted's lone attacker, flanking's blocker,
 ward's targeting spell or ability) rides as a one-member event group, as a
 delayed trigger's named object does, so its routine reads it as
-`ctx.event_a` (#3819). The designations' inherent triggers (the monarch's end-step draw and
+`ctx.event_a` (#3819). When that spell or ability is countered while the ward
+trigger waits, `GroupLki` keeps it as it last was (`act::lki::group`: a spell's
+`ZoneMove`, an ability's `PopStack` of cause `Counter`), so a second ward still asks its last
+known controller to pay (CR 118.12a, 608.2h). The designations' inherent triggers (the monarch's end-step draw and
 its combat-damage steal, the initiative's steal) and the rad counters' mill
 (CR 122.1i, `RAD_MILL` `0x7F37`) are sourceless ones: `is_inherent` lists
 them, and the rad one resolves from the store (`gx-core::control::rad`)

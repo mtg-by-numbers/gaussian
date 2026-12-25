@@ -115,6 +115,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Changeling card in the library counts as a Goblin for a search | 702.73a |
 | Changeling entering meets a subtype entry grant: it is every creature type (`scenarios/614/an-entry-grant-counts-a-changeling.scn`) | 702.73a |
 | Ward {2} triggered by an opponent's targeted spell, unpaid: spell countered | 702.21a |
+| Two wards on one spell, activated or triggered ability, the first unpaid: the second still asks the controller of what was countered (`scenarios/702/a-second-ward-trigger-still-asks-after-the-first-countered-the-spell.scn`, `scenarios/702/a-second-ward-trigger-still-asks-after-the-first-countered-the-ability.scn`, `scenarios/702/a-second-ward-trigger-still-asks-after-the-first-countered-a-triggered-ability.scn`) | 702.21a, 118.12a, 608.2h |
 | Ward - pay 2 life: the payer loses 2 life and the spell resolves; a payer at 1 life cannot pay and the spell is countered; its controller targeting it pays nothing (`scenarios/702/ward-pay-life-counters-unless-paid.scn`) | 702.21a, 119.4 |
 
 </details>
