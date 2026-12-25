@@ -82,6 +82,7 @@ fn every_declared_variant_has_an_all_row() {
     let templated: Vec<Mutation> = gx_scenario::template::SPECS
         .iter()
         .flat_map(|s| s.wrong.iter().copied())
+        .chain(gx_scenario::proof::PROOFS.iter().flat_map(|p| p.wrong.iter().copied()))
         .collect();
     for &m in &declared {
         assert!(
