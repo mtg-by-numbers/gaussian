@@ -367,17 +367,16 @@ impl<B: MarkOps> Regions<'_, B> {
         // began; any other change is mid-turn and makes it summoning sick.
         let as_begins =
             ev.flags() & control_flag::AS_TURN_BEGINS != 0 && seat == self.turn_plan.active;
-        let word = self.facts.get(x).copied().unwrap_or(0);
-        let held = crate::facts::get(word, crate::facts::HELD_WHILE_OUT) != 0;
         if let Some(s) = self.slots.get_mut(x) {
-            let held = held && s.ctl_base & 0xF == seat + 1;
+            let base = s.ctl_base & 0xF == seat + 1;
             s.ctl_base = match s.ctl_base & 0xF {
                 0 => (prior as u8 + 1) | (s.ctl_base & 0xF0),
                 b if b == seat + 1 => s.ctl_base & 0xF0,
                 _ => s.ctl_base,
             };
             s.set_controller(seat);
-            if as_begins || held {
+            let held = |w: &u64| crate::facts::get(*w, crate::facts::HELD_WHILE_OUT) != 0;
+            if as_begins || (base && self.facts.get(x).is_some_and(held)) {
                 s.status &= !status::SICK;
             } else if sick {
                 s.status |= status::SICK;

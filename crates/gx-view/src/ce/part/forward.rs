@@ -627,6 +627,9 @@ macro_rules! forward_program {
         fn has_crimes(&$s) -> bool {
             $inner.has_crimes()
         }
+        fn has_prevented_trigger(&$s) -> bool {
+            $inner.has_prevented_trigger()
+        }
         fn has_mutate(&$s) -> bool {
             $inner.has_mutate()
         }

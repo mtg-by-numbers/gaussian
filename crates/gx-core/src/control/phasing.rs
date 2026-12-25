@@ -301,9 +301,15 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let mut n = 0;
     let mut i = 0;
     let mut floor = 0;
+    let mut out = false;
     while let Some(s) = seen(cx.g, bf, i) {
         i += 1;
         if s.status & status::PHASED_OUT != 0 {
+            // CR 302.6, 702.26d: what is out and back with this seat is theirs since the turn began.
+            if !out {
+                out = true;
+                super::follow::while_out::turn_began(cx, a)?;
+            }
             come_in(cx, &mut n, (a, &s), &mut floor)?;
         } else {
             let phasing = chars::get(&cx.d.view(), usize::from(s.slot))

@@ -159,9 +159,8 @@ pub struct Rows<'a> {
     /// ([`entering::late`]); [`Rows::ALL`] when the batch was staged with every token's, else
     /// [`Rows::NONE`]. Not saved.
     pub(crate) entered: u32,
-    /// Whether an ability hears a prevention ([`noted`]); `None` until the first damage that
-    /// an effect or protection may change. Not saved.
-    heard: Option<bool>,
+    /// Whether some card may hear a prevention ([`noted::listen`]). Not saved.
+    hears: bool,
 }
 
 impl<'a> Rows<'a> {
@@ -180,7 +179,7 @@ impl<'a> Rows<'a> {
             n: 0,
             result: 0,
             entered: Self::NONE,
-            heard: None,
+            hears: false,
         }
     }
 

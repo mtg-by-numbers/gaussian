@@ -47,8 +47,6 @@ enum Pass {
     /// The row creates a token: the effects on the creation, then how it enters, come first (CR
     /// 616.1g).
     Creation(usize, Option<Chosen>),
-    /// The row is damage that something may prevent: whether an ability hears that comes first.
-    Hear(usize, Option<Chosen>),
 }
 
 /// [`phase1`] with an optional chance source for die rerolls (CR 706.2b).
@@ -85,10 +83,6 @@ where
                 }
                 settled = creation::made(rows, at);
             }
-            Pass::Hear(at, answer) => {
-                (cursor, chosen) = (at, answer);
-                noted::listen(g, d, pcx, rows)?;
-            }
         }
     }
     // What an object does itself is an option of the order (CR 616.1e): a card's from the start, a
@@ -123,7 +117,7 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
             match protected(g, pcx, (&idx, &ch), rows, (cursor, &ev, &mut chosen, shuf))? {
                 Prot::No => {}
                 Prot::Done => continue,
-                stop => return Ok(stop.pass(cursor, chosen)),
+                Prot::Ask(p) => return Ok(Pass::Choose(p)),
             }
         }
         if each_token::creates(&ev) && settled != creation::slot(&ev) {
@@ -293,18 +287,6 @@ enum Prot {
     Done,
     /// Another prevention competes with protection: the 616.1 choice.
     Ask(Phase1),
-    /// It is not known yet whether an ability hears a prevention.
-    Hear,
-}
-
-impl Prot {
-    /// How the pass ends at row `at` when this stops it.
-    fn pass(self, at: usize, chosen: Option<Chosen>) -> Pass {
-        match self {
-            Self::Ask(p) => Pass::Choose(p),
-            _ => Pass::Hear(at, chosen),
-        }
-    }
 }
 
 #[inline(never)]
@@ -325,14 +307,9 @@ fn protected<G: EmitStore + Source + ?Sized>(
         Option<&dyn ShuffleSource>,
     ),
 ) -> Result<Prot, ReplError> {
-    if noted::unknown(rows, idx) {
-        return Ok(Prot::Hear);
-    }
+    noted::listen(rows, idx, pcx.prog);
     if !protection::prevents(g, pcx.prog, ch, ev) {
         return Ok(Prot::No);
-    }
-    if rows.heard.is_none() {
-        return Ok(Prot::Hear);
     }
     let (ap, rs) = (rows.applied_of(cursor), rows.rows());
     let all = probe(g, pcx.prog, idx, ch, ev, &ap, rs);
@@ -346,7 +323,7 @@ fn protected<G: EmitStore + Source + ?Sized>(
             apply_one(g, (idx, ch), rows, (cursor, i, 0), shuf)?;
             return Ok(Prot::Done);
         }
-        noted::protection(rows, cursor)?;
+        noted::protection(rows, cursor, pcx.prog)?;
         rows.result |= result::PREVENTED;
         *chosen = None;
         return Ok(Prot::Done);
@@ -391,7 +368,6 @@ where
 {
     let mut stale = true;
     while cursor < rows.n {
-        noted::listen_at(g, d, pcx, (rows, cursor))?;
         if stale {
             repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
             stale = false;
@@ -401,7 +377,7 @@ where
             return Ok(Some(ask));
         }
         if protection::prevents(g, pcx.prog, &d.view(), &ev) {
-            noted::protection(rows, cursor)?;
+            noted::protection(rows, cursor, pcx.prog)?;
             rows.result = (rows.result & !result::OWN_APPLIED) | result::PREVENTED;
             chosen = None;
             continue;
@@ -417,6 +393,7 @@ where
         let own_cand = own_option((g, d, pcx), rows, cursor)?;
         let dv: &G::Derived = d;
         let (idx, ch) = (repl_index::read(dv)?, dv.view());
+        noted::listen(rows, &idx, pcx.prog);
         let (ap, rs) = (rows.applied_of(cursor), rows.rows());
         let cand = probe(g, pcx.prog, &idx, &ch, &ev, &ap, rs);
         let r = &mut Reads {

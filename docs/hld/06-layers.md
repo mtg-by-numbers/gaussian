@@ -1250,8 +1250,8 @@ turn begin, removal from combat) see it.
   Two follow layer 2 while they are out: one whose wait for a departed player is over, so its
   controller has it before the next turn begins (CR 702.26n, 302.6), and one that no player in
   the game controls, which is exiled (CR 800.4c).
-- Back while phased out: as a turn begins, `follow::while_out::turn_began` marks each
-  phased-out permanent that layer 2 gives back to that player, its base controller, with
+- Back while phased out: in a turn's first untap step, as phasing meets what is out (CR 502.1), or
+  where that step is skipped, `follow::while_out::turn_began` marks each phased-out permanent that layer 2 gives back to that player, its base controller, with
   the facts bit `HELD_WHILE_OUT`. The `ControlChange` that follows once it is phased in
   then clears its sickness (CR 302.6, 702.26d), and the next walk clears the bit. Without
   it nothing in the state says whether the borrowing ended before or after that turn began.
