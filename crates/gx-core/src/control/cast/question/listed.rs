@@ -97,7 +97,7 @@ pub(super) fn priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let mut mods = costmods::Active::NONE;
     costmods::Active::collect(cx, seat, &mut mods)?;
     let (more, less) = mods.by_targets();
-    if more {
+    if more && !a.spares {
         return Err(Skip::Special);
     }
     if less && price.is_none() {

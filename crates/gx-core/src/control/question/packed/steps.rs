@@ -315,7 +315,7 @@ fn ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, rec.slot, i);
             let Some(ab) = ab else { continue };
             let ready = activate::try_ready(cx, seat, rec.slot, &ab, true)?;
-            let y = activate::question::adds(cx, rec.slot, i)?;
+            let y = activate::question::adds(cx, (seat, rec.slot), i, true)?;
             if ready && y.is_some_and(|y| types(y) & ty != 0) {
                 return Ok(Some(i));
             }
@@ -325,7 +325,7 @@ fn ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if rec.mask.count_ones() < 2 {
         return Ok(Some(rec.ability));
     }
-    let y = activate::question::adds(cx, rec.slot, rec.ability)?;
+    let y = activate::question::adds(cx, (seat, rec.slot), rec.ability, true)?;
     let one = y.map(types).is_some_and(u8::is_power_of_two);
     let before = (rec.mask & (ty - 1)).count_ones() as u8;
     Ok(Some(rec.ability + if one { before } else { 0 }))

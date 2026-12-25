@@ -14,6 +14,8 @@ pub struct Said {
     pub board: Board,
     /// Whether some order pays for it.
     pub payable: bool,
+    /// Whether the search was asked: the game itself can refuse the play before.
+    pub asked: bool,
     /// The answer; `None` where there is none.
     pub answer: Option<bool>,
     /// Whether the plan of a yes ended paid.
@@ -49,7 +51,8 @@ impl Check {
     pub fn searched(&self, b: &Board) -> Option<Said> {
         let b = b.how(How::Offered);
         let payable = truth::payable(&self.cards, &b)?;
-        // Aimed at the creature that makes it cost more, the play is asked about in its window.
+        // Aimed at the creature that makes it cost more, the play is asked about in its window. Where
+        // the game does not let it begin, it is asked about at the price of its other target.
         let text = match b.dear {
             true => {
                 let begun = b.how(How::Window).scenario(&self.cards, None);
@@ -68,10 +71,18 @@ impl Check {
         let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(ask));
         let stops = asked.is_err();
         let mut asked = asked.unwrap_or_default().into_iter();
-        let q = asked.find(|q| q.code.is_some() != b.dear);
+        let (mut payable, mut q) = (payable, asked.next());
+        if b.dear {
+            q = asked.find(|q| q.code.is_none()).or(q);
+            if q.as_ref().is_some_and(|q| q.code.is_some()) {
+                let plain = Board { dear: false, ..b.clone() };
+                payable = truth::payable(&self.cards, &plain)?;
+            }
+        }
         Some(Said {
             board: b,
             payable,
+            asked: q.is_some(),
             answer: q.as_ref().and_then(|q| q.answer),
             paid: q.as_ref().and_then(|q| q.paid),
             why: q.map_or(if stops { "the game stops" } else { "not asked" }.into(), |q| match q.answer {

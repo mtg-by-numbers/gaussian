@@ -10,6 +10,7 @@
 use gx_prog::spell::GENERIC;
 
 use super::fit::{Parts, There, WANTS, Want, wants};
+use super::Ask;
 use super::unit::{at, bits};
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, OWN, Play, Row, Seat, Set, State, Zone, how};
@@ -18,6 +19,8 @@ use crate::payment::table::{Goes, OWN, Play, Row, Seat, Set, State, Zone, how};
 #[derive(Clone, Copy, Debug)]
 pub(super) struct End<'a> {
     pub seat: &'a Seat,
+    /// The battlefield when the payment began.
+    pub first: Set,
     pub play: &'a Play<'a>,
     /// The rows that help with it, a bit each.
     pub help: u64,
@@ -26,7 +29,8 @@ pub(super) struct End<'a> {
 }
 
 impl<'a> End<'a> {
-    pub fn new(seat: &'a Seat, play: &'a Play<'a>, help: u64) -> Self {
+    pub fn new(ask: &Ask<'a>, help: u64) -> Self {
+        let (seat, play) = (ask.seat, ask.play);
         let mut want = wants(&play.total);
         for (w, p) in want.iter_mut().skip(8).zip(play.own) {
             if matches!(p.goes, Goes::Stays) {
@@ -35,6 +39,7 @@ impl<'a> End<'a> {
         }
         Self {
             seat,
+            first: ask.state.field,
             play,
             help,
             want,
@@ -77,7 +82,7 @@ impl<'a> End<'a> {
         let mut objs = 0;
         for i in bits(self.help) {
             let r = at(&self.seat.row, i);
-            if self.seat.may(&r, s) {
+            if self.seat.can(&r, s) {
                 objs |= bit(r.obj);
             }
         }
@@ -88,7 +93,7 @@ impl<'a> End<'a> {
         }
         bits(objs.into()).map(move |x| {
             let of = bits(self.help).map(|i| at(&self.seat.row, i));
-            let mine = of.filter(|r| usize::from(r.obj) == x && self.seat.may(r, s));
+            let mine = of.filter(|r| usize::from(r.obj) == x && self.seat.can(r, s));
             let helps = mine.fold(0, |w, r| w | self.helps(&r));
             (x, helps | self.taps(1 << x, s))
         })

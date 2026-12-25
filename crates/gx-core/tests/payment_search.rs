@@ -55,11 +55,18 @@ fn wrong(t: &Table, truth: Option<Slow>) -> Option<String> {
         },
         (Some(Slow::Not), Answer::No) | (Some(Slow::Open), Answer::Limit(Why::Open)) => None,
         // Mana that an open step costs may have no room in the pool: the search does not say so.
-        (_, Answer::Limit(Why::Open)) if t.crowded() => None,
+        (_, Answer::Limit(Why::Open)) if t.crowded() || vague(t) => None,
         // Not known is never wrong; the test counts how often it is said.
         (None, _) | (_, Answer::Limit(Why::Positions | Why::Steps | Why::Uses | Why::Pool)) => None,
         (truth, told) => Some(format!("slow {truth:?}, fast {told:?}")),
     }
+}
+
+/// Whether the records of `t` may leave open if an ability can be begun before its source leaves: two can
+/// be, one inside the other, or one counts on what may be a counter on the source.
+fn vague(t: &Table) -> bool {
+    let rows = t.seat.rows().iter().filter(|r| slow::alone(&t.seat, r));
+    rows.clone().count() > 1 || rows.clone().any(slow::counts)
 }
 
 /// Whether the plan for `t` has a step that it can do without, paid as it is.
@@ -93,6 +100,8 @@ fn says(deal: impl Fn(u64, u8) -> Table) {
     // that the slow one settles.
     let mut seen = [0u32; 6];
     let (mut searched, mut idles) = (0u32, 0u32);
+    // Where it does not know and the slow one does, for an ability that is begun early.
+    let mut unsure = 0u32;
     // Where the pool had no room on the way the fast one found: paid, not, open, not settled.
     let mut full = [0u32; 4];
     for seed in first..first + n {
@@ -106,6 +115,8 @@ fn says(deal: impl Fn(u64, u8) -> Table) {
         let told = search(&t.ask(&t.play()), None);
         seen[said.map_or(3, |s| s as usize)] += 1;
         full[said.map_or(3, |s| s as usize)] += u32::from(told.answer == Answer::Limit(Why::Pool));
+        let open = told.answer == Answer::Limit(Why::Open);
+        unsure += u32::from(open && matches!(said, Some(Slow::Paid | Slow::Not)));
         let stopped =
             matches!(told.answer, Answer::Limit(w) if !matches!(w, Why::Open | Why::Pool));
         seen[4] += u32::from(stopped);
@@ -117,10 +128,11 @@ fn says(deal: impl Fn(u64, u8) -> Table) {
     println!(
         "{n} tables: {yes} paid, {no} not, {open} with a step out of the records, {lost} not settled \
          by the slow search; {searched} searched, {stopped} stopped at a limit, {settled} of them \
-         settled by the slow search; {idles} plans with a step for nothing; no room in the pool {full:?}"
+         settled by the slow search; {idles} plans with a step for nothing; no room in the pool {full:?}; \
+         {unsure} with an ability begun early that the records don't settle"
     );
     let n = n as u32;
-    assert!(full.iter().sum::<u32>() <= n / 50);
+    assert!(full.iter().sum::<u32>() <= n / 50 && unsure <= n / 100);
     assert!(yes > n / 5 && no > n / 5 && searched > n / 5 && lost < n / 10 && settled <= n / 1_000);
     assert!(idles <= n / 1_000);
 }

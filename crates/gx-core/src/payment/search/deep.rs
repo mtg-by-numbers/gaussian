@@ -9,12 +9,12 @@
 
 use gx_state::event::mana;
 
-use super::unit::{at, bits};
+use super::unit::at;
 use super::{Ahead, Answer, Ask, End, Pos, SEEN, Search, Told, Turn, Why, hard, search, split};
 use crate::payment::board::Board;
 use crate::payment::search::plan::Plan;
 use crate::payment::step::bit;
-use crate::payment::table::{Made, PLAIN, Plain, Real, Row, State, how};
+use crate::payment::table::{Made, Real, Row, Seat, State};
 
 /// Real steps of a question.
 pub const REALS: u8 = 32;
@@ -60,7 +60,7 @@ fn deep(ask: &Ask, plan: &mut Plan, run: &mut Run, seen: &mut [u64]) -> Answer {
         return told.answer;
     }
     let (rows, help, none) = split(ask);
-    let end = End::new(ask.seat, ask.play, help);
+    let end = End::new(ask, help);
     run.levels -= 1;
     run.tables += 1;
     let on = (end, Ahead::new(&end, rows));
@@ -69,16 +69,36 @@ fn deep(ask: &Ask, plan: &mut Plan, run: &mut Run, seen: &mut [u64]) -> Answer {
     told.answer
 }
 
-/// Whether an ability of `from` that can be begun and be paid for later ([`Seat::begun`]) has no source
-/// in `to` any more: the search doesn't know its row there.
+/// Whether an ability of `from` that can be begun before the step and be paid for after it
+/// ([`Seat::begun`]) is not the same in `to`: its source may have left, or not have it any more, or its
+/// cost may be another one. The search does not know its row there.
 fn lost_row(from: &Ask, to: &Board) -> bool {
-    let slot = |r: &Row| at(&from.seat.slots, r.obj.into());
-    let there = |s: u16| {
-        let mut on = bits((to.seat.field & to.state.field).into());
-        on.any(|i| at(&to.seat.slots, i) == s)
+    let there = |t: &Seat, s: &State, r: &Row| t.field & s.field & bit(r.obj) != 0;
+    let like = |r: &Row, q: &Row| {
+        let same = Row {
+            obj: r.obj,
+            add: r.add,
+            fee: r.fee,
+            pick: r.pick,
+            cell: r.cell,
+            ..*q
+        };
+        at(&from.seat.slots, r.obj.into()) == at(&to.seat.slots, q.obj.into())
+            && same == *r
+            && from.seat.costs(r) == to.seat.costs(q)
+            && there(&to.seat, &to.state, q)
     };
     let mut rows = from.seat.rows().iter().filter(|r| from.seat.begun(r));
-    rows.any(|r| bit(r.obj) & from.state.field != 0 && !there(slot(r)))
+    rows.any(|r| {
+        there(from.seat, from.state, r) && !to.seat.rows().iter().any(|q| like(r, q))
+    })
+}
+
+/// How much mana of the pool and of plain sources is there on `b`.
+fn units(b: &Board) -> u32 {
+    let pool: u32 = b.state.pool.iter().map(|&c| u32::from(mana::count(c))).sum();
+    let plain = b.plain.iter().zip(&b.state.spent).take(b.plains.into());
+    pool + plain.map(|(p, &n)| u32::from(p.n.saturating_sub(n))).sum::<u32>()
 }
 
 impl Search<'_, '_> {
@@ -97,37 +117,33 @@ impl Search<'_, '_> {
         };
         (run.positions, run.ways) = (self.positions, self.ways);
         for way in 0.. {
-            // Plain mana that the step takes away has to be made before it, if it is needed: each
-            // amount of it is tried.
-            let (mut float, mut lost) = ([0u8; PLAIN], [0u8; PLAIN]);
-            loop {
-                match self.go_on(&way_to, way, &float, &mut lost) {
-                    Came::Paid => return true,
-                    Came::Not => {}
-                    Came::Stops => {
-                        if let Some(run) = &self.run {
-                            (self.positions, self.ways) = (run.positions, run.ways);
-                        }
-                        return false;
+            let mut there = None;
+            let mut came = self.go_on(&way_to, way, (false, &mut there));
+            // The step may have taken plain sources away, or put others in their place: their mana was
+            // to be made before it.
+            if let (Came::Not, Some(_)) = (&came, there)
+                && let Some(all) = way_to.floats(self.ask)
+            {
+                came = self.go_on(&all, way, (true, &mut there));
+            }
+            match came {
+                Came::Paid => return true,
+                Came::Not => {}
+                Came::Stops => {
+                    if let Some(run) = &self.run {
+                        (self.positions, self.ways) = (run.positions, run.ways);
                     }
-                }
-                if !next(&mut float, &lost) {
-                    break;
+                    return false;
                 }
             }
         }
         false
     }
 
-    /// Makes the way `path` to an open step and the step in its `way`-th way, `float` tapped for before
-    /// it, and searches on from there. `lost`: what plain mana the step takes away.
-    fn go_on(
-        &mut self,
-        path: &Plan,
-        way: u16,
-        float: &[u8; PLAIN],
-        lost: &mut [u8; PLAIN],
-    ) -> Came {
+    /// Makes the way `path` to an open step and the step in its `way`-th way, and searches on from
+    /// there. `there`: how much mana there is then. `again`: that is known of the step without the plain
+    /// mana that `path` makes before it; as much mana with it is the same board.
+    fn go_on(&mut self, path: &Plan, way: u16, (again, there): (bool, &mut Option<u32>)) -> Came {
         let (Some(run), Some(out)) = (self.run.as_deref_mut(), self.out.as_deref_mut()) else {
             return Came::Stops;
         };
@@ -135,28 +151,33 @@ impl Search<'_, '_> {
             (self.why, self.halt) = (Some(Why::Open), true);
             return Came::Stops;
         }
-        let Some(path) = path.floats(self.ask, float) else {
-            self.why = self.why.or(Some(Why::Uses));
-            return Came::Not;
-        };
         let mut to = Board::NONE;
         let made = run
             .real
             .make(self.ask, (path.steps(), path.uses()), way, &mut to);
-        if made == Made::NoWay {
+        if made == Made::NoWay && !again {
             return Came::Stops;
         }
         run.left -= 1;
+        let had = there.replace(units(&to)).unwrap_or(0);
         match made {
-            Made::Yes => {}
-            Made::Fails => return Came::Not,
-            Made::Unseen | Made::NoWay => {
-                self.why = self.why.or(Some(Why::Open));
-                return Came::Stops;
+            Made::Yes if again && *there <= Some(had) => {
+                // With less the step is another one: nobody knows what it takes away.
+                if *there < Some(had) {
+                    self.why = self.why.or(Some(Why::Open));
+                }
+                run.real.back();
+                return Came::Not;
             }
-        }
-        if float.iter().all(|&n| n == 0) {
-            *lost = less(self.ask, &path, &to);
+            Made::Yes => {}
+            Made::Fails if !again => {
+                *there = None;
+                return Came::Not;
+            }
+            _ => {
+                self.why = self.why.or(Some(Why::Open));
+                return if again { Came::Not } else { Came::Stops };
+            }
         }
         let play = to.play();
         let ask = Ask {
@@ -187,42 +208,4 @@ enum Came {
     Not,
     /// In no way after this one either.
     Stops,
-}
-
-/// The next amounts, each at most what `lost` has; `false` after the last.
-fn next(float: &mut [u8; PLAIN], lost: &[u8; PLAIN]) -> bool {
-    for (f, &most) in float.iter_mut().zip(lost) {
-        if *f < most {
-            *f += 1;
-            return true;
-        }
-        *f = 0;
-    }
-    false
-}
-
-/// The units of each kind of plain mana that `from` has after the way `path`, and `to` no longer.
-fn less(from: &Ask, path: &Plan, to: &Board) -> [u8; PLAIN] {
-    let mut out = [0; PLAIN];
-    let left = |p: &[Plain], s: &State, i: usize| at(p, i).n.saturating_sub(at(&s.spent, i));
-    for (i, (o, p)) in out.iter_mut().zip(from.play.plain).enumerate() {
-        let used = path.uses().iter().filter(|u| usize::from(u.from) == i + 1);
-        let used: u16 = used.map(|u| mana::count(u.word)).sum();
-        // Units of the way itself whose type is open are beside the plain mana there.
-        let open = path.steps().iter().map(|m| {
-            let y = from.seat.adds(&at(&from.seat.row, m.row.into())).copied();
-            let y = y.filter(|y| (y.key, y.mask & !how::BITS) == (p.key, p.mask));
-            let n = y.filter(|_| p.mask.count_ones() > 1).map_or(0, |y| y.n);
-            u16::from(n.saturating_sub(m.types.iter().sum()))
-        });
-        let had = u16::from(left(from.play.plain, from.state, i)) + open.sum::<u16>();
-        let had = had.saturating_sub(used);
-        let now = to.plain.iter().enumerate().take(to.plains.into());
-        let same = now.filter(|(_, n)| (n.key, n.mask) == (p.key, p.mask));
-        let has: u16 = same
-            .map(|(j, _)| u16::from(left(&to.plain, &to.state, j)))
-            .sum();
-        *o = had.saturating_sub(has).min(255) as u8;
-    }
-    out
 }

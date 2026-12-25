@@ -1144,17 +1144,23 @@ pub(in crate::control) fn amounts<
     Ok(())
 }
 
-/// The mana that ability `i` of the permanent in `slot` adds ([`amount`]).
+/// The mana that ability `i` of the permanent in `slot` adds for `seat` ([`amount`]); with `now` also an
+/// amount that it counts, as the board is ([`exact::amount`]).
 pub(in crate::control) fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
+    (seat, slot): (u8, u16),
     i: u8,
+    now: bool,
 ) -> Result<Option<Yield>, StepError> {
     let ab = ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i);
-    Ok(match ab.filter(|ab| ab.mana) {
-        Some(ab) => amount(cx, slot, &ab)?.map(|(y, _)| y),
-        None => None,
-    })
+    let Some(ab) = ab.filter(|ab| ab.mana) else {
+        return Ok(None);
+    };
+    let told = match amount(cx, slot, &ab)? {
+        None if now => exact::amount(cx, (seat, slot), &ab, false),
+        told => told,
+    };
+    Ok(told.map(|(y, _)| y))
 }
 
 /// The mana one activation of `ab` adds, and the life it can take besides ([`Use::hurts`]); `None`

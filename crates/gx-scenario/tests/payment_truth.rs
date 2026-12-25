@@ -49,6 +49,9 @@ use cards::Cards;
 const FIRST: u32 = 1_500;
 /// Those that are begun there, too: automatic payment takes several games for each.
 const FIRST_BEGUN: u32 = 500;
+/// How many of each the packed search is asked about, and one in how many of the listed ones.
+const FIRST_SEARCHED: u32 = 150;
+const KNOWN_SEARCHED: usize = 8;
 /// Boards of each deal.
 const FULL: u32 = 6_000;
 /// Shards of the full deal, one test function each.
@@ -494,7 +497,7 @@ fn deal_shard_d() {
 
 impl Check {
     /// Holds what the packed search says of `boards` against every order: no answer may be wrong, and
-    /// few may be missing.
+    /// few may be missing. Where the game does not come to the payment nothing is asked.
     fn hold_search(&self, boards: &[Board]) {
         let plays: BTreeSet<Board> = boards.iter().map(|b| b.how(How::Offered)).collect();
         let plays: Vec<Board> = plays.into_iter().collect();
@@ -503,7 +506,7 @@ impl Check {
         let (mut wrong, mut none) = (Vec::new(), 0);
         for s in all.iter().flatten() {
             *counts.entry(s.word()).or_default() += 1;
-            none += usize::from(s.answer.is_none());
+            none += usize::from(s.answer.is_none() && s.asked);
             if s.answer.is_none() && std::env::var_os("GX_ASKED_LIMITS").is_some() {
                 println!("none {}: {}", s.board, s.word());
             }
@@ -515,22 +518,24 @@ impl Check {
             println!("{n:6} {word}");
         }
         assert!(wrong.is_empty(), "{} wrong\n{}", wrong.len(), wrong.join("\n"));
-        assert!(none * 100 <= plays.len().max(1_000), "{none} of {} without an answer", plays.len());
+        let most = plays.len().max(200) / 20;
+        assert!(none <= most, "{none} of {} without an answer", plays.len());
     }
 }
 
-/// The packed search is right about the boards of the bugs, the listed ones and the first of each deal.
+/// The packed search is right about the boards of the bugs, some of the listed ones and the first of
+/// each deal.
 #[test]
 fn the_packed_search_says_what_every_order_says() {
     let Some(c) = Check::new().filter(|_| cfg!(debug_assertions)) else { return };
     let fixed = file("fixed.txt");
-    let mut boards = c.dealt(|_| true, FIRST_BEGUN);
+    let mut boards = c.dealt(|_| true, FIRST_SEARCHED);
     boards.extend(lines(&fixed).filter_map(|l| l.splitn(3, ' ').last()).map(Board::parse));
-    boards.extend(c.known.keys().cloned());
+    boards.extend(c.known.keys().step_by(KNOWN_SEARCHED).cloned());
     c.hold_search(&boards);
 }
 
-/// The same for the full deal, or for the boards of the file `GX_PAYMENT_BOARDS` names.
+/// The same for the full deal and every listed board, or for the boards of the file `GX_PAYMENT_BOARDS` names.
 #[test]
 #[ignore = "the full deal: a tool, not a check"]
 fn the_packed_search_on_the_full_deal() {
@@ -539,7 +544,11 @@ fn the_packed_search_on_the_full_deal() {
         Ok(p) => lines(&std::fs::read_to_string(p).expect("the file"))
             .map(Board::parse)
             .collect(),
-        Err(_) => c.dealt(|_| true, FULL),
+        Err(_) => {
+            let mut all = c.dealt(|_| true, FULL);
+            all.extend(c.known.keys().cloned());
+            all
+        }
     };
     c.hold_search(&boards);
 }

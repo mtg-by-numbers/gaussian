@@ -21,6 +21,17 @@ const fn when(on: bool, set: Set) -> Set {
     if on { set } else { 0 }
 }
 
+/// Whether a step can be made, but for its mana cost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum May {
+    /// It can't.
+    No,
+    /// It can.
+    Yes,
+    /// The records do not tell.
+    Unsure,
+}
+
 impl State {
     /// The objects in zone `z` now.
     pub const fn there(&self, z: Zone) -> Set {
@@ -81,18 +92,49 @@ impl Seat {
 
     /// Whether `r` can be used at this place of a payment but for its mana cost: now, or begun before
     /// its source left and paid for now. An ability with a mana cost is on its own once it is activated
-    /// (CR 113.7a), and all that is done up to now can be done while its cost is paid (CR 602.2b,
-    /// 605.3a); only a cost that needs the source itself is not paid without it.
-    pub fn may(&self, r: &Row, s: &State) -> bool {
-        (self.same(s) & bit(r.obj) != 0 || self.begun(r)) && self.has(r, s)
+    /// (CR 113.7a), and all that is done since can be done while its cost is paid (CR 602.2b, 605.3a);
+    /// only a cost that needs the source itself is not paid without it. `first`: the battlefield when
+    /// the payment began, for what was not there then was not begun either (CR 113.6).
+    ///
+    /// Such an ability is used once more, for it is not begun again before it has resolved (CR 605.3c):
+    /// [`Self::make`] marks its source in [`State::tapped`]. For a second one the order in which the two
+    /// were begun matters, which no record has; nor does one say whether a limit is on the turn or a
+    /// counter on the source, which left with it (CR 122.2), or whether a row out of the records has a
+    /// mana cost at all.
+    pub fn may(&self, r: &Row, s: &State, first: Set) -> May {
+        if !self.has(r, s) {
+            May::No
+        } else if self.same(s) & bit(r.obj) != 0 {
+            May::Yes
+        } else {
+            self.late(r, s, first)
+        }
     }
 
-    /// Whether `r` can be begun and paid for after its source has left.
+    /// [`Self::may`] for a source that has left, whatever else `r` needs.
+    pub fn late(&self, r: &Row, s: &State, first: Set) -> May {
+        let own = bit(r.obj);
+        if !self.begun(r) || first & own == 0 {
+            return May::No;
+        }
+        let used = s.tapped & first & !s.field;
+        let mine = self.rows().iter().filter(|o| o.obj == r.obj);
+        if used == own && mine.filter(|o| self.begun(o)).count() < 2 {
+            return May::No;
+        }
+        let told = (r.cell == 0 || r.has(flag::ENERGY)) && r.fee != 0;
+        if used == 0 && told {
+            May::Yes
+        } else {
+            May::Unsure
+        }
+    }
+
+    /// Whether `r` can be begun and be paid for after its source has left, as far as the records tell.
     pub const fn begun(&self, r: &Row) -> bool {
-        let needs = flag::TAP | flag::OPEN;
         self.field & bit(r.obj) != 0
-            && r.fee != 0
-            && r.flags & needs == 0
+            && (r.fee != 0 || r.has(flag::OPEN))
+            && !r.has(flag::TAP)
             && matches!(r.own(), Goes::Stays)
     }
 
@@ -119,10 +161,13 @@ impl Seat {
         r.has(flag::OPEN) || self.tap_open & taps != 0 || self.go_open & goes != 0
     }
 
-    /// Makes the step in `s`, but for its mana: one that [`Self::can`] allows, with `picks` of
+    /// Makes the step in `s`, but for its mana: one that [`Self::may`] allows, with `picks` of
     /// [`Self::can_pick`], and that is not [`Self::open`].
     pub fn make(&self, r: &Row, picks: Set, s: &mut State) {
-        s.tapped |= when(r.has(flag::TAP), bit(r.obj));
+        let own = bit(r.obj);
+        // One whose source had left, or leaves for its own cost, is not begun again before that.
+        let last = self.field & own & (!s.field | when(!matches!(r.picked(), Goes::Stays), picks));
+        s.tapped |= when(r.has(flag::TAP), own);
         s.life -= i32::from(r.life);
         let cell = usize::from(r.cell).checked_sub(1);
         if r.has(flag::ENERGY) {
@@ -137,6 +182,7 @@ impl Seat {
             Goes::Stays => s.tapped |= picks,
             to => self.goes(to, picks, s),
         }
+        s.tapped |= when(self.begun(r), last);
     }
 
     /// Moves `set`: a card the payer owns is then where `to` says, any other object in no zone.
@@ -144,9 +190,9 @@ impl Seat {
         if matches!(to, Goes::Stays) {
             return;
         }
-        (s.field, s.hand, s.yard) = (s.field & !set, s.hand & !set, s.yard & !set);
         // What moved is another object: nothing about the old one holds (CR 400.7).
-        s.tapped &= !set;
+        s.tapped &= !(set & s.field);
+        (s.field, s.hand, s.yard) = (s.field & !set, s.hand & !set, s.yard & !set);
         match to {
             Goes::Yard => s.yard |= set & self.card,
             Goes::Hand => s.hand |= set & self.card,

@@ -417,7 +417,7 @@ fn plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if !activate::try_ready(cx, seat, slot, &ab, true)? {
             continue;
         }
-        let Some(y) = activate::question::adds(cx, slot, i)? else {
+        let Some(y) = activate::question::adds(cx, (seat, slot), i, true)? else {
             return Ok([(0, 0, 0); 3]);
         };
         let [a, b] = y.words;

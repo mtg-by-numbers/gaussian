@@ -215,6 +215,8 @@ pub struct Asked {
     /// Whether the play's own cost could tap its source, which it gives up after that, and the question
     /// taps another for it ([`beside`]); set before the cost is read, it is that other question.
     pub(super) beside: bool,
+    /// Where a target can make the play cost more: its price at a target that does not is read.
+    pub(super) spares: bool,
     /// What is played may still be a card in the hand, which it leaves before anything is paid (CR
     /// 601.2a).
     pub(super) in_hand: bool,
@@ -366,6 +368,7 @@ impl Asked {
             vague: false,
             fresh: false,
             beside: false,
+            spares: false,
             in_hand: true,
             more: false,
             yards: [0; YARDS],

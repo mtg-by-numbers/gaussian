@@ -1,10 +1,10 @@
 //! Plays a plan on the working state, by the words of the table alone.
 
 use gx_core::payment::search::{Ask, Move, Plan, Use};
-use gx_core::payment::table::{Goes, Row, Set, State, how};
+use gx_core::payment::table::{Goes, Row, Set, State, flag, how};
 use gx_state::event::mana;
 
-use super::slow::unit_pays;
+use super::slow::{affords, alone, counts, unit_pays};
 
 macro_rules! must {
     ($what:expr, $($say:tt)*) => { if !$what { return Err(format!($($say)*)); } };
@@ -115,9 +115,27 @@ fn add(ask: &Ask, r: &Row, m: &Move, s: &mut State) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether `r`, whose source has left since the position of `ask`, can have been begun before that and
+/// be paid for now (CR 113.7a, 602.2b, 605.3a). With two such steps, `before` of them already, one had
+/// to be inside the other: no plan has that. Nor was it begun again if its own cost took its source, in
+/// the `steps` before (CR 605.3c).
+pub fn late(ask: &Ask, r: &Row, s: &State, steps: &[Move], before: &mut u32) -> bool {
+    *before += 1;
+    let mine = |m: &Move| &ask.seat.rows()[usize::from(m.row)] == r && m.picks >> r.obj & 1 != 0;
+    ask.state.field >> r.obj & 1 != 0
+        && s.field >> r.obj & 1 == 0
+        && alone(ask.seat, r)
+        && r.flags & flag::OPEN == 0
+        && !counts(r)
+        && affords(ask.seat, r, s)
+        && *before == 1
+        && !steps.iter().any(mine)
+}
+
 /// Plays `plan` from the position of `ask` to the end.
 pub fn replay(ask: &Ask, plan: &Plan) -> Result<(), String> {
     let (seat, play, mut s) = (ask.seat, ask.play, *ask.state);
+    let mut lates = 0;
     for (i, m) in plan.steps().iter().enumerate() {
         let r = seat.rows().get(usize::from(m.row)).ok_or("no such row")?;
         let help = seat
@@ -143,7 +161,8 @@ pub fn replay(ask: &Ask, plan: &Plan) -> Result<(), String> {
             paired(paid.len(), wants.len(), &pays),
             "step {i}: the fee is not paid by {paid:x?}"
         );
-        must!(seat.may(r, &s), "step {i} can't be used");
+        let can = seat.can(r, &s) || late(ask, r, &s, &plan.steps()[..i], &mut lates);
+        must!(can, "step {i} can't be used");
         let picks = m.picks & !seat.can_pick(r, &s) == 0 && m.picks.count_ones() == r.n.into();
         must!(picks, "step {i} picks what it can't");
         must!(!seat.open(r, m.picks), "step {i} is not in the records");
@@ -168,7 +187,7 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
         let y = seat.adds(r).ok_or("a helper without mana")?;
         must!(
             y.mask & how::BITS == how::HELP
-                && seat.may(r, &s)
+                && seat.can(r, &s)
                 && !seat.open(r, 0)
                 && play.help >> i & 1 != 0,
             "row {i} can't help"

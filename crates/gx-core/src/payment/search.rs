@@ -24,7 +24,7 @@
 
 use gx_state::event::mana;
 
-use super::step::bit;
+use super::step::{May, bit};
 use super::table::{OBJS, OWN, PLAIN, Play, ROWS, Row, Seat, Set, State, flag, how};
 
 mod ahead;
@@ -115,7 +115,7 @@ pub fn search(ask: &Ask, plan: Option<&mut Plan>) -> Told {
         return told(Answer::Limit(Why::Size));
     }
     let (rows, help, none) = split(ask);
-    let end = End::new(ask.seat, ask.play, help);
+    let end = End::new(ask, help);
     let (there, units) = plain(ask);
     let paid = end.paid(ask.state, there);
     if paid && plan.is_none() && !crowded(ask, 0) {
@@ -148,7 +148,7 @@ fn split(ask: &Ask) -> (u64, u64, Answer) {
                 odd = true;
             } else if ask.seat.open(r, 0) {
                 // Its tap does more than the records say.
-                open |= ask.seat.may(r, ask.state);
+                open |= ask.seat.can(r, ask.state);
             } else {
                 help |= 1 << i;
             }
@@ -270,6 +270,8 @@ struct Turn {
     add: u8,
     /// Not in the records.
     open: bool,
+    /// Nor do they say that it can be made ([`May::Unsure`]).
+    unsure: bool,
     /// Its place in the path.
     depth: u8,
     picks: Set,
@@ -305,6 +307,8 @@ struct Search<'a, 'r> {
     path: plan::Path,
     /// Where it began, if the pool may have no room for some mana.
     tight: Option<Pos>,
+    /// Whether every step of the way stays in the plan: one that gives nothing can make room.
+    whole: bool,
 }
 
 /// [`search`] where the plain mana does not settle it, or a plan is asked for.
@@ -387,6 +391,7 @@ fn hard<'a>(
         halt: false,
         path: plan::Path::EMPTY,
         tight,
+        whole: false,
     };
     let answer = if search.go(&pos, 0) {
         let out = search.out.take().filter(|_| !search.beyond);
@@ -425,7 +430,7 @@ impl Search<'_, '_> {
         }
         for i in bits(self.like.free) {
             let r = at(&self.seat.row, i);
-            if self.useful(&r) && self.seat.may(&r, &p.s) {
+            if self.useful(&r) && self.may(&r, &p.s) == May::Yes {
                 return self.take(p, i, 0, depth);
             }
         }
@@ -439,7 +444,7 @@ impl Search<'_, '_> {
         for i in bits(rows & first).chain(bits(rows & !first)) {
             let r = at(&self.seat.row, i);
             if self.useful(&r)
-                && self.seat.may(&r, &p.s)
+                && self.may(&r, &p.s) != May::No
                 && !self.like.later(self.seat, &p.s, r.obj)
                 && self.pick(p, i, (self.seat.can_pick(&r, &p.s), r.n), 0, depth)
             {
@@ -452,20 +457,28 @@ impl Search<'_, '_> {
         false
     }
 
+    /// Whether `r` can be used in `s`, but for its mana cost.
+    fn may(&self, r: &Row, s: &State) -> May {
+        self.seat.may(r, s, self.end.first)
+    }
+
     /// Whether the pool has room for all mana on the way found from `start`.
     #[cold]
     #[inline(never)]
     fn holds(&mut self, start: &Pos) -> bool {
         let (path, mut plan) = (self.path, Plan::EMPTY);
-        let why = if !self.plan(self.ask, start, &mut plan) {
-            Why::Uses
-        } else if !plan.fits(self.ask) {
-            Why::Pool
-        } else {
-            return true;
-        };
-        self.path = path;
-        self.why = Some(why);
+        for whole in [false, true] {
+            self.whole = whole;
+            self.why = if !self.plan(self.ask, start, &mut plan) {
+                Some(Why::Uses)
+            } else if !plan.fits(self.ask) {
+                Some(Why::Pool)
+            } else {
+                return true;
+            };
+            self.path = path;
+        }
+        self.whole = false;
         false
     }
 
@@ -534,6 +547,7 @@ impl Search<'_, '_> {
             fee: r.fee,
             add: r.add,
             open: self.seat.open(&r, picks),
+            unsure: self.may(&r, &p.s) == May::Unsure,
             depth,
             picks,
         };
@@ -595,6 +609,10 @@ impl Search<'_, '_> {
 
     /// Adds the mana of `t`, its types chosen in every way that matters, and goes on.
     fn gain(&mut self, q: &mut Pos, t: &Turn) -> bool {
+        if t.unsure {
+            self.why = self.why.or(Some(Why::Open));
+            return false;
+        }
         if t.open {
             return self.make(q, t);
         }

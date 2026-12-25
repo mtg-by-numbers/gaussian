@@ -260,7 +260,8 @@ pub struct Seat {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(C)]
 pub struct State {
-    /// The objects that are tapped.
+    /// The objects that are tapped; of one that has left the battlefield, that an ability of it which
+    /// can be begun before that is used up ([`Seat::may`]).
     pub tapped: Set,
     /// The objects on the battlefield now. One that is in none of the three zones is gone.
     pub field: Set,
@@ -356,7 +357,8 @@ pub trait Real {
     /// sources are tapped for it. What the open step asks besides that is answered in the `way`-th
     /// way, counted from 0. `to` is then what is there: a new table, its objects numbered anew, the
     /// real pool, and the units of `steps` whose type nothing settled as plain mana beside it. Uses at
-    /// [`Use::FLOAT`] pay for nothing: these units are made just before the open step.
+    /// [`Use::FLOAT`] pay for nothing: these units are made just before the open step, and one of a
+    /// source with several types is such a unit whose type is open, whatever type its word names.
     /// Only after [`Made::Yes`] there is something to take back.
     fn make(&mut self, from: &Ask, path: (&[Move], &[Use]), way: u16, to: &mut Board) -> Made;
     /// Takes back what the last call of [`Self::make`] did that is not taken back.

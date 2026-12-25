@@ -13,7 +13,7 @@ use gx_state::event::mana;
 use super::end::End;
 use super::fit::There;
 use super::unit::{Bill, at, bits, mask_of};
-use crate::payment::step::bit;
+use crate::payment::step::{May, bit};
 use crate::payment::table::{Goes, OBJS, Own, ROWS, Row, Set, State, YIELDS, Zone, flag, how};
 
 /// More uses than any payment has.
@@ -270,8 +270,12 @@ impl Ahead {
         let (own, seat) = (bit(r.obj), end.seat);
         let mut n = MANY;
         let mut most = |k: u32| n = n.min(k);
-        if seat.field & own != 0 && s.field & own == 0 && !seat.begun(r) {
-            return 0;
+        if seat.field & own != 0 && s.field & own == 0 {
+            if seat.late(r, s, end.first) == May::No {
+                return 0;
+            }
+            // Begun before that, and only once.
+            most(1);
         }
         // A card that leaves a hand or a graveyard can come back there.
         let back = seat.hand & self.to_hand | seat.yard & self.to_yard;

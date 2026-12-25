@@ -11,6 +11,10 @@ use super::replay;
 
 #[path = "hand/edges.rs"]
 mod edges;
+#[path = "hand/full.rs"]
+mod full;
+#[path = "hand/late.rs"]
+mod late;
 
 const W: u8 = 0;
 const U: u8 = 1;

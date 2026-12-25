@@ -548,7 +548,8 @@ pub fn begin_auto<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 }
 
 /// [`begin`] of a mana ability for a real step of a trial ([`super::real`]): with no undo mark of its
-/// own, since the trial's savepoint takes everything back.
+/// own, since the trial's savepoint takes everything back. Without `funded` nobody asks whether its
+/// mana cost can be paid: the caller knows with which steps.
 pub(super) fn begin_bare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,

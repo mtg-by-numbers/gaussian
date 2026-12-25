@@ -10,6 +10,7 @@ use gx_state::event::mana;
 use super::fit::There;
 use super::unit::{Bill, KINDS, TOTAL, at, bits, group, mask_of};
 use super::{Ask, Pos, Search};
+use crate::payment::step::May;
 use crate::payment::table::{OWN, PLAIN, Set, State, Yield, how};
 
 /// Steps of a plan.
@@ -62,7 +63,7 @@ pub struct Plan {
 
 impl Use {
     /// [`Self::at`] of units that pay for nothing yet: their sources are tapped just before the last
-    /// step, which would take them away, and the units stay in the pool ([`super::search_real`]).
+    /// step, which could take them away, and the units stay in the pool ([`super::search_real`]).
     pub const FLOAT: u8 = u8::MAX;
 }
 
@@ -108,7 +109,9 @@ impl Plan {
                 return false;
             }
             for u in uses() {
-                let mine = |c: &&mut u32| mana::key_of(**c) == mana::key_of(u.word);
+                let mine = |c: &&mut u32| {
+                    mana::count(**c) != 0 && mana::key_of(**c) == mana::key_of(u.word)
+                };
                 if let Some(c) = s.pool.iter_mut().find(mine) {
                     let left = mana::count(*c).saturating_sub(mana::count(u.word));
                     *c = if left == 0 {
@@ -138,18 +141,20 @@ impl Plan {
         true
     }
 
-    /// This way to an open step with `float` units of each kind of plain mana made before it for later;
-    /// `None` when there is no room.
-    pub(super) fn floats(&self, ask: &Ask, float: &[u8; PLAIN]) -> Option<Self> {
+    /// This way to an open step with all plain mana that it leaves made before it; `None` when there is
+    /// none, or no room for it.
+    pub(super) fn floats(&self, ask: &Ask) -> Option<Self> {
         let mut out = *self;
-        for (i, &n) in float.iter().enumerate().filter(|f| *f.1 != 0) {
-            let p = ask.play.plain.get(i)?;
+        for (i, p) in ask.play.plain.iter().enumerate() {
+            let used = self.uses().iter().filter(|u| usize::from(u.from) == i + 1);
+            let used: u16 = used.map(|u| mana::count(u.word)).sum();
+            let left = u16::from(p.n.saturating_sub(at(&ask.state.spent, i))).saturating_sub(used);
             let key = typed(p.key, p.mask.trailing_zeros() as usize);
-            if !out.pays(Use::FLOAT, i as u8 + 1, key, n.into()) {
+            if !out.pays(Use::FLOAT, i as u8 + 1, key, left) {
                 return None;
             }
         }
-        Some(out)
+        (out.m != self.m).then_some(out)
     }
 
     /// Adds `n` units; `false` when there is no room.
@@ -284,7 +289,7 @@ impl Search<'_, '_> {
             return false;
         }
         // The search uses some rows before it knows whether it needs them.
-        let mut k = self.path.n;
+        let mut k = if self.whole { 0 } else { self.path.n };
         while let Some(i) = k.checked_sub(1) {
             k = match self.walk(start, &self.path.without(i)) {
                 Some(less) => {
@@ -366,7 +371,7 @@ impl Search<'_, '_> {
         out.m = 0;
         for (d, &(row, picks, set)) in path.step.iter().enumerate().take(path.n.into()) {
             let r = at(&self.seat.row, row.into());
-            if !self.seat.may(&r, &p.s) || picks & !self.seat.can_pick(&r, &p.s) != 0 {
+            if self.may(&r, &p.s) != May::Yes || picks & !self.seat.can_pick(&r, &p.s) != 0 {
                 return None;
             }
             let fee = path.paid.iter().take(path.m);
@@ -397,7 +402,7 @@ impl Search<'_, '_> {
     fn helper(&self, s: &State, x: usize, g: usize) -> u64 {
         let fits = |&i: &usize| {
             let r = at(&self.seat.row, i);
-            usize::from(r.obj) == x && self.seat.may(&r, s) && self.end.helps(&r) >> g & 1 != 0
+            usize::from(r.obj) == x && self.seat.can(&r, s) && self.end.helps(&r) >> g & 1 != 0
         };
         bits(self.end.help).find(fits).map_or(0, |i| 1 << i)
     }

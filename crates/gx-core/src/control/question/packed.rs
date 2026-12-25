@@ -19,6 +19,8 @@ use crate::payment::board::Board;
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, Own, Row, Seat, Set, Yield as Adds, Zone, flag, how};
 use activate::rows::{Built, build};
+use steady::by;
+use gx_prog::part::Does;
 use gx_prog::spell::FlexPip;
 
 #[cfg(debug_assertions)]
@@ -117,6 +119,8 @@ fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // Its own source may be what a part taps, and be given up by another after that: the search
     // knows the difference.
     a.beside = true;
+    // The targets are not chosen yet.
+    a.spares = true;
     cx.pull(ViewId::Chars)?;
     let (code, way, symbols) = match of {
         Of::Window(f) => {
@@ -208,26 +212,38 @@ fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..Board::NONE
     };
     objects(cx, seat, a, b)?;
-    if counted(cx, &b.seat)? {
-        // Whatever leaves can change the amount.
-        b.seat.go_open = ((1u64 << b.seat.objs) - 1) as Set;
+    let of = read(cx, &b.seat)?;
+    let all = ((1u64 << b.seat.objs) - 1) as Set;
+    if of & !by::TAP != 0 {
+        b.seat.go_open = all;
+    }
+    if of & !(by::MOVE | by::LAND) != 0 {
+        b.seat.tap_open = all;
     }
     fees(cx, seat, b)
 }
 
-/// Whether the amount of mana of some open row is not told: it may count anything, as the cards of a
-/// graveyard (CR 608.2h).
-fn counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// What can change what the open rows do ([`by`]): their conditions, as the power of the creatures one
+/// has (CR 602.5b), and an amount that is not told, which may count anything, as the cards of a
+/// graveyard (CR 608.2h). No step that can change it is made ahead then.
+fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     t: &Seat,
-) -> Result<bool, Left> {
+) -> Result<u8, Left> {
+    let mut of = 0;
     for r in t.rows().iter().filter(|r| r.has(flag::OPEN)) {
         let slot = t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
-        if activate::question::adds(cx, slot, r.ability)?.is_none() {
-            return Ok(true);
+        if activate::question::adds(cx, (t.seat, slot), r.ability, false)?.is_none() {
+            of |= by::MOVE;
+        }
+        let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, r.ability);
+        for l in ab.map_or(&[][..], |ab| ab.costs) {
+            if l.part().does == Does::Test {
+                of |= steady::of_own_leg(cx, (t.seat, slot), l)?;
+            }
         }
     }
-    Ok(false)
+    Ok(of)
 }
 
 /// Whether the play uses an object that `t` does not hold though it has mana abilities.
