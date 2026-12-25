@@ -87,3 +87,48 @@ fn leaving_out_weaker_abilities_changes_no_answer() {
     }
     assert!(paid > 1000 && left_out > 3000, "{paid} {left_out}");
 }
+
+/// A source of one unit for each of the types in `made`, an ability each.
+fn each(made: impl Iterator<Item = u8>) -> SlotYield {
+    let mut y = SlotYield::new();
+    for (abil, t) in made.enumerate() {
+        let mut ly = LinearYield {
+            words: [0; MAX_WORDS],
+            len: 1,
+            total: 1,
+        };
+        ly.words[0] = unit::word(unit::key(0, t, unit::GENERIC), 1);
+        y.note(abil as u8, Some(ly));
+    }
+    y
+}
+
+/// CR 601.2g: thirty abilities granted alike are read as the few kinds they are, the lowest ability of each kind; more
+/// kinds than fit are not read.
+#[test]
+fn abilities_that_add_the_same_do_not_fill_the_list() {
+    let y = each((0..30).map(|i| if i < 18 { 0 } else { (i % 4) as u8 }));
+    assert!(y.all_proved());
+    let mut first = [None; 4];
+    for a in &y.alts[..y.n] {
+        first[usize::from(unit::ty(unit::key_of(a.words[0])))].get_or_insert(a.abil);
+    }
+    assert_eq!(first, [Some(0), Some(21), Some(18), Some(19)]);
+    assert!(y.alts[..y.n].windows(2).all(|w| w[0].abil < w[1].abil));
+}
+
+/// Seventeen abilities of different yields are more than the plan holds: it says so.
+#[test]
+fn more_kinds_than_fit_are_not_proved() {
+    let mut y = SlotYield::new();
+    for abil in 0..=MAX_ALTS as u8 {
+        let mut ly = LinearYield {
+            words: [0; MAX_WORDS],
+            len: 1,
+            total: 1 + u16::from(abil),
+        };
+        ly.words[0] = unit::word(unit::key(0, 0, unit::GENERIC), 1 + abil);
+        y.note(abil, Some(ly));
+    }
+    assert!(!y.all_proved());
+}

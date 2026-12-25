@@ -3,12 +3,13 @@
 
 use gx_core::control::activate::{MAX_ABILITIES, coupled_ready};
 use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS, MAX_PLANS, Yield};
-use gx_core::control::{Ctx, Decision, Env};
+use gx_core::control::{Ctx, Decision, Env, admit};
 use gx_core::mana::{
     self,
     coupled::{COST_ADMIT, REPEAT},
+    typed,
 };
-use gx_prog::spell::GENERIC;
+use gx_prog::spell::{Ability, GENERIC};
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_state::zone::{self, status};
@@ -33,9 +34,9 @@ type Pool = [u32; unit::CELLS];
 type Rank = (usize, usize, [u16; MAX_CANDS]);
 type CtxInfo<'a> = (&'a Decision, &'a [u32], &'a [u8; 8], u128, bool);
 
-/// `(obj_ref, flags, cap, abil, cost, yield)`.
+/// `(obj_ref, flags, cap, abil, cost, yield, what may pay the cost)`.
 #[derive(Clone, Copy)]
-struct Costed(u16, u8, u8, u8, [u8; 8], LinearYield);
+struct Costed(u16, u8, u8, u8, [u8; 8], LinearYield, u128);
 
 /// `(pool, used_plain_mask, caps_left, steps, creatures, depth)`.
 #[derive(Clone, Copy)]
@@ -65,14 +66,8 @@ fn sources(steps: &Steps) -> usize {
     all.iter().enumerate().filter(new).count()
 }
 
-/// What the sources of a payment may make: with `costed`, also mana that pays
-/// only the cost of a source that costs mana ([`COST_ADMIT`]; CR 106.6).
-pub(super) fn widest(admit: u128, costed: bool) -> u128 {
-    admit | if costed { COST_ADMIT } else { 0 }
-}
-
 /// Whether `p` makes mana that the payment itself admits, and not only mana for
-/// the cost of a source ([`COST_ADMIT`]; CR 106.6).
+/// the cost of a source (CR 106.6).
 fn pays_total(p: &PlanCand, admit: u128) -> bool {
     match p.yield_ {
         Yield::Fixed { words, len, .. } => words[..usize::from(len)]
@@ -94,19 +89,19 @@ fn less(pool: &Pool, take: &[u16; unit::CELLS]) -> Pool {
     out
 }
 
-/// The pool `pool` leaves once the cost `own` of an ability is paid from it, as the
-/// engine's plan takes it first; the pool itself when `own` is free or not payable.
-pub(super) fn after_cost(pool: &Pool, own: &[u8; 8]) -> Pool {
-    mana::plan(pool, own, COST_ADMIT).map_or(*pool, |take| less(pool, &take))
+/// The pool `pool` leaves once the cost `own` of an ability is paid from it, with mana `admit`
+/// admits, as the engine's plan takes it first; the pool itself when `own` is free or not payable.
+pub(super) fn after_cost(pool: &Pool, own: &[u8; 8], admit: u128) -> Pool {
+    mana::plan(pool, own, admit).map_or(*pool, |take| less(pool, &take))
 }
 
 /// The pools `cost` can leave, at most [`MAX_WAYS`]: what the engine's plan
 /// takes first, then, for one or two generic units over unrestricted mana, each
 /// other kind they could be (the engine spends what the total needs least; CR
 /// 601.2g, 605.3a).
-fn spend(pool: &Pool, cost: &[u8; 8]) -> ([Pool; MAX_WAYS], usize) {
+fn spend(pool: &Pool, cost: &[u8; 8], admit: u128) -> ([Pool; MAX_WAYS], usize) {
     let (mut out, mut n) = ([[0; unit::CELLS]; MAX_WAYS], 0);
-    let Some(take) = mana::plan(pool, cost, COST_ADMIT) else {
+    let Some(take) = mana::plan(pool, cost, admit) else {
         return (out, 0);
     };
     (out[0], n) = (less(pool, &take), n + 1);
@@ -116,7 +111,7 @@ fn spend(pool: &Pool, cost: &[u8; 8]) -> ([Pool; MAX_WAYS], usize) {
     if !(1..=2).contains(&cost[GENERIC]) || !pool.iter().all(plain) {
         return (out, n);
     }
-    let Some(fixed) = mana::plan(pool, &colours, COST_ADMIT) else {
+    let Some(fixed) = mana::plan(pool, &colours, admit) else {
         return (out, n);
     };
     let mut add = |take: &[u16; unit::CELLS]| {
@@ -178,7 +173,7 @@ impl Search<'_> {
     /// Activates `c` from each pool its cost can leave of `st`'s; `false` when
     /// that pool does not pay it.
     fn pay<P: Program>(&mut self, s: &mut CanonSession<'_, P>, st: St0, c: &Costed) -> bool {
-        let (ways, n) = spend(&st.0, &c.4);
+        let (ways, n) = spend(&st.0, &c.4, c.6);
         for &after in &ways[..n] {
             self.step(s, st, c, after);
         }
@@ -283,7 +278,7 @@ impl Search<'_> {
             }
         }
         let (mut masks, ds) = ([0u32; MAX_PLANS], &dd[..nd]);
-        let Some(nm) = plan::each_minimal(&own, &c.4, ds, COST_ADMIT, &mut masks) else {
+        let Some(nm) = plan::each_minimal(&own, &c.4, ds, c.6, &mut masks) else {
             return;
         };
         for &mask in &masks[..nm] {
@@ -294,15 +289,10 @@ impl Search<'_> {
             for (j, slot) in ch.iter_mut().enumerate().take(nd) {
                 *slot = mask & (1u32 << j) != 0;
             }
-            if !plan::assign_admit(&own, &c.4, ds, &ch[..nd], COST_ADMIT, &mut asg[..nd]) {
+            if !plan::assign_admit(&own, &c.4, ds, &ch[..nd], c.6, &mut asg[..nd]) {
                 continue;
             }
-            s.least_life(
-                self.0.1,
-                (&own, &c.4, COST_ADMIT),
-                (ds, &ch[..nd]),
-                &mut asg[..nd],
-            );
+            s.least_life(self.0.1, (&own, &c.4, c.6), (ds, &ch[..nd]), &mut asg[..nd]);
             let ok = (0..nd)
                 .filter(|&j| ch[j])
                 .all(|j| self.payer(&mut ns, map[j], ds[j], asg[j]));
@@ -392,6 +382,47 @@ impl<P: Program> CanonSession<'_, P> {
         Some((mine && live).then_some(si))
     }
 
+    /// The mana that may pay the cost of a mana ability of the permanent in `slot`: what any ability's
+    /// cost admits ([`COST_ADMIT`]), and what may be spent on abilities of a source like it (CR 106.6).
+    pub(super) fn cost_admit(&mut self, slot: u16) -> u128 {
+        if !self.book.has_restricted_mana() {
+            return COST_ADMIT;
+        }
+        let entry = chars::get(&self.d.view(), usize::from(slot));
+        let own = entry.and_then(|e| admit::ability_mask(self.book, &e, true).ok());
+        COST_ADMIT | own.unwrap_or(0)
+    }
+
+    /// What the sources of a payment of `seat` may make: what the payment admits, and with `costed` also mana
+    /// that pays only the cost of a source that costs mana ([`Self::cost_admit`]). Caller must have pulled `chars`.
+    pub(super) fn widest(&mut self, seat: u8, admit: u128, costed: bool) -> u128 {
+        if !costed {
+            return admit;
+        }
+        let mut all = admit | COST_ADMIT;
+        if !self.book.has_restricted_mana() {
+            return all;
+        }
+        for at in 0.. {
+            let Some(si) = self.source_at(seat, at) else {
+                break;
+            };
+            let Some(si) = si else { continue };
+            let costs = |ab: Ability<'_>| ab.mana && ab.cost != [0; 8];
+            if (0..MAX_ABILITIES).any(|i| self.slot_ability(si, i).is_some_and(costs)) {
+                let own = self.cost_admit(si);
+                // A mask names the creature types of one payment only: those of the first stay (CR 106.6, 205.3m).
+                let typed = self.book.chosen_type_mana() && all >> typed::SPELL & 0b11 != 0;
+                all |= if typed {
+                    own & ((1 << typed::FIRST) - 1)
+                } else {
+                    own
+                };
+            }
+        }
+        all
+    }
+
     fn collect_costed(
         &mut self,
         (seat, sac, admit, pips): (u8, bool, u128, &[u8; 8]),
@@ -429,12 +460,12 @@ impl<P: Program> CanonSession<'_, P> {
                 if cap == 0 {
                     continue;
                 }
-                let before = nc;
+                let (before, own) = (nc, self.cost_admit(si));
                 let fl =
                     (u8::from(cr) * F_CR) | (u8::from(ab.tap) * F_TAP) | (u8::from(sac_s) * F_SAC);
                 let mut note = |y| {
                     if nc < MAX_C {
-                        (out[nc], nc) = (Costed(rf, fl, cap, i, ab.cost, y), nc + 1);
+                        (out[nc], nc) = (Costed(rf, fl, cap, i, ab.cost, y, own), nc + 1);
                     }
                 };
                 // Units of a type each picked on its own: one entry for each way worth it.
@@ -472,7 +503,7 @@ impl<P: Program> CanonSession<'_, P> {
         (base, multi): (&[PlanCand], &Multi),
         (life, budgeted): (&LifeBudget, bool),
     ) -> Option<Result<(), &'static str>> {
-        let mut cs = [Costed(0, 0, 0, 0, [0; 8], LinearYield::EMPTY); MAX_C];
+        let mut cs = [Costed(0, 0, 0, 0, [0; 8], LinearYield::EMPTY, 0); MAX_C];
         let nc = self.collect_costed((d.seat, sac, admit, pips), &mut cs);
         if nc == 0 {
             return None;
@@ -511,6 +542,10 @@ impl<P: Program> CanonSession<'_, P> {
 }
 
 #[cfg(test)]
+#[path = "canon_mana_own_cost_tests.rs"]
+mod own_cost_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -526,12 +561,12 @@ mod tests {
         let u = unit::word(unit::key(0, 1, unit::GENERIC), 1);
         let mut cost = [0u8; 8];
         cost[GENERIC] = 5;
-        let left = after_cost(&pool_of(&[w, u]), &cost);
+        let left = after_cost(&pool_of(&[w, u]), &cost, COST_ADMIT);
         assert!(left.iter().all(|&c| unit::count(c) == 0), "{left:?}");
         cost[GENERIC] = 6;
         let kept = pool_of(&[w, u]);
         assert_eq!(
-            after_cost(&kept, &cost),
+            after_cost(&kept, &cost, COST_ADMIT),
             kept,
             "an unpayable cost takes nothing"
         );
