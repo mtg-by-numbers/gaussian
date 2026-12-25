@@ -55,7 +55,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::RemovedCountersAreTheDamage,
         &["608.2h"],
-        &["a-real-planeswalker-loses-no-more-loyalty-than-it-has"],
+        &[
+            "a-real-planeswalker-loses-no-more-loyalty-than-it-has",
+            "a-real-planeswalker-deals-only-as-much-as-an-effect-took-off-it",
+        ],
     ),
     (
         M::RemovalsAtOnceTriggerEach,
