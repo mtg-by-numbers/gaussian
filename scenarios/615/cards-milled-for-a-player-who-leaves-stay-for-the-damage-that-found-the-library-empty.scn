@@ -3,8 +3,8 @@
 # for damage to that player, and choose theirs. p3's library has three cards: two go for p2's damage and only one is
 # left for the four that p3 mills. p2 leaves while p4 chooses: p3 still mills four, which are all three cards.
 scenario cards-milled-for-a-player-who-leaves-stay-for-the-damage-that-found-the-library-empty
-cites 800.4a 701.17a 615.5
-source cr-rule 800.4a
+cites 615.5 701.17a
+source cr-rule 615.5
 seats 4
 format commander
 tag replace damage mill leave oracle

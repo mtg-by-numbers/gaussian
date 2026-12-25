@@ -3,8 +3,8 @@
 # p3's own. p2 leaves while p4 chooses which effect applies to p4's damage: p3 now mills for p3's own damage alone,
 # the two cards on top. p4 takes the effect of p4's own permanent, by which only p4 mills, twice as many.
 scenario the-top-cards-are-milled-when-a-player-the-damage-was-prevented-for-leaves
-cites 800.4a 701.17a 701.17b 615.5
-source cr-rule 800.4a
+cites 615.5 701.17a 701.17b
+source cr-rule 615.5
 seats 4
 format commander
 tag replace damage mill leave oracle

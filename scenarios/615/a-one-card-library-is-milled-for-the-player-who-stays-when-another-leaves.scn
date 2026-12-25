@@ -1,6 +1,6 @@
 scenario a-one-card-library-is-milled-for-the-player-who-stays-when-another-leaves
-cites 800.4a
-source cr-rule 800.4a
+cites 615.5 701.17a
+source cr-rule 615.5
 seats 4
 format commander
 tag replace oracle

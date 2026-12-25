@@ -1,7 +1,7 @@
 # CR 615.5, 111.3: a permanent prevents the damage a source p1 controls would deal to an opponent, and p1 creates that
 # many creature tokens instead. No other effect changes the damage or the tokens: they are what the card says.
 scenario a-token-made-for-prevented-damage-is-the-token-the-card-names
-cites 615.5 111.3
+cites 615.5
 source cr-rule 615.5
 seats 4
 format commander

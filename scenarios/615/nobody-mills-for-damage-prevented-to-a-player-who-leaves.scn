@@ -2,8 +2,8 @@
 # opponent mills as many cards instead. Such an effect of p4's own applies to p4's damage too, and p4 chooses one of
 # them. p3 leaves at that question: p3 is dealt no damage, so p2 and p4 mill 2 cards for p2's and 2 for p4's.
 scenario nobody-mills-for-damage-prevented-to-a-player-who-leaves
-cites 800.4a 614.6 615.5
-source cr-rule 800.4a
+cites 615.5 614.6
+source cr-rule 615.5
 seats 4
 format commander
 tag replace damage mill leave oracle
