@@ -318,7 +318,8 @@ fn parts(
                 | Change::CantBlock(_)
                 | Change::MaxBlockers(_)
                 | Change::MinBlockers(_)
-                | Change::BlockExtra(_)) => block::part(x, b, st)?,
+                | Change::BlockExtra(_)
+                | Change::NoCombatDamage) => block::part(x, b, st)?,
                 // A granted ability (CR 113.10, 611.2a): see `grant_part`.
                 Change::GrantAbility(a) => grant_part(&a, st, granted, &mut more)?,
                 // Layers 4 and 7b from a linked card (seam M1Z-3): built by M1Z-5.

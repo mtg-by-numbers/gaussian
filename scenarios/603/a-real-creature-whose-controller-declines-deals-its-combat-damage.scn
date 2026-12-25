@@ -1,0 +1,38 @@
+# Whenever this creature attacks and isn't blocked, you may draw a card; if you do, it assigns no
+# combat damage this turn (oracle id 953bdefa-4639-4524-af5c-5055d1289f40). Its controller
+# declines: no card, and the creature deals its 1 damage (CR 603.5).
+scenario a-real-creature-whose-controller-declines-deals-its-combat-damage
+cites 603.5
+source cr-rule 603.5
+seats 4
+format commander
+tag combat trigger effect optional oracle multiplayer
+def "Slow Snake" oracle 953bdefa-4639-4524-af5c-5055d1289f40
+
+[setup]
+card p1 battlefield "Slow Snake" as @snake
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @snake p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass-to p1 end-combat
+[expect]
+life p2 39
+count p1 hand 0

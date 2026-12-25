@@ -12,7 +12,7 @@
 //! Cost: nothing without a combat check in the program; with one, a free-mask
 //! test when no effect record is live.
 
-use gx_prog::combat::Check;
+use gx_prog::combat::{Check, Kind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
@@ -103,6 +103,49 @@ impl Active {
             }
         }
     }
+}
+
+/// Whether a resolving effect makes `obj` assign no combat damage now (CR 510.1a, 611.2a): a live
+/// record locked on it whose part carries [`Kind::NoCombatDamage`]. Nothing is read in a game
+/// whose program has no combat check, and one mask while no effect is live.
+#[inline]
+pub fn assigns_none<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    obj: ObjRef,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    if !prog.has_combat_checks() {
+        return false;
+    }
+    let r = cx.g.regions();
+    !crate::control::step::none_used(r.ce_free, r.ce.len()) && assigns_none_slow(cx, obj)
+}
+
+#[cold]
+#[inline(never)]
+fn assigns_none_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    obj: ObjRef,
+) -> bool {
+    // Engine point (CR 510.1a): wrong, the creature deals its damage all the same.
+    if gx_state::mutant::on("no-combat-damage-ignored") {
+        return false;
+    }
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    r.ce.iter().enumerate().any(|(k, rec)| {
+        let free = (r.ce_free.get(k / 32)).is_some_and(|w| w & (1 << (k % 32)) != 0);
+        // Engine point (CR 611.2c): wrong, every creature is the effect's object.
+        let on = rec.scope == obj.to_u32() || gx_state::mutant::on("no-combat-damage-for-all");
+        !free
+            && on
+            && (0..SLOT).any(|i| {
+                rec.part
+                    .checked_add(i)
+                    .and_then(|p| prog.effect_block(rec.routine, p))
+                    .is_some_and(|c| c.kind == Kind::NoCombatDamage)
+            })
+    })
 }
 
 /// Whether blocker `b` passes the blocker filter `f` of an effect row, with

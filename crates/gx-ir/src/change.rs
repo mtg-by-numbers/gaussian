@@ -162,4 +162,7 @@ pub enum Change {
     /// Creatures in scope can block this many creatures more than one
     /// (CR 509.1a); `u8::MAX` is "any number of creatures". Several add.
     BlockExtra(u8),
+    /// The objects assign no combat damage (CR 510.1a); damage dealt to them is
+    /// not changed.
+    NoCombatDamage,
 }

@@ -66,9 +66,9 @@
 //! A `RuleChange::AttackException` of `{"defenders": "Any", "ignore":
 //! "Defender"}` lowers to [`Rule::IgnoreDefender`] (CR 702.3b: "may attack as
 //! though it did not have defender"); a `RuleChange::CombatDamage` of
-//! `"UseToughness"` lowers to [`Rule::ToughnessDamage`] (CR 510.1c). Any
-//! other shape of either keeps its `RuleChange` refusal; the other
-//! `CombatDamage` rules (`AsUnblocked`, `NoAssignment`) and the other
+//! `"UseToughness"` lowers to [`Rule::ToughnessDamage`] (CR 510.1c), of
+//! `"NoAssignment"` to [`Change::NoCombatDamage`] (CR 510.1a). Any other shape
+//! of either keeps its `RuleChange` refusal; `AsUnblocked` and the other
 //! `AttackCheck`s stay refused.
 //!
 //! A static `RuleChange::GoadedBy` of the ability's controller lowers to
@@ -108,6 +108,7 @@ pub const KINDS: &[&str] = &[
     "TapPowerCost::Crew",
     "AttackCheck::Defender",
     "CombatDamageRule::UseToughness",
+    "CombatDamageRule::NoAssignment",
     "UntapBehavior::Skip",
     "UntapBehavior::Additional",
     "RequirementAmount::AtLeast",
@@ -125,7 +126,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/16";
+pub const VERSION: &str = "rule/17";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -561,6 +562,8 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         Some(("CombatDamage", v)) if v.str() == Some("UseToughness") => {
             Ok(Change::Rule(Box::new(Rule::ToughnessDamage)))
         }
+        // CR 510.1a: the creature assigns none.
+        Some(("CombatDamage", v)) if v.str() == Some("NoAssignment") => Ok(Change::NoCombatDamage),
         Some(("TapPowerBonus", v)) => tap_power_bonus(v).map(|r| Change::Rule(Box::new(r))),
         Some((k, _)) => Err(format!("RuleChange::{k}")),
         _ => Err(shape("rule change")),

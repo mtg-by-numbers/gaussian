@@ -703,6 +703,7 @@ pub fn row_with(
             Change::FlashFor(_)
             | Change::ProhibitGameEnd { .. }
             | Change::NoDraws
+            | Change::NoCombatDamage
             | Change::CopyOf(_) => {
                 return Err(no_part(c));
             }

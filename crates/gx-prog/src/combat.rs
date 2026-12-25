@@ -79,6 +79,9 @@ pub enum Kind {
     /// +X/+0 until end of turn, X the tapped creature's power (CR 702.154a).
     /// [`Check::scope`] is [`Scope::SelfOnly`]; `pips[0]` is unused (0).
     MayEnlist = 15,
+    /// The creature assigns no combat damage (CR 510.1a): from a resolving
+    /// effect's one locked object only (`Program::effect_block`).
+    NoCombatDamage = 16,
 }
 
 /// The count of a [`Kind::BlockExtra`] check of a creature that can block any number of

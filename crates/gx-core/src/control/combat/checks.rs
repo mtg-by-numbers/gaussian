@@ -32,6 +32,7 @@ mod extra;
 mod goaded;
 use crate::control::{Ctx, GameStore};
 pub(super) use attack_where::{Defending, defending};
+pub use effect_block::assigns_none;
 use effect_block::check_of;
 use effect_reqs::effect_req;
 

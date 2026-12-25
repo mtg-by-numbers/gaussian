@@ -61,6 +61,7 @@ mod attack_tap;
 mod band;
 pub mod block;
 mod checks;
+pub use checks::assigns_none;
 pub mod count;
 pub mod damage;
 pub mod declared;
