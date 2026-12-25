@@ -90,6 +90,8 @@ fn a_look_take_to_the_hand_compiles_to_the_scenario_ops() {
     assert!(c.library);
 }
 
+/// A pick still in the library after the put, an Aura with nothing to enchant, is one of the
+/// cards for the bottom (CR 303.4g, 608.2c).
 #[test]
 fn a_look_take_onto_the_battlefield_puts_each_pick_tapped() {
     let mut l = look(6, 1, Dest::Battlefield);
@@ -100,7 +102,8 @@ fn a_look_take_onto_the_battlefield_puts_each_pick_tapped() {
         LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
         FOR_EACH_IN r0, s0, #13; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1; NEXT #10; \
-        BATCH_CLOSE; MOVE_SET s1, #1024, #0; RET";
+        BATCH_CLOSE; FOR_EACH_IN r0, s0, #19; TEST r2, #1, r0; JUMP_IF_NOT r2, #18; \
+        SET_ADD s1, r0, #0; NEXT #14; MOVE_SET s1, #1024, #0; RET";
     assert_eq!(ops_of(&body(vec![l])), want(text));
 }
 

@@ -224,7 +224,12 @@ fn put_picks(
 /// Adds to `s1`, the cards not taken, each card of set register `from` that is still in the
 /// library after the put: an Aura with nothing to enchant does not enter (CR 303.4g), so it
 /// was not put onto the battlefield and goes where the others go (CR 608.2c).
-fn not_entered(from: u8, r: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+pub(in crate::routine) fn not_entered(
+    from: u8,
+    r: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     // Wrong compile (scenario mutant, CR 303.4g): the card stays where it was.
     if crate::toggle::on("picked-card-not-entered-stays") {
         return Ok(());

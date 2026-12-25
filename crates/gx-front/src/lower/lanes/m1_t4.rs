@@ -116,6 +116,11 @@ fn trigger_x(a: &Value) -> bool {
     })
 }
 
+/// Whether a target word of ability `a` has no fixed number ([`variable`], CR 601.2c).
+pub(in crate::lower) fn has_variable(a: &Value) -> bool {
+    spell_specs(a).is_some_and(|(_, ts)| ts.iter().any(|t| variable(t).is_some()))
+}
+
 /// Whether `k` is `Count::AnyNumber` and every one in ability `a` counts a word
 /// [`variable`] takes (CR 601.2c, 700.2c, 702.33d, 603.12, 714.2b).
 fn exempt(a: &Value, k: &str) -> bool {
