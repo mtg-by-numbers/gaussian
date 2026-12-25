@@ -28,7 +28,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref};
-use crate::lower::library::look_read;
+use crate::lower::library::{look_read, top_else};
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
@@ -62,8 +62,24 @@ const FOUND: u8 = 4;
 /// Chain flag: the reveal of a player's top card and its mandatory move.
 const REVEAL_TOP: u8 = 8;
 
+/// Chain flag: the top card you may put somewhere, else elsewhere (`library::top_else`).
+const TOP_ELSE: u8 = 16;
+
 /// The kinds a chain flag exempts.
-const KINDS_OF: [(u8, &[&str]); 4] = [
+const KINDS_OF: [(u8, &[&str]); 5] = [
+    (
+        TOP_ELSE,
+        &[
+            "Operation::LookAt",
+            "Operation::Reveal",
+            "SequenceEnd::Top",
+            "SequenceEnd::Bottom",
+            "ObjectSet::Take",
+            "Operation::MoveTopCard",
+            "CostPart::PlayerAction",
+            "Condition::PaymentChosen",
+        ],
+    ),
     (
         TOP_CARD,
         &[
@@ -466,7 +482,11 @@ fn rewrite(ins: &[Value]) -> Option<(Vec<Value>, u8)> {
     let mut searched: Vec<i64> = Vec::new();
     let mut i = 0;
     while i < ins.len() {
-        if let Some((used, one)) = match_top_card(ins, i) {
+        if let Some(parts) = top_else::read(ins, i) {
+            flags |= TOP_ELSE;
+            out.push(synthetic(LOOK, obj(parts)));
+            i += 3;
+        } else if let Some((used, one)) = match_top_card(ins, i) {
             flags |= TOP_CARD;
             out.push(one);
             i += used;
@@ -612,6 +632,8 @@ fn places(a: &Value) -> (Dest, Rest) {
         Some("Bottom") => Rest::Bottom,
         Some("BottomChosen") => Rest::BottomChosen,
         Some("Stay") => Rest::Stay,
+        Some("MayGraveyard") => Rest::MayGraveyard,
+        Some("MayBottom") => Rest::MayBottom,
         _ => Rest::Top,
     };
     (to, rest)
