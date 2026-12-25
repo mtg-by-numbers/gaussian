@@ -73,3 +73,68 @@ fn stores_that_differ_only_in_raw_timestamps_export_one_blob() {
         });
     }
 }
+
+/// A creature granted a once-each-turn tap trigger by one giver, used, then the
+/// giver leaves and returns as a new object (CR 113.2c, 602.5c, 400.7, 613.7).
+const TRIG_BOARD: &str = "scenario t\ncites 113.2c 400.7\nsource cr-rule 113.2c\nseats 4\nformat commander\n\
+def \"Card G\" oracle d5e5cf55-eb9e-4f01-9056-791215411b27\n\
+def \"Card E\" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3\n\
+def \"Card B\" oracle 0fd57894-b917-41c8-a394-360d1d31b236\n\
+[setup]\ncard p1 battlefield \"Card G\" as @g\ncard p1 battlefield \"Card E\" as @e\n\
+card p1 hand \"Card B\" as @b\nmana p1 {W}\n\
+card p1 library \"Filler Card\" x 5\ncard p2 library \"Filler Card\" x 5\n\
+card p3 library \"Filler Card\" x 5\ncard p4 library \"Filler Card\" x 5\n\
+turn p1 main1\npriority p1\n\
+[actions]\np1 op TAP @e\np1 pass\np2 pass\np3 pass\np4 pass\n\
+[expect]\nevents TriggerPend 1\nuntapped @e\n\
+[actions]\np1 op TAP @e\n\
+[expect]\nevents TriggerPend 1\ntapped @e\n\
+[actions]\np1 cast @b target @g\np1 pass\np2 pass\np3 pass\np4 pass\n\
+p1 op UNTAP @e\np1 op TAP @e\np1 pass\np2 pass\np3 pass\np4 pass\n\
+[expect]\nevents TriggerPend 2\nuntapped @e\n\
+[actions]\np1 op TAP @e\n\
+[expect]\nevents TriggerPend 2\ntapped @e\n";
+
+fn play_board(board: &str, cut: usize, after: impl FnOnce(&mut CoreEngine)) {
+    if gx_front::ogram::default_dir().is_none() {
+        eprintln!("grant_canon: no .cards/oracle-grammar; skipped");
+        return;
+    }
+    let sc = dsl::parse(board).expect("parses");
+    let mut eng = CoreEngine::new();
+    eng.setup(&sc).expect("sets up");
+    let (mut acts, mut after) = (0, Some(after));
+    for step in &sc.steps {
+        match &step.item {
+            Step::Act(a) => {
+                eng.apply(a).expect("applies");
+                acts += 1;
+                if acts == cut {
+                    after.take().expect("once")(&mut eng);
+                }
+            }
+            Step::Expect(e) => assert_eq!(eng.observe(e), Observed::Holds, "{e:?}"),
+            Step::Tape(_) => {}
+        }
+    }
+}
+
+#[test]
+fn a_granted_once_each_turn_trigger_mark_survives_export_and_restamp() {
+    // Cut 5: after first giver's trigger resolved (still spent while @g stays).
+    play_board(TRIG_BOARD, 5, trip);
+    for by in [1, 0x2345, 0x12345] {
+        play_board(TRIG_BOARD, 5, |eng| {
+            let before = eng.canon_export().expect("a game").expect("exports");
+            eng.restamp(by);
+            let after = eng.canon_export().expect("a game").expect("exports");
+            assert!(
+                before == after,
+                "restamped by {by:#x}: other canonical bytes"
+            );
+            trip(eng);
+        });
+    }
+    // Cut 11: after @g left and returned as a new object (stale mark cleared to 0; @g fresh).
+    play_board(TRIG_BOARD, 11, trip);
+}

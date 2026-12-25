@@ -15,6 +15,7 @@
 //! All three forms write byte-identical regions without touching unused bucket
 //! space (preserving `gx-state::fork` compatibility byte for byte).
 
+pub(crate) mod grant;
 mod twins;
 
 use gx_prog::spell::MAX_TRIGGERS;
@@ -116,23 +117,32 @@ impl Build<'_> {
         }
     }
 
-    /// The `row` of once-each-turn entry `e` of slot `si`: how many entries of the same ability the
-    /// slot has already, or [`NIL`] for the first. Two effects may each give an object one ability, and
-    /// each instance has a use of its own (CR 113.2c).
-    fn instance(&self, e: &TrigEntry, si: usize) -> u16 {
+    /// The `row` of once-each-turn entry `e` of slot `si`: per-grant key when
+    /// granted (`grant_ts`), or printed instance count (`NIL` for the first).
+    fn once_row(&self, prog: &dyn Program, e: &TrigEntry, si: usize, grant_ts: Option<u16>) -> u16 {
         // Engine point (CR 113.2c): the instances are one ability.
         if gx_state::mutant::on("like-instances-share-a-limit") {
             return NIL;
         }
+        match grant_ts {
+            Some(ts13) => grant::grant_row(self, prog, e, si, ts13),
+            None => self.instance(e, si),
+        }
+    }
+
+    /// Count-based `row` of printed once-each-turn entry `e` of slot `si`: how
+    /// many non-grant entries of the same ability the slot has already, or
+    /// [`NIL`] for the first (CR 113.2c).
+    fn instance(&self, e: &TrigEntry, si: usize) -> u16 {
         let mut n = 0;
         let mut i = u16_at(self.buf, self.lay.by_object() + 2 * si);
         while i != NIL {
             let at = TrigEntry::SIZE * usize::from(i);
             let o = self.buf.get(at..at + TrigEntry::SIZE).map(entry_from);
-            n +=
-                u16::from(o.is_some_and(|o| {
-                    (o.source, o.ability, o.kind) == (e.source, e.ability, e.kind)
-                }));
+            n += u16::from(o.is_some_and(|o| {
+                !grant::is_grant_row(o.row)
+                    && (o.source, o.ability, o.kind) == (e.source, e.ability, e.kind)
+            }));
             i = u16_at(self.buf, self.lay.next() + 2 * usize::from(i));
         }
         if n == 0 { NIL } else { n }
@@ -202,6 +212,7 @@ fn add_trigger(
     t: &gx_prog::spell::Trigger<'_>,
     src: u32,
     si: usize,
+    grant_ts: Option<u16>,
 ) -> Result<(), DeriveError> {
     // Engine points (CR 508.1, 510.3a): attack and damage triggers are unlisted.
     if (t.on == gx_prog::spell::On::Damage && gx_state::mutant::on("damage-trigger-unlisted"))
@@ -214,7 +225,7 @@ fn add_trigger(
         e.flags |= flags::BATCH;
     }
     if e.flags & flags::ONCE_EACH_TURN != 0 {
-        e.row = b.instance(&e, si);
+        e.row = b.once_row(prog, &e, si, grant_ts);
     }
     twins::add_row(b, t, &e, zq, Some(si))
 }
@@ -247,15 +258,29 @@ fn add_granted(
             break;
         };
         let byte = |i: usize| e.get(i).copied().unwrap_or(0);
+        let kind = byte(2);
         let k = usize::from(byte(3)).min(left);
         let next = usize::from(u16::from_le_bytes([byte(0), byte(1)]));
-        for i in 0..k {
-            let Some(x) = e.get(4 + 2 * i..6 + 2 * i) else {
-                break;
-            };
-            let routine = x.try_into().map(u16::from_le_bytes).unwrap_or_default();
-            if let Some(t) = prog.trigger_by_routine(routine) {
-                add_trigger(b, prog, &t, src, si)?;
+        let word = |i: usize| {
+            e.get(4 + 2 * i..6 + 2 * i)
+                .and_then(|x| x.try_into().ok())
+                .map(u16::from_le_bytes)
+        };
+        if kind == gx_state::facts::chars_spill_kind::GRANTED_TRIGGER {
+            for i in 0..k {
+                if let Some(t) = word(i).and_then(|r| prog.trigger_by_routine(r)) {
+                    add_trigger(b, prog, &t, src, si, None)?;
+                }
+            }
+        } else if kind == gx_state::facts::chars_spill_kind::GRANTED_ONCE_TRIGGER {
+            let mut i = 0;
+            while i + 1 < k {
+                if let (Some(r), Some(ts13)) = (word(i), word(i + 1))
+                    && let Some(t) = prog.trigger_by_routine(r)
+                {
+                    add_trigger(b, prog, &t, src, si, Some(ts13))?;
+                }
+                i += 2;
             }
         }
         if k == 0 {
@@ -289,7 +314,7 @@ fn add_stack_rows(
     }
     .to_u32();
     for t in stack_rows::rows(prog, f) {
-        add_trigger(b, prog, &t, src, si)?;
+        add_trigger(b, prog, &t, src, si, None)?;
     }
     Ok(())
 }
@@ -441,7 +466,7 @@ fn add_program_triggers(
         {
             continue;
         }
-        add_trigger(b, prog, &t, src, si)?;
+        add_trigger(b, prog, &t, src, si, None)?;
         list_again(b, (&t, code, at_zone), src, si)?;
         twins::add(b, &t, &program_entry(&t, src).0, si)?;
     }

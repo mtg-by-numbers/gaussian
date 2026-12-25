@@ -75,7 +75,13 @@ pub const fn is_tag_valued_link(link: u16) -> bool {
 /// low 13 (CR 602.5c, 613.7).
 const ACT_ONCE_GRANT_LINK: u16 = 0x7F73;
 
-/// The timestamp bits of an [`ACT_ONCE_GRANT_LINK`] row's `value`.
+/// `gx_core::marks::link::TRIG_ONCE_GRANT`: the per-turn mark of a granted
+/// once-each-turn triggered ability, `value` a place in its top three bits and
+/// a timestamp in the low 13 (CR 113.2c, 602.5c, 613.7).
+const TRIG_ONCE_GRANT_LINK: u16 = 0x7E0E;
+
+/// The timestamp bits of an [`ACT_ONCE_GRANT_LINK`] or [`TRIG_ONCE_GRANT_LINK`]
+/// row's `value`.
 pub(super) const TS_MASK: u16 = 0x1FFF;
 
 /// Whether a link row with id `link` holds a timestamp in `value`'s low 13 bits
@@ -83,7 +89,7 @@ pub(super) const TS_MASK: u16 = 0x1FFF;
 /// `crates/gx-scenario/tests/blob_link_tag.rs`).
 #[inline]
 pub const fn is_ts_valued_link(link: u16) -> bool {
-    link == ACT_ONCE_GRANT_LINK
+    link == ACT_ONCE_GRANT_LINK || link == TRIG_ONCE_GRANT_LINK
 }
 
 /// A ts-valued `value` with its timestamp bits replaced by the rank of the

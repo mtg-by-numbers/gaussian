@@ -41,6 +41,8 @@ mod last;
 pub use last::{each as removal_each, mode as removal_mode, put_each};
 pub mod rows;
 pub use hear::may_hear;
+pub(crate) use rebuild::grant::is_once_each_turn;
+pub use rebuild::grant::{GRANT_TS_MASK, is_grant_row};
 use rows::set_from_bytes;
 
 /// This view's id in derive's dependency order (D4).

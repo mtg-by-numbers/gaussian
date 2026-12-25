@@ -513,13 +513,19 @@ hold `PENDING` in their write-sets ([03](03-events-journal.md), `events.toml`).
 The sweep walks the used rows only, a free-mask word at a time, so a game
 with no trigger record pays one word test per 32 rows per move and no scan. `TriggerPend` takes the lowest free row.
 
-Each use of a once-each-turn ability in a turn is a trigger record of its own. Two
-effects may each give an object the same ability, and each instance has its own use
-(CR 113.2c): `trig_index` numbers the instances in the entry's `row` (`0xFFFF`
-for the first, then 1, 2, ...), and instance `i`, from 0, is spent when more than `i`
-records of the ability hold this turn. The instances are alike, so the count does not
-say which effect gave the one that triggered: when that effect ends and another gives
-the ability in the same turn, the new instance has no use left.
+Each use of a printed once-each-turn ability in a turn is a trigger record of its
+own (`trig_records`), with `TrigEntry.row` set to `0xFFFF` (or 1, 2, ... for
+duplicate printed instances). A granted once-each-turn trigger instead carries a
+per-grant key `(place << 13) | (ts & 0x1FFF)` in `TrigEntry.row` (`place` in
+`1..=6`, disjoint from printed rows and `0xFFFF`, sharing one key across the
+events of an "or" trigger at the same timestamp) and records its use in the
+store's links pool as a per-turn `marks::link::TRIG_ONCE_GRANT` row (`LINK_BY_VALUE`,
+owned by the holder's `ObjRef`, value the grant key; CR 113.2c, 602.5c, 613.7).
+A second giver arriving after the first leaves, or a giver returning as a new
+object (CR 400.7), has a new timestamp and therefore its own fresh use; a giver
+that stays (or loses and regains its abilities in the same turn, CR 604.2,
+613.7a) keeps its timestamp and stays spent; `TurnBegin`'s `clear_turn_marks`
+frees every row next turn.
 
 The record source's slot carries a hint, facts word bit 48 `MARK_SRC`
 ([01](01-store-identity-zones.md) "Facts word and seat facts"): the fold that

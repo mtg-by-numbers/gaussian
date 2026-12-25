@@ -284,7 +284,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     if e.flags & flags::STATE != 0 {
         fl |= pflag::STATE;
     }
-    if e.flags & flags::ONCE_EACH_TURN != 0 {
+    if e.flags & flags::ONCE_EACH_TURN != 0 && group::grant_key(e).is_none() {
         fl |= pflag::ONCE_EACH_TURN;
     }
     if e.subject_filter & filter::PROGRAM != 0 {
@@ -523,6 +523,7 @@ where
             let ev = s.event(batch);
             emit::<J, L, G>(g, d, log, &ev, &s.w)?;
         }
+        mark_granted_once::<J, L, G>(g, d, log, &e, p.source, batch)?;
         if e.flags & flags::ONCE != 0
             && !is_free(g.regions().delayed_free, usize::from(e.row))
             // Engine point (CR 603.7b): a once held record is not ended when it fires.
@@ -534,6 +535,29 @@ where
                 held::clear_rows::<J, L, G>(g, d, log, e.row, batch)?;
             }
         }
+    }
+    Ok(())
+}
+
+/// Records a per-turn `TRIG_ONCE_GRANT` mark when a granted once-each-turn
+/// trigger fires on a still-live source (CR 113.2c, 602.5c, 400.7).
+#[inline]
+fn mark_granted_once<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    e: &TrigEntry,
+    source: u32,
+    batch: u16,
+) -> Result<(), TrigError> {
+    if let Some(key) = group::grant_key(e)
+        && slot_of(g, source).is_some()
+    {
+        let ev = Event::new(K::LinkSet, batch)
+            .with_cause(gx_state::event::emit::LINK_BY_VALUE)
+            .with_a(source)
+            .with_b(u32::from(crate::marks::link::TRIG_ONCE_GRANT) | (u32::from(key) << 16));
+        emit::<J, L, G>(g, d, log, &ev, &[])?;
     }
     Ok(())
 }

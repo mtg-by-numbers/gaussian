@@ -512,11 +512,7 @@ impl Walk<'_, '_> {
             derive::put(self.started, e.effect as usize, true);
             return Ok(());
         };
-        let grants = match p.op {
-            Op::GrantTrigger | Op::GrantActivated | Op::GrantStatic => Some(Some(p.arg as u16)),
-            Op::RemoveAll => Some(None),
-            _ => None,
-        };
+        let grants = granted::grant_for(self.prog, p.op, p.arg as u16, e.ts);
         let prot =
             matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::PROTECTION != 0;
         let walk =
