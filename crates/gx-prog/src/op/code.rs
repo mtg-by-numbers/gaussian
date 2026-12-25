@@ -478,7 +478,7 @@ ops! {
     PayLife = 0x77 "PAY_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [LoseLife];
     DealDamage = 0x78 "DEAL_DAMAGE" Amount [Obj Obj Val] reads [DAMAGE LIFE COUNTERS SHIELDS]
         chars [CHARS_TYPES CHARS_ABILITIES]
-        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse];
+        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse Act];
     RemoveDamage = 0x79 "REMOVE_DAMAGE" Amount [Obj Val None] reads [DAMAGE] chars [] emits [ClearDamage];
     AddMana = 0x7A "ADD_MANA" Amount [Obj Val None] reads [POOL] chars [] emits [AddMana];
     PayCost = 0x7B "PAY_COST" Amount [Dst Index Filter] reads [POOL TAPPED LIFE ZONE COUNTERS] chars []
@@ -486,7 +486,7 @@ ops! {
     PoolCount = 0x7C "POOL_COUNT" Amount [Dst Obj Val] reads [POOL] chars [] emits [];
     DealDamageUnpreventable = 0x7D "DEAL_DAMAGE_UNPREVENTABLE" Amount [Obj Obj Val] reads [DAMAGE LIFE COUNTERS SHIELDS]
         chars [CHARS_TYPES CHARS_ABILITIES]
-        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse];
+        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse Act];
 
     AddEffect = 0x80 "ADD_EFFECT" Effect [Effect Obj Index] reads [TIMESTAMP CE] chars [] emits [CeAdd ControlChange];
     Delay = 0x81 "DELAY" Effect [Routine Filter Key] reads [DELAYED] chars [] emits [DelayedAdd];
@@ -501,11 +501,11 @@ ops! {
         emits [ShieldAdd];
     DealDamageExcess = 0x89 "DEAL_DAMAGE_EXCESS" Effect [Obj Obj Val] reads [DAMAGE LIFE COUNTERS SHIELDS]
         chars [CHARS_TYPES CHARS_ABILITIES CHARS_PT CHARS_CONTROLLER]
-        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse];
+        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse Act];
     CollectNext = 0x8A "COLLECT_NEXT" Effect [Set None None] reads [] chars [] emits [FrameSet];
     FightEach = 0x8B "FIGHT_EACH" Effect [Set Set None] reads [ZONE DAMAGE LIFE COUNTERS SHIELDS]
         chars [CHARS_TYPES CHARS_ABILITIES CHARS_PT CHARS_CONTROLLER]
-        emits [FrameSet MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse];
+        emits [FrameSet MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse Act];
     Hideaway = 0x8C "HIDEAWAY" Effect [Set Index None] reads [ZONE] chars []
         emits [ZoneMove TurnFaceDown LinkSet];
     Hidden = 0x8D "HIDDEN" Effect [Index None None] reads [LINK ZONE CONTROL SEAT_STATUS TURN] chars []
@@ -548,7 +548,7 @@ ops! {
         emits [AddStep];
     Fight = 0xAA "FIGHT" Overflow [Obj Obj None] reads [ZONE DAMAGE LIFE COUNTERS SHIELDS]
         chars [CHARS_TYPES CHARS_ABILITIES CHARS_PT CHARS_CONTROLLER]
-        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse];
+        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse Act];
     DieExile = 0xAB "DIE_EXILE" Overflow [Set None None] reads [ZONE] chars [] emits [DelayedAdd];
     ReturnEndStep = 0xAC "RETURN_END_STEP" Overflow [Set Index None] reads [ZONE DELAYED] chars []
         emits [DelayedAdd];

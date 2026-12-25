@@ -477,12 +477,12 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 return false;
             }
         }
-        // CR 701.62b, 701.54d, 700.13, 701.22d, 701.25d, 701.47b: seat-only `Act` rows.
+        // CR 701.62b, 701.54d, 700.13, 701.22d, 701.25d, 701.47b, 615.13: `Act` rows of no object.
         Some(K::Act) => {
             return keyword::seat_act_ok(t, ev, event_seat(g, ev), ctl);
         }
-        // CR 603.2, 120.1, 615.13: damage dealt, or prevented, is the dmgtrig family's.
-        Some(K::DamageDealt | K::ShieldUse) => return dmgtrig::matches(g, d, prog, t, e, at, ctl),
+        // CR 603.2, 120.1: damage dealt is the dmgtrig family's.
+        Some(K::DamageDealt) => return dmgtrig::matches(g, d, prog, t, e, at, ctl),
         _ => {}
     }
     if !pre_object_ok(g, d, t, at, ctl) {

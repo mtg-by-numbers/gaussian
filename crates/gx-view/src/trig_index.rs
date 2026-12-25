@@ -199,13 +199,13 @@ pub mod counters {
     pub const ONCE: u8 = 0x40;
 }
 
-/// The event kind a "damage is prevented" row hears (CR 615.13): `ShieldUse`.
+/// The event kind a "damage is prevented" row hears (CR 615.13): an `Act`.
 /// Engine point: it hears every damage dealt instead.
 fn prevented_kind() -> EventKind {
     if gx_state::mutant::on("prevented-hears-damage") {
         EventKind::DamageDealt
     } else {
-        EventKind::ShieldUse
+        EventKind::Act
     }
 }
 
@@ -305,7 +305,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::PhasesIn => (EventKind::PhaseIn, 0),
             // CR 603.10d: a permanent changes controller.
             On::ControlChange => (EventKind::ControlChange, 0),
-            // CR 615.13: a prevention effect applied to one source's damage.
+            // CR 615.13: a prevention, whatever made it.
             On::DamagePrevented => (prevented_kind(), 0),
             On::BecomesMonstrous => (EventKind::Designate, 0),
             // Returned above: a state trigger has no event.

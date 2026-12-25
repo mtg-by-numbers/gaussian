@@ -103,8 +103,8 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
 /// prevention with something that follows it (CR 615.5), or a
 /// shield counter's prevention, which removes the counter (CR 122.1c). A plain
 /// prevention does not, static or a shield for all of the damage: either order leaves no damage
-/// and nothing else. Only a "damage is prevented" trigger (CR 615.13) can tell them apart: it hears the
-/// shield's use, and the engine never hears protection as a prevention.
+/// and nothing else. A "damage is prevented" trigger (CR 615.13) hears one prevention of the same
+/// damage in either order.
 pub(crate) fn matters<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
     if e.shield != repl_index::NIL {
         return !endless(g, e);
