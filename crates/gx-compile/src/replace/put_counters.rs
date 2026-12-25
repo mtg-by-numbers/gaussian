@@ -10,6 +10,7 @@
 
 use super::{ProgFilters, ReplDef, class, filter, kind, qual, routine};
 use crate::filter::Refusal;
+use gx_ir::filter::{Filter, ObjRef};
 use gx_ir::put_counters::{CounterChange, PutCounters, Putter};
 
 /// The number of an `ADD` that takes one away, and of a `MULTIPLY` that halves.
@@ -17,8 +18,13 @@ pub const WORD: u16 = 15;
 /// The largest plain number the argument holds.
 pub const MAX: u8 = 9;
 
-/// The entry of `p`.
+/// The entry of `p`. One about this permanent alone also applies to the counters
+/// it enters with itself (CR 614.12, 122.6), but no entry of a permanent is read
+/// before it is on the battlefield: it is refused by name.
 pub(super) fn def(p: &PutCounters, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
+    if p.objects == Filter::SameObject(ObjRef::Source) {
+        return Err("engine:replaced counters on itself as it enters".into());
+    }
     let (form, n) = match p.change {
         CounterChange::Plus(n) if n <= MAX => (routine::ADD, u16::from(n)),
         CounterChange::Times(n) if n <= MAX => (routine::MULTIPLY, u16::from(n)),

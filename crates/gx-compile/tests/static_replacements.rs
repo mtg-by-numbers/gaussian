@@ -591,3 +591,39 @@ fn damage_that_becomes_less_compiles() {
     assert_eq!(of(DamageHow::Minus(1)), routine::code(routine::ADD, less | 1));
     assert_eq!(of(DamageHow::HalfDown), routine::code(routine::MULTIPLY, less | 2));
 }
+
+/// CR 122.6, 614.12: "if counters would be put on this permanent" also applies
+/// as the permanent enters with counters, which no row does yet: refused by
+/// name. The same change for a set of permanents is a row.
+#[test]
+fn another_number_of_counters_on_itself_alone_is_refused() {
+    use gx_ir::put_counters::{CounterChange, PutCounters, Putter};
+    let card = |objects: Filter| Card {
+        types: vec![CardType::Creature],
+        pt: Some((3, 3)),
+        abilities: vec![Ability::Replacement(Repl::PutCounters(Box::new(
+            PutCounters {
+                kind: None,
+                objects,
+                by: Putter::Any,
+                change: CounterChange::Plus(1),
+            },
+        )))],
+        ..Card::default()
+    };
+    assert_eq!(
+        compile(
+            &card(Filter::SameObject(ObjRef::Source)),
+            &Subtypes::default()
+        )
+        .err(),
+        Some("engine:replaced counters on itself as it enters".to_string())
+    );
+    assert!(
+        compile(
+            &card(Filter::Type(CardType::Creature)),
+            &Subtypes::default()
+        )
+        .is_ok()
+    );
+}
