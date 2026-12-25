@@ -598,6 +598,11 @@ pub enum ObjSet {
     /// object's targets after its fixed places ("untap X target lands"; CR 601.2c,
     /// 107.3, 608.2b). The run is as long as the announced X.
     RunWord,
+    // #7290 "those creatures" after an effect on a set (D-LABEL append)
+    /// The objects the body's effect at index `.0` acted on, a group fixed as
+    /// that effect began ("untap them" after a change of control over a set;
+    /// CR 608.2c, 611.2c).
+    Affected(u8),
 }
 
 /// The payload of [`ObjSet::ChosenUpTo`].

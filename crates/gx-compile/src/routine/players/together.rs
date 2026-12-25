@@ -20,18 +20,23 @@
 //! game between its answer and the end (CR 104.3a, 800.4a); a second
 //! `FOR_EACH_SEAT` after the put shuffles the seats whose bit is set.
 //!
+//! A body under an [`Effect::If`] of the looped seat ("each player who discarded a
+//! card this way may") tests the seat before it is asked and jumps past the rest.
+//!
 //! `sP` (`s2` to `s5`: `s1` is the look's) is a set register no earlier line names: each seat's pick waits there
 //! while the next seat chooses, in its library (a search suspends the
 //! routine, so it cannot sit inside the batch). The search is of the seat's
 //! own library, so each card is put under its owner, the seat that found it.
 //! Any other body keeps `players::line`'s loop.
 
+use super::super::flow;
 use super::super::library::look::{each_in, reveal_mask};
 use super::super::{Compiled, Text, each_seat, line as effect, sacrifice};
-use super::bind;
+use super::{bind, cond};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::players::{ForEach, Seats};
 use gx_prog::filter::{prop, seats};
@@ -53,6 +58,8 @@ struct Found<'a> {
     into: Into,
     may: bool,
     shuffles: bool,
+    /// The seats that are asked, when not every looped one is.
+    only: Option<&'a Cond>,
 }
 
 /// Whether the body of `x` is one search of the bound seat's own library, the
@@ -61,7 +68,20 @@ struct Found<'a> {
 /// around them.
 fn shape(x: &ForEach) -> Option<Found<'_>> {
     let me = PlayerRef::Bound(x.binding);
-    let (may, body) = match &x.body[..] {
+    // "Each player who discarded a card this way may": the test of a seat, then its "may".
+    let (only, steps) = match &x.body[..] {
+        [
+            Effect::If {
+                cond,
+                then,
+                otherwise,
+            },
+        ] if otherwise.is_empty() && matches!(then[..], [Effect::MayBy(..)]) => {
+            (Some(cond), &then[..])
+        }
+        body => (None, body),
+    };
+    let (may, body) = match steps {
         [Effect::MayBy(who, steps)] if *who == me => (true, &steps[..]),
         body => (false, body),
     };
@@ -111,6 +131,7 @@ fn shape(x: &ForEach) -> Option<Found<'_>> {
         into,
         may,
         shuffles: !rest.is_empty(),
+        only,
     })
 }
 
@@ -186,6 +207,22 @@ fn choose(
     let body_mark = t.next;
     let head = t.pc();
     t.lines.push(String::new());
+    // Wrong compile (scenario mutant, CR 608.2c): every looped seat is asked.
+    let only = found
+        .only
+        .filter(|_| !crate::toggle::on("per-player-asks-everyone"));
+    let out = match only {
+        Some(k) => {
+            t.bound.push((x.binding, s));
+            let d = flow::test(&cond(k, x.binding, s), c, t);
+            t.bound.pop();
+            let d = d?;
+            let at = flow::hole(t);
+            t.release(body_mark, c);
+            Some((at, d))
+        }
+        None => None,
+    };
     let skip = match yes {
         Some(_) => {
             let d = t.reg()?;
@@ -210,6 +247,10 @@ fn choose(
         t.release(body_mark, c);
         let past = t.pc();
         t.lines[at] = format!("JUMP_IF_NOT r{d}, #{past}");
+    }
+    if let Some((at, d)) = out {
+        let past = t.pc();
+        flow::fill(t, at, format!("JUMP_IF_NOT {d}, #{past}"));
     }
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
