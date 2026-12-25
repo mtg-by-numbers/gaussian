@@ -1,0 +1,63 @@
+# A real permanent with "Players skip their untap steps" (Oracle id
+# a8cf1379-0195-4e11-b994-481ef1284245) skips every player's untap step
+# (CR 614.10, 502.3), while upkeep triggers and draw steps still happen for
+# both players.
+scenario a-real-players-skip-their-untap-steps-leaves-both-players-permanents-tapped
+cites 614.10
+source cr-rule 614.10
+seats 2
+format duel
+tag replace turn oracle
+def "Stand-in Untap-Lock" oracle a8cf1379-0195-4e11-b994-481ef1284245
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Relic" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Untap-Lock" as @lock
+card p1 battlefield "Stand-in Island" as @island
+card p1 battlefield "Stand-in Relic" as @mine tapped
+card p2 battlefield "Stand-in Relic" as @theirs tapped
+card p1 library "Stand-in Bear" x 5
+card p2 library "Stand-in Bear" x 5
+turn p2 end
+priority p2
+
+[actions]
+# End p2's turn -> p1 untap skipped -> p1 upkeep trigger fires (pay {U} or sac).
+p2 pass
+p1 pass
+# Resolve @lock's upkeep trigger, choose to pay {U}, and tap @island.
+p1 pass
+p2 pass
+p1 choose 1
+p1 activate @island
+# Finish p1 upkeep -> p1 draw (p1 draws) -> pass through p1's turn to p2's turn.
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+# p2 untap skipped -> p2 upkeep -> p2 draw (p2 draws).
+p2 pass
+p1 pass
+
+[expect]
+zone @lock battlefield
+tapped @mine
+tapped @theirs
+count p1 hand 1
+count p2 hand 1
+events Untap 0
+events Draw 2

@@ -130,7 +130,7 @@ object the mask is the ObjectRec's `known_to`. The seat record has a fixed
 
 </details>
 
-The hard bound is 127,908 B at four seats and 254,724 B at eight, a mark section for an L1 blob mid-cast included; without it the blob is 82,300 B at four seats and 163,996 B at eight (`StoreCodec::MAX_BYTES` and `BYTES`). Two sections carry the facts ([01](01-store-identity-zones.md#facts-word)): `seat_facts` after `seats`, and `facts` after `slots`, written in the slots' canonical order so a word travels with its object; the diff reads both under `DESIGNATION`. The cross-engine canonical export leaves them out until a parity brief adds the designations the other engines expose. An `ability` byte
+The hard bound is 131,300 B at four seats and 258,860 B at eight, a mark section for an L1 blob mid-cast included; without it the blob is 85,692 B at four seats and 168,132 B at eight (`StoreCodec::MAX_BYTES` and `BYTES`). Two sections carry the facts ([01](01-store-identity-zones.md#facts-word)): `seat_facts` after `seats`, and `facts` after `slots`, written in the slots' canonical order so a word travels with its object; the diff reads both under `DESIGNATION`. The cross-engine canonical export leaves them out until a parity brief adds the designations the other engines expose. An `ability` byte
 is the ordinal of the ability in the card definition, which the IR numbers in
 Oracle text order, so every engine can name it.
 
@@ -269,7 +269,11 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   sections. Decode also checks, before writing, that the object count is
   the free map's, that the level is L1 exactly when frames or a mark are
   carried, that no card table is announced (none is built yet), and that
-  every slot past the high-water mark is a never-used one. The order hook
+  every slot past the high-water mark is a never-used one. A table that
+  grew keeps its old saves (#6576): `OLDER` is the section table with the
+  160 pending rows and six mask words of a four-seat blob written before
+  there were 215, decode takes a blob of either length, and the rows the
+  old one lacks are empty and free. The order hook
   accepts the identity, or `canon`'s order for the one store `canon`
   rewrote (`ObjectOrder::rewritten` compares the slot array's address): an
   order that permutes slots without rewriting every stored reference

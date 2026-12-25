@@ -24,7 +24,6 @@
 
 use crate::codec::{CodecError, Reader, Writer};
 use gx_state::journal::Mark;
-use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Header, Lki, Seat, SeatFacts, Slot};
 use gx_state::store::d04_control_stack::{Control, TurnPlan};
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
@@ -34,6 +33,7 @@ use gx_state::store::d08_triggers::{Delayed, Pending, TrigMark};
 use gx_state::store::d10_combat::{BlockPair, Combatant};
 use gx_state::store::d11_copy_faces::{Patch, Pile};
 use gx_state::store::d15_everything_in::Sticker;
+use gx_state::store::{ObjRef, mask_words};
 use gx_state::zone::ZoneHeader;
 
 // State blob records from docs/hld/layouts/12-*.toml (tools/gen/layouts.py);
@@ -50,6 +50,8 @@ pub const HISTORY_REV: u16 = 1;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;
+/// The tag of the store's pending area.
+const PENDING_TAG: u16 = 17;
 /// Header `level`: L0, no frames (D10).
 pub const LEVEL_L0: u8 = 0;
 /// Header `level`: L1, with the control stack (D10).
@@ -122,6 +124,12 @@ pub trait Wire {
     fn put(&self, w: &mut Writer<'_>) -> Result<(), CodecError>;
     /// Reads the value in place.
     fn get(&mut self, r: &mut Reader<'_>) -> Result<(), CodecError>;
+    /// Reads the first `bytes` of the value in place: an array's first items, any other
+    /// value whole.
+    fn get_first(&mut self, bytes: usize, r: &mut Reader<'_>) -> Result<(), CodecError> {
+        let _ = bytes;
+        self.get(r)
+    }
 }
 
 /// `T::BYTES` of a field, by reference (the record asserts take it from `ZERO`).
@@ -163,6 +171,11 @@ impl<T: Wire, const K: usize> Wire for [T; K] {
     }
     fn get(&mut self, r: &mut Reader<'_>) -> Result<(), CodecError> {
         self.iter_mut().try_for_each(|x| x.get(r))
+    }
+    fn get_first(&mut self, bytes: usize, r: &mut Reader<'_>) -> Result<(), CodecError> {
+        self.iter_mut()
+            .take(bytes / T::BYTES)
+            .try_for_each(|x| x.get(r))
     }
 }
 
@@ -293,6 +306,23 @@ pub const fn section<T: Wire>(i: usize, name: &'static str, _: &T) -> Section {
     }
 }
 
+/// The sections of a blob written when the pending area had `rows` rows (#6576): `now`
+/// with the shorter pending area and its free mask.
+pub const fn older<const K: usize>(now: [Section; K], rows: usize) -> [Section; K] {
+    let mut out = now;
+    let mut i = 0;
+    while i < K {
+        // The free mask is the section behind its rows.
+        if out[i].tag == PENDING_TAG {
+            out[i].bytes = rows * Pending::SIZE;
+        } else if out[i].tag == PENDING_TAG + 1 {
+            out[i].bytes = mask_words(rows) * core::mem::size_of::<u32>();
+        }
+        i += 1;
+    }
+    out
+}
+
 /// The schema version of a section table: every tag and version, and
 /// [`HISTORY_REV`] (12-blob-header.toml `schema`, D17).
 pub const fn schema_of(sections: &[Section]) -> u16 {
@@ -352,6 +382,17 @@ macro_rules! store_sections {
                 out
             };
 
+            /// The sections of a game saved before #6576 (equal to [`SECTIONS`] where the
+            /// pending area did not grow).
+            pub const OLDER: [Section; COUNT] = super::older(SECTIONS, OLDER_ROWS);
+            /// The pending rows of [`OLDER`].
+            const OLDER_ROWS: usize = gx_state::store::older_pending_rows(SLOTS);
+            const _: () = {
+                let i = super::PENDING_TAG as usize - 1;
+                assert!(core::mem::offset_of!(Store, pending) == [$(core::mem::offset_of!(Store, $f)),+][i]);
+                assert!(core::mem::offset_of!(Store, pending_free) == [$(core::mem::offset_of!(Store, $f)),+][i + 1]);
+            };
+
             /// The schema version (equal at every seat count).
             pub const SCHEMA: u16 = schema_of(&SECTIONS);
             /// Bytes of a whole blob of this store.
@@ -375,12 +416,17 @@ macro_rules! store_sections {
                 crate::codec::put_all(&SECTIONS, &fields, w)
             }
 
-            /// Reads every section over `store`, then zeroes the padding rows
-            /// and empties the mark buffer: every byte of `store` is written.
-            pub fn get(store: &mut Store, r: &mut Reader<'_>) -> Result<(), CodecError> {
-                let Store { $($f,)+ $($pad,)* $mark } = store;
+            /// Reads every section of `table` ([`SECTIONS`] or [`OLDER`]) over `store`,
+            /// then zeroes the padding rows and empties the mark buffer: every byte of
+            /// `store` is written.
+            pub fn get(store: &mut Store, table: &[Section; COUNT], r: &mut Reader<'_>) -> Result<(), CodecError> {
+                let Store { $($f,)+ $($pad: _,)* $mark: _ } = store;
                 let mut fields: [&mut dyn Get; COUNT] = [$( $f ),+];
-                crate::codec::get_all(&SECTIONS, &mut fields, r)?;
+                crate::codec::get_all(table, &mut fields, r)?;
+                if *table != SECTIONS {
+                    crate::codec::free_from(&mut store.pending, &mut store.pending_free, OLDER_ROWS);
+                }
+                let Store { $($pad,)* $mark, .. } = store;
                 $( $pad.fill(0); )*
                 crate::codec::empty_marks($mark);
                 // The live-duration counts are a function of the records:

@@ -19,7 +19,7 @@
 use super::{
     Build, Layout, NIL, ReplDef, SLOT_INPUTS, cant_bit, class, commander, commander_here, counters,
     defs, entry_from, entry_of, everywhere, filter, flags, put_u16, qual, rebound, regen_def,
-    routine, same, shield_def, u16_at, unearth, yard_grant,
+    routine, same, shield_def, skip_step, u16_at, unearth, yard_grant,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -296,6 +296,7 @@ struct ReplFlags {
     has_repl: bool,
     has_grants: bool,
     has_rebound: bool,
+    has_skip: bool,
     bf: u8,
     stack: u8,
 }
@@ -307,6 +308,7 @@ impl ReplFlags {
             has_repl: prog.has_repl_defs(),
             has_grants: prog.has_yard_grants(),
             has_rebound: prog.has_rebound(),
+            has_skip: skip_step::enabled(prog),
             bf: zone::battlefield(n),
             stack: zone::stack(n),
         }
@@ -352,16 +354,18 @@ fn lists_bf_defs(
     let want =
         |d: &ReplDef| everywhere::on_battlefield(d) || (rf.has_grants && yard_grant::is_grant(d));
     if !copies && slot.pile == 0 {
-        if !rf.has_repl && !rf.has_grants && slot.card < super::stub::FIRST {
+        if !rf.has_repl && !rf.has_grants && !rf.has_skip && slot.card < super::stub::FIRST {
             return false;
         }
         if slot.face & crate::ce::part::copy_val::PROFILE != 0 {
             return false;
         }
         let face = crate::chars::printed_face(prog, slot.card, slot.face);
-        return defs(prog, slot.card, face).iter().any(want);
+        return defs(prog, slot.card, face).iter().any(want)
+            || (rf.has_skip && skip_step::has_def(prog, slot.card, face));
     }
     piled_defs(prog, (copies, facts.piles), slot, ch, si).any(want)
+        || (rf.has_skip && skip_step::has_piled(prog, (copies, facts.piles), slot, ch, si))
 }
 
 /// Fast path for [`lists`] with per-refresh flags hoisted and battlefield
@@ -418,9 +422,14 @@ fn lists_off_bf(
         || (rf.has_grants && yard_grant::has_grant_def(prog, facts, (ch, copies), si, slot))
         || if visible(prog, facts, ch, si, slot) {
             piled_defs(prog, (copies, facts.piles), slot, ch, si).any(everywhere::on_battlefield)
+                || (rf.has_skip && skip_step::has_piled(prog, (copies, facts.piles), slot, ch, si))
         } else {
             everywhere::lists((prog, rf.has_repl), copies, slot, ch, si)
                 || (grant_mask != 0 && yard_grant::lists_yard(grant_mask, ch, si, slot))
+                || (rf.has_skip
+                    && skip_step::outlives_source()
+                    && slot.zone != zone::NONE
+                    && skip_step::has_piled(prog, (copies, facts.piles), slot, ch, si))
         }
 }
 
@@ -484,9 +493,15 @@ fn has_entries(
         || yard_grant::has_grant_def(prog, facts, (ch, copies), si, slot)
         || if visible(prog, facts, ch, si, slot) {
             piled_defs(prog, (copies, facts.piles), slot, ch, si).any(everywhere::on_battlefield)
+                || (skip_step::enabled(prog)
+                    && skip_step::has_piled(prog, (copies, facts.piles), slot, ch, si))
         } else {
             everywhere::lists((prog, prog.has_repl_defs()), copies, slot, ch, si)
                 || yard_grant::lists_yard(grant_mask, ch, si, slot)
+                || (skip_step::enabled(prog)
+                    && skip_step::outlives_source()
+                    && slot.zone != zone::NONE
+                    && skip_step::has_piled(prog, (copies, facts.piles), slot, ch, si))
         }
 }
 
@@ -516,6 +531,7 @@ fn add_slot(
                 b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
             }
         }
+        skip_step::add(b, prog, (copies, facts.piles), (slot, ch, si, src), true)?;
     } else {
         // CR 113.6, 702.52a: definitions that function outside the battlefield.
         for def in everywhere::defs_of(prog, copies, slot, ch, si) {
@@ -528,6 +544,7 @@ fn add_slot(
             known(prog, &def);
             b.add(&entry_of(&def, src, NIL), def.zq, Some(si))?;
         }
+        skip_step::add(b, prog, (copies, facts.piles), (slot, ch, si, src), false)?;
         granter = yard_grant::has_grant_def(prog, facts, (ch, copies), si, slot);
     }
     counters::add(b, facts, slot, si)?;
@@ -867,38 +884,55 @@ where
     } else {
         0
     };
+    let has_skip = skip_step::enabled(prog);
     let mut facts = None;
     let bf = zone::battlefield(parts.n);
     let new = derive::owed_within(dr, SLOT_INPUTS, OWED, |si| {
         let (f, served) = facts.get_or_insert_with(|| (g.facts(), prog.has_repl_defs()));
-        f.slots.get(si).is_some_and(|s| {
-            if commander_here(s, f.n) || rebound::here(prog, f, s, si) {
-                return true;
-            }
-            let on_bf = s.zone == bf;
-            if on_bf {
-                // A shield or finality counter lists a rules entry (122.1c, 122.1h).
-                if counters::lists(f, s) {
-                    return true;
-                }
-                if unearth::unearth_here(f, s, si) {
-                    return true;
-                }
-            } else if !crate::emblem::is_emblem(s, prog, f.n) {
-                return everywhere::lists((prog, *served), copies, s, parts.chars, si)
-                    || (prev_mask != 0 && yard_grant::in_granted_yard(prev_mask, s))
-                    || (yard_grant::outlives_source()
-                        && yard_grant::has_grant_def(prog, f, (parts.chars, copies), si, s));
-            }
-            crate::chars::ability_face(prog, copies, s, parts.chars, si).is_some_and(
-                |(card, face)| {
-                    !defs(prog, card, face).is_empty() || has_copy_static(prog, card, face)
-                },
-            )
-        })
+        slot_may_hear(
+            prog,
+            f,
+            parts.chars,
+            (copies, *served, has_skip),
+            (bf, prev_mask),
+            si,
+        )
     });
     // Defer `read` (layout validation) until the index is actually usable.
     (new == Some(false))
         .then(|| super::read(&*d).ok().map(|r| r.kinds()))
         .flatten()
+}
+
+/// Per-slot invalidation check for [`may_hear`].
+fn slot_may_hear(
+    prog: &dyn Program,
+    f: &Facts<'_>,
+    ch: &[u8],
+    (copies, served, has_skip): (bool, bool, bool),
+    (bf, prev_mask): (u8, u8),
+    si: usize,
+) -> bool {
+    let Some(s) = f.slots.get(si) else {
+        return false;
+    };
+    if commander_here(s, f.n) || rebound::here(prog, f, s, si) {
+        return true;
+    }
+    if s.zone == bf {
+        if counters::lists(f, s) || unearth::unearth_here(f, s, si) {
+            return true;
+        }
+    } else if !crate::emblem::is_emblem(s, prog, f.n) {
+        return everywhere::lists((prog, served), copies, s, ch, si)
+            || (prev_mask != 0 && yard_grant::in_granted_yard(prev_mask, s))
+            || (yard_grant::outlives_source()
+                && yard_grant::has_grant_def(prog, f, (ch, copies), si, s))
+            || skip_step::may_hear_off_bf(prog, has_skip, s);
+    }
+    crate::chars::ability_face(prog, copies, s, ch, si).is_some_and(|(card, face)| {
+        !defs(prog, card, face).is_empty()
+            || (has_skip && skip_step::has_def(prog, card, face))
+            || has_copy_static(prog, card, face)
+    })
 }

@@ -1,0 +1,40 @@
+# A lasting "Skip your draw step" replacement effect (Oracle id
+# f7f76f39-a0de-4bda-86b6-0f291892fcec) functions only while its permanent is
+# on the battlefield (CR 614.10, 113.6). Once destroyed, the controller draws
+# normally on their next draw step.
+scenario a-real-skip-your-draw-step-ends-when-the-permanent-leaves
+cites 614.4 113.6
+source cr-rule 614.4
+seats 2
+format duel
+tag replace turn oracle
+def "Stand-in Draw-Skip" oracle f7f76f39-a0de-4bda-86b6-0f291892fcec
+def "Stand-in Break" oracle fd591199-9f7a-4147-a150-13279dbb4498
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Draw-Skip" as @skip
+card p2 battlefield "Stand-in Plains" as @plains
+card p2 hand "Stand-in Break" as @break
+card p1 library "Stand-in Bear" x 5
+card p2 library "Stand-in Bear" x 5
+turn p2 end
+priority p2
+
+[actions]
+# p2 destroys @skip during p2's end step.
+p2 cast @break target @skip
+p2 activate @plains
+p2 pass
+p1 pass
+# Finish p2 end -> p1 untap -> p1 upkeep -> p1 draw (no longer skipped).
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @skip graveyard
+count p1 hand 1
+events Draw 1

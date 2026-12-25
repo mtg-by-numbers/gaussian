@@ -86,6 +86,11 @@ pub mod kind {
     /// players, relative to the permanent's controller.
     pub const CANT_CAST: u8 = 16;
 
+    /// Players skip a step (CR 614.10): [`skip`](super::skip) packs the step id
+    /// and either the players ([`ban`](super::ban)) or the conditional
+    /// replacement index (`Program::repl_cond`) into `n`.
+    pub const SKIP_STEP: u8 = 17;
+
     /// A row of `ATTACK_NEXT_TURN`: the seat's creatures attack the object that owns the row
     /// during the seat's next turn if able (CR 508.1d, 611.2a). It has the kind [`NONE`], the
     /// one no face's rule has (every other kind is taken), so no reader of a rule sees it.
@@ -118,6 +123,48 @@ pub mod ban {
             EACH => true,
             _ => false,
         }
+    }
+}
+
+/// Packing of [`PlayerRule::n`] for [`kind::SKIP_STEP`] (CR 614.10).
+///
+/// Low nibble (`0..4`): step id (`0..=11`, matching `gx-core::control::step::id`).
+/// High bit (`0x80`) clear: unconditional; bits `4..6` hold [`ban`] (`YOU`,
+/// `OPPONENTS`, `EACH`). High bit set: conditional; bits `4..7` hold the
+/// `0..=7` index into `Program::repl_cond` (which carries both the condition
+/// and the inner affected filter).
+pub mod skip {
+    /// Bit 7 set: the skip is gated by a `Program::repl_cond` row.
+    pub const COND: u8 = 0x80;
+
+    /// Packs an unconditional step skip (`who` is a [`super::ban`] constant).
+    pub const fn encode(who: u8, step: u8) -> u8 {
+        ((who & 0x03) << 4) | (step & 0x0F)
+    }
+
+    /// Packs a conditional step skip (`cond_idx` in `0..8`).
+    pub const fn encode_cond(cond_idx: u8, step: u8) -> u8 {
+        COND | ((cond_idx & 0x07) << 4) | (step & 0x0F)
+    }
+
+    /// Whether the rule is conditional (`Program::repl_cond`).
+    pub const fn is_cond(n: u8) -> bool {
+        n & COND != 0
+    }
+
+    /// Step id (`0..=11`).
+    pub const fn step(n: u8) -> u8 {
+        n & 0x0F
+    }
+
+    /// Players code ([`super::ban`]) of an unconditional skip.
+    pub const fn who(n: u8) -> u8 {
+        (n >> 4) & 0x03
+    }
+
+    /// Index into `Program::repl_cond` (`0..8`) of a conditional skip.
+    pub const fn cond_idx(n: u8) -> u16 {
+        ((n >> 4) & 0x07) as u16
     }
 }
 
@@ -193,6 +240,11 @@ impl Default for PlayerRule {
 /// Whether `rules` hold a [`kind::CANT_CAST`] (CR 101.2, 601.3).
 pub fn bans(rules: &[PlayerRule]) -> bool {
     rules.iter().any(|r| r.kind == kind::CANT_CAST)
+}
+
+/// Whether `rules` hold a [`kind::SKIP_STEP`] (CR 614.10).
+pub fn skips(rules: &[PlayerRule]) -> bool {
+    rules.iter().any(|r| r.kind == kind::SKIP_STEP)
 }
 
 /// `GRANT_RULE`'s kind operand with this bit set: the rule lasts until its
