@@ -19,9 +19,10 @@ use gx_view::derive::{Program, Source};
 use gx_view::sba_cand::{counter, counters_in};
 use gx_view::trig_index::{ABILITY_RECORD, filter, flags, put_each, removal_each, removal_mode};
 
-/// The most occurrences one event is for a row that hears each counter it moves
-/// (CR 603.2c): more counters at once trigger it this many times (pending
-/// rows are 40 a seat, 01 "Bookkeeping worst cases").
+/// The most occurrences one removal is for a row that hears each counter
+/// removed (CR 603.2c). A placement has no such cap: as many triggers as
+/// counters, and one more than the pending area holds is a counted stall, never
+/// a dropped trigger (08 "Cost and allocation").
 pub const EACH_MAX: u32 = 16;
 
 /// Whether a counters row of kind `qualifier` hears `ev`: the counter kind it
@@ -69,8 +70,9 @@ pub(super) fn each(prog: &dyn Program, e: &TrigEntry) -> bool {
 /// How many times entry `e` triggers for `ev`, and the amount each match
 /// carries: once, with `amount`, for every event but counters put or removed
 /// that `e` hears one by one ([`each`]; CR 603.2c). Each of those is an event of
-/// one counter, and there are at most [`EACH_MAX`]; an ability that triggers only
-/// once each turn hears the first (CR 603.2h). Any other event pays one compare.
+/// one counter (a removal is at most [`EACH_MAX`]); an ability that triggers only
+/// once, or once each turn, hears the first (CR 603.2h, 603.7b). Any other event
+/// pays one compare.
 #[inline(always)]
 pub(super) fn occurrences(
     prog: &dyn Program,
@@ -95,10 +97,11 @@ fn counters_moved(prog: &dyn Program, e: &TrigEntry, ev: &Event, amount: u16) ->
     let whole = gx_state::mutant::LIVE
         && ((put && gx_state::mutant::on("put-counters-one-occurrence"))
             || (!put && gx_state::mutant::on("removed-counters-one-occurrence")));
-    if whole || e.flags & flags::ONCE_EACH_TURN != 0 {
+    if whole || e.flags & (flags::ONCE_EACH_TURN | flags::ONCE) != 0 {
         return (1, 1);
     }
-    ((ev.c() >> 8).min(EACH_MAX), 1)
+    let n = ev.c() >> 8;
+    (if put { n } else { n.min(EACH_MAX) }, 1)
 }
 
 /// The seat that removed the counters of an object's removal row `ev` (CR

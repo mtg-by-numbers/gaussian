@@ -37,6 +37,7 @@ decision p1 trigger-order
 
 [actions]
 p1 order 0
+p1 order 1
 
 [expect]
 count p1 stack 3

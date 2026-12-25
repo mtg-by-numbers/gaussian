@@ -50,3 +50,4 @@ p2 op MOVE_COUNTERS @giant @mage +1/+1
 counter @giant +1/+1 0
 counter @mage +1/+1 6
 events TriggerPend 3
+decision p1 trigger-order

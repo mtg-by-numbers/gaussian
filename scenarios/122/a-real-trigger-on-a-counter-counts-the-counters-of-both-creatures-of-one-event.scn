@@ -27,6 +27,7 @@ turn p1 main1
 priority p1
 
 [actions]
+tape shuffle p1 1 2 3 4 5 6 7
 p1 cast @s x 2
 p1 pass
 p2 pass
@@ -40,6 +41,8 @@ events TriggerPend 4
 
 [actions]
 p1 order 0
+p1 order 1
+p1 order 2
 
 [expect]
 count p1 stack 4

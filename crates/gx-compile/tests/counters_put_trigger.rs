@@ -51,8 +51,8 @@ fn a_counters_put_trigger_compiles_to_the_counters_row() {
     assert!(!row.batch);
 }
 
-/// CR 603.2c: "a counter is put" differs from "one or more" by the each mark
-/// alone, which the once-each-turn mark (CR 603.2h) can stand beside.
+/// CR 603.2c: a row on a single counter differs from one on one or more by the
+/// each mark alone, which the once-each-turn mark (CR 603.2h) can stand beside.
 #[test]
 fn a_trigger_on_each_counter_carries_the_each_mark() {
     use layout::counters::{EACH, ONCE};

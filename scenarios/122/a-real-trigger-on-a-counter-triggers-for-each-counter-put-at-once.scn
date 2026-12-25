@@ -1,6 +1,6 @@
-# "Whenever a -1/-1 counter is put on a creature" triggers once for each counter,
-# also when one event puts several (CR 603.2c, 122.6). p1 controls a real card
-# that says so (Oracle id f1b26eb1-6337-42d6-a475-53ad6427f00f) and may make a
+# An ability that hears a single -1/-1 counter being put triggers once for each
+# counter, also when one event puts several (CR 603.2c, 122.6). p1 controls a real
+# card with one (Oracle id f1b26eb1-6337-42d6-a475-53ad6427f00f) and may make a
 # token each time. p2 puts none, then one, then three on p3's creature: no
 # trigger, one trigger, three triggers, and four tokens in all. Four seats.
 scenario a-real-trigger-on-a-counter-triggers-for-each-counter-put-at-once
@@ -34,7 +34,6 @@ p2 op ADD_COUNTERS @giant -1/-1 1
 
 [expect]
 events TriggerPend 1
-count p1 stack 1
 
 [actions]
 p1 pass
@@ -56,6 +55,12 @@ decision p1 trigger-order
 
 [actions]
 p1 order 0
+p1 order 1
+
+[expect]
+count p1 stack 3
+
+[actions]
 p1 pass
 p2 pass
 p3 pass

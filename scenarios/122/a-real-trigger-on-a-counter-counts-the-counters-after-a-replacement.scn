@@ -34,6 +34,8 @@ events TriggerPend 4
 
 [actions]
 p1 order 0
+p1 order 1
+p1 order 2
 p4 op ADD_COUNTERS @plain +1/+1 2
 
 [expect]

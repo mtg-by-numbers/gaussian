@@ -32,6 +32,10 @@ events TriggerPend 6
 
 [actions]
 p1 order 0
+p1 order 1
+p1 order 2
+p1 order 3
+p1 order 4
 
 [expect]
 count p1 stack 6

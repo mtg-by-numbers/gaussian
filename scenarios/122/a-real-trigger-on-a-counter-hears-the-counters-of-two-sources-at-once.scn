@@ -44,6 +44,12 @@ p3 pass
 p4 pass
 
 [expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 0
+
+[expect]
 counter @giant -1/-1 4
 events TriggerPend 4
 decision p3 trigger-order

@@ -110,7 +110,7 @@ fn minus_one_counters_lower() {
     );
 }
 
-/// CR 603.2c, 603.2h: "whenever a counter is put" hears each counter, and stays
+/// CR 603.2c, 603.2h: a trigger on a single counter hears each one, and stays
 /// that event under a once-each-turn limit; the subject batch never becomes it.
 #[test]
 fn a_counter_put_lowers_to_each_counter() {
