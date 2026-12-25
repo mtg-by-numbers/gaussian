@@ -511,7 +511,7 @@ where
                 (x.from, x.subject, live_unattach, (m, rows, left)),
             )?;
         } else if e.flags & flags::GROUP != 0 && x.subject != 0 {
-            group::emit_grouped::<J, L, G>(g, d, log, (rows, left, batch), (m, mi), &p)?;
+            group::emit_group::<J, L, G>(g, d, log, (rows, left, batch), (m, mi), &p)?;
         } else {
             let s = stage(
                 g,

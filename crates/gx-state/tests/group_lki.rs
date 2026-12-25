@@ -12,7 +12,7 @@ use gx_state::event::emit::{
     pending_to_bytes, pflag, stack_word, trig_put,
 };
 use gx_state::event::{EmitError, Event, EventKind as K, emit, next_batch, open_mark, rollback};
-use gx_state::journal::{NoJournal, Undo};
+use gx_state::journal::{Capacity, CapacityExceeded, NoJournal, Undo};
 use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::store::d08_triggers::Pending;
 use gx_state::store::{ObjRef, n4};
@@ -32,6 +32,29 @@ fn setup() -> (Box<St>, Box<Dv>, [ObjRef; 3]) {
     (g, Box::new(Dv::ZERO), objs)
 }
 
+/// A run word of up to 32 entries is what it always was; a longer run, which starts at a
+/// multiple of 16, has bit 10 set, which no shorter one has.
+#[test]
+fn a_run_word_names_a_short_and_a_long_run() {
+    let entries = gx_state::store::n8::S / 2;
+    for first in 0..entries {
+        for count in 1..=stack_word::MAX_RUN {
+            let at = stack_word::at(first, count);
+            assert_eq!(usize::from(at), (first + 1) | (count - 1) << 11);
+            assert_eq!(at & 1 << 10, 0);
+            assert_eq!(stack_word::run(at), Some((first, count)));
+        }
+    }
+    for first in (0..entries).step_by(stack_word::LONG_STEP) {
+        for count in stack_word::MAX_RUN + 1..=stack_word::MAX_GROUP {
+            let at = stack_word::at(first, count);
+            assert_ne!(at & 1 << 10, 0);
+            assert_eq!(stack_word::run(at), Some((first, count)));
+        }
+    }
+    assert_eq!(stack_word::run(0), None);
+}
+
 fn lki_words(old: ObjRef, to: u8) -> [u16; TRIG_LKI_WORDS] {
     let mut w = [0u16; TRIG_LKI_WORDS];
     let rec = Lki {
@@ -44,7 +67,7 @@ fn lki_words(old: ObjRef, to: u8) -> [u16; TRIG_LKI_WORDS] {
     w
 }
 
-fn pend_group_payload(source: ObjRef, members: &[ObjRef]) -> ([u16; 32], usize) {
+fn pend_group_payload<const W: usize>(source: ObjRef, members: &[ObjRef]) -> ([u16; W], usize) {
     let p = Pending {
         source: source.to_u32(),
         subject: members[0].to_u32(),
@@ -53,7 +76,7 @@ fn pend_group_payload(source: ObjRef, members: &[ObjRef]) -> ([u16; 32], usize) 
         subject_lki: NO_LKI,
         ..Pending::ZERO
     };
-    let mut out = [0u16; 32];
+    let mut out = [0u16; W];
     assert!(bytes_to_words(&pending_to_bytes(&p), &mut out));
     let mut n = TRIG_RECORD_WORDS;
     out[n] = members.len() as u16;
@@ -74,6 +97,47 @@ fn pools_empty(g: &St) -> (bool, bool, bool) {
     (targets, choices, lki)
 }
 
+/// A long run starts at a multiple of 16. In a pool with 45 free entries in one piece, a group
+/// of 32 fits; one of 33 does not, since no multiple of 16 has 33 free entries after it: a
+/// counted stall that writes nothing. With three more it fits, at 16.
+#[test]
+fn a_group_past_32_without_a_free_aligned_run_is_a_counted_stall() {
+    let run_of = |n: usize, free: core::ops::Range<usize>| {
+        let (mut g, mut d, _) = setup();
+        for i in 3..36u16 {
+            g.create(i, 100 + i, 0, 0, zone::battlefield(4), Pos::Bottom)
+                .unwrap();
+        }
+        for i in (0..g.targets.len()).filter(|i| !free.contains(i)) {
+            zone::set_bit(&mut g.targets_free, i, false);
+        }
+        let members: Vec<ObjRef> = (0..n as u16).map(|i| g.obj(i).unwrap()).collect();
+        let (w, len) = pend_group_payload::<128>(members[0], &members);
+        let batch = next_batch(&mut *g).unwrap();
+        let ev = Event::new(K::TriggerPend, batch).with_cause(pend::GROUP);
+        let before = *g;
+        let r = emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &w[..len]);
+        if r.is_err() {
+            assert!(*g == before, "a stall writes nothing");
+        }
+        r.map(|_| {
+            let (first, count) = stack_word::run(g.pending[0].group_at).unwrap();
+            assert_eq!(g.targets[first..first + count], members[..]);
+            (first, count)
+        })
+    };
+    assert_eq!(run_of(32, 1..46), Ok((1, 32)));
+    assert_eq!(
+        run_of(33, 1..46),
+        Err(EmitError::Capacity(CapacityExceeded {
+            what: Capacity::Pool,
+            need: 33,
+            free: 0,
+        }))
+    );
+    assert_eq!(run_of(33, 1..49), Ok((16, 33)));
+}
+
 /// Pending `GroupLki` (`cause = 0`) snapshots one member of a mixed group,
 /// sets `pflag::GROUP_LKI`, is idempotent on repeat, and `TriggerPut(DROP)`
 /// releases only the `incarnation == 0` LKI entry back to empty pools.
@@ -82,7 +146,7 @@ fn pending_group_lki_mixed_idempotent_and_drop_frees_pools() {
     let (mut g, mut d, [a, b, _]) = setup();
     let armed = gx_alloc::check::arm();
 
-    let (pw, pn) = pend_group_payload(a, &[a, b]);
+    let (pw, pn) = pend_group_payload::<32>(a, &[a, b]);
     let batch = next_batch(&mut *g).unwrap();
     emit::<NoJournal, (), St>(
         &mut g,
@@ -145,7 +209,7 @@ fn stack_group_lki_one_word_runs_copy_and_pop() {
     let armed = gx_alloc::check::arm();
 
     // 1. 1-word choices run: pending -> TriggerPut -> GroupLki(STACK) -> CopyStack -> PopStack x2.
-    let (pw, pn) = pend_group_payload(c, &[a, b]);
+    let (pw, pn) = pend_group_payload::<32>(c, &[a, b]);
     let batch = next_batch(&mut *g).unwrap();
     emit::<NoJournal, (), St>(
         &mut g,
@@ -279,7 +343,7 @@ fn undo_rollback_restores_pending_and_stack_group_lki_byte_equal() {
     let (mut g, mut d, [a, b, c]) = setup();
     let armed = gx_alloc::check::arm();
 
-    let (pw, pn) = pend_group_payload(c, &[a, b]);
+    let (pw, pn) = pend_group_payload::<32>(c, &[a, b]);
     let batch = next_batch(&mut *g).unwrap();
     emit::<Undo, (), St>(
         &mut g,
@@ -388,7 +452,7 @@ fn group_lki_rejects_bad_operands_and_stale_holders() {
         .unwrap();
 
     // Grouped pending row at index 1.
-    let (pw, pn) = pend_group_payload(a, &[a]);
+    let (pw, pn) = pend_group_payload::<32>(a, &[a]);
     emit::<NoJournal, (), St>(
         &mut g,
         &mut d,
