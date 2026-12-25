@@ -45,7 +45,7 @@ fn stone(life: i32) -> Card {
 
 /// The unit's class is a rider row; the face records the row, its test and its
 /// granted trigger; the same rider shares its row, another takes the next, and a
-/// 129th refuses by name (the row is 7 bits).
+/// 127th refuses by name (the row is 7 bits, and two rows are the persisting units').
 #[test]
 fn a_rider_gets_a_row_and_a_granted_trigger() {
     let st = Subtypes::default();
@@ -60,9 +60,9 @@ fn a_rider_gets_a_row_and_a_granted_trigger() {
     assert_eq!((row.triggers.len(), row.own_triggers), (1, 0));
     assert_eq!(class(&compile(&stone(2), &st).expect("again")), 0x80);
     assert_eq!(class(&compile(&stone(3), &st).expect("next")), 0x81);
-    (4..129).for_each(|n| drop(compile(&stone(n), &st).expect("a row")));
+    (4..128).for_each(|n| drop(compile(&stone(n), &st).expect("a row")));
     assert_eq!(
-        compile(&stone(129), &st).err(),
+        compile(&stone(128), &st).err(),
         Some("compile:mana riders".to_owned())
     );
 }

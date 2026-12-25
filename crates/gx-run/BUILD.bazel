@@ -1,6 +1,6 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
-load("//tools/build:card_data.bzl", "ORACLE")
-load("//tools/build:tests.bzl", "gx_tests")
+load("//tools/build:card_data.bzl", "CENSUS_FILES", "ORACLE")
+load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 
 DEPS = [
     "//crates/gx-policy:gx_policy",
@@ -50,6 +50,25 @@ rust_binary(
     deps = [":gx_run"] + DEPS,
     visibility = ["//visibility:public"],
 ) for name in ["replay", "census", "regret", "mistakes", "inspect", "live", "decisions"]]
+
+# The `#[cfg(test)]` tests inside src/: `gx_tests` declares targets for `tests/*.rs` only.
+# Some play real decks, so they read the card-data release and the shared census.
+gx_unit_test(
+    name = "unit",
+    crate = ":gx_run",
+    # The deck lists src/pair/game_standin_tests.rs links.
+    data = ["//crates/gx-bench:m1_lists"] + (([ORACLE.release, ORACLE.manifest] + [
+        "//crates/gx-front:census_table/" + f
+        for f in CENSUS_FILES
+    ]) if ORACLE.present else []),
+    env = dict({
+        "GX_ORACLE_RUNFILE": "$(rlocationpath " + ORACLE.manifest + ")",
+        "GX_CENSUS_RUNFILE": "$(rlocationpath //crates/gx-front:census_table/key.txt)",
+    } if ORACLE.present else {}, RUST_TEST_THREADS = "2"),
+    tags = ["card-data"],
+    # Cargo's dev-dependency (src/pair/search_arm/tests.rs).
+    deps = ["//crates/gx-infer:gx_infer"],
+)
 
 gx_tests(
     lib = ":gx_run",

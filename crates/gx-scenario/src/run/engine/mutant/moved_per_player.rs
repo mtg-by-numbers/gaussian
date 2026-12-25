@@ -1,0 +1,105 @@
+// group: MovedPerPlayer + HOMES + SCOPED
+//! `gx-scenario::run::engine::mutant::moved_per_player`: the wrong compiles of a step done
+//! for each player whose cards a later step reads by player, and of the set an earlier
+//! effect acted on (CR 101.4, 110.2a, 608.2c, 608.2h, 611.2c), each a branch behind
+//! `toggle::on("name")` ([`toggle`] names it).
+
+#![allow(clippy::enum_variant_names)]
+
+group! {
+    MovedPerPlayer;
+    /// "Those permanents" are found again by the earlier effect's description (wrong,
+    /// CR 611.2c): the ones that no longer fit it are missed.
+    AffectedRereadLive,
+    /// Each player reads what every player moved (wrong, CR 608.2c).
+    PerPlayerReadsAllPlayers,
+    /// The caster gets every player's cards (wrong, CR 110.2a).
+    PerPlayerPutUnderCaster,
+    /// Every player is asked, not only those who did the earlier step (wrong, CR 608.2c).
+    PerPlayerAsksEveryone,
+    /// One player's cards are discarded before the next has chosen (wrong, CR 101.4).
+    PerPlayerDiscardsInTurn,
+    /// The kinds of the discarded cards are read after the draws, when one can be in a
+    /// hand again (wrong, CR 608.2h).
+    PerPlayerKindsReadLate,
+}
+
+/// No mutation here is rule-wide: each applies to its scoped scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::AffectedRereadLive,
+        &["611.2c", "608.2h"],
+        &[
+            "a-real-spell-untaps-the-artifacts-it-took-control-of",
+            "a-real-overloaded-spell-puts-counters-on-each-artifact-it-changed",
+        ],
+    ),
+    (
+        M::PerPlayerReadsAllPlayers,
+        &["608.2h"],
+        &[
+            "a-real-spell-has-each-player-draw-one-less-than-they-discarded",
+            "a-real-creature-has-each-player-who-sacrificed-none-discard",
+        ],
+    ),
+    (
+        M::PerPlayerPutUnderCaster,
+        &["400.7j"],
+        &["a-real-spell-swaps-each-players-creatures-with-their-graveyard"],
+    ),
+    (
+        M::PerPlayerAsksEveryone,
+        &["608.2h"],
+        &["a-real-creature-lets-only-the-players-who-discarded-search"],
+    ),
+    (
+        M::PerPlayerDiscardsInTurn,
+        &["608.2h"],
+        &["a-real-creature-lets-only-the-players-who-discarded-search"],
+    ),
+    (
+        M::PerPlayerKindsReadLate,
+        &["608.2h"],
+        &["a-real-creature-counts-a-discarded-card-that-was-dredged-back"],
+    ),
+];
+
+/// The module each mutation breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::AffectedRereadLive, "gx-compile::routine::affected"),
+    (
+        M::PerPlayerReadsAllPlayers,
+        "gx-front::lower::lanes::m1_earlier",
+    ),
+    (
+        M::PerPlayerPutUnderCaster,
+        "gx-compile::routine::players::gather",
+    ),
+    (
+        M::PerPlayerAsksEveryone,
+        "gx-compile::routine::players::together",
+    ),
+    (
+        M::PerPlayerDiscardsInTurn,
+        "gx-compile::routine::players::gather",
+    ),
+    (
+        M::PerPlayerKindsReadLate,
+        "gx-compile::routine::look_back",
+    ),
+];
+
+/// The toggle name a wrong compile turns on in `gx_compile::toggle`.
+pub const fn toggle(m: M) -> &'static str {
+    match m {
+        M::AffectedRereadLive => "affected-reread-live",
+        M::PerPlayerReadsAllPlayers => "per-player-reads-all-players",
+        M::PerPlayerPutUnderCaster => "per-player-put-under-caster",
+        M::PerPlayerAsksEveryone => "per-player-asks-everyone",
+        M::PerPlayerDiscardsInTurn => "per-player-discards-in-turn",
+        M::PerPlayerKindsReadLate => "per-player-kinds-read-late",
+    }
+}

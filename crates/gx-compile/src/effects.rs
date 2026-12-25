@@ -39,6 +39,7 @@ mod dynamic;
 mod grant;
 mod merge;
 mod play;
+mod suspect;
 use grant::{grant_part, granted_keyword, with_more};
 pub(crate) use play::play_cards;
 mod live;
@@ -400,7 +401,7 @@ pub(crate) fn table_with(
             let regs = chosen::needs_regs(x, doubles)?.then_some(X_REGS);
             t.push(live::scope(x, st, parts(x, regs, st, granted)?)?);
         }
-        if let Some(parts) = ring_parts(e) {
+        if let Some(parts) = ring_parts(e).or_else(|| suspect::parts(e)) {
             t.push(parts);
         }
         // CR 701.47a, 613.1d: the Army amass chooses becomes the subtype
@@ -605,7 +606,9 @@ fn early_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool
     let early = t.has_this_way_moves()
         && x_pump(x)?.is_some()
         && crate::layout::copy::one(x)?.is_none()
-        && format!("{:?}", x.changes).contains("Moved(");
+        && ["Moved(", "MovedWhere("]
+            .iter()
+            .any(|k| format!("{:?}", x.changes).contains(k));
     if early {
         emit_pump(x, c, t)?;
     }
@@ -693,8 +696,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         {
             one_object(x, s, (part, dur, doubles), c, t)?;
         }
-        Recipient::Objects(ObjSet::Moved(k)) if !doubles => {
-            live::moved_set(x, *k, part, dur, c, t)?;
+        // CR 608.2c, 611.2c: or the group an earlier instruction acted on.
+        Recipient::Objects(s @ (ObjSet::Moved(_) | ObjSet::Affected(_))) if !doubles => {
+            live::earlier_set(x, s, (part, dur), c, t)?;
         }
         // CR 611.2c, 111.1: the objects the last creation made, already in
         // `s0` (`routine::created`).

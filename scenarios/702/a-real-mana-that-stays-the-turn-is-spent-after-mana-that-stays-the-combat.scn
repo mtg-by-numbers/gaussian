@@ -1,0 +1,57 @@
+# Four seats. p1 attacks with a real creature that adds {R}{R}{R}{G}{G}{G} which stays until
+# end of turn (Oracle id f743d85f-754e-4e70-9907-af54acb9e8d4) and with a real 2/2 with
+# firebending 1 (Oracle id 08d1940a-ddc6-4b6d-b6c9-9d2aa470b906). With both on hand, seven
+# mana, p1 pays {1}{R}{R} for the 2/2's ability. The mana that ends with combat is spent among
+# the three, so the four left all stay into the second main phase (CR 702.189a).
+scenario a-real-mana-that-stays-the-turn-is-spent-after-mana-that-stays-the-combat
+cites 702.189a
+source cr-rule 702.189a
+seats 4
+format commander
+tag oracle multiplayer keyword trigger attack mana activate
+def "Ember Acolyte" oracle 08d1940a-ddc6-4b6d-b6c9-9d2aa470b906
+def "Storm Wyrm" oracle f743d85f-754e-4e70-9907-af54acb9e8d4
+
+[setup]
+card p1 battlefield "Ember Acolyte" as @x
+card p1 battlefield "Storm Wyrm" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack @d p3
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+pool p1 7
+
+[actions]
+p1 activate @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @x +1/+1 1
+pool p1 4
+
+[actions]
+p1 pass-to p1 main2
+[expect]
+pool p1 4

@@ -1,0 +1,40 @@
+# Four seats. A real instant with ascend gives p1's creatures +1/+1, or +2/+2 with the city's
+# blessing (Oracle id e45a1c99-a020-49ab-8971-35c6bcd096c8). p1 has the blessing already and
+# only two permanents: the blessing stays and the creatures get +2/+2, once and not three
+# times.
+scenario a-real-ascend-spell-with-the-blessing-already-needs-no-ten-permanents
+cites 702.131a
+source cr-rule 702.131a
+seats 4
+format commander
+tag oracle multiplayer keyword status cast continuous
+def "Pond Kin" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bright Hour" oracle e45a1c99-a020-49ab-8971-35c6bcd096c8
+
+[setup]
+card p1 hand "Bright Hour" as @s
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Pond Kin" as @b
+card p2 battlefield "Moss Bear" as @c
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+designate p1 citys-blessing
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+designated p1 citys-blessing
+power @a 4
+toughness @b 3
+power @c 2
