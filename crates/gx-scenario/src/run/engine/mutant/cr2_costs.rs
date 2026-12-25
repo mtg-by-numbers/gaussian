@@ -205,7 +205,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TapLegSkipsTap,
         &["602.2b"],
-        &["tap-three-untapped-permanents-as-a-cost"],
+        &[
+            "tap-three-untapped-permanents-as-a-cost",
+            "a-creature-convokes-beside-two-that-one-source-s-mana-taps",
+        ],
     ),
     (
         M::PerCounterOnce,

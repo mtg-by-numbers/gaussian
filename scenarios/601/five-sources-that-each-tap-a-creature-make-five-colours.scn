@@ -1,0 +1,60 @@
+# Five artifacts (Oracle id bdeb440d-a714-40e8-9038-f651e6ae45fb) each make one mana of any colour
+# for {T} and the tap of a creature, and five creatures (Oracle id
+# 2fcc69ff-8ab5-4e14-afe3-db892049a872) each make {C} for {T}. Each artifact taps one of them, so a
+# {W}{U}{B}{R}{G} spell is paid for, however many such sources it takes (CR 118.3, 601.2g; #6588).
+scenario five-sources-that-each-tap-a-creature-make-five-colours
+cites 601.2g 601.2h 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle bdeb440d-a714-40e8-9038-f651e6ae45fb
+def "Card B" oracle 2fcc69ff-8ab5-4e14-afe3-db892049a872
+def "Card C" oracle a152674f-be29-40ab-8dd9-376fd4eb3bb8
+
+[setup]
+card p1 battlefield "Card A" as @source1
+card p1 battlefield "Card A" as @source2
+card p1 battlefield "Card A" as @source3
+card p1 battlefield "Card A" as @source4
+card p1 battlefield "Card A" as @source5
+card p1 battlefield "Card B" as @helper1
+card p1 battlefield "Card B" as @helper2
+card p1 battlefield "Card B" as @helper3
+card p1 battlefield "Card B" as @helper4
+card p1 battlefield "Card B" as @helper5
+card p1 hand "Card C" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+p1 activate @source1 ability 0
+p1 choose @helper1
+p1 activate @source2 ability 1
+p1 choose @helper2
+p1 activate @source3 ability 2
+p1 choose @helper3
+p1 activate @source4 ability 3
+p1 choose @helper4
+p1 activate @source5 ability 4
+p1 choose @helper5
+
+[expect]
+zone @spell stack
+tapped @source1
+tapped @helper1
+tapped @source2
+tapped @helper2
+tapped @source3
+tapped @helper3
+tapped @source4
+tapped @helper4
+tapped @source5
+tapped @helper5
+pool p1 0

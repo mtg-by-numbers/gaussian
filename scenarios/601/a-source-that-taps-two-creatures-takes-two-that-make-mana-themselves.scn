@@ -1,0 +1,45 @@
+# A creature that is tapped already (Oracle id b1266feb-516e-4b44-b750-7988ca6e6e55) makes one mana of
+# any colour for the tap of two untapped creatures, and the only two there are make {G} for {T}
+# (Oracle id 68954295-54e3-4303-a6bc-fc4547a4e3a3). Both may be tapped for it (CR 118.3, 601.2g, 605.3a), so a
+# {B} spell is paid for. Nothing is left for the {1} of a {1}{B} spell, nor for convoke
+# (#6588).
+scenario a-source-that-taps-two-creatures-takes-two-that-make-mana-themselves
+cites 601.2g 118.3 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana convoke oracle
+def "Card A" oracle b1266feb-516e-4b44-b750-7988ca6e6e55
+def "Card B" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card C" oracle 08ae9f91-48c8-4721-a82d-063defc1b727
+def "Card D" oracle 1be478ee-87f3-4265-94d7-08521703c888
+def "Card E" oracle d7fa5c42-7cd5-42e7-a42e-724c1a3df96a
+
+[setup]
+card p1 battlefield "Card A" as @any tapped
+card p1 battlefield "Card B" as @green1
+card p1 battlefield "Card B" as @green2
+card p1 hand "Card C" as @one
+card p1 hand "Card D" as @two
+card p1 hand "Card E" as @convoke
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @one
+not-castable @two
+not-castable @convoke
+
+[actions]
+p1 cast @one
+p1 activate @any ability 2
+p1 choose @green1
+p1 choose @green2
+
+[expect]
+zone @one stack
+tapped @green1
+tapped @green2
+pool p1 0
