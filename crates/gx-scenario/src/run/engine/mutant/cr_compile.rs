@@ -247,6 +247,7 @@ impl super::Mutation {
             Self::CompileCounterNames(m) => Some(super::compile_counter_names::toggle(m)),
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
             Self::KwActHeard(m) => super::kw_act_heard::toggle(m),
+            Self::RandomDiscard(m) => super::random_discard::toggle(m),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),

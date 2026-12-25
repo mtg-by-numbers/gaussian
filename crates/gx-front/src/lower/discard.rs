@@ -2,15 +2,13 @@
 //!
 //! | Operation | Lowers to |
 //! |---|---|
-//! | `Discard { amount, players, random: false }` | `Discard::Cards` (the amount is a number the lowering already reads: a constant, X, a count) |
+//! | `Discard { amount, players, random }` | `Discard::Cards` (the amount is a number the lowering already reads: a constant, X, a count) |
 //! | `EventSpec::Discard { grouping: Card, kind: Any or Cycling, players, cards, source_only }` | `TriggerEvent::Discarded` ([`event`]) |
 //!
 //! "Discard your hand" is the grammar's count of the cards in that hand, so it
 //! lowers as a count that reaches every card and the engine poses no choice.
 //!
-//! Refused by name: a discard at random (`shape:discard random`: the engine
-//! draws from the chance source at an op that has no source in its
-//! hook, `exec.rs` `discard_step`'s call), and any `players` or `amount` the
+//! Refused by name: any `players` or `amount` the
 //! shared lowering refuses. The cost form ("discard a card" paid) is
 //! `CostPart::Discard`, not an operation, and keeps its path.
 //!
@@ -35,7 +33,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "discard/2";
+pub const VERSION: &str = "discard/3";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -48,14 +46,15 @@ pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
 
 /// A `Discard` operation (CR 701.9a): each player of a set discards a number of cards.
 fn cards(a: &Value) -> Result<Discard, Refusal> {
-    match a.get("random") {
-        None | Some(Value::Null | Value::Bool(false)) => {}
+    let random = match a.get("random") {
+        None | Some(Value::Null | Value::Bool(false)) => false,
+        Some(Value::Bool(true)) => true,
         Some(_) => return Err(shape("discard random")),
-    }
+    };
     Ok(Discard::Cards {
         players: player_set(field(a, "players"))?,
         count: number(field(a, "amount"))?,
-        random: false,
+        random,
     })
 }
 

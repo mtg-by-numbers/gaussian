@@ -1,0 +1,63 @@
+# Four seats, in the second player's turn. As a real creature (Oracle id
+# 162aed84-f87f-4bd4-9cac-5008766bdfb7) enters, each player draws two cards, then
+# discards a card at random (CR 701.9b). The random results are taken in turn order
+# from the active player (CR 101.4), each for that player's hand: the first result
+# is the second player's, who loses the later card drawn. The fourth player
+# held a card before, so that result is one of three.
+scenario a-real-random-discard-of-each-player-draws-in-turn-order
+cites 701.9a
+source cr-rule 701.9b
+seats 4
+format commander
+tag multiplayer oracle discard random tape trigger draw
+def "Loud Guest" oracle 162aed84-f87f-4bd4-9cac-5008766bdfb7
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p2 hand "Loud Guest" as @guest
+mana p2 {2}{R}
+card p1 library "Moss Bear" as @a
+card p1 library "Hill Brute" as @b
+card p2 library "Moss Bear" as @c
+card p2 library "Hill Brute" as @d
+card p3 library "Moss Bear" as @e
+card p3 library "Hill Brute" as @f
+card p4 hand "Moss Bear" as @i
+card p4 library "Moss Bear" as @g
+card p4 library "Hill Brute" as @h
+tape pick 2 1
+tape pick 2 0
+tape pick 3 0
+tape pick 2 0
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @guest
+p2 choose 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+tape-empty
+zone @c hand
+zone @d graveyard
+zone @e graveyard
+zone @f hand
+zone @g hand
+zone @h hand
+zone @i graveyard
+zone @a graveyard
+zone @b hand

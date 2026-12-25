@@ -1,0 +1,57 @@
+# Four seats. A real sorcery (Oracle id 26809033-a823-4251-887e-0410a545f993) makes
+# target player discard X cards at random (CR 701.9b, 107.3a). With X two, two of
+# three cards go; with X zero the next target discards none, and nothing is
+# drawn.
+scenario a-real-random-discard-of-x-cards
+cites 701.9a
+source cr-rule 701.9b
+seats 4
+format commander
+tag multiplayer oracle discard random tape cast x targets
+def "Long Twist" oracle 26809033-a823-4251-887e-0410a545f993
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Long Twist" as @one
+card p1 hand "Long Twist" as @two
+mana p1 {2}{B}{B}{B}{B}
+card p2 hand "Moss Bear" as @a
+card p2 hand "Hill Brute" as @b
+card p2 hand "Pale Field" as @c
+card p3 hand "Moss Bear" as @e
+tape pick 3 2
+tape pick 2 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one x 2 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+tape-empty
+zone @a hand
+zone @b graveyard
+zone @c graveyard
+
+[actions]
+p1 cast @two x 0 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @e hand
+zone @two graveyard

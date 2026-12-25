@@ -499,7 +499,7 @@ impl<'w> Exec<'w> {
             }
             // CR 701.9: a player discards (`discard`; the discard family's).
             Opcode::Discard if matches!(v(a), Ok(Some(x)) if x < SEAT_LIMIT) => {
-                self.discard_step(g, d, routine, ins, pc)?
+                self.discard_step(g, d, chance, routine, ins, pc)?
             }
             Opcode::Destroy | Opcode::Sacrifice | Opcode::Exile | Opcode::Discard => {
                 let Some(si) = (if op == Opcode::Exile {

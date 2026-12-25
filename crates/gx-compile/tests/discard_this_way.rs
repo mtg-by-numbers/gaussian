@@ -14,10 +14,14 @@ use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::value::Value;
 
 fn discard(players: PlayerSet, count: Value) -> Effect {
+    cards(players, count, false)
+}
+
+fn cards(players: PlayerSet, count: Value, random: bool) -> Effect {
     Effect::Discard(Box::new(Discard::Cards {
         players,
         count,
-        random: false,
+        random,
     }))
 }
 
@@ -159,4 +163,33 @@ fn each_mode_reads_its_own_first_effect() {
     let c = routine::compile(&b, &Subtypes::default()).expect("compiles");
     let text = format!("{:?}", c.ops);
     assert_eq!(text.matches("opcode: 86,").count(), 2, "{text}");
+}
+
+/// CR 701.9b, 101.4: a discard at random is the same op with 4 added to the
+/// seats it names, for one player, each player and each opponent; one the
+/// players choose keeps the op it had.
+#[test]
+fn a_random_discard_adds_its_flag_to_the_op() {
+    let opponents = PlayerSet::Opponents(PlayerRef::You);
+    for (players, chosen, random) in [
+        (you(), 0, 4),
+        (PlayerSet::All, 1, 5),
+        (opponents, 2, 6),
+    ] {
+        for (at_random, flag) in [(false, chosen), (true, random)] {
+            let b = body(vec![cards(players.clone(), Value::Fixed(2), at_random)]);
+            assert_ops(&b, &format!("DISCARD ctx.controller, #2, #{flag}"));
+        }
+    }
+}
+
+/// A random discard whose cards a later instruction reads is refused by name:
+/// the plain op keeps no set of them (CR 608.2c).
+#[test]
+fn a_random_discard_a_count_reads_is_refused() {
+    let b = body(vec![
+        cards(you(), Value::Fixed(2), true),
+        draw(count(ObjSet::Moved(0))),
+    ]);
+    assert_eq!(refusal(&b), "engine:discard random this way");
 }
