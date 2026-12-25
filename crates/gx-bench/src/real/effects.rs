@@ -62,6 +62,7 @@ fn suspect_part(s: Suspect) -> (u8, Op, u64, i16, i16) {
 }
 
 fn part_of(e: &EffectPart, routine: u16) -> Part {
+    let added = |n| linked::arg(linked::ADD_TYPES, n);
     let (layer, op, arg, p, t) = match e.op {
         COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t),
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
@@ -113,13 +114,7 @@ fn part_of(e: &EffectPart, routine: u16) -> Part {
         // A static's parts (D-M2): `effects::part` builds none for a resolving
         // effect, which refuses the linked changes by name.
         COp::SetPtLinked(n) => (layer::L7B, Op::SetPt, linked::arg(linked::SET_PT, n), 0, 0),
-        COp::AddTypesLinked(n) => (
-            layer::L4,
-            Op::AddChosenType,
-            linked::arg(linked::ADD_TYPES, n),
-            0,
-            0,
-        ),
+        COp::AddTypesLinked(n) => (layer::L4, Op::AddChosenType, added(n), 0, 0),
         // A counted base size is a CDA's (`effect_op` answers `None` for one).
         COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1),
         // A counted power is a CDA's too (D-M2).
