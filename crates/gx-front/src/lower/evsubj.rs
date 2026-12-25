@@ -13,9 +13,11 @@
 //! When a becomes-a-target trigger listens only for the source itself
 //! (`SameObject(Source)`), `EventSubject` in its body is the source (CR 603.2).
 
+use crate::json::Value;
+use crate::lower::{Refusal, args, kind, shape};
 use core::cell::Cell;
 use gx_ir::ability::TriggerEvent;
-use gx_ir::dmgtrig::{Per, Recipients, Subject};
+use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
 use gx_ir::filter::{Filter, ObjRef, Zone};
 
 std::thread_local! {
@@ -129,17 +131,13 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
     }
 }
 
-/// Whether the trigger on damage `d` carries the one object its body names (CR 120.3, 603.2): the
-/// recipient of a recipient's trigger, or the source of a source's one unless the event tests
-/// what the recipient is, for its row names the object it tests (`gx-compile::dmgtrig::row`).
-fn damage_object(d: &gx_ir::dmgtrig::DamageEvent) -> bool {
-    match d.subject {
-        Subject::Recipient => matches!(d.recipients, Recipients::Objects(_)),
-        Subject::Source => {
-            d.per != Per::Recipient
-                && !matches!(&d.recipients, Recipients::Objects(f) if *f != Filter::Any)
-        }
-    }
+/// Whether the side the damage trigger `d` is about is surely the one permanent its body names: a
+/// recipient object, or a source with a tested kind. A source of any kind may be a spell, whose
+/// controller stays refused (`dmgtrig` lowers that source with [`Filter::Any`] only). An event
+/// that tests what the recipient is names the recipient in its row (`gx-compile::dmgtrig::row`).
+fn names_side(d: &DamageEvent) -> bool {
+    let tests_recipient = matches!(&d.recipients, Recipients::Objects(f) if *f != Filter::Any);
+    d.subject == Subject::Recipient || (d.sources != Filter::Any && !tests_recipient)
 }
 
 /// Runs `f`, the lowering of a trigger's body, with the event's object
@@ -165,7 +163,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::Explores(_)
             | TriggerEvent::Fights(_)
             | TriggerEvent::TurnedFaceUp(_)
-    ) || matches!(ev, TriggerEvent::Damage(d) if damage_object(d));
+    ) || matches!(ev, TriggerEvent::Damage(d) if names_one_object(ev) && names_side(d));
     let target = matches!(ev, TriggerEvent::BecomesTarget { .. });
     let self_subj = matches!(
         ev,
@@ -173,9 +171,19 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     );
     let source_attacks = matches!(
         ev,
-        TriggerEvent::Attacks(f) | TriggerEvent::AttacksAlone(f) if is_self_source(f)
+        TriggerEvent::Attacks(f)
+            | TriggerEvent::AttacksAlone(f)
+            | TriggerEvent::BecomesBlocked(f)
+            | TriggerEvent::AttacksUnblocked(f)
+            if is_self_source(f)
     );
-    let any_attacks = matches!(ev, TriggerEvent::Attacks(_) | TriggerEvent::AttacksAlone(_));
+    let any_attacks = matches!(
+        ev,
+        TriggerEvent::Attacks(_)
+            | TriggerEvent::AttacksAlone(_)
+            | TriggerEvent::BecomesBlocked(_)
+            | TriggerEvent::AttacksUnblocked(_)
+    );
     let self_enter = matches!(
         ev,
         TriggerEvent::ZoneChange { to: Zone::Battlefield, objects, .. } if is_self_source(objects)
@@ -261,15 +269,59 @@ pub fn self_enter() -> bool {
 }
 
 /// Whether the body being lowered is the trigger of the source's own attack
-/// ("whenever this creature attacks"), whose defending player the stack
-/// object keeps after the source leaves combat (CR 508.5, 113.7a).
+/// ("whenever this creature attacks", "becomes blocked", "attacks and isn't blocked"),
+/// whose defending player the stack object keeps after the source leaves combat
+/// (CR 508.5, 509.3c, 509.3g, 113.7a).
 pub fn source_attacks() -> bool {
     SOURCE_ATTACKS.with(Cell::get)
 }
 
 /// Whether the body being lowered is the trigger of one creature's attack
-/// ("whenever a creature you control attacks"), whose event subject is that
+/// ("whenever a creature you control attacks", or becomes blocked or is not), whose event subject is that
 /// attacker and whose stack object keeps its defending seat (CR 508.5).
 pub fn attacker_event() -> bool {
     ANY_ATTACKS.with(Cell::get)
+}
+
+/// Refuses the defending player named in what depends on a payment made as the ability resolves
+/// (CR 118.12, 508.5), in a trigger of an attacker that became blocked, or was not blocked: held
+/// back until payments are open to new cards again (#7292). An attack trigger is not touched.
+pub fn paid_defender(x: &Value, ev: &Value) -> Result<(), Refusal> {
+    let event = ev.get("Object").and_then(|o| o.get("event")?.str());
+    let new = matches!(event, Some("BecomesBlocked" | "AttacksAndIsNotBlocked"));
+    if new && x.get("body").is_some_and(paid_then_defender) {
+        return Err(shape("defending player after a payment"));
+    }
+    Ok(())
+}
+
+/// Whether `v` holds an `If` on a payment with a `DefendingPlayerOf` in a branch.
+fn paid_then_defender(v: &Value) -> bool {
+    if kind(v) == Some("If") {
+        let a = args(v);
+        let holds = |m: &str, k| a.get(m).is_some_and(|b| holds(b, k));
+        let paid = holds("condition", "PaymentChosen");
+        if paid
+            && ["then", "otherwise"]
+                .iter()
+                .any(|m| holds(m, "DefendingPlayerOf"))
+        {
+            return true;
+        }
+    }
+    match v {
+        Value::Arr(xs) => xs.iter().any(paid_then_defender),
+        Value::Obj(m) => m.iter().any(|(_, x)| paid_then_defender(x)),
+        _ => false,
+    }
+}
+
+/// Whether a node of kind `k` is anywhere in `v`.
+fn holds(v: &Value, k: &str) -> bool {
+    kind(v) == Some(k)
+        || match v {
+            Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
+            Value::Obj(m) => m.iter().any(|(_, x)| holds(x, k)),
+            _ => false,
+        }
 }

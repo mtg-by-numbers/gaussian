@@ -61,6 +61,7 @@ mod discard_this_way;
 mod divided;
 mod draw_up_to;
 mod each_obj;
+mod each_object;
 mod emblem;
 mod evmember;
 mod exchange;
@@ -226,6 +227,8 @@ pub(crate) struct Text<'s> {
     /// The register of each for-each-player binding in scope
     /// ([`PlayerRef::Bound`]): (binding, register), innermost last.
     bound: Vec<(u8, u8)>,
+    /// The object of each for-each-object loop in scope ([`ObjRef::Bound`]), innermost last.
+    bound_objects: Vec<each_object::At>,
     /// The register of each bound value in scope
     /// ([`Value::Bound`]): (binding id, register), innermost last.
     bound_values: Vec<(u8, u8)>,
@@ -437,7 +440,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             pay::dispatch(e, c, t)?
         }
         Effect::ChooseAmong(_) | Effect::ChooseSubset(_) => choose_among::effect(e, c, t)?,
-        Effect::ForEachPlayer(x) => players::line(x, c, t)?,
+        Effect::ForEachPlayer(_) | Effect::ForEachObject(_) => each_object::either(e, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
         Effect::Reveal(s) => reveal_line(s, c, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
@@ -658,6 +661,7 @@ fn new_text<'s>(
         peak: base,
         st,
         bound: Vec::new(),
+        bound_objects: Vec::new(),
         bound_values: Vec::new(),
         targets: &b.targets,
         effects: &b.effects,

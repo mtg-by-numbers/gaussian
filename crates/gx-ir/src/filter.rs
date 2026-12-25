@@ -169,6 +169,12 @@ pub enum ObjRef {
     /// [`ObjRef::AttachedToSourceLki`] does: "the permanent enchanted Equipment
     /// is attached to". It reads nothing when either link is absent.
     HostOfSourceHost,
+    // #7292 (CR 608.2c, 608.2f)
+    /// The object an enclosing "for each object" instruction
+    /// ([`ForEachObj`](crate::each::ForEachObj)) is at, by its binding.
+    Bound(u8),
+    /// The object that one is attached to, or was last (CR 301.5, 303.4, 608.2h).
+    HostOfBound(u8),
 }
 
 /// One player the ability names.

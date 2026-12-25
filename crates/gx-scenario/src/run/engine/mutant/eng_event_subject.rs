@@ -25,6 +25,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         "two-creatures-entering-each-get-a-copy-of-their-own",
         "a-copy-of-a-creature-that-left-is-made-from-its-last-state",
         "that-creature-fights-nothing-after-it-left",
+        "a-real-damage-trigger-copies-its-source-after-that-died",
     ],
 )];
 

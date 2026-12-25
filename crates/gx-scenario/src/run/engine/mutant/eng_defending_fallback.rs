@@ -18,6 +18,9 @@ group! {
     /// An attacking creature's activated ability saves no defending seat, so
     /// it reads none once its source left combat (CR 508.5).
     ActivationSavesNoDefender,
+    /// The trigger of an attacker no creature blocked keeps no defending seat, so it
+    /// reads none once its source left combat (CR 508.5, 509.3g).
+    UnblockedKeepsNoDefender,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,6 +37,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::ActivationSavesNoDefender,
         "activation-saves-no-defender",
     ),
+    (M::UnblockedKeepsNoDefender, "unblocked-keeps-no-defender"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -57,6 +61,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.5", "508.5a"],
         &["a-removed-attackers-ability-target-stays-on-its-defending-player"],
     ),
+    (
+        M::UnblockedKeepsNoDefender,
+        &["508.5"],
+        &["a-real-unblocked-attacker-killed-in-response-still-names-its-defending-player"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -69,5 +78,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::ActivationSavesNoDefender,
         "gx-core::control::activate::stages",
+    ),
+    (
+        M::UnblockedKeepsNoDefender,
+        "gx-core::control::combat::defended",
     ),
 ];

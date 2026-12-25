@@ -770,4 +770,8 @@ pub enum Effect {
     /// Objects are picked out of a set, by a player or at random, and kept: later instructions
     /// read them, and those not picked, as [`ObjSet::Moved`] of the ids it names (CR 608.2c, 608.2d).
     Pick(Box<Pick>),
+    // #7292 (CR 608.2c, 608.2f)
+    /// The body once for each object of a set: "for each creature your opponents control,
+    /// create a token attached to that creature".
+    ForEachObject(Box<crate::each::ForEachObj>),
 }
