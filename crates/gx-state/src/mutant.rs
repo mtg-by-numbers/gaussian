@@ -399,6 +399,7 @@ pub mod trial {
             pub(super) static SEEN: Cell<[u64; COUNTS]> = const { Cell::new([0; COUNTS]) };
             pub(super) static WRONG: Cell<Option<super::Wrong>> = const { Cell::new(None) };
             pub(super) static HELD: Cell<[u64; COUNTS]> = const { Cell::new([0; COUNTS]) };
+            pub(super) static FORGETS: Cell<Option<super::Forgets>> = const { Cell::new(None) };
             pub(super) static COUNTING: Cell<bool> = const { Cell::new(false) };
             pub(super) static APART: Cell<Option<super::Apart>> = const { Cell::new(None) };
         }
@@ -499,6 +500,40 @@ pub mod trial {
     pub const QUESTIONS: usize = 8;
     /// Those in which nothing but plain mana can be used.
     pub const PLAIN: usize = 9;
+
+    /// Trials that asked for something nobody could answer.
+    pub const LOST: usize = 10;
+
+    /// What a builder of packed rows that is wrong on purpose forgets.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Forgets {
+        /// What an object gives to others while it is there.
+        Givers,
+        /// The life a cost takes.
+        Life,
+    }
+
+    /// Makes the builder of this thread forget `what`; `None`: nothing.
+    pub fn forget(what: Option<Forgets>) {
+        #[cfg(debug_assertions)]
+        live::FORGETS.set(what);
+        #[cfg(not(debug_assertions))]
+        let _ = what;
+    }
+
+    /// Whether it forgets `what`.
+    #[inline(always)]
+    pub fn forgets(what: Forgets) -> bool {
+        #[cfg(debug_assertions)]
+        {
+            live::FORGETS.get() == Some(what)
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = what;
+            false
+        }
+    }
 
     /// Whether payment questions are counted on this thread; `set` says so first.
     pub fn counting(set: Option<bool>) -> bool {

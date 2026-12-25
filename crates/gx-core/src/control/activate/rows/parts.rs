@@ -9,6 +9,7 @@ use gx_prog::part::{Does, Part, Takes, To, from};
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
 use gx_view::chars;
 use gx_view::derive::Buffer;
@@ -65,6 +66,17 @@ pub(super) fn takes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
 }
 
+/// What became of a cost part.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// The row holds it.
+    Yes,
+    /// The row cannot hold it, or paying it does more than a position holds.
+    Open,
+    /// It can't be paid in this payment.
+    Never,
+}
+
 /// Puts the cost parts of `ab` of the object in `slot` into `row`, and sets `open` where the row
 /// cannot hold them or a step does more than a position holds; `false` where the ability is of no
 /// use in this payment.
@@ -77,71 +89,97 @@ pub(super) fn packed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     (row, open): (&mut Row, &mut bool),
 ) -> Result<bool, StepError> {
     for l in ab.costs {
-        let p = l.part();
-        match (p.does, p.takes) {
-            (Does::Nothing, _) => {}
-            (Does::Test, _) => {
-                if of_leg(l) & (board.does | by::OTHER) != 0 {
-                    *open = true;
-                } else if !alone(cx, at, ab, l) {
-                    return Ok(false);
-                }
-            }
-            (Does::Mark, _) => match uses(cx, at, ab, l) {
-                Some((_, 0)) => return Ok(false),
-                Some((name, left)) if row.uses == 0 => {
-                    row.cell = b.cell(row.obj, name, left);
-                    row.uses = 1;
-                    *open |= row.cell == 0;
-                }
-                _ => *open = true,
-            },
-            // Engine point (wrong): the life is not told.
-            (Does::Life, _) if gx_state::mutant::on("packed-life-untold") => {}
-            (Does::Life, _) if l.kind == leg::LIFE && row.life == 0 => {
-                match u8::try_from(l.n) {
-                    Ok(n) => row.life = n,
-                    Err(_) => *open = true,
-                }
-                *open |= board.life;
-            }
-            (Does::Energy, _) if row.uses == 0 => {
-                if costs::energy(cx, at.0) >= u32::from(l.n) && !alone(cx, at, ab, l) {
-                    return Ok(false);
-                }
-                match u8::try_from(l.n) {
-                    Ok(n) => row.uses = n,
-                    Err(_) => *open = true,
-                }
-                row.flags |= flag::ENERGY;
-            }
-            (Does::Take, Takes::Source) if row.uses == 0 => {
-                let (n, kind) = costs::amount_kind(l.n);
-                let sizes = [counter::PLUS_ONE, counter::MINUS_ONE].contains(&kind);
-                if n == 0 || kind == 0 || sizes || board.counters {
-                    *open = true;
-                } else {
-                    let left = costs::have(cx, at.1, kind);
-                    if left >= u32::from(n) && !alone(cx, at, ab, l) {
-                        return Ok(false);
-                    }
-                    row.cell = b.cell(row.obj, COUNTERS | u32::from(kind), left);
-                    row.uses = n;
-                    *open |= row.cell == 0;
-                }
-            }
-            (Does::Give, Takes::Source) => {
-                row.flags |= (goes(p) as u8) << flag::OWN;
-                gone(cx, at, (l, p), at.1, b)?;
-            }
-            (Does::Give | Does::Tap, Takes::Pick) if row.pick == 0 => {
-                let told = of_filter(&l.filter) & !by::MOVE & (board.does | by::OTHER) == 0;
-                *open |= !told || !picks(cx, at, (ab, l, p), b, row)?;
-            }
-            _ => *open = true,
+        match part(cx, at, (ab, l), board, b, row)? {
+            Held::Yes => {}
+            Held::Open => *open = true,
+            Held::Never => return Ok(false),
         }
     }
     Ok(true)
+}
+
+/// Puts part `l` of `ab` into `row`.
+fn part<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    (ab, l): (&Ability<'_>, &Leg),
+    board: &Board,
+    b: &mut Built,
+    row: &mut Row,
+) -> Result<Held, StepError> {
+    let p = l.part();
+    let open = |open| if open { Held::Open } else { Held::Yes };
+    Ok(match (p.does, p.takes) {
+        (Does::Nothing, _) => Held::Yes,
+        (Does::Test, _) if of_leg(l) & (board.does | by::OTHER) != 0 => Held::Open,
+        (Does::Test, _) if alone(cx, at, ab, l) => Held::Yes,
+        (Does::Test, _) => Held::Never,
+        (Does::Mark | Does::Energy, _) | (Does::Take, Takes::Source) if row.uses == 0 => {
+            limit(cx, at, (ab, l), board, b, row)
+        }
+        (Does::Life, _) if l.kind == leg::LIFE && row.life == 0 => {
+            let n = u8::try_from(l.n);
+            row.life = if trial::forgets(Forgets::Life) {
+                0
+            } else {
+                n.unwrap_or(0)
+            };
+            open(n.is_err() || board.life)
+        }
+        (Does::Give, Takes::Source) => {
+            row.flags |= (goes(p) as u8) << flag::OWN;
+            gone(cx, at, (l, p), at.1, b)?;
+            Held::Yes
+        }
+        (Does::Give | Does::Tap, Takes::Pick) if row.pick == 0 => {
+            // What the filter reads must stay as it is while the payment is open.
+            let told = of_filter(&l.filter) & !by::MOVE & (board.does | by::OTHER) == 0;
+            open(!told || !picks(cx, at, (ab, l, p), b, row)?)
+        }
+        _ => Held::Open,
+    })
+}
+
+/// Puts part `l`, a use, energy or counters of the source, into `row` as its one limit.
+fn limit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    (ab, l): (&Ability<'_>, &Leg),
+    board: &Board,
+    b: &mut Built,
+    row: &mut Row,
+) -> Held {
+    let (name, left, n) = match l.part().does {
+        Does::Mark => match uses(cx, at, ab, l) {
+            Some((_, 0)) => return Held::Never,
+            Some((name, left)) => (name, left, 1),
+            None => return Held::Open,
+        },
+        Does::Energy => {
+            // An effect can say that a player can't lose counters (CR 614.17b).
+            if costs::energy(cx, at.0) >= u32::from(l.n) && !alone(cx, at, ab, l) {
+                return Held::Never;
+            }
+            row.flags |= flag::ENERGY;
+            row.uses = u8::try_from(l.n).unwrap_or(0);
+            return if row.uses == 0 { Held::Open } else { Held::Yes };
+        }
+        _ => {
+            let (n, kind) = costs::amount_kind(l.n);
+            let sizes = [counter::PLUS_ONE, counter::MINUS_ONE].contains(&kind);
+            if n == 0 || kind == 0 || sizes || board.counters {
+                return Held::Open;
+            }
+            let left = costs::have(cx, at.1, kind);
+            if left >= u32::from(n) && !alone(cx, at, ab, l) {
+                return Held::Never;
+            }
+            (COUNTERS | u32::from(kind), left, n)
+        }
+    };
+    row.cell = b.cell(row.obj, name, left);
+    row.uses = n;
+    if row.cell == 0 { Held::Open } else { Held::Yes }
 }
 
 /// Whether part `l` of `ab` alone can be paid now.

@@ -148,7 +148,7 @@ fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let mut buf = [0u32; LIST];
         let out = (can && !open, &mut buf);
         let came = trying(cx, seat, (b, s), r, (before, &made, picks), out)?;
-        let apart = |what, a, b| {
+        let apart = |(what, a, b): Off| {
             switch::apart(Apart {
                 what,
                 step: (slot, r.ability),
@@ -157,71 +157,71 @@ fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 b,
             });
         };
-        match came {
-            Came::Same(pool) if can && !open => {
-                count(switch::CLOSED);
-                return Ok(Some((made, picks, pool)));
+        let Came::Asks(cost, len) = came else {
+            let place = settled(&came, (can, open, inside), poor(&b.t, r, s));
+            match place {
+                Ok(p) => count(p),
+                Err(off) => apart(off),
             }
-            Came::Same(_) if can => {
-                count(switch::OPEN);
+            return Ok(match came {
+                Came::Same(pool) if place == Ok(switch::CLOSED) => Some((made, picks, pool)),
+                _ => None,
+            });
+        };
+        let list = buf.get(..len.min(LIST)).unwrap_or(&[]);
+        let picking = cost && r.pick != 0;
+        if picking && can && !open {
+            let left = b.t.can_pick(r, s) & !picks;
+            if let Some(off) = listed(&b.t, left, (list, len), inside) {
+                apart(off);
                 return Ok(None);
-            }
-            Came::Same(_) => {
-                apart("made, though no row allows it", 0, 0);
-                return Ok(None);
-            }
-            Came::Other(what, x, y) => {
-                apart(what, x, y);
-                return Ok(None);
-            }
-            Came::Not if poor(&b.t, r, s) => {
-                count(switch::SHORT);
-                return Ok(None);
-            }
-            Came::Not if !can => {
-                count(switch::CANNOT);
-                return Ok(None);
-            }
-            Came::Not if inside => {
-                count(switch::KEPT);
-                return Ok(None);
-            }
-            Came::Not if open => {
-                count(switch::OPEN);
-                return Ok(None);
-            }
-            Came::Not => {
-                apart("not made, though a row allows it", 0, 0);
-                return Ok(None);
-            }
-            Came::Asks(cost, len) => {
-                let list = buf.get(..len.min(LIST)).unwrap_or(&[]);
-                let picking = cost && r.pick != 0;
-                if picking && can && !open {
-                    let left = b.t.can_pick(r, s) & !picks;
-                    let real = objects(&b.t, list);
-                    let fewer = inside && real.is_some_and(|x| x & !left == 0);
-                    if real != Some(left) && !fewer || len > LIST {
-                        apart("another list of picks", left, real.unwrap_or(0));
-                        return Ok(None);
-                    }
-                    if real != Some(left) {
-                        count(switch::KEPT);
-                    }
-                }
-                let at = (nth + n).checked_rem(list.len());
-                let (Some(&code), Some(to)) = (at.and_then(|i| list.get(i)), made.says.get_mut(n))
-                else {
-                    return Ok(None);
-                };
-                *to = code;
-                if picking {
-                    picks |= objects(&b.t, &[code]).unwrap_or(0);
-                }
             }
         }
+        let at = (nth + n).checked_rem(list.len());
+        let (Some(&code), Some(to)) = (at.and_then(|i| list.get(i)), made.says.get_mut(n)) else {
+            break;
+        };
+        *to = code;
+        if picking {
+            picks |= objects(&b.t, &[code]).unwrap_or(0);
+        }
     }
+    count(switch::LOST);
     Ok(None)
+}
+
+/// What came apart, and the two sides of it.
+type Off = (&'static str, u32, u32);
+
+/// Where a trial that asks nothing more is counted, or what is wrong with it. Whether the row `can`
+/// be used, whether the step is `open` and whether a payment is around it (`inside`); `poor`: the pool
+/// does not pay the row's mana.
+fn settled(came: &Came, (can, open, inside): (bool, bool, bool), poor: bool) -> Result<usize, Off> {
+    match *came {
+        Came::Same(_) if can && !open => Ok(switch::CLOSED),
+        Came::Same(_) if can => Ok(switch::OPEN),
+        Came::Same(_) => Err(("made, though no row allows it", 0, 0)),
+        Came::Other(what, a, b) => Err((what, a, b)),
+        _ if poor => Ok(switch::SHORT),
+        _ if !can => Ok(switch::CANNOT),
+        _ if inside => Ok(switch::KEPT),
+        _ if open => Ok(switch::OPEN),
+        _ => Err(("not made, though a row allows it", 0, 0)),
+    }
+}
+
+/// What is wrong with the `list` of `len` entries that a cost asks from, where the row has `left`;
+/// `inside` a payment there may be fewer.
+fn listed(t: &Seat, left: Set, (list, len): (&[u32], usize), inside: bool) -> Option<Off> {
+    let real = objects(t, list);
+    if real == Some(left) && len <= LIST {
+        return None;
+    }
+    if inside && real.is_some_and(|x| x & !left == 0) {
+        count(switch::KEPT);
+        return None;
+    }
+    Some(("another list of picks", left, real.unwrap_or(0)))
 }
 
 /// Whether the pool at `s` does not pay the mana that `r` costs: a trial has no other.

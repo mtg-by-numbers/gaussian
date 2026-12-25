@@ -42,9 +42,7 @@ fn held<G: Layout>(g: &mut Game<G>) {
     let mut tape = g.tape.clone();
     let mut env = Env::new(&mut tape, &g.prog, &mut *walk);
     let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(&mut s, &mut d, &mut log, &mut env);
-    let r = gx_state::mutant::with(trials::builds(), || {
-        ctl::activate::rows::held::rows(&mut cx, (dec.seat, inside), dec.tag)
-    });
+    let r = ctl::activate::rows::held::rows(&mut cx, (dec.seat, inside), dec.tag);
     let at = format!(
         "{:?} of seat {}{}",
         dec.kind,

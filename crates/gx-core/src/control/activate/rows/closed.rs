@@ -14,6 +14,7 @@ use gx_prog::spell::Ability;
 use gx_state::event::emit::attached_to;
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::{ce, chars, repl_index};
@@ -113,8 +114,7 @@ pub(super) fn inert<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let Some(s) = r.slots.get(at) else {
         return false;
     };
-    // Engine point (wrong): nothing hangs on any object.
-    if gx_state::mutant::on("packed-every-object-inert") {
+    if trial::forgets(Forgets::Givers) {
         return true;
     }
     // A merged permanent has the abilities of all its cards (CR 702.140e).
