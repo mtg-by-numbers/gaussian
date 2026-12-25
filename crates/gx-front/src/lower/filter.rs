@@ -160,7 +160,12 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         Some("AttachedTo") if kind(args(v)) == Some("Source") => Ok(ObjRef::AttachedToSource),
         // CR 301.5, 303.4, 608.2h: the host of a target (live, else last known),
         // or of the source's host ("the creature enchanted Equipment is attached to").
+        // CR 608.2c: the object the enclosing "for each object" is at.
+        Some("Bound") => super::each_object::bound(v).map_or_else(|| refuse("ObjectRef", v), Ok),
         Some("AttachedTo") => match kind(args(v)) {
+            Some("Bound") => {
+                super::each_object::host(args(v)).ok_or_else(|| shape("attached to another object"))
+            }
             Some("Target") => target_index(args(args(v))).map(ObjRef::HostOfTarget),
             Some("AttachedToCurrentOrLastKnown") if kind(args(args(v))) == Some("Source") => {
                 Ok(ObjRef::HostOfSourceHost)
@@ -736,6 +741,25 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             .and_then(|n| u8::try_from(n).ok())
             .map(ObjSet::Created)
             .ok_or_else(|| shape("created objects")),
+        // CR 607.2a, 607.3: "the exiled card", each card the source exiled that is still there.
+        Some("InZone") => still_exiled(a).map_or_else(|| refuse("ObjectSet", v), set),
         _ => refuse("ObjectSet", v),
     }
+}
+
+/// The set of `InZone { One(Query(set)), Exile }` when `set` is "the cards exiled with this",
+/// which holds cards in exile only. The query's `index` 0 is "the" card of a set of one; when the
+/// first ability exiled several, the words mean each of them (CR 607.3), so the whole set is read.
+/// Any other index names one card of several and is not taken.
+fn still_exiled(a: &Value) -> Option<&Value> {
+    let one = a.get("objects").filter(|o| kind(o) == Some("One"))?;
+    let query = Some(args(one)).filter(|q| kind(q) == Some("Query"))?;
+    if args(query).get("index").and_then(Value::int) != Some(0) {
+        return None;
+    }
+    let all = args(query).get("objects")?;
+    let with = args(all).get("filter").and_then(kind) == Some("ExiledWith");
+    let shared = args(all).get("scope")?.get("Shared")?.str();
+    let exile = a.get("zone")?.str() == Some("Exile") && shared == Some("Exile");
+    (kind(all) == Some("Zone") && with && exile).then_some(all)
 }

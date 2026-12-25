@@ -80,7 +80,16 @@ fn ability(a: &Value) -> Answer<Ability> {
     if !refers(a) {
         return None;
     }
-    crate::lower::thisway_lki::with_targets(a, || match body_map_with(a, &|ins, lead| shifted(ins, lead)) {
+    let mapped = || body_map_with(a, &|ins, lead| shifted(ins, lead));
+    // The rewrite lowers each instruction to count it: as the trigger's body reads it (CR 603.2).
+    let event = (kind(a) == Some("Triggered"))
+        .then(|| crate::lower::ability::trigger_event(args(a).get("event")?).ok())
+        .flatten();
+    let mapped = || match &event {
+        Some(e) => crate::lower::evsubj::body(e, mapped),
+        None => mapped(),
+    };
+    crate::lower::thisway_lki::with_targets(a, || match mapped() {
         Ok(Some(copy)) => Some(lowered_copy(a, &copy)),
         Ok(None) => match modal_map(a, rewrite) {
             Ok(Some(copy)) => Some(lowered_copy(a, &copy)),
@@ -428,24 +437,18 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
     let mut out = ins.to_vec();
     let mut changed = false;
     for (j, inst) in ins.iter().enumerate() {
-        let a = args(inst);
-        // An `If`'s condition and arms read the body's earlier instructions.
         if kind(inst) == Some("If") {
-            let mut a = a.clone();
-            let mut hit = false;
-            let cond = a.get("condition").unwrap_or(&Value::Null);
-            if let Some(new) = map_node(cond, &mut |n| resolve(ins, j, n))? {
-                a = with(&a, "condition", new);
-                hit = true;
+            if let Some(new) = branch(ins, j, inst)? {
+                out[j] = new;
+                changed = true;
             }
-            for arm in ["then", "otherwise"] {
-                if let Some(new) = body_arm(ins, j, a.get(arm).unwrap_or(&Value::Null), false)? {
-                    a = with(&a, arm, new);
-                    hit = true;
-                }
-            }
-            if hit {
-                out[j] = with(inst, "args", a);
+            continue;
+        }
+        // CR 608.2c: the objects a loop runs over; its body reads them by their binding.
+        if kind(inst) == Some("ForEachObject") {
+            let set = args(inst).get("objects").unwrap_or(&Value::Null);
+            if let Some(new) = map_node(set, &mut |n| resolve(ins, j, n))? {
+                out[j] = with(inst, "args", with(args(inst), "objects", new));
                 changed = true;
             }
             continue;
@@ -463,6 +466,25 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
         }
     }
     Ok(changed.then_some(out))
+}
+
+/// The `If` instruction `inst` at position `j` of `ins`: its condition and arms read the
+/// body's earlier instructions.
+fn branch(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
+    let mut a = args(inst).clone();
+    let mut hit = false;
+    let cond = a.get("condition").unwrap_or(&Value::Null);
+    if let Some(new) = map_node(cond, &mut |n| resolve(ins, j, n))? {
+        a = with(&a, "condition", new);
+        hit = true;
+    }
+    for arm in ["then", "otherwise"] {
+        if let Some(new) = body_arm(ins, j, a.get(arm).unwrap_or(&Value::Null), false)? {
+            a = with(&a, arm, new);
+            hit = true;
+        }
+    }
+    Ok(hit.then(|| with(inst, "args", a)))
 }
 
 /// Effect instruction `inst`, read at position `j` of `ins`, with its

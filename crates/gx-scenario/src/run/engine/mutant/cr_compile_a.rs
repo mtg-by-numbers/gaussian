@@ -43,6 +43,10 @@ group! {
     /// "when this creature is turned face up" hears any permanent (wrong, CR
     /// 708.8).
     TurnedFaceUpAnyPermanent,
+    /// The lowering keeps a top-level `Filter::FaceDown` conjunct on a
+    /// "turned face up" trigger, so it never fires after `TurnFaceUp` clears
+    /// the face-down status bit (wrong, CR 708.8).
+    TurnedFaceUpKeepsFaceDown,
     /// Riot lowers as a plain "enters with a +1/+1 counter", so its
     /// controller is never asked and the creature never gains haste (wrong,
     /// CR 702.136a).
@@ -138,6 +142,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-card-triggers-when-it-is-turned-face-up"],
     ),
     (
+        M::TurnedFaceUpKeepsFaceDown,
+        &["708.8"],
+        &["a-real-trigger-fires-when-a-face-down-permanent-turns-face-up"],
+    ),
+    (
         M::RiotAlwaysCounter,
         &["702.136a"],
         &["a-real-riot-creature-enters-with-a-counter-or-haste"],
@@ -208,6 +217,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastTargetsDropped, "gx-compile::layout::targeting"),
     (M::CastTargetsNegated, "gx-compile::layout::targeting"),
     (M::TurnedFaceUpAnyPermanent, "gx-front::lower::lanes::sb_trig"),
+    (M::TurnedFaceUpKeepsFaceDown, "gx-front::lower::lanes::sb_trig"),
     (M::RiotAlwaysCounter, "gx-front::lower::mech::kw3::riot"),
     (M::BloodthirstUnconditional, "gx-front::lower::mech::kw3::bloodthirst"),
     (M::ReflexiveUnguarded, "gx-compile::routine::reflexive"),
@@ -235,6 +245,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CastTargetsDropped => "spell-targets-dropped",
         M::CastTargetsNegated => "spell-targets-negated",
         M::TurnedFaceUpAnyPermanent => "turned-face-up-any-permanent",
+        M::TurnedFaceUpKeepsFaceDown => "turned-face-up-keeps-face-down",
         M::RiotAlwaysCounter => "riot-always-counter",
         M::BloodthirstUnconditional => "bloodthirst-unconditional",
         M::ReflexiveUnguarded => "reflexive-unguarded",

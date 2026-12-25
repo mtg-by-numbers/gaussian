@@ -50,6 +50,7 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
             Effect::AddManaPersists(inner, _) => push(std::slice::from_ref(&**inner), out),
             // A for-each-player instruction's body, run once per seat.
             Effect::ForEachPlayer(x) => push(&x.body, out),
+            Effect::ForEachObject(x) => push(&x.body, out),
             // A modal spell's modes (CR 700.2a), in printed order.
             Effect::Modal(m) => {
                 for (_, effects) in &m.modes {

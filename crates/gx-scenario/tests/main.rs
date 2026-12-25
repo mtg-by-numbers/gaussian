@@ -87,6 +87,7 @@ files! {
     optional_discard_pick = "optional_discard_pick.rs",
     oracle_face = "oracle_face.rs",
     owed_moves_dirty = "owed_moves_dirty.rs",
+    payment_truth = "payment_truth.rs",
     proliferate_mutants = "proliferate_mutants.rs",
     proof = "proof.rs",
     proof_model = "proof_model.rs",

@@ -1,0 +1,65 @@
+# Four seats. A real creature (Oracle id 10733767-1c97-4e2e-b02b-54bf346f6583) attacks p3
+# and is not blocked, so the defending player will discard a card. Its controller destroys
+# it in response. The creature is gone by the time the ability resolves, and the player it
+# was attacking is still p3 (CR 508.5, 509.3g), not p2 or p4.
+scenario a-real-unblocked-attacker-killed-in-response-still-names-its-defending-player
+cites 508.5 509.3g
+source cr-rule 508.5
+seats 4
+format commander
+tag oracle multiplayer combat trigger discard
+def "Pale Thrall" oracle 10733767-1c97-4e2e-b02b-54bf346f6583
+def "Short End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Pale Thrall" as @thrall
+card p1 hand "Short End" as @end
+card p1 battlefield "Mire" as @m1
+card p1 battlefield "Mire" as @m2
+card p1 battlefield "Mire" as @m3
+card p2 hand "Mire"
+card p3 hand "Mire"
+card p4 hand "Mire"
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @thrall p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 cast @end target @thrall pay @m1 0 pay @m2 0 pay @m3 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @thrall graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 hand 1
+count p3 hand 0
+count p4 hand 1
