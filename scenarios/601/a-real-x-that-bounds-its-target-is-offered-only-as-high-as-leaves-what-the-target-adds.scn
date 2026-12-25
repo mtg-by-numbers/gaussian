@@ -1,0 +1,45 @@
+# An {X}{1}{U}{U} instant (77db8db4-9fe4-478e-b919-5348b0b87b0d) takes a creature whose mana value is X or
+# less. The one creature is an opponent's and has mana value 1. A permanent of the opponent makes
+# a spell cost {2} more for that target (CR 601.2f). With eight mana the spell without the target allows
+# X = 5, but X = 4 and X = 5 leave less than the two mana, so X = 1 to 3 are offered (CR 601.2h).
+scenario a-real-x-that-bounds-its-target-is-offered-only-as-high-as-leaves-what-the-target-adds
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost mana x target oracle
+def "Card A" oracle df561b38-fe2a-4db9-a9d4-ec25b1c7572a
+def "Card B" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Card C" oracle 77db8db4-9fe4-478e-b919-5348b0b87b0d
+
+[setup]
+card p2 battlefield "Card A" counter loyalty 5
+card p2 battlefield "Card B" as @crab
+card p1 hand "Card C" as @spell
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+not-offered amount 0
+offered amount 1
+offered amount 3
+not-offered amount 4
+not-offered amount 5
+
+[actions]
+p1 choose 3
+p1 choose target @crab
+
+[expect]
+zone @spell stack
+pool p1 0

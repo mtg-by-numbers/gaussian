@@ -40,7 +40,7 @@ use super::super::super::origin::target_match::{Records, records};
 use super::super::super::{MAX_MODES, SLOT_BASE, on_stack, origin, total};
 use super::super::targeting::{Delta, Hits};
 use super::super::{Active, MAX_ACTIVE, apply_active};
-use super::{Asker, Set, Way, begun_refuses, no_way, number, own};
+use super::{Asker, Set, Way, begun_raw, begun_refuses, no_way, number, own};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::{Ctx, GameStore, StepError, admit, commander, question};
 use announced::Begun;
@@ -679,7 +679,18 @@ impl Search<'_> {
                 return Ok(false);
             };
             self.asks = n;
-            let no = begun_refuses(cx, ask, cast.spell, (&b, &by))?;
+            let no = match ask.said.take() {
+                None => begun_refuses(cx, ask, cast.spell, (&b, &by))?,
+                Some(mut said) => {
+                    let whole = by.and(&Delta {
+                        more: b.more,
+                        ..Delta::NONE
+                    });
+                    let no = said.refuses(&whole, |_| begun_raw(cx, ask, cast.spell, (&b, &by)));
+                    ask.said = Some(said);
+                    no?
+                }
+            };
             ask.last = Some((by, no));
             return Ok(no);
         }

@@ -1598,6 +1598,11 @@ Each object is read once for a decision and counted by its kind (`number::Crowd`
 asked about the highest cost first: a payment for it is one for less, a no for less is one for more,
 and where its search ends at the limit no lower cost is tried. An X the judge would add ("X max") is
 not added for such a word beside a permanent that makes a target cost more (`announced::told`).
+
+Where a target's filter reads X, a higher X has other targets, and one of them can add less. So each
+X is asked about by itself, with the targets legal at it, and left out on a no
+(`announced::by_targets`). The first one asked about is the highest that leaves the mana the targets
+add; what the judge says of it and of the next mostly tells the others (CR 601.2c, 601.2f, 601.2h).
 CR 107.3a, 601.2c, 601.2f, 601.2h.
 
 #### Total cost (601.2f)

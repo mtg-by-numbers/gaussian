@@ -59,6 +59,9 @@ group! {
     /// A target is offered though what it adds leaves too little for the targets that X still asks for
     /// (wrong, CR 107.3a, 601.2c, 601.2f; #7049).
     TargetTaxLaterPicksFree,
+    /// An X is offered though what the targets it allows add leaves the cost unpaid, where a target
+    /// reads X (wrong, CR 107.3a, 601.2c, 601.2f, 601.2h; #7049).
+    TargetTaxEachXUnread,
     /// The judge's question leaves out every mana ability whose amount counts the board, so a spell
     /// is listed that they cannot pay for (wrong, CR 106.4, 601.2g, 601.2h; #7049).
     JudgeCountUnread,
@@ -86,6 +89,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetTaxAlternativeXUnread, "target-tax-alternative-x-unread"),
     (M::TargetTaxOneOfX, "target-tax-one-of-x"),
     (M::TargetTaxLaterPicksFree, "target-tax-later-picks-free"),
+    (M::TargetTaxEachXUnread, "target-tax-each-x-unread"),
     (M::JudgeCountUnread, "judge-count-unread"),
     (M::JudgeCountTakenToStay, "judge-count-taken-to-stay"),
 ];
@@ -243,6 +247,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::TargetTaxEachXUnread,
+        &["601.2f"],
+        &[
+            "a-real-x-whose-only-target-adds-too-much-is-not-offered-though-a-higher-x-is",
+            "a-real-x-that-bounds-its-target-is-offered-only-as-high-as-leaves-what-the-target-adds",
+        ],
+    ),
+    (
         M::JudgeCountUnread,
         &["601.2f"],
         &[
@@ -278,6 +290,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetTaxAlternativeXUnread, "gx-core::control::cast::costmods"),
     (M::TargetTaxOneOfX, "gx-core::control::cast::costmods"),
     (M::TargetTaxLaterPicksFree, "gx-core::control::cast::costmods"),
+    (M::TargetTaxEachXUnread, "gx-core::control::cast::costmods"),
     (M::JudgeCountUnread, "gx-core::control::activate::question"),
     (M::JudgeCountTakenToStay, "gx-core::control::activate::question"),
 ];
