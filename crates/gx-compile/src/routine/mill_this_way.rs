@@ -642,6 +642,10 @@ fn before_tests(atoms: &[Filter], reg: u8) -> Result<Vec<BeforeTest>, Refusal> {
                 Ok((lki(prop::CONTROLLER), format!("r{r}")))
             }
             Filter::Type(ty) => Ok((lki(type_code(*ty)?), "#1".into())),
+            // CR 903.3: a card is its owner's commander in every zone.
+            // Scenario mutant: any permanent counts as one.
+            Filter::Commander if crate::toggle::on("moved-commander-unread") => Err(Filter::Any),
+            Filter::Commander => Err(a.clone()),
             Filter::Not(x) => match &**x {
                 Filter::Type(ty) => Ok((lki(type_code(*ty)?), "#0".into())),
                 Filter::Token => Err(a.clone()),

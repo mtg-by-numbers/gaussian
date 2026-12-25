@@ -1,0 +1,35 @@
+# CR 608.2h, 400.7j: an Aura (Oracle id 2e41ae94-db31-4060-881b-a2f6d834c1ee) made
+# the 2/2 a creature of every type. Its card in the graveyard is not of the type
+# the ability asks for (Oracle id cd2a87c4-d1c3-4a9e-b2df-e6fe251421c4), the
+# creature paid was.
+scenario a-real-paid-creature-is-tested-as-it-last-was
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Many Skins" oracle 2e41ae94-db31-4060-881b-a2f6d834c1ee
+def "Night Lord" oracle cd2a87c4-d1c3-4a9e-b2df-e6fe251421c4
+
+[setup]
+card p1 battlefield "Night Lord" as @lord
+card p1 battlefield "Ash Bear" as @bear
+card p1 battlefield "Many Skins" attached @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @lord sacrifice @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+counter @lord +1/+1 1

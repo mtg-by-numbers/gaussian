@@ -1,0 +1,60 @@
+# CR 118.12, 202.3: an artifact of mana value zero given up finds an artifact of
+# mana value one, not one of two (Oracle id 67ab82de-1167-42f5-90bd-21c63edcc712).
+scenario a-real-search-reads-the-mana-value-of-the-artifact-paid
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost trigger oracle multiplayer
+def "Iron Sage" oracle 67ab82de-1167-42f5-90bd-21c63edcc712
+def "Dull Orb" oracle 08cb8a30-9cb4-4517-bee5-8848aa60d1a2
+def "Brass Key" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Sun Disc" oracle 00e35322-1a9a-41e3-9ce1-359c8eaa3bc7
+
+[setup]
+card p1 battlefield "Iron Sage" as @sage
+card p1 battlefield "Dull Orb" as @orb
+card p1 library "Sun Disc" as @disc
+card p1 library "Brass Key" as @key
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @sage p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @orb
+tape shuffle p1 6 5 4 3 2 1
+
+[expect]
+zone @orb graveyard
+decision p1 choose
+offered choose @key
+not-offered choose @disc
+
+[actions]
+p1 choose @key
+
+[expect]
+zone @key battlefield
+tapped @key
+tokens p1 1 artifact

@@ -340,6 +340,17 @@ pub enum CostPart {
     /// [`PayEnergyAnyAmount`](Self::PayEnergyAnyAmount) of at least one ("pay
     /// one or more {E}", CR 107.14, 118.12): a payer who pays nothing declines.
     PayEnergyOneOrMore,
+    // SIGN: gx-c05d #7301 PR 1 (a counted mana payment), appended
+    /// Pay this mana cost with every `{X}` symbol being the value `x`, read
+    /// once, when the payment is made (CR 107.3c, 608.2h, 118.12): "{X}, where
+    /// X is its power", "{2} plus an additional {1} for each ..." (one `{X}`
+    /// beside two generic). A payment made as something resolves only.
+    ManaCounted {
+        /// The symbols, `{X}` at least once.
+        mana: ManaCost,
+        /// What each `{X}` is; below 0 is 0 (CR 107.1b).
+        x: Value,
+    },
     // SIGN: saddle, appended
     /// Saddle's cost (CR 702.171a): tap any number of untapped creatures the activator
     /// controls, other than the source, whose power totals `power` or more. Unlike

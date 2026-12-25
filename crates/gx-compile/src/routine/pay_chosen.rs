@@ -7,7 +7,7 @@
 //! | `Pay` of `OneOf` whose options are all the same single-object pick action in the same zone (CR 118.12, 608.2d: "unless you discard an X or Y card") | the same single pick list over `Filter::AnyOf` of every option's filter, with `DONE` and no `PAY_COST` | 118.12, 608.2d |
 //! | `Pay` of one `Move` from the battlefield to hand or exile whose set names no player (CR 118.12a: "unless you return an enchantment to its owner's hand") | `ADD rK, ctx.controller, #(1 << 8)`; `CHOOSE_OBJS rM, #f, rK` (a pick of a permanent of any seat that passes `f`, or none); `MOVE_SET s0, #zone, #cause`; `COUNT_SET rK, s0, #0`; refuses when `s0` is taken | 118.12a, 608.2d |
 //! | `PayBy` (not `must`) of one such pick part (sacrifice, discard, tap or move of one object), the payer a player the ability names | `EQ rE, <payer>, ctx.controller`; `JUMP_IF rE, #pick`; the payer's `PAY_COST` pair into `rK` (`pay::line_by`, a yes or no); `JUMP #end`; at `#pick` the pick list above, then `MAX rK, rP, rP`: the payer who is the ability's controller as it resolves picks, another player keeps the yes or no | 118.12, 608.2d |
-//! | `Cond::Paid(n)`, `n` this payment's effect index | a copy of `rK` (`pay::cond`) | 608.2c |
+//! | `Cond::Paid(n)`, `n` this payment's number | a copy of `rK` (`pay::cond`) | 608.2c |
 //!
 //! The payment has no `PAY_COST` ops: what is paid is the pick, which the
 //! chooser may decline (CR 118.12). Any other shape of a payment from a mill's
@@ -111,6 +111,10 @@ pub(super) fn by_join(
     let [part] = x.cost.parts.as_slice() else {
         return Err("compile:payer pick".into());
     };
+    // Another payer's own path leaves no set of what they gave up.
+    if t.this_way.read() {
+        return Err(sacrifice::THIS_WAY.into());
+    }
     let skip = t.pc();
     t.lines.push(String::new());
     let pick = t.pc();
@@ -326,7 +330,20 @@ fn move_one(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let (n, set, paid, _) = pick_one(filter, op, word, what, c, t)?;
-    t.lines.push(format!("MOVE_SET s{set}, #{zone}, #{cause}"));
+    // CR 608.2h: what a later step reads of the pick is read before it moves.
+    // Scenario mutant: the read after the move, of a permanent no longer there.
+    let late = crate::toggle::on("paid-object-read-after-move");
+    if !late {
+        sacrifice::capture(set, false, t)?;
+    }
+    t.lines.push(format!(
+        "MOVE_SET s{set}, #{zone}, #{}",
+        u16::from(cause) | t.this_way.lki_flag()
+    ));
+    sacrifice::record_this_way(t);
+    if late {
+        sacrifice::capture(set, false, t)?;
+    }
     t.lines.push(format!("COUNT_SET r{paid}, s{set}, #0"));
     t.chosen_pays.push((n, paid));
     Ok(())
@@ -434,6 +451,7 @@ fn blight_one(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> 
 
 /// The pick, then the register that says a card moved.
 fn emit(pick: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let n = super::pay::ordinal(t);
     put_from_hand::cards(pick, c, t)?;
     let Some(set) = t.lines.last().and_then(|l| {
         l.strip_prefix("MOVE_SET s")?
@@ -452,6 +470,6 @@ fn emit(pick: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     } else {
         t.lines.push(format!("COUNT_SET r{paid}, s{set}, #0"));
     }
-    t.chosen_pays.push((t.this_way.at, paid));
+    t.chosen_pays.push((n, paid));
     Ok(())
 }
