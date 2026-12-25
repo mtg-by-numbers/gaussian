@@ -16,12 +16,17 @@ group! {
     /// put, is made with the entry, so what watches the entry sees it changed
     /// (CR 611.2e, last sentence: it applies once the permanent is there).
     BecomesInEntryBatch,
+    /// A replacement effect reads a permanent without the effect that says what
+    /// it is as it enters, so creatures that enter as artifacts enter tapped
+    /// under "creatures enter tapped" (CR 611.2e, 614.12).
+    EntryEffectUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::EntryEffectAfterEntry, "entry-effect-after-entry"),
     (M::BecomesInEntryBatch, "becomes-in-entry-batch"),
+    (M::EntryEffectUnread, "entry-effect-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -36,6 +41,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-put-and-made-an-enchantment-enters-as-an-enchantment",
             "a-put-and-made-not-a-creature-enters-as-no-creature",
+            "a-group-returned-with-another-type-enters-with-it",
         ],
     ),
     (
@@ -43,10 +49,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["611.2e"],
         &["a-put-and-then-becomes-an-enchantment-enters-as-it-was"],
     ),
+    (
+        M::EntryEffectUnread,
+        &["614.12"],
+        &[
+            "a-group-returned-as-creatures-enters-as-creatures",
+            "a-group-put-there-as-artifacts-enters-as-artifacts",
+            "a-creature-card-returned-as-an-artifact-enters-as-one",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::EntryEffectAfterEntry, "gx-core::exec::effect"),
     (M::BecomesInEntryBatch, "gx-core::exec::entry_mutant"),
+    (M::EntryEffectUnread, "gx-core::act::entering::changed"),
 ];

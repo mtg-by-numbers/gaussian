@@ -610,7 +610,7 @@ where
     let Some(mut ent) = grant::entering_info(g, pcx.prog, rows.rows(), si, ev, down) else {
         return Ok((at, false));
     };
-    super::retype::project(g, d, pcx, &mut ent, si, ev)?;
+    super::retype::project(g, d, pcx, &mut ent, si, (ev, rows.rows()))?;
     // Read ahead is redundant (CR 702.155c): an object that asks it already is
     // not asked again. Each instance of riot or unleash works separately
     // (CR 702.136b, 702.98a).

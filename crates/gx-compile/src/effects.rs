@@ -532,6 +532,15 @@ pub fn sets(lines: &[String]) -> u8 {
     k.max(u8::from(dread)) << 4
 }
 
+/// Whether the effect `x` reads registers a line before its `ADD_EFFECT` loads: a size, a choice or a
+/// copied value.
+pub(crate) fn loads(x: &Continuous) -> Result<bool, Refusal> {
+    Ok(chosen::reads(x)
+        || has_double(x)
+        || x_pump(x)?.is_some()
+        || crate::layout::copy::one(x)?.is_some())
+}
+
 /// The X pump's registers, loaded before its `ADD_EFFECT` reads them (CR
 /// 107.3a, 611.2d), when the effect has one.
 fn emit_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -699,6 +708,10 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         // CR 608.2c, 611.2c: or the group an earlier instruction acted on.
         Recipient::Objects(s @ (ObjSet::Moved(_) | ObjSet::Affected(_))) if !doubles => {
             live::earlier_set(x, s, (part, dur), c, t)?;
+        }
+        // CR 611.2e: compiled with the put that makes them (`routine::entering`).
+        Recipient::Objects(ObjSet::Entering(_)) => {
+            return Err(crate::routine::entering::ALONE.into());
         }
         // CR 611.2c, 111.1: the objects the last creation made, already in
         // `s0` (`routine::created`).

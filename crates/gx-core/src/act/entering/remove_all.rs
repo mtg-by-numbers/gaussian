@@ -672,7 +672,7 @@ pub(super) fn loses_abilities<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    Ok(project(g, d, pcx, target, ev)?.is_some_and(|(_, lost)| lost))
+    Ok(project(g, d, pcx, target, (ev, &[]))?.is_some_and(|(_, lost)| lost))
 }
 
 /// The characteristics an entering permanent has on the battlefield.
@@ -696,23 +696,24 @@ pub(super) fn project<G: EmitStore + Source + ?Sized>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     target: Target,
-    ev: &Event,
+    (ev, staged): (&Event, &[Event]),
 ) -> Result<Option<(Projected, bool)>, ReplError>
 where
     G::Derived: Buffer,
 {
     pcx.pull(&*g, d, ViewId::Ce).map_err(ReplError::Derive)?;
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-    Ok(project_in(g, pcx.prog, &d.view(), target, ev))
+    Ok(project_in(g, pcx.prog, &d.view(), target, (ev, staged)))
 }
 
-/// [`project`] over a view already pulled.
+/// [`project`] over a view already pulled. `staged` is the batch, whose effects on the entering
+/// permanent count ([`super::changed`]).
 pub(super) fn project_in<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
     target: Target,
-    ev: &Event,
+    (ev, staged): (&Event, &[Event]),
 ) -> Option<(Projected, bool)> {
     let si = target.0;
     let mut ent = prospective(g, prog, target, ev)?;
@@ -723,6 +724,14 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         .get(core::mem::offset_of!(SeatHeader, left))
         .copied()
         .unwrap_or(0);
+    // Its own statics, then what the batch puts on it, which is newer (CR 613.7n, 611.2e).
+    let below = |ent: &mut Prospective| {
+        project_own(prog, (&r, ch, si), ent, left);
+        for p in super::changed::parts(prog, staged, ev).filter(|p| p.layer < layer::L6) {
+            let you = ent.ctl;
+            apply_part(prog, ent, &p, (you, left), None);
+        }
+    };
     let pfs = prog.has_part_filters();
     let mut multi = MultiTrack::EMPTY;
     let mut own = false;
@@ -733,7 +742,7 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         };
         if e.layer >= layer::L6 && !own {
             own = true;
-            project_own(prog, (&r, ch, si), &mut ent, left);
+            below(&mut ent);
         }
         if e.layer > layer::L6 {
             break;
@@ -751,7 +760,11 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         lost |= project_entry(prog, &r, ch, (pfs, left), args, (&e, &part));
     }
     if !own {
-        project_own(prog, (&r, ch, si), &mut ent, left);
+        below(&mut ent);
+    }
+    for p in super::changed::parts(prog, staged, ev).filter(|p| p.layer == layer::L6) {
+        let you = ent.ctl;
+        lost |= apply_part(prog, &mut ent, &p, (you, left), None);
     }
     let projected = Projected {
         types: ent.types,

@@ -376,7 +376,10 @@ fn record_row(rows: &[Event], ev: &Event) -> Option<usize> {
     let mv = (rows.iter()).position(|r| is(r, K::ZoneMove) && super::made_ref(r) == me)?;
     (mv + 1..rows.len())
         .take_while(|&i| rows.get(i).is_some_and(|r| !is(r, K::ZoneMove)))
-        .find(|&i| rows.get(i).is_some_and(|r| is(r, K::CeAdd) && r.b != 0))
+        .find(|&i| {
+            rows.get(i)
+                .is_some_and(|r| is(r, K::CeAdd) && r.b != 0 && !super::changed::is(r))
+        })
 }
 
 /// The flag of a copy's record row while phase 1 runs: what the copied card does itself as it enters is an

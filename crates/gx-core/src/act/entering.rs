@@ -82,6 +82,7 @@ use crate::replace::{ReplError, Rows};
 mod asks;
 pub(crate) mod aura;
 mod bound;
+pub(crate) mod changed;
 pub(crate) mod chapter;
 pub(crate) mod chosen;
 pub(crate) mod copying;

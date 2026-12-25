@@ -1,0 +1,50 @@
+# CR 611.2e: a legendary artifact (Oracle id 922c6e1b-abcf-40e0-847e-9ebb7d0b6fd4) puts the creature
+# cards of all graveyards onto the battlefield and says that they are black Zombies in addition.
+# They enter so: the creature of p1 (Oracle id f3654fbd-16a5-4953-84ac-534e8421032f) triggers for
+# each other Zombie that enters under the control of p1.
+scenario a-group-returned-with-another-type-enters-with-it
+cites 611.2e
+source cr-rule 611.2e
+seats 4
+format commander
+tag battlefield layers entry replacement oracle multiplayer
+def "Stand-in Book" oracle 922c6e1b-abcf-40e0-847e-9ebb7d0b6fd4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Champion" oracle f3654fbd-16a5-4953-84ac-534e8421032f
+
+[setup]
+card p1 battlefield "Stand-in Book" as @book counter study 3
+card p1 battlefield "Stand-in Champion" as @champion
+card p1 graveyard "Moss Bear" as @one
+card p2 graveyard "Moss Bear" as @two
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @book ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @two p1
+subtype @two Zombie
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @champion +1/+1 2

@@ -680,7 +680,11 @@ impl Exec<'_> {
             return Err(stall);
         }
         rest.copy_from_slice(tail);
-        let ev = Event::new(K::CeAdd, 0).with_a(at as u32).with_c(k as u32);
+        let mut ev = Event::new(K::CeAdd, 0).with_a(at as u32).with_c(k as u32);
+        // CR 611.2e: what replaces the entry reads the object as it enters.
+        if set == 0 && self.entering_in_batch(g, rec.scope) {
+            ev = crate::act::entering::changed::row(ev, (rec.routine, rec.part));
+        }
         self.stage(ev, pc)?;
         self.payload += n;
         Ok(())

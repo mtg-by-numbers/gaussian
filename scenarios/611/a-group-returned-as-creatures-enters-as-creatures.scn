@@ -1,0 +1,58 @@
+# CR 611.2e, 614.12: a sorcery (Oracle id fdfac093-a5c0-47b4-9052-e0af517d83cf) cast with X = 6
+# returns an artifact and an enchantment card, and says that they are 4/4 creatures. They enter so:
+# the enchantment of p2 (Oracle id 55f3c721-e13a-406e-bc8e-d6cdc91ac477) taps creatures of its
+# opponents as they enter, and triggers for each one.
+scenario a-group-returned-as-creatures-enters-as-creatures
+cites 611.2e 614.12
+source cr-rule 611.2e
+seats 4
+format commander
+tag battlefield layers entry replacement oracle multiplayer
+def "Stand-in Dance" oracle fdfac093-a5c0-47b4-9052-e0af517d83cf
+def "Stand-in Trinket" oracle 02acf8b2-6108-4496-9803-7199ca7e199a
+def "Stand-in Charm" oracle 12ef651c-5a86-49c4-a512-292e9d135a76
+def "Stand-in Warden" oracle 55f3c721-e13a-406e-bc8e-d6cdc91ac477
+
+[setup]
+card p1 hand "Stand-in Dance" as @dance
+card p1 graveyard "Stand-in Trinket" as @art
+card p1 graveyard "Stand-in Charm" as @ench
+card p2 battlefield "Stand-in Warden" as @warden
+life p2 20
+mana p1 {6}{W}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dance x 6
+p1 choose target @art
+p1 choose target @ench
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @art 4
+power @ench 4
+tapped @art
+tapped @ench
+count p2 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 22
