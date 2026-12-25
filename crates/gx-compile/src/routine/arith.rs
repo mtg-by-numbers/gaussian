@@ -53,7 +53,7 @@ use gx_prog::filter::{prop, seats};
 pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     match x {
         Expr::Mul(a, b) => binary("MUL", a, b, c, t),
-        Expr::Add(a, b) => binary("ADD", a, b, c, t),
+        Expr::Add(a, b) => super::dice::add(a, b, c, t),
         Expr::Sub(a, b) => {
             let d = binary("SUB", a, b, c, t)?;
             t.lines.push(format!("MAX {d}, {d}, #0"));
@@ -88,7 +88,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
             super::mill_this_way::read_before(Some(("MAX", *p)), *k, f, c, t)
         }
         Expr::Most(p, s) => fold("MAX", *p, s, c, t),
-        Expr::Sum(p, s) => fold("ADD", *p, s, c, t),
+        Expr::Sum(p, s) => super::target_sum::total(*p, s, c, t),
         Expr::Players(p) => players(p, t),
         Expr::Life(p) => life(p, t),
         // CR 400.7j, 608.2h: the power (toughness, mana value) of the object
@@ -156,6 +156,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // CR 603.4, 601.2i: the most any one player cast last turn (the header byte).
         // CR 702.51c: only an entry's counter amount reads it (`crate::enter`).
         Expr::ConvokeCount(_) => Err("engine:convoke count outside an entry".into()),
+        Expr::RollDie(sides) => super::dice::roll(*sides, t),
         Expr::SpellsLastTurnMax => seat_read(&PlayerRef::You, prop::SPELLS_PREV_MAX, t),
     }
 }
@@ -294,7 +295,7 @@ fn of_subject(p: Prop, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Ref
 }
 
 /// `name d, a, b` over two numbers.
-fn binary(
+pub(super) fn binary(
     name: &str,
     a: &Value,
     b: &Value,
@@ -337,7 +338,7 @@ fn divide(
 }
 
 /// The greatest (`MAX`) or the total (`ADD`) of a characteristic over a set.
-fn fold(
+pub(super) fn fold(
     name: &str,
     p: Prop,
     s: &ObjSet,

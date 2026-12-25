@@ -263,6 +263,12 @@ pub enum Expr {
     /// 701.49c). The test that the player has completed one is
     /// `Compare(DungeonsCompleted(p), Ge, 1)`.
     DungeonsCompleted(PlayerRef),
+    // #7332 (D-LABEL append)
+    /// The controller rolls one die with this many sides, and the number is its
+    /// result after every modifier (CR 706.1a, 706.2). Reading it rolls, so it
+    /// stands only under `Effect::BindValue`, once; what uses the result reads
+    /// the bound number. A roll that is ignored leaves no number (CR 706.6).
+    RollDie(u16),
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

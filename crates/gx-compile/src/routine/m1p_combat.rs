@@ -6,6 +6,7 @@
 //! | `Effect::PutAttacking { from }` | `CHOOSE_HAND r0, #f, ctx.controller`; `FOR_EACH_IN r0, s0, #end`; `PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1`; `GET r1, ctx.self, #ATTACKED`; `ENTER_ATTACKING r0, r1`; `RESELECT r0`; `NEXT` | 508.4, 506.3, 508.7 |
 //!
 //! | `Effect::BecomeBlocked(o)` | `BECOME_BLOCKED o` | 509.1h, 509.3c |
+//! | `Effect::RemoveFromCombat(o)` | `REMOVE_FROM_COMBAT o`; the event's object inside `FOR_EACH_OBJ` over the event group | 506.4, 603.2 |
 //!
 //! `#130` is the combat phase (`PHASE | 2`); the op adds it right after the
 //! phase the turn is in when it runs (`gx-core::exec::m1p_combat`). Every
@@ -13,9 +14,11 @@
 
 use crate::filter::Refusal;
 use crate::routine::sacrifice::free_set;
-use crate::routine::{Compiled, Text, emit_choose_hand_word, filter_ref_regs, player};
+use crate::routine::{
+    Compiled, Text, emit_choose_hand_word, event_group_filter_ref, filter_ref_regs, player,
+};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, PlayerRef};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef};
 use gx_prog::filter::prop;
 use gx_prog::op::choose_hand;
 
@@ -36,6 +39,9 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         let creature = crate::routine::guards::resolve_obj(*o, t)?;
         t.lines.push(format!("BECOME_BLOCKED {creature}"));
         return Ok(());
+    }
+    if let Effect::RemoveFromCombat(o) = e {
+        return remove_from_combat(*o, c, t);
     }
     if let Effect::PutAttacking { from } = e {
         return put_attacking(from, c, t);
@@ -124,5 +130,37 @@ fn put_self_attacking(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
     if !crate::toggle::on("ninjutsu-not-attacking") {
         t.lines.push(format!("ENTER_ATTACKING r{r}, ctx.event_a"));
     }
+    Ok(())
+}
+
+/// "Remove it from combat" (CR 506.4). The event's object is the one member of the trigger's
+/// event group, so it is read by the loop over that group (CR 603.2).
+fn remove_from_combat(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Scoped wrong compile (CR 506.4): the creature stays in combat.
+    if crate::toggle::on("remove-from-combat-dropped") {
+        return Ok(());
+    }
+    if o != ObjRef::EventSubject {
+        let creature = crate::routine::guards::resolve_obj(o, t)?;
+        t.lines.push(format!("REMOVE_FROM_COMBAT {creature}"));
+        return Ok(());
+    }
+    if !t.trigger {
+        return Err("engine:event subject outside a trigger".into());
+    }
+    c.reads_group = true;
+    t.reads_event_subject = true;
+    let group = event_group_filter_ref(c);
+    let mark = t.next;
+    let r = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("REMOVE_FROM_COMBAT r{r}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_OBJ r{r}, {group}, #{end}");
+    }
+    t.next = mark;
     Ok(())
 }

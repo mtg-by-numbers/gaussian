@@ -378,6 +378,24 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
     }
 }
 
+/// An object whose information is read: a target's as it last was (CR 608.2h).
+fn obj_info(o: ObjRef, seen: &mut Seen) {
+    obj_ref(o, seen);
+    if let ObjRef::Target(i) = o {
+        note_info(i, seen);
+    }
+}
+
+/// The set a total, a greatest or a number of kinds reads: a total over targets
+/// reads each as it last was (CR 608.2h).
+fn folded(s: &ObjSet, seen: &mut Seen) {
+    obj_set(s, seen);
+    if let ObjSet::Union(arms) = s {
+        let at = super::target_sum::places(arms).unwrap_or_default();
+        at.iter().for_each(|&i| note_info(i, seen));
+    }
+}
+
 fn filter(f: &Filter, seen: &mut Seen) {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
@@ -465,13 +483,13 @@ fn value(v: &Value, seen: &mut Seen) {
                 value(a, seen);
                 value(b, seen);
             }
-            Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
+            Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => folded(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::OpponentsAttacked(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
-            // CR 903.4: the activator's identity, which reads no target.
-            Expr::IdentityColours(_) => {}
-            Expr::EventAmount
+            Expr::IdentityColours(_)
+            | Expr::EventAmount
+            | Expr::RollDie(_)
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
@@ -498,10 +516,7 @@ fn value(v: &Value, seen: &mut Seen) {
                 }
             }
             Expr::ManaSpent(o, _) | Expr::ManaSpentColours(o) | Expr::ManaSpentMaxColour(o) => {
-                obj_ref(*o, seen);
-                if let ObjRef::Target(i) = *o {
-                    note_info(i, seen);
-                }
+                obj_info(*o, seen);
             }
             Expr::Of(p, o) => match *o {
                 // CR 400.7j, 608.2h: the power, toughness or mana value of
@@ -521,12 +536,7 @@ fn value(v: &Value, seen: &mut Seen) {
                         seen.paid_other = true;
                     }
                 }
-                o => {
-                    obj_ref(o, seen);
-                    if let ObjRef::Target(i) = o {
-                        note_info(i, seen);
-                    }
-                }
+                o => obj_info(o, seen),
             },
         },
     }
@@ -639,9 +649,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::TapAnyNumber { set: s, .. }
         | Effect::PutWithCounter { set: s, .. }
         | Effect::Reveal(s) => obj_set(s, seen),
-        Effect::ReselectAttack(o) | Effect::Explore(o) | Effect::BecomeBlocked(o) => {
-            obj_ref(*o, seen)
-        }
+        Effect::ReselectAttack(o)
+        | Effect::Explore(o)
+        | Effect::BecomeBlocked(o)
+        | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),
         Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
             obj_set(on, seen);
             value(count, seen);
