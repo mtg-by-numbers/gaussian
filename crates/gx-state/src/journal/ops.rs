@@ -54,6 +54,8 @@ pub trait MarkOps: Copy {
     fn push_full(&mut self, m: &FullMark) -> Result<bool, CapacityExceeded>;
     /// [`MarkBuffer::full_mark`].
     fn full_mark(&self, h: MarkHandle) -> Option<FullMark>;
+    /// [`MarkBuffer::word_at_mark`].
+    fn word_at_mark(&self, h: MarkHandle, pool_id: u16, word: usize) -> Option<u32>;
     /// [`MarkBuffer::truncate_to`].
     fn truncate_to(&mut self, head: usize);
     /// [`MarkBuffer::close`].
@@ -137,6 +139,9 @@ impl<const LEN: usize> MarkOps for MarkBuffer<LEN> {
     }
     fn full_mark(&self, h: MarkHandle) -> Option<FullMark> {
         Self::full_mark(self, h)
+    }
+    fn word_at_mark(&self, h: MarkHandle, pool_id: u16, word: usize) -> Option<u32> {
+        Self::word_at_mark(self, h, pool_id, word)
     }
     fn truncate_to(&mut self, head: usize) {
         Self::truncate_to(self, head);

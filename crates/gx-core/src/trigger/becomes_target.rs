@@ -81,16 +81,39 @@ pub fn on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if n == 0 {
         return Ok(());
     }
+    hear(cx, rows.get(..n).unwrap_or(&[]))
+}
+
+/// Observes `rows`, one for each object that became a target.
+#[inline]
+fn hear<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    rows: &[Event],
+) -> Result<(), StepError> {
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let env = &mut *cx.env;
-    super::observe_batch::<J, L, G>(
-        cx.g,
-        cx.d,
-        cx.log,
-        &mut env.derive,
-        rows.get(..n).unwrap_or(&[]),
-    )
-    .map_err(super::step_error)
+    super::observe_batch::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows)
+        .map_err(super::step_error)
+}
+
+/// The distinct objects `targets`, at most a run of them, became targets of spell
+/// `stack_obj`, which `controller` controls, by a change of its targets (CR 115.7,
+/// 702.21a): the ward triggers, then [`on_targets`]' own for these alone. The
+/// spell's controller is asked about, whoever chose the targets.
+#[cold]
+#[inline(never)]
+pub(crate) fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    stack_obj: ObjRef,
+    controller: u8,
+    targets: &[u32],
+) -> Result<(), StepError> {
+    super::keyword::ward_on(cx, stack_obj, controller, targets)?;
+    let mut rows = [Event::ZERO; gx_state::event::emit::stack_word::MAX_RUN];
+    for (dst, &v) in rows.iter_mut().zip(targets) {
+        *dst = row(v, stack_obj.to_u32(), controller);
+    }
+    hear(cx, rows.get(..targets.len()).unwrap_or(&[]))
 }
 
 /// Whether stack object `stack_obj`'s targets include one that makes its

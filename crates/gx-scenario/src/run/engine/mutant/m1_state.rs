@@ -29,6 +29,17 @@ group! {
     /// source's place now: a source that left and came back is not "another"
     /// creature (wrong, CR 400.7, 109.2).
     CostAnotherComparesThePlace,
+    /// A target of a spell changed by another player is heard as that player's
+    /// spell, so their own permanent with ward does not trigger (wrong, CR
+    /// 702.21a).
+    ChangedTargetHeardByChooser,
+    /// A target left as it was while new targets are chosen becomes a target
+    /// again, and ward triggers a second time (wrong, CR 702.21a, 115.7d).
+    KeptTargetHeardAgain,
+    /// Two targets of one spell trade places while new targets are chosen, and
+    /// the one whose old place was written first becomes a target again (wrong,
+    /// CR 702.21a, 115.7d).
+    TradedTargetHeardAgain,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -41,6 +52,12 @@ pub const POINTS: &[(M, &str)] = &[
         M::CostAnotherComparesThePlace,
         "cost-another-compares-the-place",
     ),
+    (
+        M::ChangedTargetHeardByChooser,
+        "changed-target-heard-by-chooser",
+    ),
+    (M::KeptTargetHeardAgain, "kept-target-heard-again"),
+    (M::TradedTargetHeardAgain, "traded-target-heard-again"),
 ];
 
 /// The `gx_compile::toggle` name of the wrong compile (`cr_compile`'s
@@ -52,7 +69,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::MovesGoneSource
         | M::StateAtPriorityOnly
         | M::WardGoneNoAsk
-        | M::CostAnotherComparesThePlace => None,
+        | M::CostAnotherComparesThePlace
+        | M::ChangedTargetHeardByChooser
+        | M::KeptTargetHeardAgain
+        | M::TradedTargetHeardAgain => None,
     }
 }
 
@@ -99,6 +119,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["400.7"],
         &["a-real-payment-returns-the-source-that-left-and-came-back-as-another-creature"],
     ),
+    (
+        M::ChangedTargetHeardByChooser,
+        &["702.21a"],
+        &["a-real-ward-hears-an-opponents-spell-its-controller-aimed-at-it"],
+    ),
+    (
+        M::KeptTargetHeardAgain,
+        &["702.21a"],
+        &["a-real-ward-does-not-hear-a-target-that-was-left-as-it-was"],
+    ),
+    (
+        M::TradedTargetHeardAgain,
+        &["702.21a"],
+        &["two-warded-targets-that-trade-places-are-not-heard-again"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -111,6 +146,15 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::CostAnotherComparesThePlace,
         "gx-core::control::activate::cost_only",
+    ),
+    (
+        M::ChangedTargetHeardByChooser,
+        "gx-core::control::cast::resolving",
+    ),
+    (M::KeptTargetHeardAgain, "gx-core::control::cast::resolving"),
+    (
+        M::TradedTargetHeardAgain,
+        "gx-core::control::cast::resolving",
     ),
 ];
 

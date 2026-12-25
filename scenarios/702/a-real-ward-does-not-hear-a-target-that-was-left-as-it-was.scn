@@ -1,0 +1,49 @@
+# A target left as it is while new targets are chosen (CR 115.7d) does not become a target again, so
+# ward (CR 702.21a) triggers once. p1 aims a spell (Oracle id 5748ebf1-24e3-499d-ab7c-c2cebd462a24) at
+# p2's creature with ward (Oracle id dfb13eca-55fd-4ac6-aee3-2bdbfe9e1c4e) and ward triggers; p2
+# answers with new targets (Oracle id 74a7d880-5a49-412b-af4d-0b4cdb8453ee) and names the same one.
+scenario a-real-ward-does-not-hear-a-target-that-was-left-as-it-was
+cites 702.21a 115.7d
+source cr-rule 702.21a
+seats 4
+format commander
+tag keyword ward trigger target oracle multiplayer
+def "New Aim" oracle 74a7d880-5a49-412b-af4d-0b4cdb8453ee
+def "Big Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Warded Frog" oracle dfb13eca-55fd-4ac6-aee3-2bdbfe9e1c4e
+
+[setup]
+card p1 battlefield "Ash Bear" as @bear
+card p2 battlefield "Warded Frog" as @frog
+card p1 hand "Big Growth" as @grow
+card p2 hand "New Aim" as @aim
+mana p1 {G}
+mana p2 {U}{U}
+card p1 library "Ash Bear" x 5
+card p2 library "Ash Bear" x 5
+card p3 library "Ash Bear" x 5
+card p4 library "Ash Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @grow target @frog
+
+[expect]
+count p2 stack 1
+
+[actions]
+p1 pass
+p2 cast @aim target @grow
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+p2 choose target @frog
+
+[expect]
+zone @aim graveyard
+zone @grow stack
+count p2 stack 1

@@ -109,6 +109,29 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         Ok(())
     }
 
+    /// Word `word` of pool `pool_id` ([`super::pool`]) as it was when mark `h`
+    /// opened: the bytes of its first record since. `None` when nothing wrote it
+    /// under the mark, so that it still reads as it did, or when `h` is not open.
+    /// Reads only; the rollback would restore the same bytes.
+    #[cold]
+    pub fn word_at_mark(&self, h: MarkHandle, pool_id: u16, word: usize) -> Option<u32> {
+        let i = self.resolve(h).ok()?;
+        let (mut at, end) = (self.marks.get(i)?.buffer_at as usize, self.head());
+        while at < end {
+            let size = self.record_size(at, end)?;
+            let hd = self.read_header(at);
+            if hd.region == region::POOLS
+                && hd.target == pool_id
+                && usize::from(hd.offset) == 4 * word
+            {
+                let body = self.rec().get(at + UndoRec::SIZE..)?;
+                return body.first_chunk::<4>().map(|b| u32::from_le_bytes(*b));
+            }
+            at += size;
+        }
+        None
+    }
+
     /// Whether keep record `hd` comes back from a rollback to mark `i`: its
     /// owner (the mark newest when it was pushed) is mark `i` or a newer
     /// open one. A closed mark's keeps were committed with it, so an
