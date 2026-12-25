@@ -4,7 +4,7 @@
 # 607.2a, 608.2c). The first ability then resolves all the same (CR 113.7a) and its controller
 # exiles a land, which stays in exile: the ability that would return it has already resolved.
 scenario a-real-permanent-that-left-before-its-exile-returns-nothing
-cites 607.2a 113.7a
+cites 607.2a
 source cr-rule 607.2a
 seats 2
 format duel

@@ -3,7 +3,7 @@
 # leaves, there is no exiled card to refer to (CR 607.2a), so nothing returns: neither the land
 # its controller has in exile nor the one that another player's copy of the creature exiled.
 scenario a-real-permanent-that-exiled-nothing-returns-nothing
-cites 607.2a 609.3
+cites 607.2a
 source cr-rule 607.2a
 seats 4
 format commander
