@@ -66,7 +66,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/16";
+pub const VERSION: &str = "cda/17";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -381,19 +381,33 @@ fn split_sides<'a>(x: &'a Value) -> Option<Sides<'a>> {
     if statics::scope(affected).ok()? != Scope::This || size_value(x).is_some() {
         return None;
     }
-    let [c] = x.get("changes").and_then(Value::arr)? else {
-        return None;
-    };
-    if kind(c) != Some("SetBasePowerToughness") {
-        return None;
-    }
-    let a = args(c);
+    let changes = x.get("changes").and_then(Value::arr)?;
     let one = |v: Option<&'a Value>| match v {
         v if super::null(v) => Some(None),
         Some(v) => side(v).map(Some),
         None => None,
     };
-    let out = [one(a.get("power"))?, one(a.get("toughness"))?];
+    let out = match changes {
+        [c] if kind(c) == Some("SetBasePowerToughness") => {
+            let a = args(c);
+            [one(a.get("power"))?, one(a.get("toughness"))?]
+        }
+        [c1, c2]
+            if kind(c1) == Some("SetBasePowerToughness")
+                && kind(c2) == Some("SetBasePowerToughness") =>
+        {
+            let (a1, a2) = (args(c1), args(c2));
+            let s1 = [one(a1.get("power"))?, one(a1.get("toughness"))?];
+            let s2 = [one(a2.get("power"))?, one(a2.get("toughness"))?];
+            match (s1, s2) {
+                ([Some(p), None], [None, Some(t)]) | ([None, Some(t)], [Some(p), None]) => {
+                    [Some(p), Some(t)]
+                }
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
     (out != [None, None]).then_some(out)
 }
 

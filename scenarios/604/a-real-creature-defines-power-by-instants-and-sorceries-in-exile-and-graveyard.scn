@@ -1,0 +1,46 @@
+# CR 604.3a, 613.4a, 404.1, 406.1: a real */4 creature (Oracle id
+# c8b4eba6-88ce-42d7-a235-5a4765a4a981) defines its power as the total number
+# of instant and sorcery cards its controller owns in exile and in their
+# graveyard. With 1 instant owned by p1 in exile, 1 in p1's graveyard, 1 land
+# owned by p1 in exile, and 2 instants owned by p2 in exile it is 2/4 on the
+# battlefield and in hand; casting another instant from hand raises both to 3/4.
+scenario a-real-creature-defines-power-by-instants-and-sorceries-in-exile-and-graveyard
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda exile graveyard oracle
+def "Storm Flyer" oracle c8b4eba6-88ce-42d7-a235-5a4765a4a981
+def "Brisk Notes" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Deep Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Storm Flyer" as @flyer
+card p1 hand "Storm Flyer" as @in_hand
+card p1 exile "Brisk Notes"
+card p1 exile "Deep Woods"
+card p1 graveyard "Brisk Notes"
+card p2 exile "Brisk Notes" x 2
+card p1 hand "Brisk Notes" as @cast_me
+mana p1 {1}{U}
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @flyer 2
+toughness @flyer 4
+power @in_hand 2
+toughness @in_hand 4
+
+[actions]
+p1 cast @cast_me
+p1 pass
+p2 pass
+
+[expect]
+power @flyer 3
+toughness @flyer 4
+power @in_hand 3
+toughness @in_hand 4
