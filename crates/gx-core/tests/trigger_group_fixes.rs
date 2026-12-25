@@ -4,7 +4,7 @@
 //!   per batch and reads the full event group.
 //! - Finding 3: a batch trigger that does not read `ObjSet::EventGroup` collects
 //!   no members and handles 33+ deaths with zero pool use; a group-reading batch
-//!   trigger keeps all 32 members, and one of 33 is a counted stall (#6998).
+//!   trigger keeps all 33 members (#6998).
 //! - Finding 4: `GET OWNER` on a departed object returns `None` (dead register)
 //!   for non-batch triggers, and returns the owner only for event-group members.
 
@@ -19,9 +19,8 @@ use gx_prog::filter::{Filter, MAX_WORDS};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
 use gx_prog::spell::{On, Spell, Trigger, seat, this};
-use gx_core::trigger::TrigError;
-use gx_state::event::{EmitError, EmitStore, Event};
-use gx_state::journal::{Capacity, CapacityExceeded, NoJournal};
+use gx_state::event::{EmitStore, Event};
+use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
@@ -412,12 +411,10 @@ fn non_group_batch_watcher_survives_33_deaths_with_no_group_pool_use() {
     assert_eq!(w.pools_empty(), (true, true, true));
 }
 
-/// Finding 3 (part 2): the group of a wipe holds every creature that died (CR 603.2c).
-/// One `targets` run holds 32 members, so a wipe of 33 is a counted stall that leaves
-/// the store as it was, never a short group. When #6998 lets a group be larger, the
-/// second half asserts 33.
+/// Finding 3 (part 2): the group of a wipe holds every creature that died (CR 603.2c, 608.2c),
+/// also past the 32 members of a short run (#6998).
 #[test]
-fn a_group_reading_batch_watcher_reads_32_deaths_and_stalls_on_33() {
+fn a_group_reading_batch_watcher_reads_all_33_deaths() {
     let book = RealLikeBook::new();
     let mut w = World::new(103, &book);
     let (s0, s1) = w.main1();
@@ -427,23 +424,10 @@ fn a_group_reading_batch_watcher_reads_32_deaths_and_stalls_on_33() {
         *v = w.spawn(s1, VOLE);
     }
 
-    let err = w.try_destroy_all(&victims).expect_err("33 members (#6998)");
-    let full = CapacityExceeded {
-        what: Capacity::Pool,
-        need: 33,
-        free: 32,
-    };
-    assert_eq!(
-        err,
-        act::ActError::Trigger(TrigError::Emit(EmitError::Capacity(full)))
-    );
-    assert_eq!(w.pending_count(), 0);
-    assert_eq!(w.pools_empty(), (true, true, true));
-
-    w.destroy_all(&victims[..32]);
+    w.destroy_all(&victims);
     assert_eq!(w.pending_count(), 1);
     w.resolve_all();
-    assert_eq!(w.g.seats[usize::from(s0)].life, 20 + 32);
+    assert_eq!(w.g.seats[usize::from(s0)].life, 20 + 33);
     assert_eq!(w.pools_empty(), (true, true, true));
 }
 

@@ -337,6 +337,8 @@ impl<G: Layout> Game<G> {
                     }
                 }
                 match self.offered_codes(*verb, args) {
+                    // An object that is gone, and that no slot stands for, is no option (CR 609.7a).
+                    None if !*want && self.gone_choice(*verb, args) => Observed::Holds,
                     None => Observed::Differs("no live object, or no attacker row".into()),
                     Some([a, b]) => match (self.listed(a), self.listed(b)) {
                         (Ok(x), Ok(y)) => check((x || y) == *want, format!("offered {}", x || y)),

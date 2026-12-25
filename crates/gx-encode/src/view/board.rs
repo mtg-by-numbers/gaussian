@@ -50,7 +50,7 @@ pub struct Board<'a> {
     /// [`super::SeatView::stack_targets`] read.
     block_pairs: &'a [BlockPair],
     pairs: usize,
-    targets: &'a [ObjRef],
+    pub(super) targets: &'a [ObjRef],
     /// Continuous effect records (06), their free mask, and locked target sets.
     ce: &'a [CeRecord],
     ce_free: &'a [u32],
@@ -60,6 +60,7 @@ pub struct Board<'a> {
     links_free: &'a [u32],
     /// The last-known-information rows (01), for [`super::SeatView::departed_source`].
     pub(super) lki: &'a [Lki],
+    pub(super) lki_free: &'a [u32],
 }
 
 impl<'a> Board<'a> {
@@ -102,6 +103,7 @@ impl<'a> Board<'a> {
             links: r.links,
             links_free: r.links_free,
             lki: r.lki,
+            lki_free: r.lki_free,
         }
     }
 

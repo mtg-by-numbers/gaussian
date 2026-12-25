@@ -53,7 +53,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/19";
+pub const VERSION: &str = "flow/20";
 
 /// A source state "kicked", "bargained" (CR 702.166a), "alternative cost paid"
 /// (CR 702.137a) or "tribute wasn't paid" (CR 702.104b).
@@ -293,19 +293,28 @@ pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), 
     // (CR 404.1, 108.3): the zone of one's own is the zone plus an owner test of
     // the spell, added to the spell filter as a member.
     let from = field(a, "from");
+    let caster = field(p, "players");
+    let caster_is_you = super::cast_filter::is_you_players(caster);
     let mut rest = rest;
-    if let Some(p) = from.get("Players") {
-        let who = field(p, "players");
-        if kind(who) == Some("One") && kind(args(who)) == Some("AbilityController") {
+    if let Some(pf) = from.get("Players") {
+        let who = field(pf, "players");
+        let owner = if super::cast_filter::is_you_players(who) {
+            Some(who.clone())
+        } else if caster_is_you && super::cast_filter::is_caster_of_candidate(who) {
+            Some(caster.clone())
+        } else {
+            None
+        };
+        if let Some(owner) = owner {
             rest.push(Value::Obj(vec![
-                ("args".into(), who.clone()),
+                ("args".into(), owner),
                 ("kind".into(), Value::Str("OwnedBy".into())),
             ]));
         } else if kind(who) != Some("All") {
             return Some(Err(shape("cast from one player's zone in a cast trigger")));
         }
     }
-    let zone = match cast_zone(from) {
+    let zone = match super::cast_filter::cast_zone_with(from, caster_is_you) {
         Ok(z) => z,
         Err(r) => return Some(Err(r)),
     };
@@ -602,13 +611,13 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
         }
         // CR 601.2, 603.4: "if you cast it (from your hand)".
         if kind(f) == Some("Cast") {
-            return Ok(Cond::SourceCast(cast_from(f)?));
+            return Ok(Cond::SourceCast(cast_from_with(f, true)?));
         }
         // "If you cast it during your main phase" with the cast spelled out:
         // an `AllOf` of the two source tests.
         if kind(f) == Some("AllOf") {
             let part = |x: &Value| match kind(x) {
-                Some("Cast") => Some(cast_from(x).map(Cond::SourceCast)),
+                Some("Cast") => Some(cast_from_with(x, true).map(Cond::SourceCast)),
                 Some("State") if args(x).str() == Some("CastDuringOwnMainPhase") => {
                     Some(Ok(cast_in_own_main()))
                 }
@@ -632,7 +641,7 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
         if kind(f) == Some("Not") {
             let inner = args(f);
             if kind(inner) == Some("Cast") {
-                return Ok(Cond::Not(Box::new(Cond::SourceCast(cast_from(inner)?))));
+                return super::cast_filter::source_not_cast(inner);
             }
             if kind(inner) == Some("State") {
                 if args(inner).str() == Some("CastDuringOwnMainPhase") {
@@ -708,42 +717,7 @@ fn cast_in_own_main() -> Cond {
     Cond::All(all)
 }
 
-/// The zone a `Cast` object filter `f` names (CR 601.2a): none for "was cast", else the hand,
-/// graveyard or exile. The caster is not recorded (owner decision on #2733): `by` is absent
-/// or the ability's controller, and a hand or graveyard names its owner or every player.
-fn cast_from(f: &Value) -> Result<Option<Zone>, Refusal> {
-    cast_from_of(args(f))
-}
-
-pub(super) fn cast_from_of(a: &Value) -> Result<Option<Zone>, Refusal> {
-    match field(a, "by") {
-        Value::Null => {}
-        by if kind(by) == Some("One") && kind(args(by)) == Some("AbilityController") => {}
-        _ => return Err(shape("cast by another player")),
-    }
-    cast_zone(field(a, "from"))
-}
-
-/// The zone a `Cast` filter's `from` member names (CR 601.2a): none for null,
-/// else exile, or a hand or graveyard of the caster or of every player.
-fn cast_zone(from: &Value) -> Result<Option<Zone>, Refusal> {
-    if matches!(from, Value::Null) {
-        return Ok(None);
-    }
-    if from.get("Shared").and_then(Value::str) == Some("Exile") {
-        return Ok(Some(Zone::Exile));
-    }
-    let Some(p) = from.get("Players") else {
-        return Err(shape("cast from zone"));
-    };
-    let who = field(p, "players");
-    let mine = kind(who) == Some("One") && kind(args(who)) == Some("AbilityController");
-    if !mine && kind(who) != Some("All") {
-        return Err(shape("cast from another player's zone"));
-    }
-    match field(p, "zone").str() {
-        Some("Hand") => Ok(Some(Zone::Hand)),
-        Some("Graveyard") => Ok(Some(Zone::Graveyard)),
-        _ => Err(shape("cast from zone")),
-    }
+/// The zone a `Cast` object filter `f` names (CR 601.2a).
+fn cast_from_with(f: &Value, caster_is_you: bool) -> Result<Option<Zone>, Refusal> {
+    super::cast_filter::cast_from_of_with(args(f), caster_is_you)
 }

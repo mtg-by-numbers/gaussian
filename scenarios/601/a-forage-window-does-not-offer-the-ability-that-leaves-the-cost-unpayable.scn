@@ -1,0 +1,49 @@
+# An ability costs {2} and a forage, for which only a Food is there. Two lands add {G} each, and an artifact
+# has "{2}: Add one mana of any color.". With {G}{G} in the pool that would leave one mana for a cost of two
+# (CR 601.2g, 602.2b, 701.61a).
+scenario a-forage-window-does-not-offer-the-ability-that-leaves-the-cost-unpayable
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost oracle
+def "Card A" oracle 312c7a7b-2084-42b0-9b13-0a6d3e43a73d
+def "Card B" oracle feb4fcec-6f3a-4643-9ffb-69d3f5953322
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 04a0382f-7e4e-4450-ae70-18999379d875
+
+[setup]
+card p1 battlefield "Card A" as @forage
+card p1 battlefield "Card B" as @turns
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card C" as @l2
+card p1 battlefield "Card D" as @food
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @forage
+
+[actions]
+p1 activate @forage
+p1 activate @l1 ability 0
+
+[expect]
+decision p1 choose
+offered activate @l2 0
+
+[actions]
+p1 activate @l2 ability 0
+
+[expect]
+not-offered activate @turns 0
+
+[actions]
+p1 choose done
+p1 choose @food
+
+[expect]
+zone @food graveyard
+decision p1 trigger-order

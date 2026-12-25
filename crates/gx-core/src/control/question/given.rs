@@ -7,6 +7,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
+use gx_prog::op::spec::chars_field as cf;
 use gx_state::event::counter::KEYWORD_FROM;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -33,15 +34,34 @@ fn hastens(prog: &dyn Program, e: &CeEntry) -> bool {
     p.is_some_and(|p| p.op == Op::AddKeywords && p.arg & kw::HASTE != 0)
 }
 
-/// The permanent whose static effect is the only one that gives any object haste, and gives no other
-/// keyword with it.
+/// What the judge is told of a payment, so that the end of an effect that does no more than this is not
+/// in doubt ([`told`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub(in crate::control) struct Told {
+    /// Which abilities need which giver ([`Asked::is_given`](super::Asked)).
+    pub gifts: bool,
+    /// That no cost picks by keywords, so that the ones in [`APART`] change nothing.
+    pub words: bool,
+    /// That no cost and no amount reads a size.
+    pub sizes: bool,
+}
+
+/// The keywords that nothing about a payment asks for, but a cost that picks by them.
+const APART: u64 = kw::FLYING
+    | kw::FIRST_STRIKE
+    | kw::DOUBLE_STRIKE
+    | kw::DEATHTOUCH
+    | kw::MENACE
+    | kw::REACH
+    | kw::TRAMPLE
+    | kw::VIGILANCE;
+
+/// The permanent whose static effect is the only one that gives any object haste.
 fn hastener<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
 ) -> Option<u16> {
     let prog = cx.env.derive.prog;
     sole(cx, |e| hastens(prog, e))
-        .filter(|&(_, e)| ce::part_of(prog, e.routine, e.part).is_some_and(|p| p.arg == kw::HASTE))
-        .map(|(by, _)| by)
 }
 
 /// The other permanent without which the summoning-sick creature in `slot` has no haste, so that it
@@ -86,14 +106,14 @@ fn only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if ab.cost != [0; 8] || flex::any(&ab) {
         return None;
     }
-    sole(cx, |e| gives(prog, e) == Some(routine)).map(|(by, _)| by)
+    sole(cx, |e| gives(prog, e) == Some(routine))
 }
 
-/// The only effect that is one of `of`, and the permanent it is there with.
+/// The permanent with the only effect that is one of `of`.
 fn sole<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
     of: impl Fn(&CeEntry) -> bool,
-) -> Option<(u16, CeEntry)> {
+) -> Option<u16> {
     let (v, r) = (cx.d.view(), cx.g.regions_ref());
     let mut all = ce::entries(&v).filter(of);
     let e = all.next().filter(|_| all.next().is_none())?;
@@ -103,18 +123,56 @@ fn sole<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // One that works from elsewhere does not end as a permanent leaves (CR 113.6b).
     let src = r.slots.get(usize::from(e.src as u16));
     let here = src.is_some_and(|s| s.zone == zone::battlefield(r.n));
-    (own && here).then_some((e.src as u16, e))
+    (own && here).then_some(e.src as u16)
 }
 
-/// Whether the judge is told all that ends with `e` when its source leaves: it gives an activated
-/// ability, or haste ([`hastener`]), and nothing else. Asked where some ability here needs one.
+/// Whether the judge is told all that a payment loses with `e` when its source leaves: it gives one
+/// activated ability, which adds no mana or which [`only`] this one gives, it gives keywords, of
+/// which none but haste ([`hastener`]) matters, or it changes sizes alone.
 pub(super) fn told<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
     e: &CeEntry,
+    told: Told,
 ) -> bool {
+    if !told.gifts {
+        return false;
+    }
     let prog = cx.env.derive.prog;
     let by = Some(e.src as u16);
-    gives(prog, e).is_some_and(|r| only(cx, r) == by) || hastens(prog, e) && hastener(cx) == by
+    // Engine point (wrong): only a mana ability and haste alone are told.
+    let bare = gx_state::mutant::on("judge-more-than-haste-in-doubt");
+    if let Some(r) = gives(prog, e) {
+        let other = !bare && prog.ability_by_routine(r).is_some_and(|ab| !ab.mana);
+        return other || only(cx, r) == by;
+    }
+    let Some(p) = ce::part_of(prog, e.routine, e.part) else {
+        return false;
+    };
+    if p.arg != kw::HASTE && bare {
+        return false;
+    }
+    match p.op {
+        Op::AddKeywords => {
+            let (haste, more) = (p.arg & kw::HASTE != 0, p.arg & !kw::HASTE);
+            (!haste || hastener(cx) == by)
+                && (more == 0
+                    || more & !APART == 0 && told.words && !picked(cx, cf::CHARS_ABILITIES))
+        }
+        Op::ModPt => told.sizes && !picked(cx, cf::CHARS_PT),
+        _ => false,
+    }
+}
+
+/// Whether what some effect applies to is picked by one of the characteristics `of`.
+fn picked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    of: u16,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    ce::entries(&cx.d.view()).any(|e| {
+        let f = prog.part_filter(e.routine, e.part);
+        f.is_some_and(|f| f.chars_reads & of != 0)
+    })
 }
 
 /// The other permanent whose effect alone gives the one in `slot` its ability `i`; asked as [`told`].

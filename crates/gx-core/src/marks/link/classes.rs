@@ -19,6 +19,8 @@ pub const NON_TAG_VALUED: &[u16] = &[
     SPLICE.0 + 3,
     SPLICE.0 + 4,
     SPLICE.1,
+    GONE_CARD,
+    GONE_LOOKS,
     LATER_TEXT,
     LATER_SEAT,
     ACT_COUNT,

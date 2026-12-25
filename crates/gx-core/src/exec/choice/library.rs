@@ -258,6 +258,18 @@ pub(super) fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     posed_filter_nth(cx, f, last, op, (0, &mut 0))
 }
 
+/// [`posed_filter`] of the choice of a source of damage (`CHOOSE_OBJS`, CR 609.7a) that the `Resolve`
+/// frame at `dest` waits for: it stopped just after the instruction.
+pub(crate) fn posed_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    dest: u16,
+) -> Option<(pf::Filter, u32, u8, i16)> {
+    let f = cx
+        .frame(dest)
+        .filter(|f| f.kind == crate::control::FrameKind::Resolve)?;
+    posed_filter(cx, f, f.pc.checked_sub(1)?, Opcode::ChooseObjs)
+}
+
 /// [`posed_filter`] of the `nth` of the consecutive filter rows from the one
 /// the instruction names (a pair search's filters, CR 701.23b); `head` is set to
 /// the pair's filter count (and `SHARED` for a shared land type search), 0 for any other search.

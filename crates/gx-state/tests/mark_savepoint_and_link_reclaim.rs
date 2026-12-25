@@ -120,10 +120,11 @@ fn link_set_reclaims_dead_engine_marks_past_pool_capacity() {
 }
 
 /// A row of a paid object (`PAID_OBJECT_LINK`) gives way to any other record that finds the pool full:
-/// one of a dead owner first, then one of a live owner, and only then a dead engine mark.
+/// one of a dead owner first, then what is remembered of a token that is gone (`GONE_LINKS`), then one of
+/// a live owner, and only then a dead engine mark.
 #[test]
 fn link_set_takes_a_paid_objects_row_before_a_dead_mark() {
-    use gx_state::event::emit::PAID_OBJECT_LINK;
+    use gx_state::event::emit::{GONE_LINKS, PAID_OBJECT_LINK};
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
     let obj = create_on_bf(&mut g, &mut d);
@@ -134,7 +135,8 @@ fn link_set_takes_a_paid_objects_row_before_a_dead_mark() {
     g.links_free.fill(0);
     (g.links[5].owner, g.links[5].link) = (live, PAID_OBJECT_LINK);
     g.links[9].link = PAID_OBJECT_LINK;
-    for (n, want) in [(1u32, 9usize), (2, 5), (3, 0)] {
+    (g.links[7].link, g.links[8].link) = GONE_LINKS;
+    for (n, want) in [(1u32, 9usize), (2, 7), (3, 8), (4, 5), (5, 0)] {
         let ev = Event::new(K::LinkSet, 1)
             .with_a(live)
             .with_b((CHOSEN_TYPE_LINK + n) | n << 16);

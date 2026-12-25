@@ -1,0 +1,46 @@
+# Real cards. A token paid for a spell that reads its power, so the spell refers to it. It has
+# ceased to exist, and it is a choice of a source all the same (CR 609.7a, 111.7). A card that
+# paid for a spell that asks nothing about it is none.
+scenario a-real-source-pick-offers-a-token-sacrificed-for-a-spell-that-reads-its-power
+cites 609.7a
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage cost oracle
+def "Shield Card" oracle 49b689a3-9197-4a04-a62f-218b245d6e23
+def "Bear Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Throw Card" oracle 24227761-b50e-4b9e-93a2-e82d053b3e3d
+def "Village Card" oracle 365548fb-5acc-4a8a-b20b-26d28b7d029f
+
+[setup]
+card p1 battlefield "Shield Card" as @k
+card p1 hand "Throw Card" as @b
+card p1 hand "Village Card" as @r
+card p1 battlefield "Bear Card" as @c token
+card p1 battlefield "Bear Card" as @d
+card p1 graveyard "Bear Card" as @no
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {W}{W}{B}{B}{B}{B}{R}{R}{R}{U}{U}{G}{G}{C}{C}{C}{C}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b target p2 sacrifice @c
+p1 cast @r sacrifice @d
+
+[expect]
+stale @c
+zone @d graveyard
+stack 2
+
+[actions]
+p1 activate @k
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @c
+not-offered choose @d
+not-offered choose @no

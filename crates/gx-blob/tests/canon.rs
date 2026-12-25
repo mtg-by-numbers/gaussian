@@ -8,11 +8,16 @@
 gx_alloc::install!();
 
 use gx_blob::{CanonError, StoreCodec};
+use gx_state::event::emit::{
+    NO_LKI, TRIG_RECORD_WORDS, ability_group, bytes_to_words, pend, pending_to_bytes, stack_word,
+    trig_put,
+};
 use gx_state::event::{Event, EventKind, emit, open_mark};
 use gx_state::journal::{NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
+use gx_state::store::d08_triggers::Pending;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 /// A small seeded generator for the test's choices (not the engine's).
@@ -581,6 +586,70 @@ macro_rules! suite {
                     export(&g2).0 == blob,
                     "which twin is the row's host is noise"
                 );
+            }
+
+            /// A stack ability about 33 objects, more than a short run word holds
+            /// (CR 603.2c): the canonical order renames the entries where they are,
+            /// so the word still names them, and the save reads back as the same 33.
+            #[test]
+            fn a_group_of_33_follows_canonical_renumbering() {
+                let (mut g, mut d) = base();
+                let ids: Vec<u32> = (FIRST..FIRST + 33).collect();
+                for &i in &ids {
+                    create(&mut g, &mut d, i, BF, 500 + (i * 7) % 33, 0);
+                }
+                let (src, abil) = (FIRST + 33, FIRST + 34);
+                create(&mut g, &mut d, src, BF, 9, 0);
+                let p = Pending {
+                    source: obj(&g, src),
+                    subject: obj(&g, FIRST),
+                    ability: 1,
+                    source_lki: NO_LKI,
+                    subject_lki: NO_LKI,
+                    ..Pending::ZERO
+                };
+                let mut w = [0u16; 128];
+                assert!(bytes_to_words(&pending_to_bytes(&p), &mut w));
+                w[TRIG_RECORD_WORDS] = 33;
+                for (k, &i) in ids.iter().enumerate() {
+                    let (raw, at) = (obj(&g, i), TRIG_RECORD_WORDS + 1 + 2 * k);
+                    (w[at], w[at + 1]) = (raw as u16, (raw >> 16) as u16);
+                }
+                let ev = Event::new(EventKind::TriggerPend, 1).with_cause(pend::GROUP);
+                let words = &w[..TRIG_RECORD_WORDS + 1 + 66];
+                emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, words).unwrap();
+
+                // Pending, then on the stack: each is saved and read back.
+                for on_stack in [false, true] {
+                    if on_stack {
+                        let push = Event::new(EventKind::PushAbility, 2)
+                            .with_seat(0)
+                            .with_a(abil)
+                            .with_b(obj(&g, src))
+                            .with_c(1);
+                        em(&mut g, &mut d, push);
+                        let put = Event::new(EventKind::TriggerPut, 2)
+                            .with_a(obj(&g, abil))
+                            .with_cause(trig_put::PUT);
+                        em(&mut g, &mut d, put);
+                    }
+                    let (blob, cix) = export(&g);
+                    let mut f = Box::new(St::EMPTY);
+                    f.decode(&blob).unwrap();
+                    let word = if on_stack {
+                        ability_group(&f.slots, &f.choices, cix[abil as usize]).unwrap().0
+                    } else {
+                        f.pending[0].group_at
+                    };
+                    let (first, n) = stack_word::run(word).unwrap();
+                    assert_eq!(n, 33);
+                    for (t, &i) in f.targets[first..first + n].iter().zip(&ids) {
+                        assert_eq!(usize::from(t.slot), cix[i as usize]);
+                        assert_eq!(f.slots[usize::from(t.slot)].card, g.slots[i as usize].card);
+                        assert_eq!(f.slots[usize::from(t.slot)].incarnation, t.incarnation);
+                    }
+                    assert!(export(&f).0 == blob, "export(import(b)) == b");
+                }
             }
 
             /// Generated stores (tests/codec.rs's events) with their slots
