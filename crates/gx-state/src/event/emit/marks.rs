@@ -499,6 +499,22 @@ const _: () = assert!(
         && 3 < SEAT_FIELD_END
 );
 
+/// Copies a restored frame slice `p` into `dst` (same length), handling the
+/// hot 1, 2, 4, and 8-byte `FrameSet`/`ChoiceMade` restores without calling
+/// `memcpy`.
+#[inline(always)]
+fn copy_frame_restore(dst: &mut [u8], p: &[u8]) {
+    match (dst, p) {
+        ([a], &[x]) => *a = x,
+        ([a, b], &[x, y]) => [*a, *b] = [x, y],
+        ([a, b, c, d], &[x0, x1, x2, x3]) => [*a, *b, *c, *d] = [x0, x1, x2, x3],
+        ([a, b, c, d, e, f, g, h], &[x0, x1, x2, x3, x4, x5, x6, x7]) => {
+            [*a, *b, *c, *d, *e, *f, *g, *h] = [x0, x1, x2, x3, x4, x5, x6, x7];
+        }
+        (dst, p) => dst.copy_from_slice(p),
+    }
+}
+
 /// Entries into [`Restore::header_seats`], counted for the unit test only.
 #[cfg(test)]
 static HEADER_SEATS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
@@ -521,6 +537,34 @@ impl<B> Restore<'_, '_, '_, B> {
         }
         if off >= SEAT_FIELD_END {
             self.r.header_write(off, p);
+        } else if off == 3
+            && let &[b] = p
+        {
+            #[cfg(test)]
+            HEADER_SEATS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            let was = self.r.header.seat_fields[3];
+            self.r.header.seat_fields[3] = b;
+            if was != b {
+                let n = self.r.n;
+                if usize::from(was) < n {
+                    self.d
+                        .set_dirty_seat(usize::from(was), facet::TURN | facet::CONTROL);
+                }
+                if usize::from(b) < n {
+                    self.d
+                        .set_dirty_seat(usize::from(b), facet::TURN | facet::CONTROL);
+                }
+            }
+            self.facets |= facet::TURN | facet::CONTROL;
+            return true;
+        } else if off + p.len() <= SEAT_FIELD_END {
+            let old = self.r.header.seat_fields;
+            let Some(dst) = self.r.header.seat_fields.get_mut(off..off + p.len()) else {
+                return false;
+            };
+            dst.copy_from_slice(p);
+            let new = self.r.header.seat_fields;
+            self.header_seats(&old, &new);
         } else {
             let old = self.r.header_image();
             let mut b = old;
@@ -584,9 +628,19 @@ impl<B> Restore<'_, '_, '_, B> {
 
     #[inline(always)]
     fn control(&mut self, target: u16, off: usize, p: &[u8]) -> bool {
-        use super::control::{plan_from_bytes, plan_to_bytes, target as t};
+        use super::control::{PLAN_STEP_AT, plan_from_bytes, plan_to_bytes, target as t};
         match target {
             t::TURN_PLAN => {
+                if off == PLAN_STEP_AT
+                    && let &[cursor, bits_n_ins, step_no] = p
+                {
+                    let tp = &mut *self.r.turn_plan;
+                    tp.cursor = cursor;
+                    tp.bits_n_ins = bits_n_ins;
+                    tp.step_no = step_no;
+                    self.facets |= facet::TURN_PLAN;
+                    return true;
+                }
                 if off + p.len() > TurnPlan::SIZE {
                     return false;
                 }
@@ -601,7 +655,7 @@ impl<B> Restore<'_, '_, '_, B> {
             }
             t::FRAMES => match self.r.frames.get_mut(off..off + p.len()) {
                 Some(dst) => {
-                    dst.copy_from_slice(p);
+                    copy_frame_restore(dst, p);
                     self.frames_hi = self.frames_hi.max(off + p.len());
                     self.facets |= facet::CONTROL;
                     true

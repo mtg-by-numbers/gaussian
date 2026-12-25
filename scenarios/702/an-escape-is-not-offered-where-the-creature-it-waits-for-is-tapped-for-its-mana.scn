@@ -1,0 +1,29 @@
+# An escape costs {2}{U} and three other cards of the graveyard; two lie there. One creature gives itself up
+# with a {T} for {C}{C}, which would make the third. The only {U} comes from an artifact that taps that same
+# creature. Two lands pay the rest. The creature cannot do both (CR 118.3, 601.2g, 702.138a).
+scenario an-escape-is-not-offered-where-the-creature-it-waits-for-is-tapped-for-its-mana
+cites 702.138a
+source cr-rule 702.138a
+seats 2
+format duel
+tag cast mana graveyard sacrifice oracle
+def "Card A" oracle 5e1b400f-ec5c-4703-bf30-65bb16bd3ca6
+def "Card B" oracle 68ac061a-e4a3-46df-9169-62f6a8481584
+def "Card C" oracle bdeb440d-a714-40e8-9038-f651e6ae45fb
+def "Card D" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 graveyard "Card A" as @spell
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 battlefield "Card B" as @given
+card p1 battlefield "Card C" as @tapper
+card p1 battlefield "Card D" as @l1
+card p1 battlefield "Card D" as @l2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @spell escape

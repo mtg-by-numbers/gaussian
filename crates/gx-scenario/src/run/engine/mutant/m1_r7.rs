@@ -120,7 +120,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UpkeepStepIgnored,
         &["602.5"],
-        &["a-real-ability-activated-only-during-your-upkeep"],
+        &[
+            "a-real-ability-activated-only-during-your-upkeep",
+            "a-real-graveyard-ability-activated-only-during-your-upkeep",
+            "a-real-graveyard-ability-needs-artifacts-and-your-upkeep",
+            "a-real-presented-ability-activated-only-during-your-upkeep",
+        ],
     ),
     (
         M::OpponentReadsActivator,
@@ -136,7 +141,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ActControlFilterUnread,
         &["602.5"],
-        &["a-real-ability-counts-a-creature-by-toughness-or-colour", "a-real-graveyard-ability-needs-your-commander-on-the-battlefield"],
+        &[
+            "a-real-ability-counts-a-creature-by-toughness-or-colour",
+            "a-real-graveyard-ability-needs-your-commander-on-the-battlefield",
+            "a-real-graveyard-ability-needs-three-artifacts-in-upkeep",
+        ],
     ),
     (
         M::ActWornUnfilled,

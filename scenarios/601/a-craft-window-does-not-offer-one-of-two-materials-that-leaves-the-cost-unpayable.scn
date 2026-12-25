@@ -1,0 +1,59 @@
+# Craft costs {5}{B} and two creatures here: one lies in the graveyard, the other is an artifact creature with
+# "{2}: Add one mana of any color.". Six lands add {B} each. With five {B} in the pool that ability would
+# turn two mana into one, and five are left for a cost of six (CR 601.2g, 602.2b, 702.167a).
+scenario a-craft-window-does-not-offer-one-of-two-materials-that-leaves-the-cost-unpayable
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost oracle
+def "Card A" oracle 7cad43df-31c9-47b5-bc05-4a0f6544b396
+def "Card B" oracle feb4fcec-6f3a-4643-9ffb-69d3f5953322
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @craft
+card p1 battlefield "Card B" as @turns
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card C" as @l2
+card p1 battlefield "Card C" as @l3
+card p1 battlefield "Card C" as @l4
+card p1 battlefield "Card C" as @l5
+card p1 battlefield "Card C" as @l6
+card p1 graveyard "Card D" as @dead
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @craft 0
+
+[actions]
+p1 activate @craft ability 0
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+p1 activate @l3 ability 0
+p1 activate @l4 ability 0
+p1 activate @l5 ability 0
+
+[expect]
+decision p1 choose
+offered activate @l6 0
+not-offered activate @turns 0
+
+[actions]
+p1 activate @l6 ability 0
+
+[expect]
+not-offered activate @turns 0
+
+[actions]
+p1 choose done
+p1 choose @turns
+p1 choose @dead
+
+[expect]
+zone @turns exile
+zone @dead exile

@@ -17,6 +17,7 @@
 //! itself: they ask with [`Asked::says`] or [`Asked::way`], so every yes went through [`Asked::sure`].
 
 use gx_prog::filter::{Atom, Clause, Filter, atom, cmp, patch, sig, status as is};
+use gx_prog::op::spec::chars_field as cf;
 use gx_prog::spell::{Ability, Leg, Pips, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EventKind, mana};
@@ -37,6 +38,7 @@ pub(super) mod hand;
 pub(super) mod helped;
 mod listed;
 pub mod listing;
+pub(in crate::control) mod mixed;
 pub(super) mod reach;
 pub(super) mod steady;
 pub(super) mod twice;
@@ -145,6 +147,8 @@ pub struct Asked {
     m: usize,
     /// The parts of the play's own cost that take its own source and no other card, a bit each.
     itself: u8,
+    /// The part of it that can be paid from two zones, if one is ([`mixed`]).
+    mixed: Option<mixed::Mixed>,
     fees: [Fee; FEES],
     f: usize,
     objs: [u16; OBJS],
@@ -181,6 +185,8 @@ pub struct Asked {
     /// from, and whether a cost takes what has some size ([`measures`]).
     pub(super) marked: u32,
     pub(super) measured: bool,
+    /// A cost takes what has some ability ([`keyed`]).
+    pub(super) keyed: bool,
     /// The objects on which the effect of a mana ability of theirs with `{T}` puts a counter.
     pub(super) puts: u32,
     /// What the play's own cost removes counters from, how many and of which kind (0 for several).
@@ -258,6 +264,8 @@ pub struct Change<'a> {
     /// Permanents become tapped that the question may not name: what is off now could be on then
     /// (CR 602.5b, 611.3a).
     pub turns: bool,
+    /// The parts of the play's own cost, where one of the ways to pay it is asked about ([`mixed`]).
+    pub own: Option<&'a [Take]>,
 }
 
 /// A question that does not hold some cost or limit of the payment: what pays in it may not pay
@@ -321,6 +329,7 @@ impl Asked {
             own: [Take::default(); OWN],
             m: 0,
             itself: 0,
+            mixed: None,
             fees: [Fee::default(); FEES],
             f: 0,
             objs: [0; OBJS],
@@ -343,6 +352,7 @@ impl Asked {
             marked: 0,
             puts: 0,
             measured: false,
+            keyed: false,
             unmarked: (0, 0, 0),
             stays: 0,
             picky: false,
@@ -743,6 +753,11 @@ pub(super) fn measures(l: &Leg) -> bool {
             | spell_legs::SACRIFICE_OTHER_TOUGHNESS
     );
     kind || atoms.into_iter().any(more)
+}
+
+/// Whether what cost part `l` can take could change with the keywords of an object.
+pub(super) const fn keyed(l: &Leg) -> bool {
+    l.filter.chars_reads & cf::CHARS_ABILITIES != 0
 }
 
 /// What leg kind `k` does to the objects it takes; `None` for a kind that takes none, or takes
@@ -1324,7 +1339,7 @@ fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if goes == [0; SLOT_WORDS] {
         return Ok(false);
     }
-    let holding = holding(cx, a.q.given)?;
+    let holding = holding(cx, a.tells())?;
     Ok(goes.iter().zip(&holding).any(|(g, h)| g & h != 0))
 }
 
@@ -1336,10 +1351,10 @@ fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 #[inline(never)]
 pub(super) fn holding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    told: bool,
+    told: given::Told,
 ) -> Result<[u32; SLOT_WORDS], Skip> {
-    if told {
-        return holding_untold(cx);
+    if told.gifts {
+        return holding_untold(cx, told);
     }
     holding_of(cx, |_, _| false)
 }
@@ -1348,8 +1363,9 @@ pub(super) fn holding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 #[inline(never)]
 fn holding_untold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    told: given::Told,
 ) -> Result<[u32; SLOT_WORDS], Skip> {
-    holding_of(cx, given::told)
+    holding_of(cx, |cx, e| given::told(cx, e, told))
 }
 
 /// [`holding`] but for the effects `told`.
@@ -1395,7 +1411,7 @@ fn effects_outlast() -> bool {
 pub(super) fn holds_effects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-    told: bool,
+    told: given::Told,
 ) -> bool {
     if effects_outlast() {
         return false;
@@ -1424,7 +1440,16 @@ impl Asked {
         self.q.given
     }
 
-    /// Notes that.
+    /// What of the effects it is about is told ([`given::told`]).
+    pub(in crate::control) fn tells(&self) -> given::Told {
+        given::Told {
+            gifts: self.q.given,
+            words: !self.keyed,
+            sizes: !(self.measured || self.sized || self.counts || self.varies),
+        }
+    }
+
+    /// Notes that an effect does.
     pub(super) fn note_given(&mut self, given: bool) {
         self.q.given = given;
     }
@@ -1545,6 +1570,14 @@ impl Asked {
     /// allowance: so it is asked without that first, and a yes stands (CR 601.2g, 605.3a). The larger
     /// question has what that left of the allowance, and is not asked where it is used up.
     fn after(&self, c: &Change<'_>, plan: &mut Plan) -> Answer {
+        match self.mixed {
+            Some(m) if c.own.is_none() => self.any_split(m, c, plan),
+            _ => self.whole(c, plan),
+        }
+    }
+
+    /// [`Self::after`] of a play whose own cost can be paid in one way.
+    fn whole(&self, c: &Change<'_>, plan: &mut Plan) -> Answer {
         if !self.more {
             return self.both(c, plan);
         }
@@ -1622,8 +1655,9 @@ impl Asked {
     }
 
     /// The question after `c`; `None` when the pool has no cell for the mana (`mana::merge`).
-    fn changed(&self, c: &Change<'_>) -> Option<Question<'_>> {
+    fn changed<'q>(&'q self, c: &Change<'q>) -> Option<Question<'q>> {
         let mut q = self.question();
+        q.own = c.own.unwrap_or(q.own);
         q.total = c.total.unwrap_or(q.total);
         for (c, &t) in q.pool.iter_mut().zip(c.take.into_iter().flatten()) {
             let left = u32::from(mana::count(*c).saturating_sub(t));

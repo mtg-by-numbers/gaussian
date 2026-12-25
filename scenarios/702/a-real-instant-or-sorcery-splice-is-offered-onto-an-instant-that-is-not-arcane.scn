@@ -27,6 +27,7 @@ priority p1
 p1 cast @host
 [expect]
 decision p1 choose
+offered choose @splice
 [actions]
 p1 choose @splice
 [expect]

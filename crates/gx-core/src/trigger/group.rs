@@ -30,13 +30,28 @@ pub(super) const MANA_NOW: u8 = 0x40;
 /// spell cast, not the permanent that lists the row.
 pub(super) const SPELL_SOURCE: u8 = 0x20;
 
-/// Maximum staged words for a grouped `TriggerPend`: record + subject/source
-/// LKI and their facts words + count + 32 member `ObjRef`s + 32 member LKI
-/// images and their facts words.
-pub(super) const MAX_GROUP_WORDS: usize = TRIG_RECORD_WORDS
-    + 2 * (TRIG_LKI_WORDS + gx_state::facts::WORDS)
-    + 1
-    + stack_word::MAX_RUN * (2 + TRIG_LKI_WORDS + gx_state::facts::WORDS);
+/// Maximum staged words for a `TriggerPend` of `n` group members: record +
+/// subject/source LKI and their facts words + count + `n` member `ObjRef`s +
+/// `n` member LKI images and their facts words.
+const fn words(n: usize) -> usize {
+    TRIG_RECORD_WORDS
+        + 2 * (TRIG_LKI_WORDS + gx_state::facts::WORDS)
+        + 1
+        + n * (2 + TRIG_LKI_WORDS + gx_state::facts::WORDS)
+}
+/// The [`words`] of a group that a short run holds, nearly every group.
+pub(super) const RUN_WORDS: usize = words(stack_word::MAX_RUN);
+/// The [`words`] of the largest group.
+pub(super) const MAX_GROUP_WORDS: usize = words(stack_word::MAX_GROUP);
+
+/// The counted stall of a group of more than [`stack_word::MAX_GROUP`] members.
+pub(super) const fn group_full() -> TrigError {
+    TrigError::Emit(EmitError::Capacity(CapacityExceeded {
+        what: Capacity::Pool,
+        need: stack_word::MAX_GROUP as u32 + 1,
+        free: stack_word::MAX_GROUP as u32,
+    }))
+}
 
 /// Whether `o` and `e` are one ability for "one or more" (CR 603.2c): the
 /// same source and routine and, for delayed records, the same record row
@@ -92,26 +107,32 @@ pub(super) fn count_in(
     (n, seen)
 }
 
+/// Engine point (CR 603.2c, 603.7c; wrong): whether a group that has `count` members takes no
+/// more, since it has 32.
+#[inline(always)]
+pub(super) fn keeps_32(count: usize) -> bool {
+    count >= stack_word::MAX_RUN && gx_state::mutant::on("group-keeps-thirty-two")
+}
+
 /// One collected group member: its `ObjRef`, its zone before the batch, and
 /// whether it stays on the battlefield after becoming unattached
 /// ([`super::live_unattach`]; CR 603.10c).
 type Member = (u32, u8, bool);
 
-/// Collects up to `stack_word::MAX_RUN` (32) distinct members for `leader` and
+/// Collects up to `N` distinct members for `leader` and
 /// its continuations in `m`: every `BATCH_CONT` match of the leader's ability,
 /// whichever of its index entries matched (CR 603.2c, 603.10c). The effect acts on
-/// every member (CR 608.2c), so a group past 32, more than one `targets` run holds,
-/// is a counted stall, never a short group.
-fn collect_members(
+/// every member (CR 608.2c), so a larger group is none, never a short group.
+fn collect_members<const N: usize>(
     idx: &TrigIndex<'_>,
     rows: &[Event],
     m: &Matches,
     leader: usize,
-) -> Result<([Member; stack_word::MAX_RUN], usize), TrigError> {
+) -> Option<([Member; N], usize)> {
     let slice = m.as_slice();
-    let mut members = [(0u32, 0u8, false); stack_word::MAX_RUN];
+    let mut members = [(0u32, 0u8, false); N];
     let Some(&head) = slice.get(leader) else {
-        return Ok((members, 0));
+        return Some((members, 0));
     };
     let mut count = 0usize;
     let head_row = rows.get(head.row as usize);
@@ -148,13 +169,10 @@ fn collect_members(
         if count >= 1 && gx_state::mutant::on("attack-group-leader-only") {
             break;
         }
-        let Some(dst) = members.get_mut(count) else {
-            return Err(TrigError::Emit(EmitError::Capacity(CapacityExceeded {
-                what: Capacity::Pool,
-                need: stack_word::MAX_RUN as u32 + 1,
-                free: stack_word::MAX_RUN as u32,
-            })));
-        };
+        if keeps_32(count) {
+            break;
+        }
+        let dst = members.get_mut(count)?;
         let ev = rows.get(x.row as usize).copied().unwrap_or(Event::ZERO);
         *dst = (
             x.subject,
@@ -163,7 +181,7 @@ fn collect_members(
         );
         count += 1;
     }
-    Ok((members, count))
+    Some((members, count))
 }
 
 fn stage_head_lki<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
@@ -206,33 +224,69 @@ fn stage_head_lki<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
 /// `ObjRef`s, and their pre-batch LKI images (members that departed, and
 /// members that stay on the battlefield after becoming unattached, CR
 /// 603.10c), and emits one `TriggerPend`.
+///
+/// Working memory for 32 members serves nearly every group; a larger one takes the
+/// memory of the largest, and one past that is a counted stall.
 #[cold]
 #[inline(never)]
-pub(super) fn emit_grouped<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
+pub(super) fn emit_group<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    at: (&[Event], &[Left], u16),
+    of: (&Matches, usize),
+    p: &Pending,
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
+    const RUN: usize = stack_word::MAX_RUN;
+    const GROUP: usize = stack_word::MAX_GROUP;
+    if emit_grouped::<J, L, G, RUN, RUN_WORDS>(g, d, log, at, of, p)?
+        || emit_grouped::<J, L, G, GROUP, MAX_GROUP_WORDS>(g, d, log, at, of, p)?
+    {
+        return Ok(());
+    }
+    Err(group_full())
+}
+
+/// [`emit_group`] for a group of at most `N` members, `W` staged words; `false`, with
+/// nothing done, for a larger one.
+#[inline(never)]
+fn emit_grouped<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: EmitStore + Source + ?Sized,
+    const N: usize,
+    const W: usize,
+>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
     (rows, left, batch): (&[Event], &[Left], u16),
     (m, leader): (&Matches, usize),
     p: &Pending,
-) -> Result<(), TrigError>
+) -> Result<bool, TrigError>
 where
     G::Derived: Buffer,
 {
     let Some(&head) = m.as_slice().get(leader) else {
-        return Ok(());
+        return Ok(true);
     };
-    let (members, count) = {
+    let found = {
         let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
-        collect_members(&idx, rows, m, leader)?
+        collect_members::<N>(&idx, rows, m, leader)
+    };
+    let Some((members, count)) = found else {
+        return Ok(false);
     };
     if count == 0 {
-        return Ok(());
+        return Ok(true);
     }
     let head_live = members
         .first()
         .is_some_and(|&(s, _, l)| l && s == head.subject);
-    let mut w = [0u16; MAX_GROUP_WORDS];
+    let mut w = [0u16; W];
     bytes_to_words(&pending_to_bytes(p), &mut w);
     let (mut at, mut cause) = stage_head_lki(g, &*d, p, (head, head_live), (m, rows, left), &mut w);
     // A member holds an image when it departed or is a live unattached one.
@@ -289,7 +343,7 @@ where
         .with_cause(cause)
         .with_b(attacked_before((m, rows, left), p.source));
     emit::<J, L, G>(g, d, log, &ev, w.get(..at).unwrap_or(&[]))?;
-    Ok(())
+    Ok(true)
 }
 
 /// Appends a continuation member for a `GROUP` batch entry that already has a

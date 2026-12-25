@@ -18,6 +18,7 @@ def "Card D" oracle a06a35a9-a23e-4a0a-90bc-84e7a52d2cef
 def "Card E" oracle da587161-da7e-48ae-8af6-7f02ee71afd8
 
 [setup]
+autopay
 card p1 battlefield "Card A" as @green
 card p1 battlefield "Card B" as @red
 card p1 battlefield "Card C" as @filter
@@ -32,11 +33,11 @@ priority p1
 castable @spell
 
 [actions]
-p1 cast @spell
 p1 activate @green ability 0
 p1 activate @other ability 0
 p1 activate @red ability 0
-p1 activate @filter ability 4
+p1 cast @spell
 
 [expect]
+decision p1 priority
 zone @spell stack

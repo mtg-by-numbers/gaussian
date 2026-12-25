@@ -1,0 +1,48 @@
+# Three creatures, two of them new and one tapped, with one type from an artifact. One gives the type "{T}: Add one mana of any
+# color.", one "Sacrifice this permanent: Add {B}{B}.", and one gives others a size and haste. A delve spell of
+# {8}{B} takes all three: six {B}, and their cards pay the other three. No {T} is needed, so the one that
+# gives haste may go first (CR 302.6, 601.2g, 611.3b, 702.66a).
+scenario a-creature-that-gives-size-and-haste-is-given-up-first-where-all-are-given-up
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle 2c09ca09-8e62-4fe3-9b3d-61573dd2ffbc
+def "Card B" oracle 18e7ba0d-88a5-466b-9228-d3f5aae8f83e
+def "Card C" oracle 368b4052-174e-4458-a6e6-eaf8093aa0fe
+def "Card D" oracle 423c1079-bdba-42fc-8732-59cb83ebafc3
+def "Card E" oracle 72aeed80-653b-4c53-ba65-a339aad14b9a
+
+[setup]
+card p1 battlefield "Card E" as @types
+card p1 battlefield "Card A" sick as @taps
+card p1 battlefield "Card B" sick as @giver
+card p1 battlefield "Card C" tapped as @haste
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @haste 5
+
+[actions]
+p1 activate @haste ability 5
+p1 activate @taps ability 5
+p1 activate @giver ability 0
+p1 delve
+p1 choose @haste
+p1 choose @taps
+p1 choose @giver
+
+[expect]
+zone @spell stack
+zone @haste exile
+zone @taps exile
+zone @giver exile

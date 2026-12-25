@@ -169,7 +169,11 @@ impl SeatView<'_> {
             frames: (self.b.frames, self.b.used, self.b.top),
             n: self.b.n,
             slots: self.b.slots,
+            targets: self.b.targets,
             lki: self.b.lki,
+            lki_free: self.b.lki_free,
+            links: self.b.links(),
+            links_free: self.b.links_free(),
         };
         departed::shown(&read, slot)
     }

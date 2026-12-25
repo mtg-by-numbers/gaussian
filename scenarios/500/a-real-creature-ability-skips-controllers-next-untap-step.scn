@@ -1,0 +1,49 @@
+# CR 500.11, 614.10: a real creature (Oracle id
+# 91520db8-2d50-4c17-9f0e-2f92f63285f7) has a {0} activated ability that pumps
+# it +2/+2 until end of turn and causes its controller to skip their next untap
+# step. p1 taps a land and activates the ability; on p1's next turn the untap
+# step is skipped and the tapped land remains tapped, while on the turn after
+# that it untaps normally.
+scenario a-real-creature-ability-skips-controllers-next-untap-step
+cites 500.11
+source cr-rule 500.11
+seats 2
+format duel
+tag turn skip untap oracle
+def "Breathless Drake" oracle 91520db8-2d50-4c17-9f0e-2f92f63285f7
+def "Blue Shallows" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Breathless Drake" as @drake
+card p1 battlefield "Blue Shallows" as @island
+card p1 library "Stand-in Bear" x 6
+card p2 library "Stand-in Bear" x 6
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @island
+p1 activate @drake
+p1 pass
+p2 pass
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+decision p1 priority upkeep
+tapped @island
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+decision p1 priority upkeep
+untapped @island

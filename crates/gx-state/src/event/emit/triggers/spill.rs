@@ -38,8 +38,7 @@ pub use attacking::{
     attacked_kept_unread, combat_attacked, lki_row_attacked, lki_row_attacked_retarget,
 };
 
-/// Most spill entries one fold takes: a subject, a source and one per group
-/// member ([`stack_word::MAX_RUN`]).
+/// More spill entries than one row's chain has.
 pub(in crate::event::emit) const MAX_SPILL: usize = 2 + stack_word::MAX_RUN;
 
 /// Byte offset of the copied `chars` entry's `spill` field, which names the
@@ -54,11 +53,10 @@ pub(in crate::event::emit) const MAX_CELLS: usize = 6;
 /// Cells one `COUNTERS` entry holds, in the slot's own `kind 8 | n 24` form.
 const CELLS_PER_ENTRY: usize = 3;
 
-/// The spill entries one fold takes, in take order, from the pool's free list
-/// as the fold found it: planned and journalled by [`Regions::spill_reserve`],
+/// The spill entries one fold takes, the first of the pool's free list
+/// as the fold found it, in its order: planned and journalled by [`Regions::spill_reserve`],
 /// then written by [`Regions::lki_spill_take`].
 pub(in crate::event::emit) struct Spills {
-    ids: [u16; MAX_SPILL],
     /// Entries planned so far.
     n: usize,
     /// Entries taken so far.
@@ -85,7 +83,6 @@ pub(in crate::event::emit) struct Spills {
 
 impl Spills {
     pub(in crate::event::emit) const EMPTY: Self = Self {
-        ids: [END; MAX_SPILL],
         n: 0,
         at: 0,
         tail: END,
@@ -540,23 +537,17 @@ impl<B: MarkOps> Regions<'_, B> {
         if need == 0 {
             return Ok(());
         }
-        if s.n + need > MAX_SPILL {
-            return Err(pool_full());
-        }
-        let mut got = [END; MAX_SPILL];
-        let mut at = if s.started {
+        let first = if s.started {
             s.tail
         } else {
             self.lki_spill_pool.free
         };
+        let mut at = first;
         let mut n = 0usize;
         while n < need {
             let Some(e) = self.lki_spill.get(usize::from(at)) else {
                 return Err(pool_full());
             };
-            if let Some(dst) = got.get_mut(n) {
-                *dst = at;
-            }
             at = e.next;
             n += 1;
             if n < need && at == END {
@@ -568,29 +559,23 @@ impl<B: MarkOps> Regions<'_, B> {
                 let h = pool_to_bytes(self.lki_spill_pool);
                 self.save::<{ region::LKI }>(target::LKI_SPILL, 0, &h, ev)?;
             }
-            for &id in got.iter().take(need) {
-                let b = self
-                    .lki_spill
-                    .get(usize::from(id))
-                    .map(entry_to_bytes)
-                    .ok_or_else(pool_full)?;
+            let mut id = first;
+            for _ in 0..need {
+                let e = self.lki_spill.get(usize::from(id)).ok_or_else(pool_full)?;
+                let (b, next) = (entry_to_bytes(e), e.next);
                 self.save::<{ region::LKI }>(
                     target::LKI_SPILL,
                     LkiSpill::SIZE * usize::from(id),
                     &b,
                     ev,
                 )?;
+                id = next;
             }
         }
         s.header = true;
         s.started = true;
         s.tail = at;
-        for &id in got.iter().take(need) {
-            if let Some(dst) = s.ids.get_mut(s.n) {
-                *dst = id;
-            }
-            s.n += 1;
-        }
+        s.n += need;
         Ok(())
     }
 
@@ -651,16 +636,16 @@ impl<B: MarkOps> Regions<'_, B> {
     /// Pops the next planned entry off the free list (raising `used` and
     /// `high`), or `END` when the plan is used up.
     fn spill_pop(&mut self, s: &mut Spills) -> u16 {
-        let Some(&id) = s.ids.get(s.at).filter(|_| s.at < s.n) else {
+        if s.at >= s.n {
+            return END;
+        }
+        let h = &mut *self.lki_spill_pool;
+        let id = h.free;
+        // A planned entry is written only after it is taken, so it still names the next.
+        let Some(next) = self.lki_spill.get(usize::from(id)).map(|e| e.next) else {
             return END;
         };
         s.at += 1;
-        let next = if s.at < s.n {
-            s.ids.get(s.at).copied().unwrap_or(s.tail)
-        } else {
-            s.tail
-        };
-        let h = &mut *self.lki_spill_pool;
         h.free = next;
         h.used = h.used.saturating_add(1);
         if h.high < h.used {

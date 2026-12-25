@@ -16,7 +16,7 @@ pub const THREE: &[(u32, &str, &str)] = &[
          Convoke VAULT CAIRN SIEVE+B 1121*1",
     ),
     (
-        6782,
+        6734,
         "DEAD source",
         "Delve SIEVE CAIRN WITCH 2011*2",
     ),

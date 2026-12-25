@@ -176,7 +176,7 @@ class ReportMutants(unittest.TestCase):
             return [line.split("\t") for line in f.read().splitlines()]
 
     def test_tool_gets_a_disk_scratch_and_nothing_is_left(self):
-        p = self.run_report()
+        p = self.run_report(STUB_OUTCOMES_SRC=self.outcomes_of(1))
         self.assertEqual(p.returncode, 0, p.stderr)
         with open(self.log, encoding="utf-8") as f:
             self.assertEqual(f.read().strip(), self.scratch)
@@ -247,7 +247,7 @@ class ReportMutants(unittest.TestCase):
             "ERROR cargo test failed in an unmutated tree, so no mutants were tested\n",
         )
         p = self.run_report(STUB_STDOUT_SRC=stub_log, STUB_EXIT="4")
-        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.returncode, 1, p.stdout)
         self.assertIn("mutants: BASELINE FAILED; 0 mutants tested", p.stdout)
         self.assertIn("corpus_check_damage", p.stdout)
         self.assertNotIn("no survivors", p.stdout)
@@ -255,7 +255,8 @@ class ReportMutants(unittest.TestCase):
 
     def test_baseline_failed_in_cargo_test_never_reports_no_survivors(self):
         p = self.run_report(STUB_CARGO_TEST_FAIL="1")
-        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("mutants: FAIL: 0 of 1 mutants tested", p.stdout)
         self.assertIn("mutants: BASELINE FAILED; 0 mutants tested", p.stdout)
         self.assertIn("every_scenario_runs_on_the_core_engine", p.stdout)
         self.assertNotIn("no survivors", p.stdout)
@@ -276,10 +277,42 @@ class ReportMutants(unittest.TestCase):
             ),
         )
         p = self.run_report(STUB_OUTCOMES_SRC=outcomes)
-        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.returncode, 1, p.stdout)
         self.assertIn("mutants: 0 tested, 0 caught, 0 missed, 0 unviable, 0 timeout", p.stdout)
         self.assertNotIn("no survivors", p.stdout)
-        self.assertEqual(self.read_summary(), {"status": "none-tested", "tried": "0", "survived": "0"})
+        self.assertEqual(self.read_summary(), {"status": "none-tested", "tried": "0", "survived": "0", "expected": "1"})
+
+    def outcomes_of(self, n):
+        return self.write_file(f"{n}.json", json.dumps({"outcomes": [], "total_mutants": n, "caught": n, "missed": 0,
+                                                        "unviable": 0, "timeout": 0}))
+
+    def test_under_a_quarter_of_the_sample_fails(self):
+        # #6579: 3 to 19 of 123 to 150 were tested and the job was green in 7 of 7 runs. A deadline alone is no failure.
+        p = self.run_report(STUB_LIST_COUNT="20", STUB_OUTCOMES_SRC=self.outcomes_of(4), STUB_EXIT="124")
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("mutants: FAIL: 4 of 20 mutants tested, under 25%", p.stdout)
+        self.assertIn("report: FAIL", p.stdout)
+        p = self.run_report(STUB_LIST_COUNT="20", STUB_OUTCOMES_SRC=self.outcomes_of(5), STUB_EXIT="124")
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertIn("mutants: deadline reached after 5/20", p.stdout)
+
+    def test_the_sample_is_spread_over_the_whole_diff(self):
+        # Consecutive mutants are one file's: in 5 of 7 runs every survivor was in the diff's first file.
+        p = self.run_report(STUB_LIST_COUNT="1386", STUB_OUTCOMES_SRC=self.outcomes_of(24), MUTANTS_MAX="24")
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertIn("mutants: 1386 mutants in the diff; testing 24, spread evenly (shard 0/58)", p.stdout)
+        with open(self.args_file, encoding="utf-8") as f:
+            args = f.read().splitlines()
+        self.assertEqual(args[args.index("--shard") + 1], "0/58")
+        self.assertIn("--sharding=round-robin", args)
+
+    def test_in_place_mutates_the_checkout_and_keeps_its_build(self):
+        self.run_report(REPORT_IN_PLACE="1")
+        with open(self.args_file, encoding="utf-8") as f:
+            self.assertIn("--in-place", f.read().splitlines())
+        self.run_report()
+        with open(self.args_file, encoding="utf-8") as f:
+            self.assertNotIn("--in-place", f.read().splitlines())
 
     def test_two_missed_written_to_tsv_and_grouped_by_file(self):
         outcomes = self.write_file(
@@ -351,7 +384,7 @@ class ReportMutants(unittest.TestCase):
         self.assertIn("mutants: 3 tested, 3 caught, 0 missed, 0 unviable, 0 timeout", p.stdout)
         self.assertIn("mutants: no survivors", p.stdout)
         self.assertEqual(self.read_tsv(), [["file", "line", "operator", "shard"]])
-        self.assertEqual(self.read_summary(), {"status": "ok", "tried": "3", "survived": "0"})
+        self.assertEqual(self.read_summary(), {"status": "ok", "tried": "3", "survived": "0", "expected": "1"})
 
     def test_sweep_shard_is_deterministic_from_stub_head_date(self):
         outcomes = self.write_file(

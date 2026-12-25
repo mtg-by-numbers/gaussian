@@ -11,6 +11,10 @@ group! {
     /// The trigger row's cast-from test holds for an object that was put onto
     /// the battlefield, not cast (wrong, CR 400.7, 601.2a).
     CastTestTrueWhenPut,
+    /// A negated caster-hand source test drops the "was cast" guard, so an
+    /// uncast spell copy on the stack passes "cast from anywhere other than
+    /// your hand" (wrong, CR 707.10, 601.2a).
+    NotCastFromHandAcceptsCopy,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -24,12 +28,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CastFromAnyZone,
         &["601", "608"],
-        &["a-real-spell-asking-if-it-was-cast-from-a-graveyard-makes-the-smaller-effect-from-hand"],
+        &[
+            "a-real-spell-asking-if-it-was-cast-from-a-graveyard-makes-the-smaller-effect-from-hand",
+            "a-real-sorcery-cast-from-graveyard-gives-its-token-a-counter-and-from-hand-does-not",
+        ],
     ),
     (
         M::CastTestTrueWhenPut,
         &["603"],
         &["a-real-enters-trigger-asking-if-you-cast-it-from-your-hand-ignores-a-creature-put-there"],
+    ),
+    (
+        M::NotCastFromHandAcceptsCopy,
+        &["601", "707"],
+        &["a-copy-of-a-real-sorcery-is-not-cast-from-outside-hand"],
     ),
 ];
 
@@ -37,6 +49,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::CastFromAnyZone, "gx-compile::routine::flow::row::cast"),
     (M::CastTestTrueWhenPut, "gx-core::trigger::cond"),
+    (M::NotCastFromHandAcceptsCopy, "gx-front::lower::flow"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
@@ -45,5 +58,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::CastFromAnyZone => Some("cast-from-any-zone"),
         M::CastTestTrueWhenPut => None,
+        M::NotCastFromHandAcceptsCopy => Some("not-cast-from-hand-accepts-copy"),
     }
 }

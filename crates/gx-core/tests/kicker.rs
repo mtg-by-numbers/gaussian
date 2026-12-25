@@ -6,7 +6,9 @@ gx_alloc::install!();
 use gx_compile::layout::types;
 use gx_core::control::cast::{self, Asked};
 use gx_core::control::game::{self, Setup};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, step,
+};
 use gx_core::legal::{arg_of, class, class_of};
 use gx_prog::casting::{self, Casting};
 use gx_prog::filter::prop;
@@ -281,7 +283,21 @@ impl World {
         step::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
     }
 
+    /// The position after answer `i`. Which mana pays the cost is taken as the engine would
+    /// (CR 118.3a).
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
+        let mut o = self.apply_one(d, i);
+        while let Outcome::Decision(q) = o
+            && q.kind == DecisionKind::Choose
+            && self.with(|cx| cx.frame(q.frame)).is_some_and(|f| {
+                f.kind == FrameKind::Cast && f.pc == gx_core::control::cast::stage::PAY
+            })
+        {
+            o = self.apply_one(&q, 0);
+        }
+        o
+    }
+    fn apply_one(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         apply::<J, dyn FullLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
@@ -685,16 +701,23 @@ fn entwine_selects_all_modes_and_gates_on_targets_and_cost() {
     let ops = "MODE r2\nDIV r3, r2, #2\nMUL r3, r3, #2\nNE r3, r2, r3\nJUMP_IF_NOT r3, #6\nLOSE_LIFE r0, #1\nDIV r2, r2, #2\nJUMP_IF_NOT r2, #9\nLOSE_LIFE r1, #2\nRET";
 
     // Paid entwine: skips mode choice, asks both targets, sets mode mask 0b11, not kicked.
-    let mut w = World::new(Book::new(ops, &TWO).with_entwine([0, 0, 0, 0, 0, 0, 0, 2], 2, &OFFSETS));
+    let mut w =
+        World::new(Book::new(ops, &TWO).with_entwine([0, 0, 0, 0, 0, 0, 0, 2], 2, &OFFSETS));
     let prio = w.until_cast(&[(3, 1), (5, 2)]);
     let tgt = (prio.seat as usize + 1) % 4;
     let armed = gx_alloc::check::arm();
     let d_ent = decision(w.apply(&prio, 1));
-    assert_eq!(w.asked(&d_ent), Some(Asked::Kick([0, 0, 0, 0, 0, 0, 0, 2], false)));
+    assert_eq!(
+        w.asked(&d_ent),
+        Some(Asked::Kick([0, 0, 0, 0, 0, 0, 0, 2], false))
+    );
     let d_t0 = decision(w.apply(&d_ent, 1));
     let o = top_stack(&mut w);
     assert_eq!(cast::mode_of(&mut *w.g, o), 0b11);
-    assert_eq!(w.g.slots[o.slot as usize].cast_flags & casting::kick::MASK, 0);
+    assert_eq!(
+        w.g.slots[o.slot as usize].cast_flags & casting::kick::MASK,
+        0
+    );
     let d_t1 = decision(w.apply(&d_t0, tgt as u16));
     let p = decision(w.apply(&d_t1, tgt as u16));
     let _after = pass_round(&mut w, p);
@@ -702,7 +725,8 @@ fn entwine_selects_all_modes_and_gates_on_targets_and_cost() {
     assert_eq!(armed.disarm(), 0);
 
     // Declined entwine: asks mode, picks mode 1 only, charges base cost only.
-    let mut w = World::new(Book::new(ops, &TWO).with_entwine([0, 0, 0, 0, 0, 0, 0, 2], 2, &OFFSETS));
+    let mut w =
+        World::new(Book::new(ops, &TWO).with_entwine([0, 0, 0, 0, 0, 0, 0, 2], 2, &OFFSETS));
     let prio = w.until_cast(&[(3, 1), (5, 2)]);
     let tgt = (prio.seat as usize + 1) % 4;
     let d_ent = decision(w.apply(&prio, 1));
@@ -714,13 +738,15 @@ fn entwine_selects_all_modes_and_gates_on_targets_and_cost() {
     assert_eq!(w.life(tgt), 18);
 
     // Missing target for mode 1: entwine is not offered; goes straight to mode choice.
-    let mut w = World::new(Book::new(ops, &MIXED).with_entwine([0, 0, 0, 0, 0, 0, 0, 2], 2, &OFFSETS));
+    let mut w =
+        World::new(Book::new(ops, &MIXED).with_entwine([0, 0, 0, 0, 0, 0, 0, 2], 2, &OFFSETS));
     let prio = w.until_cast(&[(3, 1), (5, 2)]);
     let d_next = decision(w.apply(&prio, 1));
     assert_eq!(w.asked(&d_next), Some(Asked::Mode));
 
     // Insufficient mana for entwine: entwine is not offered; goes straight to mode choice.
-    let mut w = World::new(Book::new(ops, &TWO).with_entwine([0, 0, 0, 0, 0, 0, 0, 2], 2, &OFFSETS));
+    let mut w =
+        World::new(Book::new(ops, &TWO).with_entwine([0, 0, 0, 0, 0, 0, 0, 2], 2, &OFFSETS));
     let prio = w.until_cast(&[(3, 1)]);
     let d_next = decision(w.apply(&prio, 1));
     assert_eq!(w.asked(&d_next), Some(Asked::Mode));

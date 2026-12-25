@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Report-only static checks: they print and never fail, except the checkers when they run nothing
-# (below). Not part of tools/gate.sh; CI runs them in the `report` workflow
+# Report-only static checks: findings print and never fail; the mutants and the checkers fail when they
+# ran next to nothing (below). Not part of tools/gate.sh; CI runs them in the `report` workflow
 # (.github/workflows/report.yml), not a required check.
 #
 #   tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|headroom|hotspots|defects|all]   # default: all
 #
 #   coverage       cargo-llvm-cov over the workspace's tests, lines covered per crate
 #   mutants        cargo-mutants over core crate changes since the merge base with
-#                  BASE (default origin/main), at most MUTANTS_MAX mutants, judged by
-#                  `cargo test -p gx-scenario --test tests real::`
+#                  BASE (default origin/main): every Nth of them, at most MUTANTS_MAX, judged by
+#                  `cargo test -p gx-scenario --test tests real::`. Under 25% of those tested
+#                  fails (#6579); survivors never do. REPORT_IN_PLACE=1 mutates this checkout, a
+#                  CI job's, and so keeps its build; else a scratch copy builds everything again.
 #   mutants-sweep  rotating whole-engine sweep over crates/gx-core/src and
 #                  crates/gx-view/src, shard K/N derived from HEAD's committer date
 #                  (N=${MUTANTS_SWEEP_SHARDS:-48}), judged by `gx-scenario --test tests real::`
@@ -66,11 +68,11 @@ MUTANTS_PID=
 FAILED=
 mkdir -p "$OUT"
 
-# fail_line TEXT: the checkers' hard failure (#6579): prints TEXT (an error annotation in Actions)
+# fail_line TEXT: the hard failure of a part that ran nothing (#6579): prints TEXT (an error annotation in Actions)
 # and makes the script exit 1 at its end.
 fail_line() {
 	FAILED=1
-	if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::error title=report checkers::$1"; else echo "$1"; fi
+	if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::error title=report::$1"; else echo "$1"; fi
 }
 
 # Remove cargo-mutants' copies of the tree from the scratch directory.
@@ -284,8 +286,12 @@ mutants() {
 	shards=$(((n + MUTANTS_MAX - 1) / MUTANTS_MAX))
 	[ "$shards" -ge 1 ] || shards=1
 	shard_count=$(((n + shards - 1) / shards))
-	echo "mutants: $n mutants in the diff; running shard 0/$shards (at most $MUTANTS_MAX)"
-	run_mutants_corpus "0/$shards" "$shard_count" --in-diff "$diff"
+	echo "mutants: $n mutants in the diff; testing $shard_count, spread evenly (shard 0/$shards)"
+	local args=(--in-diff "$diff" --sharding=round-robin) tried
+	[ -z "${REPORT_IN_PLACE:-}" ] || args+=(--in-place)
+	run_mutants_corpus "0/$shards" "$shard_count" "${args[@]}"
+	tried=$(sed -n 's/^tried=//p' "$OUT/mutants-summary.txt")
+	[ $((${tried:-0} * 4)) -ge "$shard_count" ] || fail_line "mutants: FAIL: ${tried:-0} of $shard_count mutants tested, under 25%"
 }
 
 mutants_sweep() {
@@ -520,7 +526,7 @@ all)
 *) echo "usage: tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|headroom|hotspots|defects|checkers|relations|offers|cmdr-check|all]" ;;
 esac
 if [ -n "$FAILED" ]; then
-	echo "report: FAIL (a checker ran nothing; findings alone never fail)"
+	echo "report: FAIL (a part ran next to nothing; findings alone never fail)"
 	exit 1
 fi
 echo "report: done (report-only; never fails)"
