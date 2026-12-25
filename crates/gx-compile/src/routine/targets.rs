@@ -610,6 +610,15 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(amount, seen);
         }
         Effect::RedirectNext { shield, .. } => effect(shield, seen),
+        Effect::NextTimeFrom(x) => {
+            match &x.from {
+                gx_ir::shield::NextSource::Chosen(f) => filter(f, seen),
+                gx_ir::shield::NextSource::Object(o) => obj_ref(*o, seen),
+            }
+            if let Some(to) = &x.to {
+                recipient(to, seen);
+            }
+        }
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
             if let Some(to) = to {

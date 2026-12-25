@@ -125,3 +125,38 @@ pub struct DamageEdit {
     /// The change.
     pub how: DamageHow,
 }
+
+/// "The next time a source would deal damage this turn" with what then happens
+/// ([`Effect::NextTimeFrom`](crate::effect::Effect::NextTimeFrom); CR 615.8). #3479.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NextTime {
+    /// The one source.
+    pub from: NextSource,
+    /// Who or what the damage would be dealt to, `None` for anything.
+    pub to: Option<crate::effect::Recipient>,
+    /// What happens to the damage.
+    pub then: NextThen,
+}
+
+/// The source a [`NextTime`] names.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NextSource {
+    /// A source passing the filter, chosen as the effect resolves (CR 609.7a).
+    Chosen(Filter),
+    /// This object (CR 609.7).
+    Object(crate::filter::ObjRef),
+}
+
+/// What happens to the damage of a [`NextTime`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NextThen {
+    /// It is prevented.
+    Prevented,
+    /// It is prevented and the effect's controller gains that much life (CR 615.5).
+    GainLife,
+    /// It is prevented and the effect's controller exiles that many cards from the
+    /// top of their library (CR 615.5).
+    ExileTop,
+    /// It is dealt to the source's controller instead (CR 614.9).
+    ToItsController,
+}

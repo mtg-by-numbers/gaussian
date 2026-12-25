@@ -1,0 +1,40 @@
+# Card A (Oracle id eaaf7c30-f463-4115-a40e-7dc717063413): p1 chooses Card B (Oracle id
+# c0ce54a1-14a1-45f3-91d0-c57b581afc63), a source of p2. Its damage to p1's creature is dealt.
+# Its next three to p1 are prevented and p1 gains three life. The damage after that is dealt.
+scenario a-real-spell-gains-the-life-of-the-next-damage-of-a-chosen-source
+cites 615.5
+source cr-rule 615.5
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle eaaf7c30-f463-4115-a40e-7dc717063413
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card C" as @own
+card p2 battlefield "Card B" as @red
+card p1 hand "Card A" as @save
+mana p1 {1}{W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn {turn}
+priority {prio}
+
+[actions]
+p1 cast @save
+p1 pass
+p2 pass
+p1 choose @red
+p2 op DEAL_DAMAGE @red @own 1
+p2 op DEAL_DAMAGE @red p1 3
+
+[expect]
+damage @own 1
+life p1 23
+
+[actions]
+p2 op DEAL_DAMAGE @red p1 2
+
+[expect]
+life p1 21

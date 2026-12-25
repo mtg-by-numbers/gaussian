@@ -258,6 +258,13 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
                 to: to.as_ref().map(|to| bind_recipient(to, k, r)),
             }
         }
+        Effect::NextTimeFrom(x) => {
+            let to = x.to.as_ref().map(|to| bind_recipient(to, k, r));
+            Effect::NextTimeFrom(Box::new(gx_ir::shield::NextTime {
+                to,
+                ..(**x).clone()
+            }))
+        }
         Effect::RedirectNext { shield, dest } => redirect_bound(shield, *dest, k, r),
         Effect::Draw(p, n) => Effect::Draw(set(p, k, r), number(n, k, r)),
         Effect::DrawUpTo { player: p, n } => Effect::DrawUpTo {

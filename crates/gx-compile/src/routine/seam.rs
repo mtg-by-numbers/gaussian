@@ -21,6 +21,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::PreventNextFromChosenSource { sources, to } => {
             shield::prevent_next_from_chosen_source(sources, to.as_ref(), None, c, t)
         }
+        Effect::NextTimeFrom(x) => shield::next_time(x, c, t),
         Effect::RedirectNext { shield, dest } => shield::redirect_next(shield, *dest, c, t),
         Effect::PlayHidden { link } => hidden::line(*link, false, t),
         Effect::Reflexive { after, body } => reflexive::line(*after, body, c, t),

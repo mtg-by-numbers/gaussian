@@ -758,4 +758,8 @@ pub enum Effect {
     // #7308 (D-LABEL append)
     /// [`Effect::SkipNextUntap`] of a set that is not fixed as the effect begins: it also holds permanents that come into it before that untap step (CR 502.3, 611.2c).
     SkipNextUntapLive(ObjSet),
+    // #3479 (D-LABEL append)
+    /// The next time one source would deal damage this turn, that damage is prevented
+    /// or dealt to its controller instead, and what follows (CR 614.9, 615.5, 615.8).
+    NextTimeFrom(Box<crate::shield::NextTime>),
 }

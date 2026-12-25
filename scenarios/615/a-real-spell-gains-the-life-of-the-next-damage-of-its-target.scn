@@ -1,0 +1,41 @@
+# Card A (Oracle id 994bcde3-4a76-403d-a6e1-88609a13a99c) on Card B (Oracle id
+# c0ce54a1-14a1-45f3-91d0-c57b581afc63) of p2: its next damage, two to p1's creature, is
+# prevented and p1 gains two life. The damage after that is dealt, and so was that of p2's Card
+# C (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) before.
+scenario a-real-spell-gains-the-life-of-the-next-damage-of-its-target
+cites 615.8
+source cr-rule 615.8
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 994bcde3-4a76-403d-a6e1-88609a13a99c
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card C" as @own
+card p2 battlefield "Card B" as @red
+card p2 battlefield "Card C" as @green
+card p1 hand "Card A" as @awe
+mana p1 {W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn {turn}
+priority {prio}
+
+[actions]
+p1 cast @awe target @red
+p1 pass
+p2 pass
+p2 op DEAL_DAMAGE @green p1 1
+p2 op DEAL_DAMAGE @red @own 2
+
+[expect]
+damage @own 0
+life p1 21
+
+[actions]
+p2 op DEAL_DAMAGE @red p1 2
+
+[expect]
+life p1 19

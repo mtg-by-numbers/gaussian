@@ -1,0 +1,39 @@
+# Card A (Oracle id 9f9882f5-2338-4881-b418-b15348a462b4) costs nothing: the next three damage
+# of Card B (Oracle id c0ce54a1-14a1-45f3-91d0-c57b581afc63) to p1 are prevented and p1 gains
+# three life. At p1's next upkeep p1 has no mana for the payment it asks and loses the game.
+scenario a-real-spell-that-gains-prevented-life-asks-for-mana-at-the-next-upkeep
+cites 615.5
+source cr-rule 615.5
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 9f9882f5-2338-4881-b418-b15348a462b4
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p2 battlefield "Card B" as @red
+card p1 hand "Card A" as @save
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn {turn}
+priority {prio}
+
+[actions]
+p1 cast @save
+p1 pass
+p2 pass
+p1 choose @red
+p2 op DEAL_DAMAGE @red p1 3
+
+[expect]
+life p1 23
+alive p1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+winner p2

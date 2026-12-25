@@ -443,6 +443,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::PreventNext { .. }
         | Effect::PreventNextFromChosenSource { .. }
         | Effect::RedirectNext { .. }
+        | Effect::NextTimeFrom(_)
         | Effect::PlayHidden { .. }
         | Effect::Reflexive { .. }
         | Effect::SacrificeAny { .. }

@@ -1,0 +1,35 @@
+# Card A (Oracle id 44db1ff5-7082-4da4-8f4f-4a2d2e3d7666) on p2's Card B (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0), a 2/2: p1 gains two life for its power. Its next
+# damage is prevented with no more life gained, and the damage after that is dealt.
+scenario a-real-spell-gains-a-creatures-power-and-prevents-its-next-damage
+cites 615.8
+source cr-rule 615.8
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 44db1ff5-7082-4da4-8f4f-4a2d2e3d7666
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Card B" as @green
+card p1 hand "Card A" as @light
+mana p1 {1}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn {turn}
+priority {prio}
+
+[actions]
+p1 cast @light target @green
+p1 pass
+p2 pass
+p2 op DEAL_DAMAGE @green p1 2
+
+[expect]
+life p1 22
+
+[actions]
+p2 op DEAL_DAMAGE @green p1 2
+
+[expect]
+life p1 20
