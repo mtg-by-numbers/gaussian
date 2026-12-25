@@ -59,7 +59,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::RemovalsAtOnceTriggerEach,
-        &["510.2"],
+        &["120.3c"],
         &["a-real-planeswalker-hit-by-two-attackers-triggers-once"],
     ),
 ];
