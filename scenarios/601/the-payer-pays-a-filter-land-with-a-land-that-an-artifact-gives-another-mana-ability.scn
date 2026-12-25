@@ -1,6 +1,6 @@
-# Beside an artifact that gives lands "{T}: add two mana of one colour, for instants and sorceries only",
-# a blue basic land still pays the {1} of a land with "{1}, {T}: add {U}{R}", and those two mana pay
-# for cycling {2}: automatic payment finds that by itself and asks nothing (CR 601.2g, 605.3a, 602.2b).
+# An artifact gives each land a second ability, whose mana is for some spells only. A blue basic land still
+# pays for the ability of a land that turns one mana into a blue and a red one, and those two pay for
+# cycling: automatic payment finds that by itself and asks nothing (CR 601.2g, 605.3a, 602.2b).
 scenario the-payer-pays-a-filter-land-with-a-land-that-an-artifact-gives-another-mana-ability
 cites 601.2g 605.3a
 source cr-rule 601.2g

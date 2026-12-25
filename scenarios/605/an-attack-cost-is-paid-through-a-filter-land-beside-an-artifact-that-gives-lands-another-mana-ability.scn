@@ -1,7 +1,6 @@
-# The payment of an attack cost is found in the same way as that of a cycling cost: a creature asks
-# {2} for an attacker, and a blue basic land pays the {1} of a land with "{1}, {T}: add {U}{R}",
-# beside an artifact that gives lands a mana ability for instants and sorceries only (CR 508.1i, 601.2g,
-# 605.3a). Automatic payment asks nothing.
+# The payment of an attack cost of two mana is found in the same way as that of a cycling cost: a blue
+# basic land pays for the ability of a land that turns one mana into two, beside an artifact that gives
+# lands another ability for some spells only (CR 508.1i, 601.2g, 605.3a). Automatic payment asks nothing.
 scenario an-attack-cost-is-paid-through-a-filter-land-beside-an-artifact-that-gives-lands-another-mana-ability
 cites 605.3a 601.2g
 source cr-rule 605.3a
