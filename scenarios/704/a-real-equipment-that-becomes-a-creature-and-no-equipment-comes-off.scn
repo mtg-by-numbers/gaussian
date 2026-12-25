@@ -1,11 +1,11 @@
 # A real Equipment's own ability makes it a 4/4 Spirit artifact creature that is no Equipment until
 # end of turn, if its controller has no creature (Oracle id 84594f86-724b-4f6b-b374-2265a00db566). It
 # was on an opponent's creature: it comes off and stays on the battlefield, and the creature is as
-# large as printed (CR 301.5c, 704.5n, 205.1b). In the cleanup step it is an Equipment again, and it
+# large as printed (CR 704.5p, 301.5c, 205.1b). In the cleanup step it is an Equipment again, and it
 # goes back onto nothing.
 scenario a-real-equipment-that-becomes-a-creature-and-no-equipment-comes-off
-cites 301.5c
-source cr-rule 301.5c
+cites 704.5p
+source cr-rule 704.5p
 seats 2
 format duel
 tag layers attach oracle

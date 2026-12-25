@@ -44,7 +44,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::SubtypeStays,
-        &["301.5c"],
+        &["704.5p"],
         &["a-real-equipment-that-becomes-a-creature-and-no-equipment-comes-off"],
     ),
     (
