@@ -6,6 +6,7 @@
 //!
 //! `pay use a5e3ca74 life 3 pool B : 23467047` goes on: the ability is activated and the permanents
 //! are tapped for mana in the order of the line, all of them.
+//! `auto use 03fe19bb life 20 : 2e5e0abd 8d02b297` lets automatic payment pay.
 //!
 //! Cards are the first eight characters of their Oracle id. `dear`: the spell is aimed at the
 //! creature that makes it cost {2} more. `mod` names a permanent that changes the life gained,
@@ -23,10 +24,20 @@ pub enum Play {
     Use(String),
 }
 
+/// What is done with the play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum How {
+    /// The engine is asked whether it offers it.
+    Offered,
+    /// It is paid for by hand, with the permanents in the order of `perms`.
+    ByHand,
+    /// It is begun and automatic payment pays.
+    Auto,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Board {
-    /// Pay for the play too, with the permanents in the order of `perms`.
-    pub pay: bool,
+    pub how: How,
     pub play: Play,
     pub dear: bool,
     pub life: i8,
@@ -48,8 +59,10 @@ pub enum Paid {
 
 impl fmt::Display for Board {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.pay {
-            write!(f, "pay ")?;
+        match self.how {
+            How::Offered => {}
+            How::ByHand => write!(f, "pay ")?,
+            How::Auto => write!(f, "auto ")?,
         }
         match &self.play {
             Play::Cast(s) => write!(f, "cast {s}")?,
@@ -77,9 +90,11 @@ impl fmt::Display for Board {
 
 impl Board {
     pub fn parse(line: &str) -> Board {
-        let (pay, rest) = match line.trim().strip_prefix("pay ") {
-            Some(rest) => (true, rest),
-            None => (false, line),
+        let line = line.trim();
+        let (how, rest) = match line.split_once(' ') {
+            Some(("pay", rest)) => (How::ByHand, rest),
+            Some(("auto", rest)) => (How::Auto, rest),
+            _ => (How::Offered, line),
         };
         let (head, perms) = rest
             .split_once(':')
@@ -87,7 +102,7 @@ impl Board {
         let mut w = head.split_whitespace();
         let (verb, card) = (w.next().unwrap_or(""), w.next().unwrap_or("").to_string());
         let mut b = Board {
-            pay,
+            how,
             play: match verb {
                 "cast" => Play::Cast(card),
                 "use" => Play::Use(card),
@@ -117,14 +132,37 @@ impl Board {
                 _ => panic!("{k}: {line}"),
             }
         }
-        if !pay {
+        if how != How::ByHand {
             b.perms.sort();
         }
         b
     }
 
+    /// The same board, for another question.
+    pub fn how(&self, how: How) -> Board {
+        Board {
+            how,
+            ..self.clone()
+        }
+    }
+
+    /// The action that begins the play. Automatic payment's search answers what is asked itself,
+    /// the target too, but for the target that a `dear` board is about.
+    pub fn begin(&self, cards: &Cards) -> String {
+        match &self.play {
+            Play::Cast(_) if self.dear => "p1 cast @s target @dear".into(),
+            Play::Cast(_) if self.how == How::Auto => "p1 cast @s".into(),
+            Play::Cast(s) if cards.spell(s).cost.life > 0 => {
+                "p1 cast @s target @easy target @land".into()
+            }
+            Play::Cast(_) => "p1 cast @s".into(),
+            Play::Use(h) => format!("p1 activate @h ability {}", cards.host(h).ability),
+        }
+    }
+
     /// The board as a scenario that asks the engine whether the play is offered, or, with `paid`,
-    /// that pays for it and compares what is so after the last mana ability.
+    /// that pays for it and compares what is so after the last mana ability. For automatic payment
+    /// it begins the play and no more: `auto.rs` answers what is asked then.
     pub fn scenario(&self, cards: &Cards, paid: Option<&Paid>) -> String {
         let mut defs: Vec<(&str, &str)> = Vec::new();
         let mut setup = format!("life p1 {}\n", self.life);
@@ -178,10 +216,7 @@ impl Board {
             setup += &format!("card p{s} library \"Filler Card\" x 5\n");
         }
         if let Some(p) = paid {
-            let begin = match &self.play {
-                Play::Cast(_) => "p1 cast @s target @easy target @land".to_string(),
-                Play::Use(h) => format!("p1 activate @h ability {}", cards.host(h).ability),
-            };
+            let begin = self.begin(cards);
             let taps = (0..self.perms.len()).map(|i| format!("p1 activate @k{i} ability 0\n"));
             let then = match p {
                 // While it asks, the pool may already be shown without the cost.
@@ -194,6 +229,10 @@ impl Board {
                 "[actions]\n{begin}\n{}\n[expect]\n{then}\n",
                 taps.collect::<String>()
             );
+        }
+        if self.how == How::Auto {
+            setup += "autopay\n";
+            ask = format!("[actions]\n{}\n", self.begin(cards));
         }
         let defs: String = defs
             .iter()
