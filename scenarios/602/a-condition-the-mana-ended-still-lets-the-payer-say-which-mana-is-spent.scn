@@ -1,0 +1,36 @@
+# An ability that costs {2} may be activated only if its player controls an artifact. p1 controls
+# one, with {B} in the pool, and sacrifices it for {C}{C} while paying. The condition was tested as
+# the activation began (CR 602.5b), so the ability is still paid for, and p1 is asked which two of
+# the three mana are spent (CR 118.3a, 602.2b).
+scenario a-condition-the-mana-ended-still-lets-the-payer-say-which-mana-is-spent
+cites 602.2b 118.3a
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana
+def "Tin Altar" enchantment activated {2} "GAIN_LIFE ctx.controller, #3; RET" activate-only-if-controls 1 "artifact"
+def "Brittle Coin" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} cost sacrifice this
+
+[setup]
+card p1 battlefield "Tin Altar" as @altar
+card p1 battlefield "Brittle Coin" as @coin
+mana p1 {B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @altar ability 0
+p1 activate @coin ability 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+stack 1
+pool p1 1
+zone @coin graveyard

@@ -2003,6 +2003,9 @@ stage `PAY` a cast or an activation has written nothing of its payment. When two
 ways to pay leave different mana behind, the frame poses one `Choose` there, an
 option for each way: `CHOOSE | 0` is the way the engine takes when it does not
 ask, `CHOOSE | n` the `n`th way in pool cell order. The answer pays at once.
+When the mana took what another part of the cost needs, as a land that deals damage
+takes the life to pay, nothing is asked: that cost cannot be paid (118.3), and the
+spell or ability is taken back (`cast::costs::rest`, `activate::pay::rest`).
 Nothing is stored: the list is worked out from the pool, the locked total and the
 mana the cost admits each time it is read. Inside another payment, a way after
 which the judge says no for that payment (601.2g) is left out, unless it says so

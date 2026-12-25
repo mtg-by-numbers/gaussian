@@ -279,16 +279,6 @@ pub(super) fn owed_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx.read(f.at as usize + LIFE_AT, 2) as u16
 }
 
-/// Whether [`pay_life`] can pay what the frame owes.
-pub(super) fn can_pay_owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-) -> bool {
-    let life = owed_life(cx, f);
-    can_pay_life(cx, seat, i32::from(life))
-}
-
 /// Pays the locked Phyrexian life cost at stage `PAY` (CR 601.2h, 118.3,
 /// 119.4). Returns `Ok(true)` immediately for ordinary cards (`life == 0`).
 pub(super) fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
