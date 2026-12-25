@@ -198,13 +198,18 @@ impl Exec<'_> {
         }
         // `PAY_PAYER`: the payer is the seat in register `ix >> 8` (CR
         // 118.12: "unless its controller pays"). A value that names no seat
-        // (no player to ask) is not paid. `PAY_WARD`: payer is the
+        // (no player to ask) is not paid, and neither is one read from a target
+        // that is no longer legal: the instruction does nothing to it (608.2b). `PAY_WARD`: payer is the
         // controller of `ctx.event_a`, the targeting spell or ability (Ward,
         // CR 702.21a), its last known one once it left the stack; with no
         // record of it, skip. Otherwise the payer is the
         // resolving ability's controller.
         let ctl = if let Some(at) = payer_reg(ix) {
-            let v = self.regs.r.get(at).copied().unwrap_or(u32::MAX);
+            let none = self.regs.dead & (1 << at) != 0
+                // Engine point (CR 608.2b): the first player is asked instead.
+                && !gx_state::mutant::on("dead-payer-is-the-first-seat");
+            let v = self.regs.r.get(at).copied().filter(|_| !none);
+            let v = v.unwrap_or(u32::MAX);
             if (v as usize) >= super::seats(g) {
                 self.set(a, 0);
                 return Ok(());

@@ -75,6 +75,10 @@ group! {
     /// of the ability's controller (CR 118.12 broken). Engine point
     /// `scaled-payer-is-controller`.
     ScaledPayerIsController,
+    /// A payment by the controller of a target that is no longer legal is asked
+    /// of the first player, where nobody pays (CR 608.2b broken). Engine point
+    /// `dead-payer-is-the-first-seat`.
+    DeadPayerIsTheFirstSeat,
     /// A cost that puts a card from hand on top of the library puts it on the
     /// bottom instead (CR 400.3, 602.2b broken). Engine point
     /// `put-from-hand-top-to-bottom`.
@@ -108,6 +112,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UntapCostSkipsStun, "untap-cost-skips-stun"),
     (M::LifeValuePaysOne, "life-value-pays-one"),
     (M::ScaledPayerIsController, "scaled-payer-is-controller"),
+    (M::DeadPayerIsTheFirstSeat, "dead-payer-is-the-first-seat"),
     (M::PutFromHandTopToBottom, "put-from-hand-top-to-bottom"),
     (M::PutFromHandTopDiscards, "put-from-hand-top-discards"),
     (
@@ -203,6 +208,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["118.12"],
     &["a-real-unless-its-controller-pays-life-equal-to-its-toughness-yes-keeps-the-creature"],
 ), (
+    M::DeadPayerIsTheFirstSeat,
+    &["118.12a"],
+    &["nobody-pays-for-a-target-that-has-left-before-the-spell-resolves"],
+), (
     M::PutFromHandTopToBottom,
     &["602.2b"],
     &[
@@ -256,6 +265,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::LifeValuePaysOne, "gx-core::control::activate::costs::life"),
     (M::ScaledPayerIsController, "gx-core::exec::pay"),
+    (M::DeadPayerIsTheFirstSeat, "gx-core::exec::pay"),
     (M::PutFromHandTopToBottom, "gx-core::control::activate::costs"),
     (M::PutFromHandTopDiscards, "gx-core::control::activate::costs"),
     (

@@ -1,0 +1,43 @@
+# CR 608.2b, 118.12: Card T (Oracle id 626882c5-15a8-43ea-ab08-33a7e949c88c) returns its first target
+# to hand, and its second unless the controller of that one pays {1}. Both targets are there: that
+# controller is asked, pays and keeps it.
+scenario the-controller-of-the-second-target-pays-and-keeps-it
+cites 608.2b 118.12
+source cr-rule 608.2b
+seats 4
+format commander
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Card T" oracle 626882c5-15a8-43ea-ab08-33a7e949c88c
+
+[setup]
+card p2 hand "Card T" as @x
+card p3 battlefield "Card A" as @a
+card p4 battlefield "Card B" as @b
+mana p2 {U}{U}
+mana p4 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @x target @a target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a hand
+decision p4 choose
+
+[actions]
+p4 choose yes
+
+[expect]
+zone @b battlefield
+pool p4 0
+decision p2 priority main1

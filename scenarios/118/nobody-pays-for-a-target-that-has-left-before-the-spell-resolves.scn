@@ -1,0 +1,53 @@
+# CR 118.12a, 608.2b: Card T (Oracle id 626882c5-15a8-43ea-ab08-33a7e949c88c) returns its first target
+# to hand, and its second unless the controller of that one pays {1}. Card U (Oracle id
+# 837182db-1bf3-4a2c-bd01-1af9d9873561) takes the second target away first, so nobody is asked to pay:
+# neither the caster nor the first player, who has the mana.
+scenario nobody-pays-for-a-target-that-has-left-before-the-spell-resolves
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Card T" oracle 626882c5-15a8-43ea-ab08-33a7e949c88c
+def "Card U" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p2 hand "Card T" as @x
+card p3 hand "Card U" as @u
+card p3 battlefield "Card A" as @a
+card p4 battlefield "Card B" as @b
+mana p2 {1}{U}{U}
+mana p3 {U}{1}
+mana p4 {1}
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @x target @a target @b
+p2 pass
+p3 cast @u target @b
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @b hand
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a hand
+decision p2 priority main1
+pool p1 1
+pool p2 1
