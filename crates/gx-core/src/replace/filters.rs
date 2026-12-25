@@ -281,7 +281,7 @@ fn putter_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev:
     } else {
         match (ev.seat(), ev.b) {
             // A cost, a turn-based action or damage names no seat: the counters
-            // go on one's own permanent (CR 118.3, 714.3c), or its source's
+            // go on one's own permanent (CR 118.3, 715.3c), or its source's
             // controller puts them (CR 120.3d).
             (gx_state::event::SEAT_NONE, 0) => controller_of(g, ch, ev.a),
             (gx_state::event::SEAT_NONE, src) => {
