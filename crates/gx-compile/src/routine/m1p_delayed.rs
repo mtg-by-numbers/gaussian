@@ -12,12 +12,12 @@
 //! ```text
 //! LOAD rT, o
 //! EXILE rT
-//! TEST rA, #in-exile, rT        ; moved to exile (no target, or a
-//! JUMP_IF_NOT rA, #end          ; replacement sent it elsewhere: no return)
 //! LINK rT, #UNTIL_RETURN
 //! DELAY #UNTIL_RETURN, #FILTER, #KEY
-//! end:
 //! ```
+//!
+//! The delayed trigger is made whether or not anything reached exile (CR
+//! 603.7a); several objects are held by one record ([`record_set`]).
 //!
 //! The record names the object the exile moved (CR 400.7: a new object that
 //! left and came back is not it), and the engine's return puts it onto the
@@ -96,9 +96,9 @@ pub(crate) fn record(m: u8, t: &mut Text<'_>) {
 }
 
 /// The lines that make one delayed return for the whole set of exiled objects
-/// in set register `reg` (CR 603.7a, 603.7c, 400.7): when at least one object
-/// reached exile (`COUNT_SET`), one `DELAY` holds `s{reg}` until the next end
-/// step.
+/// in set register `reg` (CR 603.7c, 400.7): one `DELAY` holds `s{reg}` until
+/// the next end step, also when nothing reached exile (CR 603.7a, 608.2c: the
+/// spell makes the trigger as it resolves; that trigger then returns nothing).
 pub(crate) fn record_set(reg: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
     // Test-only wrong compile: the objects are never returned.
     if crate::toggle::on("next-end-return-dropped") {
@@ -122,12 +122,15 @@ pub(crate) fn record_set(reg: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
         t.next = mark;
         return Ok(());
     }
-    let a = t.reg()?;
+    // Test-only wrong compile: no trigger when nothing reached exile.
+    if crate::toggle::on("delayed-return-needs-exile") {
+        let a = t.reg()?;
+        t.lines.push(format!("COUNT_SET r{a}, s{reg}, #0"));
+        let skip = t.pc() + 2;
+        t.lines.push(format!("JUMP_IF_NOT r{a}, #{skip}"));
+    }
     let routine = crate::routine::until::ROUTINE;
     let key = held_key(reg);
-    t.lines.push(format!("COUNT_SET r{a}, s{reg}, #0"));
-    let skip = t.pc() + 2;
-    t.lines.push(format!("JUMP_IF_NOT r{a}, #{skip}"));
     t.lines.push(format!("DELAY #{routine}, #{FILTER}, #{key}"));
     t.peak = t.peak.max(t.next);
     t.next = mark;

@@ -13,9 +13,9 @@ group! {
     /// whole exiled set, posing a trigger-order choice among them (wrong,
     /// CR 603.7c).
     DelayedReturnPerObject,
-    /// An exile that returns its object at the next end step makes the delayed
-    /// trigger only when the object reached exile, so an ability whose object is
-    /// already gone makes none (wrong, CR 603.7a).
+    /// An exile that returns its objects at the next end step makes the delayed
+    /// trigger only when one of them reached exile, so an ability whose object
+    /// is already gone, or a spell with no targets, makes none (wrong, CR 603.7a).
     DelayedReturnNeedsExile,
 }
 
@@ -33,8 +33,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::DelayedReturnNeedsExile,
-        &["603.7c"],
-        &["an-exile-and-return-ability-used-twice-in-response-makes-two-delayed-returns"],
+        &["603.7c", "115.6"],
+        &[
+            "an-exile-and-return-ability-used-twice-in-response-makes-two-delayed-returns",
+            "a-real-exile-of-no-targets-still-makes-its-delayed-return",
+        ],
     ),
 ];
 
