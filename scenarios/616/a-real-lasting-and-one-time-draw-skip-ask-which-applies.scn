@@ -1,0 +1,87 @@
+# Four seats. p1 controls a real enchantment that skips p1's draw step (Oracle
+# id f7f76f39-a0de-4bda-86b6-0f291892fcec) and p2 resolves a real sorcery making
+# p1 skip their next draw step (Oracle id 0a88dcb6-a391-408f-8bfc-7b5b2cc34267).
+# Both replace p1's draw step, so p1 must choose which one applies (CR 616.1,
+# 614.10, 614.10a). Choosing the lasting skip leaves the one-time skip waiting:
+# after p2 destroys the enchantment with a real instant (Oracle id
+# fd591199-9f7a-4147-a150-13279dbb4498), p1 still skips the following turn's
+# draw step, and draws on the turn after that (1 card in hand).
+scenario a-real-lasting-and-one-time-draw-skip-ask-which-applies
+cites 616.1 614.10
+source cr-rule 616.1
+seats 4
+format commander
+tag replace turn skip draw oracle multiplayer
+def "Stand-in Draw-Skip" oracle f7f76f39-a0de-4bda-86b6-0f291892fcec
+def "Skip Draw Spell" oracle 0a88dcb6-a391-408f-8bfc-7b5b2cc34267
+def "Stand-in Break" oracle fd591199-9f7a-4147-a150-13279dbb4498
+def "Wide Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Draw-Skip" as @skip
+card p2 hand "Skip Draw Spell" as @spell
+card p2 hand "Stand-in Break" as @break
+card p2 battlefield "Wide Field" as @plains
+mana p2 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @spell target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+# Choose the lasting skip (first candidate); the one-time skip stays queued.
+p1 choose @skip
+
+[expect]
+decision p1 priority main1
+count p1 hand 0
+
+[actions]
+# Destroy the lasting enchantment so only the queued one-time skip remains.
+p1 pass
+p2 activate @plains
+p2 cast @break target @skip
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @skip graveyard
+
+[actions]
+# Next turn: the queued one-time skip still skips p1's draw step.
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 hand 0
+
+[actions]
+# Following turn: both skips are gone, so p1 draws normally.
+p1 pass-to p1 draw
+
+[expect]
+decision p1 priority draw
+count p1 hand 1

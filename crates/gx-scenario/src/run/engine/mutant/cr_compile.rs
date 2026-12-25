@@ -264,6 +264,7 @@ impl super::Mutation {
                 Some(super::cr_compile_damaged_object::toggle(m))
             }
             Self::TopCard(m) => Some(super::top_card::toggle(m)),
+            Self::SkipThisTurn(m) => Some(super::skip_this_turn::toggle(m)),
             Self::PickSet(m) => super::pick_set::toggle(m),
             Self::CrCompilePreventAmounts(m) => Some(super::cr_compile_prevent_amounts::toggle(m)),
             Self::CrCompileLess(m) => Some(super::cr_compile_less::toggle(m)),
@@ -384,6 +385,7 @@ impl super::Mutation {
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
             Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
+            Self::HeldObject(m) => Some(super::held_object::toggle(m)),
             Self::BoundCount(_)
             | Self::EachObject(_)
             | Self::MovedPerPlayer(_) => self.loop_toggle(),

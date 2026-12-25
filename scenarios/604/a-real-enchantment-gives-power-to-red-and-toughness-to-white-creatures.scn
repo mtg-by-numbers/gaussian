@@ -1,0 +1,37 @@
+# Each colour gets its own number, and another seat gets none.
+scenario a-real-enchantment-gives-power-to-red-and-toughness-to-white-creatures
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in War Plan" oracle 7b23bceb-1b82-4c9c-b7c1-8e8ef4643fb0
+def "Stand-in Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Red One" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Stand-in White One" oracle 60ba93eb-39e6-4af2-9c66-cd38f72daff2
+
+[setup]
+card p1 battlefield "Stand-in War Plan" as @s
+card p1 battlefield "Stand-in Red One" as @r
+card p1 battlefield "Stand-in White One" as @w
+card p2 battlefield "Stand-in Moss Cub" as @t controller p1
+card p2 battlefield "Stand-in Red One" as @o
+card p1 battlefield "Stand-in Moss Cub" as @k token
+mana p1 {R}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+power @r 3
+toughness @r 1
+power @w 2
+toughness @w 2
+power @o 2
+power @t 2

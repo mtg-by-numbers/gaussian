@@ -1,0 +1,117 @@
+# Sacrificed as a cost, it returns with its back face up, and by two Islands it cannot be blocked.
+scenario a-real-sacrificed-creature-returns-transformed-at-the-end-step
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Roe" oracle 7af3876e-5297-46e6-936e-6c8344f4b6ac
+def "Stand-in Seer" oracle f82a4e85-526d-4456-b700-7760043a31be
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Roe" as @e
+card p1 battlefield "Stand-in Seer" as @v
+card p2 battlefield "Stand-in Moss Cub" as @b
+card p1 battlefield "Stand-in Isle" as @i1
+card p1 battlefield "Stand-in Isle" as @i2
+card p1 battlefield "Stand-in Isle" as @i3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @v sacrifice @e
+
+[expect]
+count p1 stack 2
+zone @e graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose done
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+zone @e graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e battlefield
+back-face-up @e
+controller @e p1
+power @e 4
+toughness @e 4
+not-keyword @e defender
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 begin-combat
+p1 activate @e sacrifice @i1 sacrifice @i2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @i1 graveyard
+zone @i2 graveyard
+zone @i3 battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @e p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority blockers
+out-of-combat @b
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36

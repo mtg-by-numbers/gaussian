@@ -127,6 +127,7 @@ impl super::hooks::Hooks for M {
                 for s in &mut plan.skips {
                     *s &= 1 << 15;
                 }
+                drop_step_skip_shields(g)?;
             }
             M::GrantOnOthersTurn => {
                 // A resolution happened and nothing was added: add it, as an
@@ -182,3 +183,27 @@ fn trigger_entered_blockers<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
     Ok(())
 }
 
+
+/// Frees every live one-shot step-skip shield row so `SkipForgotten` and
+/// `SkipIgnored` drop shield-backed step skips too (CR 500.11, 614.10).
+pub(super) fn drop_step_skip_shields<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
+    let rows: Vec<u32> = {
+        let r = g.g.regions();
+        r.shields
+            .iter()
+            .enumerate()
+            .filter_map(|(k, sh)| {
+                let free = r
+                    .shields_free
+                    .get(k / 32)
+                    .is_none_or(|w| w & (1 << (k % 32)) != 0);
+                (!free && gx_view::repl_index::skip_step::shield_step(sh.rider).is_some())
+                    .then_some(k as u32)
+            })
+            .collect()
+    };
+    for k in rows {
+        g.emit(Event::new(gx_state::event::EventKind::ShieldEnd, 0).with_c(k))?;
+    }
+    Ok(())
+}

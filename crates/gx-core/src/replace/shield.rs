@@ -295,3 +295,29 @@ pub fn add_event<G: Source + ?Sized>(
             .with_c(row as u32),
     )
 }
+
+/// Drops row `at` for a `ONCE` drop shield row (such as a one-shot step skip,
+/// CR 614.10), replacing the event in place with `ShieldUse` so the shield row
+/// is freed when the batch emits.
+#[cold]
+#[inline(never)]
+pub(super) fn drop_once<G: Source + ?Sized>(
+    g: &G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<u8, ReplError> {
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    let shield_src = g
+        .facts()
+        .shields
+        .get(usize::from(e.shield))
+        .map_or(0, |s| s.source);
+    if let Some(r) = rows.ev.get_mut(at) {
+        *r = Event::new(K::ShieldUse, ev.batch)
+            .with_a(shield_src)
+            .with_c(u32::from(e.shield))
+            .with_b(1);
+    }
+    Ok(result::SKIPPED)
+}

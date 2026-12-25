@@ -1,0 +1,82 @@
+# Four seats. p1 controls a real enchantment whose upkeep trigger skips p1's
+# draw step this turn (Oracle id 6f98f270-f6ff-4029-bcdd-3e7f6483eb5d), and p2
+# resolved a real sorcery making p1 skip their next draw step (Oracle id
+# 0a88dcb6-a391-408f-8bfc-7b5b2cc34267). After p1 uses the upkeep ability, both
+# skips apply to this turn's draw step, so p1 must choose which applies
+# (CR 616.1, 614.10). Choosing the next-draw skip spends it while the unused
+# this-turn skip ends at cleanup, so p1 draws normally next turn (2 cards).
+scenario a-real-this-turn-and-next-draw-skip-ask-which-applies
+cites 616.1 614.10
+source cr-rule 616.1
+seats 4
+format commander
+tag replace turn skip draw oracle multiplayer
+def "Stand-in Glade" oracle 6f98f270-f6ff-4029-bcdd-3e7f6483eb5d
+def "Skip Draw Spell" oracle 0a88dcb6-a391-408f-8bfc-7b5b2cc34267
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6
+card p1 battlefield "Stand-in Glade" as @g1
+card p2 hand "Skip Draw Spell" as @spell
+mana p2 {1}{U}
+card p1 library "Plain Forest" as @f1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @spell target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @f1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+# Choose the next-draw skip (second candidate); the this-turn skip expires at cleanup.
+p1 choose 1
+
+[expect]
+decision p1 priority main1
+count p1 hand 1
+
+[actions]
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority draw
+count p1 hand 2

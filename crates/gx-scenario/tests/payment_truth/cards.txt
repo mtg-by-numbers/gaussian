@@ -12,6 +12,7 @@
 #   MANA     WUBRGC, * is one of any colour; | between choices; any2 two of any one colour;
 #            diff2 two of different colours; max as much {G} as the greatest power among one's creatures
 #   NOTES    life+1, life-2 as it resolves; mate+1 the same, with another mutant beside it; once each turn;
+#            after1 an activated ability that makes no mana is printed before it;
 #            pow8 creatures of total power 8 needed; big4 a creature of power 4 needed
 # spell ID COST NOTES     a small letter in COST is that colour or 2 life; life3 also costs 3 life;
 #                         at: it has a target, so it can be aimed at the creature that makes it cost {2} more;
@@ -50,7 +51,7 @@ perm cbef6ad5-717f-4b02-9c62-e5deba407ad1 l 0 : T > R ; T S > RR
 perm 616d6013-24f4-4999-9bf3-5b0764e52fa6 l 0 : T > C ; T S > CC
 perm 8d02b297-97c4-4379-9862-0a462400f66f a 0 : S:c > *
 perm 4d18bcba-a346-445e-a182-6cc30b7e066d a 0 : S:c > CC
-perm c886fa01-bcee-4c73-9c46-2328711fc4f0 c 4 : S:c > R
+perm c886fa01-bcee-4c73-9c46-2328711fc4f0 c 4 : S:c > R after1
 perm c18013e4-0b99-44e3-a2b2-027ace68723a cg 1 : S:g > R
 perm 1861e642-21d5-4232-89f3-b5557f2946c1 l 0 : T > C ; T S:c > BB
 perm 68e1f7e0-a9b3-437f-8086-0c0cb85f2880 a 0 : S:a > CC
@@ -63,7 +64,7 @@ perm 7779525d-080d-4669-bb65-af532bf0983e c 2 : S > RR
 perm 9da50130-3f83-4968-983c-7dcba257cf1b c 1 : T S > BB
 perm fa602f8f-1d80-4f6d-8b8f-d1a1f36037bd cg 2 : T S:og > BR
 perm 784970de-ef8c-4672-b5d0-24a4b0a978a3 ca 4 : S > WUBRG
-perm ddd053ea-5b91-4def-a003-2e297a170d99 e 0 : S > GG
+perm ddd053ea-5b91-4def-a003-2e297a170d99 e 0 : S > GG after1
 perm 3b9bcf88-7304-48c5-bd46-3e37a93967a5 a 0 : T > G ; S > G
 perm 18e7ba0d-88a5-466b-9228-d3f5aae8f83e cv 2 : grant v S > BB
 
@@ -109,7 +110,7 @@ perm 68954295-54e3-4303-a6bc-fc4547a4e3a3 cfd 1 : T > G
 perm 3f3b2c10-21f8-4e13-be83-4ef3fa36e123 cfd 1 : T > G
 perm 4aab6794-506f-413c-91e0-d886e0019dce cfd 1 : T > G
 perm 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5 c 2 : T > G ; T X3 > **
-perm 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93 cd 1 : T X1 > *
+perm 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93 cd 1 : T X1 > * after1
 perm f35aa497-bd0f-4642-8713-820b9f014da5 c 1 : T X1 > R
 perm 3a48541a-240b-4406-945c-1d0d032eca25 cf 2 : T > B
 perm 389a9d46-d3fb-47f0-91cd-f6d487636916 c 2 : T > R

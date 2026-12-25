@@ -503,7 +503,7 @@ fn each(
         }
         t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
         super::sacrifice::record_this_way(t);
-        return Ok(());
+        return super::linked::moved(reg, zone, t);
     }
     // A move or destroy another instruction reads as "this way" collects its own set.
     if matches!(arm, Effect::Move(..) | Effect::Destroy(_)) && t.this_way.read() {

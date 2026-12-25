@@ -121,6 +121,51 @@ impl Exec<'_> {
         chosen.map_or(kept, |c| kept | 1 << c)
     }
 
+    /// Stages a `ONCE`, `END_OF_TURN` step-skip shield row for seat `a`
+    /// (`SHIELD_SKIP_STEP_THIS_TURN`; `b` = `1 + step_id` for untap/upkeep/draw;
+    /// CR 500.11, 614.10, 514.2).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn skip_step_shield<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let (op, [a, b, _]) = (Opcode::Shield, ins.args);
+        let Some(seat) = self.val(routine, a, pc, op)? else {
+            return Ok(());
+        };
+        let seat = Self::seat(g, seat, pc, op)?;
+        let Some(code) = self.val(routine, b, pc, op)? else {
+            return Ok(());
+        };
+        if !(1..=3).contains(&code) {
+            return Err(ExecError::Operand { pc, op });
+        }
+        let step = (code - 1) as u8;
+        let sh = Shield {
+            recipient: u32::from(seat),
+            source: self
+                .ctx
+                .slots
+                .get(Ctx::Source as usize)
+                .copied()
+                .unwrap_or(0),
+            remaining: 1,
+            source_filter: 0,
+            rider: gx_view::repl_index::skip_step::shield_rider(step),
+            bits_controller: self
+                .ctx
+                .slots
+                .get(Ctx::Controller as usize)
+                .map_or(0, |&s| s as u8),
+            flags: shield_flag::ONCE,
+        };
+        self.stage_shield(&*g, &sh, pc)
+    }
+
     /// Stages `ShieldAdd` into the lowest free row not yet claimed in this batch.
     pub(super) fn stage_shield<G: EmitStore + Source + ?Sized>(
         &mut self,

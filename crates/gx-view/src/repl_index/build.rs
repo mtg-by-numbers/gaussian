@@ -593,6 +593,9 @@ fn shield_def_of(
     if routine::form(sh.rider) == routine::SHIELD_GAIN {
         return Some(super::permanent::shield_then(sh));
     }
+    if let Some(step) = skip_step::shield_step(sh.rider) {
+        return Some(skip_step::shield_def(step));
+    }
     Some(shield_def(sh.source_filter))
 }
 

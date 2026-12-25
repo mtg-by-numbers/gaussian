@@ -1,0 +1,76 @@
+# One copy returns a permanent that is not enchanted to its owner. The other attacks, and at end of
+# combat it alone is sacrificed and its controller takes 5 damage.
+scenario a-real-attacker-is-sacrificed-at-end-of-combat-and-damages-its-controller
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Hour" oracle d89075a3-4413-4796-a055-eef51fddb7f3
+def "Stand-in Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Scarf" oracle 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330
+
+[setup]
+card p1 battlefield "Stand-in Hour" as @t
+card p1 battlefield "Stand-in Hour" as @u
+card p3 battlefield "Stand-in Moss Cub" as @x controller p2
+card p2 battlefield "Stand-in Moss Cub" as @y
+card p2 battlefield "Stand-in Scarf" as @s attached @y
+mana p1 {2}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @u
+
+[expect]
+decision p1 choose
+offered target @x
+offered target @s
+offered target @t
+not-offered target @y
+
+[actions]
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x hand
+count p3 hand 1
+tapped @u
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @t p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end-combat
+
+[expect]
+count p1 stack 1
+zone @t battlefield
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t graveyard
+zone @u battlefield
+life p1 35

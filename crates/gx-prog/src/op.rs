@@ -74,25 +74,31 @@ pub const SHIELD_REDIRECT_YOU: u16 = 0x91;
 pub const SHIELD_ONCE_SOURCE_YOU: u16 = 0x92;
 /// `SHIELD` form: `SHIELD_ONCE_SOURCE_ANY` that redirects to the controller (CR 614.9).
 pub const SHIELD_ONCE_SOURCE_ANY_YOU: u16 = 0x93;
+/// `SHIELD` form: single-event (`ONCE`) step-skip shield for seat `a` ending at
+/// cleanup (CR 500.11, 614.10, 514.2); `b` holds `1 + step_id` (1 untap, 2 upkeep, 3 draw).
+pub const SHIELD_SKIP_STEP_THIS_TURN: u16 = 0x94;
 /// `SHIELD` form: `SHIELD_ONCE_SOURCE` whose controller gains the life prevented (CR 615.5).
-pub const SHIELD_ONCE_SOURCE_GAIN: u16 = 0x94;
+pub const SHIELD_ONCE_SOURCE_GAIN: u16 = 0x95;
 /// `SHIELD` form: `SHIELD_ONCE_SOURCE_ANY` whose controller gains the life prevented (CR 615.5).
-pub const SHIELD_ONCE_SOURCE_ANY_GAIN: u16 = 0x95;
+pub const SHIELD_ONCE_SOURCE_ANY_GAIN: u16 = 0x96;
 /// `SHIELD` form: `SHIELD_ONCE_SOURCE` whose controller exiles as many cards from the top of their library (CR 615.5).
-pub const SHIELD_ONCE_SOURCE_EXILE: u16 = 0x96;
+pub const SHIELD_ONCE_SOURCE_EXILE: u16 = 0x97;
 /// `SHIELD` form: `SHIELD_ONCE_SOURCE_ANY` whose controller exiles as many cards from the top of their library (CR 615.5).
-pub const SHIELD_ONCE_SOURCE_ANY_EXILE: u16 = 0x97;
+pub const SHIELD_ONCE_SOURCE_ANY_EXILE: u16 = 0x98;
 /// `SHIELD` form: `SHIELD_ONCE_SOURCE` that redirects to the source's controller (CR 614.9).
-pub const SHIELD_ONCE_SOURCE_BACK: u16 = 0x98;
+pub const SHIELD_ONCE_SOURCE_BACK: u16 = 0x99;
 /// `SHIELD` form: `SHIELD_ONCE_SOURCE_ANY` that redirects to the source's controller (CR 614.9).
-pub const SHIELD_ONCE_SOURCE_ANY_BACK: u16 = 0x99;
+pub const SHIELD_ONCE_SOURCE_ANY_BACK: u16 = 0x9A;
 
 /// Whether `form` stages a `ONCE` shield row keyed to one source of damage.
 pub const fn once_source(form: u16) -> bool {
     matches!(
         form & 0xFF,
-        SHIELD_ONCE_SOURCE | SHIELD_ONCE_SOURCE_ANY | SHIELD_ONCE_SOURCE_YOU
-            ..=SHIELD_ONCE_SOURCE_ANY_BACK
+        SHIELD_ONCE_SOURCE
+            | SHIELD_ONCE_SOURCE_ANY
+            | SHIELD_ONCE_SOURCE_YOU
+            | SHIELD_ONCE_SOURCE_ANY_YOU
+            | SHIELD_ONCE_SOURCE_GAIN..=SHIELD_ONCE_SOURCE_ANY_BACK
     )
 }
 

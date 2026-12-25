@@ -63,6 +63,8 @@ pub struct Ability {
     /// The life is gained only beside another mutant.
     pub mate: bool,
     pub once: bool,
+    /// Activated abilities of other kinds printed right before it.
+    pub after: usize,
     pub when: When,
 }
 
@@ -198,11 +200,13 @@ fn ability(s: &str) -> Ability {
         life: 0,
         mate: false,
         once: false,
+        after: 0,
         when: When::Always,
     };
     for w in words {
         match w {
             "once" => a.once = true,
+            "after1" => a.after = 1,
             "pow8" => a.when = When::TotalPower(8),
             "big4" => a.when = When::OnePower(4),
             _ => {
