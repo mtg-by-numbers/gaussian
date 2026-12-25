@@ -1068,20 +1068,16 @@ fn no_listed_answer_leaves_everything_as_it_was_shard_b() {
     assert!(boards >= STILL_SEEDS.len() * 3 / 4, "{boards} boards played");
 }
 
-/// A graveyard cast short of the cards it exiles (CR 601.2g, 601.2h, 702.138a): three lands and
-/// `{3}{U}`, four other cards, three of them there, and a creature that one source gives up for mana.
-/// Hidden, it is in no list, over a full pool neither: the check has to begin it all the same.
+/// A graveyard cast short of the cards it exiles (CR 601.2g, 601.2h, 702.138a): `{1}{U}` in all and
+/// three other cards, two of them there. One is exiled for the first mana, and two sources that give
+/// themselves up are the others. No list shows such a cast when it is hidden, one over a full pool
+/// neither: the check begins it all the same. This one is hidden, a known finding: the listing's share
+/// of the judge's work ends before the payment is found. Once it is listed, put another here.
 #[test]
 fn a_hidden_graveyard_cast_short_of_cards_is_reported() {
-    const FIELD: &[&str] = &[
-        "8d02b297-97c4-4379-9862-0a462400f66f",
-        "83c8a3a6-2e1a-4e26-8847-6d066f42d906",
-        LAND,
-        LAND,
-        LAND,
-    ];
-    const LAND: &str = "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6";
-    const SPELL: &str = "c023538d-2feb-4af5-a44e-b355a190f081";
+    const EXILES: &str = "9a39ca64-e1a9-42ef-8efd-6aa3edde3d93";
+    const LAND: &str = "29c7f059-2eeb-40f9-8f50-03eba2d0d5e0";
+    const SPELL: &str = "5e1b400f-ec5c-4703-bf30-65bb16bd3ca6";
     let pool = match gx_bench::real_cmdr::link::Pool::load() {
         Ok(p) => p,
         Err(gx_bench::real::Missing::Absent) => {
@@ -1089,21 +1085,21 @@ fn a_hidden_graveyard_cast_short_of_cards_is_reported() {
         }
         Err(e) => panic!("{e:?}"),
     };
-    let board = [FIELD.to_vec(), vec![], vec![LAND, LAND, LAND, SPELL]];
+    let check = |zones: [Vec<_>; 3]| {
+        let mut b = Boards::default();
+        let found = boards::check(&pool, &zones, 20, 3000, &mut b).expect("a board");
+        found.iter().filter(|f| f.kind == "UNDER").map(|f| f.card).collect::<Vec<_>>()
+    };
+    let field = vec![
+        "a3acc388-4015-42e4-88ff-b35a91134d12",
+        "74558981-4226-4961-be33-0af867d0bdf2",
+        EXILES,
+        "f2fcef65-4873-4b1f-a257-b8648097c990",
+    ];
+    assert_eq!(check([field, vec![], vec![LAND, SPELL, LAND]]), [SPELL]);
     // The second creature's trigger waits at the first main phase: no Aura is cast before it has
     // resolved, whatever pays for it (CR 303.1).
-    let waits = [
-        vec!["9a39ca64-e1a9-42ef-8efd-6aa3edde3d93", "36af3c2c-49d7-46ea-ab02-c254b332448e"],
-        vec![],
-        vec!["0a7d6489-b239-4ce8-aea3-7b5d0e436f70", LAND, LAND, LAND],
-    ];
-    let check = |zones: &[Vec<_>; 3], on| {
-        let mut b = Boards::default();
-        let found = gx_state::mutant::with(on, || boards::check(&pool, zones, 20, 3000, &mut b));
-        let found = found.expect("a board").into_iter();
-        found.filter(|f| f.kind == "UNDER").map(|f| f.card).collect::<Vec<_>>()
-    };
-    assert_eq!(check(&board, None), Vec::<&str>::new());
-    assert_eq!(check(&waits, None), Vec::<&str>::new());
-    assert_eq!(check(&board, Some("escape-short-count-ends-it")), [SPELL]);
+    let waits = vec![EXILES, "36af3c2c-49d7-46ea-ab02-c254b332448e"];
+    let aura = "0a7d6489-b239-4ce8-aea3-7b5d0e436f70";
+    assert_eq!(check([waits, vec![], vec![aura, LAND, LAND, LAND]]), Vec::<&str>::new());
 }
