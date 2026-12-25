@@ -235,14 +235,19 @@ one-sided; the baseline is owner-review only, `--refresh` writes a new one; a ro
 small re-pins cannot add up past the limit; `gate.mode = "report"`
 passes while the baseline is stale; without valgrind it skips locally, never in CI).
 
-**Scheduled report (`report.yml`).** Every 3 hours on main, `tools/static/report.sh` runs three
-report-only jobs sequentially (9-minute inner deadline each): `mutants` (at most 12, spread evenly over
-the last 3 hours of changes; it prints how many the changes hold), `advisories`, and `checkers` (`gx-template` relations, the `offers` dead-end
-check, and the Commander views check: one summary line each, a `NEW` line for any finding absent
-from the previous run's `checkers` artifact, and a counted `SKIP` when card data is missing). The
-checkers build in Cargo's `fast` profile (no fat LTO). Running next to nothing turns a job and the run
-red (#6579): under 25% of the sampled mutants tested, a missing binary, or 0 checker steps ran.
-Findings never do. Line coverage is measured by `pins.yml` ([25](25-coverage.md)).
+**Scheduled report (`report.yml`).** Every 3 hours on main, `tools/static/report.sh` runs
+sequentially (holding one runner at a time, every job capped at 10 minutes, keeping Cargo's `target/`
+across runs): `mutants` (two sequential 6-mutant shards over the last 3 hours
+of core changes, merged by `mutants-summary` into the `mutants-summary` artifact), `advisories`,
+`checkers-build` (builds `gx-template`, `offers` and `gx-bench` in Cargo's `fast` profile with
+`CARGO_INCREMENTAL=0` for sccache and `RUST_MIN_STACK=33554432` to avoid an LLVM `ScalarEvolution`
+stack overflow on `gx-scenario`, and uploads the binaries), and `checkers` (downloads those binaries
+and runs `gx-template` relations, the `offers` dead-end check, and the Commander views check: one
+summary line each, a `NEW` line for any finding absent from the previous run's `checkers` artifact, and
+a counted `SKIP` when card data is missing). Running next to nothing turns a job and the run red
+(#6579): under 25% of a mutant shard tested, a missing
+binary, or 0 checker steps ran. Findings never do. Line coverage is measured by `pins.yml`
+([25](25-coverage.md)).
 
 **Fast, wide check (`widecheck.yml`).** On a non-draft pull request to main from this repository whose
 diff touches what `play` is built from (the paths `tools/ci/benched.py` names), on the report pool,

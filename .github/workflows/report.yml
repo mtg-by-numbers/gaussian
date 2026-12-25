@@ -1,12 +1,12 @@
 # Report-only static checks (tools/static/report.sh): mutants over the code main changed in the last three
-# hours, dependency advisories and the checkers. Findings print and never fail, and these jobs are not
-# required checks; the `gate` job (gate.yml) is. What fails a job and the run's conclusion is running next to
-# nothing (#6579): under 25% of the mutants tested, a checker's binary missing, 0 checker steps ran. Line
-# coverage is measured by `pins.yml` (its `coverage` job); the one here was stopped at its deadline in every
-# run. Each part is its own job, capped at 10 minutes (owner rule 11-30) and under a 9-minute inner deadline,
-# so a slow part ends with a message, not a kill. The jobs run one after another, so the report holds one
-# runner at a time. The workflow runs every three hours on main and on demand, one run at a time; a newer
-# run waits and none is cancelled.
+# hours (two shards of 6, one after the other, sharing the runner's kept Cargo target), dependency
+# advisories, and the checkers (built in `checkers-build`, run in `checkers`). Findings print and never
+# fail, and these jobs are not required checks; the `gate` job (gate.yml) is. What fails a job and the run's
+# conclusion is running next to nothing (#6579): under 25% of a mutant shard tested, a missing checker
+# binary, or 0 checker steps ran. Line coverage is measured by `pins.yml` (its `coverage` job), not here.
+# Each job is capped at 10 minutes (owner rule 11-30). The jobs run one after another, so the report holds
+# one runner at a time. The workflow runs every three hours on main and on demand, one run at a time; a
+# newer run waits and none is cancelled.
 name: report
 
 on:
@@ -22,15 +22,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # No continue-on-error: under 25% of the mutants tested turns the run red (#6579). Survivors never do.
+  # No continue-on-error: under 25% of the shard tested turns the run red (#6579). Survivors never do.
+  # Two sequential shards of up to 6 mutants each (`max-parallel: 1`: one runner at a time), sharing the
+  # kept Cargo target and sccache so each shard completes well inside the 10-minute cap.
   mutants:
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        shard: [0, 1]
     steps:
+      - name: set the Cargo target directory aside
+        run: |
+          c="$RUNNER_WORKSPACE/.gx-cache"; mkdir -p "$c"
+          if [ -d "$GITHUB_WORKSPACE/target" ]; then rm -rf "$c/target"; mv "$GITHUB_WORKSPACE/target" "$c/target"; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: put the Cargo target directory back
+        run: |
+          c="$RUNNER_WORKSPACE/.gx-cache/target"
+          if [ -d "$c" ] && [ "$(du -sm "$c" | cut -f1)" -gt 30720 ]; then
+            echo "target/ is over 30 GB: removing it"
+            rm -rf "$c"
+          fi
+          if [ -d "$c" ]; then rm -rf target; mv "$c" target; fi
       # The gate's pinned Python and Node (tools/toolchain.toml).
       - name: toolchain
         run: tools/toolchain.sh fetch
@@ -43,11 +62,43 @@ jobs:
           eval "$(tools/toolchain.sh env)"
           BASE=$(git rev-list -1 --before='3 hours ago' HEAD)
           export BASE=${BASE:-HEAD~1}
-          # 12: a mutant takes one to two minutes and runs tested 3 to 19 in their 8 minutes. The rest of a
-          # bigger sample, the last files of the change, would never be tested.
-          export REPORT_IN_PLACE=1 MUTANTS_MAX=12
+          # 6 per shard across 2 sequential shards (12 total): on a kept target each gx-core mutant takes
+          # ~60-85 s, so 6 fit cleanly inside the 8-minute inner deadline without cutting off mid-shard.
+          export REPORT_IN_PLACE=1 CARGO_INCREMENTAL=0 MUTANTS_MAX=6 MUTANTS_SHARD_INDEX=${{ matrix.shard }}
           timeout --signal=TERM --kill-after=20 540 tools/static/report.sh mutants
-      # The pins evidence job sums the day's summaries (#2940); a deadline stop still carries `status=`.
+      - name: upload the shard summary
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutants-summary-${{ matrix.shard }}
+          path: target/static-report/mutants-summary.txt
+          if-no-files-found: ignore
+          retention-days: 1
+      - name: remove mutation scratch copies
+        if: always()
+        run: rm -rf target/mutants-scratch
+
+  # Joins the mutant shards' summaries into the one `mutants-summary` artifact that pins.yml reads (#2940).
+  mutants-summary:
+    needs: mutants
+    if: ${{ always() && !cancelled() }}
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: download shard summaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutants-summary-*
+          path: target/static-report/shards
+      - name: merge shard summaries
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          python3 -I tools/static/mutants_report.py --merge target/static-report/shards/*/mutants-summary.txt --merge-out target/static-report/mutants-summary.txt
       - name: upload the mutants summary
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -56,13 +107,10 @@ jobs:
           path: target/static-report/mutants-summary.txt
           if-no-files-found: ignore
           retention-days: 3
-      - name: remove mutation scratch copies
-        if: always()
-        run: rm -rf target/mutants-scratch
 
   advisories:
-    needs: mutants
-    if: ${{ !cancelled() }}
+    needs: mutants-summary
+    if: ${{ always() && !cancelled() }}
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
     timeout-minutes: 10
     continue-on-error: true
@@ -78,9 +126,51 @@ jobs:
           eval "$(tools/toolchain.sh env)"
           timeout --signal=TERM --kill-after=20 540 tools/static/report.sh advisories || { rc=$?; case $rc in 124|137|143) echo "report: advisories stopped at the 9-minute deadline (report-only)" ;; *) echo "report: advisories failed, exit $rc (report-only)" ;; esac; }
 
+  # No continue-on-error: a build that leaves any checker binary missing turns the run red (#6579).
+  # Own job with kept Cargo target and sccache so `checkers` spends its whole 10-minute budget running checks.
+  checkers-build:
+    needs: advisories
+    if: ${{ always() && !cancelled() }}
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10
+    steps:
+      - name: set the Cargo target directory aside
+        run: |
+          c="$RUNNER_WORKSPACE/.gx-cache"; mkdir -p "$c"
+          if [ -d "$GITHUB_WORKSPACE/target" ]; then rm -rf "$c/target"; mv "$GITHUB_WORKSPACE/target" "$c/target"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: put the Cargo target directory back
+        run: |
+          c="$RUNNER_WORKSPACE/.gx-cache/target"
+          if [ -d "$c" ] && [ "$(du -sm "$c" | cut -f1)" -gt 30720 ]; then
+            echo "target/ is over 30 GB: removing it"
+            rm -rf "$c"
+          fi
+          if [ -d "$c" ]; then rm -rf target; mv "$c" target; fi
+      # The gate's pinned Python and Node (tools/toolchain.toml).
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      # The `fast` profile (no fat LTO), with CARGO_INCREMENTAL=0 (for sccache) and RUST_MIN_STACK=33554432
+      # (avoids LLVM ScalarEvolution stack overflow on gx-scenario). A binary still missing fails the step.
+      - name: build
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          tools/static/report.sh checkers-build
+      - name: upload the checker binaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checkers-bins
+          path: |
+            target/fast/gx-template
+            target/fast/offers
+            target/fast/gx-bench
+          retention-days: 1
+
   # No continue-on-error: a job that ran nothing turns the run red (#6579). Findings print and never fail.
   checkers:
-    needs: advisories
+    needs: checkers-build
     if: ${{ !cancelled() }}
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
     timeout-minutes: 10
@@ -98,6 +188,13 @@ jobs:
       - name: card data
         run: |
           tools/cards/fetch.sh || echo "::warning title=card data missing::tools/cards/fetch.sh failed: the checkers that need it print SKIP."
+      - name: download the checker binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checkers-bins
+          path: target/fast
+      - name: mark checker binaries executable
+        run: chmod +x target/fast/gx-template target/fast/offers target/fast/gx-bench || true
       # The newest earlier run's `checkers` artifact: what a NEW line is measured against. None found is
       # printed, and every finding is then NEW.
       - name: last run's artifact
@@ -110,12 +207,6 @@ jobs:
             if gh run download "$id" -n checkers -D target/static-report/previous 2>/dev/null; then echo "checkers: compared with run $id"; exit 0; fi
           done
           echo "checkers: no earlier artifact found; every finding is NEW"
-      # The `fast` profile (no fat LTO): about 90 s cold under its 240 s deadline, where the release build
-      # was stopped at it in 8 of 8 runs and left no binary. A binary still missing fails the step.
-      - name: build
-        run: |
-          eval "$(tools/toolchain.sh env)"
-          tools/static/report.sh checkers-build
       # Each step runs and reports even after a red one; a missing binary fails it.
       - name: relations
         if: ${{ !cancelled() }}
