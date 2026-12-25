@@ -1,5 +1,5 @@
-# CR 707.10, 601.2a: a copy of a spell put onto the stack was not cast, so it
-# does not pass "if this spell was cast from anywhere other than your hand".
+# CR 707.10, 601.2a: a copy of a spell put onto the stack was not cast, so a test
+# for a cast from some zone that is not the hand does not hold for it.
 # p1 casts the real sorcery (Oracle id 9c45682f-48b5-4e58-9277-ff4211f389ae)
 # from hand and copies it on the stack with a real copy instant (Oracle id
 # a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca). The copy resolves first and creates
