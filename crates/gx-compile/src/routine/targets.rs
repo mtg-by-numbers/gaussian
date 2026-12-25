@@ -37,6 +37,8 @@ pub(super) struct Seen {
     pub(super) moved: u8,
     /// Bit mask of effect indexes `k` read as `ObjSet::Moved*` / `MovedBefore`.
     pub(super) this_way: u8,
+    /// Bit `k` set: the group effect `k` acted on is read (`ObjSet::Affected`).
+    affected: u8,
     /// Bit mask of effect indexes `k` read as `ObjSet::MovedBefore(k, _)` (LKI capture).
     pub(super) this_way_lki: u8,
     /// Bit mask of effect indexes `i` read as `Expr::Performed(i)`.
@@ -121,6 +123,13 @@ pub(super) fn reads_back(list: &[Effect]) -> Vec<(Value, bool)> {
     seen.back
 }
 
+/// Whether `list` holds an instruction that can move cards (`look_back`).
+pub(super) fn stirs(list: &[Effect]) -> bool {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.stirred
+}
+
 /// The one walk of `b`'s own effects (`asof::Plan::of`).
 pub(super) fn walk(b: &Body) -> Seen {
     let mut seen = Seen::default();
@@ -197,6 +206,13 @@ pub(super) fn reads_event_group(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.event_group
+}
+
+/// Bit mask of the effect indexes `k` whose group `list` reads (`ObjSet::Affected`, CR 608.2c).
+pub(super) fn affected(list: &[Effect]) -> u8 {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.affected
 }
 
 /// Bit mask of cost part indexes `k` the body reads as an object's power
@@ -352,6 +368,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         ObjSet::EventGroup => seen.event_group = true,
         ObjSet::Held => seen.outer = true,
         ObjSet::Created(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
+        ObjSet::Affected(k) => seen.affected |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::MovedWhere(k, f) => {
             seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0);
@@ -375,6 +392,24 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
         Recipient::Objects(s) | Recipient::Live(s) => obj_set(s, seen),
         Recipient::Players(p) => player_set(p, seen),
         Recipient::AttackedBy(o) => obj_ref(*o, seen),
+    }
+}
+
+/// An object whose information is read: a target's as it last was (CR 608.2h).
+fn obj_info(o: ObjRef, seen: &mut Seen) {
+    obj_ref(o, seen);
+    if let ObjRef::Target(i) = o {
+        note_info(i, seen);
+    }
+}
+
+/// The set a total, a greatest or a number of kinds reads: a total over targets
+/// reads each as it last was (CR 608.2h).
+fn folded(s: &ObjSet, seen: &mut Seen) {
+    obj_set(s, seen);
+    if let ObjSet::Union(arms) = s {
+        let at = super::target_sum::places(arms).unwrap_or_default();
+        at.iter().for_each(|&i| note_info(i, seen));
     }
 }
 
@@ -465,13 +500,14 @@ fn value(v: &Value, seen: &mut Seen) {
                 value(a, seen);
                 value(b, seen);
             }
-            Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
+            Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => folded(s, seen),
+            Expr::ManaSymbols(_, s) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::OpponentsAttacked(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
-            // CR 903.4: the activator's identity, which reads no target.
-            Expr::IdentityColours(_) => {}
-            Expr::EventAmount
+            Expr::IdentityColours(_)
+            | Expr::EventAmount
+            | Expr::RollDie(_)
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
@@ -498,10 +534,7 @@ fn value(v: &Value, seen: &mut Seen) {
                 }
             }
             Expr::ManaSpent(o, _) | Expr::ManaSpentColours(o) | Expr::ManaSpentMaxColour(o) => {
-                obj_ref(*o, seen);
-                if let ObjRef::Target(i) = *o {
-                    note_info(i, seen);
-                }
+                obj_info(*o, seen);
             }
             Expr::Of(p, o) => match *o {
                 // CR 400.7j, 608.2h: the power, toughness or mana value of
@@ -521,12 +554,7 @@ fn value(v: &Value, seen: &mut Seen) {
                         seen.paid_other = true;
                     }
                 }
-                o => {
-                    obj_ref(o, seen);
-                    if let ObjRef::Target(i) = o {
-                        note_info(i, seen);
-                    }
-                }
+                o => obj_info(o, seen),
             },
         },
     }
@@ -563,7 +591,8 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::Kicked
         | Cond::KickedWith(_)
         | Cond::GiftPromised
-        | Cond::SpellCastFrom(_) => {}
+        | Cond::SpellCastFrom(_)
+        | Cond::SpellCastFromCaster(_) => {}
         // Seam M1-IR2 (M1L-17, M1L-22).
         Cond::OpponentHasMore(m) => measure(m, seen),
         Cond::Monarch(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
@@ -572,6 +601,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::SubjectCounters(..)
         | Cond::DayNight(_)
         | Cond::FlipWon => {}
+        Cond::FlipWonBy(p) => player_ref(*p, seen),
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
         Cond::DuringStep(_) => {}
@@ -638,9 +668,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::TapAnyNumber { set: s, .. }
         | Effect::PutWithCounter { set: s, .. }
         | Effect::Reveal(s) => obj_set(s, seen),
-        Effect::ReselectAttack(o) | Effect::Explore(o) | Effect::BecomeBlocked(o) => {
-            obj_ref(*o, seen)
-        }
+        Effect::ReselectAttack(o)
+        | Effect::Explore(o)
+        | Effect::BecomeBlocked(o)
+        | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),
         Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
             obj_set(on, seen);
             value(count, seen);

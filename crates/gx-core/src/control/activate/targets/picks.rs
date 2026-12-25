@@ -62,14 +62,17 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     } else {
         i
     };
-    // D6: an open run full with a candidate left stalls, as a spell's does.
-    if i >= r.total
-        && let Some(ab) = super::super::frame_ability(cx, f)
-    {
-        let o = stack_obj(cx, f);
-        run::fits(cx, (o, &ab.effect, true), &r, i)?;
+    if i < r.total {
+        return Ok(true);
     }
-    Ok(i < r.total)
+    // CR 601.2c: an open run full with a candidate left grows, as a spell's does.
+    let Some(ab) = super::super::frame_ability(cx, f) else {
+        return Ok(false);
+    };
+    let at = f.at as usize;
+    let by = (cx.read(at + SEAT, 1) as u8, cx.read(at + OBJ, 4) as u32);
+    let o = stack_obj(cx, f);
+    run::grows(cx, (o, &ab.effect, true), (&r, i), by)
 }
 
 /// The frame's pick, when its decision is one.

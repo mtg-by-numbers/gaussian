@@ -398,6 +398,7 @@ pub(crate) fn scope(s: &IrScope, st: &Subtypes, rules_only: bool) -> Result<Scop
         }
         IrScope::Objects(ObjSet::EventGroup) => return Err(atom("event group")),
         IrScope::Objects(ObjSet::Created(_)) => return Err(atom("created objects")),
+        IrScope::Objects(ObjSet::Affected(_)) => return Err(atom("affected objects")),
         IrScope::Objects(ObjSet::ChosenUpTo(_)) => return Err(atom("chosen objects")),
         // CHUNK-m1thisway (seam M1-IR2): objects an effect moved are no scope.
         IrScope::Objects(ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::MovedBefore(..))

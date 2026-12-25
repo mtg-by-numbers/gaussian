@@ -9,7 +9,7 @@
 //! be needed twice, or all sources together make too little, the count was right. A yes lists
 //! the play; a no, or no answer, changes nothing.
 
-use super::super::activate::question::fall;
+use super::super::activate::question::{fall, freed};
 use super::super::{activate, cast};
 use super::listing::Purse;
 use super::*;
@@ -27,6 +27,8 @@ pub(in crate::control) fn worth(met: &activate::Met) -> bool {
 /// one is on the judge is not asked, so that its scenario still tests the walk.
 #[cfg(debug_assertions)]
 const WALK: &[&str] = &[
+    "autopay-sacrifices-before-the-tap",
+    "autopay-spends-an-object-for-any-type",
     "cast-cost-leg-asks-one-walk",
     "coupled-bundle-of-many-skipped",
     "coupled-bundle-pair-first-only",
@@ -311,6 +313,18 @@ fn yes(a: Result<Asked, Skip>, purse: &mut Purse) -> bool {
     !unasked() && a.is_ok_and(|a| lists(purse.says(a.as_asked())))
 }
 
+/// Whether the judge says that what `read` finds can be paid once a permanent whose effect stops mana is
+/// given up for some ([`freed`]).
+fn once_freed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    purse: &mut Purse,
+    mut read: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>) -> Result<Asked, Skip>,
+) -> bool {
+    let mut first = || freed::first(cx, seat, purse, |cx| read(cx).map(Asked::as_asked));
+    !unasked() && first().is_ok_and(|f| f.is_some())
+}
+
 fn unasked() -> bool {
     // Engine point (wrong): what one walk does not count cannot be paid.
     gx_state::mutant::on("listing-judge-unasked") || stands_down()
@@ -346,12 +360,15 @@ pub(in crate::control) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         return false;
     };
     // A spell with `{X}` is asked about at that total only.
-    let (mut amount, mut rest) = (false, [None; 2]);
+    let (mut amount, mut rest, mut totals) = (false, [None; 2], [None; 2]);
     let mut said = (0..if at.is_some() { 1 } else { 2 }).any(|way| {
         purse.another_way();
         let a = super::listed::cast(cx, seat, ((slot, face), way), (board.moved(), at.is_some()));
         amount |= a.as_ref().is_ok_and(Asked::leaves_yard);
         let a = a.map(|a| at.map_or(a, |t| a.at_total(*t)).as_asked());
+        if let Some(t) = totals.get_mut(usize::from(way)) {
+            *t = a.as_ref().ok().map(|a| a.q.total);
+        }
         let Some(a) = a.ok().filter(|_| !unasked()) else {
             return false;
         };
@@ -373,6 +390,14 @@ pub(in crate::control) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         });
         said = first.is_ok_and(|f| f.is_some());
     }
+    // The total is locked before a permanent is given up (CR 601.2f).
+    said = said
+        || totals.into_iter().flatten().zip(0..).any(|(t, way)| {
+            once_freed(cx, seat, &mut purse, |cx| {
+                let a = super::listed::cast(cx, seat, ((slot, face), way), (true, true));
+                a.map(|a| a.at_total(t))
+            })
+        });
     cx.env.judge.keep(q, said);
     said
 }
@@ -406,7 +431,15 @@ pub(in crate::control) fn alternative<
     }
     let a = super::listed::alternative(cx, seat, (slot, face));
     let a = a.map(|a| at.map_or(a, |t| a.at_total(*t)));
-    let said = Purse::new(cx, seat).is_ok_and(|mut purse| yes(a, &mut purse));
+    let said = Purse::new(cx, seat).is_ok_and(|mut purse| {
+        yes(a, &mut purse)
+            || a.is_ok_and(|a| {
+                once_freed(cx, seat, &mut purse, |cx| {
+                    let b = super::listed::alternative(cx, seat, (slot, face));
+                    b.map(|b| b.at_total(a.q.total))
+                })
+            })
+    });
     cx.env.judge.keep(q, said);
     said
 }
@@ -484,6 +517,7 @@ pub(in crate::control) fn from_yard<
         )
     };
     let amount = a.as_ref().is_ok_and(Asked::leaves_yard);
+    let total = a.as_ref().ok().map(|&a| at_total(a).q.total);
     let mut said = yes(a.map(at_total), &mut purse);
     // The graveyard is counted once the card has left it, and a card discarded for mana can raise the
     // count, as for [`cast`].
@@ -500,6 +534,12 @@ pub(in crate::control) fn from_yard<
             first.is_ok_and(|f| f.is_some())
         };
     }
+    said = said
+        || total.is_some_and(|t| {
+            once_freed(cx, seat, &mut purse, |cx| {
+                super::listed::yard(cx, seat, id).map(|a| a.at_total(t))
+            })
+        });
     cx.env.judge.keep(q, said);
     said
 }
@@ -581,7 +621,7 @@ impl Announced {
         }
         // Where that used up what one question may cost, no count and no discard is tried.
         if !amount {
-            return false;
+            return self.once_freed(cx, total, &mut one);
         }
         let had = if self.lone {
             one
@@ -603,7 +643,20 @@ impl Announced {
             // What is dearer than a total that can be paid is worth less of a search.
             self.purse = self.purse.at_most_quarter();
         }
-        said
+        said || self.once_freed(cx, total, &mut left)
+    }
+
+    /// Whether it can be paid at `total` once a permanent is given up ([`once_freed`]).
+    fn once_freed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        total: Pips,
+        purse: &mut Purse,
+    ) -> bool {
+        let (who, cost) = (self.who, (total, self.admit));
+        once_freed(cx, who.1, purse, |cx| {
+            super::listed::announced(cx, who, cost, false)
+        })
     }
 
     /// The payment with a count of the graveyard as it is (`k` 0), or after discard `k`; `None` where
@@ -655,7 +708,14 @@ pub(in crate::control) fn activation<
 ) -> bool {
     let c = code(class::ACTIVATE, activate::operand(slot, i));
     let a = play(cx, seat, c, 0);
-    Purse::new(cx, seat).is_ok_and(|mut purse| yes(a, &mut purse))
+    Purse::new(cx, seat).is_ok_and(|mut purse| {
+        yes(a, &mut purse)
+            || a.is_ok_and(|a| {
+                once_freed(cx, seat, &mut purse, |cx| {
+                    play(cx, seat, c, 0).map(|b| b.at_total(a.q.total))
+                })
+            })
+    })
 }
 
 /// For the cast in frame `f` of `seat`, being announced: whether a total can surely not be paid (CR

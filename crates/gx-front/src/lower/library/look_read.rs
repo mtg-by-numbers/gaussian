@@ -391,7 +391,8 @@ fn counted(n: &Value) -> bool {
 }
 
 /// "Put them back in any order": no take, the looked-at cards all go to the
-/// top or the bottom in the looker's order (CR 401.4).
+/// top or the bottom in the looker's order (CR 401.4). The library is yours, or
+/// for a look with no reveal another player's (CR 701.20e).
 fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64) -> Read {
     let whole = field(a, "objects");
     // The looked-at cards still in the library: the only ones the put-back
@@ -405,16 +406,24 @@ fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64)
     let end = field(a, "end").str();
     let ok = in_library
         && is_you(field(a, "chooser"))
-        && is_you(field(a, "library_owner"))
+        && field(a, "library_owner") == owner
         && field(a, "order").str() == Some("Chosen")
         && kind(whole) == Some("Observed")
         && args(whole).int() == Some(r0);
     let rest = match end {
+        // The wrong engine of `LookedAtCardsStay`: they are left in the order they were in.
+        Some("Top") if crate::toggle::on("looked-at-cards-stay") => "Stay",
         Some("Top") => "Top",
         Some("Bottom") => "BottomChosen",
         _ => "",
     };
-    let part = if !is_you(owner) || (head == "LookAt" && !is_you(field(h, "player"))) {
+    let (look, other) = (head == "LookAt", !is_you(owner));
+    let who = if look {
+        is_you(field(h, "player"))
+    } else {
+        !other
+    };
+    let part = if !who {
         Some("who")
     } else if !counted(n) {
         Some("count")
@@ -431,14 +440,17 @@ fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64)
         ("n", cast_x(n)),
         ("pick", Value::Null),
         ("take", Value::Int(0)),
-        ("reveal", Value::Bool(head == "Reveal")),
+        ("reveal", Value::Bool(!look)),
         ("to", s("Hand")),
         ("tapped", Value::Bool(false)),
         ("rest", s(rest)),
         ("permanent", Value::Bool(false)),
     ];
-    if head == "Reveal" {
+    if !look {
         out.push(("reveal_all", Value::Bool(true)));
+    }
+    if other {
+        out.push(("library", owner.clone()));
     }
     (2, Ok(out))
 }

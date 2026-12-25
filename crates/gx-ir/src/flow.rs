@@ -168,6 +168,19 @@ pub enum Cond {
     /// player", with the player a loop binds. Read as the instruction runs; false
     /// when the source is attached to no player.
     AttacksEnchanted(PlayerRef),
+    // SIGN: gx-a4e7 #7333, appended
+    /// The player flips a coin, calling heads, and wins the flip (CR 705.2):
+    /// flipped as the condition is tested, so once per test. Used when the
+    /// flipper is not the ability's controller (`Cond::FlipWon` is kept for
+    /// the controller so existing programs stay unchanged).
+    FlipWonBy(PlayerRef),
+    // SIGN: gx-a4e7 #7326, appended
+    /// The spell the trigger event names was cast from its caster's zone
+    /// (hand, graveyard, or library; CR 601.2a, 603.2, 108.3): both the cast
+    /// zone and that the spell's owner is its caster (its controller on the
+    /// stack). Wrapped in [`Cond::OnEvent`], optionally under [`Cond::Not`]
+    /// for "from anywhere other than its caster's hand".
+    SpellCastFromCaster(Zone),
 }
 
 /// The game's day and night designation (CR 732.1).

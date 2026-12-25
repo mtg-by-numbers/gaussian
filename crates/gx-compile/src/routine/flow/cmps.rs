@@ -59,6 +59,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::AltCostPaid => "AltCostPaid",
         C::SourceCast(_) => "SourceCast",
         C::SpellCastFrom(_) => "SpellCastFrom",
+        C::SpellCastFromCaster(_) => "SpellCastFromCaster",
         C::Renowned => "Renowned",
         C::DefenderHasMostLife => "DefenderHasMostLife",
         C::DefenderCount(..) => "DefenderCount",
@@ -66,6 +67,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::AttacksEnchanted(_) => "AttacksEnchanted",
         C::DayNight(_) => "DayNight",
         C::FlipWon => "FlipWon",
+        C::FlipWonBy(_) => "FlipWonBy",
         C::TributeNotPaid => "TributeNotPaid",
     };
     Err(format!("engine:intervening if {name}"))
@@ -115,11 +117,12 @@ pub(super) fn early(
     k: &C,
     on: Option<gx_prog::spell::On>,
 ) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
-    // CR 601.2a, 603.2: the zone the event's spell was cast from.
+    // CR 601.2a, 603.2, 108.3: the zone the event's spell was cast from
+    // (optionally requiring the caster to own the card, and/or negated).
     if let C::OnEvent(x) = k
-        && let C::SpellCastFrom(z) = &**x
+        && let Some(cond) = super::row::cast::event_row_of(x)
     {
-        return Ok(Some(super::row::cast::event_row(*z)));
+        return Ok(Some(cond));
     }
     // CR 603.2, 726.2: "while you're the monarch" is a condition of the event
     // itself: the monarch row test, with no re-test on resolution.
@@ -172,8 +175,28 @@ pub(super) fn retest(
 /// "If you win the flip" (CR 705.2): `FLIP rF, ctx.controller`, then 1 in a
 /// register when the controller, calling heads, wins (heads is 0).
 pub(super) fn flip_won(t: &mut super::Text<'_>) -> Result<String, Refusal> {
+    flip_won_seat("ctx.controller", t)
+}
+
+/// "If `p` wins the flip" (CR 705.2): `FLIP rF, seat`, then 1 in a register
+/// when `p`, calling heads, wins (heads is 0).
+pub(super) fn flip_won_by(
+    p: &gx_ir::filter::PlayerRef,
+    t: &mut super::Text<'_>,
+) -> Result<String, Refusal> {
+    // Scoped wrong compile (CR 705.2): flips for the ability's controller
+    // instead of the named player.
+    let seat = if crate::toggle::on("flip-by-reads-controller") {
+        "ctx.controller".to_owned()
+    } else {
+        super::super::player(p, t)?
+    };
+    flip_won_seat(&seat, t)
+}
+
+fn flip_won_seat(seat: &str, t: &mut super::Text<'_>) -> Result<String, Refusal> {
     let (f, d) = (t.reg()?, t.reg()?);
-    t.lines.push(format!("FLIP r{f}, ctx.controller"));
+    t.lines.push(format!("FLIP r{f}, {seat}"));
     // Scoped wrong compiles (CR 705.2): tails wins, or every flip does.
     let want = u8::from(crate::toggle::on("flip-tails-wins"));
     if crate::toggle::on("flip-always-won") {

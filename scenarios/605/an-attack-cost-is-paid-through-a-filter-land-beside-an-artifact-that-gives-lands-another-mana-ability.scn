@@ -1,0 +1,35 @@
+# The payment of an attack cost of two mana is found in the same way as that of a cycling cost: a blue
+# basic land pays for the ability of a land that turns one mana into two, beside an artifact that gives
+# lands another ability for some spells only (CR 508.1i, 601.2g, 605.3a). Automatic payment asks nothing.
+scenario an-attack-cost-is-paid-through-a-filter-land-beside-an-artifact-that-gives-lands-another-mana-ability
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana oracle
+def "Plain Rusher" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Toll Wall" oracle e828b189-0e8f-43b8-b909-4c23e742e028
+def "Pair Land" oracle 62c15af0-40e1-407d-b056-7a3d909e3fdb
+def "Land Lute" oracle 9263287d-f782-4318-9ab8-e2e5f8107f5e
+def "Blue Lot" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Plain Rusher" as @a
+card p1 battlefield "Pair Land" as @pair
+card p1 battlefield "Blue Lot" as @lot
+card p1 battlefield "Land Lute" as @lute
+card p2 battlefield "Toll Wall"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+
+[expect]
+attacking @a
+tapped @pair
+tapped @lot

@@ -32,7 +32,6 @@ use crate::statics::{Op, PartRow, Scope};
 use crate::toggle;
 use gx_ir::cda::{Cda, CdaChange, Mode, Types};
 use gx_ir::filter::{CardType, Colour};
-use gx_ir::value::Value;
 use gx_prog::filter::ALL_CREATURE_TYPES;
 
 /// The bits of a counted size's `arg` ([`crate::count`]): a hand size and the
@@ -249,62 +248,45 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
 /// count` unless the ability is a characteristic-defining one over its own
 /// source and the count is one of the two shapes the walk reads.
 fn count_part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
-    let (v, power_only) = match &x.change {
-        CdaChange::SetBasePtCount(v) => (v, false),
-        CdaChange::SetPowerCount(v) => (v, true),
-        // CR 604.3, 208.2a: an `N/*` card's CDA defines its toughness alone.
-        CdaChange::SetToughnessCount(v) => {
-            return match count_arg(v, st) {
-                Some((arg, ext)) if x.cda && sc.self_only => Ok(PartRow {
-                    ext,
-                    op: if toggle::on("cda-toughness-count-sets-power") {
-                        Op::SetPowerCount(arg)
-                    } else {
-                        Op::SetToughnessCount(arg)
-                    },
-                    scope: *sc,
-                }),
-                Some(_) => Err("engine:cda count".into()),
-                None => Err(crate::count::refusal(v)),
-            };
-        }
+    let (v, sides, op) = match &x.change {
+        CdaChange::SetBasePtCount(v) => (
+            v,
+            (true, true),
+            if toggle::on("cda-size-as-modifier") {
+                Op::ModPtCount as fn(u64) -> Op
+            } else {
+                Op::SetPtCount
+            },
+        ),
+        CdaChange::SetPowerCount(v) => (
+            v,
+            (true, false),
+            if toggle::on("cda-power-count-sets-toughness") {
+                Op::SetPtCount as fn(u64) -> Op
+            } else {
+                Op::SetPowerCount
+            },
+        ),
+        CdaChange::SetToughnessCount(v) => (
+            v,
+            (false, true),
+            if toggle::on("cda-toughness-count-sets-power") {
+                Op::SetPowerCount as fn(u64) -> Op
+            } else {
+                Op::SetToughnessCount
+            },
+        ),
         _ => return Err("engine:cda count".into()),
     };
-    match count_arg(v, st) {
-        // CR 604.3, 208.2a: a `*/N` card's CDA defines its power alone.
-        Some((arg, ext)) if x.cda && sc.self_only && power_only => Ok(PartRow {
-            ext,
-            op: if toggle::on("cda-power-count-sets-toughness") {
-                Op::SetPtCount(arg)
-            } else {
-                Op::SetPowerCount(arg)
-            },
-            scope: *sc,
-        }),
+    match crate::count::size_arg_scaled(v, st, sides) {
         Some((arg, ext)) if x.cda && sc.self_only => Ok(PartRow {
             ext,
-            op: if toggle::on("cda-size-as-modifier") {
-                Op::ModPtCount(arg)
-            } else {
-                Op::SetPtCount(arg)
-            },
+            op: op(arg),
             scope: *sc,
         }),
-        // The count is packable but the part is not a source's own
-        // characteristic-defining one (CR 604.3a).
         Some(_) => Err("engine:cda count".into()),
         None => Err(crate::count::refusal(v)),
     }
-}
-
-/// The `arg` of a counted size ([`Op::SetPtCount`]): the card types, the
-/// relation and the subtype of the objects the count reads, or
-/// [`COUNT_HAND`] for a count of the ability controller's hand, or
-/// [`COUNT_PLUS_YARD`] for a battlefield count plus a graveyard count of one
-/// quality (CR 107.1a), or [`COUNT_YARD`] for a graveyard count alone. `None`
-/// for a count of any other shape (`engine:cda count`).
-fn count_arg(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
-    crate::count::size_arg(v, st)
 }
 
 /// Layer-4 ordering class (CR 205.1a, 205.3d, 613.1d).

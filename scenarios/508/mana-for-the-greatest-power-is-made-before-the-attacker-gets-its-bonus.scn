@@ -5,6 +5,7 @@
 # creature that asks {1} for each creature attacking its controller (Oracle id
 # 69aa6809-5468-413a-94c9-562e6de93957); a creature that taps for {G} as often as the greatest
 # power among the creatures of its controller (Oracle id 826e6a6f-3b66-4225-87ee-04e345e047b3).
+# That creature has vigilance and could attack for {1} more, so the player says that no other does.
 scenario mana-for-the-greatest-power-is-made-before-the-attacker-gets-its-bonus
 cites 508.1k
 source cr-rule 508.1k
@@ -31,6 +32,7 @@ turn p1 begin-combat
 p1 pass
 p2 pass
 p1 attack @a p2
+p1 attack done
 
 [expect]
 decision p1 choose

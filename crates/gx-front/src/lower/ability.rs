@@ -452,6 +452,7 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
 /// attacking the enchanted player (`super::players::attackers_loop`).
 fn lane_run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     super::lanes::hand_discard::triple(ins, i)
+        .or_else(|| super::lanes::dice::run(ins, i))
         .or_else(|| super::lanes::picked_discard::run(ins, i))
         .or_else(|| super::lanes::arrive_changes::run(ins, i))
         .or_else(|| super::lanes::arrive_changes::run_moved(ins, i))
@@ -501,7 +502,9 @@ fn cast_lead(
 /// refused; CR 603.4), the limits, the event, then the targets and body
 /// (CR 603.1).
 pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
-    super::lanes::m1_t13::tapper_lowered(x, ev, |x| triggered_as(x, ev))
+    super::lanes::m1_t13::tapper_lowered(x, ev, |x| {
+        super::dmgtrig::recipient_lowered(x, ev, triggered_as)
+    })
 }
 
 /// [`triggered`] of `x` once a tapped-for-mana trigger's "its controller" is

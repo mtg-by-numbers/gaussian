@@ -548,4 +548,35 @@ pub enum Library {
         /// Where the others go.
         rest: Rest,
     },
+    // SIGN: #7296 PR 3, appended
+    /// `player` reveals cards from the top of their library, one at a time, until `count` of
+    /// them match `filter` or the library has no more (CR 701.20a). The cards revealed stay in
+    /// the library (CR 701.20b) and are the instruction's own set, read by a later
+    /// `ObjSet::Moved(i)` or `ObjSet::MovedWhere(i, filter)`, as those of
+    /// [`Library::RevealTop`] are. A `count` below 1 reveals none (CR 107.1b).
+    RevealMatching {
+        /// Whose library, and who reveals.
+        player: PlayerRef,
+        /// What a card that counts must be.
+        filter: Filter,
+        /// How many such cards end the reveal.
+        count: Value,
+    },
+    // SIGN: #7296 PR 6, appended
+    /// Each of `players` reveals the top `n` cards of their library, all at once (CR 101.4,
+    /// 701.20a): one set of all those cards, read as [`Library::RevealTop`]'s is.
+    RevealTops {
+        /// Whose libraries.
+        players: PlayerSet,
+        /// How many cards of each.
+        n: Value,
+    },
+    // SIGN: #7296 PR 7, appended
+    /// `player` reveals one card of their hand chosen at random (CR 701.20a, 701.9b), which
+    /// stays there; the set is read as [`Library::RevealTop`]'s is, and an empty hand reveals
+    /// none.
+    RevealAtRandom {
+        /// Whose hand, and who reveals.
+        player: PlayerRef,
+    },
 }

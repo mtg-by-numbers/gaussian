@@ -178,7 +178,8 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         | ObjSet::Found(_)
         | ObjSet::MovedBefore(..)
         | ObjSet::Held
-        | ObjSet::RunWord => {}
+        | ObjSet::RunWord
+        | ObjSet::Affected(_) => {}
         ObjSet::MovedWhere(_, f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
     }
@@ -272,12 +273,15 @@ fn value(v: &Value, seen: &mut Seen) {
                 value(a, seen);
                 value(b, seen);
             }
-            Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
+            Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) | Expr::ManaSymbols(_, s) => {
+                obj_set(s, seen)
+            }
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
             Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
+            | Expr::RollDie(_)
             | Expr::Performed(_)
             | Expr::Devotion(_)
             | Expr::TimesMutated
@@ -316,6 +320,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
             filter(f, seen);
         }
         Cond::DayNight(_) | Cond::FlipWon => {}
+        Cond::FlipWonBy(p) => player_ref(*p, seen),
         Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
         Cond::All(v) | Cond::Any(v) => {
             for x in v {
@@ -333,7 +338,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
-        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::SpellCastFrom(_) | Cond::Renowned | Cond::TributeNotPaid | Cond::DefenderHasMostLife | Cond::OpponentCount(..) | Cond::DefenderCount(..) => {}
+        Cond::EchoDue | Cond::AltCostPaid | Cond::SourceCast(_) | Cond::SpellCastFrom(_) | Cond::SpellCastFromCaster(_) | Cond::Renowned | Cond::TributeNotPaid | Cond::DefenderHasMostLife | Cond::OpponentCount(..) | Cond::DefenderCount(..) => {}
     }
 }
 
@@ -391,7 +396,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::LockOrUnlockDoor(s)
         | Effect::Prepare(s)
         | Effect::Unprepare(s) => obj_set(s, seen),
-        Effect::ReselectAttack(o) | Effect::Explore(o) | Effect::BecomeBlocked(o) => obj_ref(*o, seen),
+        Effect::ReselectAttack(o)
+        | Effect::Explore(o)
+        | Effect::BecomeBlocked(o)
+        | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),
         Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
         Effect::PutOntoBattlefieldWithCounters {
             set,
@@ -681,6 +689,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::DieExileThisTurn(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
         | Effect::SkipNextUntap(s)
+        | Effect::SkipNextUntapLive(s)
         | Effect::SkipYourNextUntap(s)
         | Effect::BecomeRenowned(s) => obj_set(s, seen),
         Effect::PreventToObject(x) => obj_set(&x.set, seen),

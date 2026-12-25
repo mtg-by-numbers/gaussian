@@ -47,6 +47,8 @@
 //!    Where another source could tap the source the cost gives up, the step of rules 3 to 5
 //!    gives way to one of the payment judge's plan once nothing pays after it
 //!    (`activate::given_step`).
+//!    Any other step of rules 3 to 5 after which nothing surely pays gives way to the judge's plan
+//!    (`activate::judged_instead`).
 //! 4. A mana ability that costs mana (`activate::filter`), when the supply
 //!    holds one: the plain sources that pay its cost are activated first, then
 //!    the ability, so the total stays payable at each step.
@@ -639,6 +641,10 @@ fn costly_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 _ => None,
             };
             let next = act_::given_step(cx, &bar, own);
+            let next = match next.filter(|_| next == own) {
+                Some(pick) => act_::judged_instead(cx, (seat, pips, admit), pick)?,
+                None => next,
+            };
             Ok(next.map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i)))
         }
         a => Ok(a),

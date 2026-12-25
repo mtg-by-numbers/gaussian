@@ -1,0 +1,60 @@
+# A real legendary 3/4 (Oracle id 54856e0f-3264-4f56-a7e0-0160a7b07e3d) hears a
+# Warrior its controller controls deal combat damage to a creature, and destroys
+# that creature at end of combat. The event tests both objects (CR 603.2): the
+# source must be a Warrior, the recipient a creature. A Warrior 2/2 and a 2/2
+# that is none are each blocked by a 1/4. One ability triggers; its delayed
+# half destroys the Warrior's blocker at end of combat (CR 603.7), and the
+# other blocker lives.
+scenario a-real-damage-trigger-tests-its-source-and-the-creature-it-hit
+cites 603.7c
+source cr-rule 603.7c
+seats 2
+format duel
+tag combat damage trigger delayed oracle
+def "Coil Captain" oracle 54856e0f-3264-4f56-a7e0-0160a7b07e3d
+def "Dune Raider" oracle 0e6fe04f-b20d-4df9-a7ac-edebc3bcc9be
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Gate Watch" oracle 1ef5003c-f540-4cdc-913f-7d5280ad9f62
+
+[setup]
+card p1 battlefield "Coil Captain" as @captain
+card p1 battlefield "Dune Raider" as @raider
+card p1 battlefield "Moss Bear" as @bear
+card p2 battlefield "Gate Watch" as @hit
+card p2 battlefield "Gate Watch" as @other
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @raider p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p2 block @hit @raider
+p2 block @other @bear
+p1 pass
+p2 pass
+
+[expect]
+events TriggerPend 1
+damage @hit 2
+damage @other 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @hit battlefield
+zone @other battlefield
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @hit graveyard
+zone @other battlefield
+zone @raider battlefield

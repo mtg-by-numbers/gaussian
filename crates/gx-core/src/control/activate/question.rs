@@ -39,6 +39,7 @@ mod after;
 mod comes;
 mod exact;
 pub(in crate::control) mod fall;
+pub(in crate::control) mod freed;
 mod marks;
 pub(in crate::control) mod most;
 pub(in crate::control) mod yard;
@@ -799,6 +800,7 @@ fn source_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The mana an ability under way is still to add: one of a few ways.
+#[derive(Clone, Copy)]
 pub(super) struct Coming([Yield; differ::WAYS], usize);
 
 impl Coming {

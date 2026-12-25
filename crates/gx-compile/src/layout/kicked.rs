@@ -23,7 +23,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::All(v) | Cond::Any(v) => v.iter().any(cond_mentions_kick),
         Cond::Compare(_, _, _) | Cond::Is(_, _) | Cond::Paid(_) | Cond::GiftPromised => false,
         // CR 601.2a, 603.2: the zone the event's spell was cast from.
-        Cond::SpellCastFrom(_) => false,
+        Cond::SpellCastFrom(_) | Cond::SpellCastFromCaster(_) => false,
         // Seam M1-IR2 (M1L-17, M1L-22): none reads a kick.
         Cond::OpponentHasMore(_)
         | Cond::Monarch(_)
@@ -31,6 +31,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         | Cond::AttacksEnchanted(_)
         | Cond::DayNight(_)
         | Cond::FlipWon
+        | Cond::FlipWonBy(_)
         | Cond::HighestAmong(..)
         | Cond::SubjectHadCounters
         | Cond::SubjectCounters(..)

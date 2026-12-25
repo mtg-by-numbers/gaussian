@@ -1,0 +1,53 @@
+# Four seats. A real artifact (Oracle id 0b95c115-6745-4ce1-896b-9021e93c161e) has
+# target opponent exile cards until an instant or sorcery card is among them, which its
+# controller may cast free (CR 118.9). Not cast, it goes under that library with the
+# other one (CR 401.4): nothing stays in exile.
+scenario a-real-exile-until-an-instant-casts-it-or-puts-all-under-the-library
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag multiplayer oracle reveal library activate exile cast decision
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Orb" oracle 0b95c115-6745-4ce1-896b-9021e93c161e
+
+[setup]
+card p1 battlefield "Stand-in Orb" as @x
+mana p1 {4}
+card p3 battlefield "Moss Bear" as @t
+tape pick 2 0
+card p1 library "Filler Card" x 6
+card p2 library "Pale Field" as @a
+card p2 library "Sudden End" as @c
+card p2 library "Pale Field" as @d
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @a exile
+zone @c exile
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 priority main1
+count p2 exile 0
+count p2 library 9
+zone @c library
+library p2 @d
+zone @t battlefield
+tape-empty

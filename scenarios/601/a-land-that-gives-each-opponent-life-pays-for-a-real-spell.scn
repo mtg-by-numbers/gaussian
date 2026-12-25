@@ -1,0 +1,40 @@
+# A real land (Oracle id d33c3fbb-8306-4c2d-b0dd-88f12639da94) adds {R} or {G} and gives each opponent
+# 1 life. It is its player's only source, and the life of others takes nothing from the mana: a real
+# {G} creature (Oracle id 04be1e69-2d5c-4931-8906-a6807b5b08ca) is offered and paid with it (CR 601.2g,
+# 605.3a, 605.3b).
+scenario a-land-that-gives-each-opponent-life-pays-for-a-real-spell
+cites 601.2g 605.3b
+source cr-rule 601.2g
+seats 4
+format commander
+tag cast mana oracle
+def "Stand-in Glade" oracle d33c3fbb-8306-4c2d-b0dd-88f12639da94
+def "Stand-in Boar" oracle 04be1e69-2d5c-4931-8906-a6807b5b08ca
+
+[setup]
+life p1 20
+life p2 20
+life p3 20
+life p4 20
+card p1 battlefield "Stand-in Glade" as @source
+card p1 hand "Stand-in Boar" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+p1 activate @source ability 2
+
+[expect]
+zone @h0 stack
+pool p1 0
+life p1 20
+life p2 21
+life p4 21

@@ -70,6 +70,13 @@ fn a_colour_count_refuses_by_name() {
         refusal(&counted(battlefield(white_blue))),
         "engine:cda count colour"
     );
+}
+
+/// CR 105.3, 402.1, 604.3a, 607.2d: "permanents of the chosen color your
+/// opponents control" and "cards in all players' hands" now compile as counted
+/// CDA parts (`COUNT_CHOSEN_COLOUR` and `COUNT_HAND_ALL`).
+#[test]
+fn a_count_of_chosen_colour_or_every_hand_compiles() {
     let chosen = Filter::AllOf(vec![
         Filter::Permanent,
         Filter::AllOf(vec![
@@ -77,22 +84,17 @@ fn a_colour_count_refuses_by_name() {
             Filter::Controller(Relation::Opponent),
         ]),
     ]);
-    assert_eq!(
-        refusal(&counted(battlefield(chosen))),
-        "engine:cda count chosen colour"
-    );
-}
-
-/// CR 402.1, 604.3a: "the number of cards in all players' hands" is a hand
-/// of every seat; the hand code reads one seat's.
-#[test]
-fn a_count_of_every_hand_refuses_by_name() {
+    let sc = Scope {
+        self_only: true,
+        ..Scope::default()
+    };
+    assert!(cda::part(&counted(battlefield(chosen)), &sc, &Subtypes::default()).is_ok());
     let all_hands = ObjSet::Zone {
         zone: Zone::Hand,
         players: Some(PlayerSet::All),
         filter: Filter::Card,
     };
-    assert_eq!(refusal(&counted(all_hands)), "engine:cda count all hands");
+    assert!(cda::part(&counted(all_hands), &sc, &Subtypes::default()).is_ok());
 }
 
 fn from_library_event(batch: bool) -> TriggerEvent {

@@ -173,7 +173,8 @@ fn marked_effect(ins: &[Value], j: usize) -> Swap<Value> {
     // payment it follows paid (`Expr::Performed(i)`, the payment's index).
     let op = match r {
         // The same of "that many" cards a pick discarded (CR 603.12, 701.9b).
-        Some(r) if paid(ins, j, r) || picked(ins, j, r) => with(&op, "args", with(args(&op), "body", marked(args(&op).get("body"), r))),
+        // CR 706.4: and "the result" of the die it follows.
+        Some(r) if paid(ins, j, r) || picked(ins, j, r) || rolled(ins, j, r) => with(&op, "args", with(args(&op), "body", marked(args(&op).get("body"), r))),
         _ => op,
     };
     Ok(Some(with(inst, "args", with(x, "operation", op))))
@@ -247,9 +248,20 @@ fn picked(ins: &[Value], j: usize, r: i64) -> bool {
     })
 }
 
-/// Whether `v` counts the objects result `r` moved, as they were before it.
+/// Whether the instruction before `j` whose `result` is `r` rolls a die (CR 706.1a).
+fn rolled(ins: &[Value], j: usize, r: i64) -> bool {
+    ins[..j]
+        .iter()
+        .any(|x| super::dice::roll(x).is_some_and(|(.., of)| of == Some(r)))
+}
+
+/// Whether `v` is the result of the die `r` rolled, or counts the objects result `r` moved, as
+/// they were before it.
 fn counts(v: &Value, r: i64) -> bool {
     let t = args(v);
+    if kind(v) == Some("DieResult") {
+        return t.int() == Some(r);
+    }
     kind(v) == Some("CountObjects")
         && kind(t) == Some("Transition")
         && args(t).get("phase").and_then(Value::str) == Some("Before")

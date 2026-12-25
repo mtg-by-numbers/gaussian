@@ -1,0 +1,65 @@
+# The same real first striker (Oracle id 5b2e1105-5af0-4f34-bfe9-15a2f6881edd)
+# hits a blocking 5/5. With the trigger on the stack the 5/5 is returned to its
+# owner's hand (Oracle id 837182db-1bf3-4a2c-bd01-1af9d9873561): it is a new
+# object there (CR 400.7), so "destroy that creature" finds nothing and the
+# card stays in the hand (CR 608.2h).
+scenario a-real-damage-trigger-does-nothing-to-a-creature-that-left
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag combat damage trigger oracle
+def "Vale Striker" oracle 5b2e1105-5af0-4f34-bfe9-15a2f6881edd
+def "Old Beast" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+def "Tide Recall" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Bay Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Vale Striker" as @striker
+card p2 battlefield "Old Beast" as @beast
+card p2 hand "Tide Recall" as @recall
+card p2 battlefield "Bay Shore" as @isle
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @striker p2
+p1 pass
+p2 pass
+p2 block @beast @striker
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 activate @isle
+p2 cast @recall target @beast
+p2 pass
+p1 pass
+
+[expect]
+zone @beast hand
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @beast hand
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @beast hand
+zone @striker battlefield
+life p2 20

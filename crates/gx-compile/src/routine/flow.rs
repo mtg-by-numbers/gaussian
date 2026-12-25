@@ -601,7 +601,7 @@ fn drawn_not_test(x: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<Option<St
 /// [`fold`] does: `TEST` returns 0 for a dead or gone object regardless of the
 /// filter (CR 603.4, 608.2b), whereas a trailing `EQ r, r, #0` would flip 0 to
 /// 1. Other `Not` shapes keep the `EQ` path.
-fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(match k {
         // CR 508.1, 508.4: "if you attacked this turn".
         C::Compare(l, op, r) if super::m1p::raid::is_history(l) => {
@@ -693,6 +693,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         // CR 732.1: the game's designation, read as the instruction runs.
         C::DayNight(d) => super::keyword_act::day_night_is(*d, t)?,
         C::FlipWon => cmps::flip_won(t)?,
+        C::FlipWonBy(p) => cmps::flip_won_by(p, t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
         C::SubjectHadCounters | C::SubjectCounters(..) | C::TributeNotPaid => cmps::not_built()?,
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
@@ -711,7 +712,9 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::OpponentCount(f, op, n) => super::players::opponent_count(f, *op, n, c, t)?,
         C::EchoDue | C::AltCostPaid | C::Renowned | C::SourceCast(_) => row::source_test(k, t)?,
         // CR 603.2: a condition of the event, the row's alone.
-        C::SpellCastFrom(_) | C::DefenderCount(..) => return cmps::not_built(),
+        C::SpellCastFrom(_) | C::SpellCastFromCaster(_) | C::DefenderCount(..) => {
+            return cmps::not_built();
+        }
     })
 }
 

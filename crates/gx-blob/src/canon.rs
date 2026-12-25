@@ -361,7 +361,9 @@ fn slot_edges(p: &Parts<'_>, w: &mut W<'_>, hi: usize) -> Result<(), CanonError>
         if let Some((first, n)) = stack_word::run(s.targets_at) {
             let run = p.targets.get(first..first + n).unwrap_or(&[]);
             for (k, t) in run.iter().enumerate() {
-                w.edge(p.slots, me, t.to_u32(), mix(kind::TARGET, k as u64))?;
+                // Places 32 to 63 name what an activated ability paid (below).
+                let place = if k < 32 { k } else { k + 32 };
+                w.edge(p.slots, me, t.to_u32(), mix(kind::TARGET, place as u64))?;
             }
         }
         if s.stack_source != 0

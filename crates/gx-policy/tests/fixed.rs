@@ -93,7 +93,7 @@ impl Scan {
         let i = usize::from(i);
         let chosen = codes.get(i).copied().unwrap_or(0);
         let k = class_of(chosen);
-        if !(p.kind == DecisionKind::Choose && Self::first(codes, class::MANA).is_some()) {
+        if p.kind != DecisionKind::Choose {
             self.taken[s].clear();
         }
         match p.kind {
@@ -344,6 +344,28 @@ fn the_payment_rule_is_seen() {
         s.skipped_taken > 0,
         "a mana option listed again in its own window is skipped"
     );
+}
+
+/// CR 605.3a: the question which colour an ability adds does not end the payment, so "{1}: add one
+/// mana" is not taken again after it. A game of real decks went on for ever there.
+#[test]
+fn a_mana_option_is_not_taken_again_after_the_question_it_asks() {
+    use gx_core::legal::code;
+    let window = [
+        code(class::MANA, 2),
+        code(class::CHOOSE, 0),
+        code(class::CHOOSE, 1),
+    ];
+    let colour = [code(class::CHOOSE, 0), code(class::CHOOSE, 2)];
+    let choose = DecisionKind::Choose;
+    for mut f in [Fixed::plain(), Fixed::commander()] {
+        assert_eq!(posed(&mut f, 5, choose, &window), decode(window[0]));
+        posed(&mut f, 5, choose, &colour);
+        assert_ne!(posed(&mut f, 5, choose, &window), decode(window[0]));
+        // The next payment may use it.
+        posed(&mut f, 5, DecisionKind::Priority, &[code(class::PASS, 0)]);
+        assert_eq!(posed(&mut f, 5, choose, &window), decode(window[0]));
+    }
 }
 
 /// The answer of `f` to a decision of `kind` posed by hand to the active seat, on an otherwise

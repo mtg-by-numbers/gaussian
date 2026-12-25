@@ -38,6 +38,7 @@ use gx_prog::spell::On;
 
 mod drawn_lines;
 use drawn_lines::{drawn_line, reveal_line};
+pub(crate) mod affected;
 mod arith;
 pub mod asof;
 mod attach;
@@ -54,6 +55,7 @@ mod counters_on;
 pub(crate) mod created;
 mod damage;
 mod dest;
+mod dice;
 mod discard;
 mod discard_this_way;
 mod divided;
@@ -85,6 +87,7 @@ pub(crate) mod m1p;
 pub(crate) mod mana;
 mod members;
 mod mill_this_way;
+mod reveal_set;
 mod reveal_top;
 use members::{one_obj, one_obj_ops};
 mod bound_count;
@@ -113,6 +116,7 @@ pub(crate) mod sacrifice;
 mod sacrifice_any;
 mod seam;
 mod shield;
+mod target_sum;
 pub(crate) mod targets;
 pub use carries::carries_group;
 mod door;
@@ -277,6 +281,8 @@ pub(crate) struct Text<'s> {
     pub(super) arm_regs: [Option<u8>; 2],
     /// The moves a later "this way" count reads (`routine::sacrifice`).
     this_way: sacrifice::ThisWay,
+    /// The groups earlier effects acted on that a later one reads ([`affected`]).
+    affected: affected::Kept,
     /// The effects whose amount a later `Expr::Performed` reads (`arith`).
     performed: arith::Performed,
     /// The register that says whether the instruction just compiled was
@@ -477,7 +483,8 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::AddCombatAfterThis
         | Effect::PutAttacking { .. }
         | Effect::PutSelfAttacking { .. }
-        | Effect::BecomeBlocked(_) => m1p::combat::line(e, c, t)?,
+        | Effect::BecomeBlocked(_)
+        | Effect::RemoveFromCombat(_) => m1p::combat::line(e, c, t)?,
         _ if m1p::fight::owns(e) => m1p::fight::line(e, c, t)?,
         Effect::AddCountersEach { on, counter, count } => {
             counters_each::line(on, *counter, *count, false, c, t)?
@@ -488,8 +495,10 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         }
         Effect::ReturnAtNextEndStep { .. } => m1p::delayed::returned(e, t)?,
         Effect::CreateTokenCopies(k) => m1p::copytok::line(k, c, t)?,
-        Effect::SkipNextUntap(s) => untap_next::line(s, false, t)?,
-        Effect::SkipYourNextUntap(s) => untap_next::line(s, true, t)?,
+        Effect::SkipNextUntap(s) => untap_next::line(s, false, c, t)?,
+        // CR 611.2c: marking what is there now would miss what comes later.
+        Effect::SkipNextUntapLive(_) => return Err("engine:untap next live set".into()),
+        Effect::SkipYourNextUntap(s) => untap_next::line(s, true, c, t)?,
         Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
         Effect::GameRule(r) => turn_rule::game_line(r, t)?,
         Effect::BecomeRenowned(s) => renowned::line(s, t)?,
@@ -664,6 +673,7 @@ fn new_text<'s>(
         token_dest: None,
         arm_regs: [None; 2],
         this_way: sacrifice::ThisWay::new(b),
+        affected: Vec::new(),
         performed: arith::Performed::new(b),
         done: None,
         pay_any: None,
@@ -704,15 +714,18 @@ fn compile_at(
     t.prologue = t.lines.len();
     let mark = t.next;
     let fused = divided::run(b, &mut c, &mut t)?;
-    for (i, e) in b.effects.iter().enumerate().skip(fused) {
+    let kept = affected::plan(&b.effects)?;
+    let list = kept.as_ref().map_or(&b.effects, |p| &p.list);
+    for (i, e) in list.iter().enumerate().skip(fused) {
         // CR 111.1: the tokens a later fight pairs, or the next instruction
         // reads, are collected as made.
         t.this_way.at = i;
         if fight::collects(&b.effects, i) || created::collects(&b.effects, i) {
             t.lines.push("COLLECT_NEXT s0".into());
         }
+        affected::gather(kept.as_ref(), i, &mut c, &mut t)?;
         let open = arith::performed_before(e, i, &mut c, &mut t)?;
-        reflexive::step(&b.effects, i, &mut c, &mut t)?;
+        reflexive::step(list, i, &mut c, &mut t)?;
         if let Some(regs) = open {
             arith::performed_after(e, i, regs, &mut c, &mut t)?;
         }

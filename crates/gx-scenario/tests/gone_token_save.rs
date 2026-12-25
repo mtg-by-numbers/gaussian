@@ -52,7 +52,11 @@ impl Cards {
         let mut any = vec![0; 16];
         let words = gx_prog::filter::Filter::ANY.encode(&mut any);
         any.truncate(words);
-        Self { ops: ops[..n].to_vec(), any, picks }
+        Self {
+            ops: ops[..n].to_vec(),
+            any,
+            picks,
+        }
     }
     fn row(&self) -> Spell<'_> {
         Spell {
@@ -121,7 +125,11 @@ impl Table {
                 break;
             }
             let pass = dec.kind == DK::Priority;
-            let act = if pass { code(class::PASS, 0) } else { t.x.legal[0] };
+            let act = if pass {
+                code(class::PASS, 0)
+            } else {
+                t.x.legal[0]
+            };
             out = t.pick(&dec, act);
         }
         t
@@ -129,7 +137,12 @@ impl Table {
     fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, (), St, StoreRng>) -> R) -> R {
         let (mut src, mut log) = (StoreRng, ());
         let mut env = Env::new(&mut src, &self.prog, &mut *self.x);
-        f(&mut Ctx::new(&mut *self.g, &mut *self.d, &mut log, &mut env))
+        f(&mut Ctx::new(
+            &mut *self.g,
+            &mut *self.d,
+            &mut log,
+            &mut env,
+        ))
     }
     fn drive(&mut self, act: Option<(u32, u16)>) -> Outcome {
         let mut src = StoreRng;
@@ -174,15 +187,26 @@ impl Table {
         let token = self.spawn(BEAR, pack_dest(zone::battlefield(n4::N), Pos::Bottom), 1);
         self.g.slots[usize::from(token.slot)].status |= status::TOKEN;
         let (mut ops, mut st, mut pl) = ([Op::ZERO; 4], [Event::ZERO; 16], [0u16; 64]);
-        let n = assemble(&format!("SHIELD #0, r1, #{SHIELD_ONCE_SOURCE_ANY}\nRET"), &mut ops);
-        let rt = Routine { ops: &ops[..n.expect("ops")], consts: &[] };
+        let n = assemble(
+            &format!("SHIELD #0, r1, #{SHIELD_ONCE_SOURCE_ANY}\nRET"),
+            &mut ops,
+        );
+        let rt = Routine {
+            ops: &ops[..n.expect("ops")],
+            consts: &[],
+        };
         let derive = PullCx::new(&self.prog, &mut *self.x);
-        let work = Work { staged: &mut st, payload: &mut pl, derive };
+        let work = Work {
+            staged: &mut st,
+            payload: &mut pl,
+            derive,
+        };
         let mut ex = Exec::new(Context::seats(1, 0), work);
         ex.regs.r[1] = token.to_u32();
         let mut rng = Rng::new(Xoshiro256::from_seed(1));
         let (g, d) = (&mut *self.g, &mut *self.d);
-        ex.run::<J, (), St, Rng>(g, d, &mut (), &mut rng, &rt, 100).expect("a shield");
+        ex.run::<J, (), St, Rng>(g, d, &mut (), &mut rng, &rt, 100)
+            .expect("a shield");
         token
     }
     /// `o` dies and, a token, ceases to exist.
@@ -225,7 +249,11 @@ impl Table {
     }
     fn links(&self) -> impl Iterator<Item = (usize, &Link)> {
         let free = |i: usize| self.g.links_free[i / 32] >> (i % 32) & 1 != 0;
-        self.g.links.iter().enumerate().filter(move |&(i, _)| !free(i))
+        self.g
+            .links
+            .iter()
+            .enumerate()
+            .filter(move |&(i, _)| !free(i))
     }
     fn remembered(&self, o: ObjRef) -> usize {
         let of = |l: &Link| l.owner == o.to_u32() && [GONE_CARD, GONE_LOOKS].contains(&l.link);
@@ -294,7 +322,11 @@ fn an_option_means_the_same_token_after_an_undo_a_fork_and_a_save() {
     for &want in &options {
         // Taken back: the store is the one that asked, bit for bit.
         let dec = t.posed();
-        let i = t.offered(&dec).iter().position(|&c| c == want).expect("offered") as u16;
+        let i = t
+            .offered(&dec)
+            .iter()
+            .position(|&c| c == want)
+            .expect("offered") as u16;
         let mark = open_mark::<Undo, (), St>(&mut t.g, &()).expect("a mark");
         {
             let mut src = StoreRng;
@@ -403,4 +435,44 @@ fn a_full_pool_loses_the_token_and_no_other_record() {
     let dec = t.ask();
     let want = code(class::CHOOSE, OBJECT_BASE + u32::from(live.slot));
     assert_eq!(t.sources(&dec), [want]);
+}
+
+/// CR 400.7, 609.7a: a payment names the token it took by a tag, which a later token of the same slot can
+/// have too. A token that leaves with no room to be remembered takes that row along, and with room it does not.
+#[test]
+fn a_token_that_leaves_with_no_room_takes_the_row_of_its_payment_along() {
+    use gx_core::marks::link::{PAID_OBJECT, tag};
+    let set = |t: &mut Table, on: ObjRef, link: u16, value: u16| {
+        let ev = Event::new(K::LinkSet, 0)
+            .with_a(on.to_u32())
+            .with_b(u32::from(link) | u32::from(value) << 16)
+            .with_cause(gx_state::event::emit::LINK_BY_VALUE);
+        emit::<J, (), St>(&mut t.g, &mut t.d, &mut (), &ev, &[]).expect("a row");
+    };
+    for (left, paid, known) in [(0usize, 1usize, 0usize), (1, 1, 0), (2, 2, 2)] {
+        let mut t = Table::new(true);
+        let live = t.spawn(BEAR, pack_dest(zone::battlefield(n4::N), Pos::Bottom), 1);
+        let token = t.spawn(BEAR, pack_dest(zone::battlefield(n4::N), Pos::Bottom), 1);
+        t.g.slots[usize::from(token.slot)].status |= status::TOKEN;
+        let spell = t.spawn(BEAR, pack_dest(zone::stack(n4::N), Pos::Top), 0);
+        set(&mut t, spell, PAID_OBJECT, tag(token.to_u32()));
+        set(&mut t, spell, PAID_OBJECT, tag(live.to_u32()));
+        let mut value = 0;
+        while t.links().count() + left < t.g.links.len() {
+            set(&mut t, live, RIOT, value);
+            value += 1;
+        }
+        t.die(token);
+        let rows = |id: u16| t.links().filter(|(_, l)| l.link == id).count();
+        assert_eq!(
+            (rows(PAID_OBJECT), t.remembered(token)),
+            (paid, known),
+            "{left} rows free"
+        );
+        assert_eq!(rows(RIOT), usize::from(value), "no other record gives way");
+        let live = t
+            .links()
+            .any(|(_, l)| l.link == PAID_OBJECT && l.value == tag(live.to_u32()));
+        assert!(live, "the row of what is still there stays");
+    }
 }

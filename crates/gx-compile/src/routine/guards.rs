@@ -393,6 +393,9 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
     ) {
         return Err("compile:this way set".into());
     }
+    if matches!(s, ObjSet::Affected(_)) {
+        return Err("engine:affected set".into());
+    }
     let ObjSet::Zone {
         zone,
         players,

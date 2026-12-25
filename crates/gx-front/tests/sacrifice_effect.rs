@@ -193,6 +193,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         | Effect::ChooseMove { .. }
         | Effect::ChooseCards(_)
         | Effect::ChooseCardsTogether(_)
+        | Effect::RemoveFromCombat(_)
         | Effect::ChooseAct(_)
         | Effect::ChooseRest(_)
         | Effect::ChooseKinds(_)
@@ -254,7 +255,9 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
             then, otherwise, ..
         } => effects_have_sacrifice_one(then) || effects_have_sacrifice_one(otherwise),
         Effect::May(v) | Effect::MayBy(_, v) => effects_have_sacrifice_one(v),
-        Effect::ChooseOne(arms) => arms.iter().any(|v| effects_have_sacrifice_one(v)),
+        Effect::ChooseOne(arms) | Effect::MayCast(arms) => {
+            arms.iter().any(|v| effects_have_sacrifice_one(v))
+        }
         Effect::ForEachPlayer(x) => effects_have_sacrifice_one(&x.body),
         Effect::Modal(m) => m.modes.iter().any(|(_, v)| effects_have_sacrifice_one(v)),
         Effect::ModalPick(p) => p

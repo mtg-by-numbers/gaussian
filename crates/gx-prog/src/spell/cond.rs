@@ -179,10 +179,16 @@ pub const ONCE_NOT_TAKEN: u8 = 41;
 /// ([`ONCE_NOT_TAKEN`]): the value is the face's ability index below this, and
 /// `gx_core::marks::link::ONCE_TAKEN` has one id for each.
 pub const ONCE_TAKEN_N: u8 = 8;
-/// The spell the event names was cast from the zone whose code + 1 is
-/// `value` (CR 601.2a, 603.2): the `CastCommitted` event's cast zone. It fails
-/// on any other event.
+/// The spell the event names was cast from the zone whose code + 1 is in the
+/// low byte of `value` (CR 601.2a, 603.2): the `CastCommitted` event's cast
+/// zone. When [`EVENT_CAST_CASTER_OWNS`] is set in `value`, also requires the
+/// cast spell's owner to be its caster (its controller on the stack, CR 108.3,
+/// 401.1, 402.1, 404.1). `cmp == cmp::NE` negates the combined test ("from
+/// anywhere other than its caster's hand"). Fails on any other event.
 pub const EVENT_CAST_FROM: u8 = 42;
+/// Flag bit on [`EVENT_CAST_FROM`]'s `value` requiring the cast spell's owner
+/// to equal its caster (CR 601.2a, 108.3).
+pub const EVENT_CAST_CASTER_OWNS: i16 = 0x100;
 /// The lowest life total among the seats still in the game (CR 119.1, 800.4a)
 /// compared by `cmp` with `value`: "a player has N or less life". A seat that
 /// has left the game has no life total and is skipped.
@@ -199,8 +205,12 @@ pub const CAST_X: u8 = 45;
 /// The other creature of the block pair the event names passes the filter
 /// (CR 509.3a, 509.3d, 603.2): "whenever this creature blocks or becomes
 /// blocked by a white creature". `value` 0 reads the attacker (the row's own
-/// creature blocked), 1 the blocker (the row's own creature was blocked).
+/// creature blocked), 1 the blocker (the row's own creature was blocked),
+/// [`PAIR_DAMAGE_SOURCE`] the source of the damage the row's own object was dealt.
 pub const BLOCK_PAIR_OTHER: u8 = 46;
+/// The [`BLOCK_PAIR_OTHER`] `value` of a damage row about its recipient: the
+/// other object of the pair is the source of the damage (CR 120.3, 603.2).
+pub const PAIR_DAMAGE_SOURCE: i16 = 2;
 /// At least `value` (by `cmp`) creatures passing the filter were declared as
 /// attacking the defending player of the `DeclareAttacker` event, a seat or the
 /// controller of a planeswalker (CR 508.1b, 508.3b; never a battle, never one

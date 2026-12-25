@@ -73,7 +73,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/16";
+pub const VERSION: &str = "cda/18";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -360,8 +360,7 @@ fn power_value(x: &Value) -> Option<&Value> {
 /// count it adds to it (CR 107.1a, 208.2a): a count alone, or the sum of a
 /// constant and a count, in either order. `None` for any other number.
 fn side(v: &Value) -> Option<(i16, &Value)> {
-    let counted = |x: &Value| counts(x) || kind(x) == Some("CountDistinct");
-    if counted(v) {
+    if counts(v) {
         return Some((0, v));
     }
     let [a, b] = (kind(v)? == "Add").then(|| args(v).arr())?? else {
@@ -373,8 +372,8 @@ fn side(v: &Value) -> Option<(i16, &Value)> {
             .flatten()
     };
     match (k(a), k(b)) {
-        (Some(n), None) if counted(b) => Some((n, b)),
-        (None, Some(n)) if counted(a) => Some((n, a)),
+        (Some(n), None) if counts(b) => Some((n, b)),
+        (None, Some(n)) if counts(a) => Some((n, a)),
         _ => None,
     }
 }
@@ -390,19 +389,33 @@ fn split_sides<'a>(x: &'a Value) -> Option<Sides<'a>> {
     if statics::scope(affected).ok()? != Scope::This || size_value(x).is_some() {
         return None;
     }
-    let [c] = x.get("changes").and_then(Value::arr)? else {
-        return None;
-    };
-    if kind(c) != Some("SetBasePowerToughness") {
-        return None;
-    }
-    let a = args(c);
+    let changes = x.get("changes").and_then(Value::arr)?;
     let one = |v: Option<&'a Value>| match v {
         v if super::null(v) => Some(None),
         Some(v) => side(v).map(Some),
         None => None,
     };
-    let out = [one(a.get("power"))?, one(a.get("toughness"))?];
+    let out = match changes {
+        [c] if kind(c) == Some("SetBasePowerToughness") => {
+            let a = args(c);
+            [one(a.get("power"))?, one(a.get("toughness"))?]
+        }
+        [c1, c2]
+            if kind(c1) == Some("SetBasePowerToughness")
+                && kind(c2) == Some("SetBasePowerToughness") =>
+        {
+            let (a1, a2) = (args(c1), args(c2));
+            let s1 = [one(a1.get("power"))?, one(a1.get("toughness"))?];
+            let s2 = [one(a2.get("power"))?, one(a2.get("toughness"))?];
+            match (s1, s2) {
+                ([Some(p), None], [None, Some(t)]) | ([None, Some(t)], [Some(p), None]) => {
+                    [Some(p), Some(t)]
+                }
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
     (out != [None, None]).then_some(out)
 }
 
@@ -494,11 +507,24 @@ fn size_value(x: &Value) -> Option<(&Value, &Value)> {
     (p == t && counts(p)).then_some((p, t))
 }
 
-/// Whether `v` is one `CountObjects` or the `Add` of two (CR 107.1a): "the
-/// number of X you control plus the number of X cards in graveyards".
-fn counts(v: &Value) -> bool {
+/// Whether `v` is an unscaled count/aggregation a CDA size can carry
+/// (CR 107.1a, 202.3, 604.3, 700.5).
+fn base_counts(v: &Value) -> bool {
     match kind(v) {
-        Some("CountObjects") => true,
+        Some("CountObjects" | "CountDistinct") => true,
+        Some("CountManaSymbols") => super::lanes::m1_thisway::devotion(v).is_ok(),
+        Some("Aggregate") => {
+            let a = args(v);
+            a.get("aggregation").and_then(Value::str) == Some("Maximum")
+                && a.get("property").and_then(Value::str) == Some("ManaValue")
+        }
+        Some("Maximum") => matches!(
+            args(v).arr(),
+            Some([a, b]) if kind(a) == Some("Aggregate")
+                && kind(b) == Some("Aggregate")
+                && base_counts(a)
+                && base_counts(b)
+        ),
         Some("Add") => matches!(
             args(v).arr(),
             Some([a, b]) if kind(a) == Some("CountObjects") && kind(b) == Some("CountObjects")
@@ -506,6 +532,24 @@ fn counts(v: &Value) -> bool {
         Some("EventHistory") => own_tally(v),
         _ => false,
     }
+}
+
+/// Whether `v` is a CDA size count, alone or scaled by a small positive constant
+/// (`1..=7`, matching `gx_prog::count::SCALE_MAX`; CR 107.1a, 604.3).
+fn counts(v: &Value) -> bool {
+    if base_counts(v) {
+        return true;
+    }
+    let Some([a, b]) = (kind(v) == Some("Multiply"))
+        .then(|| args(v).arr())
+        .flatten()
+    else {
+        return false;
+    };
+    let small = |x: &Value| {
+        kind(x) == Some("Constant") && args(x).int().is_some_and(|n| (1..=7).contains(&n))
+    };
+    (small(a) && base_counts(b)) || (small(b) && base_counts(a))
 }
 
 /// Whether `v` is the controller's own this-turn tally (CR 500.4, 604.3a:
@@ -610,6 +654,24 @@ impl Sized {
     }
 }
 
+/// Strips `WithPresentation` wrappers from an ability node (CR 207.2c).
+fn unwrap_pres(mut a: &Value) -> &Value {
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability").unwrap_or(&Value::Null);
+    }
+    a
+}
+
+/// Exempts `Expr::Maximum` inside a characteristic-defining size ability whose
+/// `Maximum` combines two `Aggregate(Maximum, ManaValue)` sets (CR 202.3, 604.3).
+pub(super) fn exempt(a: &Value, k: &str) -> bool {
+    if k != "Expr::Maximum" {
+        return false;
+    }
+    let inner = unwrap_pres(a);
+    kind(inner) == Some("Static") && matches!(size_count(args(inner)), Some(Ok(_)))
+}
+
 /// Which size one of the face's characteristic-defining statics (CR 604.3)
 /// sets, so a printed `*` is a counted base (CR 208.2a, 604.3a): both sides,
 /// the shape [`size_count`] takes, or power alone.
@@ -620,6 +682,7 @@ pub(super) fn cda_size(f: &FaceRec) -> Sized {
         .and_then(Value::arr)
         .unwrap_or(&[])
         .iter()
+        .map(unwrap_pres)
         .filter(|a| kind(a) == Some("Static"))
         .map(args)
         .filter(|s| statics::variant(s) == "CharacteristicDefining");

@@ -32,6 +32,7 @@
 //! | `Damage { to: Players(One(p)), .. }` | `GET LIFE` before and after; `SUB`, `MAX rD, rD, #0`; the guard; `REFLEX` | 120.3a |
 //! | `RemoveCounters(One(o), k, n)` | `COUNT_COUNTERS` before and after; `SUB`; `MAX min_need, n, #1`; `LE`; the guard; `REFLEX` | 122.1, 608.2d |
 //! | `AddCounters { on: One(Source), .. }` | `COUNT_COUNTERS` before and after; `SUB`; `LE #1`; the guard; `REFLEX` | 122.1, 603.12 |
+//! | a die roll ([`super::dice`]) | `ROLL rD`; the guard on `rD`; `REFLEX` with the result as its amount | 706.4, 603.12 |
 //! | `Tap(One(o))` | `TEST` untapped before, `TAP`, `TEST` tapped after, `MUL`; the guard; `REFLEX` | 701.26a |
 //! | `May` of `ChooseAct { You, Tap, n > 1 }` or `ChooseCards { You, your graveyard, Exile, n > 1, not "up to" }` | the optional payment it stands for ([`chosen_payment`]): `TapUntapped { n }` or `Move { n, Exile }`, then as a payment; offered only if it can be paid in full, so N or nothing | 118.12, 608.2d |
 //! | `May` of `ChooseMove { You }` or `ChooseCards { You, n: 1 }` | the pick list of at most one (`flow::try_may_pick`); `COUNT_SET` of the moved set; the guard; `REFLEX` | 608.2d |
@@ -132,7 +133,8 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                 // any amount the trigger follows paid ([`CARRIED`]); no other
                 // instruction hands its amount over.
                 let any = matches!(before, Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x))
-                    || matches!(before, Effect::Discard(x) if picked(x));
+                    || matches!(before, Effect::Discard(x) if picked(x))
+                    || super::dice::is(before);
                 if targets::reads_carried(body) && !any {
                     return Err("compile:reflexive reads outer".into());
                 }
@@ -329,6 +331,7 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
             ..
         } => Ok(()),
         Effect::Tap(ObjSet::One(ObjRef::Source | ObjRef::Target(_))) => Ok(()),
+        _ if super::dice::is(e) => Ok(()),
         Effect::Discard(x)
             if matches!(
                 **x,
@@ -497,6 +500,7 @@ pub(super) fn step(
         return Err("engine:reflexive after choice of several".into());
     }
     match e {
+        _ if super::dice::is(e) => super::dice::followed(e, c, t),
         Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x) => {
             t.pay_any = None;
             super::line(e, c, t)?;

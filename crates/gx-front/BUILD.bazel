@@ -1,6 +1,6 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
-load("//tools/build:tests.bzl", "gx_tests")
+load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 load("//tools/gen:gen.bzl", "gx_lanes", "gx_sources")
 
 exports_files(["src/ogram.rs"])
@@ -70,6 +70,15 @@ gx_census(
     oracle = ORACLE,
 )
 
+# The `#[cfg(test)]` tests inside src/: `gx_tests` declares targets for `tests/*.rs` only.
+gx_unit_test(
+    name = "unit",
+    crate = ":gx_front",
+    rustc_flags = ["-Copt-level=3"],
+    crate_features = ["toggles"],
+    env = {"RUST_TEST_THREADS": "2"},
+)
+
 # The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_front",
@@ -95,6 +104,7 @@ gx_tests(
         "charge_counters",
         "chosen_value",
         "class_layout",
+        "coin_flip",
         "commander_casts",
         "devoid_cda",
         "draw_history",
@@ -270,6 +280,7 @@ gx_tests(
         "cast_given",
         "census_out",
         "choose_objects_shapes",
+        "coin_flip",
         "copy_of",
         "cost_branch",
         "dmgtrig_per_source",

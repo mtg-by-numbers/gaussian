@@ -1,0 +1,156 @@
+//! `gx-compile::routine::reveal_set`: more cards revealed as one set that later instructions
+//! read (CR 701.20a, 701.20b, 608.2c), beside [`reveal_top`](super::reveal_top).
+//!
+//! | IR, effect `i` | Ops | CR |
+//! |---|---|---|
+//! | `Library::RevealMatching { player, filter, count }` | `SET_OP sN, sN, #0`; `rK` = the count, at least 0; loop: none left of `rK` ends; `TAKE_TOP sT, seat, rI` (the one card at the next depth); no card there ends; `REVEAL`; `SET_ADD sN`; `TEST rY, #filter`; `SUB rK, rK, rY` | 701.20a, 107.1b |
+//! | `Library::RevealTops { players, n }` | `SET_OP sN, sN, #0`; `FOR_EACH_SEAT`: `TAKE_TOP sT, seat, n` joined to `sN`; then one batch of a `REVEAL` of each card | 701.20a, 101.4 |
+//! | `Library::RevealAtRandom { player }` | `CHOOSE_RANDOM r, #any, seat` over the hand; `SET_ADD sN, r`; `REVEAL r`; an empty hand leaves an empty set | 701.20a, 701.9b |
+//!
+//! Each then reads the properties a later `Sum(p, Moved(i))` asks for and records the set
+//! (`sacrifice::capture`, `record_this_way_reg`). A count of the set after an instruction that
+//! can move cards is taken here, right after the reveal (`look_back`, CR 608.2i). A reveal in a
+//! mana ability, in a batch or with no set register to spare refuses.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::library::look::{ONE_ROOT, each_in, reveal_mask};
+use super::{Compiled, Text, amount, filter_ref, filter_ref_regs, player, sacrifice};
+use crate::filter::Refusal;
+use crate::toggle::on;
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
+use gx_ir::library::Library;
+use gx_ir::value::Value;
+use gx_prog::filter::seats;
+
+/// Compiles the three reveals above; any other instruction is refused.
+pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match x {
+        Library::RevealMatching {
+            player,
+            filter,
+            count,
+        } => matching(player, filter, count, c, t),
+        Library::RevealTops { players, n } => tops(players, n, c, t),
+        Library::RevealAtRandom { player } => at_random(player, c, t),
+        _ => Err("compile:reveal set".into()),
+    }
+}
+
+/// The emptied set register the reveal leaves its cards in.
+fn open(c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    if t.batched {
+        return Err(sacrifice::THIS_WAY.into());
+    }
+    if !c.adds.is_empty() {
+        return Err("engine:look in a mana ability".into());
+    }
+    c.library = true;
+    let set = sacrifice::free_set(t, "reveal")?;
+    t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+    Ok(set)
+}
+
+/// The set is whole: later reads of it.
+fn close(set: u8, mark: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    sacrifice::capture(set, true, t)?;
+    sacrifice::record_this_way_reg(t, set);
+    Ok(())
+}
+
+/// `RevealMatching` (module docs).
+fn matching(
+    who: &PlayerRef,
+    filter: &Filter,
+    count: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let set = open(c, t)?;
+    let one = sacrifice::free_set(t, "reveal")?;
+    let mark = t.next;
+    // Wrong compile (scenario mutant, CR 701.20a): the controller's library.
+    let seat = if on("shown-until-your-library") {
+        "ctx.controller".to_owned()
+    } else {
+        player(who, t)?
+    };
+    let f = filter_ref_regs(c, filter, t)?;
+    let n = amount(count, c, t)?;
+    let (left, depth, card, yes) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    // Wrong compile (scenario mutant, CR 608.2c): the first match ends the reveal.
+    let n = if on("shown-until-stops-at-the-first") {
+        "#1"
+    } else {
+        &n
+    };
+    t.lines.push(format!("MAX r{left}, {n}, #0"));
+    t.lines.push(format!("LOAD r{depth}, #{ONE_ROOT}"));
+    t.lines.push(format!("MUL r{depth}, r{depth}, #{ONE_ROOT}"));
+    let again = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("ADD r{depth}, r{depth}, #1"));
+    t.lines.push(format!("TAKE_TOP s{one}, {seat}, r{depth}"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("REVEAL r{card}, #{}", reveal_mask()));
+    t.lines.push(format!("SET_ADD s{set}, r{card}, #0"));
+    t.lines.push(format!("TEST r{yes}, {f}, r{card}"));
+    t.lines.push(format!("SUB r{left}, r{left}, r{yes}"));
+    t.lines.push(format!("JUMP #{again}"));
+    let end = t.pc();
+    t.lines[again] = format!("JUMP_IF_NOT r{left}, #{end}");
+    t.lines[head] = format!("FOR_EACH_IN r{card}, s{one}, #{end}");
+    close(set, mark, c, t)
+}
+
+/// `RevealTops` (module docs).
+fn tops(players: &PlayerSet, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let set = open(c, t)?;
+    let mark = t.next;
+    let n = amount(n, c, t)?;
+    if let PlayerSet::One(who) = players {
+        let seat = player(who, t)?;
+        t.lines.push(format!("TAKE_TOP s{set}, {seat}, {n}"));
+    } else {
+        let scope = match players {
+            // Wrong compile (scenario mutant, CR 101.4): "each player" is each opponent.
+            PlayerSet::All if on("shown-tops-of-opponents-only") => seats::OPPONENTS,
+            PlayerSet::All => seats::ALL,
+            PlayerSet::Opponents(PlayerRef::You) => seats::OPPONENTS,
+            _ => return Err("engine:reveal tops players".into()),
+        };
+        let one = sacrifice::free_set(t, "reveal")?;
+        let seat = t.reg()?;
+        let head = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!("TAKE_TOP s{one}, r{seat}, {n}"));
+        t.lines.push(format!("SET_OP s{set}, s{one}, #2"));
+        t.lines.push(format!("NEXT #{head}"));
+        let end = t.pc();
+        t.lines[head] = format!("FOR_EACH_SEAT r{seat}, #{scope}, #{end}");
+    }
+    let r = t.reg()?;
+    each_in(set, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
+    close(set, mark, c, t)
+}
+
+/// `RevealAtRandom` (module docs).
+fn at_random(who: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let set = open(c, t)?;
+    let mark = t.next;
+    // Wrong compile (scenario mutant, CR 701.20a): a card of the controller's hand.
+    let seat = if on("shown-at-random-from-your-hand") {
+        "ctx.controller".to_owned()
+    } else {
+        player(who, t)?
+    };
+    let any = filter_ref(c, &Filter::Any, t.st)?;
+    let r = t.reg()?;
+    t.lines.push(format!("CHOOSE_RANDOM r{r}, {any}, {seat}"));
+    t.lines.push(format!("SET_ADD s{set}, r{r}, #0"));
+    t.lines.push(format!("REVEAL r{r}, #{}", reveal_mask()));
+    close(set, mark, c, t)
+}

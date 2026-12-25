@@ -51,12 +51,7 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let read = load(cx, f, &mut rows);
     // Read before the list opens (CR 614.12, 702.38a).
     let mine = if hand && read.is_ok() {
-        picks::entering(
-            cx.g,
-            (prog, &cx.d.view()),
-            (rows.rows(), &*cx.env.staging),
-            row,
-        )
+        picks::entering(cx.g, (prog, &cx.d.view()), rows.rows(), row)
     } else {
         None
     };

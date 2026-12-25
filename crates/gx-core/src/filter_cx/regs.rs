@@ -98,7 +98,7 @@ fn fill_event<G: GameStore>(g: &mut G, fx: &mut FilterCx, q: u32) {
         .and_then(|si| gx_state::event::emit::ability_group(r.slots, r.choices, usize::from(si)))
         .map(|(at, _)| at);
     fx.event_object = at
-        .and_then(gx_state::event::stack_word::run)
+        .and_then(|at| crate::trigger::held::group_run(r.targets, at))
         .and_then(|(first, _)| crate::exec::Exec::group_member_at(g, first))
         .map_or(0, |o| o.to_u32());
 }

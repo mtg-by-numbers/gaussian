@@ -3,11 +3,11 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md), "Payment order (601.2h)".
 //!
-//! A `Cast` or `Activate` frame at its stage `PAY` stands before the payment with nothing of it
-//! written. When two ways to take the units leave different mana behind, the frame poses one
-//! `Choose` there, an option for each way, and the answer pays at once. So nothing is stored: the
-//! list is worked out from the pool, the locked total and the mana the cost admits, each time it is
-//! read.
+//! A `Cast` or `Activate` frame at its stage `PAY`, or a declaration of attackers or blockers there
+//! (CR 508.1j, 509.1f), stands before the payment with nothing of it written. When two ways to take
+//! the units leave different mana behind, the frame poses one `Choose` there, an option for each
+//! way, and the answer pays at once. So nothing is stored: the list is worked out from the pool,
+//! the locked total and the mana the cost admits, each time it is read.
 //!
 //! Option 0 is the way automatic payment takes; the others follow in cell order. Inside another
 //! payment a way is left out when the payment judge says for certain that the outer payment cannot
@@ -22,7 +22,7 @@ use gx_state::rng::ChanceSource;
 
 use super::cast::autopay;
 use super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
-use crate::cost::WidePips;
+use crate::cost::{PipCost, WidePips};
 use crate::legal::{LIST, Sink, arg_of, class, class_of, code};
 use crate::mana;
 
@@ -136,10 +136,50 @@ fn pick(
     true
 }
 
+/// Whether a frame of `kind` at stage `pc` is about to pay: a `Choose` it poses there asks which
+/// mana is spent.
+pub const fn poses(kind: FrameKind, pc: u16) -> bool {
+    match kind {
+        FrameKind::Cast => pc == super::cast::stage::PAY,
+        FrameKind::Activate => pc == super::activate::stage::PAY,
+        FrameKind::DeclareAttackers => pc == super::combat::attack::pc::PAY,
+        FrameKind::DeclareBlockers => pc == super::combat::block::pc::PAY,
+        _ => false,
+    }
+}
+
+/// Whether frame `f` declares attackers or blockers.
+fn declares(f: FrameRef) -> bool {
+    matches!(
+        f.kind,
+        FrameKind::DeclareAttackers | FrameKind::DeclareBlockers
+    )
+}
+
+/// The seat that pays in frame `f`.
+fn payer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u8 {
+    if declares(f) {
+        super::combat::owed(cx, f).0
+    } else {
+        super::pay::payer(cx, f)
+    }
+}
+
 fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Due, StepError> {
+    if declares(f) {
+        let (seat, total) = super::combat::owed(cx, f);
+        return Ok(Due {
+            cells: mana::pool(cx.g, seat),
+            total: total.wide(),
+            admit: super::admit::combat_tax(cx),
+        });
+    }
     let seat = super::pay::payer(cx, f);
     Ok(Due {
         cells: mana::pool(cx.g, seat),
@@ -161,7 +201,7 @@ pub(super) fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if autopay::autopay_on(cx.g) {
         return Ok(false);
     }
-    let seat = super::pay::payer(cx, f);
+    let seat = payer(cx, f);
     let cells = mana::pool(cx.g, seat);
     if cells.iter().filter(|&&c| unit::count(c) > 0).count() < 2 {
         return Ok(false);

@@ -13,7 +13,9 @@
 //! When the record fires, [`pend`] reads only the rows keyed to its row whose
 //! `owner` still resolves to the same object (CR 400.7) and carries them on
 //! `TriggerPend` as a live event group without LKI images (a member that later
-//! departs fails any filtered read). When the record ends (fire-once, turn
+//! departs fails any filtered read). Behind them it lists the tokens of the set that are gone and
+//! still remembered (`act::gone_token`): the ability is about them no more, but a choice of a source
+//! of damage may take one (CR 609.7a). Only that choice reads them; [`group_run`] leaves them out. When the record ends (fire-once, turn
 //! expiry or controller departure), [`end_rows`] stages `LinkClear` for every
 //! held row of that record in the same batch. No allocation.
 
@@ -25,6 +27,8 @@ use gx_state::store::d08_triggers::{Pending, TrigEntry};
 use gx_state::store::{self, ObjRef};
 use gx_view::derive::{Buffer, Source};
 use gx_view::trig_index::flags;
+
+use crate::marks::link::GONE_CARD;
 
 use super::group::{MAX_GROUP_WORDS, RUN_WORDS, group_full, keeps_32};
 use super::{Before, TrigError, is_free, link, stage};
@@ -120,6 +124,90 @@ fn collect<G: EmitStore + ?Sized, const N: usize>(
     Some((members, count))
 }
 
+/// The last entry of a group that lists objects that are gone behind its members: this bit pattern of
+/// the slot, which no slot number reaches, with how many they are.
+const GONE_TAIL: u16 = 0xF000;
+
+/// The members of the event group at `at`: its run of the `targets` pool without the objects that are
+/// gone and listed behind them ([`gone`]). `None` for a group with no member.
+///
+/// Cost: one read of the last entry.
+pub(crate) fn group_run(targets: &[ObjRef], at: u16) -> Option<(usize, usize)> {
+    let (first, n) = stack_word::run(at)?;
+    let last = targets.get(first..first.checked_add(n)?)?.last()?;
+    let tail = last.slot & GONE_TAIL == GONE_TAIL
+        && last.incarnation == u16::MAX
+        // Engine point (CR 603.7c, 400.7): wrong, the ability is about them too.
+        && !gx_state::mutant::on("fired-trigger-counts-a-gone-token");
+    let gone = if tail {
+        usize::from(last.slot & !GONE_TAIL) + 1
+    } else {
+        0
+    };
+    n.checked_sub(gone).filter(|&n| n > 0).map(|n| (first, n))
+}
+
+/// Adds to the `count` members in `list` the objects that delayed record `row` holds, that are gone and
+/// that a choice of a source of damage may still take (`marks::link::GONE_CARD`; CR 609.7a), and the entry
+/// that tells them from the members. Returns how many entries the list has then, `None` for more than it
+/// can hold.
+///
+/// None are added where the pools have little room: with them there is still a free run for the targets
+/// and one for the choices of a whole spell.
+fn gone<G: EmitStore + ?Sized>(
+    g: &mut G,
+    row: u16,
+    list: &mut [u32],
+    count: usize,
+) -> Option<usize> {
+    let r = g.regions();
+    let rows =
+        || crate::marks::used_rows(r.links_free, r.links.len()).filter_map(|i| r.links.get(i));
+    // Engine point (CR 609.7a): wrong, a token that was gone before the trigger fired is forgotten then.
+    if gx_state::mutant::on("source-pick-forgets-a-token-once-its-trigger-fires")
+        || !rows().any(|l| l.link == GONE_CARD)
+    {
+        return Some(count);
+    }
+    let mut n = count;
+    for l in rows().filter(|l| l.link == link::HELD_ID && l.value == row) {
+        let known = || rows().any(|x| x.link == GONE_CARD && x.owner == l.owner);
+        if store::resolve(r.slots, ObjRef::from_u32(l.owner)).is_none() && known() {
+            *list.get_mut(n)? = l.owner;
+            n += 1;
+        }
+    }
+    if n == count {
+        return Some(count);
+    }
+    let tail = ObjRef {
+        slot: GONE_TAIL | (n - count) as u16,
+        incarnation: u16::MAX,
+    };
+    *list.get_mut(n)? = tail.to_u32();
+    n += 1;
+    let aligned = if n > stack_word::MAX_RUN {
+        stack_word::LONG_STEP
+    } else {
+        0
+    };
+    let room = has_run(
+        r.targets_free,
+        r.targets.len(),
+        n + aligned + stack_word::MAX_RUN,
+    ) && has_run(r.choices_free, r.choices.len(), 1 + stack_word::MAX_RUN);
+    Some(if room { n } else { count })
+}
+
+/// Whether `n` entries in a row are free in a pool of `len` entries (set bit = free).
+fn has_run(free: &[u32], len: usize, n: usize) -> bool {
+    let mut run = 0;
+    (0..len).any(|i| {
+        run = if is_free(free, i) { run + 1 } else { 0 };
+        run >= n
+    })
+}
+
 /// `TriggerPend` of a [`link::HELD`] delayed record (CR 603.7c, 400.7):
 /// carries its live held members as a live event group (no LKI images) when
 /// non-empty, or a plain `TriggerPend` when zero members remain so the body
@@ -165,8 +253,14 @@ fn pend_sized<
 where
     G::Derived: Buffer,
 {
-    let Some((members, count)) = collect::<G, N>(g, row, p.source) else {
+    let Some((mut members, live)) = collect::<G, N>(g, row, p.source) else {
         return Ok(false);
+    };
+    let count = match gone(g, row, &mut members, live) {
+        Some(n) => n,
+        None if N < stack_word::MAX_GROUP => return Ok(false),
+        // A set that fills the largest group is about its members alone.
+        None => live,
     };
     let s = stage(g, &*d, p, (from, event_subject, live_unattach), before);
     if count == 0 {

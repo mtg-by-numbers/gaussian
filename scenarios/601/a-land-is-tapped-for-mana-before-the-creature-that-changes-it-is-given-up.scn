@@ -1,0 +1,53 @@
+# A real creature (Oracle id 6800d01c-345d-4932-a2a4-8df0fb1902f2) makes every nonbasic
+# land add {R} and nothing else, and a real artifact (Oracle id
+# 4d18bcba-a346-445e-a182-6cc30b7e066d) gives a creature up for {C}{C}. There are two real
+# lands (Oracle id 02418479-9455-417f-a6a1-004356faff37) that add {W} or {U} by themselves.
+# A real {R}{W} spell (Oracle id 5fe2ed67-55a6-4816-910f-0e3c38ea06a6) can be paid in one
+# order: one land adds {R} while the effect lasts, the creature is given up, and the other
+# land adds {W} (CR 601.2g, 605.3a, 611.3b).
+scenario a-land-is-tapped-for-mana-before-the-creature-that-changes-it-is-given-up
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Moonlit" oracle 6800d01c-345d-4932-a2a4-8df0fb1902f2
+def "Stand-in Slab" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Shoal" oracle 02418479-9455-417f-a6a1-004356faff37
+def "Stand-in Kite" oracle 5fe2ed67-55a6-4816-910f-0e3c38ea06a6
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Moonlit" as @changer
+card p1 battlefield "Stand-in Slab" as @altar
+card p1 battlefield "Stand-in Shoal" as @l1
+card p1 battlefield "Stand-in Shoal" as @l2
+card p1 hand "Stand-in Kite" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+
+[expect]
+offered activate @l1 2
+
+[actions]
+p1 activate @l1 ability 2
+
+[expect]
+offered activate @altar 0
+not-offered choose abandon
+
+[actions]
+p1 activate @altar sacrifice @changer
+
+[expect]
+decision p1 priority
+zone @h0 stack
+pool p1 2

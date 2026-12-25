@@ -6,7 +6,8 @@
 //!
 //! Ordinary mana abilities have no control flow and never enter this
 //! module. For an ability whose ops contain `JUMP`, `JUMP_IF`, `JUMP_IF_NOT`
-//! or a loop op ([`is_flow_op`]; a loop guarantees nothing),
+//! or a loop op ([`is_flow_op`]; a loop guarantees nothing of what it adds, and one that adds nothing
+//! takes nothing from what stands beside it, [`silent`]).
 //! A `mana::CHOSEN` word in a branch resolves to `chosen`, the colour the
 //! source chose (CR 607.2), for the same reason the linear scan does.
 //!
@@ -50,10 +51,71 @@ pub(super) const fn is_flow_op(op: &Op) -> bool {
         || op.is(Opcode::Next)
 }
 
-/// Whether `ops` contains any control flow ([`is_flow_op`]).
+/// Whether control flow in `ops` ([`is_flow_op`]) can change what it adds: a jump, or a loop that is
+/// not [`silent`].
 #[inline]
 pub(super) fn has_branch(ops: &[Op]) -> bool {
-    ops.iter().any(is_flow_op)
+    ops.iter().any(is_flow_op) && branches(ops)
+}
+
+/// [`has_branch`] for `ops` with control flow.
+#[cold]
+#[inline(never)]
+fn branches(ops: &[Op]) -> bool {
+    let mut pc = 0;
+    while let Some(op) = ops.get(pc) {
+        pc = match silent(ops, pc) {
+            Some(end) => end,
+            None if is_flow_op(op) => return true,
+            None => pc + 1,
+        };
+    }
+    false
+}
+
+/// The index just past the loop headed at `head`, if it adds no mana and always runs to its end,
+/// however often: "each opponent gains 1 life", or a count of others of a kind. What the ability
+/// adds before and after it is the same as without it (CR 605.3b, 608.2c).
+fn silent(ops: &[Op], head: usize) -> Option<usize> {
+    let h = ops
+        .get(head)
+        .filter(|o| is_flow_op(o) && !is_branch_op(o))?;
+    // Engine point (wrong): with any loop an ability adds nothing.
+    if gx_state::mutant::on("potential-loop-hides-the-mana") {
+        return None;
+    }
+    let imm = |op: &Op, at: usize| match Instr::decode(*op).ok()?.args.get(at)? {
+        Arg::Imm(pc) => Some(usize::from(*pc)),
+        _ => None,
+    };
+    if h.is(Opcode::Next) {
+        return None;
+    }
+    let end = imm(h, 2)?;
+    let (last, body) = ops.get(head + 1..end)?.split_last()?;
+    let stays = |op: &Op| {
+        let at = usize::from(!op.is(Opcode::Jump));
+        !is_branch_op(op) || imm(op, at).is_some_and(|pc| (head..=end).contains(&pc))
+    };
+    let leaves = |op: &Op| {
+        [Opcode::AddMana, Opcode::Ret, Opcode::Return]
+            .iter()
+            .any(|&o| op.is(o))
+    };
+    let whole = last.is(Opcode::Next) && imm(last, 0) == Some(head);
+    (whole && body.iter().all(|op| !leaves(op) && stays(op))).then_some(end)
+}
+
+/// The first jump of `ops` that is not inside a [`silent`] loop.
+fn first_jump(ops: &[Op]) -> Option<usize> {
+    let mut pc = 0;
+    while let Some(op) = ops.get(pc) {
+        if is_branch_op(op) {
+            return Some(pc);
+        }
+        pc = silent(ops, pc).unwrap_or(pc + 1);
+    }
+    None
 }
 
 /// Adds `n` units of `key` to `cells` (same cell rule as [`mana::merge`], for
@@ -113,11 +175,9 @@ fn sum_linear(
     let mut pc = 0;
     while let Some(&op) = ops.get(pc) {
         pc += 1;
-        // A pure fold loop (`Expr::Most`/`Expr::Sum` feeding a predicate)
-        // adds no mana and runs to its end whatever the board holds.
-        if op.is(Opcode::ForEachObj)
-            && let Some(end) = cond::fold_end(ops, pc - 1)
-        {
+        // A loop that adds no mana (a count that feeds a predicate, life for each opponent) runs to
+        // its end whatever the board holds.
+        if let Some(end) = silent(ops, pc - 1) {
             pc = end;
             continue;
         }
@@ -181,7 +241,7 @@ pub(super) fn counted_type<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     at: usize,
 ) -> Option<u8> {
     let ops = ab.effect.ops;
-    if ops.iter().any(is_branch_op) || gx_state::mutant::on("counted-tap-heard-by-none") {
+    if first_jump(ops).is_some() || gx_state::mutant::on("counted-tap-heard-by-none") {
         return None;
     }
     let w = cond::counted_word(
@@ -345,7 +405,7 @@ pub(super) fn branched_guaranteed<
     seat: u8,
     src: (u16, bool),
 ) -> ([u32; unit::CELLS], bool) {
-    let Some(jump_pc) = ab.effect.ops.iter().position(is_branch_op) else {
+    let Some(jump_pc) = first_jump(ab.effect.ops) else {
         return ([0; unit::CELLS], false);
     };
     (
@@ -365,7 +425,7 @@ fn branched_min<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ab: &Ability<'_>,
     src: (u16, bool),
 ) -> [u32; unit::CELLS] {
-    let Some(jump_pc) = ab.effect.ops.iter().position(is_branch_op) else {
+    let Some(jump_pc) = first_jump(ab.effect.ops) else {
         return [0; unit::CELLS];
     };
     analyze_if_else(cx, ab, src, jump_pc, None).unwrap_or([0; unit::CELLS])
@@ -388,7 +448,7 @@ pub(in crate::control::activate) fn least_branched<
 ) -> [u32; unit::CELLS] {
     let (ops, consts) = (ab.effect.ops, ab.effect.consts);
     let plain = |op: &Op| cond::pure(op) || is_branch_op(op) || op.is(Opcode::Ret);
-    let jump = ops.iter().position(is_branch_op);
+    let jump = first_jump(ops);
     let Some(at) = jump.filter(|_| ops.iter().all(plain)) else {
         return [0; unit::CELLS];
     };

@@ -84,6 +84,8 @@ pub const WHILE_TAPPED: u16 = 8;
 pub const WHILE_COUNTER: u16 = 9;
 /// `ADD_EFFECT`'s duration for "while the source stays, phased in" (`ce::dur::WHILE_PHASED_IN`, CR 611.2b, 702.26f).
 pub const WHILE_PHASED_IN: u16 = 10;
+/// `ADD_EFFECT`'s duration for "until end of combat" (`ce::dur::END_OF_COMBAT`, CR 511.2).
+pub const END_OF_COMBAT: u16 = 6;
 /// `ADD_EFFECT`'s `a` bit: the scope is set register `(a >> 8) - 1`.
 pub const SET_SCOPE: u16 = 1 << 8;
 /// `ADD_EFFECT`'s `a` bit: no locked scope; the part's filter is read at each
@@ -603,7 +605,9 @@ fn early_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool
     let early = t.has_this_way_moves()
         && x_pump(x)?.is_some()
         && crate::layout::copy::one(x)?.is_none()
-        && format!("{:?}", x.changes).contains("Moved(");
+        && ["Moved(", "MovedWhere("]
+            .iter()
+            .any(|k| format!("{:?}", x.changes).contains(k));
     if early {
         emit_pump(x, c, t)?;
     }
@@ -691,8 +695,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         {
             one_object(x, s, (part, dur, doubles), c, t)?;
         }
-        Recipient::Objects(ObjSet::Moved(k)) if !doubles => {
-            live::moved_set(x, *k, part, dur, c, t)?;
+        // CR 608.2c, 611.2c: or the group an earlier instruction acted on.
+        Recipient::Objects(s @ (ObjSet::Moved(_) | ObjSet::Affected(_))) if !doubles => {
+            live::earlier_set(x, s, (part, dur), c, t)?;
         }
         // CR 611.2c, 111.1: the objects the last creation made, already in
         // `s0` (`routine::created`).
