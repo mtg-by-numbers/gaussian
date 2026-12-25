@@ -518,6 +518,7 @@ fn copy_value(chars: &[u8], si: usize) -> u32 {
 /// face-down copy keeps its profile, 708.10); else the slot's own card and
 /// up face, a transformed or flipped one's included (712.6d, 710.1a).
 /// `chars` is `derived`'s current `chars` region.
+#[inline]
 pub fn ability_face(
     prog: &dyn Program,
     copies: bool,

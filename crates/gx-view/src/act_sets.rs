@@ -421,26 +421,42 @@ impl<'a> ActSets<'a> {
     /// Writes slot `si`'s membership from [`classify`]: out of every set,
     /// then into the sets it is in. A slot whose masks are zero is in no
     /// set, so it clears nothing.
+    #[inline]
     pub fn put(&mut self, si: usize, class: Option<Class>) {
         let at = self.slot_at(si);
-        let was = self
-            .bytes
-            .get(at..at + 3)
-            .is_some_and(|m| m.iter().any(|&b| b != 0));
-        if was {
-            for k in 0..3 * self.n {
-                self.bit(k, si, false);
+        let prev = match self.bytes.get(at..at + 3) {
+            Some(&[a, b, c]) => [a, b, c],
+            _ => [0; 3],
+        };
+        let was = prev[0] | prev[1] | prev[2] != 0;
+        if !was {
+            if class.is_some() {
+                self.add(si, class);
             }
-            if class.is_none() {
-                self.masks(si, [0; 3]);
-            }
+            return;
         }
-        self.add(si, class);
+        if let Some(c) = class
+            && prev == c.masks
+            && self.has_bit(c.seat, si)
+            && self.has_bit(self.n + c.seat, si) == c.mana_any
+            && self.has_bit(2 * self.n + c.seat, si) == c.nonmana_any
+        {
+            return;
+        }
+        for k in 0..3 * self.n {
+            self.bit(k, si, false);
+        }
+        if class.is_none() {
+            self.masks(si, [0; 3]);
+        } else {
+            self.add(si, class);
+        }
     }
 
     /// Adds slot `si`'s membership from [`classify`] to sets it is not in
     /// yet and writes its masks: [`Self::put`] over empty sets, a
     /// rebuild's step.
+    #[inline]
     pub fn add(&mut self, si: usize, class: Option<Class>) {
         if let Some(c) = class {
             self.bit(c.seat, si, true);
@@ -456,6 +472,7 @@ impl<'a> ActSets<'a> {
 
     /// Updates slot `si`'s membership in the battlefield face-down set.
     /// Fast path: when `on` is false and the set is empty, reads one u64.
+    #[inline(always)]
     pub fn put_face_down(&mut self, si: usize, on: bool) {
         if !on && self.fd_mask() == 0 {
             return;
@@ -464,16 +481,19 @@ impl<'a> ActSets<'a> {
     }
 
     /// Adds slot `si` to the battlefield face-down set during a rebuild.
+    #[inline(always)]
     pub fn add_face_down(&mut self, si: usize, on: bool) {
         if on {
             self.fd_bit(si, true);
         }
     }
 
+    #[inline(always)]
     fn fd_at(&self) -> usize {
         self.bytes.len() - (self.set + 8)
     }
 
+    #[inline(always)]
     fn fd_mask(&self) -> u64 {
         let at = self.fd_at();
         self.bytes
@@ -505,8 +525,17 @@ impl<'a> ActSets<'a> {
     }
 
     /// Where slot `si`'s masks start.
+    #[inline(always)]
     fn slot_at(&self, si: usize) -> usize {
         3 * self.n * (self.set + 8) + 3 * si
+    }
+
+    #[inline(always)]
+    fn has_bit(&self, k: usize, si: usize) -> bool {
+        let base = 24 * self.n + k * self.set;
+        self.bytes
+            .get(base + si / 8)
+            .is_some_and(|&b| b & (1 << (si % 8)) != 0)
     }
 
     fn masks(&mut self, si: usize, m: [u8; 3]) {
