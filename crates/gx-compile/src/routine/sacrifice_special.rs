@@ -35,3 +35,15 @@ pub(super) fn held_sacrifice(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
     t.next = mark;
     Ok(())
 }
+
+/// Each held object is sacrificed by the player who controls it (CR 701.21a):
+/// "its controller sacrifices it".
+pub(super) fn held_sacrifice_own(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Wrong engine (scenario mutant): only the trigger's controller sacrifices.
+    if crate::toggle::on("held-sacrifice-by-you-only") {
+        return held_sacrifice(c, t);
+    }
+    super::each_obj::each_obj_ops(&ObjSet::Held, (t.batched, true, false), t, c, |o, lines| {
+        lines.push(format!("MOVE {o}, #3, #2"))
+    })
+}

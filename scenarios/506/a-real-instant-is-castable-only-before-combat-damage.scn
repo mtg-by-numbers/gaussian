@@ -1,0 +1,44 @@
+# It can be cast as attackers are declared, and neither in the damage step nor after combat.
+scenario a-real-instant-is-castable-only-before-combat-damage
+cites 506.8
+source cr-rule 506.8
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Rage" oracle 8b67d192-9a05-4a47-82ae-5fc4b7834d88
+def "Stand-in Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Moss Cub" as @a
+card p1 battlefield "Stand-in Moss Cub" as @o
+card p1 hand "Stand-in Rage" as @r
+card p1 battlefield "Stand-in Wood" as @f
+turn p1 begin-combat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+
+[expect]
+castable @r
+
+[actions]
+p1 pass-to p1 damage
+
+[expect]
+not-castable @r
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+not-castable @r

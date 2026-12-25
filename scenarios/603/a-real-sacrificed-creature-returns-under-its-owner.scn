@@ -1,0 +1,47 @@
+# Sacrificed by one seat, owned by another: the owner gets it.
+scenario a-real-sacrificed-creature-returns-under-its-owner
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Roe" oracle 7af3876e-5297-46e6-936e-6c8344f4b6ac
+def "Stand-in Seer" oracle f82a4e85-526d-4456-b700-7760043a31be
+
+[setup]
+card p2 battlefield "Stand-in Roe" as @e controller p1
+card p1 battlefield "Stand-in Seer" as @v
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @v sacrifice @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e battlefield
+back-face-up @e
+controller @e p2

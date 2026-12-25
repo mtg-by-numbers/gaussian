@@ -8,9 +8,11 @@
 
 use gx_state::mutant::trial as sw;
 pub use gx_state::mutant::trial::{Wrong, go_wrong};
+#[cfg(debug_assertions)]
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
+#[cfg(debug_assertions)]
 thread_local! {
     static ON: Cell<bool> = const { Cell::new(false) };
     static FOUND: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -34,26 +36,35 @@ pub struct Seen {
 
 /// Runs `f` with the checks on.
 pub fn checked<R>(f: impl FnOnce() -> R) -> (R, Seen) {
-    // What a run that panicked left behind is not this one's.
-    let _ = (sw::take(), FOUND.take(), LISTS.take(), COMPARED.take());
-    ON.set(true);
-    let r = f();
-    ON.set(false);
-    let seen = Seen {
-        found: FOUND.take(),
-        lists: LISTS.take(),
-        compared: COMPARED.take(),
-        trials: sw::take(),
-    };
-    (r, seen)
+    #[cfg(debug_assertions)]
+    {
+        // What a run that panicked left behind is not this one's.
+        let _ = (sw::take(), FOUND.take(), LISTS.take(), COMPARED.take());
+        ON.set(true);
+        let r = f();
+        ON.set(false);
+        let seen = Seen {
+            found: FOUND.take(),
+            lists: LISTS.take(),
+            compared: COMPARED.take(),
+            trials: sw::take(),
+        };
+        (r, seen)
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        (f(), Seen::default())
+    }
 }
 
 /// Whether this thread checks.
+#[cfg(debug_assertions)]
 pub(super) fn on() -> bool {
     ON.get()
 }
 
 /// Notes one decision listed again and what differed.
+#[cfg(debug_assertions)]
 pub(super) fn note(r: Result<(), String>) {
     LISTS.set(LISTS.get() + 1);
     if let Err(what) = r {
@@ -62,6 +73,7 @@ pub(super) fn note(r: Result<(), String>) {
 }
 
 /// Notes a listed mana ability that a trial made, or what became of it.
+#[cfg(debug_assertions)]
 pub(super) fn compared(why: Option<&String>) {
     let why = why.cloned().unwrap_or_default();
     COMPARED.with_borrow_mut(|m| *m.entry(why).or_default() += 1);

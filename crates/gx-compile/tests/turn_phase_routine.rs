@@ -148,3 +148,22 @@ fn flip_won_by_emits_flip_for_the_named_seat() {
     assert_eq!(count(&text, "FLIP r"), 1, "{text}");
     assert!(text.contains(", ctx.event_a"), "{text}");
 }
+
+#[test]
+fn skip_this_turn_compiles_to_step_skip_shield() {
+    let text = compile(KeywordAct::SkipThisTurn {
+        player: PlayerRef::You,
+        part: 2,
+    })
+    .expect("compiles");
+    assert_eq!(count(&text, "SHIELD ctx.controller, #3, #148"), 1, "{text}");
+
+    assert_eq!(
+        compile(KeywordAct::SkipThisTurn {
+            player: PlayerRef::You,
+            part: 3,
+        })
+        .err(),
+        Some("compile:skip part".to_owned())
+    );
+}

@@ -47,7 +47,7 @@ use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation, Zone}
 use gx_ir::flow::DayNight;
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
-use gx_prog::op::choose_hand;
+use gx_prog::op::{SHIELD_SKIP_STEP_THIS_TURN, choose_hand};
 
 /// The most cards one `CHOOSE_HAND` picks (bits 8-12 of its seat word).
 const PICK_MAX: i32 = 31;
@@ -84,6 +84,7 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
             chosen::counters_on(set, *counter, n, c, t)
         }
         KeywordAct::SkipNext { player, part } => skip_next(player, *part, t),
+        KeywordAct::SkipThisTurn { player, part } => skip_this_turn(player, *part, t),
         KeywordAct::GetCitysBlessing(p) => {
             let s = super::player(p, t)?;
             t.lines
@@ -119,6 +120,21 @@ fn skip_next(p: &PlayerRef, part: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
         return Ok(());
     }
     t.lines.push(op);
+    Ok(())
+}
+
+/// The player `p` skips their next occurrence of step `part` (`0` untap, `1`
+/// upkeep, `2` draw) this turn (CR 500.11, 614.10, 514.2): stages a `ONCE`,
+/// `END_OF_TURN` step-skip shield row.
+fn skip_this_turn(p: &PlayerRef, part: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if part > 2 {
+        return Err("compile:skip part".into());
+    }
+    let seat = super::player(p, t)?;
+    t.lines.push(format!(
+        "SHIELD {seat}, #{}, #{SHIELD_SKIP_STEP_THIS_TURN}",
+        part + 1
+    ));
     Ok(())
 }
 

@@ -1,0 +1,62 @@
+# The chosen attacker cannot be blocked, the other one can; it returns at the end step.
+scenario a-real-attack-trigger-returns-one-unblockable-attacker-at-the-end-step
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Thief" oracle a26432ff-ae60-454d-a6de-fec3feafa669
+def "Stand-in Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Thief" as @s
+card p1 battlefield "Stand-in Moss Cub" as @a
+card p1 battlefield "Stand-in Moss Cub" as @o
+card p2 battlefield "Stand-in Moss Cub" as @w
+turn p1 begin-combat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @o p2
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+not-offered block @w @a
+offered block @w @o
+
+[actions]
+p2 block done
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+zone @a battlefield
+life p2 36
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a hand
+zone @o battlefield
+zone @s battlefield

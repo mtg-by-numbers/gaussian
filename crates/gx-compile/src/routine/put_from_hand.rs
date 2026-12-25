@@ -567,27 +567,9 @@ fn finish_cards(
     };
     t.lines
         .push(format!("MOVE_SET s{set_reg}, #{zone}, #{cause}"));
-    link_exiled(set_reg, x.to, t)?;
+    super::linked::moved_kept(set_reg, zone, t)?;
     if order && !crate::toggle::on("chosen-library-no-order") {
         order_in_library(zone, cause, order_seat, k, c, t)?;
-    }
-    Ok(())
-}
-
-/// Records every card in `s{set_reg}` under the face's linked-exile id when
-/// `to` is `Some(Destination::Exile)` and the face holds a reader (CR 607.2a).
-fn link_exiled(set_reg: u8, to: Option<Destination>, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let Some(link) = super::linked::face_link().filter(|_| to == Some(Destination::Exile)) else {
-        return Ok(());
-    };
-    let o = t.reg()?;
-    let head = t.pc();
-    t.lines.push(String::new());
-    t.lines.push(format!("LINK r{o}, #{link}"));
-    t.lines.push(format!("NEXT #{head}"));
-    let end = t.pc();
-    if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_IN r{o}, s{set_reg}, #{end}");
     }
     Ok(())
 }

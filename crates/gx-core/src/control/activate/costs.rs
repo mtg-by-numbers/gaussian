@@ -193,7 +193,10 @@ pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let ok = payable_without(cx, seat, slot, ab, (None, None), at);
     if !ok && ab.mana {
         // Another mana ability can still put the cards there (CR 601.2g).
-        let digs = |l: &Leg| l.part().picked() && l.part().draws(from::YARD);
+        let digs = |l: &Leg| {
+            let p = l.part();
+            p.draws(from::YARD) && (p.picked() || p.does == Does::Test)
+        };
         // Engine point (wrong): what cannot be activated now never can.
         let never = gx_state::mutant::on("listing-unready-source-is-never-ready");
         if !never && ab.costs.iter().any(digs) {

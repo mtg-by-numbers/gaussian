@@ -1,0 +1,41 @@
+# The Aura was destroyed first: the creature returns and the Aura stays in the graveyard.
+scenario a-real-delayed-return-takes-the-host-when-the-aura-is-gone
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Scorn" oracle 811c8364-fafb-49c8-a5bf-7b6cdfceb475
+def "Stand-in Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Moss Cub" as @h
+card p2 battlefield "Stand-in Scorn" as @a attached @h
+card p1 battlefield "Stand-in Moss Cub" as @o
+turn p1 begin-combat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @h p3
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @a
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h hand
+zone @a graveyard

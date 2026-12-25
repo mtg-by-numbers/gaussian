@@ -637,3 +637,61 @@ fn a_skipped_turn_passes_to_the_seat_after() {
     assert_eq!(t[2].0, (s0 + 3) % 4);
     assert!(w.g.turn_plan.skips.iter().all(|&b| b == 0));
 }
+
+/// Two `ONCE | END_OF_TURN` step-skip shields for untap and upkeep skip only
+/// this turn's steps, and an unused skip-this-turn shield ends at cleanup
+/// (CR 500.11, 614.10, 514.2).
+#[test]
+fn skip_step_this_turn_shields_expire_at_cleanup_for_untap_upkeep_and_draw() {
+    gx_alloc::alone!();
+    let _s = serial();
+    let mut w = started::<Full, Log>(41, Log::new());
+    let first = w.drive::<Full>(|_, d| d.kind == DecisionKind::Priority, |_, _| {});
+    let s0 = first.seat;
+    // Wait until turn 1 ends and s1's turn begins, then add two untap-this-turn
+    // shields, two upkeep-this-turn shields, and two draw-this-turn shields for
+    // s0 during s0's turn 1 main1 (all unused this turn -> must all expire at cleanup).
+    {
+        use gx_state::event::emit::{SHIELD_WORDS, shield_flag, shield_to_words};
+        use gx_state::store::d07_replacement::Shield;
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut *w.x);
+        let mut cx =
+            Ctx::<Full, dyn FullLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        let mut row = 0u32;
+        for step in [0u8, 1, 2] {
+            for _ in 0..2 {
+                let sh = Shield {
+                    recipient: u32::from(s0),
+                    source: 0,
+                    remaining: 1,
+                    source_filter: 0,
+                    rider: gx_view::repl_index::skip_step::shield_rider(step),
+                    bits_controller: s0,
+                    flags: shield_flag::ONCE,
+                };
+                let mut words = [0u16; SHIELD_WORDS];
+                assert!(shield_to_words(&sh, &mut words));
+                let b = cx.batch().unwrap();
+                cx.emit_with(&Event::new(K::ShieldAdd, b).with_a(0).with_c(row), &words)
+                    .unwrap();
+                row += 1;
+            }
+        }
+    }
+    // Advance into turn 6 (past s0's second turn, turn 5): none of the unused
+    // turn-1 shields may carry over to skip turn 5's untap, upkeep, or draw.
+    w.drive::<Full>(|g, _| turn_no(g) == 6, |_, _| {});
+    let mut tb = 0u32;
+    let mut s0_t5 = Vec::new();
+    for e in w.log.rows() {
+        if e.event_kind() == Some(K::TurnBegin) {
+            tb += 1;
+        } else if tb == 5 && e.event_kind() == Some(K::StepBegin) {
+            s0_t5.push(e.c() as u8);
+        }
+    }
+    assert!(s0_t5.contains(&0), "untap step on turn 5 not skipped: {s0_t5:?}");
+    assert!(s0_t5.contains(&1), "upkeep step on turn 5 not skipped: {s0_t5:?}");
+    assert!(s0_t5.contains(&2), "draw step on turn 5 not skipped: {s0_t5:?}");
+}

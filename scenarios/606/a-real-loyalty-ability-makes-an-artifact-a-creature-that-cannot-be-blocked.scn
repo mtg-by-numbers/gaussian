@@ -1,0 +1,57 @@
+# The Equipment is a 9/9 creature with the keywords and attacks untapped.
+scenario a-real-loyalty-ability-makes-an-artifact-a-creature-that-cannot-be-blocked
+cites 606.4
+source cr-rule 606.4
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Mask" oracle 86851bdb-9b2f-4407-97a1-a6a9f2e0ef66
+def "Stand-in Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Old Clock" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+
+[setup]
+card p1 battlefield "Stand-in Mask" as @w counter loyalty 8
+card p1 battlefield "Stand-in Old Clock" as @k
+card p2 battlefield "Stand-in Moss Cub" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2 target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @w loyalty 1
+power @k 9
+toughness @k 9
+has-type @k creature
+has-type @k artifact
+has-keyword @k vigilance
+has-keyword @k indestructible
+subtype @k Construct
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @k p2
+
+[expect]
+decision p1 priority
+attacking @k
+untapped @k
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 31

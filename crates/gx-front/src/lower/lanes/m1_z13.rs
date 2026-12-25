@@ -274,7 +274,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
         shared_triggered(&x2, ev)
     };
     let lowered = lowered.and_then(|a| match a {
-        Ability::Triggered { event, mut body } if evsubj::names_one_object(&event) => {
+        Ability::Triggered { event, mut body } if evsubj::names_one_object(&event) || evsubj::holds_one() => {
             if convert(&mut body.effects) != subject {
                 return Err(shape("event subject condition"));
             }
