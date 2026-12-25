@@ -9,7 +9,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone;
 
-use super::cands::{framed, marked};
+use super::cands::{framed, marked, next_picked};
 use super::{
     APNAP, CKIND, DEST, PICKED, Pick, REG, SEAT, SET, START, answers, byte, has, kind, picked_slot,
     pull_chars, round, slots,
@@ -75,10 +75,9 @@ pub(super) fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let mut rows = 0;
     let live = round::round_mask(cx, at);
     pull_chars(cx)?;
-    for i in 0..slots(cx.g) {
-        if !picked_slot(cx.g, at, i) {
-            continue;
-        }
+    let mut from = 0;
+    while let Some(i) = next_picked(cx.g, at, from) {
+        from = i + 1;
         let (o, seat) = {
             let v = cx.d.view();
             let r = cx.g.regions();
