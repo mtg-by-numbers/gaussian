@@ -106,6 +106,7 @@ fn rule_layer(b: u16) -> u8 {
 /// The `gx-view` part of one compiled part row, and whether it is a
 /// characteristic-defining ability (CR 604.3).
 fn part_of(r: &PartRow, card: u16) -> Part {
+    let link = linked::arg;
     let (layer, op, arg, p, t, cda) = match r.op {
         COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t, false),
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0, false),
@@ -130,14 +131,7 @@ fn part_of(r: &PartRow, card: u16) -> Part {
         COp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0, false),
         // CR 607.2a, 613.4b, 613.1d: the last linked card's size and creature
         // types, read from the link rows each walk (D-M2).
-        COp::SetPtLinked(n) => (
-            layer::L7B,
-            Op::SetPt,
-            linked::arg(linked::SET_PT, n),
-            0,
-            0,
-            false,
-        ),
+        COp::SetPtLinked(n) => (layer::L7B, Op::SetPt, link(linked::SET_PT, n), 0, 0, false),
         COp::AddTypesLinked(n) => (
             layer::L4,
             Op::AddChosenType,

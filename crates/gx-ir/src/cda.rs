@@ -206,30 +206,8 @@ impl Cda {
             }
             CdaChange::SetChosenType => eat(15),
             CdaChange::ChosenColor(m) => [16, mode(*m)].into_iter().for_each(&mut eat),
-            CdaChange::RemoveTypes(v) => {
-                eat(17);
-                v.iter().for_each(|t| eat(*t as u8));
-            }
-            CdaChange::RemoveSupertypes(v) => {
-                eat(18);
-                v.iter().for_each(|s| eat(*s as u8));
-            }
-            CdaChange::OtherTypes { mode: m, types } => {
-                eat(19);
-                eat(mode(*m));
-                for s in types {
-                    s.bytes().for_each(&mut eat);
-                    eat(0);
-                }
-            }
-            CdaChange::RemoveSubtypes(types) => {
-                eat(20);
-                for s in types {
-                    s.bytes().for_each(&mut eat);
-                    eat(0);
-                }
-            }
-            CdaChange::SwitchPt => eat(21),
+            // Every later variant: its derived `Hash`, which reads its place and its lists.
+            _ => core::hash::Hash::hash(&self.change, &mut Bytes(&mut eat)),
         }
         ((h >> 32) as i32, h as i32)
     }

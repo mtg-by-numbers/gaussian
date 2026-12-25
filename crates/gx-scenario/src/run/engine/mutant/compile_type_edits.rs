@@ -86,8 +86,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::RemovalTakesEveryType => Some("type-removal-takes-all"),
         M::SupertypeStays => Some("supertype-removal-ignored"),
         M::SubtypeStays => Some("subtype-removal-ignored"),
-        M::AddedSubtypeReplaces => Some("other-type-add-replaces"),
-        M::SetSubtypeAdds => Some("other-type-set-adds"),
+        M::AddedSubtypeReplaces => Some("other-kind-add-replaces"),
+        M::SetSubtypeAdds => Some("other-kind-set-adds"),
         M::NothingSwitched => Some("switch-dropped"),
         M::FormerEquipmentStays => None,
     }

@@ -141,10 +141,10 @@ fn other_types(mode: Mode, types: &[String], st: &Subtypes) -> Result<Op, Refusa
     let arg = pack(types, st, "engine:effect other types")?;
     Ok(match mode {
         // Wrong compile (CR 205.1b): "in addition to its other types" replaces them.
-        Mode::Add if toggle::on("other-type-add-replaces") => Op::SetSubtypes(arg),
+        Mode::Add if toggle::on("other-kind-add-replaces") => Op::SetSubtypes(arg),
         Mode::Add => Op::AddSubtypes(arg),
         // Wrong compile (CR 205.1a): the old subtypes of the set stay.
-        Mode::Set if toggle::on("other-type-set-adds") => Op::AddSubtypes(arg),
+        Mode::Set if toggle::on("other-kind-set-adds") => Op::AddSubtypes(arg),
         Mode::Set => Op::SetSubtypes(arg),
     })
 }

@@ -84,10 +84,6 @@ pub(super) fn bits(
             0
         };
     }
-    // CR 704.5p, 301.5c: what an effect made no Equipment, Aura or Fortification.
-    if e.flags & ch_flag::SUBTYPES != 0 && lost_kind(prog, e, kind) {
-        return unattach_bit(types);
-    }
     // CR 704.5p: a battle or creature attached to anything, or an object
     // that is no attachment, becomes unattached. Engine point
     // `battle-stays-attached` (CR 310.10): wrong, a battle is an Equipment.
@@ -105,6 +101,7 @@ pub(super) fn bits(
     }
     if (types & (ty::CREATURE | BATTLE) != 0 && !creature_aura && !battle_stays)
         || kind == attach::NONE
+        || lost_kind(prog, e, kind)
     {
         return unattach_bit(types);
     }
@@ -139,13 +136,23 @@ pub(super) fn bits(
     }
 }
 
-/// Whether the attachment with `chars` entry `e`, whose face is of kind `kind`,
-/// no longer has the printed subtype that makes it one (CR 205.1a, 301.5c,
-/// 704.5p). Asked only of an entry whose subtypes an effect changed; a face
-/// that does not print the subtype (an Aura by bestow, CR 702.103b) lost none.
+/// Whether an effect took from the attachment with `chars` entry `e`, whose face
+/// is of kind `kind`, the subtype that makes it one (CR 205.1a, 301.5c, 704.5p).
+/// An entry whose subtypes no effect changed costs one flag test.
+#[inline(always)]
+fn lost_kind(prog: &dyn Program, e: &gx_state::store::d06_layers::ChEntry, kind: u8) -> bool {
+    e.flags & ch_flag::SUBTYPES != 0 && lost_printed_kind(prog, e, kind)
+}
+
+/// [`lost_kind`] for an entry with subtypes of its own. A face that does not
+/// print the subtype (an Aura by bestow, CR 702.103b) lost none.
 #[cold]
 #[inline(never)]
-fn lost_kind(prog: &dyn Program, e: &gx_state::store::d06_layers::ChEntry, kind: u8) -> bool {
+fn lost_printed_kind(
+    prog: &dyn Program,
+    e: &gx_state::store::d06_layers::ChEntry,
+    kind: u8,
+) -> bool {
     let name = match kind {
         attach::AURA => "Aura",
         attach::EQUIPMENT => "Equipment",

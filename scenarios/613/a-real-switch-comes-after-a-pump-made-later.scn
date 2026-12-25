@@ -8,14 +8,14 @@ source cr-rule 613.4d
 seats 2
 format duel
 tag layers oracle
-def "Turnabout" oracle 72a75113-4ddf-460d-8d9b-03931c2788da
+def "Wrongway Hex" oracle 72a75113-4ddf-460d-8d9b-03931c2788da
 def "Sudden Bulk" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
 def "Shell Back" oracle 7a4ae76b-6241-4fa8-b239-5ec941a0e7df
 
 [setup]
 card p1 battlefield "Shell Back" as @shell
 card p2 battlefield "Shell Back" as @other
-card p1 hand "Turnabout" as @turn
+card p1 hand "Wrongway Hex" as @turn
 card p1 hand "Sudden Bulk" as @bulk
 mana p1 {1}{B}{G}
 card p1 library "Filler Card" x 8
