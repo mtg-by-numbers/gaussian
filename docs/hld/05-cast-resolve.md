@@ -1581,6 +1581,8 @@ Inside the cast the same search is asked at each announcement before the targets
 (`whole::announced`): a mode, a value of X and a way to pay a hybrid or Phyrexian symbol are left
 out when no choice of targets after them can be paid for, with what is announced already in
 the total, counted once: an X announced before a symbol pays for the target that needs it.
+A symbol still to be announced is asked about in each way it can be paid, up to 32 ways for all of
+them together (`whole::begun`); with more it counts as nothing.
 When that would leave out every choice, all are listed. An announced X counts in the mana
 value (CR 202.3e), so where a cost modifier reads that of a spell with `{X}` a higher X can
 cost less: the listing and the choice of X then ask at each X ("X max"), and another decision

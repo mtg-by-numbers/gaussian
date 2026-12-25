@@ -37,12 +37,13 @@ use super::super::super::convoke::TapPay;
 use super::super::super::modes::target_range;
 use super::super::super::origin::inactive_alt_mask_for;
 use super::super::super::origin::target_match::{Records, records};
-use super::super::super::{MAX_MODES, SLOT_BASE, on_stack, origin, total};
+use super::super::super::{MAX_MODES, SLOT_BASE, flex, on_stack, origin, total};
 use super::super::targeting::{Delta, Hits};
 use super::super::{Active, MAX_ACTIVE, apply_active};
-use super::{Asker, Set, Way, begun_raw, begun_refuses, no_way, number, own};
+use super::{Asker, Set, Way, begun_raw, no_way, number, own};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::{Ctx, GameStore, StepError, admit, commander, question};
+use crate::judge::Answer;
 use announced::Begun;
 
 /// The most places filled in one search.
@@ -675,22 +676,7 @@ impl Search<'_> {
             return Ok(no);
         }
         if let Some(b) = cast.begun {
-            let Some(n) = self.asks.checked_sub(1) else {
-                return Ok(false);
-            };
-            self.asks = n;
-            let no = match ask.said.take() {
-                None => begun_refuses(cx, ask, cast.spell, (&b, &by))?,
-                Some(mut said) => {
-                    let whole = by.and(&Delta {
-                        more: b.more,
-                        ..Delta::NONE
-                    });
-                    let no = said.refuses(&whole, |_| begun_raw(cx, ask, cast.spell, (&b, &by)));
-                    ask.said = Some(said);
-                    no?
-                }
-            };
+            let no = begun(cx, (ask, &mut self.asks), cast.spell, (&b, &by))?;
             ask.last = Some((by, no));
             return Ok(no);
         }
@@ -714,6 +700,57 @@ impl Search<'_> {
         ask.last = Some((by, no));
         Ok(no)
     }
+}
+
+/// Whether the total of the cast `b` with what its targets change, `by`, cannot be paid, whichever way
+/// the symbols still to be announced are paid (CR 107.4e, 601.2b). `left`: how many totals may still be
+/// asked about.
+fn begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (ask, left): (&mut Asker, &mut u16),
+    spell: &Spell<'_>,
+    (b, by): (&Begun, &Delta),
+) -> Result<bool, StepError> {
+    let flex = flex::to_come(cx, b.f, b.o).get(b.told..).unwrap_or(&[]);
+    let ways = (flex.iter()).fold(1u32, |n, p| n.saturating_mul(p.options().into()));
+    // Engine point (CR 601.2b, wrong): a symbol not announced yet costs nothing. So it is where there
+    // are too many ways to ask about each.
+    let free = ways > WAYS || gx_state::mutant::on("target-tax-symbols-to-come-free");
+    let flex = if free { &[] } else { flex };
+    let mut failed = Ok(());
+    let no = no_way(flex, (&b.more, b.life), &mut |more, life| {
+        // Past the most totals asked about the answer is not known, which is no no.
+        let Some(n) = left.checked_sub(1) else {
+            return false;
+        };
+        *left = n;
+        let b = Begun {
+            more: *more,
+            life,
+            ..*b
+        };
+        let said = match ask.said.take() {
+            // What is said of a total holds for others with the same life.
+            Some(mut said) if life == 0 => {
+                let more = Delta {
+                    more: *more,
+                    ..Delta::NONE
+                };
+                let no = said.refuses(&by.and(&more), |_| begun_raw(cx, ask, spell, (&b, by)));
+                ask.said = Some(said);
+                no
+            }
+            said => {
+                ask.said = said;
+                begun_raw(cx, ask, spell, (&b, by)).map(|a| a == Answer::No)
+            }
+        };
+        said.unwrap_or_else(|e| {
+            failed = Err(e);
+            false
+        })
+    });
+    failed.map(|()| no)
 }
 
 /// The places whose objects in `later` have the one in `slot`, a bit each.

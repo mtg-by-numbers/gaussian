@@ -43,6 +43,8 @@ pub(in crate::control::cast) struct Begun {
     pub life: u16,
     /// What is in that total and not owed: the symbols not announced yet.
     pub less: Pips,
+    /// How many of those the choice asked about announces.
+    pub told: usize,
 }
 
 /// The question of one decision: its cast, and the modifiers in play.
@@ -97,6 +99,7 @@ impl<'a> Asking<'a> {
             more: [0; 8],
             life: 0,
             less: flex::unannounced(cx, f, o),
+            told: 0,
         };
         let cast = Cast {
             who: (s.controller(), o.slot, s.card, s.face),
@@ -300,6 +303,7 @@ pub(in crate::control::cast) fn modes<
     let pick = prog.mode_pick(spell.routine);
     // What the modes chosen add is in the total (CR 700.2h, 702.120a).
     let had = extra_of(prog, spell.routine, pick, chosen);
+    q.ask = q.ask.map(Asker::keeping);
     let mut left = can;
     for m in (0..MAX_MODES).filter(|m| can >> m & 1 != 0) {
         let at = target_range(offsets, spell.targets.len().min(8), m);
@@ -506,6 +510,8 @@ pub(in crate::control::cast) fn ways<
     let Some(at) = q.places(cx) else {
         return Ok(can);
     };
+    q.at.told = 1;
+    q.ask = q.ask.map(Asker::keeping);
     let mut left = can;
     for way in (0..pip.options()).filter(|w| can >> w & 1 != 0) {
         let (mut more, mut life) = ([0; 8], 0);

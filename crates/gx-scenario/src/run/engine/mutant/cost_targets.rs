@@ -62,6 +62,9 @@ group! {
     /// An X is offered though what the targets it allows add leaves the cost unpaid, where a target
     /// reads X (wrong, CR 107.3a, 601.2c, 601.2f, 601.2h; #7049).
     TargetTaxEachXUnread,
+    /// While a mode or the way to pay a symbol is chosen, the symbols announced after it are taken to cost
+    /// nothing (wrong, CR 107.4e, 601.2b, 601.2f; #7049).
+    TargetTaxSymbolsToComeFree,
     /// The judge's question leaves out every mana ability whose amount counts the board, so a spell
     /// is listed that they cannot pay for (wrong, CR 106.4, 601.2g, 601.2h; #7049).
     JudgeCountUnread,
@@ -90,6 +93,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetTaxOneOfX, "target-tax-one-of-x"),
     (M::TargetTaxLaterPicksFree, "target-tax-later-picks-free"),
     (M::TargetTaxEachXUnread, "target-tax-each-x-unread"),
+    (M::TargetTaxSymbolsToComeFree, "target-tax-symbols-to-come-free"),
     (M::JudgeCountUnread, "judge-count-unread"),
     (M::JudgeCountTakenToStay, "judge-count-taken-to-stay"),
 ];
@@ -255,6 +259,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::TargetTaxSymbolsToComeFree,
+        &["601.2f"],
+        &[
+            "a-real-symbol-of-two-mana-or-a-colour-is-not-offered-as-two-when-the-rest-and-the-target-need-them",
+            "a-real-mode-whose-target-leaves-too-little-for-a-symbol-still-to-be-announced-is-not-offered",
+        ],
+    ),
+    (
         M::JudgeCountUnread,
         &["601.2f"],
         &[
@@ -291,6 +303,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetTaxOneOfX, "gx-core::control::cast::costmods"),
     (M::TargetTaxLaterPicksFree, "gx-core::control::cast::costmods"),
     (M::TargetTaxEachXUnread, "gx-core::control::cast::costmods"),
+    (M::TargetTaxSymbolsToComeFree, "gx-core::control::cast::costmods"),
     (M::JudgeCountUnread, "gx-core::control::activate::question"),
     (M::JudgeCountTakenToStay, "gx-core::control::activate::question"),
 ];
