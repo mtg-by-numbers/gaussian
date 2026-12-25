@@ -9,7 +9,7 @@
 //!
 //! They are kept as long as something names the token ([`waits`]). [`forget`] frees the others: before
 //! [`note`] writes more, so that a loop that uses up a token each time round looks the same each time
-//! (CR 104.4b); before the row of a paid object is written; and as a source is chosen ([`settle`]).
+//! (CR 104.4b); and, by [`settle`], before the row of a paid object is written and as a source is chosen.
 //! The turn sweep frees them too.
 //!
 //! Only a program with such a choice has them (`gx_prog::rare::SOURCE_PICK`). With no two free rows
@@ -29,7 +29,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
 use super::{ActError, lki};
-use crate::control::choose::departed::{card, is_meant, is_named, looks, unrecorded};
+use crate::control::choose::departed::{card, is_named, looks, unrecorded};
 use crate::marks::link::{GONE_CARD, GONE_LOOKS};
 use crate::marks::used_rows;
 use crate::replace::ReplError;
@@ -87,7 +87,7 @@ pub(crate) fn forget<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     }
 }
 
-/// Brings the rows up to date as a source of damage is chosen: they are then of the tokens that something
+/// Brings the rows up to date, as a source of damage is chosen and before the row of a paid object is written: they are then of the tokens that something
 /// names, and of no other. One that nothing named until it left, such as the object of the event of a
 /// trigger, has no rows yet: they are written from its last-known-information row (CR 603.10a, 608.2h).
 pub(crate) fn settle<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -147,7 +147,7 @@ where
             let r = g.regions();
             let Some(si) = ends(&r, ev) else { continue };
             // Engine point (CR 609.7a, 608.2h): wrong, a token that no ability needs is not remembered.
-            if !is_meant(&r, pcx.prog, ev.a)
+            if !is_named(&r, pcx.prog, ev.a)
                 || gx_state::mutant::on("source-pick-remembers-no-token")
             {
                 continue;

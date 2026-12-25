@@ -18,6 +18,7 @@ use gx_state::store::{ObjRef, resolve};
 
 use super::super::{Ctx, GameStore, StepError};
 use crate::act::gone_token;
+use crate::control::choose::departed::has_older;
 use crate::marks::link::{GONE_CARD, GONE_LOOKS, PAID_OBJECT, tag};
 use crate::marks::used_rows;
 
@@ -46,8 +47,9 @@ pub(crate) fn room<B: ?Sized>(r: &Regions<'_, B>, want: usize) -> bool {
 
 /// Writes that the text of the spell or ability `on` refers to the object in
 /// `si`, as it is paid (CR 400.7j). A mana ability is never on the stack, so it
-/// has no `on` (CR 605.3b). With no [`room`] the row is left out and counted in
-/// `env.stalls`: the object is no choice then, and the game goes on.
+/// has no `on` (CR 605.3b). With no [`room`], or while an older token is remembered that the
+/// tag fits as well, the row is left out and counted in `env.stalls`: the object is no choice
+/// once it is gone, and the game goes on.
 pub(in crate::control) fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     on: ObjRef,
@@ -64,14 +66,18 @@ pub(in crate::control) fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         slot: si as u16,
         incarnation,
     };
-    // The tag keeps four bits of the incarnation: what is still known of an older token of this slot
-    // that nothing names goes first, or the row would name that one.
-    // Engine point (CR 609.7a, 400.7): wrong, it stays.
+    // The tag keeps four bits of the incarnation. What is still known of an older token of this slot
+    // goes first if nothing names it; if something does, no row is written, for it would name that one.
+    // Engine point (CR 609.7a, 400.7): wrong, the row names both.
     let prog = cx.env.derive.prog;
     if prog.rare() & gx_prog::rare::SOURCE_PICK != 0
         && !gx_state::mutant::on("source-pick-takes-one-token-for-another")
     {
-        gone_token::forget::<J, L, G>((&mut *cx.g, &mut *cx.d, &mut *cx.log), prog, None)?;
+        gone_token::settle::<J, L, G>((&mut *cx.g, &mut *cx.d, &mut *cx.log), prog)?;
+        if has_older(&cx.g.regions(), paid.to_u32()) {
+            cx.env.stalls = cx.env.stalls.saturating_add(1);
+            return Ok(());
+        }
     }
     if !room(&cx.g.regions(), 1) {
         cx.env.stalls = cx.env.stalls.saturating_add(1);

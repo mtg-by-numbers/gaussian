@@ -364,7 +364,7 @@ impl Named {
     }
 
     /// Whether the object is `raw`. A tag also fits an object that had the slot sixteen incarnations
-    /// before or after (`act::gone_token` tells the two apart).
+    /// before or after ([`super::departed::is_named`] tells the two apart).
     pub(super) fn is(self, raw: u32) -> bool {
         match self {
             Named::Word(w) => w == raw,

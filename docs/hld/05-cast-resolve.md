@@ -2231,15 +2231,17 @@ per routine body:
   unlisted. The filter asks how it last looked (608.2h): from the last-known-information row an ability holds, else
   from two link rows of the token, `GONE_CARD` and `GONE_LOOKS`, which `act::gone_token` writes as it
   leaves. A token that nothing named until it left, such as the object of a trigger's event, gets them
-  as a source is chosen (`gone_token::settle`). Only a program in which a player chooses a source has
+  as a source is chosen or before the next `PAID_OBJECT` row (`gone_token::settle`). Only a program in which a player chooses a source has
   them (`rare::SOURCE_PICK`, read off the ops, granted abilities included), so any other game pays one
   bit test per batch. They are kept while something names the token, on later turns too. The others are
   freed (`gone_token::forget`) by the turn sweep, before more are written, before a `PAID_OBJECT` row is
-  written, and as a source is chosen. So a loop that uses up a token each time round is still seen as
+  written, and as a source is chosen (the last two by `settle`). So a loop that uses up a token each time round is still seen as
   one (104.4b), and only a token that something names takes a slot. What may be chosen is read again
   before each decision of the choice (`mixed::again`), since a player may leave in the middle (800.4a).
-  A `PAID_OBJECT` row holds four bits of the incarnation: a token that only such a row names is left out
-  while an older token of its slot with the same four bits is remembered. With fewer than two free rows
+  A `PAID_OBJECT` row holds four bits of the incarnation, so it fits a token sixteen incarnations before
+  or after as well. It means the oldest one that is remembered, and none is written while an older one is:
+  a token that only its payment would name is then left out. (If a full pool lost the rows of the token
+  that paid, a later one that it fits can be offered in its place.) With fewer than two free rows
   none is written, any other record that finds the pool full takes them, and the token is then no choice;
   the pool is as large as before. A save from before the rows loads and plays as it did, without that
   choice, unless an ability's last-known-information row still tells what the token was.

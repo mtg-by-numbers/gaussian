@@ -26,6 +26,8 @@ group! {
     TokenRememberedForNothing,
     /// The row of a token paid for an ability also names an older token of the same slot (wrong, CR 400.7, 609.7a).
     TokenTakenForAnother,
+    /// The row of a token paid for an ability also names a later token of the same slot (wrong, CR 400.7, 609.7a).
+    LaterTokenTakenForPaid,
     /// What may be chosen is not read again when a player leaves while the choice is open (wrong, CR 609.7a, 800.4a).
     SourcePickReadOnce,
 }
@@ -42,6 +44,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TokenForgottenNextTurn, "source-pick-forgets-a-token-next-turn"),
     (M::TokenRememberedForNothing, "source-pick-remembers-a-token-nothing-names"),
     (M::TokenTakenForAnother, "source-pick-takes-one-token-for-another"),
+    (M::LaterTokenTakenForPaid, "source-pick-takes-a-later-token-for-the-paid-one"),
     (M::SourcePickReadOnce, "source-pick-is-read-once"),
 ];
 
@@ -116,7 +119,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TokenTakenForAnother,
         &["609.7a"],
-        &["a-source-pick-tells-the-token-an-ability-names-from-the-first-in-its-place"],
+        &[
+            "a-source-pick-tells-the-token-an-ability-names-from-the-first-in-its-place",
+            "a-source-pick-does-not-offer-the-first-token-for-a-later-one-that-paid",
+        ],
+    ),
+    (
+        M::LaterTokenTakenForPaid,
+        &["609.7a"],
+        &["a-source-pick-does-not-offer-a-later-token-for-the-one-that-paid"],
     ),
     (
         M::SourcePickReadOnce,
@@ -140,5 +151,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TokenForgottenNextTurn, "gx-core::control"),
     (M::TokenRememberedForNothing, "gx-core::act"),
     (M::TokenTakenForAnother, "gx-core::control"),
+    (M::LaterTokenTakenForPaid, "gx-core::control"),
     (M::SourcePickReadOnce, "gx-core::control"),
 ];

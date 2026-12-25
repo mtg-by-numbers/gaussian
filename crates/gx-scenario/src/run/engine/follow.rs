@@ -43,7 +43,14 @@ impl<G: Layout> Game<G> {
         let stands = |&i: &u16| departed::shown(&read, i).is_some_and(|d| d.obj == old);
         match (0..r.slots.len() as u16).find(stands) {
             Some(i) => Some(usize::from(i)),
-            None => self.follow(h),
+            // A copy has the card of what it copies: the one that is still there, under a handle of its
+            // own, is not the one that is gone.
+            None => {
+                let at = self.follow(h)?;
+                let mut others: Vec<String> = self.handles.keys().cloned().collect();
+                others.retain(|o| o != h && !self.pinned_handles.contains(o));
+                (!others.iter().any(|o| self.live_slot(o) == Some(at))).then_some(at)
+            }
         }
     }
 

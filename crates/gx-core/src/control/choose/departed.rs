@@ -287,30 +287,32 @@ fn mark_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether something waiting to act names the object `raw`, so that a choice of a source of
 /// damage may offer it once it is gone (CR 609.7a).
+///
+/// A paid object is named by its tag, four bits of its incarnation, so a token that had the slot
+/// sixteen incarnations before or after fits too. The tag means the oldest one that is remembered: a
+/// payment writes none while an older one is (`cast::paid_object`).
 pub(crate) fn is_named<B: ?Sized>(
     r: &Regions<'_, B>,
     prog: &dyn gx_view::derive::Program,
     raw: u32,
 ) -> bool {
-    mixed::names(&mixed::Refs::new(r, prog)).any(|n| n.is(raw))
+    // Engine point (CR 609.7a, 400.7): wrong, the tag means each token that it fits.
+    let any = gx_state::mutant::on("source-pick-takes-a-later-token-for-the-paid-one");
+    named_by_word(r, prog, raw)
+        || mixed::names(&mixed::Refs::new(r, prog)).any(|n| n.is(raw))
+            && (any || !has_older(r, raw))
 }
 
-/// [`is_named`] of the object `raw` that is about to leave. A paid object is named by its tag, four bits
-/// of its incarnation. While an older token of the slot with the same tag is remembered it may be that
-/// one, and the object is left out rather than offered in its place.
-pub(crate) fn is_meant<B: ?Sized>(
-    r: &Regions<'_, B>,
-    prog: &dyn gx_view::derive::Program,
-    raw: u32,
-) -> bool {
+/// Whether a token is remembered that had the slot of `raw` before it and has the same tag.
+pub(crate) fn has_older<B: ?Sized>(r: &Regions<'_, B>, raw: u32) -> bool {
     use crate::marks::link::tag;
-    let older = || {
-        r.links.iter().enumerate().any(|(k, l)| {
-            let same = l.owner != raw && tag(l.owner) == tag(raw);
-            l.link == GONE_CARD && same && used(r.links_free, k)
-        })
-    };
-    is_named(r, prog, raw) && (named_by_word(r, prog, raw) || !older())
+    let age = |o: u32| ObjRef::from_u32(o).incarnation;
+    r.links.iter().enumerate().any(|(k, l)| {
+        l.link == GONE_CARD
+            && tag(l.owner) == tag(raw)
+            && (age(l.owner).wrapping_sub(age(raw)) as i16) < 0
+            && used(r.links_free, k)
+    })
 }
 
 /// Whether something waiting to act names the object `raw` by its whole word.
