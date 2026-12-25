@@ -11,7 +11,8 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::Buffer as _;
 
 use super::{
-    Ctx, Flow, FrameRef, GameStore, Off, StepError, act, choose, load, step_error, under_mark,
+    Ctx, Flow, FrameRef, GameStore, Off, StepError, act, choose, load, packed, step_error,
+    under_mark,
 };
 use crate::act::entering::chapter::READ_AHEAD_LINK;
 use crate::legal::operand::{OBJECT_BASE, Ref};
@@ -31,10 +32,36 @@ fn frame_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     o: &Off,
     i: usize,
 ) -> Event {
+    if packed::is(f) {
+        return packed::row(cx.g, f, o, i);
+    }
+    plain_row(cx, f, o, i)
+}
+
+/// [`frame_row`] of a frame that is not packed.
+#[inline(always)]
+fn plain_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: &Off,
+    i: usize,
+) -> Event {
     let at = f.at as usize + o.rows() + 16 * i;
     let (lo, hi) = (cx.read(at, 8), cx.read(at + 8, 8));
     let row = (u128::from(hi) << 64 | u128::from(lo)).to_le_bytes();
     Event::from_bytes(&row)
+}
+
+/// The link of `ev` when it is a mark row of a batch that waits for its answer; `ahead`: at the `AHEAD` stage.
+#[inline(always)]
+pub(super) fn asks(ev: &Event, ahead: bool) -> Option<u16> {
+    if !ahead && crate::act::entering::aura::host_pending(ev) {
+        return Some(crate::act::entering::aura::HOST_TAG);
+    }
+    crate::act::entering::chosen::link_of(ev).filter(|&link| {
+        crate::act::entering::chosen::pending(ev)
+            && (!ahead || crate::act::entering::chosen::is_ahead(link))
+    })
 }
 
 /// The staged mark row of `f` still waiting for its controller's answer: its row
@@ -58,15 +85,12 @@ pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             crate::act::entering::chosen::own_asked(&mv, &ev).then_some((i, link))
         });
     }
+    if packed::is(f) {
+        return packed::first(cx.g, f, &o, |ev| asks(ev, ahead));
+    }
     for i in 0..k {
-        let ev = frame_row(cx, f, &o, i);
-        if !ahead && crate::act::entering::aura::host_pending(&ev) {
-            return Some((i, crate::act::entering::aura::HOST_TAG));
-        }
-        if let Some(link) = crate::act::entering::chosen::link_of(&ev)
-            && crate::act::entering::chosen::pending(&ev)
-            && (!ahead || crate::act::entering::chosen::is_ahead(link))
-        {
+        let ev = plain_row(cx, f, &o, i);
+        if let Some(link) = asks(&ev, ahead) {
             return Some((i, link));
         }
     }
@@ -182,6 +206,9 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let Some((row, link)) = pending_mark(cx, f) else {
         return entry_commit(cx, f);
     };
+    if packed::is(f) && !packed::holds(cx.g, f, row) {
+        return packed::again(cx, f, false).map(|()| Flow::Continue);
+    }
     let seats = cx.seats();
     let live = cx.live_mask();
     let seat = mark_seat(cx, f, row).filter(|&s| choose::has(live, s) && usize::from(s) < seats);
@@ -217,7 +244,7 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         dest: f.at,
         reg: 0,
     };
-    choose::push(cx, &spec)?;
+    packed::ask(cx, f, &spec)?;
     Ok(Flow::Continue)
 }
 
@@ -374,15 +401,17 @@ fn entry_drop_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     for _ in 0..n {
         rows.remove(row);
     }
-    put_back(cx, f, rows, (batch, cursor))
+    put_back(cx, f, rows, (batch, cursor), false)
 }
 
-/// Pops `f` and suspends its batch again, now `rows`, at the same stage and row.
-fn put_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Pops `f` and suspends its batch again, now `rows`, at the same stage and row: with `pack` packed, as
+/// the plain frame left no room for its question.
+pub(super) fn put_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     rows: &Rows<'_>,
     (batch, cursor): (u16, usize),
+    pack: bool,
 ) -> Result<(), StepError> {
     let o = Off::at(G::SLOTS);
     let step = cx.read(f.at as usize + o.step(), 1) as u16;
@@ -396,7 +425,7 @@ fn put_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             decider: 0,
         };
         let pay = &*cx.env.staging;
-        super::suspend_step::<J, L, G>(step, cx.g, cx.d, cx.log, rows, &to, pay)
+        super::suspend_step::<J, L, G>((step, pack), cx.g, cx.d, cx.log, rows, &to, pay)
             .map_err(act::ActError::Frame)?;
         Ok(())
     })
@@ -425,7 +454,7 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         return Ok(());
     };
     let o = Off::at(G::SLOTS);
-    let at = f.at as usize + o.rows() + 16 * row + 8;
+    let at = packed::spot(cx.g, f, &o, row)? + 8;
     if link == crate::act::entering::aura::HOST_TAG {
         // CR 303.4f: the answer is a target operand; the row names the player,
         // or the permanent live.
@@ -522,7 +551,7 @@ fn regather_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if !changed {
         return Ok(());
     }
-    put_back(cx, f, rows, (batch, cursor))
+    put_back(cx, f, rows, (batch, cursor), false)
 }
 
 /// Raises the lore `AddCounters` row after staged mark `row` of `f` (the
@@ -551,7 +580,7 @@ fn raise_lore<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // Bytes 12 to 15 of the row: its `c` and its flag and seat byte.
             let b = ev.with_c(lore | amount << 8).to_bytes();
             let word = u32::from_le_bytes([b[12], b[13], b[14], b[15]]);
-            let at = f.at as usize + o.rows() + 16 * i + 12;
+            let at = packed::spot(cx.g, f, &o, i)? + 12;
             return cx.set(at, 4, u64::from(word));
         }
     }
@@ -647,7 +676,7 @@ fn tap_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(());
     };
     let mv = frame_row(cx, f, &o, i);
-    let base = f.at as usize + o.rows() + 16 * i;
+    let base = packed::spot(cx.g, f, &o, i)?;
     if mv.cause == gx_state::zone::Cause::Create as u8 {
         let b = mv
             .with_flags(mv.flags() | enter_face::CREATE_TAPPED)
@@ -684,7 +713,7 @@ fn set_plus_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // Bytes 12 to 15 of the row: its `c` and its flag and seat byte.
             let b = ev.with_c(plus | amount << 8).to_bytes();
             let word = u32::from_le_bytes([b[12], b[13], b[14], b[15]]);
-            let at = f.at as usize + o.rows() + 16 * i + 12;
+            let at = packed::spot(cx.g, f, &o, i)? + 12;
             return cx.set(at, 4, u64::from(word));
         }
     }

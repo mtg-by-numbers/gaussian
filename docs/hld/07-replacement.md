@@ -122,6 +122,26 @@ B at four seats, 44 at eight); a waiting row in no run holds the empty set. One
 run per "instead" is the common case, so a batch with none costs nothing; more
 than 32 runs is a counted capacity stall.
 
+<a id="packed-rows"></a>**Packed rows** (`gx-core::control::replace::packed`). When the
+plain frame, or the question posed above it, has no room on the control stack, the
+batch is written with header flag 1 and its rows packed; a batch that fits is
+never packed, so its frame is byte for byte the plain one. The fixed fields, the
+runs and the payload stay as they are. In place of the rows stand:
+
+- four u16 words: the window's first row, its row count, the asked row's place in it
+  and the bytes of the records;
+- the window: the rows of the object asked about, 16 bytes each, so an answer is
+  written in place as in a plain frame;
+- one record for each other row, in order, padded to a multiple of 8: how many
+  records back (at most 15) the row it is like stands, 0 for none, a u16 with a bit
+  for each byte that differs, then those bytes. A record is never like a row of the
+  window, which an answer changes.
+
+An unknown header flag, a size that does not match or a record that is not whole is
+a bad frame. The working rows are the limit that is left: 128 tokens that each ask
+one question as they enter (CR 614.12a), three rows each, fill the 384; one more is
+a counted stall before the first question.
+
 The batch's staged payload (03: the shuffle orders of its `Shuffle` rows, the
 8-word records of its `ShieldAdd` rows, the header word and slot ids of its
 `LibraryOrder` rows, and the records and locked sets of its `CeAdd` rows)

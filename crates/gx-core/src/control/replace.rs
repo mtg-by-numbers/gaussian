@@ -38,6 +38,7 @@ mod buried;
 mod decode;
 mod entry;
 mod legal;
+mod packed;
 mod rebuild;
 mod stage;
 pub(super) use buried::translate_buried;
@@ -243,7 +244,7 @@ pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     open: &Open,
     payload: &[u16],
 ) -> Result<u16, StepError> {
-    suspend_step::<J, L, G>(CHOOSE, g, d, log, rows, open, payload)
+    suspend_step::<J, L, G>((CHOOSE, false), g, d, log, rows, open, payload)
 }
 
 /// Moves the staged batch `rows` into a new `Replace` frame at its entry
@@ -266,7 +267,7 @@ pub fn suspend_entry<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         own_cand: false,
         decider: 0,
     };
-    suspend_step::<J, L, G>(ENTRY, g, d, log, rows, &open, payload)
+    suspend_step::<J, L, G>((ENTRY, false), g, d, log, rows, &open, payload)
 }
 
 /// Moves the staged batch `rows` into a new `Replace` frame at its read-ahead
@@ -286,12 +287,13 @@ pub fn suspend_ahead<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         own_cand: false,
         decider: 0,
     };
-    suspend_step::<J, L, G>(AHEAD, g, d, log, rows, &open, payload)
+    suspend_step::<J, L, G>((AHEAD, false), g, d, log, rows, &open, payload)
 }
 
-/// [`suspend`] at stage `step`.
+/// [`suspend`] at stage `step`. When the control stack has no room, or `pack` says that a question
+/// above the plain frame had none, the rows are packed ([`packed`]).
 fn suspend_step<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
-    step: u16,
+    (step, pack): (u16, bool),
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
@@ -321,7 +323,7 @@ fn suspend_step<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
             rows,
             open,
             payload,
-            (step, at),
+            (step, pack, at),
         )
     } else {
         suspend_in::<MAX_BODY, { MAX_BODY.div_ceil(2) }, J, L, G>(
@@ -331,7 +333,7 @@ fn suspend_step<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
             rows,
             open,
             payload,
-            (step, at),
+            (step, pack, at),
         )
     }
 }
@@ -344,7 +346,7 @@ fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G
     rows: &Rows<'_>,
     open: &Open,
     payload: &[u16],
-    (step, runs): (u16, Stage<'_>),
+    (step, pack, runs): (u16, bool, Stage<'_>),
 ) -> Result<u16, StepError> {
     let (runs, m) = runs;
     let s = G::SLOTS;
@@ -389,7 +391,13 @@ fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G
         pc: step,
         flags: 0,
     };
-    push_frame::<J, L, G>(g, d, log, &mut words, p, b)
+    if !pack {
+        let r = push_frame::<J, L, G>(g, d, log, &mut words, p, b);
+        if !packed::no_room(&r) {
+            return r;
+        }
+    }
+    packed::push::<J, L, G>((g, d, log), rows.rows(), (step, open.cursor), b)
 }
 
 /// The `Replace` frame's handler: it poses the decider's choice, or, at the
@@ -399,6 +407,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
+    if f.flags != 0 {
+        packed::check(cx.g, f)?;
+    }
     let o = Off::at(G::SLOTS);
     if matches!(cx.read(f.at as usize + o.step(), 1) as u16, ENTRY | AHEAD) || own_open(cx.g, f) {
         return entry_run(cx, f);

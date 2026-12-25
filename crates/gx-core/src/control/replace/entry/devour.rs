@@ -99,7 +99,7 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         None
     };
-    let at = choose::push(cx, &spec)?;
+    let at = super::packed::ask(cx, f, &spec)?;
     cx.pull(ViewId::Chars)?;
     let prog = cx.env.derive.prog;
     for i in 0..cx.g.regions().slots.len() {
