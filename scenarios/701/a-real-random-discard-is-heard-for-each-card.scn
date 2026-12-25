@@ -1,0 +1,64 @@
+# Four seats. A real creature (Oracle id 0c952586-e522-4982-bebd-96f1db73053d), cast
+# with its kicker, makes target opponent discard two cards at random as it enters
+# (CR 701.9b). Its other ability triggers for each card an opponent discards, as
+# it does for cards that player picks (CR 603.2c): it gets two +1/+1 counters. The
+# three triggers are its own arrival and those two.
+scenario a-real-random-discard-is-heard-for-each-card
+cites 701.9a
+source cr-rule 701.9b
+seats 4
+format commander
+tag multiplayer oracle discard random tape trigger kicker counters
+def "Grim Cleric" oracle 0c952586-e522-4982-bebd-96f1db73053d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Grim Cleric" as @cleric
+mana p1 {1}{B}{B}{B}
+card p3 hand "Moss Bear" as @a
+card p3 hand "Hill Brute" as @b
+card p3 hand "Pale Field" as @c
+tape pick 3 2
+tape pick 2 0
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cleric kick 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 3
+tape-empty
+zone @a graveyard
+zone @b hand
+zone @c graveyard
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+counter @cleric +1/+1 2
