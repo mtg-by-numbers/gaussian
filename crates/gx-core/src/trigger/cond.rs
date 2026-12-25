@@ -676,8 +676,9 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::ALT_PAID => alt_paid(g, source),
         // CR 601.2a, 603.4: "if you cast it (from your hand)".
         cond::CAST_FROM => cast_from(g, source, c.value),
-        // CR 601.2a, 603.2: the cast zone `CastCommitted` carries.
-        cond::EVENT_CAST_FROM => ev.is_some_and(|e| arms::event_cast_from(e, c.value)),
+        // CR 601.2a, 603.2, 108.3: the cast zone `CastCommitted` carries,
+        // optional caster-ownership test, and optional negation.
+        cond::EVENT_CAST_FROM => ev.is_some_and(|e| arms::event_cast_from(g, e, c, ctl)),
         // CR 509.3a, 509.3d, 603.2: the creature of the block pair the row's
         // own filter does not read: the blocker (`a` of the event, value 1, for a
         // "becomes blocked by" row) or the attacker (`b`, value 0).

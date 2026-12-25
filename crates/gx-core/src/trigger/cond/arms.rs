@@ -106,21 +106,85 @@ pub(super) fn event_n_holds(c: &Cond, e: &Event) -> bool {
             || !at(e.b))
 }
 
-/// Whether the spell the cast event `ev` names was cast from the zone `want`
-/// names (the zone code + 1; CR 601.2a, 603.2): the event's own cause byte, so
-/// no fact is kept and a game without such a card pays nothing. Engine point:
-/// the zone is ignored.
-pub(super) fn event_cast_from(ev: &Event, want: i16) -> bool {
-    ev.event_kind() == Some(K::CastCommitted)
-        && (gx_state::mutant::on("cast-zone-of-event-ignored") || i16::from(ev.cause) + 1 == want)
+/// Whether the spell the cast event `ev` names was cast from the zone `c.value`
+/// names (low byte is zone code + 1; CR 601.2a, 603.2): the event's own cause
+/// byte, so no fact is kept and a game without such a card pays nothing. When
+/// `EVENT_CAST_CASTER_OWNS` is set in `c.value`, also requires the cast spell's
+/// owner to be its caster (its controller on the stack, CR 108.3, 401.1, 402.1,
+/// 404.1). `cmp::NE` negates the combined test ("from anywhere other than its
+/// caster's hand").
+pub(super) fn event_cast_from<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ev: &Event,
+    c: &Cond,
+    ctl: u8,
+) -> bool {
+    if ev.event_kind() != Some(K::CastCommitted) {
+        return false;
+    }
+    let want = c.value & 0xff;
+    let zone_ok =
+        gx_state::mutant::on("cast-zone-of-event-ignored") || i16::from(ev.cause) + 1 == want;
+    let caster_owns = c.value & gx_prog::spell::cond::EVENT_CAST_CASTER_OWNS == 0 || {
+        let r = g.regions();
+        gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
+            .and_then(|si| r.slots.get(usize::from(si)))
+            .is_some_and(|s| {
+                let want_owner =
+                    if gx_state::mutant::on("event-cast-owner-reads-trigger-controller") {
+                        ctl
+                    } else {
+                        s.controller()
+                    };
+                s.owner() == want_owner
+            })
+    };
+    let matched = zone_ok && caster_owns;
+    if c.cmp == gx_prog::filter::cmp::NE && !gx_state::mutant::on("event-cast-negation-ignored") {
+        !matched
+    } else {
+        matched
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gx_prog::filter::cmp;
+    use gx_prog::spell::cond::{EVENT_CAST_CASTER_OWNS, EVENT_CAST_FROM};
+    use gx_state::store::n2;
 
-    fn cast(from: u8) -> Event {
-        Event::new(K::CastCommitted, 0).with_a(1).with_cause(from)
+    fn cast(obj: ObjRef, from: u8) -> Event {
+        Event::new(K::CastCommitted, 0)
+            .with_a(obj.to_u32())
+            .with_cause(from)
+    }
+
+    fn row(zone: u8, caster_owns: bool, negated: bool) -> Cond {
+        let mut value = i16::from(zone) + 1;
+        if caster_owns {
+            value |= EVENT_CAST_CASTER_OWNS;
+        }
+        Cond {
+            kind: EVENT_CAST_FROM,
+            cmp: if negated { cmp::NE } else { cmp::EQ },
+            value,
+            ..Cond::NONE
+        }
+    }
+
+    fn store_with_spell(owner: u8, controller: u8) -> (n2::Store, ObjRef) {
+        let mut g = n2::Store::EMPTY;
+        let o = ObjRef {
+            slot: 0,
+            incarnation: 1,
+        };
+        let s = &mut g.regions().slots[0];
+        s.incarnation = 1;
+        s.zone = zone::stack(2);
+        s.set_owner(owner);
+        s.set_controller(controller);
+        (g, o)
     }
 
     /// CR 601.2a, 603.2: the zone is the cast event's cause byte; the row's value is the
@@ -128,10 +192,93 @@ mod tests {
     #[test]
     fn the_cast_zone_is_read_from_the_cast_event() {
         let (hand, exile) = (crate::exec::zone_code::HAND, crate::exec::zone_code::EXILE);
-        assert!(event_cast_from(&cast(exile), i16::from(exile) + 1));
-        assert!(!event_cast_from(&cast(hand), i16::from(exile) + 1));
-        assert!(event_cast_from(&cast(hand), i16::from(hand) + 1));
-        let other = Event::new(K::Designate, 0).with_a(1).with_cause(exile);
-        assert!(!event_cast_from(&other, i16::from(exile) + 1));
+        let (mut g, o) = store_with_spell(0, 0);
+        assert!(event_cast_from(
+            &mut g,
+            &cast(o, exile),
+            &row(exile, false, false),
+            0
+        ));
+        assert!(!event_cast_from(
+            &mut g,
+            &cast(o, hand),
+            &row(exile, false, false),
+            0
+        ));
+        assert!(event_cast_from(
+            &mut g,
+            &cast(o, hand),
+            &row(hand, false, false),
+            0
+        ));
+        let other = Event::new(K::Designate, 0)
+            .with_a(o.to_u32())
+            .with_cause(exile);
+        assert!(!event_cast_from(
+            &mut g,
+            &other,
+            &row(exile, false, false),
+            0
+        ));
+    }
+
+    /// CR 601.2a, 108.3, 402.1: `EVENT_CAST_CASTER_OWNS` checks that the cast
+    /// spell's owner equals its caster (controller on the stack), not the
+    /// trigger's controller; `cmp::NE` negates the combined test so casting an
+    /// opponent's card from their hand passes "not from its caster's hand".
+    #[test]
+    fn caster_owns_and_negation_test_spell_owner_against_caster() {
+        let (hand, exile, lib) = (
+            crate::exec::zone_code::HAND,
+            crate::exec::zone_code::EXILE,
+            crate::exec::zone_code::LIBRARY,
+        );
+        // Seat 1 casts seat 1's own card while seat 0 controls the trigger.
+        let (mut g_own, o_own) = store_with_spell(1, 1);
+        assert!(event_cast_from(
+            &mut g_own,
+            &cast(o_own, hand),
+            &row(hand, true, false),
+            0
+        ));
+        assert!(!event_cast_from(
+            &mut g_own,
+            &cast(o_own, exile),
+            &row(hand, true, false),
+            0
+        ));
+        assert!(!event_cast_from(
+            &mut g_own,
+            &cast(o_own, hand),
+            &row(hand, true, true),
+            0
+        ));
+        assert!(event_cast_from(
+            &mut g_own,
+            &cast(o_own, exile),
+            &row(hand, true, true),
+            0
+        ));
+        assert!(event_cast_from(
+            &mut g_own,
+            &cast(o_own, lib),
+            &row(lib, true, false),
+            0
+        ));
+
+        // Seat 0 casts seat 1's card from seat 1's hand: zone matches, owner != caster.
+        let (mut g_stolen, o_stolen) = store_with_spell(1, 0);
+        assert!(!event_cast_from(
+            &mut g_stolen,
+            &cast(o_stolen, hand),
+            &row(hand, true, false),
+            0
+        ));
+        assert!(event_cast_from(
+            &mut g_stolen,
+            &cast(o_stolen, hand),
+            &row(hand, true, true),
+            0
+        ));
     }
 }
