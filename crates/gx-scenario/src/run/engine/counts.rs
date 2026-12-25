@@ -69,6 +69,8 @@ pub struct Counts {
     /// `slot` holds the moving object's slot on `Cause::Discard` moves.
     rows: Box<[(u8, u8, u16, u16)]>,
     tail: u64,
+    /// What the cards of the run did ([`super::acted`]).
+    pub(super) acts: super::acted::Acts,
     /// The last row of each kind, so a test can read a field (a cause).
     last: Box<[Option<Event>]>,
 }
@@ -90,6 +92,7 @@ impl Default for Counts {
             resolutions: 0,
             rows: vec![(0u8, 0u8, 0u16, 0u16); RING].into_boxed_slice(),
             tail: 0,
+            acts: super::acted::Acts::default(),
             last: vec![None; 256].into_boxed_slice(),
         }
     }
@@ -256,6 +259,7 @@ impl Counts {
         self.drew_empty_lost = 0;
         self.resolutions = 0;
         self.tail = 0;
+        self.acts.clear();
         self.last.iter_mut().for_each(|l| *l = None);
     }
 
@@ -334,6 +338,7 @@ impl FullLog for Counts {
         {
             *r = (k, extra, ev.batch, slot);
         }
+        self.acts.note(self.tail, ev);
         self.tail += 1;
     }
 
@@ -363,6 +368,7 @@ impl FullLog for Counts {
 
     fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
         self.check(mark)?;
+        self.acts.undo(mark.ring_tail);
         while self.tail > mark.ring_tail {
             self.tail -= 1;
             let (k, extra, _, slot) = self

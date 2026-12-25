@@ -14,8 +14,8 @@ use gx_prog::op::{Opcode, assemble};
 use gx_state::event::{EmitStore, Event, Purpose, SourceFlag, emit, next_batch};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::{ChanceError, ChanceSource};
-use gx_state::scratch::n4::Scratch;
-use gx_state::store::{ObjRef, n4};
+use gx_state::scratch::n8::Scratch;
+use gx_state::store::{ObjRef, n8};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{NoProgram, PullCx};
 
@@ -52,13 +52,13 @@ fn store_with_stack(
     spells: usize,
     abilities: usize,
     cursor: u8,
-) -> (Box<n4::Store>, Box<n4::Derived>, Vec<ObjRef>) {
-    let mut g = Box::new(n4::Store::EMPTY);
-    let mut d = Box::new(n4::Derived::ZERO);
-    g.header.seat_fields[0] = 4;
+) -> (Box<n8::Store>, Box<n8::Derived>, Vec<ObjRef>) {
+    let mut g = Box::new(n8::Store::EMPTY);
+    let mut d = Box::new(n8::Derived::ZERO);
+    g.header.seat_fields[0] = n8::N as u8;
     g.turn_plan.active = 0;
     g.turn_plan.cursor = cursor;
-    let stack = zone::stack(n4::N);
+    let stack = zone::stack(n8::N);
     let mut created_spells = Vec::with_capacity(spells);
     for _ in 0..spells {
         created_spells.push(put(&mut g, &mut d, SPELL, stack));
@@ -70,7 +70,7 @@ fn store_with_stack(
     (g, d, created_spells)
 }
 
-fn put(g: &mut n4::Store, d: &mut n4::Derived, card: u16, to: u8) -> ObjRef {
+fn put(g: &mut n8::Store, d: &mut n8::Derived, card: u16, to: u8) -> ObjRef {
     let slot = (0..g.slots.len())
         .find(|&i| zone::bit(&g.free, i))
         .expect("free slot");
@@ -82,15 +82,15 @@ fn put(g: &mut n4::Store, d: &mut n4::Derived, card: u16, to: u8) -> ObjRef {
         Cause::Create,
     )
     .with_b(card as u32);
-    emit::<Full, dyn FullLog, n4::Store>(g, d, &mut Quiet, &ev, &[]).unwrap()
+    emit::<Full, dyn FullLog, n8::Store>(g, d, &mut Quiet, &ev, &[]).unwrap()
 }
 
-fn zone_len(g: &mut n4::Store, z: u8) -> usize {
+fn zone_len(g: &mut n8::Store, z: u8) -> usize {
     let r = g.regions();
     zone::segment(r.order, r.zones, r.index, z).len()
 }
 
-fn run_end_op(g: &mut n4::Store, d: &mut n4::Derived, op: Opcode, staged_cap: usize) {
+fn run_end_op(g: &mut n8::Store, d: &mut n8::Derived, op: Opcode, staged_cap: usize) {
     let mut x = Box::new(Scratch::ZERO);
     let src = match op {
         Opcode::EndTurn => "END_TURN\nGAIN_LIFE ctx.controller, #9\nRETURN #0",
@@ -113,13 +113,13 @@ fn run_end_op(g: &mut n4::Store, d: &mut n4::Derived, op: Opcode, staged_cap: us
             derive: PullCx::new(&NoProgram, &mut *x),
         },
     );
-    ex.run::<Full, dyn FullLog, n4::Store, Never>(g, d, &mut Quiet, &mut Never, &routine, 16)
+    ex.run::<Full, dyn FullLog, n8::Store, Never>(g, d, &mut Quiet, &mut Never, &routine, 16)
         .expect("end op should flush stack in chunks without staging error");
 }
 
 /// CR 725.1b, 725.2b: `END_TURN` and in-combat `END_COMBAT` exile every spell
 /// and cease every ability even when the stack exceeds the staging slice size
-/// (both a small 16-event slice and the full 512-event `Scratch::staged`).
+/// (a small 16-event slice and one of 512 events).
 #[test]
 fn exile_stack_flushes_past_staging_slice_capacity() {
     for (op, cursor, skip_idx) in [
@@ -128,7 +128,7 @@ fn exile_stack_flushes_past_staging_slice_capacity() {
     ] {
         let (mut g, mut d, spells) = store_with_stack(14, 6, cursor);
         run_end_op(&mut g, &mut d, op, 16);
-        let n = n4::N;
+        let n = n8::N;
         assert_eq!(zone_len(&mut g, zone::stack(n)), 0);
         assert_eq!(zone_len(&mut g, zone::exile(n)), spells.len());
         for s in spells {
@@ -138,10 +138,10 @@ fn exile_stack_flushes_past_staging_slice_capacity() {
         assert_eq!(g.seats[0].life, 0, "trailing ops must not run");
     }
 
-    // Full `n4::Scratch::staged` (512 events) exceeded by a 520-object stack.
+    // A slice of 512 events exceeded by a 520-object stack.
     let (mut g, mut d, spells) = store_with_stack(520, 0, id::MAIN1);
     run_end_op(&mut g, &mut d, Opcode::EndTurn, 512);
-    let n = n4::N;
+    let n = n8::N;
     assert_eq!(zone_len(&mut g, zone::stack(n)), 0);
     assert_eq!(zone_len(&mut g, zone::exile(n)), spells.len());
     assert_ne!(g.turn_plan.skips[0] & (1 << 15), 0);
@@ -150,7 +150,8 @@ fn exile_stack_flushes_past_staging_slice_capacity() {
 
 /// CR 725.1b, 725.2b: when phase 1 (`replace::Rows`, capacity `MAX_ROWS`) runs,
 /// `exile_stack` flushes in chunks capped at `replace::MAX_ROWS` so a stack
-/// deeper than `MAX_ROWS` does not fail with `ReplError::Staging`.
+/// deeper than `MAX_ROWS` does not fail with `ReplError::Staging`. Only a game of
+/// eight seats has so many slots.
 #[test]
 fn exile_stack_flushes_past_replace_max_rows() {
     let normal_spells = replace::MAX_ROWS + 10;
@@ -163,8 +164,8 @@ fn exile_stack_flushes_past_replace_max_rows() {
         // phase 1 (`Rows` of size `replace::MAX_ROWS`); its move is dropped and
         // the chunk loop must still finish without looping or overflowing.
         g.slots[usize::from(spells[0].slot)].status |= status::TOKEN;
-        run_end_op(&mut g, &mut d, op, 512);
-        let n = n4::N;
+        run_end_op(&mut g, &mut d, op, normal_spells);
+        let n = n8::N;
         assert_eq!(zone_len(&mut g, zone::stack(n)), 1);
         assert_eq!(zone_len(&mut g, zone::exile(n)), normal_spells);
         assert_ne!(g.turn_plan.skips[skip_idx] & (1 << 15), 0);

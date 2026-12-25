@@ -506,6 +506,15 @@ impl Drop for MonitorReport {
     }
 }
 
+/// Plays every scenario: side by side when nothing but the verdicts is wanted.
+fn played(root: &Path, pin: &ledger::Pin, run_only: bool) -> Vec<run::RunResult> {
+    if run_only {
+        run::run_real_par(root, pin)
+    } else {
+        run::run_real(root, pin)
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (args, _report) = match parse_args(&args) {
@@ -553,7 +562,7 @@ fn main() -> ExitCode {
     if !args.affected.is_empty() {
         return run_affected(&root, &inputs, &args.affected);
     }
-    let results = run::run_real(&root, &inputs.pin);
+    let results = played(&root, &inputs.pin, args.run_only);
     let bad = inputs.problems.len() + report(&results);
     if args.run_only {
         let pass = results
