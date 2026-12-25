@@ -111,10 +111,7 @@ fn token_change_compiles_with_rider_indices() {
     let code = |mode: u16, rider: u16| routine::code(routine::REPEAT, mode | rider);
     assert_eq!(defs[0].routine, code(routine::TOKEN_PLUS, 0));
     assert_eq!(defs[1].routine, code(routine::TOKEN_SWAP, 1));
-    assert!(
-        defs.iter()
-            .all(|d| d.qualifier == qual::CREATED && d.affected == filter::YOU)
-    );
+    assert!(defs.iter().all(|d| d.qualifier == qual::CREATED && d.affected == filter::YOU));
 }
 
 /// CR 614.1a, 111.1: a kind-limited token replacement keeps its rider row but
@@ -140,16 +137,10 @@ fn token_change_of_a_kind_compiles() {
         })
     };
     let defs = row(vec![
-        of(
-            gx_ir::filter::Filter::Type(gx_ir::filter::CardType::Creature),
-            false,
-        ),
+        of(gx_ir::filter::Filter::Type(gx_ir::filter::CardType::Creature), false),
         of(gx_ir::filter::Filter::Any, true),
     ]);
-    assert_eq!(
-        defs[0].routine,
-        routine::code(routine::REPEAT, routine::TOKEN_PLUS)
-    );
+    assert_eq!(defs[0].routine, routine::code(routine::REPEAT, routine::TOKEN_PLUS));
     assert!(defs[0].affected & filter::PROGRAM != 0);
     let many = routine::TOKEN_PLUS | routine::TOKEN_THAT_MANY | 1;
     assert_eq!(defs[1].routine, routine::code(routine::REPEAT, many));
@@ -178,11 +169,7 @@ fn optional_token_replacement_compiles_one_optional_row_for_each_face() {
     let swap = |rider: u16| routine::code(routine::REPEAT, routine::TOKEN_SWAP | rider);
     assert_eq!((defs[1].routine, defs[2].routine), (swap(1), swap(2)));
     assert_eq!(defs[0].flags, 0);
-    assert!(
-        defs[1..]
-            .iter()
-            .all(|d| d.flags == 1 && d.affected == filter::YOU)
-    );
+    assert!(defs[1..].iter().all(|d| d.flags == 1 && d.affected == filter::YOU));
 }
 
 /// CR 614.1a, 614.5, 111.2: a "one of each" replacement is one row, which names its first face
@@ -237,14 +224,8 @@ fn a_program_filter_takes_the_next_row() {
     let mut rows = Vec::new();
     let mut pf = ProgFilters::new(&st, &mut rows);
     assert_eq!(pf.code(&Filter::Any), Ok(filter::ANY));
-    assert_eq!(
-        pf.code(&Filter::SameObject(ObjRef::Source)),
-        Ok(filter::SELF)
-    );
-    assert_eq!(
-        pf.code(&Filter::SameObject(ObjRef::AttachedToSource)),
-        Ok(filter::HOST)
-    );
+    assert_eq!(pf.code(&Filter::SameObject(ObjRef::Source)), Ok(filter::SELF));
+    assert_eq!(pf.code(&Filter::SameObject(ObjRef::AttachedToSource)), Ok(filter::HOST));
     let artifact = Filter::Type(CardType::Artifact);
     let yours = Filter::AllOf(vec![
         Filter::Type(CardType::Creature),
@@ -299,10 +280,7 @@ fn a_damage_plus_over_objects_and_players_is_one_row_holding_both() {
     let players = filter::PLAYER_OPPONENT - filter::PLAYER_YOU;
     let both = filter::UNION_BASE | players << 10 | 1 << 9 | 1;
     assert_eq!(codes, [(both, filter::PROGRAM)]);
-    assert!(
-        rows.iter()
-            .all(|d| d.routine == routine::code(routine::ADD, 1))
-    );
+    assert!(rows.iter().all(|d| d.routine == routine::code(routine::ADD, 1)));
 }
 
 /// CR 113.7a, 608.2h, 609.7: a damage source that has left is read from its
@@ -321,11 +299,7 @@ fn a_source_filter_that_reads_state_a_departed_source_lacks_refuses() {
     let me = Filter::SameObject(ObjRef::Source);
     for f in [Filter::Tapped, Filter::EnteredThisTurn, Filter::Enchanted] {
         let want = Err("engine:damage source reads state of a source that has left".to_string());
-        assert_eq!(
-            prevent(Filter::Not(Box::new(f.clone())), me.clone()),
-            want,
-            "{f:?}"
-        );
+        assert_eq!(prevent(Filter::Not(Box::new(f.clone())), me.clone()), want, "{f:?}");
     }
     assert!(prevent(Filter::Any, Filter::Tapped).is_ok());
 }
@@ -411,9 +385,9 @@ fn damage_edits_and_a_filtered_entering_row_compile() {
     };
     assert_eq!(h.flags, flags::PREVENTION);
     assert_eq!(h.routine, routine::code(routine::PREVENT, routine::HALF_UP));
-    let tapped = row(vec![Ability::Replacement(Repl::EntersTapped(
-        Filter::Type(CardType::Creature),
-    ))]);
+    let tapped = row(vec![Ability::Replacement(Repl::EntersTapped(Filter::Type(
+        CardType::Creature,
+    )))]);
     let [e] = tapped.as_slice() else {
         panic!("one row")
     };
@@ -451,10 +425,7 @@ fn prevention_while_it_has_a_counter_names_a_program_row() {
     let [r] = rows.as_slice() else {
         panic!("one row: {rows:?}")
     };
-    assert_eq!(
-        r.routine,
-        routine::code(routine::PREVENT, routine::ALL_REMOVE_THAT_MANY)
-    );
+    assert_eq!(r.routine, routine::code(routine::PREVENT, routine::ALL_REMOVE_THAT_MANY));
     assert_eq!(r.affected, filter::PROGRAM);
     // A counter test on another object is not a recipient shape.
     let other = Filter::AllOf(vec![Filter::Type(CardType::Creature)]);
@@ -509,10 +480,7 @@ fn a_prevention_during_your_turn_gates_its_recipient_code() {
     let none = Filter::Not(Box::new(Filter::Any));
     let you = Some(PlayerSet::One(PlayerRef::You));
     for (r, want) in [
-        (
-            inner(none, you),
-            gx_compile::replace::turn::PLAYER_YOU_ACTIVE,
-        ),
+        (inner(none, you), gx_compile::replace::turn::PLAYER_YOU_ACTIVE),
         (
             inner(Filter::SameObject(ObjRef::Source), None),
             gx_compile::replace::turn::SELF_ACTIVE,
@@ -522,10 +490,7 @@ fn a_prevention_during_your_turn_gates_its_recipient_code() {
         let [d] = rows.as_slice() else {
             panic!("one row")
         };
-        assert_eq!(
-            (d.affected, d.source, d.flags),
-            (want, filter::ANY, flags::PREVENTION)
-        );
+        assert_eq!((d.affected, d.source, d.flags), (want, filter::ANY, flags::PREVENTION));
     }
     let host = inner(Filter::SameObject(ObjRef::AttachedToSource), None);
     assert!(compile_repl(Repl::OnYourTurn(Box::new(host))).is_err());
