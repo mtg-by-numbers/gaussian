@@ -125,6 +125,9 @@ group! {
     /// The judge tries each way to use a land whose mana nothing here admits, runs out of work, and a
     /// payable cast is not offered (wrong, CR 106.6, 601.2g).
     JudgeTriesManaOfNoUse,
+    /// CR 702.138a, 601.2g: wrong, a graveyard cast short of cards waits only for sources that give
+    /// themselves up.
+    EscapeShortCountEndsIt,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -184,6 +187,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeGiverUnknown, "judge-giver-unknown"),
     (M::JudgeConditionEndsWithAnyCost, "judge-condition-ends-with-any-cost"),
     (M::JudgeTriesManaOfNoUse, "judge-tries-mana-of-no-use"),
+    (M::EscapeShortCountEndsIt, "escape-short-count-ends-it"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -192,6 +196,14 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EscapeShortCountEndsIt,
+        &["601.2g", "702.138a"],
+        &[
+            "an-escape-short-of-cards-is-offered-where-a-creature-given-up-for-mana-is-the-last-one",
+            "a-graveyard-cast-for-its-own-cost-counts-a-creature-given-up-for-mana-among-the-cards-it-exiles",
+        ],
+    ),
     (
         M::JudgeTriesManaOfNoUse,
         &["106.6", "601.2g"],
@@ -479,4 +491,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeGiverUnknown, "gx-core::control::question::given"),
     (M::JudgeConditionEndsWithAnyCost, "gx-core::control::question::steady::on"),
     (M::JudgeTriesManaOfNoUse, "gx-core::judge::search::spare"),
+    (
+        M::EscapeShortCountEndsIt,
+        "gx-core::control::cast::origin::escape",
+    ),
 ];

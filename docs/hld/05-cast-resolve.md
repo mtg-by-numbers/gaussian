@@ -1105,6 +1105,11 @@ its part of the allowance. Where the first way runs out over mana of different c
 about after the rest, only what the rest took is charged (`Purse::another_way`): the second way has as
 much as without such a source.
 
+A graveyard cast that exiles more other cards than lie there (`cast::origin::escape`) goes on when the
+sources that give themselves up make up the difference (`legs::yard::to_come`), or when the cost of some
+mana ability could give up another permanent or discard a card (`legs::yard::buries`). In the second case
+it is listed only on a sure yes: one payment has to put enough cards there and still pay (CR 601.2g-h, 702.138a).
+
 **What an answer is worth** depends on what the question leaves out, and its type says it. Callers
 never see the `judge::Question` itself.
 

@@ -31,7 +31,7 @@ pub(super) use kinds::{
     uncacheable_leg,
 };
 pub(crate) use kinds::{shares, takes_hand, takes_untapped};
-pub(crate) use yard::{falls, never_falls, to_come, ways, zone_moves_replaced};
+pub(crate) use yard::{buries, falls, never_falls, to_come, ways, zone_moves_replaced};
 
 use super::alts::Alts;
 use super::energy::EnergyBudget;

@@ -110,11 +110,12 @@ pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield}
 pub(crate) use potential::surely::{Helps, surely, two_stay};
 pub(in crate::control) use potential::{HandFor, held};
 pub(crate) use potential::{
-    Met, SkipSlots, SlotMana, buckets, claimed_pools, counted_yield, drop_takers, falls, fold_end,
-    keeps_unit, life_cost, never_falls, one_unit, pays_again, pays_for_taps, plain_covers,
-    potential_cells_only, slot_mana, tap_exclusive, to_come, try_potential, try_potential_into,
-    try_potential_into_bar, try_potential_into_without, try_potential_into_without_life,
-    try_potential_met, unmerge_unit, yield_of, zone_moves_replaced,
+    Met, SkipSlots, SlotMana, buckets, buries, claimed_pools, counted_yield, drop_takers, falls,
+    fold_end, keeps_unit, life_cost, never_falls, one_unit, pays_again, pays_for_taps,
+    plain_covers, potential_cells_only, slot_mana, tap_exclusive, to_come, try_potential,
+    try_potential_into, try_potential_into_bar, try_potential_into_without,
+    try_potential_into_without_life, try_potential_met, unmerge_unit, yield_of,
+    zone_moves_replaced,
 };
 pub use potential::{
     potential, potential_except, potential_into, potential_into_bar, potential_into_except,

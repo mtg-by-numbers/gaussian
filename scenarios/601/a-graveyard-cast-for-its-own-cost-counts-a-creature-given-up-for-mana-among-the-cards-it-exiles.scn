@@ -1,0 +1,54 @@
+# A card may be cast from the graveyard for {3}{R} and the exile of four other cards there (Oracle id
+# 124a5dd7-c4f8-479c-9eb0-669aca01d045). Three lie there. An artifact gives a creature up for {R} before
+# the costs are paid, and that creature is the fourth. Three lands pay the rest.
+scenario a-graveyard-cast-for-its-own-cost-counts-a-creature-given-up-for-mana-among-the-cards-it-exiles
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana graveyard sacrifice oracle
+def "Card A" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Card B" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card G" oracle 124a5dd7-c4f8-479c-9eb0-669aca01d045
+
+[setup]
+card p1 battlefield "Card A" as @altar
+card p1 battlefield "Card B" as @creature
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card C" as @l2
+card p1 battlefield "Card C" as @l3
+card p1 graveyard "Card C" as @y1
+card p1 graveyard "Card C" as @y2
+card p1 graveyard "Card C" as @y3
+card p1 graveyard "Card G" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @spell yard-cost
+
+[actions]
+p1 cast @spell as yard-cost
+p1 activate @altar ability 3
+p1 choose @creature
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @y1
+p1 choose @y2
+p1 choose @y3
+p1 choose @creature
+
+[expect]
+decision p1 priority
+zone @spell stack
+zone @creature exile
+zone @y1 exile
