@@ -243,6 +243,9 @@ impl super::Mutation {
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
             Self::CompileTargetRange(m) => Some(super::compile_target_range::toggle(m)),
+            Self::CompileTypeEdits(m) => super::compile_type_edits::toggle(m),
+            Self::StaticDevotion(m) => super::static_devotion::toggle(m),
+            Self::CounterMoves(m) => Some(super::counter_moves::toggle(m)),
             Self::CompilePhaseOutOne(m) => super::compile_phase_out_one::toggle(m),
             Self::CompileCounterNames(m) => Some(super::compile_counter_names::toggle(m)),
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
@@ -251,10 +254,15 @@ impl super::Mutation {
             Self::DiscardPicked(m) => Some(super::discard_picked::toggle(m)),
             Self::RevealSet(m) => Some(super::reveal_set::toggle(m)),
             Self::DieRoll(m) => Some(super::die_roll::toggle(m)),
+            Self::TokenMakerName(m) => Some(super::token_maker_name::toggle(m)),
             Self::CombatLeaves(m) => Some(super::combat_leaves::toggle(m)),
+            Self::CountedPayment(m) => Some(super::counted_payment::toggle(m)),
+            Self::PaidObject(m) => Some(super::paid_object::toggle(m)),
             Self::CrCompileDamagedObject(m) => {
                 Some(super::cr_compile_damaged_object::toggle(m))
             }
+            Self::PickSet(m) => super::pick_set::toggle(m),
+            Self::CrCompilePreventAmounts(m) => Some(super::cr_compile_prevent_amounts::toggle(m)),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),
@@ -298,10 +306,26 @@ impl super::Mutation {
             Self::ThisWaySet(m) => Some(super::this_way_set::toggle(m)),
             Self::CardSetColours(m) => Some(super::card_set_colours::toggle(m)),
             Self::Empower(m) => Some(super::empower::toggle(m)),
+            Self::AdaptBolster(m) => Some(super::adapt_bolster::toggle(m)),
+            Self::AscendExploit(m) => Some(super::ascend_exploit::toggle(m)),
+            Self::Firebending(m) => Some(super::firebending::toggle(m)),
+            Self::Sunburst(m) => Some(super::sunburst::toggle(m)),
+            Self::CrCompileSuspect(m) => Some(super::cr_compile_suspect::toggle(m)),
             Self::RevealUntil(m) => Some(super::reveal_until::toggle(m)),
             Self::EarlierReads(m) => Some(super::earlier_reads::toggle(m)),
             Self::LookPlaces(m) => Some(super::look_places::toggle(m)),
+            Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),
             _ => self.rule_wide_toggle(),
+        }
+    }
+
+    /// The compile toggle of a wrong loop over seats or objects.
+    const fn loop_toggle(self) -> Option<&'static str> {
+        match self {
+            Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
+            Self::MovedPerPlayer(m) => Some(super::moved_per_player::toggle(m)),
+            Self::EachObject(m) => Some(super::each_object::toggle(m)),
+            _ => None,
         }
     }
 
@@ -353,8 +377,10 @@ impl super::Mutation {
             Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
-            Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
-            Self::MovedPerPlayer(m) => Some(super::moved_per_player::toggle(m)),
+            Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
+            Self::BoundCount(_)
+            | Self::EachObject(_)
+            | Self::MovedPerPlayer(_) => self.loop_toggle(),
             Self::DredgeCompile(m) => Some(super::dredge_compile::toggle(m)),
             Self::SpliceCompile(m) => Some(super::splice_compile::toggle(m)),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,

@@ -85,7 +85,7 @@ fn a_milled_choice_lowers() {
 fn other_shapes_refuse() {
     for (c, why) in [
         (choose(9, "AbilityController", ONE), "this way source"),
-        (choose(0, "Opponent", ONE), "Operation::ChooseObjects"),
+        (choose(0, "Opponent", ONE), "PlayerRef::Opponent"),
     ] {
         let Some(r) = judge(&[MILL, &c, TO_HAND]) else {
             return;

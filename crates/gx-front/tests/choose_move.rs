@@ -96,6 +96,8 @@ fn every_other_shape_keeps_its_refusal() {
         ),
         ("no move", body(&[choose(YOU, &land_you_control(), ONE, 0)])),
     ] {
-        assert!(got.is_err(), "{label}: {got:?}");
+        // Refused, or the plain pick of `pick_set.rs`.
+        let plain = matches!(got.as_deref(), Ok([Effect::Pick(_), ..]));
+        assert!(got.is_err() || plain, "{label}: {got:?}");
     }
 }

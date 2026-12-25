@@ -23,6 +23,9 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+mod counted;
+pub(super) mod number;
+
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::cost::{Cost, CostPart};
@@ -38,11 +41,12 @@ pub const KINDS: &[&str] = &[
     "PaidResource::Energy",
     "CostPart::EnergyOneOrMore",
     "CostPart::ManaWithX",
+    "CostPart::Repeated",
     "Condition::PaymentChosen",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "pay/9";
+pub const VERSION: &str = "pay/11";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -99,9 +103,13 @@ fn pay(a: &Value) -> Result<Effect, Refusal> {
         Some(Value::Bool(optional)) => *optional,
         _ => return Err(shape("pay mandatory")),
     };
-    let cost = match chosen_x(field(a, "cost")).or_else(|| any_energy(field(a, "cost"))) {
+    let c = field(a, "cost");
+    let cost = match chosen_x(c)
+        .or_else(|| any_energy(c))
+        .or_else(|| counted::cost(c))
+    {
         Some(cost) => cost?,
-        None => super::ability::cost(field(a, "cost"))?,
+        None => super::ability::cost(c)?,
     };
     if cost.parts.is_empty() {
         return Err(shape("pay empty cost"));
@@ -219,15 +227,15 @@ pub fn holds_any_energy(v: &Value) -> bool {
 
 /// The cost "{X}{R}" whose X is the payer's to pick as it is paid (CR 107.3f,
 /// 118.12): one `ManaWithX` part with no defined value (`x` null), by the
-/// controller. A defined X (`x` set) or a second part keeps the refusal by its
-/// kind. `None` for any other cost.
+/// controller. `None` for any other cost; a defined X (`x` set) is
+/// [`counted::cost`]'s.
 fn chosen_x(c: &Value) -> Option<Result<Cost, Refusal>> {
     let [part] = c.get("parts")?.arr()? else {
         return None;
     };
     let w = part.get("ManaWithX")?;
     if !w.get("x").is_none_or(|x| matches!(x, Value::Null)) {
-        return Some(Err("CostPart::ManaWithX".into()));
+        return None;
     }
     Some(
         super::ability::mana_cost(w.get("mana").unwrap_or(&Value::Null)).and_then(|m| {
@@ -247,7 +255,7 @@ pub fn cond(c: &Value) -> Option<Result<Cond, Refusal>> {
         return None;
     }
     // A malformed number keeps today's `Condition::PaymentChosen` refusal.
-    let n = args(c).int().and_then(|n| u8::try_from(n).ok())?;
+    let n = args(c).int().and_then(number::of)?;
     // Wrong lowering (scenario mutant): the step after a forage follows a no too.
     if crate::toggle::on("pay-by-doing-forage-rest-unconditional") {
         use gx_ir::value::{Cmp, Value as V};
@@ -270,16 +278,15 @@ mod chosen_x_tests {
     }
 
     /// CR 107.3f, 118.12: an X with no defined value is picked as the cost is
-    /// paid; a defined value keeps the refusal by kind.
+    /// paid; a defined value is no pick.
     #[test]
-    fn an_undefined_x_is_chosen_as_paid_and_a_defined_one_refuses() {
+    fn an_undefined_x_is_chosen_as_paid_and_a_defined_one_is_not() {
         let got = chosen_x(&cost("null")).expect("a ManaWithX cost");
         assert!(matches!(
             got.expect("lowers").parts.as_slice(),
             [CostPart::ManaChosenX(_)]
         ));
-        let got = chosen_x(&cost(r#"{"args":2,"kind":"Constant"}"#)).expect("a ManaWithX cost");
-        assert_eq!(got.err().as_deref(), Some("CostPart::ManaWithX"));
+        assert!(chosen_x(&cost(r#"{"args":2,"kind":"Constant"}"#)).is_none());
     }
 }
 

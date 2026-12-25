@@ -107,6 +107,25 @@ fn holds<B: ?Sized>(
             let own = r.slots.get(si).is_some_and(|s| s.zone == h);
             held - usize::from(own) >= usize::from(n)
         }
+        // CR 614.12, 700.5: as it would exist on the battlefield, so its own
+        // mana cost counts beside those of its controller's permanents.
+        static_cond::DEVOTION_AT_LEAST => {
+            let mut have = chars::devotion::of_card(prog, (ent.card, ent.face), mask as u8);
+            for &c in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
+                let c = usize::from(c);
+                if c != si
+                    && r.slots
+                        .get(c)
+                        .is_some_and(|s| s.status & zone::status::PHASED_OUT == 0)
+                    && let Some(e) = chars::get(ch, c)
+                    && e.controller() == ent.ctl
+                {
+                    let (card, face) = (copy_val::card(e.copy), copy_val::face(e.copy));
+                    have += chars::devotion::of_card(prog, (card, face), mask as u8);
+                }
+            }
+            have >= u32::from(n)
+        }
         static_cond::LIFE_AT_LEAST => r.seats.get(seat).is_some_and(|s| s.life >= i32::from(n)),
         static_cond::CITYS_BLESSING => r.seats.get(seat).is_some_and(|s| {
             s.designations & (1u8 << gx_state::event::designation::CITYS_BLESSING) != 0

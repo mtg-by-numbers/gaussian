@@ -1,10 +1,16 @@
-//! `gx-front::lower::lanes::paid_cast`: a spell body that tests the object its
-//! additional cost paid against a filter (CR 400.7j, 608.2h).
+//! `gx-front::lower::lanes::paid_cast`: a spell or an activated ability that
+//! tests the object its cost paid against a filter (CR 400.7j, 608.2h).
 //!
-//! `Compare(CountObjects(Matching(f, CostObjects(Casting{ability:0}, [0],
-//! Before, Performed))), > 0 | >= 1)` lowers to `Cond::Is(ObjRef::Paid(0), f)`.
-//! `CostObjectView::Performed` is exempted strictly inside a `Spell` ability
-//! whose every occurrence is this matched shape ([`exempt`]).
+//! `Compare(CountObjects(Matching(f, CostObjects(p, [k], phase, Performed))),
+//! > 0 | >= 1)` lowers to `Cond::Is(ObjRef::Paid(k), f)`:
+//!
+//! | The payment `p` | `k` | `phase` |
+//! |---|---|---|
+//! | a spell's additional cost, `Casting { ability: 0 }` | 0 | `Before` |
+//! | `Activation` | the cost part | `Before`; `After` for a discarded card, whose characteristics the discard leaves as they were (CR 701.9) |
+//!
+//! `CostObjectView::Performed` is exempted strictly inside a `Spell` or
+//! `Activated` ability whose every occurrence is this matched shape ([`exempt`]).
 
 use super::Hooks;
 use crate::json::Value;
@@ -31,7 +37,8 @@ pub(in crate::lower) fn is_payment(v: &Value) -> bool {
         || field(v, "Casting").get("ability").and_then(Value::int) == Some(0)
 }
 
-fn matched_filter<'a>(left: &'a Value, test: &Value) -> Option<&'a Value> {
+/// The cost part `k` and the filter of a matched test.
+fn matched_filter<'a>(left: &'a Value, test: &Value) -> Option<(u8, &'a Value)> {
     if kind(test) != Some("Compare") || kind(left) != Some("CountObjects") {
         return None;
     }
@@ -51,20 +58,21 @@ fn matched_filter<'a>(left: &'a Value, test: &Value) -> Option<&'a Value> {
     let [part] = field(oa, "component").arr()? else {
         return None;
     };
-    let ok = part.int() == Some(0)
-        && field(field(oa, "payment"), "Casting")
-            .get("ability")
-            .and_then(Value::int)
-            == Some(0)
-        && field(oa, "phase").str() == Some("Before")
-        && field(oa, "view").str() == Some("Performed");
-    ok.then(|| field(args(m), "filter"))
+    let part = u8::try_from(part.int()?).ok().filter(|k| *k < 8)?;
+    let phase = field(oa, "phase").str();
+    let ok = field(oa, "view").str() == Some("Performed")
+        && if field(oa, "payment").str() == Some("Activation") {
+            matches!(phase, Some("Before" | "After"))
+        } else {
+            part == 0 && is_payment(field(oa, "payment")) && phase == Some("Before")
+        };
+    ok.then(|| (part, field(args(m), "filter")))
 }
 
-/// Lowers the matched `Compare` to `Cond::Is(ObjRef::Paid(0), f)` (`flow::compare_cond`).
+/// Lowers the matched `Compare` to `Cond::Is(ObjRef::Paid(k), f)` (`flow::compare_cond`).
 pub(in crate::lower) fn cond(left: &Value, test: &Value) -> Option<Result<Cond, Refusal>> {
-    let f = matched_filter(left, test)?;
-    Some(super::super::filter::filter(f).map(|f| Cond::Is(ObjRef::Paid(0), f)))
+    let (k, f) = matched_filter(left, test)?;
+    Some(super::super::filter::filter(f).map(|f| Cond::Is(ObjRef::Paid(k), f)))
 }
 
 fn tally(v: &Value, n: &mut [u32; 2]) {
@@ -83,7 +91,11 @@ fn tally(v: &Value, n: &mut [u32; 2]) {
 }
 
 fn exempt(a: &Value, k: &str) -> bool {
-    if k != "CostObjectView::Performed" || kind(a) != Some("Spell") {
+    // A note on how the text is shown changes no ability.
+    if kind(a) == Some("WithPresentation") {
+        return exempt(field(args(a), "ability"), k);
+    }
+    if k != "CostObjectView::Performed" || !matches!(kind(a), Some("Spell" | "Activated")) {
         return false;
     }
     let mut n = [0; 2];

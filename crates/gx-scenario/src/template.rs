@@ -73,6 +73,7 @@ pub fn judge(case: &Case, pin: &Pin, engine: &mut CoreEngine) -> Verdict {
         format!("template:{}/{}", case.template, case.name),
     );
     let (outcome, cause) = run::monitors::scope(&label, &at, || run::run_traced(&sc, pin, engine));
+    run::engine::acted::note((&label, &at), &sc, outcome.name(), |n| engine.acted(n));
     let first = |ps: &[dsl::Problem]| ps.first().map_or_else(String::new, ToString::to_string);
     match outcome {
         Outcome::Pass => Verdict::Pass,

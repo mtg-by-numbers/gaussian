@@ -522,7 +522,7 @@ test_targets() {
 			rm -f "$pat"
 		fi
 	else
-		out=$(python3 tools/ci/shard.py test "$spec") || return 1
+		out=$(python3 tools/ci/shard.py test "$spec" --main) || return 1
 		n=0
 	fi
 	mapfile -t TARGETS < <(grep . <<<"$out")

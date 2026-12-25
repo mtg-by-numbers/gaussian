@@ -409,7 +409,9 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::PhasesIn(f) => (On::PhasesIn, seat::ANY, f),
         T::BecomesMonstrous(f) => (On::BecomesMonstrous, seat::ANY, f), // CR 701.37a: subject
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,
-        T::Crewed(_) | T::Scries(_) | T::Surveils(_) | T::Explores(_) => keyword_parts(ev)?,
+        T::Crewed(_) | T::Scries(_) | T::Surveils(_) | T::Explores(_) | T::Exploits(_) => {
+            keyword_parts(ev)?
+        }
         // CR 701.21a, 603.10a: the sacrificer is the object's controller, as it
         // last existed.
         T::Sacrifices { players, objects } => (On::Sacrifice, seat_of(players)?, objects),
@@ -575,6 +577,8 @@ fn keyword_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         TriggerEvent::Scries(p) => Ok((On::Scries, seat_of(p)?, &ANY)),
         TriggerEvent::Surveils(p) => Ok((On::Surveils, seat_of(p)?, &ANY)),
         TriggerEvent::Explores(f) => Ok((On::Explores, seat::ANY, f)),
+        // CR 702.110b: the creature with exploit is the event's subject.
+        TriggerEvent::Exploits(f) => Ok((On::Exploits, seat::ANY, f)),
         _ => unreachable!(),
     }
 }
@@ -593,7 +597,13 @@ fn control_parts<'a>(
 /// known information, which keeps neither its counters nor the attachment chain
 /// of a departed one: opening the trigger site to both must not let the row
 /// answer no. A combat-damage row on its source reads both live.
+///
+/// No row's subject is tested against the colours of a set of permanents (CR 105.2): the
+/// engine does not read the set there, so the test would never hold.
 fn worn_subject(filter: &gx_prog::filter::Filter, ev: &TriggerEvent) -> Result<(), Refusal> {
+    if filter.common_colour_set().is_some() {
+        return Err("engine:shared colour of a trigger subject".into());
+    }
     let TriggerEvent::Damage(x) = ev else {
         return Ok(());
     };
@@ -658,6 +668,12 @@ mod tests {
         assert_eq!(worn_subject(&site(&creature), &damage()), Ok(()));
         // Combat damage tested on its source: read live (CR 510.2, 704.3).
         assert_eq!(worn_subject(&site(&worn), &damage()), Ok(()));
+        // CR 105.2: the colours of a set of permanents are read for no trigger row.
+        let shared = Filter::SharesColourAmong(gx_ir::filter::ColourAmong::YourCreatures);
+        assert_eq!(
+            worn_subject(&site(&shared), &damage()),
+            Err("engine:shared colour of a trigger subject".to_owned())
+        );
         let refused = Err("engine:attachment state of a gone object".to_owned());
         let mut noncombat = damage();
         if let TriggerEvent::Damage(n) = &mut noncombat {

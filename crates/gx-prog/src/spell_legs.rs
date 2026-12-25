@@ -88,6 +88,8 @@ pub const BECAME: u8 = 0x20;
 /// The whole code of a [`RECORD_PAID`] casting record whose spell effect tests
 /// the paid object against `alt.filter` before it moves (CR 400.7j, 608.2h):
 /// writes `1` into the spell's X when the object passes `alt.filter`, else `0`.
+/// On an activated ability each such leg writes one bit of X, the first the
+/// lowest, by the leg's own filter.
 pub const MATCHES: u8 = 0x10;
 /// Discards every card of the activator's hand at once as a cost, in one
 /// batch, asking nothing; an empty hand pays it (CR 118.3, 701.9a, 602.2b).

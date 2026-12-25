@@ -416,6 +416,8 @@ pub(super) fn literal(
         Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
         // CR 712.6, 701.27: the slot's TRANSFORMED bit.
         Filter::Transformed => st(status::TRANSFORMED),
+        // CR 708.2, 406.3: the slot's FACE_DOWN bit.
+        Filter::FaceDown => st(status::FACE_DOWN),
         // CR 509.1h, 702.49c: unblocked attacking creature (declare blockers through end of combat).
         Filter::Unblocked => Lit::Atom(atom::UNBLOCKED, if neg { cmp::NE } else { cmp::EQ }, 1),
         // CR 506.7: the combat row's had-to-attack bit.
@@ -535,6 +537,30 @@ fn attacking(kind: u8, r: Relation, neg: bool) -> Result<Lit, Refusal> {
     };
     let op = if neg { cmp::NE } else { cmp::EQ };
     Ok(Lit::Atom(kind, op, i16::from(code)))
+}
+
+/// Refusal when a pre-cast spell site (cost change, cast ban, flash grant, or
+/// library/cast permission) tests whether a spell is face down: `face_candidate`
+/// does not set `status::FACE_DOWN` while cost/payment changes are frozen (CR 708.4).
+pub const FACE_DOWN_SPELL: &str = "engine:face down spell filter";
+
+/// Whether any clause of `f` tests the `FACE_DOWN` status bit (CR 708.2).
+pub(crate) fn reads_face_down(f: &pf::Filter) -> bool {
+    let bit = 1u128 << (sig::STATUS + status::FACE_DOWN);
+    f.clauses
+        .iter()
+        .take(usize::from(f.n))
+        .any(|c| c.mask & bit != 0)
+}
+
+/// Returns `f` unchanged unless a clause tests whether a spell is face down,
+/// in which case it refuses [`FACE_DOWN_SPELL`].
+pub(crate) fn refuse_face_down_spell(f: pf::Filter) -> Result<pf::Filter, Refusal> {
+    if reads_face_down(&f) {
+        Err(FACE_DOWN_SPELL.into())
+    } else {
+        Ok(f)
+    }
 }
 
 /// Compiles one filter for `site`, numbering subtypes in `st`, at a site

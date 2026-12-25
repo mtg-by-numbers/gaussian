@@ -8,8 +8,9 @@
 //! an `AttackingDefender` test of the source, an intervening "if" tested again
 //! as the ability resolves (CR 603.4), and the `defenders` of an `Attack`
 //! event (CR 508.1, 603.2), tested once when the attack is declared like
-//! dethrone's. Any other use of `AmongPlayers` refuses with the rest of its
-//! kind.
+//! dethrone's. A second shape is a condition: the controller's life above the
+//! `Minimum` of the opponents' ([`than_an_opponent`]). Any other use of
+//! `AmongPlayers` refuses with the rest of its kind.
 //!
 //! Design: [10-combat.md](../../../../docs/hld/10-combat.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -51,6 +52,34 @@ pub fn is_most_life(p: &Value) -> bool {
         && va.get("number").and_then(Value::str) == Some("Life")
         && kind(field(va, "players")) == Some("All");
     life_of_bound && greatest
+}
+
+/// "You have more life than an opponent" (CR 102.3): your life total is above the
+/// lowest among your opponents, so at least one opponent has less than you. `left`
+/// and `test` are a `Compare`'s two sides; any other pair is `None`.
+pub fn than_an_opponent(left: &Value, test: &Value) -> Option<gx_ir::flow::Cond> {
+    use gx_ir::{arith::Expr, flow::Cond, flow::Measure, value::Cmp, value::Value as Num};
+    let you = |p: &Value| kind(p) == Some("AbilityController");
+    let (l, t) = (args(left), args(test));
+    let v = field(t, "value");
+    let va = args(v);
+    let among = field(va, "players");
+    let holds = kind(left) == Some("PlayerNumber")
+        && field(l, "number").str() == Some("Life")
+        && you(field(l, "player"))
+        && field(t, "comparison").str() == Some("Greater")
+        && kind(v) == Some("AmongPlayers")
+        && field(va, "aggregation").str() == Some("Minimum")
+        && field(va, "number").str() == Some("Life")
+        && kind(among) == Some("OpponentsOf")
+        && you(args(among));
+    // Mutant: an opponent with as much life counts, or more.
+    let measured = if crate::toggle::on("more-life-read-as-less") {
+        Expr::OpponentsWithMore(Measure::Life)
+    } else {
+        Expr::OpponentsWithFewer(Measure::Life)
+    };
+    holds.then(|| Cond::Compare(Num::Expr(Box::new(measured)), Cmp::Ge, Num::Fixed(1)))
 }
 
 /// Whether the filter `f` of an `ObjectMatches` test of the source is

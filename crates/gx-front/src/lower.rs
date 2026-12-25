@@ -60,6 +60,7 @@ pub mod attach;
 pub mod cmdr;
 pub mod costred;
 pub(crate) mod dmgby;
+mod each_object;
 pub mod enter;
 pub mod evsubj;
 pub(crate) mod exile_read;
@@ -101,6 +102,7 @@ pub mod replace;
 mod replace_counter;
 mod replace_dies;
 mod replace_from;
+mod replace_put_counters;
 mod replace_then;
 // Wave 12.
 pub mod yard_cast;
@@ -283,6 +285,8 @@ fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
 
 /// [`lower_face`] of the data as it stands.
 fn lower_face_as(f: &FaceRec) -> Result<Face, Refusal> {
+    let spoiled = misread::spoil(f);
+    let f = spoiled.as_ref().unwrap_or(f);
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
     mech::kw2::kickcopy::check_face(abs)?;
     mech::kw3::casualty::check_face(abs)?;

@@ -46,31 +46,7 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
         return r;
     }
     if ev.event_kind() != Some(K::ZoneMove) {
-        if e.qualifier == qual::COMBAT {
-            return ev.event_kind() == Some(K::DamageDealt)
-                && ev.flags() & gx_state::event::emit::DEALT_COMBAT != 0;
-        }
-        // "Would win the game" (CR 104.2b, 101.2): a `GameOver` row. Its
-        // affected filter is tested against the event's winner mask by
-        // `super::affected_ok`, never a cause.
-        if e.qualifier == qual::WON {
-            return ev.event_kind() == Some(K::GameOver);
-        }
-        // "If you would get one or more {E}" (CR 107.14, 122.1): a seat counter
-        // row of the energy id, never an object's counter or another seat counter.
-        if e.qualifier == gx_view::repl_index::energy::QUAL {
-            return ev.event_kind() == Some(K::AddCounters)
-                && ev.a == 0
-                // Engine point (CR 122.1): any seat counter is heard, not just energy.
-                && ((ev.c() & 0xff) as u8 == gx_state::event::counter::ENERGY
-                    || gx_state::mutant::on("energy-repl-hears-any-seat-counter"))
-                && ev.c() >> 8 != 0;
-        }
-        let cause = 1u32.checked_shl(ev.cause.into()).unwrap_or(0);
-        return match qual::row(e.qualifier) {
-            Some(r) => r.causes & cause != 0,
-            None => super::chance::qual_ok(e.qualifier, ev),
-        };
+        return own_row_ok(g, e, ev);
     }
     let from = slot_of(g, ev.a).map_or(zone::NONE, |si| {
         g.regions().slots.get(si).map_or(zone::NONE, |s| s.zone)
@@ -81,6 +57,62 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
         return r;
     }
     qual::test(e.qualifier, ev.cause, fk, tk)
+}
+
+/// [`qual_ok`] of an event that is no `ZoneMove`: a kind's own row, else the
+/// cause.
+#[inline]
+fn own_row_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bool {
+    if e.qualifier == qual::COMBAT {
+        return ev.event_kind() == Some(K::DamageDealt)
+            && ev.flags() & gx_state::event::emit::DEALT_COMBAT != 0;
+    }
+    // "Would win the game" (CR 104.2b, 101.2): a `GameOver` row. Its
+    // affected filter is tested against the event's winner mask by
+    // `super::affected_ok`, never a cause.
+    if e.qualifier == qual::WON {
+        return ev.event_kind() == Some(K::GameOver);
+    }
+    if let Some(r) = skip_step_ok(e.qualifier, ev) {
+        return r;
+    }
+    // "If you would get one or more {E}" (CR 107.14, 122.1): a seat counter
+    // row of the energy id, never an object's counter or another seat counter.
+    if e.qualifier == gx_view::repl_index::energy::QUAL {
+        return ev.event_kind() == Some(K::AddCounters)
+            && ev.a == 0
+            // Engine point (CR 122.1): any seat counter is heard, not just energy.
+            && ((ev.c() & 0xff) as u8 == gx_state::event::counter::ENERGY
+                || gx_state::mutant::on("energy-repl-hears-any-seat-counter"))
+            && ev.c() >> 8 != 0;
+    }
+    if e.qualifier == gx_view::repl_index::put_counters::QUAL {
+        return super::put_counters::qual_ok(g, e, ev);
+    }
+    let cause = 1u32.checked_shl(ev.cause.into()).unwrap_or(0);
+    match qual::row(e.qualifier) {
+        Some(r) => r.causes & cause != 0,
+        None => super::chance::qual_ok(e.qualifier, ev),
+    }
+}
+
+/// Whether `ev` passes a `StepBegin` skip qualifier (`qual::STEP_BASE..=STEP_LAST`),
+/// or `None` for any other qualifier (CR 614.10).
+fn skip_step_ok(q: u8, ev: &Event) -> Option<bool> {
+    if !(qual::STEP_BASE..=qual::STEP_LAST).contains(&q) {
+        return None;
+    }
+    let want = u32::from(q - qual::STEP_BASE);
+    let step_ok = if gx_state::mutant::on("skip-step-ignores-which-step") {
+        if want == 0 {
+            ev.c() == 11
+        } else {
+            ev.c() == want || ev.c() == 0
+        }
+    } else {
+        ev.c() == want
+    };
+    Some(ev.event_kind() == Some(K::StepBegin) && step_ok)
 }
 
 /// The candidates `cand` of `ev` that may be chosen now: all of them, but for a

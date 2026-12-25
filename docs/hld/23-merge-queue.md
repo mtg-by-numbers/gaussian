@@ -146,7 +146,7 @@ the shards of a group are disjoint and cover it.
 |---|---|---|
 | `static` | toolchain, spike and layout checks, every Python test, shell, deny, web client | all |
 | `lint` | clippy, fmt, no-std, doctests, ratchet, fixtures | all |
-| `test` | `bazel test`, sharded by crate | changed crates and their dependents |
+| `test` | `bazel test`, sharded by crate; on main also the targets of `MAIN_ONLY` in `tools/ci/shard.py` (the payment check's full deal) | changed crates and their dependents |
 | `bench` | the gated rows in `tools/bench/gate-rows.json`, `Ir` only (on main: a hand run with `bench=true`) | not run |
 
 Every job has `timeout-minutes: 10` and an inner deadline of 9 that prints a verdict. The one

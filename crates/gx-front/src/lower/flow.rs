@@ -159,8 +159,8 @@ pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
         Some("Optional") => Some(optional(a)),
         // CR 608.2d: the controller chooses one of two instruction lists.
         Some("ChooseOne") => Some(choose_one(a)),
-        // A for-each-player instruction: the players family, else `None`.
-        _ => super::players::instruction(i),
+        // A for-each-object instruction, or the players family's, else `None`.
+        _ => super::each_object::instruction(i).or_else(|| super::players::instruction(i)),
     }
 }
 
@@ -422,6 +422,7 @@ fn tests_source(e: &Effect) -> bool {
             // Seam M1-IR2 (M1L-17, M1L-22): none reads the source.
             Cond::OpponentHasMore(_)
             | Cond::Monarch(_)
+            | Cond::CitysBlessing(_)
             | Cond::MaxSpeed(_)
             | Cond::DayNight(_)
             | Cond::FlipWon
@@ -612,6 +613,7 @@ fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
     if let Some(r) = super::lanes::m1p_history::occurred(left, t)
         .or_else(|| super::lanes::paid_cast::cond(left, t))
         .or_else(|| super::lanes::dice::cond(left, t))
+        .or_else(|| super::mostlife::than_an_opponent(left, t).map(Ok))
     {
         return r;
     }

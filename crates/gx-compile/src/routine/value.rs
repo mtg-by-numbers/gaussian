@@ -25,6 +25,13 @@ pub(super) fn target_may_be_player(i: u8, targets: &[Target]) -> bool {
     })
 }
 
+/// The register that holds the seat property `code` of the source.
+fn own_seat(code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let r = t.reg()?;
+    t.lines.push(format!("GET r{r}, ctx.self, #{code}"));
+    Ok(format!("r{r}"))
+}
+
 pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(match p {
         PlayerRef::You => "ctx.controller".into(),
@@ -49,21 +56,11 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
         PlayerRef::Held if t.trigger => "ctx.event_a".into(),
         PlayerRef::Held => return Err("engine:held player outside a trigger".into()),
         // The gifted seat (CR 702.174a), read from the facts word.
-        PlayerRef::GiftedPlayer => {
-            let r = t.reg()?;
-            t.lines
-                .push(format!("GET r{r}, ctx.self, #{}", prop::GIFTED));
-            format!("r{r}")
-        }
+        PlayerRef::GiftedPlayer => own_seat(prop::GIFTED, t)?,
         PlayerRef::ActivePlayer => "ctx.active".into(),
         // CR 303.4, 701.3a: "enchanted player" of the source Aura, the seat it is
         // attached to; any other object keeps its refusal.
-        PlayerRef::EnchantedBy(ObjRef::Source) => {
-            let r = t.reg()?;
-            t.lines
-                .push(format!("GET r{r}, ctx.self, #{}", prop::ENCHANTED_PLAYER));
-            format!("r{r}")
-        }
+        PlayerRef::EnchantedBy(ObjRef::Source) => own_seat(prop::ENCHANTED_PLAYER, t)?,
         PlayerRef::EnchantedBy(_) => return Err("engine:enchanted player read".into()),
         PlayerRef::DefendingPlayerOf(o) => return defending(*o, t),
         PlayerRef::OwnerOf(ObjRef::AttachedToSource | ObjRef::AttachedToSourceLki) => {
@@ -119,6 +116,7 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
                     }
                     return Ok(format!("r{dst}"));
                 }
+                ObjRef::Bound(b) => return super::each_object::whose(b, k, t),
                 other => (resolve_obj(other, t)?, t.reg()?),
             };
             t.lines.push(format!("GET r{r}, {src}, #{k}"));

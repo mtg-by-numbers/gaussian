@@ -1,0 +1,49 @@
+# Four seats. A real creature (Oracle id 0285bd20-f49e-48f7-8c8c-960f9fbe4d34) attacks p4
+# and is not blocked: the defending player loses 1 life for each card in their own
+# graveyard (CR 508.5, 509.3g), two here. The graveyards of the other seats have other
+# sizes and are not counted.
+scenario a-real-unblocked-attacker-counts-its-defending-players-graveyard
+cites 508.5 509.3g
+source cr-rule 508.5
+seats 4
+format commander
+tag oracle multiplayer combat trigger life
+def "Grave Eater" oracle 0285bd20-f49e-48f7-8c8c-960f9fbe4d34
+
+[setup]
+card p1 battlefield "Grave Eater" as @eater
+card p1 graveyard "Filler Card" x 1
+card p2 graveyard "Filler Card" x 3
+card p4 graveyard "Filler Card" x 2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @eater p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p4 38
+life p2 40
+life p3 40
+life p1 40

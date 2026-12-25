@@ -16,9 +16,11 @@ use gx_ir::keyword::Keyword;
 /// The mechanics whose granted form is proved: each lowers to a trigger whose
 /// look-back (CR 603.10a) or intervening "if" (CR 603.4) reads the grantee, in
 /// `scenarios/702/` (persist and undying, evolve, afterlife) or has neither
-/// (annihilator, battle cry, myriad, frenzy: its trigger reads only the attacker). Cumulative upkeep, living weapon and
+/// (annihilator, battle cry, myriad, frenzy: its trigger reads only the attacker;
+/// firebending: the same;
+/// exploit: the grantee enters under the static, CR 603.6a). Cumulative upkeep, living weapon and
 /// soulshift are refused until their own proofs land.
-const GRANTABLE: [&str; 8] = [
+const GRANTABLE: [&str; 10] = [
     "Annihilator",
     "Myriad",
     "Persist",
@@ -27,6 +29,8 @@ const GRANTABLE: [&str; 8] = [
     "Afterlife",
     "BattleCry",
     "Frenzy",
+    "Exploit",
+    "Firebending",
 ];
 
 /// The ability under any `WithPresentation` wrapper (CR 207.2c: ability words

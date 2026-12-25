@@ -94,7 +94,7 @@ pub(crate) fn ability_row(
     }
     use_limits(limits, &mut legs);
     // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
-    let paid = paid::mark(cost, body, &mut legs)?;
+    let paid = paid::mark(cost, body, &mut legs, st)?;
     // CR 601.2h: pay what needs the source before the leg that removes it.
     parts::self_leaving_last(&mut legs);
     if body.targets.len() > MAX_TARGETS {
@@ -399,6 +399,14 @@ pub(super) fn abilities<'a>(
 fn repl_row(r: &gx_ir::ability::Repl, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
     if let gx_ir::ability::Repl::CantCast { who, spells } = r {
         return crate::player_rule::ban((*who, spells), st, &mut row.player_rules);
+    }
+    if let gx_ir::ability::Repl::SkipStep { who, step } = r {
+        return crate::player_rule::skip_step((*who, *step), None, st, row);
+    }
+    if let gx_ir::ability::Repl::When { cond, repl } = r
+        && let gx_ir::ability::Repl::SkipStep { who, step } = &**repl
+    {
+        return crate::player_rule::skip_step((*who, *step), Some(cond), st, row);
     }
     let mut pf =
         crate::replace::ProgFilters::with_conds(st, &mut row.repl_filters, &mut row.repl_conds);

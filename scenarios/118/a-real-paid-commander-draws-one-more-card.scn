@@ -1,0 +1,44 @@
+# CR 118.12, 903.3: a creature given up draws two cards, and one more when it was
+# a commander (Oracle id 79a1783f-ea7e-4cdf-95f5-53b383d38c66). p1 leaves its
+# commander in the graveyard: three.
+scenario a-real-paid-commander-draws-one-more-card
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Moss Hulk" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Ember Sage" oracle 79a1783f-ea7e-4cdf-95f5-53b383d38c66
+
+[setup]
+card p1 battlefield "Ember Sage" as @sage counter loyalty 4
+commander p1 "Moss Hulk" battlefield as @hulk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @sage ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @hulk
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+zone @hulk graveyard
+count p1 hand 3

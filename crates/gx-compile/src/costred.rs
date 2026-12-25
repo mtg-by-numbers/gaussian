@@ -170,6 +170,30 @@ fn targets_filter(f: Filter, refuse: bool) -> (Filter, bool) {
     }
 }
 
+/// Compiles a cost modifier's filter (`targeting`: targets on the battlefield;
+/// `!targeting`: the spell itself, via `face_candidate`).
+fn mod_filter(
+    spells: &Filter,
+    targeting: bool,
+    st: &Subtypes,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    let filter =
+        crate::filter::compile_with(spells, Site::SpellCost, st, crate::filter::fills::CHOICE)?;
+    // A row is read from the battlefield, where "this spell" is no spell.
+    if filter
+        .atoms
+        .iter()
+        .take(usize::from(filter.atoms_n))
+        .any(|a| matches!(a.kind, atom::SOURCE | atom::ATTACHED))
+    {
+        return Err("engine:cost modifier of the spell itself".into());
+    }
+    if !targeting {
+        return crate::filter::refuse_face_down_spell(filter);
+    }
+    Ok(filter)
+}
+
 fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Result<(), Refusal> {
     if rows.mods.len() >= MAX_PER_FACE {
         return Err("engine:cost modifiers".into());
@@ -194,17 +218,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
     } else {
         0
     };
-    let filter =
-        crate::filter::compile_with(&spells, Site::SpellCost, st, crate::filter::fills::CHOICE)?;
-    // A row is read from the battlefield, where "this spell" is no spell.
-    if filter
-        .atoms
-        .iter()
-        .take(usize::from(filter.atoms_n))
-        .any(|a| matches!(a.kind, atom::SOURCE | atom::ATTACHED))
-    {
-        return Err("engine:cost modifier of the spell itself".into());
-    }
+    let filter = mod_filter(&spells, targeting, st)?;
     let per_counter = match m.scale {
         Scale::Fixed => 0,
         Scale::PerSourceCounter(Counter::PlusOne) => counter::PLUS_ONE,

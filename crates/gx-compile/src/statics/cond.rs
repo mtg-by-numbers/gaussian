@@ -6,7 +6,7 @@
 //! over the seat's starting total (CR 611.3a, 119.1, 103.4), 10 the source
 //! attacking (CR 611.3a, 506.4) and 11 the controller's own turn (CR 102.1,
 //! 500.1). Code 3 is the
-//! view-level city's-blessing gate and has no `gx-ir` variant. Matches
+//! controller's city's blessing (CR 702.131d). Matches
 //! `gx_view::ce::part::static_cond`; `gx-bench::real::statics` asserts the two
 //! tables agree.
 
@@ -16,6 +16,9 @@ pub const NONE: u8 = 0;
 pub const MONARCH: u8 = 1;
 /// Ascend on a permanent: controller has ten or more permanents (CR 702.131b).
 pub const TEN_PERMANENTS: u8 = 2;
+/// Applies only while its controller has the city's blessing (CR 702.131c,
+/// 702.131d).
+pub const CITYS_BLESSING: u8 = 3;
 /// Applies only while the static's source is untapped (CR 110.5).
 pub const SOURCE_UNTAPPED: u8 = 4;
 /// Applies only while its controller controls at least `n` permanents of a
@@ -84,6 +87,9 @@ pub const HAND_AT_LEAST: u8 = 23;
 /// their own graveyard ([`super::StaticRow::arg`] `(subtype id, n)`, CR 611.3a,
 /// 404.1, 205.3).
 pub const YARD_SUBTYPE_AT_LEAST: u8 = 24;
+/// Applies only while its controller's devotion to the colours of a mask is at
+/// least `n` ([`super::StaticRow::arg`] `(mask, n)`, CR 611.3a, 700.5).
+pub const DEVOTION_AT_LEAST: u8 = 25;
 /// The flag of a negated gate: the top bit of the count byte of
 /// [`super::StaticRow::arg`] (CR 611.3a, 508.1c, 509.1b). The code stays the
 /// inner gate's.
@@ -103,7 +109,9 @@ pub const fn negatable(code: u8) -> bool {
             | YARD_TYPES_AT_LEAST
             | YARD_SUBTYPE_AT_LEAST
             | HAND_AT_LEAST
+            | DEVOTION_AT_LEAST
             | TURN_HISTORY
             | SOURCE_MATCHES
+            | CITYS_BLESSING
     )
 }

@@ -8,7 +8,10 @@
 //! | the same `Transition`, the `Move` returning the cards an earlier exile left in exile (`InZone { zone: Exile, objects: Transition { phase: After, result: r } }`; "exile it, then return that card ... it gains first strike") | `ObjSet::Created(i)`, the exile read as `MovedWhere(j, Zone(Exile))` | 400.7, 406.1, 608.2c |
 //!
 //! `m1_thisway` asks [`run`] while it resolves a node and [`moved`] when it
-//! reads one back; any other read of such a move keeps its refusal.
+//! reads one back; any other read of such a move keeps its refusal. A change of
+//! the card types of what a zone set's move put there refuses
+//! `shape:group enters with other types`: the group must enter already changed
+//! (CR 611.2e), and the engine applies the change once it is there.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -122,8 +125,19 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if instructions(&upto)?.len() != before + 1 {
         return Ok(None);
     }
+    if sets_card_types(args(op_j)) {
+        return Err(shape("group enters with other types"));
+    }
     let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
     Ok(Some(with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true))))
+}
+
+/// Whether the effect `a` changes the card types of what it affects.
+fn sets_card_types(a: &Value) -> bool {
+    const KINDS: [&str; 4] = ["SetCardTypes", "ReplaceCardTypes", "AddCardType", "RemoveCardType"];
+    a.get("changes")
+        .and_then(Value::arr)
+        .is_some_and(|cs| cs.iter().any(|c| kind(c).is_some_and(|k| KINDS.contains(&k))))
 }
 
 /// Whether a `Move`'s objects are a zone set, or the cards an earlier exile

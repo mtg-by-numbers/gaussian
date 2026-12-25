@@ -137,6 +137,11 @@ pub fn face(d: &Value) -> Result<TokenFace, Refusal> {
         f.colours
             .push(colour(c).ok_or_else(|| format!("Color::{c}"))?);
     }
+    // CR 111.3, 201.2: a card named in the token's own abilities is the card of that name, not one
+    // that shares the token's name, so the name of the face that makes it is let go here. Wrong
+    // lowering (scenario mutant): it is kept.
+    let _no_self_name =
+        (!crate::toggle::on("token-ability-keeps-its-makers-name")).then(super::meld::hold_no_name);
     for a in field(d, "abilities").arr().unwrap_or(&[]) {
         let ab = super::mech::ability(a).unwrap_or_else(|| super::ability::ability(a))?;
         // A second equal keyword instance is dropped only when redundant

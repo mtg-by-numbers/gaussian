@@ -705,6 +705,10 @@ pub(super) fn count_this_way(k: u8, t: &mut Text<'_>) -> Result<String, Refusal>
     if crate::toggle::on("moved-count-reads-empty") {
         return Ok("#0".into());
     }
+    // Scenario mutant: the sacrifice nobody could make counts as made.
+    if crate::toggle::on("moved-count-never-none") {
+        return Ok("#1".into());
+    }
     let d = t.reg()?;
     t.lines.push(format!("COUNT_SET r{d}, s{reg}, #0"));
     Ok(format!("r{d}"))

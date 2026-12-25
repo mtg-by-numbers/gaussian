@@ -157,6 +157,14 @@ pub enum StaticCond {
     /// as it's attacking alone"; CR 506.6, 303.4, 611.3a). Read at a combat
     /// declaration like [`Self::SourceAttackingAlone`], on the host.
     HostAttackingAlone,
+    // SIGN: gx-4e1d ascend (D-LABEL append)
+    /// Applies only while the static's controller has the city's blessing (CR
+    /// 702.131c, 702.131d, 611.3a).
+    CitysBlessing,
+    // #7310 (D-LABEL append)
+    /// The controller's devotion to the colours of the mask (WUBRG bits 0 to 4)
+    /// is at least the number (CR 700.5, 611.3a).
+    DevotionAtLeast(u8, u8),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

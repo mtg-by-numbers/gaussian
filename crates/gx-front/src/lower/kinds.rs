@@ -30,6 +30,8 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::Pair",
     "PairEvent::Blocks",
     "PairEvent::BecomesBlockedBy",
+    // "Whenever this creature exploits a creature" (CR 702.110b), `TriggerEvent::Exploits`.
+    "PairEvent::Exploits",
     "EventSpec::Player",
     "EventSpec::Spell",
     "EventSpec::Batch",
@@ -80,6 +82,8 @@ pub const LOWERED: &[&str] = &[
     // Transform and convert (CR 701.27a, 701.28a, 712.6, 712.11a), `lower::transform`, `lower::library`.
     "ObjectEvent::Transforms",
     "ObjectState::Transformed",
+    // Face-down object state (CR 708.2, 406.3), `lower::transform::state`.
+    "ObjectState::FaceDown",
     "BattlefieldState::Transformed",
     // Attachment state (CR 301.5, 303.4, 700.9), `lower::transform::state`.
     "ObjectState::Equipped",
@@ -336,6 +340,9 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Recruit",
     "KeywordAction::Endure",
     "KeywordAction::EmpowerJace",
+    "KeywordAction::Adapt",
+    "KeywordAction::Ascend",
+    "KeywordAction::Bolster",
     "KeywordAction::Forage",
     "KeywordAction::Blight",
     "KeywordAction::Airbend",

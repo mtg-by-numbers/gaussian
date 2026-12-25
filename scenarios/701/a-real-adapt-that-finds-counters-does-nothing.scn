@@ -1,0 +1,46 @@
+# Four seats. A real creature's ability adapts four (Oracle id
+# 559c9949-faaf-41bc-9349-b6738b4763a2). p1 activates it twice before either resolves: both
+# may be activated, since only the resolution looks at the counters. The first puts four +1/+1
+# counters on the creature; the second finds them and puts none (CR 701.46a).
+scenario a-real-adapt-that-finds-counters-does-nothing
+cites 701.46a
+source cr-rule 701.46a
+seats 4
+format commander
+tag oracle multiplayer keyword counters activated
+def "Shore Hybrid" oracle 559c9949-faaf-41bc-9349-b6738b4763a2
+
+[setup]
+card p1 battlefield "Shore Hybrid" as @x
+mana p1 {12}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 activate @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+counter @x +1/+1 4
+power @x 6
+toughness @x 6
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+counter @x +1/+1 4
+power @x 6
+offered activate @x
