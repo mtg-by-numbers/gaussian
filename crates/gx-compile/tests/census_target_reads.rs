@@ -391,7 +391,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::LockOrUnlockDoor(s)
         | Effect::Prepare(s)
         | Effect::Unprepare(s) => obj_set(s, seen),
-        Effect::ReselectAttack(o) | Effect::Explore(o) | Effect::BecomeBlocked(o) => obj_ref(*o, seen),
+        Effect::ReselectAttack(o)
+        | Effect::Explore(o)
+        | Effect::BecomeBlocked(o)
+        | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),
         Effect::TapAnyNumber { set, .. } | Effect::PutWithCounter { set, .. } => obj_set(set, seen),
         Effect::PutOntoBattlefieldWithCounters {
             set,

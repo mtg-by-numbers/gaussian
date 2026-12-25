@@ -638,9 +638,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::TapAnyNumber { set: s, .. }
         | Effect::PutWithCounter { set: s, .. }
         | Effect::Reveal(s) => obj_set(s, seen),
-        Effect::ReselectAttack(o) | Effect::Explore(o) | Effect::BecomeBlocked(o) => {
-            obj_ref(*o, seen)
-        }
+        Effect::ReselectAttack(o)
+        | Effect::Explore(o)
+        | Effect::BecomeBlocked(o)
+        | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),
         Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
             obj_set(on, seen);
             value(count, seen);

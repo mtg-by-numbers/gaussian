@@ -1,0 +1,46 @@
+# A creature whose +2/+0 lasts until end of combat (oracle id
+# 00358a89-2058-448b-a2fd-389f639ba2da): the 2/2 hits for 4, still has 4 power
+# in the end of combat step, and is a 2/2 again once the combat phase is over
+# (CR 500.5a), in the same turn.
+scenario a-real-pump-until-end-of-combat-is-gone-in-the-second-main-phase
+cites 500.5a
+source cr-rule 500.5a
+seats 4
+format commander
+tag combat turn trigger oracle multiplayer
+def "Marsh Runner" oracle 00358a89-2058-448b-a2fd-389f639ba2da
+
+[setup]
+card p1 battlefield "Marsh Runner" as @runner
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @runner p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+power @runner 4
+[actions]
+p1 pass-to p1 end-combat
+[expect]
+life p2 36
+power @runner 4
+[actions]
+p1 pass-to p1 main2
+[expect]
+power @runner 2
+toughness @runner 2
