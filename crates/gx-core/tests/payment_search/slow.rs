@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use gx_core::mana::admits as mana_admits;
 use gx_core::payment::search::Ask;
 use gx_core::payment::table::{Fee, Goes, Row, Set, State, how};
 use gx_state::event::mana;
@@ -21,7 +22,7 @@ pub fn answer(ask: &Ask, most: usize) -> Option<Slow> {
         ask,
         seen: BTreeSet::new(),
         most,
-        open: false,
+        open: helps_open(ask),
         lost: false,
     };
     let paid = t.from(*ask.state);
@@ -35,10 +36,19 @@ pub fn answer(ask: &Ask, most: usize) -> Option<Slow> {
     })
 }
 
+/// Whether an object could help whose tap does more than the records say.
+fn helps_open(ask: &Ask) -> bool {
+    let rows = ask.seat.rows().iter().enumerate();
+    let mut help = rows.filter(|r| ask.play.help >> r.0 & 1 != 0);
+    help.any(|(_, r)| {
+        let y = ask.seat.adds(r).copied().unwrap_or_default();
+        y.mask & how::BITS == how::HELP && ask.seat.may(r, ask.state) && ask.seat.open(r, 0)
+    })
+}
+
 /// Whether a unit of `key` pays a pip of place `g` (types, snow, generic) where `admit` is let in.
 pub fn unit_pays(key: u16, g: usize, admit: u128) -> bool {
-    let class = mana::class(key);
-    (class == 0 || admit >> class & 1 != 0)
+    mana_admits(admit, key)
         && match g {
             6 => mana::attr(key) & mana::SNOW != 0,
             7 => mana::attr(key) & mana::GENERIC != 0,
@@ -86,8 +96,10 @@ pub fn taps(ask: &Ask, s: &State, i: usize, out: &mut Vec<State>) {
     for t in (0..6).filter(|t| s.spent[i] < p.n && p.mask >> t & 1 != 0) {
         let mut q = *s;
         q.spent[i] += 1;
-        assert!(q.add(mana::word(p.key | t << 8, 1)));
-        out.push(q);
+        // What the pool does not hold can't be made.
+        if q.add(mana::word(p.key | t << 8, 1)) {
+            out.push(q);
+        }
     }
 }
 
@@ -130,7 +142,9 @@ pub fn adds(ask: &Ask, mut s: State, r: &Row) -> Vec<State> {
     let Some(y) = ask.seat.adds(r) else {
         return vec![s];
     };
-    assert!(s.add(y.words[0]) && s.add(y.words[1]));
+    if !s.add(y.words[0]) || !s.add(y.words[1]) {
+        return Vec::new();
+    }
     let types: Vec<u16> = (0..6).filter(|t| y.mask >> t & 1 != 0).collect();
     let mut out = vec![(s, 0u8)];
     for i in 0..y.n {
@@ -143,8 +157,7 @@ pub fn adds(ask: &Ask, mut s: State, r: &Row) -> Vec<State> {
                     _ => true,
                 };
                 let mut q = s;
-                if fits {
-                    assert!(q.add(mana::word(y.key | t << 8, 1)));
+                if fits && q.add(mana::word(y.key | t << 8, 1)) {
                     next.push((q, had | 1 << t));
                 }
             }
@@ -221,7 +234,8 @@ impl Try<'_> {
             for (_, r) in rows.filter(|r| play.help >> r.0 & 1 != 0) {
                 let y = self.ask.seat.adds(r).copied().unwrap_or_default();
                 let own = 1 << r.obj;
-                if y.mask & how::BITS == how::HELP && self.ask.seat.may(r, s) && taps & own == 0 {
+                let helps = y.mask & how::BITS == how::HELP && !self.ask.seat.open(r, 0);
+                if helps && self.ask.seat.may(r, s) && taps & own == 0 {
                     helpers.push((own, y.mask & 63));
                 }
             }

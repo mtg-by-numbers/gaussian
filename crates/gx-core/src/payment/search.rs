@@ -81,6 +81,8 @@ pub enum Why {
     Steps,
     /// The plan has more than [`USES`] different uses of mana.
     Uses,
+    /// The way found has more different mana in the pool at once than a [`State`] holds.
+    Pool,
 }
 
 /// What the search says.
@@ -116,7 +118,7 @@ pub fn search(ask: &Ask, plan: Option<&mut Plan>) -> Told {
     let end = End::new(ask.seat, ask.play, help);
     let (there, units) = plain(ask);
     let paid = end.paid(ask.state, there);
-    if paid && plan.is_none() {
+    if paid && plan.is_none() && !crowded(ask, 0) {
         return told(Answer::Yes);
     }
     if !paid && rows == 0 {
@@ -135,17 +137,20 @@ pub fn search(ask: &Ask, plan: Option<&mut Plan>) -> Told {
 
 /// The rows that may be used, those that help at the end, and what it means when nothing pays.
 fn split(ask: &Ask) -> (u64, u64, Answer) {
-    let (mut rows, mut help, mut odd) = (0, 0, false);
+    let (mut rows, mut help, mut odd, mut open) = (0, 0, false, false);
     for (i, r) in ask.seat.rows().iter().enumerate() {
         let helps = |y: &super::table::Yield| y.mask & how::BITS == how::HELP;
         if ask.seat.adds(r).is_some_and(helps) {
             let one = ask.seat.adds(r).is_some_and(|y| y.n == 1);
             if ask.play.help >> i & 1 == 0 {
                 // It helps another play.
-            } else if one && r.only_taps() && r.life == 0 {
-                help |= 1 << i;
-            } else {
+            } else if !one || !r.only_taps() || r.life != 0 {
                 odd = true;
+            } else if ask.seat.open(r, 0) {
+                // Its tap does more than the records say.
+                open |= ask.seat.may(r, ask.state);
+            } else {
+                help |= 1 << i;
             }
         } else if !ask.taps_only || r.only_taps() {
             rows |= 1 << i;
@@ -155,6 +160,8 @@ fn split(ask: &Ask) -> (u64, u64, Answer) {
         Answer::Limit(Why::Table)
     } else if odd {
         Answer::Limit(Why::Size)
+    } else if open {
+        Answer::Limit(Why::Open)
     } else {
         Answer::No
     };
@@ -183,6 +190,34 @@ fn each_unit(ask: &Ask, mut f: impl FnMut(u16, u8, u16)) {
             f(p.key, p.mask, n.into());
         }
     }
+}
+
+/// Whether the pool, the plain sources and one use of each of the first `yields` yields have more
+/// different mana than a pool holds: only then can a pool overflow, and a plan has to say whether it
+/// does ([`Plan::fits`]).
+fn crowded(ask: &Ask, yields: u8) -> bool {
+    let own = |w: u32| (mana::key_of(w), mask_of(w));
+    let pool = ask.state.pool.iter().filter(|&&c| mana::count(c) != 0);
+    let plain = ask.play.plain.iter().map(|p| (p.key, p.mask));
+    let add = ask.seat.add.iter().take(yields.into());
+    let add = add.flat_map(|y| {
+        let mask = if y.n == 0 { 0 } else { y.mask & !how::BITS };
+        [own(y.words[0]), own(y.words[1]), (y.key, mask)]
+    });
+    let all = || {
+        pool.clone()
+            .map(|&c| own(c))
+            .chain(plain.clone())
+            .chain(add.clone())
+    };
+    let most: u32 = all().map(|(_, m)| m.count_ones().max(1)).sum();
+    if most as usize <= mana::CELLS {
+        return false;
+    }
+    let mut each = State::default();
+    let word = |key: u16, t: usize| u32::from(key & !0x0f00 | (t as u16) << 8) | 1 << 16;
+    pool.clone().any(|&c| !each.add(c))
+        || all().any(|(key, m)| bits(m.into()).any(|t| !each.add(word(key, t))))
 }
 
 /// Whether a step that the records do not hold may still come.
@@ -268,6 +303,8 @@ struct Search<'a, 'r> {
     why: Option<Why>,
     halt: bool,
     path: plan::Path,
+    /// Where it began, if the pool may have no room for some mana.
+    tight: Option<Pos>,
 }
 
 /// [`search`] where the plain mana does not settle it, or a plan is asked for.
@@ -280,6 +317,8 @@ fn hard<'a>(
     (seen, plan): (&'a mut [u64], Option<&'a mut Plan>),
     run: Option<&'a mut Run<'_>>,
 ) -> Told {
+    // What pays already needs no row.
+    let yields = if seen.is_empty() { 0 } else { ask.seat.yields };
     let bills = Bills::new(ask.seat, ask.play);
     let limit = |answer, positions| Told { answer, positions };
     let mut kinds = Kinds::EMPTY;
@@ -290,11 +329,7 @@ fn hard<'a>(
     let mut gains = [Gain::NOTHING; super::table::YIELDS];
     // The first round finds the kinds, the second numbers them.
     for _ in 0..2 {
-        for (g, y) in gains
-            .iter_mut()
-            .zip(&ask.seat.add)
-            .take(ask.seat.yields.into())
-        {
+        for (g, y) in gains.iter_mut().zip(&ask.seat.add).take(yields.into()) {
             match Gain::new(y, &bills, &mut kinds) {
                 Some(new) => *g = new,
                 None => fits = false,
@@ -321,7 +356,12 @@ fn hard<'a>(
             *u = u.saturating_add(n);
         }
     });
-    let like = Like::new(ask.seat, ask.play, ahead.rows, end.help);
+    let mut like = Like::new(ask.seat, ask.play, ahead.rows, end.help);
+    let tight = crowded(ask, yields).then_some(pos);
+    if tight.is_some() {
+        // No step is for nothing where its mana may be too much.
+        like.free = 0;
+    }
     like.trim(&mut pos.s);
     let mut search = Search {
         ask,
@@ -346,6 +386,7 @@ fn hard<'a>(
         why: None,
         halt: false,
         path: plan::Path::EMPTY,
+        tight,
     };
     let answer = if search.go(&pos, 0) {
         let out = search.out.take().filter(|_| !search.beyond);
@@ -369,7 +410,7 @@ impl Search<'_, '_> {
         let (there, units) = self.there(p);
         if self.end.paid(&p.s, there) {
             self.path.finish(p.s, p.units, depth);
-            return true;
+            return self.tight.is_none_or(|start| self.holds(&start));
         }
         // Once a step out of the records was left out the answer is no longer no.
         let open = self.open
@@ -408,6 +449,23 @@ impl Search<'_, '_> {
                 return false;
             }
         }
+        false
+    }
+
+    /// Whether the pool has room for all mana on the way found from `start`.
+    #[cold]
+    #[inline(never)]
+    fn holds(&mut self, start: &Pos) -> bool {
+        let (path, mut plan) = (self.path, Plan::EMPTY);
+        let why = if !self.plan(self.ask, start, &mut plan) {
+            Why::Uses
+        } else if !plan.fits(self.ask) {
+            Why::Pool
+        } else {
+            return true;
+        };
+        self.path = path;
+        self.why = Some(why);
         false
     }
 

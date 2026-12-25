@@ -90,6 +90,48 @@ impl Plan {
         self.uses.get(..usize::from(self.m)).unwrap_or(&[])
     }
 
+    /// Whether the pool holds all mana that is there at once when `ask` is paid so.
+    pub(super) fn fits(&self, ask: &Ask) -> bool {
+        let mut s = State {
+            pool: ask.state.pool,
+            ..State::default()
+        };
+        for i in 0..=self.n {
+            let uses = || self.uses().iter().filter(|u| u.at == i);
+            if uses().any(|u| u.from != 0 && !s.add(u.word)) {
+                return false;
+            }
+            for u in uses() {
+                let mine = |c: &&mut u32| mana::key_of(**c) == mana::key_of(u.word);
+                if let Some(c) = s.pool.iter_mut().find(mine) {
+                    let left = mana::count(*c).saturating_sub(mana::count(u.word));
+                    *c = if left == 0 {
+                        0
+                    } else {
+                        u32::from(mana::key_of(u.word)) | u32::from(left) << 16
+                    };
+                }
+            }
+            let Some(m) = self.steps().get(usize::from(i)) else {
+                return true;
+            };
+            let row = at(&ask.seat.row, m.row.into());
+            let Some(y) = ask.seat.adds(&row) else {
+                continue;
+            };
+            let any = y.n.saturating_sub(m.types.iter().sum());
+            let low = (y.mask & !how::BITS).trailing_zeros() as usize;
+            let types = m.types.iter().enumerate();
+            let mut units = types.chain((any != 0).then_some((low, &any)));
+            if !y.words.iter().all(|&w| s.add(w))
+                || !units.all(|(t, &n)| s.add(mana::word(typed(y.key, t), n)))
+            {
+                return false;
+            }
+        }
+        true
+    }
+
     /// Adds `n` units; `false` when there is no room.
     fn pays(&mut self, at: u8, from: u8, key: u16, mut n: u16) -> bool {
         while n != 0 {

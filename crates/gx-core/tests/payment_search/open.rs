@@ -36,7 +36,10 @@ fn marked(t: &Table, m: Marks) -> Table {
     let mut t = t.clone();
     (t.seat.tap_open, t.seat.go_open) = (m.tap, m.go);
     let all = t.seat;
-    for (_, r) in (0..).zip(&mut t.seat.row).filter(|r| m.rows >> r.0 & 1 != 0) {
+    for (_, r) in (0..)
+        .zip(&mut t.seat.row)
+        .filter(|r| m.rows >> r.0 & 1 != 0)
+    {
         let help = |y: &gx_core::payment::table::Yield| y.mask & how::BITS == how::HELP;
         if !all.adds(r).is_some_and(help) {
             (r.add, r.flags) = (0, r.flags | flag::OPEN);
@@ -101,7 +104,9 @@ impl Rules {
 
 impl Real for Rules {
     fn make(&mut self, _: &Ask, path: (&[Move], &[Use]), way: u16, to: &mut Board) -> Made {
-        let made = self.path(path, way).unwrap_or_else(|e| panic!("{e}: {path:x?}"));
+        let made = self
+            .path(path, way)
+            .unwrap_or_else(|e| panic!("{e}: {path:x?}"));
         let Some(t) = made else { return Made::NoWay };
         self.made += 1;
         if t.plain.len() > to.plain.len() {
@@ -165,6 +170,9 @@ pub fn wrong(truth: Slow, said: &Said) -> Option<String> {
     match (truth, said.told.answer) {
         (Slow::Paid, Answer::Yes) | (Slow::Not, Answer::No) => None,
         (_, Answer::Limit(_)) if said.stands == 0 => None,
-        (truth, told) => Some(format!("slow {truth:?}, fast {told:?}, {} stand", said.stands)),
+        (truth, told) => Some(format!(
+            "slow {truth:?}, fast {told:?}, {} stand",
+            said.stands
+        )),
     }
 }

@@ -167,7 +167,10 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
     {
         let y = seat.adds(r).ok_or("a helper without mana")?;
         must!(
-            y.mask & how::BITS == how::HELP && seat.may(r, &s) && play.help >> i & 1 != 0,
+            y.mask & how::BITS == how::HELP
+                && seat.may(r, &s)
+                && !seat.open(r, 0)
+                && play.help >> i & 1 != 0,
             "row {i} can't help"
         );
         must!(taps & 1 << r.obj == 0, "an object helps twice");
@@ -197,10 +200,7 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
         "too little life"
     );
     must!(s.energy >= play.energy, "too little energy");
-    must!(
-        play.keep & !s.field == 0,
-        "what the cost keeps is gone"
-    );
+    must!(play.keep & !s.field == 0, "what the cost keeps is gone");
     let wants = places(&play.total);
     let cards = paid.len() + masks.len();
     let pays = |u: usize, w: usize| match (paid.get(u), masks.get(u.wrapping_sub(paid.len()))) {

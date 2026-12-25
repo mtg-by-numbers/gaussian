@@ -43,7 +43,7 @@ struct Gives {
     /// Its units: the pips of the total they pay, and how many.
     units: [(u16, u8); 3],
     /// Units more than its fee takes.
-    net: u8,
+    net: u16,
     /// Among how many things it is shared: what it picks, where it is counted with that.
     among: u8,
 }
@@ -191,7 +191,7 @@ impl Ahead {
             let word = |w: u32| {
                 (
                     bill.reach(mana::key_of(w), mask_of(w)),
-                    mana::count(w) as u8,
+                    mana::count(w).min(255) as u8,
                 )
             };
             let [a, b] = y.words.map(word);
@@ -270,7 +270,7 @@ impl Ahead {
         let (own, seat) = (bit(r.obj), end.seat);
         let mut n = MANY;
         let mut most = |k: u32| n = n.min(k);
-        if seat.field & own != 0 && s.field & own == 0 {
+        if seat.field & own != 0 && s.field & own == 0 && !seat.begun(r) {
             return 0;
         }
         // A card that leaves a hand or a graveyard can come back there.
@@ -286,11 +286,16 @@ impl Ahead {
         }
         if r.uses != 0 {
             let left = match usize::from(r.cell).checked_sub(1) {
-                _ if r.has(flag::ENERGY) => s.energy.into(),
-                Some(i) if at(&s.left, i) != u8::MAX => at(&s.left, i).into(),
-                _ => MANY,
+                _ if r.has(flag::ENERGY) => Some(s.energy.into()),
+                // The most a cell holds is no limit: it never grows less.
+                Some(i) => Some(at(&s.left, i))
+                    .filter(|&n| n != u8::MAX)
+                    .map(u32::from),
+                None => None,
             };
-            most(left / u32::from(r.uses));
+            if let Some(left) = left {
+                most(left / u32::from(r.uses));
+            }
         }
         if r.pick != 0 && r.n != 0 {
             let times = self.picks(end, r, s).count_ones() / u32::from(r.n);
@@ -407,7 +412,7 @@ fn gives(end: &End, r: &Row, by: By, adds: &[[(u16, u8); 3]; YIELDS]) -> Gives {
     };
     Gives {
         units,
-        net: all.saturating_sub(fee).min(255) as u8,
+        net: all.saturating_sub(fee) as u16,
         among,
     }
 }

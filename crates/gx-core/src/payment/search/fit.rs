@@ -12,7 +12,7 @@ use gx_prog::spell::Pips;
 
 /// Wants of the last payment: the eight groups of the total, then what the play's own parts tap.
 pub(super) const WANTS: usize = 8 + OWN;
-/// Different things there.
+/// Different things there: the kinds of mana, the cards that pay generic pips, and every object that taps.
 const ITEMS: usize = super::unit::KINDS + 1 + OBJS;
 
 /// How many of each want.
@@ -175,9 +175,14 @@ impl Parts {
         self.size() == 0 || self.most(Set::MAX) >= self.size()
     }
 
-    /// Picks for every part, where [`Self::met`]: those outside `last` first.
+    /// How many objects of `last` they have to take at least.
+    fn need(&self, last: Set) -> u32 {
+        self.size().saturating_sub(self.most(!last))
+    }
+
+    /// Picks for every part, where [`Self::met`]: as few of `last` as can be.
     pub fn pick(mut self, last: Set) -> [Set; OWN] {
-        let mut out = [0; OWN];
+        let (mut out, mut need) = ([0; OWN], self.need(last));
         for x in bits((!last).into()).chain(bits(last.into())) {
             let x: Set = 1 << x;
             for i in 0..OWN {
@@ -189,8 +194,10 @@ impl Parts {
                 for (j, p) in rest.part.iter_mut().enumerate() {
                     *p = (p.0 & !x, p.1 - u8::from(i == j));
                 }
-                if rest.met() {
-                    self = rest;
+                // An object of `last` is one of those that have to be, any other changes nothing.
+                let left = need - u32::from(x & last != 0 && need != 0);
+                if rest.met() && rest.need(last) <= left {
+                    (self, need) = (rest, left);
                     if let Some(o) = out.get_mut(i) {
                         *o |= x;
                     }

@@ -88,7 +88,7 @@ impl Seat {
     }
 
     /// Whether `r` can be begun and paid for after its source has left.
-    const fn begun(&self, r: &Row) -> bool {
+    pub const fn begun(&self, r: &Row) -> bool {
         let needs = flag::TAP | flag::OPEN;
         self.field & bit(r.obj) != 0
             && r.fee != 0
