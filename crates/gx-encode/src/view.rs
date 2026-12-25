@@ -471,42 +471,73 @@ fn abs_of(seat: u8, r: u8, k: usize) -> u8 {
 impl<'a> SeatView<'a> {
     /// Seat `seat`'s view of `b`. Reads no zone header: the zone offset
     /// table is built on the first read of a position or the count.
-    #[inline]
+    #[inline(always)]
     pub fn new(b: Board<'a>, seat: u8) -> Self {
         let n = b.n;
-        let k = b.seats();
-        let shared = [
-            (Place::Battlefield, zone::battlefield(n)),
-            (Place::Stack, zone::stack(n)),
-            (Place::Exile, zone::exile(n)),
-            (Place::Command, zone::command(n)),
-        ]
-        .into_iter()
-        .map(|(place, zone)| Listed {
-            place,
-            zone_seat: None,
-            zone,
-        });
-        let graves = (0..k.min(MAX_SEATS) as u8).map(|r| Listed {
-            place: Place::Graveyard,
-            zone_seat: Some(r),
-            zone: zone::graveyard(usize::from(abs_of(seat, r, k))),
-        });
-        let hand = core::iter::once(Listed {
-            place: Place::Hand,
-            zone_seat: Some(0),
-            zone: zone::hand(usize::from(seat)),
-        });
+        let k = b.seats().min(MAX_SEATS);
+        let bf = zone::battlefield(n);
+        let st = zone::stack(n);
+        let ex = zone::exile(n);
+        let cmd = zone::command(n);
         let mut zl = [NO_ZONE; LISTED];
         let mut zone_idx = [u8::MAX; 32];
-        let mut nz = 0;
-        for (dst, l) in zl.iter_mut().zip(shared.chain(graves).chain(hand)) {
-            *dst = l;
-            if let Some(zi) = zone_idx.get_mut(usize::from(l.zone)) {
+        let shared = [
+            (Place::Battlefield, bf),
+            (Place::Stack, st),
+            (Place::Exile, ex),
+            (Place::Command, cmd),
+        ];
+        let mut nz = 0usize;
+        for (place, z) in shared {
+            if let Some(dst) = zl.get_mut(nz) {
+                *dst = Listed {
+                    place,
+                    zone_seat: None,
+                    zone: z,
+                };
+            }
+            if let Some(zi) = zone_idx.get_mut(usize::from(z)) {
                 *zi = nz as u8;
             }
             nz += 1;
         }
+        if k > 0 {
+            let mut abs = if usize::from(seat) < k {
+                seat
+            } else {
+                (usize::from(seat) % k) as u8
+            };
+            for r in 0..k as u8 {
+                let z = zone::graveyard(usize::from(abs));
+                if let Some(dst) = zl.get_mut(nz) {
+                    *dst = Listed {
+                        place: Place::Graveyard,
+                        zone_seat: Some(r),
+                        zone: z,
+                    };
+                }
+                if let Some(zi) = zone_idx.get_mut(usize::from(z)) {
+                    *zi = nz as u8;
+                }
+                nz += 1;
+                abs += 1;
+                if usize::from(abs) == k {
+                    abs = 0;
+                }
+            }
+        }
+        let hand_z = zone::hand(usize::from(seat));
+        if let Some(dst) = zl.get_mut(nz) {
+            *dst = Listed {
+                place: Place::Hand,
+                zone_seat: Some(0),
+                zone: hand_z,
+            };
+        }
+        if let Some(zi) = zone_idx.get_mut(usize::from(hand_z)) {
+            *zi = nz as u8;
+        }
+        nz += 1;
         SeatView {
             b,
             seat,
