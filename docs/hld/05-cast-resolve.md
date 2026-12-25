@@ -564,7 +564,8 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   priority list so reads the book in sources plus abilities, not their product
   (`crates/gx-core/tests/mana_walks_scaling.rs`).
 - **An activation's cost leg keeps its permanents out of the mana.** A
-  sacrifice, return, exile or counters leg is paid after the mana (CR 602.2b,
+  sacrifice (one whose power, toughness or mana value the effect reads too),
+  return, exile or counters leg is paid after the mana (CR 602.2b,
   601.2h, 118.3), so once the potential less its barred sources pays, the
   listing keeps a set of the leg's candidates in the first half of a `Lost` set
   and walks again (`afford::kept`). Their mana abilities that take them away,
