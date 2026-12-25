@@ -8,6 +8,7 @@ use gx_front::ir::ability::Ability;
 use gx_front::ir::discard::Discard;
 use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::{CardType, Filter, PlayerRef};
+use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
 use gx_front::lower::index::Index;
@@ -66,12 +67,44 @@ fn reveal_choose_discard_lowers_and_reads_all_fields() {
     }
 }
 
+/// A choice that may take fewer, or takes X, is `ChosenFromShown` of the whole hand
+/// (`lanes::shown_discard`; CR 608.2d); a fixed, compulsory count never is.
+#[test]
+fn a_choice_the_fixed_count_cannot_say_lowers_and_reads_all_fields() {
+    let own = format!(r#"{{"args":{{"args":{TARGET0},"kind":"One"}},"kind":"OwnedBy"}}"#);
+    let cases = [
+        (r#"{"UpTo":{"args":1,"kind":"Constant"}}"#, Num::Fixed(1), true),
+        (r#"{"AsManyAsCan":{"kind":"AnnouncedX"}}"#, Num::X, false),
+    ];
+    for (text, count, upto) in cases {
+        for reveal in [true, false] {
+            let body = triple(reveal, TARGET0, YOU, text, &own, 0, 1);
+            let (res, ledger) = fields::armed(&body, || ability::body(Some(&body), Vec::new()));
+            let want = Effect::Discard(Box::new(Discard::ChosenFromShown {
+                chooser: PlayerRef::You,
+                from: PlayerRef::Target(0),
+                shown: None,
+                filter: Filter::Any,
+                count: count.clone(),
+                upto,
+                reveal,
+            }));
+            assert_eq!(res.expect("the triple lowers").effects, vec![want]);
+            let unread = ledger.unread(&body);
+            assert!(unread.is_empty(), "unread fields: {unread:?}");
+        }
+    }
+    // A count the parser may have written for "up to" is refused by name.
+    let n = r#"{"AsManyAsCan":{"kind":"CountCounters","args":{}}}"#;
+    let body = triple(false, TARGET0, YOU, n, &own, 0, 1);
+    let err = ability::body(Some(&body), Vec::new()).expect_err("must refuse");
+    assert!(err.contains("count of shown cards"), "{err}");
+}
+
 #[test]
 fn out_of_scope_shapes_stay_refused() {
     let own = format!(r#"{{"args":{{"args":{TARGET0},"kind":"One"}},"kind":"OwnedBy"}}"#);
-    let upto = r#"{"UpTo":{"args":1,"kind":"Constant"}}"#;
     for body in [
-        triple(true, TARGET0, YOU, upto, &own, 0, 1),
         triple(true, TARGET0, YOU, ONE, &own, 2, 1),
         triple(true, TARGET0, YOU, ONE, &own, 0, 2),
         triple(false, TARGET0, TARGET0, ONE, &own, 0, 1),

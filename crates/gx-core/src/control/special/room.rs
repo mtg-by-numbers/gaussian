@@ -116,7 +116,7 @@ pub(in crate::control) fn cost_ability<
 /// Whether `seat` is offered an unlock at this moment, whichever permanent:
 /// a main phase of their own turn with the stack empty (CR 116.2m). Asked once
 /// per listing, before any permanent is read.
-fn timed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn timed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> bool {
@@ -181,6 +181,32 @@ fn has_halves(status: u16) -> bool {
             && gx_state::mutant::on("unlock-offered-face-down"))
 }
 
+/// Whether `seat` controls any permanent on the battlefield that could be a
+/// Room with halves to unlock (single fast scan before allocating merge buffers).
+pub(super) fn has_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    let bf = zone::battlefield(r.n);
+    let v = cx.d.view();
+    for &slot in zone::segment(r.order, r.zones, r.index, bf) {
+        let si = usize::from(slot);
+        let Some(s) = r.slots.get(si) else {
+            continue;
+        };
+        if s.controller() != seat || !has_halves(s.status) {
+            continue;
+        }
+        let card = crate::exec::faces::door::card_of(&v, si, s.card);
+        if prog.layout(card) == gx_view::ce::part::layout::ROOM {
+            return true;
+        }
+    }
+    false
+}
+
 /// Appends to `out[*n..]` the unlock codes `seat` may take now, in slot order.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -190,15 +216,30 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if !timed(cx, seat) {
         return Ok(());
     }
+    let prog = cx.env.derive.prog;
     let (start, mut pot) = (*n, None);
     let bf = zone::battlefield(cx.g.regions().n);
     let mut k = 0;
     loop {
-        let r = cx.g.regions();
-        let Some(&slot) = zone::segment(r.order, r.zones, r.index, bf).get(k) else {
-            break;
+        let slot = {
+            let r = cx.g.regions();
+            let Some(&slot) = zone::segment(r.order, r.zones, r.index, bf).get(k) else {
+                break;
+            };
+            k += 1;
+            let si = usize::from(slot);
+            let Some(s) = r.slots.get(si) else {
+                continue;
+            };
+            if s.controller() != seat || !has_halves(s.status) {
+                continue;
+            }
+            let card = crate::exec::faces::door::card_of(&cx.d.view(), si, s.card);
+            if prog.layout(card) != gx_view::ce::part::layout::ROOM {
+                continue;
+            }
+            slot
         };
-        k += 1;
         for kind in land::action::UNLOCK_LEFT..=land::action::UNLOCK_RIGHT {
             if now(cx, seat, (slot, door_of(kind)), &mut pot)? {
                 let at = out.get_mut(*n).ok_or_else(super::suspend::full)?;

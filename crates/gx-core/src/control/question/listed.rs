@@ -172,6 +172,38 @@ pub(in crate::control) fn pays_mana<
     }
 }
 
+/// Whether the judge says that ability `ab` of the permanent in `slot` can be paid for, but only when
+/// its source is what the cost taps before it gives it up ([`super::beside`]; CR 601.2h, 602.2b).
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn taps_own<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+) -> bool {
+    let mut ask = |mine: bool| {
+        over(cx, seat, None, |cx, a| {
+            a.beside = mine;
+            activate::question_listed::of(cx, (seat, slot), ab, a)
+        })
+    };
+    let Ok(other) = ask(false) else {
+        return false;
+    };
+    if !other.beside || !super::beside(&other) {
+        return false;
+    }
+    let Ok(own) = ask(true).map(Asked::as_asked) else {
+        return false;
+    };
+    Purse::new(cx, seat).is_ok_and(|mut purse| purse.says(own) == Answer::Yes)
+}
+
 /// The cast in frame `f` of `seat` as it is announced, at the total and the restricted mana `cost`;
 /// `yard`: with what counts a graveyard ([`yard`](activate::question::yard)).
 pub(super) fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -211,7 +243,7 @@ impl Asked {
     }
 
     /// The card in `slot` is on the stack while its cost is paid (CR 601.2a): it pays for nothing.
-    fn cast(&mut self, slot: u16) {
+    pub(super) fn cast(&mut self, slot: u16) {
         let Some(i) = self.slots().iter().position(|&s| s == slot) else {
             return;
         };

@@ -149,9 +149,12 @@ pub(super) fn pays_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     }
     af.told = None;
     if pays_non_zero(cx, seat, slot, ab, af)? {
-        return Ok(!counted_twice(cx, (seat, slot, at), ab, af));
+        return Ok(!counted_twice(cx, (seat, slot, at), ab, af)
+            || costs::could_tap_own(ab) && question::taps_own(cx, (seat, slot), ab));
     }
-    Ok(at != 0 && !af.settled() && judged(cx, (seat, slot, at - 1), ab, af))
+    Ok(at != 0
+        && (!af.settled() && judged(cx, (seat, slot, at - 1), ab, af)
+            || costs::could_tap_own(ab) && question::taps_own(cx, (seat, slot), ab)))
 }
 
 /// Whether the walk pays for `ab`, at place `at` (its index plus one) of the object in `slot`, only

@@ -62,6 +62,7 @@ static SELF: [Leg; 1] = [of(leg::SACRIFICE_SELF, 1, 0)];
 static SAC_CREATURE: [Leg; 1] = [of(leg::SACRIFICE, 1, ty::CREATURE)];
 static SAC_ARTIFACT: [Leg; 1] = [of(leg::SACRIFICE, 1, ty::ARTIFACT)];
 static TAP_ONE: [Leg; 1] = [of(leg::TAP_UNTAPPED, 1, ty::CREATURE)];
+static TAP_AND_SELF: [Leg; 2] = [TAP_ONE[0], SELF[0]];
 static TAP_TWO: [Leg; 1] = [of(leg::TAP_UNTAPPED, 2, ty::CREATURE)];
 static DISCARD: [Leg; 1] = [of(leg::DISCARD, 1, 0)];
 static YARD: [Leg; 1] = [of(EXILE_FROM_GRAVEYARD, 1, 0)];
@@ -132,10 +133,9 @@ struct Book {
     reads: bool,
     /// A part of a cost the cards do not tell of while the judge is asked.
     forgets: Option<Cost>,
-    /// The card with the ability of [`Mode::Given`].
-    given: Option<usize>,
-    /// That ability is the one of [`Mode::Chosen`].
-    chosen: bool,
+    /// The card with the ability of [`Mode::Given`], [`Mode::Chosen`] or [`Mode::Drum`], what that
+    /// costs, and whether it has {T}.
+    given: Option<(usize, &'static [Leg], bool)>,
     /// The ability with a cost of its own, and that cost.
     own: Option<(Own, Vec<Leg>)>,
 }
@@ -169,7 +169,7 @@ impl Book {
         let mut cost = [0; 8];
         (cost[2], cost[3], cost[4], cost[GENERIC]) = (b, r, g, n);
         let casting = match mode {
-            Mode::Plain | Mode::Relic | Mode::Given | Mode::ByHand | Mode::Chosen | Mode::Own(_) => None,
+            Mode::Plain | Mode::Relic | Mode::Given | Mode::ByHand | Mode::Chosen | Mode::Drum | Mode::DrumByHand | Mode::Own(_) => None,
             Mode::Convoke => Some(Casting {
                 flags: flag::TAP_PAY,
                 pips: [1, 1, 1, 1, 1, 0, 0, 1],
@@ -206,8 +206,12 @@ impl Book {
             raid: false,
             reads: false,
             forgets: None,
-            given: board.last().copied().filter(|_| mode.gives()),
-            chosen: mode == Mode::Chosen,
+            given: board.last().and_then(|&c| match mode {
+                Mode::Given | Mode::ByHand => Some((c, &SELF[..], false)),
+                Mode::Chosen => Some((c, &SAC_CREATURE[..], true)),
+                Mode::Drum | Mode::DrumByHand => Some((c, &TAP_AND_SELF[..], false)),
+                _ => None,
+            }),
             own: match mode {
                 Mode::Own(o) => Some((o, o.legs())),
                 _ => None,
@@ -273,9 +277,8 @@ impl Program for Book {
         let at = usize::from(c.checked_sub(FIRST)?);
         let card = CARDS.get(at)?;
         let acts = card.acts;
-        if self.given == Some(at) && usize::from(i) == acts.len() {
-            let legs = if self.chosen { &SAC_CREATURE } else { &SELF };
-            (a.cost, a.costs, a.tap) = (self.cost, legs, self.chosen);
+        if let Some((_, legs, tap)) = self.given.filter(|g| g.0 == at && usize::from(i) == acts.len()) {
+            (a.cost, a.costs, a.tap) = (self.cost, legs, tap);
             (a.effect.ops, a.effect.regs) = (&self.ops[0][1..], 1);
             return Some(a);
         }
@@ -440,7 +443,7 @@ impl Payment {
     /// The position in which the seat with priority has `cards` (places in [`CARDS`]) on its
     /// battlefield in slot order and may pay `cost`, before it says so.
     pub fn new(cards: &[usize], cost: (u8, u8, u8, u8), mode: Mode, start: &Start) -> (Self, Spot) {
-        let mut at = FIRST_PRIORITY.with(|p| p[usize::from(matches!(mode, Mode::Given | Mode::Chosen))].clone());
+        let mut at = FIRST_PRIORITY.with(|p| p[usize::from(matches!(mode, Mode::Given | Mode::Chosen | Mode::Drum))].clone());
         let (seat, s) = (at.asked.seat, usize::from(at.asked.seat));
         let mut me = Self {
             book: Book::new(cost, mode, cards),

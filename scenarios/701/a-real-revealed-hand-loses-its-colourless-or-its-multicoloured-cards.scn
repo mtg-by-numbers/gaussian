@@ -1,0 +1,58 @@
+# Four seats. A real modal sorcery (Oracle id c1372f18-9b33-40e8-bfe2-dc4ca3b3ef55) has a
+# target opponent reveal their hand and discard all colorless nonland cards, or all
+# multicolored cards. A land is colorless and stays with the first mode (CR 105.2c); a
+# card of two colors is multicolored and a card of one color is not (CR 105.2b,
+# 701.9a).
+scenario a-real-revealed-hand-loses-its-colourless-or-its-multicoloured-cards
+cites 701.9a
+source cr-rule 701.9a
+seats 4
+format commander
+tag multiplayer oracle discard reveal modal cast targets
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Twin Wurm" oracle 38bdb4f8-012e-460c-ad20-e51bec1e6745
+def "Gray Golem" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Thought Sieve" oracle c1372f18-9b33-40e8-bfe2-dc4ca3b3ef55
+
+[setup]
+card p1 hand "Thought Sieve" as @one
+card p1 hand "Thought Sieve" as @two
+card p2 hand "Moss Bear" as @a
+card p2 hand "Pale Field" as @b
+card p2 hand "Gray Golem" as @c
+card p2 hand "Twin Wurm" as @d
+mana p1 {2}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one mode 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @c graveyard
+zone @a hand
+zone @b hand
+zone @d hand
+
+[actions]
+p1 cast @two mode 1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @d graveyard
+zone @a hand
+zone @b hand

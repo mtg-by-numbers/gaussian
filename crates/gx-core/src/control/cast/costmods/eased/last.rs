@@ -25,9 +25,8 @@ use super::super::targeting::Hits;
 use super::super::taxed::{self, Asker, Set};
 use super::{Out, add};
 use crate::control::activate::bits;
-use crate::control::question::{self, Asked};
+use crate::control::question;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
-use crate::judge::Yield;
 use crate::legal::Sink;
 
 /// Whether the cast in `f` reads what its targets take off: not for new targets of a copy or a
@@ -149,7 +148,7 @@ fn asker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Asker {
-    Asker::new(question::window(cx, f, Yield::default()).map(Asked::partial))
+    Asker::new(question::window_no(cx, f))
 }
 
 /// The candidates of place `i` with which the total cannot be paid, and whether another is left

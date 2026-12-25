@@ -309,6 +309,55 @@ fn clear_set(set: &mut [u32]) {
 /// touch) or a static's filter reads a status facet (`STATUS_SCOPE`).
 /// Returns whether R's list overflowed.
 #[inline(always)]
+fn dirty_reach_word(
+    (dr, facts, rows): (&gx_state::event::DerivedRegions<'_>, &Facts<'_>, &[[u8; 8]]),
+    (k, mut m): (usize, u64),
+    (set, out): (&mut [u32], &mut Seeded),
+    (walks, lists): (bool, bool),
+) -> bool {
+    let mut over = false;
+    let block = rows
+        .get(64 * k..64 * k + 64)
+        .and_then(|b| <&[[u8; 8]; 64]>::try_from(b).ok());
+    while m != 0 {
+        let b = m.trailing_zeros() as usize;
+        let si = 64 * k + b;
+        m &= m - 1;
+        let dirty = match block {
+            Some(block) => block.get(b & 63).map_or(0, |w| u64::from_le_bytes(*w)),
+            None => dr.dirty_slot(si),
+        } & SLOT_INPUTS;
+        if dirty == 0 {
+            continue;
+        }
+        if dirty & !STATUS_ONLY == 0
+            && !walks
+            && facts.slots.get(si).is_some_and(|x| x.zone != zone::NONE)
+            && let Some(at) = out.patch.get_mut(out.patches)
+        {
+            *at = si as u16;
+            out.patches += 1;
+            continue;
+        }
+        if !out.nonempty {
+            clear_set(set);
+            out.nonempty = true;
+        }
+        derive::put(set, si, true);
+        if lists {
+            match out.list.get_mut(out.listed) {
+                Some(at) => {
+                    *at = si as u16;
+                    out.listed += 1;
+                }
+                None => over = true,
+            }
+        }
+    }
+    over
+}
+
+#[inline(always)]
 fn dirty_reach(
     dr: &gx_state::event::DerivedRegions<'_>,
     facts: &Facts<'_>,
@@ -318,54 +367,23 @@ fn dirty_reach(
     lists: bool,
 ) -> bool {
     let mut over = false;
-    let mut nonempty = out.nonempty;
     // The masks of a summary word's 64 slots, read once: most summary bits
     // name a slot dirty only in facets `chars` does not read, so the per-bit
     // test is the loop's whole cost and carries no bounds check (a short
     // last block reads the mask through `dirty_slot`, as before).
     let rows = dr.dirty.as_chunks::<8>().0;
+    let chars_marks = dr
+        .marks
+        .get(dr.chars_at..)
+        .unwrap_or(&[])
+        .as_chunks::<8>()
+        .0;
     for k in 0..dr.slot_words() {
-        let mut m = dr.chars_summary_word(k);
-        let block = rows
-            .get(64 * k..64 * k + 64)
-            .and_then(|b| <&[[u8; 8]; 64]>::try_from(b).ok());
-        while m != 0 {
-            let b = m.trailing_zeros() as usize;
-            let si = 64 * k + b;
-            m &= m - 1;
-            let dirty = match block {
-                Some(block) => block.get(b & 63).map_or(0, |w| u64::from_le_bytes(*w)),
-                None => dr.dirty_slot(si),
-            } & SLOT_INPUTS;
-            if dirty == 0 {
-                continue;
-            }
-            if dirty & !STATUS_ONLY == 0
-                && !walks
-                && facts.slots.get(si).is_some_and(|x| x.zone != zone::NONE)
-                && let Some(at) = out.patch.get_mut(out.patches)
-            {
-                *at = si as u16;
-                out.patches += 1;
-                continue;
-            }
-            if !nonempty {
-                clear_set(set);
-                nonempty = true;
-            }
-            derive::put(set, si, true);
-            if lists {
-                match out.list.get_mut(out.listed) {
-                    Some(at) => {
-                        *at = si as u16;
-                        out.listed += 1;
-                    }
-                    None => over = true,
-                }
-            }
+        let m = chars_marks.get(k).map_or(0, |w| u64::from_le_bytes(*w));
+        if m != 0 {
+            over |= dirty_reach_word((dr, facts, rows), (k, m), (set, out), (walks, lists));
         }
     }
-    out.nonempty = nonempty;
     over
 }
 

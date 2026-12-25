@@ -20,9 +20,9 @@
 //! A flag poses one APNAP `Choose` for all seats (the seat operand is
 //! unused): each seat chooses without seeing a later seat's pick, then every
 //! card goes in one batch (CR 101.4, 101.4a); a seat holding no more than `n`
-//! cards discards them all without a choice. Any other flag is an operand
-//! error (the random discard of CR 701.9b is not built: it needs the chance
-//! source at this op).
+//! cards discards them all without a choice. With 4 beside it the cards are
+//! drawn at random and nobody chooses ([`random`], CR 701.9b). Any other flag
+//! is an operand error.
 //! `DISCARD` of an object keeps its path in `exec.rs`.
 //!
 //! Cost: none when absent; present, one pass over the discarding hand, and a
@@ -30,6 +30,7 @@
 
 use gx_prog::op::{Ctx, Instr, Opcode};
 use gx_state::event::{EmitStore, Event};
+use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
@@ -37,12 +38,15 @@ use gx_view::derive::{Buffer, Source};
 use super::{Exec, ExecError, Routine};
 use crate::control::choose::kind;
 
+mod random;
+
 impl Exec<'_> {
     /// Runs `DISCARD` of a seat.
-    pub(super) fn discard_step<G: EmitStore + Source>(
+    pub(super) fn discard_step<G: EmitStore + Source, C: ChanceSource>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
+        chance: &mut C,
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
@@ -54,7 +58,8 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let bad = ExecError::Operand { pc, op };
-        let mode = Self::imm(c);
+        let flags = Self::imm(c);
+        let mode = flags & !random::RANDOM;
         if mode > 2 {
             return Err(bad);
         }
@@ -67,6 +72,14 @@ impl Exec<'_> {
             Some(n) if (n as i32) > 0 => n as usize,
             _ => return Ok(()),
         };
+        // Engine point (CR 701.9b): wrong, the player is asked for the cards.
+        if flags != mode && !gx_state::mutant::on("random-discard-asks") {
+            let who = match mode {
+                0 => random::Who::One(seat),
+                m => random::Who::Each(m == 1),
+            };
+            return self.discard_random(g, chance, who, n, pc);
+        }
         if mode != 0 {
             return self.discard_each(n, mode, pc, op);
         }

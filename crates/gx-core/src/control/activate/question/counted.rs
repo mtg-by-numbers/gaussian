@@ -16,9 +16,9 @@
 //! The rest of the question changes neither when every mana ability of the seat is held whole: it
 //! taps, costs mana or life, and adds mana. One with any other effect (a token, a counter, a card
 //! put somewhere, an untap, a type or a controller changed) or with an unread cost is left out of
-//! a question, which says so (`left`), and then no counted ability is read. Nor is one beside a
-//! mana ability whose cost puts or removes a counter; beside a "tapped for mana" trigger; or beside
-//! a static ability with a condition paying could change. One that counts permanents is not read
+//! a question, which says so (`left`), and then no counted ability is read. Nor is one of a source
+//! with a mana ability whose cost puts or removes a counter; one beside a "tapped for mana" trigger;
+//! or one beside a static ability with a condition paying could change. One that counts permanents is not read
 //! beside a cost that gives up, exiles or discards something either.
 //!
 //! Where one of these changes the count, the ability can still be read for the least it adds: what
@@ -44,6 +44,7 @@ use gx_view::ce::part::zone_bit;
 use super::super::potential::{chosen_ty, counted_without, each::different, least_branched};
 use super::super::{Ctx, GameStore, SLOT_WORDS};
 use super::condition;
+use crate::control::question::hand::mark;
 use crate::control::question::{Asked, turn};
 use crate::judge::Yield;
 use crate::mana;
@@ -83,8 +84,11 @@ pub(super) struct Reads {
     pub(super) any: bool,
     /// One counts permanents.
     field: bool,
-    /// The cost of one puts counters on its source or removes some.
+    /// The cost of one puts counters on its source or removes some: whether, which sources, and those
+    /// of the amounts that are computed.
     counters: bool,
+    marks: [u32; SLOT_WORDS],
+    own: [u32; SLOT_WORDS],
     /// The cards of a graveyard may be counted: what is played is no longer among them (CR 601.2a).
     /// Only a cost takes one from there while paying, and what else goes there raises the count.
     pub(super) yard: bool,
@@ -102,6 +106,8 @@ impl Reads {
             any: false,
             field: false,
             counters: false,
+            marks: [0; SLOT_WORDS],
+            own: [0; SLOT_WORDS],
             yard: false,
             now: false,
         }
@@ -124,7 +130,7 @@ impl Reads {
 
     /// Whether each count is the least it can become while a payment takes away only `gone`.
     pub(super) fn least(&self, gone: &[u32; SLOT_WORDS]) -> bool {
-        self.holds(gone) && !(self.board && self.counters)
+        self.holds(gone) && !(self.board && self.marked())
     }
 
     /// The objects in no count of `ab`, an ability of the object in `slot`: that one is there when
@@ -140,17 +146,31 @@ impl Reads {
         gone
     }
 
-    pub(super) fn note(&mut self, ab: &Ability<'_>) {
+    /// Notes `ab`, a mana ability of the object in `slot`.
+    pub(super) fn note(&mut self, slot: u16, ab: &Ability<'_>) {
         let kinds = [leg::ADD_COUNTERS_SELF, leg::REMOVE_COUNTERS_SELF];
-        self.counters |= ab.costs.iter().any(|l| kinds.contains(&l.kind));
-        self.any |= computed(ab);
+        if ab.costs.iter().any(|l| kinds.contains(&l.kind)) {
+            self.counters = true;
+            mark(&mut self.marks, slot);
+        }
+        if computed(ab) {
+            self.any = true;
+            mark(&mut self.own, slot);
+        }
         self.field |= ab.effect.ops.iter().any(|o| o.is(Opcode::Count));
+    }
+
+    /// Whether such a cost changes a count: only the counters of its own source are ever counted.
+    fn marked(&self) -> bool {
+        // Engine point (CR 122.1, wrong): a counter elsewhere could change it.
+        let all = self.counters && gx_state::mutant::on("judge-count-feels-any-counter");
+        all || self.marks.iter().zip(&self.own).any(|(m, o)| m & o != 0)
     }
 
     /// Whether each count stays what it is, when costs of the question give something up or not:
     /// that changes the number of permanents, and no counter on one that stays.
-    pub(super) const fn stay(&self, gives_up: bool) -> bool {
-        !(self.counters || self.field && gives_up)
+    pub(super) fn stay(&self, gives_up: bool) -> bool {
+        !(self.marked() || self.field && gives_up)
     }
 
     /// Whether every amount read as it is now ([`Asked::sized`]) is that at any time of the payment

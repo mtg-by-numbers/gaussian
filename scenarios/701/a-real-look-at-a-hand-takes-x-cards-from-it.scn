@@ -1,0 +1,69 @@
+# Four seats. A real sorcery (Oracle id 5109aa76-ca40-44d1-abb4-5e7a23a2c274) has its
+# controller look at a target player's hand and choose X cards from it; that player
+# discards them. Only its controller sees the hand (CR 701.20e). With X two, two of three
+# cards go (CR 107.3a, 701.9a); with X two and one card there, that one goes (CR
+# 609.3).
+scenario a-real-look-at-a-hand-takes-x-cards-from-it
+cites 701.20e 701.9a
+source cr-rule 701.20e
+seats 4
+format commander
+tag multiplayer oracle discard cast x targets
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Gray Golem" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Deep Probe" oracle 5109aa76-ca40-44d1-abb4-5e7a23a2c274
+
+[setup]
+card p2 hand "Deep Probe" as @one
+card p2 hand "Deep Probe" as @two
+card p3 hand "Moss Bear" as @a
+card p3 hand "Pale Field" as @b
+card p3 hand "Gray Golem" as @c
+card p4 hand "Hill Brute" as @d
+mana p2 {10}{B}{B}
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p1 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @one x 2 target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+known @a p2
+not-known @a p4
+offered choose @a
+offered choose @b
+offered choose @c
+not-offered choose done
+
+[actions]
+p2 choose @b
+p2 choose @c
+
+[expect]
+decision p2 priority main1
+zone @a hand
+zone @b graveyard
+zone @c graveyard
+
+[actions]
+p2 cast @two x 2 target p4
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @d
+
+[expect]
+decision p2 priority main1
+zone @d graveyard

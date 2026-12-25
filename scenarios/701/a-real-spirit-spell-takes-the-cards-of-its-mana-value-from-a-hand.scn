@@ -1,0 +1,43 @@
+# Four seats. Whenever its controller casts a Spirit or Arcane
+# spell, a real creature (Oracle id 4f07a2e6-692b-4d8c-9ecf-4d94b03706a0) has a target player
+# reveal their hand and discard all cards with that spell's mana value (CR 701.9a,
+# 202.3). A spell of mana value 3 takes the card of mana value 3 and leaves those of 2
+# and 0.
+scenario a-real-spirit-spell-takes-the-cards-of-its-mana-value-from-a-hand
+cites 701.9a
+source cr-rule 701.9a
+seats 4
+format commander
+tag multiplayer oracle discard reveal trigger targets
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Leaf Spirit" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Dusk Beast" oracle 4f07a2e6-692b-4d8c-9ecf-4d94b03706a0
+
+[setup]
+card p1 battlefield "Dusk Beast" as @one
+card p1 hand "Leaf Spirit" as @s
+card p2 hand "Leaf Spirit" as @a
+card p2 hand "Moss Bear" as @b
+card p2 hand "Pale Field" as @c
+mana p1 {1}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b hand
+zone @c hand
+count p1 stack 1

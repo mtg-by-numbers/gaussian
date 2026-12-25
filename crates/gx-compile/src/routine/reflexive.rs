@@ -131,8 +131,8 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                 // CR 107.1c, 603.12: "that much" is the amount the payment of
                 // any amount the trigger follows paid ([`CARRIED`]); no other
                 // instruction hands its amount over.
-                let any =
-                    matches!(before, Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x));
+                let any = matches!(before, Effect::Pay(x) | Effect::PayMust(x) if super::pay_any::is(x))
+                    || matches!(before, Effect::Discard(x) if picked(x));
                 if targets::reads_carried(body) && !any {
                     return Err("compile:reflexive reads outer".into());
                 }
@@ -264,6 +264,11 @@ pub(super) fn folded(pay: Pay, refl: &Effect) -> Vec<Effect> {
     vec![Effect::Pay(Box::new(pay)), refl.clone()]
 }
 
+/// Whether the discard `x` is of cards picked as it is made ([`Discard::Picked`]).
+const fn picked(x: &Discard) -> bool {
+    matches!(x, Discard::Picked { .. })
+}
+
 /// Refuses instruction `e` when its performance is not one this module reads.
 fn performed(e: &Effect) -> Result<(), Refusal> {
     match e {
@@ -330,6 +335,9 @@ fn performed(e: &Effect) -> Result<(), Refusal> {
                 Discard::Cards {
                     players: PlayerSet::One(PlayerRef::You),
                     random: false,
+                    ..
+                } | Discard::Picked {
+                    player: PlayerRef::You,
                     ..
                 }
             ) =>
@@ -406,7 +414,7 @@ pub(crate) fn row(
 /// then `REFLEX`.
 pub(super) fn line(
     _after: u8,
-    _body: &Body,
+    body: &Body,
     _c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -423,6 +431,8 @@ pub(super) fn line(
         // CR 701.21a: the set holds what was sacrificed.
         let d = t.reg()?;
         t.lines.push(format!("COUNT_SET r{d}, s{s}, #0"));
+        // CR 603.12: "that many" is how many cards the pick discarded.
+        t.carry = targets::reads_carried(body).then_some(d).or(t.carry.take());
         format!("r{d}")
     } else {
         return Err("compile:reflexive index".into());
@@ -504,7 +514,8 @@ pub(super) fn step(
             Ok(())
         }
         Effect::Move(s, d) => moved(s, *d, c, t),
-        Effect::Discard(_) => discarded(e, c, t),
+        // The set a pick's move leaves is counted by [`line`].
+        Effect::Discard(x) if !picked(x) => discarded(e, c, t),
         Effect::Draw(..) => drawn(e, c, t),
         Effect::CreateTokens(_)
         | Effect::CreateTokensAttached(..)

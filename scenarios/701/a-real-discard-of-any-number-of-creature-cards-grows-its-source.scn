@@ -1,0 +1,80 @@
+# Four seats. A real creature (Oracle id fcaa5a54-eb73-4d78-96a3-826d1902f642) enters and
+# its controller discards any number of creature cards. Only creature cards can be
+# picked (CR 608.2d); a land cannot. The creature gets two +1/+1 counters for each card
+# discarded this way (CR 701.9a, 608.2c), and none when none is.
+scenario a-real-discard-of-any-number-of-creature-cards-grows-its-source
+cites 701.9a
+source cr-rule 701.9a
+seats 4
+format commander
+tag multiplayer oracle discard trigger counters
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Port Goblin" oracle 343ecf2f-0bbc-4840-8fb3-f5f61b26e76f
+def "Hive Eater" oracle fcaa5a54-eb73-4d78-96a3-826d1902f642
+
+[setup]
+card p1 hand "Hive Eater" as @one
+card p1 hand "Hive Eater" as @two
+card p1 hand "Moss Bear" as @a
+card p1 hand "Hill Brute" as @b
+card p1 hand "Port Goblin" as @d
+card p1 hand "Pale Field" as @c
+mana p1 {6}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose @d
+offered choose @two
+offered choose done
+not-offered choose @c
+
+[actions]
+p1 choose @a
+p1 choose @b
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @a graveyard
+zone @b graveyard
+zone @d hand
+zone @c hand
+counter @one +1/+1 4
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @d hand
+counter @two +1/+1 0

@@ -1,0 +1,21 @@
+# CR 118.3, 602.2b: an ability costs {G}, the tap of an untapped creature and its own sacrifice. Its
+# source is the only creature and the only thing that makes {G}, with "{T}: Add {G}". Tapped for the
+# mana, it cannot be tapped again for the cost, so the ability cannot be activated.
+scenario a-creature-tapped-for-mana-is-not-tapped-for-its-own-sacrifice-cost-too
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost
+def "Leaf Drummer" creature 1/1 activated {G} "GAIN_LIFE ctx.controller, #3; RET" cost tap 1 "creature" cost sacrifice this activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Leaf Drummer" as @drummer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @drummer 1
+not-offered activate @drummer 0

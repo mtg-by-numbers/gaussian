@@ -22,6 +22,10 @@ group! {
     /// such kind's id, so "remove three spore counters" counts oil counters
     /// (wrong, CR 122.1).
     PlainCountersShareOneId,
+    /// A hone counter compiles to a kind that means nothing (wrong, CR 122.1j).
+    HoneCounterIsPlain,
+    /// Rad counters are put on a player as energy counters (wrong, CR 122.1i).
+    RadCounterIsEnergy,
     /// The counters with no rules meaning past the 80th take the ids of the power/toughness
     /// and the keyword counters (wrong, CR 122.1).
     PlainCounterIdsRunOn,
@@ -84,6 +88,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-plain-counter-is-removed-as-a-cost"],
     ),
     (
+        M::HoneCounterIsPlain,
+        &["122.1j"],
+        &["a-real-creature-puts-hone-counters-on-each-equipment"],
+    ),
+    (
+        M::RadCounterIsEnergy,
+        &["122.1i"],
+        &["a-real-spell-gives-each-player-rad-counters"],
+    ),
+    (
         M::PlainCounterIdsRunOn,
         &["122.6"],
         &["a-real-counter-of-its-own-name-changes-no-power-until-two-are-removed"],
@@ -137,6 +151,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HistoricForgetsLegendaries, "gx-compile::filter::word"),
     (M::OutlawForgetsPirates, "gx-compile::filter::word"),
     (M::PlainCountersShareOneId, "gx-compile::routine::counter"),
+    (M::HoneCounterIsPlain, "gx-compile::routine::counter"),
+    (M::RadCounterIsEnergy, "gx-compile::routine::counter"),
     (M::PlainCounterIdsRunOn, "gx-compile::routine::counter"),
     (M::ProliferateListedKindsOnly, "gx-compile::routine::proliferate"),
     (M::PayIfYouDontForced, "gx-compile::routine::pay"),
@@ -156,6 +172,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::HistoricForgetsLegendaries => "historic-forgets-legendaries",
         M::OutlawForgetsPirates => "outlaw-forgets-pirates",
         M::PlainCountersShareOneId => "plain-counters-share-one-id",
+        M::HoneCounterIsPlain => "hone-counter-is-plain",
+        M::RadCounterIsEnergy => "rad-counter-is-energy",
         M::PlainCounterIdsRunOn => "plain-counter-ids-run-on",
         M::ProliferateListedKindsOnly => "proliferate-listed-kinds-only",
         M::PayIfYouDontForced => "pay-if-you-dont-forced",

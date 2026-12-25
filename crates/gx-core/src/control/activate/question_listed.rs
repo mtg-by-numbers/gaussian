@@ -52,5 +52,9 @@ pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     a.add_symbols(flex::symbol_legs(ab), &mut total)?;
     let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
     a.set_total(total, admit);
-    own(cx, (seat, slot, costs::removes_self(ab), None, None), ab, a)
+    let mut spent = costs::spent(cx, (seat, slot), ab);
+    if spent && costs::could_tap_own(ab) {
+        (a.beside, spent) = (!a.beside, !a.beside);
+    }
+    own(cx, (seat, slot, spent, None, None), ab, a)
 }

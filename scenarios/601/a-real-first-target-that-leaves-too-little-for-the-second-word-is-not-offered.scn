@@ -1,0 +1,52 @@
+# Real permanents of an opponent add {2} to a spell for each flying creature it targets
+# (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) and {3} once for a commander (Oracle
+# id ddf38a32-302a-4658-9eaf-b813ebe275c9). A real {1}{U} spell (Oracle id
+# 382bc554-d170-4c19-82dd-829f254e855e), kicked for {1}{R}, needs two different
+# creatures. With nine mana any one of the three could be paid for alone; the two that
+# are no commander cost {8} together, and the commander with either costs {11}, so the
+# commander is not offered (CR 601.2c, 601.2f, 601.2h).
+scenario a-real-first-target-that-leaves-too-little-for-the-second-word-is-not-offered
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format commander
+tag cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Flier" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Stand-in Leader" oracle ddf38a32-302a-4658-9eaf-b813ebe275c9
+def "Stand-in Twofold" oracle 382bc554-d170-4c19-82dd-829f254e855e
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @granter
+card p2 battlefield "Stand-in Flier" as @flier
+card p2 battlefield "Stand-in Leader" commander as @leader
+card p1 hand "Stand-in Twofold" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {U}{U}{U}{U}{U}{R}{R}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h0
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered target @granter
+offered target @flier
+not-offered target @leader
+
+[actions]
+p1 choose target @granter
+
+[expect]
+decision p1 choose
+offered target @flier
+not-offered target @leader
+
+[actions]
+p1 choose target @flier
+
+[expect]
+zone @h0 stack

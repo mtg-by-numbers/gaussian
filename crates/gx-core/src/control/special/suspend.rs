@@ -162,28 +162,32 @@ fn cost_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(affordable_legs(cx, seat, (slot, cost, legs), pot)?.then_some(cost))
 }
 
-/// Whether `seat`'s hand may hold a suspend, foretell, or plot card.
-fn has_hand_special<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Collects the hand slots that may hold a suspend, foretell, or plot card in
+/// one pass over `seat`'s hand segment (empty when none match `special_hand`).
+fn collect_hand_special<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> bool {
+) -> crate::control::cast::SlotWalk {
+    let mut walk = crate::control::cast::SlotWalk::empty();
     let r = cx.g.regions();
     let hand = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)));
     if hand.is_empty() {
-        return false;
+        return walk;
     }
-    cx.env
-        .derive
-        .prog
-        .card_masks()
-        .map(|m| m.special_hand)
-        .is_none_or(|bits| {
-            hand.iter().any(|&si| {
-                r.slots
-                    .get(usize::from(si))
-                    .is_some_and(|s| gx_view::ce::part::CardMasks::has(bits, s.card))
-            })
-        })
+    let bits = cx.env.derive.prog.card_masks().map(|m| m.special_hand);
+    for &si in hand {
+        let ok = match bits {
+            Some(b) => r
+                .slots
+                .get(usize::from(si))
+                .is_some_and(|s| gx_view::ce::part::CardMasks::has(b, s.card)),
+            None => true,
+        };
+        if ok {
+            walk.insert(si);
+        }
+    }
+    walk
 }
 
 /// Appends `seat`'s special actions at a `Priority` decision, on an empty
@@ -220,17 +224,37 @@ fn list_special<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (suspend, foretell, plot, rooms): (bool, bool, bool, bool),
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    let hand = (suspend || foretell || plot) && has_hand_special(cx, seat);
-    if !hand && !rooms {
-        return plain(cx, seat, stack_empty, sink);
-    }
-    let mut mine = [0u32; HELD];
-    let mut n = 0;
-    let mut walk = if hand {
-        crate::control::cast::SlotWalk::hand(cx.g, seat)
+    let walk = if suspend || foretell || plot {
+        collect_hand_special(cx, seat)
     } else {
         crate::control::cast::SlotWalk::empty()
     };
+    let rooms = rooms && super::room::timed(cx, seat) && super::room::has_candidate(cx, seat);
+    if walk.is_empty() && !rooms {
+        return plain(cx, seat, stack_empty, sink);
+    }
+    list_special_nonempty(
+        cx,
+        seat,
+        stack_empty,
+        (suspend, foretell, plot, rooms),
+        walk,
+        sink,
+    )
+}
+
+#[cold]
+#[inline(never)]
+fn list_special_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    stack_empty: bool,
+    (suspend, foretell, plot, rooms): (bool, bool, bool, bool),
+    mut walk: crate::control::cast::SlotWalk,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    let mut mine = [0u32; HELD];
+    let mut n = 0;
     let mut pot = None;
     while let Some(slot) = walk.pop() {
         for (on, action) in [

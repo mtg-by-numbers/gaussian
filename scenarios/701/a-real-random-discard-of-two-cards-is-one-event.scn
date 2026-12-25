@@ -1,0 +1,55 @@
+# Four seats. A real sorcery (Oracle id 992d9a72-d34d-47d7-96fb-37f0efb515ef) makes
+# target player discard two cards at random (CR 701.9b). They go at once: a real
+# creature of that player (Oracle id a3635b3f-839c-4fe5-83a5-7c70e8630184), which loses a
+# -1/-1 counter whenever one or more permanent cards are put into its controller's
+# graveyard, sees one event and loses one of its six counters (CR 603.2c).
+scenario a-real-random-discard-of-two-cards-is-one-event
+cites 701.9a
+source cr-rule 701.9b
+seats 4
+format commander
+tag multiplayer oracle discard random tape cast trigger counters
+def "Rough Hands" oracle 992d9a72-d34d-47d7-96fb-37f0efb515ef
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Worn Mire" oracle a3635b3f-839c-4fe5-83a5-7c70e8630184
+
+[setup]
+card p1 hand "Rough Hands" as @one
+mana p1 {B}{B}
+card p2 battlefield "Worn Mire" as @mire counter -1/-1 6
+card p2 hand "Moss Bear" as @a
+card p2 hand "Hill Brute" as @b
+card p2 hand "Pale Field" as @c
+tape pick 3 1
+tape pick 2 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+zone @a hand
+zone @b graveyard
+zone @c graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+counter @mire -1/-1 5

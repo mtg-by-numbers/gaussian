@@ -277,11 +277,11 @@ impl Bill<'_> {
                     _ => {}
                 }
                 // The source a cost gives up is still there to be given up (CR 118.3, 601.2h).
-                let there = self.mode != Mode::Given || at.gone >> (self.cards.len() - 1) & 1 == 0;
+                let there = !matches!(self.mode, Mode::Given | Mode::Drum | Mode::DrumByHand) || at.gone >> (self.cards.len() - 1) & 1 == 0;
                 if let (true, Mode::Own(o)) = (self.pays(at), self.mode) {
                     out.extend(self.own_begun(at, o).map(|(s, q)| (Move::Done, s, q)));
                 } else if self.pays(at) && there {
-                    let more = matches!(self.mode, Mode::Sacrifice | Mode::Relic);
+                    let more = matches!(self.mode, Mode::Sacrifice | Mode::Relic | Mode::Drum | Mode::DrumByHand);
                     out.push((Move::Done, at, if more { Ask::Leg } else { Ask::Paid }));
                 }
             }

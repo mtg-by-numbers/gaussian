@@ -605,6 +605,72 @@ fn pays_cells_pips(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> bool
     if pips.get(SNOW).copied().unwrap_or(0) != 0 {
         return plan(cells, pips, admit).is_some();
     }
+    if !gx_state::mutant::LIVE {
+        let any = cells.iter().fold(0u32, |a, &c| a | c);
+        if any >> 16 == 0 {
+            return false;
+        }
+        if admit == 0 {
+            return pays_cells_unrestricted(cells, pips);
+        }
+    }
+    pays_cells_general(cells, pips, admit)
+}
+
+/// Fast unrestricted (`admit == 0`, release) payability check over fixed cells:
+/// avoids zeroing and updating `non_gen` when every cell pays generic (the
+/// common case) and checks total mana before individual coloured pips.
+#[inline(always)]
+fn pays_cells_unrestricted(cells: &[u32; mana::CELLS], pips: &Pips) -> bool {
+    const PLAIN_MASK: u16 = 0x00FF | ((mana::GENERIC as u16) << 12);
+    const PLAIN_WANT: u16 = (mana::GENERIC as u16) << 12;
+    let mut by_type = [0u32; mana::TYPES];
+    let mut gen_total = 0u32;
+    let mut has_non_gen = false;
+    for &c in cells {
+        let n = u32::from(mana::count(c));
+        if n == 0 {
+            continue;
+        }
+        let k = mana::key_of(c);
+        if k & PLAIN_MASK == PLAIN_WANT {
+            let t = usize::from(mana::ty(k));
+            if let Some(bt) = by_type.get_mut(t) {
+                *bt += n;
+            }
+            gen_total += n;
+        } else {
+            let class = mana::class(k);
+            if class != 0 && !rider::is_rider(class) {
+                continue;
+            }
+            let is_gen = mana::attr(k) & mana::GENERIC != 0;
+            if !is_gen {
+                has_non_gen = true;
+                break;
+            }
+            let t = usize::from(mana::ty(k));
+            if let Some(bt) = by_type.get_mut(t) {
+                *bt += n;
+            }
+            gen_total += n;
+        }
+    }
+    if has_non_gen {
+        return pays_cells_general(cells, pips, 0);
+    }
+    let mut need_total = u32::from(pips.get(GENERIC).copied().unwrap_or(0));
+    for (&p, &bt) in pips.iter().zip(&by_type) {
+        let p = u32::from(p);
+        if bt < p {
+            return false;
+        }
+        need_total += p;
+    }
+    gen_total >= need_total
+}
+
+fn pays_cells_general(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> bool {
     let mut by_type = [0u32; mana::TYPES];
     let mut non_gen = [0u32; mana::TYPES];
     let mut gen_total = 0u32;
@@ -787,5 +853,91 @@ pub fn merge(cells: &mut [u32; mana::CELLS], w: u32) {
     if let Some(c) = at.and_then(|i| cells.get_mut(i)) {
         let total = u32::from(mana::count(*c)).saturating_add(n).min(0xffff);
         *c = u32::from(key) | total << 16;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pays_cells_unrestricted_matches_general() {
+        let cases: [([u32; mana::CELLS], Pips); 5] = [
+            ([0; mana::CELLS], [1, 0, 0, 0, 0, 0, 0, 0]),
+            (
+                [
+                    mana::word(mana::key(0, 0, mana::GENERIC), 2),
+                    mana::word(mana::key(0, 1, mana::GENERIC), 1),
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ],
+                [1, 1, 0, 0, 0, 0, 0, 1],
+            ),
+            (
+                [
+                    mana::word(mana::key(1, 0, mana::GENERIC), 5),
+                    mana::word(mana::key(128, 2, mana::GENERIC), 1),
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ],
+                [0, 0, 1, 0, 0, 0, 0, 0],
+            ),
+            (
+                [
+                    mana::word(mana::key(0, 3, 0), 2),
+                    mana::word(mana::key(0, 4, mana::GENERIC), 1),
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ],
+                [0, 0, 0, 1, 0, 0, 0, 2],
+            ),
+            (
+                [
+                    mana::word(mana::key(0, 3, 0), 2),
+                    mana::word(mana::key(0, 4, mana::GENERIC), 2),
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ],
+                [0, 0, 0, 2, 0, 0, 0, 2],
+            ),
+        ];
+        for (cells, pips) in cases {
+            assert_eq!(
+                pays_cells_unrestricted(&cells, &pips),
+                pays_cells_general(&cells, &pips, 0)
+            );
+        }
     }
 }

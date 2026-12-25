@@ -82,7 +82,7 @@ pub(super) use lost::{kept_leg, lost, lost_with};
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use loyalty::{cant as cant_loyalty, counters as loyalty_counters};
 use moved::sacrifice;
-pub(super) use moved::{needs_self, removes_self};
+pub(super) use moved::{could_tap_own, needs_self, removes_self, spent};
 pub(super) use pick::{Who, each_unordered, needs_candidates, x_window};
 pub(in crate::control) use pick::{cant_give, gives_watched};
 use pick::{chosen, each, fit_set, fits, pool_ok};
@@ -261,13 +261,7 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     let (mut life, mut picks, mut has_random) = (0i64, 0usize, false);
     let (mut has_loyalty, mut remove_loyalty) = (false, 0u32);
-    let who = (
-        seat,
-        slot,
-        ab.costs.len() > 1 && removes_self(ab),
-        gone,
-        tapped,
-    );
+    let who = (seat, slot, spent(cx, (seat, slot), ab), gone, tapped);
     for l in ab.costs {
         cx.env.cond_fields |= requires::leg_reads(l); // even if the test fails (CR 601.2a)
         match l.kind {
@@ -861,8 +855,8 @@ pub(super) fn payer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     (cx.read(at + SEAT, 1) as u8, src.slot)
 }
 
-/// The frame's activator, source slot, whether the source is sacrificed as "this"
-/// (no candidate for another leg), and the source an enclosing activation keeps.
+/// The frame's activator, source slot, whether the source is no candidate for
+/// what the cost chooses ([`spent`]), and the source an enclosing activation keeps.
 pub(super) fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -876,10 +870,11 @@ pub(super) fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     } else {
         src.slot
     };
+    let seat = cx.read(at + SEAT, 1) as u8;
     (
-        cx.read(at + SEAT, 1) as u8,
+        seat,
         slot,
-        removes_self(ab),
+        spent(cx, (seat, slot), ab),
         outer::reserved(cx, f, ab),
         None,
     )
