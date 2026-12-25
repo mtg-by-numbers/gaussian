@@ -5,7 +5,7 @@
 # battlefield, and goes to the hand as a card not picked does (CR 608.2c). A second one dies while
 # another player has a creature: the Aura picked then enters attached to it, and not to the hand.
 scenario a-real-revealed-aura-with-nothing-to-enchant-goes-where-a-card-not-put-goes
-cites 303.4g
+cites 303.4g 701.20a
 source cr-rule 303.4g
 seats 4
 format commander

@@ -43,10 +43,6 @@ use gx_ir::effect::{Body, Destination, Effect, KeywordAct, Recipient, Target, Ta
 use gx_ir::filter::{Filter, ObjSet, Relation};
 use gx_ir::library::{Chosen, Dest, Library};
 
-/// The refusal of a word of no fixed number beside a choice of objects: a run word may not stand
-/// beside it ([`beside`]), and spread over places it would stop at eight targets (CR 601.2c).
-const PAST_EIGHT: &str = "engine:target word past eight beside a choice";
-
 /// The key that marks the union standing for the run word's picks.
 pub(in crate::lower) const RUN: &str = "x_run_word";
 
@@ -148,14 +144,10 @@ fn names_word(t: &str, p: u8) -> bool {
 /// the word's place `p` (a later instruction may read the cards the word's act moved, CR
 /// 608.2c; it may name the body's other targets, CR 115.1), so it is the same act on one
 /// place as on eight. A choice of objects is not taken: the compile step refuses it
-/// beside a gathered word, and [`hook`] refuses it beside the spread.
+/// beside a gathered word, so it keeps the spread.
 fn beside(e: &Effect, p: u8) -> bool {
-    !chooses(e) && !names_word(&format!("{e:?}"), p)
-}
-
-/// Whether `e` is a choice of objects made as the effect applies (CR 608.2d).
-fn chooses(e: &Effect) -> bool {
-    format!("{e:?}").starts_with("Choose")
+    let t = format!("{e:?}");
+    !t.starts_with("Choose") && !names_word(&t, p)
 }
 
 /// Whether every card the word may pick has one owner the shuffle can name (CR 108.3): the
@@ -273,19 +265,9 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     Some(lowered)
 }
 
-/// The lane's `ability` hook: the run word's shape, else the spread of `m1_t4`, refused where
-/// only a choice of objects keeps the word off the run ([`PAST_EIGHT`]).
+/// The lane's `ability` hook: the run word's shape, else the spread of `m1_t4`.
 pub(in crate::lower) fn hook(a: &Value) -> Answer<Ability> {
-    ability(a).map(Ok).or_else(|| {
-        let spread = m1_t4::ability(a)?;
-        Some(spread.and_then(|mut x| {
-            let chosen = body_mut(&mut x).is_some_and(|b| b.effects.iter().any(chooses));
-            if chosen && m1_t4::has_variable(a) {
-                return Err(PAST_EIGHT.into());
-            }
-            Ok(x)
-        }))
-    })
+    ability(a).map(Ok).or_else(|| m1_t4::ability(a))
 }
 
 /// The lane's `set` hook: the run word's mark, else the union of `m1_t4`.

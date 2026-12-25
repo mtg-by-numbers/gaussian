@@ -1,0 +1,49 @@
+# Four seats. A real sorcery (Oracle id 5d03188b-fbc4-4e16-9fe6-db98dbdb7f68) looks at the top
+# five cards, here the last two of the library. Its controller picks an Aura that enchants
+# creatures (Oracle id 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330) and no creature is on the
+# battlefield, so the Aura stays in the library (CR 303.4g). It was not put onto the battlefield,
+# so it is one of the rest: both cards are put on the bottom in a random order (CR 608.2c), here
+# with the other card above it.
+scenario a-real-aura-looked-at-with-nothing-to-enchant-goes-under-with-the-rest
+cites 303.4g 401.4
+source cr-rule 303.4g
+seats 4
+format commander
+tag multiplayer oracle library look aura
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Aura" oracle 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330
+def "Stand-in Harvest" oracle 5d03188b-fbc4-4e16-9fe6-db98dbdb7f68
+
+[setup]
+card p1 hand "Stand-in Harvest" as @x
+mana p1 {3}{G}{G}{G}
+tape pick 2 1
+card p1 library "Stand-in Aura" as @a
+card p1 library "Moss Bear" as @b
+card p2 library "Pale Field" x 6
+card p3 library "Pale Field" x 6
+card p4 library "Pale Field" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @b
+
+[actions]
+p1 choose @a
+p1 choose done
+
+[expect]
+decision p1 priority main1
+library p1 @b @a
+zone @x graveyard
+tape-empty

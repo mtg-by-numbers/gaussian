@@ -24,7 +24,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 #[rustfmt::skip]
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TopCardLeftIsForced, &["701.20e"], &["a-real-top-card-not-taken-may-go-to-the-graveyard-or-stay"]),
-    (M::PickedCardNotEnteredStays, &["303.4g"], &["a-real-revealed-aura-with-nothing-to-enchant-goes-where-a-card-not-put-goes"]),
+    (M::PickedCardNotEnteredStays, &["701.20a", "401.4"], &["a-real-revealed-aura-with-nothing-to-enchant-goes-where-a-card-not-put-goes", "a-real-aura-looked-at-with-nothing-to-enchant-goes-under-with-the-rest"]),
 ];
 
 /// The module each wrong compile breaks.
