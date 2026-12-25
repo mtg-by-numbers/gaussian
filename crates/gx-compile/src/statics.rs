@@ -115,6 +115,12 @@ pub enum Op {
     AddTypes(u32),
     /// Layer 4: the card types become these (CR 613.1d).
     SetTypes(u16),
+    /// Layer 4: removes these card types (bits 0 to 15) and supertypes (16 to 23) (CR 613.1d, 205.1a).
+    RemoveTypes(u32),
+    /// Layer 4: removes these subtype ids, 16 bits each (CR 613.1d, 205.1a).
+    RemoveSubtypes(u64),
+    /// Layer 7d: power and toughness are switched (CR 613.4d).
+    Switch,
     /// Layer 5: adds these colours, WUBRG bits 0 to 4, or [`crate::cda::CHOSEN_COLOUR`] (CR 613.1e).
     AddColors(u8),
     /// Layer 5: sets colours; none is colourless, [`crate::cda::CHOSEN_COLOUR`] reads the mark (CR 613.1e).
@@ -183,6 +189,8 @@ pub enum Op {
     AddTypesLinked(u8),
     /// A part of an effect's Ring-bearer designation (CR 701.54a, 701.54c).
     RingBearer(crate::rule::Ring),
+    /// A part of a suspect designation (CR 701.60c).
+    Suspect(crate::rule::Suspect),
 }
 
 /// One layer part of a static.
@@ -457,6 +465,15 @@ fn cond_arg(
         None => (cond::NONE, (0, 0)),
         Some(StaticCond::Monarch) => (cond::MONARCH, (0, 0)),
         Some(StaticCond::TenPermanents) => (cond::TEN_PERMANENTS, (0, 0)),
+        // CR 702.131d: the controller's designation, read in the layer walk.
+        Some(StaticCond::CitysBlessing) => {
+            // Wrong compile (scenario mutant): the static always applies.
+            if crate::toggle::on("blessing-static-gate-dropped") {
+                (cond::NONE, (0, 0))
+            } else {
+                (cond::CITYS_BLESSING, (0, 0))
+            }
+        }
         // A tax reads "while untapped" and "while attacking" off its checks'
         // flags; a static with layer parts keeps the code too (CR 611.3a).
         Some(StaticCond::SourceUntapped) if no_parts && tax_flags != 0 => (cond::NONE, (0, 0)),
@@ -491,6 +508,13 @@ fn cond_arg(
         Some(&StaticCond::YardTypesAtLeast(n)) => (cond::YARD_TYPES_AT_LEAST, (0, n)),
         // CR 611.3a, 402.1: the controller's hand is counted in the walk.
         Some(&StaticCond::HandAtLeast(n)) => (cond::HAND_AT_LEAST, (0, n)),
+        // CR 611.3a, 700.5: the symbols are counted in the walk.
+        Some(&StaticCond::DevotionAtLeast(mask, n)) => {
+            // Wrong compile (CR 700.5): a symbol of any colour counts.
+            let any = crate::toggle::on("devotion-gate-any-colour");
+            let mask = if any { 0b1_1111 } else { mask };
+            (cond::DEVOTION_AT_LEAST, (u16::from(mask), n))
+        }
         // CR 611.3a, 500.4: the controller's tally id rides in the mask.
         Some(&StaticCond::TurnHistory(h, n)) => {
             let own = PlayerSet::One(PlayerRef::You);

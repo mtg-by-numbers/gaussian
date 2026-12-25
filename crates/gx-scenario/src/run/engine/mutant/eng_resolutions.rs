@@ -6,6 +6,12 @@
 
 group! {
     EngResolutions;
+    /// A resolving spell leaves the stack and none of its text is followed (wrong, CR 608.2c);
+    /// only the proof templates kill it (docs/hld/16-scenarios.md, "Proof templates").
+    ResolvingSpellDoesNothing,
+    /// A resolving ability leaves the stack and none of its text is followed (wrong,
+    /// CR 608.2c); only the proof templates kill it.
+    ResolvingAbilityDoesNothing,
     /// A resolution is never written down, so every resolution is the ability's
     /// first (wrong, CR 603.7h).
     ResolutionNotWritten,
@@ -16,6 +22,11 @@ group! {
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
+    (M::ResolvingSpellDoesNothing, "resolving-spell-does-nothing"),
+    (
+        M::ResolvingAbilityDoesNothing,
+        "resolving-ability-does-nothing",
+    ),
     (M::ResolutionNotWritten, "resolutions-not-written"),
     (M::SourcesShareCount, "resolutions-shared-by-sources"),
 ];
@@ -34,6 +45,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::ResolvingSpellDoesNothing, "gx-core::control::resolve"),
+    (M::ResolvingAbilityDoesNothing, "gx-core::control::resolve"),
     (M::ResolutionNotWritten, "gx-core::exec"),
     (M::SourcesShareCount, "gx-core::exec"),
 ];

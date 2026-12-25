@@ -1,0 +1,50 @@
+# p1 answers Card B (Oracle id 92f4bdfd-1c84-4541-bc46-2a65c39de717) of p2 with Card A (Oracle
+# id 3bd8ea71-cbcc-4659-b9a8-88cf27ee12d8), whose first mode prevents all damage that spell
+# would deal: no creature and no player is dealt any. Card C (Oracle id
+# f637d525-2f29-488a-9269-8e5aa377fbb7) is another source and deals its two.
+scenario a-real-spell-prevents-all-damage-one-target-spell-would-deal
+cites 615.1
+source cr-rule 615.1
+seats 2
+format duel
+tag prevention damage oracle
+def "Card A" oracle 3bd8ea71-cbcc-4659-b9a8-88cf27ee12d8
+def "Card B" oracle 92f4bdfd-1c84-4541-bc46-2a65c39de717
+def "Card C" oracle f637d525-2f29-488a-9269-8e5aa377fbb7
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @command
+card p1 battlefield "Card D" as @mine
+card p2 battlefield "Card D" as @theirs
+card p2 hand "Card B" as @blast
+card p2 hand "Card C" as @sting
+mana p1 {G}{W}
+mana p2 {2}{R}{3}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @blast
+p2 pass
+p1 cast @command mode 0 mode 2 target @blast target @mine
+p1 pass
+p2 pass
+p2 pass
+p1 pass
+
+[expect]
+damage @mine 0
+damage @theirs 0
+life p1 20
+life p2 20
+
+[actions]
+p2 cast @sting target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 18

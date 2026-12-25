@@ -1,0 +1,54 @@
+# A real enchantment makes each land a Swamp in addition to its other land types (Oracle id
+# 10e95489-a94d-4523-964c-ec9753103a62). A Forest is a Forest and a Swamp and may tap for either
+# colour, so two of them pay for a black spell; a land with no land type, an opponent's, is a Swamp
+# and makes black mana too (CR 305.7, 305.6, 205.1b).
+scenario a-real-enchantment-makes-each-land-a-swamp-too
+cites 305.7
+source cr-rule 305.7
+seats 2
+format duel
+tag layers mana oracle
+def "Black Mire" oracle 10e95489-a94d-4523-964c-ec9753103a62
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Bare Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Clean Cut" oracle 2f092562-9e17-43cd-aeb8-d0567f99363e
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Black Mire" as @mire
+card p1 battlefield "Green Wood" as @wood
+card p1 battlefield "Green Wood" as @wood2
+card p2 battlefield "Bare Waste" as @waste
+card p2 battlefield "Bare Waste" as @waste2
+card p2 battlefield "Plain Bear" as @bear
+card p1 battlefield "Plain Bear" as @bear2
+card p1 hand "Clean Cut" as @cut
+card p2 hand "Clean Cut" as @cut2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+subtype @wood Forest
+subtype @wood Swamp
+subtype @waste Swamp
+not-subtype @waste Forest
+
+[actions]
+p1 cast @cut target @bear pay @wood 0 pay @wood2 1
+p1 pass
+p2 cast @cut2 target @bear2 pay @waste 0 pay @waste2 1
+p2 pass
+p1 pass
+
+[expect]
+zone @bear2 graveyard
+zone @bear battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @bear graveyard

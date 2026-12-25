@@ -220,6 +220,28 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// Engine points `resolving-spell-does-nothing` and `resolving-ability-does-nothing`: wrong, the
+/// spell or the ability leaves the stack and none of its text is followed (CR 608.2c).
+fn unread<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Option<Flow>, StepError> {
+    let (spell, trigger) = (
+        gx_state::mutant::on("resolving-spell-does-nothing"),
+        gx_state::mutant::on("resolving-ability-does-nothing"),
+    );
+    if !spell && !trigger {
+        return Ok(None);
+    }
+    let o = ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32);
+    let ability =
+        (cx.g.regions().slots.get(usize::from(o.slot))).is_some_and(|s| s.stack_source != 0);
+    if if ability { trigger } else { spell } {
+        return finish(cx, f, o, 0, false).map(Some);
+    }
+    Ok(None)
+}
+
 /// A resolution that only finishes a step it began: the leave that waits in a
 /// `Replace` frame, or the copies' order (CR 707.10d).
 fn waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -227,6 +249,9 @@ fn waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     fl: u8,
 ) -> Result<Option<Flow>, StepError> {
+    if let Some(flow) = unread(cx, f)? {
+        return Ok(Some(flow));
+    }
     if fl & flag::LEAVING != 0 {
         return done(cx).map(Some);
     }

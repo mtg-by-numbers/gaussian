@@ -1086,7 +1086,7 @@ largest number of receipts live at once. Six registers cover every ability.
 |---|---|---|---|
 | where it lives | the frame's set tail, inside the control stack's 6 x S bytes | a new store row, lists of 4-byte ObjRefs | nothing per set; a 4-byte batch id per slot, or the log |
 | bytes, worst case at four seats | 488 (6 live sets of any size) | a pool of 5,120 (two sets of S members), stalls beyond | 2,560 (one u32 per slot) |
-| new store bytes against D17's 1,344 B left | 0 | 5,120 | 2,560, or 4 of the slot's 5 reserve bytes (D8) |
+| new store bytes against D17's ceiling | 0 | 5,120 | 2,560, or 4 of the slot's 5 reserve bytes (D8) |
 | membership test | 1 load, shift, and: about 3 instructions | a scan: about 2n | 1 compare of the slot's batch id |
 | iterate m members | S/64 word loads plus 4 per member: 58 for m = 12 | 3 per member: 36 | a scan of every slot: about 1,280 |
 | stale objects (400.7) | the incarnation fold clears the bit, as for locked sets (06) | native: the ObjRef's incarnation fails to resolve | native for moved-this-way; nothing for chosen sets |
@@ -1358,7 +1358,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CHOOSE_SEAT` | 0x33 | `dst` picked seat mask (`1 << seat`) | `val` candidate seat mask | `obj` chooser in bits 0-7, `min` in bits 8-15, `max` in bits 16-23 (255 any number; APNAP all-seats refused) | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `CHOOSE_NUMBER` | 0x34 | `dst` | `val` most | `obj` chooser | `CONTROL` | `ChoiceMade` | [107](../rules/107-108-numbers-cards.md) | new |
 | `CHOOSE_VALUE` | 0x35 | `dst` | `choice` colour, name, type | `obj` chooser | `CONTROL` | `ChoiceMade` | [201](../rules/200-213-parts-of-a-card.md) | new |
-| `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | `obj` seat whose hand | `ZONE`, `ORDER`, `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | new |
+| `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | `obj` seat whose hand; or `CHOOSE_HAND`'s word in mode `AMONG`: `dst` is the set register picked from | `ZONE`, `ORDER`, `RNG` | `Chance`, `FrameSet` | [705](../rules/705-706-coins-and-dice.md) | new |
 | `CHOOSE_OBJS` | 0x37 | `dst` seat mask | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL`, `SEAT_STATUS`, `COUNTERS`, `SEAT_COUNTERS` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `MODE` | 0x3A | `dst` | - | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 | `CHOOSE_HAND` | 0x3B | `dst` | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [608](../rules/608-resolving.md) | new |
@@ -1917,7 +1917,8 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.12 | exchange | `EXCHANGE_CONTROL`, `EXCHANGE_LIFE`; zones as `MOVE` pairs in one event batch |
 | 701.13 | exile | `EXILE` |
 | 701.14 | fight | two `DEAL_DAMAGE` between `BATCH_OPEN` and `BATCH_CLOSE` |
-| 701.15, 701.35, 701.43, 701.54, 701.60, 701.64 | goad, detain, exert, the Ring tempts you, suspect, harness | `DESIGNATE` |
+| 701.15, 701.35, 701.43, 701.54, 701.64 | goad, detain, exert, the Ring tempts you, harness | `DESIGNATE` |
+| 701.60 | suspect; its end | `ADD_EFFECT` of two parts marked suspect (menace, can't block) while the object stays on the battlefield, one record per object; `UNDESIGNATE o, OBJ_SUSPECT` |
 | 701.17 | mill | `MILL` |
 | 701.19 | regenerate | `ADD_EFFECT` of a regeneration shield |
 | 701.20 | reveal | `REVEAL` |

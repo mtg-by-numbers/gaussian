@@ -46,7 +46,7 @@ const STORE_ROWS: &[(&str, usize, usize)] = &[
     // 16 B over ledger v2 at both seat counts: the 56-byte turn plan (#225, #870).
     ("control", 3_912, 7_752),
     ("mark_buffer", 45_600, 90_720),
-    ("pending", 3_864, 7_720),
+    ("pending", 5_192, 7_720),
     ("delayed", 968, 1_936),
     ("trig_records", 656, 1_304),
     ("shields", 648, 1_296),
@@ -65,7 +65,7 @@ const STORE_ROWS: &[(&str, usize, usize)] = &[
     ("history", 512, 1_024),
     // Re-measured after the links pool doubled to S/2 (D-ARCH1): the end pad
     // absorbs 16 B of it at four seats and 24 B of it at eight.
-    ("pad_end", 32, 48),
+    ("pad_end", 48, 48),
 ];
 
 fn store_rows4() -> Vec<(&'static str, usize)> {
@@ -84,15 +84,14 @@ fn store_rows8() -> Vec<(&'static str, usize)> {
         stickers, history, pad_end)
 }
 
-/// Store total: 129,728 B at four seats (1,344 B under the 128 KB ceiling,
-/// D17), 258,560 B at eight (measured, D17). Four seats is 768 B over the
-/// 128,960 B before #1994 widened the LKI rows from 64 to 72 bytes (96 x 8 B;
-/// D-CAP-1994b).
+/// Store total: 131,072 B at four seats, the whole 128 KB ceiling (D17), of which
+/// 48 B are the end pad; 258,560 B at eight (measured, D17). The last 1,344 B went to
+/// the pending area (#6576).
 #[test]
 fn store_totals_match_the_ledger() {
-    assert_eq!(size_of::<Store<4, 640>>(), 129_728);
+    assert_eq!(size_of::<Store<4, 640>>(), 131_072);
     assert_eq!(size_of::<Store<8, 1280>>(), 258_560);
-    assert_eq!(131_072 - size_of::<Store<4, 640>>(), 1_344);
+    assert_eq!(131_072 - size_of::<Store<4, 640>>(), 0);
     const { assert!(size_of::<Store<4, 640>>() <= 131_072) };
 }
 
@@ -105,14 +104,14 @@ fn store_rows_match_the_ledger_in_order() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 129_728);
+    assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 131_072);
     assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 258_560);
-    // Padding rows: 164 B at four seats, 108 B at eight (re-measured with the
+    // Padding rows: 180 B at four seats, 108 B at eight (re-measured with the
     // S/2 links pool, D-ARCH1).
     let pad = |r: &&(&str, usize, usize)| r.0.starts_with("pad_");
     assert_eq!(
         STORE_ROWS.iter().filter(pad).map(|r| r.1).sum::<usize>(),
-        164
+        180
     );
     assert_eq!(
         STORE_ROWS.iter().filter(pad).map(|r| r.2).sum::<usize>(),
@@ -157,13 +156,13 @@ fn derived_rows_match_the_ledger() {
     assert_eq!(size_of::<Derived<8, 1280>>(), 209_656);
 }
 
-/// A fork copies the store and `derived`: 234,744 B at four seats, 468,216 B at eight
+/// A fork copies the store and `derived`: 236,088 B at four seats, 468,216 B at eight
 /// (D-ARCH1: the facts word, the seat facts and the S/2 links pool; #1994).
 #[test]
 fn fork_bytes_match_the_ledger() {
     assert_eq!(
         size_of::<Store<4, 640>>() + size_of::<Derived<4, 640>>(),
-        234_744
+        236_088
     );
     assert_eq!(
         size_of::<Store<8, 1280>>() + size_of::<Derived<8, 1280>>(),
@@ -171,7 +170,7 @@ fn fork_bytes_match_the_ledger() {
     );
 }
 
-/// `Scratch`: 172,808 B at four seats, 317,328 B at eight (D2; 14 "Scratch";
+/// `Scratch`: 194,312 B at four seats, 338,832 B at eight (D2; 14 "Scratch";
 /// the layer-6 grant table is the derived pool's builder).
 #[test]
 fn scratch_rows_match_the_ledger() {
@@ -191,7 +190,7 @@ fn scratch_rows_match_the_ledger() {
         ("lki_copies", 4_480, 8_960),
         ("matches", 1_280, 2_560),
         ("zeta", 640, 640),
-        ("repl_ev", 21_504, 21_504),
+        ("repl_ev", 43_008, 43_008),
     ];
     use gx_state::scratch::{n4 as s4, n8 as s8};
     let r4 = rows!(s4::Scratch, size_of::<s4::Scratch>();
@@ -204,8 +203,8 @@ fn scratch_rows_match_the_ledger() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(size_of::<Scratch<4, 640>>(), 172_808);
-    assert_eq!(size_of::<Scratch<8, 1280>>(), 317_328);
+    assert_eq!(size_of::<Scratch<4, 640>>(), 194_312);
+    assert_eq!(size_of::<Scratch<8, 1280>>(), 338_832);
 }
 
 /// The store is 64-aligned and a whole number of lines; `derived` is

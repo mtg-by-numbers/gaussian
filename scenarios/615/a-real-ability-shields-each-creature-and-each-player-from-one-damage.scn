@@ -1,0 +1,38 @@
+# Card A (Oracle id ed854708-5a65-4293-bebc-d7c639407ba5) of p1 makes a shield for each
+# creature and each player. Card B (Oracle id 92f4bdfd-1c84-4541-bc46-2a65c39de717) of p2 deals
+# two to each of them: one is prevented for every one.
+scenario a-real-ability-shields-each-creature-and-each-player-from-one-damage
+cites 615.11
+source cr-rule 615.11
+seats 2
+format duel
+tag prevention damage oracle
+def "Card A" oracle ed854708-5a65-4293-bebc-d7c639407ba5
+def "Card B" oracle 92f4bdfd-1c84-4541-bc46-2a65c39de717
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @fox
+card p1 battlefield "Card C" as @mine
+card p2 battlefield "Card C" as @theirs
+card p2 hand "Card B" as @blast
+mana p2 {2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p1 activate @fox
+p1 pass
+p2 pass
+p2 cast @blast
+p2 pass
+p1 pass
+
+[expect]
+damage @mine 1
+damage @theirs 1
+life p1 19
+life p2 19

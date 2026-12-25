@@ -7,7 +7,9 @@
 //! links-pool emptiness check per entering permanent when no link row is live;
 //! no allocation, no `Program` method.
 
-pub use gx_prog::mana_rider::{PERSIST_CLASS, RIDER, ROW_MASK, Row, class, is_rider, row_of};
+pub use gx_prog::mana_rider::{
+    PERSIST_CLASS, PERSIST_COMBAT_CLASS, RIDER, ROW_MASK, Row, class, is_rider, persists, row_of,
+};
 
 use gx_prog::filter::Subtypes;
 use gx_prog::mana_rider as table;
@@ -38,9 +40,7 @@ pub(crate) fn record_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     take: &[u16; mana::CELLS],
 ) -> Result<(), StepError> {
     let any = cells.iter().zip(take).any(|(&c, &n)| {
-        n > 0
-            && is_rider(mana::class(mana::key_of(c)))
-            && mana::class(mana::key_of(c)) != PERSIST_CLASS
+        n > 0 && is_rider(mana::class(mana::key_of(c))) && !persists(mana::class(mana::key_of(c)))
     });
     if any {
         record_spent_slow(cx, o, cells, take)?;

@@ -138,10 +138,13 @@ runs and the payload stay as they are. In place of the rows stand:
   window, which an answer changes.
 
 An unknown header flag, a size that does not match or a record that is not whole is
-a bad frame. The working rows are the limit that is left: 128 tokens that each ask
-one question as they enter (CR 614.12a), three rows each, fill the 384. Of more, as
-many are asked as fit, and the others enter with nothing their text gives
-(`gx-core::act::entering::late::room_after`): a wrong result, but the game goes on.
+a bad frame. The working rows are the limit that is left: 256 tokens that each ask one
+question as they enter (CR 614.12a), three rows each, fill the 768 (`MAX_ROWS`). At four
+seats the undo record is full before that, between 210 and 215 such tokens: a counted
+stall. At eight seats, of more than the rows hold, as many are asked as fit, and the
+others enter with nothing their text gives (`gx-core::act::entering::late::spare`): a
+wrong result, but the game goes on. A batch from an older engine's save is judged by the
+384 rows of that engine (`late::as_older`), so it goes on as it did there.
 
 The batch's staged payload (03: the shuffle orders of its `Shuffle` rows, the
 8-word records of its `ShieldAdd` rows, the header word and slot ids of its
@@ -489,6 +492,15 @@ at the opponent: 0 pays, 1 declines), then `TRIBUTE_PAID` or `TRIBUTE_UNPAID`, w
 `replace::entry::tribute` settles the counter row to N or none. "If tribute wasn't paid" is
 `Cond::TributeNotPaid`, the row `cond::TRIBUTE_UNPAID`: it reads the mark when the event occurs and is not
 asked again on resolution, since the answer is fixed once the permanent is on the battlefield.
+
+**A price in life** (CR 614.1c, 614.12a, 119.4): an optional payment of life
+as a land enters, tapped without it, is one more staged mark, its amount
+in the row's operand (`control::replace::entry::price`). It is asked before
+phase 1, so the `LoseLife` row that a yes puts in the mark's place meets the
+replacements of a loss of life, and a no only sets the move's tapped bit. A
+player who cannot pay, after what the same batch already takes from them, is not
+asked. The row's source is the permanent, so a departure that takes the
+permanent takes the payment too (800.4a).
 
 **Entering as a copy** (CR 614.1c, 614.12, 616.1c, 707.2, 707.5, 707.6): "you may have it enter as
 a copy of a permanent" is an entry (`Entry::copy`: the permanents it may copy, and whether it

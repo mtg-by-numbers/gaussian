@@ -27,8 +27,8 @@ use gx_state::zone;
 
 use crate::chosen::{
     AMPLIFY_LINK, CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK,
-    DEVOUR_LINK, ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK, RIOT_LINK, TRIBUTE_ASKING,
-    TRIBUTE_LINK, UNLEASH_LINK,
+    DEVOUR_LINK, ENTER_PRICE_LINK, ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK, RIOT_LINK,
+    TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
 };
 
 /// The link ids the entry `e` asks for, one row each, in flag order
@@ -69,6 +69,7 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
             | super::chapter::READ_AHEAD_LINK
             | RIOT_LINK
             | REVEAL_LINK
+            | ENTER_PRICE_LINK
             | UNLEASH_LINK
             | DEVOUR_LINK
             | AMPLIFY_LINK
@@ -89,8 +90,9 @@ pub(crate) fn pending(ev: &Event) -> bool {
 
 /// Whether `ev` is a read-ahead or riot mark row still waiting for its
 /// answer, the marks asked before phase 1 runs: each sets the counters the
-/// permanent enters with, which the counter replacements then modify
-/// (CR 702.155b, 702.136a, 614.12, 616.1).
+/// permanent enters with, which the counter replacements then modify, or the
+/// life paid for it, which those of a loss of life do
+/// (CR 702.155b, 702.136a, 119.4, 614.12, 616.1).
 pub(crate) fn ahead_pending(ev: &Event) -> bool {
     pending(ev) && link_of(ev).is_some_and(is_ahead)
 }
@@ -99,6 +101,7 @@ pub(crate) fn ahead_pending(ev: &Event) -> bool {
 pub(crate) fn is_ahead(link: u16) -> bool {
     link == super::chapter::READ_AHEAD_LINK
         || link == ENTRY_COPY_LINK
+        || link == ENTER_PRICE_LINK
         || link == UNLEASH_LINK
         || link == DEVOUR_LINK
         || link == AMPLIFY_LINK
@@ -187,4 +190,17 @@ pub(crate) fn chooser_in<G: EmitStore + ?Sized>(
         }
     }
     chooser(g, me)
+}
+
+/// Phase 1 is over: the answered marks of a price paid to enter go
+/// (`control::replace::entry::price` keeps them while own effects wait for the order).
+pub(crate) fn settled(rows: &mut crate::replace::Rows<'_>) {
+    let mut i = 0;
+    while let Some(ev) = rows.rows().get(i) {
+        if link_of(ev) == Some(ENTER_PRICE_LINK) && !pending(ev) {
+            rows.remove(i);
+        } else {
+            i += 1;
+        }
+    }
 }

@@ -1,0 +1,67 @@
+# CR 118.12a, 608.2h: a price of one mana for each card in the hand of the
+# spell's controller (Oracle id 983a2a50-3634-4783-8576-30916c3d0818) is counted
+# as the spell resolves, not as it is cast. p2 casts it holding three more cards
+# and answers with one of them, so p1, with three mana, pays two and keeps one.
+scenario a-real-counted-price-is-counted-as-it-is-paid
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Toll Rune" oracle 983a2a50-3634-4783-8576-30916c3d0818
+def "Quick Spark" oracle 9d5e82d3-79ac-4dbe-80e8-1db6dd6c8767
+def "Moss Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Ash Bear" as @bear
+mana p1 {G}{G}{G}{G}{G}
+card p2 hand "Toll Rune" as @toll
+card p2 hand "Quick Spark" as @spark
+card p2 hand "Filler Card" x 2
+card p2 battlefield "Moss Field" as @f1
+card p2 battlefield "Moss Field" as @f2
+mana p2 {U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 cast @toll target @bear
+p2 activate @f1
+p2 activate @f2
+p2 cast @spark
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spark graveyard
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+pool p1 1
+zone @toll graveyard
+zone @bear stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield

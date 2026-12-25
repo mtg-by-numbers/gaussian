@@ -1,7 +1,8 @@
 //! Keyword mechanics that expand into a triggered ability the compiler
 //! already takes (02 "Keyword expansion"): For Mirrodin! (CR 702.163a), job
 //! select (702.182a), fabricate (702.123a), mentor (702.134a) and, in
-//! [`cascade`], cascade (702.85a) and, in [`mobilize`], mobilize (702.181a). Each wrong-compile branch sits behind `gx_front::toggle` for
+//! [`cascade`], cascade (702.85a) and, in [`mobilize`], mobilize (702.181a), and, in
+//! [`firebending`], firebending (702.189a). Each wrong-compile branch sits behind `gx_front::toggle` for
 //! the scenario mutants (`cr_compile_kw3`).
 
 use super::{Refusal, args, kind, null};
@@ -26,6 +27,7 @@ pub mod cumulative;
 pub mod embalm;
 pub mod encore;
 pub mod ent_counters;
+pub mod firebending;
 pub mod frenzy;
 pub mod kw4;
 pub mod mobilize;
@@ -49,6 +51,7 @@ pub const MECHANICS: &[&str] = &[
     "Mentor",
     "Bushido",
     "Graft",
+    "Sunburst",
     "Riot",
     "Cascade",
     "Bloodthirst",
@@ -91,10 +94,11 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "Bushido" => Err(refused()),
         // CR 702.58a: entry counters and an enters trigger, which
         // `graft::abilities` makes (`dedup::push_ability`); never one.
-        "Graft" => Err(refused()),
+        // CR 702.44a: sunburst's entry counters, of a kind the face's types decide
+        // (`sunburst::abilities`); never one.
         // CR 702.32a: entry counters and an upkeep trigger, which
         // `ent_counters::abilities` makes; never one.
-        "Fading" => Err(refused()),
+        "Graft" | "Sunburst" | "Fading" => Err(refused()),
         // CR 702.156a: entry counters and an enters trigger, which
         // `ravenous::abilities` makes; never one.
         "Ravenous" => Err(refused()),
@@ -154,6 +158,8 @@ fn later(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
     trig::mechanic(name, x)
         .or_else(|| frenzy::mechanic(name, x))
         .or_else(|| reconfigure::mechanic(name, x))
+        .or_else(|| firebending::mechanic(name, x))
+        .or_else(|| beam::mechanic(name, x))
 }
 
 /// The abilities of a printed bushido, casualty or fading ability `a`, which lower to
@@ -178,6 +184,8 @@ pub fn lowers(m: &str) -> bool {
         || kw4::MECHANICS.contains(&m)
         || unearth::MECHANICS.contains(&m)
         || mobilize::MECHANICS.contains(&m)
+        || firebending::MECHANICS.contains(&m)
+        || beam::MECHANICS.contains(&m)
         || unleash::MECHANICS.contains(&m)
         || pick::MECHANICS.contains(&m)
         || bestow::MECHANICS.contains(&m)
@@ -452,6 +460,7 @@ fn on_battlefield() -> Cond {
     )
 }
 
+pub mod beam;
 pub mod bestow;
 pub mod bloodthirst;
 pub mod bushido;
@@ -460,5 +469,15 @@ pub mod conspire;
 pub mod graft;
 pub mod replicate;
 pub mod riot;
+pub mod sunburst;
+
+/// Graft's or sunburst's abilities, or `None` for another keyword.
+pub(in crate::lower) fn graft_or_sunburst(
+    a: &Value,
+    types: &[gx_ir::filter::CardType],
+) -> Option<Result<Vec<Ability>, Refusal>> {
+    graft::abilities(a).or_else(|| sunburst::abilities(a, types))
+}
+
 pub mod trig;
 pub mod unleash;

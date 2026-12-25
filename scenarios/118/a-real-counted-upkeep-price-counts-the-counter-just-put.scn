@@ -1,0 +1,44 @@
+# CR 118.12a, 608.2c: an upkeep trigger puts a counter on its source and then asks
+# for one mana for each counter (Oracle id 4230c7a3-4591-411e-afab-d2bfb58446de).
+# With one there before, the price is two: p1 pays two of three and keeps it.
+scenario a-real-counted-upkeep-price-counts-the-counter-just-put
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag cost trigger oracle multiplayer
+def "Pale Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Orb Shade" oracle 4230c7a3-4591-411e-afab-d2bfb58446de
+
+[setup]
+card p1 battlefield "Orb Shade" as @orb counter +1/+1 1
+card p1 battlefield "Pale Shore" as @s1
+card p1 battlefield "Pale Shore" as @s2
+card p1 battlefield "Pale Shore" as @s3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 activate @s1
+p1 activate @s2
+p1 activate @s3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @orb +1/+1 2
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+pool p1 1
+zone @orb battlefield

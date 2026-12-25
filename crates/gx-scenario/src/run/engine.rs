@@ -21,6 +21,7 @@
 //! An `op` naming several objects runs as one event batch. Verbs `control`
 //! has no frame for, and ops `exec` does not run, are [`Refusal::NotImpl`].
 
+pub mod acted;
 mod ask;
 mod combat;
 mod commander;

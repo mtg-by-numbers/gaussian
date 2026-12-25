@@ -346,7 +346,7 @@ fn active_source<'a, B: ?Sized>(
         return None;
     }
     let you = src_ch.controller();
-    if e.reserve == u16::from(static_cond::CITYS_BLESSING) {
+    if e.reserve as u8 == static_cond::CITYS_BLESSING {
         let bit = 1u8 << designation::CITYS_BLESSING;
         if r.seats
             .get(usize::from(you))
@@ -527,9 +527,10 @@ fn apply_part(
             retain_fitting(prog, ent);
         }
         Op::RemoveTypes => {
-            let t = ent.types & !(part.arg as u16);
-            set_field(&mut ent.sig, pf::sig::TYPES, 16, u64::from(t));
-            ent.types = t;
+            // Bits 16..24 name supertypes (CR 205.4b), as in `gx-view::chars::apply`.
+            let t = field(ent.sig, pf::sig::TYPES, 24) & !part.arg;
+            set_field(&mut ent.sig, pf::sig::TYPES, 24, t);
+            ent.types = t as u16;
             retain_fitting(prog, ent);
         }
         Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes => {

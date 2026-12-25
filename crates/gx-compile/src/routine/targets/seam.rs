@@ -3,7 +3,7 @@
 //! lane may still refuse it in compile. Moved out of `targets.rs` whole.
 
 use super::{Seen, filter, obj_ref, obj_set, player_ref, player_set, value};
-use gx_ir::effect::{ChooseCards, Effect, RestChooser};
+use gx_ir::effect::{ChooseCards, Effect, Pick, RestChooser};
 use gx_ir::filter::{ObjRef, ObjSet};
 
 /// CR 610.3a: the returning objects and the object whose leaving returns them.
@@ -154,6 +154,15 @@ fn picks(picks: &[ChooseCards], seen: &mut Seen) {
     }
 }
 
+/// The chooser, the set and the number of a pick into a set (CR 608.2c).
+fn pick(x: &Pick, seen: &mut Seen) {
+    player_ref(x.by, seen);
+    obj_set(&x.from, seen);
+    if let Some(n) = &x.n {
+        value(n, seen);
+    }
+}
+
 /// The planned effects (seams M1T-IR, SK-CHOOSE, M1-IR2), fights and
 /// sacrifices: the players, sets and objects they read, and a delayed
 /// trigger's followed target.
@@ -184,6 +193,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
             obj_set(&x.rest, seen);
         }
         Effect::ChooseEach(x) => obj_set(&x.set, seen),
+        Effect::Pick(x) => pick(x, seen),
         Effect::ChooseRest(x) => {
             if let RestChooser::Controls(p) = x.chooser {
                 player_ref(p, seen);
@@ -244,6 +254,8 @@ fn planned(e: &Effect, seen: &mut Seen) {
         // SB-CHOOSE-CARDS: the chooser and the cards chosen among.
         Effect::ChooseCards(x) => picks(core::slice::from_ref(&**x), seen),
         Effect::ChooseCardsTogether(x) => picks(x, seen),
+        // CR 608.2h: the mana that stays is made by the production inside.
+        Effect::AddManaPersists(made, _) => super::effect(made, seen),
         // CR 118.9: the linked card is not a target of this instruction; CR
         // 603.12: a reflexive trigger's body is its own routine's; CR
         // 701.34a, 104.3e, 700.2b: these read no target.

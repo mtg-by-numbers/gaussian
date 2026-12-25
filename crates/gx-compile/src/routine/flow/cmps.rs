@@ -46,6 +46,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::GiftPromised => "GiftPromised",
         C::OpponentHasMore(_) => "OpponentHasMore",
         C::Monarch(_) => "Monarch",
+        C::CitysBlessing(_) => "CitysBlessing",
         C::HighestAmong(..) => "HighestAmong",
         C::SubjectHadCounters => "SubjectHadCounters",
         C::SubjectCounters(..) => "SubjectCounters",
@@ -94,7 +95,8 @@ pub(super) fn code(c: Cmp) -> u8 {
 /// The row test of "if you're the monarch" (CR 603.4, 726.2): `cond::MONARCH`,
 /// the controller's designation bit read when the event occurs; the routine
 /// reads it again on resolution with a `GET` of `prop::MONARCH`. Another
-/// player's monarchy refuses `engine:intervening if Monarch other`; raid is
+/// player's monarchy refuses `engine:intervening if Monarch other`; the city's
+/// blessing is read alike (`cond::CITYS_BLESSING`, CR 702.131d); raid is
 /// the raid lane's row (`m1p_raid::row`); `None` for any other condition.
 pub(super) fn monarch(k: &C) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
     match k {
@@ -103,6 +105,11 @@ pub(super) fn monarch(k: &C) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
             ..gx_prog::spell::Cond::NONE
         })),
         C::Monarch(_) => Err("engine:intervening if Monarch other".into()),
+        // CR 702.131d, 603.4: the same test of the city's blessing.
+        C::CitysBlessing(gx_ir::filter::PlayerRef::You) => Ok(Some(gx_prog::spell::Cond {
+            kind: gx_prog::spell::cond::CITYS_BLESSING,
+            ..gx_prog::spell::Cond::NONE
+        })),
         // CR 508.1, 508.4: "if you attacked this turn", the raid lane's row.
         _ => super::super::m1p::raid::row(k),
     }

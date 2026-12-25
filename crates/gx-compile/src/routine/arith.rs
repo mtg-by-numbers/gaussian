@@ -10,6 +10,7 @@
 //! | `Sub(a, b)` | `SUB d, a, b`, `MAX d, d, #0` (a negative amount is 0) | 107.1b |
 //! | `Div(a, b, r)` | `LOAD d, #0`, `EQ z, b, #0`, `JUMP_IF z, #end`, `DIV` or `DIV_UP d, a, b` (a divisor that is a nonzero constant needs no guard; a zero one gives 0) | 107.1a, 107.2 |
 //! | `Most(p, s)`, `Sum(p, s)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end`, `GET v, o, #p`, `MAX` or `ADD acc, acc, v`, `NEXT` (no member: 0) | 208.1, 202.3 |
+//! | `Least(p, s)` | the same loop from `LOAD acc, #32767` with `MIN` (no member: 32,767) | 208.1, 701.39a |
 //! | `Distinct(s, p)` | `COUNT_DISTINCT d, #f, #p` over the set's filter (no owner, skip or comparison guard) | 208.1, 305.6, 205.2a, 105.2 |
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
@@ -65,10 +66,10 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Sum(Prop::ManaValue, ObjSet::Found(0))
         | Expr::Most(Prop::ManaValue, ObjSet::Found(0)) => super::m1p::reveal::found(t),
         // CR 608.2c, 400.7j: total or greatest characteristic of cards milled this way.
-        Expr::Sum(p, ObjSet::Moved(k)) if t.this_way.is_milled(*k) => {
+        Expr::Sum(p, ObjSet::Moved(k)) if super::pick::folds(*k, t) => {
             super::mill_this_way::fold("ADD", *p, *k, c, t)
         }
-        Expr::Most(p, ObjSet::Moved(k)) if t.this_way.is_milled(*k) => {
+        Expr::Most(p, ObjSet::Moved(k)) if super::pick::folds(*k, t) => {
             super::mill_this_way::fold("MAX", *p, *k, c, t)
         }
         // CR 608.2h: "that creature's toughness", read before the sacrifice
@@ -89,6 +90,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         }
         Expr::Most(p, s) => fold("MAX", *p, s, c, t),
         Expr::Sum(p, s) => super::target_sum::total(*p, s, c, t),
+        Expr::Least(p, s) => least(*p, s, c, t),
         Expr::Players(p) => players(p, t),
         Expr::Life(p) => life(p, t),
         // CR 400.7j, 608.2h: the power (toughness, mana value) of the object
@@ -338,7 +340,25 @@ fn divide(
     Ok(d)
 }
 
-/// The greatest (`MAX`) or the total (`ADD`) of a characteristic over a set.
+/// The least of a characteristic over permanents on the battlefield (CR 701.39a); another set
+/// refuses by name.
+fn least(p: Prop, s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        ..
+    } = s
+    else {
+        return Err("engine:least of this set".into());
+    };
+    // Wrong compile (scenario mutant): the greatest is read.
+    let least = !crate::toggle::on("least-read-as-greatest");
+    fold(if least { "MIN" } else { "MAX" }, p, s, c, t)
+}
+
+/// Where a fold with `MIN` starts: above every power, toughness and mana value.
+const ABOVE_ALL: u16 = i16::MAX as u16;
+
+/// The greatest (`MAX`), the least (`MIN`) or the total (`ADD`) of a characteristic over a set.
 pub(super) fn fold(
     name: &str,
     p: Prop,
@@ -377,7 +397,8 @@ pub(super) fn fold(
         Prop::ColorCount => prop::COLOR_COUNT,
     };
     let (o, v) = (t.reg()?, t.reg()?);
-    t.lines.push(format!("LOAD r{acc}, #0"));
+    let from = if name == "MIN" { ABOVE_ALL } else { 0 };
+    t.lines.push(format!("LOAD r{acc}, #{from}"));
     let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
         t.lines.push(format!("LOAD r{o}, #0"));
         t.lines.push(format!("EQ r{o}, {who}, {who}"));

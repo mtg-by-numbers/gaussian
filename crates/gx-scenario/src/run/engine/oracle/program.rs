@@ -102,6 +102,10 @@ impl OracleBook {
         if self.mutation == Mutation::TriggerTargetsDropped {
             t.effect.targets = &[];
         }
+        // CR 603.3: a real card's trigger never triggers either.
+        if self.mutation == Mutation::NothingTriggers {
+            t.on = gx_prog::spell::On::Step(0xFF);
+        }
         t
     }
 }

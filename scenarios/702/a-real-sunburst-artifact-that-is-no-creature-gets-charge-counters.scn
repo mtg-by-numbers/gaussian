@@ -1,0 +1,30 @@
+# Four seats. A real artifact that costs {2} and is no creature has sunburst (Oracle id
+# 72e8d67a-41e6-4074-bcbd-b54ead995237). p1 casts it for {R}{G}: it enters with two charge
+# counters and no +1/+1 counter (CR 702.44a), and each may be removed for one mana.
+scenario a-real-sunburst-artifact-that-is-no-creature-gets-charge-counters
+cites 702.44a
+source cr-rule 702.44a
+seats 4
+format commander
+tag oracle multiplayer keyword counters cast mana
+def "Prism Jar" oracle 72e8d67a-41e6-4074-bcbd-b54ead995237
+
+[setup]
+card p1 hand "Prism Jar" as @x
+mana p1 {R}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @x charge 2
+counter @x +1/+1 0

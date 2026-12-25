@@ -10,6 +10,7 @@ use gx_compile::layout::types::CREATURE;
 use gx_core::act;
 use gx_core::exec;
 use gx_core::marks::{damage_seats, link};
+use gx_core::replace::ReplError;
 use gx_state::event::emit::open_mark_logged;
 use gx_state::event::{Event, EventKind as K, rollback};
 use gx_state::journal::{FullLog, FullLogError, FullMark, MarkHandle, Undo};
@@ -214,17 +215,37 @@ fn two_recipients_in_one_batch_are_both_recorded() {
     assert_eq!(t.rows(), vec![(0, src, 0b11)]);
 }
 
-/// #6576: the record takes no row of the batch's replacement staging (384 rows): 192
-/// sources deal damage to one seat at once, two rows each and no more.
+/// #6576: the record takes no row of the batch's replacement staging. 192 sources deal damage to
+/// one seat at once, two rows each and no more: with one-row life gains the batch fills the
+/// staging to its last row, and one gain more is a counted stall.
 #[test]
 fn a_large_attack_needs_two_staged_rows_for_each_source() {
-    let mut t = Game::new();
-    let rows: Vec<Event> = (0..192)
-        .map(|_| exec::damage(t.bf(FIGHTER, 0).to_u32(), 1, 1, true))
-        .collect();
-    t.act(&rows);
-    assert_eq!(t.g.seats[1].life, 20 - 192, "every one is dealt");
-    assert_eq!(t.rows().len(), 192, "every one is recorded");
+    const SOURCES: usize = 192;
+    let gains = gx_core::replace::MAX_ROWS - 2 * SOURCES;
+    for (gains, fits) in [(gains, true), (gains + 1, false)] {
+        let mut t = Game::new();
+        let mut rows: Vec<Event> = (0..SOURCES)
+            .map(|_| exec::damage(t.bf(FIGHTER, 0).to_u32(), 1, 1, true))
+            .collect();
+        rows.extend((0..gains).map(|_| Event::gain_life(0, 0, 1, 0)));
+        let mut pcx = PullCx::new(&Faces, &mut *t.x);
+        let done = act::act::<gx_state::journal::NoJournal, dyn FullLog, St>(
+            &mut t.g,
+            &mut t.d,
+            &mut t.log,
+            &mut pcx,
+            &rows,
+            &[],
+            &[],
+        );
+        if !fits {
+            assert!(matches!(done, Err(act::ActError::Replace(ReplError::Staging))), "{done:?}");
+            continue;
+        }
+        assert!(matches!(done, Ok(act::Acted::Done { .. })), "{done:?}");
+        assert_eq!(t.g.seats[1].life, 20 - SOURCES as i32, "every one is dealt");
+        assert_eq!(t.rows().len(), SOURCES, "every one is recorded");
+    }
 }
 
 /// Only combat damage writes the record: a row with `flags` bit 0 clear is

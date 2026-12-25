@@ -79,7 +79,12 @@ where
         let r = g.regions();
         (r.n.max(1), usize::from(r.turn_plan.active) % r.n.max(1))
     };
-    let mut rank = [0u8; MAX_ROWS];
+    // Most batches are small: they do not clear a rank for each of `MAX_ROWS`.
+    let (mut few, mut many) = ([0u8; 64], None);
+    let rank: &mut [u8] = match rows.n {
+        0..=64 => &mut few,
+        _ => many.insert([0u8; MAX_ROWS]),
+    };
     let (mut sorted, mut last) = (true, 0u8);
     // CR 613.7m: moves onto the battlefield rank by the seat they enter under.
     let mut stamped = 0usize;

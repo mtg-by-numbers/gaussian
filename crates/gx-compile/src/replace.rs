@@ -25,6 +25,7 @@ use gx_ir::statics::{Scope, StaticAbility};
 mod cant;
 mod dies_rider;
 mod from;
+pub mod put_counters;
 mod token_rows;
 pub mod turn;
 
@@ -86,6 +87,9 @@ pub mod qual {
     /// The energy a seat gets (`gx_view::repl_index::energy::QUAL`): an
     /// `AddCounters` row of the seat energy counter (CR 107.14, 122.1).
     pub const ENERGY: u8 = 12;
+    /// Counters put on a permanent (`gx_view::repl_index::put_counters::QUAL`): the
+    /// routine argument names their kind (CR 122.6).
+    pub const PUT_COUNTERS: u8 = 15;
 }
 
 /// The affected and source filters (`gx_view::repl_index::filter`).
@@ -732,6 +736,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             return token_rows::tokens_each(kind, tokens.len(), out, pf);
         }
         Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) | Repl::GetEnergyTimes(_) => amount_def(r),
+        Repl::PutCounters(p) => put_counters::def(p, pf)?,
         // CR 614.1a, 111.1: each creation row under your control is repeated.
         Repl::TokensTimes(n) => ReplDef {
             kind: kind::ZONE_MOVE,

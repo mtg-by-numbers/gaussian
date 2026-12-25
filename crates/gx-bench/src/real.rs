@@ -204,6 +204,8 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn has_statics(&self) -> bool { self.statics.any() }
     #[rustfmt::skip]
+    fn has_ascend(&self) -> bool { self.statics.ascend() }
+    #[rustfmt::skip]
     fn statics_off_field(&self) -> Option<&[u64]> { self.statics.off_field() }
     #[rustfmt::skip]
     fn card_masks(&self) -> Option<gx_view::ce::part::CardMasks<'_>> { Some(self.flat.card_masks()) }

@@ -73,6 +73,7 @@ pub(super) fn when_cond(
                 | cond::LOWEST_LIFE
                 | cond::OPPONENTS
                 | cond::MONARCH
+                | cond::CITYS_BLESSING
                 | cond::RENOWNED
         ) || (c.kind == cond::TURN_HISTORY
             && c.tally_id()
