@@ -114,6 +114,7 @@ fn skip_step_ok(q: u8, ev: &Event) -> Option<bool> {
     };
     Some(ev.event_kind() == Some(K::StepBegin) && step_ok)
 }
+
 /// The candidates `cand` of `ev` that may be chosen now: all of them, but for a
 /// destruction ([`destruction_first`]).
 #[inline(always)]

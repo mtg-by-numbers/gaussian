@@ -1,5 +1,5 @@
-# A real permanent with Hellbent "Skip your upkeep step if you have no cards in
-# hand" (Oracle id fbf6f677-d96b-406a-bc6f-4b244df72c7b) skips its controller's
+# A real permanent with a hellbent static that skips the upkeep step of a player
+# without cards in hand (Oracle id fbf6f677-d96b-406a-bc6f-4b244df72c7b) skips its controller's
 # upkeep step only while they have zero cards in hand (CR 614.10, 611.3a,
 # 503.1). On the first turn with an empty hand, its controller skips upkeep
 # (avoiding the upkeep life loss) and draws a card; on the opponent's turn the
