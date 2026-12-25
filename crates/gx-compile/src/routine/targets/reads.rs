@@ -27,18 +27,20 @@ pub(super) fn damage_from(source: ObjRef, to: &Recipient, amount: &Value, seen: 
 pub(super) fn note_paid_cond(k: u8, f: &Filter, seen: &mut Seen) {
     if k >= 8 {
         seen.paid_other = true;
-    } else if let Some((pk, pf)) = &seen.paid_cond {
-        if *pk != k || pf != f {
-            seen.paid_other = true;
-        }
-    } else {
-        seen.paid_cond = Some((k, f.clone()));
+        return;
+    }
+    match &mut seen.paid_cond {
+        Some((pk, _)) if *pk != k => seen.paid_other = true,
+        Some((_, fs)) if fs.contains(f) => {}
+        Some((_, fs)) => fs.push(f.clone()),
+        None => seen.paid_cond = Some((k, vec![f.clone()])),
     }
 }
 
-/// The `(cost part, filter)` test `Cond::Is(ObjRef::Paid(k), f)` makes of a
-/// paid object before it moves (CR 400.7j, 608.2h).
-pub(crate) fn paid_cond(b: &Body) -> Option<(u8, Filter)> {
+/// The cost part and the filters of the tests `Cond::Is(ObjRef::Paid(k), f)`
+/// makes of a paid object before it moves, each filter once in the order read
+/// (CR 400.7j, 608.2h).
+pub(crate) fn paid_cond(b: &Body) -> Option<(u8, Vec<Filter>)> {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.paid_cond

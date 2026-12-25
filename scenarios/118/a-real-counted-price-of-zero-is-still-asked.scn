@@ -1,0 +1,65 @@
+# CR 118.12a, 118.5: with no card in hand the counted price (Oracle id
+# 983a2a50-3634-4783-8576-30916c3d0818) is zero. A price of zero is paid by
+# choosing to pay it: p1, with no mana, is asked, says no and loses the spell,
+# then is asked for a second one, says yes and keeps it.
+scenario a-real-counted-price-of-zero-is-still-asked
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Toll Rune" oracle 983a2a50-3634-4783-8576-30916c3d0818
+
+[setup]
+card p1 hand "Ash Bear" as @bear1
+card p1 hand "Ash Bear" as @bear2
+mana p1 {G}{G}{G}{G}
+card p2 hand "Toll Rune" as @toll1
+card p3 hand "Toll Rune" as @toll2
+mana p2 {U}{U}{U}
+mana p3 {U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear1
+p1 pass
+p2 cast @toll1 target @bear1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @bear1 graveyard
+
+[actions]
+p1 cast @bear2
+p1 pass
+p2 pass
+p3 cast @toll2 target @bear2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+pool p1 0
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @bear2 stack

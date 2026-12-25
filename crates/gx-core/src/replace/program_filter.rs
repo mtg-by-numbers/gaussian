@@ -73,6 +73,10 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
     {
         return entering_ok(g, prog, ch, (f, &fx), (ev, staged));
     }
+    // CR 122.6, 614.12: counters a permanent enters with are put on it.
+    if let Some(ok) = super::put_counters::entering_ok(g, prog, ch, (f, &fx), (ev, staged)) {
+        return ok;
+    }
     match affected(ev) {
         Affected::Obj(v) => object_ok(g, prog, ch, (f, &fx), v),
         _ => false,

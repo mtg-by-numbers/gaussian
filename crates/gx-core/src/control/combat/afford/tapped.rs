@@ -199,6 +199,7 @@ fn asks(code: u8, f: Option<&Filter>) -> Whose<'_> {
         cond::CONTROLS_AT_LEAST | cond::HOST_MATCHES | cond::SOURCE_MATCHES => Whose::passing(f),
         cond::SOURCE_ATTACKING
         | cond::CONTROLS_COMMANDER
+        | cond::DEVOTION_AT_LEAST
         | cond::LIFE_AT_LEAST
         | cond::LIFE_OVER_START
         | cond::HOST_CONTROLLER_MONARCH

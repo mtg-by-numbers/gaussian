@@ -44,7 +44,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, ViewId};
 
-use super::super::super::cast::paid_object;
+use super::super::super::cast::{paid_cost, paid_object};
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::super::{X_AT, targets};
 
@@ -114,6 +114,9 @@ pub(super) fn record_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     if p == gx_prog::spell_legs::BECAME {
         return Ok(());
     }
+    if p == gx_prog::spell_legs::MATCHES {
+        return write_tests(cx, f, ab, l, si);
+    }
     if p & gx_prog::spell_legs::OBJECT != 0 {
         // The number too: it stands if the creature has left (CR 608.2h).
         write(cx, f, si, p & !gx_prog::spell_legs::OBJECT)?;
@@ -126,6 +129,40 @@ pub(super) fn record_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return write_second(cx, f, si, (l.kind, p & !gx_prog::spell_legs::SECOND));
     }
     write(cx, f, si, p)
+}
+
+/// Writes which of the tests named for the leg `l` the object in `si` passes
+/// as it is paid, one bit for each [`RECORD_PAID`] leg with the code `MATCHES`,
+/// the first the lowest (CR 400.7j, 608.2h).
+fn write_tests<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+    l: &Leg,
+    si: usize,
+) -> Result<(), StepError> {
+    let want = u16::from(l.kind) << 8 | u16::from(gx_prog::spell_legs::MATCHES);
+    let at = f.at as usize;
+    let seat = cx.read(at + super::super::SEAT, 1) as u8;
+    let src = gx_state::store::ObjRef::from_u32(cx.read(at + super::super::OBJ, 4) as u32);
+    cx.pull(ViewId::Chars)?;
+    let mut x = 0;
+    let named = (ab.costs.iter()).filter(|r| r.kind == RECORD_PAID && r.n == want);
+    let first = usize::from(gx_state::mutant::on("paid-tests-swapped"));
+    for (bit, r) in named.enumerate() {
+        // Wrong engine: the two tests answer for each other.
+        let bit = bit ^ first;
+        x |= (paid_cost::paid_matches(cx, src, seat, &r.filter, si) as u16) << (bit & 15);
+    }
+    // Wrong: the paid object passes no test.
+    if gx_state::mutant::on("paid-tests-never-hold") {
+        x = 0;
+    }
+    // Wrong: it passes every test.
+    if gx_state::mutant::on("paid-tests-always-hold") {
+        x = 3;
+    }
+    write_x(cx, f, si, x)
 }
 
 /// Once leg `l` is paid: writes what the payment made of the object in `si`
@@ -299,6 +336,16 @@ fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     p: u8,
 ) -> Result<(), StepError> {
     let x = number(cx, si, swapped(p))?;
+    write_x(cx, f, si, x)
+}
+
+/// Writes `x`, read of the object in `si`, as the ability's X.
+fn write_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    si: usize,
+    x: u16,
+) -> Result<(), StepError> {
     let o = targets::stack_obj(cx, f);
     // A mana ability runs its effect in its own frame and never pushes a
     // stack object (CR 605.3b), so the frame's cost plan `x` carries the

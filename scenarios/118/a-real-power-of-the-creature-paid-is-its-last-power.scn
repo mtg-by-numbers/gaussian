@@ -1,0 +1,52 @@
+# CR 118.12, 608.2h: as it attacks, a creature may take another of its
+# controller's (Oracle id 008a11c1-d283-49fe-abd7-ff4fe8b1fe79) for counters
+# equal to that one's power. A 6/4 with two +1/+1 counters gives eight: its power
+# as it last was, not the six its card has in the graveyard.
+scenario a-real-power-of-the-creature-paid-is-its-last-power
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost trigger oracle multiplayer
+def "Moss Hulk" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Hill Prowler" oracle 008a11c1-d283-49fe-abd7-ff4fe8b1fe79
+
+[setup]
+card p1 battlefield "Hill Prowler" as @it
+card p1 battlefield "Moss Hulk" as @hulk counter +1/+1 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @it p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @hulk
+not-offered choose @it
+offered choose done
+
+[actions]
+p1 choose @hulk
+
+[expect]
+zone @hulk graveyard
+counter @it +1/+1 8
+decision p1 priority attackers

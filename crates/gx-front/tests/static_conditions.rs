@@ -201,6 +201,31 @@ fn at_most_so_many_cards_in_hand() {
     assert!(cond(&compare(&theirs, "LessOrEqual", 1), PUMP).is_err());
 }
 
+/// CR 700.5, 611.3a: "devotion less than five" is the negation of at least five,
+/// over the named colours; another seat's permanents refuse.
+#[test]
+fn devotion_less_than_a_number() {
+    let count = |who: &str| {
+        format!(
+            r#"{{"kind":"CountManaSymbols","args":{{"colors":["White","Green"],"objects":{{"kind":"Zone","args":{{"kind":"Permanent","scope":{{"Shared":"Battlefield"}},"filter":{{"kind":"ControlledBy","args":{{"kind":"One","args":{{"kind":"{who}"}}}}}}}}}}}}}}"#
+        )
+    };
+    let mine = count("AbilityController");
+    assert_eq!(
+        cond(&compare(&mine, "Less", 5), PUMP),
+        Ok(StaticCond::Not(Box::new(StaticCond::DevotionAtLeast(
+            0b1_0001, 5
+        ))))
+    );
+    assert_eq!(
+        cond(&compare(&mine, "GreaterOrEqual", 7), PUMP),
+        Ok(StaticCond::DevotionAtLeast(0b1_0001, 7))
+    );
+    assert!(cond(&compare(&count("ActivePlayer"), "Less", 5), PUMP).is_err());
+    // A bound the flag cannot hold refuses.
+    assert!(cond(&compare(&mine, "Less", 128), PUMP).is_err());
+}
+
 /// CR 119.1, 611.3a: "at most five life" is the negation of at least six life.
 #[test]
 fn at_most_so_much_life() {
