@@ -1,0 +1,75 @@
+# Four seats. p1 controls a real enchantment that gives face-down creatures you
+# control +0/+1 and draws whenever a permanent you control is turned face up,
+# two face-down creatures (one with morph), and one face-up creature. p2
+# controls two real creatures whose activated ability destroys target face-down
+# creature. Only face-down creatures get +0/+1 (2/3 vs 4/3); p2 destroys the
+# first face-down creature; p1 turns the morph creature face up to draw a card;
+# with no face-down creatures left, p2's second creature cannot activate
+# (CR 708.2, 611.3a, 115.1).
+scenario a-real-static-buffs-face-down-creatures-and-ability-destroys-only-face-down
+cites 708.2 611.3a
+source cr-rule 708.2
+seats 4
+format commander
+tag faces layers targeting oracle multiplayer
+def "Card A" oracle 7d0d7480-fddf-4841-bc2a-239e03f97f60
+def "Card B" oracle 7bca544e-08d8-4e83-aa30-c7201a649a66
+def "Card C" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Card D" oracle dfe51046-12db-4be8-a4b4-ffa6359cac15
+
+[setup]
+card p1 battlefield "Card A"
+card p1 battlefield "Card C" as @down face-down
+card p1 battlefield "Card D" as @flip face-down
+card p1 battlefield "Card C" as @up
+card p2 battlefield "Card B" as @hunter
+card p2 battlefield "Card B" as @hunter2
+mana p1 {3}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+face-down @down
+face-down @flip
+face-up @up
+power @down 2
+toughness @down 3
+power @flip 2
+toughness @flip 3
+power @up 4
+toughness @up 3
+offered activate @hunter
+count p1 hand 0
+
+[actions]
+p2 activate @hunter target @down
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @down graveyard
+zone @hunter graveyard
+zone @up battlefield
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 play @flip up
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @flip
+power @flip 2
+toughness @flip 2
+count p1 hand 1
+not-offered activate @hunter2

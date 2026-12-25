@@ -198,6 +198,7 @@ fn self_read(f: &IrFilter) -> bool {
         | IrFilter::Controller(_)
         | IrFilter::Owner(_)
         | IrFilter::Tapped
+        | IrFilter::FaceDown
         | IrFilter::Attacking
         | IrFilter::Token
         | IrFilter::Permanent

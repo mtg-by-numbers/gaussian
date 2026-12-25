@@ -27,7 +27,7 @@ use crate::derive::{self, DeriveError, Refresh};
 
 use super::{
     ABILITY_RECORD, ID, Layout, NIL, TrigEntry, ZoneClass, bucket, condition, entry_bytes,
-    entry_of, flags, program_entry, put_u16, stack_rows, stub, u16_at, zq_of_row,
+    entry_from, entry_of, flags, program_entry, put_u16, stack_rows, stub, u16_at, zq_of_row,
 };
 
 /// `Program::trigger_zone` of a trigger that works from its owner's
@@ -116,6 +116,28 @@ impl Build<'_> {
         }
     }
 
+    /// The `row` of once-each-turn entry `e` of slot `si`: how many entries of the same ability the
+    /// slot has already, or [`NIL`] for the first. Two effects may each give an object one ability, and
+    /// each instance has a use of its own (CR 113.2c).
+    fn instance(&self, e: &TrigEntry, si: usize) -> u16 {
+        // Engine point (CR 113.2c): the instances are one ability.
+        if gx_state::mutant::on("like-instances-share-a-limit") {
+            return NIL;
+        }
+        let mut n = 0;
+        let mut i = u16_at(self.buf, self.lay.by_object() + 2 * si);
+        while i != NIL {
+            let at = TrigEntry::SIZE * usize::from(i);
+            let o = self.buf.get(at..at + TrigEntry::SIZE).map(entry_from);
+            n +=
+                u16::from(o.is_some_and(|o| {
+                    (o.source, o.ability, o.kind) == (e.source, e.ability, e.kind)
+                }));
+            i = u16_at(self.buf, self.lay.next() + 2 * usize::from(i));
+        }
+        if n == 0 { NIL } else { n }
+    }
+
     /// Adds `e` (zone-move classes `zq`) for slot `slot`, or none.
     fn add(&mut self, e: &TrigEntry, zq: u16, slot: Option<usize>) -> Result<(), DeriveError> {
         if self.n >= self.lay.e {
@@ -190,6 +212,9 @@ fn add_trigger(
     let (mut e, zq) = program_entry(t, src);
     if prog.trigger_batch(t.effect.routine) {
         e.flags |= flags::BATCH;
+    }
+    if e.flags & flags::ONCE_EACH_TURN != 0 {
+        e.row = b.instance(&e, si);
     }
     twins::add_row(b, t, &e, zq, Some(si))
 }

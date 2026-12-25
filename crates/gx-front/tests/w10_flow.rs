@@ -198,12 +198,42 @@ fn a_source_test_on_a_to_graveyard_trigger_refuses() {
     );
 }
 
-/// A body instruction of another kind keeps today's refusal.
+/// A body instruction of a kind that no lane lowers is refused by its name.
 #[test]
 fn other_instructions_keep_todays_refusal() {
     let a = json(
         r#"{"kind":"Spell","args":{"announcement":{"modes":null,"targets":[]},
+            "body":{"instructions":[{"kind":"Repeatable","args":{}}]}}}"#,
+    );
+    assert_eq!(refusal(ability::ability(&a)), "Instruction::Repeatable");
+}
+
+/// CR 608.2c: "for each of them" needs a name for the object each pass is about: a loop without
+/// one is refused.
+#[test]
+fn a_loop_over_objects_without_a_binding_refuses() {
+    let a = json(
+        r#"{"kind":"Spell","args":{"announcement":{"modes":null,"targets":[]},
             "body":{"instructions":[{"kind":"ForEachObject","args":{}}]}}}"#,
     );
-    assert_eq!(refusal(ability::ability(&a)), "Instruction::ForEachObject");
+    assert_eq!(refusal(ability::ability(&a)), "shape:for each binding");
+}
+
+/// CR 607.2a, 607.3: "the exiled card" is the linked set, asked for as the one at index 0 of it
+/// and read as each card of it. Another index would be one card of several: refused.
+#[test]
+fn the_exiled_card_is_the_linked_set_at_index_zero_only() {
+    let moved = |index: u8| {
+        json(&format!(
+            r#"{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[]}},
+            "body":{{"instructions":[{{"kind":"Effect","args":{{"result":4294967295,"operation":
+            {{"kind":"Move","args":{{"destination":{{"OwnersHand":{{}}}},"objects":{{"kind":"InZone",
+            "args":{{"zone":"Exile","objects":{{"kind":"One","args":{{"kind":"Query","args":
+            {{"index":{index},"objects":{{"kind":"Zone","args":{{"kind":"Card","scope":{{"Shared":"Exile"}},
+            "filter":{{"kind":"ExiledWith","args":{{"kind":"Source"}}}}}}}}}}}}}}}}}}}}}}}}}}]}}}}}}"#
+        ))
+    };
+    let lowered = format!("{:?}", ability::ability(&moved(0)).expect("the linked set"));
+    assert!(lowered.contains("ExiledWith"), "{lowered}");
+    assert_eq!(refusal(ability::ability(&moved(1))), "ObjectSet::InZone");
 }

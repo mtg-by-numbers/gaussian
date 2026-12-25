@@ -175,6 +175,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-pilot-prevents-damage-only-while-an-artifact-creature-you-control-attacks"],
     ),
     (
+        M::ReplCondGateIgnored,
+        &["614.10", "611.3a"],
+        &["a-real-hellbent-skip-upkeep-skips-only-with-an-empty-hand"],
+    ),
+    (
         M::ReplRecipientsSplit,
         &["614.5"],
         &[

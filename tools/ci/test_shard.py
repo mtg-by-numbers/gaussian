@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -162,6 +163,37 @@ class Only(unittest.TestCase):
 
 
 BENCH_PLAN_LIMIT = 1500  # estimated wall seconds of a shard: 25 of the job's 30 minutes
+
+
+class MainOnly(unittest.TestCase):
+    def test_every_target_runs_once_for_any_count(self):
+        for k in range(1, 9):
+            got = [t for i in range(1, k + 1) for t in shard.main_only(i, k)]
+            self.assertEqual(sorted(got), sorted(shard.MAIN_ONLY), k)
+
+    def test_the_last_shards_come_first(self):
+        self.assertEqual(shard.main_only(4, 4, ["a", "b", "c"]), ["a"])
+        self.assertEqual(shard.main_only(1, 4, ["a", "b", "c"]), [])
+
+    def test_only_the_run_on_main_names_them(self):
+        rc, out = run_main(["test", "4/4"])
+        self.assertEqual((rc, [t for t in shard.MAIN_ONLY if t in out]), (0, []))
+        rc, out = run_main(["test", "4/4", "--main"])
+        self.assertEqual((rc, out.splitlines()[-1]), (0, shard.MAIN_ONLY[0]))
+        with open(os.path.join(shard.ROOT, "tools", "gate.sh")) as fh:
+            calls = [ln for ln in fh if "shard.py test" in ln]
+        self.assertEqual(["--main" in ln for ln in calls], [False, False, True])
+
+    def test_each_is_a_manual_shard_of_its_crate(self):
+        for t in shard.MAIN_ONLY:
+            crate, name = t[2:].split(":")
+            stem, letter = name.rsplit("_", 1)
+            with open(os.path.join(shard.ROOT, crate, "BUILD.bazel")) as fh:
+                build = fh.read()
+            letters = re.search(r'"%s": \[([^]]*)\]' % stem, build).group(1)
+            self.assertIn('"%s"' % letter, letters)
+            self.assertEqual(len(re.findall(r'"', letters)) // 2, len(shard.MAIN_ONLY))
+            self.assertRegex(build, r'manual = \[[^]]*"%s"' % stem)
 
 
 class Bench(unittest.TestCase):

@@ -173,6 +173,7 @@ gx_tests(
         "oracle_face",
         "proliferate_mutants",
         "owed_moves_dirty",
+        "payment_truth",
         "sagas_mutants",
         "stand_in_names",
         "becomes_mutant",
@@ -267,6 +268,7 @@ gx_tests(
         "oracle_face",
         "proliferate_mutants",
         "owed_moves_dirty",
+        "payment_truth",
         "sagas_mutants",
         "stand_in_names",
         "becomes_mutant",
@@ -336,11 +338,17 @@ gx_tests(
     # `template` took 197 s of 300 s on a busy machine: its three slowest checks are a target of their own.
     # `proof` has one target per proof template.
     shards = {
+        "payment_truth": ["a", "b"],
         "proof": ["a", "b", "c"],
         "template": ["a"],
     },
+    # The payment check's full deal: only in the 2-hourly run on main (docs/hld/16-scenarios.md).
+    manual = ["payment_truth"],
     shard_cpus = {
         "corpus": 4,
+        "payment_truth": 4,
+        "payment_truth_a": 4,
+        "payment_truth_b": 4,
         "proof": 2,
         "proof_a": 2,
         "proof_b": 2,
@@ -401,6 +409,7 @@ gx_tests(
         "mutant_moves_dirty": LEDGER_DATA,
         "oracle_face": LEDGER_DATA,
         "owed_moves_dirty": LEDGER_DATA,
+        "payment_truth": ["//:cr_ids"] + glob(["tests/payment_truth/*.txt"]),
         "proliferate_mutants": LEDGER_DATA,
         "revfix_b1_mutants": LEDGER_DATA,
         "sagas_mutants": LEDGER_DATA,

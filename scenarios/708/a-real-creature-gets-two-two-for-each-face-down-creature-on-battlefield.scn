@@ -1,0 +1,55 @@
+# Four seats. p1 controls a real 2/2 creature with morph that gets +2/+2 for
+# each face-down creature on the battlefield, a second copy face down on the
+# battlefield, and a third copy in hand; p2 controls a face-up creature. With
+# one face-down creature on the battlefield the counter creature is 4/4; casting
+# the third copy face down via morph raises it to 6/6; turning the first copy
+# face up for its morph cost drops it back to 4/4 (CR 708.2, 702.37a).
+scenario a-real-creature-gets-two-two-for-each-face-down-creature-on-battlefield
+cites 708.2
+source cr-rule 708.2
+seats 4
+format commander
+tag faces layers oracle multiplayer
+def "Card A" oracle dfe51046-12db-4be8-a4b4-ffa6359cac15
+def "Card B" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Card A" as @counter
+card p1 battlefield "Card A" as @down face-down
+card p1 hand "Card A" as @morph
+card p2 battlefield "Card B" as @up
+mana p1 {6}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+face-down @down
+face-up @up
+power @counter 4
+toughness @counter 4
+
+[actions]
+p1 cast @morph as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @morph battlefield
+face-down @morph
+power @counter 6
+toughness @counter 6
+playable @down up
+
+[actions]
+p1 play @down up
+
+[expect]
+face-up @down
+power @counter 4
+toughness @counter 4

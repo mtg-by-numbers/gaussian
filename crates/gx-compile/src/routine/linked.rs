@@ -18,6 +18,7 @@ use std::cell::Cell;
 
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
+use gx_ir::cost::CostPart;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_ir::library::{Chosen, Library};
@@ -131,6 +132,40 @@ pub(crate) fn face(c: &Card) -> Face {
         link: FACE.replace(card_link(c.abilities.iter())),
         _partner: partner::hold(c),
     }
+}
+
+/// Refuses a face that reads "the exiled card" (CR 607.2a) and exiles a permanent or a card in
+/// hand to pay a cost as an ability resolves: only the exile of a target writes the link
+/// ([`write`]), so the reader would find nothing.
+pub(crate) fn unwritten(c: &Card) -> Result<(), Refusal> {
+    let exiles = |p: &CostPart| {
+        matches!(
+            p,
+            CostPart::Move {
+                set: ObjSet::Zone {
+                    zone: Zone::Battlefield | Zone::Hand,
+                    ..
+                },
+                to: Destination::Exile,
+                ..
+            }
+        )
+    };
+    let paid = |e: &&Effect| match e {
+        Effect::Pay(x) | Effect::PayMust(x) => x.cost.parts.iter().any(exiles),
+        Effect::PayBy(x) => x.pay.cost.parts.iter().any(exiles),
+        _ => false,
+    };
+    let body = |a: &Ability| match a {
+        Ability::Spell(b)
+        | Ability::Activated { body: b, .. }
+        | Ability::Triggered { body: b, .. } => crate::walk::all(&b.effects).iter().any(paid),
+        _ => false,
+    };
+    if face_link().is_some() && c.abilities.iter().any(body) {
+        return Err("engine:linked exile of a payment".into());
+    }
+    Ok(())
 }
 
 /// The link of the face currently being compiled, when it holds a reader.

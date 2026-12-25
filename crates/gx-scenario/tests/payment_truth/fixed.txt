@@ -1,0 +1,57 @@
+# ISSUE yes|no BOARD: the smallest boards of the payment bugs so far, open and closed.
+#
+# yes: the play can be paid for, by the rules; no: it cannot. `payment_truth/board.rs` says how a
+# board is written. An open bug's board stands in known.txt too, until it is cured. A bug whose
+# board needs more than cards.txt can say has a scenario instead.
+4455 yes cast be8d3788 life 20 : 05d24b0c 0a356d04 b34bb2dc
+4455 no cast be8d3788 life 20 : 0a356d04 b34bb2dc
+6245 yes cast 3a48541a life 20 : 56719f6a 56719f6a a7e7cacf
+6245 yes cast 45baa5d1 life 20 : 56719f6a 56719f6a a7e7cacf
+6408 no cast 04683bd7 life 20 : 27eef5c1 5e2736e6 b34bb2dc
+6408 yes cast 3a48541a life 20 : 27eef5c1 5e2736e6 b34bb2dc
+6408 yes cast 45baa5d1 life 20 : 56719f6a 56719f6a 9e7ade56
+6408 yes cast 4a6e367c life 20 : 9a02a9a7 9e7ade56
+6408 yes cast dd0da475 life 20 : 56719f6a 9e7ade56 d19567ac
+6410 yes cast 713332c1 life 20 : 043f869d 68954295
+6454 yes cast 1f6bff6c life 20 : 2fda4fe7 9a02a9a7
+6529 yes cast 08ae9f91 life 20 : 667c5676 68954295
+6529 no cast 1be478ee life 20 : 667c5676 68954295
+6734 yes cast 4aab6794 life 20 : 4d18bcba 5e2736e6 ec49dfcf
+6734 yes cast 68954295 life 20 : 0a356d04 152e7e91 ec49dfcf
+6734 yes cast 68954295 life 20 : 5e2736e6 5e2736e6 ec49dfcf
+6734 yes cast 68954295 life 20 : 5e2736e6 ec49dfcf
+6746 yes cast 4aab6794 life 20 : 0b9a4e06 152e7e91 ec49dfcf
+6746 yes cast 4aab6794 life 20 : 24472823 5e2736e6
+6746 yes cast 4aab6794 life 20 : 3b9bcf88
+6746 yes cast 4aab6794 life 20 yard 1 : 9a39ca64 c97361b5
+6753 yes cast 0994d596 life 20 : 14c8f55d 4d18bcba bdeb440d
+6757 no cast 08ae9f91 life 20 : 4d18bcba 68954295
+6757 yes cast a382165d life 20 pool C : 4d18bcba 68954295 b34bb2dc
+6761 no cast a9e33138 life 3 : 23467047 23467047 56719f6a a3fb7228
+6761 yes cast a9e33138 life 8 : 23467047 23467047 56719f6a a3fb7228
+6767 yes pay use a5e3ca74 life 20 pool B : 27eef5c1
+6782 yes cast 713332c1 life 20 : 35922a30 b34bb2dc
+6793 yes cast 67a52a74 life 20 : 667c5676 667c5676
+6793 yes cast bdeb440d life 20 : 667c5676 667c5676
+6921 yes cast da587161 life 20 : 1436dd81 a3fb7228 b34bb2dc
+6923 yes cast 04683bd7 life 20 : 152e7e91 73a9122c b34bb2dc
+6923 yes cast 04683bd7 life 20 : 1861e642 73a9122c b34bb2dc
+6991 yes cast 0994d596 life 20 : 1436dd81 af0ad159
+7066 no cast a9e33138 life 2 : 05d24b0c 05d24b0c 05d24b0c 56719f6a a3fb7228
+7458 yes cast 04be1e69 life 20 : 826e6a6f
+7458 yes cast 04be1e69 life 20 : c0d20e66
+7458 yes cast 04be1e69 life 20 : d33c3fbb
+7458 yes cast 0994d596 life 20 : b34bb2dc c0d20e66
+7467 yes cast 6d1f8073 life 2 : af0ad159 b34bb2dc
+7467 yes cast 6d1f8073 life 2 : af0ad159 c0d20e66
+7474 yes use 03fe19bb life 20 : 14c8f55d 2e5e0abd 8d02b297
+7474 no use 03fe19bb life 20 : 2e5e0abd 8d02b297
+7475 no pay use a5e3ca74 life 3 pool B : 23467047
+7490 yes use b816b3cc life 20 : 14c8f55d 6223b1c0 e05c6c80
+7490 no use b816b3cc life 20 : 6223b1c0 e05c6c80
+7501 yes cast 547ab16c life 20 : 0ee14128 32e5339e 826e6a6f
+7501 yes cast 1f6bff6c life 20 : 0ee14128 1861e642 826e6a6f 8d02b297
+7502 yes cast d40ea3d9 life 20 : 05d24b0c 05d24b0c 05d24b0c 05d24b0c 05d24b0c 498ec48f
+7508 yes cast d40ea3d9 life 20 : 05d24b0c 05d24b0c 05d24b0c 498ec48f af0ad159
+7508 yes cast 66442396 life 1 : 56719f6a af0ad159
+7508 no cast cc7dcb89 dear life 20 : af0ad159

@@ -2,8 +2,9 @@
 //! `gx-scenario::run::engine::mutant::compile_type_edits`: wrong compiles of an effect that
 //! takes a card type, a supertype or a subtype away, that adds or sets artifact types, and
 //! that switches power and toughness (CR 205.1a, 205.1b, 205.4b, 613.4d), each a branch behind
-//! `toggle::on("name")` in `gx-compile` ([`toggle`] names it), and one engine point ([`POINTS`]):
-//! what is no Equipment any more stays attached (CR 301.5c, 704.5p).
+//! `toggle::on("name")` in `gx-compile` ([`toggle`] names it), and two engine points ([`POINTS`]):
+//! what is no Equipment any more stays attached (CR 301.5c, 704.5p), and what is no Aura any more
+//! is put into the graveyard as one (CR 704.5m).
 
 group! {
     CompileTypeEdits;
@@ -21,10 +22,16 @@ group! {
     NothingSwitched,
     /// An Equipment that an effect made something else stays on its creature (wrong, CR 704.5p).
     FormerEquipmentStays,
+    /// An Aura that an effect made something else is put into the graveyard once it is an
+    /// enchantment again (wrong, CR 205.1a, 704.5m).
+    FormerAuraIsAnAura,
 }
 
 /// The `gx_state::mutant::on` name of the engine point.
-pub const POINTS: &[(M, &str)] = &[(M::FormerEquipmentStays, "former-equipment-stays-attached")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::FormerEquipmentStays, "former-equipment-stays-attached"),
+    (M::FormerAuraIsAnAura, "former-aura-is-an-aura"),
+];
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -67,6 +74,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["704.5p"],
         &["a-real-aura-makes-an-equipment-a-treasure-and-nothing-else"],
     ),
+    (
+        M::FormerAuraIsAnAura,
+        &["704.5m"],
+        &["a-real-aura-that-became-a-treasure-stays-when-it-is-an-enchantment-again"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -78,6 +90,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SetSubtypeAdds, "gx-compile::cda"),
     (M::NothingSwitched, "gx-compile::cda"),
     (M::FormerEquipmentStays, "gx-view::sba_cand"),
+    (M::FormerAuraIsAnAura, "gx-view::sba_cand"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -89,6 +102,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::AddedSubtypeReplaces => Some("other-kind-add-replaces"),
         M::SetSubtypeAdds => Some("other-kind-set-adds"),
         M::NothingSwitched => Some("switch-dropped"),
-        M::FormerEquipmentStays => None,
+        M::FormerEquipmentStays | M::FormerAuraIsAnAura => None,
     }
 }
