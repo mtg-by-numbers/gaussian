@@ -11,6 +11,7 @@
 //! | its event names target `i` ("when that creature dies") | `LINK rSrc, #LINK`, then `DELAY #part, #PROGRAM, #key` with `NAMED` |
 //! | its body holds `Created(_)` or `Moved(k)` | `DELAY #part, #PROGRAM, #(key \| held(reg))` over the existing set register |
 //! | its body holds `One(Target(i))` | `SET_OP sR, sR, #0`; `SET_ADD sR, rSrc, #0`; `DELAY #part, #PROGRAM, #(key \| held(R))` |
+//! | its body holds a `Union` of targets, the source and the event's object | the same, one `SET_ADD` each |
 //! | its body holds `One(TargetBecame(i))`, `One(Returned(k))` or `One(EventDestination)` | the same, over the register the move left (`FOLLOW` for the event's new object) |
 //! | its body holds `One(Paid(k))` | the same, over `ctx.event_a`, where the cost's `RECORD_PAID` leg wrote what the payment made (`layout::paid`; CR 400.7j) |
 //! | it keeps a player (`d.player`) | the player into a register `rP` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| player(rP))` |
@@ -175,8 +176,43 @@ fn held_set(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<Op
         Some(ObjSet::One(ObjRef::EventSubject)) if t.trigger && !t.batched => {
             Some(event_subject_held(c, t)?)
         }
+        Some(ObjSet::Union(xs)) if !t.batched => Some(union_held(xs, c, t)?),
         Some(_) => return Err("engine:held set".into()),
     })
+}
+
+/// The set of several single objects a delayed trigger holds (CR 603.7c): the
+/// source, targets and the event's object, each as it is now. A target not
+/// chosen or gone adds nothing (CR 608.2b).
+fn union_held(xs: &[ObjSet], c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let reg = super::sacrifice::free_set(t, "delay")?;
+    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    // Wrong engine (scenario mutant): the trigger holds the first object only.
+    let n = if crate::toggle::on("held-union-first-only") {
+        1
+    } else {
+        xs.len()
+    };
+    for x in xs.iter().take(n) {
+        match x {
+            ObjSet::One(ObjRef::Source) => {
+                t.lines.push(format!("SET_ADD s{reg}, ctx.self, #0"));
+            }
+            ObjSet::One(ObjRef::Target(i)) => {
+                c.targets = c.targets.max(*i + 1);
+                let src = t.copy(*i);
+                t.lines.push(format!("SET_ADD s{reg}, r{src}, #0"));
+            }
+            ObjSet::One(ObjRef::EventSubject) if t.trigger => {
+                super::evmember::each(c, t, |_, t, m| {
+                    t.lines.push(format!("SET_ADD s{reg}, {m}, #0"));
+                    Ok(())
+                })?;
+            }
+            _ => return Err("engine:held set".into()),
+        }
+    }
+    Ok(reg)
 }
 
 pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
