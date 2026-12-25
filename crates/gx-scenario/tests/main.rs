@@ -114,6 +114,7 @@ files! {
     template_token_zone = "template_token_zone.rs",
     template_tokens_fly = "template_tokens_fly.rs",
     trig_faces = "trig_faces.rs",
+    trials = "trials.rs",
     trigger_round_mutant = "trigger_round_mutant.rs",
     until_return_id = "until_return_id.rs",
     vizier = "vizier.rs",
