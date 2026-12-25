@@ -248,7 +248,7 @@ pub(super) fn step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // permanents untap, so what it had taken untaps with its own controller's. Engine point:
     // wrong, it lasts until the next check, in the upkeep.
     if crate::control::phasing::untap(cx)? && !gx_state::mutant::on("phasing-ends-effects-late") {
-        super::end_durations(cx, f, gx_view::ce::Point::Check)?;
+        super::ends::end_all(cx, f)?;
     }
     // CR 703.4b, 732.2: day and night, after phasing and before untapping.
     crate::control::daynight::untap(cx, f)?;

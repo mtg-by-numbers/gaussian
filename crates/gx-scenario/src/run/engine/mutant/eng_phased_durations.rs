@@ -10,6 +10,9 @@ group! {
     /// Such an effect ends at the next check, in the upkeep, and not before the permanents
     /// untap (CR 702.26f, 502.3).
     EndsAfterTheUntap,
+    /// What ends because such an effect ended waits for the next check, after the permanents
+    /// untap (CR 611.2b, 502.3).
+    EndsOneLink,
     /// What lasts until a permanent leaves, a copy and a suspected creature among it, ends as
     /// that phases out too (CR 702.26d).
     PhasingEndsWhatStays,
@@ -26,6 +29,7 @@ group! {
 const TOOK: &str = "a-real-control-effect-ends-as-its-source-phases-out";
 const BOTH: &str = "a-real-control-effect-ends-as-its-source-and-what-it-took-phase-out";
 const UNTAP: &str = "a-real-control-effect-ends-in-the-untap-step-its-source-phases-out-in";
+const CHAIN: &str = "control-that-hangs-on-control-ends-before-the-permanents-untap";
 const TAPPED: &str = "a-real-effect-ends-as-its-tapped-source-phases-out";
 const COUNTER: &str = "a-real-effect-ends-as-the-creature-whose-counter-it-tracks-phases-out";
 const LEAVES: &str = "a-real-effect-until-its-source-leaves-outlasts-its-phasing";
@@ -40,6 +44,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const POINTS: &[(M, &str)] = &[
     (M::SourceSeesPhasedOut, "while-source-sees-phased-out"),
     (M::EndsAfterTheUntap, "phasing-ends-effects-late"),
+    (M::EndsOneLink, "phasing-ends-one-link"),
     (M::PhasingEndsWhatStays, "phasing-ends-what-stays"),
     (M::PhasingEndsRingBearer, "phasing-ends-ring-bearer"),
 ];
@@ -51,7 +56,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.26f"],
         &[TOOK, BOTH, UNTAP, TAPPED, COUNTER],
     ),
-    (M::EndsAfterTheUntap, &["702.26f"], &[UNTAP]),
+    (M::EndsAfterTheUntap, &["702.26f"], &[UNTAP, CHAIN]),
+    (M::EndsOneLink, &["702.26f"], &[CHAIN]),
     (
         M::PhasingEndsWhatStays,
         &["702.26d"],
@@ -66,6 +72,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::SourceSeesPhasedOut, "gx-view::ce::durations"),
     (M::EndsAfterTheUntap, "gx-core::control::step::untap"),
+    (M::EndsOneLink, "gx-core::control::step::ends"),
     (M::PhasingEndsWhatStays, "gx-view::ce::durations"),
     (M::PhasingEndsRingBearer, "gx-core::control::step::ends"),
     (M::UntilLeavesEndsToo, "gx-front::lower::effects"),
