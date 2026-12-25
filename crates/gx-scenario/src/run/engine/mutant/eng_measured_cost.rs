@@ -5,6 +5,9 @@
 //! `gx-core` behind `gx_state::mutant::on("name")` (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only.
 
+// Every wrong engine of this group breaks a measured reduction, so the names share it.
+#![allow(clippy::enum_variant_names)]
+
 group! {
     EngMeasuredCost;
     /// The measure takes nothing off (CR 601.2f).
