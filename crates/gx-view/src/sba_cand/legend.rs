@@ -47,6 +47,7 @@ pub fn group_probes() -> usize {
 
 /// Slot `si`'s legend key and whether it is a world permanent, from an
 /// already-decoded `ChEntry` (no second 56-byte decode).
+#[inline]
 pub(super) fn group_probe_with(
     f: &Facts<'_>,
     si: usize,

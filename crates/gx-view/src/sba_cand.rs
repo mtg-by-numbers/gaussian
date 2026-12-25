@@ -18,6 +18,7 @@ use crate::act_sets::{self, ActSets};
 use crate::chars;
 use crate::derive::{DeriveError, Facts, Program, Refresh, View, ViewId, seat_bit};
 use gx_state::event::facet::{self, FacetSet};
+use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, status};
 
@@ -225,7 +226,6 @@ fn obj_bits_off_bf(f: &Facts<'_>, prog: &dyn Program, s: &Slot) -> u32 {
 fn creature_bits(s: &Slot, e: &gx_state::store::d06_layers::ChEntry) -> u32 {
     // CR 702.12b: lethal and deathtouch damage destroy, which an
     // indestructible permanent ignores; 0 toughness is no destroy (704.5f).
-    let indestructible = chars::has(e, chars::kw::INDESTRUCTIBLE);
     let t = e.toughness;
     let mut b = 0u32;
     if t <= 0 {
@@ -233,8 +233,8 @@ fn creature_bits(s: &Slot, e: &gx_state::store::d06_layers::ChEntry) -> u32 {
         if !gx_state::mutant::on("zero-toughness-stays") {
             b |= 1 << obj::TOUGHNESS;
         }
-    } else if (!indestructible || overkill_point(s.damage, t))
-        && i32::from(s.damage) >= lethal_line(e.power, t)
+    } else if i32::from(s.damage) >= lethal_line(e.power, t)
+        && (!chars::has(e, chars::kw::INDESTRUCTIBLE) || overkill_point(s.damage, t))
         // Engine point (CR 704.5g): lethal damage destroys nothing.
         && !gx_state::mutant::on("lethal-damage-unread")
     {
@@ -244,19 +244,87 @@ fn creature_bits(s: &Slot, e: &gx_state::store::d06_layers::ChEntry) -> u32 {
     if s.status & status::DEATHTOUCHED != 0 {
         b |= 1 << obj::DEATHTOUCH_SEEN;
         // Engine point (CR 704.5h): a deathtouch mark destroys nothing.
-        if t > 0 && !indestructible && !gx_state::mutant::on("deathtouch-mark-unread") {
+        if t > 0
+            && !chars::has(e, chars::kw::INDESTRUCTIBLE)
+            && !gx_state::mutant::on("deathtouch-mark-unread")
+        {
             b |= 1 << obj::DEATHTOUCH;
         }
     }
     b
 }
 
+/// Program-level SBA feature flags hoisted once per refresh so per-slot checks
+/// pay no indirect vtable calls for absent mechanics.
+#[derive(Clone, Copy)]
+struct ProgFlags {
+    has_counter_limits: bool,
+    has_sagas: bool,
+    has_roles: bool,
+    has_start_engines: bool,
+}
+
+impl ProgFlags {
+    #[inline]
+    fn of(prog: &dyn Program) -> Self {
+        Self {
+            has_counter_limits: prog.has_counter_limits(),
+            has_sagas: prog.has_sagas(),
+            has_roles: prog.role_subtype() != 0,
+            has_start_engines: prog.has_start_engines(),
+        }
+    }
+}
+
+/// Counter and saga/attachment/role/engines checks for a battlefield permanent.
+#[inline]
+fn obj_bits_extra(
+    f: &Facts<'_>,
+    v: &View<'_>,
+    prog: &dyn Program,
+    flags: ProgFlags,
+    (si, s, types, has_counters): (usize, &Slot, u16, bool),
+    e: &gx_state::store::d06_layers::ChEntry,
+) -> u32 {
+    let mut b = 0u32;
+    // Engine point (CR 704.5q): +1/+1 and -1/-1 counters stay side by side.
+    if has_counters
+        && counters_of(f, s, counter::PLUS_ONE) > 0
+        && counters_of(f, s, counter::MINUS_ONE) > 0
+        && !gx_state::mutant::on("opposed-counters-stay")
+    {
+        b |= 1 << obj::COUNTERS;
+    }
+    // CR 704.5r: more counters of a kind than the card states it may carry.
+    if flags.has_counter_limits
+        && counter::over_limit(prog, v, (s, si), e, |k| counters_of(f, s, k)).is_some()
+    {
+        b |= 1 << obj::COUNTERS;
+    }
+    if flags.has_sagas && types & ty::ENCHANTMENT != 0 {
+        b |= saga::bit(f, v, prog, s, si, e);
+    }
+    let attached = s.attached != ObjRef::NONE.to_u32();
+    if attached || types & ty::ENCHANTMENT != 0 {
+        b |= attach::bits(f, v, prog, si, e);
+    }
+    if flags.has_roles && attached {
+        b |= role::bits(f, v, prog, si, s, e);
+    }
+    if flags.has_start_engines {
+        b |= seat::start_engines_bit(f, v, prog, s, si, e);
+    }
+    b
+}
+
 /// Object checks for a phased-in battlefield permanent with an already-decoded
 /// `ChEntry` (09 "Refresh": pure function of the store and `chars`).
+#[inline]
 fn obj_bits_bf(
     f: &Facts<'_>,
     v: &View<'_>,
     prog: &dyn Program,
+    flags: ProgFlags,
     (si, s): (usize, &Slot),
     e: &gx_state::store::d06_layers::ChEntry,
 ) -> u32 {
@@ -270,7 +338,10 @@ fn obj_bits_bf(
     if types & ty::CREATURE != 0 {
         b |= creature_bits(s, e);
     }
-    if types & ty::PLANESWALKER != 0 && counters_of(f, s, counter::LOYALTY) == 0 {
+    let has_counters = (s.counters_0 | s.counters_1 | s.counters_2) != 0
+        || usize::from(s.spill) < f.counter_spill.len();
+    if types & ty::PLANESWALKER != 0 && (!has_counters || counters_of(f, s, counter::LOYALTY) == 0)
+    {
         b |= 1 << obj::LOYALTY;
     }
     if types & ty::BATTLE != 0 {
@@ -278,30 +349,23 @@ fn obj_bits_bf(
     } else if battle::kept_protector_checked(s) {
         b |= battle::protector_bits(f, prog, s, e);
     }
-    // Engine point (CR 704.5q): +1/+1 and -1/-1 counters stay side by side.
-    if counters_of(f, s, counter::PLUS_ONE) > 0
-        && counters_of(f, s, counter::MINUS_ONE) > 0
-        && !gx_state::mutant::on("opposed-counters-stay")
-    {
-        b |= 1 << obj::COUNTERS;
-    }
-    // CR 704.5r: more counters of a kind than the card states it may carry.
-    if prog.has_counter_limits()
-        && counter::over_limit(prog, v, (s, si), e, |k| counters_of(f, s, k)).is_some()
-    {
-        b |= 1 << obj::COUNTERS;
-    }
-    if types & ty::ENCHANTMENT != 0 && prog.has_sagas() {
-        b |= saga::bit(f, v, prog, s, si, e);
-    }
-    b | attach::bits(f, v, prog, si, e)
-        | role::bits(f, v, prog, si, s, e)
-        | seat::start_engines_bit(f, v, prog, s, si, e)
+    b | obj_bits_extra(f, v, prog, flags, (si, s, types, has_counters), e)
 }
 
 /// The object checks other than 704.5j that slot `si` meets now, a bit per
 /// [`obj`] index (09 "Refresh": a pure function of the store and `chars`).
 pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u32 {
+    obj_bits_flags(f, v, prog, ProgFlags::of(prog), si)
+}
+
+#[inline]
+fn obj_bits_flags(
+    f: &Facts<'_>,
+    v: &View<'_>,
+    prog: &dyn Program,
+    flags: ProgFlags,
+    si: usize,
+) -> u32 {
     let Some(s) = f.slots.get(si) else {
         return 0;
     };
@@ -314,7 +378,7 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     let Some(e) = chars::get(v, si) else {
         return 0;
     };
-    obj_bits_bf(f, v, prog, (si, s), &e)
+    obj_bits_bf(f, v, prog, flags, (si, s), &e)
 }
 
 mod commander;
@@ -329,6 +393,7 @@ pub use legend::legend_key;
 use legend::*;
 mod world;
 
+#[inline]
 fn put_bit(set: &mut [u8], i: usize, on: bool) {
     if let Some(b) = set.get_mut(i / 8) {
         if on {
@@ -345,6 +410,7 @@ const PER_SLOT: u32 =
 
 /// Writes slot `si`'s bits of the [`PER_SLOT`] sets that are non-empty in
 /// `live` or turned on in `bits`, skipping all-zero sets.
+#[inline]
 fn put_slot(sc: &mut [u8], lay: Layout, si: usize, bits: u32, live: u32) {
     let mut m = (live | bits) & PER_SLOT;
     while m != 0 {
@@ -374,6 +440,8 @@ const OWED: usize = 2;
 struct ActPut<'a, 'p> {
     sets: Option<ActSets<'a>>,
     prog: &'p dyn Program,
+    /// Cached `chars::copies(v.ce_orders)` for the refresh.
+    copies: bool,
     /// A slot passed the activated-ability index space (a capacity stall).
     stall: bool,
 }
@@ -381,14 +449,16 @@ struct ActPut<'a, 'p> {
 /// Fast-classifies a phased-in battlefield permanent using its already-decoded
 /// `ChEntry` (no second 56-byte decode unless granted abilities or intrinsic
 /// basic-land mana require the full `act_sets::try_classify` path).
+#[inline]
 fn classify_with(
     f: &Facts<'_>,
     v: &View<'_>,
     prog: &dyn Program,
+    copies: bool,
     (si, s): (usize, &Slot),
     e: &gx_state::store::d06_layers::ChEntry,
 ) -> Result<Option<act_sets::Class>, DeriveError> {
-    let face = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si);
+    let face = chars::ability_face(prog, copies, s, v.chars, si);
     let mut m = [0u8; 3];
     if let Some((card, f_idx)) = face {
         for i in 0..act_sets::MAX_ABILITIES {
@@ -437,6 +507,7 @@ fn classify_with(
 impl ActPut<'_, '_> {
     /// Rewrites slot `si`'s membership, reusing an already-decoded `ChEntry`
     /// when available.
+    #[inline]
     fn put_with(
         &mut self,
         f: &Facts<'_>,
@@ -459,7 +530,7 @@ impl ActPut<'_, '_> {
             return;
         }
         let c = match entry {
-            Some(e) => classify_with(f, v, self.prog, (si, s), e),
+            Some(e) => classify_with(f, v, self.prog, self.copies, (si, s), e),
             None => act_sets::try_classify(f, v, self.prog, si),
         };
         self.stall |= c.is_err();
@@ -467,20 +538,27 @@ impl ActPut<'_, '_> {
         a.put_face_down(si, s.status & status::FACE_DOWN != 0);
     }
 
-    /// Rebuilds every battlefield permanent's membership from empty: off-field
-    /// slots classify as `None` and not face-down, so iterate the battlefield
-    /// segment directly instead of `0..S`.
-    fn rebuild(&mut self, f: &Facts<'_>, v: &View<'_>) {
-        if let Some(a) = self.sets.as_mut() {
-            a.clear();
-            for &raw in zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n)) {
-                let si = usize::from(raw);
-                let c = act_sets::try_classify(f, v, self.prog, si);
-                self.stall |= c.is_err();
-                a.add(si, c.ok().flatten());
-                a.add_face_down(si, act_sets::is_face_down(f, si));
-            }
-        }
+    /// Adds a battlefield slot `si` into empty sets during a full rebuild,
+    /// reusing an already-decoded `ChEntry` when available.
+    #[inline]
+    fn add_bf_with(
+        &mut self,
+        f: &Facts<'_>,
+        v: &View<'_>,
+        si: usize,
+        s: &Slot,
+        entry: Option<&gx_state::store::d06_layers::ChEntry>,
+    ) {
+        let Some(a) = self.sets.as_mut() else {
+            return;
+        };
+        let c = match entry {
+            Some(e) => classify_with(f, v, self.prog, self.copies, (si, s), e),
+            None => act_sets::try_classify(f, v, self.prog, si),
+        };
+        self.stall |= c.is_err();
+        a.add(si, c.ok().flatten());
+        a.add_face_down(si, s.status & status::FACE_DOWN != 0);
     }
 }
 
@@ -518,7 +596,7 @@ fn dirty_word_masks(
 /// updating its SBA bits, group flags, activation set, and attachment chain.
 #[inline]
 fn retest_slot(
-    (f, v, prog, lay): (&Facts<'_>, &View<'_>, &dyn Program, Layout),
+    (f, v, prog, flags, lay): (&Facts<'_>, &View<'_>, &dyn Program, ProgFlags, Layout),
     (sc, act, live): (&mut [u8], &mut ActPut<'_, '_>, &mut u32),
     (si, act_bit, lg_bit, wg_bit): (usize, bool, bool, bool),
     (grouped, world_live): (bool, bool),
@@ -528,7 +606,7 @@ fn retest_slot(
     let on_bf = slot.is_some_and(|s| s.zone != zone::NONE && on_battlefield(f, s));
     let entry = on_bf.then(|| chars::get(v, si)).flatten();
     let b = match (slot, entry.as_ref()) {
-        (Some(s), Some(e)) => obj_bits_bf(f, v, prog, (si, s), e),
+        (Some(s), Some(e)) => obj_bits_bf(f, v, prog, flags, (si, s), e),
         (Some(s), None) if s.zone != zone::NONE && !on_bf => obj_bits_off_bf(f, prog, s),
         _ => 0,
     };
@@ -550,13 +628,57 @@ fn retest_slot(
     }
     let mut tested = 1u32;
     // A changed host re-tests what is attached to it (704.5m to 704.5p, 704.5z).
-    for x in gx_state::event::emit::chain_of(f.slots, si) {
-        let xb = obj_bits(f, v, prog, x);
-        put_slot(sc, lay, x, xb, *live);
-        *live |= xb;
-        tested += 1;
+    if slot.is_some_and(|s| s.attach_head != 0) {
+        for x in gx_state::event::emit::chain_of(f.slots, si) {
+            let xb = obj_bits_flags(f, v, prog, flags, x);
+            put_slot(sc, lay, x, xb, *live);
+            *live |= xb;
+            tested += 1;
+        }
     }
     tested
+}
+
+/// Full rebuild of every slot's object SBA bits and activation sets, decoding
+/// each battlefield permanent's 56-byte `ChEntry` once.
+fn rebuild_full(
+    f: &Facts<'_>,
+    sc: &mut [u8],
+    v: &View<'_>,
+    (lay, prog, flags): (Layout, &dyn Program, ProgFlags),
+    act: &mut ActPut<'_, '_>,
+    live: &mut u32,
+) {
+    if let Some(a) = act.sets.as_mut() {
+        a.clear();
+    }
+    let bf = zone::battlefield(f.n);
+    for (si, s) in f.slots.iter().enumerate().take(f.slot_high) {
+        if s.zone == zone::NONE {
+            continue;
+        }
+        let in_bf = s.zone == bf;
+        let (mut m, entry) = if in_bf && s.status & status::PHASED_OUT == 0 {
+            let e = chars::get(v, si);
+            let m = e
+                .as_ref()
+                .map_or(0, |e| obj_bits_bf(f, v, prog, flags, (si, s), e));
+            (m, e)
+        } else {
+            (obj_bits_off_bf(f, prog, s), None)
+        };
+        if in_bf {
+            act.add_bf_with(f, v, si, s, entry.as_ref());
+        }
+        *live |= m;
+        while m != 0 {
+            let c = m.trailing_zeros() as usize;
+            m &= m - 1;
+            if let Some(set) = sc.get_mut(lay.obj(c)..lay.obj(c + 1)) {
+                put_bit(set, si, true);
+            }
+        }
+    }
 }
 
 /// Re-tests the slots that changed since the last refresh (09 "Incremental
@@ -570,7 +692,13 @@ fn retest_changed(
     dr: &mut gx_state::event::DerivedRegions<'_>,
     take: FacetSet,
     v: &View<'_>,
-    (lay, prog, act, live): (Layout, &dyn Program, &mut ActPut<'_, '_>, &mut u32),
+    (lay, prog, flags, act, live): (
+        Layout,
+        &dyn Program,
+        ProgFlags,
+        &mut ActPut<'_, '_>,
+        &mut u32,
+    ),
 ) -> (u32, bool, bool) {
     let (mut tested, mut legend, mut world) = (0u32, false, false);
     // While the 704.5k set holds a bit, any re-test may free it (the newest
@@ -579,7 +707,6 @@ fn retest_changed(
     // A slot can only have been in a group while the LEGEND summary bit says
     // the set is non-empty, so a game with no group pays nothing for (b).
     let grouped = *live & (1 << obj::LEGEND) != 0;
-    let has_roles = prog.role_subtype() != 0;
     let mut role_hosts = None;
     for k in 0..dr.slot_words() {
         let (mut m, a, lg, wg) = dirty_word_masks(dr, k);
@@ -587,20 +714,20 @@ fn retest_changed(
             let bit = m.trailing_zeros();
             let si = 64 * k + bit as usize;
             m &= m - 1;
-            let flags = (
+            let slot_flags = (
                 si,
                 a & (1 << bit) != 0,
                 lg & (1 << bit) != 0,
                 wg & (1 << bit) != 0,
             );
             tested += retest_slot(
-                (f, v, prog, lay),
+                (f, v, prog, flags, lay),
                 (sc, act, live),
-                flags,
+                slot_flags,
                 (grouped, world_live),
                 (&mut legend, &mut world),
             );
-            if has_roles {
+            if flags.has_roles {
                 tested += role::retest_siblings(f, sc, v, (lay, prog), si, live, &mut role_hosts);
             }
             dr.take_slot(si, take);
@@ -636,9 +763,11 @@ fn refresh_objects(
         ce_orders: &*r.parts.ce_orders,
     };
     let legend_at = lay.seat(SEAT_CHECKS);
+    let flags = ProgFlags::of(r.prog);
     let mut act = ActPut {
         sets: ActSets::new(&mut *r.parts.mana_potential, r.parts.n, s),
         prog: r.prog,
+        copies: chars::copies(v.ce_orders),
         stall: false,
     };
     let mut live = if r.full {
@@ -647,21 +776,14 @@ fn refresh_objects(
         read_summary(r.parts.sba_cand) & OBJ_BUILT
     };
     let (tested, legend, mut world) = if r.full {
-        let sc = &mut *r.parts.sba_cand;
-        // The sets are zero (`refresh` zeroed the whole region, 328-F18):
-        // only the checks a slot meets are written.
-        for si in 0..r.facts.slot_high {
-            let mut m = obj_bits(r.facts, &v, r.prog, si);
-            live |= m;
-            while m != 0 {
-                let c = m.trailing_zeros() as usize;
-                m &= m - 1;
-                if let Some(set) = sc.get_mut(lay.obj(c)..lay.obj(c + 1)) {
-                    put_bit(set, si, true);
-                }
-            }
-        }
-        act.rebuild(r.facts, &v);
+        rebuild_full(
+            r.facts,
+            r.parts.sba_cand,
+            &v,
+            (lay, r.prog, flags),
+            &mut act,
+            &mut live,
+        );
         for k in 0..r.parts.dr.slot_words() {
             r.parts.dr.take_chars_moved(k);
         }
@@ -675,7 +797,7 @@ fn refresh_objects(
             &mut r.parts.dr,
             take,
             &v,
-            (lay, r.prog, &mut act, &mut live),
+            (lay, r.prog, flags, &mut act, &mut live),
         );
         let sd = (seat_left_dirty, seat_desig_dirty);
         tested +=
