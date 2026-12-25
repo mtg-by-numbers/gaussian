@@ -20,6 +20,10 @@ group! {
     TokenWithoutAnAbilityForgotten,
     /// Nobody remembers how a token looked that a spell, a shield or a delayed trigger names (wrong, CR 608.2h, 609.7a).
     TokenLooksForgotten,
+    /// The next turn forgets a token that is gone though a delayed trigger still names it (wrong, CR 609.7a).
+    TokenForgottenNextTurn,
+    /// A token stays remembered once nothing names it, so no two rounds of a loop look the same (wrong, CR 104.4b).
+    TokenRememberedForNothing,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,6 +35,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CardThatStayedForgotten, "source-pick-forgets-a-card-that-stayed"),
     (M::TokenWithoutAnAbilityForgotten, "source-pick-forgets-a-token-without-an-ability"),
     (M::TokenLooksForgotten, "source-pick-remembers-no-token"),
+    (M::TokenForgottenNextTurn, "source-pick-forgets-a-token-next-turn"),
+    (M::TokenRememberedForNothing, "source-pick-remembers-a-token-nothing-names"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -87,6 +93,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-source-pick-offers-a-token-that-is-gone-and-that-a-delayed-trigger-names",
         ],
     ),
+    (
+        M::TokenForgottenNextTurn,
+        &["609.7a"],
+        &["a-real-source-pick-offers-a-token-that-a-delayed-trigger-names-on-the-next-turn"],
+    ),
+    (
+        M::TokenRememberedForNothing,
+        &["104.4b"],
+        &["a-mandatory-loop-of-tokens-is-a-draw-beside-a-choice-of-a-source"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -98,4 +114,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CardThatStayedForgotten, "gx-core::control"),
     (M::TokenWithoutAnAbilityForgotten, "gx-core::control"),
     (M::TokenLooksForgotten, "gx-core::act"),
+    (M::TokenForgottenNextTurn, "gx-core::control"),
+    (M::TokenRememberedForNothing, "gx-core::act"),
 ];

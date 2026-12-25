@@ -270,12 +270,12 @@ fn mark_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether something waiting to act names the object `raw`, so that a choice of a source of
 /// damage may offer it once it is gone (CR 609.7a).
-pub(crate) fn is_named<G: EmitStore + ?Sized>(
-    g: &mut G,
+pub(crate) fn is_named<B: ?Sized>(
+    r: &Regions<'_, B>,
     prog: &dyn gx_view::derive::Program,
     raw: u32,
 ) -> bool {
-    mixed::names(&mixed::Refs::new(&g.regions(), prog)).any(|n| n.is(raw))
+    mixed::names(&mixed::Refs::new(r, prog)).any(|n| n.is(raw))
 }
 
 /// The source of damage that the picked object `obj` stands for: one that is gone

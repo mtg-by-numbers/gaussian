@@ -2230,8 +2230,9 @@ per routine body:
   filter asks how it last looked (608.2h): from the last-known-information row an ability holds, else
   from two link rows of the token, `GONE_CARD` and `GONE_LOOKS`, which `act::gone_token` writes as it
   leaves. Only a program in which a player chooses a source has them (`rare::SOURCE_PICK`), so any
-  other game pays one bit test per batch. The turn sweep frees them once no delayed trigger names the
-  token. With fewer than two free rows none is written, any other record that finds the pool full takes
+  other game pays one bit test per batch. They are kept while something names the token, on later turns
+  too. The turn sweep frees the others, and so does `act::gone_token` before it writes more, so a loop
+  that uses up a token each time round is still seen as one (104.4b). With fewer than two free rows none is written, any other record that finds the pool full takes
   them, and the token is then no choice; the pool is as large as before. A save from before the rows
   loads and plays as it did, without that choice.
 - The routine's prologue reads the plan, never the body: `Plan::before` names the targets
