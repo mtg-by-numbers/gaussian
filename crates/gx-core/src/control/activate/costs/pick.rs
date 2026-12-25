@@ -8,9 +8,10 @@
 //! payment does each candidate ask for them again (CR 614.17b).
 
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::spell::{Leg, leg};
+use gx_prog::part::{Does, Part, To, flag};
+use gx_prog::spell::Leg;
 use gx_prog::spell_legs;
-use gx_state::event::{Event, EventKind, Regions};
+use gx_state::event::{EventKind, Regions};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -22,7 +23,7 @@ use super::super::super::combat::{SlotSet, members};
 use super::super::super::{Ctx, FrameKind, GameStore};
 use super::super::SLOT_WORDS;
 use super::outer::{self, Further};
-use super::{Outer, POOL_LEGS, moved, power_x, tap, yard};
+use super::{Outer, POOL_LEGS, event, tap, yard};
 
 /// Who pays: the activator, the source slot, whether the source is removed
 /// as "this" (no candidate for another leg, [`removes_self`]), and a slot to
@@ -35,6 +36,8 @@ struct FitCtx {
     fx: FilterCx,
     n: usize,
     exclude_me: bool,
+    /// The leg's entry.
+    p: Part,
     taps: bool,
     /// The spell whose payment tapped permanents for convoke or improvise,
     /// none of which a leg that gives its objects up may take (0: none,
@@ -100,18 +103,16 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.filter.reads_x() && !gx_state::mutant::on("cost-x-unread") {
         fx.x = cx.cost_x;
     }
-    let taps = tap::taps(l.kind);
+    let p = l.part();
+    let taps = p.taps();
     let watched = if taps {
         tap::cant_watched(cx, EventKind::Tap)
     } else {
-        gives_watched(cx, l.kind)
+        event::gives_watched(cx, l.kind)
     };
     let spent = if taps { 0 } else { tapped_to_pay(cx, l) };
     let further = around(cx, me, l);
-    let exclude_me = no_me
-        || matches!(l.kind, leg::SACRIFICE_OTHER)
-        || spell_legs::taps_power(l.kind)
-        || power_x::records(l.kind).is_some_and(|(_, other)| other);
+    let exclude_me = no_me || p.has(flag::OTHER);
     FitCtx {
         fx,
         n,
@@ -123,6 +124,7 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             || further.iter().any(Option::is_some),
         further,
         exclude_me,
+        p,
         taps,
         watched,
     }
@@ -137,10 +139,7 @@ fn tapped_to_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
 ) -> u32 {
-    if matches!(
-        l.kind,
-        spell_legs::BLIGHT | spell_legs::REMOVE_COUNTERS_FROM | spell_legs::BEHOLD
-    ) {
+    if matches!(l.part().does, Does::Put | Does::Take | Does::Show) {
         return 0;
     }
     let spell = crate::control::cast::convoke::spent::walk_owner(cx);
@@ -203,7 +202,7 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     fcx: &FitCtx,
     si: usize,
 ) -> bool {
-    if !in_place(&cx.g.regions(), l, who, fcx, si) {
+    if !in_place(&cx.g.regions(), who, fcx, si) {
         return false;
     }
     // CR 101.2, 614.17c: a replacement that keeps the permanent untapped makes
@@ -217,7 +216,7 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return false;
     }
-    if fcx.watched && !fcx.taps && cant_give(cx, (l.kind, l.n), si, who.0) {
+    if fcx.watched && !fcx.taps && event::cant_give(cx, (l.kind, l.n), si, who.0) {
         return false;
     }
     let prog = cx.env.derive.prog;
@@ -236,10 +235,10 @@ fn left_out<M>(r: &Regions<'_, M>, (_, me, _, gone, tapped): Who, fcx: &FitCtx, 
         || (fcx.spent != 0 && crate::control::cast::convoke::spent::has(r, fcx.spent, si))
 }
 
-/// Whether the object in `si` is where leg `l` takes its objects from, phased
+/// Whether the object in `si` is where the leg takes its objects from, phased
 /// in, untapped for a tap leg, and none of the slots `who` leaves out.
 #[inline(always)]
-fn in_place<M>(r: &Regions<'_, M>, l: &Leg, who: Who, fcx: &FitCtx, si: usize) -> bool {
+fn in_place<M>(r: &Regions<'_, M>, who: Who, fcx: &FitCtx, si: usize) -> bool {
     if fcx.leaves_out && left_out(r, who, fcx, si) {
         return false;
     }
@@ -257,12 +256,14 @@ fn in_place<M>(r: &Regions<'_, M>, l: &Leg, who: Who, fcx: &FitCtx, si: usize) -
             status::PHASED_OUT | status::TAPPED
         }
     // Engine point (CR 701.21a): wrong, a tapped permanent can't be sacrificed.
-    } else if sacrifices(l.kind) && gx_state::mutant::on("sacrifice-cost-needs-an-untapped-one") {
+    } else if fcx.p.to == To::Sacrificed
+        && gx_state::mutant::on("sacrifice-cost-needs-an-untapped-one")
+    {
         status::PHASED_OUT | status::TAPPED
     } else {
         status::PHASED_OUT
     };
-    s.status & barred == 0 && yard::in_zone(l.kind, s.zone, who.0, fcx.n)
+    s.status & barred == 0 && yard::takes_from(fcx.p, s.zone, who.0, fcx.n)
 }
 
 /// Whether the object in `si`, [`in_place`], is the payer's where the leg asks
@@ -294,11 +295,11 @@ fn window<M>(
     let (Some(s), Some(e)) = (r.slots.get(si), gx_view::chars::get(v, si)) else {
         return 0;
     };
-    if yard::controlled(l.kind, s.zone, fcx.n) && e.controller() != seat {
+    if yard::controlled(fcx.p, s.zone, fcx.n) && e.controller() != seat {
         return 0;
     }
     // CR 122.8, 602.2b: only a permanent holding the counters can pay.
-    if l.kind == spell_legs::REMOVE_COUNTERS_FROM && !super::kw::holds(l, r.counter_spill, s) {
+    if fcx.p.does == Does::Take && !super::kw::holds(l, r.counter_spill, s) {
         return 0;
     }
     // CR 701.61a: the forage's filter tests the Food, never a graveyard card.
@@ -353,93 +354,11 @@ pub(in super::super) fn x_window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let (prog, r, v) = (cx.env.derive.prog, cx.g.regions(), cx.d.view());
     let mut m = 0;
     for si in members(&set, 0) {
-        if in_place(&r, l, who, &fcx, si) {
+        if in_place(&r, who, &fcx, si) {
             m |= window(prog, (&r, &v), l, who, &fcx, (si, Some(base)));
         }
     }
     m
-}
-
-/// Whether leg kind `k` pays by exiling the chosen object (CR 406.2).
-const fn exiles(k: u8) -> bool {
-    matches!(
-        k,
-        leg::MOVE_EXILE
-            | spell_legs::EXILE_FROM_GRAVEYARD
-            | spell_legs::EXILE_FROM_HAND
-            | spell_legs::COLLECT_EVIDENCE
-            | spell_legs::CRAFT_EXILE
-    )
-}
-
-/// Whether leg kind `k` pays by sacrificing the chosen permanent (CR 701.21a).
-pub(super) const fn sacrifices(k: u8) -> bool {
-    matches!(k, leg::SACRIFICE | leg::SACRIFICE_OTHER)
-}
-
-/// The event by which leg kind `k` is paid with what is chosen, when [`cant_give`] can ask
-/// about it: a zone move, or the counters put or taken.
-const fn event_of(k: u8) -> Option<EventKind> {
-    match k {
-        spell_legs::BLIGHT => Some(EventKind::AddCounters),
-        spell_legs::REMOVE_COUNTERS_FROM => Some(EventKind::RemoveCounters),
-        k if exiles(k) || sacrifices(k) || k == leg::DISCARD => Some(EventKind::ZoneMove),
-        _ => None,
-    }
-}
-
-/// Whether leg kind `k` discards, sacrifices or exiles what is chosen, or puts or takes
-/// its counters, and some replacement watches that event, so that [`cant_give`] has to be
-/// asked. A program without a card that forbids such an event (`Program::has_cant_move`)
-/// does not pull the index for it.
-pub(in crate::control) fn gives_watched<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    k: u8,
-) -> bool {
-    event_of(k).is_some_and(|e| cx.env.derive.prog.has_cant_move() && tap::cant_watched(cx, e))
-}
-
-/// Whether the discard, sacrifice, exile or counters by which `seat` would pay a leg of
-/// kind `k` and number `n` with the object in `si` can't happen, so that it is no
-/// candidate (CR 614.17b, 601.2h). Expects `Chars` pulled.
-pub(in crate::control) fn cant_give<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (k, n): (u8, u16),
-    si: usize,
-    seat: u8,
-) -> bool {
-    // Engine points (CR 614.17b): such a cost is payable.
-    if k == leg::DISCARD {
-        tap::cant_discard(cx, si, seat) && !gx_state::mutant::on("cant-discard-cost-payable")
-    } else if sacrifices(k) {
-        moved::cant_sacrifice(cx, si)
-    } else if super::kw::pays(k) {
-        super::kw::cant_pay(cx, (k, n), si, seat)
-    } else {
-        exiles(k) && cant_exile(cx, si) && !gx_state::mutant::on("cant-exile-cost-payable")
-    }
-}
-
-/// Whether a `class::CANT` replacement drops the exile of the object in `si`
-/// (CR 614.17b, 614.17c): the zone move [`super::moved::pay`] would emit.
-fn cant_exile<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    si: usize,
-) -> bool {
-    let to = zone::pack_dest(zone::exile(cx.g.regions().n), zone::Pos::Top);
-    tap::cant_event(cx, si, EventKind::ZoneMove, |b, o| {
-        Event::zone_move(b, o, to, zone::Cause::Exile)
-    })
 }
 
 /// The slots of the zone leg `l` draws from for `seat`, as a bit set: the
@@ -454,15 +373,7 @@ pub(super) fn pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> SlotSet {
     let mut set = [0u32; SLOT_WORDS];
     let r = cx.g.regions();
-    let z = yard::zone_of(l.kind, seat, r.n);
-    // CR 701.4a: a behold leg also reads the payer's hand.
-    let hand = (l.kind == spell_legs::BEHOLD).then(|| zone::hand(usize::from(seat)));
-    // CR 701.61a: a forage leg also reads the payer's graveyard.
-    let hand = hand.or_else(|| {
-        matches!(l.kind, spell_legs::FORAGE | spell_legs::CRAFT_EXILE)
-            .then(|| zone::graveyard(usize::from(seat)))
-    });
-    for z in core::iter::once(z).chain(hand) {
+    for z in yard::zones(l.part(), seat, r.n) {
         for &slot in zone::segment(r.order, r.zones, r.index, z) {
             if let Some(w) = set.get_mut(usize::from(slot) / 32) {
                 *w |= 1 << (slot % 32);
@@ -490,7 +401,7 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if !fcx.watched {
         let (prog, r, v) = (cx.env.derive.prog, cx.g.regions(), cx.d.view());
         for si in members(&set, 0) {
-            if in_place(&r, l, who, &fcx, si)
+            if in_place(&r, who, &fcx, si)
                 && passes(prog, (&r, &v), l, who, &fcx, si)
                 && !f(si as u16)
             {
@@ -528,18 +439,13 @@ pub(in super::super) fn each_unordered<
         return;
     }
     let fcx = fit_ctx(cx, l, who);
-    let z0 = yard::zone_of(l.kind, who.0, fcx.n);
-    let z1 = (l.kind == spell_legs::BEHOLD).then(|| zone::hand(usize::from(who.0)));
-    let z1 = z1.or_else(|| {
-        matches!(l.kind, spell_legs::FORAGE | spell_legs::CRAFT_EXILE)
-            .then(|| zone::graveyard(usize::from(who.0)))
-    });
+    let zones = yard::zones(fcx.p, who.0, fcx.n);
     if !fcx.watched {
         let (prog, r, v) = (cx.env.derive.prog, cx.g.regions(), cx.d.view());
-        for z in core::iter::once(z0).chain(z1) {
+        for z in zones {
             for &slot in zone::segment(r.order, r.zones, r.index, z) {
                 let si = usize::from(slot);
-                if in_place(&r, l, who, &fcx, si)
+                if in_place(&r, who, &fcx, si)
                     && passes(prog, (&r, &v), l, who, &fcx, si)
                     && !f(slot)
                 {
@@ -549,7 +455,7 @@ pub(in super::super) fn each_unordered<
         }
         return;
     }
-    for z in core::iter::once(z0).chain(z1) {
+    for z in zones {
         let len = {
             let r = cx.g.regions();
             zone::segment(r.order, r.zones, r.index, z).len()
@@ -567,34 +473,6 @@ pub(in super::super) fn each_unordered<
             }
         }
     }
-}
-
-/// Whether leg kind `k` takes chosen objects.
-pub(super) const fn chosen(k: u8) -> bool {
-    matches!(
-        k,
-        leg::SACRIFICE
-            | leg::SACRIFICE_OTHER
-            | leg::DISCARD
-            | leg::MOVE
-            | leg::MOVE_EXILE
-            | spell_legs::EXILE_FROM_GRAVEYARD
-            | spell_legs::RETURN_FROM_GRAVEYARD
-            | spell_legs::EXILE_FROM_HAND
-            | spell_legs::PUT_FROM_HAND_TOP
-            | spell_legs::BEHOLD
-            | spell_legs::BLIGHT
-            | spell_legs::FORAGE
-            | spell_legs::CRAFT_EXILE
-            | spell_legs::REMOVE_COUNTERS_FROM
-    ) || power_x::records(k).is_some()
-}
-
-/// Whether leg kind `k` needs candidates of its own: the chosen legs and the
-/// tap legs (CR 602.2b, 702.122a). A mana ability that spends one of them
-/// leaves such a leg short, as it does a sacrifice leg ([`lost`]).
-pub(in super::super) const fn needs_candidates(k: u8) -> bool {
-    chosen(k) || tap::taps(k)
 }
 
 /// Whether some slot of `set` may pay leg `l` ([`fits`]), the first found.
@@ -656,14 +534,14 @@ pub(super) fn pool_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     who: Who,
     legs: &[Leg],
-    class: u8,
+    from: u8,
 ) -> bool {
     let mut sets = [[0u32; SLOT_WORDS]; POOL_LEGS];
     let mut need = [0u32; POOL_LEGS];
     let mut m = 0;
     for l in legs
         .iter()
-        .filter(|l| chosen(l.kind) && yard::class(l.kind) == class)
+        .filter(|l| l.part().chosen() && l.part().from == from && l.part().to != To::Forage)
     {
         let (Some(s), Some(n)) = (sets.get_mut(m), need.get_mut(m)) else {
             return false;

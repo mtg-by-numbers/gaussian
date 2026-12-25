@@ -79,7 +79,7 @@ impl Listed {
 }
 
 /// Whether a cost part of kind `k` of a mana ability takes nothing but its source, or is no payment.
-const fn takes_nothing(k: u8) -> bool {
+fn takes_nothing(k: u8) -> bool {
     costs::no_payment(k)
         || matches!(
             k,

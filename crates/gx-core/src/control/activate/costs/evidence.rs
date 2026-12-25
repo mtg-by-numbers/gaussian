@@ -11,22 +11,16 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
-use gx_prog::spell::Leg;
+use gx_prog::spell::{Ability, Leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
 use gx_view::derive::Buffer;
 
 use super::super::super::choose::several;
 use super::super::super::combat::{SlotSet, members};
 use super::super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
-use super::{Paid, SLOT_BASE, Who, fit_set, moved, tap};
+use super::{Paid, SLOT_BASE, Who, event, fit_set, tap};
 use crate::legal::{Sink, class, code};
-
-/// Whether leg kind `k` is the collect evidence leg.
-pub(super) const fn is(k: u8) -> bool {
-    k == gx_prog::spell_legs::COLLECT_EVIDENCE
-}
 
 /// The mana value of the card in `si` (CR 202.3), 0 for none.
 fn value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -142,7 +136,7 @@ pub(super) fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (si, w): (usize, Who),
-    l: &Leg,
+    (ab, l): (&Ability<'_>, &Leg),
 ) -> Result<(), StepError> {
     let set = fit_set(cx, l, w);
     if set
@@ -153,10 +147,6 @@ pub(super) fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let t = (i64::from(tap::total(cx, f)) + value(cx, si)).min(i64::from(i16::MAX));
     cx.set(f.at as usize + tap::TOTAL_AT, 2, u64::from(t as u16))?;
-    let inc = cx.g.regions().slots.get(si).map_or(0, |s| s.incarnation);
-    let o = ObjRef {
-        slot: si as u16,
-        incarnation: inc,
-    };
-    moved::pay(cx, f, o, true)
+    let o = event::object(cx.g, si);
+    event::pay(cx, f, (ab, l), o).map(|_| ())
 }
