@@ -1,0 +1,30 @@
+# A real artifact (Oracle id b919cca5-88c0-4104-b54e-49644fbf78a5) is
+# sacrificed to make a target player lose the game (CR 104.3e, 104.5, 115.1). Three
+# seats: p1 names p2, who loses; p1 and p3 play on.
+scenario a-real-ability-makes-a-target-player-lose
+cites 104.5
+source cr-rule 104.5
+seats 3
+format commander
+tag activated target multiplayer oracle
+def "Null Portal" oracle b919cca5-88c0-4104-b54e-49644fbf78a5
+
+[setup]
+card p1 battlefield "Null Portal" as @portal
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}
+
+[actions]
+p1 activate @portal target p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+lost p2
+alive p1
+alive p3

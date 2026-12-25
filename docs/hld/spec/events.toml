@@ -821,7 +821,7 @@ name = "PatchAdd"
 group = "effect"
 internal = true
 writes = ["CHARS_BASE"]
-payload = [{ operand = "c", width = 24, means = "patch record id (1-based; 0 none)" }, { operand = "a", width = 32, means = "payload offset of the staged {parent u8, template u16}" }]
+payload = [{ operand = "c", width = 24, means = "patch record id (1-based; 0 none)" }, { operand = "a", width = 32, means = "payload offset of the staged {parent u8, template u16, size}" }, { operand = "b", width = 32, means = "the same packed (patch_row), for what reads the batch before it is written; the fold reads the payload; 0: the row does not say" }]
 names = "707.9b"
 
 [[kind]]

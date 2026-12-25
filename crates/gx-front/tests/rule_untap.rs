@@ -106,3 +106,32 @@ fn source_skip_during_your_next_untap_step_lowers() {
         Err("shape:untap next changes".into())
     );
 }
+
+/// CR 502.3, 611.2c: a set read once as the effect resolves lowers; a live one
+/// also holds permanents that come later and is an effect of its own, unless
+/// its filter only names objects.
+#[test]
+fn a_live_set_during_the_next_untap_step_is_told_apart() {
+    use gx_front::ir::effect::Effect;
+    use gx_front::lower::ability;
+
+    let make = |filter: &str, evaluation: &str| {
+        let s = format!(
+            r#"{{"kind":"CreateContinuousEffect","args":{{"affected":{{"Objects":{{"kind":"Zone",
+            "args":{{"filter":{filter},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}}}}}},
+            "changes":[{{"kind":"Rule","args":{{"UntapStep":{{"behavior":"Skip","players":{{
+            "kind":"One","args":{{"kind":"ControllerOf","args":{{"kind":"Affected"}}}}}}}}}}}}],
+            "duration":"DuringControllersNextUntapStep","evaluation":"{evaluation}",
+            "source":{{"kind":"Source"}}}}}}"#
+        );
+        ability::effects(&json::parse(s.as_bytes()).expect("valid json"))
+    };
+    let attackers = r#"{"kind":"Attacking"}"#;
+    let named = r#"{"kind":"AnyOf","args":[{"kind":"SameObject","args":{"kind":"Source"}}]}"#;
+    for (filter, evaluation) in [(attackers, "Snapshot"), (named, "LiveObjects")] {
+        let got = make(filter, evaluation).expect("lowers");
+        assert!(matches!(&got[..], [Effect::SkipNextUntap(_)]), "{got:?}");
+    }
+    let got = make(attackers, "LiveObjects").expect("lowers");
+    assert!(matches!(&got[..], [Effect::SkipNextUntapLive(_)]), "{got:?}");
+}

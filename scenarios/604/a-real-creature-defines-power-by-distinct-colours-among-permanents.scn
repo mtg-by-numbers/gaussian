@@ -1,0 +1,48 @@
+# CR 604.3a, 613.4a, 105.2: a real */4 creature (Oracle id
+# 6b79404b-2fae-41fb-994c-d4cd895e8f09) defines its power as the number of
+# colours among permanents its controller controls. Starting with itself (red)
+# and a colourless artifact creature gives 1 colour (1/4); casting two
+# white-blue creatures raises it to 3 colours (3/4 on battlefield and in hand,
+# not 4/4 from counting four permanents).
+scenario a-real-creature-defines-power-by-distinct-colours-among-permanents
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda colours oracle
+def "Vivid Spark" oracle 6b79404b-2fae-41fb-994c-d4cd895e8f09
+def "Cloud Guard" oracle 08d02fdb-4b3f-4f55-b5fc-6bb4d2a14b1f
+def "Iron Toy" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Deep Woods" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Vivid Spark" as @vivid
+card p1 hand "Vivid Spark" as @held
+card p1 hand "Cloud Guard" as @g1
+card p1 hand "Cloud Guard" as @g2
+card p1 battlefield "Iron Toy"
+mana p1 {W}{W}{U}{U}
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @vivid 1
+toughness @vivid 4
+power @held 1
+toughness @held 4
+
+[actions]
+p1 cast @g1
+p1 pass
+p2 pass
+p1 cast @g2
+p1 pass
+p2 pass
+
+[expect]
+power @vivid 3
+toughness @vivid 4
+power @held 3
+toughness @held 4

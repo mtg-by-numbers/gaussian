@@ -1,0 +1,39 @@
+# A real 1/4 with deathtouch (Oracle id 342eb666-838c-43d0-bf52-2f704f2a80e3)
+# hears a creature with deathtouch its controller controls deal damage to a
+# planeswalker and destroys that planeswalker (CR 603.2, 120.3c). It attacks one
+# with twenty loyalty, set far above the damage: the one point leaves nineteen,
+# and the trigger destroys it. The plain 2/2 beside it attacks a second
+# planeswalker and has no deathtouch, so that one stays with eighteen.
+scenario a-real-damage-trigger-destroys-the-planeswalker-that-was-hit
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag combat damage trigger planeswalker oracle
+def "Marsh Fang" oracle 342eb666-838c-43d0-bf52-2f704f2a80e3
+def "Thorn Regent" oracle 131096a3-2d53-4ec2-96d3-fcb58e698a13
+def "Ruin Regent" oracle 83045a9c-57da-411f-80aa-56178d14856b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Marsh Fang" as @fang
+card p1 battlefield "Moss Bear" as @bear
+card p2 battlefield "Thorn Regent" as @hit counter loyalty 20
+card p2 battlefield "Ruin Regent" as @other counter loyalty 20
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @fang @hit
+p1 attack @bear @other
+p1 pass-to p1 main2
+
+[expect]
+zone @hit graveyard
+zone @other battlefield
+loyalty @other 18
+life p2 19
+life p1 21

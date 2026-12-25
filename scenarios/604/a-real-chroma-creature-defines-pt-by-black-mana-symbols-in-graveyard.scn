@@ -1,0 +1,48 @@
+# CR 604.3a, 613.4a, 700.5: a real */* creature (Oracle id
+# 51afd09d-7eee-41c9-bc42-f3f61a176479) defines its power and toughness as the
+# number of black mana symbols in the mana costs of cards in its controller's
+# graveyard. A {B}{B} card and a {B/G} hybrid card in p1's graveyard give 3
+# black symbols (ignoring a Swamp and p2's graveyard); resolving a {B} instant
+# into p1's graveyard raises both battlefield and hand copies from 3/3 to 4/4.
+scenario a-real-chroma-creature-defines-pt-by-black-mana-symbols-in-graveyard
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda chroma oracle
+def "Grave Shade" oracle 51afd09d-7eee-41c9-bc42-f3f61a176479
+def "Night Knight" oracle 059ed13a-857c-420a-a127-5f720010b9fd
+def "Hybrid Hound" oracle 0e9864e2-1bb4-4527-b2af-62433a90b669
+def "Dusk Rite" oracle 39419d29-47e7-4d71-953b-96a2e14ae964
+def "Dark Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Grave Shade" as @shade
+card p1 hand "Grave Shade" as @held
+card p1 hand "Dusk Rite" as @rite
+card p1 graveyard "Night Knight"
+card p1 graveyard "Hybrid Hound"
+card p1 graveyard "Dark Bog"
+card p2 graveyard "Night Knight"
+mana p1 {B}
+card p1 library "Dark Bog" x 5
+card p2 library "Dark Bog" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @shade 3
+toughness @shade 3
+power @held 3
+toughness @held 3
+
+[actions]
+p1 cast @rite
+p1 pass
+p2 pass
+
+[expect]
+power @shade 4
+toughness @shade 4
+power @held 4
+toughness @held 4

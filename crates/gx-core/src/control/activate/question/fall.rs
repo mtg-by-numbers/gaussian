@@ -74,7 +74,7 @@ impl Kind {
 pub(in crate::control) type Try = ((u16, u8), Yield, u16);
 
 /// The slot and the ability that discards, and what was found after it.
-type Found<R> = ((u16, u8), R);
+pub(super) type Found<R> = ((u16, u8), R);
 
 /// The discards for mana by `seat` to try, one for each kind of card that no other is as good as: which
 /// comes first in the hand or on the battlefield does not matter. `keep` is a card that is not
@@ -347,21 +347,33 @@ pub(in crate::control) fn with<
     (seat, card): (u8, u16),
     read: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Option<R>,
 ) -> Result<Option<R>, StepError> {
+    marked(cx, |cx| {
+        let gone = bury(cx, seat, card, Cause::Discard);
+        gone.then(|| read(cx)).flatten()
+    })
+}
+
+/// What `read` says under an undo mark, with all that it does taken back after.
+pub(super) fn marked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, R>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    read: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Option<R>,
+) -> Result<Option<R>, StepError> {
     let Ok(h) = open_mark::<J, L, G>(cx.g, cx.log) else {
         return Ok(None);
     };
     cx.env.listing_memo.1 = 0;
-    let said = if bury(cx, seat, card) { read(cx) } else { None };
+    let said = read(cx);
     crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
     cx.env.listing_memo.1 = 0;
     Ok(said)
 }
 
 /// Puts the card in slot `card` into the graveyard of `owner`; whether that could be done.
-fn bury<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn bury<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     owner: u8,
     card: u16,
+    cause: Cause,
 ) -> bool {
     let s = cx.g.regions().slots.get(usize::from(card));
     let o = ObjRef {
@@ -369,7 +381,7 @@ fn bury<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         incarnation: s.map_or(0, |s| s.incarnation),
     };
     let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
-    let e = Event::zone_move(0, o.to_u32(), to, Cause::Discard);
+    let e = Event::zone_move(0, o.to_u32(), to, cause);
     cx.emit_with(&e, &[]).is_ok()
 }
 
@@ -395,7 +407,7 @@ pub(super) fn with_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         // Engine point (CR 608.2h, wrong): what is given up is in no count.
         let stays = gx_state::mutant::on("judge-most-of-a-count-is-now");
         if !there && s.status & status::TOKEN == 0 && !stays {
-            all &= bury(cx, s.owner(), card);
+            all &= bury(cx, s.owner(), card, Cause::Discard);
         }
     }
     let said = if all { read(cx) } else { None };

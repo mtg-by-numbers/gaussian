@@ -125,6 +125,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         }
         Expr::Performed(i) => performed(*i, t),
         Expr::Devotion(mask) => devotion(*mask, c, t),
+        Expr::ManaSymbols(..) => Err("engine:mana symbols".into()),
         // SEAM-LAY-1 (LAY-X1, seam 12-04): built by LAY-X15.
         Expr::TimesMutated => Err("engine:times mutated".into()),
         // CR 603.7h: the count the routine's prologue took as the ability resolved.

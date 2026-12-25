@@ -243,3 +243,43 @@ fn another_seat_or_every_seat_refuses() {
         assert!(lower::lower(&f).is_err(), "{who}");
     }
 }
+
+/// CR 604.3a, 201.2, 202.3, 305.6, 700.5: `WithPresentation`-wrapped CDAs
+/// lower for distinct land types/names/colours (with a small multiplier),
+/// devotion/graveyard chroma, and greatest mana value (including a two-zone
+/// `Maximum`).
+#[test]
+fn with_presentation_distinct_mana_symbols_and_max_mv_cdas_lower() {
+    let wrap = |inner: &str| {
+        format!(r#"{{"kind":"WithPresentation","args":{{"ability":{inner},"label":"L","reminder":false}}}}"#)
+    };
+    let lands = r#"{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Land"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}}}"#;
+    let domain = format!(r#"{{"kind":"CountDistinct","args":{{"property":"BasicLandTypes","objects":{lands}}}}}"#);
+    let twice = format!(r#"{{"kind":"Multiply","args":[{{"kind":"Constant","args":2}},{domain}]}}"#);
+    let names = format!(r#"{{"kind":"CountDistinct","args":{{"property":"Names","objects":{lands}}}}}"#);
+    let dev = r#"{"kind":"CountManaSymbols","args":{"colors":["Green"],"objects":{"kind":"Zone","args":{"kind":"Permanent","scope":{"Shared":"Battlefield"},"filter":{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}}}}}"#;
+    let chroma = r#"{"kind":"CountManaSymbols","args":{"colors":["Black"],"objects":{"kind":"Zone","args":{"kind":"Card","scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Graveyard"}},"filter":{"kind":"Any"}}}}}"#;
+    let max_bf = format!(r#"{{"kind":"Aggregate","args":{{"aggregation":"Maximum","property":"ManaValue","objects":{lands}}}}}"#);
+    let max_gy = r#"{"kind":"Aggregate","args":{"aggregation":"Maximum","property":"ManaValue","objects":{"kind":"Zone","args":{"kind":"Card","scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Graveyard"}},"filter":{"kind":"Any"}}}}}"#;
+    let both_max = format!(r#"{{"kind":"Maximum","args":[{max_bf},{max_gy}]}}"#);
+
+    let (pt, ch) = lowered_changes(&face("[0,0]", &wrap(&power_static(&base(&twice, &twice)))));
+    assert_eq!(pt, Some((0, 0)));
+    assert!(matches!(ch.as_slice(), [CdaChange::SetBasePtCount(Num::Expr(_))]));
+
+    let (pt, ch) = lowered_changes(&face("[0,0]", &wrap(&power_static(&base(&names, &names)))));
+    assert_eq!(pt, Some((0, 0)));
+    assert!(matches!(ch.as_slice(), [CdaChange::SetBasePtCount(Num::Expr(_))]));
+
+    let (pt, ch) = lowered_changes(&face("[0,3]", &wrap(&power_static(&base(dev, "null")))));
+    assert_eq!(pt, Some((0, 3)));
+    assert_eq!(ch, [CdaChange::SetPowerCount(Num::Expr(Box::new(Expr::Devotion(1 << 4))))]);
+
+    let (pt, ch) = lowered_changes(&face("[0,0]", &wrap(&power_static(&base(chroma, chroma)))));
+    assert_eq!(pt, Some((0, 0)));
+    assert!(matches!(ch.as_slice(), [CdaChange::SetBasePtCount(Num::Expr(e))] if matches!(**e, Expr::ManaSymbols(4, _))));
+
+    let (pt, ch) = lowered_changes(&face("[0,5]", &wrap(&power_static(&base(&both_max, "null")))));
+    assert_eq!(pt, Some((0, 5)));
+    assert!(matches!(ch.as_slice(), [CdaChange::SetPowerCount(Num::Expr(e))] if matches!(**e, Expr::Most(_, ObjSet::Union(_)))));
+}

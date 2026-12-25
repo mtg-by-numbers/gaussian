@@ -759,4 +759,7 @@ pub enum Effect {
     /// The object is removed from combat (CR 506.4): it stops attacking, blocking or being
     /// attacked. An object that is in no combat stays as it is.
     RemoveFromCombat(ObjRef),
+    // #7308 (D-LABEL append)
+    /// [`Effect::SkipNextUntap`] of a set that is not fixed as the effect begins: it also holds permanents that come into it before that untap step (CR 502.3, 611.2c).
+    SkipNextUntapLive(ObjSet),
 }

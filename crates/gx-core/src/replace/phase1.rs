@@ -14,6 +14,7 @@ use super::{
 };
 use crate::act::entering::late::{self, Late};
 use crate::act::shuffle::ShuffleSource;
+use gx_state::event::emit::patch::patch_from_row;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_view::derive::{Buffer, Source, View};
 use gx_view::repl_index::{self, Bits, ReplIndex, flags};
@@ -521,7 +522,8 @@ fn decide_own<G: EmitStore + Source + ?Sized>(
     }))
 }
 
-/// Drops any staged `PatchAdd` whose token creation was replaced away in phase 1 (CR 707.9b).
+/// Drops any staged `PatchAdd` whose token creation was replaced away in phase 1 (CR 707.9b). A patch made on top
+/// of another in the batch holds that one: its row stands behind it, so it is settled first.
 #[cold]
 #[inline(never)]
 fn prune_orphan_patches(rows: &mut Rows<'_>) {
@@ -534,13 +536,16 @@ fn prune_orphan_patches(rows: &mut Rows<'_>) {
             continue;
         };
         let id = ev.c() as u8;
+        let on_top = rows.rows().iter().any(|r| {
+            r.kind == K::PatchAdd as u8 && patch_from_row(r).is_some_and(|p| p.parent == id)
+        });
         let held = rows.rows().iter().any(|r| {
             r.kind == K::ZoneMove as u8
                 && r.cause == gx_state::zone::Cause::Create as u8
                 && r.flags() & gx_state::event::emit::CREATE_PATCH != 0
                 && (r.b >> 24) as u8 == id
         });
-        if !held {
+        if !held && !on_top {
             rows.remove(i);
         }
     }

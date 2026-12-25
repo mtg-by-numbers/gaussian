@@ -1,0 +1,52 @@
+# A real instant (Oracle id f627e125-15af-4e53-b34e-82b60e4ec87b) prevents the
+# turn's combat damage and keeps each attacking creature from untapping during
+# its controller's next untap step (CR 502.3). The set is read once, as the
+# spell resolves (CR 611.2c): p1's two attackers stay tapped through p1's next
+# untap step, and p1's creature that was tapped but did not attack untaps.
+scenario a-real-spell-keeps-each-attacking-creature-tapped
+cites 502.3
+source cr-rule 502.3
+seats 2
+format duel
+tag combat untap prevention oracle
+def "Thicket Lull" oracle f627e125-15af-4e53-b34e-82b60e4ec87b
+def "Vine Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Bear" as @one
+card p1 battlefield "Moss Bear" as @two
+card p1 battlefield "Moss Bear" as @idle tapped
+card p2 battlefield "Vine Grove" as @g1
+card p2 battlefield "Vine Grove" as @g2
+card p2 hand "Thicket Lull" as @snare
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @one p2
+p1 attack @two p2
+p1 pass
+p2 activate @g1
+p2 activate @g2
+p2 cast @snare
+p2 pass
+p1 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 20
+tapped @one
+tapped @two
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+tapped @one
+tapped @two
+untapped @idle

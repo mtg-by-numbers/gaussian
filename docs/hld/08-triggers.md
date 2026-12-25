@@ -399,7 +399,9 @@ a filter, one `chars` read.
 Three object tests are expressible: the source (any `this` and filter), the
 recipient (when the source is untested: "whenever this is dealt damage") and the
 recipient with the source fixed to the ability's own ("whenever this deals combat
-damage to a creature"). A test on both ends refuses `engine:damage object tests`.
+damage to a creature"). A test on both ends refuses `engine:damage object tests`,
+unless the body goes on about the damaged object: the row is then about the recipient
+and tests the source as the pair's other object (`cond::PAIR_DAMAGE_SOURCE`).
 
 Damage grouped by recipient ("whenever this is dealt damage", "whenever one or
 more creatures you control deal combat damage to a player": one trigger for
@@ -472,6 +474,12 @@ own delayed row and link rows, so two pending triggers of one source never share
 objects. When the record fires, `trigger::held::pend` carries only the rows of
 its row whose `owner` still resolves to the same object (CR 400.7) as a live
 event group with no LKI images (zero live members emits a plain `TriggerPend`).
+In a game that remembers tokens that are gone for the choice of a source of damage (`act::gone_token`,
+CR 609.7a) the group also lists those of the set, behind its members, and after them one entry that is no
+object: slot `0xF000` plus how many they are, incarnation `0xFFFF`. The ability is not about them, and
+every reader of its members goes through `trigger::held::group_run`, which leaves them out. They are
+left off where the group would be larger than 320 or where the targets and the choices pool would not keep
+a free run of 32 beside it, so they stop no game.
 When the record ends (fire-once in `trigger::pend`, cleanup expiry in
 `control::trigger::expire_delayed`, or controller departure in
 `control::leave::pending`), `trigger::held::end_rows` stages `LinkClear` for
