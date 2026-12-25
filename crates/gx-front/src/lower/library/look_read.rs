@@ -4,8 +4,10 @@
 //! (`shape:look <part>`): `who` (you, from your library), `count` (a constant, X, or a number
 //! the game gives: a mana value, a power, a count of objects), `take` (`UpTo k`, `AnyNumber`, or `AsManyAsCan k` / `Exactly k`, a
 //! mandatory take), `constraint` (none, or `CanMoveTo` the take's own place),
-//! `to` (your hand, or the battlefield under your control, tapped or not) and
-//! `rest` (the graveyard, or the bottom at random).
+//! `to` (your hand, the battlefield under your control, tapped or not, the graveyard, exile face
+//! up, or for one card back on top) and `rest` (the graveyard, exile face up, your hand,
+//! the bottom at random, the top or bottom in the looker's order, or in place for your shuffle). A look at another player's library
+//! (`library`) takes to that player's graveyard, to exile or back on top only.
 //!
 //! The take is one `ChooseObjects` over the looked-at cards (alone, or inside
 //! one `Optional`: then at most `k`, one pick list that may end at once), an
@@ -62,10 +64,41 @@ fn rest_of(v: &Value, r0: i64, moved: i64) -> bool {
         && (is_moved(gone) || matches!(args(gone).arr(), Some([x]) if is_moved(x)))
 }
 
-/// Where the rest goes: the graveyard, the bottom at random, or the top or
-/// bottom in the looker's order.
-fn rest_to(i: &Value, r0: i64, moved: i64) -> Option<&'static str> {
+/// Whether `i` is your shuffle of your library (CR 701.24a).
+fn shuffles(i: &Value) -> bool {
+    matches!(effect_op(i), Some((_, "Shuffle", a))
+        if kind(field(a, "players")) == Some("One") && is_you(args(field(a, "players"))))
+}
+
+/// Whether `d` is exile, face up, with nothing added (CR 406.3).
+fn exiled(d: &Value) -> bool {
+    d.get("Exile").is_some_and(|e| {
+        let arrival = field(e, "arrival");
+        plain(e)
+            && empty(arrival.get("states"))
+            && empty(arrival.get("counters"))
+            && field(e, "visibility").str() == Some("FaceUp")
+    })
+}
+
+/// Where the rest goes: the graveyard, exile, the bottom at random, or the top
+/// or bottom of `owner`'s library in the looker's order.
+fn rest_to(i: &Value, r0: i64, moved: i64, owner: &Value) -> Option<&'static str> {
     match effect_op(i)? {
+        (_, "Move", m)
+            if empty(m.get("qualifiers"))
+                && rest_of(field(m, "objects"), r0, moved)
+                && exiled(field(m, "destination")) =>
+        {
+            Some("Exile")
+        }
+        (_, "Move", m)
+            if empty(m.get("qualifiers"))
+                && rest_of(field(m, "objects"), r0, moved)
+                && field(m, "destination").get("OwnersHand").is_some_and(plain) =>
+        {
+            Some("Hand")
+        }
         (_, "Move", m)
             if empty(m.get("qualifiers"))
                 && rest_of(field(m, "objects"), r0, moved)
@@ -77,7 +110,7 @@ fn rest_to(i: &Value, r0: i64, moved: i64) -> Option<&'static str> {
         }
         (_, "ReorderLibrary", a)
             if is_you(field(a, "chooser"))
-                && is_you(field(a, "library_owner"))
+                && field(a, "library_owner") == owner
                 && field(a, "order").str() == Some("Chosen")
                 && rest_of(field(a, "objects"), r0, moved) =>
         {
@@ -196,6 +229,8 @@ fn take_dest(d: &Value) -> Option<(Take0, Option<(&Value, &Value)>)> {
     match move_dest(d) {
         Some((Dest::Zone(Destination::Hand), t)) => Some((("Hand", t), None)),
         Some((Dest::Battlefield, t)) => Some((("Battlefield", t), None)),
+        _ if d.get("OwnersGraveyard").is_some_and(plain) => Some((("Graveyard", false), None)),
+        _ if exiled(d) => Some((("Exile", false), None)),
         _ => arrives_with(d).map(|(t, k)| (("Battlefield", t), Some(k))),
     }
 }
@@ -221,8 +256,41 @@ fn allows(constraints: &Value, dest: &Value, since: crate::fields::Mark) -> bool
     }
 }
 
+/// The put-back of the one card selected by `r1` on top of `owner`'s library (CR
+/// 401.4): its result.
+fn back_on_top(i: &Value, r1: i64, owner: &Value) -> Option<i64> {
+    let (moved, "ReorderLibrary", a) = effect_op(i)? else {
+        return None;
+    };
+    let ok = is_you(field(a, "chooser"))
+        && field(a, "library_owner") == owner
+        && field(a, "end").str() == Some("Top")
+        && field(a, "order").str() == Some("Chosen")
+        && in_library(field(a, "objects")).and_then(selected_id) == Some(r1);
+    if ok { moved } else { None }
+}
+
+/// How many cards a take is of: the count, a mandatory take's number, and
+/// whether it is mandatory.
+fn how_many(c: &Value) -> Option<(Value, Option<i64>, bool)> {
+    let k = |n: &Value| const_i64(n).filter(|k| (1..255).contains(k));
+    if c.str() == Some("AnyNumber") {
+        Some((Value::Str("Any".into()), None, false))
+    } else if let Some(n) = c.get("UpTo") {
+        k(n).map(|k| (Value::Int(k), None, false))
+    } else {
+        let n = ["AsManyAsCan", "Exactly"].iter().find_map(|w| c.get(w));
+        n.and_then(k)
+            .map(|k| (Value::Str("Exactly".into()), Some(k), true))
+    }
+}
+
 /// A take read from `body`; `None` when it does not read the looked-at cards.
-fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static str>> {
+fn take_of<'a>(
+    body: &'a [Value],
+    r0: i64,
+    owner: &Value,
+) -> Option<Result<Take<'a>, &'static str>> {
     if let (Some(moved), "Move", m) = effect_op(body.first()?)?
         && mentions(field(m, "objects"), r0)
     {
@@ -235,17 +303,7 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
     if !mentions(objs, r0) {
         return None;
     }
-    let c = field(a, "count");
-    let k = |n: &Value| const_i64(n).filter(|k| (1..255).contains(k));
-    let count = if c.str() == Some("AnyNumber") {
-        Some((Value::Str("Any".into()), None, false))
-    } else if let Some(n) = c.get("UpTo") {
-        k(n).map(|k| (Value::Int(k), None, false))
-    } else {
-        let n = ["AsManyAsCan", "Exactly"].iter().find_map(|w| c.get(w));
-        n.and_then(k)
-            .map(|k| (Value::Str("Exactly".into()), Some(k), true))
-    };
+    let count = how_many(field(a, "count"));
     let Some((count, take_n, mandatory)) = count else {
         return Some(Err("take"));
     };
@@ -266,13 +324,29 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
     let show = matches!(body.get(1).and_then(effect_op),
         Some((_, "Reveal", ra)) if selected_id(field(ra, "objects")) == Some(r1));
     let i = 1 + usize::from(show);
+    let looked = kind(whole) == Some("Observed") && args(whole).int() == Some(r0);
+    if let Some(moved) = body.get(i).and_then(|b| back_on_top(b, r1, owner)) {
+        // CR 401.4: one card has no order; several put back are not read here.
+        let one = matches!(count, Value::Int(1)) || take_n == Some(1);
+        if !(one && looked && empty(a.get("constraints"))) {
+            return Some(Err("take"));
+        }
+        return Some(Ok(Take {
+            count,
+            take_n,
+            pick,
+            show,
+            to: ("LibraryTop", false),
+            moved,
+            used: i + 1,
+            mandatory,
+            counters: None,
+        }));
+    }
     let Some((Some(moved), "Move", m)) = body.get(i).and_then(effect_op) else {
         return Some(Err("take"));
     };
-    if !(kind(whole) == Some("Observed") && args(whole).int() == Some(r0))
-        || !empty(m.get("qualifiers"))
-        || selected_id(field(m, "objects")) != Some(r1)
-    {
+    if !looked || !empty(m.get("qualifiers")) || selected_id(field(m, "objects")) != Some(r1) {
         return Some(Err("take"));
     }
     let dest = field(m, "destination");
@@ -369,6 +443,15 @@ fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64)
     (2, Ok(out))
 }
 
+/// Whether you look, and the library is one the engine reads: yours, or for a
+/// look with no reveal another player's, whose cards go to that player's own
+/// zones or to exile (CR 400.3, 701.20e).
+fn who_reads(head: &str, h: &Value, other: bool, take: &Take<'_>) -> bool {
+    let look = head == "LookAt";
+    let theirs = matches!(take.to.0, "Graveyard" | "Exile" | "LibraryTop");
+    (!other || (look && theirs && !take.show)) && (!look || is_you(field(h, "player")))
+}
+
 /// The chain starting at `at`, when there is one: the look or reveal of the top
 /// cards of a library and the take that reads them.
 pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
@@ -391,7 +474,7 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     } else {
         &ins[at + 1..]
     };
-    let found = take_of(body, r0)?;
+    let found = take_of(body, r0, owner)?;
     let after = at
         + if may {
             2
@@ -406,19 +489,21 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
         Ok(_) => return Some((used, Err("take"))),
         Err(why) => return Some((used, Err(why))),
     };
-    if !is_you(owner) || (head == "LookAt" && !is_you(field(h, "player"))) {
+    let other = !is_you(owner);
+    if !who_reads(head, h, other, &take) {
         return Some((used, Err("who")));
     }
     if !counted(n) {
         return Some((used, Err("count")));
     }
-    // A take that enters with counters leaves the others where they are: a
-    // later instruction shuffles (CR 401.4).
-    let stays = take.counters.is_some() && !rest_at.is_some_and(|i| mentions(i, r0));
+    // A take that enters with counters, and one your shuffle follows, leaves the
+    // others where they are (CR 401.4, 701.24a).
+    let stays = !rest_at.is_some_and(|i| mentions(i, r0))
+        && (take.counters.is_some() || !other && rest_at.is_some_and(shuffles));
     let rest = if stays {
         Some("Stay")
     } else {
-        rest_at.and_then(|i| rest_to(i, r0, take.moved))
+        rest_at.and_then(|i| rest_to(i, r0, take.moved, owner))
     };
     let Some(rest) = rest else {
         return Some((used, Err("rest")));
@@ -437,6 +522,9 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
         ("rest", s(rest)),
         ("permanent", Value::Bool(to == "Battlefield")),
     ];
+    if other {
+        out.push(("library", owner.clone()));
+    }
     if let Some(k) = take.take_n {
         out.push(("take_n", Value::Int(k)));
     }

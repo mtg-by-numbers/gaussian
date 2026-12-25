@@ -229,6 +229,10 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
                     choose_one: true,
                     ..
                 }
+                | Library::LookOther {
+                    take: Take::Exactly(_),
+                    ..
+                }
                 | Library::LookArrange {
                     take: Take::Exactly(_),
                     ..

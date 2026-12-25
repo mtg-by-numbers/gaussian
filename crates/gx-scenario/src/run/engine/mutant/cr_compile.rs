@@ -292,6 +292,7 @@ impl super::Mutation {
             Self::Empower(m) => Some(super::empower::toggle(m)),
             Self::RevealUntil(m) => Some(super::reveal_until::toggle(m)),
             Self::EarlierReads(m) => Some(super::earlier_reads::toggle(m)),
+            Self::LookPlaces(m) => Some(super::look_places::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }

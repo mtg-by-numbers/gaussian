@@ -183,6 +183,8 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         Rest::Exile if !exile => t.lines.push(format!("MOVE_SET s1, #{EXILE}, #0")),
         // CR 401.4: the player whose library it is orders them.
         Rest::BottomChosen => super::look::order_rest(super::look::LIBRARY_BOTTOM, &seat, c, t)?,
+        // No lowering of a reveal-until makes a rest to hand.
+        Rest::Hand => return Err("compile:reveal rest hand".into()),
         // CR 701.20a: the rest stay where they are (on top, or in exile).
         Rest::Top | Rest::Exile | Rest::Stay => {}
     }

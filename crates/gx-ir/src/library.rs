@@ -113,6 +113,9 @@ pub enum Rest {
     /// The cards not taken stay in the library where they are, and nothing
     /// is put back: a later instruction shuffles (CR 401.4, 701.24a).
     Stay,
+    // SIGN: #7296, appended
+    /// Their owner's hand.
+    Hand,
 }
 
 // SIGN: #4369 PR 3, appended
@@ -526,5 +529,23 @@ pub enum Library {
         cast_only: bool,
         /// Only cards the controller owns.
         owned: bool,
+    },
+    // SIGN: #7296, appended
+    /// [`Library::LookArrange`] at another player's library: the controller looks, takes some of
+    /// the cards and says in which order the others go back (CR 701.20e, 608.2d, 401.4); each
+    /// card goes to a zone of its owner (CR 400.3).
+    LookOther {
+        /// Whose library.
+        library: PlayerRef,
+        /// How many cards from the top.
+        n: Value,
+        /// What a taken card must be.
+        pick: Filter,
+        /// How many are taken.
+        take: Take,
+        /// Where a taken card goes: the graveyard, exile or the top of the library.
+        to: Destination,
+        /// Where the others go.
+        rest: Rest,
     },
 }
