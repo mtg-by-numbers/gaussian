@@ -29,9 +29,13 @@ use crate::store::d06_layers::{ChEntry, LkiSpill, LkiSpillPool};
 use crate::zone::END;
 
 mod attached;
+mod attacking;
 pub use attached::{
     MAX_ATTACHED, MAX_BLOCKING, combat_blocked_by, lki_row_attached, lki_row_blocking,
     lki_row_objects_retarget,
+};
+pub use attacking::{
+    attacked_kept_unread, combat_attacked, lki_row_attacked, lki_row_attacked_retarget,
 };
 
 /// Most spill entries one fold takes: a subject, a source and one per group
@@ -718,6 +722,7 @@ impl<B: MarkOps> Regions<'_, B> {
             let free = self.lki_spill_pool.free;
             if let Some(e) = self.lki_spill.get_mut(usize::from(id)) {
                 e.next = free;
+                attacking::set_word(e, 0);
             }
             self.lki_spill_pool.free = id;
             self.lki_spill_pool.used = self.lki_spill_pool.used.saturating_sub(1);

@@ -110,11 +110,12 @@ pub use triggers::{
     LKI_WORDS as TRIG_LKI_WORDS, MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS, MAX_TAG_WORDS,
     MODE_TAG, NO_LKI, RECORD_WORDS as TRIG_RECORD_WORDS, SpellImage, TAG_BITS, ability_group,
     ability_group_is_named, ability_group_word_offset, ability_host_row, ability_source_host,
-    ability_tag_word, bytes_to_words, chain_head, combat_blocked_by, decode_group,
-    delayed_from_bytes, delayed_to_bytes, encode_group, group_lki_cause, lki_from_bytes,
-    lki_row_attached, lki_row_blocking, lki_row_counter, lki_row_facts, lki_row_objects_retarget,
-    lki_row_spell, lki_row_spell_retarget, lki_to_bytes, lowest_free, pend, pending_from_bytes,
-    pending_lki, pending_to_bytes, pflag, put as trig_put, source_lki_cause,
+    ability_tag_word, attacked_kept_unread, bytes_to_words, chain_head, combat_attacked,
+    combat_blocked_by, decode_group, delayed_from_bytes, delayed_to_bytes, encode_group,
+    group_lki_cause, lki_from_bytes, lki_row_attached, lki_row_attacked, lki_row_attacked_retarget,
+    lki_row_blocking, lki_row_counter, lki_row_facts, lki_row_objects_retarget, lki_row_spell,
+    lki_row_spell_retarget, lki_to_bytes, lowest_free, pend, pending_from_bytes, pending_lki,
+    pending_to_bytes, pflag, put as trig_put, source_lki_cause,
 };
 
 /// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).

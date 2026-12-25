@@ -618,6 +618,13 @@ impl Exec<'_> {
                 return Ok(crate::act::lki::held_lki_kicks(g, self.group, v)
                     .map(|f| Self::decode_kick(f, p)));
             }
+            if p == prop::ATTACKED {
+                self.work
+                    .derive
+                    .pull(&*g, d, ViewId::Chars)
+                    .map_err(derive_err(pc))?;
+                return Ok(attacked_by::departed(g, &d.view(), v));
+            }
             let Some(e) = crate::act::held_lki(g, self.group, v) else {
                 return Ok(None);
             };

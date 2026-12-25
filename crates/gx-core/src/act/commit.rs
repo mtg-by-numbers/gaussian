@@ -179,11 +179,13 @@ where
             .map_err(ActError::Trigger)?;
         let flags = (combat, inherent_dmg, speed_loss, siege_watch.as_ref());
         let flags = (flags.0, flags.1, flags.2, flags.3, (room, taken));
-        if any_attached && !matches.as_slice().is_empty() {
-            lki::with_hosts(g, rows, |g, hosts| {
+        let attacked = lki::any_heard(g, &*d, pcx.prog, rows, matches);
+        if attacked || any_attached && !matches.as_slice().is_empty() {
+            let prog = pcx.prog;
+            lki::with_left((g, d, prog), rows, matches, |g, d, matches, left| {
                 commit_phases::<J, L, G>(
                     (g, d, log, pcx),
-                    (rows, hosts, batch),
+                    (rows, left, batch),
                     (pay, snaps, pre),
                     flags,
                     matches,
@@ -253,7 +255,7 @@ fn with_lists(
 /// rolls the batch back with it (W4-12; 03 "Savepoints").
 fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
-    (rows, hosts, batch): (&[Event], &[u32], u16),
+    (rows, left, batch): (&[Event], &[lki::Left], u16),
     (pay, snaps, pre): (Pay<'_>, lki::Snaps<'_>, Option<&tally::Pre<'_>>),
     (combat, inherent_dmg, speed_loss, siege_watch, (room, taken)): (
         bool,
@@ -293,7 +295,7 @@ where
         }
         let tri = (|| -> Result<(), crate::trigger::TrigError> {
             if held.is_none() || !gx_state::mutant::on("ceased-token-trigger-lost") {
-                crate::trigger::pend::<J, L, G>(g, d, log, (rows, hosts), batch, matches)?;
+                crate::trigger::pend::<J, L, G>(g, d, log, (rows, left), batch, matches)?;
             }
             // Phase 4 with no pull when only the rows were written since
             // phase 2's pull and no refresh could hear them (`after_unheard`).
@@ -307,7 +309,7 @@ where
                     d,
                     log,
                     pcx,
-                    (rows, hosts),
+                    (rows, left),
                     batch,
                     matches,
                 )?;

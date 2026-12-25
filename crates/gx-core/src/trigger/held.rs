@@ -138,7 +138,7 @@ where
     let (members, count) = collect(g, row, p.source);
     let s = stage(g, &*d, p, (from, event_subject, live_unattach), before);
     if count == 0 {
-        let ev = Event::new(K::TriggerPend, batch).with_cause(s.cause);
+        let ev = s.event(batch);
         emit::<J, L, G>(g, d, log, &ev, &s.w)?;
         return Ok(());
     }
@@ -164,7 +164,7 @@ where
             *hi = (m >> 16) as u16;
         }
     }
-    let ev = Event::new(K::TriggerPend, batch).with_cause(s.cause | pbit::GROUP);
+    let ev = s.event(batch).with_cause(s.cause | pbit::GROUP);
     let used = w.get(..end).ok_or(TrigError::Full)?;
     emit::<J, L, G>(g, d, log, &ev, used)?;
     Ok(())

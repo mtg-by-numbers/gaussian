@@ -261,7 +261,7 @@ pub fn lki_row_objects_retarget(l: &Lki, spill: &mut [LkiSpill], f: impl Fn(u32)
     }
 }
 
-fn live_combat<'a>(
+pub(super) fn live_combat<'a>(
     c: &[u8],
     cs: &'a [Combatant],
     ps: &'a [BlockPair],

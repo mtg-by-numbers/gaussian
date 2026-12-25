@@ -42,6 +42,10 @@ use pending::{
     pending_awaits_lki, record_pending,
 };
 
+mod left;
+pub(crate) use left::Left;
+pub(super) use left::{any_heard, with_left};
+
 mod card;
 pub(crate) use card::lki_card_slot;
 
@@ -232,41 +236,6 @@ pub(super) fn lki_of<G: EmitStore + ?Sized>(
     let r = g.regions();
     let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))?;
     r.slots.get(si as usize).copied()
-}
-
-/// Captures each `ZoneMove`, `Unattach`, or `Attach` row's pre-batch resolved
-/// `attached` host into a cold stack array and invokes `f` with
-/// `&hosts[..rows.len()]`. Kept `#[cold]` and `#[inline(never)]` so batches
-/// with no attached moving or unattaching object pay zero stack space and zero
-/// memset (CR 603.10c, 608.2h).
-#[cold]
-#[inline(never)]
-pub(super) fn with_hosts<G: EmitStore + ?Sized>(
-    g: &mut G,
-    rows: &[Event],
-    f: impl FnOnce(&mut G, &[u32]) -> Result<(), ActError>,
-) -> Result<(), ActError> {
-    let mut hosts = [0u32; crate::trigger::MAX_MATCHES];
-    {
-        let r = g.regions();
-        for (dst, ev) in hosts.iter_mut().zip(rows) {
-            if !matches!(
-                kind_of(ev.kind),
-                Some(K::ZoneMove | K::Unattach | K::Attach)
-            ) {
-                continue;
-            }
-            let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
-                continue;
-            };
-            let host = r.slots.get(usize::from(si)).map_or(0, |s| s.attached);
-            if host != 0 && gx_state::store::resolve(r.slots, ObjRef::from_u32(host)).is_some() {
-                *dst = host;
-            }
-        }
-    }
-    let n = rows.len().min(crate::trigger::MAX_MATCHES);
-    f(g, hosts.get(..n).unwrap_or(&[]))
 }
 
 /// One stack ability's staged source `Lki` image: the departure of the object
@@ -637,12 +606,13 @@ where
                     || (pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a))))
             .then(|| pack_pending_lki(ev, src_si, src_slot, raw, host, ctl, packed.facts));
             if let Some((lki_words, facts)) = image {
+                let attacked = left::awaited(&r, pcx.prog, stack, ev.a);
                 if !stack.is_empty() {
                     record_for(
                         (r.slots, r.choices, r.lki, r.n),
                         stack,
                         ev.a,
-                        PendingImage::new(lki_words, facts),
+                        PendingImage::new(lki_words, facts, attacked),
                         &mut stack_stage,
                     )?;
                 }
@@ -651,7 +621,7 @@ where
                         r.pending,
                         r.pending_free,
                         ev.a,
-                        PendingImage::new(lki_words, facts),
+                        PendingImage::new(lki_words, facts, attacked),
                         &mut pending_stage,
                     )?;
                 }
@@ -720,6 +690,11 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
                 snap.of
                     | if img.facts {
                         source_lki_cause::FACTS
+                    } else {
+                        0
+                    }
+                    | if img.attacked {
+                        source_lki_cause::ATTACKED
                     } else {
                         0
                     },

@@ -24,16 +24,23 @@ pub(in crate::act) struct PendingImage {
     pub(super) lki_words: LkiWords,
     /// Whether the words carry the source's facts word (D-ARCH1).
     pub(super) facts: bool,
+    /// Whether an ability of the source that waits reads what it is attacking (CR 608.2h).
+    pub(super) attacked: bool,
 }
 
 impl PendingImage {
-    pub(super) const fn new(lki_words: LkiWords, facts: bool) -> Self {
-        Self { lki_words, facts }
+    pub(super) const fn new(lki_words: LkiWords, facts: bool, attacked: bool) -> Self {
+        Self {
+            lki_words,
+            facts,
+            attacked,
+        }
     }
 
     pub(super) const ZERO: Self = Self {
         lki_words: [0; TRIG_LKI_WORDS + gx_state::facts::WORDS],
         facts: false,
+        attacked: false,
     };
 }
 
@@ -257,7 +264,14 @@ pub(super) fn emit_pending_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore +
         };
         let ev = Event::new(K::PendingLki, batch)
             .with_c(u32::from(ps.row))
-            .with_cause(if img.facts { pending_lki::FACTS } else { 0 });
+            .with_cause(
+                if img.facts { pending_lki::FACTS } else { 0 }
+                    | if img.attacked {
+                        pending_lki::ATTACKED
+                    } else {
+                        0
+                    },
+            );
         let n = TRIG_LKI_WORDS + if img.facts { gx_state::facts::WORDS } else { 0 };
         let words = img.lki_words.get(..n).unwrap_or(&img.lki_words);
         emit::<J, L, G>(g, d, log, &ev, words).map_err(|err| ActError::Emit { row: 0, err })?;

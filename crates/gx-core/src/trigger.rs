@@ -49,7 +49,8 @@ pub(crate) mod held;
 mod host;
 mod image;
 mod operand;
-use image::{Before, facts_before, lki_image, put_image, stage};
+use crate::act::lki::Left;
+use image::{Before, attacked_before, facts_before, lki_image, put_image, stage};
 pub mod inherent;
 pub mod initiative;
 pub(crate) mod link;
@@ -249,7 +250,7 @@ pub fn after_write<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Siz
     d: &mut G::Derived,
     log: &mut L,
     pcx: &mut PullCx<'_>,
-    (rows, hosts): (&[Event], &[u32]),
+    (rows, left): (&[Event], &[Left]),
     batch: u16,
     m: &mut Matches,
 ) -> Result<(), TrigError>
@@ -267,7 +268,7 @@ where
     }
     m.n = 0;
     collect(g, &*d, pcx.prog, rows, batch, false, m)?;
-    pend::<J, L, G>(g, d, log, (rows, hosts), batch, m)
+    pend::<J, L, G>(g, d, log, (rows, left), batch, m)
 }
 
 /// The pending record of match `x` of entry `e` on event `ev`; `obj_ctl` is
@@ -442,7 +443,7 @@ pub fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    (rows, hosts): (&[Event], &[u32]),
+    (rows, left): (&[Event], &[Left]),
     batch: u16,
     m: &Matches,
 ) -> Result<(), TrigError>
@@ -491,7 +492,7 @@ where
                 d,
                 log,
                 (&p, named, batch),
-                (x.from, x.subject, live_unattach, (m, rows, hosts)),
+                (x.from, x.subject, live_unattach, (m, rows, left)),
             )?;
         } else if is_held {
             debug_assert!(
@@ -504,19 +505,19 @@ where
                 d,
                 log,
                 (&p, e.row, batch),
-                (x.from, x.subject, live_unattach, (m, rows, hosts)),
+                (x.from, x.subject, live_unattach, (m, rows, left)),
             )?;
         } else if e.flags & flags::GROUP != 0 && x.subject != 0 {
-            group::emit_grouped::<J, L, G>(g, d, log, (rows, hosts, batch), (m, mi), &p)?;
+            group::emit_grouped::<J, L, G>(g, d, log, (rows, left, batch), (m, mi), &p)?;
         } else {
             let s = stage(
                 g,
                 &*d,
                 &p,
                 (x.from, x.subject, live_unattach),
-                (m, rows, hosts),
+                (m, rows, left),
             );
-            let ev = Event::new(K::TriggerPend, batch).with_cause(s.cause);
+            let ev = s.event(batch);
             emit::<J, L, G>(g, d, log, &ev, &s.w)?;
         }
         if e.flags & flags::ONCE != 0

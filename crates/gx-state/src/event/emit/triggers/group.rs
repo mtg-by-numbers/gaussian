@@ -491,6 +491,14 @@ impl<B: MarkOps> Regions<'_, B> {
         // Journal everything before writing anything.
         let mut spills = Spills::EMPTY;
         self.spill_reserve(&mut spills, plan.spill_need(), ev.batch)?;
+        // What the source was attacking as it left (`ev.b`; CR 608.2h).
+        let held = plan.slots.iter().take(plan.len);
+        let source = held
+            .map(|s| (s.row, s.fresh))
+            .find(|s| s.0 == usize::from(src_row));
+        if let Some(at) = source {
+            self.attacked_save(at, ev.b, ev.batch)?;
+        }
         let mut p_ids = [0u8; MAX_LKI];
         for (dst, s) in p_ids.iter_mut().zip(plan.slots.iter().take(plan.len)) {
             *dst = lki::lki_img_patch_fresh(s.fresh, &s.img);
@@ -524,6 +532,7 @@ impl<B: MarkOps> Regions<'_, B> {
         for s in plan.slots.iter().take(plan.len) {
             self.lki_hold(s.row, s.fresh, &s.img, s.refs, s.facts, &mut spills);
         }
+        self.attacked_put(usize::from(src_row), ev.b);
         for (i, &entry) in entries.iter().take(count).enumerate() {
             if let Some(t) = self.targets.get_mut(first + i) {
                 *t = entry;
