@@ -408,6 +408,22 @@ fn search(s: &Supply, pips: &WidePips, admit: u128) -> (bool, u32) {
     if refuted(s, pips, admit) {
         return (false, 0);
     }
+    unrefuted(s, pips, admit)
+}
+
+/// [`pays`], with a no told apart: certain where [`refuted`] decides.
+pub(super) fn told(s: &Supply, pips: &WidePips, admit: u128) -> super::Told {
+    if refuted(s, pips, admit) {
+        super::Told::Lacks
+    } else if unrefuted(s, pips, admit).0 {
+        super::Told::Pays
+    } else {
+        super::Told::Open
+    }
+}
+
+/// [`search`] where [`refuted`] does not decide.
+fn unrefuted(s: &Supply, pips: &WidePips, admit: u128) -> (bool, u32) {
     let (base, mut search) = Search::new(s, pips, admit);
     let (st, start) = (
         (&base, &Yields::EMPTY, &Yields::EMPTY, s.coupled.count),
