@@ -9,7 +9,7 @@
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md).
 
-use super::{EMPTY, ReplError, Rows, amount, probe, repl_index, slot_of, with_amount};
+use super::{EMPTY, ReplError, Rows, amount, probe, repl_index, result, slot_of, with_amount};
 use gx_prog::filter as pf;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
@@ -80,7 +80,7 @@ pub(super) fn entering_ok<G: EmitStore + ?Sized>(
 /// `ev` with the number of counters routine `id` puts instead (CR 614.1a).
 #[cold]
 #[inline(never)]
-pub(super) fn changed(ev: &Event, id: u16) -> Event {
+fn changed(ev: &Event, id: u16) -> Event {
     let (n, by) = (amount(ev), arg::number(routine::arg(id)));
     let out = match (routine::form(id), by) {
         (routine::ADD, arg::MINUS_ONE) => n.saturating_sub(1),
@@ -95,6 +95,24 @@ pub(super) fn changed(ev: &Event, id: u16) -> Event {
         out
     };
     with_amount(ev, out)
+}
+
+/// Applies routine `id` to row `at`, which puts counters on something: the row
+/// gets the other number, and goes when that is none. The `result` of the step.
+#[cold]
+#[inline(never)]
+pub(super) fn apply(rows: &mut Rows<'_>, at: usize, id: u16) -> u8 {
+    let to = rows.ev.get(at).map(|ev| changed(ev, id));
+    match (to, rows.ev.get_mut(at)) {
+        (Some(to), Some(ev)) if amount(&to) != 0 => {
+            *ev = to;
+            result::MODIFIED
+        }
+        _ => {
+            rows.remove(at);
+            result::SKIPPED
+        }
+    }
 }
 
 /// How many counters of kind `id` are put on object `me` of `rows` when `n` more

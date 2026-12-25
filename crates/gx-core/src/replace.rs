@@ -468,13 +468,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             result::PREVENTED
         }
         routine::MULTIPLY | routine::ADD if ev.event_kind() == Some(K::AddCounters) => {
-            let to = put_counters::changed(&ev, id);
-            if amount(&to) == 0 {
-                rows.remove(at);
-                return Ok(result::SKIPPED);
-            }
-            set(rows, to);
-            result::MODIFIED
+            put_counters::apply(rows, at, id)
         }
         routine::MULTIPLY => {
             set(
