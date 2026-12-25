@@ -313,6 +313,12 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Explore",
     "KeywordAction::Connive",
     "KeywordAction::TakeExtraTurn",
+    // One-shot skips of a turn, untap step, draw step or combat phase (CR 500.11, 614.10).
+    "KeywordAction::Skip",
+    "SkippedPart::Turn",
+    "SkippedPart::UntapStep",
+    "SkippedPart::DrawStep",
+    "SkippedPart::CombatPhase",
     "KeywordAction::Monstrosity",
     "KeywordAction::PhaseOut",
     "ObjectKeywordAction::PhaseOut",

@@ -32,7 +32,7 @@ use super::{Cand, CanonSession};
 const HEAD: usize = 2;
 const MAX_TARGETS: usize = 8;
 /// A share per entry of the targets run; the places are its first entries.
-const MAX_ENTRIES: usize = stack_word::MAX_RUN;
+const MAX_ENTRIES: usize = stack_word::MAX_TARGETS;
 
 impl<P: Program> CanonSession<'_, P> {
     /// Whether `d` is a share ask of a divided cast, triggered ability or

@@ -69,6 +69,8 @@ pub struct OracleBook {
     printed: Vec<Vec<Option<Vec<lines::Line>>>>,
     /// A stub card in the game forbids a move out of a zone (`Program::has_cant_move`): the book holds real cards only.
     stub_cant_move: bool,
+    /// A stub card in the game replaces coin flips or die rolls (`Program::has_chance_rows`).
+    stub_chance: bool,
 }
 
 /// What the printed ability at a position of a face is.
@@ -202,13 +204,14 @@ impl Prog {
     }
 
     /// Notes that card id `card` is in the game (`ScenarioProgram::note_card`); an all-`oracle`
-    /// scenario has no coin or die stub, but it may have one that forbids a move.
+    /// scenario may still include a stub that forbids a move or replaces a coin/die roll.
     pub fn note_card(&mut self, card: u16) {
         match self {
             Prog::Scen(p) => p.note_card(card),
             Prog::Real(b) => {
                 let defs = gx_view::repl_index::stub::defs(card);
                 b.stub_cant_move |= defs.iter().any(gx_view::repl_index::ReplDef::cant_move);
+                b.stub_chance |= gx_view::repl_index::chance::is_chance_card(card);
             }
         }
     }
@@ -582,6 +585,7 @@ pub(super) fn build(
             face_names,
             printed_loyalty,
             stub_cant_move: false,
+            stub_chance: false,
         })
     })
 }

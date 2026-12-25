@@ -264,6 +264,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g"],
         &[
             "a-creature-that-gives-a-sacrifice-for-mana-is-not-given-up-first-where-a-forage-takes-both-cards",
+            "a-creature-whose-type-lets-another-be-tapped-is-not-given-up-first-where-blue-is-needed",
         ],
     ),
     (

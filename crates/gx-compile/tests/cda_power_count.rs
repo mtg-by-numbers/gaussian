@@ -100,3 +100,129 @@ fn a_counted_size_over_the_own_tally_packs_the_tally_word() {
     }
     assert!(tally_cda(CdaChange::SetPowerCount, you(), History::Attacked).is_err());
 }
+
+/// CR 201.2, 202.3, 305.6, 604.3a, 700.5: CDA count packing for distinct land
+/// types (with scale), distinct names, devotion/chroma mana symbols, and
+/// greatest mana value (single zone and battlefield + graveyard).
+#[test]
+fn distinct_mana_symbols_and_max_mv_cdas_pack() {
+    use gx_ir::arith::DistinctProp;
+    use gx_ir::filter::{Prop, Relation};
+    use gx_prog::count::{
+        AGG_MANA_SYMBOLS_BIT, AGG_MAX_MV, COUNT_DISTINCT_SHIFT, DISTINCT_LAND_TYPES,
+        DISTINCT_NAMES, EXT_DISTINCT_TYPES, pack_scale,
+    };
+    let st = Subtypes::default();
+    let lands = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Type(CardType::Land),
+            Filter::Controller(Relation::You),
+        ]),
+    };
+    let gy = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Any,
+    };
+
+    // 2 * distinct basic land types (*/*)
+    let twice_domain = Value::Expr(Box::new(Expr::Mul(
+        Value::Fixed(2),
+        Value::Expr(Box::new(Expr::Distinct(
+            lands.clone(),
+            DistinctProp::BasicLandTypes,
+        ))),
+    )));
+    let r = cda::part(
+        &Cda {
+            change: CdaChange::SetBasePtCount(twice_domain),
+            cda: true,
+        },
+        &self_scope(),
+        &st,
+    )
+    .expect("domain*2 compiles");
+    assert_eq!(r.ext, EXT_DISTINCT_TYPES | pack_scale(2, 2));
+    assert!(matches!(r.op, Op::SetPtCount(a) if (a >> COUNT_DISTINCT_SHIFT) & 0x3F == DISTINCT_LAND_TYPES));
+
+    // distinct names (*/*)
+    let names = Value::Expr(Box::new(Expr::Distinct(lands.clone(), DistinctProp::Names)));
+    let r = cda::part(
+        &Cda {
+            change: CdaChange::SetBasePtCount(names),
+            cda: true,
+        },
+        &self_scope(),
+        &st,
+    )
+    .expect("names compiles");
+    assert_eq!(r.ext, EXT_DISTINCT_TYPES);
+    assert!(matches!(r.op, Op::SetPtCount(a) if (a >> COUNT_DISTINCT_SHIFT) & 0x3F == DISTINCT_NAMES));
+
+    // devotion to green (*/3) and graveyard black chroma (*/*)
+    let r = cda::part(
+        &Cda {
+            change: CdaChange::SetPowerCount(Value::Expr(Box::new(Expr::Devotion(1 << 4)))),
+            cda: true,
+        },
+        &self_scope(),
+        &st,
+    )
+    .expect("devotion compiles");
+    assert_eq!(r.ext, EXT_DISTINCT_TYPES);
+    assert!(matches!(r.op, Op::SetPowerCount(a) if (a >> COUNT_DISTINCT_SHIFT) & 0x3F == (AGG_MANA_SYMBOLS_BIT | (1 << 4))));
+
+    let r = cda::part(
+        &Cda {
+            change: CdaChange::SetBasePtCount(Value::Expr(Box::new(Expr::ManaSymbols(
+                1 << 2,
+                gy.clone(),
+            )))),
+            cda: true,
+        },
+        &self_scope(),
+        &st,
+    )
+    .expect("chroma compiles");
+    assert_eq!(r.ext, EXT_DISTINCT_TYPES);
+    assert!(matches!(
+        r.op,
+        Op::SetPtCount(a) if a & count::COUNT_YARD != 0
+            && (a >> COUNT_DISTINCT_SHIFT) & 0x3F == (AGG_MANA_SYMBOLS_BIT | (1 << 2))
+    ));
+
+    // greatest MV across battlefield + graveyard (*/5)
+    let bf_nonc = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Not(Box::new(Filter::Type(CardType::Creature))),
+            Filter::Controller(Relation::You),
+        ]),
+    };
+    let gy_nonc = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Not(Box::new(Filter::Type(CardType::Creature))),
+    };
+    let r = cda::part(
+        &Cda {
+            change: CdaChange::SetPowerCount(Value::Expr(Box::new(Expr::Most(
+                Prop::ManaValue,
+                ObjSet::Union(vec![bf_nonc, gy_nonc]),
+            )))),
+            cda: true,
+        },
+        &self_scope(),
+        &st,
+    )
+    .expect("max mv union compiles");
+    assert_eq!(r.ext, EXT_DISTINCT_TYPES);
+    assert!(matches!(
+        r.op,
+        Op::SetPowerCount(a) if a & count::COUNT_PLUS_YARD != 0
+            && (a >> COUNT_DISTINCT_SHIFT) & 0x3F == AGG_MAX_MV
+    ));
+}

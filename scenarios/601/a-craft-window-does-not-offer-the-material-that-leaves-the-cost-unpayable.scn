@@ -1,0 +1,49 @@
+# Craft costs {2}{W} here, and an artifact creature with "{2}: Add one mana of any color." is the only
+# material. Three lands add {W} each. With {W}{W} in the pool that ability would turn two mana into one,
+# and two mana are left for a cost of three (CR 601.2g, 602.2b, 702.167a). The third land pays.
+scenario a-craft-window-does-not-offer-the-material-that-leaves-the-cost-unpayable
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag activate mana cost oracle
+def "Card A" oracle 2420828e-b886-42d3-81ba-8ee81b6e1eb8
+def "Card B" oracle feb4fcec-6f3a-4643-9ffb-69d3f5953322
+def "Card C" oracle ac8cc74d-e43b-4118-bba0-dfa8b9c04d45
+
+[setup]
+card p1 battlefield "Card A" as @craft
+card p1 battlefield "Card B" as @turns
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card C" as @l2
+card p1 battlefield "Card C" as @l3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @craft 0
+
+[actions]
+p1 activate @craft ability 0
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+
+[expect]
+decision p1 choose
+offered activate @l3 0
+not-offered activate @turns 0
+
+[actions]
+p1 activate @l3 ability 0
+
+[expect]
+not-offered activate @turns 0
+
+[actions]
+p1 choose done
+p1 choose @turns
+
+[expect]
+zone @turns exile

@@ -84,6 +84,8 @@ pub const WHILE_TAPPED: u16 = 8;
 pub const WHILE_COUNTER: u16 = 9;
 /// `ADD_EFFECT`'s duration for "while the source stays, phased in" (`ce::dur::WHILE_PHASED_IN`, CR 611.2b, 702.26f).
 pub const WHILE_PHASED_IN: u16 = 10;
+/// `ADD_EFFECT`'s duration for "until end of combat" (`ce::dur::END_OF_COMBAT`, CR 511.2).
+pub const END_OF_COMBAT: u16 = 6;
 /// `ADD_EFFECT`'s `a` bit: the scope is set register `(a >> 8) - 1`.
 pub const SET_SCOPE: u16 = 1 << 8;
 /// `ADD_EFFECT`'s `a` bit: no locked scope; the part's filter is read at each

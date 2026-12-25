@@ -130,3 +130,57 @@ fn becomes_monstrous_event_lowers() {
         ))
     );
 }
+
+#[test]
+fn skip_next_lowers_supported_parts_and_actors() {
+    for (part, code) in [
+        ("UntapStep", 0),
+        ("DrawStep", 2),
+        ("CombatPhase", 3),
+        ("Turn", 4),
+    ] {
+        let op = keyword(&format!(r#"{{"Skip":{{"part":"{part}","times":null}}}}"#), YOU);
+        assert_eq!(
+            effects_of(&op),
+            Ok(vec![act(KeywordAct::SkipNext {
+                player: PlayerRef::You,
+                part: code,
+            })])
+        );
+    }
+    let op = keyword(r#"{"Skip":{"part":"DrawStep","times":null}}"#, TARGET);
+    assert_eq!(
+        effects_of(&op),
+        Ok(vec![act(KeywordAct::SkipNext {
+            player: PlayerRef::Target(0),
+            part: 2,
+        })])
+    );
+    let twice = keyword(
+        r#"{"Skip":{"part":"Turn","times":{"kind":"Constant","args":2}}}"#,
+        YOU,
+    );
+    let one = act(KeywordAct::SkipNext {
+        player: PlayerRef::You,
+        part: 4,
+    });
+    assert_eq!(effects_of(&twice), Ok(vec![one.clone(), one]));
+}
+
+#[test]
+fn skip_next_refuses_turn_bounded_parts_bad_times_and_non_single_actors() {
+    for part in ["AllCombatPhasesNextTurn", "CombatPhaseThisTurn"] {
+        let op = keyword(&format!(r#"{{"Skip":{{"part":"{part}","times":null}}}}"#), YOU);
+        assert_eq!(effects_of(&op), Err(format!("SkippedPart::{part}")));
+    }
+    for times in [
+        r#"{"kind":"Constant","args":0}"#,
+        r#"{"kind":"Constant","args":5}"#,
+        r#"{"kind":"AnnouncedX"}"#,
+    ] {
+        let op = keyword(&format!(r#"{{"Skip":{{"part":"Turn","times":{times}}}}}"#), YOU);
+        assert_eq!(effects_of(&op), Err("shape:skip times".to_owned()));
+    }
+    let op = keyword(r#"{"Skip":{"part":"Turn","times":null}}"#, r#"{"kind":"All"}"#);
+    assert_eq!(effects_of(&op), Err("shape:skip actor".to_owned()));
+}

@@ -12,6 +12,9 @@ group! {
     /// "That player loses the game" makes the ability's controller lose
     /// (wrong, CR 104.3e, 603.2).
     ThatPlayerLosesAsYou,
+    /// "The other creature" may be the creature that dealt the damage (wrong,
+    /// CR 608.2c).
+    OtherCreatureAsThat,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -40,12 +43,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-ability-makes-a-target-player-lose",
         ],
     ),
+    (
+        M::OtherCreatureAsThat,
+        &["608.2h"],
+        &[
+            "a-real-aura-spares-its-creature-that-damaged-itself",
+            "a-real-aura-takes-no-creature-that-damaged-itself",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::DamagedObjectAsSource, "gx-front::lower::dmgtrig"),
     (M::ThatPlayerLosesAsYou, "gx-compile::routine::m1p_fight"),
+    (M::OtherCreatureAsThat, "gx-front::lower::misread"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` or `gx_compile::toggle`.
@@ -53,5 +65,6 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::DamagedObjectAsSource => "damaged-object-as-source",
         M::ThatPlayerLosesAsYou => "that-player-loses-as-you",
+        M::OtherCreatureAsThat => "other-creature-as-that",
     }
 }

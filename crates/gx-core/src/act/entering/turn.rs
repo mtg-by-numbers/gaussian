@@ -1,5 +1,6 @@
 //! "As this transforms" modifiers on `SetFace` (CR 701.27i, 701.28a, 614.12).
 
+use super::exceptions::Exceptions;
 use gx_prog::enter::Entry;
 use gx_state::event::emit::face_change;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -93,7 +94,7 @@ where
         };
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         if chars::get(&d.view(), si).is_some_and(|c| c.flags & ch_flag::LOST_ALL != 0)
-            || remove_all::check(g, d, pcx, (si, Some((card, face)), 0), &ev)?
+            || remove_all::check(g, d, pcx, (si, Some((card, face)), Exceptions::NONE), &ev)?
         {
             i += 1;
             continue;

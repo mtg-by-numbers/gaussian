@@ -421,6 +421,30 @@ fn an_any_number_trigger_picks_past_eight_and_destroys_them() {
     }
 }
 
+/// CR 603.3d, 601.2c (#6670): the word asks on past its first 32 entries, and every one of
+/// the 40 picked is destroyed.
+#[test]
+fn an_any_number_trigger_picks_past_thirty_two_and_destroys_them() {
+    let book = Book::new();
+    let mut w = World::new(1, &book);
+    let s0 = w.main1();
+    let bs = bears(&mut w, s0, 41);
+    w.board(s0, SWEEPER);
+
+    let mut d = w.until(|w, d| w.trigger_target(d));
+    for (k, &b) in bs.iter().take(40).enumerate() {
+        assert!(w.trigger_target(&d), "pick {k} is asked at the trigger");
+        d = w.answer(&d, object(b));
+    }
+    assert_eq!(w.codes(&d), vec![DONE, object(bs[40])]);
+    let d = w.answer(&d, DONE);
+    assert!(!w.trigger_target(&d), "DONE ends the word");
+    w.drain(d);
+    for (k, &b) in bs.iter().enumerate() {
+        assert_eq!(w.on_battlefield(b), k == 40, "bear {k}");
+    }
+}
+
 /// CR 601.2c, 603.3d: a trigger's number read from the game bounds its picks: with
 /// three read and five bears, the stage ends after the third pick, and only the three
 /// picked are destroyed.

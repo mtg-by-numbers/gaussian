@@ -1,0 +1,46 @@
+# CR 604.3a, 613.4a, 700.5: a real */3 creature (Oracle id
+# 6761b077-7a89-42c9-93ab-675fe4231564) defines its power as its controller's
+# devotion to green. Starting with itself ({2}{G}{G}), a {B/G} hybrid creature,
+# a Forest, and an opponent's {G}{G} creature gives 3 green symbols (3/3 on
+# battlefield and in graveyard); casting a {G}{G} creature raises it to 5/3
+# (not 3/3 from counting permanents with green symbols).
+scenario a-real-devotion-creature-defines-power-by-green-mana-symbols
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda devotion oracle
+def "Green Demigod" oracle 6761b077-7a89-42c9-93ab-675fe4231564
+def "Twin Timber" oracle 5c2e0762-4994-4c34-b33f-909c2b3f0f43
+def "Hybrid Hound" oracle 0e9864e2-1bb4-4527-b2af-62433a90b669
+def "Deep Woods" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Green Demigod" as @demi
+card p1 graveyard "Green Demigod" as @in_gy
+card p1 hand "Twin Timber" as @gg
+card p1 battlefield "Hybrid Hound"
+card p1 battlefield "Deep Woods"
+card p2 battlefield "Twin Timber"
+mana p1 {G}{G}
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @demi 3
+toughness @demi 3
+power @in_gy 3
+toughness @in_gy 3
+
+[actions]
+p1 cast @gg
+p1 pass
+p2 pass
+
+[expect]
+power @demi 5
+toughness @demi 3
+power @in_gy 5
+toughness @in_gy 3

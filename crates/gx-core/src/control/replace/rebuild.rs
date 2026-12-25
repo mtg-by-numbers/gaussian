@@ -34,6 +34,9 @@ fn load_runs_before(
     if staging_len < p {
         return Err(stall(p, staging_len));
     }
+    if p != 0 {
+        super::decode::name_patches(frame, (runs + m * replace_run(o.s), p), rows)?;
+    }
     let (mut union, mut next) = (repl_index::EMPTY, cursor + 1);
     for j in 0..m {
         let at = runs + j * replace_run(o.s);

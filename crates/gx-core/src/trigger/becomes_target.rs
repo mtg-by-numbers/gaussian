@@ -10,7 +10,7 @@
 //! ability leaving the stack (CR 603.10, 608.2h). Design:
 //! [08-triggers.md](../../../../docs/hld/08-triggers.md) ("Observe").
 
-use gx_state::event::emit::act_kind;
+use gx_state::event::emit::{act_kind, stack_word};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -39,7 +39,7 @@ pub fn on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     stack_obj: ObjRef,
     caster: u8,
 ) -> Result<(), StepError> {
-    let (first, count) = {
+    let run = {
         let r = cx.g.regions();
         let Some(si) = store::resolve(r.slots, stack_obj) else {
             return Ok(());
@@ -47,15 +47,48 @@ pub fn on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let Some(run) = r
             .slots
             .get(usize::from(si))
-            .and_then(|s| gx_state::event::emit::stack_word::run(s.targets_at))
+            .and_then(|s| stack_word::run(s.targets_at))
         else {
             return Ok(());
         };
         run
     };
     // Filled only past the early returns: a stack object with no targets run
-    // clears no rows.
-    let mut rows = [Event::ZERO; gx_state::event::emit::stack_word::MAX_RUN];
+    // clears no rows, and one with a short run clears few.
+    if run.1 > stack_word::MAX_RUN {
+        return on_many(cx, stack_obj, caster, run);
+    }
+    aimed_at::<{ stack_word::MAX_RUN }, J, L, G, C>(cx, stack_obj, caster, run)
+}
+
+/// [`on_targets`] for a run past [`stack_word::MAX_RUN`] entries (CR 601.2c).
+#[cold]
+#[inline(never)]
+fn on_many<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    stack_obj: ObjRef,
+    caster: u8,
+    (first, count): (usize, usize),
+) -> Result<(), StepError> {
+    // Engine point (CR 601.2c, 603.2c): wrong, the targets past the 32nd are not heard.
+    let count = if gx_state::mutant::on("becomes-target-hears-thirty-two") {
+        stack_word::MAX_RUN
+    } else {
+        count
+    };
+    let run = (first, count);
+    aimed_at::<{ stack_word::MAX_TARGETS }, J, L, G, C>(cx, stack_obj, caster, run)
+}
+
+/// [`on_targets`] for the targets run `(first, count)`, of at most `N` entries.
+#[inline]
+fn aimed_at<const N: usize, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    stack_obj: ObjRef,
+    caster: u8,
+    (first, count): (usize, usize),
+) -> Result<(), StepError> {
+    let mut rows = [Event::ZERO; N];
     let mut n = 0usize;
     {
         let r = cx.g.regions();
@@ -108,8 +141,10 @@ pub(crate) fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     controller: u8,
     targets: &[u32],
 ) -> Result<(), StepError> {
-    super::keyword::ward_on(cx, stack_obj, controller, targets)?;
-    let mut rows = [Event::ZERO; gx_state::event::emit::stack_word::MAX_RUN];
+    super::keyword::ward_on::<{ stack_word::MAX_TARGETS }, J, L, G, C>(
+        cx, stack_obj, controller, targets,
+    )?;
+    let mut rows = [Event::ZERO; stack_word::MAX_TARGETS];
     for (dst, &v) in rows.iter_mut().zip(targets) {
         *dst = row(v, stack_obj.to_u32(), controller);
     }
@@ -135,7 +170,7 @@ fn criminal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some((first, count)) = r
             .slots
             .get(usize::from(si))
-            .and_then(|s| gx_state::event::emit::stack_word::run(s.targets_at))
+            .and_then(|s| stack_word::run(s.targets_at))
         else {
             return Ok(0);
         };

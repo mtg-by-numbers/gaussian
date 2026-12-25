@@ -1,0 +1,46 @@
+# The same creature (oracle id 0f485ea1-af00-4f6c-8e70-103ba172aa18) when its
+# controller says no: it stays an attacking creature and the 1/1 dies (CR 704.5g)
+# to the 2/2 that blocks it.
+scenario a-real-blocked-attacker-stays-in-combat-when-its-controller-declines
+cites 704.5g
+source cr-rule 704.5g
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Slip Guard" oracle 0f485ea1-af00-4f6c-8e70-103ba172aa18
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Slip Guard" as @guard
+card p2 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @guard p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @hound @guard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+[expect]
+tapped @guard
+attacking @guard
+[actions]
+p1 pass-to p1 end-combat
+[expect]
+zone @guard graveyard
+damage @hound 1
+life p2 40

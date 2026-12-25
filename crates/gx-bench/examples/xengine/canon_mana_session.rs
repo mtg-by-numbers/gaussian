@@ -39,6 +39,7 @@ pub(super) fn build_session<'a, P: Program>(
         combat_plans: Vec::new(),
         trig_rows: Vec::new(),
         kick: Default::default(),
+        gave: Default::default(),
         alt: Default::default(),
         commanders: [0; MAX_SEATS],
         k: 0,
