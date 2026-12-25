@@ -1,0 +1,42 @@
+# A shield waits for the damage of a token that is gone by the time of the next choice. The shield
+# refers to it, so it is a choice again (CR 609.7a: "by a replacement or prevention effect").
+scenario a-source-pick-offers-a-token-that-is-gone-and-that-a-waiting-shield-names
+cites 609.7a
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage token
+def "Stand-in Ward" instant cost {0} filter "in-any-zone" does "LOAD r1, #513; MUL r1, r1, #256; ADD r1, r1, #1; MUL r1, r1, #256; ADD r1, r1, ctx.controller; CHOOSE_OBJS r0, #0, r1; BATCH_OPEN; FOR_EACH_IN r2, s0, #10; SHIELD #0, r2, #130; NEXT #7; BATCH_CLOSE; RET"
+def "Altar Card" artifact activated {0} "GAIN_LIFE ctx.controller, ctx.x; RET" cost sacrifice-another-as-x "creature"
+def "Bear Card" creature 2/2
+
+[setup]
+card p1 battlefield "Altar Card" as @a
+card p1 battlefield "Bear Card" as @one token
+card p1 battlefield "Bear Card" as @two token
+card p1 hand "Stand-in Ward" as @ward1
+card p1 hand "Stand-in Ward" as @ward2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ward1
+p1 pass
+p2 pass
+p1 choose @one
+p1 activate @a sacrifice @one
+p1 activate @a sacrifice @two
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @ward2
+p1 pass
+p2 pass
+
+[expect]
+stack 1
+decision p1 choose
+offered choose @one

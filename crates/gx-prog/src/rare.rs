@@ -28,6 +28,8 @@ pub const ROOM: u32 = 1 << 8;
 /// Some permanent says that players can't cast some spells (CR 101.2, 601.3), or
 /// the program has player rules and cannot say which.
 pub const CAST_BAN: u32 = 1 << 9;
+/// Some card has a player choose a source of damage (CR 609.7a).
+pub const SOURCE_PICK: u32 = 1 << 10;
 
 /// The bits whose rule reads the rows of a batch.
 pub const ROWS: u32 = DUNGEON | NAMED | SIEGE | MADNESS | SUSPEND | ROOM;

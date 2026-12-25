@@ -1,0 +1,45 @@
+# Real cards. As for a spell, with the ability of another permanent: it refers to the token its
+# cost took (CR 609.7a, 111.7), and holds no last-known information of it as its source.
+scenario a-real-source-pick-offers-a-token-sacrificed-for-an-ability-that-reads-its-power
+cites 609.7a
+source cr-rule 609.7a
+seats 2
+format duel
+tag choose source damage cost oracle
+def "Shield Card" oracle 49b689a3-9197-4a04-a62f-218b245d6e23
+def "Bear Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Altar Card" oracle d64e9152-ef24-4394-aeb0-9c3befc56549
+def "Rites Card" oracle 660de988-b6fb-4f36-8006-42af3e7f908d
+
+[setup]
+card p1 battlefield "Shield Card" as @k
+card p1 battlefield "Altar Card" as @b
+card p1 battlefield "Rites Card" as @r
+card p1 battlefield "Bear Card" as @c token
+card p1 battlefield "Bear Card" as @d
+card p1 graveyard "Bear Card" as @no
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {W}{W}{B}{B}{B}{B}{R}{R}{R}{U}{U}{G}{G}{C}{C}{C}{C}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b target p2 sacrifice @c
+p1 activate @r sacrifice @d
+
+[expect]
+stale @c
+zone @d graveyard
+stack 2
+
+[actions]
+p1 activate @k
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @c
+not-offered choose @d
+not-offered choose @no

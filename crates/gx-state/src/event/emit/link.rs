@@ -34,6 +34,15 @@ const CARD_LINK_MAX: u16 = 0x00FF;
 /// up to any other record that finds the pool full.
 pub const PAID_OBJECT_LINK: u16 = 0x7F82;
 
+/// `gx_core::marks::link::GONE_CARD` and `GONE_LOOKS`: how a token that is gone last looked. They too
+/// only widen that choice, so they give their rows up likewise. They are the one record whose owner may
+/// be gone as it is written: an ability can come to name the token only as it leaves (CR 603.10a).
+pub const GONE_LINKS: (u16, u16) = (0x7F83, 0x7F84);
+
+const fn of_gone(link: u16) -> bool {
+    link >= GONE_LINKS.0 && link <= GONE_LINKS.1
+}
+
 fn to_bytes(r: &Rec) -> [u8; SIZE] {
     let mut b = [0u8; SIZE];
     b[0..4].copy_from_slice(&r.owner.to_le_bytes());
@@ -77,8 +86,9 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Cold: the row a record takes when `links_free` has no free row: a
-    /// [`PAID_OBJECT_LINK`] row, one with a dead owner first, else
-    /// [`Self::reclaim_dead_mark`]'s. So those rows take no room from any other record.
+    /// [`PAID_OBJECT_LINK`] row with a dead owner, else one of [`GONE_LINKS`], else a
+    /// [`PAID_OBJECT_LINK`] row with a live one, else [`Self::reclaim_dead_mark`]'s. So
+    /// those rows take no room from any other record.
     #[cold]
     #[inline(never)]
     fn reclaim(&self) -> Option<usize> {
@@ -88,6 +98,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 .position(|r| r.link == PAID_OBJECT_LINK && !(dead && self.live(r.owner).is_ok()))
         };
         paid(true)
+            .or_else(|| self.links.iter().position(|r| of_gone(r.link)))
             .or_else(|| paid(false))
             .or_else(|| self.reclaim_dead_mark())
     }
@@ -120,10 +131,13 @@ impl<B: MarkOps> Regions<'_, B> {
             .is_some_and(|s| s.zone == exile && s.incarnation & 0x000F == value >> 12)
     }
 
-    /// `LinkSet`: the owner must be live (CR 400.7).
+    /// `LinkSet`: the owner must be live (CR 400.7), but for [`GONE_LINKS`].
     pub(super) fn fold_link_set(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
-        let si = self.live(ev.a)?;
         let (link, value) = ((ev.b & 0xFFFF) as u16, (ev.b >> 16) as u16);
+        let si = match self.live(ev.a) {
+            Err(_) if of_gone(link) => usize::from(ObjRef::from_u32(ev.a).slot),
+            live => live?,
+        };
         let by_val = ev.cause & LINK_BY_VALUE != 0;
         let len = self.links.len();
         let words = len.div_ceil(32).min(self.links_free.len());
