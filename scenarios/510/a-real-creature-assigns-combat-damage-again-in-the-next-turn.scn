@@ -1,8 +1,8 @@
 # The effect on the unblocked attacker (oracle id 953bdefa-4639-4524-af5c-5055d1289f40) is over
 # when the turn is: as a blocker in the next turn the creature deals its 1 (CR 611.2a, 514.2).
 scenario a-real-creature-assigns-combat-damage-again-in-the-next-turn
-cites 611.2a
-source cr-rule 611.2a
+cites 510.1d
+source cr-rule 510.1d
 seats 4
 format commander
 tag combat trigger effect duration oracle multiplayer

@@ -457,6 +457,11 @@ impl super::Mutation {
             Self::Effects(super::effects::M::ReturnsEvenIfSourceGone) => {
                 Some("until-exile-unguarded")
             }
+            // The rule-wide "blocks read as attacks" (CR 509.3a) breaks a real
+            // card's block trigger the same way it breaks the card table's.
+            Self::Cr2Combat(super::cr2_combat::M::BlocksReadAsAttacks) => {
+                Some("blocks-read-as-attacks")
+            }
             Self::Cr2Combat(super::cr2_combat::M::MustAttackAsCant) => {
                 Some("must-attack-as-cant")
             }

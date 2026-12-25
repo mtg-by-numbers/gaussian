@@ -40,6 +40,10 @@ p3 pass
 p4 pass
 p2 block @plain @three
 p2 block @bearer @one
+[expect]
+decision p2 blockers
+offered block @bearer @two
+[actions]
 p2 block @bearer @two
 p1 pass
 p2 pass

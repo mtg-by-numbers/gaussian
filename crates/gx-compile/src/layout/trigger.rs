@@ -353,7 +353,13 @@ static ME: Filter = Filter::SameObject(gx_ir::filter::ObjRef::Source);
 
 /// The row of a block event: `Blocks`, with the seat bits of [`block_seat`].
 fn block_row<'a>(ev: &TriggerEvent, f: &'a Filter) -> (On, u8, &'a Filter) {
-    (On::Blocks, block_seat(ev), f)
+    // Wrong compile (rule-wide `BlocksReadAsAttacks`, CR 509.3a): heard on attacks instead.
+    let on = if crate::toggle::on("blocks-read-as-attacks") {
+        On::Attacks
+    } else {
+        On::Blocks
+    };
+    (on, block_seat(ev), f)
 }
 
 /// The seat bits of a block row: "becomes blocked by" reads the attacker (CR 509.3d);

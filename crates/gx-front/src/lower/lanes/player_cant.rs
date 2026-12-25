@@ -29,11 +29,25 @@ fn bare(c: &Value) -> Option<&str> {
     }
 }
 
+/// Whether `changes` is non-empty and every change prohibits bare `GainLife` or `Draw`.
+pub(in crate::lower) fn all_bare_gain_or_draw(changes: &[Value]) -> bool {
+    !changes.is_empty()
+        && changes
+            .iter()
+            .all(|c| matches!(bare(c), Some("GainLife" | "Draw")))
+}
+
 /// Whether `k` is an action the static `a` prohibits.
-fn exempt(a: &Value, k: &str) -> bool {
+fn exempt(mut a: &Value, k: &str) -> bool {
     let Some(action @ ("GainLife" | "Draw")) = k.strip_prefix("PlayerAction::") else {
         return false;
     };
+    while kind(a) == Some("WithPresentation") {
+        let Some(inner) = args(a).get("ability") else {
+            return false;
+        };
+        a = inner;
+    }
     let changes = (kind(a) == Some("Static"))
         .then(|| args(a).get("changes").and_then(Value::arr))
         .flatten()

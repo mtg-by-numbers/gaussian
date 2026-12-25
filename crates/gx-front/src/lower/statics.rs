@@ -147,8 +147,12 @@ pub(super) fn variant(x: &Value) -> &str {
 }
 
 /// The subject: `EffectSubjects::Objects` of one reference or a set, or the
-/// `Players` a prohibition of a game end names (CR 101.2, 104.3a, 104.2b).
+/// `Players` a prohibition names (CR 101.2, 104.3a, 104.2b, 119.7, 121.3).
 pub(super) fn scope(affected: &Value) -> Result<Scope, Refusal> {
+    scope_with(affected, false)
+}
+
+fn scope_with(affected: &Value, all_players: bool) -> Result<Scope, Refusal> {
     let Some([(k, objs)]) = affected.obj() else {
         return Err(format!("EffectSubjects::{}", tag(affected)));
     };
@@ -158,6 +162,7 @@ pub(super) fn scope(affected: &Value) -> Result<Scope, Refusal> {
             PlayerSet::One(PlayerRef::You) | PlayerSet::Opponents(PlayerRef::You) => {
                 Ok(Scope::Players(players))
             }
+            PlayerSet::All if all_players => Ok(Scope::Players(players)),
             _ => Err(shape("prohibition subject")),
         };
     }
@@ -412,7 +417,10 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
         return Err(format!("StaticKind::{}", variant(x)));
     }
     check_keys(x, &["kind", "affected", "changes"])?;
-    let scope = scope(x.get("affected").unwrap_or(&Value::Null))?;
+    let all_players = super::lanes::player_cant::all_bare_gain_or_draw(
+        x.get("changes").and_then(Value::arr).unwrap_or(&[]),
+    );
+    let scope = scope_with(x.get("affected").unwrap_or(&Value::Null), all_players)?;
     let changes = x
         .get("changes")
         .and_then(Value::arr)

@@ -2,8 +2,8 @@
 # combat damage this turn (oracle id 953bdefa-4639-4524-af5c-5055d1289f40). Its controller
 # declines: no card, and the creature deals its 1 damage (CR 603.5).
 scenario a-real-creature-whose-controller-declines-deals-its-combat-damage
-cites 603.5
-source cr-rule 603.5
+cites 510.1a
+source cr-rule 510.1a
 seats 4
 format commander
 tag combat trigger effect optional oracle multiplayer

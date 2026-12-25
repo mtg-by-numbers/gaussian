@@ -35,6 +35,10 @@ p3 pass
 p4 pass
 p2 block @guard @one
 p2 block @guard @two
+[expect]
+decision p2 blockers
+offered block @guard @three
+[actions]
 p2 block @guard @three
 p1 pass
 p2 pass
