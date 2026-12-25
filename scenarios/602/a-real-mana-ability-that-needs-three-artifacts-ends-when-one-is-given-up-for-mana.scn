@@ -1,0 +1,30 @@
+# The second mana ability of a real land can be used only while its controller has three artifacts
+# (Oracle id 71099427-e110-488f-ab29-7867241fc7f0). There are just three, each given up for a mana of
+# its own. When one has gone the condition no longer holds (CR 602.5b, 605.3b).
+scenario a-real-mana-ability-that-needs-three-artifacts-ends-when-one-is-given-up-for-mana
+cites 602.5
+source cr-rule 602.5b
+seats 2
+format duel
+tag activate restriction mana oracle sacrifice
+def "Stand-in Petal" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+def "Stand-in Mine" oracle 71099427-e110-488f-ab29-7867241fc7f0
+
+[setup]
+card p1 battlefield "Stand-in Petal" as @petal
+card p1 battlefield "Stand-in Mine" as @mine
+card p1 battlefield "Stand-in Petal" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @mine 1
+
+[actions]
+p1 activate @petal
+
+[expect]
+zone @petal graveyard
+not-offered activate @mine 1

@@ -63,6 +63,7 @@ mod draw_up_to;
 mod each_obj;
 mod each_object;
 mod emblem;
+mod entering;
 mod evmember;
 mod exchange;
 mod fight;
@@ -291,6 +292,8 @@ pub(crate) struct Text<'s> {
     this_way: sacrifice::ThisWay,
     /// The groups earlier effects acted on that a later one reads ([`affected`]).
     affected: affected::Kept,
+    /// The part of each effect the put compiled next puts on what it makes ([`entering`]).
+    entering: Vec<usize>,
     /// The effects whose amount a later `Expr::Performed` reads (`arith`).
     performed: arith::Performed,
     /// The register that says whether the instruction just compiled was
@@ -689,6 +692,7 @@ fn new_text<'s>(
         arm_regs: [None; 2],
         this_way: sacrifice::ThisWay::new(b),
         affected: Vec::new(),
+        entering: Vec::new(),
         performed: arith::Performed::new(b),
         done: None,
         pay_any: None,

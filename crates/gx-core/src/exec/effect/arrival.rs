@@ -26,8 +26,20 @@ use gx_view::ce::part::{Op, Program, layer};
 
 use super::{Exec, ExecError, Routine, free};
 
+/// Whether the wrong engine keeps own entry modifiers on an entering permanent with no abilities.
+#[inline]
+pub(crate) fn keeps_enter_modifiers() -> bool {
+    gx_state::mutant::on("arrival-no-abilities-keeps-enter-modifiers")
+}
+
+/// Whether the wrong engine keeps own enters triggers on an entering permanent with no abilities.
+#[inline]
+pub(crate) fn keeps_enter_triggers() -> bool {
+    gx_state::mutant::on("arrival-no-abilities-keeps-enter-triggers")
+}
+
 /// Whether the record starting at `(rid, part)` has a layer-6 `Op::RemoveAll` part.
-fn removes_all(prog: &dyn Program, rid: u16, part: u8) -> bool {
+pub(super) fn removes_all(prog: &dyn Program, rid: u16, part: u8) -> bool {
     (part..part.saturating_add(gx_view::ce::RECORD_PARTS))
         .map_while(|i| prog.part(rid, i))
         .any(|p| p.op == Op::RemoveAll && p.layer == layer::L6)
@@ -93,7 +105,7 @@ impl Exec<'_> {
             if set == reg + 1 {
                 let id = *rid.get_or_insert_with(|| self.routine_id(g));
                 if removes_all(prog, id, a as u8) {
-                    return !gx_state::mutant::on("arrival-no-abilities-keeps-enter-modifiers");
+                    return !keeps_enter_modifiers();
                 }
             }
             i += 1;
@@ -111,10 +123,7 @@ impl Exec<'_> {
         pc: u16,
     ) -> Result<(), ExecError> {
         let prog = self.work.derive.prog;
-        if set == 0
-            || !removes_all(prog, rid, part)
-            || gx_state::mutant::on("arrival-no-abilities-keeps-enter-triggers")
-        {
+        if set == 0 || !removes_all(prog, rid, part) || keeps_enter_triggers() {
             return Ok(());
         }
         let mut words = [0u16; 2 * super::LOCKED_WORDS_MAX];

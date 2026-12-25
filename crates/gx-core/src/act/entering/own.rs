@@ -88,6 +88,9 @@ fn staged_remove_all_slow(
     me: Option<u32>,
 ) -> bool {
     use gx_view::ce::part::{Op, layer};
+    if crate::exec::effect::arrival::keeps_enter_modifiers() {
+        return false;
+    }
     rows.iter().any(|r| {
         r.kind == K::CeAdd as u8
             && payload
@@ -498,7 +501,7 @@ where
         .flatten();
     let mf = super::meld::face(rs, &ev);
     if (down.is_some() && !super::face_down_entry_kept())
-        || super::remove_all::check(g, d, pcx, (si, mf, Exceptions::of(rs, &ev)), &ev)?
+        || super::remove_all::check(g, d, pcx, (si, mf, Exceptions::of(rs, &ev)), (&ev, rs))?
     {
         return Ok(false);
     }
@@ -610,7 +613,7 @@ where
     let Some(mut ent) = grant::entering_info(g, pcx.prog, rows.rows(), si, ev, down) else {
         return Ok((at, false));
     };
-    super::retype::project(g, d, pcx, &mut ent, si, ev)?;
+    super::retype::project(g, d, pcx, &mut ent, si, (ev, rows.rows()))?;
     // Read ahead is redundant (CR 702.155c): an object that asks it already is
     // not asked again. Each instance of riot or unleash works separately
     // (CR 702.136b, 702.98a).

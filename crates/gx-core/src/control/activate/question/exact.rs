@@ -31,7 +31,12 @@ use crate::judge::Yield;
 /// The mana `ab` of the object in `slot` adds for `seat`, and the life it can take besides; `None`
 /// where it does something else too, or reads what such a payment could change. `yard`: the cards of
 /// a graveyard may be counted (`super::counted::Reads`).
-pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::activate) fn amount<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: (u8, u16),
     ab: &Ability<'_>,

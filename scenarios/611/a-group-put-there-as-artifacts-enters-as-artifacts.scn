@@ -1,0 +1,85 @@
+# CR 611.2e, 614.12: an instant (Oracle id 4d891515-39da-492e-ac19-1aa524245449) puts creature cards
+# of two owners onto the battlefield and says what they are: Food artifacts, and creatures no more.
+# They enter so. The enchantment of p2 (Oracle id 55f3c721-e13a-406e-bc8e-d6cdc91ac477), which taps
+# creatures of its opponents as they enter and triggers for each one, does neither; the creature of
+# p1 (Oracle id a44ceede-9934-4d4e-8b8c-e087b3ef74d4) triggers for each artifact that enters. One
+# returned Food then activates its granted ability, sacrificing it to its owner's graveyard.
+scenario a-group-put-there-as-artifacts-enters-as-artifacts
+cites 611.2e 614.12
+source cr-rule 611.2e
+seats 4
+format commander
+tag battlefield layers entry replacement oracle multiplayer
+def "Stand-in Supper" oracle 4d891515-39da-492e-ac19-1aa524245449
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Warden" oracle 55f3c721-e13a-406e-bc8e-d6cdc91ac477
+def "Stand-in Wurm" oracle a44ceede-9934-4d4e-8b8c-e087b3ef74d4
+
+[setup]
+card p1 hand "Stand-in Supper" as @supper
+card p1 battlefield "Stand-in Wurm" as @wurm
+card p2 battlefield "Stand-in Warden" as @warden
+card p2 battlefield "Moss Bear" as @two
+card p3 battlefield "Moss Bear" as @three
+life p1 20
+life p2 20
+mana p1 {3}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @two
+p1 op DESTROY @three
+p1 cast @supper
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @two p1
+controller @three p1
+has-type @two artifact
+subtype @two Food
+not-type @two creature
+not-type @three creature
+untapped @two
+untapped @three
+count p2 stack 0
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 22
+life p2 20
+
+[actions]
+p1 activate @two ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two graveyard
+count p2 graveyard 1
+life p1 25

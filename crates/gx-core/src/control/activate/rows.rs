@@ -30,7 +30,8 @@ mod closed;
 #[cfg(debug_assertions)]
 pub mod held;
 mod parts;
-use closed::Board;
+mod reads;
+use closed::{Board, Can};
 
 /// Ways to use one object that are looked at together.
 const WAYS: usize = 16;
@@ -80,17 +81,21 @@ pub fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     *b = Built::NONE;
     b.t.seat = seat;
-    let (mut does, mut taken) = (by::TAP | by::OTHER | by::HAND, [0u32; super::SLOT_WORDS]);
+    let mut can = Can {
+        does: by::TAP | by::OTHER | by::HAND,
+        far: false,
+        taken: [0; super::SLOT_WORDS],
+        gone: [0; super::SLOT_WORDS],
+    };
     closed::abilities(cx, seat, |cx, (slot, _), ab| {
-        does |= parts::does(ab);
-        parts::takes(cx, (seat, slot), ab, &mut taken);
+        parts::can(cx, (seat, slot), ab, &mut can);
         Ok(())
     })?;
-    let board = closed::board(cx, seat, does)?;
+    let board = closed::board(cx, seat, &can)?;
     let (mut now, mut ways) = (None, Ways::NONE);
     let put = |b: &mut Built, slot: Option<u16>, ways: &mut Ways| {
         let Some(slot) = slot else { return };
-        let word = taken.get(usize::from(slot) / 32).copied().unwrap_or(0);
+        let word = can.taken.get(usize::from(slot) / 32).copied().unwrap_or(0);
         let alone = !all && !board.tap && word >> (slot % 32) & 1 == 0;
         if !(alone && b.add_plain(ways)) {
             b.add_rows(slot, ways);
@@ -171,7 +176,11 @@ fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             n,
         }));
     }
-    let Some((y, hurts)) = amount(cx, slot, ab)? else {
+    let told = match amount(cx, slot, ab)? {
+        None => reads::amount(cx, (seat, slot), ab, board)?,
+        told => told,
+    };
+    let Some((y, hurts)) = told else {
         return Ok(None);
     };
     if super::question::puts(ab) && board.counters {

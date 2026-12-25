@@ -369,7 +369,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         }
         ObjSet::EventGroup => seen.event_group = true,
         ObjSet::Held => seen.outer = true,
-        ObjSet::Created(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
+        ObjSet::Created(_) | ObjSet::Entering(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
         ObjSet::Affected(k) => seen.affected |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::MovedWhere(k, f) => {
