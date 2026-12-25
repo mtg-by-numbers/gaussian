@@ -67,7 +67,7 @@ pub(super) mod costs;
 mod divide;
 pub(crate) use costs::could as could_board;
 mod filter;
-mod flex;
+pub(super) mod flex;
 mod hand;
 mod identity;
 mod listing;

@@ -168,12 +168,23 @@ impl Left {
     }
 
     /// Whether `x` is used for nothing more once `now` (an ability and how often) is activated,
-    /// tapping `tapped`.
+    /// tapping `tapped`; an ability it gives another object is a use of it (CR 611.3b).
     fn done(&self, s: &Search<'_>, x: usize, (u, times): (usize, u8), tapped: u32) -> bool {
         if (self.tap & !tapped) >> (x & 31) & 1 != 0 {
             return false;
         }
         let (first, n) = s.block(x);
         !(first..first + n).any(|v| self.reps(v) > if v == u { times } else { 0 })
+            && !(s.q.given && self.wanted(s, x, (u, times)))
+    }
+
+    /// Whether an ability that `x` gives another object is used once `now` is activated.
+    #[cold]
+    #[inline(never)]
+    fn wanted(&self, s: &Search<'_>, x: usize, (u, times): (usize, u8)) -> bool {
+        let mut uses = s.q.uses.iter().enumerate();
+        uses.any(|(v, a)| {
+            usize::from(a.needs) == x + 1 && self.reps(v) > if v == u { times } else { 0 }
+        })
     }
 }

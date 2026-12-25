@@ -17,13 +17,15 @@ use gx_state::event::{EventKind, mana as unit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
+use gx_view::ce;
 use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::super::question::hand::{Hand, mark};
 use super::super::question::steady::{by, conditional, of_leg};
 use super::super::question::{
-    Asked, Skip, any_card, begin, condition, finish, holding, how, left, measures, passive, turn,
+    Asked, Skip, any_card, begin, condition, finish, given, holding, how, left, measures, passive,
+    turn,
 };
 use super::super::{FrameKind, admit};
 use super::costs::{self, pick, tap};
@@ -370,7 +372,7 @@ fn least<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !reads.board || gone == [0; SLOT_WORDS] {
         return Ok(true);
     }
-    let holding = holding(cx)?;
+    let holding = holding(cx, false)?;
     Ok(gone.iter().zip(&holding).all(|(g, h)| g & h == 0))
 }
 
@@ -392,7 +394,7 @@ pub(in crate::control) fn own_gives_up(a: &Asked) -> bool {
 }
 
 /// The objects that a cost in `a` could take away, by slot.
-fn leaving(a: &Asked) -> [u32; SLOT_WORDS] {
+pub(in crate::control) fn leaving(a: &Asked) -> [u32; SLOT_WORDS] {
     let (q, mut set) = (a.facts(), [0; SLOT_WORDS]);
     let takes = q.uses.iter().flat_map(|u| &u.takes).chain(q.own);
     let from = takes.filter(|t| away(t)).fold(0, |m, t| m | t.from);
@@ -441,6 +443,7 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if super::potential::manatrig::adds_on_tap(cx, seat)? {
         a.left |= left::TRIGGER;
     }
+    a.note_given(ce::grants(&cx.d.view()));
     let mut any = all(cx, seat, a, reads)?;
     // CR 119.4, 601.2g: what one gives can pay for those that cost more life than there is now.
     if a.gives() {
@@ -577,6 +580,35 @@ fn thirsty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let life = !ab.costs.is_empty() && ab.costs.iter().all(|l| l.kind == leg::LIFE);
     let rest = Ability { costs: &[], ..*ab };
     Ok(life && try_ready(cx, seat, slot, &rest, true)?)
+}
+
+/// Whether each mana ability of the permanent in `slot` that has a condition keeps it when the objects
+/// `gone` leave ([`costs::outlasts`]).
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn outlasts<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    gone: &[u32; SLOT_WORDS],
+) -> Result<bool, Skip> {
+    let (mut want, prog) = (mana_mask(cx, slot)?, cx.env.derive.prog);
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i).filter(|ab| ab.mana) else {
+            continue;
+        };
+        let mut waits = ab.costs.iter().filter(|l| condition(l.kind));
+        if !waits.all(|l| costs::outlasts(cx, (seat, slot), l, gone)) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Notes that `ab` puts counters on or removes some, and of its cost: those put on could pay for
@@ -779,6 +811,19 @@ fn uses_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// [`Use::needs`] of ability `i` of the permanent in `slot`: 0 too where there is no place for the one
+/// that gives it, and then no payment here gives that one up.
+#[cold]
+#[inline(never)]
+fn needs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    id: (u16, u8),
+    a: &mut Asked,
+) -> u8 {
+    let by = given::giver(cx, id);
+    by.and_then(|by| a.obj(by).ok()).map_or(0, |x| x + 1)
+}
+
 /// Adds `u` with what the cost parts of `ab` take, or notes that the judge does not hold them.
 fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -787,10 +832,13 @@ fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     u: Use,
     a: &mut Asked,
 ) -> Result<(), Skip> {
-    let Some((u, limit)) = legs_of(cx, at, ab, u, a)? else {
+    let Some((mut u, limit)) = legs_of(cx, at, ab, u, a)? else {
         a.left |= left::LEG;
         return Ok(());
     };
+    if a.is_given() {
+        u.needs = needs(cx, (at.1, u.tag), a);
+    }
     // Engine point (wrong): each colour is an ability of its own, and the judge runs out of steps.
     let apart = u.fee == 0 && (limit == 0 || u.tap || u.leaves);
     if apart && gx_state::mutant::on("judge-colour-rows-apart") {

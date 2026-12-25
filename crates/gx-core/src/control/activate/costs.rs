@@ -86,7 +86,7 @@ pub(super) use moved::{needs_self, removes_self};
 pub(super) use pick::{Who, each_unordered, needs_candidates, x_window};
 pub(in crate::control) use pick::{cant_give, gives_watched};
 use pick::{chosen, each, fit_set, fits, pool_ok};
-pub(super) use requires::stays_off;
+pub(super) use requires::{outlasts, stays_off};
 pub(super) use tap::{Crew, crew_payable};
 
 const PART: usize = offset_of!(CastFrame, part);

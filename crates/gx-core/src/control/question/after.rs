@@ -410,7 +410,11 @@ impl Asked {
                 .get(usize::from(s.by))
                 .copied()
                 .unwrap_or_default();
-            let mine = s.took.iter().fold(1 << (u.obj & 31), |m, t| m | t);
+            // What gives it the ability has to be there too.
+            let mine = s
+                .took
+                .iter()
+                .fold(u.giver() | 1 << (u.obj & 31), |m, t| m | t);
             // The first step can be taken now; so can one that costs no mana and shares nothing with
             // the steps before it.
             if !u.late

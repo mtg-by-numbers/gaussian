@@ -17,6 +17,9 @@ group! {
     /// It is not asked for a cast from the graveyard, with flashback or aftermath, so one
     /// that another choice pays for is not offered (wrong, CR 601.2g, 601.2h, 702.34a, 702.127a).
     YardCastJudgeUnasked,
+    /// For such a cast a source that counts the cards of the graveyard is left out, so one that it
+    /// pays for after a card is discarded for mana is not offered (wrong, CR 601.2g, 702.34a).
+    YardCastJudgeCountLeftOut,
     /// A card that a mana ability puts into the graveyard stands in for the one that an ability's own
     /// cost exiles, its source, so that source is exiled for mana too (wrong, CR 118.3, 602.2b, 702.128a).
     JudgeFallenCardStandsIn,
@@ -113,6 +116,15 @@ group! {
     /// Where the judge's search runs out of work, what is left to tap is not counted, and the window
     /// lists an answer that leaves too little (wrong, CR 601.2g).
     PaymentJudgeDoesNotCount,
+    /// The judge is not told which permanent gives the others their mana ability, so the mana window
+    /// lists that one's own sacrifice first, after which nothing pays (wrong, CR 601.2g, 605.3a).
+    JudgeGiverUnknown,
+    /// A mana ability with a condition is left out as soon as any cost gives something up, though what the
+    /// condition counts stays, so a payable cast is not offered (wrong, CR 601.2g, 602.5b).
+    JudgeConditionEndsWithAnyCost,
+    /// The judge tries each way to use a land whose mana nothing here admits, runs out of work, and a
+    /// payable cast is not offered (wrong, CR 106.6, 601.2g).
+    JudgeTriesManaOfNoUse,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -121,6 +133,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ListingJudgeInDoubtLists, "listing-judge-in-doubt-lists"),
     (M::HandAbilityJudgeUnasked, "hand-ability-judge-unasked"),
     (M::YardCastJudgeUnasked, "yard-cast-judge-unasked"),
+    (M::YardCastJudgeCountLeftOut, "yard-cast-judge-count-left-out"),
     (M::JudgeFallenCardStandsIn, "judge-fallen-card-stands-in"),
     (M::CoupledSearchNoIsSure, "coupled-search-no-is-sure"),
     (
@@ -168,6 +181,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EscapeCastJudgeUnasked, "escape-cast-judge-unasked"),
     (M::ModeCostJudgeUnasked, "mode-cost-judge-unasked"),
     (M::PaymentJudgeDoesNotCount, "payment-judge-does-not-count"),
+    (M::JudgeGiverUnknown, "judge-giver-unknown"),
+    (M::JudgeConditionEndsWithAnyCost, "judge-condition-ends-with-any-cost"),
+    (M::JudgeTriesManaOfNoUse, "judge-tries-mana-of-no-use"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -176,6 +192,26 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::JudgeTriesManaOfNoUse,
+        &["106.6", "601.2g"],
+        &["an-escape-is-offered-beside-a-land-whose-mana-pays-for-creature-spells-alone"],
+    ),
+    (
+        M::JudgeConditionEndsWithAnyCost,
+        &["601.2g", "602.5b"],
+        &["a-land-that-asks-for-an-artifact-pays-where-an-enchantment-is-given-up-for-mana"],
+    ),
+    (
+        M::JudgeGiverUnknown,
+        &["601.2g", "605.3a"],
+        &[
+            "the-creature-that-gives-another-its-sacrifice-for-mana-is-given-up-last",
+            "the-creature-that-gives-another-its-sacrifice-for-mana-is-given-up-last-the-other-order",
+            "no-creature-is-given-up-to-a-land-while-its-gift-of-mana-is-still-needed",
+            "no-creature-is-given-up-to-a-land-while-its-gift-of-mana-is-still-needed-the-other-order",
+        ],
+    ),
     (
         M::HandAbilityJudgeUnasked,
         &["602.2b", "605.3a"],
@@ -198,6 +234,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::YardCastJudgeUnasked,
         &["601.2g", "702.34a", "702.127a"],
         &["a-flashback-cost-that-two-sources-pay-by-tapping-two-others-is-offered", "an-aftermath-half-is-offered-where-a-source-exiles-the-one-given-up"],
+    ),
+    (
+        M::YardCastJudgeCountLeftOut,
+        &["601.2g", "702.34a"],
+        &["a-flashback-cost-is-offered-where-a-card-discarded-for-mana-raises-what-another-source-adds"],
     ),
     (
         M::ListingJudgeUnasked,
@@ -339,7 +380,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PayWindowAsksAboutOneSource,
         &["601.2g"],
-        &["a-source-s-plain-mana-is-listed-beside-its-conditional-mana", "a-source-s-plain-mana-is-listed-when-a-convoked-creature-meets-the-other-ability-s-condition"],
+        &["a-source-s-plain-mana-is-listed-beside-mana-whose-condition-a-cost-could-end", "a-source-s-plain-mana-is-listed-when-a-convoked-creature-meets-the-other-ability-s-condition"],
     ),
     (
         M::JudgeKeptSourceIsUsed,
@@ -366,6 +407,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ListingJudgeInDoubtLists, "gx-core::control::question::ask"),
     (M::HandAbilityJudgeUnasked, "gx-core::control::activate::hand"),
     (M::YardCastJudgeUnasked, "gx-core::control::question::ask"),
+    (M::YardCastJudgeCountLeftOut, "gx-core::control::question::ask"),
     (M::JudgeFallenCardStandsIn, "gx-core::control::question"),
     (M::CoupledSearchNoIsSure, "gx-core::mana"),
     (
@@ -434,4 +476,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EscapeCastJudgeUnasked, "gx-core::control::cast::origin::escape"),
     (M::ModeCostJudgeUnasked, "gx-core::control::cast::list_help"),
     (M::PaymentJudgeDoesNotCount, "gx-core::judge::count"),
+    (M::JudgeGiverUnknown, "gx-core::control::question::given"),
+    (M::JudgeConditionEndsWithAnyCost, "gx-core::control::question::steady::on"),
+    (M::JudgeTriesManaOfNoUse, "gx-core::judge::search::spare"),
 ];

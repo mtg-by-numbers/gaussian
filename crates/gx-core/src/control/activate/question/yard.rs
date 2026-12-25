@@ -31,7 +31,12 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(());
     }
     let gone = leaving(a);
-    if gone != [0; SLOT_WORDS] && holding(cx)?.iter().zip(&gone).any(|(h, g)| h & g != 0) {
+    if gone != [0; SLOT_WORDS]
+        && holding(cx, false)?
+            .iter()
+            .zip(&gone)
+            .any(|(h, g)| h & g != 0)
+    {
         return Ok(());
     }
     let mut b = *a;

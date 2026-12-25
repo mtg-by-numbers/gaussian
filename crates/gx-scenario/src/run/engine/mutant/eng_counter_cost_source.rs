@@ -35,7 +35,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.3"],
         &[
             "a-creature-is-counted-for-mana-while-its-own-counter-is-still-to-be-removed",
-            "a-condition-for-mana-holds-while-a-counter-is-still-to-be-removed",
+            "a-condition-that-counts-the-source-holds-while-its-counter-is-still-to-be-removed",
         ],
     ),
 ];

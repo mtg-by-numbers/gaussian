@@ -132,7 +132,7 @@ pub const JUMP_START: u8 = 24;
 pub(super) mod aftermath;
 mod alt_ask;
 pub(super) mod alt_cast;
-pub(in crate::control::cast) mod escape;
+pub(in crate::control) mod escape;
 pub(crate) mod exile_permit;
 mod faced;
 pub(crate) mod foretell;

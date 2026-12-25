@@ -198,6 +198,7 @@ impl<'a> Lister<'a> {
                 };
                 if !(own && plain::is_plain(prog, &ab)) {
                     self.eats.note(&ab);
+                    losing::note_giver(cx, slot, bit, &mut self.eats);
                     if !ab.mana
                         || (self.short && room::withholds(&ab))
                         || !try_ready_in(cx, seat, slot, &ab, true, &mut self.af, 0)?

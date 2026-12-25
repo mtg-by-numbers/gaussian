@@ -138,6 +138,9 @@ pub struct Use {
     pub obj: u8,
     /// The caller's name for it: an ability index, or [`MANY`]; the judge does not read it.
     pub tag: u8,
+    /// The object whose effect alone gives it, counted from 1; 0 for an ability of its own. It is there
+    /// for as long as that object is (CR 611.3b).
+    pub needs: u8,
     /// Its cost has `{T}`.
     pub tap: bool,
     /// Its cost moves its own source away.
@@ -164,6 +167,11 @@ pub struct Use {
 }
 
 impl Use {
+    /// The object whose effect alone gives it ([`Self::needs`]), as a bitmask; none for its own.
+    pub(crate) fn giver(&self) -> u32 {
+        self.needs.checked_sub(1).map_or(0, |x| 1 << (x & 31))
+    }
+
     /// Whether each activation takes something besides mana that it cannot take again: its `{T}`, an
     /// object, or one of so many times.
     pub(crate) fn uses_up(&self) -> bool {
@@ -198,6 +206,8 @@ pub struct Question<'a> {
     pub delve: u32,
     /// Whether the total can be paid with delve at all: `delve` is empty too while no card is there.
     pub delves: bool,
+    /// Whether an effect gives an object an ability: only then has a use a giver ([`Use::needs`]).
+    pub given: bool,
     /// Whether a mana ability can put a card into the graveyard that a [`How::Yard`] take could
     /// take and does not name. What the play's own cost puts there comes after every mana ability
     /// (CR 601.2g, 601.2h): only that cost and delve can take it.

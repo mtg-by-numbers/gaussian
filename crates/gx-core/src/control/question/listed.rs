@@ -97,6 +97,28 @@ pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     Ok(a)
 }
 
+/// The cast of the graveyard card in `slot`, `face` and `mode` of its cast code, with what pays read
+/// once it is on the stack, as [`cast`] with `moved` (CR 601.2a, 601.2g, 702.34a): a count of the
+/// graveyard has it no more.
+pub(super) fn yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face, mode): (u16, u8, u8),
+) -> Result<Asked, Skip> {
+    let mut a = Asked::new();
+    begin(cx, seat, &mut a)?;
+    cast::question::other(cx, seat, (slot, face, mode), &mut a)?;
+    let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+        finish(cx, seat, None, &mut a)?;
+        activate::question::yard::behind(cx, seat, None, &mut a)
+    };
+    // The code of a cast with escape names a face that the card on the stack does not have.
+    let (face, _) = cast::origin::escape::begin(face, mode);
+    cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
+    a.cast(slot);
+    Ok(a)
+}
+
 /// The cast of face `face` of the card in `slot` by its alternative cost, read where the card is
 /// (CR 118.9, 601.2b).
 pub(super) fn alternative<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

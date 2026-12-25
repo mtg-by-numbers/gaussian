@@ -1081,6 +1081,13 @@ is where:
 - creatures help to pay and a mana ability costs mana: that mana could be a creature's own, for
   abilities only (CR 106.6).
 
+A mana ability that another permanent's effect gives ends when that permanent leaves (CR 604.2, 611.3b).
+`judge::Use::needs` names the giver, so the judge uses the ability before it gives the giver up. It is told
+where one static effect alone gives the ability, the ability costs no mana, and the giver is another
+object, on the battlefield (`question::given`). Elsewhere a no stays "not known" once the giver can leave.
+A payment window that asks what is left once a giver goes first leaves out the abilities it gave
+(`Asked::gone_first`).
+
 The judge is not asked where the card's move to the stack changes what a mana ability may take or
 what its condition reads (CR 601.2a), nor where mana pays as another type (CR 609.4b): it knows neither. Where a target could make the
 cast cost less (CR 601.2f) it is asked at each such price (`costmods::eased::prices`), and not at all
@@ -1152,7 +1159,9 @@ the taps and graveyard cards that help to pay for a spell. A mana ability it can
 out and noted (`question::left`): one with a cost of another kind, one that adds an amount
 that is not constant and is not read as described below, or returns a permanent to the hand, where it could be discarded. So is one
 with a condition (CR 602.5b) once something can leave its zone (`left::OFF`): a yes then needs no
-such ability, and there is no certain no. A type that another ability of its source adds without a
+such ability, and there is no certain no. It stays in where the condition counts permanents by what they
+are, enough are left without all that a cost in the question could take, and no effect has its source among
+that (`steady::on`). A type that another ability of its source adds without a
 condition stays. It asks
 nothing at all (`question::Skip`) for a cast with a spliced card, a cost of its own of another
 kind, a condition that reads its own source, a replacement of the mana, or
@@ -1357,7 +1366,8 @@ sacrifice, another source's cost, the play's), CR 118.3. Six things keep it smal
 - *A count of the objects* (`judge::search::spare`). An object is tapped once and moved away once (CR
   118.3). For the objects one or more costs choose from: what the play and the abilities settled on
   still take of them is owed, and those left make no more, of each type and in all, than the best
-  ability makes with each. An ability whose own mana cost has a type nothing makes is left out, and
+  ability makes with each. An ability whose own mana cost has a type nothing makes is left out, one whose
+  mana neither the total nor a mana cost admits (CR 106.6) too if it gives up nothing and gives no life, and
   no object is given to the cost of one whose source is used for something else. What this needs is
   made ready only when the plain sum of the mana does not already say no.
 - *Equal objects in one order.* Two objects that can change places in every payment (the same

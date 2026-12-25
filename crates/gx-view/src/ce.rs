@@ -230,6 +230,7 @@ fn set_u16(b: &mut [u8], at: usize, v: u16) {
     }
 }
 
+#[inline]
 fn u32_at(b: &[u8], at: usize) -> u32 {
     b.get(at..at + 4)
         .and_then(|x| <[u8; 4]>::try_from(x).ok())
@@ -290,8 +291,15 @@ pub(crate) fn take_changed(orders: &mut [u8], s: usize) -> bool {
 }
 
 /// The [`head::special`] bits of a `ce_orders` region.
+#[inline]
 pub(crate) fn special(orders: &[u8]) -> u32 {
     u32_at(orders, head::SPECIAL)
+}
+
+/// Whether, as of the last `ce` build, some effect gives an object an ability (CR 113.10, 613.1f).
+#[inline]
+pub fn grants(v: &View<'_>) -> bool {
+    special(v.ce_orders) & head::special::GRANTS_TRIGGER != 0
 }
 
 /// Whether, as of the last `ce` build, a static's filter or a counted part

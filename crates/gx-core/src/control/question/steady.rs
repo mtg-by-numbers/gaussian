@@ -25,6 +25,7 @@ use super::super::{Ctx, GameStore};
 use super::Asked;
 
 mod off;
+pub(super) mod on;
 #[cfg(test)]
 mod tests;
 pub(in crate::control) use off::stays_off;
