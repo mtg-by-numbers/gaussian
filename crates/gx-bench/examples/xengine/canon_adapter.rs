@@ -243,8 +243,8 @@ pub(super) struct CanonSession<'a, P: Program> {
     blk_rows: Vec<(u16, u16, u16, u32, u32)>,
     /// A divided cast's plan (CR 601.2d): its stack object, then a share per target.
     divide_plan: Vec<u16>,
-    /// A contested shield's split (CR 615.7): its row, batch, then (source, left) pairs.
-    shield_plan: Vec<u32>,
+    /// What contested shields do to a batch of damage (CR 615.7, `canon_shield.rs`).
+    shield_plan: Vec<shield::ShieldPlan>,
     /// The combat damage step's division plans (CR 510.1c), one block per
     /// attacker, posed at the step's first amount ask (canon_combat_division.rs).
     combat_plans: Vec<u16>,

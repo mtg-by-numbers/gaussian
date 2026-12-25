@@ -202,7 +202,7 @@ impl<P: Program> CanonSession<'_, P> {
 
     /// Whether the damaged permanent's protection is one of the effects to
     /// order (CR 616.1, 702.16e): each decline is then protection first.
-    fn protection_first(&mut self, f: gx_core::control::FrameRef) -> bool {
+    pub(in super::super) fn protection_first(&mut self, f: gx_core::control::FrameRef) -> bool {
         if repl_index::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).is_err() {
             return false;
         }
@@ -383,7 +383,7 @@ impl<P: Program> CanonSession<'_, P> {
     /// there several times over ([`repeated`]) the one with the lowest ref,
     /// whether or not its own effect still applies, so that the name does not
     /// tell which of them was used; of any other effect its own.
-    fn named_source(&mut self, e: &ReplEntry) -> ObjRef {
+    pub(in super::super) fn named_source(&mut self, e: &ReplEntry) -> ObjRef {
         let own = ObjRef::from_u32(self.effect_source(e));
         let Ok(idx) = repl_index::read(&*self.d) else {
             return own;
@@ -405,7 +405,7 @@ impl<P: Program> CanonSession<'_, P> {
 
     /// The affected object or player of the frame's event (CR 616.1), as a
     /// canonical ref; `REF_NONE` when it affects nothing.
-    fn affected_ref(&mut self, f: gx_core::control::FrameRef) -> Option<u16> {
+    pub(in super::super) fn affected_ref(&mut self, f: gx_core::control::FrameRef) -> Option<u16> {
         let ev = replace::cursor_event(self.g, f)?;
         match affected(&ev) {
             Affected::Seat(s) | Affected::Created(s) => Some(seat_ref(s)),

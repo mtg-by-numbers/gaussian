@@ -161,7 +161,11 @@
 //! that recipient the shield prevents: every `x` from `left` less the later sources' damage (at
 //! least 0) to the lesser of its damage and `left`, `left` then falling by `x`. One value is elided
 //! (rule 3), so the last source asks nothing, nor does a shield that covers all the damage. An
-//! engine that reaches only some splits lists those. A "next time" shield (one use) two sources
+//! engine that reaches only some splits lists those. Where a recipient has several such shields
+//! (split as one, `left` their sum) or another effect applies to the damage too, the split comes first
+//! and `REPLACE` follows only where more than one effect applies to a source with a share, the sources
+//! prevented whole first, then in ascending ref. What is left of a shield because another effect was
+//! applied first is split or ordered again, the same way, over the sources not yet dealt with. A "next time" shield (one use) two sources
 //! contend for still stops with `X unencodable`.
 //!
 //! ## Grain rules (adapters' obligations)
