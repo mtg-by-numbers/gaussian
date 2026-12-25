@@ -654,6 +654,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::Explore(o)
         | Effect::BecomeBlocked(o)
         | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),
+        Effect::ExchangeControl(a, b) => {
+            obj_ref(*a, seen);
+            obj_ref(*b, seen);
+        }
         Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
             obj_set(on, seen);
             value(count, seen);

@@ -62,6 +62,7 @@ mod draw_up_to;
 mod each_obj;
 mod emblem;
 mod evmember;
+mod exchange;
 mod fight;
 pub(crate) mod flow;
 pub(crate) mod follow;
@@ -481,6 +482,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::PutSelfAttacking { .. }
         | Effect::BecomeBlocked(_)
         | Effect::RemoveFromCombat(_) => m1p::combat::line(e, c, t)?,
+        Effect::ExchangeControl(a, b) => exchange::line((*a, *b), t)?,
         _ if m1p::fight::owns(e) => m1p::fight::line(e, c, t)?,
         Effect::AddCountersEach { on, counter, count } => {
             counters_each::line(on, *counter, *count, false, c, t)?
