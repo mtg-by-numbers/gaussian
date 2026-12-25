@@ -87,6 +87,9 @@ pub const HAND_AT_LEAST: u8 = 23;
 /// their own graveyard ([`super::StaticRow::arg`] `(subtype id, n)`, CR 611.3a,
 /// 404.1, 205.3).
 pub const YARD_SUBTYPE_AT_LEAST: u8 = 24;
+/// Applies only while its controller's devotion to the colours of a mask is at
+/// least `n` ([`super::StaticRow::arg`] `(mask, n)`, CR 611.3a, 700.5).
+pub const DEVOTION_AT_LEAST: u8 = 25;
 /// The flag of a negated gate: the top bit of the count byte of
 /// [`super::StaticRow::arg`] (CR 611.3a, 508.1c, 509.1b). The code stays the
 /// inner gate's.
@@ -106,6 +109,7 @@ pub const fn negatable(code: u8) -> bool {
             | YARD_TYPES_AT_LEAST
             | YARD_SUBTYPE_AT_LEAST
             | HAND_AT_LEAST
+            | DEVOTION_AT_LEAST
             | TURN_HISTORY
             | SOURCE_MATCHES
             | CITYS_BLESSING

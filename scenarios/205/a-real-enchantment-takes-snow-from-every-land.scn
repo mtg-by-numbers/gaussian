@@ -1,0 +1,74 @@
+# A real enchantment takes the snow supertype from every land (Oracle id
+# 599247f2-7f88-40ab-be08-e284e5f231d9). A snow Forest pays for {S} before it resolves and not after,
+# and keeps its land type. A legendary snow land loses snow alone: a second one of its name still
+# meets the legend rule (CR 205.4b, 704.5j). A snow creature is no land and still pays for {S}
+# (CR 107.4h).
+scenario a-real-enchantment-takes-snow-from-every-land
+cites 205.4b
+source cr-rule 205.4b
+seats 2
+format duel
+tag layers mana oracle
+def "Thaw" oracle 599247f2-7f88-40ab-be08-e284e5f231d9
+def "Rime Grove" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Rime Guide" oracle 2fcc69ff-8ab5-4e14-afe3-db892049a872
+def "Rime Golem" oracle 29b925e9-1e98-471c-9b23-e0372ac86485
+def "Sunken Vault" oracle c9b82110-7dfd-4617-9399-9510be449043
+
+[setup]
+card p1 battlefield "Rime Grove" as @grove
+card p1 battlefield "Sunken Vault" as @vault counter ice 10
+card p1 hand "Sunken Vault" as @vault2
+card p1 hand "Thaw" as @thaw
+card p1 hand "Rime Golem" as @golem
+card p2 battlefield "Rime Guide" as @guide
+card p2 hand "Rime Golem" as @golem2
+mana p1 {3}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @golem
+is-legendary @vault
+
+[actions]
+p1 cast @thaw
+p1 pass
+p2 pass
+
+[expect]
+zone @thaw battlefield
+not-castable @golem
+has-type @grove land
+subtype @grove Forest
+is-legendary @vault
+
+[actions]
+p1 play @vault2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @vault2
+
+[expect]
+zone @vault graveyard
+zone @vault2 battlefield
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+castable @golem2
+
+[actions]
+p2 cast @golem2 pay @guide
+p2 pass
+p1 pass
+
+[expect]
+zone @golem2 battlefield
+tapped @guide
