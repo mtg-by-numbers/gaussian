@@ -32,7 +32,7 @@ mod heard;
 pub mod held;
 mod parts;
 mod reads;
-use closed::{Board, Can};
+use closed::{Board, Can, Found};
 
 /// Ways to use one object that are looked at together.
 const WAYS: usize = 16;
@@ -88,10 +88,15 @@ pub fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         taken: [0; super::SLOT_WORDS],
         gone: [0; super::SLOT_WORDS],
     };
-    closed::abilities(cx, seat, |cx, (slot, _), ab| {
+    let mut found = Found::NONE;
+    closed::abilities(cx, seat, |cx, (slot, i), ab| {
+        found.keep((slot, i), ab);
         parts::can(cx, (seat, slot), ab, &mut can);
         Ok(())
     })?;
+    if found.none() {
+        return position(cx, b);
+    }
     let board = closed::board(cx, seat, &can)?;
     let (mut now, mut ways) = (None, Ways::NONE);
     let put = |b: &mut Built, slot: Option<u16>, ways: &mut Ways| {
@@ -103,7 +108,7 @@ pub fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         ways.n = 0;
     };
-    closed::abilities(cx, seat, |cx, (slot, i), ab| {
+    found.again(cx, seat, |cx, (slot, i), ab| {
         if now != Some(slot) {
             put(b, now, &mut ways);
             now = Some(slot);
@@ -111,7 +116,9 @@ pub fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ways_of(cx, (seat, slot, i), ab, &board, b, &mut ways)
     })?;
     put(b, now, &mut ways);
-    finish(cx, &board, b)
+    position(cx, b)?;
+    opens(cx, &board, b);
+    Ok(())
 }
 
 /// The ways to use `ab`, ability `i` of the object in `slot`, while a cost is paid.
@@ -458,10 +465,9 @@ fn place<T: PartialEq + Copy>(list: &mut [T], n: &mut u8, x: T) -> u8 {
     at as u8 + 1
 }
 
-/// The sets over all objects, and the position.
-fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The sets that say where the objects are, and the position.
+fn position<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    board: &Board,
     b: &mut Built,
 ) -> Result<(), StepError> {
     let seat = b.t.seat;
@@ -488,19 +494,33 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         0
     };
-    let every = ((1u64 << b.t.objs) - 1) as Set;
-    b.t.tap_open = if board.tap { every } else { 0 };
-    if board.there {
-        b.t.go_open = every;
+    Ok(())
+}
+
+/// The sets that say which taps and which moves are open. Only what a row can make leave is asked
+/// about its leaving: nothing reads the bit of another object.
+fn opens<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    board: &Board,
+    b: &mut Built,
+) {
+    if board.tap {
+        b.t.tap_open = ((1u64 << b.t.objs) - 1) as Set;
     }
+    let mut goes = 0;
     for i in 0..b.t.objs {
         let slot = b.t.slots.get(usize::from(i)).copied().unwrap_or(0);
-        if b.t.go_open & bit(i) == 0 && !closed::inert(cx, slot) {
+        let word = board.gone.get(usize::from(slot) / 32).copied().unwrap_or(0);
+        if word >> (slot % 32) & 1 == 0 {
+            continue;
+        }
+        goes |= bit(i);
+        if board.there || b.t.go_open & bit(i) == 0 && !closed::inert(cx, slot) {
             b.t.go_open |= bit(i);
         }
     }
     b.arrivals();
-    Ok(())
+    b.t.go_open &= goes;
 }
 
 impl Built {
