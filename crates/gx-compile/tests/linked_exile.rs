@@ -157,9 +157,9 @@ fn pays(of: Option<PlayerSet>, to: Destination) -> Ability {
 fn a_payment_that_exiles_beside_a_reader_refuses() {
     for of in [None, Some(PlayerSet::One(PlayerRef::You))] {
         let reader = || return_linked(0, Destination::Hand);
-        let got = face(vec![pays(of.clone(), Destination::Exile), reader()]).err();
+        let got = face(vec![pays(of, Destination::Exile), reader()]).err();
         assert_eq!(got.as_deref(), Some("engine:linked exile of a payment"));
-        face(vec![pays(of.clone(), Destination::Exile)]).expect("no reader");
+        face(vec![pays(of, Destination::Exile)]).expect("no reader");
         face(vec![pays(of, Destination::Hand), reader()]).expect("nothing is exiled");
     }
 }

@@ -748,10 +748,15 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
 }
 
 /// The set of `InZone { One(Query(set)), Exile }` when `set` is "the cards exiled with this",
-/// which holds cards in exile only.
+/// which holds cards in exile only. The query's `index` 0 is "the" card of a set of one; when the
+/// first ability exiled several, the words mean each of them (CR 607.3), so the whole set is read.
+/// Any other index names one card of several and is not taken.
 fn still_exiled(a: &Value) -> Option<&Value> {
     let one = a.get("objects").filter(|o| kind(o) == Some("One"))?;
     let query = Some(args(one)).filter(|q| kind(q) == Some("Query"))?;
+    if args(query).get("index").and_then(Value::int) != Some(0) {
+        return None;
+    }
     let all = args(query).get("objects")?;
     let with = args(all).get("filter").and_then(kind) == Some("ExiledWith");
     let shared = args(all).get("scope")?.get("Shared")?.str();
