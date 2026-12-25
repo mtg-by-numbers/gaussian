@@ -129,7 +129,6 @@ impl<const LEN: usize> MarkOps for MarkBuffer<LEN> {
     fn open(&mut self, state: MarkState) -> Result<MarkHandle, CapacityExceeded> {
         Self::open(self, state)
     }
-    #[inline(always)]
     fn push(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded> {
         Self::push(self, rec, prior)
     }
@@ -157,7 +156,8 @@ impl<const LEN: usize> MarkOps for MarkBuffer<LEN> {
     fn word_at_mark(&self, h: MarkHandle, pool_id: u16, word: usize) -> Option<u32> {
         Self::word_at_mark(self, h, pool_id, word)
     }
-    #[inline(always)]
+    #[cold]
+    #[inline(never)]
     fn truncate_to(&mut self, head: usize) {
         Self::truncate_to(self, head);
     }
