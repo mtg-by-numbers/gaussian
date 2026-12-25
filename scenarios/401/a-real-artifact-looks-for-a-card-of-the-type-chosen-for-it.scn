@@ -1,0 +1,98 @@
+# Four seats. A real artifact (Oracle id 9f6d6e90-7462-46e5-bf2f-725b4badc394): a creature type is
+# chosen as it enters, and spells of that type cost its controller one less. As it enters and in
+# that player's upkeep, not another's, they look at the top card, unseen by the others (CR 401.2,
+# 701.20e). A card of the type may be shown and taken; a card of another type may only go to the
+# graveyard.
+scenario a-real-artifact-looks-for-a-card-of-the-type-chosen-for-it
+cites 401.2
+source cr-rule 401.2
+seats 4
+format commander
+tag multiplayer oracle library look type trigger
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Port Goblin" oracle 343ecf2f-0bbc-4840-8fb3-f5f61b26e76f
+def "Stand-in Mirror" oracle 9f6d6e90-7462-46e5-bf2f-725b4badc394
+
+[setup]
+card p1 hand "Stand-in Mirror" as @x
+mana p1 {4}{R}
+card p1 hand "Port Goblin" as @g
+card p1 hand "Moss Bear" as @m
+card p1 library "Port Goblin" as @a
+card p1 library "Moss Bear" as @b
+card p1 library "Pale Field" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Goblin
+
+[expect]
+chosen-type @x Goblin
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @a p1
+not-known @a p2
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a hand
+events Reveal 1
+castable @g
+not-castable @m
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g battlefield
+pool p1 0
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+events TriggerPend 1
+library p1 @b
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @b
+not-known @b p2
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @b graveyard
+library p1 @c
+events Reveal 1

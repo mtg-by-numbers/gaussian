@@ -533,7 +533,7 @@ fn exile_top(
     }
     super::sacrifice::record_this_way_reg(t, reg);
     super::sacrifice::capture(reg, true, t)?;
-    Ok(())
+    super::linked::moved(reg, EXILE_IN_ORDER, t)
 }
 
 /// `SEARCH`'s counts flag for a look's choice among `s1`

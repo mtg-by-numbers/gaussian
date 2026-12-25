@@ -1,0 +1,51 @@
+# Both targets are there until the delayed trigger resolves; the source is no part of it.
+scenario a-real-loyalty-ability-phases-two-planeswalkers-out-at-the-end-step
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Mask" oracle 86851bdb-9b2f-4407-97a1-a6a9f2e0ef66
+def "Stand-in Wayfarer" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Pathfinder" oracle 186b4def-4fff-4a2b-bcbf-5318b0ac5fa9
+
+[setup]
+card p1 battlefield "Stand-in Mask" as @w counter loyalty 5
+card p1 battlefield "Stand-in Wayfarer" as @a counter loyalty 4
+card p1 battlefield "Stand-in Pathfinder" as @b counter loyalty 4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 0 target @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-in @a
+phased-in @b
+counter @w loyalty 6
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+phased-in @a
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @a
+phased-out @b
+phased-in @w

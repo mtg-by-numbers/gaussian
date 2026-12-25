@@ -861,6 +861,8 @@ fn enumerate_suffix<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     });
     let prev_memo = core::mem::replace(&mut cx.env.listing_memo, memo);
     cx.env.judge.begin(true);
+    #[cfg(debug_assertions)]
+    super::real::probe::here(cx, h)?;
     let (has_mana, has_act) = {
         let v = gx_view::derive::Buffer::view(&*cx.d);
         (

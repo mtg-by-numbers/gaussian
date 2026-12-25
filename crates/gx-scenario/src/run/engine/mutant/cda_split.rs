@@ -52,6 +52,9 @@ group! {
     /// A sum of two subtype counts deduplicates a permanent with both subtypes
     /// instead of counting it twice (wrong, CR 107.1a, 205.3m, 604.3).
     CdaSubtypesSumDedups,
+    /// A counted P/T part counting face-down permanents ignores the face-down
+    /// test and counts face-up permanents too (wrong, CR 708.2, 604.3).
+    CountFaceDownIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -72,6 +75,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CdaNamedCountsAll, "cda-named-counts-all"),
     (M::CdaChosenColourIgnored, "cda-chosen-colour-ignored"),
     (M::CdaSubtypesSumDedups, "cda-subtypes-sum-dedups"),
+    (M::CountFaceDownIgnored, "count-face-down-ignored"),
 ];
 
 /// The toggle name a wrong lowering turns on (`None` for an engine point).
@@ -91,7 +95,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CdaNotSubtypeIgnored
         | M::CdaNamedCountsAll
         | M::CdaChosenColourIgnored
-        | M::CdaSubtypesSumDedups => None,
+        | M::CdaSubtypesSumDedups
+        | M::CountFaceDownIgnored => None,
     }
 }
 
@@ -206,6 +211,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["604.3a"],
         &["a-real-creature-defines-pt-by-forests-plus-treefolk-counting-both"],
     ),
+    (
+        M::CountFaceDownIgnored,
+        &["708.2"],
+        &["a-real-creature-gets-two-two-for-each-face-down-creature-on-battlefield"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -225,4 +235,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CdaNamedCountsAll, "gx-view::chars::scope"),
     (M::CdaChosenColourIgnored, "gx-view::chars::scope"),
     (M::CdaSubtypesSumDedups, "gx-view::chars::scope"),
+    (M::CountFaceDownIgnored, "gx-view::chars::scope"),
 ];

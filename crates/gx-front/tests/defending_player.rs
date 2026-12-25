@@ -96,12 +96,27 @@ fn defending_player_as_a_player_lowers_in_an_attack_trigger() {
     );
 }
 
-/// Only an attack trigger keeps the player after the source has left combat
-/// (CR 508.5): the same words in another trigger keep their refusal.
+/// The start of the controller's upkeep, an event that no attacking creature is part of.
+const UPKEEP: &str = r#"{"Turn": {"point": "UpkeepBegins", "players": {"args": {"kind": "AbilityController"}, "kind": "One"}}}"#;
+
+/// CR 508.5, 509.1h: a creature that becomes blocked is an attacking creature, so its ability
+/// has a defending player, the one the creature was attacking.
 #[test]
-fn defending_player_as_a_player_is_refused_outside_an_attack_trigger() {
-    let err = lower::lower(&face(&lose_life_trigger(SELF_BLOCKED)))
-        .expect_err("a becomes-blocked body keeps the refusal");
+fn defending_player_as_a_player_lowers_in_a_becomes_blocked_trigger() {
+    let card = lower::lower(&face(&lose_life_trigger(SELF_BLOCKED))).expect("the face lowers");
+    let text = format!("{:?}", card.abilities);
+    assert!(
+        text.contains("DefendingPlayerOf(Source)"),
+        "the player is the source's defending player: {text}"
+    );
+}
+
+/// CR 508.5: only an ability about an attacking creature has a defending player. The source of
+/// an upkeep trigger attacks nobody, so the same words are refused by name.
+#[test]
+fn defending_player_as_a_player_is_refused_in_an_upkeep_trigger() {
+    let err = lower::lower(&face(&lose_life_trigger(UPKEEP)))
+        .expect_err("an upkeep trigger has no defending player");
     assert!(
         format!("{err:?}").contains("DefendingPlayerOf"),
         "refused by name: {err:?}"
@@ -131,11 +146,56 @@ fn the_event_attackers_defending_player_lowers_in_an_attack_trigger() {
     );
 }
 
-/// Only a trigger of an attack names an attacker (CR 508.5): the same words in
-/// a block trigger keep their refusal.
+const ANY_BLOCKED: &str = r#"{"Object": {"event": "BecomesBlocked", "objects": {"args": {"args": {"kind": "AbilityController"}, "kind": "One"}, "kind": "ControlledBy"}}}"#;
+
+/// CR 508.5, 509.1h, 603.2: the creature a becomes-blocked trigger is about is an attacker, the
+/// source itself or another one, and its defending player is the one read.
 #[test]
-fn the_event_attackers_defending_player_is_refused_outside_an_attack_trigger() {
-    let err = lower::lower(&face(&event_attacker_trigger(SELF_BLOCKED)))
-        .expect_err("a becomes-blocked body keeps the refusal");
+fn the_event_attackers_defending_player_lowers_in_a_becomes_blocked_trigger() {
+    for event in [SELF_BLOCKED, ANY_BLOCKED] {
+        let card = lower::lower(&face(&event_attacker_trigger(event))).expect("the face lowers");
+        let text = format!("{:?}", card.abilities);
+        assert!(
+            text.contains("DefendingPlayerOf(EventSubject)"),
+            "the player is the attacker's defending player: {text}"
+        );
+    }
+}
+
+/// CR 508.5: the start of a step names no attacker, so the same words are refused by name.
+#[test]
+fn the_event_attackers_defending_player_is_refused_in_an_upkeep_trigger() {
+    let err = lower::lower(&face(&event_attacker_trigger(UPKEEP)))
+        .expect_err("an upkeep trigger names no attacker");
     assert!(format!("{err:?}").contains("DefendingPlayerOf"), "{err:?}");
+}
+
+/// "You may sacrifice it. If you do, defending player loses 1 life", on `event`.
+fn pay_then_lose_life(event: &str) -> String {
+    let plain = lose_life_trigger(event);
+    let start = plain.find("[{\"args\": {\"operation\"").expect("the body");
+    let end = plain.find("]}, \"event\"").expect("the body's end");
+    let pay = r#"{"args": {"operation": {"args": {"cost": {"parts": [{"Sacrifice": {"objects": {"args": {"kind": "Source"}, "kind": "One"}}}]}, "optional": true, "player": {"kind": "AbilityController"}}, "kind": "PayCost"}, "result": 0}, "kind": "Effect"}"#;
+    format!(
+        r#"{}[{pay}, {{"args": {{"condition": {{"args": 0, "kind": "PaymentChosen"}}, "otherwise": {{"instructions": []}}, "then": {{"instructions": {}]}}}}, "kind": "If"}}{}"#,
+        &plain[..start],
+        &plain[start..end],
+        &plain[end..]
+    )
+}
+
+/// CR 118.12, 508.5: the defending player named after a payment is held back, by name, for an
+/// attacker that became blocked or was not blocked. The same words of an attack trigger lower.
+#[test]
+fn a_defending_player_after_a_payment_is_held_back() {
+    let unblocked = SELF_BLOCKED.replace("BecomesBlocked", "AttacksAndIsNotBlocked");
+    for event in [SELF_BLOCKED, &unblocked] {
+        let err = lower::lower(&face(&pay_then_lose_life(event))).expect_err("held back");
+        assert!(
+            format!("{err:?}").contains("defending player after a payment"),
+            "{err:?}"
+        );
+        lower::lower(&face(&lose_life_trigger(event))).expect("without a payment it lowers");
+    }
+    lower::lower(&face(&pay_then_lose_life(SELF_ATTACKS))).expect("an attack trigger lowers");
 }

@@ -58,6 +58,13 @@ pub use crate::marks::link::RIOT as RIOT_LINK;
 /// registry.
 pub use crate::marks::link::REVEAL as REVEAL_LINK;
 
+/// `LinkSet` link id of a staged optional life payment, or else tapped, (CR 614.1c,
+/// 119.4), its row operand the life; from the engine mark registry.
+pub use crate::marks::link::ENTER_PRICE as ENTER_PRICE_LINK;
+
+/// The answer that pays nothing: the permanent enters tapped.
+pub const ENTER_PRICE_DECLINE: u16 = 1;
+
 /// `LinkSet` link id of a staged "may enter as a copy" choice (CR 614.1c, 707.2), from the registry.
 pub use crate::marks::link::ENTRY_COPY as ENTRY_COPY_LINK;
 

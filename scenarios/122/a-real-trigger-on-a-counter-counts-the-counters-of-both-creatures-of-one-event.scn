@@ -1,0 +1,48 @@
+# One spell puts two -1/-1 counters on each creature (Oracle id
+# 038c0165-32b6-4e81-8180-604b49905207, X is 2). There are two creatures, of p2
+# and of p3, so four counters are put at once and p1's real card that triggers
+# whenever a -1/-1 counter is put on a creature (Oracle id
+# f1b26eb1-6337-42d6-a475-53ad6427f00f) triggers four times (CR 603.2c, 122.6).
+scenario a-real-trigger-on-a-counter-counts-the-counters-of-both-creatures-of-one-event
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters trigger batch oracle multiplayer
+def "Card A" oracle f1b26eb1-6337-42d6-a475-53ad6427f00f
+def "Card B" oracle 038c0165-32b6-4e81-8180-604b49905207
+def "Card G" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 battlefield "Card A"
+card p2 battlefield "Card G" as @one
+card p3 battlefield "Card G" as @two
+card p1 hand "Card B" as @s
+mana p1 {B}{B}{2}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+tape shuffle p1 1 2 3 4 5 6 7
+p1 cast @s x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @one -1/-1 2
+counter @two -1/-1 2
+events TriggerPend 4
+
+[actions]
+p1 order 0
+p1 order 1
+p1 order 2
+
+[expect]
+count p1 stack 4

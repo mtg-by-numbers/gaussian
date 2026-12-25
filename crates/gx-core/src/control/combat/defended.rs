@@ -105,7 +105,7 @@ pub(crate) fn defending_of_stack<G: EmitStore + ?Sized>(
 
 /// The defending seat saved on a stack object (CR 508.5, 113.7a, 702.130a,
 /// 800.4a): an activated ability whose source attacked as it was activated
-/// (`REF_SEAT`), or an `On::Attacks` or `On::BlockersDeclared` triggered
+/// (`REF_SEAT`), or an `On::Attacks`, `On::BlockersDeclared` or `On::Unblocked` triggered
 /// ability (`counters_1` bits 0 to 15 for an attack, `REF_SEAT` for a blocked
 /// trigger), stored as `seat + 1`; [`gx_prog::filter::NO_DEFENDING`] when
 /// `stack_obj` holds none or that seat has left the game. Engine point:
@@ -169,6 +169,13 @@ fn saved_by_trigger<G: EmitStore + ?Sized>(
     let by_count = gx_state::mutant::on("defending-fallback-ignores-on-attacks");
     match on {
         Some(gx_prog::spell::On::BlockersDeclared) if !by_count => {
+            crate::trigger::player::ref_seat(g, si).map(|x| x + 1)
+        }
+        // CR 509.3g: the trigger of an attacker no creature blocks keeps it there too.
+        // Engine point: it keeps none.
+        Some(gx_prog::spell::On::Unblocked)
+            if !by_count && !gx_state::mutant::on("unblocked-keeps-no-defender") =>
+        {
             crate::trigger::player::ref_seat(g, si).map(|x| x + 1)
         }
         Some(gx_prog::spell::On::Attacks) => Some(count),

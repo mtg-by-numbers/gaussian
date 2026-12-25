@@ -109,7 +109,7 @@ eight).
 
 | Part | Lives in | Element | Count at four seats | at eight |
 |---|---|---|---|---|
-| pending area | store | pending row, 24 B | 160 (S/4: the board wipe of [01](01-store-identity-zones.md#bookkeeping-worst-cases), 40 a seat) | 320 |
+| pending area | store | pending row, 24 B | 215 (`store::pending_rows`: the board wipe of [01](01-store-identity-zones.md#bookkeeping-worst-cases) needs 160, 40 a seat; the rest is what D17 leaves) | 320 |
 | delayed records | store | delayed record, 24 B | 40 | 80 |
 | trigger records | store | trigger record, 8 B | 80 | 160 |
 | `trig_index.entries` | derived | `TrigEntry`, 16 B | E = 320 | E = 640 |
@@ -133,8 +133,8 @@ region (4 B to 0), so `derived` keeps its size.
 
 `by_object` is u16 with `0xFFFF` as the sentinel, so no entry id collides with
 it at any seat count. Generations and dirty bits for the index sit in
-`derived`. The `TriggerOrder` frame holds up to 160 pending row indexes, u16 each (320 at
-eight seats), plus a cursor: one per pending row.
+`derived`. The `TriggerOrder` frame holds no row: the order is read from the pending area
+each time.
 
 Bucket keys are 03's (kind, qualifier) pairs ([D5](00-decisions.md)): `ZoneMove`
 by zone-move class ("dies" is `Die`, "enters" is `Enter`, "leaves the
@@ -371,7 +371,7 @@ observe(batch, phase):                        # phase = LOOK_BACK (2), then OTHE
       if !sig_test(v, e.subject_filter): continue         # (sig & mask) == want
       if residual ops of the filter fail on v: continue
       if e.batch and pending holds (e.source, e.ability, batch): continue   # 603.2c
-      if e.once_each_turn and record(e).last_turn == turn: continue         # 603.2h
+      if e.once_each_turn and uses(e, turn) > instance(e): continue         # 603.2h
       if e.condition and !run(e.condition): continue      # intervening if (603.4)
       match(e, E, controller at event, regs(E))           # phase 2: to Scratch; phase 4: emit TriggerPend
       if e.delayed and e.once: DelayedEnd(e.row)          # 603.7b, emitted in phase 3 or 4
@@ -512,6 +512,14 @@ cleared rows and undo restores them. `ZoneMove` and `TurnBegin` therefore
 hold `PENDING` in their write-sets ([03](03-events-journal.md), `events.toml`).
 The sweep walks the used rows only, a free-mask word at a time, so a game
 with no trigger record pays one word test per 32 rows per move and no scan. `TriggerPend` takes the lowest free row.
+
+Each use of a once-each-turn ability in a turn is a trigger record of its own. Two
+effects may each give an object the same ability, and each instance has its own use
+(CR 113.2c): `trig_index` numbers the instances in the entry's `row` (`0xFFFF`
+for the first, then 1, 2, ...), and instance `i`, from 0, is spent when more than `i`
+records of the ability hold this turn. The instances are alike, so the count does not
+say which effect gave the one that triggered: when that effect ends and another gives
+the ability in the same turn, the new instance has no use left.
 
 The record source's slot carries a hint, facts word bit 48 `MARK_SRC`
 ([01](01-store-identity-zones.md) "Facts word and seat facts"): the fold that
@@ -693,7 +701,7 @@ relinks for that slot.
 - Pull: O(entries of each dirty slot), through `by_object` and `next`.
 - Allocation: none. A full pending area, delayed table or trigger record table is a
   counted capacity stall with the event that caused it, never a dropped
-  trigger.
+  trigger. At four seats that is the 216th waiting trigger.
 
 ### Invariants and verify
 

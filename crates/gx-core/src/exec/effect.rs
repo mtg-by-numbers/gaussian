@@ -220,6 +220,9 @@ impl Exec<'_> {
         if super::shield::once_source(form) {
             return self.once_source_shield_step(g, routine, ins, pc);
         }
+        if form == gx_prog::op::SHIELD_SKIP_STEP_THIS_TURN {
+            return self.skip_step_shield(g, routine, ins, pc);
+        }
         let rider = super::shield::redirect_rider(form);
         let plain = form == gx_prog::op::SHIELD_PLAIN || rider.is_some();
         if form > 0x7F && !plain {

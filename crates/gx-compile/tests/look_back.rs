@@ -89,6 +89,15 @@ fn a_total_of_milled_cards_is_made_before_the_draw() {
     assert!(at(&ops, LOOP) < at(&ops, DRAW), "{ops:?}");
 }
 
+/// "For each card discarded this way", a draw between: a card the draw brings back leaves the
+/// set, so its size too is read before the draw (CR 608.2i, 702.52a).
+#[test]
+fn the_size_of_the_set_is_read_before_the_draw() {
+    let size = Value::Count(Box::new(ObjSet::Moved(0)));
+    let ops = codes(vec![discard(), draw(), lose(size)]);
+    assert!(at(&ops, "COUNT_SET r1, s1, #0") < at(&ops, DRAW), "{ops:?}");
+}
+
 /// The same discard, draw and count as one mode's own effects (CR 700.2a).
 #[test]
 fn a_mode_keeps_the_count_of_its_own_discard() {

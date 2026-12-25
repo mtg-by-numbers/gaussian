@@ -203,8 +203,9 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::Exiled(k) => t.exiled_operand(*k)?,
         ObjRef::Returned(k) => t.returned_operand(*k)?,
         ObjRef::Picked(k) => t.picked_operand(*k)?,
+        ObjRef::Bound(k) => t.bound_object(*k)?,
         // CR 301.5, 303.4, 608.2h: the host of a target or of the source's host.
-        ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost => {
+        ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
             crate::routine::host_of(*o, t).unwrap_or_else(|| Err("compile:host".into()))?
         }
     })

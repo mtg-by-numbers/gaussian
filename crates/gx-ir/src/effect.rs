@@ -759,7 +759,19 @@ pub enum Effect {
     /// The object is removed from combat (CR 506.4): it stops attacking, blocking or being
     /// attacked. An object that is in no combat stays as it is.
     RemoveFromCombat(ObjRef),
+    // #7323 (appended)
+    /// The players who control two permanents exchange control of them, with no end (CR 701.12a,
+    /// 701.12b): nothing happens when either is gone or one player controls both.
+    ExchangeControl(ObjRef, ObjRef),
     // #7308 (D-LABEL append)
     /// [`Effect::SkipNextUntap`] of a set that is not fixed as the effect begins: it also holds permanents that come into it before that untap step (CR 502.3, 611.2c).
     SkipNextUntapLive(ObjSet),
+    // #7297, #2727 (appended)
+    /// Objects are picked out of a set, by a player or at random, and kept: later instructions
+    /// read them, and those not picked, as [`ObjSet::Moved`] of the ids it names (CR 608.2c, 608.2d).
+    Pick(Box<Pick>),
+    // #7292 (CR 608.2c, 608.2f)
+    /// The body once for each object of a set: "for each creature your opponents control,
+    /// create a token attached to that creature".
+    ForEachObject(Box<crate::each::ForEachObj>),
 }

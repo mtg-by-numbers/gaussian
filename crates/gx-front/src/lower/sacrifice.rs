@@ -72,8 +72,13 @@ fn sacrifice(a: &Value) -> Result<Effect, Refusal> {
             PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource)),
         )
     );
-    let held_you = objects == ObjSet::Held && players == PlayerSet::One(PlayerRef::You);
-    if (single_self || single_host || held_you) && field(a, "choose").is_null() {
+    // CR 603.7c: what a delayed trigger holds, by you or by its own controller.
+    let held = objects == ObjSet::Held
+        && matches!(
+            players,
+            PlayerSet::One(PlayerRef::You | PlayerRef::ControllerOf(ObjRef::EventSubject))
+        );
+    if (single_self || single_host || held) && field(a, "choose").is_null() {
         return Ok(Effect::Sacrifice {
             players,
             set: objects,

@@ -1,0 +1,39 @@
+# Four seats. Damage a source with infect deals to a player gives that player poison counters
+# (CR 120.3b). They are not counters on a creature, so neither the source's controller nor the
+# player who is dealt the damage gets a token from the real watcher (Oracle id
+# a8ddea1c-8d80-49c1-a5b4-630d5e51d66e) that hears -1/-1 counters put on creatures.
+scenario poison-from-a-real-infect-source-is-not-a-counter-on-a-creature
+cites 120.3b
+source cr-rule 120.3b
+seats 4
+format commander
+tag counters damage trigger oracle multiplayer
+def "Counter Watcher" oracle a8ddea1c-8d80-49c1-a5b4-630d5e51d66e
+def "Rot Thrower" oracle 22446354-e5c3-4f19-9731-79a4562639d1
+
+[setup]
+card p1 battlefield "Counter Watcher"
+card p2 battlefield "Counter Watcher"
+card p1 battlefield "Rot Thrower" as @thrower
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {1}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @thrower target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+poison p2 1
+poison p1 0
+life p2 40
+stack 0
+count p1 battlefield 2
+count p2 battlefield 1

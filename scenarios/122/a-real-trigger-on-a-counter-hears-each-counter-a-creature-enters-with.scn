@@ -1,0 +1,43 @@
+# Counters a creature enters with are put on it (CR 122.6). p2 casts a real
+# creature that enters with three -1/-1 counters (Oracle id
+# 43e0dbaf-3c81-47e2-b0c2-364f7ac7295f). p1's real card that triggers whenever a
+# -1/-1 counter is put on a creature (Oracle id
+# f1b26eb1-6337-42d6-a475-53ad6427f00f) triggers three times (CR 603.2c).
+scenario a-real-trigger-on-a-counter-hears-each-counter-a-creature-enters-with
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters trigger entry oracle multiplayer
+def "Card A" oracle f1b26eb1-6337-42d6-a475-53ad6427f00f
+def "Card B" oracle 43e0dbaf-3c81-47e2-b0c2-364f7ac7295f
+
+[setup]
+card p1 battlefield "Card A"
+card p2 hand "Card B" as @in
+mana p2 {7}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @in
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @in -1/-1 3
+events TriggerPend 3
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+
+[expect]
+count p1 stack 3

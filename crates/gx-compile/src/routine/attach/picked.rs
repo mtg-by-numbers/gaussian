@@ -10,7 +10,7 @@
 
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Body, Effect, TargetKind};
 
 /// Compiles `Effect::ChoosePermanent(player, set)` (CR 608.2c, 608.2d).
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -46,6 +46,17 @@ pub(in crate::routine) fn asked_first(e: &Effect) -> Result<(), Refusal> {
     );
     if asked && format!("{e:?}").contains("ChoosePermanent") {
         return Err("compile:optional pick read later".into());
+    }
+    Ok(())
+}
+
+/// CR 601.2c: a word of any number of targets stands on eight places when a pick beside it keeps
+/// it off the run word ([`crate::routine::run_index`]), and would stop at eight targets: refuse it.
+pub(in crate::routine) fn past_eight(b: &Body) -> Result<(), Refusal> {
+    let full = |k: &TargetKind| matches!(k, TargetKind::UpTo(_, 7));
+    let picks = |e: &Effect| matches!(e, Effect::ChoosePermanent(..));
+    if b.targets.iter().any(|t| full(&t.kind)) && b.effects.iter().any(picks) {
+        return Err("engine:target word past eight beside a choice".into());
     }
     Ok(())
 }

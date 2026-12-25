@@ -181,6 +181,7 @@ fn samples() -> Vec<Filter> {
         F::SharesNameWith(ObjRef::Target(0)), F::CastFrom(Zone::Hand), F::IsAttached,
         F::HadToAttack, F::BlockedBy(o), F::WasDealtDamageBy(o), F::ConvokedSource,
         F::DealtDamageTo(o),
+        F::BlockingObject(o),
         F::SharesWith(SharedProp::Colours, ObjRef::Target(0)),
         F::AttachedToMatching(Box::new(F::Type(CardType::Creature))),
         F::SharesColourAmong(ColourAmong::MostCommonPermanents),
@@ -189,6 +190,7 @@ fn samples() -> Vec<Filter> {
         F::ArrivedThisTurn(Some(Zone::Battlefield)),
         F::ArrivedThisTurn(None),
         F::Not(Box::new(F::WordPlace(0))),
+        F::FaceDown,
     ]
 }
 
@@ -210,6 +212,7 @@ fn listed(f: &Filter) {
         | F::Named(_) | F::SharesNameWith(_) | F::CastFrom(_) | F::IsAttached | F::HadToAttack
         | F::ActivatedThisTurn
         | F::BlockedBy(_)
+        | F::BlockingObject(_)
         | F::WasDealtDamageBy(_)
         | F::DealtDamageTo(_)
         | F::ConvokedSource
@@ -219,7 +222,8 @@ fn listed(f: &Filter) {
         | F::AttachedToMatching(_)
         | F::HasTargetMatching(_)
         | F::ArrivedThisTurn(_)
-        | F::WordPlace(_) => {}
+        | F::WordPlace(_)
+        | F::FaceDown => {}
     }
 }
 
@@ -261,6 +265,37 @@ fn blocked_by_compiles_evaluates_and_gates_sites() {
     assert!(compile_with(&Filter::BlockedBy(ObjRef::Target(4)), Site::Routine, &st, fills::ROUTINE).is_err());
 }
 
+/// CR 509.1g, 603.2: "blocking this creature", "blocking target creature" and "blocking it" of
+/// a trigger each compile to their own atom, and only where the pairs are read. One filter cannot
+/// ask about the source and the event's object: the two share a bit.
+#[test]
+fn blocking_an_object_compiles_and_gates_sites() {
+    use gx_prog::filter::atom;
+    let st = Subtypes::default();
+    let blocking = Filter::BlockingObject;
+    let kind = |f: Filter, site, fl| compile_with(&f, site, &st, fl).map(|c| c.atoms[0].kind);
+    let target = blocking(ObjRef::Target(0));
+    assert_eq!(
+        kind(blocking(ObjRef::Source), Site::SpellTarget, fills::TARGET),
+        Ok(atom::BLOCKING_SOURCE)
+    );
+    assert_eq!(
+        kind(target.clone(), Site::Routine, fills::ROUTINE),
+        Ok(atom::BLOCKING_TARGET)
+    );
+    assert!(kind(target, Site::Static, fills::SCOPE).is_err());
+    assert!(kind(blocking(ObjRef::Source), Site::Other, 0).is_err());
+    assert!(kind(blocking(ObjRef::SourceCard), Site::Routine, fills::ROUTINE).is_err());
+    let two = Filter::AllOf(vec![
+        blocking(ObjRef::Source),
+        blocking(ObjRef::EventSubject),
+    ]);
+    assert_eq!(
+        kind(two, Site::Routine, u16::MAX),
+        Err("engine:filter blocking two objects".into())
+    );
+}
+
 #[test]
 fn was_dealt_damage_by_source_compiles_evaluates_and_gates_sites() {
     use gx_compile::filter::{compile, type_bit};
@@ -290,4 +325,117 @@ fn was_dealt_damage_by_source_compiles_evaluates_and_gates_sites() {
     assert!(cw(&ds, Site::Routine, fills::ROUTINE).is_ok());
     assert!(cw(&ds, Site::Static, fills::SCOPE).is_err() && compile(&ds, Site::Other, &st).is_err());
     assert!(cw(&Filter::WasDealtDamageBy(ObjRef::Target(0)), Site::Routine, fills::ROUTINE).is_err());
+}
+
+/// Pre-cast spell sites (cost change, cast ban, flash grant, and library/cast
+/// permissions) refuse any filter that reads whether a spell is face down
+/// (`Filter::FaceDown` or `Not(Filter::FaceDown)`), by name, because
+/// `face_candidate` does not carry `status::FACE_DOWN` while cost/payment
+/// changes are frozen (CR 708.4).
+#[test]
+fn face_down_spell_filters_refuse_at_pre_cast_sites() {
+    use gx_compile::filter::FACE_DOWN_SPELL;
+    use gx_ir::ability::{Ability, Repl};
+    use gx_ir::card::Card;
+    use gx_ir::change::Change;
+    use gx_ir::costred::{CostMod, Scale, Who};
+    use gx_ir::filter::{PlayerRef, PlayerSet, Zone};
+    use gx_ir::statics::{Scope, StaticAbility};
+    use gx_ir::keyword::Keyword;
+    let st = Subtypes::default();
+    let you = Scope::Players(PlayerSet::One(PlayerRef::You));
+    let creature_spell = |fd: Filter| Filter::AllOf(vec![Filter::Type(CardType::Creature), fd]);
+    let variants = [
+        creature_spell(Filter::FaceDown),
+        creature_spell(Filter::Not(Box::new(Filter::FaceDown))),
+    ];
+    for f in variants {
+        let bf = || Box::new(f.clone());
+        let cases: [(&str, Ability); 7] = [
+            (
+                "cost change",
+                Ability::CostMod(Box::new(CostMod {
+                    who: Who::You,
+                    spells: f.clone(),
+                    pips: vec![(None, 1)],
+                    increase: false,
+                    coloured_only: false,
+                    scale: Scale::Fixed,
+                })),
+            ),
+            (
+                "cast ban",
+                Ability::Replacement(Repl::CantCast {
+                    who: PlayerSet::Opponents(PlayerRef::You),
+                    spells: f.clone(),
+                }),
+            ),
+            (
+                "flash grant",
+                Ability::Static(StaticAbility {
+                    scope: you.clone(),
+                    changes: vec![Change::FlashFor(bf())],
+                    cond: None,
+                }),
+            ),
+            (
+                "play from top",
+                Ability::Static(StaticAbility {
+                    scope: you.clone(),
+                    changes: vec![Change::PlayFromTop {
+                        filter: bf(),
+                        look: true,
+                        any_mana_type: false,
+                        any_colour: false,
+                    }],
+                    cond: None,
+                }),
+            ),
+            (
+                "play from top grant",
+                Ability::Static(StaticAbility {
+                    scope: you.clone(),
+                    changes: vec![Change::PlayFromTopGrant {
+                        filter: bf(),
+                        look: true,
+                        any_mana_type: false,
+                        any_colour: false,
+                        grant: Keyword::Haste,
+                    }],
+                    cond: None,
+                }),
+            ),
+            (
+                "cast from hand free",
+                Ability::Static(StaticAbility {
+                    scope: you.clone(),
+                    changes: vec![Change::CastFromHandFree(bf())],
+                    cond: None,
+                }),
+            ),
+            (
+                "play limited",
+                Ability::Static(StaticAbility {
+                    scope: you.clone(),
+                    changes: vec![Change::PlayLimited {
+                        from: Zone::Library,
+                        filter: bf(),
+                        free: false,
+                        your_turn: false,
+                    }],
+                    cond: None,
+                }),
+            ),
+        ];
+        for (label, ability) in cases {
+            let card = Card {
+                types: vec![CardType::Artifact],
+                abilities: vec![ability],
+                ..Card::default()
+            };
+            let err = gx_compile::layout::compile(&card, &st)
+                .expect_err(&format!("{label} with {f:?} must refuse"));
+            assert_eq!(err, FACE_DOWN_SPELL, "{label} with {f:?}");
+        }
+    }
 }

@@ -372,7 +372,16 @@ fn phase_out(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
         return Err(shape("phase out actor"));
     }
     let o = obj_ref(field(x, "object"))?;
-    let s = gx_ir::filter::ObjSet::One(o);
+    // CR 603.7c: the one object a delayed trigger holds is the set it holds.
+    let held = o == gx_ir::filter::ObjRef::EventSubject && super::evsubj::in_held_body();
+    let s = if !held {
+        gx_ir::filter::ObjSet::One(o)
+    } else if crate::toggle::on("held-phase-out-is-the-source") {
+        // Wrong engine (scenario mutant): the source phases out in its place.
+        gx_ir::filter::ObjSet::One(gx_ir::filter::ObjRef::Source)
+    } else {
+        gx_ir::filter::ObjSet::Held
+    };
     Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::PhaseOut(s)))])
 }
 

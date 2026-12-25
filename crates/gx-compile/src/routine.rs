@@ -61,9 +61,11 @@ mod discard_this_way;
 mod divided;
 mod draw_up_to;
 mod each_obj;
+mod each_object;
 mod emblem;
 mod entering;
 mod evmember;
+mod exchange;
 mod fight;
 pub(crate) mod flow;
 pub(crate) mod follow;
@@ -102,6 +104,7 @@ pub mod pay;
 mod pay_any;
 mod pay_chosen;
 mod pay_object;
+mod pick;
 mod pick_together;
 pub(in crate::routine) mod players;
 mod populate;
@@ -160,6 +163,8 @@ pub struct Compiled {
     pub library: bool,
     /// It reads `ctx.x`.
     pub x: bool,
+    /// A pick is made among the event's group (`pick`, CR 400.7, 608.2c).
+    pub picks_group: bool,
     /// Target registers it reads: one past the highest `ri`.
     pub targets: u8,
     /// Scalar registers it uses: targets, then loop and value registers.
@@ -223,6 +228,8 @@ pub(crate) struct Text<'s> {
     /// The register of each for-each-player binding in scope
     /// ([`PlayerRef::Bound`]): (binding, register), innermost last.
     bound: Vec<(u8, u8)>,
+    /// The object of each for-each-object loop in scope ([`ObjRef::Bound`]), innermost last.
+    bound_objects: Vec<each_object::At>,
     /// The register of each bound value in scope
     /// ([`Value::Bound`]): (binding id, register), innermost last.
     bound_values: Vec<(u8, u8)>,
@@ -436,13 +443,13 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             pay::dispatch(e, c, t)?
         }
         Effect::ChooseAmong(_) | Effect::ChooseSubset(_) => choose_among::effect(e, c, t)?,
-        Effect::ForEachPlayer(x) => players::line(x, c, t)?,
+        Effect::ForEachPlayer(_) | Effect::ForEachObject(_) => each_object::either(e, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
         Effect::Reveal(s) => reveal_line(s, c, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
-        Effect::ChooseCardsTogether(picks) => pick_together::line(picks, c, t)?,
+        Effect::ChooseCardsTogether(_) | Effect::Pick(_) => pick::line(e, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
         e if choose_act::takes(e) => choose_act::line(e, c, t)?,
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
@@ -489,6 +496,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         | Effect::PutSelfAttacking { .. }
         | Effect::BecomeBlocked(_)
         | Effect::RemoveFromCombat(_) => m1p::combat::line(e, c, t)?,
+        Effect::ExchangeControl(a, b) => exchange::line((*a, *b), t)?,
         _ if m1p::fight::owns(e) => m1p::fight::line(e, c, t)?,
         Effect::AddCountersEach { on, counter, count } => {
             counters_each::line(on, *counter, *count, false, c, t)?
@@ -639,6 +647,7 @@ fn compile_tried(
     // #6522: a fixed word's `WordPlace` compiles as `SameObject(Target(_))` (CR 115.3).
     let unmarked = crate::filter::unmarked_body(b);
     let b = unmarked.as_ref().unwrap_or(b);
+    attach::picked::past_eight(b)?;
     let first = compile_at(b, st, (trigger, became, held_once), None);
     word::retry(first, b, st, (trigger, became, held_once))
 }
@@ -656,6 +665,7 @@ fn new_text<'s>(
         peak: base,
         st,
         bound: Vec::new(),
+        bound_objects: Vec::new(),
         bound_values: Vec::new(),
         targets: &b.targets,
         effects: &b.effects,

@@ -10,10 +10,11 @@ use crate::ce::part::{COUNT_HAND_ALL, COUNT_HAND_HOST};
 use crate::chars::{ChEntry, Walk, field, sig, sig_of};
 use crate::derive;
 use gx_prog::count::{
-    COUNT_ALL_TYPES, COUNT_CHOSEN_COLOUR, COUNT_EXILE, COUNT_EXILE_PLUS_YARD, COUNT_NAMED,
-    COUNT_NOT_SUBTYPE, COUNT_NOT_SUPERTYPES, COUNT_SUBTYPES_ANY, COUNT_SUBTYPES_SUM,
+    COUNT_ALL_TYPES, COUNT_CHOSEN_COLOUR, COUNT_EXILE, COUNT_EXILE_PLUS_YARD, COUNT_FACE_DOWN,
+    COUNT_NAMED, COUNT_NOT_SUBTYPE, COUNT_NOT_SUPERTYPES, COUNT_SUBTYPES_ANY, COUNT_SUBTYPES_SUM,
     EXT_SUPERTYPES,
 };
+use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone;
 
@@ -74,6 +75,7 @@ impl Walk<'_, '_> {
             COUNT_CHOSEN_COLOUR => self.count_chosen_colour(arg, (ext, subtype), (rel, ctl), e),
             COUNT_SUBTYPES_ANY => self.count_subtypes_list(arg, ext, (rel, ctl), e, false),
             COUNT_SUBTYPES_SUM => self.count_subtypes_list(arg, ext, (rel, ctl), e, true),
+            COUNT_FACE_DOWN => self.count_face_down(arg, (ext, subtype), (rel, ctl), e),
             _ => return None,
         })
     }
@@ -284,5 +286,24 @@ impl Walk<'_, '_> {
             false
         });
         total.get()
+    }
+
+    /// Battlefield permanents that are face down (CR 708.2, 604.3).
+    fn count_face_down(
+        &self,
+        arg: u64,
+        (ext, subtype): (u16, u16),
+        (rel, ctl): (u8, u8),
+        e: &CeEntry,
+    ) -> i32 {
+        let extra = Extra::of(arg, ext, self.f, e);
+        let prog = self.prog;
+        // Engine point (CR 708.2, 604.3): wrong, counts face-up permanents too.
+        let ignore = gx_state::mutant::on("count-face-down-ignored");
+        self.count_if(arg as u16, rel, ctl, |w, o| {
+            (ignore || field(sig_of(w), sig::STATUS, 16) & (1 << pf::status::FACE_DOWN) != 0)
+                && extra.as_ref().is_none_or(|x| x.passes(self, w, o))
+                && (subtype == 0 || has_subtype(prog, w, subtype))
+        })
     }
 }

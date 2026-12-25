@@ -1,0 +1,82 @@
+# A card of lesser power of its controller's graveyard is the only target; its copy attacks the third
+# seat and is exiled at end of combat, and the source stays.
+scenario a-real-token-copy-made-for-an-attack-is-exiled-at-end-of-combat
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Hydra" oracle 2deae472-3cfe-4d7b-b9cf-a045f07a002e
+def "Stand-in Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Great Ox" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+card p1 battlefield "Stand-in Hydra" as @g counter +1/+1 5
+card p1 graveyard "Stand-in Moss Cub" as @b
+card p1 graveyard "Stand-in Great Ox" as @x
+card p2 graveyard "Stand-in Moss Cub" as @y
+card p1 battlefield "Stand-in Moss Cub" as @w
+turn p1 begin-combat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 attack done
+
+[expect]
+decision p1 choose
+offered target @b
+not-offered target @x
+not-offered target @y
+
+[actions]
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @b exile
+decision p1 choose
+offered choose p3
+
+[actions]
+p1 choose 1
+
+[expect]
+tokens p1 1 creature
+count p1 battlefield 3
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 35
+life p3 38
+tokens p1 1 creature
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature
+count p1 battlefield 2
+zone @g battlefield

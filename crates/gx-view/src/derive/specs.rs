@@ -311,6 +311,8 @@ const _: () = {
         assert!((s.deps as u32) >> i == 0);
         // A view not built reads nothing, so it never holds a dirty bit back.
         assert!(s.built || s.inputs() == 0);
+        // A trial puts the `CONTROL` generation back (`put_back_control`): no view may be keyed by it.
+        assert!(s.inputs() & gx_state::event::facet::CONTROL == 0);
         i += 1;
         rest = tail;
     }

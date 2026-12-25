@@ -1,9 +1,8 @@
 //! `gx-front::lower::lanes::m1_s5`: the M1S-5 lane's lowering. A trigger on
-//! one or more counters being put on an object (CR 603.2, 122.1a), the
-//! release's subject batch around that event (CR 603.2c), and a
-//! once-each-turn limit (CR 603.2h). A trigger on counters being removed
-//! (CR 603.2, 122.6), by a player when it names one: alone, each counter is an
-//! occurrence (CR 603.2c); in the subject batch, one removal is. The lane
+//! counters being put on an object (CR 603.2, 122.1a) or removed from one
+//! (CR 122.6), by a player when it names one: alone, each counter is an
+//! occurrence (CR 603.2c); in the release's subject batch, "one or more",
+//! one placement or removal is. And a once-each-turn limit (CR 603.2h). The lane
 //! keeps its lowering in this one file (SEAM-M1); every other shape falls
 //! through to the shared lowering.
 
@@ -50,9 +49,9 @@ fn counter(k: &Value) -> Result<Counter, Refusal> {
 }
 
 /// `{"Counters":{"change":...,"kind":...,"objects":...,"by":...}}` as one
-/// [`TriggerEvent::CountersPut`], or for `Removed` one
-/// [`TriggerEvent::CountersRemoved`] of any object counter kind (none: any
-/// kind), each counter an occurrence when `each` (CR 603.2c, 122.6).
+/// [`TriggerEvent::CountersPut`] or [`TriggerEvent::EachCounterPut`], or for
+/// `Removed` one [`TriggerEvent::CountersRemoved`] of any object counter kind
+/// (none: any kind), each counter an occurrence when `each` (CR 603.2c, 122.6).
 fn counters_event(a: &Value, each: bool) -> Result<TriggerEvent, Refusal> {
     let by = if null(a.get("by")) {
         None
@@ -61,11 +60,22 @@ fn counters_event(a: &Value, each: bool) -> Result<TriggerEvent, Refusal> {
     };
     let objects = filter(field(a, "objects"))?;
     match field(a, "change").str() {
-        Some("Put") => Ok(TriggerEvent::CountersPut {
-            objects,
-            counter: counter(field(a, "kind"))?,
-            by,
-        }),
+        Some("Put") => {
+            let counter = counter(field(a, "kind"))?;
+            Ok(if each {
+                TriggerEvent::EachCounterPut {
+                    objects,
+                    counter,
+                    by,
+                }
+            } else {
+                TriggerEvent::CountersPut {
+                    objects,
+                    counter,
+                    by,
+                }
+            })
+        }
         Some("Removed") => Ok(TriggerEvent::CountersRemoved {
             objects,
             counter: match a.get("kind") {
@@ -79,12 +89,11 @@ fn counters_event(a: &Value, each: bool) -> Result<TriggerEvent, Refusal> {
     }
 }
 
-/// The inner event of the release's `{"Batch":{"per":"Subject",...}}` when it
-/// wraps a counters-put event this lane lowers: the engine emits one
-/// `AddCounters` event per receiving permanent (CR 603.2c, 122.1a), so the
-/// subject batch is that event. Any other subject batch keeps the shared
-/// `BatchPer::Subject` refusal.
-fn subject_batch_inner(ev: &Value) -> Option<Value> {
+/// The release's `{"Batch":{"per":"Subject",...}}` when it wraps a counters
+/// event this lane lowers: the engine emits one `AddCounters` event per
+/// receiving permanent (CR 603.2c, 122.1a), so the subject batch is that event.
+/// Any other subject batch keeps the shared `BatchPer::Subject` refusal.
+fn subject_batch_event(ev: &Value) -> Option<TriggerEvent> {
     let Some([(k, a)]) = ev.obj() else {
         return None;
     };
@@ -101,19 +110,7 @@ fn subject_batch_inner(ev: &Value) -> Option<Value> {
     if ik != "Counters" {
         return None;
     }
-    counters_event(ia, false).ok().map(|_| inner.clone())
-}
-
-/// The counters event of the release's subject batch, already lowered.
-fn subject_batch_event(ev: &Value) -> Option<TriggerEvent> {
-    let inner = subject_batch_inner(ev)?;
-    let Some([(k, a)]) = inner.obj() else {
-        return None;
-    };
-    if k != "Counters" {
-        return None;
-    }
-    counters_event(a, false).ok()
+    counters_event(ia, false).ok()
 }
 
 /// One `EventSpec`: this lane's counters event, its release's subject batch,
@@ -171,8 +168,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
         return None;
     }
     let x2 = without_per_turn(x);
-    let ev2 = subject_batch_inner(ev).unwrap_or_else(|| ev.clone());
-    Some(shared_triggered(&x2, &ev2).map(|a| match a {
+    Some(shared_triggered(&x2, ev).map(|a| match a {
         Ability::Triggered { event, body } => Ability::Triggered {
             event: TriggerEvent::OnceEachTurn(Box::new(event)),
             body,

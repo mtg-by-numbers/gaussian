@@ -1,0 +1,39 @@
+# {X}, {T}: the next X damage that would be dealt this turn to a white creature its
+# controller targets is dealt to Card A (Oracle id 35844d8b-8f68-4248-b921-e766757a9e26)
+# instead. With X two, three damage to the white creature are two to Card A and one to the
+# creature; the damage after that is dealt to the creature.
+scenario a-real-ability-deals-the-next-x-damage-to-its-creature-instead
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 35844d8b-8f68-4248-b921-e766757a9e26
+def "Card B" oracle 0ee088dc-c7c7-4f7f-9d1f-be3d79550d95
+
+[setup]
+card p1 battlefield "Card A" as @abbot
+card p1 battlefield "Card B" as @white
+card p2 battlefield "Card B" as @theirs
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @abbot x 2 target @white
+p1 pass
+p2 pass
+p2 op DEAL_DAMAGE @theirs @white 3
+
+[expect]
+damage @abbot 2
+damage @white 1
+
+[actions]
+p2 op DEAL_DAMAGE @theirs @white 1
+
+[expect]
+damage @abbot 2
+damage @white 2

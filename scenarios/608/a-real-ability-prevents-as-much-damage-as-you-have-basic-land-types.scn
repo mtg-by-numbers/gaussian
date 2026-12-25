@@ -1,0 +1,42 @@
+# p1 controls two Plains and an Island, two basic land types, so Card A (Oracle id
+# 542c5eaf-8b03-4406-a794-30c56b61d637) prevents two of the three damage Card B (Oracle id
+# 053a90b8-61b1-4390-afc0-c5eaef0138a9) deals to its target.
+scenario a-real-ability-prevents-as-much-damage-as-you-have-basic-land-types
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag prevention damage oracle
+def "Card A" oracle 542c5eaf-8b03-4406-a794-30c56b61d637
+def "Card B" oracle 053a90b8-61b1-4390-afc0-c5eaef0138a9
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card E" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card F" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card A" as @pilgrim
+card p1 battlefield "Card D" as @a
+card p1 battlefield "Card D" as @b
+card p1 battlefield "Card E" as @c
+card p2 battlefield "Card F" as @d
+card p1 battlefield "Card C" as @safe
+card p2 hand "Card B" as @rays
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p1 activate @pilgrim target @safe
+p1 pass
+p2 pass
+p2 cast @rays target @safe
+p2 pass
+p1 pass
+
+[expect]
+damage @safe 1
+zone @safe battlefield

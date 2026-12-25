@@ -78,11 +78,7 @@ pub(super) fn bits(
     let mut face = chars::face_of(prog, e.copy);
     let kind = face.attach;
     if unattached {
-        return if kind == attach::AURA {
-            1 << obj::AURA
-        } else {
-            0
-        };
+        return lone_aura(prog, e, kind);
     }
     // CR 704.5p: a battle or creature attached to anything, or an object
     // that is no attachment, becomes unattached. Engine point
@@ -134,6 +130,21 @@ pub(super) fn bits(
     } else {
         illegal(kind)
     }
+}
+
+/// The bit of an enchantment attached to nothing, with `chars` entry `e` and a face of kind `kind`: an
+/// Aura goes to the graveyard (CR 704.5m). One that an effect made something else is no Aura, also
+/// when a later effect makes it an enchantment again (CR 205.1a).
+#[inline(always)]
+fn lone_aura(prog: &dyn Program, e: &gx_state::store::d06_layers::ChEntry, kind: u8) -> u32 {
+    if kind != attach::AURA {
+        return 0;
+    }
+    // Engine point (wrong): the printed kind counts.
+    if lost_kind(prog, e, kind) && !gx_state::mutant::on("former-aura-is-an-aura") {
+        return 0;
+    }
+    1 << obj::AURA
 }
 
 /// Whether an effect took from the attachment with `chars` entry `e`, whose face

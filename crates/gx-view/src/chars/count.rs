@@ -21,8 +21,8 @@ use crate::ce::part::{
 };
 use crate::derive::{self, View};
 use gx_prog::count::{
-    COUNT_HOST_CREATURE, EXT_ATTACHED_SOURCE, EXT_COLOURS, EXT_COLOURS_SHIFT, EXT_FLAGS,
-    EXT_SUPERTYPES, EXT_TOKEN,
+    COUNT_DISTINCT_SHIFT, COUNT_FACE_DOWN, COUNT_HOST_CREATURE, EXT_ATTACHED_SOURCE, EXT_COLOURS,
+    EXT_COLOURS_SHIFT, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_SUPERTYPES, EXT_TOKEN,
 };
 
 use gx_prog::filter::{atom, status};
@@ -160,11 +160,11 @@ fn each(
     } else {
         (rel, who.ctl)
     };
-    // The tests under `EXT_FLAGS`: a count of ext 0 pays for none of them.
-    let more = (ext & EXT_FLAGS != 0).then(|| More::of(ext, who));
+    // The tests under `EXT_FLAGS` or `COUNT_FACE_DOWN`: a count of ext 0 pays for none of them.
+    let more = More::of(arg, ext, who);
     let subtype = (arg >> 32) as u16;
     let not_types = (arg >> COUNT_TYPES_NOT_SHIFT) as u16;
-    let keyword_at = ((arg >> COUNT_KEYWORD_SHIFT) & 0x3F) as u8;
+    let keyword_at = keyword_index(arg, ext);
     let skip = if arg & COUNT_OTHER_SOURCE != 0 {
         who.source
     } else if arg & COUNT_OTHER_ATTACHED != 0 {
@@ -250,32 +250,57 @@ fn each(
     }
 }
 
-/// The tests of a count `ext` under `EXT_FLAGS`: a colour, "is a token" and
-/// "attached to the effect's source" (CR 105.2, 111.1, 301.5).
+/// Whether `(arg, ext)` carries a keyword index (0 when `COUNT_FACE_DOWN` uses those bits).
+fn keyword_index(arg: u64, ext: u16) -> u8 {
+    let bits = ((arg >> COUNT_KEYWORD_SHIFT) & 0x3F) as u8;
+    if ext & EXT_DISTINCT_TYPES != 0 && u64::from(bits) == COUNT_FACE_DOWN {
+        0
+    } else {
+        bits
+    }
+}
+
+/// The tests of a count `ext` under `EXT_FLAGS` or `COUNT_FACE_DOWN`: a colour,
+/// "is a token", "attached to the effect's source" and "is face down"
+/// (CR 105.2, 111.1, 301.5, 708.2).
 struct More {
     /// The colour bits the counted object has any of (0 none).
     colours: u64,
     token: bool,
     /// Whether the counted object must be attached to the source.
     attached: bool,
+    /// Whether the counted object must be face down (CR 708.2).
+    face_down: bool,
     /// The slot of the source, `None` when it is gone.
     source: Option<usize>,
 }
 
 impl More {
-    fn of(ext: u16, who: Whose) -> Self {
-        Self {
-            colours: u64::from((ext & EXT_COLOURS) >> EXT_COLOURS_SHIFT),
-            token: ext & EXT_TOKEN != 0,
-            attached: ext & EXT_ATTACHED_SOURCE != 0,
-            source: who.source,
+    fn of(arg: u64, ext: u16, who: Whose) -> Option<Self> {
+        let face_down = ext & EXT_DISTINCT_TYPES != 0
+            && ((arg >> COUNT_DISTINCT_SHIFT) & 0x3F) == COUNT_FACE_DOWN;
+        if ext & EXT_FLAGS == 0 && !face_down {
+            return None;
         }
+        let flags = ext & EXT_FLAGS != 0;
+        Some(Self {
+            colours: if flags {
+                u64::from((ext & EXT_COLOURS) >> EXT_COLOURS_SHIFT)
+            } else {
+                0
+            },
+            token: flags && ext & EXT_TOKEN != 0,
+            attached: flags && ext & EXT_ATTACHED_SOURCE != 0,
+            face_down,
+            source: who.source,
+        })
     }
 
     /// Whether slot `si`, whose signature is `s`, passes.
     fn passes(&self, f: &Facts<'_>, si: usize, s: u128) -> bool {
         (self.colours == 0 || field(s, sig::COLOURS, 8) & self.colours != 0)
             && (!self.token || field(s, sig::STATUS, 16) & (1 << status::TOKEN) != 0)
+            && (!self.face_down || field(s, sig::STATUS, 16) & (1 << status::FACE_DOWN) != 0)
             && (!self.attached
                 || self.source.is_some_and(|src| {
                     f.slots.get(si).and_then(|x| f.resolve(x.attached)) == Some(src)
