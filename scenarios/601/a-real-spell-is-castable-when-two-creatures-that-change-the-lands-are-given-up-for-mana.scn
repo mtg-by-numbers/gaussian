@@ -1,0 +1,51 @@
+# Two real creatures (Oracle ids 6800d01c-345d-4932-a2a4-8df0fb1902f2 and
+# 84910453-e5dc-4bff-8554-86a5f4ab2746) each make every nonbasic land add one other colour
+# and nothing else, and a real artifact (Oracle id 4d18bcba-a346-445e-a182-6cc30b7e066d)
+# gives a creature up for {C}{C}. A real {W} spell (Oracle id
+# 8dcfa697-5350-43b9-896f-c5eefcc3893a) can be paid with a real land (Oracle id
+# 02418479-9455-417f-a6a1-004356faff37) that adds {W} by itself, once both creatures are
+# given up (CR 601.2g, 605.3a, 611.3b).
+scenario a-real-spell-is-castable-when-two-creatures-that-change-the-lands-are-given-up-for-mana
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Moonlit" oracle 6800d01c-345d-4932-a2a4-8df0fb1902f2
+def "Stand-in Tidecaller" oracle 84910453-e5dc-4bff-8554-86a5f4ab2746
+def "Stand-in Slab" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Shoal" oracle 02418479-9455-417f-a6a1-004356faff37
+def "Stand-in Glimmer" oracle 8dcfa697-5350-43b9-896f-c5eefcc3893a
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Moonlit" as @changer
+card p1 battlefield "Stand-in Tidecaller" as @other
+card p1 battlefield "Stand-in Slab" as @altar
+card p1 battlefield "Stand-in Shoal" as @l1
+card p1 hand "Stand-in Glimmer" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+
+[expect]
+offered activate @altar 0
+not-offered choose abandon
+
+[actions]
+p1 activate @altar sacrifice @changer
+
+[actions]
+p1 activate @altar sacrifice @other
+
+[expect]
+decision p1 priority
+zone @h0 stack
+pool p1 4

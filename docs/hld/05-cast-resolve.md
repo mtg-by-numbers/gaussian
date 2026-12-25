@@ -1493,6 +1493,17 @@ that test asks the judge: what the cast's own cost takes and the mana abilities 
 on the stack too (`cast::on_stack::with`). `ask::cast` takes the board to read as a value only
 `Listing::reads` makes, so no caller can leave the test out.
 
+**A permanent whose effect stops mana can be given up for mana itself** (`activate::question::freed`, CR
+601.2g, 605.3a, 611.3b). The question reads each mana ability on the board as it is, so mana that comes
+only once the permanent is gone is in no question. Where the judge says no yes, such a permanent is given
+up under an undo mark, the question is asked there for the same total (CR 601.2f), and the permanent is
+put back. Which permanents count is read, not listed: one of the seat's mana abilities has to be there
+after that was not there before. The mana that a source adds only until then can be taken first, a second
+permanent can be given up after the first, and where the judge does not hold a source, the walk is asked
+on that board. The listing, an announced X, the mana window and automatic payment ask the same way. A
+listing looks for these permanents once, and only where a cost looked at a permanent whose static ability
+does more than give a bonus.
+
 **The mana window** (`activate::sacrifice::judged`) asks where a test of its own hides an ability
 that could be activated. On a yes the first ability of the judge's plan is listed, and with it
 every other hidden ability, of any source, after which the judge says yes: a source that adds one
