@@ -13,7 +13,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout::{self, types};
 use gx_compile::replace as c;
 use gx_core::replace::{self, Chosen, Phase1, Rows, result};
-use gx_ir::ability::{Ability, DamageClass, Repl};
+use gx_ir::ability::{Ability, DamageClass, DrawnInstead, Repl};
 use gx_ir::card::Card;
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef as IrRef, PlayerRef, PlayerSet, Relation};
 use gx_state::event::emit::DEALT_COMBAT;
@@ -45,6 +45,8 @@ const BLUE_INSTANT: u16 = 11;
 const RED_PW: u16 = 12;
 const BLUE_PW: u16 = 13;
 const RED_CREATURE: u16 = 14;
+const DRAW_TWO: u16 = 15;
+const CANT_DRAW: u16 = 16;
 
 /// The compiled code tables agree with the view's, for the codes this lane
 /// adds (the bench's own equality asserts are protected).
@@ -82,6 +84,7 @@ fn defs_of(r: Repl) -> Vec<ReplDef> {
         .map(|d| ReplDef {
             kind: match d.kind {
                 c::kind::DAMAGE_DEALT => K::DamageDealt,
+                c::kind::DRAW => K::Draw,
                 k => panic!("kind {k}"),
             },
             zq: d.zq,
@@ -115,6 +118,8 @@ struct Prog {
     host: Vec<ReplDef>,
     creatures_fog: Vec<ReplDef>,
     red_plus: Vec<ReplDef>,
+    draw_two: Vec<ReplDef>,
+    cant_draw: Vec<ReplDef>,
 }
 
 impl Prog {
@@ -193,6 +198,20 @@ impl Prog {
                 }),
             ]
             .concat(),
+            draw_two: defs_of(Repl::DrawInstead {
+                players: PlayerSet::One(PlayerRef::You),
+                instead: DrawnInstead::Draw(2),
+            }),
+            cant_draw: vec![ReplDef {
+                kind: K::Draw,
+                zq: 0,
+                qualifier: repl_index::qual::ANY,
+                class: repl_index::class::CANT,
+                flags: 0,
+                routine: repl_index::routine::code(repl_index::routine::DROP, 0),
+                affected: repl_index::filter::ANY,
+                source: repl_index::filter::ANY,
+            }],
         }
     }
 }
@@ -235,6 +254,8 @@ impl Program for Prog {
             HOST_AURA => &self.host,
             YOUR_FOG => &self.creatures_fog,
             RED_PLUS => &self.red_plus,
+            DRAW_TWO => &self.draw_two,
+            CANT_DRAW => &self.cant_draw,
             _ => &[],
         }
     }
@@ -662,4 +683,29 @@ fn red_spell_or_planeswalker_plus_two_adds_only_for_matching_sources() {
     let mut totals = [first.amount.unwrap(), second.amount.unwrap()];
     totals.sort();
     assert_eq!(totals, [8, 10]);
+}
+
+/// CR 101.2, 614.17, 614.11: a "can't draw" rule stops a draw before a
+/// "draw two instead" replacement can apply, with no choice asked.
+#[test]
+fn cant_draw_beats_draw_two_instead() {
+    let mut w = World::new();
+    w.create(0, DRAW_TWO);
+    let run = |w: &mut World| {
+        let mut repl_ev = [Event::ZERO; replace::MAX_ROWS];
+        let mut repl_app = [repl_index::EMPTY; replace::MAX_ROWS];
+        let mut rows = Rows::over(gx_view::derive::ReplBuf {
+            ev: &mut repl_ev,
+            applied: &mut repl_app,
+        });
+        rows.push(Event::draw(0, 0, 0)).expect("push");
+        let mut pcx = PullCx::new(&w.prog, &mut *w.x);
+        let p = replace::phase1(&mut *w.g, &mut *w.d, &mut pcx, &mut rows, 0, None)
+            .expect("phase1");
+        assert_eq!(p, Phase1::Done);
+        rows.n
+    };
+    assert_eq!(run(&mut w), 2);
+    w.create(1, CANT_DRAW);
+    assert_eq!(run(&mut w), 0);
 }

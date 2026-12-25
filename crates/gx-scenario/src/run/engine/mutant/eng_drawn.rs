@@ -37,7 +37,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ForbiddenWinEndsDraws,
         &["614.11"],
-        &["a-real-win-that-cannot-win-leaves-the-other-players-draw"],
+        &["a-real-forbidden-win-still-loses-the-life-after-the-draw"],
     ),
 ];
 

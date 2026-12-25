@@ -627,7 +627,7 @@ fn the_next_damage_of_one_source_compiles_to_the_form_of_what_follows() {
         let card = spell(vec![Effect::NextTimeFrom(Box::new(NextTime { from, to, then }))]);
         layout::compile(&card, &Subtypes::default()).map(|row| {
             let mut s = String::new();
-            disassemble(&row.abilities[0].ops, &mut s).unwrap();
+            disassemble(&row.ops, &mut s).unwrap();
             s
         })
     };

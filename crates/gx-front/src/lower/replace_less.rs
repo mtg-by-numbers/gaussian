@@ -41,9 +41,9 @@ pub(crate) fn damage(v: &Value) -> Option<DamageChange> {
     .then_some(DamageChange::HalfDown)
 }
 
-/// "If an opponent would gain life, that player loses that much life instead", or
-/// "gains no life instead" (CR 119.3, 614.1a): the event is cancelled and at most
-/// a loss of its amount by the same player takes its place.
+/// A replacement of a life gain with no gain or with a loss of the same amount by
+/// the affected player (CR 119.3, 614.1a): the event is cancelled and at most a
+/// loss of its amount by the same player takes its place.
 pub(super) fn gain_instead(player: &Value, x: &Value) -> Option<Repl> {
     if field(player, "event").str() != Some("GainLife") {
         return None;
