@@ -347,8 +347,7 @@ impl super::Mutation {
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {
                 Some("mana-restriction-ignored")
             }
-            // The rule-wide "a reveal shows the first seat only" (CR 701.20a)
-            // breaks every real `REVEAL` line the same way.
+            // "A reveal shows the first seat only" (CR 701.20a), for every real `REVEAL`.
             Self::Cr2Queries(super::cr2_queries::M::RevealToFirstSeat) => {
                 Some("reveal-to-first-seat")
             }
@@ -459,13 +458,7 @@ impl super::Mutation {
             Self::Effects(super::effects::M::ReturnsEvenIfSourceGone) => {
                 Some("until-exile-unguarded")
             }
-            // The rule-wide one (CR 509.3a), for a real card's block trigger too.
-            Self::Cr2Combat(super::cr2_combat::M::BlocksReadAsAttacks) => {
-                Some("blocks-read-as-attacks")
-            }
-            Self::Cr2Combat(super::cr2_combat::M::MustAttackAsCant) => {
-                Some("must-attack-as-cant")
-            }
+            Self::Cr2Combat(m) => combat_toggle(m),
             _ => None,
         }
     }
@@ -481,6 +474,16 @@ const fn cr_60_toggle(m: super::cr_60::M) -> Option<&'static str> {
         M::LoyaltyCostDropped => Some("loyalty-cost-dropped"),
         M::LoyaltyRestrictionsDropped => Some("loyalty-restrictions-dropped"),
         M::LoyaltyNegativeFree => Some("loyalty-negative-free"),
+        _ => None,
+    }
+}
+
+/// The rule-wide combat mutants that also break a real card's compile: its block trigger (CR
+/// 509.3a), and what must attack (CR 508.1d).
+const fn combat_toggle(m: super::cr2_combat::M) -> Option<&'static str> {
+    match m {
+        super::cr2_combat::M::BlocksReadAsAttacks => Some("blocks-read-as-attacks"),
+        super::cr2_combat::M::MustAttackAsCant => Some("must-attack-as-cant"),
         _ => None,
     }
 }
