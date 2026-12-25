@@ -296,7 +296,7 @@ pub(crate) struct Text<'s> {
     /// emitted on the current path (`library::look::guard`); saved/restored
     /// across mutually exclusive `ChooseAmong` arms.
     pub(super) look_used: bool,
-    /// Payments made by a pick among a mill's cards (`pay_chosen`): (effect index, register).
+    /// Payments made by a pick among a mill's cards (`pay_chosen`): (payment number, register).
     pub(super) chosen_pays: Vec<(usize, u8)>,
     /// Result registers in body order: manifests, single-card top exiles, returns, picks.
     pub(super) made: Vec<u8>,
