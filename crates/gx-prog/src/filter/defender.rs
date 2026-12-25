@@ -114,8 +114,8 @@ impl super::Filter {
             && self.chars_reads & crate::op::spec::chars_field::CHARS_CONTROLLER != 0
     }
 
-    /// Whether an atom tests [`atom::BLOCKED_BY_SOURCE`] or
-    /// [`atom::BLOCKED_BY_TARGET`] (CR 509.1h, 509.2).
+    /// Whether an atom reads [`Candidate::blocked_by`](super::Candidate::blocked_by)'s pair
+    /// or convoke bits (CR 509.1g, 509.1h, 509.2, 702.51c).
     pub fn reads_blocked_by(&self) -> bool {
         self.needs & super::needs::DEFENDER != 0
             && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
@@ -123,13 +123,21 @@ impl super::Filter {
                     a.kind,
                     super::atom::BLOCKED_BY_SOURCE
                         | super::atom::BLOCKED_BY_TARGET
+                        | super::atom::BLOCKING_SOURCE
+                        | super::atom::BLOCKING_TARGET
+                        | super::atom::BLOCKING_EVENT_OBJECT
                         | super::atom::CONVOKED_SOURCE
                 )
             })
     }
 
+    /// Whether the filter holds an atom of `kind`.
+    pub fn holds(&self, kind: u8) -> bool {
+        (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == kind)
+    }
+
     /// Whether an atom tests a combat-defender fact (`UNBLOCKED`,
-    /// `ATTACKING_SEAT`, `ATTACKED_CONTROLLER_THIS_COMBAT`, or `BLOCKED_BY_*`;
+    /// `ATTACKING_SEAT`, `ATTACKED_CONTROLLER_THIS_COMBAT`, `BLOCKED_BY_*` or `BLOCKING_*`;
     /// CR 508.1b, 508.7a, 509.1h, 509.2): shares [`needs::DEFENDER`](super::needs::DEFENDER)
     /// with the turn-history atoms.
     pub fn reads_combat_defender(&self) -> bool {
@@ -143,6 +151,9 @@ impl super::Filter {
                     | super::atom::ATTACKED_CONTROLLER_THIS_COMBAT
                     | super::atom::BLOCKED_BY_SOURCE
                     | super::atom::BLOCKED_BY_TARGET
+                    | super::atom::BLOCKING_SOURCE
+                    | super::atom::BLOCKING_TARGET
+                    | super::atom::BLOCKING_EVENT_OBJECT
                     | super::atom::CONVOKED_SOURCE
             )
         })
@@ -168,6 +179,7 @@ impl super::Filter {
             matches!(
                 a.kind,
                 super::atom::EVENT_OBJECT
+                    | super::atom::BLOCKING_EVENT_OBJECT
                     | super::atom::DEALT_DAMAGE_TO_EVENT_OBJECT
                     | super::atom::ATTACHED_TO_EVENT_OBJECT
             )

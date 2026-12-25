@@ -1,0 +1,30 @@
+# The same creature (oracle id 95f47e9b-0290-4ec4-a1ba-bc5a432ffab2) with powers
+# 2, 3 and 6 left alone: it gains flying (CR 603.4).
+scenario a-real-coven-ability-gives-flying-with-three-different-powers
+cites 207.2c
+source cr-rule 207.2c
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Coven Mage" oracle 95f47e9b-0290-4ec4-a1ba-bc5a432ffab2
+def "Rough Colossus" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+def "Great Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+card p1 battlefield "Coven Mage" as @mage
+card p1 battlefield "Rough Colossus" as @giant
+card p1 battlefield "Great Wurm" as @wurm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+has-keyword @mage flying

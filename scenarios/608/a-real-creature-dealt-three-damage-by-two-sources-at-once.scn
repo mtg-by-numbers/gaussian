@@ -1,0 +1,50 @@
+# A 2/1 that investigates when it is dealt 3 or more damage (oracle id
+# c293f1c0-93de-4a73-aaf6-4e9f01e557ec). Two 2/2 creatures block it: no one source
+# deals 3, but it is dealt 4 at once (CR 510.2), so it triggers, one time (CR
+# 603.2c).
+scenario a-real-creature-dealt-three-damage-by-two-sources-at-once
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger damage combat oracle multiplayer
+def "Keen Goblin" oracle c293f1c0-93de-4a73-aaf6-4e9f01e557ec
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Keen Goblin" as @gob
+card p2 battlefield "Field Hound" as @h1
+card p2 battlefield "Field Hound" as @h2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @gob p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @h1 @gob
+p2 block @h2 @gob
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+[expect]
+zone @gob graveyard
+count p1 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+count p1 battlefield 1

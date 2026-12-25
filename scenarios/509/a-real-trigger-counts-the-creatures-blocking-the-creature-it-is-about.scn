@@ -1,0 +1,54 @@
+# Whenever a creature you control becomes blocked, it gets +3/+3 for each creature blocking it
+# (oracle id f49b31ce-910e-446a-b7a7-4274d71e961d). The creature that became blocked by two gets
+# +6/+6; the source, attacking and blocked by one, gets +3/+3 (CR 509.1g, 603.2).
+scenario a-real-trigger-counts-the-creatures-blocking-the-creature-it-is-about
+cites 509.1g
+source cr-rule 509.1g
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "War Chief" oracle f49b31ce-910e-446a-b7a7-4274d71e961d
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "War Chief" as @chief
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Field Hound" as @one
+card p2 battlefield "Field Hound" as @two
+card p2 battlefield "Field Hound" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @chief p2
+p1 attack @hound p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @one @hound
+p2 block @two @hound
+p2 block @three @chief
+[expect]
+blocking @one
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+stats @hound 8 8
+stats @chief 7 7
+stats @one 2 2

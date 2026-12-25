@@ -469,6 +469,24 @@ fn nothing() -> Filter {
     Filter::Not(Box::new(Filter::Any))
 }
 
+/// The filter of a `Property` test: a characteristic against a number (CR 105.2a: a colour count is
+/// one of the colour atoms, not a number this filter compares).
+fn property(a: &Value) -> Result<Filter, Refusal> {
+    let p = a.get("property").unwrap_or(&Value::Null);
+    let t = a.get("test").unwrap_or(&Value::Null);
+    if kind(t) != Some("Compare") {
+        return refuse("NumberTest", t);
+    }
+    let ta = args(t);
+    let c = comparison(ta.get("comparison").unwrap_or(&Value::Null))?;
+    let n = number(ta.get("value").unwrap_or(&Value::Null))?;
+    if p.str() == Some("ColorCount") {
+        colour_count(c, n)
+    } else {
+        Ok(Filter::Compare(prop(p)?, c, n))
+    }
+}
+
 /// An `ObjectFilter`.
 pub fn filter(v: &Value) -> Result<Filter, Refusal> {
     // An M1 lane's lowering (SEAM-M1), else today's arms.
@@ -515,25 +533,11 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("AttachedTo") => super::host_filter::attached_to(a)?,
         // CR 509.1h, 509.2, 608.2h: attacking creature blocked by the named object.
         Some("BlockedByObject") => Filter::BlockedBy(obj_ref(a)?),
+        // CR 509.1g: a creature blocking the named object.
+        Some("BlockingObject") => Filter::BlockingObject(obj_ref(a)?),
         // CR 201.2a, 105.2, 205.2a: shares a name, a colour or a type with a target or a set.
         Some(k) if super::shares::KINDS.contains(&k) => super::shares::filter(k, a)?,
-        Some("Property") => {
-            let p = a.get("property").unwrap_or(&Value::Null);
-            let t = a.get("test").unwrap_or(&Value::Null);
-            if kind(t) != Some("Compare") {
-                return refuse("NumberTest", t);
-            }
-            let ta = args(t);
-            let c = comparison(ta.get("comparison").unwrap_or(&Value::Null))?;
-            let n = number(ta.get("value").unwrap_or(&Value::Null))?;
-            // CR 105.2a: a colour count is one of the colour atoms, not a
-            // number this filter compares.
-            if p.str() == Some("ColorCount") {
-                colour_count(c, n)?
-            } else {
-                Filter::Compare(prop(p)?, c, n)
-            }
-        }
+        Some("Property") => property(a)?,
         Some("Token") if crate::toggle::on("token-filter-reads-spell") => Filter::Spell,
         Some("Token") if crate::toggle::on("token-filter-matches-none") => nothing(),
         Some("Token") => Filter::Token,

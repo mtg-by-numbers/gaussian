@@ -1,0 +1,53 @@
+# An enchantment-like creature that gives the controller of any creature of its type as
+# much life as that creature deals damage (oracle id
+# 1f35f5e3-ddd1-4293-96f8-1181bbda77eb). Two of that type fight in combat: the 3/3 deals
+# 3 and its controller gains 3, the blocker deals 1 and its own controller gains 1
+# (CR 109.5, 603.2).
+scenario a-real-damage-trigger-pays-the-controller-of-the-source
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger damage combat oracle multiplayer
+def "Gift Sliver" oracle 1f35f5e3-ddd1-4293-96f8-1181bbda77eb
+def "Small Sliver" oracle 1ad78038-44f9-4599-84db-fc1a87d9ed45
+
+[setup]
+card p1 battlefield "Gift Sliver" as @gift
+card p2 battlefield "Small Sliver" as @small
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @gift p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @small @gift
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+[expect]
+count p1 stack 2
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p1 43
+life p2 41

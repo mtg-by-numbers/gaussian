@@ -1,0 +1,86 @@
+# Four seats. A real creature with two faces (Oracle id 29e96c47-94ad-4740-ba86-66dc2cf9ae2f)
+# flies on both. Its controller transforms it, paying life for the one symbol that allows it, and
+# looks at the top card, unseen by the others (CR 401.2, 701.20e): a land card may enter,
+# untapped. A second one finds a creature card, which can only go to the hand, unseen.
+scenario a-real-creature-transformed-looks-at-a-land-to-put-down
+cites 401.2
+source cr-rule 401.2
+seats 4
+format commander
+tag multiplayer oracle library look land transform
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twin Wurm" oracle 38bdb4f8-012e-460c-ad20-e51bec1e6745
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Diver" oracle 29e96c47-94ad-4740-ba86-66dc2cf9ae2f
+
+[setup]
+card p1 battlefield "Stand-in Diver" as @x
+card p1 battlefield "Stand-in Diver" as @y
+mana p1 {4}{4}
+card p1 library "Pale Field" as @a
+card p1 library "Moss Bear" as @b
+card p1 library "Twin Wurm" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @x flying
+
+[actions]
+p1 activate @x
+p1 choose yes
+
+[expect]
+life p1 38
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @x flying
+toughness @x 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @a p1
+not-known @a p2
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a battlefield
+untapped @a
+library p1 @b
+
+[actions]
+p1 activate @y
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b hand
+not-known @b p2
+library p1 @c
+life p1 36
+events Reveal 0
+decision p1 priority

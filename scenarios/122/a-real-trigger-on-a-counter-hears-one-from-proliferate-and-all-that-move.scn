@@ -1,0 +1,53 @@
+# A real creature draws a card whenever a +1/+1 counter is put on it (Oracle id
+# 93d0e129-e3b5-4aff-9e50-f34771ed00ff). It has three. To proliferate (Oracle id
+# 2fc6de19-9d04-422b-90bc-eee2f9f8c84c) gives it one more: one trigger, not one
+# for each it has (CR 701.34a). Then the two counters of p3's creature move onto it:
+# a counter that moves is put on its new object (CR 122.5), two more triggers.
+scenario a-real-trigger-on-a-counter-hears-one-from-proliferate-and-all-that-move
+cites 122.6 122.5
+source cr-rule 122.6
+seats 4
+format commander
+tag counters trigger proliferate oracle multiplayer
+def "Card A" oracle 93d0e129-e3b5-4aff-9e50-f34771ed00ff
+def "Card B" oracle 2fc6de19-9d04-422b-90bc-eee2f9f8c84c
+def "Card G" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 battlefield "Card A" as @mage counter +1/+1 3
+card p3 battlefield "Card G" as @giant counter +1/+1 2
+card p1 hand "Card B" as @s
+mana p1 {U}{1}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @mage
+p1 choose done
+
+[expect]
+counter @mage +1/+1 4
+events TriggerPend 1
+
+[actions]
+p2 op MOVE_COUNTERS @giant @mage +1/+1
+
+[expect]
+counter @giant +1/+1 0
+counter @mage +1/+1 6
+events TriggerPend 3
+decision p1 trigger-order

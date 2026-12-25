@@ -1,0 +1,41 @@
+# Four seats. A real sorcery (Oracle id 01766d9b-b2af-4a27-9e65-08c82e7d7637) discards its
+# caster's hand of two cards, draws four cards, and gives that player's creatures +1/+0 for
+# each card discarded (CR 608.2i). No draw is replaced, both cards stay in the graveyard, and
+# the creatures get +2/+0. Another player's creature gets nothing.
+scenario a-real-discarded-hand-counts-each-card-discarded
+cites 608.2i
+source cr-rule 608.2i
+seats 4
+format commander
+tag multiplayer oracle discard draw
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Retelling" oracle 01766d9b-b2af-4a27-9e65-08c82e7d7637
+
+[setup]
+card p1 hand "Stand-in Retelling" as @x
+card p1 hand "Stand-in Ox" as @t
+card p1 hand "Moss Bear" as @h
+card p1 battlefield "Stand-in Ox" as @o
+card p2 battlefield "Stand-in Ox" as @other
+mana p1 {4}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t graveyard
+zone @h graveyard
+count p1 hand 4
+power @o 5
+power @other 3
