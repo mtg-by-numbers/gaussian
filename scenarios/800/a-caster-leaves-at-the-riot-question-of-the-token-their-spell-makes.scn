@@ -1,0 +1,48 @@
+# The caster of a spell that makes a token copy of their creature is asked how it enters, and leaves the
+# game at that question. No token is made for them, and the text left, which gives those tokens an ability,
+# finds none. The turn goes on with the next player (CR 800.4a, 800.4b, 800.4j).
+scenario a-caster-leaves-at-the-riot-question-of-the-token-their-spell-makes
+cites 800.4
+source cr-rule 800.4b
+seats 4
+format commander
+tag multiplayer leave replace tokens oracle
+def "Stand-in Slasher" oracle bf86376d-474d-4658-8cf3-d0e2a01cdfff
+def "Copy Spell" oracle 2e17cd4c-ebf0-40d0-b52d-b4d84bbcf7b3
+
+[setup]
+card p1 battlefield "Stand-in Slasher" as @src counter +1/+1 4
+card p1 hand "Copy Spell" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {R}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 1 target @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+stale @src
+decision p2 priority main1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority begin-combat

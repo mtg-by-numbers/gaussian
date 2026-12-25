@@ -126,16 +126,20 @@ pub(super) fn half<'p>(
         .unwrap_or_else(|| fused.map_or(spell, |card| super::fused::half(prog, card, fl, spell)))
 }
 
-/// The routine id the executor attributes the running text's ops to.
+/// The routine id the executor attributes the running text's ops to, when the stack object does not
+/// tell it: a part of the text, or the text left of a spell that is `gone` from the stack (CR 608.2;
+/// its caster left the game, CR 800.4a).
 #[inline]
 pub(super) fn routine(
     prog: &dyn Program,
     (fused, fl, routine): (Option<u16>, u8, u16),
     spell: Spell<'_>,
+    gone: bool,
 ) -> Option<u16> {
     (fl & flag::SPLICED_PART != 0)
         .then_some(routine)
         .or_else(|| fused.map(|card| super::fused::routine(prog, card, fl, spell)))
+        .or_else(|| gone.then_some(spell.routine))
 }
 
 /// The main text has ended: the next part runs, else the spell leaves the stack.
