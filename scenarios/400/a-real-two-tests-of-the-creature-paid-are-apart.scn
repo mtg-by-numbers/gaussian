@@ -1,0 +1,76 @@
+# CR 400.7j, 608.2h: one ability asks two things of the creature paid (Oracle id
+# 0d80caeb-d2c2-4d0a-b903-dea170fee2cf): damage if it was red, a card if it was
+# black. A red one, a black one, one of both colours and one of neither.
+scenario a-real-two-tests-of-the-creature-paid-are-apart
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Beast" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Black Sting" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Two Moon" oracle 4a221518-c850-4e8a-a697-765c0a0e76e7
+def "Blood Seer" oracle 0d80caeb-d2c2-4d0a-b903-dea170fee2cf
+
+[setup]
+card p1 battlefield "Blood Seer" as @seer
+card p1 battlefield "Red Beast" as @red
+card p1 battlefield "Black Sting" as @black
+card p1 battlefield "Two Moon" as @both
+card p1 battlefield "Ash Bear" as @bear
+mana p1 {B}{B}{B}{B}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @seer target p2 sacrifice @red
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @red graveyard
+life p2 38
+count p1 hand 0
+
+[actions]
+p1 activate @seer target p2 sacrifice @black
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @black graveyard
+life p2 38
+count p1 hand 1
+
+[actions]
+p1 activate @seer target p2 sacrifice @both
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @both graveyard
+life p2 36
+count p1 hand 2
+
+[actions]
+p1 activate @seer target p2 sacrifice @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+life p2 36
+count p1 hand 2

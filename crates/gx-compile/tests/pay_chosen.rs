@@ -41,10 +41,10 @@ fn milled(k: u8) -> ObjSet {
     ObjSet::MovedWhere(k, Box::new(Filter::Type(CardType::Land)))
 }
 
-/// "If you don't, put a +1/+1 counter on this": effect 1 is the payment.
+/// "If you don't, put a +1/+1 counter on this": the body's first payment.
 fn otherwise() -> Effect {
     Effect::If {
-        cond: Cond::Not(Box::new(Cond::Paid(1))),
+        cond: Cond::Not(Box::new(Cond::Paid(0))),
         then: vec![Effect::AddCounters {
             on: ObjSet::One(ObjRef::Source),
             counter: Counter::PlusOne,

@@ -48,10 +48,15 @@ fn another(set: &ObjSet) -> bool {
 /// unless every read is `Expr::Of(p, ObjRef::Paid(k))` for one `p` and one
 /// `k`, part `k` is a sacrifice of count 1, and no mana part has `X`
 /// (CR 107.3c).
-pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut Vec<spell::Leg>) -> Result<bool, Refusal> {
+pub(super) fn mark(
+    cost: &Cost,
+    body: &Body,
+    legs: &mut Vec<spell::Leg>,
+    st: &crate::filter::Subtypes,
+) -> Result<bool, Refusal> {
     reads_departed_source(cost, body)?;
-    if paid_cond(body).is_some() {
-        return Err("compile:paid object two reads".into());
+    if let Some((k, tests)) = paid_cond(body) {
+        return mark_tests(cost, body, legs, (k, &tests), st);
     }
     let (held_trig, held_copy) = paid_held_mask(body);
     let held = held_trig | held_copy;
@@ -156,6 +161,55 @@ fn mark_read(cost: &Cost, body: &Body, legs: &mut Vec<spell::Leg>) -> Result<boo
             kind: gx_prog::spell_legs::RECORD_PAID,
             n: u16::from(kind) << 8 | u16::from(gx_prog::spell_legs::SECOND | code_of(p)?),
             filter: gx_prog::filter::Filter::ANY,
+        });
+    }
+    Ok(true)
+}
+
+/// Records whether the object paid for cost part `k` passes each of `tests`, a
+/// `RECORD_PAID` leg with the code `MATCHES` for each: the engine writes one
+/// bit of X for each, as the object is paid (CR 400.7j, 608.2h). The paying leg
+/// keeps its kind, the cost's only one of it.
+fn mark_tests(
+    cost: &Cost,
+    body: &Body,
+    legs: &mut Vec<spell::Leg>,
+    (k, tests): (u8, &[Filter]),
+    st: &crate::filter::Subtypes,
+) -> Result<bool, Refusal> {
+    let (trig, copy) = paid_held_mask(body);
+    if paid_mask(body) | paid_attacked_mask(body) | trig | copy != 0
+        || paid_other(body)
+        || crate::routine::targets::share_mask(&body.effects) != 0
+        || tests.len() > 2
+    {
+        return Err("compile:paid object two reads".into());
+    }
+    let kinds: &[u8] = match cost.parts.get(usize::from(k)) {
+        Some(CostPart::Sacrifice { count: 1, set }) if !matches!(set, ObjSet::One(_)) => {
+            &[leg::SACRIFICE, leg::SACRIFICE_OTHER]
+        }
+        Some(CostPart::Discard { count: 1, .. }) => &[leg::DISCARD, leg::DISCARD_RANDOM],
+        _ => return Err("compile:paid object non-sacrifice".into()),
+    };
+    // CR 107.3c: an `{X}` in the cost is chosen on announcement.
+    if (cost.parts.iter()).any(|p| matches!(p, CostPart::Mana(m) if m.x > 0)) {
+        return Err("compile:paid object with x".into());
+    }
+    let mut of = legs.iter().filter(|l| kinds.contains(&l.kind));
+    let (Some(l), None) = (of.next(), of.next()) else {
+        return Err("compile:paid object leg kind".into());
+    };
+    if l.n != 1 {
+        return Err("compile:paid object leg kind".into());
+    }
+    let n = u16::from(l.kind) << 8 | u16::from(gx_prog::spell_legs::MATCHES);
+    for f in tests {
+        let filter = crate::filter::compile(f, crate::filter::Site::Other, st)?;
+        legs.push(spell::Leg {
+            kind: gx_prog::spell_legs::RECORD_PAID,
+            n,
+            filter,
         });
     }
     Ok(true)
@@ -327,10 +381,11 @@ pub(super) fn mark_spell(
         return Err("compile:paid object leg kind".into());
     }
     let (code, filter) = match cond {
-        Some((0, f)) => (
+        Some((0, fs)) if fs.len() == 1 => (
             gx_prog::spell_legs::MATCHES,
-            crate::filter::compile(&f, crate::filter::Site::Other, st)?,
+            crate::filter::compile(&fs[0], crate::filter::Site::Other, st)?,
         ),
+        Some((0, _)) => return Err("compile:paid object two reads".into()),
         Some(_) => return Err("compile:paid object leg".into()),
         None if mask != 1 => return Err("compile:paid object leg".into()),
         None => {
