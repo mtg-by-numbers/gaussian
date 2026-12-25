@@ -19,6 +19,9 @@ group! {
     OpenRunNeverGrows,
     /// A run word that grows past 32 entries loses the targets chosen before (CR 601.2c).
     GrownRunForgetsItsTargets,
+    /// Of the targets an amount is divided over, those past the first 32 entries of the run
+    /// take no share (CR 601.2d).
+    SharesEndAtThirtyTwo,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,6 +34,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::GrownRunForgetsItsTargets,
         "grown-run-forgets-its-targets",
     ),
+    (M::SharesEndAtThirtyTwo, "shares-end-at-thirty-two"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -79,6 +83,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-read-count-ability-destroys-thirty-three-chosen-creatures",
         ],
     ),
+    (
+        M::SharesEndAtThirtyTwo,
+        &["601.2d"],
+        &["a-real-divided-damage-gives-each-of-forty-targets-its-share"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -91,4 +100,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::GrownRunForgetsItsTargets,
         "gx-state::event::emit::cast",
     ),
+    (M::SharesEndAtThirtyTwo, "gx-core::control::cast::divide"),
 ];

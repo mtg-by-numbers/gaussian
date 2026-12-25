@@ -729,11 +729,8 @@ fn seat_prop(p: &PlayerRef, code: u8, t: &mut Text<'_>) -> Result<String, Refusa
 
 /// Compiles `Cond::Is(o, f)` (paid-object `ctx.x`, counter pre-read, or `TEST`, CR 400.7j, 608.2h).
 fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
-    if matches!(o, ObjRef::Paid(_)) && t.paid_cond {
-        c.x = true;
-        let d = t.reg()?;
-        t.lines.push(format!("NE r{d}, ctx.x, #0"));
-        return Ok(format!("r{d}"));
+    if matches!(o, ObjRef::Paid(_)) && !t.paid_cond.is_empty() {
+        return paid_test(f, c, t);
     }
     if let Some(r) = super::counters_on::answered(o, f, c, t)? {
         return Ok(r);
@@ -741,6 +738,25 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     super::counter_test::guard(o, f, &t.lines, t.targets.len())?;
     let (f, o, d) = (filter_ref_regs(c, f, t)?, info_obj(o, t)?, t.reg()?);
     t.lines.push(format!("TEST r{d}, {f}, {o}"));
+    Ok(format!("r{d}"))
+}
+
+/// The test `f` of the paid object, read from its bit of `ctx.x`: one filter
+/// or two, the first the lowest bit (`spell_legs::MATCHES`).
+fn paid_test(f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    c.x = true;
+    let at = t.paid_cond.iter().position(|x| x == f);
+    let d = t.reg()?;
+    match (t.paid_cond.len(), at) {
+        (1, _) => t.lines.push(format!("NE r{d}, ctx.x, #0")),
+        (2, Some(1)) => t.lines.push(format!("LT r{d}, #1, ctx.x")),
+        (2, Some(0)) => {
+            t.lines.push(format!("LT r{d}, #1, ctx.x"));
+            t.lines.push(format!("MUL r{d}, r{d}, #2"));
+            t.lines.push(format!("NE r{d}, r{d}, ctx.x"));
+        }
+        _ => return Err("compile:paid object two reads".into()),
+    }
     Ok(format!("r{d}"))
 }
 

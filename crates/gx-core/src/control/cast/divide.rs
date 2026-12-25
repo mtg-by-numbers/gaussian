@@ -16,7 +16,8 @@
 //! picks, not its places. The run holds no more picks than the amount ([`run_cap`]), each
 //! chosen pick is asked its share in entry order ([`next`], [`run_split`]), and share `e`
 //! is the share of the targets run's entry `e` ([`words`] sizes the choice run to the
-//! targets run), so the shares of up to 32 picks sum to the amount (CR 601.2c, 601.2d).
+//! targets run), so the shares of all picks sum to the amount (CR 601.2c, 601.2d). The
+//! choice run holds the shares of [`MAX_SHARES`] entries; more is a counted stall.
 //! A spell that divides nothing, or divides over places, pays one `divide` test and one
 //! `Program::run_word` read here.
 
@@ -30,6 +31,12 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::{Ctx, GameStore, StepError};
+
+/// The most entries of a targets run an amount is divided over: a choice run holds the mode
+/// word and two shares in each other word.
+pub(super) const MAX_SHARES: usize = 2 * (stack_word::MAX_RUN - 1);
+const _: () = assert!(stack_word::run_words(MAX_SHARES) == stack_word::MAX_RUN);
+const _: () = assert!(MAX_SHARES < u64::BITS as usize);
 
 /// The amount `spell` divides when `seat` casts it (CR 601.2d): its constant,
 /// or the number it reads now.
@@ -90,11 +97,17 @@ fn run_start(prog: &dyn Program, spell: &Spell<'_>) -> Option<usize> {
 }
 
 /// The chosen picks of stack object `o`'s targets run from entry `start`: bit `e` for entry `e`.
-fn picks<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, start: usize) -> u32 {
+fn picks<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, start: usize) -> u64 {
     let (ts, n) = super::targets_run(g, o);
+    // Engine point (CR 601.2d, wrong): the picks past the first 32 entries take no share.
+    let n = if gx_state::mutant::on("shares-end-at-thirty-two") {
+        n.min(32)
+    } else {
+        n.min(MAX_SHARES)
+    };
     (start..n)
         .filter(|&e| ts.get(e).is_some_and(|&v| v != stack_word::UNCHOSEN))
-        .fold(0, |m, e| m | 1 << e)
+        .fold(0u64, |m, e| m | 1 << e)
 }
 
 /// The next target at or after `from` of stack object `o` that takes a share (CR 601.2d): a
@@ -109,15 +122,20 @@ pub(in crate::control) fn next<G: EmitStore + ?Sized>(
     let Some(start) = run_start(prog, spell) else {
         return super::modes::divided(g, prog, spell, o, check_alt).next_from(from);
     };
-    let rest = picks(g, o, start) & u32::MAX.checked_shl(from as u32).unwrap_or(0);
+    let rest = picks(g, o, start) & u64::MAX.checked_shl(from as u32).unwrap_or(0);
     (rest != 0).then(|| rest.trailing_zeros() as usize)
 }
 
 /// Where the share stage's cursor rests once every share is given: past the run's last
 /// entry for a spell that divides over a run word, else past its places.
-pub(in crate::control) fn end(prog: &dyn Program, spell: &Spell<'_>) -> usize {
+pub(in crate::control) fn end<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    spell: &Spell<'_>,
+    o: ObjRef,
+) -> usize {
     match run_start(prog, spell) {
-        Some(_) => stack_word::MAX_RUN,
+        Some(_) => stack_word::MAX_RUN.max(super::targets_run(g, o).1),
         None => spell.targets.len().min(8),
     }
 }
@@ -132,7 +150,7 @@ pub(in crate::control) fn run_split<G: EmitStore + ?Sized>(
     i: usize,
 ) -> Option<(u16, u16)> {
     let m = picks(g, o, run_start(prog, spell)?);
-    let given = (0..i.min(32))
+    let given = (0..i.min(MAX_SHARES))
         .filter(|&k| m >> k & 1 != 0)
         .map(|k| super::share_of(g, o, k))
         .sum();

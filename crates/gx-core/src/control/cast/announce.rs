@@ -468,8 +468,10 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         } else {
             v | other << 16
         };
-        let next = divide::next(cx.g, (prog, cx.env.has_casting), &spell, o, i + 1)
-            .unwrap_or(divide::end(prog, &spell));
+        let next = match divide::next(cx.g, (prog, cx.env.has_casting), &spell, o, i + 1) {
+            Some(next) => next,
+            None => divide::end(cx.g, prog, &spell, o),
+        };
         cx.set(at + CURSOR, 1, next as u64)?;
         (stack_word::CHOICES, w as u8, words, word)
     } else {

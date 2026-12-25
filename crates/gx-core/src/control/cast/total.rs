@@ -22,6 +22,25 @@ fn pool_stall(need: u64) -> StepError {
     })
 }
 
+/// The per-target cost `p` as the coloured pips a cost's byte lanes hold and its generic,
+/// which the total counts in 16 bits. More than 255 of one colour is a counted stall.
+#[cold]
+#[inline(never)]
+fn narrowed(p: [u16; 8]) -> Result<(Pips, u16), StepError> {
+    let mut typed = [0u8; 8];
+    let generic = p[gx_prog::spell::GENERIC];
+    for (t, &n) in typed.iter_mut().zip(&p).take(gx_prog::spell::GENERIC) {
+        *t = u8::try_from(n).map_err(|_| {
+            stall(gx_state::journal::CapacityExceeded {
+                what: gx_state::journal::Capacity::Pool,
+                need: u32::from(n),
+                free: u32::from(u8::MAX),
+            })
+        })?;
+    }
+    Ok((typed, generic))
+}
+
 impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ctx<'_, '_, J, L, G, C> {
     /// Reads `PLAN..PLAN + 9` from frame offset `at` into a [`WidePips`].
     #[inline]
@@ -194,12 +213,6 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         cx.read(at + X_AT, 2) * u64::from(spell.x)
     };
     let tax = u64::from(announce::command_tax(cx, f, o));
-    let sum = u64::from(base[gx_prog::spell::GENERIC]) + x + tax;
-    let wide = WidePips::with_generic(base, u16::try_from(sum).map_err(|_| pool_stall(sum))?);
-    let addl = cx.read(at + ADDL_AT, 2) as u16;
-    // 702.120a: a surcharge for each chosen mode past the first joins the
-    // additional costs (a spell that is not modal pays one test).
-    let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o);
     // 601.2c, 601.2f, 118.9d: per-target additional cost joins the additional
     // costs so it stays when cast without paying the mana cost.
     let per = cx
@@ -207,6 +220,15 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         .has_casting
         .then(|| super::per_target::surcharge_with(cx.g, cx.env.derive.prog, o, fl, extra_targets))
         .flatten();
+    let (per, per_generic) = per.map_or(Ok((None, 0)), |p| {
+        narrowed(p).map(|(typed, generic)| (Some(typed), generic))
+    })?;
+    let sum = u64::from(base[gx_prog::spell::GENERIC]) + x + tax + u64::from(per_generic);
+    let wide = WidePips::with_generic(base, u16::try_from(sum).map_err(|_| pool_stall(sum))?);
+    let addl = cx.read(at + ADDL_AT, 2) as u16;
+    // 702.120a: a surcharge for each chosen mode past the first joins the
+    // additional costs (a spell that is not modal pays one test).
+    let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o);
     let t = if addl == 0 && more.is_none() && per.is_none() && extra_addl == [0; 8] {
         cost::total_wide(&wide, &[spell.additional], &inc, (&only, &red))
     } else {

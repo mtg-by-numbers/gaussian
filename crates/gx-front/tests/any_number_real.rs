@@ -77,9 +77,10 @@ fn real_totaled_cards_lower_with_their_caps() {
     assert_eq!((seen, modal), (4, 1), "all five cards are in the release");
 }
 
-/// An Aura whose static makes the enchanted permanent a Vehicle with crew 5,
-/// and a Vehicle that enters as a copy with crew 3 among its exceptions: the
-/// crew's count no longer refuses; their type changes still do.
+/// An Aura whose static makes the enchanted permanent a Vehicle with crew 5
+/// (CR 205.1a, 702.122a): it lowers whole. A Vehicle that enters as a copy with
+/// crew 3 among its exceptions still refuses, by its type change and not by the
+/// crew's count.
 const CREW_GIVEN: [&str; 2] = [
     "5d47e820-913f-441a-a6cc-37ab3181d79a",
     "f434e266-d9d6-4058-96ff-a1bd4029d8dc",
@@ -97,9 +98,15 @@ fn real_crew_given_beside_other_changes_drops_the_count() {
         }
         seen += 1;
         let id = f.oracle_id.as_str();
+        if id == CREW_GIVEN[0] {
+            let low = lower::judge(&schema, f).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+            let debug = format!("{:?}", low.card);
+            assert!(debug.contains("Vehicle") && debug.contains("Crew"), "{id}: {debug}");
+            continue;
+        }
         let rs = lower::judge(&schema, f).expect_err("the type change refuses");
         assert!(!rs.iter().any(|r| r == "Count::AnyNumber"), "{id}: {rs:?}");
-        assert!(rs.iter().any(|r| r == "SubtypeReplacement::Artifact"), "{id}: {rs:?}");
+        assert!(rs.iter().any(|r| r == "CopyException::SetCardTypes"), "{id}: {rs:?}");
     }
     assert_eq!(seen, 2, "both cards are in the release");
 }
