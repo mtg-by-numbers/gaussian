@@ -19,6 +19,9 @@ group! {
     /// that only asks whether one was committed this turn finds none
     /// (CR 700.13, 500.4).
     CrimeCountedOnlyWithATrigger,
+    /// New targets chosen for a copy, or for a spell or ability already on the
+    /// stack, commit a crime as a cast's do (CR 700.13, 707.10).
+    NewTargetsACrime,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -30,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::CrimeCountedOnlyWithATrigger,
         "crime-counted-only-with-a-trigger",
     ),
+    (M::NewTargetsACrime, "new-targets-a-crime"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -58,6 +62,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["700.13"],
         &["a-real-crime-reader-is-counted-without-any-crime-trigger"],
     ),
+    (
+        M::NewTargetsACrime,
+        &["700.13"],
+        &[
+            "a-copy-of-a-spell-that-targets-an-opponent-is-no-crime",
+            "a-spell-given-an-opponent-as-its-new-target-is-no-crime",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -69,4 +81,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::CrimeCountedOnlyWithATrigger,
         "gx-scenario::run::engine::program",
     ),
+    (M::NewTargetsACrime, "gx-core::control::cast::resolving"),
 ];

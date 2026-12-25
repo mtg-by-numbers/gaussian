@@ -623,8 +623,9 @@ pub(super) fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(None)
 }
 
-/// The end of a copy's new targets: the mark closes and the frame pops
-/// back to the `Resolve` frame, whose routine goes on.
+/// The end of a copy's new targets, or of the new targets of a spell or ability
+/// on the stack: the mark closes and the frame pops back to the `Resolve` frame,
+/// whose routine goes on. The new targets are heard, and are no crime (CR 700.13).
 pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -635,6 +636,11 @@ pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     close_mark_logged::<J, L, G>(cx.g, cx.log, h)
         .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
-    crate::trigger::becomes_target::targeted(cx, o, seat)?;
+    // Engine point (CR 700.13, 707.10): new targets are a crime like a cast's.
+    if gx_state::mutant::on("new-targets-a-crime") {
+        crate::trigger::becomes_target::targeted(cx, o, seat)?;
+        return Ok(Flow::Continue);
+    }
+    crate::trigger::becomes_target::new_targets(cx, o, seat)?;
     Ok(Flow::Continue)
 }
