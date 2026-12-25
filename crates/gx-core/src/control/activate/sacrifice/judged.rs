@@ -11,7 +11,10 @@
 //!
 //! One yes is not always enough to finish: where the plan pays the mana cost of a mana ability, the
 //! judge takes the best unit for it, and the engine asks for its own unit only up to a bound
-//! (`filter::judged`, #7122). Such a payment can still be given up ([`pays`]).
+//! (`filter::judged`, #7122). An ability that also takes a `{T}`, an object or one of its times
+//! ends that by itself: with the wrong mana gone the next window's question is another, and once
+//! no way is left it is a no. One that only mana limits can come back to the same window, so such
+//! a payment can be given up all along ([`pays`]).
 //!
 //! A mana ability whose cost takes an object the player picks asks once more: the pick is listed
 //! unless the payment is surely lost with it ([`dead`]).
@@ -33,7 +36,8 @@ use crate::judge::{Answer, Why, Yield};
 use crate::mana;
 
 /// Whether the judge says that the payment of frame `f` can still be made, by a plan the listed
-/// answers can carry out: its window then does not offer to give it up (CR 601.2h, 734.1; #6734).
+/// answers can carry out, or that comes to an end if they do not: its window then does not offer to
+/// give it up (CR 601.2h, 734.1; #6734).
 #[cold]
 #[inline(never)]
 pub(crate) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -45,13 +49,15 @@ pub(crate) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if gx_state::mutant::on("pay-window-gives-up-unasked") {
         return false;
     }
-    // Engine point (wrong): a plan with a unit the engine may pick otherwise counts as sure.
+    // Engine points (wrong): a plan that can come back to where it was counts as sure; none that
+    // pays the mana cost of a mana ability does.
     let any = gx_state::mutant::on("pay-window-trusts-a-costed-plan");
+    let none = gx_state::mutant::on("pay-window-doubts-each-costed-plan");
     let Some(a) = asked(cx, f, who, Yield::default()) else {
         return false;
     };
     match cx.env.judge.way(&a) {
-        Ok(w) => any || !w.costed(),
+        Ok(w) => any || !w.circles(none),
         Err(e) => discards(cx, f, who, (&a, e)).is_some(),
     }
 }

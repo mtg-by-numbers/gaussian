@@ -1485,10 +1485,13 @@ alone. In a debug build the judge is asked wherever a test says that it need not
 it refuses a listed answer there (`pay::losing::twin`).
 
 **The way out**, "give the payment up" (CR 601.2h, 734.1), is offered where the walk finds too little
-mana, unless the judge finds a way the listed answers can carry out. A plan that pays the mana cost of
-a mana ability is not taken for one: the engine picks that mana itself, asking the judge only up to a
-bound (`filter::judged`), and past it the plan can need the unit it takes. Such a window lists the plan's next ability and still offers
-the way out. A certain no counts in one place: where the play gives its source up, the way out is
+mana, unless the judge finds a way the listed answers can carry out. The mana cost of a mana ability
+needs care: the engine picks that mana itself, asking the judge only up to a bound (`filter::judged`),
+and past it the plan can need the unit it takes. Where the ability also takes its `{T}`, an object or
+one of a number of times, that comes to an end: each activation leaves less, and the window after
+one that took the wrong mana asks again and offers the way out once nothing pays. An ability that
+only mana limits (`{1}`: add `{G}`) can lead back to the same window for ever, so a payment whose plan
+has one lists the plan's next ability and the way out. A certain no counts in one place: where the play gives its source up, the way out is
 offered even if the walk finds enough mana, since the walk does not see what else is due
 (`question::ask::cannot`).
 

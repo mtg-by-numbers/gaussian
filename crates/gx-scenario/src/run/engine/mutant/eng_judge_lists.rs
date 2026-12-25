@@ -63,10 +63,13 @@ group! {
     /// The mana window offers to give a payment up that can still be made, because one walk does
     /// not find the mana (wrong, CR 601.2h, 734.1).
     PayWindowGivesUpUnasked,
-    /// It does not offer to give a payment up that can be made only with a mana ability that costs
-    /// mana, although the engine picks that mana and may pick what the rest needs (wrong,
-    /// CR 601.2h, 734.1).
+    /// It does not offer to give a payment up that can be made only with a mana ability that nothing
+    /// but mana limits, although the engine picks that mana and may pick what the rest needs, again
+    /// and again (wrong, CR 601.2h, 734.1).
     PayWindowTrustsACostedPlan,
+    /// It offers to give a payment up that can be made, because a mana ability of that payment costs
+    /// mana beside its `{T}` (wrong, CR 601.2h, 734.1).
+    PayWindowDoubtsEachCostedPlan,
     /// Where one type of mana an ability can add finishes the payment, the mana window lists the
     /// ability for every type (wrong, CR 601.2g, 106.1b).
     PayWindowAnyTypeWillDo,
@@ -128,6 +131,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::PayWindowTrustsACostedPlan,
         "pay-window-trusts-a-costed-plan",
+    ),
+    (
+        M::PayWindowDoubtsEachCostedPlan,
+        "pay-window-doubts-each-costed-plan",
     ),
     (M::PayWindowAnyTypeWillDo, "pay-window-any-type-will-do"),
     (
@@ -276,6 +283,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "602.2b"],
         &["a-payment-that-needs-one-mana-for-an-ability-and-keeps-another-can-be-given-up", "an-ability-whose-source-makes-the-mana-it-costs-with-mana-can-be-given-up"],
     ),
+    (
+        M::PayWindowDoubtsEachCostedPlan,
+        &["601.2g", "601.2h"],
+        &["a-spell-paid-through-an-altar-that-costs-mana-is-not-given-up", "a-payment-that-lost-its-mana-to-a-mana-ability-can-be-given-up"],
+    ),
     (M::PayWindowAnyTypeWillDo, &["601.2g"], &["an-ability-that-costs-mana-is-listed-only-for-a-colour-that-pays"]),
     (
         M::PayWindowListsThePlansTypeAlone,
@@ -356,6 +368,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::PayWindowTrustsACostedPlan,
+        "gx-core::control::activate::sacrifice::judged",
+    ),
+    (
+        M::PayWindowDoubtsEachCostedPlan,
         "gx-core::control::activate::sacrifice::judged",
     ),
     (

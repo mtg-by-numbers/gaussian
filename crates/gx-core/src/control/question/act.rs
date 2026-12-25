@@ -46,11 +46,15 @@ impl<'a> Way<'a> {
         &self.plan
     }
 
-    /// Whether the plan pays the mana cost of a mana ability.
-    pub(in crate::control) fn costed(&self) -> bool {
+    /// Whether the plan pays the mana cost of a mana ability that nothing but mana limits, so that
+    /// activations of it could go round for ever; with `each`, of any mana ability.
+    pub(in crate::control) fn circles(&self, each: bool) -> bool {
         let uses = self.asked.facts().uses;
-        let fee = |s: &Step| uses.get(usize::from(s.by)).is_some_and(|u| u.fee != 0);
-        self.plan.steps().iter().any(fee)
+        let round = |s: &Step| {
+            let u = uses.get(usize::from(s.by));
+            u.is_some_and(|u| u.fee != 0 && (each || !u.uses_up()))
+        };
+        self.plan.steps().iter().any(round)
     }
 
     /// What step `i` activates first, for a caller that carries the plan out; after it, ask

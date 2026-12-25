@@ -657,7 +657,7 @@ impl Walk<'_> {
         if ask == Ask::Window && list.iter().all(|x| x.0 != Move::Leave) {
             let to = if alive { &mut met.kept } else { &mut met.shut };
             to.push((id, node.path.clone(), (here.clone(), self.again)));
-        } else if ask == Ask::Window && alive && !self.bill.costed() {
+        } else if ask == Ask::Window && alive && !self.bill.circles() {
             self.find("QUIT", (ask, None), &node.path, "");
         }
         let mut out = vec![];

@@ -76,9 +76,11 @@ impl Bill<'_> {
     pub fn all(&self) -> std::ops::Range<u8> {
         0..self.cards.len() as u8
     }
-    /// Whether a mana ability on the board costs mana.
-    pub fn costed(&self) -> bool {
-        let acts = |&c: &usize| CARDS[c].acts.iter().any(|a| a.pay != 0);
+    /// Whether a mana ability on the board costs mana and nothing that runs out: the engine picks that
+    /// mana, and its window keeps the way out.
+    pub fn circles(&self) -> bool {
+        let free = |c| matches!(c, Cost::None | Cost::Big);
+        let acts = |&c: &usize| CARDS[c].acts.iter().any(|a| a.pay != 0 && !a.tap && free(a.cost));
         self.cards.iter().any(acts)
     }
     pub fn act(&self, p: u8, i: u8) -> &'static Act {
