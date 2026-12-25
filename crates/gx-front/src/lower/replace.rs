@@ -49,6 +49,7 @@ pub const KINDS: &[&str] = &[
     "DamageKind::Combat",
     "DamageSubject::Recipient",
     "DamageRecipients::Objects",
+    "ReplacedPlayerEvent::Draw",
     "ReplacedPlayerEvent::GainLife",
     "ReplacedPlayerEvent::GetEnergy",
     "Operation::ModifyEvent",
@@ -66,7 +67,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/15";
+pub const VERSION: &str = "replace/16";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -119,7 +120,9 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         if field(player, "event").str() == Some("GetEnergy") {
             get_energy_times(player, x)?
         } else {
-            gain_life_plus(player, x).or_else(|| super::replace_less::gain_instead(player, x))?
+            gain_life_plus(player, x)
+                .or_else(|| super::replace_less::gain_instead(player, x))
+                .or_else(|| super::replace_draw::repl(player, x))?
         }
     };
     Some(Ok(Ability::Replacement(r)))

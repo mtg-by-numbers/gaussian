@@ -1,0 +1,31 @@
+# p1 controls Card A (Oracle id 692a6833-3014-42f6-b1ad-333bb3292c65) and Card B (Oracle id
+# aa286dd5-aa19-446d-9003-684d81eb57ca) and has one card in the library. The draw of Card C
+# (Oracle id c81ca8ff-92f3-481e-82f7-0673b6c74ea0) becomes two draws. The first takes the last
+# card; the second finds none, and p1 wins the game instead of losing it.
+scenario a-draw-made-two-takes-the-last-card-and-then-wins
+cites 614.11a
+source cr-rule 614.11a
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+def "Card B" oracle aa286dd5-aa19-446d-9003-684d81eb57ca
+def "Card C" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Card A" as @more
+card p1 battlefield "Card B" as @mad
+card p1 hand "Card C" as @one
+mana p1 {U}
+card p1 library "Filler Card" x 1
+card p2 library "Filler Card" x 9
+turn {turn}
+priority {prio}
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+
+[expect]
+winner p1

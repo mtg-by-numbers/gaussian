@@ -9,7 +9,7 @@
 
 use super::{
     Chosen, Contest, DECLINE, Phase1, PullCx, Reads, ReplEntry, ReplError, Rows, advance,
-    advance_plain, alike, apply_entry, creation, each_token, narrow, noted, owner_of, probe,
+    advance_plain, alike, apply_entry, creation, drawn, each_token, narrow, noted, owner_of, probe,
     protection, result, rider, shield_answer_ok,
 };
 use crate::act::entering::late::{self, Late};
@@ -124,7 +124,7 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
             return Ok(Pass::Creation(cursor, chosen));
         }
         let ev = name_draw(g, &idx, rows, cursor, ev);
-        let (ap, rs) = (rows.applied_of(cursor), rows.rows());
+        let (ap, rs) = (rows.applied_of(cursor), drawn::staged(rows, cursor, &ev));
         let cand = probe(g, pcx.prog, &idx, &ch, &ev, &ap, rs);
         if let Some(c) = chosen.take() {
             if let Some(i) = answer_row(
@@ -394,7 +394,7 @@ where
         let dv: &G::Derived = d;
         let (idx, ch) = (repl_index::read(dv)?, dv.view());
         noted::listen(rows, &idx, pcx.prog);
-        let (ap, rs) = (rows.applied_of(cursor), rows.rows());
+        let (ap, rs) = (rows.applied_of(cursor), drawn::staged(rows, cursor, &ev));
         let cand = probe(g, pcx.prog, &idx, &ch, &ev, &ap, rs);
         let r = &mut Reads {
             g: &mut *g,

@@ -1,0 +1,36 @@
+# Card A (Oracle id 33345c43-3e77-4d9c-a9b5-5d723e1e5c69) makes every player skip each draw.
+# Card B (Oracle id 8f32ceb2-92c2-4dde-bf73-40bb79c3fcef) draws p2 nothing, and a draw from an
+# empty library that is skipped makes p1 lose nothing.
+scenario a-real-artifact-skips-every-draw-of-each-player
+cites 614.10
+source cr-rule 614.10
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 33345c43-3e77-4d9c-a9b5-5d723e1e5c69
+def "Card B" oracle 8f32ceb2-92c2-4dde-bf73-40bb79c3fcef
+def "Card C" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 battlefield "Card A" as @gate
+card p1 hand "Card B" as @for
+card p1 hand "Card C" as @two
+mana p1 {5}{U}{U}
+card p2 library "Filler Card" x 9
+turn {turn}
+priority {prio}
+
+[actions]
+p1 cast @for target p2
+p1 pass
+p2 pass
+p1 cast @two
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 0
+count p2 hand 0
+count p2 library 9
+alive p1
+alive p2

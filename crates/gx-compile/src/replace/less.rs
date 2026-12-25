@@ -34,12 +34,17 @@ pub(super) fn gain_def(players: &PlayerSet, lose: bool) -> Result<ReplDef, Refus
         } else {
             routine::code(routine::DROP, 0)
         },
-        affected: match players {
-            PlayerSet::All => filter::ANY,
-            PlayerSet::Opponents(PlayerRef::You) => filter::OPPONENT,
-            PlayerSet::One(PlayerRef::You) => filter::YOU,
-            _ => return Err("engine:gain life instead players".into()),
-        },
+        affected: seats(players)?,
         source: filter::ANY,
+    })
+}
+
+/// The affected filter of an event that happens to `players`.
+pub(super) fn seats(players: &PlayerSet) -> Result<u16, Refusal> {
+    Ok(match players {
+        PlayerSet::All => filter::ANY,
+        PlayerSet::Opponents(PlayerRef::You) => filter::OPPONENT,
+        PlayerSet::One(PlayerRef::You) => filter::YOU,
+        _ => return Err("engine:replaced player event players".into()),
     })
 }

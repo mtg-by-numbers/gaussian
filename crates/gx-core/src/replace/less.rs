@@ -6,12 +6,13 @@
 use super::{Affected, Rows, affected, amount, result, with_amount};
 use gx_state::event::{Event, EventKind as K};
 use gx_view::repl_index::less::{self, LOSE_THAT_MUCH};
-use gx_view::repl_index::routine;
+use gx_view::repl_index::{drawn, routine};
 
 /// Applies routine `id` to row `at` when it is one of these; `None` for any other.
 #[inline]
 pub(super) fn apply(rows: &mut Rows<'_>, at: usize, ev: &Event, id: u16) -> Option<u8> {
-    let of_life = id == routine::code(routine::GAIN_INSTEAD, LOSE_THAT_MUCH);
+    // A plain number is the life gained in place of the event.
+    let of_life = routine::form(id) == routine::GAIN_INSTEAD && routine::arg(id) >= drawn::AND_LOSE;
     let of_damage = matches!(routine::form(id), routine::ADD | routine::MULTIPLY)
         && routine::arg(id) & less::LESS != 0;
     if !of_life && !of_damage {
@@ -34,7 +35,8 @@ fn changed(rows: &mut Rows<'_>, at: usize, ev: &Event, id: u16) -> Option<u8> {
             };
             with_amount(ev, n)
         }
-        K::GainLife if routine::form(id) == routine::GAIN_INSTEAD => {
+        K::Draw => return super::drawn::apply(rows, at, ev, routine::arg(id)),
+        K::GainLife if routine::arg(id) == LOSE_THAT_MUCH => {
             let Affected::Seat(seat) = affected(ev) else {
                 return None;
             };

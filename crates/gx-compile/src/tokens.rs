@@ -330,6 +330,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::GetEnergyTimes(_)
                 | Repl::PutCounters(_)
                 | Repl::GainLifeInstead { .. }
+                | Repl::DrawInstead { .. }
                 | Repl::TokensTimes(_)
                 | Repl::DamageMultiply { .. }
                 | Repl::DamagePlus { .. }

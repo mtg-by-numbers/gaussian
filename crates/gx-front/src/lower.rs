@@ -100,6 +100,7 @@ pub mod untap_next;
 pub mod replace;
 mod replace_counter;
 mod replace_dies;
+mod replace_draw;
 mod replace_from;
 mod replace_less;
 mod replace_put_counters;

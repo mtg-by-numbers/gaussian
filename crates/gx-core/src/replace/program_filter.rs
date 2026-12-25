@@ -129,6 +129,13 @@ fn cond_ok<G: EmitStore + ?Sized>(
         return false;
     };
     // Wrong engine (mutant `repl-cond-gate-ignored`): skip the condition gate.
+    let later;
+    let cond = if at.0.kind == K::Draw as u8 && !at.1.is_empty() {
+        later = super::drawn::counted(g, cond, you, at.1);
+        &later
+    } else {
+        cond
+    };
     if !gx_state::mutant::on("repl-cond-gate-ignored")
         && !crate::trigger::cond::holds_view(g, ch, prog, cond, you, e.source)
     {

@@ -1,0 +1,40 @@
+# Card A (Oracle id 692a6833-3014-42f6-b1ad-333bb3292c65) of p1 makes each draw of p1 two
+# draws: Card B (Oracle id 273b339c-964b-4a18-8eb5-ceb8abcdfd9e) draws four cards. The two
+# cards p2 draws are not doubled.
+scenario a-real-enchantment-turns-each-of-your-draws-into-two
+cites 614.11
+source cr-rule 614.11
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+def "Card B" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Card C" oracle 8f32ceb2-92c2-4dde-bf73-40bb79c3fcef
+
+[setup]
+card p1 battlefield "Card A" as @more
+card p1 hand "Card B" as @two
+card p1 hand "Card C" as @for
+mana p1 {5}{U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn {turn}
+priority {prio}
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 5
+count p1 library 5
+
+[actions]
+p1 cast @for target p2
+p1 pass
+p2 pass
+
+[expect]
+count p2 hand 2
+count p1 hand 4

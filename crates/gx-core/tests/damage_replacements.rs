@@ -65,6 +65,8 @@ const _: () = {
     assert!(c::less::LESS == repl_index::less::LESS);
     assert!(c::routine::GAIN_INSTEAD == repl_index::routine::GAIN_INSTEAD);
     assert!(c::less::LOSE_THAT_MUCH == repl_index::less::LOSE_THAT_MUCH);
+    assert!(c::drawn::WIN == repl_index::drawn::WIN);
+    assert!(c::drawn::AND_LOSE == repl_index::drawn::AND_LOSE);
 };
 
 /// The rows a static `Repl` compiles to, as the view reads them.

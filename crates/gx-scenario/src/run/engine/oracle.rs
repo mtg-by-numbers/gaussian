@@ -542,6 +542,7 @@ pub(super) fn build(
                                 | Repl::TokensMay(_)
                                 | Repl::PutCounters(_)
                                 | Repl::GainLifeInstead { .. }
+                                | Repl::DrawInstead { .. }
                                 | Repl::TokensEach { .. }
                         )
                     )

@@ -1,0 +1,33 @@
+# Card A (Oracle id 692a6833-3014-42f6-b1ad-333bb3292c65) and Card B (Oracle id
+# 869bde03-8813-43a9-9df5-a21c62511b4b) each make a draw two draws. One applies to the draw and
+# the other to each of the two that come of it, so Card C (Oracle id
+# c81ca8ff-92f3-481e-82f7-0673b6c74ea0) draws four cards; neither applies again to a draw it
+# made.
+scenario two-real-permanents-turn-one-draw-into-four
+cites 614.5
+source cr-rule 614.5
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+def "Card B" oracle 869bde03-8813-43a9-9df5-a21c62511b4b
+def "Card C" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Card A" as @more
+card p1 battlefield "Card B" as @too
+card p1 hand "Card C" as @one
+mana p1 {U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn {turn}
+priority {prio}
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 4
+count p1 library 5

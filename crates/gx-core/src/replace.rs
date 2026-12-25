@@ -26,6 +26,7 @@ mod counters;
 pub(crate) mod creation;
 mod damage_amount;
 mod damage_to;
+mod drawn;
 mod each_token;
 mod entering;
 mod filters;

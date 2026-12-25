@@ -24,6 +24,7 @@ use gx_ir::statics::{Scope, StaticAbility};
 
 mod cant;
 mod dies_rider;
+pub mod drawn;
 mod from;
 pub mod less;
 pub mod put_counters;
@@ -742,6 +743,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) | Repl::GetEnergyTimes(_) => amount_def(r),
         Repl::PutCounters(p) => put_counters::def(p, pf)?,
         Repl::GainLifeInstead { players, lose } => less::gain_def(players, *lose)?,
+        Repl::DrawInstead { players, instead } => drawn::def(players, *instead)?,
         // CR 614.1a, 111.1: each creation row under your control is repeated.
         Repl::TokensTimes(n) => ReplDef {
             kind: kind::ZONE_MOVE,
