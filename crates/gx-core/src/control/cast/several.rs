@@ -11,36 +11,19 @@
 //!
 //! Cost: a part that takes one object pays one compare.
 
-use gx_prog::spell::{Leg, leg};
+use gx_prog::spell::Leg;
 use gx_prog::spell_legs;
-use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 use super::super::activate::SLOT_WORDS;
+use super::super::activate::costs::event::{self, By};
+use super::super::activate::costs::several::takes_several;
 use super::super::choose::several as list;
 use super::super::combat::{SlotSet, members};
-use super::super::step;
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{CURSOR, SEAT, costs, obj};
-
-/// Whether leg `l` moves two objects or more, each of the caster's choice.
-fn takes_several(l: &Leg) -> bool {
-    let moves = matches!(
-        l.kind,
-        leg::SACRIFICE
-            | leg::DISCARD
-            | leg::MOVE
-            | leg::MOVE_EXILE
-            | spell_legs::EXILE_FROM_GRAVEYARD
-            | spell_legs::EXILE_FROM_HAND
-            | spell_legs::RETURN_FROM_GRAVEYARD
-            | spell_legs::FORAGE
-    );
-    moves && l.n > 1
-}
 
 /// Opens the pick list of leg `l` over the cast `f` of `o` by `seat`, before the first pick,
 /// and says whether it did. The caller has seen that enough objects fit.
@@ -105,16 +88,7 @@ pub(in crate::control) fn deliver<
     }
     let mut n = 0;
     for si in members(&set, 0) {
-        let Some(incarnation) = cx.g.regions().slots.get(si).map(|s| s.incarnation) else {
-            continue;
-        };
-        let c = ObjRef {
-            slot: si as u16,
-            incarnation,
-        };
-        let ev = row(cx, &l, c);
-        step::stage(cx, n, ev)?;
-        n += 1;
+        n = event::stage(cx, n, (l.kind, l.n), si, by(o, seat))?;
     }
     cx.set(usize::from(f.at) + CURSOR, 1, u64::from(l.n))?;
     cx.pop()?;
@@ -122,42 +96,11 @@ pub(in crate::control) fn deliver<
     super::cost_link::delve(cx, f.at, n, done)
 }
 
-/// The event that pays leg `l` with the picked `obj` (CR 601.2h).
-pub(super) fn row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    l: &Leg,
-    obj: ObjRef,
-) -> Event {
-    let (owner, n) = {
-        let r = cx.g.regions();
-        (
-            r.slots.get(usize::from(obj.slot)).map_or(0, |s| s.owner()),
-            r.n,
-        )
-    };
-    match l.kind {
-        // CR 701.21a, 701.9a: sacrifice or discard moves to owner's graveyard.
-        leg::SACRIFICE | leg::DISCARD => {
-            let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
-            let cause = if l.kind == leg::DISCARD {
-                Cause::Discard
-            } else {
-                Cause::Sacrifice
-            };
-            Event::zone_move(0, obj.to_u32(), to, cause)
-        }
-        // CR 118.3, 400.3: bounce permanent or return graveyard card to owner's hand.
-        leg::MOVE | spell_legs::RETURN_FROM_GRAVEYARD => {
-            let to = pack_dest(zone::hand(usize::from(owner)), Pos::Top);
-            Event::zone_move(0, obj.to_u32(), to, Cause::Cost)
-        }
-        // CR 118.3, 406.2: exile permanent or card from hand or graveyard.
-        leg::MOVE_EXILE | spell_legs::EXILE_FROM_HAND | spell_legs::EXILE_FROM_GRAVEYARD => {
-            let to = pack_dest(zone::exile(n), Pos::Top);
-            Event::zone_move(0, obj.to_u32(), to, Cause::Exile)
-        }
-        spell_legs::BLIGHT => super::blight_leg::event(l, obj),
-        spell_legs::FORAGE => super::forage_leg::event(cx, obj, owner),
-        _ => Event::tap(0, obj.to_u32()),
+/// Who pays for the spell `o`.
+pub(super) fn by(o: ObjRef, seat: u8) -> By {
+    By {
+        seat,
+        src: o.to_u32(),
+        cycling: false,
     }
 }

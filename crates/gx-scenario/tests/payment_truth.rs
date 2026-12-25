@@ -6,6 +6,10 @@
 //! engine; `cards.txt` is read by hand from the printed cards. The boards are the smallest ones of
 //! the payment bugs so far (`fixed.txt`) and boards dealt from a fixed seed (`deal.rs`).
 //!
+//! Where a play can be paid for, automatic payment is let loose on it too (`auto.rs`): it must not
+//! lose the play. `truth.rs` can also leave out every source that costs more than its own tap, for
+//! the game option "taps only".
+//!
 //! `known.txt` lists the boards that the engine still gets wrong, each with its open issue. The
 //! check fails when a board outside the list is wrong, and when a listed board comes out right:
 //! then its line goes, in the change that cured it. A line also says what is wrong, so one mistake
@@ -24,6 +28,8 @@ use gx_scenario::run::engine::CoreEngine;
 use gx_scenario::run::{self, Failure, Outcome};
 use gx_scenario::dsl;
 
+#[path = "payment_truth/auto.rs"]
+mod auto;
 #[path = "payment_truth/board.rs"]
 mod board;
 #[path = "payment_truth/cards.rs"]
@@ -33,15 +39,17 @@ mod deal;
 #[path = "payment_truth/truth.rs"]
 mod truth;
 
-use board::Board;
+use board::{Board, How};
 use cards::Cards;
 
 /// Boards of each deal that a pull request plays.
 const FIRST: u32 = 1_500;
+/// Those that automatic payment pays there: each takes several games.
+const FIRST_AUTO: u32 = 500;
 /// Boards of each deal.
 const FULL: u32 = 6_000;
 /// Shards of the full deal, one test function each.
-const SHARDS: u32 = 2;
+const SHARDS: u32 = 4;
 
 fn file(name: &str) -> String {
     let own = Path::new("crates/gx-scenario/tests/payment_truth").join(name);
@@ -79,6 +87,10 @@ enum Came {
     PaidWrong,
     /// The engine panicked.
     Stopped,
+    /// Automatic payment ends in an error.
+    AutoError,
+    /// Automatic payment takes the play back, or gets to where no answer pays for it any more.
+    AutoUndone,
 }
 
 impl Came {
@@ -89,6 +101,8 @@ impl Came {
             Came::Unpayable => "offered but not payable",
             Came::PaidWrong => "paid wrongly",
             Came::Stopped => "the engine stops",
+            Came::AutoError => "automatic payment ends in an error",
+            Came::AutoUndone => "automatic payment undoes the play",
         }
     }
 
@@ -99,6 +113,8 @@ impl Came {
             "unpayable" => Came::Unpayable,
             "paid-wrong" => Came::PaidWrong,
             "stops" => Came::Stopped,
+            "auto-error" => Came::AutoError,
+            "auto-undone" => Came::AutoUndone,
             _ => panic!("known.txt: no such kind: {tag}"),
         }
     }
@@ -148,7 +164,7 @@ impl Check {
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
             Ok((Outcome::Pass, _)) => Ran::Holds,
             Ok((Outcome::Fail(_), Some(Failure::Expectation))) => Ran::Differs,
-            Ok((Outcome::Fail(_), Some(Failure::Refused))) if b.dear || b.pay => Ran::Refused,
+            Ok((Outcome::Fail(_), Some(Failure::Refused))) if b.dear || b.how == How::ByHand => Ran::Refused,
             Ok((out, why)) => panic!("{b} was not played: {why:?} {out:?}\n{text}"),
             Err(_) => Ran::Stopped,
         }
@@ -156,10 +172,10 @@ impl Check {
 
     /// `None`: too many orders to try, or not a board for a payment.
     fn one(&self, b: &Board) -> Option<Came> {
-        let ask = Board {
-            pay: false,
-            ..b.clone()
-        };
+        if b.how == How::Auto {
+            return self.auto(b);
+        }
+        let ask = b.how(How::Offered);
         let payable = truth::payable(&self.cards, &ask)?;
         let offered = match self.run(&ask, &ask.scenario(&self.cards, None)) {
             Ran::Holds => true,
@@ -174,7 +190,7 @@ impl Check {
             }
             Ran::Stopped => return Some(Came::Stopped),
         };
-        if b.pay {
+        if b.how == How::ByHand {
             let paid = truth::paid(&self.cards, b)?;
             // What is not offered cannot be paid; `ask` is the board that says whether it should be.
             if !offered {
@@ -194,6 +210,24 @@ impl Check {
         })
     }
 
+    /// Automatic payment has to pay for what can be paid for: with no question, or so that some
+    /// answers to its questions pay (CR 601.2g, 601.2h). `None`: too many answers to try.
+    fn auto(&self, b: &Board) -> Option<Came> {
+        let ask = b.how(How::Offered);
+        // A play that is hidden, or offered and not payable, is the matter of `ask` itself.
+        if !truth::payable(&self.cards, &ask)? || self.one(&ask)? != Came::Right {
+            return Some(Came::Right);
+        }
+        let end = || auto::pay(b, &b.scenario(&self.cards, None));
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(end)) {
+            Ok(auto::End::Paid) => Some(Came::Right),
+            Ok(auto::End::Error) => Some(Came::AutoError),
+            Ok(auto::End::Undone) => Some(Came::AutoUndone),
+            Ok(auto::End::TooMany) => None,
+            Err(_) => Some(Came::Stopped),
+        }
+    }
+
     /// Plays the boards; a board with too many orders to try is left out.
     fn play(&self, boards: &[Board]) -> Vec<Got> {
         let all = run::par_map(boards, run::threads(), |b| (b.clone(), self.one(b)));
@@ -210,7 +244,7 @@ impl Check {
 
     /// The scenario that shows the board's answer.
     fn text(&self, b: &Board) -> String {
-        let paid = b.pay.then(|| truth::paid(&self.cards, b)).flatten();
+        let paid = (b.how == How::ByHand).then(|| truth::paid(&self.cards, b)).flatten();
         b.scenario(&self.cards, paid.as_ref())
     }
 
@@ -298,6 +332,15 @@ impl Check {
     }
 }
 
+impl Check {
+    /// The boards whose play can be paid for, for automatic payment to pay.
+    fn autos(&self, boards: &[Board]) -> Vec<Board> {
+        let offered = boards.iter().filter(|b| b.how == How::Offered);
+        let payable = offered.filter(|b| truth::payable(&self.cards, b) == Some(true));
+        payable.map(|b| b.how(How::Auto)).collect()
+    }
+}
+
 /// A card that stops compiling would take its boards out of the check: it fails here by its id.
 #[test]
 fn every_card_of_the_table_can_be_played() {
@@ -331,14 +374,11 @@ fn the_boards_of_the_payment_bugs() {
         let mut w = l.splitn(3, ' ');
         let (issue, says) = (w.next().expect("ISSUE"), w.next().expect("yes or no"));
         let b = Board::parse(w.next().expect("a board"));
-        let ask = Board {
-            pay: false,
-            ..b.clone()
-        };
-        let t = truth::payable(&c.cards, &ask);
+        let t = truth::payable(&c.cards, &b.how(How::Offered));
         assert_eq!(t, Some(says == "yes"), "payable, says {issue}: {b}");
         boards.push(b);
     }
+    boards.extend(c.autos(&boards));
     c.hold(&c.play(&boards));
 }
 
@@ -357,9 +397,17 @@ fn the_first_dealt_boards() {
     c.hold(&c.play(&c.dealt(|_| true, FIRST)));
 }
 
+#[test]
+fn automatic_payment_pays_the_first_dealt_boards() {
+    let Some(c) = Check::new() else { return };
+    c.hold(&c.play(&c.autos(&c.dealt(|_| true, FIRST_AUTO))));
+}
+
 fn shard(n: u32) {
     let Some(c) = Check::new() else { return };
-    c.hold(&c.play(&c.dealt(|i| i % SHARDS == n, FULL)));
+    let mut boards = c.dealt(|i| i % SHARDS == n, FULL);
+    boards.extend(c.autos(&boards));
+    c.hold(&c.play(&boards));
 }
 
 #[test]
@@ -374,6 +422,41 @@ fn deal_shard_b() {
     shard(1);
 }
 
+#[test]
+#[ignore = "the full deal: every two hours on main"]
+fn deal_shard_c() {
+    shard(2);
+}
+
+#[test]
+#[ignore = "the full deal: every two hours on main"]
+fn deal_shard_d() {
+    shard(3);
+}
+
+/// The game option "taps only" leaves sources out, so it can only make fewer plays payable.
+#[test]
+fn taps_only_pays_for_no_more() {
+    let cards = Cards::parse(&file("cards.txt"));
+    let from = |b: &str, s| truth::payable_from(&cards, &Board::parse(b), s);
+    let (all, taps) = (truth::Sources::All, truth::Sources::TapsOnly);
+    // A source that is given up is left out; one that only taps is not, and its life still counts.
+    for (b, by_all, by_taps) in [
+        ("cast 04be1e69 life 20 : 32e5339e", true, false),
+        ("cast 04be1e69 life 20 : b34bb2dc", true, true),
+    ] {
+        assert_eq!(from(b, all), Some(by_all), "{b}");
+        assert_eq!(from(b, taps), Some(by_taps), "{b}");
+    }
+    for d in deal::DEALS {
+        for i in 0..FIRST {
+            let b = deal::board(&cards, d, i).how(How::Offered);
+            let few = truth::payable_from(&cards, &b, taps);
+            assert!(few == Some(false) || truth::payable(&cards, &b) != Some(false), "{b}");
+        }
+    }
+}
+
 /// Plays the boards of the file `GX_PAYMENT_BOARDS` names, one a line, or the full deal without
 /// it, and prints each answer, and the smallest board of each wrong one. For whoever works on
 /// a payment bug: `cargo test -p gx-scenario --test tests -- --ignored --nocapture play_a_file`.
@@ -385,7 +468,11 @@ fn play_a_file() {
         Ok(p) => lines(&std::fs::read_to_string(p).expect("the file"))
             .map(Board::parse)
             .collect(),
-        Err(_) => c.dealt(|_| true, FULL),
+        Err(_) => {
+            let mut all = c.dealt(|_| true, FULL);
+            all.extend(c.autos(&all));
+            all
+        }
     };
     let all = c.play(&boards);
     let small = |g: &Got| {
