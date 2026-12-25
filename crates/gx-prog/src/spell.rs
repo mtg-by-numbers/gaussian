@@ -599,38 +599,54 @@ pub struct Leg {
     pub filter: Filter,
 }
 
+impl Leg {
+    /// What its kind is ([`crate::part`]).
+    #[inline]
+    #[must_use]
+    pub fn part(&self) -> crate::part::Part {
+        crate::part::of(self.kind)
+    }
+
+    /// How many objects it takes by pick, whatever else its number says.
+    #[inline]
+    #[must_use]
+    pub fn picks(&self) -> u16 {
+        self.part().picks(self.n)
+    }
+}
+
 /// [`Leg`] kinds.
 pub mod leg {
-    /// Sacrifice the source (CR 701.21a).
-    pub const SACRIFICE_SELF: u8 = 1;
-    /// Sacrifice `n` permanents the activator controls that pass the
-    /// filter, each a `Choose` decision (CR 701.21a).
-    pub const SACRIFICE: u8 = 2;
     /// Discard `n` cards that pass the filter, each a `Choose` decision
     /// (CR 701.9a).
-    pub const DISCARD: u8 = 3;
+    pub use crate::part::DISCARD;
+    /// Activate only as an instant (CR 602.5e): only when the controller has
+    /// priority, so never offered while paying a cost (CR 605.3a).
+    pub use crate::part::INSTANT_ONLY;
     /// Pay `n` life (CR 119.4).
-    pub const LIFE: u8 = 4;
-    /// [`SACRIFICE`] of permanents other than the source (CR 109.2).
-    pub const SACRIFICE_OTHER: u8 = 5;
+    pub use crate::part::LIFE;
     /// Put `n` loyalty counters on the source (CR 606.2, 606.4; `+N`, or `0`
     /// when `n == 0`), enforcing CR 606.3 timing and once-per-turn-per-permanent
     /// activation.
-    pub const LOYALTY_ADD: u8 = 6;
+    pub use crate::part::LOYALTY_ADD;
     /// Remove `n` loyalty counters from the source (CR 606.2, 606.4, 606.6;
     /// `-N`), requiring at least `n` loyalty counters and enforcing CR 606.3.
-    pub const LOYALTY_REMOVE: u8 = 7;
+    pub use crate::part::LOYALTY_REMOVE;
     /// Activate only once each turn per permanent (CR 602.5b): tracked per
     /// object and ability, persisting across controller changes.
-    pub const ONCE_PER_TURN: u8 = 8;
-    /// Activate only as an instant (CR 602.5e): only when the controller has
-    /// priority, so never offered while paying a cost (CR 605.3a).
-    pub const INSTANT_ONLY: u8 = 9;
+    pub use crate::part::ONCE_PER_TURN;
     /// Activate only if the activator controls at least `n` permanents that
     /// pass `filter` (CR 602.1b, 602.5; `n == 0` means 1): never paid,
     /// checked when the ability is offered; the cost stage passes it by,
     /// as the restriction applies to beginning the activation only.
-    pub const REQUIRES_CONTROL: u8 = 10;
+    pub use crate::part::REQUIRES_CONTROL;
+    /// Sacrifice `n` permanents the activator controls that pass the
+    /// filter, each a `Choose` decision (CR 701.21a).
+    pub use crate::part::SACRIFICE;
+    /// [`SACRIFICE`] of permanents other than the source (CR 109.2).
+    pub use crate::part::SACRIFICE_OTHER;
+    /// Sacrifice the source (CR 701.21a).
+    pub use crate::part::SACRIFICE_SELF;
     /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests the activator's
     /// life instead of their permanents: activate only if their life total is
     /// at least `n & 0x7FFF` greater than their starting life total (CR
@@ -674,65 +690,65 @@ pub mod leg {
     /// activate only if the activator has max speed (`speed >= 4`, CR 702.178a,
     /// 702.179e, 602.5b). The rest of `n` and the filter are unused.
     pub const MAX_SPEED: u16 = 0x0100;
-    /// Pay life equal to the number of colours in the activator's commanders'
-    /// colour identity (CR 903.4, 119.4); unpayable when the activator has no
-    /// commander (CR 903.4f). `n` unused.
-    pub const LIFE_IDENTITY: u8 = 11;
-    /// [`SACRIFICE_OTHER`] of exactly one permanent; its power as it is
-    /// sacrificed (layer 7, its last-known power, CR 608.2h) becomes the
-    /// ability's X (CR 400.7j: the effect finds what the cost moved); a
-    /// negative power is 0 (CR 107.1b). `n` must be 1.
-    pub const SACRIFICE_OTHER_POWER: u8 = 12;
-    /// Tap `n` untapped permanents the activator controls that pass
-    /// `filter`, each a `Choose` decision (CR 602.2b): the source counts
-    /// when it passes the filter, unless the filter itself excludes it (an
-    /// "another" leg, CR 109.2). The tap is a cost, so no summoning
-    /// sickness test applies even to a creature (CR 302.6, 602.5a).
-    pub const TAP_UNTAPPED: u8 = 13;
-    /// Tap any number of untapped creatures other than the source, controlled
-    /// by the activator and passing `filter`, whose total power is at least
-    /// `n` (CR 702.122a crew, 702.171a saddle): each pick is a `Choose`
-    /// decision, and the activator may stop once the total is reached. No
-    /// summoning sickness test (CR 302.6).
-    pub const TAP_POWER: u8 = 14;
-    /// Not paid: reduces the mana cost's generic part by `n` for each permanent
-    /// the activator controls that passes the filter (CR 601.2f); `n` is
-    /// the per-object amount. Counted when the total is locked
-    /// (`gx-core::control::activate::costs::reduce`).
-    pub const REDUCE_EACH: u8 = 15;
     /// Put `n & 0xFF` counters of the kind `n >> 8` on the source as a cost (CR
     /// 118.3, 602.2b), in the cost stage under the activation's undo mark
     /// (`gx-core::control::activate::costs::counters`).
-    pub const ADD_COUNTERS_SELF: u8 = 16;
-    /// Remove `n & 0xFF` counters of the kind `n >> 8` from the source as a
-    /// cost (CR 118.3, 602.2b, 122.6); unpayable while it has fewer.
-    pub const REMOVE_COUNTERS_SELF: u8 = 17;
-    /// Return `n` permanents the activator controls that pass the filter to
-    /// their owners' hands as a cost, each a `Choose` decision (CR 118.3,
-    /// 602.2b), `n` of them (`gx-core::control::activate::costs::moved`).
-    pub const MOVE: u8 = 18;
-    /// [`MOVE`], to exile (CR 118.3, 406.2).
-    pub const MOVE_EXILE: u8 = 19;
-    /// Never paid: activate only if the activator controls at least `n`
-    /// permanents that pass the filter and share one name (CR 602.5b,
-    /// 201.2).
-    pub const REQUIRES_SAME_NAME: u8 = 20;
+    pub use crate::part::ADD_COUNTERS_SELF;
+    /// Discard `n` cards at random (CR 701.9b): each a random pick over the
+    /// activator's hand, no decision; unpayable with fewer cards in hand.
+    pub use crate::part::DISCARD_RANDOM;
     /// One hybrid or Phyrexian symbol of the mana cost (CR 107.4e, 107.4f),
     /// `n` its [`super::FlexPip::pack`]: the activator announces how it pays
     /// it before the total is locked (CR 602.2b, 601.2b, 601.2f, 118.13);
     /// a mana option joins the total, the life option is paid in the cost
     /// stage (CR 119.4). The legs keep the symbols' printed order.
-    pub const FLEX_PIP: u8 = 21;
-    /// The mana cost's `{X}`, `n` the number of `{X}` symbols (CR 107.3a,
-    /// 107.3k): announced before the total is locked (CR 602.2b, 601.2b),
-    /// added `n` times to the generic part; never paid in the cost stage.
-    pub const X_MANA: u8 = 22;
-    /// Discard `n` cards at random (CR 701.9b): each a random pick over the
-    /// activator's hand, no decision; unpayable with fewer cards in hand.
-    pub const DISCARD_RANDOM: u8 = 23;
+    pub use crate::part::FLEX_PIP;
+    /// Pay life equal to the number of colours in the activator's commanders'
+    /// colour identity (CR 903.4, 119.4); unpayable when the activator has no
+    /// commander (CR 903.4f). `n` unused.
+    pub use crate::part::LIFE_IDENTITY;
+    /// Return `n` permanents the activator controls that pass the filter to
+    /// their owners' hands as a cost, each a `Choose` decision (CR 118.3,
+    /// 602.2b), `n` of them (`gx-core::control::activate::costs::moved`).
+    pub use crate::part::MOVE;
+    /// [`MOVE`], to exile (CR 118.3, 406.2).
+    pub use crate::part::MOVE_EXILE;
+    /// Not paid: reduces the mana cost's generic part by `n` for each permanent
+    /// the activator controls that passes the filter (CR 601.2f); `n` is
+    /// the per-object amount. Counted when the total is locked
+    /// (`gx-core::control::activate::costs::reduce`).
+    pub use crate::part::REDUCE_EACH;
     /// Not paid: reduces the mana cost's generic part by `n & 0xFF` while some
     /// one opponent of the activator controls at least `n >> 8` permanents that
     /// pass the filter, each opponent counted alone (CR 601.2f, 118.7); tested
     /// when the total is locked (`gx-core::control::activate::costs::reduce`).
-    pub const REDUCE_IF: u8 = 39;
+    pub use crate::part::REDUCE_IF;
+    /// Remove `n & 0xFF` counters of the kind `n >> 8` from the source as a
+    /// cost (CR 118.3, 602.2b, 122.6); unpayable while it has fewer.
+    pub use crate::part::REMOVE_COUNTERS_SELF;
+    /// Never paid: activate only if the activator controls at least `n`
+    /// permanents that pass the filter and share one name (CR 602.5b,
+    /// 201.2).
+    pub use crate::part::REQUIRES_SAME_NAME;
+    /// [`SACRIFICE_OTHER`] of exactly one permanent; its power as it is
+    /// sacrificed (layer 7, its last-known power, CR 608.2h) becomes the
+    /// ability's X (CR 400.7j: the effect finds what the cost moved); a
+    /// negative power is 0 (CR 107.1b). `n` must be 1.
+    pub use crate::part::SACRIFICE_OTHER_POWER;
+    /// Tap any number of untapped creatures other than the source, controlled
+    /// by the activator and passing `filter`, whose total power is at least
+    /// `n` (CR 702.122a crew, 702.171a saddle): each pick is a `Choose`
+    /// decision, and the activator may stop once the total is reached. No
+    /// summoning sickness test (CR 302.6).
+    pub use crate::part::TAP_POWER;
+    /// Tap `n` untapped permanents the activator controls that pass
+    /// `filter`, each a `Choose` decision (CR 602.2b): the source counts
+    /// when it passes the filter, unless the filter itself excludes it (an
+    /// "another" leg, CR 109.2). The tap is a cost, so no summoning
+    /// sickness test applies even to a creature (CR 302.6, 602.5a).
+    pub use crate::part::TAP_UNTAPPED;
+    /// The mana cost's `{X}`, `n` the number of `{X}` symbols (CR 107.3a,
+    /// 107.3k): announced before the total is locked (CR 602.2b, 601.2b),
+    /// added `n` times to the generic part; never paid in the cost stage.
+    pub use crate::part::X_MANA;
 }
