@@ -19,11 +19,13 @@ group! {
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
 
-/// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
+/// Claim-scoped mutations: CR ids and the scenario stems that must fail on it. The set a loop
+/// goes through is found once, as the instruction begins (CR 608.2h): each of its objects gets
+/// its pass, and no pass sees what another made.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::EachObjectRunsOnce,
-        &["608.2c"],
+        &["608.2h"],
         &[
             "a-real-spell-puts-an-aura-token-on-each-creature-of-the-opponents",
             "a-real-spell-has-each-enchantment-damage-its-controller-and-each-aura-its-host",
@@ -32,7 +34,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::EachObjectOneAtATime,
-        &["608.2f"],
+        &["608.2h"],
         &["a-real-spell-puts-every-aura-token-in-at-once"],
     ),
     (

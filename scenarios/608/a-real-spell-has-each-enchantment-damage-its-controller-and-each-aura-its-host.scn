@@ -3,8 +3,8 @@
 # damage to that creature (CR 608.2c, 120.2). p2 has two enchantments, one of them an Aura
 # on a creature of p3: p2 loses 4, p3 with none loses 0, and the creature has 2 damage.
 scenario a-real-spell-has-each-enchantment-damage-its-controller-and-each-aura-its-host
-cites 608.2c 120.2
-source cr-rule 608.2c
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag oracle multiplayer damage aura

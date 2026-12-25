@@ -3,8 +3,8 @@
 # 675321d7-2cf0-4e0b-9517-d711b22865ab) that counts the tokens entering together triggers
 # once and gets three counters.
 scenario a-real-spell-puts-every-aura-token-in-at-once
-cites 608.2f 603.2c
-source cr-rule 608.2f
+cites 608.2h 303.4f
+source cr-rule 608.2h
 seats 4
 format commander
 tag oracle multiplayer token aura trigger

@@ -2,8 +2,8 @@
 # destroys up to three other nonland permanents; for each of them its controller makes a
 # token (CR 608.2c, 608.2h). p2 controlled two and makes two, p3 one.
 scenario a-real-creature-gives-each-last-controller-a-token-for-what-it-destroyed
-cites 608.2c 608.2h
-source cr-rule 608.2c
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag oracle multiplayer token destroy

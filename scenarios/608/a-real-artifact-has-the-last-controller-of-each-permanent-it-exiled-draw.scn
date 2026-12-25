@@ -3,7 +3,7 @@
 # the player who last controlled it draws a card (CR 608.2h). p2 controls a creature p3
 # owns: p2 draws for it, not p3. p4's permanent is not chosen: p4 draws nothing.
 scenario a-real-artifact-has-the-last-controller-of-each-permanent-it-exiled-draw
-cites 608.2h 608.2c
+cites 608.2h
 source cr-rule 608.2h
 seats 4
 format commander

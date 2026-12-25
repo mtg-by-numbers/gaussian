@@ -2,8 +2,8 @@
 # 2: for each of its two targets its caster makes two tokens that are copies of that one
 # (CR 608.2c, 707.2): two creatures and two enchantments, whoever controls the originals.
 scenario a-real-spell-copies-each-of-its-targets-x-times
-cites 608.2c 707.2
-source cr-rule 608.2c
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag oracle multiplayer token copy

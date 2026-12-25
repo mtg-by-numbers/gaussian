@@ -1,8 +1,8 @@
 # Four seats. The same sorcery with no creature under an opponent: the instruction is done
 # for no object, so nothing is made (CR 608.2c, 609.3).
 scenario a-real-spell-with-nothing-to-go-through-makes-no-token
-cites 608.2c 609.3
-source cr-rule 608.2c
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag oracle multiplayer token aura

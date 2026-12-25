@@ -3,8 +3,8 @@
 # the new one among them (CR 608.2c, 608.2h: the set is found as the instruction begins).
 # Only the new token is there: one Aura, and it is 2/2.
 scenario a-real-creature-puts-an-aura-token-on-each-creature-of-its-type
-cites 608.2c 608.2h
-source cr-rule 608.2c
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag oracle multiplayer token aura
