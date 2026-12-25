@@ -47,11 +47,11 @@ fn or_mark_word(marks: &mut [[u8; 8]], idx: usize, v: u64) {
 fn take_shared_word(
     dirty: &mut [[u8; 8]],
     k: usize,
-    sw: u64,
+    (sw, active): (u64, u64),
     f: FacetSet,
     (r0, r1, r2, any_owe): (FacetSet, FacetSet, FacetSet, bool),
 ) -> (u64, u64, u64, u64) {
-    let (mut m, mut keep) = (sw, sw);
+    let (mut m, mut keep) = (active, sw);
     let (mut o0, mut o1, mut o2) = (0u64, 0u64, 0u64);
     while m != 0 {
         let b = m.trailing_zeros();
@@ -146,7 +146,7 @@ impl DerivedRegions<'_> {
             if sw == 0 {
                 continue;
             }
-            let (keep, o0, o1, o2) = take_shared_word(dirty, k, sw, f, (r0, r1, r2, any_owe));
+            let (keep, o0, o1, o2) = take_shared_word(dirty, k, (sw, sw), f, (r0, r1, r2, any_owe));
             if any_owe {
                 or_mark_word(marks, 2 * stride_w + k, o0);
                 or_mark_word(marks, 3 * stride_w + k, o1);
@@ -162,6 +162,47 @@ impl DerivedRegions<'_> {
                 if let Some(w) = marks.get_mut(chars_w + k) {
                     *w = (u64::from_le_bytes(*w) & keep).to_le_bytes();
                 }
+            }
+        }
+    }
+
+    /// Clears facets `f` on the slots of word `k` named by `mask`, omitting
+    /// owed view `skip_owed`: word-batched form of calling [`Self::take_slot`]
+    /// on each set bit of `mask` (writes the summary and owed bitmaps once per
+    /// word instead of once per slot).
+    #[inline]
+    pub fn take_word_for(&mut self, k: usize, mask: u64, f: FacetSet, skip_owed: usize) {
+        if f == 0 || mask == 0 {
+            return;
+        }
+        debug_assert!(self.s.is_multiple_of(64) && self.chars_at.is_multiple_of(8));
+        let (stride_w, chars_w) = (self.s / 64, self.chars_at / 8);
+        let sw = self
+            .marks
+            .as_chunks::<8>()
+            .0
+            .get(k)
+            .map_or(0, |w| u64::from_le_bytes(*w));
+        let active = sw & mask;
+        if active == 0 {
+            return;
+        }
+        let (r0, r1, r2) = owe_masks(self.fresh(), f, skip_owed);
+        let any_owe = (r0 | r1 | r2) != 0;
+        let dirty = self.dirty.as_chunks_mut::<8>().0;
+        let marks = self.marks.as_chunks_mut::<8>().0;
+        let (keep, o0, o1, o2) = take_shared_word(dirty, k, (sw, active), f, (r0, r1, r2, any_owe));
+        if any_owe {
+            or_mark_word(marks, 2 * stride_w + k, o0);
+            or_mark_word(marks, 3 * stride_w + k, o1);
+            or_mark_word(marks, 4 * stride_w + k, o2);
+        }
+        if keep != sw {
+            if let Some(w) = marks.get_mut(k) {
+                *w = keep.to_le_bytes();
+            }
+            if let Some(w) = marks.get_mut(chars_w + k) {
+                *w = (u64::from_le_bytes(*w) & keep).to_le_bytes();
             }
         }
     }

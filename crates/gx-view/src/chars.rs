@@ -160,7 +160,10 @@ mod walk_made;
 use apply::apply;
 pub use cmdr::{commander_of, is_commander};
 use codec::put_entry;
-pub use codec::{ViewFields, controller_at, entry_at, flags_at, grants_at, sig_at, view_fields};
+pub use codec::{
+    SbaFields, ViewFields, controller_at, entry_at, flags_at, grants_at, sba_fields, sig_at,
+    view_fields,
+};
 pub use colour::colour_byte;
 use commit::commit;
 use keyword::keyword_counters_pass;

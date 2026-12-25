@@ -5,6 +5,50 @@
 use crate::derive::View;
 use gx_state::store::d06_layers::ChEntry;
 
+/// The 7-byte subset of [`ChEntry`] fields checked by `sba_cand`'s fast path
+/// for unremarkable battlefield permanents, read without decoding the full
+/// 56-byte row or its 8-element subtype array.
+#[derive(Clone, Copy, Debug)]
+pub struct SbaFields {
+    pub types: u16,
+    pub supertypes: u8,
+    pub toughness: i16,
+    pub flags: u8,
+    pub granted: u8,
+}
+
+/// Slot `slot`'s SBA-relevant fields from `v.chars` alone, without decoding
+/// the full 56-byte [`ChEntry`]. Same `None` rules as [`get`](super::get).
+#[inline(always)]
+pub fn sba_fields(v: &View<'_>, slot: usize) -> Option<SbaFields> {
+    if slot >= v.s {
+        return None;
+    }
+    const TYPES_AT: usize =
+        core::mem::offset_of!(ChEntry, signature) + (super::sig::TYPES as usize / 8);
+    const SUPER_AT: usize =
+        core::mem::offset_of!(ChEntry, signature) + (super::sig::SUPER as usize / 8);
+    const _: () = assert!(
+        super::sig::TYPES.is_multiple_of(8)
+            && super::sig::SUPER.is_multiple_of(8)
+            && core::mem::offset_of!(ChEntry, toughness) == 26
+            && core::mem::offset_of!(ChEntry, flags) == 52
+            && core::mem::offset_of!(ChEntry, granted) == 54
+    );
+    let at = ChEntry::SIZE * slot;
+    let x = v
+        .chars
+        .get(at..)
+        .and_then(|s| s.first_chunk::<{ ChEntry::SIZE }>())?;
+    Some(SbaFields {
+        types: u16::from_le_bytes([x[TYPES_AT], x[TYPES_AT + 1]]),
+        supertypes: x[SUPER_AT],
+        toughness: i16::from_le_bytes([x[26], x[27]]),
+        flags: x[52],
+        granted: x[54],
+    })
+}
+
 /// The subset of [`ChEntry`] fields read by `gx-encode::SeatView::object`,
 /// decoded directly from the 56-byte row without decoding the other fields.
 #[derive(Clone, Copy, Debug, Default)]
