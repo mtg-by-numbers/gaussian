@@ -15,7 +15,7 @@ use gx_view::sba_cand::counter;
 use super::CanonSession;
 
 /// Most sources one window reads; past that none is spare.
-const MAX_SOURCES: usize = 128;
+const MAX_SOURCES: usize = 512;
 
 /// What the plan reads of one source.
 #[derive(Clone, Copy, PartialEq, Eq)]

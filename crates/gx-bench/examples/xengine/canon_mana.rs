@@ -531,9 +531,9 @@ impl<P: Program> CanonSession<'_, P> {
         chars::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).ok()?;
         let both = sacrifice == Sacrifice::AfterTap;
         let sacrifice = sacrifice != Sacrifice::No;
-        let mut n = 0usize;
+        let admit = self.widest(seat, admit, again.is_none());
         let mut cur: Option<SlotMech> = None;
-        let mut cy = SlotYield::new();
+        let (mut n, mut cy) = (0usize, SlotYield::new());
         let mut slot_life = 0u32;
         let spare = self.spare_sources(codes, pips);
         for (idx, &c) in codes.iter().enumerate() {
@@ -635,7 +635,7 @@ impl<P: Program> CanonSession<'_, P> {
             budget.budgeted = budgeted;
             n = self
                 .collect_window_cands(
-                    (d.seat, pass, costed::widest(admit, costed)),
+                    (d.seat, pass, admit),
                     ((!costed).then_some(&pips), &pips),
                     codes,
                     &mut cands,

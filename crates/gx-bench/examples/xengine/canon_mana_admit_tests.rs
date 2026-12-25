@@ -40,6 +40,10 @@ const BASIC_U: u16 = 10;
 const TOLL: u16 = 13;
 /// Land: `{T}`: add `{C}` that can't be spent on some spells (`BARRED`).
 const BARRED_LAND: u16 = 14;
+/// Creature `{U}{U}` of subtype `SUB_ALPHA`.
+const BIG_ALPHA: u16 = 15;
+/// Creature of subtype `SUB_BETA`: `{1}, {T}`: add `{U}`.
+const FILTER_BETA: u16 = 16;
 const SUB_ALPHA: u16 = 11;
 const SUB_BETA: u16 = 12;
 /// The one property entry of `mana_subtypes`: "colourless spells" (property 1).
@@ -81,7 +85,9 @@ impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let (types, pt) = match c {
             SPELL_3 | TOLL => (types::INSTANT, 0),
-            CREATURE_ALPHA | CREATURE_BETA | PUMP_ALPHA => (types::CREATURE, 1),
+            CREATURE_ALPHA | CREATURE_BETA | PUMP_ALPHA | BIG_ALPHA | FILTER_BETA => {
+                (types::CREATURE, 1)
+            }
             _ => (types::LAND, 0),
         };
         Face {
@@ -94,8 +100,8 @@ impl Program for Book {
     }
     fn subtypes(&self, c: u16, _: u8) -> gx_prog::filter::Subtypes {
         match c {
-            CREATURE_ALPHA | PUMP_ALPHA => [SUB_ALPHA, 0, 0, 0],
-            CREATURE_BETA => [SUB_BETA, 0, 0, 0],
+            CREATURE_ALPHA | PUMP_ALPHA | BIG_ALPHA => [SUB_ALPHA, 0, 0, 0],
+            CREATURE_BETA | FILTER_BETA => [SUB_BETA, 0, 0, 0],
             _ => [0; 4],
         }
     }
@@ -133,6 +139,7 @@ impl Program for Book {
             SPELL_3 => [0, 0, 0, 0, 0, 0, 0, 3],
             TOLL => [0; 8],
             CREATURE_ALPHA | CREATURE_BETA => [0, 1, 0, 0, 0, 0, 0, 0],
+            BIG_ALPHA => [0, 2, 0, 0, 0, 0, 0, 0],
             _ => return None,
         };
         Some(Spell {
@@ -167,7 +174,7 @@ impl Program for Book {
             (VAULT, 0) => &VAULT_UNITS,
             (BARRED_LAND, 0) => &BARRED_UNITS,
             (WASTE, 0) | (CHOSEN_LAND, 0) => &WASTE_UNITS,
-            (BASIC_U, 0) => &BASIC_U_UNITS,
+            (BASIC_U | FILTER_BETA, 0) => &BASIC_U_UNITS,
             (CHOSEN_LAND, 1) => &CHOSEN_W,
             (CHOSEN_LAND, 2) => &CHOSEN_U,
             (CHOSEN_LAND, 3) => &CHOSEN_B,
@@ -176,6 +183,7 @@ impl Program for Book {
             _ => return None,
         };
         Some(Ability {
+            cost: [0, 0, 0, 0, 0, 0, 0, u8::from(c == FILTER_BETA)],
             tap: true,
             mana: true,
             effect: Spell {
@@ -349,6 +357,18 @@ fn chosen_type_source_follows_its_chosen_rank_without_tapping_extra() {
         pay_with_chosen(CREATURE_ALPHA, &[CHOSEN_LAND, BASIC_U], false, None),
         Ok((vec![1], 0)),
         "chosen-type land with no chosen type must stay untapped"
+    );
+}
+
+/// CR 106.6, 205.3m: mana for one creature type pays that spell beside a creature of another type whose mana ability costs
+/// mana.
+#[test]
+fn mana_for_a_creature_type_pays_beside_another_types_costed_ability() {
+    // The second filter lets the spell be offered before the land names a type.
+    let board = [CHOSEN_LAND, WASTE, FILTER_BETA, WASTE, FILTER_BETA];
+    assert_eq!(
+        pay_with_chosen(BIG_ALPHA, &board, false, Some((0, SUB_ALPHA))),
+        Ok((vec![0, 1, 2], 0))
     );
 }
 

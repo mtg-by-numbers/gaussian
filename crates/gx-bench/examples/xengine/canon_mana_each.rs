@@ -132,21 +132,22 @@ impl<P: Program> CanonSession<'_, P> {
         let Some((_, mask, n)) = each_unit(&ab, snow) else {
             return;
         };
+        let pays_own = self.cost_admit(slot);
         let key = self.refs.ref_of(self.g, slot).map(u32::from);
         let made = &self.mana_plan.each.made;
         let kept = made.iter().find(|m| Some(m.0) == key && m.1 == ability);
         let want = match kept.map(|m| m.2) {
             Some(w) if w.iter().sum::<u8>() == n => w,
-            _ => self.lacking(d, mask, (n, &ab.cost)),
+            _ => self.lacking(d, mask, (n, &ab.cost, pays_own)),
         };
         self.mana_plan.each.now = Some((d.frame, mask, want));
     }
 
     /// The types to pick for `n` units: those the cost lacks of what the pool holds
     /// once the ability's own mana cost is paid from it (CR 601.2g, 605.1a).
-    fn lacking(&mut self, d: &Decision, mask: u8, (n, own): (u8, &[u8; 8])) -> Types {
+    fn lacking(&mut self, d: &Decision, mask: u8, (n, own, admit): (u8, &[u8; 8], u128)) -> Types {
         let pips = self.locked_pips(d).unwrap_or([0; 8]);
-        let pool = costed::after_cost(&gx_core::mana::pool(self.g, d.seat), own);
+        let pool = costed::after_cost(&gx_core::mana::pool(self.g, d.seat), own, admit);
         let have = types(&pool);
         let (mut want, mut left) = ([0; unit::TYPES], n);
         for t in (0..unit::TYPES).filter(|&t| mask & (1 << t) != 0) {

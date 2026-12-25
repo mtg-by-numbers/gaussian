@@ -38,7 +38,7 @@ pub(super) const MAX_ALTS: usize = 16;
 /// Most activations of one source a plan with sources that cost mana counts.
 const MAX_COPIES: u8 = 4;
 /// Most multi sources one window may carry.
-const MAX_MULTI: usize = 8;
+const MAX_MULTI: usize = MAX_CANDS;
 /// Most combinations of the multi sources' abilities one window may try.
 const MAX_COMBOS: u32 = 256;
 
@@ -63,6 +63,11 @@ impl Alt {
 }
 
 impl Alt {
+    /// Whether it adds exactly the mana words `w`.
+    fn makes(&self, w: &[u32]) -> bool {
+        self.words[..usize::from(self.len)] == *w
+    }
+
     /// Whether everything of the cost `pips` that this alternative can pay, `b` can pay too, for as many permanents or
     /// fewer: of each kind of unit (CR 106.6) `b` adds as many in all, and as many of each type that a pip asks for.
     fn within(&self, b: &Self, pips: &[u8; 8]) -> bool {
@@ -201,8 +206,15 @@ impl SlotYield {
             return;
         };
         if self.n >= MAX_ALTS {
-            self.all = false;
-            return;
+            // Many abilities granted alike: one that adds what another does for no more permanents is none of its own.
+            let made = &ly.words[..usize::from(ly.len)];
+            if self.alts.iter().any(|a| a.taps == 0 && a.makes(made)) {
+                return;
+            }
+            if !self.drop_double() {
+                self.all = false;
+                return;
+            }
         }
         self.big |= ly.total >= 2;
         let mut i = self.n;
@@ -217,6 +229,21 @@ impl SlotYield {
             taps: 0,
         };
         self.n += 1;
+    }
+
+    /// Takes out the last alternative that adds the same as an earlier one and taps as many permanents.
+    fn drop_double(&mut self) -> bool {
+        let twice = |i: &usize| {
+            let a = &self.alts[*i];
+            let same = |b: &Alt| b.taps == a.taps && b.makes(&a.words[..usize::from(a.len)]);
+            self.alts[..*i].iter().any(same)
+        };
+        let Some(i) = (0..self.n).rev().find(twice) else {
+            return false;
+        };
+        self.alts.copy_within(i + 1..self.n, i);
+        self.n -= 1;
+        true
     }
 
     /// Ability `abil`, just noted, takes objects, can be activated `n` times
