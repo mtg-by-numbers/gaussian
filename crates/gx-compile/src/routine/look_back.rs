@@ -127,6 +127,7 @@ fn moves(e: &Effect) -> bool {
             | Effect::ChooseOne(_)
             | Effect::ChooseAmong(_)
             | Effect::ForEachPlayer(_)
+            | Effect::ForEachObject(_)
             | Effect::Intervening(_)
             | Effect::BindValue(..)
             | Effect::LoseLife(..)

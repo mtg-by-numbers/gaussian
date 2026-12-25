@@ -1,0 +1,77 @@
+# Four seats. The controller of a source with infect puts the -1/-1 counters its damage makes
+# (CR 702.90c, 122.6), not the controller of the creature that is dealt the damage. Two players
+# each control a real creature that watches for its controller putting -1/-1 counters on a
+# creature (Oracle id a8ddea1c-8d80-49c1-a5b4-630d5e51d66e) and makes a token then. The first
+# player's source (Oracle id 22446354-e5c3-4f19-9731-79a4562639d1) damages a creature of the
+# second player: the first player gets the token. Then the second player's source damages a
+# creature of the first player: the second player gets one, and the first player gets none.
+scenario counters-from-a-real-infect-source-are-put-by-its-controller
+cites 702.90c 122.6
+source cr-rule 702.90c
+seats 4
+format commander
+tag counters damage trigger oracle multiplayer
+def "Counter Watcher" oracle a8ddea1c-8d80-49c1-a5b4-630d5e51d66e
+def "Rot Thrower" oracle 22446354-e5c3-4f19-9731-79a4562639d1
+def "Elephant Stand-in" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+
+[setup]
+card p1 battlefield "Counter Watcher"
+card p2 battlefield "Counter Watcher"
+card p1 battlefield "Rot Thrower" as @first
+card p2 battlefield "Rot Thrower" as @second
+card p1 battlefield "Elephant Stand-in" as @mine
+card p2 battlefield "Elephant Stand-in" as @theirs
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {1}{R}
+mana p2 {1}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @first target @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @theirs -1/-1 1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 battlefield 4
+count p2 battlefield 3
+
+[actions]
+p1 pass
+p2 activate @second target @mine
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @mine -1/-1 1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 battlefield 4
+count p2 battlefield 4

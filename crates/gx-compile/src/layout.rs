@@ -701,6 +701,7 @@ fn compile_rows(
     };
     // CR 607.2a: the exiles of a face that reads a link write it.
     let _link = routine::linked::face(c);
+    routine::linked::unwritten(c)?;
     let spell_body = abilities(c, st, &mut row, &mut granted, on_ability)?;
     (row.dungeon, row.dungeon_named) = crate::dungeon::face(c)?;
     // Routine ids leave room for four checks; a face holds no more

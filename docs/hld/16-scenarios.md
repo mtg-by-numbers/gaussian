@@ -1565,6 +1565,38 @@ mistake: settle it with the rule and the card's text before any of them is chang
 `GX_ACTED=FILE` makes any run append one line per scenario with what each card in it did
 (`run::engine::acted`), from which coverage is counted.
 
+### The payment check
+
+`crates/gx-scenario/tests/payment_truth.rs` compares what the engine offers with a second program
+that tries every order of making mana. A play that some order pays for has to be offered (CR
+601.2g, 601.3, 602.2b), and one that no order pays for must not be. The second program
+(`payment_truth/truth.rs`) is written from the rules and shares no code with the engine: not its
+payment judge, not its count of mana, not its reading of the cards.
+
+| File in `tests/payment_truth/` | What it holds |
+|---|---|
+| `cards.txt` | what each card costs and makes, read by hand from the printed card, by Oracle id |
+| `fixed.txt` | the smallest boards of the payment bugs so far, each with the answer that the rules give |
+| `known.txt` | the boards that the engine gets wrong today, each with its open issue and what is wrong |
+
+The other boards are dealt from a fixed seed (`deal.rs`): board `i` of a deal has its own seed, so
+adding a card or a deal changes no other board.
+
+**When it fails.** A board outside `known.txt` came out wrong, or a listed one is wrong in another
+way than its line says: the message has the board, the
+smallest one with the same mistake, and a scenario that shows it. Or a listed board came out
+right: take its line out, in the change that cured it. Never add a line for a mistake that the
+change itself brings; a line needs an open issue.
+
+**When it runs.** On a pull request that touches the engine: the fixed boards, all known ones and
+1,500 of each deal, about 9,600 different ones. The deals in full (6,000 of each, 36,506 different
+boards) are two targets of their own (`payment_truth_a` and `_b`, tagged `manual`), which only the
+full run on main names (`MAIN_ONLY` in `tools/ci/shard.py`). By hand: `bazelisk test //crates/gx-scenario:payment_truth_a`.
+
+**What it does not see.** Convoke, delve, X, craft, costs paid with cards in hand, hybrid mana,
+restricted mana, reductions and permanents that stop abilities; and, but for the few boards that
+begin with `pay`, what happens after the play is begun.
+
 ### Failure modes
 
 <details>

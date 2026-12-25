@@ -320,6 +320,16 @@ impl super::Mutation {
         }
     }
 
+    /// The compile toggle of a wrong loop over seats or objects.
+    const fn loop_toggle(self) -> Option<&'static str> {
+        match self {
+            Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
+            Self::MovedPerPlayer(m) => Some(super::moved_per_player::toggle(m)),
+            Self::EachObject(m) => Some(super::each_object::toggle(m)),
+            _ => None,
+        }
+    }
+
     /// [`Self::compile_toggle`] for the rule-wide groups, whose wrong engine
     /// breaks a real card's compile too, and for the lanes listed after them.
     const fn rule_wide_toggle(self) -> Option<&'static str> {
@@ -368,8 +378,9 @@ impl super::Mutation {
             Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
-            Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
-            Self::MovedPerPlayer(m) => Some(super::moved_per_player::toggle(m)),
+            Self::BoundCount(_)
+            | Self::EachObject(_)
+            | Self::MovedPerPlayer(_) => self.loop_toggle(),
             Self::DredgeCompile(m) => Some(super::dredge_compile::toggle(m)),
             Self::SpliceCompile(m) => Some(super::splice_compile::toggle(m)),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,

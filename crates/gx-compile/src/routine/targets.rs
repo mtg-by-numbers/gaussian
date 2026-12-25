@@ -12,7 +12,7 @@ pub(super) mod history;
 pub(super) mod leaf;
 mod paid_by;
 mod reads;
-use branch::{branches, exclusive_lists, exclusive_modes, for_each_player};
+use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_each_player};
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
@@ -292,6 +292,8 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::Paid(_) => seen.paid_other = true,
         ObjRef::Source | ObjRef::AttachedToSource | ObjRef::SourceCard => {}
         ObjRef::AttachedToSourceLki | ObjRef::HostOfSourceHost => {}
+        // CR 608.2c: the register of the loop around the read.
+        ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
         // CR 400.7 (M1L-19): what target `i` became reads target `i`'s register,
         // which a move of it must have left holding the new object.
         ObjRef::TargetBecame(i) => {
@@ -460,6 +462,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ConvokedSource
         | Filter::SharesColourAmong(_)
         | Filter::Transformed
+        | Filter::FaceDown
         | Filter::Unblocked
         | Filter::HadToAttack
         | Filter::EnteredThisTurn
@@ -743,6 +746,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => paid_by::reads(p, seen),
         Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
+        Effect::ForEachObject(x) => for_each_object(x, seen),
         Effect::Discard(d) => discard(d, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
         Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
