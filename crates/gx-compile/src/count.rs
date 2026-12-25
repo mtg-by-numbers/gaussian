@@ -46,6 +46,9 @@
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+mod cda;
+pub use cda::{size_arg, size_arg_scaled};
+
 use crate::filter::{Refusal, Subtypes, type_bit};
 use crate::layout::keyword_bit;
 use crate::statics::{Op, PartRow, Scope};
@@ -391,15 +394,6 @@ fn commander_filter(f: &Filter, has: &mut (bool, bool)) -> bool {
         Filter::Card | Filter::Permanent => true,
         _ => false,
     }
-}
-
-/// The `arg` of a characteristic-defining counted size (CR 604.3a, 613.4a):
-/// [`arg`], a count of graveyards alone included ("the number of creature
-/// cards in all graveyards"), which the layer walk reads in every zone the
-/// creature is in (CR 604.3).
-pub fn size_arg(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
-    // CR 500.4, 604.3a: "equal to the number of cards you've drawn this turn".
-    packed(v, st).or_else(|| turn_tally(v).map(|a| (a, 0)))
 }
 
 /// One count of one zone.

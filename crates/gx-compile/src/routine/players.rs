@@ -192,6 +192,7 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
         }
         Expr::Sum(p, s) => Expr::Sum(*p, super::bound_count::set(s, k, r)),
         Expr::Most(p, s) => Expr::Most(*p, super::bound_count::set(s, k, r)),
+        Expr::ManaSymbols(m, s) => Expr::ManaSymbols(*m, super::bound_count::set(s, k, r)),
         Expr::Players(p) => Expr::Players(set(p, k, r)),
         Expr::Life(p) => Expr::Life(player(p, k, r)),
         Expr::PartySize(p) => Expr::PartySize(player(p, k, r)),

@@ -484,6 +484,7 @@ fn value(v: &Value, seen: &mut Seen) {
                 value(b, seen);
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => folded(s, seen),
+            Expr::ManaSymbols(_, s) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::OpponentsAttacked(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
