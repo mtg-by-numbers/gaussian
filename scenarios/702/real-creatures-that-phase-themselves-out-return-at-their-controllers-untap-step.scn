@@ -1,0 +1,68 @@
+# Four seats. Three real creatures of p1 phase themselves out: two by an activated ability (Oracle ids
+# 7c158405-d3ef-4c10-a504-7b061ef71a74 and 8a3a8a02-b7da-4648-a772-c9efb7c332da) and one at the
+# beginning of p1's end step (Oracle id 82246ef2-4267-4daf-9463-908c2e142e7d). None returns in another
+# seat's untap step; all return in p1's (CR 702.26a), and the third goes out again at that turn's end
+# step.
+scenario real-creatures-that-phase-themselves-out-return-at-their-controllers-untap-step
+cites 702.26a 502.1
+source cr-rule 702.26a
+seats 4
+format commander
+tag status activated triggered multiplayer oracle
+def "Prism Spirit" oracle 7c158405-d3ef-4c10-a504-7b061ef71a74
+def "Order Rider" oracle 8a3a8a02-b7da-4648-a772-c9efb7c332da
+def "Clear Statue" oracle 82246ef2-4267-4daf-9463-908c2e142e7d
+
+[setup]
+card p1 battlefield "Prism Spirit" as @prism
+card p1 battlefield "Order Rider" as @rider
+card p1 battlefield "Clear Statue" as @statue
+mana p1 {U}{U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @prism
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @rider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @prism
+phased-out @rider
+phased-in @statue
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @statue
+
+[actions]
+p1 pass-to p4 upkeep
+
+[expect]
+events PhaseIn 0
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+phased-in @prism
+phased-in @rider
+phased-in @statue
+events PhaseIn 3

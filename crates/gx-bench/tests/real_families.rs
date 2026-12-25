@@ -546,6 +546,7 @@ fn an_activated_ability_with_a_mana_cost_resolves_from_the_stack() {
 /// seat counter ids are `gx-state`'s.
 #[test]
 fn counter_ids_agree() {
+    use gx_front::ir::effect::Counter;
     use gx_compile::routine::counter as c;
     use gx_state::event::counter as s;
     use gx_view::sba_cand::counter as v;
@@ -572,6 +573,13 @@ fn counter_ids_agree() {
             v::LEVEL,
             v::CHARGE
         )
+    );
+    // CR 122.1c, 122.1h: the engine's rules read these two by id, and the compiler
+    // gives each typed kind its own.
+    let kinds = [Counter::Shield, Counter::Finality];
+    assert_eq!(
+        kinds.map(|k| c::of(k).expect("an object counter")),
+        [v::SHIELD, v::FINALITY]
     );
     assert_eq!(
         (c::SEAT_POISON, c::SEAT_RAD, c::SEAT_ENERGY),

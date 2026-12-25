@@ -1,0 +1,93 @@
+# Four seats. A real creature (Oracle id 2f4360f6-9ac7-499f-b0a5-769550ea15ba) of p1 triggers when a
+# player casts a spell in a turn that is not that player's, and p1 chooses a counter or phasing it
+# out (CR 603.4, 700.2b). p2's spell in p2's turn does not trigger it. p3's spell in p2's turn does:
+# p1 chooses the second mode, it phases out and returns in p1's untap step (CR 702.26a).
+scenario a-real-cast-trigger-may-phase-its-source-out-in-another-seats-turn
+cites 702.26a 603.4 700.2b
+source cr-rule 702.26a
+seats 4
+format commander
+tag status modes triggered multiplayer oracle
+def "Phase Android" oracle 2f4360f6-9ac7-499f-b0a5-769550ea15ba
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Growth Spurt" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Phase Android" as @droid
+card p2 battlefield "Plain Bear" as @bear
+card p2 hand "Growth Spurt" as @own
+card p3 hand "Growth Spurt" as @other
+card p3 hand "Growth Spurt" as @third
+mana p2 {G}
+mana p3 {G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @own target @bear
+
+[expect]
+count p1 stack 0
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 cast @other target @bear
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 0
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @droid +1/+1 1
+phased-in @droid
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 cast @third target @bear
+p1 choose 1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+phased-out @droid
+counter @droid +1/+1 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+
+[expect]
+phased-in @droid
+counter @droid +1/+1 1

@@ -1,0 +1,68 @@
+# Four seats. Two creatures of p1 attack p2; a creature of p2 blocks the real one (Oracle id
+# 02a7d95a-0a45-4aa3-b5b8-01c0b36462d8), which then phases itself out by its activated ability.
+# It is removed from combat (CR 506.4, 702.26b): it deals no damage in either damage step and
+# takes none, and its blocker stays a blocker with no damage. The other attacker still hits.
+scenario a-real-attacker-that-phases-itself-out-deals-and-takes-no-combat-damage
+cites 702.26b 506.4
+source cr-rule 702.26b
+seats 4
+format commander
+tag status combat activated multiplayer oracle
+def "Blur Hound" oracle 02a7d95a-0a45-4aa3-b5b8-01c0b36462d8
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Blur Hound" as @hound
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Pale Field" as @m1
+card p1 battlefield "Pale Field" as @m2
+card p1 battlefield "Pale Field" as @m3
+card p1 battlefield "Pale Field" as @m4
+card p2 battlefield "Plain Bear" as @wall
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @wall @hound
+
+[expect]
+decision p1 priority blockers
+blocked @hound
+
+[actions]
+p1 activate @hound pay @m1 pay @m2 pay @m3 pay @m4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @hound
+out-of-combat @hound
+attacking @bear
+blocking @wall
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 38
+damage @wall 0
+zone @wall battlefield
+damage @hound 0
+phased-out @hound

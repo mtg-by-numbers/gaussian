@@ -1,0 +1,49 @@
+# Four seats. At the beginning of p1's end step p1's real creature
+# (Oracle id 1692f19e-4906-4808-965f-5f0284004f55) may return a creature card with less power than its own
+# from p1's graveyard. It has two +1/+1 counters and so power 3: a card of power 2 is a target, one of
+# power 3 is not (CR 208.1). The card returns with one finality counter (CR 122.1h).
+scenario a-real-end-step-return-takes-a-creature-with-less-power
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag trigger graveyard counters oracle multiplayer
+def "Night Reader" oracle 1692f19e-4906-4808-965f-5f0284004f55
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Night Reader" as @reader counter +1/+1 2
+card p1 graveyard "Plain Bear" as @bear
+card p1 graveyard "Tall Runner" as @runner
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @bear
+not-offered target @runner
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @bear battlefield
+counter @bear finality 1
+zone @runner graveyard

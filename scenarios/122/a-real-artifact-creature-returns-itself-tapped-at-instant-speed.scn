@@ -1,0 +1,48 @@
+# Four seats. A real artifact creature card in p1's graveyard
+# (Oracle id 50994df7-300d-4e30-897a-0974dc0820ee) returns itself for eight mana, in any player's turn. It
+# enters tapped with one finality counter, and destroyed it is exiled (CR 122.1h).
+scenario a-real-artifact-creature-returns-itself-tapped-at-instant-speed
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag replacement activated graveyard counters oracle multiplayer
+def "Iron Legs" oracle 50994df7-300d-4e30-897a-0974dc0820ee
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 graveyard "Iron Legs" as @legs
+card p2 hand "Sudden End" as @end
+mana p1 {8}
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @legs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @legs battlefield
+tapped @legs
+counter @legs finality 1
+
+[actions]
+p2 cast @end target @legs
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @legs exile

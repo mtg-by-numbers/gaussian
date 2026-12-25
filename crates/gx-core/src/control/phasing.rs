@@ -174,6 +174,13 @@ fn waits(indirect: bool) -> bool {
     indirect && !gx_state::mutant::on("indirect-phases-in-alone")
 }
 
+/// Whether the untap step of seat `a` is the one the phased-out permanent `s` returns in
+/// (CR 702.26a, 702.26n). Engine point: wrong, any player's is. Debug builds only.
+#[inline]
+fn returns_for(a: u8, s: &Seen) -> bool {
+    s.base == a || s.after_leaver || gx_state::mutant::on("phases-in-at-any-untap-step")
+}
+
 /// Stages the phase-out of what is attached to `host`, which phases out, at any depth: each
 /// phases out indirectly (CR 702.26g, 702.26h). One that is out already keeps the way it went
 /// out, and so does what is attached to it.
@@ -255,10 +262,7 @@ fn come_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // would have begun; 702.26g: an indirectly phased-out permanent
     // waits for its host; 610.4a: one phased out "until" an event
     // waits for that event, not untap.
-    if !(usize::from(s.base) == usize::from(a) || s.after_leaver)
-        || waits(s.indirect)
-        || phased_until(cx.g, s.slot)
-    {
+    if !returns_for(a, s) || waits(s.indirect) || phased_until(cx.g, s.slot) {
         return Ok(());
     }
     put(cx, n, K::PhaseIn, s.slot)?;

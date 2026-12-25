@@ -1,0 +1,75 @@
+# Four seats. Two real activated abilities of p1. One (Oracle id ac935639-ba30-4b04-86f6-363527e85a8b)
+# phases out any target creature, here p2's; the other (Oracle id
+# d64d69bd-1815-4647-90bc-767fad5c7da7) only a creature its controller controls (CR 115.1). p2's
+# creature returns in p2's untap step and p1's in p1's (CR 702.26a).
+scenario real-abilities-that-phase-out-a-target-obey-whose-creature-it-is
+cites 702.26a
+source cr-rule 702.26a
+seats 4
+format commander
+tag status target activated multiplayer oracle
+def "Mirage Adept" oracle ac935639-ba30-4b04-86f6-363527e85a8b
+def "Straw Pile" oracle d64d69bd-1815-4647-90bc-767fad5c7da7
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Mirage Adept" as @adept
+card p1 battlefield "Straw Pile" as @straw
+card p1 battlefield "Plain Bear" as @own
+card p2 battlefield "Plain Bear" as @bear
+mana p1 {U}{U}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[expect]
+offered activate @adept
+offered activate @straw
+
+[actions]
+p1 activate @adept target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @straw
+
+[expect]
+decision p1 choose
+offered target @own
+offered target @adept
+not-offered target @bear
+
+[actions]
+p1 choose target @own
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @bear
+phased-out @own
+tapped @adept
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+phased-in @bear
+phased-out @own
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+
+[expect]
+phased-in @own

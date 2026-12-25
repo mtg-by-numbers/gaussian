@@ -1,0 +1,57 @@
+# Four seats. p1's real creature (Oracle id 60b18d94-8ae5-4508-b4db-18f92c2d39fd) attacks: its trigger returns
+# a Vampire card of mana value 4 from p1's graveyard with a finality counter, and p1 loses 4 life.
+# Destroyed, that card is exiled (CR 122.1h).
+scenario a-real-paladin-returns-a-vampire-on-each-attack
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag trigger combat graveyard counters oracle multiplayer
+def "Bay Knight" oracle 60b18d94-8ae5-4508-b4db-18f92c2d39fd
+def "Night Noble" oracle 1adcf587-9035-4299-a2bd-62f805fdd897
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Dark Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Bay Knight" as @knight
+card p1 graveyard "Night Noble" as @noble
+card p2 hand "Sudden End" as @end
+card p2 battlefield "Dark Fen" as @f1
+card p2 battlefield "Dark Fen" as @f2
+card p2 battlefield "Dark Fen" as @f3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @knight p2
+p1 choose target @noble
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @noble battlefield
+counter @noble finality 1
+life p1 36
+
+[actions]
+p1 pass
+p2 activate @f1 ability 0
+p2 activate @f2 ability 0
+p2 activate @f3 ability 0
+p2 cast @end target @noble
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @noble exile

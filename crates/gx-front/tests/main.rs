@@ -269,6 +269,7 @@ files! {
     pay_hand_top = "pay_hand_top.rs",
     performed = "performed.rs",
     permit_moved = "permit_moved.rs",
+    phase_out_one = "phase_out_one.rs",
     phasing = "phasing.rs",
     pick_read = "pick_read.rs",
     play_cards = "play_cards.rs",

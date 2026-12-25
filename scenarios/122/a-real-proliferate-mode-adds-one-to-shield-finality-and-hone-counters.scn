@@ -1,0 +1,65 @@
+# Four seats. The second mode of p1's real creature (Oracle id 292cd535-916e-486e-b0cc-ecdb9477287d)
+# proliferates. Permanents with a shield, a finality and a hone counter are offered, one without a
+# counter is not; each one chosen gets one more of the kind it has (CR 701.34a), and the one left
+# out keeps its number. A player with a counter may be chosen too.
+scenario a-real-proliferate-mode-adds-one-to-shield-finality-and-hone-counters
+cites 122.1
+source cr-rule 122.1
+seats 4
+format commander
+tag trigger modal proliferate counters oracle multiplayer
+def "Pack Horn" oracle 292cd535-916e-486e-b0cc-ecdb9477287d
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Iron Spur" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 hand "Pack Horn" as @horn
+card p1 battlefield "Plain Bear" as @bear counter shield 1
+card p1 battlefield "Dusk Rat" as @rat counter finality 1
+card p1 battlefield "Iron Spur" as @spur counter hone 1
+card p2 battlefield "Tall Runner" as @runner counter shield 1
+card p2 battlefield "Plain Bear" as @plain
+mana p1 {2}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p3 poison 1
+p1 cast @horn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bear
+offered choose @rat
+offered choose @spur
+offered choose @runner
+not-offered choose @plain
+
+[actions]
+p1 choose @bear
+p1 choose @rat
+p1 choose @spur
+p1 choose p3
+p1 choose done
+
+[expect]
+counter @bear shield 2
+counter @rat finality 2
+counter @spur hone 2
+counter @runner shield 1
+poison p3 2

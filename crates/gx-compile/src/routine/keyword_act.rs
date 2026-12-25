@@ -281,6 +281,17 @@ fn phase_out(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
     {
         return Ok(());
     }
+    // Scoped wrong compile (CR 702.26d): it leaves the battlefield instead.
+    if crate::toggle::on("phase-out-leaves-the-battlefield") {
+        return super::each_obj(s, t.batched, false, t, c, |o| format!("EXILE {o}"));
+    }
+    // Scoped wrong compile (CR 702.26b): the source, whatever object is named.
+    let source = ObjSet::One(ObjRef::Source);
+    let s = if crate::toggle::on("phase-out-takes-the-source") {
+        &source
+    } else {
+        s
+    };
     super::each_obj(s, t.batched, false, t, c, |o| format!("PHASE_OUT {o}"))
 }
 

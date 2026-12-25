@@ -1,0 +1,52 @@
+# Four seats. p1's real creature (Oracle id 292cd535-916e-486e-b0cc-ecdb9477287d) lets p1 choose one of two
+# modes as it enters (CR 700.2b). The first puts a shield counter on a permanent, a land as well as
+# a creature (CR 115.1). p1 takes p2's land.
+scenario a-real-enter-triggers-first-mode-puts-a-shield-counter-on-any-permanent
+cites 122.1c 700.2b
+source cr-rule 122.1c
+seats 4
+format commander
+tag trigger modal target counters oracle multiplayer
+def "Pack Horn" oracle 292cd535-916e-486e-b0cc-ecdb9477287d
+def "Dark Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Pack Horn" as @horn
+card p2 battlefield "Dark Fen" as @fen
+mana p1 {2}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @horn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 0
+
+[expect]
+offered target @horn
+offered target @fen
+
+[actions]
+p1 choose target @fen
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @fen shield 1
+counter @horn shield 0

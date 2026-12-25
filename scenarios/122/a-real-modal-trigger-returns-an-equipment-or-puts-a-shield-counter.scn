@@ -1,0 +1,80 @@
+# Four seats. p1's real creature (Oracle id 79d0cdc1-2e27-48c5-8840-430490068f68) enters twice. The first
+# time p1 returns an Equipment card of mana value 1 from the graveyard; a creature card there is no
+# target (CR 115.1). The second time p1 puts a shield counter on a creature, which a real instant
+# then removes in place of destroying it (CR 122.1c).
+scenario a-real-modal-trigger-returns-an-equipment-or-puts-a-shield-counter
+cites 122.1c
+source cr-rule 122.1c
+seats 4
+format commander
+tag trigger modal target counters oracle multiplayer
+def "Lone Smith" oracle 79d0cdc1-2e27-48c5-8840-430490068f68
+def "Iron Spur" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Lone Smith" as @smith
+card p1 hand "Lone Smith" as @other
+card p1 graveyard "Iron Spur" as @spur
+card p1 graveyard "Plain Bear" as @dead
+card p1 battlefield "Plain Bear" as @bear
+card p2 hand "Sudden End" as @end
+mana p1 {2}{W}{2}{W}
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @smith
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+offered target @spur
+not-offered target @dead
+
+[actions]
+p1 choose target @spur
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spur battlefield
+
+[actions]
+p1 cast @other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bear shield 1
+
+[actions]
+p1 pass
+p2 cast @end target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear battlefield
+counter @bear shield 0

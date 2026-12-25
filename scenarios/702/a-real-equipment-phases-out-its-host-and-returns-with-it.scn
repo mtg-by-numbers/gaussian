@@ -1,0 +1,70 @@
+# Four seats. p1's real Equipment (Oracle id 416f49e2-feb1-43e7-befc-b0e02181b202) is attached to a
+# creature p3 controls. In p4's turn p1 activates its phase-out ability twice. The first to resolve
+# phases out the creature, and the Equipment with it, indirectly (CR 702.26g); the second finds a
+# creature that is out already and does nothing. In p1's untap step the Equipment stays out: it
+# does not phase in by itself. Both return in p3's untap step, attached, with the bonus.
+scenario a-real-equipment-phases-out-its-host-and-returns-with-it
+cites 702.26g 702.26a
+source cr-rule 702.26g
+seats 4
+format commander
+tag status attach activated multiplayer oracle
+def "Star Mantle" oracle 416f49e2-feb1-43e7-befc-b0e02181b202
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 battlefield "Plain Bear" as @bear
+card p1 battlefield "Star Mantle" as @mantle attached @bear
+mana p1 {W}{W}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 main1
+priority p4
+
+[expect]
+toughness @bear 5
+
+[actions]
+p4 pass
+p1 activate @mantle
+p1 activate @mantle
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @bear
+phased-out @mantle
+events PhaseOut 2
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+phased-out @bear
+phased-out @mantle
+events PhaseOut 2
+events PhaseIn 0
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+phased-out @mantle
+phased-out @bear
+
+[actions]
+p1 pass-to p3 upkeep
+
+[expect]
+phased-in @bear
+phased-in @mantle
+attached @mantle @bear
+toughness @bear 5
+events PhaseIn 2

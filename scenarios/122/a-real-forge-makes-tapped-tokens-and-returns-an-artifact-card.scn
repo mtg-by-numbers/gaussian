@@ -1,0 +1,72 @@
+# Four seats. p1's real artifact (Oracle id 127f6985-c1f4-487f-b5ee-c84524cd6c55) enters and makes two tapped
+# artifact tokens with indestructible (CR 701.7a). Later its ability returns an artifact card from
+# p1's graveyard with a finality counter; a creature card that is no artifact is no target (CR 115.1).
+# Destroyed, the returned one is exiled (CR 122.1h).
+scenario a-real-forge-makes-tapped-tokens-and-returns-an-artifact-card
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag trigger token activated graveyard counters oracle multiplayer
+def "Bright Forge" oracle 127f6985-c1f4-487f-b5ee-c84524cd6c55
+def "Tin Walker" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Bright Forge" as @forge
+card p1 graveyard "Tin Walker" as @walker
+card p1 graveyard "Plain Bear" as @bear
+card p2 hand "Sudden End" as @end
+mana p1 {4}{6}
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @forge
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2
+
+[actions]
+p1 activate @forge
+
+[expect]
+offered target @walker
+not-offered target @bear
+
+[actions]
+p1 choose target @walker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @forge
+zone @walker battlefield
+counter @walker finality 1
+
+[actions]
+p1 pass
+p2 cast @end target @walker
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @walker exile

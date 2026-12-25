@@ -1,0 +1,52 @@
+# Four seats. p1's real Vehicle (Oracle id 86d67952-19b8-4bb8-b7d7-b2751e86591c) has a finality counter and is
+# no creature. A 2/2 crews it (CR 702.122a): it is an artifact creature until end of turn, so a real
+# instant can destroy it, and it is exiled (CR 122.1h).
+scenario a-real-vehicle-with-a-finality-counter-is-crewed-again-after-its-turn
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag activated crew counters oracle multiplayer
+def "Loud Roller" oracle 86d67952-19b8-4bb8-b7d7-b2751e86591c
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Loud Roller" as @roller counter finality 1
+card p1 battlefield "Plain Bear" as @bear
+card p2 hand "Sudden End" as @end
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-type @roller creature
+
+[actions]
+p1 activate @roller ability 0
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @bear
+has-type @roller creature
+has-keyword @roller trample
+has-keyword @roller haste
+
+[actions]
+p1 pass
+p2 cast @end target @roller
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @roller exile

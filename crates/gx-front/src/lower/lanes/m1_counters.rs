@@ -34,6 +34,8 @@ use gx_ir::value::Value as Num;
 pub const KINDS: &[&str] = &[
     "CounterKind::Named",
     "CounterName::StunCounter",
+    "CounterName::ShieldCounter",
+    "CounterName::FinalityCounter",
     "CounterName::PageCounter",
     "CounterName::GoldCounter",
     "CounterName::SoulCounter",
@@ -122,6 +124,8 @@ fn effect(op: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
             | Counter::Charge
             | Counter::Loyalty
             | Counter::Defense
+            | Counter::Shield
+            | Counter::Finality
             | Counter::Plain(_)
             | Counter::Keyword(_)),
         ) => c,

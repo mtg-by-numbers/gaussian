@@ -1,0 +1,94 @@
+# Four seats. In p4's turn p1 casts a real instant (Oracle id 504d5c29-7c37-4c31-8549-2a49eeef74c8)
+# twice, at a creature of p3 and at a land of p2. An Aura of p1 and an Equipment of p3 on p3's
+# creature go out with it (CR 702.26g). Nothing returns in p1's untap step, though p1 controls the
+# spells and the Aura; p2's land returns in p2's (CR 702.26a) and p3's creature in p3's, with both
+# attachments still on it and nothing attached anew (CR 702.26g, 702.26j).
+scenario a-real-spells-target-phases-in-at-its-own-controllers-untap-step-not-the-casters
+cites 702.26a 702.26g 702.26j
+source cr-rule 702.26a
+seats 4
+format commander
+tag status target attach multiplayer oracle
+def "Brief Fade" oracle 504d5c29-7c37-4c31-8549-2a49eeef74c8
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bright Vigor" oracle 9357de36-f8be-4f49-b2c8-9fe9eaf82b07
+def "Bone Edge" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Blue Pool" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Brief Fade" as @f1
+card p1 hand "Brief Fade" as @f2
+card p2 battlefield "Blue Pool" as @two
+card p3 battlefield "Plain Bear" as @three
+card p1 battlefield "Bright Vigor" as @aura attached @three
+card p3 battlefield "Bone Edge" as @edge attached @three
+mana p1 {U}{U}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 main1
+priority p4
+
+[expect]
+power @three 5
+
+[actions]
+p4 pass
+p1 cast @f1
+
+[expect]
+offered target @three
+offered target @edge
+offered target @two
+not-offered target @aura
+
+[actions]
+p1 choose target @three
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p4 pass
+p1 cast @f2 target @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @three
+phased-out @aura
+phased-out @edge
+phased-out @two
+events PhaseOut 4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+events PhaseIn 0
+phased-out @aura
+phased-out @three
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+phased-in @two
+phased-out @three
+events PhaseIn 1
+
+[actions]
+p2 pass-to p3 upkeep
+
+[expect]
+phased-in @three
+phased-in @aura
+phased-in @edge
+attached @aura @three
+attached @edge @three
+power @three 5
+toughness @three 4
+events Attach 0
+events Unattach 0

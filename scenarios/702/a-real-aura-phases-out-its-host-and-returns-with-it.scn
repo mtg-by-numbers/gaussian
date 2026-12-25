@@ -1,0 +1,49 @@
+# Four seats. p1's real Aura (Oracle id cd2791e8-0b61-49b8-8b72-ff2737df1049) phases out the
+# creature of p2 it enchants, and goes out with it (CR 702.26g). In between, no state-based action
+# puts the Aura into a graveyard. Both return in p2's untap step, attached (CR 702.26a).
+scenario a-real-aura-phases-out-its-host-and-returns-with-it
+cites 702.26g 702.26a
+source cr-rule 702.26g
+seats 4
+format commander
+tag status attach aura activated multiplayer oracle
+def "Fading Veil" oracle cd2791e8-0b61-49b8-8b72-ff2737df1049
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Plain Bear" as @bear
+card p1 battlefield "Fading Veil" as @veil attached @bear
+mana p1 {U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass
+p1 activate @veil
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @bear
+phased-out @veil
+zone @veil battlefield
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+phased-out @veil
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+phased-in @bear
+phased-in @veil
+attached @veil @bear

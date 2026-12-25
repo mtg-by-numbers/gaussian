@@ -1,0 +1,56 @@
+# Four seats. A real creature card in p1's graveyard (Oracle id 36bfcc4a-7f66-4649-ab6b-18d360299d46)
+# returns itself if eight or more permanent cards are there, and only as a sorcery (CR 602.5b). With
+# six creature cards beside it there are seven; the instant cards there are no permanent cards and do
+# not count (CR 110.4a), so it is not offered. A creature of p1 is destroyed: its card is the eighth.
+# It returns with one finality counter.
+scenario a-real-legendary-card-returns-itself-at-eight-permanent-cards
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag activated graveyard counters oracle multiplayer
+def "Great Bones" oracle 36bfcc4a-7f66-4649-ab6b-18d360299d46
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Two Pages" oracle 7bff8d4a-1c7d-48b8-b3e3-737dd6f01823
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 graveyard "Great Bones" as @bones
+card p1 graveyard "Plain Bear" x 6
+card p1 graveyard "Two Pages" x 3
+card p1 battlefield "Plain Bear" as @bear
+card p2 hand "Sudden End" as @end
+mana p1 {4}{U}{B}
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @bones
+
+[actions]
+p1 pass
+p2 cast @end target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear graveyard
+offered activate @bones
+
+[actions]
+p1 activate @bones
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bones battlefield
+counter @bones finality 1

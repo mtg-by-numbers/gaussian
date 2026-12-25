@@ -1,0 +1,88 @@
+# Four seats. As p1's real creature (Oracle id edf429a8-6a4d-4d2a-b0ca-c0c72a0698a3) attacks, p1 may pay four
+# mana; when p1 does, a creature card returns from p1's graveyard tapped and attacking with a
+# finality counter (CR 603.12, 508.4). p1 chooses which
+# opponent it attacks, here not the one the other attacks. Both are unblocked and deal damage.
+scenario a-real-attack-trigger-returns-a-creature-tapped-and-attacking
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag trigger combat graveyard counters oracle multiplayer
+def "Scythe Man" oracle edf429a8-6a4d-4d2a-b0ca-c0c72a0698a3
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Scythe Man" as @man
+card p1 graveyard "Plain Bear" as @bear
+card p1 battlefield "Dark Fen" as @f1
+card p1 battlefield "Dark Fen" as @f2
+card p1 battlefield "Dark Fen" as @f3
+card p1 battlefield "Dark Fen" as @f4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @man p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 activate @f1 ability 0
+p1 activate @f2 ability 0
+p1 activate @f3 ability 0
+p1 activate @f4 ability 0
+
+[expect]
+offered target @bear
+not-offered target @f1
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+# The options are p1's three opponents in turn order.
+offered amount 0
+offered amount 1
+offered amount 2
+not-offered amount 3
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @bear battlefield
+tapped @bear
+counter @bear finality 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+life p3 38
