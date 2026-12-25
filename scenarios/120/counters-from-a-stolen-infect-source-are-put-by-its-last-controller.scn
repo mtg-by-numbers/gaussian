@@ -1,0 +1,69 @@
+# Four seats. A real creature with infect (Oracle id 22446354-e5c3-4f19-9731-79a4562639d1) is
+# owned by the second player and controlled by the first. Its controller, not its owner, puts
+# the counters its damage makes (CR 120.3d, 122.6). Its ability is activated again and the
+# creature is destroyed in response: the damage is dealt by the source as it last existed, so
+# the player who last controlled it puts the counters (CR 113.7a, 608.2h). The first, the second
+# and the third player each control the real watcher (Oracle id
+# a8ddea1c-8d80-49c1-a5b4-630d5e51d66e); only the first gets a token, both times.
+scenario counters-from-a-stolen-infect-source-are-put-by-its-last-controller
+cites 120.3d 608.2h
+source cr-rule 120.3d
+seats 4
+format commander
+tag counters damage trigger control oracle multiplayer
+def "Counter Watcher" oracle a8ddea1c-8d80-49c1-a5b4-630d5e51d66e
+def "Rot Thrower" oracle 22446354-e5c3-4f19-9731-79a4562639d1
+def "Elephant Stand-in" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+
+[setup]
+card p1 battlefield "Counter Watcher"
+card p2 battlefield "Counter Watcher"
+card p3 battlefield "Counter Watcher"
+card p2 battlefield "Rot Thrower" as @thrower controller p1
+card p3 battlefield "Elephant Stand-in" as @hurt
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {2}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @thrower target @hurt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @hurt -1/-1 1
+stack 0
+count p1 battlefield 3
+count p2 battlefield 1
+count p3 battlefield 2
+
+[actions]
+p1 op UNTAP @thrower
+p1 activate @thrower target @hurt
+p1 op DESTROY @thrower
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @thrower graveyard
+counter @hurt -1/-1 2
+stack 0
+count p1 battlefield 3
+count p2 battlefield 1
+count p3 battlefield 2
