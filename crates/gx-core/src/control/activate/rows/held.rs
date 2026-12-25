@@ -103,31 +103,35 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let first = turn as usize % usize::from(b.t.rows).max(1);
     for (i, r) in b.t.rows().iter().enumerate() {
-        let Some((made, picks, pool)) = one(cx, who, (b, &b.s), r, None)? else {
-            continue;
-        };
-        if i != first {
-            continue;
-        }
-        let mut s = b.s;
-        b.t.make(r, picks, &mut s);
-        s.pool = pool;
-        for next in b.t.rows() {
-            if one(cx, who, (b, &s), next, Some(&made))?.is_some() {
-                count(switch::PAIRS);
+        // Each object it could pick is picked once, first of those it takes.
+        for nth in 0..b.t.can_pick(r, &b.s).count_ones().max(1) as usize {
+            let Some((made, picks, pool)) = one(cx, who, (b, &b.s), (r, nth), None)? else {
+                continue;
+            };
+            if i != first {
+                continue;
+            }
+            let mut s = b.s;
+            b.t.make(r, picks, &mut s);
+            s.pool = pool;
+            for next in b.t.rows() {
+                if one(cx, who, (b, &s), (next, nth), Some(&made))?.is_some() {
+                    count(switch::PAIRS);
+                }
             }
         }
     }
     Ok(())
 }
 
-/// Makes row `r` at the position `s` of the table `b`, after `before` if there is one, and holds the
-/// board there against the records: the step, what it picked and the pool then.
+/// Makes row `r`, picking from its candidate `nth` on, at the position `s` of the table `b`, after
+/// `before` if there is one, and holds the board there against the records: the step, what it picked
+/// and the pool then.
 fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, inside): (u8, bool),
     (b, s): (&Built, &State),
-    r: &Row,
+    (r, nth): (&Row, usize),
     before: Option<&Made>,
 ) -> Result<Option<(Made, Set, [u32; unit::CELLS])>, StepError> {
     let slot = b.t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
@@ -204,7 +208,7 @@ fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                         count(switch::KEPT);
                     }
                 }
-                let at = (usize::from(slot) + n).checked_rem(list.len());
+                let at = (nth + n).checked_rem(list.len());
                 let (Some(&code), Some(to)) = (at.and_then(|i| list.get(i)), made.says.get_mut(n))
                 else {
                     return Ok(None);

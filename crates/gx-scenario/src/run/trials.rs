@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 thread_local! {
     static ON: Cell<bool> = const { Cell::new(false) };
     static PACKED: Cell<bool> = const { Cell::new(false) };
+    static BUILDS: Cell<Option<&'static str>> = const { Cell::new(None) };
     static APART: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static FOUND: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static LISTS: Cell<u64> = const { Cell::new(0) };
@@ -69,9 +70,11 @@ pub struct Held {
 }
 
 /// Runs `f`, and at each decision holds the packed rows of the seat that decides against the rules
-/// code (`gx_core::control::activate::rows::held`).
-pub fn packed<R>(f: impl FnOnce() -> R) -> (R, Held) {
+/// code (`gx_core::control::activate::rows::held`). `wrong` names an engine point at which the rows,
+/// and only they, are built wrongly.
+pub fn packed<R>(wrong: Option<&'static str>, f: impl FnOnce() -> R) -> (R, Held) {
     let _ = (sw::take_held(), sw::take_apart(), APART.take());
+    BUILDS.set(wrong);
     PACKED.set(true);
     let r = f();
     PACKED.set(false);
@@ -80,6 +83,11 @@ pub fn packed<R>(f: impl FnOnce() -> R) -> (R, Held) {
         counts: sw::take_held(),
     };
     (r, held)
+}
+
+/// The engine point [`packed`] was given.
+pub(super) fn builds() -> Option<&'static str> {
+    BUILDS.get()
 }
 
 /// Whether this thread holds the packed rows.

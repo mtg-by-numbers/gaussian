@@ -96,6 +96,8 @@ pub(super) fn packed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
                 }
                 _ => *open = true,
             },
+            // Engine point (wrong): the life is not told.
+            (Does::Life, _) if gx_state::mutant::on("packed-life-untold") => {}
             (Does::Life, _) if l.kind == leg::LIFE && row.life == 0 => {
                 match u8::try_from(l.n) {
                     Ok(n) => row.life = n,
