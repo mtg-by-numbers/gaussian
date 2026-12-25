@@ -57,6 +57,27 @@ fn bf_filter(objects: &Value) -> Option<Value> {
     })
 }
 
+/// Whether `objects` are one target that must be a creature on the battlefield: what the
+/// text says "dies" of (CR 700.4).
+pub(crate) fn one_creature_target(objects: &Value) -> bool {
+    let word = args(objects);
+    if kind(objects) != Some("One") || kind(word) != Some("Target") {
+        return false;
+    }
+    let slot = args(word).get("slot").and_then(Value::int);
+    TARGETS.with(|c| {
+        c.borrow().iter().any(|s| {
+            slot.is_some()
+                && s.get("slot").and_then(Value::int) == slot
+                && s.get("filter").is_some_and(|f| {
+                    atoms(f)
+                        .iter()
+                        .any(|a| kind(a) == Some("CardType") && args(a).str() == Some("Creature"))
+                })
+        })
+    })
+}
+
 /// Whether a move's `objects` are a set of permanents on the battlefield, or
 /// targets that are.
 pub(crate) fn moves_permanents(objects: &Value) -> bool {

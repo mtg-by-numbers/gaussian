@@ -9,9 +9,12 @@
 //! out, so what shields prevented is staged from those rows once all is final
 //! ([`shields`]).
 //!
-//! Cost: nothing is staged unless an ability hears it ([`listen`]), so any other game
-//! has the rows and the saved states it always had. Phase 1 writes nothing to the
-//! store, so the answer holds for the whole batch.
+//! No row is staged unless some card of the game has such an ability ([`listen`]), and
+//! what is staged goes again when none of them waits at the end ([`settled`]). So any
+//! other game has the rows and the saved states it always had.
+//!
+//! Cost: one test of a program fact for damage that an effect or protection may change; the
+//! trigger index is read only where damage was prevented in a game with such a card.
 
 use super::{Event, K, PullCx, ReplEntry, ReplError, Rows, amount, result, source, then_from};
 use gx_prog::spell::On;
@@ -27,28 +30,13 @@ use gx_view::trig_index::{self, ABILITY_RECORD, TrigIndex, filter};
 /// and batch.
 pub(super) type Before = (u32, u32, u16);
 
-/// Whether an effect may change the damage of the batch and it is not known yet
-/// whether an ability hears a prevention.
+/// Notes in `rows` whether some card may hear a prevention (CR 615.13), when an effect may
+/// change damage.
 #[inline(always)]
-pub(super) fn unknown(rows: &Rows<'_>, idx: &ReplIndex<'_>) -> bool {
-    rows.heard.is_none() && idx.kinds() & K::DamageDealt.mask() != 0
-}
-
-/// Notes in `rows` whether an ability hears a prevention (CR 615.13).
-#[cold]
-#[inline(never)]
-pub(super) fn listen<G: EmitStore + Source + ?Sized>(
-    g: &G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-    rows: &mut Rows<'_>,
-) -> Result<(), ReplError>
-where
-    G::Derived: Buffer,
-{
-    let idx = trig_index::pull(g, d, &pcx.prog, &mut pcx.work)?;
-    rows.heard = Some(idx.kinds() & K::Act.mask() != 0 && hears(&idx, pcx.prog));
-    Ok(())
+pub(super) fn listen(rows: &mut Rows<'_>, idx: &ReplIndex<'_>, prog: &dyn Program) {
+    if idx.kinds() & K::DamageDealt.mask() != 0 {
+        rows.hears = prog.has_prevented_trigger();
+    }
 }
 
 /// Whether one of the abilities that wait for an `Act` waits for this one.
@@ -67,31 +55,11 @@ fn hears(idx: &TrigIndex<'_>, prog: &dyn Program) -> bool {
     })
 }
 
-/// [`listen`] when row `at` is damage and it is not known yet.
-pub(super) fn listen_at<G: EmitStore + Source + ?Sized>(
-    g: &G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-    (rows, at): (&mut Rows<'_>, usize),
-) -> Result<(), ReplError>
-where
-    G::Derived: Buffer,
-{
-    let damage = (rows.ev.get(at)).is_some_and(|r| r.kind == K::DamageDealt as u8);
-    if damage && rows.heard.is_none() {
-        listen(g, d, pcx, rows)?;
-    }
-    Ok(())
-}
-
-/// The damage before entry `e` applies to row `at`, when it prevents
-/// (`prevented`), is no shield, whose use is counted at the end, and is heard.
+/// The damage before entry `e` applies to row `at`, when it prevents (`prevented`), is no
+/// shield, whose use is counted at the end, and may be heard.
 #[inline(always)]
 pub(super) fn before(rows: &Rows<'_>, at: usize, prevented: bool, e: &ReplEntry) -> Option<Before> {
-    if !prevented || rows.heard != Some(true) {
-        return None;
-    }
-    (e.shield == repl_index::NIL).then(|| damage(rows, at))
+    (prevented && rows.hears && e.shield == repl_index::NIL).then(|| damage(rows, at))
 }
 
 /// The damage staged now, with the source of row `at`.
@@ -151,17 +119,22 @@ fn taken(
 /// "damage is prevented" ability hears it.
 #[cold]
 #[inline(never)]
-pub(super) fn protection(rows: &mut Rows<'_>, at: usize) -> Result<(), ReplError> {
+pub(super) fn protection(
+    rows: &mut Rows<'_>,
+    at: usize,
+    prog: &dyn Program,
+) -> Result<(), ReplError> {
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
     rows.remove(at);
-    if rows.heard != Some(true) {
+    if !prog.has_prevented_trigger() {
         return Ok(());
     }
     let what = (amount(&ev), source(&ev).unwrap_or(0), ev.batch);
     stage(rows, what, prevented::protection(ev.b as u16))
 }
 
-/// The rows are final: stages what the shields prevented ([`shields`]).
+/// The rows are final: stages what the shields prevented ([`shields`]), or takes back what is
+/// staged when no ability waits for it.
 #[inline(always)]
 pub(super) fn settled<G: EmitStore + Source + ?Sized>(
     g: &G,
@@ -175,17 +148,14 @@ where
     // Engine point (CR 615.13; wrong): every shield's use is heard as a prevention.
     let every = gx_state::mutant::on("prevented-hears-every-shield");
     if every || rows.result & result::PREVENTED != 0 {
-        shields(g, d, pcx, rows, every)?;
+        heard(g, d, pcx, rows, every)?;
     }
     Ok(())
 }
 
-/// Stages what each shield prevented, from its final uses, when an ability hears it. Not the use
-/// of one that regenerates (CR 701.19a) or gives the damage a new recipient (CR 614.9). The
-/// batch is not written yet, so a shield it uses up is still there.
 #[cold]
 #[inline(never)]
-fn shields<G: EmitStore + Source + ?Sized>(
+fn heard<G: EmitStore + Source + ?Sized>(
     g: &G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
@@ -195,26 +165,42 @@ fn shields<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    let used = |r: &Event| r.event_kind() == Some(K::ShieldUse);
-    if rows.heard == Some(false) || !rows.rows().iter().any(used) {
+    if !pcx.prog.has_prevented_trigger() {
         return Ok(());
     }
-    // A batch read back after a choice.
-    if rows.heard.is_none() {
-        listen(g, d, pcx, rows)?;
+    let idx = trig_index::pull(g, d, &pcx.prog, &mut pcx.work)?;
+    if idx.kinds() & K::Act.mask() != 0 && hears(&idx, pcx.prog) {
+        return shields(g, pcx.prog, rows, every);
     }
-    if rows.heard == Some(true) {
-        for i in 0..rows.n {
-            let Some(r) = rows.ev.get(i).copied().filter(used) else {
-                continue;
-            };
-            let sh = g.facts().shields.get(r.c() as usize);
-            if every || sh.is_some_and(|sh| repl_index::shield_prevents(pcx.prog, sh)) {
-                stage(rows, (r.b, r.a, r.batch), prevented::shield(r.c() as u16))?;
-                // Engine point (CR 615.13, wrong): what the shield prevents after its first use is lost.
-                if gx_state::mutant::on("prevented-reads-first-shield-use") {
-                    break;
-                }
+    for i in (0..rows.n).rev() {
+        let noted = |r: &Event| r.kind == K::Act as u8 && r.cause == DAMAGE_PREVENTED;
+        if rows.ev.get(i).is_some_and(noted) {
+            rows.remove(i);
+        }
+    }
+    Ok(())
+}
+
+/// Stages what each shield prevented, from its final uses. Not the use
+/// of one that regenerates (CR 701.19a) or gives the damage a new recipient (CR 614.9). The
+/// batch is not written yet, so a shield it uses up is still there.
+fn shields<G: EmitStore + Source + ?Sized>(
+    g: &G,
+    prog: &dyn Program,
+    rows: &mut Rows<'_>,
+    every: bool,
+) -> Result<(), ReplError> {
+    let used = |r: &Event| r.event_kind() == Some(K::ShieldUse);
+    for i in 0..rows.n {
+        let Some(r) = rows.ev.get(i).copied().filter(used) else {
+            continue;
+        };
+        let sh = g.facts().shields.get(r.c() as usize);
+        if every || sh.is_some_and(|sh| repl_index::shield_prevents(prog, sh)) {
+            stage(rows, (r.b, r.a, r.batch), prevented::shield(r.c() as u16))?;
+            // Engine point (CR 615.13, wrong): what the shield prevents after its first use is lost.
+            if gx_state::mutant::on("prevented-reads-first-shield-use") {
+                break;
             }
         }
     }

@@ -386,6 +386,7 @@ impl Program for OracleBook {
         fn has_spell_copy(&self) -> bool;
         fn has_damage_pairs(&self) -> bool;
         fn reads_arrivals(&self) -> bool;
+        fn has_prevented_trigger(&self) -> bool;
         fn features(&self) -> Features;
         fn has_mana_trigger(&self) -> bool;
         fn has_landwalk(&self) -> bool;

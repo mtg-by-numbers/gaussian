@@ -565,7 +565,8 @@ damage's source, the amount and which prevention it was. A static ability, a shi
 protection (702.16e) stage theirs as they apply, so it stays with the rows a `Replace` frame saves.
 A shield's comes from its final `ShieldUse` rows when phase 1 is done, since a use can still grow; a
 shield that regenerates or moves the damage stages none. An ability triggers once for each prevention
-of a batch, for all its sources (`trigger::dmgtrig`). With no such ability no row is staged. A shield
+of a batch, for all its sources (`trigger::dmgtrig`). With no card that has such an ability (`Program::has_prevented_trigger`) no row
+is staged, and what is staged goes again when none of them waits at the batch's end. A shield
 row does not say which resolution made it, so one effect that shields several recipients (615.11)
 counts once for each.
 

@@ -291,6 +291,7 @@ impl super::Mutation {
             Self::CardSetColours(m) => Some(super::card_set_colours::toggle(m)),
             Self::Empower(m) => Some(super::empower::toggle(m)),
             Self::RevealUntil(m) => Some(super::reveal_until::toggle(m)),
+            Self::EarlierReads(m) => Some(super::earlier_reads::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }

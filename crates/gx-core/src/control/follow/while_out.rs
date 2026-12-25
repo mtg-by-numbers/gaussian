@@ -6,8 +6,8 @@
 //! Phasing changes no control (702.26d), and what gave another player control may
 //! end while the permanent is out (702.26f). The store keeps the player it phased
 //! out under until it phases in, so nothing else says whether that end came before
-//! or after the base controller's turn began. [`turn_began`] says it: as a turn
-//! begins, each phased-out permanent that layer 2 gives back to that player gets the
+//! or after the base controller's turn began. [`turn_began`] says it: in the untap
+//! step of a turn, or where that step is skipped, each phased-out permanent that layer 2 gives back to that player gets the
 //! fact [`facts::HELD_WHILE_OUT`]. The `ControlChange` fold reads it, and the next
 //! walk of [`super::sync`] clears it, used or not.
 //!
@@ -16,8 +16,11 @@
 //! owner. A borrower whose own borrowing shows again under one that ended is not
 //! marked: the permanent counts as new for them until their next turn begins.
 //!
-//! Cost: one header bit as a turn begins ([`gx_view::ce::controls`]); with a control
-//! change in the game, one walk over the battlefield and one event per permanent marked.
+//! Nothing ends or changes control between a turn's begin, with the durations that end
+//! with it, and the walk of that turn's untap step for what is phased out (CR 502.1), so
+//! that walk asks, and only where it meets a phased-out permanent: any other game pays nothing.
+//! With a control change in the game too, one more walk over the battlefield and one event per
+//! permanent marked.
 
 use gx_state::event::emit::attached_to;
 use gx_state::event::{Event, EventKind as K};
@@ -61,26 +64,26 @@ fn row(kind: K, batch: u16, obj: u32) -> Event {
         .with_c(u32::from(facts::id::HELD_WHILE_OUT))
 }
 
-/// `seat`'s turn has begun, and the durations that end with that have ended: marks
-/// each phased-out permanent that is back with `seat`, its base controller.
+/// `seat`'s turn has begun, and nothing of it has happened yet: marks each phased-out
+/// permanent that is back with `seat`, its base controller.
+#[cold]
+#[inline(never)]
 pub(crate) fn turn_began<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<(), StepError> {
+    // An untap step added to the turn (CR 500.8) is no beginning of it.
+    // Engine point (CR 302.6): wrong, what came back during the turn counts as there since it began.
+    if cx.g.regions().turn_plan.n_ins() != 0
+        && !gx_state::mutant::on("held-while-out-in-an-added-untap")
+    {
+        return Ok(());
+    }
     cx.pull(ViewId::Ce)?;
     // Engine point (CR 302.6): wrong, it counts as new once it is phased in.
     if !gx_view::ce::controls(&cx.d.view()) || gx_state::mutant::on("back-while-out-is-new") {
         return Ok(());
     }
-    mark(cx, seat)
-}
-
-#[cold]
-#[inline(never)]
-fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     let (mut from, mut batch) = (0, None);
     while let Some((at, obj)) = next(cx, seat, from) {
@@ -92,6 +95,21 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.emit_with(&row(K::Designate, b, obj), &[])?;
     }
     Ok(())
+}
+
+/// [`turn_began`] where `seat`'s untap step is skipped: the turn has begun all the same
+/// (CR 302.6, 500.11).
+#[cold]
+#[inline(never)]
+pub(crate) fn untap_skipped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    // Engine point (CR 302.6): wrong, only an untap step says who has had it since the turn began.
+    if gx_state::mutant::on("held-while-out-needs-an-untap-step") {
+        return Ok(());
+    }
+    turn_began(cx, seat)
 }
 
 /// The first permanent to mark from entry `from` of the battlefield, with its entry.

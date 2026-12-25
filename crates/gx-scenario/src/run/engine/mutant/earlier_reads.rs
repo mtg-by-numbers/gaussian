@@ -1,0 +1,90 @@
+// group: EarlierReads + HOMES + SCOPED
+//! `gx-scenario::run::engine::mutant::earlier_reads`: the wrong engines of a later
+//! instruction that reads what an earlier one moved (CR 608.2c, 608.2h). Each is a wrong
+//! lowering behind `toggle::on("name")` ([`toggle`] names it); debug builds only.
+
+group! {
+    EarlierReads;
+    /// "Returned to your hand this way" counts every returned permanent (wrong,
+    /// CR 108.3).
+    YoursReadsAll,
+    /// "Dies this way" holds of a destroyed permanent that was exiled instead (wrong,
+    /// CR 700.4).
+    DiedAnywhere,
+    /// "If an artifact was destroyed this way" and "among them" test nothing (wrong,
+    /// CR 608.2c).
+    FilterIgnored,
+    /// "This way" holds though the instruction moved nothing (wrong,
+    /// CR 608.2c).
+    AssumedDone,
+    /// A characteristic of the moved card is read of the ability's source (wrong,
+    /// CR 608.2h).
+    SourceRead,
+}
+
+/// The toggle name a wrong lowering turns on in `gx_front::toggle`.
+pub const fn toggle(m: M) -> &'static str {
+    match m {
+        M::YoursReadsAll => "earlier-yours-reads-all",
+        M::DiedAnywhere => "earlier-died-anywhere",
+        M::FilterIgnored => "earlier-filter-ignored",
+        M::AssumedDone => "earlier-assumed-done",
+        M::SourceRead => "earlier-source-read",
+    }
+}
+
+/// No wrong engine is rule-wide: each is claim-scoped to its scenario.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Each wrong engine, its CR id and the scenario stem it must fail.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::YoursReadsAll,
+        &["608.2h"],
+        &["a-real-draw-counts-only-the-cards-returned-to-your-hand"],
+    ),
+    (
+        M::DiedAnywhere,
+        &["608.2h"],
+        &["a-real-destroy-that-exiles-instead-makes-no-token"],
+    ),
+    (
+        M::FilterIgnored,
+        &["608.2h"],
+        &["a-real-mill-lets-you-cast-one-instant-or-sorcery-card-it-milled"],
+    ),
+    (
+        M::FilterIgnored,
+        &["608.2h"],
+        &["a-real-destroy-draws-only-for-a-permanent-you-controlled-or-a-token"],
+    ),
+    (
+        M::AssumedDone,
+        &["608.2h"],
+        &["a-real-destroy-that-kills-nothing-makes-no-token"],
+    ),
+    (
+        M::AssumedDone,
+        &["608.2h"],
+        &["a-real-return-to-hand-puts-a-counter-only-if-a-permanent-went"],
+    ),
+    (
+        M::SourceRead,
+        &["608.2h"],
+        &["a-real-attacker-grows-by-the-power-and-toughness-of-the-creature-card-it-exiled"],
+    ),
+    (
+        M::SourceRead,
+        &["608.2h"],
+        &["a-real-dying-creature-costs-life-for-the-mana-value-of-the-card-it-exiled"],
+    ),
+];
+
+/// The module each wrong engine breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::YoursReadsAll, "gx-front::lower::lanes::m1_earlier"),
+    (M::DiedAnywhere, "gx-front::lower::lanes::m1_earlier"),
+    (M::FilterIgnored, "gx-front::lower::lanes::m1_earlier"),
+    (M::AssumedDone, "gx-front::lower::found_read"),
+    (M::SourceRead, "gx-front::lower::lanes::m1_earlier"),
+];

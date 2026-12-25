@@ -902,7 +902,7 @@ fn delayed_only(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveE
     b.state = state;
     add_delayed(&mut b, r.facts, r.prog)?;
     finish_buf(b, lay);
-    r.parts.dr.take_slots(r.take_slot);
+    r.parts.dr.take_slots_for(r.take_slot, super::OWED);
     Ok(r.facts.slots.len() as u32)
 }
 
@@ -978,7 +978,7 @@ fn slots_form(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveErr
     }
     add_delayed(&mut b, facts, prog)?;
     finish_buf(b, lay);
-    r.parts.dr.take_slots(r.take_slot);
+    r.parts.dr.take_slots_for(r.take_slot, super::OWED);
     Ok(facts.slots.len() as u32)
 }
 
@@ -1045,7 +1045,7 @@ fn full_form(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveErro
     }
     add_delayed(&mut b, facts, prog)?;
     finish_buf(b, lay);
-    r.parts.dr.take_slots(r.take_slot);
+    r.parts.dr.take_slots_for(r.take_slot, super::OWED);
     Ok(facts.slots.len() as u32)
 }
 

@@ -129,12 +129,18 @@ pub(in crate::lower) fn cond(c: &Value) -> Option<Result<Cond, Refusal>> {
         .filter(|_| kind(c) == Some("ObjectMatches"))?;
     Some((|| {
         let at = u8::try_from(i).map_err(|_| shape("this way source"))?;
-        let f = filter(args(c).get("filter").unwrap_or(&Value::Null))?;
-        let moved = ObjSet::MovedWhere(at, Box::new(f));
+        let moved = if super::lanes::m1_earlier::marked(c) {
+            super::lanes::m1_earlier::moved(c)?
+        } else {
+            let f = filter(args(c).get("filter").unwrap_or(&Value::Null))?;
+            ObjSet::MovedWhere(at, Box::new(f))
+        };
+        // Wrong lowering (scenario mutant): the move is taken as done.
+        let least = i32::from(!crate::toggle::on("earlier-assumed-done"));
         Ok(Cond::Compare(
             Num::Count(Box::new(moved)),
             Cmp::Ge,
-            Num::Fixed(1),
+            Num::Fixed(least),
         ))
     })())
 }
