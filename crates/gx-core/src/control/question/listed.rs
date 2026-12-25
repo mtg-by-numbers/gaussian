@@ -13,6 +13,7 @@ use super::listing::{Purse, over};
 use super::{Answer, Asked, Skip, Use, WORK, begin, finish, from_yard, left, under_way};
 use crate::judge::Yield;
 use crate::legal::operand::{Action, decode};
+use crate::legal::{class, code};
 
 /// The payment of the cast or activation `code` as a question, its cost paid the `way`-th way
 /// (a cost choice has two).
@@ -34,6 +35,7 @@ pub(super) fn play_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     (way, symbols): (u8, Option<u16>),
     price: Option<Price>,
 ) -> Result<Asked, Skip> {
+    gx_state::mutant::trial::asked(code);
     let play = decode(code);
     let fresh = !matches!(play, Action::Cast { slot, .. } if from_yard(cx, slot));
     let mut a = over(cx, seat, None, |cx, a| {
@@ -72,6 +74,8 @@ pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     ((slot, face), way): ((u16, u8), u8),
     (moved, told): (bool, bool),
 ) -> Result<Asked, Skip> {
+    let own = code(class::CAST, cast::operand(slot, face, 0));
+    gx_state::mutant::trial::asked(own);
     // Engine point (wrong): what pays is read with the card still in the hand.
     let moved = moved && !gx_state::mutant::on("listing-judge-reads-in-hand");
     let id = ((slot, face), way, (moved, told));
@@ -106,6 +110,8 @@ pub(super) fn yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     (slot, face, mode): (u16, u8, u8),
 ) -> Result<Asked, Skip> {
+    let own = code(class::CAST, cast::operand(slot, face, mode));
+    gx_state::mutant::trial::asked(own);
     let mut a = Asked::new();
     begin(cx, seat, &mut a)?;
     cast::question::other(cx, seat, (slot, face, mode), &mut a)?;

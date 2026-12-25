@@ -19,6 +19,9 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) {
     if trials::holds() && g.mutation == super::Mutation::None {
         held(g);
     }
+    if trials::asks() && g.mutation == super::Mutation::None {
+        super::asked::check(g);
+    }
     if !trials::on() || g.mutation != super::Mutation::None {
         return;
     }
@@ -52,7 +55,7 @@ fn held<G: Layout>(g: &mut Game<G>) {
     trials::came_apart(&at);
 }
 
-fn pending<G: Layout>(g: &mut Game<G>) -> Option<ctl::Decision> {
+pub(super) fn pending<G: Layout>(g: &mut Game<G>) -> Option<ctl::Decision> {
     let mut env = Env::new(&mut g.tape, &g.prog, &mut *g.walk);
     let mut cx =
         Ctx::<Full, Counts, G, ScenarioTape>::new(&mut g.g, &mut g.d, &mut g.log, &mut env);
@@ -61,7 +64,7 @@ fn pending<G: Layout>(g: &mut Game<G>) -> Option<ctl::Decision> {
 
 /// The list of `dec`, its length and the tag afterwards, from the store and `derived` as they stand.
 /// The scratch is another one, so the posed list stays.
-fn list<G: Layout>(g: &mut Game<G>, dec: &ctl::Decision, trials: bool) -> (Vec<u32>, usize, u32) {
+pub(super) fn list<G: Layout>(g: &mut Game<G>, dec: &ctl::Decision, trials: bool) -> (Vec<u32>, usize, u32) {
     let mut walk = G::fresh_walk();
     let mut out = vec![0u32; MOST];
     let mut env = Env::new(&mut g.tape, &g.prog, &mut *walk);
@@ -80,7 +83,7 @@ fn list<G: Layout>(g: &mut Game<G>, dec: &ctl::Decision, trials: bool) -> (Vec<u
 }
 
 /// Empties what `derived` keeps of a listing: the seats' mana potential and their lists.
-fn empty_memos<G: Layout>(g: &mut Game<G>) {
+pub(super) fn empty_memos<G: Layout>(g: &mut Game<G>) {
     let parts = g.d.parts();
     let at = gx_view::mana_potential::offset(parts.n, parts.dr.s, 0);
     parts.cast_cand.fill(0);
@@ -90,7 +93,7 @@ fn empty_memos<G: Layout>(g: &mut Game<G>) {
 }
 
 /// `derived` as it is.
-fn copy<G: Layout>(g: &mut Game<G>) -> Box<G::Derived> {
+pub(super) fn copy<G: Layout>(g: &mut Game<G>) -> Box<G::Derived> {
     let mut to = G::fresh_derived();
     G::copy_derived(&g.d, &mut to);
     to

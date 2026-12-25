@@ -33,6 +33,8 @@ mod flags;
 mod flex;
 mod follow;
 #[cfg(debug_assertions)]
+mod asked;
+#[cfg(debug_assertions)]
 mod lists;
 mod may;
 mod meld;

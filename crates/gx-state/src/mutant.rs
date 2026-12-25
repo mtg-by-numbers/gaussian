@@ -401,6 +401,7 @@ pub mod trial {
             pub(super) static HELD: Cell<[u64; COUNTS]> = const { Cell::new([0; COUNTS]) };
             pub(super) static FORGETS: Cell<Option<super::Forgets>> = const { Cell::new(None) };
             pub(super) static COUNTING: Cell<bool> = const { Cell::new(false) };
+            pub(super) static ASKED: Cell<Option<[u32; super::ASKED]>> = const { Cell::new(None) };
             pub(super) static APART: Cell<Option<super::Apart>> = const { Cell::new(None) };
         }
     }
@@ -477,6 +478,37 @@ pub mod trial {
         #[cfg(not(debug_assertions))]
         {
             let _ = place;
+        }
+    }
+
+    /// Plays of [`asked`] that are kept.
+    pub const ASKED: usize = 64;
+
+    /// The payment of the play `code` is asked about: kept if [`take_asked`] began that.
+    pub fn asked(code: u32) {
+        #[cfg(debug_assertions)]
+        if let Some(mut all) = live::ASKED.get()
+            && !all.contains(&code)
+            && let Some(to) = all.iter_mut().find(|c| **c == 0)
+        {
+            *to = code;
+            live::ASKED.set(Some(all));
+        }
+        #[cfg(not(debug_assertions))]
+        let _ = code;
+    }
+
+    /// The plays asked about since the last call, 0 for none; and with `on` keeps those to come.
+    pub fn take_asked(on: bool) -> [u32; ASKED] {
+        let none = [0; ASKED];
+        #[cfg(debug_assertions)]
+        {
+            live::ASKED.replace(on.then_some(none)).unwrap_or(none)
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = on;
+            none
         }
     }
 

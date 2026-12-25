@@ -62,6 +62,8 @@ impl Script {
 pub enum End {
     /// It is paid.
     Paid,
+    /// It is announced, and its payment window is open: the game stands there.
+    Window(FrameRef),
     /// The rules code does not list it, or not the answer that the plan has.
     Unlisted(&'static str),
     /// It was given up at this stage of its frame.
@@ -70,70 +72,104 @@ pub enum End {
     Far,
 }
 
-/// Plays `of` from the board after the plan's mana abilities to the end.
+/// Begins the play `code` of `seat` and answers up to its payment window.
+pub fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, code): (u8, u32),
+    script: &mut Script,
+) -> Result<End, StepError> {
+    let depth = cx.g.regions().control.depth;
+    if !starts(cx, seat, code)? {
+        return Ok(End::Unlisted("the play"));
+    }
+    let mut hints = Hints::NONE;
+    go(cx, depth, &mut hints, true, script)
+}
+
+fn starts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    code: u32,
+) -> Result<bool, StepError> {
+    let top = cx.top().ok_or(StepError::NoGame)?;
+    let ask = Asks {
+        seat,
+        answerer: seat,
+        kind: DecisionKind::Priority,
+    };
+    real::answer(cx, top, ask, code)
+}
+
+/// Plays `of` from the board after the plan's mana abilities to the end; with no `way` every answer is
+/// the script's, those of the payment window too.
 pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, of): (u8, Of),
-    way: &Way,
+    way: Option<&Way>,
     script: &mut Script,
 ) -> Result<End, StepError> {
-    let mut hints = Hints {
+    let mut hints = way.map_or(Hints::NONE, |way| Hints {
         help: way.help,
         delve: way.delve,
         own: way.own,
-    };
+        way: Some(way),
+    });
+    let depth = cx.g.regions().control.depth;
     let depth = match of {
-        Of::Window(_) => cx.g.regions().control.depth - 1,
-        Of::Play { code, .. } => {
-            let depth = cx.g.regions().control.depth;
-            let top = cx.top().ok_or(StepError::NoGame)?;
-            let ask = Asks {
-                seat,
-                answerer: seat,
-                kind: DecisionKind::Priority,
-            };
-            if !real::answer(cx, top, ask, code)? {
-                return Ok(End::Unlisted("the play"));
-            }
-            depth
-        }
+        Of::Window(_) => depth - 1,
+        Of::Play { code, .. } if starts(cx, seat, code)? => depth,
+        Of::Play { .. } => return Ok(End::Unlisted("the play")),
     };
+    go(cx, depth, &mut hints, false, script)
+}
+
+/// Runs the frames above `depth` until they are gone, or with `stops` to the payment window.
+fn go<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    depth: u8,
+    hints: &mut Hints<'_>,
+    stops: bool,
+    script: &mut Script,
+) -> Result<End, StepError> {
+    use activate::stage;
     let mut ends = None;
     for _ in 0..RUNS {
         let top = cx.top().ok_or(StepError::NoGame)?;
-        if cx.g.regions().control.depth <= depth {
+        let above = cx.g.regions().control.depth.saturating_sub(depth);
+        if above == 0 {
             return Ok(match ends {
-                Some((_, _, true)) => End::Paid,
-                Some((_, pc, _)) => End::GivenUp(pc),
+                Some((_, true)) => End::Paid,
+                Some((pc, _)) => End::GivenUp(pc),
                 None => End::Unlisted("the play"),
             });
         }
-        let mine = cx.g.regions().control.depth == depth + 1;
-        if mine {
-            use activate::stage;
+        let at = (top.kind, top.pc);
+        if above == 1 {
             let done = matches!(
-                (top.kind, top.pc),
+                at,
                 (FrameKind::Cast, cast::stage::COMMIT)
                     | (FrameKind::Activate, stage::COMMIT | stage::FOR_MANA)
             );
-            ends = Some((top.kind, top.pc, done));
+            ends = Some((top.pc, done));
         }
-        let here = mine
-            && matches!(
-                (top.kind, top.pc),
-                (FrameKind::Cast, cast::stage::MANA) | (FrameKind::Activate, activate::stage::MANA)
-            );
-        if here {
-            if let Some(e) = at_window(cx, top, &mut hints)? {
-                return Ok(e);
+        let window = (FrameKind::Cast, cast::stage::MANA) == at
+            || (FrameKind::Activate, stage::MANA) == at;
+        if above == 1 && window {
+            if stops {
+                return Ok(End::Window(top));
             }
-            continue;
+            if hints.way.is_some() {
+                if let Some(e) = at_window(cx, top, hints)? {
+                    return Ok(e);
+                }
+                continue;
+            }
         }
         match super::super::super::dispatch(cx, top)? {
             Flow::Continue => {}
             Flow::Over | Flow::Halt(_) => return Ok(End::Far),
             Flow::Decide(ask) => {
-                let Some(c) = hints.say(cx, top, ask, way, script)? else {
+                let Some(c) = hints.say(cx, top, ask, script)? else {
                     return Ok(End::Unlisted("an answer"));
                 };
                 if !real::answer(cx, top, ask, c)? {
@@ -149,7 +185,7 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn at_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    hints: &mut Hints,
+    hints: &mut Hints<'_>,
 ) -> Result<Option<End>, StepError> {
     let seat = pay::payer(cx, f);
     let some = |s: &[u32; SLOT_WORDS]| s.iter().any(|&w| w != 0);
@@ -173,19 +209,26 @@ fn at_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// What the plan has for the play, less what was named.
-struct Hints {
+struct Hints<'w> {
     help: [u32; SLOT_WORDS],
     delve: [u32; SLOT_WORDS],
     own: [u32; SLOT_WORDS],
+    way: Option<&'w Way>,
 }
 
-impl Hints {
+impl Hints<'_> {
+    const NONE: Self = Self {
+        help: [0; SLOT_WORDS],
+        delve: [0; SLOT_WORDS],
+        own: [0; SLOT_WORDS],
+        way: None,
+    };
+
     fn say<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         top: FrameRef,
         ask: Asks,
-        way: &Way,
         script: &mut Script,
     ) -> Result<Option<u32>, StepError> {
         let mut buf = [0u32; LIST];
@@ -193,6 +236,9 @@ impl Hints {
         legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
         let n = (sink.count() as usize).min(LIST);
         let list = buf.get(..n).unwrap_or(&[]);
+        let Some(way) = self.way else {
+            return Ok(list.get(script.next(list.len())).copied());
+        };
         let of = match top.kind {
             FrameKind::Choose => cx.frame(top.below).unwrap_or(top),
             _ => top,

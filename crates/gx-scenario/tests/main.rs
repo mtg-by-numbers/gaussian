@@ -20,6 +20,7 @@ files! {
     activate_index = "activate_index.rs",
     adventures_mutants = "adventures_mutants.rs",
     aftermath_mutants = "aftermath_mutants.rs",
+    asked = "asked.rs",
     attached_lki_cut = "attached_lki_cut.rs",
     attached_lki_gone = "attached_lki_gone.rs",
     attacking_walker_mutants = "attacking_walker_mutants.rs",

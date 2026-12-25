@@ -34,14 +34,12 @@ pub struct Said {
 }
 
 /// The payment `of` of `seat` answered by the packed search, with the rules code for the steps that the
-/// records do not hold. On a yes the way is made once more and `then` sees the board after it, all
-/// mana abilities used and the play itself still to be paid. Leaves the game as it is.
+/// records do not hold; on a yes with the way. Leaves the game as it is.
 pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     of: Of,
-    then: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>, Result<Way, Went>),
-) -> Result<Said, Left> {
+) -> Result<(Said, Option<Way>), Left> {
     let mut b = Board::NONE;
     fill(cx, seat, of, &mut b)?;
     let said = real::within(cx, |cx| {
@@ -65,14 +63,21 @@ pub fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             taps_only: false,
         };
         let told = search_real(&ask, &mut plan, &mut steps);
+        let yes = told.answer == crate::payment::search::Answer::Yes;
+        let way = if yes { steps.finish(&plan)? } else { None };
         let made = steps.made;
-        if told.answer == crate::payment::search::Answer::Yes {
-            let way = steps.finish(&plan)?;
-            then(steps.cx, way);
-        }
-        Ok(Said { told, made })
+        Ok((Said { told, made }, way))
     });
     Ok(said?)
+}
+
+/// Makes the mana abilities of `way` in the game that it was found in, or a copy of it.
+pub fn make<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    way: &Way,
+) -> Result<Went, StepError> {
+    run(cx, seat, &way.log).map(|r| r.0)
 }
 
 /// What a plan has for the play itself once its mana abilities are used, by slots.
@@ -127,28 +132,15 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     fn run(&mut self, log: &Log) -> Result<Went, StepError> {
         self.undo()?;
         self.stands = Some(guard::<J, L, G>(self.cx.g, self.cx.log).map_err(stall)?);
-        for (i, rec) in log.recs().iter().enumerate() {
-            self.made += 1;
-            let Some(ability) = ability(self.cx, rec)? else {
-                return Ok(Went::Fails);
-            };
-            let mut says = Says::new(rec, log, i as u8);
-            let at = (rec.slot, ability);
-            let went = real::one(self.cx, self.seat, at, &mut |cx, top, ask| {
-                says.say(cx, top, ask)
-            })?;
-            if rec.way.is_some() {
-                self.ways = self.ways.max(says.ways);
-            }
-            if went != Went::Done || says.way != 0 {
-                return Ok(if went == Went::Done { Went::Fails } else { went });
-            }
-        }
-        Ok(Went::Done)
+        self.made += log.recs().len() as u32;
+        let (went, ways) = run(self.cx, self.seat, log)?;
+        self.ways = self.ways.max(ways);
+        Ok(went)
     }
 
-    /// Makes the whole way and the steps of `plan`, which goes on from the board that stands.
-    fn finish(&mut self, plan: &Plan) -> Result<Result<Way, Went>, StepError> {
+    /// The whole way, with the steps of `plan`, which goes on from the board that stands; `None` if a
+    /// source of plain mana is not found.
+    fn finish(&mut self, plan: &Plan) -> Result<Option<Way>, StepError> {
         let b = self.last;
         let slots = |set: Set| {
             let mut out = [0u32; SLOT_WORDS];
@@ -175,13 +167,8 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             taps_only: false,
         };
         let path = (plan.steps(), plan.uses());
-        if way.log.add(self.cx, &from, path, None)?.is_none() {
-            return Ok(Err(Went::Far));
-        }
-        Ok(match self.run(&way.log.clone())? {
-            Went::Done => Ok(way),
-            went => Err(went),
-        })
+        let found = way.log.add(self.cx, &from, path, None)?;
+        Ok(found.map(|()| way))
     }
 
     /// [`Real::make`], which has no word for an engine out of room.
@@ -236,6 +223,31 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Real
     fn back(&mut self) {
         self.at = self.at.saturating_sub(1);
     }
+}
+
+/// Makes the steps of `log`: what became of them, and how many ways the one has that answers by number.
+fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    log: &Log,
+) -> Result<(Went, u32), StepError> {
+    let mut ways = 0;
+    for (i, rec) in log.recs().iter().enumerate() {
+        let Some(ability) = ability(cx, rec)? else {
+            return Ok((Went::Fails, ways));
+        };
+        let mut says = Says::new(rec, log, i as u8);
+        let at = (rec.slot, ability);
+        let went = real::one(cx, seat, at, &mut |cx, top, ask| says.say(cx, top, ask))?;
+        if rec.way.is_some() {
+            ways = says.ways;
+        }
+        if went != Went::Done || says.way != 0 {
+            let fails = if went == Went::Done { Went::Fails } else { went };
+            return Ok((fails, ways));
+        }
+    }
+    Ok((Went::Done, ways))
 }
 
 /// The ability of the source of `rec` that adds the type it wants: abilities that differ in the type

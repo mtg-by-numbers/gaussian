@@ -19,6 +19,7 @@ use crate::payment::board::Board;
 use crate::payment::step::bit;
 use crate::payment::table::{Goes, Own, Row, Seat, Set, Yield as Adds, Zone, flag, how};
 use activate::rows::{Built, build};
+use gx_prog::spell::FlexPip;
 
 #[cfg(debug_assertions)]
 pub mod held;
@@ -40,6 +41,37 @@ pub enum Of {
         /// How its symbols are paid, if it has any.
         symbols: Option<u16>,
     },
+}
+
+/// The `nth` way to pay the mana symbols of `code` that leave a choice (CR 107.4e, 107.4f, 601.2b);
+/// `None` past the last. A play without such symbols has one way, `Some(None)`.
+pub fn symbols<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    code: u32,
+    nth: usize,
+) -> Option<Option<u16>> {
+    let prog = cx.env.derive.prog;
+    let mut own = [FlexPip::hybrid(0, 0); 8];
+    let n = match decode(code) {
+        Action::Cast { slot, face, mode } => {
+            let card = cx.g.regions().slots.get(usize::from(slot))?.card;
+            let (face, _) = cast::question::named(face, mode);
+            let all = prog.flex_pips(card, face);
+            own.iter_mut().zip(all).for_each(|(to, p)| *to = *p);
+            all.len()
+        }
+        Action::Activate { slot, ability } | Action::Mana { slot, ability } => {
+            cx.pull(ViewId::Chars).ok()?;
+            let ab = activate::ability_of(cx.g, &*cx.d, prog, slot, ability)?;
+            let (all, n) = activate::flex::own_symbols(&ab);
+            own.iter_mut().zip(&all).for_each(|(to, p)| *to = *p);
+            n
+        }
+        _ => 0,
+    };
+    let own = own.get(..n)?;
+    let ways = own.iter().map(|p| usize::from(p.options())).product();
+    (nth < ways).then(|| (n != 0).then(|| twice::choices(own, nth)))
 }
 
 /// Why a payment is not asked about.
