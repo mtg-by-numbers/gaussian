@@ -9,7 +9,8 @@
 //! watches taps (CR 614.1): the attackers may then stay untapped. On a board where something reads
 //! what is tapped, the attackers are tapped under an undo mark while the question is asked
 //! ([`tapped::once`]), so what their tap turns on, turns off or lets a cost take is read as it
-//! will be (CR 602.5b, 611.3a). Anywhere else the set of them says enough.
+//! will be (CR 602.5b, 611.3a). Anywhere else the set of them says enough. What only a tap for mana
+//! turns on is counted by [`first`].
 //!
 //! Blocks are asked about the same way ([`can_afford_block`]): one total for all the seat's
 //! blockers. Nothing taps for a block, so what the judge reads is the board as it is paid on.
@@ -30,6 +31,7 @@ use crate::control::{Ctx, GameStore, StepError, activate, admit};
 use crate::judge::{Answer, Why, Yield};
 use crate::mana;
 
+mod first;
 mod heeds;
 mod offers;
 mod tapped;
@@ -294,9 +296,8 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // Engine point (wrong): what the judge does not know cannot be paid.
         None if gx_state::mutant::on("attack-cost-in-doubt-hides") => false,
         None => {
-            let left = |(said, left)| {
-                said == Answer::Unknown(Why::More) && left & !question::left::OFF == 0
-            };
+            let counted = question::left::OFF | question::left::AMOUNT;
+            let left = |(said, left)| said == Answer::Unknown(Why::More) && left & !counted == 0;
             let whole = said.is_some_and(left);
             let counted = if key == none {
                 None
@@ -311,6 +312,7 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     super::pull(cx)?;
                     counts(cx, (seat, &taps), need)?
                         || !unread && key != none && was(cx, &mut payer.before, (seat, &taps), need)
+                        || how != Taps::Watched && turned_on(cx, (seat, &taps), need)?
                 }
             }
         }
@@ -346,6 +348,21 @@ fn on_board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         None => *firm.insert(question::steady::stays_off(cx, seat, a)?),
     };
     Ok(firm.then_some(false))
+}
+
+/// Whether `need` could be paid with `taps` tapped and with what the taps for mana then turn on.
+fn turned_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, taps): (u8, &Slots),
+    need: &Pips,
+) -> Result<bool, StepError> {
+    // Engine point (wrong): what a tap for mana turns on is not looked at.
+    if !turns_off(cx) || gx_state::mutant::on("attack-cost-own-taps-unread") {
+        return Ok(false);
+    }
+    let said = tapped::once(cx, taps, |cx| first::pays(cx, seat, need).map(Some))?;
+    super::pull(cx)?;
+    Ok(said == Some(true))
 }
 
 /// Whether `need` could be paid with `taps` tapped if nothing else on the board read that. `before`

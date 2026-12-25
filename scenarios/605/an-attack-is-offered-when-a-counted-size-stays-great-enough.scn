@@ -1,0 +1,46 @@
+# An attack costs {2}. As one more creature is untapped, the count of untapped permanents that is a
+# creature's power is 4 with the attacker tapped (CR 508.1f, 604.3), and an ability for {G}{G} that asks
+# for a power of 4 can be activated (CR 508.1i, 602.5b).
+scenario an-attack-is-offered-when-a-counted-size-stays-great-enough
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag combat mana oracle
+def "Card A" oracle af4b67c5-53dc-4e4d-9ec4-fa51cc3cd49a
+def "Card B" oracle c1e456b6-5d2b-4c42-9464-54a8f9f8f3ba
+def "Card C" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Card D" oracle 75e09ac6-d789-4c4d-9aca-845d68f3899f
+
+[setup]
+card p1 battlefield "Card A" as @a0
+card p1 battlefield "Card B" as @a1
+card p1 battlefield "Card C" as @a2
+card p1 battlefield "Card C" as @a3
+card p1 battlefield "Card C" as @a4
+card p2 battlefield "Card D" as @t0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @a2 p2
+
+[actions]
+p1 attack @a2 p2
+
+[expect]
+power @a0 4
+
+[actions]
+p1 activate @a1 ability 1
+
+[expect]
+attacking @a2
+tapped @a1
+power @a0 3

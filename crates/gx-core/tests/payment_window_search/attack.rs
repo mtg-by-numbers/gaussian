@@ -197,32 +197,21 @@ const TURNS: [&str; 10] = [
     "FORGE", "WARDEN", "ECHO", "LENS", "GROVE", "MOSS", "HUSK", "LOOM", "WISP", "S_CREZ",
 ];
 
-/// Whether the engine is known not to look for more on the board `cards`: a source that is off
-/// before the attackers tap, and that only a land tapped for the payment turns on (#7064).
-fn waits(cards: &[usize]) -> bool {
-    let has = |name| cards.iter().any(|&c| CARDS[c].name == name);
-    let land = cards.iter().any(|&c| CARDS[c].types & ty::LAND != 0);
-    has("FORGE") && has("ECHO") && land && !has("WARDEN")
-}
-
 /// Sources that the tap of an attacker turns off, and that the tap of a land turns on
 /// (CR 508.1f, 508.1i, 602.5b, 611.3a).
 #[test]
 fn an_attack_is_listed_when_what_its_tap_or_a_land_turns_on_can_pay() {
-    let (mut draw, mut found, mut asked, mut left) = (Draw(4), vec![], 0, 0);
+    let (mut draw, mut found, mut asked) = (Draw(4), vec![], 0);
     let place = |name| CARDS.iter().position(|c| c.name == name).unwrap();
     for n in 0..120 {
         let mut cards = vec![place("FORGE"), place(TURNS[1 + n % 2])];
         cards.extend((0..2 + draw.next(3)).map(|_| place(TURNS[draw.next(TURNS.len())])));
         let (f, a) = walk(&cards, &STARTS[n % 3], false, false);
         asked += a;
-        let known = |f: &String| waits(&cards) && f.starts_with("HIDDEN");
-        left += f.iter().filter(|f| known(f)).count();
-        found.extend(f.into_iter().filter(|f| !known(f)));
+        found.extend(f);
     }
     assert!(asked > 14 * 120, "{asked}");
     assert!(found.is_empty(), "{} of {asked}: {found:#?}", found.len());
-    assert!(left > 0, "no longer hidden: take `waits` out");
 }
 
 /// A source that is off while two creatures or more are untapped, on boards of up to five of them:

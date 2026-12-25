@@ -92,6 +92,15 @@ group! {
     /// A mana ability that is off once the attackers are tapped is taken to stay
     /// off, though a land tapped for the cost can turn it on (CR 605.3a, 602.5b).
     AttackCostNothingTurnsOn,
+    /// A size that counts untapped permanents is taken to be able to grow while a cost is paid, so an
+    /// attack that cannot be paid for is offered (CR 508.1i, 604.3).
+    AttackCostUntappedCountInDoubt,
+    /// A mana ability that adds as much as its source has power is taken to be able to add more while
+    /// a cost is paid, so an attack that cannot be paid for is offered (CR 508.1f, 508.1i).
+    AttackCostSizeInDoubt,
+    /// An attack is not offered when only what is tapped for its cost turns on the source that pays
+    /// the rest (CR 508.1i, 602.5b, 605.3a).
+    AttackCostOwnTapsUnread,
     /// No card in hand is discarded for the mana that pays an attack's cost
     /// (CR 605.3a, 508.1i).
     AttackCostKeepsTheHand,
@@ -127,6 +136,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AttackCostInDoubtHides, "attack-cost-in-doubt-hides"),
     (M::AttackCostJudgedBeforeTheTap, "attack-cost-judged-before-the-tap"),
     (M::AttackCostNothingTurnsOn, "attack-cost-nothing-turns-on"),
+    (M::AttackCostUntappedCountInDoubt, "attack-cost-untapped-count-in-doubt"),
+    (M::AttackCostSizeInDoubt, "attack-cost-size-in-doubt"),
+    (M::AttackCostOwnTapsUnread, "attack-cost-own-taps-unread"),
     (M::AttackCostKeepsTheHand, "attack-cost-keeps-the-hand"),
 ];
 
@@ -267,6 +279,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["an-attack-is-offered-when-a-land-tapped-for-its-cost-turns-a-source-on"],
     ),
     (
+        M::AttackCostUntappedCountInDoubt,
+        &["605.3a"],
+        &["an-attack-is-not-offered-when-its-tap-takes-from-a-counted-size"],
+    ),
+    (
+        M::AttackCostSizeInDoubt,
+        &["605.3a"],
+        &["an-attack-is-not-offered-when-its-tap-ends-the-power-its-mana-counts"],
+    ),
+    (
+        M::AttackCostOwnTapsUnread,
+        &["605.3a"],
+        &["an-attack-is-offered-when-only-its-land-turns-a-source-on"],
+    ),
+    (
         M::AttackCostKeepsTheHand,
         &["605.3a"],
         &["an-attack-cost-is-paid-with-the-last-hand-card"],
@@ -303,5 +330,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackCostInDoubtHides, "gx-core::control::combat::afford"),
     (M::AttackCostJudgedBeforeTheTap, "gx-core::control::combat::afford::tapped"),
     (M::AttackCostNothingTurnsOn, "gx-core::control::question::steady::off"),
+    (M::AttackCostUntappedCountInDoubt, "gx-core::control::question::steady::off"),
+    (M::AttackCostSizeInDoubt, "gx-core::control::question::steady::off"),
+    (M::AttackCostOwnTapsUnread, "gx-core::control::combat::afford"),
     (M::AttackCostKeepsTheHand, "gx-core::control::combat::afford"),
 ];
