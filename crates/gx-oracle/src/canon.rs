@@ -218,6 +218,8 @@
 //!    the rest is chosen again by this rule from the pool as it then stands. Where no set pays, each
 //!    source counts with all the mana one tap of it adds, such a trigger's too; a source that sacrifices itself
 //!    for its mana, the "sacrifice" triggers that hear it (CR 605.1b), as the mana still owed if that ends the payment.
+//!    Where a colour that a triggered mana ability asked for leaves a payment nothing can finish, the play is taken
+//!    back (CR 601.2h, 733.1), and no play of its source is offered to that player again this turn.
 //!
 //! 2a. In a followed run the follower does not apply this rule. It pays exactly the leader's `M`
 //! steps, in order, through its own offered options, and stops with `X follow` when it cannot. The

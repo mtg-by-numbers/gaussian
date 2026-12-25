@@ -128,6 +128,67 @@ fn unpayable_mana_window_stops_once_with_mana_plan_unpayable() {
     );
 }
 
+/// The board and window of the test above, but the policy chose a colour in this payment before nothing
+/// was left to pay with (CR 605.4a): the play is taken back (CR 733.1), the game goes on, and the
+/// play is not offered again this turn (`canon.rs` grain rule 2). Without that choice the driver stops.
+#[test]
+fn a_play_lost_by_a_chosen_colour_is_given_up_for_the_turn() {
+    use gx_oracle::canon::{act, kind, pack, unpack};
+    let play = |chosen: bool| {
+        with_edge_cast(
+            CARD_G_BOLT,
+            &[(300, CARD_GLADE), (301, CARD_GLADE)],
+            false,
+            true,
+            |_, dec, _| assert_eq!(dec.kind, DecisionKind::Priority),
+            |sess, o, board| {
+                destroy_board(sess, board);
+                reopen_stuck(sess);
+                let r = EmitStore::regions(sess.g);
+                let top = zone::segment(r.order, r.zones, r.index, zone::stack(r.n))[0];
+                let source = sess.refs.ref_of(sess.g, top).expect("the spell's ref");
+                let cast = pack(act::CAST, source, 0, 0, 0);
+                sess.gave.answered(0, kind::PRIORITY, cast);
+                sess.gave.pays();
+                if chosen {
+                    sess.gave
+                        .answered(0, kind::CHOOSE, pack(act::MODE, 0, 0, 3, 0));
+                }
+                // The board was emptied behind the engine's back: the window is asked anew.
+                let Outcome::Decision(d) = o else {
+                    panic!("no mana window");
+                };
+                let d = sess.pose_again(d);
+                drive_windows(sess, Outcome::Decision(d), 200);
+                let busy = stack_busy(sess);
+                let native_idx = 0;
+                sess.cands.clear();
+                for code in [pack(act::PASS, 0, 0, 0, 0), cast] {
+                    let native_code = 0;
+                    sess.cands.push(crate::canon_adapter::Cand {
+                        code,
+                        native_idx,
+                        native_code,
+                    });
+                }
+                sess.drop_given_up(0);
+                let left = sess.cands.iter().any(|c| unpack(c.code).act == act::CAST);
+                (sess.stopped, busy, left)
+            },
+        )
+    };
+    assert_eq!(
+        play(true),
+        (false, false, false),
+        "(stopped, still on the stack, offered again)"
+    );
+    assert_eq!(
+        play(false),
+        (true, true, true),
+        "(stopped, still on the stack, offered again)"
+    );
+}
+
 #[test]
 fn reposed_cast_after_a_greedy_fallback_stops_once() {
     // 26 lands exceed the planner's 24-source cap (a counter on each: a source

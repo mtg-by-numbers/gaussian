@@ -23,6 +23,8 @@ mod finish;
 mod follow;
 #[path = "canon_follow_script.rs"]
 mod follow_script;
+#[path = "canon_given_up.rs"]
+mod given_up;
 #[path = "canon_kick.rs"]
 mod kick;
 #[path = "ls_script.rs"]
@@ -226,6 +228,8 @@ pub(super) struct CanonSession<'a, P: Program> {
     pub(super) last_answer: Option<Answered>,
     /// The decision whose window fell back to the greedy payment (D-XPAR1).
     pub(super) fallback_answer: Option<Answered>,
+    /// The plays taken back since a colour chosen for them could not pay (`canon_given_up.rs`).
+    pub(super) gave: given_up::GivenUp,
     /// The leader's payment script this run follows, and the open window's
     /// state (`--pay-follow`; `canon_mana_follow.rs`).
     pub(super) follow: FollowLog,
@@ -340,6 +344,7 @@ pub fn play_canon_with<P: Program>(
         pay: PayLog::new(cfg.pay_trace),
         last_answer: None,
         fallback_answer: None,
+        gave: Default::default(),
         follow: FollowLog::new(
             cfg.pay_follow.is_some(),
             cfg.pay_follow.cloned().unwrap_or_default(),
@@ -650,6 +655,8 @@ impl<P: Program> CanonSession<'_, P> {
         };
         self.out
             .decision(self.k, seat, dec_kind, purpose, opts, chosen);
+        self.gave
+            .answered(seat, dec_kind, cands[usize::from(chosen)].code);
         self.k += 1;
         self.canon += 1;
         Some(cands[usize::from(chosen)])
