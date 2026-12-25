@@ -267,9 +267,6 @@ impl super::Mutation {
             Self::SkipThisTurn(m) => Some(super::skip_this_turn::toggle(m)),
             Self::PickSet(m) => super::pick_set::toggle(m),
             Self::CrCompilePreventAmounts(m) => Some(super::cr_compile_prevent_amounts::toggle(m)),
-            Self::CrCompileLess(m) => Some(super::cr_compile_less::toggle(m)),
-            Self::CrCompileDrawn(m) => Some(super::cr_compile_drawn::toggle(m)),
-            Self::CrCompileNextTime(m) => Some(super::cr_compile_next_time::toggle(m)),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),
@@ -322,6 +319,18 @@ impl super::Mutation {
             Self::EarlierReads(m) => Some(super::earlier_reads::toggle(m)),
             Self::LookPlaces(m) => Some(super::look_places::toggle(m)),
             Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),
+            _ => self.newest_toggle(),
+        }
+    }
+
+    /// [`Self::later_toggle`], split for its length: new mutants go here.
+    const fn newest_toggle(self) -> Option<&'static str> {
+        match self {
+            Self::PlayerCant(m) => Some(super::player_cant::toggle(m)),
+            Self::BlockCapacity(m) => Some(super::block_capacity::toggle(m)),
+            Self::CrCompileLess(m) => Some(super::cr_compile_less::toggle(m)),
+            Self::CrCompileDrawn(m) => Some(super::cr_compile_drawn::toggle(m)),
+            Self::CrCompileNextTime(m) => Some(super::cr_compile_next_time::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }
@@ -348,8 +357,7 @@ impl super::Mutation {
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {
                 Some("mana-restriction-ignored")
             }
-            // The rule-wide "a reveal shows the first seat only" (CR 701.20a)
-            // breaks every real `REVEAL` line the same way.
+            // "A reveal shows the first seat only" (CR 701.20a), for every real `REVEAL`.
             Self::Cr2Queries(super::cr2_queries::M::RevealToFirstSeat) => {
                 Some("reveal-to-first-seat")
             }
@@ -460,9 +468,7 @@ impl super::Mutation {
             Self::Effects(super::effects::M::ReturnsEvenIfSourceGone) => {
                 Some("until-exile-unguarded")
             }
-            Self::Cr2Combat(super::cr2_combat::M::MustAttackAsCant) => {
-                Some("must-attack-as-cant")
-            }
+            Self::Cr2Combat(m) => combat_toggle(m),
             _ => None,
         }
     }
@@ -478,6 +484,16 @@ const fn cr_60_toggle(m: super::cr_60::M) -> Option<&'static str> {
         M::LoyaltyCostDropped => Some("loyalty-cost-dropped"),
         M::LoyaltyRestrictionsDropped => Some("loyalty-restrictions-dropped"),
         M::LoyaltyNegativeFree => Some("loyalty-negative-free"),
+        _ => None,
+    }
+}
+
+/// The rule-wide combat mutants that also break a real card's compile: its block trigger (CR
+/// 509.3a), and what must attack (CR 508.1d).
+const fn combat_toggle(m: super::cr2_combat::M) -> Option<&'static str> {
+    match m {
+        super::cr2_combat::M::BlocksReadAsAttacks => Some("blocks-read-as-attacks"),
+        super::cr2_combat::M::MustAttackAsCant => Some("must-attack-as-cant"),
         _ => None,
     }
 }

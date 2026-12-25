@@ -13,7 +13,8 @@
 //! [`game_end`] compiles the two player prohibitions of CR 101.2, 104.3a and
 //! 104.2b: a static whose only change is `Change::ProhibitGameEnd` is one
 //! `SeatLeaves` (loss) or `GameOver` (win) row of the can't class, affected
-//! its controller or their opponents (see [`game_end`]).
+//! its controller or their opponents (see [`game_end`]). [`cant::seat_event`] compiles "can't gain
+//! life" and "can't draw cards" the same way (CR 119.7, 121.3).
 
 use crate::filter::{Refusal, Subtypes};
 use gx_ir::ability::{CounterRider, DamageClass, DamageThen, RedirectTo, Repl};
@@ -22,7 +23,7 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Rela
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
-mod cant;
+pub(crate) mod cant;
 mod dies_rider;
 pub mod drawn;
 mod from;

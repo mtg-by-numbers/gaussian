@@ -1,0 +1,31 @@
+# The same creature (oracle id bd0c0e85-ff24-46c9-a547-4f633355c131) beside an attacker with
+# lifelink (oracle id 90c62b27-027a-44a3-8d21-3c62701b18a8): the damage is dealt in full, only
+# the life it would bring does not come (CR 101.2).
+scenario a-real-lifelink-attacker-deals-its-damage-and-gains-nothing
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag life static cant lifelink combat oracle multiplayer
+def "Dry Horn" oracle bd0c0e85-ff24-46c9-a547-4f633355c131
+def "Pale Cleric" oracle 90c62b27-027a-44a3-8d21-3c62701b18a8
+
+[setup]
+card p2 battlefield "Dry Horn" as @horn tapped
+card p1 battlefield "Pale Cleric" as @cleric
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cleric p2
+p1 pass-to p1 end-combat
+[expect]
+life p2 37
+life p1 40

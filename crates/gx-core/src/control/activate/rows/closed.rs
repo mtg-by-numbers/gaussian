@@ -1,0 +1,147 @@
+//! `gx-core::control::activate::rows::closed`: which steps of a payment do no more than a
+//! [`State`](crate::payment::table::State) holds.
+//!
+//! Nothing here knows a card. It asks the views and the program for what could feel a step: a
+//! replacement of its event, a condition or a scope that reads what it changes, a trigger that adds
+//! mana, and what an object gives to others while it is there. When in doubt a step is open, and the
+//! rules code makes it.
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
+
+use gx_prog::filter::Filter;
+use gx_prog::op::spec::facet;
+use gx_prog::spell::Ability;
+use gx_state::event::emit::attached_to;
+use gx_state::event::{Event, EventKind};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::trial::{self, Forgets};
+use gx_state::rng::ChanceSource;
+use gx_view::derive::{Buffer, ViewId};
+use gx_view::{ce, chars, repl_index};
+
+use super::super::super::question::steady::{self, by};
+use super::super::costs::tap;
+use super::super::potential::manatrig;
+use super::super::{Ctx, GameStore, StepError, each};
+use crate::replace;
+
+/// What the board says about every step.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Board {
+    /// Mana is replaced as it is added (CR 106.12b, 614.1a).
+    pub(super) mana: bool,
+    /// A triggered mana ability hears what mana abilities do (CR 605.1b, 106.12a).
+    pub(super) for_mana: bool,
+    /// Something reads what is tapped.
+    pub(super) tap: bool,
+    /// Something reads what is there: on the battlefield, in a hand, in a graveyard.
+    pub(super) there: bool,
+    /// Something reads life, or replaces its loss.
+    pub(super) life: bool,
+    /// Something reads counters.
+    pub(super) counters: bool,
+    /// What the mana abilities of the seat could change ([`by`]).
+    pub(super) does: u8,
+}
+
+/// Reads it for `seat`; `does` is what its mana abilities could change.
+pub(super) fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    does: u8,
+) -> Result<Board, StepError> {
+    for v in [ViewId::Ce, ViewId::Chars, ViewId::ReplIndex] {
+        cx.pull(v)?;
+    }
+    let watched = |cx: &mut Ctx<'_, '_, J, L, G, C>, k| tap::watched(cx, k);
+    Ok(Board {
+        mana: watched(cx, EventKind::AddMana),
+        for_mana: manatrig::adds_on_tap(cx, seat)?,
+        tap: steady::changes(cx, seat, by::TAP, None) || watched(cx, EventKind::Tap),
+        there: steady::changes(cx, seat, by::MOVE | by::HAND | by::LAND, None),
+        life: steady::changes(cx, seat, by::LIFE | by::SEAT, None)
+            || watched(cx, EventKind::LoseLife),
+        counters: steady::changes(cx, seat, by::COUNTER, None) || scoped(cx, facet::COUNTERS),
+        does,
+    })
+}
+
+/// Whether an effect is on the objects whose `reads` it asks for.
+fn scoped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    reads: u64,
+) -> bool {
+    let (v, prog) = (cx.d.view(), cx.env.derive.prog);
+    let of = |f: &Filter| (f.self_reads | f.ctx_reads) & reads != 0;
+    ce::entries(&v).any(|e| prog.part_filter(e.routine, e.part).is_some_and(of))
+}
+
+/// Calls `f` with each mana ability of the permanents of `seat` that is worth a look, by source.
+pub(super) fn abilities<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, (u16, u8), &Ability<'_>) -> Result<(), StepError>,
+) -> Result<(), StepError> {
+    each(cx, seat, true, |cx, slot| {
+        let mut want = super::super::mana_mask(cx, slot)?;
+        while want != 0 {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            let prog = cx.env.derive.prog;
+            if let Some(ab) = super::super::ability_of(cx.g, &*cx.d, prog, slot, i)
+                && ab.mana
+            {
+                f(cx, (slot, i), &ab)?;
+            }
+        }
+        Ok(true)
+    })
+}
+
+/// Whether the object in `slot` gives nothing to anything while it is there: no static ability, no
+/// replacement effect, no effect that lasts as long as it does, nothing attached to it and it to
+/// nothing.
+pub(super) fn inert<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    let (r, v, prog, at) = (
+        cx.g.regions(),
+        cx.d.view(),
+        cx.env.derive.prog,
+        usize::from(slot),
+    );
+    let Some(s) = r.slots.get(at) else {
+        return false;
+    };
+    if trial::forgets(Forgets::Givers) {
+        return true;
+    }
+    // A merged permanent has the abilities of all its cards (CR 702.140e).
+    if s.attached != 0 || s.pile != 0 || attached_to(r.slots, at).next().is_some() {
+        return false;
+    }
+    let gives = |(card, face)| {
+        !prog.statics(card, face).is_empty()
+            || !prog.repl_defs(card, face).is_empty()
+            || !prog.player_rules(card, face).is_empty()
+            || !prog.cost_mods(card, face).is_empty()
+    };
+    let face = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, at);
+    !face.is_some_and(gives) && !ce::entries(&v).any(|e| e.src == u32::from(slot))
+}
+
+/// Whether nothing replaces `ev` or says that it can't happen (CR 614.1, 614.17b).
+pub(super) fn plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ev: &Event,
+) -> Result<bool, StepError> {
+    for v in [ViewId::Chars, ViewId::ReplIndex] {
+        cx.pull(v)?;
+    }
+    let idx = repl_index::read(&*cx.d).map_err(crate::control::derive_error)?;
+    let v = cx.d.view();
+    let prog = cx.env.derive.prog;
+    let found = replace::probe(cx.g, prog, &idx, &v, ev, &repl_index::EMPTY, &[]);
+    Ok(found == repl_index::EMPTY)
+}
