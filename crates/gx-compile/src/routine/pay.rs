@@ -188,6 +188,7 @@ fn leg(
         CostPart::Move { set, count, to } => {
             let own = own_yard(set, payer);
             let set = own.as_ref().unwrap_or(set);
+            unlinked(set, *to)?;
             match crate::layout::parts::yard_leg(set, *count, *to, st) {
                 Some(r) => r?,
                 // CR 118.3, 602.2b, 400.3, 406.2: a permanent the payer
@@ -225,6 +226,24 @@ fn leg(
         }
         other => return Err(crate::layout::parts::part_reason(other).into()),
     })
+}
+
+/// Refuses a payment that exiles a permanent or a card in hand on a face that reads "the exiled
+/// card" (CR 607.2a): only the exile of a target writes that link (`super::linked`), so the
+/// reader would find nothing.
+fn unlinked(set: &ObjSet, to: gx_ir::effect::Destination) -> Result<(), Refusal> {
+    let exiled = to == gx_ir::effect::Destination::Exile
+        && matches!(
+            set,
+            ObjSet::Zone {
+                zone: Zone::Battlefield | Zone::Hand,
+                ..
+            }
+        );
+    if exiled && super::linked::face_link().is_some() {
+        return Err("engine:linked exile of a payment".into());
+    }
+    Ok(())
 }
 
 /// A life payment's leg (CR 119.4): a fixed number, half the payer's life, or

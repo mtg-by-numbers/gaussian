@@ -1,0 +1,45 @@
+# Four seats. A real sorcery (Oracle id 7e6478c1-e5b3-4641-baa7-7cdeab042569) has
+# each player reveal the top card of their library (CR 101.4). One player has no library
+# and reveals none. Two of the three cards are not lands, the caster's own among them: two
+# tokens. The cards stay on top (CR 701.20b), and each player's draw then takes theirs.
+scenario a-real-top-card-of-each-library-makes-a-token-for-each-nonland
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag multiplayer oracle reveal library cast token draw
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Feast" oracle 7e6478c1-e5b3-4641-baa7-7cdeab042569
+
+[setup]
+card p1 hand "Stand-in Feast" as @x
+mana p1 {4}{G}
+card p1 library "Moss Bear" as @a
+card p1 library "Pale Field" as @m
+card p1 library "Filler Card" x 6
+card p2 library "Pale Field" as @b
+card p2 library "Filler Card" x 6
+card p3 library "Sudden End" as @c
+card p3 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+events Reveal 3
+count p1 battlefield 2
+zone @a hand
+zone @b hand
+zone @c hand
+zone @m library
+not-known @m p1
+lost p4

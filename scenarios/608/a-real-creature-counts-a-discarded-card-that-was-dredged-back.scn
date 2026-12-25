@@ -1,0 +1,44 @@
+# Two players. A real creature (Oracle id f18cce8c-8fb6-49a7-8f79-2529c0ee3ecc) has each
+# player discard a card if they want, each who did draw one, and then makes a token if a
+# creature card was discarded and puts counters if another card was. p1 discards a
+# creature card with dredge (Oracle id 686f4a37-b5e4-46d4-9e0e-11794b2d12cd) and takes it
+# back to the hand in place of the draw (CR 702.52a); p2 discards an artifact card. What
+# was discarded is read as it was (CR 608.2h): the token is made and the counter is put,
+# with the card of the first in a hand again.
+scenario a-real-creature-counts-a-discarded-card-that-was-dredged-back
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag oracle players
+def "Stand-in Dredger" oracle 686f4a37-b5e4-46d4-9e0e-11794b2d12cd
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Courier" oracle f18cce8c-8fb6-49a7-8f79-2529c0ee3ecc
+
+[setup]
+card p1 battlefield "Stand-in Courier" as @x
+card p1 hand "Stand-in Dredger" as @g
+card p2 hand "Stand-in Ring" as @h20
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p1 choose @g
+p2 choose @h20
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @g
+
+[expect]
+zone @g hand
+count p1 library 2
+count p1 battlefield 2
+counter @x +1/+1 1

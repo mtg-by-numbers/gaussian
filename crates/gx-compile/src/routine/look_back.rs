@@ -11,12 +11,14 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Count(MovedWhere(k, f))`, `Sum` or `Most` of a mill's or discard's `Moved(k)`, an instruction that can move cards between | the ops of `mill_this_way::count` or `fold`, right after effect `k`'s `MOVE_SET`; the read is their register | 608.2i |
+//! | `Count(Moved(k))` of a reveal's cards, which stay where they are (CR 701.20b), an instruction that can move cards between | `COUNT_SET` right after the reveal; the read is its register | 608.2c, 400.7 |
 //! | the same with nothing between that moves cards | the ops at the read, unchanged | 608.2c |
 //! | `Count(MovedWhere(k, f))` of the one permanent target `i` effect `k` moves, `f` testing more than a zone and not "card" | `TEST rR, #f, ri` right before the `MOVE_SET` (`f` without its zone); `COUNT_SET rN, sK, #0` and `MUL rR, rR, rN` right after it; the read is `rR` | 109.2, 608.2i, 614.1a |
 //! | the same of several permanents | refuses `compile:this way set` unless the front end lowered it to `MovedBefore` | 109.2 |
+//! | the same reads of a step done for each player ([`mover`]), whose cards moved as one batch | as above, right after that batch | 101.4, 608.2h |
 //! | an instruction that acts on `Moved(k)` or `MovedWhere(k, f)` | its loop over the set as it runs: a card that moved on is not found | 608.2i, 400.7j |
 //!
-//! `Count(Moved(k))` is the size of the set, which no later move changes, and a permanent's
+//! `Count(Moved(k))` of a move is the size of the set it left, which no later move changes, and a permanent's
 //! `MovedBefore` reads its last-known image. A card a reveal or a draw left is not a move's
 //! result here ([`leaves`]): "if you didn't put the card onto the battlefield" asks where it is now.
 //! The body's own top level and each mode are covered; a move and its read both inside one
@@ -38,7 +40,7 @@ use gx_ir::value::Value;
 fn looks_at(v: &Value) -> Option<(u8, bool)> {
     match v {
         Value::Count(s) => match &**s {
-            ObjSet::MovedWhere(k, _) => Some((*k, false)),
+            ObjSet::Moved(k) | ObjSet::MovedWhere(k, _) => Some((*k, false)),
             _ => None,
         },
         Value::Expr(e) => match &**e {
@@ -49,8 +51,42 @@ fn looks_at(v: &Value) -> Option<(u8, bool)> {
     }
 }
 
+/// Whether effect `e` reveals cards that stay where they are as the set a later read names
+/// (CR 701.20b): the set still lists them as the objects they were, so a card moved later is
+/// no longer found there, and its size too is taken right after the reveal.
+fn reveals(e: &Effect) -> bool {
+    matches!(e, Effect::Library(l) if matches!(**l, Library::RevealMatching { .. }
+        | Library::RevealTops { .. } | Library::RevealAtRandom { .. }))
+}
+
+/// The instruction of `e` that moves the cards: `e` itself, or the one a step done for each
+/// player makes, whose cards move as one batch (`players::gather`, CR 101.4).
+fn mover(e: &Effect) -> &Effect {
+    let Effect::ForEachPlayer(x) = e else {
+        return e;
+    };
+    // Test-only wrong compile (CR 608.2h): the counts are made after the later draws.
+    if crate::toggle::on("per-player-kinds-read-late") {
+        return e;
+    }
+    let mut list = &x.body[..];
+    loop {
+        match list {
+            [Effect::MayBy(_, v)] => list = v,
+            [
+                Effect::If {
+                    then, otherwise, ..
+                },
+            ] if otherwise.is_empty() => list = then,
+            [one] => return one,
+            _ => return e,
+        }
+    }
+}
+
 /// Whether effect `e` moves cards to a zone and leaves them as the set a later read names.
 fn leaves(e: &Effect) -> bool {
+    let e = mover(e);
     matches!(
         e,
         Effect::Discard(_)
@@ -61,11 +97,12 @@ fn leaves(e: &Effect) -> bool {
             | Effect::Sacrifice { .. }
             | Effect::SacrificeN { .. }
     ) || matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTop { .. }))
+        || reveals(e)
 }
 
 /// Whether the moving effect `e` ([`leaves`]) moves permanents only.
 fn moves_permanents(e: &Effect, t: &Text<'_>) -> bool {
-    match e {
+    match mover(e) {
         Effect::Move(s, _) => permanents(s, t),
         Effect::Destroy(_)
         | Effect::DestroyNoRegen(_)
@@ -105,7 +142,7 @@ fn moves(e: &Effect) -> bool {
     );
     let library = matches!(e, Effect::Library(l)
         if matches!(**l, Library::Shuffle(_) | Library::RevealTop { .. } | Library::RevealFound(_)));
-    !still && !library
+    !still && !library && !reveals(e)
 }
 
 /// Notes, as the walk leaves effect `e`, that it can have moved cards.
@@ -225,6 +262,15 @@ pub(super) fn arrived(tested: Vec<(Value, u8)>, set: u8, t: &mut Text<'_>) -> Re
     Ok(())
 }
 
+/// Whether the read `v` of what `e` moved gives the same number whenever it is made: the size
+/// of the set a move left (CR 608.2h). The cards a reveal shows can move on ([`reveals`]).
+fn any_time(v: &Value, e: &Effect) -> bool {
+    let size = matches!(v, Value::Count(s) if matches!(**s, ObjSet::Moved(_)));
+    // Wrong compile (scenario mutant, CR 608.2c): only the cards still there are counted.
+    let gone = crate::toggle::on("shown-count-read-late");
+    size && (gone || !reveals(mover(e)))
+}
+
 /// Right after effect `i` of `list`: compiles each read of its moved cards that a later
 /// instruction makes once cards can have moved again, and keeps the register (CR 608.2i).
 pub(super) fn keep(
@@ -254,7 +300,15 @@ pub(super) fn keep(
         if described && permanent_test(&v, i).is_some() {
             return Err(super::sacrifice::THIS_WAY.into());
         }
-        if !late {
+        if !late || any_time(&v, e) {
+            continue;
+        }
+        // A read by player is made for one seat at a time, so no register here holds it. In
+        // the loop's own pass it comes before that seat's cards move on.
+        if matches!(e, Effect::ForEachPlayer(_)) && format!("{v:?}").contains("Bound(") {
+            if moved_first(list.get(i + 1..).unwrap_or(&[]), &format!("{v:?}")) {
+                return Err("engine:loop read after later moves".into());
+            }
             continue;
         }
         // A property of a permanent is read as it last existed (`sacrifice::capture`).
@@ -269,6 +323,16 @@ pub(super) fn keep(
         t.release(r, c);
     }
     Ok(())
+}
+
+/// Whether an instruction that can move cards comes before the first one of `list` that makes
+/// the read whose debug text is `v`, in the list itself or in a loop's body.
+fn moved_first(list: &[Effect], v: &str) -> bool {
+    let Some(j) = list.iter().position(|e| format!("{e:?}").contains(v)) else {
+        return false;
+    };
+    targets::stirs(&list[..j])
+        || matches!(&list[j], Effect::ForEachPlayer(x) if moved_first(&x.body, v))
 }
 
 /// The register holding the read `v`, when [`keep`] made it.

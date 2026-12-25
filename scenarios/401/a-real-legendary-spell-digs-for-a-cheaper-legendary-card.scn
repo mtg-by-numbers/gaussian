@@ -1,0 +1,79 @@
+# Four seats. A real legendary creature (Oracle id 490a8045-e160-4ccf-a05e-658ad2b7ac2d)
+# triggers as its controller casts a legendary spell of mana value 2 from their hand: exile
+# from the top of the library until a legendary nonland card of lesser mana value. A card of
+# equal value and a card that is not legendary are passed over; the first that fits may be cast
+# free (CR 118.9), and the others go under the library (CR 401.4). The free one was not cast
+# from the hand, so it triggers nothing. All legendary creatures then count for each other.
+scenario a-real-legendary-spell-digs-for-a-cheaper-legendary-card
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag multiplayer oracle trigger library exile cast decision
+def "Stand-in Mage" oracle 490a8045-e160-4ccf-a05e-658ad2b7ac2d
+def "Stand-in Archer" oracle f3882587-7aff-451f-a990-e25039e5ef85
+def "Stand-in Raptor" oracle b24d95fa-3cf7-495e-9082-11f8db151906
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Sudden End" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Mage" as @x
+card p1 hand "Stand-in Archer" as @s
+mana p1 {1}{R}
+tape pick 2 0
+card p1 library "Stand-in Raptor" as @a
+card p1 library "Sudden End" as @b
+card p1 library "Stand-in Hound" as @c
+card p1 library "Stand-in Hound" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @a exile
+zone @b exile
+zone @c exile
+zone @d library
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @c stack
+stack 2
+count p1 exile 0
+library p1 @d
+tape-empty
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+stats @c 4 4
+stats @x 7 7
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+stats @s 5 5
+stats @x 8 8

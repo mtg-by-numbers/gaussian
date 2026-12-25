@@ -42,7 +42,7 @@ use gx_ir::flow::Cond;
 pub const KINDS: &[&str] = &[];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "kicker_branch/7";
+pub const VERSION: &str = "kicker_branch/8";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -288,15 +288,21 @@ fn lower_alt(
     } else {
         Casting::Cleave(pips)
     };
-    let (paid_targets, paid_body) = branch_parts(field(x, "paid"), "cost branch fields")?;
+    let (paid_targets, printed) = branch_parts(field(x, "paid"), "cost branch fields")?;
     let (unpaid_targets, unpaid_body) = branch_parts(field(x, "unpaid"), "cost branch fields")?;
     let (targets, prefix, shift) = alt_targets(&paid_targets, &unpaid_targets)?;
+    // CR 608.2c, 702.96a: "each [object] ... those" reads the group of the paid text.
+    let marked = super::lanes::affected_set::body(printed)?;
+    let paid_body = marked.as_ref().unwrap_or(printed);
     let paid_shifted = (shift > 0).then(|| shift_from(paid_body, prefix as i64, shift as i64));
     let since = crate::fields::mark();
     let mut paid = program(paid_shifted.as_ref().unwrap_or(paid_body))?;
     // #3536: the paid body with its slots moved past the unpaid branch's own.
     if let Some(c) = &paid_shifted {
         crate::fields::read_rewritten(since, paid_body, c);
+    }
+    if let Some(m) = &marked {
+        crate::fields::read_rewritten(since, printed, m);
     }
     let unpaid = program(unpaid_body)?;
     // Scoped wrong lowering (CR 702.148): the cleaved spell keeps its text.

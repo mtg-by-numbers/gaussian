@@ -1,8 +1,8 @@
 //! Pure game-state [`Cond`] evaluation over `&View` (`gx-core::replace::program_filter`; CR 614.1, 615.1, 611.3a).
 
 use super::{
-    compare, life, max_speed_holds, monarch_row, obj_matches, opponents, renowned_row, some_player,
-    tally,
+    blessed_row, compare, life, max_speed_holds, monarch_row, obj_matches, opponents, renowned_row,
+    some_player, tally,
 };
 use gx_prog::filter::FilterCx;
 use gx_prog::spell::{Cond, cond};
@@ -48,6 +48,7 @@ pub(crate) fn holds_view<G: EmitStore + ?Sized>(
         cond::LOWEST_LIFE => some_player::lowest_life(g, c),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
         cond::MONARCH => monarch_row(g, ctl),
+        cond::CITYS_BLESSING => blessed_row(g, ctl),
         cond::RENOWNED => renowned_row(g, source, c),
         cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
             gx_prog::spell::tally::assert_read(prog.tally_reads(), id);

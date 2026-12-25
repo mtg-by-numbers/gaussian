@@ -249,8 +249,12 @@ impl super::Mutation {
             Self::KwActHeard(m) => super::kw_act_heard::toggle(m),
             Self::RandomDiscard(m) => super::random_discard::toggle(m),
             Self::DiscardPicked(m) => Some(super::discard_picked::toggle(m)),
+            Self::RevealSet(m) => Some(super::reveal_set::toggle(m)),
             Self::DieRoll(m) => Some(super::die_roll::toggle(m)),
             Self::CombatLeaves(m) => Some(super::combat_leaves::toggle(m)),
+            Self::CrCompileDamagedObject(m) => {
+                Some(super::cr_compile_damaged_object::toggle(m))
+            }
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),
@@ -294,9 +298,15 @@ impl super::Mutation {
             Self::ThisWaySet(m) => Some(super::this_way_set::toggle(m)),
             Self::CardSetColours(m) => Some(super::card_set_colours::toggle(m)),
             Self::Empower(m) => Some(super::empower::toggle(m)),
+            Self::AdaptBolster(m) => Some(super::adapt_bolster::toggle(m)),
+            Self::AscendExploit(m) => Some(super::ascend_exploit::toggle(m)),
+            Self::Firebending(m) => Some(super::firebending::toggle(m)),
+            Self::Sunburst(m) => Some(super::sunburst::toggle(m)),
+            Self::CrCompileSuspect(m) => Some(super::cr_compile_suspect::toggle(m)),
             Self::RevealUntil(m) => Some(super::reveal_until::toggle(m)),
             Self::EarlierReads(m) => Some(super::earlier_reads::toggle(m)),
             Self::LookPlaces(m) => Some(super::look_places::toggle(m)),
+            Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }
@@ -305,6 +315,7 @@ impl super::Mutation {
     const fn loop_toggle(self) -> Option<&'static str> {
         match self {
             Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
+            Self::MovedPerPlayer(m) => Some(super::moved_per_player::toggle(m)),
             Self::EachObject(m) => Some(super::each_object::toggle(m)),
             Self::FirstWilling(m) => Some(super::first_willing::toggle(m)),
             _ => None,
@@ -359,7 +370,10 @@ impl super::Mutation {
             Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
-            Self::BoundCount(_) | Self::EachObject(_) | Self::FirstWilling(_) => self.loop_toggle(),
+            Self::BoundCount(_)
+            | Self::EachObject(_)
+            | Self::FirstWilling(_)
+            | Self::MovedPerPlayer(_) => self.loop_toggle(),
             Self::DredgeCompile(m) => Some(super::dredge_compile::toggle(m)),
             Self::SpliceCompile(m) => Some(super::splice_compile::toggle(m)),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
@@ -377,13 +391,12 @@ impl super::Mutation {
             // real card's activation condition (`gx-front::lower::lanes::m1_t2`).
             // A real card that copies a spell makes none (CR 707.10), as the card table's does.
             Self::Copies(super::copies::M::SpellCopyLost) => Some("spell-copy-lost"),
-            Self::Cr60(super::cr_60::M::RestrictionDropped) => Some("activation-restriction-dropped"),
+            Self::Cr60(m) => cr_60_toggle(m),
             // The activation cost reduction mutant (CR 601.2f, 118.7) drops a
             // real card's generic reduction modifier (`gx-front::lower::lanes::m1_t2`).
             Self::M1T2(super::m1_t2::M::ActivationReductionDropped) => {
                 Some("activation-reduction-dropped")
             }
-            Self::Cr60(super::cr_60::M::OncePerTurnDropped) => Some("once-per-turn-dropped"),
             // The rule-wide colour mutants (CR 105.2, 105.2c, 202.2) change the
             // colours the compiler gives a real face (`gx-compile::layout`), as
             // their row hook does for a card-table face.
@@ -391,11 +404,6 @@ impl super::Mutation {
                 Some("face-colours-dropped")
             }
             Self::Cr2Layers(super::cr2_layers::M::ColourlessIsWhite) => Some("colourless-is-white"),
-            Self::Cr60(super::cr_60::M::LoyaltyCostDropped) => Some("loyalty-cost-dropped"),
-            Self::Cr60(super::cr_60::M::LoyaltyRestrictionsDropped) => {
-                Some("loyalty-restrictions-dropped")
-            }
-            Self::Cr60(super::cr_60::M::LoyaltyNegativeFree) => Some("loyalty-negative-free"),
             Self::Cr2Pwbattle(super::cr2_pwbattle::M::NoLoyaltyEntry) => {
                 Some("printed-loyalty-dropped")
             }
@@ -442,5 +450,19 @@ impl super::Mutation {
             }
             _ => None,
         }
+    }
+}
+
+/// [`Mutation::rule_wide_toggle`] for the rule-wide activation and loyalty
+/// mutants (CR 602.1b, 602.5, 606.2 to 606.6).
+const fn cr_60_toggle(m: super::cr_60::M) -> Option<&'static str> {
+    use super::cr_60::M;
+    match m {
+        M::RestrictionDropped => Some("activation-restriction-dropped"),
+        M::OncePerTurnDropped => Some("once-per-turn-dropped"),
+        M::LoyaltyCostDropped => Some("loyalty-cost-dropped"),
+        M::LoyaltyRestrictionsDropped => Some("loyalty-restrictions-dropped"),
+        M::LoyaltyNegativeFree => Some("loyalty-negative-free"),
+        _ => None,
     }
 }

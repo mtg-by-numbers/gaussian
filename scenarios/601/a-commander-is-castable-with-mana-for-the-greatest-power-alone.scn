@@ -1,0 +1,33 @@
+# A real creature (Oracle id 826e6a6f-3b66-4225-87ee-04e345e047b3) adds {G} as often as the greatest
+# power among its player's creatures: two times, for its own. It is the only source, and it pays for a
+# real commander of {1}{G} (Oracle id c0d20e66-deb6-4a20-a2c1-8a79514e3792): the cast from the command
+# zone is offered, and paid (CR 601.2g, 605.3a, 605.3b, 903.8).
+scenario a-commander-is-castable-with-mana-for-the-greatest-power-alone
+cites 601.2g 605.3b
+source cr-rule 601.2g
+seats 4
+format commander
+tag cast mana oracle
+def "Stand-in Rider" oracle 826e6a6f-3b66-4225-87ee-04e345e047b3
+def "Stand-in Brawler" oracle c0d20e66-deb6-4a20-a2c1-8a79514e3792
+
+[setup]
+commander p1 "Stand-in Brawler" as @h0
+card p1 battlefield "Stand-in Rider" as @source
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+p1 activate @source
+
+[expect]
+zone @h0 stack
+pool p1 0

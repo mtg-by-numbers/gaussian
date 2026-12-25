@@ -28,6 +28,13 @@ DEV_DEPS = [
 # The deck lists `cmdr_set` embeds (Oracle ids only).
 TABLES = glob(["tables/*.ids.tsv", "tests/m1/*.ids.tsv"])
 
+# `gx-run`'s unit tests link some of these at run time.
+filegroup(
+    name = "m1_lists",
+    srcs = glob(["tests/m1/*.ids.tsv"]),
+    visibility = ["//crates/gx-run:__pkg__"],
+)
+
 rust_library(
     name = "gx_bench",
     srcs = glob(
@@ -201,6 +208,7 @@ gx_tests(
         "replay_game",
         "search_sim_cmdr",
         "search_tree",
+        "single_sources",
         "stall_repro",
         "standins",
         "suite",
@@ -294,6 +302,7 @@ gx_tests(
         "replay_game",
         "search_sim_cmdr",
         "search_tree",
+        "single_sources",
         "stall_repro",
         "standins",
         "suite",
@@ -363,6 +372,7 @@ gx_tests(
         "real_morph": ["tests/real_faces_support/mod.rs"],
         "real_split": ["tests/real_faces_support/mod.rs", "tests/pinned_cards/mod.rs"],
         "real_split_mechs": ["tests/real_faces_support/mod.rs"],
+        "single_sources": glob(["examples/offers/*.rs", "examples/monitors.rs"]),
         "stall_repro": glob(["examples/play/*.rs"]),
         "xengine_facts": [
             "examples/xengine/card_facts.rs",
@@ -378,6 +388,7 @@ gx_tests(
         "play_evidence": ["a", "b", "c", "d", "e"],
         "play_suites": ["a", "b", "c", "d", "e"],
         "real_commander": ["a", "b", "c"],
+        "single_sources": ["a", "b", "c", "d"],
         "standins": ["a", "b", "c", "d", "e", "f", "g"],
         "suite": ["a", "b", "c"],
     },

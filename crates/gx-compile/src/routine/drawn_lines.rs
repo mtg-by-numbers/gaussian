@@ -41,7 +41,7 @@ pub(super) fn reveal_line(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Res
     if let ObjSet::Zone {
         zone: gx_ir::filter::Zone::Hand,
         players: Some(gx_ir::filter::PlayerSet::One(_)),
-        filter: gx_ir::filter::Filter::Any,
+        filter: gx_ir::filter::Filter::Any | gx_ir::filter::Filter::Card,
     } = s
     {
         return super::each_obj(s, false, false, t, c, |o| {

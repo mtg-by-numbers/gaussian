@@ -1,0 +1,57 @@
+# CR 601.2a, 603.2, 108.3, 402.1: two triggered abilities controlled by p1 test
+# whether any cast spell came from its caster's hand (`cast-from eq 258`) or
+# anywhere other than its caster's hand (`cast-from ne 258`). When p2 casts a
+# card p2 owns from p2's hand, the caster owns the card (even though p1 controls
+# the triggers), so the positive trigger fires and the negated one stays quiet.
+# When p2 then casts a copy from p2's graveyard via flashback, only the negated
+# trigger fires.
+scenario an-opponent-cast-from-their-hand-trigger-checks-caster-ownership
+cites 601.2a
+source cr-rule 601.2a
+seats 2
+format duel
+tag trigger cast zone hand flashback
+def "Hand Listener" artifact triggered opponent-casts "GAIN_LIFE ctx.controller, #1; RET" intervening cast-from eq 258
+def "Outside Listener" artifact triggered opponent-casts "GAIN_LIFE ctx.controller, #10; RET" intervening cast-from ne 258
+def "Brisk Note" sorcery cost {1}{U} alt-cost "{2}{U}" does "DRAW ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Hand Listener" as @hand_watch
+card p1 battlefield "Outside Listener" as @out_watch
+card p2 hand "Brisk Note" as @hand_spell
+card p2 graveyard "Brisk Note" as @yard_spell
+mana p2 {3}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @hand_spell
+
+[expect]
+zone @hand_spell stack
+events TriggerPend 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+life p1 21
+
+[actions]
+p2 pass
+p1 pass
+p2 cast @yard_spell as flashback
+
+[expect]
+zone @yard_spell stack
+events TriggerPend 2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+life p1 31

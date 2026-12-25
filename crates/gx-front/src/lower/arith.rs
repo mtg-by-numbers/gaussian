@@ -5,6 +5,7 @@
 //! | `Multiply`, `Add`, `Subtract` | `Expr::Mul`, `Add`, `Sub` over two numbers | 107.1 |
 //! | `Divide` | `Expr::Div`, `Rounding::Up` or `Down` (none given: down) | 107.1a |
 //! | `Aggregate` of `Maximum` or `Sum` | `Expr::Most`, `Sum` over a set of a power, toughness or mana value | 208.1, 202.3 |
+//! | `Aggregate` of `Minimum` | `Expr::Least` over battlefield permanents, the same characteristics | 208.1, 202.3 |
 //! | `CountPlayers` of all players or the opponents of you | `Expr::Players` | 102.1 |
 //! | `PlayerNumber` `Life` of a player the lowering names | `Expr::Life` | 119.1 |
 //! | `CountPlayers` of `OpponentsAttackedBy` the ability's controller, `ThisTurn` | `Expr::OpponentsAttacked` | 508.6, 500.4 |
@@ -53,6 +54,7 @@ pub const KINDS: &[&str] = &[
     "Expr::Aggregate",
     "Aggregation::Maximum",
     "Aggregation::Sum",
+    "Aggregation::Minimum",
     "Expr::CountPlayers",
     "PlayerSet::OpponentsAttackedBy",
     "Expr::PlayerNumber",
@@ -224,7 +226,7 @@ fn divide(a: &Value) -> Result<Expr, Refusal> {
     Ok(Expr::Div(n, d, round))
 }
 
-/// `Aggregate`: the greatest or the total of a characteristic over a set;
+/// `Aggregate`: the greatest, the least or the total of a characteristic over a set;
 /// any other aggregation or property gives `None`.
 fn aggregate(a: &Value) -> Option<Result<Expr, Refusal>> {
     let p = match a.get("property").and_then(Value::str)? {
@@ -233,18 +235,13 @@ fn aggregate(a: &Value) -> Option<Result<Expr, Refusal>> {
         "ManaValue" => Prop::ManaValue,
         _ => return None,
     };
-    let most = match a.get("aggregation").and_then(Value::str)? {
-        "Maximum" => true,
-        "Sum" => false,
+    let of: fn(Prop, ObjSet) -> Expr = match a.get("aggregation").and_then(Value::str)? {
+        "Maximum" => Expr::Most,
+        "Minimum" => Expr::Least,
+        "Sum" => Expr::Sum,
         _ => return None,
     };
-    Some(set(a.get("objects").unwrap_or(&Value::Null)).map(|s| {
-        if most {
-            Expr::Most(p, s)
-        } else {
-            Expr::Sum(p, s)
-        }
-    }))
+    Some(set(a.get("objects").unwrap_or(&Value::Null)).map(|s| of(p, s)))
 }
 
 /// `Maximum` of two `Aggregate(Maximum, P, set)` expressions of the same

@@ -22,23 +22,15 @@ use super::{canon_chars, is_object_move, slot_kicks};
 use crate::act::ActError;
 use crate::replace::ReplError;
 
-/// Maximum event-group member snapshots captured in one batch; past this is a
-/// capacity stall ([`ReplError::Staging`]), never a silent drop.
+/// Maximum event-group members captured in one batch, each once however many triggers wait for it; past
+/// this is a capacity stall ([`ReplError::Staging`]), never a silent drop.
 pub(super) const MAX_GROUP_SNAPS: usize = 64;
 
-/// Holder of an event-group `targets` run awaiting a `GroupLki` capture.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum GroupHolder {
-    Pending(u16),
-    Stack(u32),
-}
-
-/// One departing live event-group member paired with its holder and staged
-/// `Lki` image words (CR 608.2h; the words carry its facts word with it,
-/// D-ARCH1).
+/// One departing live event-group member and its staged `Lki` image words
+/// (CR 608.2h; the words carry its facts word with it, D-ARCH1). [`emit_group_snaps`]
+/// finds the triggers that wait for it.
 #[derive(Clone, Copy)]
 pub(in crate::act) struct GroupSnap {
-    holder: GroupHolder,
     old: u32,
     lki_words: LkiWords,
     /// Whether the words carry the member's facts word (D-ARCH1).
@@ -50,7 +42,6 @@ pub(in crate::act) struct GroupSnap {
 
 impl GroupSnap {
     pub(super) const ZERO: Self = Self {
-        holder: GroupHolder::Pending(0),
         old: 0,
         lki_words: [0; TRIG_LKI_WORDS + gx_state::facts::WORDS],
         facts: false,
@@ -178,36 +169,25 @@ pub(super) fn pack_group_lki(
     (words, facts != 0)
 }
 
-fn push_snap(
-    out: &mut [GroupSnap; MAX_GROUP_SNAPS],
-    n: &mut usize,
-    holder: GroupHolder,
-    old: u32,
-    lki_words: LkiWords,
-    facts: bool,
-    spell: bool,
-) -> Result<(), ReplError> {
-    if out
-        .get(..*n)
-        .is_some_and(|s| s.iter().any(|x| x.holder == holder && x.old == old))
-    {
-        return Ok(());
-    }
-    let dst = out.get_mut(*n).ok_or(ReplError::Staging)?;
-    *dst = GroupSnap {
-        holder,
-        old,
-        lki_words,
-        facts,
-        spell,
-    };
-    *n += 1;
-    Ok(())
+/// Whether the group at `group_at` of a trigger, or none, holds the live object `obj`.
+fn waits_for(targets: &[ObjRef], group_at: Option<u16>, obj: ObjRef) -> bool {
+    group_at.is_some_and(|at| group_has_live(targets, at, obj))
 }
 
-/// Appends `GroupSnap` entries for every pending trigger and stack triggered
-/// ability whose event group contains live moving object `ev.a`. Past
-/// `MAX_GROUP_SNAPS` returns `Err(ReplError::Staging)`.
+/// The group of the used pending row `row`, if it has one.
+fn pending_group<B: ?Sized>(r: &Regions<'_, B>, row: usize) -> Option<u16> {
+    let at = r.pending.get(row)?.group_at;
+    (at != 0).then_some(at)
+}
+
+/// The group of the ability in stack slot `slot`, if it has one.
+fn stack_group<B: ?Sized>(r: &Regions<'_, B>, slot: u16) -> Option<u16> {
+    ability_group(r.slots, r.choices, usize::from(slot)).map(|(at, _)| at)
+}
+
+/// Appends one `GroupSnap` for live moving object `ev.a` when the event group of a pending trigger or
+/// of a triggered ability on the stack holds it. Past `MAX_GROUP_SNAPS` objects returns
+/// `Err(ReplError::Staging)`.
 pub(super) fn record_group<B: ?Sized>(
     r: &Regions<'_, B>,
     stack: &[u16],
@@ -218,65 +198,32 @@ pub(super) fn record_group<B: ?Sized>(
     n: &mut usize,
 ) -> Result<(), ReplError> {
     let obj = ObjRef::from_u32(ev.a);
-    // A spell on the stack, in a program that copies one: one test, no walk.
-    let spell = copies_spells && p.slot.stack_source == 0 && p.slot.zone == zone::stack(r.n);
-    let mut packed: Option<(LkiWords, bool)> = None;
-    let mut get_words =
-        || *packed.get_or_insert_with(|| pack_group_lki(ev, p.slot, p.raw, p.host, p.ctl, p.facts));
-
-    if pending_any {
-        for row in used_pending(r.pending_free, r.pending.len()) {
-            if r.pending
-                .get(row)
-                .is_some_and(|p| p.group_at != 0 && group_has_live(r.targets, p.group_at, obj))
-            {
-                let (words, facts) = get_words();
-                push_snap(
-                    out,
-                    n,
-                    GroupHolder::Pending(row as u16),
-                    ev.a,
-                    words,
-                    facts,
-                    spell,
-                )?;
-            }
-        }
+    let pends = pending_any
+        && used_pending(r.pending_free, r.pending.len())
+            .any(|row| waits_for(r.targets, pending_group(r, row), obj));
+    if !pends && !(stack.iter()).any(|&slot| waits_for(r.targets, stack_group(r, slot), obj)) {
+        return Ok(());
     }
-    for &ab_slot in stack {
-        let si = usize::from(ab_slot);
-        let Some((group_at, _)) = ability_group(r.slots, r.choices, si) else {
-            continue;
-        };
-        if !group_has_live(r.targets, group_at, obj) {
-            continue;
-        }
-        let Some(ab) = r.slots.get(si) else {
-            continue;
-        };
-        let stack_obj = ObjRef {
-            slot: ab_slot,
-            incarnation: ab.incarnation,
-        }
-        .to_u32();
-        let (words, facts) = get_words();
-        push_snap(
-            out,
-            n,
-            GroupHolder::Stack(stack_obj),
-            ev.a,
-            words,
-            facts,
-            spell,
-        )?;
+    if out.iter().take(*n).any(|x| x.old == ev.a) {
+        return Ok(());
     }
+    let (lki_words, facts) = pack_group_lki(ev, p.slot, p.raw, p.host, p.ctl, p.facts);
+    *out.get_mut(*n).ok_or(ReplError::Staging)? = GroupSnap {
+        old: ev.a,
+        lki_words,
+        facts,
+        // A spell on the stack, in a program that copies one: one test, no walk.
+        spell: copies_spells && p.slot.stack_source == 0 && p.slot.zone == zone::stack(r.n),
+    };
+    *n += 1;
     Ok(())
 }
 
-/// Emits `GroupLki` for every captured event-group snapshot inside the batch's
-/// undo guard, after `snaps.stack` (a stack ability's source row and its group
+/// Emits `GroupLki` for every captured event-group member and each trigger whose group holds it, the
+/// pending ones first, inside the batch's undo guard, after `snaps.stack` (a stack ability's source row and its group
 /// word are separate storage, so the order only keeps the two event runs alike)
-/// and before the batch's `ZoneMove` rows run.
+/// and before the batch's `ZoneMove` rows run. An event takes the member out of one group only and moves
+/// nothing, so the triggers are read again for each.
 pub(super) fn emit_group_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -285,22 +232,44 @@ pub(super) fn emit_group_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?
     batch: u16,
 ) -> Result<(), ActError> {
     for gs in groups {
-        let cause = match gs.holder {
-            GroupHolder::Pending(_) => group_lki_cause::PENDING,
-            GroupHolder::Stack(_) => group_lki_cause::STACK,
-        } | if gs.facts { group_lki_cause::FACTS } else { 0 }
+        let obj = ObjRef::from_u32(gs.old);
+        let cause = if gs.facts { group_lki_cause::FACTS } else { 0 }
             | if gs.spell { group_lki_cause::SPELL } else { 0 };
-        let ev = match gs.holder {
-            GroupHolder::Pending(row) => Event::new(K::GroupLki, batch)
-                .with_cause(cause)
-                .with_c(u32::from(row)),
-            GroupHolder::Stack(stack_obj) => Event::new(K::GroupLki, batch)
-                .with_cause(cause)
-                .with_b(stack_obj),
-        };
         let n = TRIG_LKI_WORDS + if gs.facts { gx_state::facts::WORDS } else { 0 };
         let words = gs.lki_words.get(..n).unwrap_or(&gs.lki_words);
-        emit::<J, L, G>(g, d, log, &ev, words).map_err(|err| ActError::Emit { row: 0, err })?;
+        // Engine point (CR 603.2c, 608.2h): wrong, only the first trigger that waits is told.
+        let one = gx_state::mutant::on("leaving-member-told-to-one-trigger");
+        let mut told = false;
+        let mut from = 0;
+        loop {
+            let r = g.regions();
+            let row = used_pending(r.pending_free, r.pending.len())
+                .find(|&row| row >= from && waits_for(r.targets, pending_group(&r, row), obj));
+            let Some(row) = row.filter(|_| !(one && told)) else {
+                break;
+            };
+            let ev = Event::new(K::GroupLki, batch)
+                .with_cause(group_lki_cause::PENDING | cause)
+                .with_c(row as u32);
+            emit::<J, L, G>(g, d, log, &ev, words).map_err(|err| ActError::Emit { row: 0, err })?;
+            (told, from) = (true, row + 1);
+        }
+        let mut from = 0;
+        loop {
+            let r = g.regions();
+            let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+            let mut rest = stack.iter().enumerate().skip(from);
+            let next = rest.find(|&(_, &slot)| waits_for(r.targets, stack_group(&r, slot), obj));
+            let Some((k, &slot)) = next.filter(|_| !(one && told)) else {
+                break;
+            };
+            let incarnation = r.slots.get(usize::from(slot)).map_or(0, |s| s.incarnation);
+            let ev = Event::new(K::GroupLki, batch)
+                .with_cause(group_lki_cause::STACK | cause)
+                .with_b(ObjRef { slot, incarnation }.to_u32());
+            emit::<J, L, G>(g, d, log, &ev, words).map_err(|err| ActError::Emit { row: 0, err })?;
+            (told, from) = (true, k + 1);
+        }
     }
     Ok(())
 }

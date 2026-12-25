@@ -373,6 +373,38 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     pf::test(&t.filter, &c, &cx)
 }
 
+/// Whether the source of the damage `ev` passes `f`, for a row about the object the
+/// damage was dealt to (CR 603.2, 120.3): read as the damage is dealt, or as it last
+/// existed once it left its zone (CR 113.7a, 608.2h).
+#[cold]
+#[inline(never)]
+pub(super) fn source_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    (f, cx): (&pf::Filter, &FilterCx),
+    ev: &Event,
+) -> bool {
+    // Engine points (CR 603.2): the source is not tested, or the damaged object is.
+    if ev.kind != K::DamageDealt as u8 || gx_state::mutant::on("damage-pair-source-ignored") {
+        return ev.kind == K::DamageDealt as u8;
+    }
+    let obj = if gx_state::mutant::on("damage-pair-reads-recipient") {
+        ev.b
+    } else {
+        ev.a
+    };
+    let si = slot_of(g, obj);
+    let Some(ch) = si
+        .and_then(|si| chars::get(v, si))
+        .or_else(|| crate::act::held_lki(g, None, obj))
+    else {
+        return false;
+    };
+    source_candidate(g, prog, (f, &ch), (v, si, obj), cx.controller)
+        .is_some_and(|c| pf::test(f, &c, cx))
+}
+
 /// Engine points (CR 700.9, 303.4): the source's attachment state is read from
 /// every object's attachments, or an Aura of any controller makes it modified.
 #[cold]
@@ -404,7 +436,7 @@ fn wrong_worn<B: ?Sized>(
 /// state-based actions, so a live source still has its counters and attachments
 /// (CR 122.1, 700.9). A departed source keeps neither (its last-known row holds no
 /// attachments yet): a row that asks for them is not answered, never guessed.
-fn source_candidate<G: EmitStore + Source + ?Sized>(
+fn source_candidate<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     (f, ch): (&pf::Filter, &gx_state::store::d06_layers::ChEntry),

@@ -1,0 +1,57 @@
+# Four seats. A real creature (Oracle id b265ac18-3923-46ba-b7b6-4190855815e1)
+# attacks and each player reveals their top card. Two of the four are not lands, so each
+# attacking creature of its controller gets +2/+2, and one that stayed home gets nothing.
+# The lands are not counted (CR 608.2c).
+scenario a-real-attack-pumps-attackers-for-each-nonland-top-card
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag multiplayer oracle reveal library trigger attack
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Elder" oracle b265ac18-3923-46ba-b7b6-4190855815e1
+
+[setup]
+card p1 battlefield "Stand-in Elder" as @x
+card p1 battlefield "Moss Bear" as @k
+card p1 battlefield "Moss Bear" as @n
+card p1 library "Pale Field" as @a
+card p1 library "Blue Shore" as @m
+card p1 library "Filler Card" x 6
+card p2 library "Moss Bear" as @b
+card p2 library "Filler Card" x 6
+card p3 library "Sudden End" as @c
+card p3 library "Filler Card" x 6
+card p4 library "Red Peak" as @d
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack @k p3
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Reveal 4
+power @k 4
+toughness @k 4
+power @n 2
+zone @a hand
+zone @b hand
