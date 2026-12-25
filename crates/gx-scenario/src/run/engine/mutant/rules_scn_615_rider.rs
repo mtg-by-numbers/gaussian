@@ -16,6 +16,9 @@ group! {
     /// The gain goes to the first seat, not the shield's controller (wrong,
     /// CR 615.5, 109.5).
     RiderLifeToFirstSeat,
+    /// The rider counts what the shield prevented of the first source only, where two deal damage at once (wrong,
+    /// CR 615.5, 615.7).
+    SharedShieldGainsOnce,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -23,6 +26,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PreventionRiderSkipped, "prevention-rider-skipped"),
     (M::PreventionRiderReadsEvent, "prevention-rider-reads-event"),
     (M::RiderLifeToFirstSeat, "prevention-rider-first-seat"),
+    (M::SharedShieldGainsOnce, "shared-shield-gains-once"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -50,6 +54,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["615.5"],
         &["a-prevention-rider-life-goes-to-a-caster-in-the-third-seat"],
     ),
+    (
+        M::SharedShieldGainsOnce,
+        &["615.5"],
+        &[
+            "a-real-prevention-gives-the-life-for-two-attackers-at-once",
+            "a-shield-used-on-two-sources-gains-life-once-for-both",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -57,4 +69,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PreventionRiderSkipped, "gx-core::replace"),
     (M::PreventionRiderReadsEvent, "gx-core::replace"),
     (M::RiderLifeToFirstSeat, "gx-core::replace"),
+    (M::SharedShieldGainsOnce, "gx-core::replace"),
 ];

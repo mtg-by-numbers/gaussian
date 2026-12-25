@@ -1,0 +1,40 @@
+# Real cards. p1 has all damage by creatures prevented this turn and gains life equal to the
+# damage prevented. Two creatures attack p2 and are not blocked: 2 damage each is prevented at the
+# same time, so p1 gains 4 life, not 2 (CR 615.5). It is one gain, for the damage of both.
+scenario a-real-prevention-gives-the-life-for-two-attackers-at-once
+cites 615.5
+source cr-rule 615.5
+seats 2
+format duel
+tag replace damage combat oracle
+def "Spirit Chant" oracle e245a736-5f65-4159-8e39-e279e1f8794f
+def "Red Two" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+def "Green Two" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Spirit Chant" as @chant
+card p1 battlefield "Red Two" as @red
+card p1 battlefield "Green Two" as @green
+mana p1 {6}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 cast @chant
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 attack @red p2
+p1 attack @green p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 24
+life p2 20
+events ShieldUse 2
+events GainLife 1

@@ -502,8 +502,11 @@ answer is listed only when a legal end follows it: no damage is left that a shie
 with something left could prevent, and a shield prevents less of a source than it
 could only when the rest of it is used up on other sources. This is a matching of
 shields to damage rows and not a sum, since a shield may apply to some of the
-sources only. What earlier answers promised is read from the staged rows and their
-applied sets, and nothing is stored for it. Another effect that changes a row's amount counts
+sources only. What earlier answers promised is read from the staged rows, and nothing is
+stored for it: a shield that applies to an earlier row which still deals damage must be used up,
+unless it moved that damage there (614.5, 614.9; the moved row stands right behind its use).
+A frame keeps the applied sets from the open row on only, so one promise is lost at a question
+on a later row: that of a shield used in part on damage another shield then prevented. Another effect that changes a row's amount counts
 in the order that leaves the most to choose (CR 616.1), and it is not offered where it would break a
 promise. For a "next time" (`ONCE`) shield, the legal list offers plain apply
 and, where a legal end follows, decline (`DECLINE | i`), the decline being the one answer a non-optional
@@ -514,7 +517,10 @@ strictly ascending canonical order; `use_shield` then prevents `a` on that row
 and stages `ShieldUse` for `a`, leaving `left - a` for later rows. A shield with
 no other answer than all it can lists the plain code. Nothing is asked when one answer
 is left in all, or when the candidates are equal plain shields that each apply for as much as
-they can; two shields that differ, or one with a further effect (CR 615.5), stay a choice. A
+they can; two shields that differ, or one with a further effect (CR 615.5), stay a choice. The life
+of such an effect is one gain for all the damage its shield prevents of the batch
+(`replace::rider::shield_gain`): its row stands behind the last damage the shield can still be used
+on, so an effect on the gain meets the whole of it, once (614.5). A
 contest weighs the shields and the later damage that are linked to the open row: a shield applies
 to both, directly or through other rows. Shields of other permanents have no part in it. It
 holds 32 shields and 32 kinds of damage rows (`replace::matching`): a kind is the set of shields that
@@ -674,7 +680,12 @@ has another rider (615.5), and a shield counter's prevention removes the counter
 (122.1c). The row is probed and those entries are the
 candidates of the 616.1 choice, asked of the damaged object's controller.
 Applying one does its work and protection then prevents what is left;
-declining one is protection first, so nothing of it happens (no split amount).
+declining one is protection first, so nothing of it happens. A shield with an amount and a
+further effect (615.5), or one that moves the damage (614.9), also lists the parts of the amount
+(615.7), behind the other codes so that these keep their index in a save or a recording, when the rest is sure to be used up on damage of other sources that neither protection nor
+another shield prevents. Splits that need such damage are not listed: no frame records that a shield
+was used in part on damage that protection then removed. A plain shield lists no parts, since they
+change nothing.
 A plain prevention is not asked about, static or a shield for all of the damage that is not "next time":
 either order leaves no damage. Such a shield applies unasked, so its use is heard
 as a prevention (CR 615.13). The order can still matter to such a trigger, which hears one application

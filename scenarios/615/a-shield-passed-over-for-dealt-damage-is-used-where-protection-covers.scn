@@ -1,0 +1,70 @@
+# Real cards. p1's creature is blocked by a red and a green creature, which deal 2 each at
+# once. p1 has given it protection from green and a shield for the next 2 damage. p1 passes
+# the shield over for the red damage, which is dealt. The shield then has to prevent the
+# green damage, before protection does (CR 615.7, 616.1): it can't be passed over again.
+scenario a-shield-passed-over-for-dealt-damage-is-used-where-protection-covers
+cites 615.7 702.16e
+source cr-rule 615.7
+seats 2
+format duel
+tag replace damage combat keyword oracle
+def "Slug" oracle 1b0b5264-2810-4ac5-8b2e-8abbf4016287
+def "Red Two" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+def "Green Two" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Shield" oracle d7b5fb4b-8f3c-4143-9fb0-2e2544612528
+def "Protection Spell" oracle 48e603a2-b965-4fbc-ad57-4388bce5ac8b
+def "Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Slug" as @slug
+card p2 battlefield "Red Two" as @red
+card p2 battlefield "Green Two" as @green
+card p1 hand "Shield" as @shield
+card p1 hand "Protection Spell" as @protect
+card p1 battlefield "Land" as @w1
+card p1 battlefield "Land" as @w2
+card p1 battlefield "Land" as @w3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @slug p2
+p1 pass
+p2 pass
+p2 block @red @slug
+p2 block @green @slug
+p1 cast @shield target @slug pay @w1 pay @w2
+p1 pass
+p2 pass
+p1 cast @protect target @slug pay @w3
+p1 pass
+p2 pass
+# Green.
+p1 choose 4
+p1 choose done
+p1 pass
+p2 pass
+# The attacker's own damage: all to one blocker.
+p1 choose 2
+
+# 32768 passes over the shield, 0 uses it.
+[expect]
+decision p1 choose
+offered amount 32768
+
+[actions]
+p1 choose 32768
+
+[expect]
+decision p1 choose
+not-offered amount 32768
+
+[actions]
+p1 choose 0
+
+[expect]
+damage @slug 2
+events ShieldUse 1

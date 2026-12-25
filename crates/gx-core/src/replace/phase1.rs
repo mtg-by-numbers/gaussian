@@ -335,6 +335,12 @@ fn protected<G: EmitStore + Source + ?Sized>(
             decider,
         }));
     };
+    // Engine point (CR 615.7, 616.1): wrong, the shield takes all it can whatever the answer.
+    let c = if gx_state::mutant::on("protected-shield-part-ignored") {
+        Chosen { amount: 0, ..c }
+    } else {
+        c
+    };
     let r = &mut Reads {
         g: &mut *g,
         prog: pcx.prog,

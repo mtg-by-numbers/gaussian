@@ -23,7 +23,7 @@ pub(super) fn unpreventable(ev: Option<&Event>) -> bool {
 
 /// The amount `ShieldUse` rows already staged in `rows` take from shield
 /// row `k` (CR 615.7: one shield spread over a batch).
-fn staged_use(rows: &[Event], k: u16) -> u32 {
+pub(super) fn staged_use(rows: &[Event], k: u16) -> u32 {
     rows.iter()
         .filter(|r| r.event_kind() == Some(K::ShieldUse) && r.c() == u32::from(k))
         .map(|r| r.b)
@@ -61,12 +61,20 @@ pub(super) fn shield_once<G: Source + ?Sized>(g: &G, e: &ReplEntry) -> bool {
 /// and a "next time" shield serves only the source event that used it first
 /// (CR 615.8): every row of that source goes on being served before it
 /// ends, rows of another source are not (07 "Shields"). Not a shield: true.
+// Asked of every candidate of every row: only a shield's costs a call.
+#[inline(always)]
 pub(super) fn shield_serves<G: Source + ?Sized>(
     g: &G,
     e: &ReplEntry,
     staged: &[Event],
     ev: &Event,
 ) -> bool {
+    e.shield == NIL || serves(g, e, staged, ev)
+}
+
+/// [`shield_serves`] for an entry with a shield.
+#[inline(never)]
+fn serves<G: Source + ?Sized>(g: &G, e: &ReplEntry, staged: &[Event], ev: &Event) -> bool {
     if shield_left(g, e, staged) == Some(0) {
         return false;
     }
@@ -250,6 +258,7 @@ pub(crate) fn shield_answer_ok<G: EmitStore + Source + ?Sized>(
         Apply::No => false,
         Apply::Full => c.amount == 0,
         Apply::Split(lo, hi) => (lo..=hi).contains(&c.amount),
+        Apply::Parts(lo, hi) => c.amount == 0 || (lo..=hi).contains(&c.amount),
     }
 }
 
