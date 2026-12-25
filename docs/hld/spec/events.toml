@@ -572,8 +572,8 @@ ordinal = 62
 name = "Act"
 group = "history"
 writes = ["HISTORY"]
-payload = [{ operand = "cause", width = 8, means = "action id" }, { operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "second obj" }]
-names = "notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens), `Scried` (701.22d), `Surveiled` (701.25d), `Explored` (701.44b), `Amassed` (701.47b): heard even when the action could do nothing"
+payload = [{ operand = "cause", width = 8, means = "action id" }, { operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "second obj or a number" }, { operand = "c", width = 24, means = "a number" }]
+names = "notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens), `Scried` (701.22d), `Surveiled` (701.25d), `Explored` (701.44b), `Amassed` (701.47b): heard even when the action could do nothing; `DamagePrevented` (615.13): `a` the source, `b` the amount, `c` which prevention of the batch, written only when an ability hears it"
 
 [[kind]]
 ordinal = 63

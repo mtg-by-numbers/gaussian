@@ -52,6 +52,7 @@ pub const M2: u64 = 0xD6E8_FEB8_6659_FD93;
 
 /// Folds one 16-byte row into the running chain hash `h` (`gxchain64` v1;
 /// the full definition and golden vectors are in the crate doc).
+#[inline]
 pub const fn step(h: u64, row: &Row) -> u64 {
     let w0 = u64::from_le_bytes([
         row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7],
@@ -148,12 +149,14 @@ impl FullRing {
     }
 
     /// Appends one event and folds it into the chain hash; allocates nothing.
+    #[inline]
     pub fn append(&mut self, ev: &Event) {
         self.append_row(&ev.to_bytes());
     }
 
     /// Appends one row as [`FullRing::append`] does. A full ring overwrites
     /// its oldest row; there is no capacity stall.
+    #[inline]
     pub fn append_row(&mut self, row: &Row) {
         self.rows[(self.tail & MASK) as usize] = *row;
         self.tail += 1;
@@ -266,6 +269,7 @@ impl FullRing {
 
 /// `emit` under the `Full` journal mode appends through this (03 "Undo marks").
 impl gx_state::journal::FullLog for FullRing {
+    #[inline]
     fn append(&mut self, ev: &Event) {
         FullRing::append(self, ev)
     }

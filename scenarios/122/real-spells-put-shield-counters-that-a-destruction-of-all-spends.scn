@@ -1,0 +1,81 @@
+# Four seats. A real instant (Oracle id 34f0beae-a8e2-4474-9f7f-4735d3f26863) puts a shield counter on one
+# creature and lets p1 look at a card, and another (Oracle id 1380f0cc-e875-46ec-a802-c6684bf3965c) on each of
+# up to three. A real sorcery then destroys every creature: each one with a counter loses it and
+# stays (CR 122.1c), the one without is put into the graveyard.
+scenario real-spells-put-shield-counters-that-a-destruction-of-all-spends
+cites 122.1c
+source cr-rule 122.1c
+seats 4
+format commander
+tag replacement cast target counters oracle multiplayer
+def "Safe Boon" oracle 34f0beae-a8e2-4474-9f7f-4735d3f26863
+def "Wide Ward" oracle 1380f0cc-e875-46ec-a802-c6684bf3965c
+def "Last Dawn" oracle d057289d-5e28-43d5-8ff3-4a1bc723477d
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Tall Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 hand "Safe Boon" as @boon
+card p1 hand "Wide Ward" as @ward
+card p1 hand "Last Dawn" as @dawn
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Dusk Rat" as @rat
+card p2 battlefield "Tall Runner" as @runner
+card p2 battlefield "Plain Bear" as @theirs
+mana p1 {W}{1}{W}{2}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @boon target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bear shield 1
+decision p1 choose
+
+[actions]
+p1 choose done
+p1 cast @ward
+
+[expect]
+offered choose done
+
+[actions]
+p1 choose target @rat
+p1 choose target @runner
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @rat shield 1
+counter @runner shield 1
+counter @bear shield 1
+counter @theirs shield 0
+
+[actions]
+p1 cast @dawn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+zone @rat battlefield
+zone @runner battlefield
+zone @theirs graveyard
+counter @bear shield 0
+counter @rat shield 0
+counter @runner shield 0

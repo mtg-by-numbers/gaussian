@@ -7,7 +7,8 @@
 //! out a source that the cost cannot do without. It does not see that two creatures it can each do
 //! without make the mana together, nor that another source sacrifices or taps the one that is left.
 //! So a yes of the count is put to the payment judge, and its certain no takes the activation off
-//! the list. Where the judge does not know, the count stands.
+//! the list. Where the judge does not know, the count stands; but an ability that taps its own source
+//! and then gives it up ([`costs::spent`]) is listed on its certain yes alone.
 
 use gx_prog::spell::{Ability, Leg, Pips, leg};
 use gx_prog::spell_legs;
@@ -47,16 +48,26 @@ fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     walked: (&Met, Option<&Lost>),
     ok: bool,
 ) -> Result<bool, StepError> {
-    // Engine point (CR 118.3): wrong, what the cost taps is counted as mana too.
-    if !ok
-        || gx_state::mutant::on("act-tap-leg-unreserved")
-        || spare(cx, (seat, slot, ab), total, walked)?
-    {
-        return Ok(ok);
+    if !ok {
+        return Ok(false);
     }
-    let who: costs::Who = (seat, slot, costs::removes_self(ab), None, None);
+    let no_me = costs::spent(cx, (seat, slot), ab);
+    // The source is what the cost taps and then gives up: only a sure yes lists that.
+    let alone = !no_me && costs::removes_self(ab);
+    // Engine point (CR 118.3): wrong, what the cost taps is counted as mana too.
+    if !alone
+        && (gx_state::mutant::on("act-tap-leg-unreserved")
+            || spare(cx, (seat, slot, ab), total, walked)?)
+    {
+        return Ok(true);
+    }
+    let who: costs::Who = (seat, slot, no_me, None, None);
     let said = before(cx, who, ab, (*total, admit)).map(|a| a.says(&Change::default()));
-    Ok(!matches!(said, Ok(Answer::No)))
+    Ok(match said {
+        Ok(Answer::Yes) => true,
+        Ok(Answer::No) => false,
+        _ => !alone,
+    })
 }
 
 /// The permanents a mana ability takes at the most for [`spare`] to count on more than that.
@@ -80,7 +91,8 @@ fn spare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(true);
     }
     cx.pull(gx_view::derive::ViewId::Chars)?;
-    let who: costs::Who = (seat, slot, costs::removes_self(ab) || ab.tap, None, None);
+    let no_me = costs::spent(cx, (seat, slot), ab) || ab.tap;
+    let who: costs::Who = (seat, slot, no_me, None, None);
     let units: u32 = total.iter().map(|&p| u32::from(p)).sum();
     let (mut left, mut all) = (u32::from(l.n), 0u32);
     // More than this many are not counted: enough where each unit takes up to [`FEW`].

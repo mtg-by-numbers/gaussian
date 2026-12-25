@@ -228,6 +228,9 @@ macro_rules! forward_program {
         fn run_word(&$s, routine: u16) -> u8 {
             $inner.run_word(routine)
         }
+        fn prints_zero_mana(&$s, routine: u16) -> bool {
+            $inner.prints_zero_mana(routine)
+        }
         fn has_run_words(&$s) -> bool {
             $inner.has_run_words()
         }
@@ -623,6 +626,9 @@ macro_rules! forward_program {
         }
         fn has_crimes(&$s) -> bool {
             $inner.has_crimes()
+        }
+        fn has_prevented_trigger(&$s) -> bool {
+            $inner.has_prevented_trigger()
         }
         fn has_mutate(&$s) -> bool {
             $inner.has_mutate()

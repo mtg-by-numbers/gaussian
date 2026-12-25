@@ -30,6 +30,9 @@ group! {
     /// An activation whose cost is `{0}`, printed or reduced to it, is paid with no
     /// chance to use mana abilities (CR 118.5, 602.2b, 601.2g).
     ZeroCostSkipsActivationWindow,
+    /// An activation that pays `{0}` beside another part of its cost asks for no mana ability
+    /// (wrong, CR 118.5, 601.2g, 602.2b).
+    ZeroManaBesidePartsSkipsWindow,
     /// A cast that pays no mana asks for mana abilities (CR 601.2g).
     WindowWithNoManaInTheCost,
     /// The listing counts a creature a required additional sacrifice needs
@@ -70,6 +73,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::ZeroCostSkipsActivationWindow,
         "zero-cost-skips-activation-window",
+    ),
+    (
+        M::ZeroManaBesidePartsSkipsWindow,
+        "zero-mana-beside-parts-skips-window",
     ),
     (
         M::WindowWithNoManaInTheCost,
@@ -142,6 +149,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::ZeroManaBesidePartsSkipsWindow,
+        &["602.2b", "601.2g"],
+        &[
+            "mana-abilities-may-be-used-while-paying-zero-beside-an-exiled-card",
+            "mana-abilities-may-be-used-while-paying-a-mana-cost-of-zero-for-an-ability",
+        ],
+    ),
+    (
         M::WindowWithNoManaInTheCost,
         &["601.2g"],
         &["a-cast-that-pays-no-mana-asks-for-no-mana-ability"],
@@ -200,6 +215,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::ZeroCostSkipsActivationWindow,
+        "gx-core::control::activate::stages",
+    ),
+    (
+        M::ZeroManaBesidePartsSkipsWindow,
         "gx-core::control::activate::stages",
     ),
     (

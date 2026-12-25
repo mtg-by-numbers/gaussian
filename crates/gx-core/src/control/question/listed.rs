@@ -3,14 +3,14 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
-use gx_prog::spell::Pips;
+use gx_prog::spell::{Ability, Pips};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::cast::costmods::eased::Price;
 use super::super::{Ctx, FrameRef, GameStore, activate, cast};
-use super::listing::over;
-use super::{Asked, Skip, WORK, begin, finish, from_yard, under_way};
+use super::listing::{Purse, over};
+use super::{Answer, Asked, Skip, WORK, begin, finish, from_yard, left, under_way};
 use crate::legal::operand::{Action, decode};
 
 /// The payment of the cast or activation `code` as a question, its cost paid the `way`-th way
@@ -35,7 +35,7 @@ pub(super) fn play_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 ) -> Result<Asked, Skip> {
     let play = decode(code);
     let fresh = !matches!(play, Action::Cast { slot, .. } if from_yard(cx, slot));
-    let mut a = over(cx, seat, |cx, a| {
+    let mut a = over(cx, seat, None, |cx, a| {
         a.fresh = fresh;
         a.symbols = symbols;
         match play {
@@ -43,7 +43,7 @@ pub(super) fn play_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
                 slot,
                 face,
                 mode: 0,
-            } => cast::question::listed(cx, seat, ((slot, face), way, false), price, a),
+            } => cast::question::listed(cx, seat, ((slot, face), way, (false, false)), price, a),
             Action::Cast { slot, face, mode } if way == 0 => {
                 cast::question::other(cx, seat, (slot, face, mode), a)
             }
@@ -63,16 +63,17 @@ pub(super) fn play_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 
 /// The printed cast of face `face` of the card in `slot`, paid the `way`-th way: its total read
 /// where the card is, and with `moved` what its own cost takes and the mana abilities once it is on
-/// the stack (CR 601.2a, 601.2g): a count of the cards in a hand has one less then.
+/// the stack (CR 601.2a, 601.2g): a count of the cards in a hand has one less then. `told`: the
+/// caller puts a total in its place ([`Asked::at_total`]).
 pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     ((slot, face), way): ((u16, u8), u8),
-    moved: bool,
+    (moved, told): (bool, bool),
 ) -> Result<Asked, Skip> {
     // Engine point (wrong): what pays is read with the card still in the hand.
     let moved = moved && !gx_state::mutant::on("listing-judge-reads-in-hand");
-    let id = ((slot, face), way, moved);
+    let id = ((slot, face), way, (moved, told));
     let fresh = !from_yard(cx, slot);
     let mut a = if moved {
         // The board that the listing keeps has the card in the hand.
@@ -80,15 +81,40 @@ pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         begin(cx, seat, &mut a)?;
         (a.fresh, a.in_hand) = (fresh, false);
         cast::question::listed(cx, seat, id, None, &mut a)?;
-        let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| finish(cx, seat, None, &mut a);
+        let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+            finish(cx, seat, None, &mut a)?;
+            activate::question::yard::behind(cx, seat, None, &mut a)
+        };
         cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
         a
     } else {
-        over(cx, seat, |cx, a| {
+        over(cx, seat, None, |cx, a| {
             a.fresh = fresh;
             cast::question::listed(cx, seat, id, None, a)
         })?
     };
+    a.cast(slot);
+    Ok(a)
+}
+
+/// The cast of the graveyard card in `slot`, `face` and `mode` of its cast code, with what pays read
+/// once it is on the stack, as [`cast`] with `moved` (CR 601.2a, 601.2g, 702.34a): a count of the
+/// graveyard has it no more.
+pub(super) fn yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face, mode): (u16, u8, u8),
+) -> Result<Asked, Skip> {
+    let mut a = Asked::new();
+    begin(cx, seat, &mut a)?;
+    cast::question::other(cx, seat, (slot, face, mode), &mut a)?;
+    let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+        finish(cx, seat, None, &mut a)?;
+        activate::question::yard::behind(cx, seat, None, &mut a)
+    };
+    // The code of some casts names a face that the card on the stack does not have.
+    let (face, _) = cast::question::named(face, mode);
+    cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
     a.cast(slot);
     Ok(a)
 }
@@ -101,18 +127,90 @@ pub(super) fn alternative<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     (slot, face): (u16, u8),
 ) -> Result<Asked, Skip> {
     let id = (slot, face);
-    let mut a = over(cx, seat, |cx, a| {
+    let mut a = over(cx, seat, None, |cx, a| {
         cast::question::alternative(cx, seat, id, a)
     })?;
     a.cast(slot);
     Ok(a)
 }
 
-/// The cast in frame `f` of `seat` as it is announced, at the total and the restricted mana `cost`.
+/// Whether the judge says that mana ability `ab` of the permanent in `slot`, begun with priority, can
+/// be paid for with what its window lists (CR 605.3a, 602.2b, 601.2g).
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn pays_mana<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+) -> bool {
+    // Engine point (wrong): what no plain source pays waits for its mana in the pool.
+    if gx_state::mutant::on("paid-mana-ability-judge-unasked") {
+        return false;
+    }
+    if !cx.env.judge.asks_mana(1) {
+        return false;
+    }
+    let a = over(cx, seat, Some((slot, ab)), |cx, a| {
+        activate::question_listed::of(cx, (seat, slot), ab, a)
+    });
+    let (Ok(a), Ok(purse)) = (a, Purse::new(cx, seat)) else {
+        return false;
+    };
+    // Half of a play's part: a crowded board has many of them, and one left out can still wait
+    // for its mana in the pool.
+    let mut purse = purse.half();
+    match purse.says(a.as_asked()) {
+        Answer::Yes => true,
+        Answer::No => false,
+        // Engine point (wrong): what the judge does not know is a yes.
+        Answer::Unknown(_) => gx_state::mutant::on("paid-mana-ability-in-doubt-listed"),
+    }
+}
+
+/// Whether the judge says that ability `ab` of the permanent in `slot` can be paid for, but only when
+/// its source is what the cost taps before it gives it up ([`super::beside`]; CR 601.2h, 602.2b).
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn taps_own<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+) -> bool {
+    let mut ask = |mine: bool| {
+        over(cx, seat, None, |cx, a| {
+            a.beside = mine;
+            activate::question_listed::of(cx, (seat, slot), ab, a)
+        })
+    };
+    let Ok(other) = ask(false) else {
+        return false;
+    };
+    if !other.beside || !super::beside(&other) {
+        return false;
+    }
+    let Ok(own) = ask(true).map(Asked::as_asked) else {
+        return false;
+    };
+    Purse::new(cx, seat).is_ok_and(|mut purse| purse.says(own) == Answer::Yes)
+}
+
+/// The cast in frame `f` of `seat` as it is announced, at the total and the restricted mana `cost`;
+/// `yard`: with what counts a graveyard ([`yard`](activate::question::yard)).
 pub(super) fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     who: (FrameRef, u8),
     cost: (Pips, u128),
+    yard: bool,
 ) -> Result<Asked, Skip> {
     let mut a = Asked::new();
     begin(cx, who.1, &mut a)?;
@@ -120,10 +218,19 @@ pub(super) fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     a.in_hand = false;
     cast::question::announced(cx, who, cost, &mut a)?;
     finish(cx, who.1, None, &mut a)?;
+    if yard {
+        activate::question::yard::behind(cx, who.1, None, &mut a)?;
+    }
     Ok(a)
 }
 
 impl Asked {
+    /// Whether some mana ability is left out because its amount is not read, and one counts the cards
+    /// of a graveyard: only then can a card discarded for mana raise what is left out.
+    pub(in crate::control) fn leaves_yard(&self) -> bool {
+        self.counts_yard && self.left & left::AMOUNT != 0
+    }
+
     /// Sets the total, and the restricted mana it admits.
     pub(in crate::control) fn set_total(&mut self, total: Pips, admit: u128) {
         (self.q.total, self.q.admit) = (total, admit);
@@ -136,7 +243,7 @@ impl Asked {
     }
 
     /// The card in `slot` is on the stack while its cost is paid (CR 601.2a): it pays for nothing.
-    fn cast(&mut self, slot: u16) {
+    pub(super) fn cast(&mut self, slot: u16) {
         let Some(i) = self.slots().iter().position(|&s| s == slot) else {
             return;
         };

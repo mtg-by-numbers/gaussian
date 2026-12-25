@@ -4,6 +4,9 @@
 //! |---|---|---|
 //! | `AnyNumber` | `routine::m1p_choose` | 701.9b, 608.2d |
 //! | `Cards { players, count }` | `DISCARD seat, n, #0` for one seat; `DISCARD ctx.controller, n, #1` for each player, `#2` for each opponent: one APNAP choice, then one batch | 701.9a, 701.9b, 101.4 |
+//! | `Picked`, `AllBut`, `Objects` of a hand | `picked` | 608.2d, 609.3, 701.9a |
+//! | `ChosenFromShown` | `shown` | 608.2d, 609.3, 701.20a, 701.9a |
+//! | `Cards { .., random: true }` | the same with 4 added to the flag: `#4`, `#5`, `#6`; the cards are drawn, no one is asked | 701.9b, 101.4 |
 //!
 //! The op poses the discarding player's choice of exactly the number of cards
 //! (the smaller of `n` and the hand), or discards the whole hand with no choice
@@ -18,6 +21,28 @@ use super::{Compiled, Text, amount, each_obj, each_seat, filter_ref_regs, player
 use crate::filter::Refusal;
 use gx_ir::discard::Discard;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::value::Value;
+
+mod picked;
+mod shown;
+
+/// `DISCARD`'s flag for "at random" (`gx-core::exec::discard::random`, CR 701.9b).
+const RANDOM: u8 = 4;
+
+/// `x` as "you may" asks it (CR 608.2d): one pick list whose empty answer is no, never a yes
+/// or no first. `None` when `x` is not a pick of the controller's own cards of up to a number
+/// or of one.
+pub(super) fn may(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
+    match x {
+        Discard::Picked {
+            player: who @ PlayerRef::You,
+            filter,
+            n,
+            upto,
+        } if *upto || *n == 1 => Some(picked::picked(*who, filter, (*n, true), c, t)),
+        _ => None,
+    }
+}
 
 /// Compiles a discard instruction `x` into `t`.
 pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -31,8 +56,8 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         Discard::AnyNumber => return super::m1p::choose::discard_any(c, t),
         // CR 701.9a, 121.6c: discard the specific drawn card.
         Discard::Objects(s) => {
-            let gx_ir::filter::ObjSet::Moved(k) = s else {
-                return Err("compile:discard objects set".into());
+            let ObjSet::Moved(k) = s else {
+                return picked::matching(s, c, t);
             };
             let Some(reg) = super::sacrifice::drawn_reg(*k, t) else {
                 return Err("compile:discard objects set".into());
@@ -40,6 +65,14 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             t.lines.push(format!("DISCARD r{reg}, #0, #0"));
             return Ok(());
         }
+        Discard::Picked {
+            player,
+            filter,
+            n,
+            upto,
+        } => return picked::picked(*player, filter, (*n, *upto), c, t),
+        Discard::AllBut { player, keep } => return picked::all_but(*player, keep, c, t),
+        Discard::ChosenFromShown { .. } => return shown::line(x, c, t),
         // CR 608.2d, 609.3, 701.9a, 701.20a, 701.20e: reveal or look at `from`'s
         // hand, `chooser` picks `count` matching cards via one `CHOOSE_OBJS`
         // pick list, and `from` discards them in one batch.
@@ -51,17 +84,28 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             reveal,
         } => return chosen_from_hand(*chooser, *from, filter, *count, *reveal, c, t),
     };
-    if *random {
-        return Err("engine:discard random".into());
-    }
     if !c.adds.is_empty() {
         return Err("engine:discard in a mana ability".into());
     }
     // CR 608.2c: a later instruction reads the cards discarded this way.
     if t.this_way.read() {
-        return super::discard_this_way::line(players, count, c, t);
+        return super::discard_this_way::line(players, count, *random, c, t);
+    }
+    // The op draws from the hand as it stands, so it opens its own batch.
+    if *random && t.batched {
+        return Err("engine:discard random in a batch".into());
     }
     let n = amount(count, c, t)?;
+    let draws = if *random { RANDOM } else { 0 };
+    // Test-only wrong compile (CR 603.2c, 701.9b): each card is a discard of its own.
+    if let (true, PlayerSet::One(_), Value::Fixed(k)) = (*random, players, count)
+        && crate::toggle::on("random-discard-card-by-card")
+    {
+        for _ in 0..*k {
+            each_seat(players, true, t, |s| format!("DISCARD {s}, #1, #{RANDOM}"))?;
+        }
+        return Ok(());
+    }
     // CR 101.4: every seat chooses in APNAP order, then all discard at once:
     // one op with a flag, not a loop that discards seat by seat.
     let flag = match players {
@@ -71,11 +115,11 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             return Err("engine:opponents of another player".into());
         }
         PlayerSet::One(_) => {
-            return each_seat(players, true, t, |s| format!("DISCARD {s}, {n}, #0"));
+            return each_seat(players, true, t, |s| format!("DISCARD {s}, {n}, #{draws}"));
         }
     };
     t.lines
-        .push(format!("DISCARD ctx.controller, {n}, #{flag}"));
+        .push(format!("DISCARD ctx.controller, {n}, #{}", flag | draws));
     Ok(())
 }
 

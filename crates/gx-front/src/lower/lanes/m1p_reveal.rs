@@ -10,7 +10,9 @@
 //! | `ExileLibraryUntil { actor: you, library: you, stop: Matching { count 1, filter } }` then `Optional(you, PlayCards: cast free, count 1, ExileUntilMatches)` | `Library::RevealUntilRest { player: You, filter, to: exile, rest: Exile, cast_free: Some(0xFFFF), into: 0 }` | 701.20a, 118.9, 608.2c |
 //! | `Recorded(k)` after a discover whose result is `k` in the same body | `ObjSet::Found(k)` | 701.57a, 608.2h |
 //!
-//! Both rewrite in the `ability` hook: it finds the shape anywhere in the
+//! | the same search with any other place for the found card or for the rest | `library/until`'s | 701.20a, 401.4 |
+//!
+//! All rewrite in the `ability` hook: it finds the shape anywhere in the
 //! ability (nested bodies too), replaces it in a copy by one lane-private
 //! `Effect` whose operation is `M1pRevealUntilRest` or `M1pDiscover`, and
 //! lowers the copy with the shared lowering; the `effect` hook then lowers
@@ -27,6 +29,7 @@ use super::m1_thisway::with;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref};
+use crate::lower::library::until;
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
@@ -43,6 +46,7 @@ pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     effect: Some(effect),
     set: Some(found_set),
+    number: Some(until::number),
     exempt: Some(exempt),
     ..Hooks::NONE
 };
@@ -52,12 +56,25 @@ const UNTIL: &str = "M1pRevealUntilRest";
 /// The lane-private operation kind of a discover.
 const DISCOVER: &str = "M1pDiscover";
 /// The lane-private object set of a discover's found card.
-const FOUND: &str = "M1pFound";
+pub(crate) const FOUND: &str = "M1pFound";
 /// The chain kinds exempted inside an ability holding the graveyard chain.
 const CHAIN: &[&str] = &[
     "Operation::RevealUntil",
     "ObjectSet::Observed",
     "ObjectSet::InZone",
+];
+/// The kinds exempted inside an ability whose reveal-until chains are all read
+/// by [`until`], where the rewritten copy holds none of them.
+const PARTS: &[(&str, &str)] = &[
+    ("Operation::RevealUntil", "RevealUntil"),
+    ("Operation::ReorderLibrary", "ReorderLibrary"),
+    ("ObjectSet::Observed", "Observed"),
+    ("ObjectSet::Difference", "Difference"),
+    ("ObjectSet::InZone", "InZone"),
+    ("CardOrder::Random", "ReorderLibrary"),
+    ("CardOrder::Chosen", "ReorderLibrary"),
+    ("SequenceEnd::Bottom", "ReorderLibrary"),
+    ("Expr::ObjectProperty", "ObjectProperty"),
 ];
 /// The kinds exempted inside an ability holding an `ExileLibraryUntil` chain.
 const EXILE_UNTIL: &[&str] = &[
@@ -74,7 +91,7 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 }
 
 /// An object from its members.
-fn obj(m: &[(&str, Value)]) -> Value {
+pub(crate) fn obj(m: &[(&str, Value)]) -> Value {
     Value::Obj(
         m.iter()
             .map(|(k, v)| ((*k).to_owned(), v.clone()))
@@ -253,7 +270,7 @@ fn exile_stay_chain(ins: &[Value], at: usize) -> Option<(&Value, &Value, &Value)
 /// exile chain, `exile_stay`: stay-in-exile chain, `discovers`: discover).
 fn holds_any(v: &Value, grave: bool, exile_hand: bool, exile_stay: bool, discovers: bool) -> bool {
     let at = |ins: &[Value], i| {
-        (grave && chain(ins, i).is_some())
+        (grave && (chain(ins, i).is_some() || until::chain(ins, i).is_some()))
             || (exile_hand && exile_chain(ins, i).is_some())
             || (exile_stay && exile_stay_chain(ins, i).is_some())
     };
@@ -270,6 +287,18 @@ fn holds_any(v: &Value, grave: bool, exile_hand: bool, exile_stay: bool, discove
         Value::Arr(xs) => xs
             .iter()
             .any(|x| holds_any(x, grave, exile_hand, exile_stay, discovers)),
+        _ => false,
+    }
+}
+
+/// Whether `v` holds the graveyard chain ([`chain`]).
+fn holds_grave(v: &Value) -> bool {
+    match v {
+        Value::Obj(m) => m.iter().any(|(k, x)| {
+            let ins = x.arr().filter(|_| k == "instructions").unwrap_or(&[]);
+            (0..ins.len()).any(|i| chain(ins, i).is_some()) || holds_grave(x)
+        }),
+        Value::Arr(xs) => xs.iter().any(holds_grave),
         _ => false,
     }
 }
@@ -357,6 +386,35 @@ fn rewrite_all(xs: &[Value]) -> Option<Vec<Value>> {
     })
 }
 
+/// The `Effect` of a matched chain with result `res`: [`UNTIL`] of `members`.
+fn until_effect(res: &Value, members: &[(&str, Value)]) -> Value {
+    let op = obj(&[("kind", Value::Str(UNTIL.into())), ("args", obj(members))]);
+    obj(&[
+        ("kind", Value::Str("Effect".into())),
+        ("args", obj(&[("result", res.clone()), ("operation", op)])),
+    ])
+}
+
+/// The instructions from `ins[at]` on, where a chain [`until`] reads starts:
+/// its effect, then the rest rewritten.
+fn parts(ins: &[Value], at: usize, c: until::Chain) -> Vec<Value> {
+    let after = &ins[at + c.used..];
+    let mut out = vec![c.effect];
+    // CR 608.2h: a later read of the found card's mana value.
+    let later = c.found.map(|r| {
+        after
+            .iter()
+            .map(|x| until::mana_reads(x, r).unwrap_or_else(|| x.clone()))
+            .collect::<Vec<_>>()
+    });
+    let after = later.as_deref().unwrap_or(after);
+    match rewrite_body(after) {
+        Some(Value::Arr(xs)) => out.extend(xs),
+        _ => out.extend(after.iter().cloned()),
+    }
+    out
+}
+
 /// An `instructions` array with each chain folded to one effect and every
 /// other instruction rewritten; `None` when nothing changed.
 fn rewrite_body(ins: &[Value]) -> Option<Value> {
@@ -367,57 +425,40 @@ fn rewrite_body(ins: &[Value]) -> Option<Value> {
     while i < ins.len() {
         if let Some(((res, library, flt, cap), pc)) = exile_chain(ins, i) {
             crate::lower::play::read_terms(pc);
-            let op = obj(&[
-                ("kind", Value::Str(UNTIL.into())),
-                (
-                    "args",
-                    obj(&[
-                        ("library", library.clone()),
-                        ("filter", flt.clone()),
-                        ("cap", cap.clone()),
-                    ]),
-                ),
-            ]);
-            out.push(obj(&[
-                ("kind", Value::Str("Effect".into())),
-                ("args", obj(&[("result", res.clone()), ("operation", op)])),
-            ]));
+            out.push(until_effect(
+                res,
+                &[
+                    ("library", library.clone()),
+                    ("filter", flt.clone()),
+                    ("cap", cap.clone()),
+                ],
+            ));
             changed = true;
             i += 3;
             continue;
         }
         if let Some((res, library, flt)) = exile_stay_chain(ins, i) {
-            let op = obj(&[
-                ("kind", Value::Str(UNTIL.into())),
-                (
-                    "args",
-                    obj(&[
-                        ("library", library.clone()),
-                        ("filter", flt.clone()),
-                        ("stay_exile", Value::Bool(true)),
-                    ]),
-                ),
-            ]);
-            out.push(obj(&[
-                ("kind", Value::Str("Effect".into())),
-                ("args", obj(&[("result", res.clone()), ("operation", op)])),
-            ]));
+            out.push(until_effect(
+                res,
+                &[
+                    ("library", library.clone()),
+                    ("filter", flt.clone()),
+                    ("stay_exile", Value::Bool(true)),
+                ],
+            ));
             changed = true;
             i += 2;
             continue;
         }
+        if let Some(c) = until::chain(ins, i) {
+            out.extend(parts(ins, i, c));
+            return Some(Value::Arr(out));
+        }
         if let Some((res, library, flt)) = chain(ins, i) {
-            let op = obj(&[
-                ("kind", Value::Str(UNTIL.into())),
-                (
-                    "args",
-                    obj(&[("library", library.clone()), ("filter", flt.clone())]),
-                ),
-            ]);
-            out.push(obj(&[
-                ("kind", Value::Str("Effect".into())),
-                ("args", obj(&[("result", res.clone()), ("operation", op)])),
-            ]));
+            out.push(until_effect(
+                res,
+                &[("library", library.clone()), ("filter", flt.clone())],
+            ));
             changed = true;
             i += 2;
             continue;
@@ -462,14 +503,22 @@ fn exempt(a: &Value, k: &str) -> bool {
         }
         _ if EXILE_UNTIL.contains(&k) => {
             holds_any(a, false, true, true, false)
-                && rewrite(a)
-                    .is_some_and(|c| !has_kind(&c, "ExileLibraryUntil") && !has_kind(&c, "ExileUntilMatches"))
+                && rewrite(a).is_some_and(|c| {
+                    !has_kind(&c, "ExileLibraryUntil") && !has_kind(&c, "ExileUntilMatches")
+                })
         }
         _ if EXILE_HAND_EXTRA.contains(&k) => {
             holds_any(a, false, true, false, false)
                 || (k == "ObjectSet::InZone" && holds_any(a, true, false, false, false))
         }
-        _ => CHAIN.contains(&k) && holds_any(a, true, false, false, false),
+        _ => {
+            (CHAIN.contains(&k) && holds_grave(a))
+                || PARTS.iter().any(|(name, node)| {
+                    *name == k
+                        && holds_any(a, true, false, false, false)
+                        && rewrite(a).is_some_and(|c| !has_kind(&c, node))
+                })
+        }
     }
 }
 
@@ -487,8 +536,9 @@ fn found_set(v: &Value) -> Answer<ObjSet> {
 /// The lane-private operations.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
     match k {
-        UNTIL => Some(until(a)),
+        UNTIL => Some(until_grave(a)),
         DISCOVER => Some(discover(a)),
+        until::KIND => Some(until::lower(a)),
         _ => None,
     }
 }
@@ -496,7 +546,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
 /// A reveal-until of one card with the revealed cards to the graveyard
 /// (CR 701.20a), or, with a cap, every card into exile and the found one
 /// cast free or put into the hand (CR 118.9, 608.2c).
-fn until(a: &Value) -> Result<Effect, Refusal> {
+fn until_grave(a: &Value) -> Result<Effect, Refusal> {
     let (to, rest, cast_free) = if matches!(field(a, "stay_exile"), Value::Bool(true)) {
         (Destination::Exile, Rest::Exile, Some(Num::Fixed(0xFFFF)))
     } else {

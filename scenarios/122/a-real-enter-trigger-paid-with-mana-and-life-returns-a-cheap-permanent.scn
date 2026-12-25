@@ -1,0 +1,61 @@
+# Four seats. As p1's real creature (Oracle id 5a775f50-20f8-4a8f-868c-8907305bfad6) enters, p1 may pay two
+# mana and 2 life; when p1 does, a second ability returns a nonland permanent card of mana value 3 or
+# less from p1's graveyard with a finality counter (CR 603.12). Its target is chosen only then: a
+# land card and a card of mana value 5 are not offered (CR 115.1).
+scenario a-real-enter-trigger-paid-with-mana-and-life-returns-a-cheap-permanent
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag trigger graveyard cost counters oracle multiplayer
+def "Star Caller" oracle 5a775f50-20f8-4a8f-868c-8907305bfad6
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grave Eater" oracle 419f4648-2ace-4bd4-9ae4-8d456688c089
+def "Dark Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Star Caller" as @caller
+card p1 graveyard "Plain Bear" as @bear
+card p1 graveyard "Grave Eater" as @big
+card p1 graveyard "Dark Fen" as @fen
+mana p1 {1}{W}{B}{W}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @caller
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+life p1 38
+offered target @bear
+not-offered target @big
+not-offered target @fen
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+counter @bear finality 1

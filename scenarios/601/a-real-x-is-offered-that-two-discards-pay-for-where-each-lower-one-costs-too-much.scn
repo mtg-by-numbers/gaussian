@@ -1,0 +1,55 @@
+# Two real permanents (Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) each make a spell
+# an opponent casts cost {2} more for each flying creature it targets. A real {X}{B}
+# spell (Oracle id 6fa90258-3c9f-4723-880f-31871c0772e0) needs a creature of mana value
+# X: with X = 3 only those two, for eight mana, and with X = 5 the untaxed two of its
+# own player, for six. There are a real land, two cards discarded for {B} each (Oracle
+# id ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5), and a real creature that then adds three for
+# the three creature cards in the graveyard (Oracle id
+# b52148c3-fe97-4cc0-a814-a5a0f5d426f6). So X = 5 is offered and X = 3 is not (CR
+# 107.3a, 601.2b, 601.2f, 601.2h, 608.2h).
+scenario a-real-x-is-offered-that-two-discards-pay-for-where-each-lower-one-costs-too-much
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Fence" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Stand-in Mourner" oracle b52148c3-fe97-4cc0-a814-a5a0f5d426f6
+def "Stand-in Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Reckoning" oracle 6fa90258-3c9f-4723-880f-31871c0772e0
+def "Stand-in Remains" oracle fea95888-e16a-4209-9cd4-623f7f4d2f67
+
+[setup]
+card p2 battlefield "Stand-in Granter" as @granter
+card p2 battlefield "Stand-in Granter" as @second
+card p1 battlefield "Stand-in Fence" as @fence
+card p1 battlefield "Stand-in Mourner" as @mourner
+card p1 battlefield "Stand-in Marsh" as @l1
+card p1 hand "Stand-in Reckoning" as @h0
+card p1 hand "Stand-in Remains" as @r1
+card p1 hand "Stand-in Remains" as @r2
+card p1 graveyard "Stand-in Remains" x 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+
+[expect]
+decision p1 choose
+not-offered amount 3
+offered amount 5
+
+[actions]
+p1 choose 5
+
+[expect]
+decision p1 choose
+offered target @fence
+offered target @mourner

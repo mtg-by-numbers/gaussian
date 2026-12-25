@@ -85,6 +85,12 @@ const OWED_FRESH: [u32; OWED_VIEWS] = [1 << 2, 1 << 3, 1 << 4];
 /// Every facet some owed view reads on slots.
 const ANY_OWED: FacetSet = OWED_READS[0] | OWED_READS[1] | OWED_READS[2];
 
+/// Combined fresh-mask bits for every owed view.
+const ALL_OWED_FRESH: u32 = OWED_FRESH[0] | OWED_FRESH[1] | OWED_FRESH[2];
+
+const _: () = assert!(OWED_VIEWS == 3);
+const _: () = assert!(CHARS_READS & !ANY_READ == 0);
+
 /// The kinds whose `CONTROL` write is the set sweep's alone.
 const SWEEP_FREE_CONTROL: u128 = EventKind::ZoneMove.mask()
     | EventKind::Draw.mask()
@@ -311,16 +317,19 @@ impl DerivedRegions<'_> {
     /// The 64-bit word `k` of a mark bitmap at byte `at`.
     #[inline]
     fn mark_word(&self, at: usize, k: usize) -> u64 {
-        let mut w = [0u8; 8];
-        if let Some(b) = self.marks.get(at + 8 * k..at + 8 * k + 8) {
-            w.copy_from_slice(b);
-        }
-        u64::from_le_bytes(w)
+        self.marks
+            .get(at..)
+            .and_then(|s| s.as_chunks::<8>().0.get(k))
+            .map_or(0, |w| u64::from_le_bytes(*w))
     }
     #[inline]
     fn set_mark_word(&mut self, at: usize, k: usize, v: u64) {
-        if let Some(b) = self.marks.get_mut(at + 8 * k..at + 8 * k + 8) {
-            b.copy_from_slice(&v.to_le_bytes());
+        if let Some(w) = self
+            .marks
+            .get_mut(at..)
+            .and_then(|s| s.as_chunks_mut::<8>().0.get_mut(k))
+        {
+            *w = v.to_le_bytes();
         }
     }
     /// The slot high-water mark ([`SLOT_HIGH`]), at most S: no slot at or
@@ -435,24 +444,43 @@ impl DerivedRegions<'_> {
         if which >= OWED_VIEWS {
             return;
         }
+        let n = self.slot_words();
         let at = self.owed_at(which) / 8;
-        for k in 0..self.slot_words() {
-            if self.mark_word(at, k) != 0 {
-                self.set_mark_word(at, k, 0);
+        if let Some(words) = self.marks.get_mut(at..).map(|s| s.as_chunks_mut::<8>().0) {
+            for w in words.iter_mut().take(n) {
+                if *w != [0; 8] {
+                    *w = [0; 8];
+                }
             }
         }
     }
-    /// Records slot `slot` in the owed set of each view that reads a facet
-    /// of `took` (the dirty bits a take cleared).
-    #[inline]
-    fn owe(&mut self, slot: usize, took: FacetSet) {
-        if took & ANY_OWED != 0 {
-            let fresh = self.fresh();
-            for (which, (reads, bit)) in OWED_READS.iter().zip(&OWED_FRESH).enumerate() {
-                if took & reads != 0 && fresh & bit == 0 {
-                    self.put_mark(self.owed_at(which) + slot, true);
-                }
-            }
+    /// Records slot `(byte, bit)` in the owed set of each stale owed view that
+    /// reads a facet of `took` (the dirty bits a take cleared).
+    #[inline(always)]
+    fn owe_slot(&mut self, byte: usize, bit: u8, took: FacetSet) {
+        let stale = !self.fresh() & ALL_OWED_FRESH;
+        if stale == 0 {
+            return;
+        }
+        let stride = self.s >> 3;
+        let base = (stride << 1) + byte;
+        if stale & OWED_FRESH[0] != 0
+            && took & OWED_READS[0] != 0
+            && let Some(b) = self.marks.get_mut(base)
+        {
+            *b |= bit;
+        }
+        if stale & OWED_FRESH[1] != 0
+            && took & OWED_READS[1] != 0
+            && let Some(b) = self.marks.get_mut(base + stride)
+        {
+            *b |= bit;
+        }
+        if stale & OWED_FRESH[2] != 0
+            && took & OWED_READS[2] != 0
+            && let Some(b) = self.marks.get_mut(base + (stride << 1))
+        {
+            *b |= bit;
         }
     }
     /// Sets dirty facets `f` of seat `seat`.
@@ -487,41 +515,59 @@ impl DerivedRegions<'_> {
     }
     /// Clears facets `f` of slot `slot` and returns the ones that were set:
     /// a view consumes the dirty bits it refreshed from (03 "Incremental behaviour").
-    #[inline]
+    #[inline(always)]
     pub fn take_slot(&mut self, slot: usize, f: FacetSet) -> FacetSet {
-        if slot >= self.s {
+        if f == 0 || slot >= self.s {
             return 0;
         }
-        self.take(slot, f)
+        debug_assert!(self.s.is_multiple_of(8));
+        let Some(cell) = self.dirty.as_chunks_mut::<8>().0.get_mut(slot) else {
+            return 0;
+        };
+        let had = u64::from_le_bytes(*cell);
+        let took = had & f;
+        if took == 0 {
+            return 0;
+        }
+        let left = had & !f;
+        *cell = left.to_le_bytes();
+        let (byte, bit) = (slot >> 3, 1u8 << (slot & 7));
+        // A view that reads a bit taken here, and has not looked at the slot
+        // yet, is owed it (03 "Incremental behaviour").
+        if took & ANY_OWED != 0 {
+            self.owe_slot(byte, bit, took);
+        }
+        // A slot whose mask keeps no facet a view reads leaves the summary;
+        // `CHARS_READS` is a subset of `ANY_READ`.
+        if left & ANY_READ == 0 {
+            if let Some(b) = self.marks.get_mut(byte) {
+                *b &= !bit;
+            }
+            if let Some(b) = self.marks.get_mut(self.chars_at + byte) {
+                *b &= !bit;
+            }
+        } else if left & CHARS_READS == 0
+            && let Some(b) = self.marks.get_mut(self.chars_at + byte)
+        {
+            *b &= !bit;
+        }
+        took
     }
     /// Clears facets `f` of seat `seat` and returns the ones that were set.
     #[inline]
     pub fn take_seat(&mut self, seat: usize, f: FacetSet) -> FacetSet {
-        self.take(self.s + seat, f)
-    }
-    #[inline]
-    pub(super) fn take(&mut self, i: usize, f: FacetSet) -> FacetSet {
-        let had = self.mask(i);
-        let left = had & !f;
-        if had & f != 0 {
-            if let Some(b) = self.dirty.get_mut(8 * i..8 * i + 8) {
-                b.copy_from_slice(&left.to_le_bytes());
-            }
-            // A slot whose mask keeps no facet a view reads leaves the
-            // summary; a take of nothing leaves it as it was (a superset).
-            if i < self.s {
-                // A view that reads a bit taken here, and has not looked at
-                // the slot yet, is owed it (03 "Incremental behaviour").
-                self.owe(i, had & f);
-                if left & ANY_READ == 0 {
-                    self.put_mark(i, false);
-                }
-                if left & CHARS_READS == 0 {
-                    self.put_mark(8 * self.chars_at + i, false);
-                }
-            }
+        if f == 0 {
+            return 0;
         }
-        had & f
+        let Some(cell) = self.dirty.as_chunks_mut::<8>().0.get_mut(self.s + seat) else {
+            return 0;
+        };
+        let had = u64::from_le_bytes(*cell);
+        let took = had & f;
+        if took != 0 {
+            *cell = (had & !f).to_le_bytes();
+        }
+        took
     }
     /// Clears facets `f` on every slot and seat (a view that rebuilt in full).
     #[inline]

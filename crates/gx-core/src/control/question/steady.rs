@@ -15,18 +15,25 @@ use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
-use gx_view::ce::{self, part::static_cond as cond};
+use gx_view::ce;
+use gx_view::ce::part::{Op, Part, Static, static_cond as cond};
 use gx_view::chars;
+use gx_view::chars::ch_flag::{RULE_SPARE_SHIFT, spare};
 use gx_view::derive::{Buffer, Program};
 use gx_view::repl_index;
 
+use super::super::activate::SLOT_WORDS;
 use super::super::activate::question::{gives_up, lasting, life_replaced};
 use super::super::{Ctx, GameStore};
 use super::Asked;
+use super::hand::mark;
 
+mod apart;
 mod off;
+pub(super) mod on;
 #[cfg(test)]
 mod tests;
+pub(in crate::control) use apart::{alone, marks, of_own_leg};
 pub(in crate::control) use off::stays_off;
 
 /// What could change a condition, a bit each.
@@ -43,25 +50,33 @@ pub(in crate::control) mod by {
     pub const HAND: u8 = 16;
     /// Anything else.
     pub const OTHER: u8 = 32;
+    /// A counter that a player gets (CR 122.1).
+    pub const SEAT: u8 = 64;
+    /// What a land could produce ([`super::apart::lands`]).
+    pub const LAND: u8 = 128;
 }
 
-/// What the ways to pay `a` could do, where no object leaves its zone ([`settled`]).
+/// What the ways to pay `a` could do ([`pays_alone`]).
 fn does(a: &Asked) -> u8 {
     let uses = || a.uses.iter().take(a.n);
     let life = a.due != 0 || uses().any(|u| u.life != 0 || u.hurts != 0 || u.gives != 0);
-    // Damage can be dealt in the form of counters (CR 120.3b, 120.3d).
-    let counters = a.counters || uses().any(|u| u.hurts != 0);
+    // Damage to a player can be dealt in the form of counters (CR 120.3b).
+    let hurts = uses().any(|u| u.hurts != 0);
+    let goes = leaves(a);
     // Engine point (wrong): a card that left the hand for the stack is taken to be there still.
     let hand = a.in_hand || gx_state::mutant::on("judge-hand-in-doubt");
     by::TAP
         | by::OTHER
         | if hand { by::HAND } else { 0 }
         | if life { by::LIFE } else { 0 }
-        | if counters { by::COUNTER } else { 0 }
+        | if a.counters { by::COUNTER } else { 0 }
+        | if hurts || a.counters { by::SEAT } else { 0 }
+        | if goes { by::MOVE } else { 0 }
+        | if goes || a.counters { by::LAND } else { 0 }
 }
 
 /// What could change whether an object passes `f`.
-fn of_filter(f: &Filter) -> u8 {
+pub(in crate::control) fn of_filter(f: &Filter) -> u8 {
     if lasting(f) {
         return by::MOVE;
     }
@@ -122,7 +137,7 @@ fn of_filter(f: &Filter) -> u8 {
 }
 
 /// What could change this turn's count `id` of a player.
-fn of_tally(id: u16) -> u8 {
+pub(in crate::control) fn of_tally(id: u16) -> u8 {
     match id {
         tally::LIFE_GAINED | tally::LIFE_LOST | tally::DAMAGE_TAKEN => by::LIFE,
         tally::DRAWS
@@ -149,14 +164,14 @@ pub(in crate::control) fn of_leg(l: &Leg) -> u8 {
         leg::REQUIRES_SAME_NAME => counts,
         // CR 106.7: what a land could produce hangs on its abilities, whatever they cost, and on an
         // amount they count.
-        spell_legs::COULD_PRODUCE => counts | by::COUNTER,
+        spell_legs::COULD_PRODUCE => counts & !by::MOVE | by::LAND,
         spell_legs::REQUIRES_POWERS
             if l.n & (spell_legs::DIFF_NAMES | spell_legs::DIFF_COLOURS) != 0 =>
         {
             counts
         }
         spell_legs::REQUIRES_YARD => counts,
-        spell_legs::REQUIRES_OPPONENT if l.n & spell_legs::OPP_POISON != 0 => by::COUNTER,
+        spell_legs::REQUIRES_OPPONENT if l.n & spell_legs::OPP_POISON != 0 => by::SEAT,
         spell_legs::REQUIRES_OPPONENT if l.n & spell_legs::OPP_MORE != 0 => counts,
         spell_legs::REQUIRES_OPPONENT => control(l),
         _ => by::OTHER,
@@ -199,7 +214,7 @@ fn of_static(prog: &dyn Program, (card, face): (u16, u8), i: u8, theirs: bool) -
         cond::HAND_AT_LEAST if theirs => by::MOVE,
         cond::HAND_AT_LEAST => by::HAND | by::MOVE,
         cond::LIFE_AT_LEAST | cond::LIFE_OVER_START | cond::MAX_SPEED => by::LIFE,
-        cond::OPPONENT_SEAT_COUNTERS => by::COUNTER,
+        cond::OPPONENT_SEAT_COUNTERS => by::SEAT,
         cond::TURN_HISTORY => of_tally(prog.static_cond_arg(card, face, i).0),
         // CR 506.4, 726.2: no payment ends an attack, or makes a player the monarch.
         cond::SOURCE_ATTACKING
@@ -224,16 +239,16 @@ fn of_static(prog: &dyn Program, (card, face): (u16, u8), i: u8, theirs: bool) -
     }
 }
 
-/// Whether no way to pay does more than tap permanents, take or give life and add mana: no card and
-/// no permanent changes its zone. An ability with any other effect (a card milled, drawn or put
-/// somewhere, a token, a counter, an untap) is in no question, which says so ([`super::left`]). Nor is
-/// one whose cost puts a counter, beside a condition of any kind (`holds`). What is on the stack waits (CR 603.3), and a trigger that is a mana ability adds mana alone.
+/// Whether what the ways to pay do is known ([`does`]): they tap permanents, take or give life, add
+/// mana, move counters and give up what `a` names. An ability with any other effect (a card milled,
+/// drawn or put somewhere, a token, an untap) is in no question, which says so ([`super::left`]). What
+/// is on the stack waits (CR 603.3), and a trigger that is a mana ability adds mana alone.
 fn settled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Asked,
 ) -> bool {
     // Engine point (wrong): any condition could change.
-    !gx_state::mutant::on("judge-any-condition-in-doubt") && !leaves(a) && pays_alone(cx, a)
+    !gx_state::mutant::on("judge-any-condition-in-doubt") && pays_alone(cx, a)
 }
 
 /// Whether some way to pay gives up a card or a permanent.
@@ -256,16 +271,19 @@ pub(super) fn taken_to_stay() -> bool {
 
 /// Whether every condition stays what it is until `seat` has paid what `a` asks: those of the
 /// permanents, and those of its mana abilities that are off ([`Asked::waits`]).
-pub(super) fn stays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn stays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     a: &Asked,
 ) -> bool {
-    let does = does(a);
+    let mut does = does(a);
+    if a.waits & does & by::LAND != 0 && !apart::lands(cx, seat, a) {
+        does &= !by::LAND;
+    }
     // Engine point (wrong): any mana ability that is off could be on after a tap.
     let off = a.conditions.1 && gx_state::mutant::on("judge-off-ability-in-doubt");
     let waits = off || a.waits & does != 0;
-    a.fresh && settled(cx, a) && !waits && !changes(cx, seat, does)
+    a.fresh && settled(cx, a) && !waits && !changes(cx, seat, does, Some(a))
 }
 
 /// Whether a permanent has a static ability or a prohibition with a condition paying could
@@ -278,21 +296,68 @@ pub(in crate::control) fn conditional<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
-    changes(cx, u8::MAX, u8::MAX)
+    changes(cx, u8::MAX, u8::MAX, None)
 }
 
-/// [`conditional`] for `seat`, where paying does no more than `does` ([`by`]).
+/// Whether static ability `s` says only that something does not untap in an untap step: no payment
+/// is made then (CR 502.3, 502.4).
+fn untap_step(prog: &dyn Program, s: &Static) -> bool {
+    let is = |k| prog.part(s.routine, k).is_some_and(stays_tapped);
+    s.parts != 0 && (0..s.parts).all(is)
+}
+
+fn stays_tapped(p: Part) -> bool {
+    p.op == Op::Rule && p.arg == u64::from(spare::CANT_UNTAP) << RULE_SPARE_SHIFT
+}
+
+/// Whether a condition, or an effect on some objects only, could read a counter that a mana ability of
+/// `seat` puts on its source while it pays `a` (CR 122.1, 611.3a).
+pub(in crate::control) fn reads_counters<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    a: &Asked,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    let v = cx.d.view();
+    let reads = |f: &Filter| (f.self_reads | f.ctx_reads) & facet::COUNTERS != 0;
+    let anew = ce::entries(&v).any(|e| {
+        let untaps = || prog.part(e.routine, e.part).is_some_and(stays_tapped);
+        let mut own = || {
+            let row = e.flags & ce::flag::GRANTED == 0 && e.record == ce::NO_RECORD;
+            row && alone(
+                (&mut *cx.g, &*cx.d, prog),
+                e.src as u16,
+                e.reserve,
+                (e.routine, e.part),
+            )
+        };
+        let anew = e.flags & ce::flag::FULL_WALK != 0 && !own()
+            || prog.part_filter(e.routine, e.part).is_some_and(reads);
+        anew && !untaps()
+    });
+    anew || changes(cx, seat, by::COUNTER, Some(a))
+}
+
+/// [`conditional`] for `seat`, where paying does no more than `does` ([`by`]), and with `a` only to the
+/// objects that this question names.
 fn changes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     does: u8,
+    a: Option<&Asked>,
 ) -> bool {
+    let (mut there, mut marked) = ([0; SLOT_WORDS], [0; SLOT_WORDS]);
     let (v, prog) = (cx.d.view(), cx.env.derive.prog);
     let copies = chars::copies(v.ce_orders);
     // Engine point (wrong): no condition changes.
     let none = gx_state::mutant::on("judge-no-condition-changes");
     let r = cx.g.regions();
-    let has = |&si: &u16| {
+    let mut has = |&si: &u16| {
         let at = usize::from(si);
         let s = r.slots.get(at)?;
         let id = chars::ability_face(prog, copies, s, v.chars, at)?;
@@ -301,8 +366,32 @@ fn changes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let mut defs = prog.repl_defs(id.0, id.1).iter();
         let cant = repl_index::class::CANT;
         let row = |f| repl_index::program::cond_row(f).is_some();
-        let is = statics.any(|i| of_static(prog, id, i, theirs) & does != 0 && !none)
-            || defs.any(|d| d.class == cant && row(d.affected));
+        let rows = prog.statics(id.0, id.1);
+        let untaps = |i: u8| {
+            rows.get(usize::from(i))
+                .is_some_and(|s| untap_step(prog, s))
+        };
+        let is = statics.any(|i| {
+            let could = of_static(prog, id, i, theirs) & does;
+            if could == 0 || none || untaps(i) {
+                return false;
+            }
+            let own = could & !(by::MOVE | by::COUNTER) == 0
+                && prog.static_cond(id.0, id.1, i) == cond::SOURCE_MATCHES
+                && prog
+                    .static_cond_filter(id.0, id.1, i)
+                    .is_some_and(apart::itself);
+            if !own || a.is_none() {
+                return true;
+            }
+            if could & by::MOVE != 0 {
+                mark(&mut there, si);
+            }
+            if could & by::COUNTER != 0 {
+                mark(&mut marked, si);
+            }
+            false
+        }) || defs.any(|d| d.class == cant && row(d.affected));
         is.then_some(())
     };
     let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
@@ -310,5 +399,8 @@ fn changes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // Engine point (wrong): a tap could start or end an attack.
     let fights = does == u8::MAX || gx_state::mutant::on("judge-attack-in-doubt");
     let scoped = ce::status_scoped(&v) && (fights || ce::tap_scoped(&v, prog));
-    scoped || field.iter().any(|si| has(si).is_some())
+    if scoped || field.iter().any(|si| has(si).is_some()) {
+        return true;
+    }
+    a.is_some_and(|a| apart::feels(cx, (seat, does), (&there, &marked), a))
 }

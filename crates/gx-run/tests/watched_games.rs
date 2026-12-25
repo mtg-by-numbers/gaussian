@@ -22,7 +22,7 @@ use gx_policy::watch::Counts;
 use gx_prog::format::FormatId;
 use gx_run::pair::arm;
 use gx_run::pair::game::{Source, Tables};
-use gx_run::watched::{self, Finding, causes};
+use gx_run::watched::{self, Finding};
 
 const DECKS: &str = include_str!("watched_decks.tsv");
 
@@ -43,12 +43,7 @@ const THREADS: usize = 4;
 /// may happen here. The list may only shrink: a finding that is not here fails
 /// the test, one that happens more often fails it, and one that is down to half
 /// or less fails until its number is lowered, or its line deleted at none.
-const KNOWN: &[(&str, &str, u32, usize)] = &[
-    // They rose from 36 and 13, once: the list of plays now has plays that were hidden before, and
-    // picks in the payment window undo those as they undo others (#6734, #6939).
-    ("undone", causes::OTHER_ANSWER, 6734, 24),
-    ("undone", causes::UNSETTLED, 6734, 4),
-];
+const KNOWN: &[(&str, &str, u32, usize)] = &[];
 
 /// The two decks linked into one program, seated at a two-player table.
 fn tables() -> (Tables, Vec<String>) {

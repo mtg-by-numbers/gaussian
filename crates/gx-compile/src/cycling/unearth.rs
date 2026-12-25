@@ -129,6 +129,7 @@ fn ability(m: &ManaCost, st: &Subtypes) -> Result<(AbilityRow, effects::Table), 
         sorcery: !toggle::on("unearth-any-time"),
         legs,
         zone: super::GRAVEYARD,
+        zero_mana: *m == ManaCost::default(),
         ..AbilityRow::default()
     };
     Ok((row, haste))

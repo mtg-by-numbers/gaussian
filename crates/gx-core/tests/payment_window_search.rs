@@ -43,6 +43,10 @@ use gx_core::legal::operand::{self, Action};
 mod attack;
 #[path = "payment_window_search/budget.rs"]
 mod budget;
+#[path = "payment_window_search/counters.rs"]
+mod counters;
+#[path = "payment_window_search/drum.rs"]
+mod drum;
 #[path = "payment_window_search/engine.rs"]
 mod engine;
 #[path = "payment_window_search/falls.rs"]
@@ -86,6 +90,8 @@ enum Cost {
     TwoLife,
     /// Nothing, but it works only while you control a creature with power 4 or more (CR 602.5b).
     Big,
+    /// Remove this many counters from this.
+    Counters(u8),
 }
 
 /// The mana an ability adds.
@@ -150,7 +156,7 @@ const CC: Pool = [0, 0, 0, 2];
 
 /// The invented cards: those of `payable_search`, then sources that tap one or two others, of
 /// several colours, of restricted mana, and that cost mana.
-static CARDS: [Card; DRAWN + 20] = [
+static CARDS: [Card; DRAWN + 25] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -277,6 +283,25 @@ static CARDS: [Card; DRAWN + 20] = [
     card("ECHO", ty::CREATURE, &[]),
     card("SWARM", ty::CREATURE, &[]),
     card("FORGE", ty::ARTIFACT, &[act(true, Cost::Big, CC)]),
+    // The sources of [`counters`].
+    card("M_ART", ty::ARTIFACT, &[act(false, Cost::Counters(1), G)]),
+    card(
+        "M_CRE",
+        ty::CREATURE,
+        &[act(true, Cost::None, C), act(false, Cost::Counters(1), B)],
+    ),
+    card(
+        "M_ANY",
+        ty::ARTIFACT,
+        &[
+            act(false, Cost::Counters(1), B),
+            act(false, Cost::Counters(1), R),
+            act(false, Cost::Counters(1), G),
+        ],
+    ),
+    card("M_SAC", ty::CREATURE, &[act(false, Cost::Itself, CC)]),
+    // The other source of [`Mode::Drum`].
+    card("DRUM", ty::CREATURE, &[]),
 ];
 /// "{1}, {T}, `cost`: Add `made`."
 const fn paid(cost: Cost, made: Made) -> Act {
@@ -320,11 +345,16 @@ enum Mode {
     /// As [`Self::Given`], for {T} and the sacrifice of a creature: of [`exit`] alone.
     Chosen,
     Own(own::Own),
+    /// An ability of the last card of the board that taps an untapped creature and then sacrifices
+    /// that card: of [`drum`] alone.
+    Drum,
+    /// The same without automatic payment.
+    DrumByHand,
 }
 impl Mode {
     /// Restricted mana pays for an ability.
     fn ability(self) -> bool {
-        matches!(self, Mode::Relic | Mode::Own(_)) || self.gives()
+        matches!(self, Mode::Relic | Mode::Own(_) | Mode::Drum | Mode::DrumByHand) || self.gives()
     }
     /// The ability is one of the last card of the board and can give that card up.
     fn gives(self) -> bool {
@@ -350,6 +380,8 @@ struct Start {
     yard: u8,
     free: Pool,
     bound: Pool,
+    /// The counters on each source of [`counters`].
+    marks: u8,
 }
 static STARTS: [Start; 3] = [
     Start {
@@ -358,6 +390,7 @@ static STARTS: [Start; 3] = [
         yard: 1,
         free: NO,
         bound: NO,
+        marks: 0,
     },
     Start {
         name: "+B",
@@ -365,6 +398,7 @@ static STARTS: [Start; 3] = [
         yard: 2,
         free: B,
         bound: NO,
+        marks: 0,
     },
     Start {
         name: "+r",
@@ -372,6 +406,7 @@ static STARTS: [Start; 3] = [
         yard: 0,
         free: NO,
         bound: R,
+        marks: 0,
     },
 ];
 
@@ -544,6 +579,7 @@ impl Walk<'_> {
                     life: s.life,
                     free: pool(s.free, seen.free),
                     bound: pool(s.bound, seen.bound),
+                    marks: self.bill.marks(s),
                 }
         };
         let mut open = VecDeque::from([(at, ask, vec![])]);
@@ -641,7 +677,7 @@ impl Walk<'_> {
         if ask == Ask::Window && list.iter().all(|x| x.0 != Move::Leave) {
             let to = if alive { &mut met.kept } else { &mut met.shut };
             to.push((id, node.path.clone(), (here.clone(), self.again)));
-        } else if ask == Ask::Window && alive && !self.bill.costed() {
+        } else if ask == Ask::Window && alive && !self.bill.circles() {
             self.find("QUIT", (ask, None), &node.path, "");
         }
         let mut out = vec![];
@@ -756,6 +792,7 @@ fn first(start: &Start, (b, r, g, due): Pips) -> At {
         hand: start.hand,
         yard: start.yard,
         life: LIFE,
+        marks: start.marks,
         free,
         bound,
         due,

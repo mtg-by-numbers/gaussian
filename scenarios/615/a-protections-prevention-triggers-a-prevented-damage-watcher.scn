@@ -1,0 +1,41 @@
+# Protection prevents the damage a source of its quality would deal (CR 702.16e),
+# and an ability that hears a prevention hears that one (CR 615.13): 3 prevented.
+scenario a-protections-prevention-triggers-a-prevented-damage-watcher
+cites 615.13
+source cr-rule 615.13
+seats 2
+format duel
+tag replace damage trigger
+def "Ward Chime" enchantment triggered damage-prevented "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Veiled Bear" creature 2/4 protection-from "artifact"
+def "Tin Walker" artifact creature 3/3
+
+[setup]
+card p1 battlefield "Ward Chime"
+card p1 battlefield "Veiled Bear" as @bear
+card p2 battlefield "Tin Walker" as @walker
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p2 attack @walker p1
+p2 pass
+p1 pass
+p1 block @bear @walker
+p2 pass
+p1 pass
+
+[expect]
+damage @bear 0
+damage @walker 2
+events TriggerPend 1
+
+[actions]
+p2 pass-to p2 main2
+
+[expect]
+life p1 23

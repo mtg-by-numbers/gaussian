@@ -243,8 +243,12 @@ impl super::Mutation {
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
             Self::CompileTargetRange(m) => Some(super::compile_target_range::toggle(m)),
+            Self::CompilePhaseOutOne(m) => super::compile_phase_out_one::toggle(m),
+            Self::CompileCounterNames(m) => Some(super::compile_counter_names::toggle(m)),
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
             Self::KwActHeard(m) => super::kw_act_heard::toggle(m),
+            Self::RandomDiscard(m) => super::random_discard::toggle(m),
+            Self::DiscardPicked(m) => Some(super::discard_picked::toggle(m)),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),
@@ -287,6 +291,10 @@ impl super::Mutation {
             Self::Deck098A(m) => super::deck_098_a::toggle(m),
             Self::ThisWaySet(m) => Some(super::this_way_set::toggle(m)),
             Self::CardSetColours(m) => Some(super::card_set_colours::toggle(m)),
+            Self::Empower(m) => Some(super::empower::toggle(m)),
+            Self::RevealUntil(m) => Some(super::reveal_until::toggle(m)),
+            Self::EarlierReads(m) => Some(super::earlier_reads::toggle(m)),
+            Self::LookPlaces(m) => Some(super::look_places::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }

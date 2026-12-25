@@ -32,6 +32,7 @@ mod filters;
 pub(crate) mod lifelink;
 pub mod matching;
 pub(crate) mod milled;
+mod noted;
 mod numbering;
 mod phase1;
 mod program_filter;
@@ -158,6 +159,8 @@ pub struct Rows<'a> {
     /// ([`entering::late`]); [`Rows::ALL`] when the batch was staged with every token's, else
     /// [`Rows::NONE`]. Not saved.
     pub(crate) entered: u32,
+    /// Whether some card may hear a prevention ([`noted::listen`]). Not saved.
+    hears: bool,
 }
 
 impl<'a> Rows<'a> {
@@ -176,6 +179,7 @@ impl<'a> Rows<'a> {
             n: 0,
             result: 0,
             entered: Self::NONE,
+            hears: false,
         }
     }
 
@@ -527,6 +531,8 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     }
     let prevent = e.flags() & flags::PREVENTION != 0;
     let unprev = prevent && shield::unpreventable(rows.ev.get(at)); // CR 615.12
+    let prevented = prevent && !unprev;
+    let before = noted::before(rows, at, prevented, &e);
     let bit = match routine::form(e.routine) {
         routine::SHIELD => use_shield(g, rows, at, &e, amount)?,
         routine::SHIELD_GAIN => rider::use_for_life(g, rows, at, &e, amount)?,
@@ -569,7 +575,7 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     {
         *r = r.with_flags(r.flags() | gx_state::event::emit::NO_COLLECT);
     }
-    let prevented = prevent && !unprev;
+    noted::note(idx, rows, before, (at, i))?;
     rows.result |= if prevented { result::PREVENTED } else { bit };
     Ok(())
 }

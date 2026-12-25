@@ -1,0 +1,55 @@
+# Four seats. p1 controls a real enchantment (Oracle id 7f5bebfd-faf3-485f-b906-aa96d621d499). When p1
+# attacks, a shield counter goes on an attacking creature; a creature at home is no target
+# (CR 115.1). Until end of turn, as that attacker deals combat damage to a player, a shield counter
+# is removed from it and p1 draws a card (CR 603.2). p1 attacks p2 with one 2/2, unblocked.
+scenario a-real-shield-counter-is-traded-for-a-card-on-combat-damage
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag trigger combat counters oracle multiplayer
+def "House Favor" oracle 7f5bebfd-faf3-485f-b906-aa96d621d499
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "House Favor" as @favor
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Dusk Rat" as @rat
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 attack done
+
+[expect]
+decision p1 choose
+offered target @bear
+not-offered target @rat
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bear shield 1
+count p1 hand 0
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 38
+counter @bear shield 0
+count p1 hand 1

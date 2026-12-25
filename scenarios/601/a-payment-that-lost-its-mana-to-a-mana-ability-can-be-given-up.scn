@@ -1,0 +1,74 @@
+# CR 601.2g, 601.2h, 734.1: {W}{U}{B}{G}{G}{G} is due for a spell with delve and an empty graveyard.
+# Three lands make {W}{W}, {U}{U} and {B}{B}, and an artifact turns three mana, its {T} and a
+# creature into {G}{G}{G}. One mana of each land and those three pay, so the first window offers no
+# way out. The engine picks the three mana itself, keeps two of one kind and none of another, and
+# the last land makes only {R}: the next window offers the way out, and all that was done for the
+# cast is taken back.
+scenario a-payment-that-lost-its-mana-to-a-mana-ability-can-be-given-up
+cites 601.2h 734.1
+source cr-rule 734.1
+seats 2
+format duel
+tag cast mana
+def "Card A" artifact activated {3}{T} "ADD_MANA ctx.controller, k0; RET" adds {G}{G}{G} cost sacrifice 1 "creature"
+def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W}{W}
+def "Card C" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}{U}
+def "Card D" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B}
+def "Card E" creature 1/1
+def "Card G" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Card F" sorcery cost {W}{U}{B}{G}{G}{G} delve does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Card A" as @mill
+card p1 battlefield "Card B" as @white
+card p1 battlefield "Card C" as @blue
+card p1 battlefield "Card D" as @black
+card p1 battlefield "Card E" as @body
+card p1 battlefield "Card G" as @red
+card p1 hand "Card F" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+not-offered choose abandon
+
+[actions]
+p1 activate @white ability 0
+p1 activate @blue ability 0
+p1 activate @black ability 0
+
+[expect]
+decision p1 choose
+offered activate @mill 0
+not-offered choose abandon
+
+[actions]
+p1 activate @mill ability 0
+p1 choose @body
+
+[expect]
+decision p1 choose
+offered choose abandon
+zone @body graveyard
+
+[actions]
+p1 choose abandon
+
+[expect]
+decision p1 priority
+zone @spell hand
+zone @body battlefield
+untapped @mill
+untapped @white
+untapped @blue
+untapped @black
+pool p1 0

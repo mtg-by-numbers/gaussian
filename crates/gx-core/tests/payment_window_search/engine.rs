@@ -22,8 +22,8 @@ use gx_view::ce::part::{Face, Part, Program, Static, features::Features, static_
 #[path = "battle.rs"]
 mod battle;
 
-use super::own::{Own, SOURCES};
-use super::{Act, CARDS, Cost, Made, Mode, Pool, Start};
+use super::own::{Own, is_source};
+use super::{Act, CARDS, Cost, Made, Mode, Pool, Start, counters};
 
 /// The spell paid for, the permanent whose ability is paid for ([`Mode::Relic`]), and a card with
 /// nothing on it. Card `i` of [`CARDS`] is `FIRST + i`.
@@ -63,9 +63,11 @@ static SELF: [Leg; 1] = [of(leg::SACRIFICE_SELF, 1, 0)];
 static SAC_CREATURE: [Leg; 1] = [of(leg::SACRIFICE, 1, ty::CREATURE)];
 static SAC_ARTIFACT: [Leg; 1] = [of(leg::SACRIFICE, 1, ty::ARTIFACT)];
 static TAP_ONE: [Leg; 1] = [of(leg::TAP_UNTAPPED, 1, ty::CREATURE)];
+static TAP_AND_SELF: [Leg; 2] = [TAP_ONE[0], SELF[0]];
 static TAP_TWO: [Leg; 1] = [of(leg::TAP_UNTAPPED, 2, ty::CREATURE)];
 static DISCARD: [Leg; 1] = [of(leg::DISCARD, 1, 0)];
 static YARD: [Leg; 1] = [of(EXILE_FROM_GRAVEYARD, 1, 0)];
+static COUNTER: [Leg; 1] = [of(leg::REMOVE_COUNTERS_SELF, counters::word(1), 0)];
 static LIFE: [Leg; 1] = [of(leg::LIFE, 2, 0)];
 
 fn legs(cost: Cost) -> &'static [Leg] {
@@ -80,6 +82,7 @@ fn legs(cost: Cost) -> &'static [Leg] {
         Cost::Exile => &YARD,
         Cost::TwoLife => &LIFE,
         Cost::Big => &battle::BIG,
+        Cost::Counters(_) => &COUNTER,
     }
 }
 
@@ -131,10 +134,9 @@ struct Book {
     reads: bool,
     /// A part of a cost the cards do not tell of while the judge is asked.
     forgets: Option<Cost>,
-    /// The card with the ability of [`Mode::Given`].
-    given: Option<usize>,
-    /// That ability is the one of [`Mode::Chosen`].
-    chosen: bool,
+    /// The card with the ability of [`Mode::Given`], [`Mode::Chosen`] or [`Mode::Drum`], what that
+    /// costs, and whether it has {T}.
+    given: Option<(usize, &'static [Leg], bool)>,
     /// The ability with a cost of its own, and that cost.
     own: Option<(Own, Vec<Leg>)>,
 }
@@ -168,7 +170,7 @@ impl Book {
         let mut cost = [0; 8];
         (cost[2], cost[3], cost[4], cost[GENERIC]) = (b, r, g, n);
         let casting = match mode {
-            Mode::Plain | Mode::Relic | Mode::Given | Mode::ByHand | Mode::Chosen | Mode::Own(_) => None,
+            Mode::Plain | Mode::Relic | Mode::Given | Mode::ByHand | Mode::Chosen | Mode::Drum | Mode::DrumByHand | Mode::Own(_) => None,
             Mode::Convoke => Some(Casting {
                 flags: flag::TAP_PAY,
                 pips: [1, 1, 1, 1, 1, 0, 0, 1],
@@ -205,8 +207,12 @@ impl Book {
             raid: false,
             reads: false,
             forgets: None,
-            given: board.last().copied().filter(|_| mode.gives()),
-            chosen: mode == Mode::Chosen,
+            given: board.last().and_then(|&c| match mode {
+                Mode::Given | Mode::ByHand => Some((c, &SELF[..], false)),
+                Mode::Chosen => Some((c, &SAC_CREATURE[..], true)),
+                Mode::Drum | Mode::DrumByHand => Some((c, &TAP_AND_SELF[..], false)),
+                _ => None,
+            }),
             own: match mode {
                 Mode::Own(o) => Some((o, o.legs())),
                 _ => None,
@@ -272,14 +278,13 @@ impl Program for Book {
         let at = usize::from(c.checked_sub(FIRST)?);
         let card = CARDS.get(at)?;
         let acts = card.acts;
-        if self.given == Some(at) && usize::from(i) == acts.len() {
-            let legs = if self.chosen { &SAC_CREATURE } else { &SELF };
-            (a.cost, a.costs, a.tap) = (self.cost, legs, self.chosen);
+        if let Some((_, legs, tap)) = self.given.filter(|g| g.0 == at && usize::from(i) == acts.len()) {
+            (a.cost, a.costs, a.tap) = (self.cost, legs, tap);
             (a.effect.ops, a.effect.regs) = (&self.ops[0][1..], 1);
             return Some(a);
         }
         if let Some((own, legs)) = &self.own
-            && SOURCES.contains(&card.name)
+            && is_source(card.name)
             && usize::from(i) == acts.len()
         {
             (a.tap, a.costs, a.cost) = (own.tap, legs, self.cost);
@@ -388,6 +393,8 @@ pub struct Seen {
     pub hand: u8,
     pub yard: u8,
     pub life: u8,
+    /// The counters on the source of [`counters`] while it is there.
+    pub marks: u8,
     pub free: Pool,
     pub bound: Pool,
 }
@@ -399,6 +406,8 @@ pub struct Payment {
     /// The slot of each permanent of the board.
     slots: Vec<u16>,
     seat: u8,
+    /// The slot of the source of [`counters`].
+    marked: Option<usize>,
 }
 
 fn first(life: u32, autopay: bool) -> Spot {
@@ -435,13 +444,14 @@ impl Payment {
     /// The position in which the seat with priority has `cards` (places in [`CARDS`]) on its
     /// battlefield in slot order and may pay `cost`, before it says so.
     pub fn new(cards: &[usize], cost: (u8, u8, u8, u8), mode: Mode, start: &Start) -> (Self, Spot) {
-        let mut at = FIRST_PRIORITY.with(|p| p[usize::from(matches!(mode, Mode::Given | Mode::Chosen))].clone());
+        let mut at = FIRST_PRIORITY.with(|p| p[usize::from(matches!(mode, Mode::Given | Mode::Chosen | Mode::Drum))].clone());
         let (seat, s) = (at.asked.seat, usize::from(at.asked.seat));
         let mut me = Self {
             book: Book::new(cost, mode, cards),
             x: Box::new(Scratch::ZERO),
             slots: vec![],
             seat,
+            marked: None,
         };
         let old = at.asked;
         let slots = me.with(&mut at, |cx| {
@@ -481,6 +491,12 @@ impl Payment {
                 }
                 slots.push(slot);
             }
+            if let (Some(p), 1..) = (counters::place(cards), start.marks) {
+                let ev = Event::new(EventKind::AddCounters, cx.batch().unwrap());
+                let o = u32::from(cx.g.slots[usize::from(slots[p])].incarnation) << 16;
+                let ev = ev.with_a(o | u32::from(slots[p]));
+                cx.emit_with(&ev.with_c(counters::put(start.marks)), &[]).unwrap();
+            }
             for (class, pool) in [(0, start.free), (BOUND, start.bound)] {
                 for (k, &n) in pool.iter().enumerate().filter(|&(_, &n)| n > 0) {
                     let ev = Event::new(EventKind::AddMana, 0).with_seat(seat);
@@ -500,6 +516,7 @@ impl Payment {
             (slots, cx.decision().unwrap().unwrap())
         });
         (me.slots, at.asked) = slots;
+        me.marked = counters::place(cards).map(|p| me.slots[p].into());
         (me, at)
     }
 
@@ -746,6 +763,7 @@ impl Payment {
             hand: count(zone::hand(s), SPELL) as u8,
             yard: count(zone::graveyard(s), 0) as u8,
             life: at.g.seats[s].life.max(0) as u8,
+            marks: self.marked.map_or(0, |i| if here(i) { counters::on(&at.g.slots[i]) } else { 0 }),
             free,
             bound,
         }

@@ -1,0 +1,50 @@
+# CR 702.138a, 601.2g, 601.2h: escape costs {3}{U} and four other cards of the graveyard, where three lie.
+# An artifact gives a creature up for one mana before the costs are paid, and that creature is the fourth
+# card. Three lands pay the rest.
+scenario an-escape-short-of-cards-is-offered-where-a-creature-given-up-for-mana-is-the-last-one
+cites 702.138a 601.2g
+source cr-rule 702.138a
+seats 2
+format duel
+tag keyword escape mana graveyard oracle
+def "Card A" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Card B" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card G" oracle c023538d-2feb-4af5-a44e-b355a190f081
+
+[setup]
+card p1 battlefield "Card A" as @altar
+card p1 battlefield "Card B" as @creature
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card C" as @l2
+card p1 battlefield "Card C" as @l3
+card p1 graveyard "Card C" as @y1
+card p1 graveyard "Card C" as @y2
+card p1 graveyard "Card C" as @y3
+card p1 graveyard "Card G" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @spell escape
+
+[actions]
+p1 cast @spell as escape target p2
+p1 activate @altar ability 1
+p1 choose @creature
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 choose @y1
+p1 choose @y2
+p1 choose @y3
+p1 choose @creature
+
+[expect]
+zone @spell stack
+zone @creature exile
+zone @y1 exile
+zone @y3 exile
+pool p1 0

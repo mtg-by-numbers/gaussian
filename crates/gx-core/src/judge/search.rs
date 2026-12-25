@@ -51,37 +51,76 @@ struct Gain {
     bound: u32,
 }
 impl Gain {
-    fn read(y: &Yield, admit: u128) -> Self {
-        let mut g = Self {
-            raw: y.units(),
-            ..Self::default()
-        };
-        for w in y.words {
-            let k = mana::key_of(w);
-            let ty = 1u8.checked_shl(mana::ty(k).into()).unwrap_or(0);
-            g.unit(k, ty, u32::from(mana::count(w)), admit);
-        }
-        g.unit(y.key, y.mask, y.n.into(), admit);
-        g.bound = g.raw - g.all;
-        g.all += u32::from(y.generic);
-        g
-    }
-    fn unit(&mut self, key: u16, mask: u8, n: u32, admit: u128) {
-        if n == 0 || !admits(admit, key) {
+    #[inline(always)]
+    fn add_word(&mut self, w: u32, admit: u128) {
+        let n = u32::from(mana::count(w));
+        if n == 0 {
             return;
         }
-        let snow = mana::attr(key) & mana::SNOW != 0;
-        for (t, x) in self.of.iter_mut().enumerate() {
-            *x += if t == mana::TYPES {
-                u32::from(snow)
-            } else {
-                u32::from(mask >> t & 1)
-            } * n;
+        self.raw += n;
+        let k = mana::key_of(w);
+        if !admits(admit, k) {
+            self.bound += n;
+            return;
+        }
+        let t = usize::from(mana::ty(k));
+        if t < mana::TYPES
+            && let Some(x) = self.of.get_mut(t)
+        {
+            *x += n;
+        }
+        if mana::attr(k) & mana::SNOW != 0
+            && let Some(x) = self.of.get_mut(mana::TYPES)
+        {
+            *x += n;
         }
         self.all += n;
     }
+    #[inline(always)]
+    fn read(y: &Yield, admit: u128) -> Self {
+        let mut g = Self::default();
+        for w in y.words {
+            g.add_word(w, admit);
+        }
+        if y.n != 0 {
+            let n = u32::from(y.n);
+            g.raw += n;
+            if admits(admit, y.key) {
+                g.unit(y.key, y.mask, n);
+            } else {
+                g.bound += n;
+            }
+        }
+        g.all += u32::from(y.generic);
+        g
+    }
+    #[inline(always)]
+    fn unit(&mut self, key: u16, mask: u8, n: u32) {
+        let mut m = mask & ((1u8 << mana::TYPES) - 1);
+        while m != 0 {
+            let t = m.trailing_zeros() as usize;
+            m &= m - 1;
+            if let Some(x) = self.of.get_mut(t) {
+                *x += n;
+            }
+        }
+        if mana::attr(key) & mana::SNOW != 0
+            && let Some(x) = self.of.get_mut(mana::TYPES)
+        {
+            *x += n;
+        }
+        self.all += n;
+    }
+    #[inline(always)]
     fn add(&mut self, g: &Self, times: u32) {
         if times == 0 {
+            return;
+        }
+        if times == 1 {
+            self.of.iter_mut().zip(g.of).for_each(|(a, b)| *a += b);
+            self.all += g.all;
+            self.raw += g.raw;
+            self.bound += g.bound;
             return;
         }
         self.of
@@ -92,6 +131,7 @@ impl Gain {
         self.raw += g.raw * times;
         self.bound += g.bound * times;
     }
+    #[inline(always)]
     fn most(&mut self, g: &Self) {
         self.of
             .iter_mut()
@@ -131,12 +171,15 @@ pub(super) struct Search<'q> {
     cap: [u32; USES],
     /// The abilities whose own mana cost has a type that nothing in the question makes.
     dead: u64,
-    /// What each object could be tapped for, and leave for, whatever the others do.
-    can: [[Picks; 2]; OBJS],
+    /// The abilities whose cost takes at least one other object.
+    has_takes: u64,
     /// Each object's first ability and how many it has.
     block: [(u8, u8); OBJS],
     /// The mana of the pool.
     pool: Gain,
+    /// Total pips needed by `q.total`, and bitmask of typed pips (`0..=SNOW`) that are non-zero.
+    need: u32,
+    typed_mask: u8,
     /// An ability that costs mana is in it.
     fees: bool,
     /// The objects costs tap, or (true) move away ([`Self::kinds`]).
@@ -181,21 +224,25 @@ pub(super) fn bits(mut set: u32) -> impl Iterator<Item = usize> {
 /// A set of [`Pick`]s, a bit each.
 type Picks = [u128; 2];
 
-/// Those of `set` from `from` on, in order.
-fn picks(set: Picks, from: Pick) -> impl Iterator<Item = Pick> {
-    let mut from = u16::from(from);
-    core::iter::from_fn(move || {
-        while from < 256 {
-            let w = at(&set, usize::from(from / 128)) >> (from % 128);
-            if w != 0 {
-                let p = from + w.trailing_zeros() as u16;
-                from = p + 1;
-                return u8::try_from(p).ok();
-            }
-            from = (from / 128 + 1) * 128;
+/// First [`Pick`] in `set` at or after `from`, or `None`.
+#[inline(always)]
+fn first_pick(set: Picks, from: Pick) -> Option<Pick> {
+    if from < 128 {
+        let w = set[0] >> from;
+        if w != 0 {
+            return Some(from + w.trailing_zeros() as u8);
         }
-        None
-    })
+        let w = set[1];
+        if w != 0 {
+            return Some(128 + w.trailing_zeros() as u8);
+        }
+    } else {
+        let w = set[1] >> (from - 128);
+        if w != 0 {
+            return Some(from + w.trailing_zeros() as u8);
+        }
+    }
+    None
 }
 
 /// Searches `q`; with `loose`, as if the graveyard had a card for every cost that could get one:
@@ -203,6 +250,13 @@ fn picks(set: Picks, from: Pick) -> impl Iterator<Item = Pick> {
 /// `work`: what it may spend ([`WORK`]).
 pub(super) fn run(q: &Question<'_>, loose: bool, work: u32, plan: &mut Plan) -> Answer {
     let yards = |t: &super::Take| t.n > 0 && t.how == How::Yard;
+    let need = q.total.iter().map(|&n| u32::from(n)).sum();
+    let mut typed_mask = 0u8;
+    for i in 0..=SNOW {
+        if at(&q.total, i) > 0 {
+            typed_mask |= 1 << i;
+        }
+    }
     let mut s = Search {
         q,
         loose,
@@ -220,9 +274,11 @@ pub(super) fn run(q: &Question<'_>, loose: bool, work: u32, plan: &mut Plan) -> 
         cost: [[(0, 0, How::Tap); TAKES]; USES],
         cap: [0; USES],
         dead: 0,
-        can: [[[0; 2]; 2]; OBJS],
+        has_takes: 0,
         block: [(0, 0); OBJS],
         pool: Gain::default(),
+        need,
+        typed_mask,
         fees: false,
         sets: [(0, false); SETS],
         yards: q.own.iter().any(yards),
@@ -248,27 +304,17 @@ pub(super) fn run(q: &Question<'_>, loose: bool, work: u32, plan: &mut Plan) -> 
         }
     }
     for w in q.pool {
-        let words = [w, 0];
-        s.pool.add(
-            &Gain::read(
-                &Yield {
-                    words,
-                    ..Yield::default()
-                },
-                q.admit,
-            ),
-            1,
-        );
+        s.pool.add_word(w, q.admit);
     }
     s.costs();
     s.open = s.used();
     // Most questions end here: a no that needs nothing of what the search is made ready with.
     s.nodes = 1;
-    let mut most = [0; USES];
-    let hit = s.enough(&mut most) && {
+    let hit = s.enough(None) && {
         s.nodes = 0;
-        s.ready();
-        s.object(0, plan)
+        let mut can = [[[0; 2]; 2]; OBJS];
+        s.ready(&mut can);
+        s.object(0, &can, plan)
     };
     plan.leaves = plan.leaves.saturating_add(s.leaves);
     plan.nodes = plan.nodes.saturating_add(s.nodes + s.tries);
@@ -287,30 +333,67 @@ pub(super) fn equal(
     (x, (a, n)): (usize, (usize, usize)),
     (y, (b, m)): (usize, (usize, usize)),
 ) -> bool {
+    if n != m {
+        return false;
+    }
     let both = |s: u32| s >> x & 1 == s >> y & 1;
-    let state = both(q.tapped) && both(q.yard) && both(q.delve);
-    let swap = |s: u32| if both(s) { s } else { s ^ (1 << x | 1 << y) };
-    let theirs = |u: &Use| usize::from(u.obj) == x || usize::from(u.obj) == y;
-    let mirrored = |i: usize| {
-        let (u, v) = (at(q.uses, a + i), at(q.uses, b + i));
-        let from = u.takes.map(|t| super::Take {
-            from: swap(t.from),
-            ..t
-        });
-        usize::from(u.obj) == x
-            && usize::from(v.obj) == y
-            && v == Use {
-                obj: v.obj,
-                tag: v.tag,
-                takes: from,
-                ..u
+    if !(both(q.tapped) && both(q.yard) && both(q.delve)) {
+        return false;
+    }
+    if !q.own.iter().all(|t| both(t.from)) {
+        return false;
+    }
+    let swap_mask = (1u32 << (x & 31)) | (1u32 << (y & 31));
+    let swap = |s: u32| if both(s) { s } else { s ^ swap_mask };
+    for i in 0..n {
+        let (Some(u), Some(v)) = (q.uses.get(a + i), q.uses.get(b + i)) else {
+            return false;
+        };
+        if usize::from(u.obj) != x
+            || usize::from(v.obj) != y
+            || u.tap != v.tap
+            || u.leaves != v.leaves
+            || u.late != v.late
+            || u.life != v.life
+            || u.hurts != v.hurts
+            || u.gives != v.gives
+            || u.fee != v.fee
+            || u.most != v.most
+            || u.add != v.add
+        {
+            return false;
+        }
+        for (tu, tv) in u.takes.iter().zip(&v.takes) {
+            if tu.n != tv.n || tu.how != tv.how || swap(tu.from) != tv.from {
+                return false;
             }
-    };
-    state
-        && n == m
-        && (0..n).all(mirrored)
-        && q.own.iter().all(|t| both(t.from))
-        && (q.uses.iter().filter(|u| !theirs(u))).all(|u| u.takes.iter().all(|t| both(t.from)))
+        }
+    }
+    for u in q.uses {
+        let obj = usize::from(u.obj);
+        if obj == x || obj == y {
+            continue;
+        }
+        if !u.takes.iter().all(|t| both(t.from)) {
+            return false;
+        }
+    }
+    !gift(q, (x, a), (y, b), n)
+}
+
+/// Whether abilities that effects give keep objects `x` and `y` with their `n` abilities apart: the one
+/// has another giver than the other, or one of the two gives some object an ability.
+#[inline(always)]
+fn gift(q: &Question<'_>, x: (usize, usize), y: (usize, usize), n: usize) -> bool {
+    q.given && gifts(q, x, y, n)
+}
+
+#[cold]
+#[inline(never)]
+fn gifts(q: &Question<'_>, (x, a): (usize, usize), (y, b): (usize, usize), n: usize) -> bool {
+    let needs = |i: usize| at(q.uses, i).giver();
+    let gives = |u: &Use| u.giver() & (1 << (x & 31) | 1 << (y & 31)) != 0;
+    (0..n).any(|i| needs(a + i) != needs(b + i)) || q.uses.iter().any(gives)
 }
 
 impl Search<'_> {
@@ -411,7 +494,7 @@ impl Search<'_> {
         self.n += 1;
     }
 
-    fn block(&self, x: usize) -> (usize, usize) {
+    pub(super) fn block(&self, x: usize) -> (usize, usize) {
         let (first, n) = at(&self.block, x);
         (first.into(), n.into())
     }
@@ -434,14 +517,11 @@ impl Search<'_> {
         );
         let of = |p: Pick| user(p).map(|u| usize::from(at(self.q.uses, u.into()).obj));
         let names = |p: Pick| of(p).is_some_and(|o| o == x || o == y);
-        let named = |o: usize| [self.tap_of(o), self.leave_of(o), self.yard_of(o)].map(names);
-        let before = self.order.get(..k - 1).unwrap_or(&[]);
-        if before
-            .iter()
-            .map(|&o| usize::from(o))
-            .any(|o| named(o).contains(&true))
-        {
-            return true;
+        for &o in self.order.get(..k - 1).unwrap_or(&[]) {
+            let o = usize::from(o);
+            if names(self.tap_of(o)) || names(self.leave_of(o)) || names(self.yard_of(o)) {
+                return true;
+            }
         }
         let ((a, _), (b, _)) = (self.block(x), self.block(y));
         let swap = |p: Pick| match (user(p), of(p)) {
@@ -506,16 +586,31 @@ impl Search<'_> {
 
     /// Every pick of `x` for `leave` or for a tap, in the order they are tried, one at a time:
     /// the next after `p` (`None` to begin). Nothing comes first for leaving, last for tapping.
-    fn next(&self, x: usize, leaves: bool, p: Option<Pick>) -> Option<Pick> {
-        let from = match p {
+    #[inline]
+    fn next(
+        &self,
+        can: &[[Picks; 2]; OBJS],
+        x: usize,
+        leaves: bool,
+        p: Option<Pick>,
+    ) -> Option<Pick> {
+        let mut from = match p {
             None if leaves => return Some(NONE),
             None => 0,
             Some(NONE) if !leaves => return None,
             Some(p) => p.wrapping_add(1),
         };
-        let can = at(&at(&self.can, x), usize::from(leaves));
-        let hit = picks(can, from).find(|&p| self.may(x, p));
-        hit.or((!leaves).then_some(NONE))
+        let set = at(&at(can, x), usize::from(leaves));
+        while let Some(cand) = first_pick(set, from) {
+            if self.may(x, cand) {
+                return Some(cand);
+            }
+            if cand == u8::MAX {
+                break;
+            }
+            from = cand + 1;
+        }
+        (!leaves).then_some(NONE)
     }
     /// Whether the cost that pick `p` is for still takes an object, such as `me`.
     fn may(&self, me: usize, p: Pick) -> bool {
@@ -565,20 +660,45 @@ impl Search<'_> {
 
     /// Reads the costs.
     fn costs(&mut self) {
+        let mut has_takes = 0u64;
         for u in 0..self.q.uses.len() {
             let c = core::array::from_fn(|k| self.read(u, k));
+            if c.iter().any(|t| t.0 > 0) {
+                has_takes |= 1 << (u & 63);
+            }
             put(&mut self.cost, u, c);
             let most = self.limit(&at(self.q.uses, u));
             put(&mut self.cap, u, most);
+        }
+        self.has_takes = has_takes;
+        self.orphans();
+    }
+
+    /// Rules out the abilities whose giver is gone (CR 611.3b, [`Use::needs`]).
+    fn orphans(&mut self) {
+        if self.q.given {
+            self.orphaned();
+        }
+    }
+    #[cold]
+    #[inline(never)]
+    fn orphaned(&mut self) {
+        for (u, a) in self.q.uses.iter().enumerate() {
+            if bits(a.giver()).any(|x| !self.works(x)) {
+                put(&mut self.cap, u, 0);
+                self.dead |= 1 << (u & 63);
+            }
         }
     }
 
     /// Makes ready what only a search needs: the abilities that are out, the objects' order, the
     /// sets of objects costs take, and what each object could be used for.
-    fn ready(&mut self) {
+    fn ready(&mut self, can: &mut [[Picks; 2]; OBJS]) {
         if self.fees {
             self.kill();
+            self.orphans();
         }
+        self.idle();
         self.arrange();
         if self.q.uses.iter().flat_map(|u| &u.takes).any(|t| t.n > 0) {
             self.kinds();
@@ -605,25 +725,26 @@ impl Search<'_> {
             }
             for k in 0..TAKES {
                 let t = self.take(u, k);
-                put(&mut self.can, t, part(u, k));
+                put(can, t, part(u, k));
             }
             let me = 1 << (a.obj & 31);
             if a.tap && q.tapped & me == 0 {
-                put(&mut self.can, (1, me, How::Tap), own(u));
+                put(can, (1, me, How::Tap), own(u));
             }
             if a.leaves {
-                put(&mut self.can, (1, me, How::Leave), own(u));
+                put(can, (1, me, How::Leave), own(u));
             }
         }
         for k in 0..q.own.len() {
             let t = self.play_take(k);
-            put(&mut self.can, t, PLAY + k as u8);
+            put(can, t, PLAY + k as u8);
         }
     }
 
     /// Whether the two picks of one object go together: an ability that taps and moves its source
     /// does both, and what is tapped as the total is paid does not leave for mana before (CR
     /// 601.2g, 601.2h).
+    #[inline]
     fn agree(&self, tap: Pick, leave: Pick) -> bool {
         let both = |p: Pick| {
             user(p).filter(|_| p % 4 == SELF).is_some_and(|u| {
@@ -641,6 +762,7 @@ impl Search<'_> {
         !(late && user(leave).is_some())
     }
 
+    #[inline]
     fn mark(&mut self, p: Pick, up: bool) {
         match user(p) {
             Some(u) if p % 4 != SELF => {
@@ -654,7 +776,7 @@ impl Search<'_> {
     }
 
     /// Gives object `k` of the order each pair of uses in turn, and the rest theirs.
-    fn object(&mut self, k: usize, plan: &mut Plan) -> bool {
+    fn object(&mut self, k: usize, can: &[[Picks; 2]; OBJS], plan: &mut Plan) -> bool {
         self.nodes += 1;
         if self.nodes > self.most {
             self.stop = Some(Why::Budget);
@@ -667,24 +789,28 @@ impl Search<'_> {
         }
         let x = usize::from(at(&self.order, k));
         self.open &= !(1 << x);
-        let mut leave = self.next(x, true, None);
+        let mut leave = self.next(can, x, true, None);
         while let Some(l) = leave {
             put(&mut self.leave, x, l);
             self.mark(l, true);
-            let mut tap = self.next(x, false, None);
+            let mut tap = self.next(can, x, false, None);
             while let Some(t) = tap {
                 put(&mut self.tap, x, t);
                 if self.agree(t, l) {
                     self.mark(t, true);
-                    if self.after(k, x, plan) {
+                    if self.after(k, x, can, plan) {
                         return true;
                     }
                     self.mark(t, false);
                 }
-                tap = self.next(x, false, Some(t)).filter(|_| self.stop.is_none());
+                tap = self
+                    .next(can, x, false, Some(t))
+                    .filter(|_| self.stop.is_none());
             }
             self.mark(l, false);
-            leave = self.next(x, true, Some(l)).filter(|_| self.stop.is_none());
+            leave = self
+                .next(can, x, true, Some(l))
+                .filter(|_| self.stop.is_none());
         }
         put(&mut self.tap, x, NONE);
         put(&mut self.leave, x, NONE);
@@ -694,7 +820,7 @@ impl Search<'_> {
 
     /// Gives object `x`, number `k` of the order, each graveyard cost it can pay once its other
     /// uses put it there, and the rest theirs.
-    fn after(&mut self, k: usize, x: usize, plan: &mut Plan) -> bool {
+    fn after(&mut self, k: usize, x: usize, can: &[[Picks; 2]; OBJS], plan: &mut Plan) -> bool {
         // Only a card that a mana ability puts there pays a graveyard cost here.
         let there = self.yards && self.buries(self.leave_of(x));
         let mut yard = Some(NONE);
@@ -702,7 +828,7 @@ impl Search<'_> {
             put(&mut self.yard, x, y);
             if self.in_turn(k) {
                 self.mark(y, true);
-                if self.object(k + 1, plan) {
+                if self.object(k + 1, can, plan) {
                     return true;
                 }
                 self.mark(y, false);
@@ -732,10 +858,9 @@ impl Search<'_> {
     }
 
     /// The most often ability `u` can still be activated.
+    #[inline]
     fn most(&self, u: usize) -> u32 {
-        let (Some(a), Some(cost), Some(got)) =
-            (self.q.uses.get(u), self.cost.get(u), self.got.get(u))
-        else {
+        let Some(a) = self.q.uses.get(u) else {
             return 0;
         };
         let mut n = if self.dead >> (u & 63) & 1 == 0 {
@@ -757,10 +882,26 @@ impl Search<'_> {
             }
             n = n.min(1);
         }
-        for (&(each, from, _), &got) in cost.iter().zip(got) {
-            if each > 0 {
-                let have = u32::from(got) + (from & self.open).count_ones();
-                n = n.min(have / u32::from(each));
+        if self.has_takes >> (u & 63) & 1 != 0 {
+            n = self.take_cap(u, n);
+        }
+        n
+    }
+
+    /// Bounds `n` by the objects still available for ability `u`'s own cost parts.
+    #[inline(always)]
+    fn take_cap(&self, u: usize, mut n: u32) -> u32 {
+        if let (Some(cost), Some(got)) = (self.cost.get(u), self.got.get(u)) {
+            for (&(each, from, _), &got) in cost.iter().zip(got) {
+                if each > 0 {
+                    let have = u32::from(got) + (from & self.open).count_ones();
+                    let q = if each == 1 {
+                        have
+                    } else {
+                        have / u32::from(each)
+                    };
+                    n = n.min(q);
+                }
             }
         }
         n
@@ -769,26 +910,57 @@ impl Search<'_> {
     /// Whether the total could still be paid if every object without its uses could be used for
     /// everything at once.
     fn bound(&self) -> bool {
+        if self.sets[0].0 == 0 {
+            return self.enough(None);
+        }
         let mut most = [0; USES];
-        self.enough(&mut most) && self.spares(&most)
+        self.enough(Some(&mut most)) && self.spares(&most)
     }
 
-    /// [`Self::bound`] but for what [`Self::spares`] counts, and into `most` how often each
-    /// ability could still be activated.
-    fn enough(&self, most: &mut [u32; USES]) -> bool {
+    /// Whether enough open objects remain for every part of the play's own cost.
+    #[inline(always)]
+    fn own_enough(&self) -> bool {
         for k in 0..self.q.own.len() {
             let (n, from, _) = self.play_take(k);
             if u32::from(at(&self.play, k)) + (from & self.open).count_ones() < u32::from(n) {
                 return false;
             }
         }
+        true
+    }
+
+    /// Whether `sum` covers both the total pip count and every typed pip of `self.q.total`.
+    #[inline(always)]
+    fn covers_total(&self, sum: &Gain) -> bool {
+        if sum.all < self.need {
+            return false;
+        }
+        let t = &self.q.total;
+        let mut tm = self.typed_mask;
+        while tm != 0 {
+            let i = tm.trailing_zeros() as usize;
+            tm &= tm - 1;
+            if at(&sum.of, i) < u32::from(at(t, i)) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// [`Self::bound`] but for what [`Self::spares`] counts, and into `most` how often each
+    /// ability could still be activated.
+    fn enough(&self, mut most: Option<&mut [u32; USES]>) -> bool {
+        if !self.own_enough() {
+            return false;
+        }
         let mut sum = self.pool;
         // The object whose abilities are read, and what the best of its `{T}` abilities makes.
         let (mut tap, mut of) = (None::<Gain>, u8::MAX);
-        let uses = self.q.uses.iter().zip(&self.gain).zip(most);
-        for (u, ((a, g), m)) in uses.enumerate() {
+        for (u, (a, g)) in self.q.uses.iter().zip(&self.gain).enumerate() {
             let n = self.most(u);
-            *m = n;
+            if let Some(m) = most.as_deref_mut().and_then(|m| m.get_mut(u)) {
+                *m = n;
+            }
             if a.obj != of {
                 if let Some(tap) = tap.take() {
                     sum.add(&tap, 1);
@@ -822,11 +994,10 @@ impl Search<'_> {
             sum.all += sum.bound;
             self.turned(&mut sum);
         }
-        sum.all += self.dug();
-        let t = &self.q.total;
-        let typed = (0..=SNOW).all(|i| at(&sum.of, i) >= u32::from(at(t, i)));
-        let need = t.iter().map(|&n| u32::from(n)).sum();
-        typed && sum.all >= need
+        if self.q.delve != 0 {
+            sum.all += self.dug();
+        }
+        self.covers_total(&sum)
     }
 
     /// Adds what the abilities only their mana cost limits can turn the units of `sum` into: no

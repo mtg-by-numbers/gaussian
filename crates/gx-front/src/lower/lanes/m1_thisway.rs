@@ -283,6 +283,7 @@ fn milled(v: &Value) -> Result<ObjSet, Refusal> {
     if t.get(crate::lower::thisway_lki::BEFORE).is_some() {
         return Ok(ObjSet::MovedBefore(index(t)?, Box::new(f)));
     }
+    let f = crate::lower::arrived::arrived(t, f);
     Ok(ObjSet::MovedWhere(index(t)?, Box::new(f)))
 }
 
@@ -304,6 +305,7 @@ pub(in crate::lower) fn refers(v: &Value) -> bool {
         Value::Obj(m) => {
             (matches!(kind(v), Some("Transition" | "Performed")) && v.get(EFFECT).is_none())
                 || crate::lower::found_read::is_read(v)
+                || super::m1_earlier::is_read(v)
                 || m.iter().any(|(_, x)| refers(x))
         }
         Value::Arr(xs) => xs.iter().any(refers),
@@ -535,6 +537,9 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
     if let Some(m) = crate::lower::found_read::resolve(ins, j, n)? {
         return Ok(Some(m));
     }
+    if let Some(m) = super::m1_earlier::resolve(ins, j, n)? {
+        return Ok(Some(m));
+    }
     if let Some(m) = milled_ref(ins, j, n)? {
         return Ok(Some(m));
     }
@@ -614,7 +619,7 @@ fn milled_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let Some(r) = args(t).get("result").and_then(Value::int) else {
         return Ok(None);
     };
-    let kinds: &[&str] = if after { &["Mill", "Discard"] } else { &["Discard"] };
+    let kinds: &[&str] = if after { &["Mill", "Discard", PICKED] } else { &["Discard", PICKED] };
     let Some((idx, _)) = mover(ins, j, r, kinds)? else {
         return Ok(None);
     };
@@ -725,6 +730,9 @@ pub(in crate::lower) fn exiles(op_args: &Value) -> bool {
 /// The operations whose amount a `Performed` names (damage: CR 120.2, 120.3a).
 const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost", "PayAnyAmount", "DealDamage"];
 
+/// The discard of picked cards (`super::picked_discard`).
+const PICKED: &str = "DiscardObjects";
+
 /// The instruction before `j` whose `result` id is `r` when its operation is
 /// one of `kinds` and lowers to exactly one effect (so its effect index names
 /// it): that index and its operation.
@@ -751,7 +759,9 @@ pub(in crate::lower) fn mover<'a>(
     {
         return Ok(None);
     }
-    let before = instructions(&ins[..i])?.len();
+    // CR 608.2d: a discard of picked cards lowers together with its pick.
+    let from = i - usize::from(kinds.contains(&PICKED) && super::m1_t12::chose(ins, i));
+    let before = instructions(&ins[..from])?.len();
     if instructions(&ins[..=i])?.len() != before + 1 {
         return Ok(None);
     }

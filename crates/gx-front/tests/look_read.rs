@@ -141,6 +141,18 @@ fn an_optional_take_is_one_pick_list() {
     has(&lowered(&c).expect("lowers"), &["LookArrange", "take: UpTo(1)", "rest: Graveyard"]);
 }
 
+/// CR 400.3, 406.3, 701.20e: a take to the graveyard or to exile face up, the
+/// others to exile or the hand, and a look at another player's library.
+#[test]
+fn more_places_and_another_library_lower() {
+    ok(&[("@CAN@", YARD), ("@DEST@", YARD)], &["LookArrange", "to: Zone(Graveyard)"]);
+    ok(&[("@CAN@", EXILE), ("@DEST@", EXILE)], &["LookArrange", "to: Zone(Exile)"]);
+    ok(&[("@REST@", &rest(None).replace(YARD, EXILE))], &["to: Zone(Hand)", "rest: Exile"]);
+    ok(&[("@REST@", &rest(None).replace(YARD, HAND))], &["rest: Hand"]);
+    let target = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
+    ok(&[("@OWNER@", target), ("@CAN@", EXILE), ("@DEST@", EXILE)], &["LookOther", "library: Target(0)", "to: Exile", "rest: Graveyard"]);
+}
+
 /// Each part the reader does not know refuses by its name, and the chain that
 /// `look::match_look_take` reads is still its own.
 #[test]
@@ -151,9 +163,10 @@ fn unknown_parts_refuse_by_name() {
     refused(&[("@CHOOSER@", opponents)], "who");
     refused(&[("@NODE@", r#"{"kind":"Variable"}"#)], "count");
     refused(&[("@COUNT@", r#"{"AtLeast":{"kind":"Constant","args":1}}"#)], "take");
-    for d in [EXILE, YARD] {
-        refused(&[("@CAN@", d), ("@DEST@", d)], "to");
-    }
+    let down = EXILE.replace("FaceUp", "FaceDown");
+    assert_ne!(down, EXILE);
+    refused(&[("@CAN@", &down), ("@DEST@", &down)], "to");
+    // Another player's library: no card of it goes to your hand (CR 400.3).
     refused(&[("@CAN@", FIELD)], "constraint");
     refused(&[("@REST@", &rest(Some("Alphabetical")))], "rest");
     refused(&[("@REST@", "null")], "rest");

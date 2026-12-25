@@ -45,15 +45,22 @@ pub fn group_probes() -> usize {
     PROBES.load(core::sync::atomic::Ordering::Relaxed)
 }
 
+/// Records one group probe for the debug probe-count tests.
+#[inline(always)]
+pub(super) fn bump_probe() {
+    #[cfg(debug_assertions)]
+    PROBES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
 /// Slot `si`'s legend key and whether it is a world permanent, from an
 /// already-decoded `ChEntry` (no second 56-byte decode).
+#[inline]
 pub(super) fn group_probe_with(
     f: &Facts<'_>,
     si: usize,
     e: Option<&gx_state::store::d06_layers::ChEntry>,
 ) -> (Option<(u32, u8)>, bool) {
-    #[cfg(debug_assertions)]
-    PROBES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    bump_probe();
     let Some(e) = e else {
         return (None, false);
     };

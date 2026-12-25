@@ -337,17 +337,60 @@ fn the_plain_rules_hold_on_real_decisions() {
 }
 
 #[test]
-fn the_payment_rule_and_abandon_are_seen() {
-    // A lowering change that moves the decision stream (a creature that must
-    // attack changes every decision after it) can move where an unpayable
-    // cast falls, so the window is wide enough to hold one either way.
+fn the_payment_rule_is_seen() {
     let s = scan(true, 1..50);
     println!("{s:?}");
-    assert!(s.abandon > 0, "an unpayable cast abandoned");
     assert!(
         s.skipped_taken > 0,
         "a mana option listed again in its own window is skipped"
     );
+}
+
+/// The answer of `f` to a decision of `kind` posed by hand to the active seat, on an otherwise
+/// empty table, in turn `turn`'s postcombat main phase.
+fn posed(f: &mut Fixed, turn: u32, kind: DecisionKind, codes: &[u32]) -> Action {
+    let mut g = Box::new(harness::St::EMPTY);
+    g.turn_plan.turn_no = turn;
+    g.turn_plan.cursor = stepid::MAIN2;
+    let d = gx_core::control::Decision {
+        seat: 0,
+        answerer: 0,
+        kind,
+        topic: Topic::Plain,
+        frame: 0,
+        count: codes.len() as u16,
+        tag: 0,
+    };
+    let cx = gx_policy::Ctx {
+        seed: 1,
+        seat: 0,
+        ordinal: 0,
+        turn,
+    };
+    let v = SeatView::new(gx_encode::Board::new(&mut *g, None), 0);
+    decode(codes[usize::from(f.choose(&v, &Pending::of(&d, codes), &cx))])
+}
+
+/// CR 601.2g, 601.2h: a payment window that lists `abandon` is one no listed mana can pay, so the
+/// policy gives the cast up though a mana option comes first, and casts nothing more that turn.
+/// Posed by hand: the engine means to offer no cast that cannot be paid, so no game is sure to
+/// hold one.
+#[test]
+fn an_unpayable_cast_is_abandoned_and_none_follows_that_turn() {
+    use gx_core::legal::code;
+    let priority = [code(class::PASS, 0), code(class::CAST, 1)];
+    let mana = code(class::MANA, 2);
+    let window = [mana, code(class::DONE, gx_core::control::cast::ABANDON)];
+    let cast = decode(priority[1]);
+    for mut f in [Fixed::plain(), Fixed::commander()] {
+        let (prio, choose) = (DecisionKind::Priority, DecisionKind::Choose);
+        assert_eq!(posed(&mut f, 5, prio, &priority), cast, "a cast begun");
+        // The same window without `abandon` is still payable: the mana is taken.
+        assert_eq!(posed(&mut f, 5, choose, &[mana]), decode(mana));
+        assert_eq!(posed(&mut f, 5, choose, &window), Action::Abandon);
+        assert_eq!(posed(&mut f, 5, prio, &priority), Action::Pass);
+        assert_eq!(posed(&mut f, 6, prio, &priority), cast, "the next turn");
+    }
 }
 
 #[test]

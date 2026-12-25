@@ -33,6 +33,7 @@ fn after(seen: Seen, cost: Pips) -> At {
         hand: seen.hand,
         yard: seen.yard,
         life: seen.life,
+        marks: seen.marks,
         free: seen.free,
         bound: seen.bound,
         ..first(&STARTS[0], cost)

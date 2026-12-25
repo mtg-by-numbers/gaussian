@@ -19,7 +19,13 @@ pub const DEFENSE: u8 = 4;
 pub const STUN: u8 = 5;
 /// Page (CR 122.1).
 pub const PAGE: u8 = 6;
-/// Lore (CR 122.1, 715.3). 7 to 9 are `gx-view`'s shield, finality and hone.
+/// Shield (CR 122.1c).
+pub const SHIELD: u8 = 7;
+/// Finality (CR 122.1h).
+pub const FINALITY: u8 = 8;
+/// Hone (CR 122.1j): `gx-view::sba_cand::counter::HONE`.
+pub const HONE: u8 = 9;
+/// Lore (CR 122.1, 715.3). 9 is `gx-view`'s hone.
 pub const LORE: u8 = 10;
 /// Level (CR 122.1, 711.2).
 pub const LEVEL: u8 = 11;
@@ -57,6 +63,15 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
         Counter::MinusOne => MINUS_ONE,
         Counter::Stun => STUN,
         Counter::Page => PAGE,
+        // Scoped wrong compiles (CR 122.1c, 122.1h): a kind with no rules meaning, and one
+        // kind's name on another's id.
+        Counter::Shield if crate::toggle::on("shield-counter-is-plain") => PAGE,
+        Counter::Finality if crate::toggle::on("finality-counter-is-shield") => SHIELD,
+        Counter::Shield => SHIELD,
+        // Scoped wrong compile (CR 122.1j): a hone counter means nothing.
+        Counter::Hone if crate::toggle::on("hone-counter-is-plain") => PAGE,
+        Counter::Hone => HONE,
+        Counter::Finality => FINALITY,
         Counter::Lore => LORE,
         Counter::Level => LEVEL,
         Counter::Charge => CHARGE,
@@ -87,6 +102,7 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
         Counter::Pt(_) => return Err("engine:counter kind id".into()),
         Counter::Poison => return Err("engine:poison counter on object".into()),
         Counter::Energy => return Err("engine:energy counter on object".into()),
+        Counter::Rad => return Err("engine:rad counter on object".into()),
         Counter::EachKind => return Err("engine:every kind of counter".into()),
     })
 }
@@ -95,6 +111,11 @@ pub fn of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
 pub fn seat_of(k: gx_ir::effect::Counter) -> Result<u8, crate::filter::Refusal> {
     match k {
         gx_ir::effect::Counter::Poison => Ok(SEAT_POISON),
+        // Scoped wrong compile (CR 122.1i): rad counters are another player counter.
+        gx_ir::effect::Counter::Rad if crate::toggle::on("rad-counter-is-energy") => {
+            Ok(SEAT_ENERGY)
+        }
+        gx_ir::effect::Counter::Rad => Ok(SEAT_RAD),
         gx_ir::effect::Counter::Energy => Ok(SEAT_ENERGY),
         _ => Err("engine:player counter kind".into()),
     }

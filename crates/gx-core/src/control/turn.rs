@@ -662,6 +662,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 if bit == skip::UNTAP && phasing_point() {
                     super::phasing::untap(cx)?;
                 }
+                if bit == skip::UNTAP {
+                    super::follow::while_out::untap_skipped(cx, seat)?;
+                }
                 clear_skip(cx, seat, bit)?;
             }
             (Next::End, _) => {

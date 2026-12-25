@@ -124,22 +124,31 @@ pub(super) const SEAT_HOLDERS: u8 = {
 
 /// The input stamp of `spec` now: the wrapping sum of its input facets'
 /// generations and its dependencies' view generations (F1).
+#[inline]
 pub fn stamp(dr: &DerivedRegions<'_>, spec: &Spec) -> u32 {
-    // Hoist the length check once and specialize on the built view's const
-    // facet/dep masks so the loop unrolls to straight-line loads.
+    stamp_in(dr, spec)
+}
+
+#[inline(always)]
+pub(super) fn stamp_in(dr: &DerivedRegions<'_>, spec: &Spec) -> u32 {
     if let Some(gens) = dr.generations.first_chunk::<{ 4 * (64 + VIEWS) }>()
         && let Some(words) = gens.as_chunks::<4>().0.first_chunk::<{ 64 + VIEWS }>()
     {
-        return match spec.id {
-            ViewId::Ce => stamp_const::<{ SPECS[0].inputs() }, { SPECS[0].deps }>(words),
-            ViewId::Chars => stamp_const::<{ SPECS[1].inputs() }, { SPECS[1].deps }>(words),
-            ViewId::TrigIndex => stamp_const::<{ SPECS[2].inputs() }, { SPECS[2].deps }>(words),
-            ViewId::ReplIndex => stamp_const::<{ SPECS[3].inputs() }, { SPECS[3].deps }>(words),
-            ViewId::SbaCand => stamp_const::<{ SPECS[4].inputs() }, { SPECS[4].deps }>(words),
-            _ => stamp_words(words, spec),
-        };
+        return stamp_arr(words, spec.id, spec);
     }
     stamp_words(dr.generations.as_chunks::<4>().0, spec)
+}
+
+#[inline(always)]
+fn stamp_arr(words: &[[u8; 4]; 64 + VIEWS], id: ViewId, spec: &Spec) -> u32 {
+    match id {
+        ViewId::Ce => stamp_const::<{ SPECS[0].inputs() }, { SPECS[0].deps }>(words),
+        ViewId::Chars => stamp_const::<{ SPECS[1].inputs() }, { SPECS[1].deps }>(words),
+        ViewId::TrigIndex => stamp_const::<{ SPECS[2].inputs() }, { SPECS[2].deps }>(words),
+        ViewId::ReplIndex => stamp_const::<{ SPECS[3].inputs() }, { SPECS[3].deps }>(words),
+        ViewId::SbaCand => stamp_const::<{ SPECS[4].inputs() }, { SPECS[4].deps }>(words),
+        _ => stamp_words(words, spec),
+    }
 }
 
 #[inline(always)]
@@ -235,6 +244,7 @@ pub fn takeable(dr: &DerivedRegions<'_>, v: ViewId, inputs: FacetSet, seat: bool
     takeable_fresh(dr, dr.fresh() as u8, v, inputs, seat)
 }
 
+#[inline(always)]
 pub(super) fn takeable_fresh(
     dr: &DerivedRegions<'_>,
     fresh: u8,
@@ -246,7 +256,24 @@ pub(super) fn takeable_fresh(
         return 0;
     }
     // Only non-fresh views that can hold bits on this side need checking.
-    let mut holders = if seat { SEAT_HOLDERS } else { SLOT_HOLDERS } & !v.bit() & !fresh;
+    let holders = if seat { SEAT_HOLDERS } else { SLOT_HOLDERS } & !v.bit() & !fresh;
+    if holders == 0 {
+        return inputs;
+    }
+    takeable_slow(dr, holders, inputs, seat)
+}
+
+#[inline(never)]
+fn takeable_slow(
+    dr: &DerivedRegions<'_>,
+    mut holders: u8,
+    inputs: FacetSet,
+    seat: bool,
+) -> FacetSet {
+    let words = dr
+        .generations
+        .first_chunk::<{ 4 * (64 + VIEWS) }>()
+        .and_then(|g| g.as_chunks::<4>().0.first_chunk::<{ 64 + VIEWS }>());
     let mut t = inputs;
     while holders != 0 && t != 0 {
         let i = holders.trailing_zeros() as usize;
@@ -260,8 +287,14 @@ pub(super) fn takeable_fresh(
             spec.slot_inputs
         };
         if reads & t != 0 {
-            let g = dr.view_generation(i);
-            if g != 0 && g != sealed(stamp(dr, spec)) {
+            let (g, st) = match words {
+                Some(w) => (
+                    w.get(64 + i).map_or(0, |b| u32::from_le_bytes(*b)),
+                    stamp_arr(w, spec.id, spec),
+                ),
+                None => (dr.view_generation(i), stamp_in(dr, spec)),
+            };
+            if g != 0 && g != sealed(st) {
                 t &= !reads;
             }
         }

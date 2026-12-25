@@ -1,0 +1,75 @@
+# Four seats. A real enchantment's activated ability (Oracle id
+# 49491601-e272-4603-9348-185a2953bd4b) looks at the top five cards of its
+# controller's library, puts one into that player's hand and exiles the others
+# face up (CR 701.20e, 406.3, 608.2c). Every player sees the exiled cards; the one
+# in hand stays hidden. With two cards left it exiles the one not taken.
+scenario a-real-look-puts-one-card-in-hand-and-exiles-the-rest
+cites 701.20e
+source cr-rule 701.20e
+seats 4
+format commander
+tag multiplayer oracle library decision exile activate
+def "Long Study" oracle 49491601-e272-4603-9348-185a2953bd4b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Gilt Watcher" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+
+[setup]
+card p2 battlefield "Long Study" as @study
+mana p2 {2}{U}{U}{2}{U}{U}
+card p2 library "Moss Bear" as @a
+card p2 library "Hill Brute" as @b
+card p2 library "Pale Field" as @c
+card p2 library "Gilt Watcher" as @d
+card p2 library "Moss Bear" as @e
+card p2 library "Hill Brute" as @f
+card p2 library "Pale Field" as @g
+card p1 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @study
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+not-offered choose done
+not-offered choose @f
+known @b p2
+not-known @b p1
+
+[actions]
+p2 choose @d
+
+[expect]
+decision p1 priority main1
+zone @d hand
+not-known @d p1
+zone @a exile
+zone @b exile
+zone @c exile
+zone @e exile
+known @a p1
+library p2 @f @g
+
+[actions]
+p1 pass
+p2 activate @study
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @g
+
+[expect]
+zone @g hand
+zone @f exile
+count p2 library 0

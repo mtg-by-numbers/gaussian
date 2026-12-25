@@ -55,6 +55,7 @@ const COUNT: &[&str] = &[
     "tap-cost-source-keeps-mana",
     "tap-pair-helpers-not-taken",
     "tap-pair-keeps-plain-unit",
+    "tap-pay-beside-own-sacrifice",
     "tap-pay-beside-sacrificed-victim",
     "tap-sac-source-also-helps",
 ];

@@ -17,17 +17,19 @@ use gx_state::event::{EventKind, mana as unit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
+use gx_view::ce;
 use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::super::question::hand::{Hand, mark};
-use super::super::question::steady::{by, conditional, of_leg};
+use super::super::question::steady::{self, by, conditional, reads_counters};
 use super::super::question::{
-    Asked, Skip, any_card, begin, condition, finish, holding, how, left, measures, passive, turn,
+    Asked, Skip, any_card, begin, condition, finish, given, holding, how, left, measures, passive,
+    turn,
 };
 use super::super::{FrameKind, admit};
 use super::costs::{self, pick, tap};
-use super::potential::{chosen_ty, each as units, ways, yield_chosen};
+use super::potential::{chosen_ty, each as units, ways, yield_chosen, yield_raw};
 use super::{Ctx, FrameRef, GameStore, SLOT_WORDS, StepError};
 use super::{ability_of, each, flag, flex, frame_ability, mana_mask, try_ready};
 use crate::judge::{Fee, How, NO_LIMIT, OBJS, Take, Use, Yield};
@@ -35,6 +37,11 @@ use crate::mana;
 
 mod after;
 mod comes;
+mod exact;
+pub(in crate::control) mod fall;
+mod marks;
+pub(in crate::control) mod most;
+pub(in crate::control) mod yard;
 
 /// The own cost of the activation in frame `f`, at its mana window: nothing of it is paid yet.
 pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -51,7 +58,10 @@ pub(in crate::control) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         let life = flex::life_at(cx, f, &ab, i);
         a.owes_life(life);
     }
-    let who = costs::who(cx, f, &ab);
+    let mut who = costs::who(cx, f, &ab);
+    if who.2 && costs::could_tap_own(&ab) {
+        (a.beside, who.2) = (!a.beside, !a.beside);
+    }
     own(cx, who, &ab, a)
 }
 
@@ -125,7 +135,20 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if ab.tap {
         a.add_own(me)?;
     }
-    if costs::removes_self(ab)
+    let gives_up = costs::removes_self(ab);
+    // CR 118.3: counters are put on it or removed once the mana is paid, so nothing gives it up before.
+    if !ab.tap && !gives_up && costs::needs_self(ab) {
+        // Engine point (wrong): it is gone once that is paid, so conditions and counts that read it end.
+        if gx_state::mutant::on("counter-cost-source-leaves") {
+            a.add_own(Take {
+                how: How::Leave,
+                ..me
+            })?;
+        } else {
+            a.stays = me.from;
+        }
+    }
+    if costs::needs_self(ab)
         && costs::Outer::source(ab, who.1).is_some_and(|o| o.to_tap().is_none())
     {
         a.kept = me.from;
@@ -148,6 +171,7 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             leg::LIFE => a.owes_life(l.n),
             // Their mana is in the total, their life taken by the caller (CR 107.4f).
             leg::FLEX_PIP => {}
+            leg::REMOVE_COUNTERS_SELF => marks::own(l, me.from, a),
             _ if passive(l) => {}
             // CR 701.9b, 601.2h: which card it is shows after the mana is made: any that fits will do.
             leg::DISCARD_RANDOM => {
@@ -236,12 +260,20 @@ pub(super) fn in_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if ab.effect.ops.iter().any(hurts) && gains(cx, (who.0, who.1), ab) != Some(0) {
         hand.helps = true;
     }
+    // A counter it puts on its source could help another ability.
+    hand.helps |= after::puts(ab);
     hand
 }
 
 /// Whether a cost part of kind `k` puts counters on its source or removes some.
 const fn counted(k: u8) -> bool {
     matches!(k, leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF)
+}
+
+/// Engine point (wrong): an amount that counts the board, or a graveyard ([`yard`]), is never read.
+#[inline(always)]
+fn unread() -> bool {
+    gx_state::mutant::on("judge-count-unread")
 }
 
 /// The mana abilities `seat` can activate now. One whose amount counts the board is in the question
@@ -259,31 +291,66 @@ pub(in crate::control) fn sources<
     a: &mut Asked,
 ) -> Result<(), Skip> {
     let before = *a;
-    // Engine point (wrong): an amount that counts the board is never read.
     let any = gather(cx, seat, a, None)? && a.left & left::AMOUNT != 0;
-    if !any || gx_state::mutant::on("judge-count-unread") {
+    if !any || unread() {
         return Ok(());
     }
-    let board = !a.moves && !conditional(cx);
+    // A condition that no payment changes changes no count.
+    let some = conditional(cx);
+    let board = !a.moves && (!some || steady::stays(cx, seat, a));
+    // First with every amount that is what it is now ([`exact`]), where nothing in the question
+    // could change one; where something could, once more without those.
+    // Engine point (wrong): a size or a condition that no payment changes is not read.
+    let now = board && !a.in_hand && !gx_state::mutant::on("judge-size-unread");
+    if now && counting(cx, seat, (&before, true, true), a, some)? {
+        return Ok(());
+    }
+    if counting(cx, seat, (&before, board, false), a, some && board)? {
+        return Ok(());
+    }
+    counting(cx, seat, (&before, false, false), a, false).map(|_| ())
+}
+
+/// Reads the mana abilities of `seat` after `before` into `a`, those that count the board too where
+/// that may be, and with `now` each amount as it is now ([`exact`]). `false`, and `a` is as it was,
+/// where one of these could change and is to be read another way; `some`: there are conditions, which
+/// a payment could change with what is read here.
+fn counting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (before, board, now): (&Asked, bool, bool),
+    a: &mut Asked,
+    some: bool,
+) -> Result<bool, Skip> {
     // Where the mana of different colours cannot be held beside the rest, the rest is read alone.
     for split in [true, false] {
-        let new = counted::Reads::new(board, leaving(a), split);
-        let (mut b, mut reads) = (before, new);
+        let mut new = counted::Reads::new(board, leaving(a), split);
+        new.now = now;
+        let (mut b, mut reads) = (*before, new);
         let mut read = gather(cx, seat, &mut b, Some(&mut reads));
         let gone = leaving(&b);
         // Engine point (wrong): what a source of different colours gives up stays in a count.
         let forgets = gx_state::mutant::on("judge-colours-given-up-uncounted");
         if b.apart() && read.is_ok() && !reads.holds(&gone) && !forgets {
-            (b, reads) = (before, new);
+            (b, reads) = (*before, new);
             reads.wide = Some(gone);
             read = gather(cx, seat, &mut b, Some(&mut reads));
         }
+        if moved(cx, seat, (&reads, some), &b) {
+            return Ok(false);
+        }
         // Too many abilities to hold is no reason to leave out the question without them.
         if matches!(read, Ok(true)) {
-            let whole = board && b.left == 0 && reads.stay(gives_up(&b));
+            let stays = board && reads.stay(gives_up(&b));
+            let whole = stays && b.left == 0;
+            // Engine point (wrong): what leaves is taken to change every count.
+            let doubt = b.varies || gx_state::mutant::on("judge-count-in-doubt");
             // Mana of different colours counts nothing: whatever leaves, it is what it is.
             if whole || !reads.any || least(cx, &reads, &b)? {
-                b.left |= if whole { 0 } else { left::AMOUNT };
+                // A count that is the same without all that could leave is whole too.
+                let stays = stays || board && reads.stay(false) && !doubt;
+                let whole = stays && b.left == 0;
+                read_as(&mut b, stays, whole);
                 *a = b;
                 a.counts = board && reads.any;
                 break;
@@ -293,7 +360,26 @@ pub(in crate::control) fn sources<
             break;
         }
     }
-    Ok(())
+    Ok(true)
+}
+
+/// Whether an amount in `b` could change while it is paid: one read as it is now, or with `some` one
+/// beside a condition that this payment could change.
+fn moved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (reads, some): (&counted::Reads, bool),
+    b: &Asked,
+) -> bool {
+    !reads.is_now(b) || some && !steady::stays(cx, seat, b)
+}
+
+/// Notes what the amounts in `b` are worth: `whole`, or the least they can become. Where they stay as
+/// they are and nothing else is left out, only what counts a graveyard can still be missing: that
+/// changes none of the rest ([`yard`]).
+fn read_as(b: &mut Asked, stays: bool, whole: bool) {
+    b.blind |= !stays || b.left & !left::AMOUNT != 0;
+    b.left |= if whole { 0 } else { left::AMOUNT };
 }
 
 /// Whether the amounts in `a` are the least that each can become: what `reads` leaves out of every
@@ -310,8 +396,13 @@ fn least<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !reads.board || gone == [0; SLOT_WORDS] {
         return Ok(true);
     }
-    let holding = holding(cx)?;
+    let holding = holding(cx, false)?;
     Ok(gone.iter().zip(&holding).all(|(g, h)| g & h == 0))
+}
+
+/// Whether the amount of a mana ability `ab` is counted or depends on a condition.
+pub(in crate::control) fn counts(ab: &Ability<'_>) -> bool {
+    counted::is(ab)
 }
 
 /// Whether a cost takes something away with `t`, more than taps it.
@@ -332,7 +423,7 @@ pub(in crate::control) fn own_gives_up(a: &Asked) -> bool {
 }
 
 /// The objects that a cost in `a` could take away, by slot.
-fn leaving(a: &Asked) -> [u32; SLOT_WORDS] {
+pub(in crate::control) fn leaving(a: &Asked) -> [u32; SLOT_WORDS] {
     let (q, mut set) = (a.facts(), [0; SLOT_WORDS]);
     let takes = q.uses.iter().flat_map(|u| &u.takes).chain(q.own);
     let from = takes.filter(|t| away(t)).fold(0, |m, t| m | t.from);
@@ -381,6 +472,7 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if super::potential::manatrig::adds_on_tap(cx, seat)? {
         a.left |= left::TRIGGER;
     }
+    a.note_given(ce::grants(&cx.d.view()));
     let mut any = all(cx, seat, a, reads)?;
     // CR 119.4, 601.2g: what one gives can pay for those that cost more life than there is now.
     if a.gives() {
@@ -419,7 +511,7 @@ fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) {
                 any |= ab.mana && counted::is(&ab);
                 if let Some(r) = reads.as_deref_mut().filter(|_| ab.mana) {
-                    r.note(&ab);
+                    r.note(slot, &ab);
                 }
                 skip = source(cx, (seat, slot, i), &ab, a, reads.as_deref());
             }
@@ -443,14 +535,24 @@ fn digs(l: &Leg) -> bool {
 
 /// Notes the conditions that `ab`, which cannot be activated now, waits for, and what could change
 /// each. An untap cost can be paid once the source is tapped (CR 107.6).
-fn waits(ab: &Ability<'_>, a: &mut Asked) {
+fn waits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    ab: &Ability<'_>,
+    a: &mut Asked,
+) -> Result<(), Skip> {
     for l in ab.costs {
         let untap = l.kind == spell_legs::UNTAP_SELF;
         if untap || condition(l.kind) && !costs::stays_off(l) {
-            a.waits |= if untap { by::TAP } else { of_leg(l) };
+            a.waits |= if untap {
+                by::TAP
+            } else {
+                steady::of_own_leg(cx, at, l)?
+            };
             a.conditions.1 = true;
         }
     }
+    Ok(())
 }
 
 /// Whether `ab` of the object in `slot`, its mana cost left out, can be activated now; what could
@@ -465,7 +567,7 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     if !try_ready(cx, seat, slot, ab, true)? {
-        waits(ab, a);
+        waits(cx, (seat, slot), ab, a)?;
         // What the payment could still make payable. `finish` knows whether anything fills the
         // graveyard; energy comes from no mana ability the question holds.
         let evidence = |l: &Leg| l.kind == spell_legs::COLLECT_EVIDENCE;
@@ -494,7 +596,7 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return Ok(true);
             }
         }
-        let other = !ab.costs.iter().all(known);
+        let other = !ab.costs.iter().all(known) && !never_fed(cx, (seat, slot), ab, known)?;
         // Without the parts of its cost that could be payable later.
         let bare = Ability { costs: &[], ..*ab };
         if (fed || other) && try_ready(cx, seat, slot, &bare, true)? {
@@ -507,6 +609,20 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(!a.rich)
 }
 
+/// Whether all that `ab` of the object in `slot` lacks and `known` does not name are counters there,
+/// and no mana ability puts one on that object (CR 118.3, 122.1).
+fn never_fed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    known: impl Fn(&Leg) -> bool,
+) -> Result<bool, Skip> {
+    let takes = |l: &Leg| known(l) || l.kind == leg::REMOVE_COUNTERS_SELF;
+    let mut me = [0; SLOT_WORDS];
+    mark(&mut me, slot);
+    Ok(ab.costs.iter().all(takes) && !steady::marks(cx, seat, &me, false)?)
+}
+
 /// Whether `ab`, which cannot be activated now, costs only life besides mana and its `{T}`, and
 /// lacks only that: a mana ability can give some (CR 119.4, 601.2g).
 fn thirsty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -517,6 +633,35 @@ fn thirsty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let life = !ab.costs.is_empty() && ab.costs.iter().all(|l| l.kind == leg::LIFE);
     let rest = Ability { costs: &[], ..*ab };
     Ok(life && try_ready(cx, seat, slot, &rest, true)?)
+}
+
+/// Whether each mana ability of the permanent in `slot` that has a condition keeps it when the objects
+/// `gone` leave ([`costs::outlasts`]).
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn outlasts<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    gone: &[u32; SLOT_WORDS],
+) -> Result<bool, Skip> {
+    let (mut want, prog) = (mana_mask(cx, slot)?, cx.env.derive.prog);
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i).filter(|ab| ab.mana) else {
+            continue;
+        };
+        let mut waits = ab.costs.iter().filter(|l| condition(l.kind));
+        if !waits.all(|l| costs::outlasts(cx, (seat, slot), l, gone)) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Notes that `ab` puts counters on or removes some, and of its cost: those put on could pay for
@@ -591,8 +736,18 @@ fn source_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let count = reads.is_some();
     let mut known = amount(cx, slot, ab)?;
+    // CR 122.1, 611.3a: an effect or a condition could read the counters it puts on its source.
+    if known.is_some() && after::puts(ab) && reads_counters(cx, seat, a) {
+        known = None;
+    }
     if let Some(r) = reads.filter(|_| known.is_none()) {
-        known = counted::amount(cx, (seat, slot), ab, r).map(|y| (y, 0));
+        let counted = counted::amount(cx, (seat, slot), ab, r);
+        a.varies |= counted.is_some_and(|(_, varies)| varies);
+        known = counted.map(|(y, _)| (y, 0));
+        if known.is_none() && r.now {
+            known = exact::amount(cx, (seat, slot), ab, r.yard);
+            a.sized |= known.is_some();
+        }
     }
     // It adds nothing now (CR 106.5): no use, unless its cost could help another, or its tap.
     if known.is_some_and(|(y, _)| y.units() == 0) {
@@ -618,6 +773,9 @@ fn source_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if known.is_none() {
         // What it adds whatever its condition is then can still pay.
         a.left |= left::AMOUNT;
+        let of_yard = counted::of_yard(ab);
+        a.counts_yard |= of_yard;
+        a.unread(slot, of_yard && yard::is(ab));
         known = reads.and_then(|r| Some((counted::floor(cx, (seat, slot), ab, r)?, 0)));
     }
     match known {
@@ -684,6 +842,10 @@ fn uses_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         gives: gives.unwrap_or(0),
         ..Use::default()
     };
+    // One that counts them itself is read with them ([`counted`]).
+    if after::puts(ab) && !counted::is(ab) {
+        a.puts |= 1 << (u.obj & 31);
+    }
     // CR 701.61a: a forage is one of two costs, each an ability here. They share the `{T}`, a
     // source given up and an amount of life; not another limit.
     let Some(at) = rest.costs.iter().position(|l| l.kind == spell_legs::FORAGE) else {
@@ -710,6 +872,33 @@ fn uses_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// [`Use::needs`] of ability `i` of the permanent in `slot`: 0 too where there is no place for the one
+/// that gives it, and then no payment here gives that one up.
+#[cold]
+#[inline(never)]
+fn needs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    id: (u16, u8),
+    a: &mut Asked,
+) -> u8 {
+    let by = given::giver(cx, id);
+    by.and_then(|by| a.obj(by).ok()).map_or(0, |x| x + 1)
+}
+
+/// [`Use::quick`] of the permanent in `slot`; 0 as there.
+#[cold]
+#[inline(never)]
+fn quick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    a: &mut Asked,
+) -> u8 {
+    let by = given::quick(cx, slot);
+    let x = by.and_then(|by| a.obj(by).ok()).map_or(0, |x| x + 1);
+    a.note_given(a.is_given() || x != 0);
+    x
+}
+
 /// Adds `u` with what the cost parts of `ab` take, or notes that the judge does not hold them.
 fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -718,10 +907,18 @@ fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     u: Use,
     a: &mut Asked,
 ) -> Result<(), Skip> {
-    let Some((u, limit)) = legs_of(cx, at, ab, u, a)? else {
+    let Some((mut u, limit)) = legs_of(cx, at, ab, u, a)? else {
         a.left |= left::LEG;
         return Ok(());
     };
+    if a.is_given() {
+        u.needs = needs(cx, (at.1, u.tag), a);
+    }
+    let r = cx.g.regions_ref();
+    let slot = r.slots.get(usize::from(at.1));
+    if u.tap && slot.is_some_and(|s| s.status & zone::status::SICK != 0) {
+        u.quick = quick(cx, at.1, a);
+    }
     // Engine point (wrong): each colour is an ability of its own, and the judge runs out of steps.
     let apart = u.fee == 0 && (limit == 0 || u.tap || u.leaves);
     if apart && gx_state::mutant::on("judge-colour-rows-apart") {
@@ -766,7 +963,7 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mut u: Use,
     a: &mut Asked,
 ) -> Result<Option<(Use, u32)>, Skip> {
-    let who = (seat, slot, costs::removes_self(ab), None, None);
+    let who = (seat, slot, costs::spent(cx, (seat, slot), ab), None, None);
     let (mut parts, mut limit) = (0, 0);
     for l in ab.costs {
         match l.kind {
@@ -788,8 +985,10 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             leg::REQUIRES_CONTROL if l.n & leg::SOURCE_MATCHES != 0 => return Err(Skip::Condition),
             k if condition(k) => a.conditions.0 = true,
             // Counters to put on or remove: with `{T}` it is one activation all the same.
-            leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF if ab.tap => {}
+            leg::ADD_COUNTERS_SELF if ab.tap => {}
             leg::ADD_COUNTERS_SELF if put_once(ab) => a.marked |= 1 << (u.obj & 31),
+            // Without `{T}` the counters there are its limit ([`marks::limit`]).
+            leg::REMOVE_COUNTERS_SELF => {}
             k => {
                 let (Some(how), Some(t)) = (how(k), u.takes.get_mut(parts)) else {
                     return Ok(None);
@@ -803,12 +1002,20 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if u.most == 0 {
         u.most = times(&u, a);
     }
-    let some = u.most != 0;
-    // It is off until there is more life: [`Asked::rich`].
+    let Some(limit) = marks::limit(cx, slot, ab, (&mut u, limit), a)? else {
+        return Ok(None);
+    };
+    Ok(known(&mut u, a).then_some((u, limit)))
+}
+
+/// Whether `u` can be activated, now or with more life ([`Asked::rich`]: it is off until then), or
+/// takes counters that are all owed to the play itself ([`Asked::owes_marks`]: off, and still known).
+fn known(u: &mut Use, a: &Asked) -> bool {
+    let some = u.most != 0 || a.owes_marks(u);
     if a.rich {
         u.most = 0;
     }
-    Ok(some.then_some((u, limit)))
+    some
 }
 
 /// Whether cost parts of kind `k` limit how often an ability can be activated (CR 602.5b).
@@ -947,7 +1154,14 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
                 mana::merge(&mut cells, w);
             }
             None if op.is(Opcode::Ret) => {}
-            // An amount that is counted, or a type not chosen.
+            // CR 106.5: a type that was not chosen is none, and no mana is added.
+            // Engine point (wrong): it could be any amount.
+            None if yield_raw(op, ab.effect.consts).is_some()
+                && !gx_state::mutant::on("judge-type-not-chosen-unread") =>
+            {
+                adds = true;
+            }
+            // An amount that is counted.
             None if op.is(Opcode::AddMana) => return Ok(None),
             None => match lost(op, ab.effect.consts) {
                 Some(n) => hurts = hurts.saturating_add(n),
@@ -968,15 +1182,29 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if hurts != 0 && changed(cx) {
         hurts = u16::MAX;
     }
-    let [a, b, rest @ ..] = cells;
     // One that adds none of any type is a whole answer too (CR 106.5).
     let none = adds && hurts == 0 && cells.iter().all(|&c| unit::count(c) == 0);
-    let whole = none || a != 0 && rest.iter().all(|&c| c == 0);
-    let add = Yield {
+    Ok(yielded(cells, none).map(|add| (add, hurts)))
+}
+
+/// The mana `cells` holds: two words, and a third type as units of that type alone; `None` for more,
+/// and for none at all unless `none` says that this is the whole answer.
+#[inline]
+fn yielded(cells: [u32; unit::CELLS], none: bool) -> Option<Yield> {
+    let [a, b, c, rest @ ..] = cells;
+    let (key, n) = (unit::key_of(c), u8::try_from(unit::count(c)));
+    // Engine point (wrong): three types are not read.
+    let third = c == 0 || !gx_state::mutant::on("judge-third-type-unread");
+    let whole = none || a != 0 && third && n.is_ok() && rest.iter().all(|&c| c == 0);
+    let mut add = Yield {
         words: [a, b],
         ..Yield::default()
     };
-    Ok(whole.then_some((add, hurts)))
+    if c != 0 {
+        add.key = unit::key(unit::class(key), 0, unit::attr(key));
+        (add.mask, add.n) = (mana::type_mask(key), n.unwrap_or(0));
+    }
+    whole.then_some(add)
 }
 
 /// The life that one activation of `ab` of the object in `slot` leaves `seat` more than before,

@@ -72,4 +72,16 @@ pub enum Counter {
     /// Every kind an object holds, each by its own number (CR 701.10e): only
     /// `Effect::CountersWhole(_, EachKind, false)` (doubling) takes it.
     EachKind,
+    // SIGN: gx-d99c #7309 (appended)
+    /// Shield (CR 122.1c): removed in place of a destruction or damage.
+    Shield,
+    // SIGN: gx-d99c #7309 (appended)
+    /// Finality (CR 122.1h): its permanent is exiled in place of going to a graveyard.
+    Finality,
+    // #7309 (appended)
+    /// Hone (CR 122.1j): an Equipment gives the creature it is attached to +1/+0 for each.
+    Hone,
+    // #7309 (appended)
+    /// Rad (CR 122.1i): a player counter.
+    Rad,
 }

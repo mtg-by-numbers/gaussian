@@ -69,6 +69,8 @@ enum Amount {
     WithThree,
     /// Two mana of different colours (CR 106.1b), whatever it says.
     Different,
+    /// That for each card in its player's graveyard.
+    PerDead,
 }
 
 /// A mana ability: whether it has `{T}`, its other cost, and the mana it adds (one colour); then the
@@ -115,7 +117,7 @@ const CC: Pool = [0, 0, 0, 2];
 const PLAIN: usize = 19;
 
 /// The invented cards.
-static CARDS: [Card; PLAIN + 7 + 7 + 4] = [
+static CARDS: [Card; PLAIN + 7 + 7 + 7] = [
     card("PLINTH", ty::ARTIFACT, &[act(false, CREATURE, CC)]),
     card("CENSER", ty::ARTIFACT, &[act(false, CREATURE, B)]),
     card("MOSS", ty::CREATURE, &[act(true, Cost::None, G)]),
@@ -153,6 +155,10 @@ static CARDS: [Card; PLAIN + 7 + 7 + 4] = [
     card("ORB", ty::ARTIFACT, &[varies(2, Amount::Different, C)]),
     card("BELLOWS", ty::LAND, &[act(false, ARTIFACT, R)]),
     card("FUSE", ty::ARTIFACT, &[Act { fee: 1, ..act(true, Cost::Itself, GG) }]),
+    card("VIGIL", ty::LAND, &[varies(0, Amount::PerDead, G)]),
+    card("IMP", ty::ARTIFACT, &[act(false, Cost::Discard, R)]),
+    // "Whenever a player discards a card": it does nothing.
+    card("EAR", ty::ENCHANTMENT, &[]),
 ];
 
 /// The spell: only its mana, or with convoke, or with "as an additional cost, sacrifice a creature".
@@ -212,6 +218,7 @@ fn activate(cards: &[usize], at: At, p: usize, a: &Act) -> Vec<At> {
     let times = match a.amount {
         Amount::Printed => 1,
         Amount::PerCreature => creatures,
+        Amount::PerDead => at.yard,
         Amount::WithThree => 1 + u8::from(creatures >= 3),
         Amount::Different => {
             // White and blue pay only generic pips here, as the last place of a pool does.

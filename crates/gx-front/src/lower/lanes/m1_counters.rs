@@ -34,6 +34,8 @@ use gx_ir::value::Value as Num;
 pub const KINDS: &[&str] = &[
     "CounterKind::Named",
     "CounterName::StunCounter",
+    "CounterName::ShieldCounter",
+    "CounterName::FinalityCounter",
     "CounterName::PageCounter",
     "CounterName::GoldCounter",
     "CounterName::SoulCounter",
@@ -47,6 +49,8 @@ pub const KINDS: &[&str] = &[
     "CounterName::TimeCounter",
     "CounterName::ChargeCounter",
     "CounterName::PoisonCounter",
+    "CounterName::RadCounter",
+    "CounterName::HoneCounter",
     "CostPart::PutCounters",
     "CostPart::RemoveCounters",
     "CounterAmount::Count",
@@ -90,18 +94,21 @@ fn effect(op: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     // `±1/±1` keeps the shared arm.
     kind_v.get("Named")?;
     let counter = match counter_kind(kind_v) {
-        Ok(Counter::Poison) => {
+        Ok(counter @ (Counter::Poison | Counter::Rad)) => {
             return Some((|| {
                 if !null(p.get("selection")) {
                     return Err(shape("counter selection"));
                 }
                 let rec = p.get("recipients").unwrap_or(&Value::Null);
                 if kind(rec) != Some("Players") {
-                    return Err(shape("poison counter on object"));
+                    return Err(match counter {
+                        Counter::Poison => shape("poison counter on object"),
+                        _ => shape("player counter on object"),
+                    });
                 }
                 Ok(Effect::PutPlayerCounters {
                     players: filter::player_set(args(rec))?,
-                    counter: Counter::Poison,
+                    counter,
                     count: filter::number(p.get("amount").unwrap_or(&Value::Null))?,
                 })
             })());
@@ -122,6 +129,9 @@ fn effect(op: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
             | Counter::Charge
             | Counter::Loyalty
             | Counter::Defense
+            | Counter::Shield
+            | Counter::Finality
+            | Counter::Hone
             | Counter::Plain(_)
             | Counter::Keyword(_)),
         ) => c,

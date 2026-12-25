@@ -148,6 +148,43 @@ fn u16_at(b: &[u8], at: usize) -> u16 {
     }
 }
 
+/// Out-of-line body of [`Regions::save_frames`] when a mark or savepoint is
+/// open: takes only `mb` and `frames` (never `&mut Regions`, so `emit_control_body`
+/// keeps `Regions` scalarized and never materializes its 40 fields on the stack).
+#[inline(never)]
+fn save_frames_open<B: MarkOps>(
+    mb: &mut B,
+    frames: &[u8],
+    at: usize,
+    len: usize,
+    ev: u16,
+) -> Result<(), EmitError> {
+    let n = mb.open_marks();
+    let mark_used = if n == 0 {
+        mb.save_used()
+    } else {
+        mb.mark(n - 1)
+            .map_or(0, |m| m.used as usize)
+            .max(mb.save_used())
+    };
+    let end = (at + len).min(mark_used);
+    let mut p = at;
+    while p < end {
+        let q = (p + CHUNK).min(end);
+        // Straight from the frame bytes: no staging buffer to clear.
+        let rec = UndoRec {
+            region: region::CONTROL,
+            len: 0,
+            target: target::FRAMES,
+            offset: p as u16,
+            event: ev,
+        };
+        mb.push_data(rec, frames.get(p..q).unwrap_or(&[]))?;
+        p = q;
+    }
+    Ok(())
+}
+
 impl<B: MarkOps> Regions<'_, B> {
     /// The newest open mark's `used`, or 0 with no mark open; an open
     /// savepoint's line when it is higher (03 "Savepoints").
@@ -168,22 +205,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if !self.mb.is_open() {
             return Ok(());
         }
-        let end = (at + len).min(self.mark_used());
-        let mut p = at;
-        while p < end {
-            let q = (p + CHUNK).min(end);
-            // Straight from the frame bytes: no staging buffer to clear.
-            let rec = UndoRec {
-                region: region::CONTROL,
-                len: 0,
-                target: target::FRAMES,
-                offset: p as u16,
-                event: ev,
-            };
-            self.mb.push(rec, self.frames.get(p..q).unwrap_or(&[]))?;
-            p = q;
-        }
-        Ok(())
+        save_frames_open(self.mb, self.frames, at, len, ev)
     }
 
     #[inline]

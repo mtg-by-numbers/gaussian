@@ -148,13 +148,14 @@ fn the_two_word_cards_of_the_pool_lower() {
     .expect("faces decode");
     assert_eq!(seen, 14, "every id is one face");
     // The two whose two abilities are triggered abilities and whose bodies
-    // need nothing else; the other eleven keep a kind their own shape needs.
+    // need nothing else; the others keep a kind their own shape needs.
     // The third (cc9088c4) lowers since `CostPart::Move` did (CR 602.2b); the
     // fourth (ebb24fc7) since the impulse exile (M1P-1; CR 406.1, 601.2);
     // the fifth (40f66e21) since "that player controls" (CR 603.2); the sixth
     // (228d3307) since "a creature died under your control this turn"
     // (CR 700.4); the seventh (295a831c) since the land-filtered graveyard zone
     // (CR 305.1); the eighth (4cfaa5cf) since a word-anchored trigger of two
-    // main phases is two anchored abilities (CR 607.2m, 505.1).
-    assert_eq!(lowered.len(), 8, "{lowered:?}");
+    // main phases is two anchored abilities (CR 607.2m, 505.1);
+    // the ninth (91596da5) since the finality counter (CR 122.1h).
+    assert_eq!(lowered.len(), 9, "{lowered:?}");
 }

@@ -160,6 +160,36 @@ fn control_change_moves_the_controller() {
     assert_ne!(g.slots[0].status & status::SICK, 0);
 }
 
+/// CR 302.6, 702.26d: with the facts bit a permanent goes back to its base controller as
+/// theirs since their turn began; to any other player it is new, and so without the bit.
+#[test]
+fn a_control_change_back_to_the_base_reads_the_held_while_out_bit() {
+    let sick = |marked: bool, to: u8| {
+        let (mut g, mut d, [h, _, _]) = board();
+        g.turn_plan.turn_no = 1;
+        let change = |seat| {
+            Event::new(K::ControlChange, 0)
+                .with_a(h.to_u32())
+                .with_seat(seat)
+        };
+        ev::<NoJournal>(&mut g, &mut d, change(2));
+        assert_ne!(g.slots[0].status & status::SICK, 0);
+        if marked {
+            let id = gx_state::facts::id::HELD_WHILE_OUT;
+            let mark = Event::new(K::Designate, 0)
+                .with_a(h.to_u32())
+                .with_c(u32::from(id));
+            ev::<NoJournal>(&mut g, &mut d, mark);
+        }
+        ev::<NoJournal>(&mut g, &mut d, change(to));
+        assert_eq!(g.slots[0].controller(), to);
+        g.slots[0].status & status::SICK != 0
+    };
+    assert!(!sick(true, 0), "marked, back to the base");
+    assert!(sick(false, 0), "not marked");
+    assert!(sick(true, 1), "marked, to another player");
+}
+
 /// CR 701.3a, 613.7e: a player is a host. The link holds the seat value, the
 /// attachment takes a new timestamp, and no slot's chain is written.
 #[test]

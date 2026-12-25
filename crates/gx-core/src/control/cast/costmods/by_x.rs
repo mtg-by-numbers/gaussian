@@ -58,7 +58,7 @@ impl XTop {
         self.with(x)
     }
 
-    /// With X = `x`, found payable another way, and nothing above it that was not.
+    /// With X = `x`, found payable another way or not known, and nothing above it that was not.
     pub(in crate::control::cast) fn with(self, x: u16) -> Self {
         if x <= self.most {
             return self;

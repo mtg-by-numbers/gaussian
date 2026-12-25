@@ -1,0 +1,39 @@
+# The ability of a card in the graveyard (Oracle id 4b6966f6-052f-4d1d-a3bf-1d3cc91c71d4) costs {0} and
+# exiling that card. {0} is still a cost to pay (CR 118.5), so its player may use mana abilities first.
+scenario mana-abilities-may-be-used-while-paying-zero-beside-an-exiled-card
+cites 602.2b 601.2g
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost mana oracle
+def "Card A" oracle 4b6966f6-052f-4d1d-a3bf-1d3cc91c71d4
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Card A" as @a
+card p1 battlefield "Card B" as @land
+card p1 battlefield "Card C" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0 target @bear hold-mana
+
+[expect]
+decision p1 choose main1
+offered activate @land
+zone @a graveyard
+
+# The last source is used, so the pool pays {0} and keeps the mana.
+[actions]
+p1 activate @land
+
+[expect]
+tapped @land
+decision p1 priority main1
+pool p1 1
+zone @a exile
+count p1 stack 1

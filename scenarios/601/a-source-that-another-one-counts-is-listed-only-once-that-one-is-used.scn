@@ -1,0 +1,49 @@
+# CR 601.2g, 702.51a: {3}{G}{W} is due. One artifact makes mana only while its controller has three
+# artifacts, and there are three; another is sacrificed for its mana. After two creatures were tapped for
+# one mana, two creatures, both of these and that mana are just enough. So the one that is sacrificed is
+# not listed while the one that counts it is unused, and is listed after that.
+scenario a-source-that-another-one-counts-is-listed-only-once-that-one-is-used
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 54b3ccdc-e5b0-44d9-bc81-a296fc5dc005
+def "Card B" oracle b1266feb-516e-4b44-b750-7988ca6e6e55
+def "Card C" oracle 5e2736e6-b812-43a4-bd79-6f6095344fe1
+def "Card D" oracle de2440de-e948-4811-903c-0bbe376ff64d
+def "Card E" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+def "Card F" oracle bdeb440d-a714-40e8-9038-f651e6ae45fb
+
+[setup]
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card D" as @opal
+card p1 battlefield "Card E" as @petal
+card p1 battlefield "Card A" as @a2
+card p1 battlefield "Card F" as @drum
+card p1 hand "Card A" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @b ability 4
+p1 choose @c
+p1 choose @a2
+
+[expect]
+decision p1 choose
+offered activate @opal 4
+offered activate @drum 4
+not-offered activate @petal 4
+
+[actions]
+p1 activate @opal ability 4
+
+[expect]
+decision p1 choose
+offered activate @petal 4

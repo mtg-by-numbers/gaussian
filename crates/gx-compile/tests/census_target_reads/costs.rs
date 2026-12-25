@@ -140,6 +140,12 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         }
         | Library::RevealArrange {
             player, n, pick, ..
+        }
+        | Library::LookOther {
+            library: player,
+            n,
+            pick,
+            ..
         } => {
             player_ref(*player, seen);
             value(n, seen);

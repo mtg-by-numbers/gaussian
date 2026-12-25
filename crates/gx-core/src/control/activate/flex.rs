@@ -73,7 +73,7 @@ pub(super) fn symbol_legs(ab: &Ability<'_>) -> impl Iterator<Item = FlexPip> {
 
 /// Whether `ab` may have a symbol to announce: a symbol leg, or its source's
 /// mana cost, whose symbols the frame reads.
-pub(super) fn any(ab: &Ability<'_>) -> bool {
+pub(in crate::control) fn any(ab: &Ability<'_>) -> bool {
     ab.costs
         .iter()
         .any(|l| l.kind == leg::FLEX_PIP || l.kind == spell_legs::MANA_COST_OF_SOURCE)

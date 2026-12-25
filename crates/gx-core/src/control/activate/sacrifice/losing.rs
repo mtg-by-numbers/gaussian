@@ -11,6 +11,7 @@ use gx_prog::spell_legs;
 
 use super::super::{Bar, ability_of, costs, flex, operand, plain, walk};
 use crate::control::question::after::After;
+use crate::control::question::given;
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 
@@ -117,6 +118,39 @@ impl Eats {
     }
 }
 
+/// Adds what the abilities `all` of the permanent in `slot` take from others when one gives its source
+/// up, and an effect of that one gives them their mana ability or haste (CR 611.3b): which of them needs it is
+/// not told.
+#[inline(always)]
+pub(super) fn note_giver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    all: u64,
+    eats: &mut Eats,
+) {
+    if given::from(cx, slot) {
+        gives_up(cx, slot, all, eats);
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn gives_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    all: u64,
+    eats: &mut Eats,
+) {
+    let mut leaves = |i: u8| {
+        all >> i & 1 != 0
+            && ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i)
+                .is_some_and(|ab| costs::removes_self(&ab))
+    };
+    if (0..64u8).any(&mut leaves) {
+        (eats.more, eats.objs) = (true, u8::MAX);
+    }
+}
+
 /// [`Eats`] of ability `i` of the permanent in `slot` alone.
 pub(crate) fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -132,7 +166,10 @@ pub(crate) fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return eats;
     }
     match ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i) {
-        Some(ab) => eats.note(&ab),
+        Some(ab) => {
+            eats.note(&ab);
+            note_giver(cx, slot, 1u64.checked_shl(i.into()).unwrap_or(0), &mut eats);
+        }
         None => (eats.objs, eats.legs) = (u8::MAX, true),
     }
     eats
@@ -145,6 +182,7 @@ pub(crate) fn note_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     mut want: u64,
     eats: &mut Eats,
 ) {
+    note_giver(cx, slot, want, eats);
     let prog = cx.env.derive.prog;
     let at = plain::face_of(cx.g, &*cx.d, prog, slot);
     while want != 0 {
@@ -200,7 +238,12 @@ pub(super) fn push(slot: u16, mut listed: u64, sink: &mut Sink) -> bool {
 /// The mana abilities `want` of `slot` that can be activated before the play's own cost is paid.
 /// Of the source that cost needs, those that neither tap it nor give it up (CR 601.2g, 601.2h,
 /// 602.2b): the bar still refuses each, and [`super::Lister::offered`] lists the one the judge needs.
-pub(super) fn beside_own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::activate) fn beside_own<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     bar: &Bar,
     slot: u16,

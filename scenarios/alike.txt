@@ -66,6 +66,7 @@ FrontUpShowsBackSize PutDfcEntersBackFace FrontUpShowsBackSize: front face shows
 GrantTriggerOnRole SorcererNoScry GrantTriggerOnRole: role scope filter grants the trigger wrongly; SorcererNoScry: sorcerer role grants nothing
 HasteInstancesDropped HasteOnlyForTapCosts HasteInstancesDropped: haste removed from the card table; HasteOnlyForTapCosts: haste lifts the tap-cost limit but not the attack limit
 HeldEndsWithTurn HeldForTheOwner HeldEndsWithTurn: held permission expires at end of turn; HeldForTheOwner: held permission goes to the owner
+HeldWhileOutUnderAnAura ReturnedControlIsNeverNew HeldWhileOutUnderAnAura: an Aura phased out with the creature it took counts as gone when the owner's turn begins; ReturnedControlIsNeverNew: control that comes back during a turn counts as held since that turn began
 IncubatorAtSorcerySpeed IncubatorTransformCostsThree IncubatorAtSorcerySpeed: incubator transform at sorcery speed; IncubatorTransformCostsThree: incubator transform costs one more
 JudgeKeptSourceIsUsed TapPaidGivenUpForMana JudgeKeptSourceIsUsed: the judge is asked after the own sacrifice of a creature that convoke tapped, and lists it on a yes; TapPaidGivenUpForMana: the walk over the objects of a cost gives such a creature up
 JudgeLifeLostIsThereToPay TapPayPipsKeptInDoubt JudgeLifeLostIsThereToPay: the judge says yes with life a mana ability has lost; TapPayPipsKeptInDoubt: the judge says it does not know, and the first pip stands

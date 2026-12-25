@@ -11,7 +11,10 @@
 //!
 //! One yes is not always enough to finish: where the plan pays the mana cost of a mana ability, the
 //! judge takes the best unit for it, and the engine asks for its own unit only up to a bound
-//! (`filter::judged`, #7122). Such a payment can still be given up ([`pays`]).
+//! (`filter::judged`, #7122). An ability that also takes a `{T}`, an object or one of its times
+//! ends that by itself: with the wrong mana gone the next window's question is another, and once
+//! no way is left it is a no. One that only mana limits can come back to the same window, so such
+//! a payment can be given up all along ([`pays`]).
 //!
 //! A mana ability whose cost takes an object the player picks asks once more: the pick is listed
 //! unless the payment is surely lost with it ([`dead`]).
@@ -24,14 +27,17 @@ use gx_state::rng::ChanceSource;
 use gx_prog::spell::{Ability, Leg, leg};
 
 use super::super::{SLOT_WORDS, costs, filter, stage};
-use crate::control::question::{self, Asked, Change};
+use crate::control::activate::question::fall;
+use crate::control::question::listing::Purse;
+use crate::control::question::{self, Asked, Change, Way};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast};
 use crate::cost::WidePips;
-use crate::judge::{Answer, Step, Yield};
+use crate::judge::{Answer, Why, Yield};
 use crate::mana;
 
 /// Whether the judge says that the payment of frame `f` can still be made, by a plan the listed
-/// answers can carry out: its window then does not offer to give it up (CR 601.2h, 734.1; #6734).
+/// answers can carry out, or that comes to an end if they do not: its window then does not offer to
+/// give it up (CR 601.2h, 734.1; #6734).
 #[cold]
 #[inline(never)]
 pub(crate) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -43,15 +49,42 @@ pub(crate) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if gx_state::mutant::on("pay-window-gives-up-unasked") {
         return false;
     }
-    // Engine point (wrong): a plan with a unit the engine may pick otherwise counts as sure.
+    // Engine points (wrong): a plan that can come back to where it was counts as sure; none that
+    // pays the mana cost of a mana ability does.
     let any = gx_state::mutant::on("pay-window-trusts-a-costed-plan");
+    let none = gx_state::mutant::on("pay-window-doubts-each-costed-plan");
     let Some(a) = asked(cx, f, who, Yield::default()) else {
         return false;
     };
-    let uses = a.facts().uses;
-    let costed = |s: &Step| uses.get(usize::from(s.by)).is_some_and(|u| u.fee != 0);
-    a.way(&Change::default())
-        .is_ok_and(|w| any || !w.plan().steps().iter().any(costed))
+    match cx.env.judge.way(&a) {
+        Ok(w) => any || !w.circles(none),
+        Err(e) => discards(cx, f, who, (&a, e)).is_some(),
+    }
+}
+
+/// Where the judge does not know (`said`) whether `a` can be paid, the mana ability that discards a card
+/// with a yes after it: what the listing offered such a play for ([`fall::first`]).
+fn discards<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    who: (u8, &WidePips, u128),
+    (a, (said, mut purse)): (&Asked, (Answer, Purse)),
+) -> Option<Next> {
+    // As in the listing: where the question itself used up what one may cost, no discard is tried.
+    // Engine point (wrong): the listing alone reads an amount after a discard.
+    if matches!(said, Answer::No | Answer::Unknown(Why::Budget))
+        || !a.leaves_yard()
+        || gx_state::mutant::on("pay-window-discard-uncounted")
+    {
+        return None;
+    }
+    // They share what the question left of what one may cost.
+    let ask = |cx: &mut Ctx<'_, '_, J, L, G, C>, add| {
+        let a = asked(cx, f, who, add).filter(|_| !purse.empty())?;
+        (purse.says(a.all()) == Answer::Yes).then_some(())
+    };
+    let ((slot, ability), ()) = fall::first(cx, (who.0, None), ask).ok()??;
+    Some(Next { slot, ability })
 }
 
 /// The mana ability a plan of the judge activates first.
@@ -107,23 +140,22 @@ impl Said {
         let Some(asked) = asked(cx, f, who, Yield::default()) else {
             return Self::default();
         };
-        let act = match asked.way(&Change::default()) {
-            Ok(way) => way.act(0),
+        let next = |way: &Way<'_>| {
+            way.act(0).map(|a| Next {
+                slot: a.slot,
+                ability: a.ability,
+            })
+        };
+        let said = cx.env.judge.way(&asked).map(|way| next(&way));
+        let (pays, lost) = match said {
+            Ok(next) => (Some(Plan { asked, next }), false),
             Err(e) => {
-                return Self {
-                    pays: None,
-                    lost: e == Answer::No,
-                };
+                let lost = e.0 == Answer::No;
+                let next = discards(cx, f, who, (&asked, e));
+                (next.map(|_| Plan { asked, next }), lost)
             }
         };
-        let next = act.map(|a| Next {
-            slot: a.slot,
-            ability: a.ability,
-        });
-        Self {
-            pays: Some(Plan { asked, next }),
-            lost: false,
-        }
+        Self { pays, lost }
     }
 }
 
@@ -186,60 +218,62 @@ impl Plan {
         while left != 0 {
             let i = left.trailing_zeros() as u8;
             left &= left - 1;
-            match self.after(cx, seat, (slot, i), n)? {
-                Some(true) => pays |= 1u64 << i,
-                Some(false) => {}
-                None => open |= 1u64 << i,
+            let ability = (seat, slot, i);
+            match after(cx, &self.asked, ability, n)? {
+                Answer::Yes => pays |= 1u64 << i,
+                Answer::No => {}
+                Answer::Unknown(_) => open |= 1u64 << i,
             }
         }
         Ok((pays, open))
     }
+}
 
-    /// Whether the payment can be finished once mana ability `i` of the permanent in `slot` is
-    /// activated and its own cost is paid from the pool; one of `n` such questions
-    /// ([`Asked::share`]). `None` when that is not known.
-    fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-        &self,
-        cx: &mut Ctx<'_, '_, J, L, G, C>,
-        seat: u8,
-        (slot, i): (u16, u8),
-        n: u32,
-    ) -> Result<Option<bool>, StepError> {
-        let prog = cx.env.derive.prog;
-        let Some(mut ab) = activate::ability_of(cx.g, &*cx.d, prog, slot, i) else {
-            return Ok(None);
-        };
-        ab.cost = costs::reduce::reduced_total(cx, seat, slot, &ab)?;
-        let Some(add) = activate::question::coming(cx, slot, &ab)? else {
-            return Ok(None);
-        };
-        let asked = self.asked.share(n);
-        let Some(used) = asked.with(add.ways()).and_then(|a| a.used(slot, i)) else {
-            // Where a cost can still take the card the source becomes in the graveyard, a plan that
-            // begins with this ability, of all the source has, says the same.
-            let only = asked.only(slot, i);
-            let act = only.way(&Change::default()).ok().and_then(|w| w.act(0));
-            return Ok(act
-                .is_some_and(|a| (a.slot, a.ability) == (slot, i))
-                .then_some(true));
-        };
-        let state = (
-            &mana::pool(cx.g, seat),
-            activate::potential::coupled::own_cost_admit(cx, slot)?,
-        );
-        // With a mana cost a no is not sure: the pool is not all that can pay it.
-        let lost = Cell::new(ab.cost == [0; 8]);
-        let way = filter::ways(&ab, state, &|take| {
-            let said = used.steps(take);
-            lost.set(lost.get() && said == Err(Answer::No));
-            said.is_ok()
+/// Whether the payment can be finished once mana ability `i` of the permanent in `slot` is
+/// activated and its own cost is paid from the pool; one of `n` such questions ([`Asked::share`]).
+fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    asked: &Asked,
+    (seat, slot, i): (u8, u16, u8),
+    n: u32,
+) -> Result<Answer, StepError> {
+    const OPEN: Answer = Answer::Unknown(Why::Partial);
+    let prog = cx.env.derive.prog;
+    let Some(mut ab) = activate::ability_of(cx.g, &*cx.d, prog, slot, i) else {
+        return Ok(OPEN);
+    };
+    ab.cost = costs::reduce::reduced_total(cx, seat, slot, &ab)?;
+    let Some(add) = activate::question::coming(cx, slot, &ab)? else {
+        return Ok(OPEN);
+    };
+    let asked = asked.share(n);
+    let Some(used) = asked.with(add.ways()).and_then(|a| a.used(slot, i)) else {
+        // Where a cost can still take the card the source becomes in the graveyard, a plan that
+        // can begin with this ability, of all the source has, says the same.
+        let first = asked.gone_first(slot, i);
+        // What it gives others is off in `first`.
+        let told = first.is_given();
+        let frees = || question::holds_effects(cx, slot, told);
+        return Ok(match first.way(&Change::default()) {
+            Ok(w) if w.can_begin((slot, i), frees) => Answer::Yes,
+            Err(e @ Answer::Unknown(_)) => e,
+            _ => OPEN,
         });
-        Ok(if way.is_some() {
-            Some(true)
-        } else {
-            lost.get().then_some(false)
-        })
-    }
+    };
+    let state = (
+        &mana::pool(cx.g, seat),
+        activate::potential::coupled::own_cost_admit(cx, slot)?,
+    );
+    // With a mana cost a no is not sure: the pool is not all that can pay it.
+    let said = Cell::new(if ab.cost == [0; 8] { Answer::No } else { OPEN });
+    let way = filter::ways(&ab, state, &|take| {
+        let one = used.steps(take);
+        if let Err(e @ Answer::Unknown(_)) = one {
+            said.set(e);
+        }
+        one.is_ok()
+    });
+    Ok(way.map_or(said.get(), |_| Answer::Yes))
 }
 
 /// The question for the payment of frame `f`, with `to_come` besides; `None` where it is not

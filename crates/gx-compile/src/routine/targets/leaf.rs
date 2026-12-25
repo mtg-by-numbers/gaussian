@@ -165,15 +165,8 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             value(n, seen);
         }
         Library::ExileHeld { owner, n, .. } => held(*owner, n, seen),
-        Library::LookArrange {
-            player, n, pick, ..
-        }
-        | Library::RevealArrange {
-            player, n, pick, ..
-        } => {
-            player_ref(*player, seen);
-            value(n, seen);
-            filter(pick, seen);
+        Library::LookArrange { .. } | Library::RevealArrange { .. } | Library::LookOther { .. } => {
+            arrange_reads(l, seen)
         }
         Library::RevealArrangeCounters {
             player,
@@ -203,6 +196,28 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         Library::SeparateSet(s) => separate_reads(s, seen),
         Library::MayPlayUntil { card, .. } => obj_ref(*card, seen),
         Library::MayPlayLinked { .. } => {}
+    }
+}
+
+/// The player whose library is read, the number of cards and the cards that may
+/// be taken of a look or a reveal whose cards go to two places.
+fn arrange_reads(l: &Library, seen: &mut Seen) {
+    if let Library::LookArrange {
+        player, n, pick, ..
+    }
+    | Library::RevealArrange {
+        player, n, pick, ..
+    }
+    | Library::LookOther {
+        library: player,
+        n,
+        pick,
+        ..
+    } = l
+    {
+        player_ref(*player, seen);
+        value(n, seen);
+        filter(pick, seen);
     }
 }
 
@@ -332,6 +347,30 @@ pub(super) fn discard(d: &Discard, seen: &mut Seen) {
         }
         Discard::AnyNumber => {}
         Discard::Objects(s) => obj_set(s, seen),
+        Discard::Picked {
+            player, filter: f, ..
+        } => {
+            player_ref(*player, seen);
+            filter(f, seen);
+        }
+        Discard::AllBut { player, keep } => {
+            player_ref(*player, seen);
+            value(keep, seen);
+        }
+        Discard::ChosenFromShown {
+            chooser,
+            from,
+            shown,
+            filter: f,
+            count,
+            ..
+        } => {
+            player_ref(*chooser, seen);
+            player_ref(*from, seen);
+            shown.iter().for_each(|n| value(n, seen));
+            filter(f, seen);
+            value(count, seen);
+        }
         Discard::ChosenFromHand {
             chooser,
             from,

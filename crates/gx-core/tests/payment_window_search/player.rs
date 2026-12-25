@@ -16,6 +16,8 @@ pub struct At {
     pub hand: u8,
     pub yard: u8,
     pub life: u8,
+    /// The counters on the source of [`super::counters`], of which a board has one.
+    pub marks: u8,
     pub free: Pool,
     pub bound: Pool,
     pub due: u8,
@@ -74,9 +76,11 @@ impl Bill<'_> {
     pub fn all(&self) -> std::ops::Range<u8> {
         0..self.cards.len() as u8
     }
-    /// Whether a mana ability on the board costs mana.
-    pub fn costed(&self) -> bool {
-        let acts = |&c: &usize| CARDS[c].acts.iter().any(|a| a.pay != 0);
+    /// Whether a mana ability on the board costs mana and nothing that runs out: the engine picks that
+    /// mana, and its window keeps the way out.
+    pub fn circles(&self) -> bool {
+        let free = |c| matches!(c, Cost::None | Cost::Big);
+        let acts = |&c: &usize| CARDS[c].acts.iter().any(|a| a.pay != 0 && !a.tap && free(a.cost));
         self.cards.iter().any(acts)
     }
     pub fn act(&self, p: u8, i: u8) -> &'static Act {
@@ -189,6 +193,7 @@ impl Bill<'_> {
             Cost::Exile => at.yard > 0,
             Cost::TwoLife => at.life >= 2,
             Cost::Big => self.big(at),
+            Cost::Counters(n) => at.marks >= n,
         };
         let mana: u8 = at.free.iter().chain(&at.bound).sum();
         (can && mana >= a.pay).then_some(s)
@@ -201,6 +206,7 @@ impl Bill<'_> {
             Cost::None | Cost::Big => {}
             Cost::Itself => (at.gone, at.yard) = (at.gone | 1 << p, at.yard + 1),
             Cost::TwoLife => at.life -= 2,
+            Cost::Counters(n) => at.marks -= n,
         }
         self.adds(at, p, i)
     }
@@ -271,11 +277,11 @@ impl Bill<'_> {
                     _ => {}
                 }
                 // The source a cost gives up is still there to be given up (CR 118.3, 601.2h).
-                let there = self.mode != Mode::Given || at.gone >> (self.cards.len() - 1) & 1 == 0;
+                let there = !matches!(self.mode, Mode::Given | Mode::Drum | Mode::DrumByHand) || at.gone >> (self.cards.len() - 1) & 1 == 0;
                 if let (true, Mode::Own(o)) = (self.pays(at), self.mode) {
                     out.extend(self.own_begun(at, o).map(|(s, q)| (Move::Done, s, q)));
                 } else if self.pays(at) && there {
-                    let more = matches!(self.mode, Mode::Sacrifice | Mode::Relic);
+                    let more = matches!(self.mode, Mode::Sacrifice | Mode::Relic | Mode::Drum | Mode::DrumByHand);
                     out.push((Move::Done, at, if more { Ask::Leg } else { Ask::Paid }));
                 }
             }

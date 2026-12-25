@@ -1,0 +1,41 @@
+# Four seats. A real planeswalker's second ability (Oracle id
+# 5e2aff26-c9f0-4e4b-bc5e-b2cb46e04293) reveals the top two cards of its
+# controller's library, puts every land card among them onto the battlefield and
+# the others into that player's hand, and asks nothing (CR 701.20a, 608.2c). Every
+# player saw the card that is now in the hand.
+scenario a-real-reveal-of-two-cards-puts-the-lands-down-and-the-rest-in-hand
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag multiplayer oracle library reveal battlefield hand loyalty
+def "Root Speaker" oracle 5e2aff26-c9f0-4e4b-bc5e-b2cb46e04293
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Root Speaker" as @walker counter loyalty 5
+card p1 library "Moss Bear" as @a
+card p1 library "Pale Field" as @b
+card p1 library "Hill Brute" as @c
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+events Reveal 2
+zone @b battlefield
+controller @b p1
+zone @a hand
+library p1 @c

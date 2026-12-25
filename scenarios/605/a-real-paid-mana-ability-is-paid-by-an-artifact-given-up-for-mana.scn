@@ -1,0 +1,29 @@
+scenario a-real-paid-mana-ability-is-paid-by-an-artifact-given-up-for-mana
+cites 605.3a 602.2b 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag oracle mana
+def "Card A" oracle 2fda4fe7-8b0c-489c-a000-6d358e614e34
+def "Card B" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+
+[setup]
+card p1 battlefield "Card A" as @paid
+card p1 battlefield "Card B" as @given
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @paid 0
+
+[actions]
+p1 activate @paid ability 0
+p1 activate @given ability 0
+
+[expect]
+decision p1 priority main1
+tapped @paid
+zone @given graveyard
+pool p1 2

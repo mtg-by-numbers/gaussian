@@ -1,0 +1,46 @@
+# Four seats. A real creature (Oracle id b775a404-ec0a-47ff-bb9d-eae2273d945b)
+# empowers, as it attacks, for the number of creatures its controller
+# controls. p1 controls three as it attacks and one is destroyed before the
+# ability resolves: the token gets two counters (CR 701.71a, 608.2h).
+scenario a-real-empower-counts-as-it-resolves
+cites 701.71a 608.2h
+source cr-rule 701.71a
+seats 4
+format commander
+tag keyword token counters loyalty combat trigger oracle multiplayer
+def "Drill Captain" oracle b775a404-ec0a-47ff-bb9d-eae2273d945b
+def "Thorn Coil" oracle 5c151e3b-fcf2-4adb-a60b-9eff0c360705
+
+[setup]
+card p1 battlefield "Drill Captain" as @capt
+card p1 battlefield "Thorn Coil" as @a
+card p1 battlefield "Thorn Coil" as @b
+card p2 battlefield "Thorn Coil" as @c
+await @mind "Jace"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @capt p2
+p1 attack done
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 op DESTROY @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 planeswalker
+counter @mind loyalty 2

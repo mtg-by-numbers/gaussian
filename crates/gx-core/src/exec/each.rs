@@ -107,7 +107,12 @@ impl Exec<'_> {
 
     /// The first seat at or after turn-order position `k` from the active
     /// seat in seat set `set` (`gx_prog::filter::seats`).
-    fn first_seat<G: EmitStore + ?Sized>(&self, g: &mut G, set: u16, k: usize) -> Option<u32> {
+    pub(super) fn first_seat<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        set: u16,
+        k: usize,
+    ) -> Option<u32> {
         let n = seats(g);
         let left = u32::from(
             g.regions()

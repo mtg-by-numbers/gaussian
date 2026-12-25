@@ -307,7 +307,7 @@ fn each_refusal_is_named() {
     let exile = arrange(
         Value::Fixed(2),
         Take::UpTo(1),
-        Dest::Zone(Destination::Exile),
+        Dest::Zone(Destination::LibraryBottom),
         Rest::Bottom,
     );
     assert_eq!(refusal(&body(vec![exile])), "engine:put zone");
@@ -322,11 +322,6 @@ fn each_refusal_is_named() {
     assert_eq!(
         refusal(&body(vec![search(2), Library::PutFoundOnTop(0)])),
         "engine:look arrange top order"
-    );
-    let exiled = arrange(Value::Fixed(2), Take::UpTo(1), HAND, Rest::Exile);
-    assert_eq!(
-        refusal(&body(vec![exiled])),
-        "engine:look arrange rest exile"
     );
 }
 
@@ -368,4 +363,60 @@ fn a_reveal_enters_a_card_with_counters_and_a_grant_reads_the_arrival() {
     };
     let c = compile(&with_grant, &Subtypes::default()).expect("the grant reads the arrival");
     assert!(c.library);
+}
+
+/// The places a take and the rest go to in one move each: the graveyard, exile,
+/// the top, the hand (CR 400.3, 400.7j).
+#[test]
+fn a_take_and_the_rest_go_to_the_named_zones() {
+    let rows = [
+        (Destination::Graveyard, 3, Rest::Exile, 5),
+        (Destination::Exile, 5, Rest::Hand, 1),
+        (Destination::LibraryTop, 0, Rest::Graveyard, 3),
+    ];
+    for (to, taken, rest, left) in rows {
+        let look = arrange(Value::Fixed(3), Take::UpTo(1), Dest::Zone(to), rest);
+        assert_eq!(
+            ops_of(&body(vec![look])),
+            want(&format!(
+                "TAKE_TOP s1, ctx.controller, #3; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
+                 LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; \
+                 SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
+                 FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
+                 MOVE_SET s0, #{taken}, #0; MOVE_SET s1, #{left}, #0; RET"
+            ))
+        );
+    }
+}
+
+/// A look at another player's library: the cards are that player's, and you look
+/// at them and choose (CR 701.20e, 608.2d).
+#[test]
+fn a_look_at_another_library_is_yours_to_choose() {
+    let look = Library::LookOther {
+        library: PlayerRef::Target(0),
+        n: Value::Fixed(3),
+        pick: Filter::Any,
+        take: Take::UpTo(1),
+        to: Destination::Graveyard,
+        rest: Rest::Exile,
+    };
+    let b = Body {
+        targets: vec![Target {
+            kind: TargetKind::Player,
+            filter: Filter::Any,
+            players: Players::All,
+        }],
+        effects: vec![Effect::Library(Box::new(look))],
+        ..Default::default()
+    };
+    assert_eq!(
+        ops_of(&b),
+        want(
+            "TAKE_TOP s1, r0, #3; BATCH_OPEN; FOR_EACH_IN r1, s1, #5; \
+             LOOK_AT r1, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r2, #32769; \
+             SEARCH r2, #0, ctx.controller; SET_OP s1, s0, #3; \
+             MOVE_SET s0, #3, #0; MOVE_SET s1, #5, #0; RET"
+        )
+    );
 }

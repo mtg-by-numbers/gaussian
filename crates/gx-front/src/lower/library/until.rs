@@ -1,0 +1,334 @@
+//! `gx-front::lower::library::until`: the chain "reveal cards from the
+//! top of a library until one passes, put that card somewhere, deal with the
+//! rest" (CR 701.20a, 608.2c, 401.4), read as separate parts: whose library, the
+//! filter, where the found card goes and where the others go.
+//!
+//! | Part | Read as |
+//! |---|---|
+//! | `RevealUntil { count 1, at_most null, filter F, library P }` with result `r` | the search |
+//! | `Move { Matching(F, Observed(r)) -> hand, battlefield }` with result `m` | the found card: to its owner's hand, onto the battlefield under you or under P (whose card it is, CR 400.3) |
+//! | `Move { those of r left in the library -> graveyard, exile }`, `ReorderLibrary { the same, Bottom, Random or Chosen, by P }` | the rest |
+//! | the next instruction is `Shuffle { P }` | the rest stay where they are ([`Rest::Stay`]); the shuffle is lowered as itself |
+//! | `ReorderLibrary { Observed(r) in the library, Bottom, Random or Chosen, by P }` alone | the found card goes with the rest |
+//! | the mana value of `Observed(r)` read by a later instruction | [`FOUND_VALUE`], where F is "not a land" and the rest go to a chosen bottom: every other card of `r` is then a land, of mana value 0 (CR 202.3) |
+//!
+//! Any other read of `r` or of `m` in the same list of instructions leaves the
+//! chain unread, and the ability keeps its refusal. The chain of your own
+//! library with a random bottom is `library/look`'s.
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
+
+use super::field;
+use super::look::effect_op;
+use crate::json::Value;
+use crate::lower::filter::{filter, player_ref};
+use crate::lower::lanes::m1p_reveal::obj;
+use crate::lower::{Refusal, args, empty, kind, null, shape};
+use gx_ir::arith::Expr;
+use gx_ir::effect::{Destination, Effect};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop};
+use gx_ir::library::{Dest, Library, Rest};
+use gx_ir::value::Value as Num;
+
+/// The lane-private operation kind of a chain read here.
+pub(crate) const KIND: &str = "RevealUntilParts";
+/// The lane-private number: the found card's mana value (CR 608.2h).
+const FOUND_VALUE: &str = "RevealUntilFoundManaValue";
+
+/// One chain: the instructions it takes, and its lane-private operation.
+pub(crate) struct Chain {
+    /// How many instructions it takes.
+    pub(crate) used: usize,
+    /// The effect that stands for them.
+    pub(crate) effect: Value,
+    /// The search's result when later instructions may read the found card's
+    /// mana value.
+    pub(crate) found: Option<i64>,
+}
+
+/// Whether `v` is `Observed(r)`.
+fn seen(v: &Value, r: i64) -> bool {
+    kind(v) == Some("Observed") && args(v).int() == Some(r)
+}
+
+/// `v`'s set when `v` is "those of a set still in the library".
+fn in_library(v: &Value) -> Option<&Value> {
+    (kind(v) == Some("InZone") && field(args(v), "zone").str() == Some("Library"))
+        .then(|| field(args(v), "objects"))
+}
+
+/// Whether `v` is the cards of `r` that `m` did not move.
+fn unmoved(v: &Value, r: i64, m: i64) -> bool {
+    let gone = |x: &Value| {
+        kind(x) == Some("Transition")
+            && field(args(x), "phase").str() == Some("Before")
+            && field(args(x), "result").int() == Some(m)
+    };
+    kind(v) == Some("Difference") && seen(field(args(v), "objects"), r) && {
+        let x = field(args(v), "excluding");
+        gone(x) || matches!(args(x).arr(), Some([one]) if kind(x) == Some("Union") && gone(one))
+    }
+}
+
+/// `ReorderLibrary` of a set in `p`'s library to its bottom by `p`: the set and
+/// the order.
+fn to_bottom<'a>(inst: &'a Value, p: &Value) -> Option<(&'a Value, &'static str)> {
+    let (_, "ReorderLibrary", a) = effect_op(inst)? else {
+        return None;
+    };
+    let order = match field(a, "order").str()? {
+        "Random" => "Bottom",
+        "Chosen" => "BottomChosen",
+        _ => return None,
+    };
+    let at_end = field(a, "end").str() == Some("Bottom");
+    let same = field(a, "chooser") == p && field(a, "library_owner") == p;
+    (at_end && same).then_some((in_library(field(a, "objects"))?, order))
+}
+
+/// Where a `Move` puts the rest: `Graveyard` or `Exile`, with nothing added.
+fn others_to(d: &Value) -> Option<&'static str> {
+    if let Some(g) = d.get("OwnersGraveyard") {
+        return (empty(g.get("counters")) && empty(g.get("states"))).then_some("Graveyard");
+    }
+    let e = d.get("Exile")?;
+    let arrival = field(e, "arrival");
+    let plain = null(arrival.get("controller"))
+        && empty(arrival.get("counters"))
+        && empty(arrival.get("states"));
+    (plain && field(e, "visibility").str() == Some("FaceUp")).then_some("Exile")
+}
+
+/// Where the cards of `r` that `m` did not move go, from the instruction after
+/// the found card's: the place, and whether the instruction is part of the chain.
+fn rest(inst: &Value, p: &Value, r: i64, m: i64) -> Option<(&'static str, bool)> {
+    if let Some((set, order)) = to_bottom(inst, p) {
+        return unmoved(set, r, m).then_some((order, true));
+    }
+    match effect_op(inst)? {
+        (_, "Move", a) => {
+            let to = others_to(field(a, "destination"))?;
+            let set = in_library(field(a, "objects"))?;
+            (empty(a.get("qualifiers")) && unmoved(set, r, m)).then_some((to, true))
+        }
+        (_, "Shuffle", a) => {
+            let who = field(a, "players");
+            (kind(who) == Some("One") && args(who) == p && null(a.get("excluding")))
+                .then_some(("Stay", false))
+        }
+        _ => None,
+    }
+}
+
+/// Where the found card goes: `Hand`, `Battlefield` (under you) or `Theirs`
+/// (under `p`); untapped, with nothing added to it.
+fn place(d: &Value, p: &Value) -> Option<&'static str> {
+    if let Some(h) = d.get("OwnersHand") {
+        return (empty(h.get("counters")) && empty(h.get("states"))).then_some("Hand");
+    }
+    let b = d.get("Battlefield")?;
+    let arrival = field(b, "arrival");
+    let plain = null(arrival.get("controller"))
+        && empty(arrival.get("counters"))
+        && empty(arrival.get("states"))
+        && matches!(
+            arrival.get("tapped"),
+            None | Some(Value::Null | Value::Bool(false))
+        );
+    let who = field(b, "controller").get("Player")?;
+    match (plain, kind(who) == Some("AbilityController"), who == p) {
+        (true, true, _) => Some("Battlefield"),
+        (true, false, true) => Some("Theirs"),
+        _ => None,
+    }
+}
+
+/// Whether `v` reads result `r` or `m`: an `Observed` or `Selected` of one, or a
+/// member `result` that names one, other than an instruction's own.
+fn reads(v: &Value, ids: &[i64]) -> bool {
+    let is = |x: &Value| x.int().is_some_and(|n| ids.contains(&n));
+    match v {
+        Value::Obj(members) => {
+            let set = matches!(kind(v), Some("Observed" | "Selected" | "Recorded"));
+            (set && is(args(v)))
+                || members.iter().any(|(k, x)| {
+                    (k == "result" && v.get("operation").is_none() && is(x)) || reads(x, ids)
+                })
+        }
+        Value::Arr(xs) => xs.iter().any(|x| reads(x, ids)),
+        _ => false,
+    }
+}
+
+/// `v` with each `ObjectProperty { ManaValue of Query(Observed(r)) }` replaced by
+/// the lane-private [`FOUND_VALUE`]; `None` when there is none.
+pub(crate) fn mana_reads(v: &Value, r: i64) -> Option<Value> {
+    match v {
+        Value::Obj(members) => {
+            if kind(v) == Some("ObjectProperty") {
+                let a = args(v);
+                let query = field(a, "object");
+                let set = field(args(query), "objects");
+                if field(a, "property").str() == Some("ManaValue")
+                    && field(a, "information").str() == Some("CurrentOrLastKnown")
+                    && kind(query) == Some("Query")
+                    && field(args(query), "index").int() == Some(0)
+                    && seen(set, r)
+                {
+                    return Some(obj(&[
+                        ("kind", Value::Str(FOUND_VALUE.into())),
+                        ("args", Value::Null),
+                    ]));
+                }
+            }
+            let new: Vec<_> = members.iter().map(|(_, x)| mana_reads(x, r)).collect();
+            new.iter().any(Option::is_some).then(|| {
+                let all = members.iter().zip(new).map(|((k, x), n)| {
+                    // The member leads to a node read in full above: it is read
+                    // too (#3536), as the copy no longer holds what it held.
+                    if n.is_some() {
+                        crate::fields::read(x);
+                    }
+                    (k.clone(), n.unwrap_or_else(|| x.clone()))
+                });
+                Value::Obj(all.collect())
+            })
+        }
+        Value::Arr(xs) => {
+            let new: Vec<_> = xs.iter().map(|x| mana_reads(x, r)).collect();
+            new.iter().any(Option::is_some).then(|| {
+                let all = xs.iter().zip(new);
+                Value::Arr(all.map(|(x, n)| n.unwrap_or_else(|| x.clone())).collect())
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Whether `f` is "not a land".
+fn nonland(f: &Value) -> bool {
+    kind(f) == Some("Not")
+        && kind(args(f)) == Some("CardType")
+        && args(args(f)).str() == Some("Land")
+}
+
+/// The chain at `ins[at]` (module docs).
+pub(crate) fn chain(ins: &[Value], at: usize) -> Option<Chain> {
+    let (r, "RevealUntil", a) = effect_op(ins.get(at)?)? else {
+        return None;
+    };
+    let r = r?;
+    let one = field(a, "count");
+    if kind(one) != Some("Constant") || args(one).int() != Some(1) || !null(a.get("at_most")) {
+        return None;
+    }
+    let (flt, p) = (field(a, "filter"), field(a, "library"));
+    let next = ins.get(at + 1)?;
+    let whole = to_bottom(next, p).filter(|(set, _)| seen(set, r));
+    let (to, others, used, moved) = match whole {
+        Some((_, order)) => ("LibraryBottom", order, 2, None),
+        None => {
+            let (m, "Move", mv) = effect_op(next)? else {
+                return None;
+            };
+            let m = m?;
+            let set = field(mv, "objects");
+            let found = kind(set) == Some("Matching")
+                && field(args(set), "filter") == flt
+                && seen(field(args(set), "objects"), r);
+            if !found || !empty(mv.get("qualifiers")) {
+                return None;
+            }
+            let to = place(field(mv, "destination"), p)?;
+            let (others, mine) = rest(ins.get(at + 2)?, p, r, m)?;
+            (to, others, 2 + usize::from(mine), Some(m))
+        }
+    };
+    let you = kind(p) == Some("AbilityController");
+    if you && others == "Bottom" {
+        return None;
+    }
+    let after = &ins[at + used..];
+    let found = (others == "BottomChosen" && nonland(flt)).then_some(r);
+    let ids: Vec<i64> = std::iter::once(r).chain(moved).collect();
+    let left = |x: &Value| {
+        let read = found.and_then(|r| mana_reads(x, r));
+        reads(read.as_ref().unwrap_or(x), &ids)
+    };
+    if after.iter().any(left) {
+        return None;
+    }
+    let op = obj(&[
+        ("kind", Value::Str(KIND.into())),
+        (
+            "args",
+            obj(&[
+                ("library", p.clone()),
+                ("filter", flt.clone()),
+                ("to", Value::Str(to.into())),
+                ("rest", Value::Str(others.into())),
+            ]),
+        ),
+    ]);
+    Some(Chain {
+        used,
+        effect: obj(&[
+            ("kind", Value::Str("Effect".into())),
+            ("args", obj(&[("result", Value::Int(r)), ("operation", op)])),
+        ]),
+        found,
+    })
+}
+
+/// Lowers the lane-private operation.
+pub(crate) fn lower(a: &Value) -> Result<Effect, Refusal> {
+    let on = crate::toggle::on;
+    // Wrong lowerings (scenario mutants `reveal_until`): the found card under
+    // the other player, the rest left on top, no order asked, no filter, your
+    // own library.
+    let swapped = on("reveal-until-under-the-other-player");
+    let to = match field(a, "to").str() {
+        Some("Hand") => Dest::Zone(Destination::Hand),
+        Some("Battlefield") if !swapped => Dest::Battlefield,
+        Some("Theirs") if swapped => Dest::Battlefield,
+        Some("Battlefield" | "Theirs") => Dest::BattlefieldUnderOwner,
+        Some("LibraryBottom") => Dest::Zone(Destination::LibraryBottom),
+        _ => return Err(shape("reveal until place")),
+    };
+    let rest = match field(a, "rest").str() {
+        Some(_) if on("reveal-until-rest-stays-on-top") => Rest::Stay,
+        Some("BottomChosen") if on("reveal-until-rest-in-a-random-order") => Rest::Bottom,
+        Some("Graveyard") => Rest::Graveyard,
+        Some("Bottom") => Rest::Bottom,
+        Some("BottomChosen") => Rest::BottomChosen,
+        Some("Stay") => Rest::Stay,
+        Some("Exile") => Rest::Exile,
+        _ => return Err(shape("reveal until rest")),
+    };
+    Ok(Effect::Library(Box::new(Library::RevealUntilRest {
+        player: match player_ref(field(a, "library"))? {
+            _ if on("reveal-until-reads-your-library") => PlayerRef::You,
+            p => p,
+        },
+        filter: match filter(field(a, "filter"))? {
+            _ if on("reveal-until-takes-the-top-card") => Filter::Any,
+            f => f,
+        },
+        to,
+        rest,
+        cast_free: None,
+        into: 0,
+    })))
+}
+
+/// Lowers the lane-private number (CR 202.3, 608.2h).
+pub(crate) fn number(v: &Value) -> Option<Result<Num, Refusal>> {
+    (kind(v) == Some(FOUND_VALUE)).then(|| {
+        // Wrong lowering (scenario mutant): the card is no longer known.
+        if crate::toggle::on("reveal-until-found-value-lost") {
+            return Ok(Num::Fixed(0));
+        }
+        let sum = Expr::Sum(Prop::ManaValue, ObjSet::Found(0));
+        Ok(Num::Expr(Box::new(sum)))
+    })
+}

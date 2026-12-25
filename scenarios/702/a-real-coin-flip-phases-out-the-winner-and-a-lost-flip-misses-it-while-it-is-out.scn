@@ -1,0 +1,64 @@
+# Four seats. A real creature (Oracle id c21d3360-8be0-477e-a592-7e64a76570d3) whose ability flips a
+# coin: won, it phases out; lost, its controller sacrifices it. p1 activates one of two such
+# creatures twice. The first flip is won and it phases out; the second is lost, but a permanent that
+# is out cannot be sacrificed (CR 702.26b). The other creature loses its flip and is sacrificed
+# (CR 705.2, 701.21a).
+scenario a-real-coin-flip-phases-out-the-winner-and-a-lost-flip-misses-it-while-it-is-out
+cites 702.26b 701.21a
+source cr-rule 702.26b
+seats 4
+format commander
+tag status coin activated multiplayer oracle
+def "Fickle Spirit" oracle c21d3360-8be0-477e-a592-7e64a76570d3
+
+[setup]
+card p1 battlefield "Fickle Spirit" as @one
+card p1 battlefield "Fickle Spirit" as @two
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+tape coin heads
+tape coin tails
+tape coin tails
+p1 activate @one
+p1 activate @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @one
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+phased-out @one
+
+[actions]
+p1 activate @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two graveyard
+zone @one battlefield
+tape-empty
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+phased-in @one

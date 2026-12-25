@@ -318,7 +318,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
             }
         }
         let st = self.picked_state(at);
-        let Some(main) = (st.0 < MAX_CARDS && walk.lo < walk.hi)
+        let Some(main) = (st.0 < MAX_CARDS && !walk.is_empty())
             .then(|| super::spell_of(self.0.g, p, o.slot))
             .flatten()
         else {

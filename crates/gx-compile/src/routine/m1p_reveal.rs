@@ -10,6 +10,10 @@
 //! | `RevealUntilRest { to: hand, cast_free: Some(v), .. }` (discover) | the loop takes the top card each time, and each card goes to exile as it is taken: `TEST rT, #filter, r`; `MOVE r, #5, #0`; `SET_ADD s1, r, #0` (the move left the old object, CR 400.7: `r` follows it to the new one); the found card: `SET_ADD s1, r, #1`; `GET rT, r, #MANA_VALUE`; `SET_ADD s0, r, #0`; `CAST s0, #(CAST_FREE | CAST_MAY), #v` (its mana value at most `v`, asking only when a face is legally castable); `MOVE r, #1, #0` (not cast, `r` is still live in exile and goes to the hand; a cast one became a new object, CR 400.7); the rest from exile: `MOVE_SET s1, #1024, #0` | 701.57a, 118.9, 601.2, 608.2g, 401.4 |
 //! | `RevealUntilRest { to: LibraryBottom, rest: Bottom, cast_free: Some(Expr), .. }` (cascade) | the discover loop, the cap computed into a register before it (`SUB d, rMV, #1`, `MAX d, d, #0` from `GET rMV, ctx.self, #MANA_VALUE`) and named by `CAST s0, #(CAST_FREE | CAST_MAY), r{cap}`; the found card stays in `s1`, so a card not cast goes to the bottom with the rest (a cast one has left every set) | 702.85a, 608.2g, 608.2h, 401.4 |
 //! | `RevealUntilRest { to: hand, cast_free: Some(Expr), .. }` (discover of a computed number) | the number computed once before the loop: `ADD r, <number>, #0`, `MAX r, r, #0` (below 0 is 0, CR 107.1b); `CAST` and the filter's compare both name `r` (CR 608.2h) | 701.57a, 107.1b, 608.2h |
+//! | `to: BattlefieldUnderOwner` | `PUT_ONTO_BATTLEFIELD r, <player>, #0`: the library's owner, who owns the card; `Battlefield` is you, whose library it is or not | 110.2a, 400.3 |
+//! | `rest: BottomChosen` | no last `MOVE_SET`: [`order_rest`](super::look::order_rest)'s loop asks the library's owner for one card of `s1` at a time; `rT` keeps the found card's mana value | 401.4, 608.2h |
+//! | `rest: Stay` | no last move: the rest are where they were, for a later shuffle | 701.20b, 701.24a |
+//! | `rest: Exile`, no cast | the reveal loop, then `MOVE_SET s1, #5, #0` | 701.20a |
 //! | `rest: Exile` with a cast leg | the same loop; the rest stay in exile (no last move) | 701.20a, 406.3 |
 //! | `ObjSet::Found(0)` as a mana value (`Sum` or `Most`) | `rT`, the test's register: `LOAD rT, #0` at the head (a failed test leaves 0), the `GET` when found | 608.2h, 701.57a |
 //!
@@ -26,14 +30,14 @@
 //!
 //! The player is `You` (`ctx.controller`) or a seat register (a for-each
 //! player's bound seat): that seat's library is revealed from, and its
-//! graveyard takes the cards (each goes to its owner's). Onto the battlefield
-//! only for you (`engine:reveal until another battlefield`). The cast is
+//! graveyard takes the cards (each goes to its owner's). The cast is
 //! asked of the ability's controller. Refusals: `into` other than 0
 //! (`engine:reveal until into`), `rest` top (`engine:reveal until rest top`),
 //! a cast limit that is neither a constant of 0 to 65535 nor a computed
 //! number (`engine:reveal until cast limit`), a cast with `to` other than the
-//! hand or the bottom, or the bottom without a cast or with another `rest`
-//! (`engine:reveal until cast destination`), and `look::guard`'s (a mana ability, a second library
+//! hand or the bottom, or the bottom with a `rest` that is not there
+//! (`engine:reveal until cast destination`), a cast or an open batch with a chosen
+//! order (`engine:reveal until rest chosen`), and `look::guard`'s (a mana ability, a second library
 //! set); a found-card read with no discover before it (`compile:found card
 //! without discover`).
 //!
@@ -76,55 +80,55 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
     if *into != 0 {
         return Err("engine:reveal until into".into());
     }
-    if *rest == Rest::BottomChosen {
-        return Err("engine:reveal until rest chosen".into());
-    }
     if *rest == Rest::Top {
         return Err("engine:reveal until rest top".into());
     }
+    // CR 401.4: a chosen order is asked for after the last move, so no card may
+    // be on its way out of exile, and no batch may be open.
+    let chosen = *rest == Rest::BottomChosen;
+    if chosen && (cast_free.is_some() || t.batched) {
+        return Err("engine:reveal until rest chosen".into());
+    }
     // CR 702.85a: a cascade's found card not cast goes to the bottom with
-    // the rest, so both go there in one random order.
+    // the rest, so both go there in one order.
     let bottom = *to == Dest::Zone(Destination::LibraryBottom);
     if cast_free.is_some() && !bottom && *to != Dest::Zone(Destination::Hand) {
         return Err("engine:reveal until cast destination".into());
     }
-    if bottom && (cast_free.is_none() || *rest != Rest::Bottom) {
+    if bottom && !matches!(rest, Rest::Bottom | Rest::BottomChosen) {
         return Err("engine:reveal until cast destination".into());
     }
-    if *to == Dest::Battlefield && *who != PlayerRef::You {
-        return Err("engine:reveal until another battlefield".into());
-    }
+    let seat = player(who, t)?;
     let put = match to {
+        // CR 400.3, 110.2a: the revealed card is owned by the player whose library it is in.
+        Dest::BattlefieldUnderOwner => format!("PUT_ONTO_BATTLEFIELD {{o}}, {seat}, #0"),
         Dest::Battlefield => "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #0".to_owned(),
         Dest::Zone(Destination::Hand) => format!("MOVE {{o}}, #{HAND}, #0"),
         Dest::Zone(Destination::Graveyard) => format!("MOVE {{o}}, #{GRAVEYARD}, #0"),
         // A cascade's card not cast goes with the rest (checked above).
         Dest::Zone(Destination::LibraryBottom) => String::new(),
-        Dest::BattlefieldUnderOwner
-        | Dest::BattlefieldTransformed
-        | Dest::BattlefieldAttacking
-        | Dest::Zone(_) => {
+        Dest::BattlefieldTransformed | Dest::BattlefieldAttacking | Dest::Zone(_) => {
             return Err("engine:put zone".into());
         }
     };
     // The checks every look makes; the library's owner is read below.
     guard(&PlayerRef::You, c, t)?;
-    let seat = player(who, t)?;
     let (cap, shared) = cast_cap(cast_free.as_ref(), c, t)?;
     // CR 401.4: the random bottom leaves `s1`'s bits as they were, so a second
     // run of this routine in the same frame starts from an empty set here.
     t.lines.push("SET_OP s1, s1, #0".into());
     let f = filter_ref_regs_with(c, filter, t, shared.as_ref().map(|(v, r)| (*v, *r)))?;
     c.library = true;
-    // CR 701.57a: a discover (a cast leg) exiles every card as it goes; so
-    // does a rest that stays in exile. The top card is then always the next.
-    let exile = cap.is_some() || *rest == Rest::Exile;
+    // CR 701.57a: a discover (a cast leg) exiles every card as it goes: the
+    // top card is then always the next.
+    let exile = cap.is_some();
+    let keeps = cap.is_some() || chosen;
     let (i, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
     // CR 608.2h: a discover keeps its found card's mana value (0 for none)
     // for a later "the discovered card" read (`ObjSet::Found`), in the test's
     // register: a failed test leaves 0 there, and the found card's `GET`
     // replaces its 1. The register budget is eight.
-    if cap.is_some() {
+    if keeps {
         t.lines.push(format!("LOAD r{yes}, #0"));
         t.bound_values.push((FOUND, yes));
     }
@@ -157,12 +161,12 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
     if !whole && !bottom {
         t.lines.push(format!("SET_ADD s1, r{o}, #1"));
     }
-    if cap.is_some() {
+    if keeps {
         t.lines
             .push(format!("GET r{yes}, r{o}, #{}", prop::MANA_VALUE));
     }
     match cap {
-        None if whole => {}
+        None if whole || bottom => {}
         None => t.lines.push(put.replace("{o}", &format!("r{o}"))),
         // The loop's counter is spent; only the wrong-compile branch reuses it.
         Some(v) => cast_leg(o, i, &v, !bottom, t),
@@ -175,8 +179,14 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         // CR 701.57a: the rest go from exile to the bottom.
         Rest::Bottom => random_bottom(t),
         Rest::Graveyard => t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0")),
+        // CR 701.20a: revealed, then exiled, once the found card is put.
+        Rest::Exile if !exile => t.lines.push(format!("MOVE_SET s1, #{EXILE}, #0")),
+        // CR 401.4: the player whose library it is orders them.
+        Rest::BottomChosen => super::look::order_rest(super::look::LIBRARY_BOTTOM, &seat, c, t)?,
+        // No lowering of a reveal-until makes a rest to hand.
+        Rest::Hand => return Err("compile:reveal rest hand".into()),
         // CR 701.20a: the rest stay where they are (on top, or in exile).
-        Rest::Top | Rest::Exile | Rest::BottomChosen | Rest::Stay => {}
+        Rest::Top | Rest::Exile | Rest::Stay => {}
     }
     Ok(())
 }

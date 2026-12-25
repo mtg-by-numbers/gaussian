@@ -1,0 +1,59 @@
+# Four seats. p1's real creature (Oracle id 5a775f50-20f8-4a8f-868c-8907305bfad6) attacks. It is a Bat, so p1
+# gains 1 life, and p1 may pay two mana and 2 life to return a permanent card of mana value 3 or less
+# with a finality counter (CR 603.12). p1 pays with two lands: 40 and 1, less 2.
+scenario a-real-caller-attacks-gains-life-and-returns-a-permanent-for-its-price
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag trigger combat graveyard cost counters oracle multiplayer
+def "Star Caller" oracle 5a775f50-20f8-4a8f-868c-8907305bfad6
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Star Caller" as @caller
+card p1 battlefield "Dark Fen" as @fen
+card p1 battlefield "Pale Field" as @field
+card p1 graveyard "Plain Bear" as @bear
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @caller p2
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @fen ability 0
+p1 activate @field ability 0
+
+[expect]
+life p1 39
+offered target @bear
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+counter @bear finality 1
+untapped @caller

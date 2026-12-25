@@ -1,0 +1,56 @@
+# CR 605.3a, 601.2g, 118.3: four lands (Oracle ids below) each add two mana for a hybrid symbol and
+# {T}. Three artifacts (bdeb440d-a714-40e8-9038-f651e6ae45fb) each add one mana of any color for {T}
+# and the tap of an untapped creature, and there is one creature. Many orders share that one
+# creature, but one artifact alone pays the symbol, so the lands' abilities are offered however many
+# artifacts there are (#6782).
+scenario a-real-paid-mana-ability-is-paid-by-one-of-many-sources-that-tap-the-same-creature
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag oracle mana
+def "Card A" oracle 42bf259d-4bb9-49c3-b4ec-223dca62f4d6
+def "Card B" oracle 5004b84a-33b7-4f6f-b2c2-7086b9087535
+def "Card C" oracle 61b85077-64aa-4bcc-890d-2d88da9543c0
+def "Card D" oracle 8e7641e1-e814-4d5a-9cb3-71ad2f4ceee8
+def "Card E" oracle bdeb440d-a714-40e8-9038-f651e6ae45fb
+def "Card F" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+
+[setup]
+card p1 battlefield "Card A" as @first
+card p1 battlefield "Card B" as @second
+card p1 battlefield "Card C" as @third
+card p1 battlefield "Card D" as @fourth
+card p1 battlefield "Card E" as @tapper
+card p1 battlefield "Card E"
+card p1 battlefield "Card E"
+card p1 battlefield "Card F" as @creature
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @first 1
+offered activate @second 1
+offered activate @third 1
+offered activate @fourth 1
+
+[actions]
+p1 activate @first ability 1
+
+[expect]
+decision p1 choose
+offered activate @tapper
+
+[actions]
+p1 activate @tapper ability 0
+p1 choose @creature
+p1 choose done
+
+[expect]
+decision p1 priority main1
+tapped @first
+tapped @tapper
+tapped @creature
+pool p1 2

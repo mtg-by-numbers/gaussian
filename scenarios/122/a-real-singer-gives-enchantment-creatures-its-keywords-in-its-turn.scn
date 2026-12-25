@@ -1,0 +1,40 @@
+# Four seats. In p1's turn p1's real creature (Oracle id 3dee768a-612c-4960-bad2-2fe5b83a70c3) and each
+# enchantment creature p1 controls have trample, lifelink and ward (CR 611.3a); a creature that is
+# no enchantment has not. In p2's turn none has. A finality counter on that enchantment creature
+# exiles it when it is destroyed (CR 122.1h).
+scenario a-real-singer-gives-enchantment-creatures-its-keywords-in-its-turn
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag static counters oracle multiplayer
+def "Hope Singer" oracle 3dee768a-612c-4960-bad2-2fe5b83a70c3
+def "Glass Shade" oracle cf02b774-2b3a-4459-bf59-e5d291691e77
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Hope Singer" as @singer
+card p1 battlefield "Glass Shade" as @shade counter finality 1
+card p1 battlefield "Plain Bear" as @bear
+card p2 hand "Sudden End" as @end
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[expect]
+has-keyword @shade trample
+has-keyword @shade lifelink
+has-keyword @shade ward
+not-keyword @bear trample
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+not-keyword @shade trample
+not-keyword @shade ward

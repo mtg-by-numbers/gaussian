@@ -9,7 +9,7 @@ gx_alloc::install!();
 use gx_front::ir::ability::Ability;
 use gx_front::ir::discard::Discard;
 use gx_front::ir::effect::Effect;
-use gx_front::ir::filter::{ObjSet, PlayerRef, PlayerSet};
+use gx_front::ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability::ability;
@@ -59,10 +59,35 @@ fn discard_any_number_then_draw_that_many_lowers() {
     );
 }
 
-/// Another chooser or another count is not the pair: today's refusal stays.
+/// Another chooser is not the pair, nor is a count read from the game: the refusal stays.
 #[test]
 fn other_choices_keep_their_refusal() {
     assert!(ability(&chapter(r#""AnyNumber""#, "EachOpponent")).is_err());
-    let one = r#"{"AsManyAsCan":{"args":1,"kind":"Constant"}}"#;
-    assert!(ability(&chapter(one, "AbilityController")).is_err());
+    let x = r#"{"AsManyAsCan":{"kind":"AnnouncedX"}}"#;
+    assert!(ability(&chapter(x, "AbilityController")).is_err());
+}
+
+/// A fixed count is a pick of that many cards, compulsory or up to it (`lanes::picked_discard`;
+/// CR 608.2d, 609.3), and the draw still counts the cards it moved.
+#[test]
+fn a_fixed_count_lowers_to_a_pick() {
+    for (word, upto) in [("AsManyAsCan", false), ("UpTo", true)] {
+        let count = format!(r#"{{"{word}":{{"args":2,"kind":"Constant"}}}}"#);
+        let a = ability(&chapter(&count, "AbilityController")).expect("the chapter lowers");
+        assert_eq!(
+            effects(&a),
+            [
+                Effect::Discard(Box::new(Discard::Picked {
+                    player: PlayerRef::You,
+                    filter: Filter::Any,
+                    n: 2,
+                    upto,
+                })),
+                Effect::Draw(
+                    PlayerSet::One(PlayerRef::You),
+                    Num::Count(Box::new(ObjSet::Moved(0)))
+                ),
+            ]
+        );
+    }
 }

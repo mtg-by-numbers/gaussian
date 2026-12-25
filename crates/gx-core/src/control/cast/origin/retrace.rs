@@ -22,6 +22,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::chars;
 
+use super::super::Way;
 use super::super::costs;
 use super::{Listing, RETRACE, YARD, printed_testable};
 use crate::control::{Ctx, GameStore, StepError};
@@ -65,7 +66,7 @@ pub(in crate::control::cast) const DISCARD_LAND: Leg = Leg {
 
 /// The discard leg: a land card; the engine point (CR 702.81a) discards any
 /// card. Debug builds only.
-fn land_leg() -> Leg {
+pub(in crate::control::cast) fn land_leg() -> Leg {
     if gx_state::mutant::on("retrace-discards-any-card") {
         return Leg {
             filter: Filter::ANY,
@@ -129,7 +130,11 @@ pub(super) fn castable<
     if costs::count(cx, o, seat, &land_leg())? < 1 {
         return Ok(false);
     }
-    memo.with_leg(cx, (seat, slot, 0), &land_leg(), |cx, memo| {
+    // What the walk does not find is for the judge to say (CR 601.2g).
+    memo.way = Some(Way::Yard(FACE, YARD));
+    let ok = memo.with_leg(cx, (seat, slot, 0), &land_leg(), |cx, memo| {
         printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
-    })
+    });
+    memo.way = None;
+    ok
 }

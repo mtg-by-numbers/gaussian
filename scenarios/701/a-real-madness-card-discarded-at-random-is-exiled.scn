@@ -1,0 +1,62 @@
+# Four seats. A real sorcery (Oracle id 992d9a72-d34d-47d7-96fb-37f0efb515ef) makes
+# target player discard two cards at random (CR 701.9b). One is a real instant with
+# madness {R} (Oracle id f07bd49d-8e71-4d56-be2a-638514011318): it is exiled as it
+# would be if its owner had picked it, and the other card goes to the graveyard
+# (CR 702.35a, 614.6). Its owner declines to cast it, and it goes there too.
+scenario a-real-madness-card-discarded-at-random-is-exiled
+cites 701.9a 702.35a
+source cr-rule 701.9b
+seats 4
+format commander
+tag multiplayer oracle discard random tape cast replacement madness
+def "Rough Hands" oracle 992d9a72-d34d-47d7-96fb-37f0efb515ef
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Hot Temper" oracle f07bd49d-8e71-4d56-be2a-638514011318
+
+[setup]
+card p1 hand "Rough Hands" as @one
+mana p1 {B}{B}
+mana p2 {R}
+card p2 hand "Moss Bear" as @a
+card p2 hand "Hot Temper" as @mad
+card p2 hand "Pale Field" as @c
+tape pick 3 1
+tape pick 2 0
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tape-empty
+zone @mad exile
+zone @a graveyard
+zone @c hand
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+new-object @mad
+zone @mad graveyard
+count p2 graveyard 2
+count p2 hand 1

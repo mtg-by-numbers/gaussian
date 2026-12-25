@@ -1,0 +1,76 @@
+# Four seats. A real sorcery (Oracle id 3196e1f4-7f94-4eb6-ae2b-ed11ba392552) has its
+# controller discard any number of cards; a target player then reveals their hand, and
+# the controller chooses a nonland card from it for each card discarded this way (CR
+# 608.2c, 608.2d). Two cards discarded take two of three nonland cards; none discarded
+# take none (CR 701.9a).
+scenario a-real-discard-takes-as-many-cards-from-a-shown-hand
+cites 701.9a
+source cr-rule 701.9a
+seats 4
+format commander
+tag multiplayer oracle discard reveal cast targets
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Gray Golem" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Even Trade" oracle 3196e1f4-7f94-4eb6-ae2b-ed11ba392552
+
+[setup]
+card p1 hand "Even Trade" as @one
+card p1 hand "Even Trade" as @two
+card p1 hand "Pale Field" as @m
+card p1 hand "Pale Field" as @n
+card p2 hand "Moss Bear" as @a
+card p2 hand "Pale Field" as @b
+card p2 hand "Gray Golem" as @c
+card p2 hand "Hill Brute" as @d
+mana p1 {4}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @m
+p1 choose @n
+p1 choose done
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @c
+offered choose @d
+not-offered choose @b
+not-offered choose done
+
+[actions]
+p1 choose @a
+p1 choose @d
+
+[expect]
+decision p1 priority main1
+zone @m graveyard
+zone @n graveyard
+zone @a graveyard
+zone @d graveyard
+zone @b hand
+zone @c hand
+
+[actions]
+p1 cast @two target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @c hand
+count p2 graveyard 2

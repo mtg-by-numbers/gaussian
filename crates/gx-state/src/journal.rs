@@ -348,6 +348,7 @@ impl UndoTarget for Flat<'_> {
 
 // ---------------------------------------------------------------- buffer
 
+#[inline(always)]
 const fn pad8(n: usize) -> usize {
     (n + 7) & !7
 }
@@ -386,10 +387,12 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     };
 
     /// Record bytes in use.
+    #[inline(always)]
     pub const fn head(&self) -> usize {
         u32::from_le_bytes([self.bytes[0], self.bytes[1], self.bytes[2], self.bytes[3]]) as usize
     }
 
+    #[inline(always)]
     fn set_head(&mut self, h: usize) {
         let b = (h as u32).to_le_bytes();
         if let Some(d) = self.bytes.get_mut(..4) {
@@ -398,27 +401,32 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     }
 
     /// Marks open.
+    #[inline(always)]
     pub const fn open_marks(&self) -> usize {
         self.bytes[OPEN_AT] as usize
     }
 
     /// True while any mark or a bare savepoint is open, so writes are
     /// journalled: the one branch `emit` pays per event.
+    #[inline(always)]
     pub const fn is_open(&self) -> bool {
         self.bytes[OPEN_AT] | self.bytes[BARE_AT] != 0
     }
 
     /// Record bytes free.
+    #[inline(always)]
     pub const fn free(&self) -> usize {
         Self::CAPACITY - self.head()
     }
 
     /// The open mark at stack `index` (0 is the oldest).
+    #[inline(always)]
     pub fn mark(&self, index: usize) -> Option<&Mark> {
         self.marks.get(..self.open_marks())?.get(index)
     }
 
     /// The newest open mark's handle.
+    #[inline(always)]
     pub fn newest(&self) -> Option<MarkHandle> {
         let i = self.open_marks().checked_sub(1)?;
         let m = self.marks.get(i)?;
@@ -426,15 +434,18 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     }
 
     /// The records' bytes, relative offsets from 0.
+    #[inline(always)]
     fn rec(&self) -> &[u8] {
         self.bytes.get(CURSOR_BYTES..).unwrap_or(&[])
     }
 
+    #[inline(always)]
     fn rec_mut(&mut self) -> &mut [u8] {
         self.bytes.get_mut(CURSOR_BYTES..).unwrap_or(&mut [])
     }
 
     /// `len` record bytes from record offset `at`, if the buffer holds them.
+    #[inline(always)]
     fn rec_span_mut(&mut self, at: usize, len: usize) -> Option<&mut [u8]> {
         self.bytes
             .get_mut(CURSOR_BYTES + at..CURSOR_BYTES + at + len)
@@ -443,6 +454,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     /// The open savepoint's frame line: control-stack bytes below it are
     /// saved before a write while it is open, as below a mark's `used`
     /// (03 "Savepoints"). Zero with none open.
+    #[inline(always)]
     pub const fn save_used(&self) -> usize {
         u16::from_le_bytes([self.bytes[SAVE_USED_AT], self.bytes[SAVE_USED_AT + 1]]) as usize
     }
@@ -471,6 +483,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         }
     }
 
+    #[inline(always)]
     fn read_header(&self, at: usize) -> UndoRec {
         match self.rec().get(at..at + UndoRec::SIZE) {
             Some(&[region, len, t0, t1, o0, o1, e0, e1]) => UndoRec {
@@ -633,6 +646,8 @@ impl<const LEN: usize> MarkBuffer<LEN> {
 
     /// Drops every record pushed after `head` (a failed emit's partial
     /// records; `head` is a value [`MarkBuffer::head`] returned). No-op past the head.
+    #[cold]
+    #[inline(never)]
     pub fn truncate_to(&mut self, head: usize) {
         if head < self.head() {
             self.truncate(head);
@@ -640,23 +655,29 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     }
 
     /// The bytes of the record at `at`, header included; `None` past `end`.
+    #[inline(always)]
     fn record_size(&self, at: usize, end: usize) -> Option<usize> {
-        if at + UndoRec::SIZE > end {
-            return None;
-        }
-        // Region and length only: the size needs no whole header (P10).
-        let (reg, len) = match self.rec().get(at..at + 2) {
-            Some(&[r, l]) => (r, l as usize),
-            _ => return None,
-        };
-        let body = if reg == region::KEEP {
-            KEEP_BYTES * len
-        } else {
-            pad8(len)
-        };
-        let size = UndoRec::SIZE + body;
-        (reg <= region::LAST && at + size <= end).then_some(size)
+        record_size_in(self.rec(), at, end)
     }
+}
+
+/// The bytes of the record at `at` in `rec`, header included; `None` past `end`.
+#[inline(always)]
+fn record_size_in(rec: &[u8], at: usize, end: usize) -> Option<usize> {
+    if at + UndoRec::SIZE > end {
+        return None;
+    }
+    // Region and length only: the size needs no whole header (P10).
+    let &[reg, len] = rec.get(at..at + 2)? else {
+        return None;
+    };
+    let body = if reg == region::KEEP {
+        KEEP_BYTES * usize::from(len)
+    } else {
+        pad8(usize::from(len))
+    };
+    let size = UndoRec::SIZE + body;
+    (reg <= region::LAST && at + size <= end).then_some(size)
 }
 
 impl<const LEN: usize> Default for MarkBuffer<LEN> {

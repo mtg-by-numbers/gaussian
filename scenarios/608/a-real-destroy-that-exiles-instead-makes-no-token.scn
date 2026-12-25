@@ -1,0 +1,38 @@
+# The ability of a real creature (Oracle id
+# 003bf21f-6815-4098-a186-aa15f5947541) destroys target creature and makes a
+# token if that creature dies this way. A real enchantment (Oracle id
+# 087f9ad7-e74f-40e2-8102-1ed2925d0418) exiles it instead of putting it into a
+# graveyard: it did not die, so no token is made (CR 700.4, 614.6).
+scenario a-real-destroy-that-exiles-instead-makes-no-token
+cites 608.2h 614.6
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer oracle destroy token activate replacement exile
+def "Blood Chief" oracle 003bf21f-6815-4098-a186-aa15f5947541
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quiet Rest" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+card p1 battlefield "Blood Chief" as @chief
+card p2 battlefield "Moss Bear" as @bear
+card p3 battlefield "Quiet Rest" as @rest
+mana p1 {B}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @chief target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @bear exile
+tokens p1 0

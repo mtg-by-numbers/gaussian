@@ -22,14 +22,14 @@ pub const HOOKS: Hooks = Hooks {
     ..Hooks::NONE
 };
 
-const UNUSED: u64 = 0x8000_0000;
+pub(super) const UNUSED: u64 = 0x8000_0000;
 const MAX_COUNT: i64 = 127;
 
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-fn keys(v: &Value, want: &[&str]) -> bool {
+pub(super) fn keys(v: &Value, want: &[&str]) -> bool {
     v.obj().is_some_and(|m| {
         m.len() == want.len() && want.iter().all(|k| m.iter().any(|(n, _)| n == k))
     })
@@ -40,7 +40,7 @@ fn result_id(v: &Value) -> Option<u64> {
         .or_else(|| v.int().and_then(|i| u64::try_from(i).ok()))
 }
 
-fn effect_op(inst: &Value) -> Option<(u64, &str, &Value)> {
+pub(super) fn effect_op(inst: &Value) -> Option<(u64, &str, &Value)> {
     let a = (kind(inst) == Some("Effect")).then(|| args(inst))?;
     if !keys(a, &["operation", "result"]) {
         return None;
@@ -49,7 +49,7 @@ fn effect_op(inst: &Value) -> Option<(u64, &str, &Value)> {
     Some((result_id(field(a, "result"))?, kind(op)?, args(op)))
 }
 
-fn reveal_or_look_hand(inst: &Value) -> Option<(u64, bool, &Value)> {
+pub(super) fn reveal_or_look_hand(inst: &Value) -> Option<(u64, bool, &Value)> {
     let (res, opk, oa) = effect_op(inst)?;
     if res >= UNUSED {
         return None;
@@ -81,7 +81,7 @@ fn reveal_or_look_hand(inst: &Value) -> Option<(u64, bool, &Value)> {
     (kind(players) == Some("One")).then(|| (res, reveal, args(players)))
 }
 
-fn is_observed_hand(v: &Value, r0: u64) -> bool {
+pub(super) fn is_observed_hand(v: &Value, r0: u64) -> bool {
     let inner = if kind(v) == Some("InZone") {
         let a = args(v);
         if !keys(a, &["objects", "zone"]) || field(a, "zone").str() != Some("Hand") {
@@ -144,7 +144,7 @@ fn choose_observed(
     Some((r1, chooser, count, raw_filter))
 }
 
-fn discard_selected(inst: &Value, r1: u64) -> Option<u64> {
+pub(super) fn discard_selected(inst: &Value, r1: u64) -> Option<u64> {
     let (r2, "DiscardObjects", da) = effect_op(inst)? else {
         return None;
     };
@@ -185,7 +185,7 @@ fn owned_by_from(v: &Value, from: PlayerRef) -> bool {
         && filter::player_ref(args(args(v))).ok() == Some(from)
 }
 
-fn lower_hand_filter(v: &Value, from: PlayerRef) -> Result<Filter, Refusal> {
+pub(super) fn lower_hand_filter(v: &Value, from: PlayerRef) -> Result<Filter, Refusal> {
     if owned_by_from(v, from) {
         return Ok(Filter::Any);
     }
@@ -207,7 +207,7 @@ fn lower_hand_filter(v: &Value, from: PlayerRef) -> Result<Filter, Refusal> {
     filter::filter(v)
 }
 
-fn reads_any(v: &Value, r0: u64, r1: u64, r2: Option<u64>) -> bool {
+pub(super) fn reads_any(v: &Value, r0: u64, r1: u64, r2: Option<u64>) -> bool {
     let hit = |id: Option<u64>| id.is_some_and(|x| x == r0 || x == r1 || r2 == Some(x));
     match v {
         Value::Arr(xs) => xs.iter().any(|x| reads_any(x, r0, r1, r2)),

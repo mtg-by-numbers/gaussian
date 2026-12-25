@@ -1,0 +1,51 @@
+# Four seats. A real enchantment makes twice as many tokens under its
+# controller's control (Oracle id 84dc94b2-95fb-4d53-aaa2-191cb645639f). p1
+# empowers for six (Oracle id 07617648-6490-4719-acec-7705671f7e01) with no
+# such token: two are made (CR 614.1a), both without loyalty and both still
+# there as p1 chooses one (CR 704.3). The chosen one gets six counters and
+# stays; the other has 0 loyalty and is gone at the next check of state-based
+# actions (CR 704.5i).
+scenario a-real-empower-of-two-tokens-made-at-once-loses-the-one-not-chosen
+cites 701.71a 704.5i
+source cr-rule 701.71a
+seats 4
+format commander
+tag keyword token counters loyalty replacement sba oracle multiplayer
+def "Quiet Lesson" oracle 07617648-6490-4719-acec-7705671f7e01
+def "Twin Grove" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+
+[setup]
+card p1 battlefield "Twin Grove" as @grove
+card p1 hand "Quiet Lesson" as @lesson
+await @first "Jace"
+await @second "Jace"
+mana p1 {3}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lesson
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+tokens p1 2 planeswalker
+counter @first loyalty 0
+counter @second loyalty 0
+offered choose @first
+offered choose @second
+
+[actions]
+p1 choose @second
+
+[expect]
+decision p1 priority main1
+tokens p1 1 planeswalker
+counter @second loyalty 6

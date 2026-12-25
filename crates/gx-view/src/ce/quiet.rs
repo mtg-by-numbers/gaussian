@@ -263,8 +263,9 @@ fn locked_as_built(r: &Refresh<'_, '_, '_>, sp: u32) -> bool {
 /// dirty bits `ce` reads stay set while it is stale ([`derive::takeable`]),
 /// so every slot changed since the build is in the summary. A counter event
 /// ([`facet::COUNTERS`], with the `TIMESTAMP` every `AddCounters` writes) is
-/// loud only for a hone entry's source or a slot with a hone counter now
-/// (CR 122.1j), not for a static's source or under a locked set.
+/// loud only for a hone entry's source or a slot with a hone effect now
+/// (CR 122.1j), not for a static's source or under a locked set. Any other
+/// dirty input, `ATTACH` included, is loud for a slot with a hone effect now.
 pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     let dr = &r.parts.dr;
     if r.full || dr.view_generation(derive::CE_SEEN) != records(dr) {
@@ -321,13 +322,17 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     // CR 702.136a: a slot that entered with riot's haste since the last build.
     let riot_on = crate::ce::riot::possible(r.facts, r.prog);
     // One pass over the dirty summary: a slot dirty in `COUNTERS` is loud
-    // when it carries a hone counter now (one that carried it at the last
+    // when it carries a hone effect now (one that carried it at the last
     // build was caught above); otherwise a counter event's `TIMESTAMP` is no
     // input of a slot with no entry (a source was decided above), so it
     // alone does not stale `ce`.
-    !derive::any_dirty(dr, watch | facet::COUNTERS, |si| {
-        let d = dr.dirty_slot(si);
-        if d & facet::COUNTERS != 0 && hone_slot(r.facts, si) {
+    // An Equipment that has a hone counter and is attached, phased in or turned
+    // face up since is loud as well: the last build made no entry for it.
+    let wide = watch | facet::COUNTERS | facet::ATTACH;
+    !derive::any_dirty_mask(dr, wide, |si, d| {
+        // Scoped wrong engine (CR 122.1j): only a new counter is noticed.
+        let read = d & facet::COUNTERS != 0 || !gx_state::mutant::on("hone-attach-is-quiet");
+        if read && hone_slot(r.facts, si) {
             return true;
         }
         let d = if d & facet::COUNTERS != 0 {
@@ -340,7 +345,7 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
                 || locked
                 || (statics_on && functions(r.facts, r.prog, si, copying))
                 || (riot_on && crate::ce::riot::here(r.facts, si))
-                || ctl_base_moves(r, si, ctl, entry))
+                || ctl_base_moves(r.facts, si, d, ctl, entry))
     })
 }
 
@@ -362,11 +367,18 @@ fn hone_slot(f: &Facts<'_>, si: usize) -> bool {
 /// back under a set bit no control entry holds (then the rebuild finds
 /// whether another slot still does). The base is the low nibble; the high
 /// one is reserved (D8), as the fold and `chars` read it.
-fn ctl_base_moves(r: &Refresh<'_, '_, '_>, si: usize, ctl: bool, entry: bool) -> bool {
-    if r.parts.dr.dirty_slot(si) & (facet::CONTROLLER | facet::ZONE) == 0 {
+#[inline]
+fn ctl_base_moves(
+    f: &Facts<'_>,
+    si: usize,
+    d: gx_state::event::facet::FacetSet,
+    ctl: bool,
+    entry: bool,
+) -> bool {
+    if d & (facet::CONTROLLER | facet::ZONE) == 0 {
         return false;
     }
-    if r.facts.slots.get(si).is_some_and(|s| s.ctl_base & 0xF != 0) {
+    if f.slots.get(si).is_some_and(|s| s.ctl_base & 0xF != 0) {
         return !ctl;
     }
     ctl && !entry

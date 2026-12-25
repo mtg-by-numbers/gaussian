@@ -28,7 +28,10 @@ use super::super::bar::{self, Lost};
 use super::super::potential::has_tap_pool;
 use super::super::walk::decode_overflow_slot;
 use super::super::{SLOT_WORDS, bits, plain, try_controlled};
-use super::{Outer, Who, each_unordered, needs_candidates, payable_without, removes_self, tap};
+use super::{
+    Outer, Who, each_unordered, needs_candidates, needs_self, payable_without, removes_self, spent,
+    tap,
+};
 
 mod spare;
 
@@ -130,15 +133,15 @@ pub(in super::super) fn lost_with<
     among: &mut Option<Lost>,
     memo: Option<&plain::Memo>,
 ) -> Result<Option<Lost>, StepError> {
-    let mine = removes_self(ab);
+    let mine = needs_self(ab);
     if !mine && !ab.costs.iter().any(|l| needs_candidates(l.kind)) {
         return Ok(None);
     }
     let mut out = [0u32; 2 * SLOT_WORDS];
     let mut any = false;
-    // An activation that removes its own source as "this" cannot pay with that
-    // source's own mana ability that would take it away (CR 601.2h, 701.21a,
-    // 118.3).
+    // An activation that removes its own source as "this", or takes counters from it,
+    // cannot pay with that source's own mana ability that would take it away (CR
+    // 601.2h, 701.21a, 118.3).
     if mine && let Some(w) = out.get_mut(usize::from(slot) / 32) {
         *w |= 1 << (slot % 32);
         any = true;
@@ -345,7 +348,7 @@ fn mark_tap_helpers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let who: Who = (
         seat,
         slot,
-        removes_self(ab),
+        spent(cx, (seat, slot), ab),
         ab.tap.then_some(Outer::gone(slot)),
         None,
     );

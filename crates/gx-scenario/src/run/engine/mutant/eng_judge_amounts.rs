@@ -48,6 +48,74 @@ group! {
     /// The search for the first way to pay a cast takes all the steps there are, so that the second way
     /// is not looked for and the cast is hidden (wrong, CR 601.2b, 601.2g).
     ListingJudgeFirstWayTakesAll,
+    /// A source that gives itself up, and whose card then pays, is offered only where the plan of
+    /// the payment judge begins with it (wrong, CR 601.2g, 605.3a).
+    PayWindowBeginsWithTheFirstStep,
+    /// A source that gives others their mana ability is offered to be sacrificed first, though the
+    /// others need it (wrong, CR 601.2g, 611.3b).
+    PayWindowEffectOutlivesItsSource,
+    /// Whether a source can be sacrificed first is asked with a plan that may use it for another
+    /// cost before, so it is hidden where the plan does (wrong, CR 118.3, 601.2g, 605.3a).
+    PayWindowFirstSourceTakenBefore,
+    /// What a card discarded for mana adds to a count of the graveyard is never read, so a spell that
+    /// is paid that way is not offered (wrong, CR 601.2g, 605.3a, 608.2h).
+    JudgeDiscardUncounted,
+    /// Of several abilities that count the graveyard only the first is looked at for a discard, so the
+    /// order of the permanents decides what is offered (wrong, CR 601.2g, 605.3a, 608.2h).
+    JudgeDiscardFirstCount,
+    /// Only the first card that is counted is tried, so the order of the hand decides what is offered
+    /// (wrong, CR 601.2g, 605.3a, 608.2h).
+    JudgeDiscardFirstCard,
+    /// A discard is asked about though an effect puts the card elsewhere, so a card that never gets to
+    /// the graveyard is counted there (wrong, CR 614.6, 702.35a).
+    JudgeDiscardHeardOrReplaced,
+    /// The spell is offered, and its payment does not offer the discard that pays for it (wrong, CR
+    /// 601.2g, 605.3a).
+    PayWindowDiscardUncounted,
+    /// A spell with another cost is offered for a card discarded for mana, and once it is cast its
+    /// mana cost is no longer among the ways to pay (wrong, CR 601.2b, 601.2g).
+    AnnouncedDiscardUncounted,
+    /// A source that counts the graveyard makes the question of the payment longer to answer, and what
+    /// is then left open is hidden, though it was found without that source (wrong, CR 601.2g, 605.3a).
+    PayWindowCountHidesAnAnswer,
+    /// A mana ability whose amount is its source's power, or depends on what its controller has, is
+    /// taken to add an amount nobody knows, so what it cannot pay for is offered (wrong, CR 601.2c,
+    /// 601.2h, 608.2c).
+    JudgeSizeUnread,
+    /// The power a mana ability reads is taken to stay though a creature that lowers it is given up
+    /// for mana, so what that pays for is hidden (wrong, CR 601.2g, 611.3b).
+    JudgeSizeTakenToStay,
+    /// A mana ability of a color that was not chosen is taken to add an amount nobody knows, so a
+    /// spell nobody can pay for is offered (wrong, CR 106.5, 601.2h).
+    JudgeTypeNotChosenUnread,
+    /// A mana ability that adds three types of mana is taken to add an amount nobody knows, so what it
+    /// cannot pay for is offered (wrong, CR 106.1, 601.2c, 601.2h).
+    JudgeThirdTypeUnread,
+    /// Whatever is given up for mana is taken to change every count, so what a count that stays cannot
+    /// pay for is offered (wrong, CR 601.2c, 601.2h, 608.2h).
+    JudgeCountInDoubt,
+    /// What is discarded for mana can raise the count of a graveyard by any number, so a target that
+    /// no payment pays for is offered (wrong, CR 601.2c, 601.2h, 608.2h; #7049).
+    JudgeMostOfACountUnread,
+    /// The most that a count of a graveyard can add is what it adds now, so a target is left out that
+    /// a card discarded for mana pays for (wrong, CR 601.2g, 608.2h; #7049).
+    JudgeMostOfACountIsNow,
+    /// A mana ability that also puts a counter on its source is taken to add an amount nobody knows,
+    /// so a spell it cannot pay for is offered (wrong, CR 601.2h, 605.3b; #7049).
+    JudgeCounterHidesTheMana,
+    /// A counter that a mana ability puts on its own source could change what a condition of another
+    /// object reads, so a spell that no payment pays for is offered (wrong, CR 122.1, 601.2h, 611.3a;
+    /// #7049).
+    JudgeCounterFeltElsewhere,
+    /// A counter that a cost removes from one object could change the count of those on another (wrong,
+    /// CR 122.1, 601.2h; #7049).
+    JudgeCountFeelsAnyCounter,
+    /// What the lands could produce is in doubt once any permanent leaves or gets a counter (wrong,
+    /// CR 106.7, 601.2h; #7049).
+    JudgeLandsFeelEverything,
+    /// What a cost gives up could end the condition of an object that stays and reads itself alone
+    /// (wrong, CR 601.2h, 611.3a; #7049).
+    JudgeWhatLeavesFeltElsewhere,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -65,6 +133,28 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeColoursGivenUpUncounted, "judge-colours-given-up-uncounted"),
     (M::JudgeIdleHelpWeighed, "judge-idle-help-weighed"),
     (M::ListingJudgeFirstWayTakesAll, "listing-judge-first-way-takes-all"),
+    (M::PayWindowBeginsWithTheFirstStep, "pay-window-begins-with-the-first-step"),
+    (M::PayWindowEffectOutlivesItsSource, "pay-window-effect-outlives-its-source"),
+    (M::PayWindowFirstSourceTakenBefore, "pay-window-first-source-taken-before"),
+    (M::JudgeDiscardUncounted, "judge-discard-uncounted"),
+    (M::JudgeDiscardFirstCount, "judge-discard-first-count"),
+    (M::JudgeDiscardFirstCard, "judge-discard-first-card"),
+    (M::JudgeDiscardHeardOrReplaced, "judge-discard-heard-or-replaced"),
+    (M::PayWindowDiscardUncounted, "pay-window-discard-uncounted"),
+    (M::AnnouncedDiscardUncounted, "announced-discard-uncounted"),
+    (M::PayWindowCountHidesAnAnswer, "pay-window-count-hides-an-answer"),
+    (M::JudgeSizeUnread, "judge-size-unread"),
+    (M::JudgeSizeTakenToStay, "judge-size-taken-to-stay"),
+    (M::JudgeTypeNotChosenUnread, "judge-type-not-chosen-unread"),
+    (M::JudgeThirdTypeUnread, "judge-third-type-unread"),
+    (M::JudgeCountInDoubt, "judge-count-in-doubt"),
+    (M::JudgeMostOfACountUnread, "judge-most-of-a-count-unread"),
+    (M::JudgeMostOfACountIsNow, "judge-most-of-a-count-is-now"),
+    (M::JudgeCounterHidesTheMana, "judge-counter-hides-the-mana"),
+    (M::JudgeCounterFeltElsewhere, "judge-counter-felt-elsewhere"),
+    (M::JudgeCountFeelsAnyCounter, "judge-count-feels-any-counter"),
+    (M::JudgeLandsFeelEverything, "judge-lands-feel-everything"),
+    (M::JudgeWhatLeavesFeltElsewhere, "judge-what-leaves-felt-elsewhere"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -162,6 +252,144 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g"],
         &["a-source-of-different-colours-that-is-given-up-pays-beside-one-whose-amount-has-a-condition"],
     ),
+    (
+        M::PayWindowBeginsWithTheFirstStep,
+        &["601.2g"],
+        &[
+            "a-creature-whose-card-is-needed-in-the-graveyard-can-be-sacrificed-for-mana-first",
+        ],
+    ),
+    (
+        M::PayWindowEffectOutlivesItsSource,
+        &["601.2g"],
+        &[
+            "a-creature-that-gives-a-sacrifice-for-mana-is-not-given-up-first-where-a-forage-takes-both-cards",
+        ],
+    ),
+    (
+        M::PayWindowFirstSourceTakenBefore,
+        &["601.2g"],
+        &[
+            "a-creature-can-be-sacrificed-first-though-another-source-could-tap-it-before",
+        ],
+    ),
+    (
+        M::JudgeDiscardFirstCount,
+        &["601.2g"],
+        &["a-card-discarded-for-mana-is-counted-by-the-second-of-two-sources-that-count"],
+    ),
+    (
+        M::JudgeDiscardFirstCard,
+        &["601.2g"],
+        &["a-card-discarded-for-mana-is-counted-though-another-one-has-an-effect-from-the-graveyard"],
+    ),
+    (
+        M::JudgeDiscardUncounted,
+        &["601.2g"],
+        &[
+            "a-card-discarded-for-mana-is-counted-for-the-rest-of-the-payment",
+        ],
+    ),
+    (
+        M::JudgeDiscardHeardOrReplaced,
+        &["601.2g"],
+        &[
+            "a-card-discarded-for-mana-and-exiled-instead-is-not-counted-in-the-graveyard",
+            "a-card-that-exiles-itself-when-discarded-for-mana-is-not-counted-in-the-graveyard",
+        ],
+    ),
+    (
+        M::PayWindowDiscardUncounted,
+        &["601.2g"],
+        &[
+            "a-card-discarded-for-mana-is-counted-for-the-rest-of-the-payment",
+        ],
+    ),
+    (
+        M::AnnouncedDiscardUncounted,
+        &["601.2g"],
+        &[
+            "a-spell-with-another-cost-is-paid-with-a-card-discarded-for-mana-that-is-counted",
+        ],
+    ),
+    (
+        M::PayWindowCountHidesAnAnswer,
+        &["601.2g"],
+        &[
+            "a-source-is-offered-for-each-colour-though-one-that-counts-the-graveyard-makes-the-payment-long",
+        ],
+    ),
+    (
+        M::JudgeSizeUnread,
+        &["601.2f"],
+        &[
+            "a-target-that-adds-more-than-a-source-with-its-power-in-mana-pays-is-not-offered",
+            "a-real-spell-is-not-castable-when-the-land-that-adds-more-with-two-others-stands-alone",
+        ],
+    ),
+    (
+        M::JudgeSizeTakenToStay,
+        &["605.3b"],
+        &[
+            "a-mana-ability-that-wastes-mana-is-offered-beside-one-that-adds-more-once-a-creature-died",
+        ],
+    ),
+    (
+        M::JudgeTypeNotChosenUnread,
+        &["601.2f"],
+        &[
+            "a-real-spell-is-not-castable-beside-a-copy-of-a-source-that-chose-no-color",
+        ],
+    ),
+    (
+        M::JudgeThirdTypeUnread,
+        &["601.2f"],
+        &[
+            "a-target-that-adds-more-than-a-source-of-three-types-pays-is-not-offered",
+        ],
+    ),
+    (
+        M::JudgeCountInDoubt,
+        &["601.2f"],
+        &[
+            "a-target-that-adds-too-much-beside-a-count-that-nothing-given-up-changes-is-not-offered",
+        ],
+    ),
+    (
+        M::JudgeMostOfACountUnread,
+        &["601.2f"],
+        &["a-real-target-is-not-offered-when-all-that-can-be-discarded-raises-a-count-too-little"],
+    ),
+    (
+        M::JudgeMostOfACountIsNow,
+        &["601.2f"],
+        &["a-real-target-is-offered-when-what-is-discarded-raises-a-count-enough"],
+    ),
+    (
+        M::JudgeCounterHidesTheMana,
+        &["601.2f"],
+        &["a-real-spell-is-not-castable-when-a-source-that-puts-a-counter-on-itself-makes-too-little"],
+    ),
+    (
+        M::JudgeCounterFeltElsewhere,
+        &["601.2f"],
+        &["a-real-spell-is-not-castable-when-a-counter-moves-on-a-source-that-no-condition-reads"],
+    ),
+    (
+        M::JudgeCountFeelsAnyCounter,
+        &["601.2f"],
+        &["a-real-spell-is-not-castable-when-a-counter-is-counted-beside-a-source-that-has-none-to-remove"],
+    ),
+    (
+        M::JudgeLandsFeelEverything,
+        &["601.2f"],
+        &["a-real-spell-is-not-castable-when-what-is-given-up-is-no-land-and-the-lands-make-nothing"],
+    ),
+    (
+        M::JudgeWhatLeavesFeltElsewhere,
+        &["601.2f"],
+        &["a-real-spell-is-not-castable-when-what-is-given-up-is-not-what-a-condition-reads"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -179,4 +407,26 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeColoursGivenUpUncounted, "gx-core::control::activate::question"),
     (M::JudgeIdleHelpWeighed, "gx-core::control::question"),
     (M::ListingJudgeFirstWayTakesAll, "gx-core::control::question::listing"),
+    (M::PayWindowBeginsWithTheFirstStep, "gx-core::control::question::act"),
+    (M::PayWindowEffectOutlivesItsSource, "gx-core::control::question"),
+    (M::PayWindowFirstSourceTakenBefore, "gx-core::control::question::ask"),
+    (M::JudgeDiscardUncounted, "gx-core::control::activate::question::fall"),
+    (M::JudgeDiscardFirstCount, "gx-core::control::activate::question::fall"),
+    (M::JudgeDiscardFirstCard, "gx-core::control::activate::question::fall"),
+    (M::JudgeDiscardHeardOrReplaced, "gx-core::control::activate::question::fall"),
+    (M::PayWindowDiscardUncounted, "gx-core::control::activate::sacrifice::judged"),
+    (M::AnnouncedDiscardUncounted, "gx-core::control::question::ask"),
+    (M::PayWindowCountHidesAnAnswer, "gx-core::control::question"),
+    (M::JudgeSizeUnread, "gx-core::control::activate::question"),
+    (M::JudgeSizeTakenToStay, "gx-core::control::activate::question::counted"),
+    (M::JudgeTypeNotChosenUnread, "gx-core::control::activate::question"),
+    (M::JudgeThirdTypeUnread, "gx-core::control::activate::question"),
+    (M::JudgeCountInDoubt, "gx-core::control::activate::question"),
+    (M::JudgeMostOfACountUnread, "gx-core::control::activate::question::most"),
+    (M::JudgeMostOfACountIsNow, "gx-core::control::activate::question::fall"),
+    (M::JudgeCounterHidesTheMana, "gx-core::control::activate::question::after"),
+    (M::JudgeCounterFeltElsewhere, "gx-core::control::question::steady::apart"),
+    (M::JudgeCountFeelsAnyCounter, "gx-core::control::activate::question::counted"),
+    (M::JudgeLandsFeelEverything, "gx-core::control::question::steady::apart"),
+    (M::JudgeWhatLeavesFeltElsewhere, "gx-core::control::question::steady::apart"),
 ];

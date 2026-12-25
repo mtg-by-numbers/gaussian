@@ -16,7 +16,7 @@ pub(super) fn monstrous_ok(on: On, ev: &Event) -> bool {
         && !gx_state::mutant::on("becomes-monstrous-dropped")
 }
 
-/// Whether the seat-only `Act` row `ev` (its player `seat`) is the event of
+/// Whether the `Act` row `ev`, one that names no object (its player `seat`), is the event of
 /// trigger row `t`: its cause, the seat relation to `ctl`, and an expend
 /// trigger's threshold.
 pub(super) fn seat_act_ok(t: &gx_prog::spell::Trigger<'_>, ev: &Event, seat: u8, ctl: u8) -> bool {
@@ -37,6 +37,7 @@ fn seat_act_cause(on: On) -> Option<u8> {
         On::Scries => Some(act_kind::SCRIED),
         On::Surveils => Some(act_kind::SURVEILED),
         On::Amasses => Some(act_kind::AMASSED),
+        On::DamagePrevented => Some(act_kind::DAMAGE_PREVENTED),
         _ => None,
     }
 }

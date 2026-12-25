@@ -11,7 +11,7 @@ use gx_state::event::mana;
 
 use super::super::{How, Take, USES, Use, Yield, fee_of};
 use super::{Gain, Search, at, own, put};
-use crate::mana::type_mask;
+use crate::mana::{admits, type_mask};
 
 /// An ability that could still be activated: which, how many activations of it cost none of the
 /// objects looked at, and how many of them one more costs.
@@ -50,6 +50,38 @@ impl Search<'_> {
                 } else {
                     self.dead |= 1 << (i & 63);
                 }
+            }
+        }
+    }
+
+    /// Rules out the abilities that help with nothing: neither the total nor a mana cost admits what
+    /// one adds (CR 106.6), and it gives up no object and gives no life. Each would only be tried.
+    #[inline(always)]
+    pub(super) fn idle(&mut self) {
+        let mut gains = self.gain.iter().take(self.q.uses.len());
+        if gains.any(|g| g.all == 0) {
+            self.useless();
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn useless(&mut self) {
+        // Engine point (wrong): they are tried, and no work may be left for those that pay.
+        if gx_state::mutant::on("judge-tries-mana-of-no-use") {
+            return;
+        }
+        let q = self.q;
+        let pays = |k: u16| admits(q.admit, k) || q.fees.iter().any(|f| admits(f.admit, k));
+        for (i, u) in q.uses.iter().enumerate() {
+            let mut words = u.add.words.iter().filter(|&&w| mana::count(w) != 0);
+            // What it adds, not what is left of that past its own mana cost: it may change the type.
+            let mana = u.add.generic != 0
+                || u.add.n != 0 && pays(u.add.key)
+                || words.any(|&w| pays(mana::key_of(w)));
+            let gone = u.leaves || u.takes.iter().any(|t| t.n > 0 && t.how == How::Leave);
+            if !mana && !gone && u.gives == 0 {
+                self.dead |= 1 << (i & 63);
             }
         }
     }

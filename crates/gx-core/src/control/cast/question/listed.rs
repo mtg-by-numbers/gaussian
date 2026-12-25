@@ -25,11 +25,12 @@ const OTHER_WAY: u32 = record::FLASHBACK
 
 /// The cast of face `face` of the card in `slot`, where it is, its cost paid the `way`-th way, at
 /// the price that targets like `price` make, if the caller says; with `moved`, what its own cost
-/// takes is read once the card is on the stack (CR 601.2a, 601.2h).
+/// takes is read once the card is on the stack (CR 601.2a, 601.2h); `told`, the caller knows the total,
+/// the cost of a mode in it (CR 700.2h).
 pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    ((slot, face), way, moved): ((u16, u8), u8, bool),
+    ((slot, face), way, (moved, told)): ((u16, u8), u8, (bool, bool)),
     price: Option<Price>,
     a: &mut Asked,
 ) -> Result<(), Skip> {
@@ -44,7 +45,9 @@ pub(in crate::control) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
     let special = record::FLASH_FOR | record::PER_TARGET;
     if recs.iter().any(|c| c.flags & special != 0)
-        || (cx.env.has_mode_costs && mode_cost::face(prog, card, face))
+        || (cx.env.has_mode_costs
+            && mode_cost::face(prog, card, face)
+            && !(told && prog.flex_pips(card, face).is_empty()))
         || prog.face(card, face).no_cost
     {
         return Err(Skip::Special);

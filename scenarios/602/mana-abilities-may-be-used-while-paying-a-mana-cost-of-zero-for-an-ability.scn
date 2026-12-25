@@ -1,0 +1,40 @@
+# A creature (Oracle id c51078d9-a53a-49ae-9658-2bc00cce2b81) gives an artifact creature card in the
+# graveyard (Oracle id a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba) an ability whose cost is that card's mana
+# cost, {0}, and exiling it. {0} is still a cost to pay (CR 118.5), so mana abilities may be used first.
+scenario mana-abilities-may-be-used-while-paying-a-mana-cost-of-zero-for-an-ability
+cites 602.2b 601.2g
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost mana oracle
+def "Card A" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle c51078d9-a53a-49ae-9658-2bc00cce2b81
+
+[setup]
+card p1 graveyard "Card A" as @a
+card p1 battlefield "Card B" as @land
+card p1 battlefield "Card C" as @gives
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0 hold-mana
+
+[expect]
+decision p1 choose main1
+offered activate @land
+zone @a graveyard
+
+# The last source is used, so the pool pays {0} and keeps the mana.
+[actions]
+p1 activate @land
+
+[expect]
+tapped @land
+decision p1 priority main1
+pool p1 1
+zone @a exile
+count p1 stack 1

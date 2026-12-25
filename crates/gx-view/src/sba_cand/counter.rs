@@ -101,14 +101,19 @@ pub const fn pt_delta(id: u8) -> Option<(i8, i8)> {
 
 /// The count of counter kind `id` on a slot (CR 122): its inline cells,
 /// then its spill chain in the store's counter pool (01; F16).
+#[inline]
 pub fn counters_of(f: &Facts<'_>, s: &Slot, id: u8) -> u32 {
     counters_in(f.counter_spill, s, id)
 }
 
 /// [`counters_of`] over the counter pool `pool` itself.
+#[inline]
 pub fn counters_in(pool: &[CounterCell], s: &Slot, id: u8) -> u32 {
     // CR 122.1: a stack ability has no counters (`counters_1` carries event amount).
     if s.stack_source != 0 {
+        return 0;
+    }
+    if (s.counters_0 | s.counters_1 | s.counters_2) == 0 && usize::from(s.spill) >= pool.len() {
         return 0;
     }
     let hit = |c: u32| c != 0 && c & 0xff == u32::from(id);

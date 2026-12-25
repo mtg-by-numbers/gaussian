@@ -1365,7 +1365,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `PUT_ONTO_BATTLEFIELD` | 0x41 | `obj` | `obj` controller | `index` flags | `ZONE`, `ORDER` | `ZoneMove` | [400](../rules/400-408-zones.md) | new |
 | `DESTROY` | 0x42 | `obj` | - | - | `ZONE`, `CHARS_ABILITIES` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
 | `SACRIFICE` | 0x43 | `obj` | - | - | `ZONE`, `CHARS_CONTROLLER` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
-| `DISCARD` | 0x44 | `obj` card or seat | `val` count (a seat's) | `index` flags (0) | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
+| `DISCARD` | 0x44 | `obj` card or seat | `val` count (a seat's) | `index` flags (0) | `ZONE`, `ORDER`, `RNG` | `ZoneMove`, `Chance` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
 | `MILL` | 0x45 | `obj` seat | `val` count | - | `ZONE`, `ORDER` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
 | `EXILE` | 0x46 | `obj` | - | - | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
 | `COUNTER` | 0x47 | `obj` | - | - | `ZONE`, `STACK` | `ZoneMove`, `PopStack` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
@@ -1413,12 +1413,12 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `SET_LIFE` | 0x75 | `obj` seat | `val` total | - | `LIFE` | `GainLife`, `LoseLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
 | `EXCHANGE_LIFE` | 0x76 | `obj` seat | `obj` seat | - | `LIFE` | `GainLife`, `LoseLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
 | `PAY_LIFE` | 0x77 | `obj` seat | `val` amount | - | `LIFE` | `LoseLife` | [119](../rules/119-life.md) | [119](../rules/119-life.md) |
-| `DEAL_DAMAGE` | 0x78 | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [120](../rules/120-damage.md) | [glossary](../glossary.md) |
+| `DEAL_DAMAGE` | 0x78 | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse`, `Act` | [120](../rules/120-damage.md) | [glossary](../glossary.md) |
 | `REMOVE_DAMAGE` | 0x79 | `obj` | `val` amount | - | `DAMAGE` | `ClearDamage` | [701](../rules/701-counters-and-marks.md) | new |
 | `ADD_MANA` | 0x7A | `obj` seat | `val` mana word | - | `POOL` | `AddMana` | [106](../rules/106-mana.md) | [106](../rules/106-mana.md) |
 | `PAY_COST` | 0x7B | `dst` paid (1) or not (0) | `index` payment number (bit 0) and phase (bit 4: 0 asks, 1 pays) | `filter` offset of the cost entry's words | `POOL`, `TAPPED`, `LIFE`, `ZONE`, `COUNTERS` | `SpendMana`, `Tap`, `Untap`, `LoseLife`, `ZoneMove`, `RemoveCounters`, `ChoiceMade` | [118](../rules/118-costs.md) | [glossary](../glossary.md) |
 | `POOL_COUNT` | 0x7C | `dst` | `obj` seat | `val` mana type 0 to 5 (W, U, B, R, G, C), or 6 for every type | `POOL` | - | [106](../rules/106-mana.md) | new |
-| `DEAL_DAMAGE_UNPREVENTABLE` | 0x7D | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [120](../rules/120-damage.md) | new |
+| `DEAL_DAMAGE_UNPREVENTABLE` | 0x7D | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse`, `Act` | [120](../rules/120-damage.md) | new |
 | `ADD_EFFECT` | 0x80 | `effect` | `obj` affected | `index` duration | `TIMESTAMP`, `CE` | `CeAdd`, `ControlChange` | [611](../rules/611-612-continuous-and-text.md) | new |
 | `DELAY` | 0x81 | `routine` | `filter` | `key` | `DELAYED` | `DelayedAdd` | [603](../rules/603-triggered-abilities.md) | [glossary](../glossary.md) |
 | `REFLEX` | 0x82 | `routine` | - | - | `PENDING` | `TriggerPend` | [603](../rules/603-triggered-abilities.md) | [glossary](../glossary.md) |
@@ -1428,9 +1428,9 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `ROLL` | 0x86 | `dst` | `val` sides | `obj` seat | `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | [glossary](../glossary.md) |
 | `UNEARTH` | 0x87 | `obj` | - | - | `LINK`, `DELAYED` | `LinkSet`, `DelayedAdd` | [702](../rules/702-a-zone-permissions.md) | new |
 | `SHIELD` | 0x88 | `val` recipient (0 = none) | `val` remaining (or chosen source ObjRef for `0x81`/`0x82`) | `index` form (`0x00..=0x7F` body row def index; `0x80` plain prevention row; `0x81` `ONCE` chosen-source row for recipient `a`; `0x82` `ONCE` chosen-source row for any recipient) | `SHIELDS`, `INCARNATION` | `ShieldAdd` | [614](../rules/614-616-replacement-prevention.md) | new |
-| `DEAL_DAMAGE_EXCESS` | 0x89 | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [120](../rules/120-damage.md) | new |
+| `DEAL_DAMAGE_EXCESS` | 0x89 | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse`, `Act` | [120](../rules/120-damage.md) | new |
 | `COLLECT_NEXT` | 0x8A | `set` (flags: `0x80` leave added tokens out, `0x40` split them into the next set) | - | - | - | `FrameSet` | [701](../rules/701-moving-cards.md) | new |
-| `FIGHT_EACH` | 0x8B | `set` fighters | `set` others | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `FrameSet`, `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [701](../rules/701-moving-cards.md) | new |
+| `FIGHT_EACH` | 0x8B | `set` fighters | `set` others | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `FrameSet`, `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse`, `Act` | [701](../rules/701-moving-cards.md) | new |
 | `HIDEAWAY` | 0x8C | `set` picked cards | `index` link id | - | `ZONE` | `ZoneMove`, `TurnFaceDown`, `LinkSet` | [702](../rules/702-a-triggered.md) | new |
 | `HIDDEN` | 0x8D | `index` link id (flag: `0x100` cast only, never a land) | - | - | `LINK`, `ZONE`, `CONTROL`, `SEAT_STATUS`, `TURN` | `ZoneMove` | [702](../rules/702-a-triggered.md) | new |
 | `MAY_CAST` | 0x8E | `obj` card | - | - | `LINK`, `ZONE` | `LinkSet` | [601](../rules/600-601-casting.md) | new |
@@ -1457,7 +1457,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `IMPULSE_EXILE` | 0xA6 | `obj` seat | `val` count | `index` mode; bit 0 choose one (only the cards of `s0`, a `SEARCH` look's pick among `TAKE_TOP s1`, get the permission); bits 13 to 15 the set register plus one that holds the cards taken (a later instruction reads them: a delayed trigger that holds "those cards", CR 603.7c); bit 7 face down, shown to the player who may play it alone | `ZONE`, `LINK` | `ZoneMove`, `TurnFaceDown`, `Conceal`, `LookAt`, `LinkSet` | [601](../rules/600-601-casting.md) | new |
 | `LOOK_ARRANGE` | 0xA7 | `set` looked at | `index` mode | - | `ZONE` | `ZoneMove` | [701](../rules/701-moving-cards.md) | new |
 | `ADD_COMBAT` | 0xA9 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | new |
-| `FIGHT` | 0xAA | `obj` | `obj` | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [701](../rules/701-moving-cards.md) | new |
+| `FIGHT` | 0xAA | `obj` | `obj` | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse`, `Act` | [701](../rules/701-moving-cards.md) | new |
 | `DIE_EXILE` | 0xAB | `set` | - | - | `ZONE` | `DelayedAdd` | [614](../rules/614-616-replacement-prevention.md) | new |
 | `RETURN_END_STEP` | 0xAC | `set` | `index` mode | - | `ZONE`, `DELAYED` | `DelayedAdd` | [603](../rules/603-triggered-abilities.md) | new |
 | `CHOOSE_FROM_HAND` | 0xAD | `dst` | `obj` seat | - | `ZONE` | `ChoiceMade` | [701](../rules/701-moving-cards.md) | new |
@@ -1911,7 +1911,7 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.6 | counter | `COUNTER` |
 | 701.7 | create a token | `CREATE_TOKEN` |
 | 701.8 | destroy | `DESTROY` |
-| 701.9 | discard | `DISCARD seat, n, #0` for a player (the discarding player picks `min(n, hand)` cards through a `HAND` `Choose` frame, or the whole hand goes with no choice); `DISCARD o, #0, #0` for one card; at random through `CHOOSE_RANDOM` (the pick is built, one `Chance` row from the seeded generator; the discard at random is not) |
+| 701.9 | discard | `DISCARD seat, n, #0` for a player (the discarding player picks `min(n, hand)` cards through a `HAND` `Choose` frame, or the whole hand goes with no choice); `DISCARD o, #0, #0` for one card; `#1` is every player and `#2` every opponent; at random is the same op with 4 added to its flag: one `Chance` row (`Purpose::Pick`) for each card, among those left in that hand, in turn order (101.4), nothing drawn when the whole hand goes, and one batch |
 | 701.10, 701.11 | double, triple | `GET`, `MUL`, then the op of the quantity |
 | 701.12 | exchange | `EXCHANGE_CONTROL`, `EXCHANGE_LIFE`; zones as `MOVE` pairs in one event batch |
 | 701.13 | exile | `EXILE` |

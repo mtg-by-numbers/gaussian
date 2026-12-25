@@ -1,0 +1,38 @@
+# When a real creature (Oracle id 18591d9e-c9f5-4ae8-aee1-8580bc8fa600) dies,
+# its controller exiles the top card of the library and target opponent loses
+# life equal to that card's mana value (CR 608.2h, 400.7j); an instant or
+# sorcery card may then be cast without paying its mana cost. The top card is a
+# creature card of mana value 4: p3 loses 4 life and no cast is offered.
+scenario a-real-dying-creature-costs-life-for-the-mana-value-of-the-card-it-exiled
+cites 608.2h 400.7j
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer oracle trigger exile library life cast
+def "Twin Terror" oracle 18591d9e-c9f5-4ae8-aee1-8580bc8fa600
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Twin Terror" as @twin
+card p1 library "Hill Brute" as @top
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @twin
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @twin graveyard
+zone @top exile
+life p3 36
+life p2 40

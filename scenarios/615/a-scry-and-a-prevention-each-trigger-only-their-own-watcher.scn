@@ -1,0 +1,55 @@
+# p1 has an ability that hears a scry and one that hears prevented damage. The scry triggers the first
+# alone (CR 701.22d), 2 of 3 damage prevented the second alone (CR 615.13).
+scenario a-scry-and-a-prevention-each-trigger-only-their-own-watcher
+cites 615.13 701.22d
+source cr-rule 615.13
+seats 2
+format duel
+tag replace damage trigger keyword
+def "Ward Chime" enchantment triggered damage-prevented "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Seer Bell" artifact triggered scries "GAIN_LIFE ctx.controller, #10; RET"
+def "Tin Aegis" artifact replacement damage prevent 2 affected=controller
+def "Ash Urn" artifact
+def "Empty Gaze" sorcery cost {U} does "SCRY ctx.controller, #2, ctx.controller; SET_OP s0, s0, #0; RET"
+
+[setup]
+card p1 battlefield "Ward Chime"
+card p1 battlefield "Seer Bell"
+card p1 battlefield "Tin Aegis"
+card p1 hand "Empty Gaze" as @gaze
+card p2 battlefield "Ash Urn" as @urn
+card p2 library "Filler Card" x 5
+mana p1 {U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gaze
+p1 pass
+p2 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 30
+count p1 stack 0
+
+[actions]
+p2 op DEAL_DAMAGE @urn p1 3
+
+[expect]
+life p1 29
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 31
+count p1 stack 0

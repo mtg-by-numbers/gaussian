@@ -9,8 +9,8 @@
 
 use super::{
     Chosen, Contest, DECLINE, Phase1, PullCx, Reads, ReplEntry, ReplError, Rows, advance,
-    advance_plain, alike, apply_entry, creation, each_token, narrow, owner_of, probe, protection,
-    result, rider, shield_answer_ok,
+    advance_plain, alike, apply_entry, creation, each_token, narrow, noted, owner_of, probe,
+    protection, result, rider, shield_answer_ok,
 };
 use crate::act::entering::late::{self, Late};
 use crate::act::shuffle::ShuffleSource;
@@ -96,6 +96,7 @@ where
     if rows.result & result::HAS_PATCH != 0 {
         prune_orphan_patches(rows);
     }
+    noted::settled(g, d, pcx, rows)?;
     rows.result &= !result::LATE;
     Ok(Phase1::Done)
 }
@@ -306,6 +307,7 @@ fn protected<G: EmitStore + Source + ?Sized>(
         Option<&dyn ShuffleSource>,
     ),
 ) -> Result<Prot, ReplError> {
+    noted::listen(rows, idx, pcx.prog);
     if !protection::prevents(g, pcx.prog, ch, ev) {
         return Ok(Prot::No);
     }
@@ -321,7 +323,7 @@ fn protected<G: EmitStore + Source + ?Sized>(
             apply_one(g, (idx, ch), rows, (cursor, i, 0), shuf)?;
             return Ok(Prot::Done);
         }
-        rows.remove(cursor);
+        noted::protection(rows, cursor, pcx.prog)?;
         rows.result |= result::PREVENTED;
         *chosen = None;
         return Ok(Prot::Done);
@@ -375,7 +377,7 @@ where
             return Ok(Some(ask));
         }
         if protection::prevents(g, pcx.prog, &d.view(), &ev) {
-            rows.remove(cursor);
+            noted::protection(rows, cursor, pcx.prog)?;
             rows.result = (rows.result & !result::OWN_APPLIED) | result::PREVENTED;
             chosen = None;
             continue;
@@ -391,6 +393,7 @@ where
         let own_cand = own_option((g, d, pcx), rows, cursor)?;
         let dv: &G::Derived = d;
         let (idx, ch) = (repl_index::read(dv)?, dv.view());
+        noted::listen(rows, &idx, pcx.prog);
         let (ap, rs) = (rows.applied_of(cursor), rows.rows());
         let cand = probe(g, pcx.prog, &idx, &ch, &ev, &ap, rs);
         let r = &mut Reads {

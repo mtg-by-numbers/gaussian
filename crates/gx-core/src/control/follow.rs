@@ -20,6 +20,8 @@
 //! (CR 702.26a, 702.26d): `phasing::untap` reads it. Two follow layer 2 while they are
 //! out: one whose wait for a departed player is over (CR 702.26n), so that its controller has
 //! had it since the turn began (CR 302.6), and one that must be exiled (CR 800.4c).
+//! A turn that begins while such a permanent is back with its base controller is
+//! remembered in its facts word ([`while_out`]).
 //!
 //! The turn start calls [`sync_as_turn_begins`] once the seat's "until your next
 //! turn" durations have ended (CR 611.2b): the returns it makes happen as the
@@ -50,6 +52,7 @@ use super::{Ctx, GameStore, StepError};
 use crate::act::echo;
 
 mod hideaway;
+pub(crate) mod while_out;
 pub(crate) use hideaway::hides;
 
 /// Rows gathered per walk; a longer list is finished by the next walk.
@@ -105,33 +108,7 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(false);
         };
         let mut changes = [Event::ZERO; ROWS];
-        let (mut m, mut exiles) = (0, 0);
-        for &(obj, seat) in found {
-            let departed =
-                crate::exec::each::left(cx.g, seat) && !gx_view::chars::departed_control_applied();
-            let wrong = gx_state::mutant::on("control-reverts-to-departed-seat");
-            // CR 800.4c: control would revert to a seat that has left and no
-            // other effect gives the object a controller: it is exiled, never
-            // handed to the departed seat (800.4b). The wrong engine keeps the
-            // revert.
-            if departed && !wrong {
-                let to = pack_dest(zone::exile(cx.layout_seats()), Pos::Top);
-                super::step::stage(cx, exiles, Event::zone_move(0, obj, to, Cause::Leave))?;
-                exiles += 1;
-                continue;
-            }
-            debug_assert!(
-                !departed || wrong,
-                "CR 800.4b: ControlChange for departed seat {seat}"
-            );
-            if let Some(dst) = changes.get_mut(m) {
-                *dst = Event::new(K::ControlChange, 0)
-                    .with_a(obj)
-                    .with_seat(seat)
-                    .with_flags(row_flags(flags));
-                m += 1;
-            }
-        }
+        let (m, exiles) = sort_out(cx, found, flags, &mut changes)?;
         if let Some(rows) = changes.get_mut(..m).filter(|r| !r.is_empty()) {
             let b = cx.batch()?;
             for ev in rows.iter_mut() {
@@ -143,6 +120,49 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(true);
         }
     }
+}
+
+/// Sorts what [`gather`] found: the `ControlChange` rows into `changes`, the exiles into the
+/// staged events ([`super::step::stage`]); a [`while_out`] mark that is done with is cleared at
+/// once. Returns how many rows and exiles.
+fn sort_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    found: &[(u32, u8)],
+    flags: u8,
+    changes: &mut [Event; ROWS],
+) -> Result<(usize, usize), StepError> {
+    let (mut m, mut exiles) = (0, 0);
+    for &(obj, seat) in found {
+        if seat == while_out::SETTLED {
+            while_out::clear(cx, obj)?;
+            continue;
+        }
+        let departed =
+            crate::exec::each::left(cx.g, seat) && !gx_view::chars::departed_control_applied();
+        let wrong = gx_state::mutant::on("control-reverts-to-departed-seat");
+        // CR 800.4c: control would revert to a seat that has left and no
+        // other effect gives the object a controller: it is exiled, never
+        // handed to the departed seat (800.4b). The wrong engine keeps the
+        // revert.
+        if departed && !wrong {
+            let to = pack_dest(zone::exile(cx.layout_seats()), Pos::Top);
+            super::step::stage(cx, exiles, Event::zone_move(0, obj, to, Cause::Leave))?;
+            exiles += 1;
+            continue;
+        }
+        debug_assert!(
+            !departed || wrong,
+            "CR 800.4b: ControlChange for departed seat {seat}"
+        );
+        if let Some(dst) = changes.get_mut(m) {
+            *dst = Event::new(K::ControlChange, 0)
+                .with_a(obj)
+                .with_seat(seat)
+                .with_flags(row_flags(flags));
+            m += 1;
+        }
+    }
+    Ok((m, exiles))
 }
 
 /// The flags of a `ControlChange` row the sync writes. Engine point (CR 302.6): wrong, a control
@@ -263,7 +283,8 @@ fn echo_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Fills `rows` with (object, layer-2 controller) for permanents whose
-/// store controller differs, in ascending slot order; returns how many, and whether a
+/// store controller differs, and (object, [`while_out::SETTLED`]) for those whose
+/// [`while_out`] mark is done with, in ascending slot order; returns how many, and whether a
 /// phased-out one differs, which moves once it is phased in (CR 702.26a).
 fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -289,7 +310,14 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(ctl) = gx_view::chars::controller_at(&view, at) else {
             continue;
         };
+        let obj = ObjRef {
+            slot,
+            incarnation: s.incarnation,
+        };
         if ctl == s.controller() {
+            if while_out::settled(r.facts, si) {
+                insert_sorted(rows, &mut n, (obj.to_u32(), while_out::SETTLED));
+            }
             continue;
         }
         // CR 702.26a, 702.26d: a phased-out permanent keeps the controller it phased out
@@ -303,10 +331,6 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             waits = true;
             continue;
         }
-        let obj = ObjRef {
-            slot,
-            incarnation: s.incarnation,
-        };
         insert_sorted(rows, &mut n, (obj.to_u32(), ctl));
     }
     (n, waits)

@@ -235,11 +235,9 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     walk(cx, seat, true, true, |cx, slot, mut want| {
         let (prog, mut saw) = (cx.env.derive.prog, 0u8);
         // `ability_of` is `face_of` then `ability_at`; the face is read once.
-        let at = plain::face_of(cx.g, &*cx.d, prog, slot);
+        let (at, flags, st) = plain::bf_slot_info(cx.g, &*cx.d, prog, slot);
         let (card, face) = at.unwrap_or((0, u8::MAX));
-        let pre_ok = at.is_some()
-            && chars::flags_at(cx.d.view().chars, usize::from(slot)) & chars::ch_flag::LOST_ALL
-                == 0;
+        let pre_ok = at.is_some() && flags & chars::ch_flag::LOST_ALL == 0;
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
@@ -274,7 +272,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
             };
             // A plain ability, decoded now or before: `free`, ready is `{T}`
             // (see `plain`), no cost leg, and `merge_all` merges its one word.
-            if !pay::can_tap(cx, slot) {
+            if !pay::can_tap_status(cx, slot, st) {
                 continue;
             }
             super::coupled::note(cx, slot, saw);

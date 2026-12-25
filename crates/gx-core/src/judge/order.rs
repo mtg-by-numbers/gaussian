@@ -88,20 +88,26 @@ impl Left {
     /// what it takes is free to go.
     pub(super) fn next(&mut self, s: &Search<'_>, u: usize) -> Option<Step> {
         let a = super::use_of(s.q, u as u8);
-        let takes = a.fee != 0 || (0..TAKES).any(|k| s.take(u, k).0 > 0);
-        let times = if takes { 1 } else { self.reps(u) };
+        let has_takes = (0..TAKES).any(|k| s.take(u, k).0 > 0);
+        let times = if a.fee != 0 || has_takes {
+            1
+        } else {
+            self.reps(u)
+        };
         let (mut took, mut tapped, mut gone) = ([0u32; TAKES], 0u32, 0u32);
-        for how in [How::Tap, How::Leave, How::Exile, How::Yard] {
-            for (k, t) in took.iter_mut().enumerate() {
-                if s.take(u, k).0 == 0 || s.take(u, k).2 != how {
-                    continue;
+        if has_takes {
+            for how in [How::Tap, How::Leave, How::Exile, How::Yard] {
+                for (k, t) in took.iter_mut().enumerate() {
+                    if s.take(u, k).0 == 0 || s.take(u, k).2 != how {
+                        continue;
+                    }
+                    *t = self.taken(s, (u, times), k, tapped)?;
+                    (tapped, gone) = if how == How::Tap {
+                        (tapped | *t, gone)
+                    } else {
+                        (tapped, gone | *t)
+                    };
                 }
-                *t = self.taken(s, (u, times), k, tapped)?;
-                (tapped, gone) = if how == How::Tap {
-                    (tapped | *t, gone)
-                } else {
-                    (tapped, gone | *t)
-                };
             }
         }
         if a.leaves {
@@ -111,7 +117,9 @@ impl Left {
             gone |= 1 << a.obj;
         }
         self.tap &= !tapped;
-        self.leave(s, gone);
+        if gone != 0 {
+            self.leave(s, gone);
+        }
         if let Some(r) = self.reps.get_mut(u) {
             *r -= times;
         }
@@ -160,11 +168,23 @@ impl Left {
     }
 
     /// Whether `x` is used for nothing more once `now` (an ability and how often) is activated,
-    /// tapping `tapped`.
+    /// tapping `tapped`; an ability it gives another object is a use of it (CR 611.3b).
     fn done(&self, s: &Search<'_>, x: usize, (u, times): (usize, u8), tapped: u32) -> bool {
-        let more = |(v, a): (usize, &super::Use)| {
-            usize::from(a.obj) == x && self.reps(v) > if v == u { times } else { 0 }
-        };
-        (self.tap & !tapped) >> x & 1 == 0 && !s.q.uses.iter().enumerate().any(more)
+        if (self.tap & !tapped) >> (x & 31) & 1 != 0 {
+            return false;
+        }
+        let (first, n) = s.block(x);
+        !(first..first + n).any(|v| self.reps(v) > if v == u { times } else { 0 })
+            && !(s.q.given && self.wanted(s, x, (u, times)))
+    }
+
+    /// Whether an ability that `x` gives another object is used once `now` is activated.
+    #[cold]
+    #[inline(never)]
+    fn wanted(&self, s: &Search<'_>, x: usize, (u, times): (usize, u8)) -> bool {
+        let mut uses = s.q.uses.iter().enumerate();
+        uses.any(|(v, a)| {
+            a.giver() >> (x & 31) & 1 != 0 && self.reps(v) > if v == u { times } else { 0 }
+        })
     }
 }

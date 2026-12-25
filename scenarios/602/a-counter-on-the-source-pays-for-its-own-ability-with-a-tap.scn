@@ -1,0 +1,43 @@
+# A creature (Oracle id 28c0fd21-a88a-4a40-853f-2c1810517bc3) makes mana by removing a counter
+# from itself, and has an ability that costs mana and its tap. While that ability is paid for, mana
+# abilities can be activated, and removing a counter does not use the tap, so it can pay for its
+# own ability with nothing else on the battlefield.
+scenario a-counter-on-the-source-pays-for-its-own-ability-with-a-tap
+cites 602.2b 601.2g 605.3a
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana cost counters oracle
+def "Card A" oracle 28c0fd21-a88a-4a40-853f-2c1810517bc3
+
+[setup]
+card p1 battlefield "Card A" as @a counter +1/+1 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 1
+
+[actions]
+p1 activate @a ability 1
+
+[expect]
+decision p1 choose
+offered activate @a 0
+
+[actions]
+p1 activate @a ability 0
+
+[expect]
+tapped @a
+counter @a +1/+1 2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @a +1/+1 3

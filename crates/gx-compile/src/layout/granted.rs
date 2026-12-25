@@ -335,6 +335,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         count_read,
         divide,
         any_player,
+        zero_mana,
         tally,
         created,
         copy_excepts,
@@ -379,6 +380,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && own.count_read.is_none()
         && own.divide == 0
         && own.any_player == *any_player
+        && own.zero_mana == *zero_mana
         && own.tally == *tally
         && own.created.is_empty()
         && own.copy_excepts.is_empty()

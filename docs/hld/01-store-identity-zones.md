@@ -415,7 +415,9 @@ by `Designate` and `Undesignate`, and by the trigger-record fold for the
 one home too, the seat facts record: 16 bytes a seat
 (`layouts/01-seat-facts.toml`). The registry, `gx-state::facts`, is the only
 allocator of fields and designation ids; it is where a new fact is added, and a
-fact is never given a second meaning in an existing field.
+fact is never given a second meaning in an existing field. Its lists `FREE` (bits of
+the word) and `SEAT_RESERVE` (bytes of the record) name what no fact has yet;
+`facts_registry.rs` checks that each bit and byte is given once or free.
 
 The rule for placing a fact, first match wins (rows 2 and 4 of the design; the
 other rows are the choice pool, the links pool, this-turn tallies, another
@@ -443,7 +445,7 @@ Facts word, v1 (bit numbers within the 64-bit word):
 | 16-21 | `spent` | yes | colours of mana spent (W U B R G) and one adamant bit; bits 22 to 23 reserve |
 | 24-27 | `ref_seat` | yes | seat + 1 |
 | 28-31 | `echo_seat` | no | echo due for seat + 1 |
-| 32-47 | `desig` | no | 32 monstrous, 33 renowned, 34 suspected (reserved: nothing writes it), 35 unearthed, 36 echo asked, 37 exhausted 0, 38 exhausted 1, 39 tribute paid, 40 door 0, 41 door 1, 42 phased indirectly with its host (CR 702.26g), 43 prepared (CR 723.3a), 44 phases in after a departed controller's turn would have begun (CR 702.26n), 45 saddled (CR 702.171b); 46 and 47 reserve |
+| 32-47 | `desig` | no | 32 monstrous, 33 renowned, 34 suspected (reserved: nothing writes it), 35 unearthed, 36 echo asked, 37 exhausted 0, 38 exhausted 1, 39 tribute paid, 40 door 0, 41 door 1, 42 phased indirectly with its host (CR 702.26g), 43 prepared (CR 723.3a), 44 phases in after a departed controller's turn would have begun (CR 702.26n), 45 saddled (CR 702.171b), 46 held by its base controller since their turn began, while phased out (id 55; CR 302.6, 702.26d, [06](06-layers.md#control-follow)); 47 reserve |
 | 48-63 | `reserve` | no | free, carved field by field by later briefs; bit 48 `MARK_SRC`: a trigger record names this slot as its source (hint, 08; not a designation); bits 49-52 `attacked_seat`: the player this creature was declared to attack in the current combat, seat + 1 (id 45; set with the declaration, kept through a reselect and a removal from combat, cleared as the next combat begins; CR 508.7a, 506.4, [10](10-combat.md)); bits 53-57 per-object this-turn history flags (ids 46-50; written by the folds of the events that make them, with no row of their own: a move onto the battlefield, a positive `DamageDealt` on its recipient and source, a declared attacker; cleared on zone move per CR 400.7 and by `TurnBegin`'s fold; in no write-set: a static whose filter reads them is re-walked as a turn-history condition is, on the seats' this-turn facts; kept in the LKI facts spill): 53 `entered_this_turn` (CR 403.4), 54 `was_dealt_damage_this_turn` (CR 120.3, 120.3d, 701.15a), 55 `attacked_this_turn` (CR 508.4, 508.6), 56 `dealt_damage_this_turn` (CR 120.2a, 120.3), 57 `activated_this_turn` (id 50, CR 700.10: an ability of the permanent was put on the stack this turn; set by `Designate` from `gx-core::control::activate` for a program that reads the `ACTIVATIONS` tally; owner decision 12-15, #4971); 58 to 60 `spliced` (id 52, CR 702.47b: a spell's splice state, `0` not asked, `1` asked with none, `1 + k` for `k` spliced cards; stack only, not carried, in no copy mask); 61 to 62 `arrived` (id 53, `At::Graveyard`, CR 400.7, 404.1, 514.2: a card's graveyard arrival this turn, `0` not this turn, `1` from the battlefield, `2` from a library, `3` from any other zone; set by `Designate` from `gx-core`'s act tally scan beside `DESCENDED` and cleared at turn start by a graveyard walk, both only when `Program::reads_arrivals()`; not carried, cleared on any zone move; owner decision 12-16); 63 reserve |
 
 </details>

@@ -92,6 +92,28 @@ fn a_stun_counter_on_the_source_lowers() {
     assert_eq!(*counter, Counter::Stun);
 }
 
+/// CR 122.1c, 122.1h: two kinds the rules give a meaning lower to their own
+/// kinds, none to a plain one.
+#[test]
+fn shield_and_finality_counters_lower_to_their_own_kinds() {
+    for (name, want) in [
+        ("ShieldCounter", Counter::Shield),
+        ("FinalityCounter", Counter::Finality),
+    ] {
+        let a = activated(&activation(
+            &[],
+            &put_effect(&format!(r#"{{"Named":"{name}"}}"#), 2),
+        ));
+        let Ability::Activated { body, .. } = a else {
+            unreachable!()
+        };
+        let [Effect::AddCounters { counter, count, .. }] = body.effects.as_slice() else {
+            panic!("one add counters: {:?}", body.effects);
+        };
+        assert_eq!((*counter, count), (want, &Num::Fixed(2)), "{name}");
+    }
+}
+
 /// CR 122.1: a page counter lowers too.
 #[test]
 fn a_page_counter_on_the_source_lowers() {

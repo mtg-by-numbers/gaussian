@@ -16,11 +16,13 @@
 //! asks [`crate::mana::pays`] at the end. An ability that costs mana ([`Fee`]) is paid with mana
 //! made before it, so where one is used the order is searched with the mana (`judge::fees`). What
 //! the question leaves out ([`Question::more`]) and a search past [`BUDGET`] turn a no into
-//! [`Answer::Unknown`], never the other way.
+//! [`Answer::Unknown`], never the other way. A search that gave up is counted once more: where
+//! what is left to tap is too little whatever it is used for, the answer is a no (`judge::count`).
 
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
 
+mod count;
 mod fees;
 mod flow;
 mod order;
@@ -136,6 +138,12 @@ pub struct Use {
     pub obj: u8,
     /// The caller's name for it: an ability index, or [`MANY`]; the judge does not read it.
     pub tag: u8,
+    /// The object whose effect alone gives it, counted from 1; 0 for an ability of its own. It is there
+    /// for as long as that object is (CR 611.3b).
+    pub needs: u8,
+    /// The object whose effect alone gives its own object haste, counted from 1, where its `{T}` needs
+    /// that (CR 302.6); 0 for none. It is there for as long as that object is, too.
+    pub quick: u8,
     /// Its cost has `{T}`.
     pub tap: bool,
     /// Its cost moves its own source away.
@@ -161,8 +169,22 @@ pub struct Use {
     pub add: Yield,
 }
 
+impl Use {
+    /// The other objects that have to stay for it ([`Self::needs`], [`Self::quick`]), as a bitmask.
+    pub(crate) fn giver(&self) -> u32 {
+        let bit = |x: u8| x.checked_sub(1).map_or(0, |x| 1 << (x & 31));
+        bit(self.needs) | bit(self.quick)
+    }
+
+    /// Whether each activation takes something besides mana that it cannot take again: its `{T}`, an
+    /// object, or one of so many times.
+    pub(crate) fn uses_up(&self) -> bool {
+        self.tap || self.leaves || self.most != NO_LIMIT || self.takes.iter().any(|t| t.n > 0)
+    }
+}
+
 /// What is asked: a position and a play.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Question<'a> {
     /// The mana in the pool.
     pub pool: [u32; mana::CELLS],
@@ -188,6 +210,8 @@ pub struct Question<'a> {
     pub delve: u32,
     /// Whether the total can be paid with delve at all: `delve` is empty too while no card is there.
     pub delves: bool,
+    /// Whether an effect gives an object an ability: only then has a use a giver ([`Use::needs`]).
+    pub given: bool,
     /// Whether a mana ability can put a card into the graveyard that a [`How::Yard`] take could
     /// take and does not name. What the play's own cost puts there comes after every mana ability
     /// (CR 601.2g, 601.2h): only that cost and delve can take it.
@@ -388,8 +412,7 @@ fn fee_of(q: &Question<'_>, u: &Use) -> Option<Fee> {
 
 /// Whether nothing but its mana cost limits `u`: no object and no use of its own.
 fn endless(q: &Question<'_>, u: &Use) -> bool {
-    let bound = u.tap || u.leaves || u.most != NO_LIMIT || u.takes.iter().any(|t| t.n > 0);
-    !bound && fee_of(q, u).is_some()
+    !u.uses_up() && fee_of(q, u).is_some()
 }
 
 /// Whether objects `x` and `y` of `q` can change places in every payment: what is said of a payment
@@ -417,6 +440,7 @@ pub(crate) fn judge_in(q: &Question<'_>, work: u32, plan: &mut Plan) -> Answer {
         return Answer::Unknown(Why::Apart);
     }
     match once(q, work, plan) {
+        Answer::Unknown(Why::Budget | Why::Order) if count::short(q) => Answer::No,
         Answer::Unknown(w @ (Why::Budget | Why::Order)) => by_colour(q, work, plan, w),
         a => a,
     }

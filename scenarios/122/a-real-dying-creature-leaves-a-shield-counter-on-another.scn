@@ -1,0 +1,50 @@
+# Four seats. p1's real creature (Oracle id feee1926-0b63-404f-9b01-df965de26b5f) is destroyed. Its trigger
+# puts a shield counter on a creature p1 controls (CR 603.6c, 122.1); p2's creature is no target.
+scenario a-real-dying-creature-leaves-a-shield-counter-on-another
+cites 122.1c 603.6c
+source cr-rule 122.1c
+seats 4
+format commander
+tag trigger dies target counters oracle multiplayer
+def "Old Soldier" oracle feee1926-0b63-404f-9b01-df965de26b5f
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Rat" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Old Soldier" as @old
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Dusk Rat" as @rat
+card p2 battlefield "Plain Bear" as @theirs
+card p2 hand "Sudden End" as @end
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @end target @old
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @old graveyard
+decision p1 choose
+offered target @bear
+not-offered target @theirs
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bear shield 1

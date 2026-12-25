@@ -11,6 +11,7 @@
 //! | `KeywordAct::Airbend(o)` | `AIRBEND o` | 701.65a |
 //! | `KeywordAct::AirbendEach(s)` | `AIRBEND o`, in one batch over a set | 701.65a, 608.2f |
 //! | `KeywordAct::Manifest { who, kind, count }` | `ADD rN, count, #0`; `MAX rN, rN, #0`; per card: `JUMP_IF_NOT rN, #end`; `MANIFEST rD, who, #kind`; `SUB rN, rN, #1`; `JUMP #head` (one `MANIFEST` for a count of 1) | 701.40a, 701.40e, 701.58a, 701.62a |
+//! | `KeywordAct::CountersOnChosen { set, counter, n }` | the pick, then `ADD_COUNTERS` on it (`chosen`) | 122.1, 608.2d, 701.71a |
 //! | `KeywordAct::Clash(win)` | the opponent chosen, both reveal, each may bottom, the move, the effects of `win` when the controller's value is greater (`clash`) | 701.30a-d |
 //!
 //! The permanent's controller draws, then discards, then the permanent gets a
@@ -30,6 +31,8 @@
 //! and no second designation; a source that is gone has no flag and nothing
 //! to put the counters on (CR 701.37a, 608.2b). A monstrosity in a batch
 //! refuses by name.
+
+mod chosen;
 
 use super::sacrifice::free_set;
 use super::{
@@ -68,6 +71,9 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         }
         KeywordAct::Clash(win) => super::clash::line(win, c, t),
         KeywordAct::AttackNextTurn { player, object } => attack_next_turn(player, *object, t),
+        KeywordAct::CountersOnChosen { set, counter, n } => {
+            chosen::counters_on(set, *counter, n, c, t)
+        }
     }
 }
 
@@ -281,6 +287,17 @@ fn phase_out(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
     {
         return Ok(());
     }
+    // Scoped wrong compile (CR 702.26d): it leaves the battlefield instead.
+    if crate::toggle::on("phase-out-leaves-the-battlefield") {
+        return super::each_obj(s, t.batched, false, t, c, |o| format!("EXILE {o}"));
+    }
+    // Scoped wrong compile (CR 702.26b): the source, whatever object is named.
+    let source = ObjSet::One(ObjRef::Source);
+    let s = if crate::toggle::on("phase-out-takes-the-source") {
+        &source
+    } else {
+        s
+    };
     super::each_obj(s, t.batched, false, t, c, |o| format!("PHASE_OUT {o}"))
 }
 

@@ -1,0 +1,62 @@
+# Four seats. A real creature (Oracle id dc858fc1-d97a-4cc5-af31-2c33d9639e1b)
+# looks at the top four cards of its controller's library as it enters. That
+# player may reveal a creature or land card from among them and put it on top;
+# the others go to the bottom in a random order (CR 401.4, 701.20a). The instant
+# is not offered, and the other players never see the cards not taken.
+scenario a-real-look-reveals-a-card-and-keeps-it-on-top-of-the-rest-at-the-bottom
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag multiplayer oracle library decision reveal trigger tape
+def "Path Finder" oracle dc858fc1-d97a-4cc5-af31-2c33d9639e1b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Jolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Path Finder" as @scout
+mana p1 {1}{G}
+card p1 library "Moss Bear" as @a
+card p1 library "Quick Jolt" as @b
+card p1 library "Pale Field" as @c
+card p1 library "Quick Jolt" as @d
+card p1 library "Moss Bear" as @e
+card p1 library "Pale Field" as @f
+tape pick 3 0
+tape pick 2 1
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @c
+not-offered choose @b
+not-offered choose @d
+not-offered choose @e
+
+[actions]
+p1 choose @c
+
+[expect]
+decision p1 priority main1
+tape-empty
+events Reveal 1
+library p1 @c @e @f
+not-known @a p3
+count p1 library 6

@@ -99,8 +99,10 @@ variable table are in the CI internals section of the design doc.
 
 ## Run
 
-The commands (`bazelisk test`, `cargo test -p <crate>`, clippy, `tools/spike/check.py`) are in
-[`CONTRIBUTING.md` sections 2 and 3](CONTRIBUTING.md#2-build). Agents test the crates they changed, never `--workspace`.
+Tests and optimised programs go through Bazel, whose cache every worktree and the CI runners on a box share:
+`bazelisk test //crates/<crate>/...` and `bazelisk build --config=bench //crates/gx-bench:offers`. Cargo is for clippy,
+`fmt` and what has no Bazel target. The commands and the three program configurations are in
+[`CONTRIBUTING.md` sections 2 and 3](CONTRIBUTING.md#2-build). Agents test the crates they changed, never the whole workspace.
 
 Through Cargo the card-data tests skip, and say so, unless the release is linked in `.cards/oracle-grammar/`
 (`tools/cards/fetch.sh`; `GX_ORACLE_REQUIRE=1` makes a missing release an error); a clean checkout runs without it.

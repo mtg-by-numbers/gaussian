@@ -1,7 +1,7 @@
 //! Status-only refreshes (06 "Incremental behaviour").
 
 use super::base::stack_mana_value;
-use super::{ChEntry, ce, cf, field, set_field, sig, sig_of};
+use super::{ChEntry, ce, cf, field, sig, sig_of};
 use crate::ce::part::zone_bit;
 use crate::derive::{self, Refresh};
 use gx_state::event::facet::{self, FacetSet};
@@ -23,6 +23,7 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
     let Some(slot) = r.facts.slots.get(si) else {
         return;
     };
+    let attach_head = slot.attach_head;
     let zb = ce::zone_bit_of(slot.zone, r.facts.n);
     // `emblem::status_bits` reads `types` only in the command zone without a
     // commander mark.
@@ -31,7 +32,7 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
     } else {
         1
     };
-    let status = crate::emblem::status_bits(slot, r.facts.status(slot), zb, types);
+    let status = crate::emblem::status_bits(slot, r.facts.status(slot), zb, types) as u16;
     let entry = r
         .parts
         .chars
@@ -39,20 +40,18 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
         .and_then(|b| b.first_chunk_mut::<{ ChEntry::SIZE }>());
     let (mut wrapped, mut moved) = (false, false);
     if let Some(x) = entry {
-        let old_sig = u128::from_le_bytes(read(x, SIGNATURE));
-        let mut sig = old_sig;
-        set_field(&mut sig, sig::STATUS, 16, status);
+        let old_status = u16::from_le_bytes(read(x, STATUS_AT));
         // A spell's X is a `STACK` input too: its mana value is the face's
         // plus X, read only for a spell on the stack, so every other
         // status-only slot pays one zone test.
         if zb == zone_bit::STACK {
             moved = stack_mv_update(r.prog, r.facts.patches, slot, x);
         }
-        if sig != old_sig || moved {
+        if status != old_status || moved {
             let (g, wrap) = u16::from_le_bytes(read(x, GEN)).overflowing_add(1);
             wrapped = wrap;
             let changed = if moved { cf::CHARS_NAME } else { 0 };
-            write(x, SIGNATURE, sig.to_le_bytes());
+            write(x, STATUS_AT, status.to_le_bytes());
             write(x, GEN, (if wrap { 0 } else { g }).to_le_bytes());
             write(x, CHANGED, changed.to_le_bytes());
         }
@@ -64,7 +63,7 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
         r.parts.dr.set_chars_moved(si);
     }
     r.parts.dr.take_slot(si, r.take_slot);
-    if r.facts.slots.get(si).is_some_and(|s| s.attach_head != 0) {
+    if attach_head != 0 {
         host_status(r, si);
     }
 }
@@ -102,6 +101,8 @@ fn host_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
 
 /// Byte offsets of the entry fields a status-only refresh touches (06-ch-entry).
 const SIGNATURE: usize = core::mem::offset_of!(ChEntry, signature);
+const STATUS_AT: usize = SIGNATURE + (sig::STATUS as usize / 8);
+const _: () = assert!(sig::STATUS.is_multiple_of(8));
 const COPY: usize = core::mem::offset_of!(ChEntry, copy);
 const GEN: usize = core::mem::offset_of!(ChEntry, r#gen);
 const CHANGED: usize = core::mem::offset_of!(ChEntry, changed);

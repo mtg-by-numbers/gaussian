@@ -80,12 +80,14 @@ gx_tests(
     bundle_size = 20,
     heavy = ["source_cache", "unpinned"],
     card_data = [
+        "earlier_reads",
         "finish_decks_095",
         "anytype",
         "arrival_changes_target",
         "anyof_words",
         "any_number_real",
         "range_targets",
+        "phase_out_one",
         "two_any_words",
         "attacked_by_damage",
         "attacks_player",
@@ -242,6 +244,7 @@ gx_tests(
     # `census_out` reads it with `cached_with_verdicts` to check the census it
     # writes, `ir_version` through `Index::open`.
     census_data = [
+        "earlier_reads",
         "arrival_changes_target",
         "finish_decks_095",
         "activate_only_if",
@@ -317,12 +320,14 @@ gx_tests(
     # tests/named_faces/mod.rs reads the release once for a file with many single-face tests.
     extra_srcs = {
         "any_number_real": ["tests/named_faces/mod.rs"],
+        "earlier_reads": ["tests/named_faces/mod.rs"],
         "chosen_value": ["tests/named_faces/mod.rs"],
         "damage_replacements": ["tests/named_faces/mod.rs"],
         "given_anyof": ["tests/named_faces/mod.rs"],
         "look_arrange": ["tests/named_faces/mod.rs"],
         "pay_by_doing": ["tests/named_faces/mod.rs"],
         "range_targets": ["tests/named_faces/mod.rs"],
+        "phase_out_one": ["tests/named_faces/mod.rs"],
         "zone_replacements": ["tests/named_faces/mod.rs"],
     },
     compile_data = ["src/lib.rs", "readings.toml"],

@@ -102,6 +102,22 @@ fn frame_set_bare<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
     true
 }
 
+/// Runs a control fold that may push undo records, truncating back on failure
+/// without loading `head` or inlining `truncate_to` when no mark is open.
+#[inline(always)]
+fn with_rollback<B: MarkOps, T>(
+    r: &mut Regions<'_, B>,
+    f: impl FnOnce(&mut Regions<'_, B>) -> Result<T, EmitError>,
+) -> Result<T, EmitError> {
+    let open = r.mb.is_open();
+    let head = if open { r.mb.head() } else { 0 };
+    let res = f(r);
+    if res.is_err() && open {
+        r.mb.truncate_to(head);
+    }
+    res
+}
+
 /// [`emit_control`]'s body: every control kind, out of line.
 #[inline(never)]
 fn emit_control_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
@@ -133,22 +149,12 @@ fn emit_control_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
         SET_DECISION => (K::SetDecision, g.regions().fold_set_decision(ev)?.1.seats),
         FRAME_PUSH => {
-            let mut r = g.regions();
-            let head = r.mb.head();
-            if let Err(e) = r.fold_frame_push(ev, payload) {
-                r.mb.truncate_to(head);
-                return Err(e);
-            }
+            with_rollback(&mut g.regions(), |r| r.fold_frame_push(ev, payload))?;
             (K::FramePush, 0)
         }
         // A frame holding set images falls to `emit`.
         FRAME_POP if !g.regions().pop_holds_images() => {
-            let mut r = g.regions();
-            let head = r.mb.head();
-            if let Err(e) = r.fold_frame_pop::<false>(ev) {
-                r.mb.truncate_to(head);
-                return Err(e);
-            }
+            with_rollback(&mut g.regions(), |r| r.fold_frame_pop::<false>(ev))?;
             (K::FramePop, 0)
         }
         PRIORITY_TO => (K::PriorityTo, fold_priority_to(g, ev)?.1.seats),

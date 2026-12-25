@@ -143,16 +143,17 @@ fn printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (mask != 0).then_some((s.card, s.face, mask))
 }
 
-/// Fills `held` with `seat`'s hand codes (the same as [`try_list`]); `Ok(false)`
-/// when they do not fit, and nothing is held.
-pub(super) fn try_collect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Fills `held` with `seat`'s hand codes (the same as [`try_list`]), reusing
+/// caller-owned `af`; `Ok(false)` when they do not fit, and nothing is held.
+pub(super) fn try_collect_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     held: &mut Held,
+    af: &mut Afford,
 ) -> Result<bool, StepError> {
     let mut err = None;
     let fit = held.fill(|s| {
-        if let Err(e) = walk_hand(cx, seat, s) {
+        if let Err(e) = walk_hand(cx, seat, s, af) {
             err = Some(e);
         }
     });
@@ -172,7 +173,8 @@ pub(super) fn try_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     if any(cx.env.derive.prog) {
-        walk_hand(cx, seat, sink)?;
+        let mut af = Afford::new();
+        walk_hand(cx, seat, sink, &mut af)?;
     }
     Ok(())
 }
@@ -194,39 +196,96 @@ fn place(i: u8) -> u8 {
     i.saturating_add(1)
 }
 
+/// Pre-filters `seat`'s hand, commanders in command zone, and graveyard
+/// (when `yard`), inserting only slots that carry a hand/graveyard/command
+/// ability or (in graveyard) a granted ability. Returns `(walk, chars_pulled,
+/// has_granted_yard)`.
+fn collect_candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    yard: bool,
+) -> Result<(SlotWalk, bool, bool), StepError> {
+    use gx_state::event::emit::commander as cmdr;
+    use gx_state::zone::status;
+    let prog = cx.env.derive.prog;
+    let mut walk = SlotWalk::empty();
+    let yard_nonempty = {
+        let r = cx.g.regions();
+        for &si in zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat))) {
+            if r.slots
+                .get(usize::from(si))
+                .is_some_and(|s| prog.hand_abilities(s.card, s.face) != 0)
+            {
+                walk.insert(si);
+            }
+        }
+        // CR 702.49d: the seat's own non-token, non-copy commanders in command zone.
+        for &si in zone::segment(r.order, r.zones, r.index, zone::command(r.n)) {
+            if r.slots.get(usize::from(si)).is_some_and(|s| {
+                s.owner() == seat
+                    && cmdr::index_of(s.cmdr).is_some()
+                    && s.status & (status::TOKEN | status::COPY) == 0
+                    && prog.hand_abilities(s.card, s.face) != 0
+            }) {
+                walk.insert(si);
+            }
+        }
+        yard && !zone::segment(
+            r.order,
+            r.zones,
+            r.index,
+            zone::graveyard(usize::from(seat)),
+        )
+        .is_empty()
+    };
+    let mut has_granted_yard = false;
+    if yard_nonempty {
+        cx.pull(ViewId::Chars)?;
+        let r = cx.g.regions();
+        let chars = cx.d.view().chars;
+        for &si in zone::segment(
+            r.order,
+            r.zones,
+            r.index,
+            zone::graveyard(usize::from(seat)),
+        ) {
+            let printed = r
+                .slots
+                .get(usize::from(si))
+                .is_some_and(|s| prog.hand_abilities(s.card, s.face) != 0);
+            let granted = gx_view::chars::grants_at(chars, usize::from(si)).1 != 0;
+            if granted {
+                has_granted_yard = true;
+            }
+            if printed || granted {
+                walk.insert(si);
+            }
+        }
+    }
+    Ok((walk, yard_nonempty, has_granted_yard))
+}
+
 /// [`try_list`] for a program that has hand abilities.
 #[inline(never)]
 fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
+    af: &mut Afford,
 ) -> Result<(), StepError> {
-    cx.pull(ViewId::Chars)?;
     let prog = cx.env.derive.prog;
-    let mut walk = SlotWalk::empty();
-    walk.add_hand(cx.g, seat);
-    if prog.has_graveyard_abilities() {
-        let r = cx.g.regions();
-        for &s in zone::segment(
-            r.order,
-            r.zones,
-            r.index,
-            zone::graveyard(usize::from(seat)),
-        ) {
-            walk.insert(s);
-        }
+    let yard = prog.has_graveyard_abilities();
+    let (mut walk, chars_pulled, has_granted_yard) = collect_candidates(cx, seat, yard)?;
+    if walk.is_empty() {
+        return Ok(());
     }
-    // CR 702.49d: the seat's commanders in the command zone.
-    let r = cx.g.regions();
-    for &s in zone::segment(r.order, r.zones, r.index, zone::command(r.n)) {
-        walk.insert(s);
+    if !chars_pulled {
+        cx.pull(ViewId::Chars)?;
     }
     let stack_busy = {
         let r = cx.g.regions();
         !zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
     };
-    let mut af = Afford::new();
-    let yard = prog.has_graveyard_abilities();
     while let Some(slot) = walk.pop() {
         if let Some((card, face, mut want)) = printed(cx, seat, slot) {
             while want != 0 {
@@ -237,14 +296,14 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 };
                 if ab.zone != 0
                     && !(ab.zone & CYCLING != 0 && stack_busy && cycling_empty_stack_point())
-                    && try_ready_in(cx, seat, slot, &ab, false, &mut af, place(i))?
+                    && try_ready_in(cx, seat, slot, &ab, false, af, place(i))?
                     && !sink.push(code(class::ACTIVATE, operand(slot, i)))
                 {
                     return Ok(());
                 }
             }
         }
-        if yard && !walk_granted(cx, seat, slot, sink, &mut af)? {
+        if has_granted_yard && !walk_granted(cx, seat, slot, sink, af)? {
             return Ok(());
         }
     }

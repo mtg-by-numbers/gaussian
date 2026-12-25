@@ -68,6 +68,18 @@ group! {
     /// A kicker, an entwine cost, a gift or an alternative cost is offered though what the targets add
     /// after it cannot be paid (wrong, CR 601.2b, 601.2f, 601.2h; #7049).
     TargetTaxOptionalCostUnread,
+    /// A target is offered though it leaves too little for what the target of a later word adds
+    /// (wrong, CR 601.2c, 601.2f, 601.2h; #7049).
+    TargetTaxLaterWordUnread,
+    /// Once more than one mode is chosen nothing is asked about what their targets add together
+    /// (wrong, CR 601.2c, 601.2f, 700.2c; #7049).
+    TargetTaxSeveralModesUnread,
+    /// A further mode is asked about without what the targets of the modes chosen add, so one is
+    /// offered that cannot be paid for beside them (wrong, CR 601.2b, 601.2f, 700.2a; #7049).
+    TargetTaxEachModeAlone,
+    /// Where no X found payable leaves what its targets add, those are offered and not a higher one that
+    /// can be paid for (wrong, CR 107.3a, 601.2b, 601.2f, 601.2h; #7049).
+    TargetTaxXAboveUnread,
     /// The judge's question leaves out every mana ability whose amount counts the board, so a spell
     /// is listed that they cannot pay for (wrong, CR 106.4, 601.2g, 601.2h; #7049).
     JudgeCountUnread,
@@ -98,6 +110,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetTaxEachXUnread, "target-tax-each-x-unread"),
     (M::TargetTaxSymbolsToComeFree, "target-tax-symbols-to-come-free"),
     (M::TargetTaxOptionalCostUnread, "target-tax-optional-cost-unread"),
+    (M::TargetTaxLaterWordUnread, "target-tax-later-word-unread"),
+    (M::TargetTaxSeveralModesUnread, "target-tax-several-modes-unread"),
+    (M::TargetTaxEachModeAlone, "target-tax-each-mode-alone"),
+    (M::TargetTaxXAboveUnread, "target-tax-x-above-unread"),
     (M::JudgeCountUnread, "judge-count-unread"),
     (M::JudgeCountTakenToStay, "judge-count-taken-to-stay"),
 ];
@@ -281,6 +297,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::TargetTaxLaterWordUnread,
+        &["601.2f"],
+        &["a-real-first-target-that-leaves-too-little-for-the-second-word-is-not-offered"],
+    ),
+    (
+        M::TargetTaxSeveralModesUnread,
+        &["601.2f"],
+        &["a-real-target-of-one-mode-that-leaves-too-little-for-that-of-another-is-not-offered"],
+    ),
+    (
+        M::TargetTaxXAboveUnread,
+        &["601.2f"],
+        &["a-real-x-is-offered-that-two-discards-pay-for-where-each-lower-one-costs-too-much"],
+    ),
+    (
+        M::TargetTaxEachModeAlone,
+        &["601.2f"],
+        &["a-real-second-mode-is-not-offered-when-its-target-and-that-of-the-first-add-too-much"],
+    ),
+    (
         M::JudgeCountUnread,
         &["601.2f"],
         &[
@@ -319,6 +355,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetTaxEachXUnread, "gx-core::control::cast::costmods"),
     (M::TargetTaxSymbolsToComeFree, "gx-core::control::cast::costmods"),
     (M::TargetTaxOptionalCostUnread, "gx-core::control::cast::costmods"),
+    (M::TargetTaxLaterWordUnread, "gx-core::control::cast::costmods"),
+    (M::TargetTaxSeveralModesUnread, "gx-core::control::cast::costmods"),
+    (M::TargetTaxEachModeAlone, "gx-core::control::cast::costmods"),
+    (M::TargetTaxXAboveUnread, "gx-core::control::cast::costmods"),
     (M::JudgeCountUnread, "gx-core::control::activate::question"),
     (M::JudgeCountTakenToStay, "gx-core::control::activate::question"),
 ];

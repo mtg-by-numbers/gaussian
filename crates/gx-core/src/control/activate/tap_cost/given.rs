@@ -304,14 +304,16 @@ fn planned<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !plan.steps().iter().all(|s| by(s).is_some_and(alone)) {
         return None;
     }
-    // `s` taps its source, for no mana, and takes nothing a step before it uses.
+    // `s` taps its source, for no mana, and takes nothing a step before it uses, nor moves away what
+    // gives such a step its ability (CR 611.3b).
     let used = |p: &Step| {
-        let own = by(p).map_or(0, |u| 1 << (u.obj & 31));
+        let own = by(p).map_or(0, |u| 1 << (u.obj & 31) | u.giver());
         p.took.iter().fold(own, |m, t| m | t)
     };
     let steps = || plan.steps().iter().enumerate();
     let early = |i: usize, s: &Step| {
-        let took = s.took.iter().fold(0, |m, t| m | t);
+        let me = by(s).map_or(0, |u| u32::from(u.leaves) << (u.obj & 31));
+        let took = s.took.iter().fold(me, |m, t| m | t);
         by(s).is_some_and(|u| u.tap && u.fee == 0)
             && steps().take(i).all(|(_, p)| used(p) & took == 0)
     };

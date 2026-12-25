@@ -1,0 +1,48 @@
+# Four seats. As p1's real creature (Oracle id 60b18d94-8ae5-4508-b4db-18f92c2d39fd) enters it returns up to
+# one Vampire card from p1's graveyard with a finality counter, and p1 loses life equal to that
+# card's mana value, 4 (CR 202.3). A creature card of another type is no target (CR 115.1).
+scenario a-real-vampire-returns-another-and-costs-its-mana-value-in-life
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag trigger graveyard counters oracle multiplayer
+def "Bay Knight" oracle 60b18d94-8ae5-4508-b4db-18f92c2d39fd
+def "Night Noble" oracle 1adcf587-9035-4299-a2bd-62f805fdd897
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Bay Knight" as @knight
+card p1 graveyard "Night Noble" as @noble
+card p1 graveyard "Plain Bear" as @bear
+mana p1 {3}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered target @noble
+not-offered target @bear
+offered choose done
+
+[actions]
+p1 choose target @noble
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @noble battlefield
+counter @noble finality 1
+life p1 36

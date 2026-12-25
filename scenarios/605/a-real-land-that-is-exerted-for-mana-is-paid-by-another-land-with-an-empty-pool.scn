@@ -1,0 +1,29 @@
+scenario a-real-land-that-is-exerted-for-mana-is-paid-by-another-land-with-an-empty-pool
+cites 605.3a 701.43b
+source cr-rule 605.3a
+seats 2
+format duel
+tag oracle mana
+def "Card A" oracle 63dfe794-5f56-41ec-9883-5523b41cc3e0
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @paid
+card p1 battlefield "Card B" as @land
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @paid 1
+
+[actions]
+p1 activate @paid ability 1
+p1 activate @land ability 0
+
+[expect]
+decision p1 priority main1
+tapped @paid
+tapped @land
+pool p1 2

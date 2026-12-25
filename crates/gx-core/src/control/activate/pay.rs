@@ -21,6 +21,7 @@ use crate::{act, mana};
 /// Whether the permanent in `slot` can pay a `{T}` cost: untapped (602.5a),
 /// and a creature not summoning sick unless it has haste (302.6, 702.10c).
 /// Reads the current `chars` view; callers pull `chars` first.
+#[inline]
 pub(super) fn can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
@@ -28,6 +29,28 @@ pub(super) fn can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let Some(st) = cx.g.regions().slots.get(slot as usize).map(|s| s.status) else {
         return false;
     };
+    can_tap_status(cx, slot, st)
+}
+
+/// [`can_tap`] when the caller has already read `slot`'s status word `st`.
+#[inline(always)]
+pub(super) fn can_tap_status<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    st: u16,
+) -> bool {
+    if st & (status::TAPPED | status::SICK) == 0 {
+        return true;
+    }
+    can_tap_slow(cx, slot, st)
+}
+
+#[inline(never)]
+fn can_tap_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    st: u16,
+) -> bool {
     if st & status::TAPPED != 0 && !tapped_haste_point(&cx.d.view(), usize::from(slot)) {
         return false;
     }

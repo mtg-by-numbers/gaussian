@@ -27,8 +27,8 @@ pub(crate) use energy::{own_spend, spend};
 use legs::Budget;
 pub(in crate::control) use legs::held::{self, HandFor};
 pub(crate) use legs::{
-    SkipSlots, claimed_pools, falls, has_pool_leg_source, has_tap_pool, never_falls, shares,
-    takes_hand, takes_untapped, to_come, ways, zone_moves_replaced,
+    SkipSlots, buries, claimed_pools, falls, has_pool_leg_source, has_tap_pool, never_falls,
+    shares, takes_hand, takes_untapped, to_come, ways, zone_moves_replaced,
 };
 pub use met::Left;
 pub(crate) use met::{Met, try_potential_met};
@@ -40,7 +40,7 @@ use slot::{
 pub(crate) use word::yield_of;
 pub(super) use word::{chosen_ty, yield_chosen, yield_raw};
 
-pub(super) use branch::{counted_without, least_branched};
+pub(super) use branch::{counted_without, least_branched, resolved};
 pub(crate) use branch::{counted_yield, fold_end};
 use branch::{
     has_branch, is_flow_op, merge_branched, merge_counted, one_unit_branched, steady_count,

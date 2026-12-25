@@ -122,20 +122,13 @@ fn try_list_with_held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 ) -> Result<(), StepError> {
     let mut held = crate::legal::Held::new();
     let hand = hand::any(cx.env.derive.prog);
-    let mut fit = !hand || hand::try_collect(cx, seat, &mut held)?;
+    let mut fit = !hand || hand::try_collect_with(cx, seat, &mut held, af)?;
     if fit && cx.env.any_player {
         fit = others::try_collect(cx, seat, &mut held)?;
     }
     if fit {
-        list_except(
-            cx,
-            seat,
-            (cls, false),
-            &Bar::NONE,
-            Some(&mut held),
-            sink,
-            af,
-        )?;
+        let some_held = (!held.is_empty()).then_some(&mut held);
+        list_except(cx, seat, (cls, false), &Bar::NONE, some_held, sink, af)?;
         held.flush(u32::MAX, sink);
     } else {
         list_except(cx, seat, (cls, false), &Bar::NONE, None, sink, af)?;
@@ -195,11 +188,7 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             return Ok(true);
         }
         let prog = cx.env.derive.prog;
-        let at = plain::face_of(cx.g, &*cx.d, prog, slot);
-        let flags = gx_view::chars::flags_at(
-            gx_view::derive::Buffer::view(&*cx.d).chars,
-            usize::from(slot),
-        );
+        let (at, flags, st) = plain::bf_slot_info(cx.g, &*cx.d, prog, slot);
         let pre_ok = at.is_some() && flags & gx_view::chars::ch_flag::LOST_ALL == 0;
         let mut track =
             if mana_class && orig_want < 128 && (2..=6).contains(&orig_want.count_ones()) {
@@ -215,7 +204,7 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             want &= want - 1;
             match list_ability(
                 cx,
-                (seat, slot, i, want != 0),
+                (seat, slot, i, want != 0, st),
                 (cls, paying, at, pre_ok),
                 bar,
                 (&mut past, &mut track, af, sink),
@@ -235,7 +224,7 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 #[inline(always)]
 fn list_plain_fast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot, card, face, i): (u8, u16, u16, u8, u8),
+    (seat, slot, card, face, i, st): (u8, u16, u16, u8, u8, u16),
     (cls, bar): (u8, &Bar),
     (track, af, sink): (&mut super::potential::MultiTrack, &mut Afford, &mut Sink),
 ) -> Option<bool> {
@@ -255,13 +244,17 @@ fn list_plain_fast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     } else {
         return None;
     }
-    Some(bar.bars_plain(slot) || !pay::can_tap(cx, slot) || sink.push(code(cls, operand(slot, i))))
+    Some(
+        bar.bars_plain(slot)
+            || !pay::can_tap_status(cx, slot, st)
+            || sink.push(code(cls, operand(slot, i))),
+    )
 }
 
 #[inline(always)]
 fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot, i, more): (u8, u16, u8, bool),
+    (seat, slot, i, more, st): (u8, u16, u8, bool, u16),
     (cls, paying, at, pre_ok): (u8, bool, Option<(u16, u8)>, bool),
     bar: &Bar,
     (past, track, af, sink): (
@@ -278,7 +271,7 @@ fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         && pre_ok
         && let Some(more) = list_plain_fast(
             cx,
-            (seat, slot, card, face, i),
+            (seat, slot, card, face, i, st),
             (cls, bar),
             (track, af, sink),
         )
@@ -311,7 +304,9 @@ fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     af.plain.get_or_insert_with(plain::Memo::new).note(key, w);
     track.step_word(w);
     Ok(Some(
-        bar.bars_plain(slot) || !pay::can_tap(cx, slot) || sink.push(code(cls, operand(slot, i))),
+        bar.bars_plain(slot)
+            || !pay::can_tap_status(cx, slot, st)
+            || sink.push(code(cls, operand(slot, i))),
     ))
 }
 

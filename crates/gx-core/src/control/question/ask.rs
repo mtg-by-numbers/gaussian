@@ -9,6 +9,7 @@
 //! be needed twice, or all sources together make too little, the count was right. A yes lists
 //! the play; a no, or no answer, changes nothing.
 
+use super::super::activate::question::fall;
 use super::super::{activate, cast};
 use super::listing::Purse;
 use super::*;
@@ -27,6 +28,7 @@ pub(in crate::control) fn worth(met: &activate::Met) -> bool {
 #[cfg(debug_assertions)]
 const WALK: &[&str] = &[
     "cast-cost-leg-asks-one-walk",
+    "coupled-bundle-of-many-skipped",
     "coupled-bundle-pair-first-only",
     "coupled-bundles-first-only",
     "coupled-cost-skips-ability-mana",
@@ -39,11 +41,13 @@ const WALK: &[&str] = &[
     "coupled-pool-legs-ignored",
     "declared-attacker-always-taps-others",
     "declared-attacker-pays-nothing",
+    "escape-ignores-mana-sacrifice",
     "forage-mana-uncounted",
     "hand-leg-keeps-one-more",
     "life-spent-on-mana-that-cannot-pay",
     "move-self-mana-potential-ignored",
     "multi-unit-helper-unpaired",
+    "one-type-arm-unread",
     "outer-source-always-a-helper",
     "outer-source-offered",
     "own-cost-card-type-classes-dropped",
@@ -75,6 +79,7 @@ const WALK: &[&str] = &[
     "tap-pick-lists-every-permanent",
     "tapless-tap-leg-never-paired",
     "tap-then-sac-counted-once",
+    "yard-source-counted-without-cards",
 ];
 #[cfg(not(debug_assertions))]
 const WALK: &[&str] = &[];
@@ -122,7 +127,7 @@ where
     let holding = if taps || !hand.read() {
         [0; SLOT_WORDS]
     } else {
-        holding(cx).ok()?
+        holding(cx, a.is_given()).ok()?
     };
     let all: u32 = of.iter().map(|w| w.count_ones()).sum();
     let mut left = a.bits(|s| hand::has(of, s) && !hand::has(&holding, s));
@@ -230,6 +235,27 @@ impl Asked {
         self
     }
 
+    /// [`Self::only`], with that permanent gone before all else: no other cost taps it or takes it,
+    /// but for its card in the graveyard (CR 118.3), and no other permanent has an ability from it any
+    /// more (CR 611.3b).
+    pub(in crate::control) fn gone_first(self, slot: u16, ability: u8) -> Self {
+        let mut a = self.only(slot, ability);
+        // Engine point (wrong): another cost of the plan may take it before.
+        if gx_state::mutant::on("pay-window-first-source-taken-before") {
+            return a;
+        }
+        let me = a.bits(|s| s == slot);
+        if a.is_given() && !super::effects_outlast() {
+            let given = a.uses.iter_mut().filter(|u| u.giver() & me != 0);
+            given.for_each(|u| u.most = 0);
+        }
+        let takes = a.uses.iter_mut().flat_map(|u| &mut u.takes);
+        for t in takes.chain(&mut a.own).filter(|t| t.how != How::Yard) {
+            t.from &= !me;
+        }
+        a
+    }
+
     /// Whether nothing pays any more once `ability` of the permanent in `slot` is activated,
     /// whichever object its cost takes. `false` too when that is not known: it costs mana, takes
     /// more than one object, adds a unit whose type is picked, has a limit of its own, or gives up
@@ -282,16 +308,22 @@ impl Asked {
 
 /// Whether the judge says that `a` can be paid.
 fn yes(a: Result<Asked, Skip>, purse: &mut Purse) -> bool {
+    !unasked() && a.is_ok_and(|a| lists(purse.says(a.as_asked())))
+}
+
+fn unasked() -> bool {
     // Engine point (wrong): what one walk does not count cannot be paid.
-    if gx_state::mutant::on("listing-judge-unasked") || stands_down() {
-        return false;
-    }
-    a.is_ok_and(|a| match purse.says(a.as_asked()) {
+    gx_state::mutant::on("listing-judge-unasked") || stands_down()
+}
+
+/// Whether `said` lists the play.
+fn lists(said: Answer) -> bool {
+    match said {
         Answer::Yes => true,
         Answer::No => false,
         // Engine point (wrong): what the judge does not know is a yes.
         Answer::Unknown(_) => gx_state::mutant::on("listing-judge-in-doubt-lists"),
-    })
+    }
 }
 
 /// Whether the cast of face `face` of the card in `slot` can be paid, its cost paid either way; a
@@ -314,11 +346,33 @@ pub(in crate::control) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         return false;
     };
     // A spell with `{X}` is asked about at that total only.
-    let said = (0..if at.is_some() { 1 } else { 2 }).any(|way| {
+    let (mut amount, mut rest) = (false, [None; 2]);
+    let mut said = (0..if at.is_some() { 1 } else { 2 }).any(|way| {
         purse.another_way();
-        let a = super::listed::cast(cx, seat, ((slot, face), way), board.moved());
-        yes(a.map(|a| at.map_or(a, |t| a.at_total(*t))), &mut purse)
+        let a = super::listed::cast(cx, seat, ((slot, face), way), (board.moved(), at.is_some()));
+        amount |= a.as_ref().is_ok_and(Asked::leaves_yard);
+        let a = a.map(|a| at.map_or(a, |t| a.at_total(*t)).as_asked());
+        let Some(a) = a.ok().filter(|_| !unasked()) else {
+            return false;
+        };
+        let (said, all) = purse.first(a);
+        if all.is_some() {
+            rest = [rest[1], all];
+        }
+        lists(said)
     });
+    // Only with what both ways without a count of a graveyard left.
+    said = said || rest.into_iter().flatten().any(|a| lists(purse.says(a)));
+    // A card discarded for mana can raise what an amount left out counts.
+    if !said && amount {
+        let first = fall::first(cx, (seat, Some(slot)), |cx, add| {
+            let a = super::listed::cast(cx, seat, ((slot, face), 0), (true, at.is_some()));
+            let a = a.map(|a| at.map_or(a, |t| a.at_total(*t)));
+            let a = a.and_then(|a| a.all().with(&[add]).ok_or(Skip::Room));
+            yes(a, &mut purse).then_some(())
+        });
+        said = first.is_ok_and(|f| f.is_some());
+    }
     cx.env.judge.keep(q, said);
     said
 }
@@ -362,7 +416,7 @@ const YARD: u8 = 0x10;
 
 /// Whether the cast of the graveyard card in `slot` by a permission of its own, `face` and
 /// `mode` of its cast code, can be paid, what that cost takes besides mana included (CR 118.9, 601.2g,
-/// 601.2h, 702.34a, 702.127a); `at` as in [`cast`].
+/// 601.2h, 702.34a, 702.127a); `at` and `board` as in [`cast`].
 #[cold]
 #[inline(never)]
 pub(in crate::control) fn from_yard<
@@ -375,18 +429,53 @@ pub(in crate::control) fn from_yard<
     seat: u8,
     (slot, face, mode): (u16, u8, u8),
     at: Option<&Pips>,
+    board: cast::Reads,
 ) -> bool {
     // Engine point (wrong): the walk alone says what a graveyard cast can be paid with.
     if gx_state::mutant::on("yard-cast-judge-unasked") {
         return false;
     }
-    let q = (slot, face | YARD, false, at.copied());
+    // Engine point (wrong): a source whose amount counts the graveyard is left out.
+    let counts = !gx_state::mutant::on("yard-cast-judge-count-left-out");
+    let (id, moved) = ((slot, face, mode), board.moved());
+    if moved && !counts {
+        return false;
+    }
+    let q = (slot, face | YARD, moved, at.copied());
     if let Some(said) = cx.env.judge.said(&q) {
         return said;
     }
-    let c = code(class::CAST, super::super::cast::operand(slot, face, mode));
-    let a = play(cx, seat, c, 0).map(|a| at.map_or(a, |t| a.at_total(*t)));
-    let said = Purse::new(cx, seat).is_ok_and(|mut purse| yes(a, &mut purse));
+    let Ok(mut purse) = Purse::new(cx, seat) else {
+        return false;
+    };
+    let at_total = |a: Asked| at.map_or(a, |t| a.at_total(*t));
+    let a = if moved {
+        super::listed::yard(cx, seat, id)
+    } else {
+        play(
+            cx,
+            seat,
+            code(class::CAST, super::super::cast::operand(slot, face, mode)),
+            0,
+        )
+    };
+    let amount = a.as_ref().is_ok_and(Asked::leaves_yard);
+    let mut said = yes(a.map(at_total), &mut purse);
+    // The graveyard is counted once the card has left it, and a card discarded for mana can raise the
+    // count, as for [`cast`].
+    if !said && amount && counts {
+        said = !moved && yes(super::listed::yard(cx, seat, id).map(at_total), &mut purse) || {
+            let first = fall::first(cx, (seat, Some(slot)), |cx, add| {
+                let a = super::listed::yard(cx, seat, id).map(at_total);
+                yes(
+                    a.and_then(|a| a.all().with(&[add]).ok_or(Skip::Room)),
+                    &mut purse,
+                )
+                .then_some(())
+            });
+            first.is_ok_and(|f| f.is_some())
+        };
+    }
     cx.env.judge.keep(q, said);
     said
 }
@@ -404,14 +493,127 @@ pub(in crate::control) fn announced<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     who: (FrameRef, u8),
-    cost: (Pips, u128),
+    (total, admit): (Pips, u128),
 ) -> bool {
-    // Engine point (wrong): the walk decides alone which way a cast is paid.
-    if gx_state::mutant::on("announced-judge-unasked") {
-        return false;
+    Announced::new(who, admit, false).pays(cx, total)
+}
+
+/// The same for several totals of one cast, each X say (CR 601.2b): only the total differs, so the
+/// board is read once for all, and once more after each discard. It lives as long as its caller's
+/// loop, which changes nothing.
+pub(in crate::control) struct Announced {
+    who: (FrameRef, u8),
+    admit: u128,
+    /// The payment without a count of the graveyard.
+    plain: Option<Result<Asked, Skip>>,
+    /// The payment with it, and once a card is discarded for mana ([`fall::tries`]).
+    counts: [Option<Result<Asked, Skip>>; 1 + fall::TRIES],
+    tries: Option<[Option<fall::Try>; fall::TRIES]>,
+    /// What the questions about [`Self::counts`] for all totals share. Those for one total have no more
+    /// than the plain question left of what one may cost.
+    purse: Purse,
+    /// One total alone is asked about, to check an answer: they have all of that, so what a list found
+    /// with less is found again.
+    lone: bool,
+}
+
+impl Announced {
+    pub(in crate::control) const fn new(who: (FrameRef, u8), admit: u128, lone: bool) -> Self {
+        Self {
+            who,
+            lone,
+            admit,
+            plain: None,
+            counts: [None; 1 + fall::TRIES],
+            tries: None,
+            purse: Purse::whole(),
+        }
     }
-    let a = super::listed::announced(cx, who, cost);
-    yes(a, &mut Purse::whole())
+
+    /// Whether it can be paid at `total`.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::control) fn pays<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        total: Pips,
+    ) -> bool {
+        // Engine point (wrong): the walk decides alone which way a cast is paid.
+        if gx_state::mutant::on("announced-judge-unasked") {
+            return false;
+        }
+        let (who, cost) = (self.who, (total, self.admit));
+        let read = || super::listed::announced(cx, who, cost, false);
+        let a = *self.plain.get_or_insert_with(read);
+        let amount = a.as_ref().is_ok_and(Asked::leaves_yard);
+        let mut one = Purse::whole();
+        if yes(a.map(|a| a.at_total(total)), &mut one) {
+            return true;
+        }
+        // Where that used up what one question may cost, no count and no discard is tried.
+        if !amount {
+            return false;
+        }
+        let had = if self.lone {
+            one
+        } else {
+            one.least(&self.purse)
+        };
+        let mut left = had;
+        let mut said = false;
+        // In the order of the listing, which found one with no more than this.
+        for k in 0..=fall::TRIES {
+            if said || left.empty() {
+                break;
+            }
+            let a = self.count(cx, k, cost);
+            said = a.is_some_and(|a| yes(a.map(|a| a.at_total(total)), &mut left));
+        }
+        self.purse.pay(&had, &left);
+        if said {
+            // What is dearer than a total that can be paid is worth less of a search.
+            self.purse = self.purse.at_most_quarter();
+        }
+        said
+    }
+
+    /// The payment with a count of the graveyard as it is (`k` 0), or after discard `k`; `None` where
+    /// there is no such discard.
+    fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        k: usize,
+        cost: (Pips, u128),
+    ) -> Option<Result<Asked, Skip>> {
+        if let Some(a) = self.counts.get(k)? {
+            return Some(*a);
+        }
+        let who = self.who;
+        let a = if let Some(k) = k.checked_sub(1) {
+            // The listing offered it for a card discarded for mana ([`cast`]).
+            // Engine point (wrong): this step does not know of that.
+            if gx_state::mutant::on("announced-discard-uncounted") {
+                return None;
+            }
+            let find = || fall::tries(cx, (who.1, None)).unwrap_or_default();
+            let (_, add, card) = (*self.tries.get_or_insert_with(find).get(k)?)?;
+            let read = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+                let a = super::listed::announced(cx, who, cost, true).ok()?;
+                a.all().with(&[add])
+            };
+            let a = fall::with(cx, (who.1, card), read).ok().flatten();
+            a.ok_or(Skip::NoPlay)
+        } else {
+            super::listed::announced(cx, who, cost, true).map(Asked::all)
+        };
+        *self.counts.get_mut(k)? = Some(a);
+        Some(a)
+    }
 }
 
 /// Whether ability `i` of the object in `slot` can be paid for.
@@ -450,7 +652,7 @@ pub(in crate::control) fn refuses<
     if stands_down() || gx_state::mutant::on("x-paid-by-what-the-cost-takes") {
         return None;
     }
-    let a = super::listed::announced(cx, who, cost).ok()?;
+    let a = super::listed::announced(cx, who, cost, false).ok()?;
     Some(move |t| {
         let total = Some(t);
         let to = Change {

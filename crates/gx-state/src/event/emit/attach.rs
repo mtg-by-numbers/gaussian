@@ -336,6 +336,9 @@ impl<B: MarkOps> Regions<'_, B> {
     /// [`control_flag::AS_TURN_BEGINS`]) to that turn's active seat is the
     /// exception: the permanent has been its controller's since the turn began,
     /// so the fold clears its summoning sickness instead of setting it (302.6).
+    /// The other exception is a return to the base controller of what the facts
+    /// word says they have had since their turn began, while it was phased out
+    /// ([`crate::facts::HELD_WHILE_OUT`], 702.26d).
     ///
     /// `ctl_base` keeps the controller layer 2 starts from (CR 110.2): the
     /// first change away from it saves it (seat + 1), a change back to it
@@ -365,13 +368,15 @@ impl<B: MarkOps> Regions<'_, B> {
         let as_begins =
             ev.flags() & control_flag::AS_TURN_BEGINS != 0 && seat == self.turn_plan.active;
         if let Some(s) = self.slots.get_mut(x) {
+            let base = s.ctl_base & 0xF == seat + 1;
             s.ctl_base = match s.ctl_base & 0xF {
                 0 => (prior as u8 + 1) | (s.ctl_base & 0xF0),
                 b if b == seat + 1 => s.ctl_base & 0xF0,
                 _ => s.ctl_base,
             };
             s.set_controller(seat);
-            if as_begins {
+            let held = |w: &u64| crate::facts::get(*w, crate::facts::HELD_WHILE_OUT) != 0;
+            if as_begins || (base && self.facts.get(x).is_some_and(held)) {
                 s.status &= !status::SICK;
             } else if sick {
                 s.status |= status::SICK;

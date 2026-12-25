@@ -1,0 +1,39 @@
+# The only creature (Oracle id b0d60856-80f9-4c64-9768-28a0a690ecb1) has an ability that costs {2}{W}
+# and a counter removed from it. A land (Oracle id 7c427c3d-ecd8-45ef-bebd-8f10f4a311db) makes one mana
+# for each creature. Removing the counter leaves the creature where it is, so the land counts it: one
+# green, one colorless from the other land, and one white for tapping the creature.
+scenario a-creature-is-counted-for-mana-while-its-own-counter-is-still-to-be-removed
+cites 118.3 601.2g 602.2b
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost counters oracle
+def "Card A" oracle b0d60856-80f9-4c64-9768-28a0a690ecb1
+def "Card B" oracle 7c427c3d-ecd8-45ef-bebd-8f10f4a311db
+def "Card C" oracle e6b77545-de5c-4f4a-b7ea-83498fb33ba8
+def "Card D" oracle bdeb440d-a714-40e8-9038-f651e6ae45fb
+
+[setup]
+card p1 battlefield "Card A" as @a counter +1/+1 2
+card p1 battlefield "Card B" as @counts
+card p1 battlefield "Card C" as @land
+card p1 battlefield "Card D" as @drum
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 0
+
+[actions]
+p1 activate @a ability 0
+p1 activate @counts
+p1 activate @land ability 0
+p1 activate @drum ability 0
+p1 choose @a
+
+[expect]
+counter @a +1/+1 1
+zone @a battlefield
+count p1 stack 1

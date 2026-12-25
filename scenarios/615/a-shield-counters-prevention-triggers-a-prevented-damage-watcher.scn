@@ -1,0 +1,51 @@
+# Four seats. Two blockers deal 2 combat damage each to a permanent with two shield counters:
+# one prevention applies to both damage events (CR 122.1c), so the watcher triggers once and
+# reads 4 (CR 615.13).
+scenario a-shield-counters-prevention-triggers-a-prevented-damage-watcher
+cites 615.13 122.1c
+source cr-rule 615.13
+seats 4
+format commander
+tag replace damage counters combat trigger
+def "Ward Chime" enchantment triggered damage-prevented "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Moss Bear" creature 2/2
+
+[setup]
+card p3 battlefield "Ward Chime"
+card p1 battlefield "Moss Bear" as @tiger counter shield 2
+card p2 battlefield "Moss Bear" as @b1
+card p2 battlefield "Moss Bear" as @b2
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @tiger p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @b1 @tiger
+p2 block @b2 @tiger
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 1
+p1 pass-to p1 main2
+
+[expect]
+damage @tiger 0
+counter @tiger shield 1
+events TriggerPend 1
+life p3 44

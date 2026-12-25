@@ -26,9 +26,9 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::{Answer, Hooks};
-use crate::lower::library::look_read;
 use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref};
+use crate::lower::library::look_read;
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
@@ -596,6 +596,27 @@ fn implies_permanent(f: &Filter) -> bool {
     }
 }
 
+/// Where a taken card goes, and the others, as `look_read` names them.
+fn places(a: &Value) -> (Dest, Rest) {
+    let to = match field(a, "to").str() {
+        Some("Battlefield") => Dest::Battlefield,
+        Some("Graveyard") => Dest::Zone(Destination::Graveyard),
+        Some("Exile") => Dest::Zone(Destination::Exile),
+        Some("LibraryTop") => Dest::Zone(Destination::LibraryTop),
+        _ => Dest::Zone(Destination::Hand),
+    };
+    let rest = match field(a, "rest").str() {
+        Some("Exile") => Rest::Exile,
+        Some("Hand") => Rest::Hand,
+        Some("Graveyard") => Rest::Graveyard,
+        Some("Bottom") => Rest::Bottom,
+        Some("BottomChosen") => Rest::BottomChosen,
+        Some("Stay") => Rest::Stay,
+        _ => Rest::Top,
+    };
+    (to, rest)
+}
+
 /// A `GxLookArrange` operation's `Library::LookArrange`.
 fn arrange(a: &Value) -> Result<Effect, Refusal> {
     // A chain `look_read` read and refused: the part it names.
@@ -630,17 +651,7 @@ fn arrange(a: &Value) -> Result<Effect, Refusal> {
         _ => Take::Any,
     };
     let bool_of = |k: &str| matches!(field(a, k), Value::Bool(true));
-    let to = match field(a, "to").str() {
-        Some("Battlefield") => Dest::Battlefield,
-        _ => Dest::Zone(Destination::Hand),
-    };
-    let rest = match field(a, "rest").str() {
-        Some("Graveyard") => Rest::Graveyard,
-        Some("Bottom") => Rest::Bottom,
-        Some("BottomChosen") => Rest::BottomChosen,
-        Some("Stay") => Rest::Stay,
-        _ => Rest::Top,
-    };
+    let (to, rest) = places(a);
     let n = number(field(a, "n"))?;
     // CR 122.6: a card that enters with counters is a reveal's put onto the
     // battlefield; a look has no such arrival.
@@ -672,6 +683,17 @@ fn arrange(a: &Value) -> Result<Effect, Refusal> {
             take,
             to,
             tapped: bool_of("tapped"),
+            rest,
+        })));
+    }
+    // CR 701.20e: you look at another player's library.
+    if let (Some(p), Dest::Zone(to)) = (a.get("library"), to) {
+        return Ok(Effect::Library(Box::new(Library::LookOther {
+            library: player_ref(p)?,
+            n,
+            pick,
+            take,
+            to,
             rest,
         })));
     }

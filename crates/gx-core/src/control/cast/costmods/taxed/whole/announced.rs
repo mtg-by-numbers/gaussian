@@ -20,20 +20,21 @@ use gx_prog::spell::{FlexPip, GENERIC, Pips, Spell};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_view::derive::Program;
 
 use super::super::super::super::announce::{kicks_of, mode_of};
 use super::super::super::super::gift;
-use super::super::super::super::modes::{extra_of, target_range};
+use super::super::super::super::modes::extra_of;
+use super::super::super::super::modes::pick::{Picked, Ranges};
 use super::super::super::super::origin::inactive_alt_mask_for;
 use super::super::super::super::origin::target_match::records;
 use super::super::super::super::{FLAGS, MAX_MODES, X_AT, flag, flex};
 use super::super::super::Active;
 use super::super::super::by_x::{ByX, XTop, tax_unread, with_x};
-use super::super::{Asker, only_mode};
+use super::super::Asker;
 use super::{ASKS, Cast, Search, TRIES, feasible_x, joint, upto};
-use crate::control::question::{self, Asked};
+use crate::control::question;
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
-use crate::judge::Yield;
 
 pub(in crate::control::cast) mod optional;
 
@@ -66,17 +67,17 @@ impl Then {
 }
 
 /// The question of one decision: its cast, and the modifiers in play.
-struct Asking<'a> {
-    cast: Cast<'a>,
-    active: Active,
+pub(super) struct Asking<'a> {
+    pub(super) cast: Cast<'a>,
+    pub(super) active: Active,
     at: Begun,
-    ask: Option<Asker>,
+    pub(super) ask: Option<Asker>,
 }
 
 impl<'a> Asking<'a> {
     /// `None` when no permanent makes a target of `spell` cost more, or a choice still to come
     /// could take something off the cost.
-    fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    pub(super) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         f: FrameRef,
         o: ObjRef,
@@ -141,6 +142,8 @@ impl<'a> Asking<'a> {
             mode: None,
             up_to,
             skip,
+            off: 0,
+            known: 0,
             x: paid_x(cx, f, fl),
             counts: prog.target_counts(spell.routine),
             number: cx.read(usize::from(f.at) + X_AT, 2) as usize,
@@ -149,7 +152,7 @@ impl<'a> Asking<'a> {
             again: false,
         };
         // The life of the symbols announced is off the question's already.
-        let asked = question::window(cx, f, Yield::default()).map(Asked::partial);
+        let asked = question::window_no(cx, f);
         Some(Self {
             cast,
             active,
@@ -273,16 +276,30 @@ impl<'a> Asking<'a> {
         Ok(lo)
     }
 
-    /// The places of the modes chosen; `None` for more than one mode.
-    fn places<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-        &self,
+    /// The places of the modes chosen, without those between them of other modes; `None` before a
+    /// mode is chosen.
+    pub(super) fn places<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
     ) -> Option<Range<usize>> {
         let spell = self.cast.spell;
         if spell.modes == 0 {
             return Some(0..spell.targets.len().min(8));
         }
-        only_mode(cx.env.derive.prog, spell, mode_of(cx.g, self.at.o))
+        let word = mode_of(cx.g, self.at.o);
+        // Engine point (CR 700.2c, 601.2f, wrong): with more than one mode nothing is asked.
+        let several =
+            word.count_ones() > 1 && gx_state::mutant::on("target-tax-several-modes-unread");
+        (word != 0 && !several).then(|| self.of_modes(cx.env.derive.prog, word))
+    }
+
+    /// Asks from now on about the modes `word`, together: their places.
+    fn of_modes(&mut self, prog: &dyn Program, word: u32) -> Range<usize> {
+        let spell = self.cast.spell;
+        let n = spell.targets.len().min(8);
+        let of = Picked::of(Ranges::new(prog.mode_targets(spell.routine), n, word));
+        self.cast.off = (0..8).fold(0, |off, i| off | u8::from(!of.has(i)) << i);
+        of.start()..of.end()
     }
 }
 
@@ -338,14 +355,19 @@ pub(in crate::control::cast) fn modes<
         return Ok(can);
     };
     let prog = cx.env.derive.prog;
-    let offsets = prog.mode_targets(spell.routine);
     let pick = prog.mode_pick(spell.routine);
     // What the modes chosen add is in the total (CR 700.2h, 702.120a).
     let had = extra_of(prog, spell.routine, pick, chosen);
     q.ask = q.ask.map(Asker::keeping);
     let mut left = can;
     for m in (0..MAX_MODES).filter(|m| can >> m & 1 != 0) {
-        let at = target_range(offsets, spell.targets.len().min(8), m);
+        // Engine point (CR 700.2c, 601.2f, wrong): what the targets of the modes chosen add is left out.
+        let beside = if gx_state::mutant::on("target-tax-each-mode-alone") {
+            0
+        } else {
+            chosen
+        };
+        let at = q.of_modes(prog, beside | 1 << m);
         let mut more = extra_of(prog, spell.routine, pick, chosen | 1 << m);
         for (n, h) in more.iter_mut().zip(had) {
             *n = n.saturating_sub(h);
@@ -422,7 +444,8 @@ pub(in crate::control::cast) fn told<
     let prog = cx.env.derive.prog;
     let counts = (prog.target_counts(spell.routine) != 0 || prog.run_word(spell.routine) != 0)
         && !gx_state::mutant::on("announced-judge-x-of-targets-taken-as-told");
-    let asked = |cx: &mut _| Asking::of(cx, f, o, spell).is_some_and(|q| q.places(cx).is_some());
+    let asked =
+        |cx: &mut _| Asking::of(cx, f, o, spell).is_some_and(|mut q| q.places(cx).is_some());
     !taxes || x_untaxed() || !counts && asked(cx)
 }
 
@@ -503,7 +526,8 @@ fn by_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(top);
     };
     let seat = q.cast.who.0;
-    let mut can = feasible_x::under(cx, spell, (o.slot, seat, 0), false)?;
+    let legal = feasible_x::under(cx, spell, (o.slot, seat, 0), false)?;
+    let mut can = legal;
     can &= !(!0u64).checked_shl(u32::from(top.most) + 1).unwrap_or(0);
     // The highest X that leaves what its targets add, and the one above it, tell most of the others.
     let most = 63 - can.leading_zeros().min(63) as u16;
@@ -522,8 +546,37 @@ fn by_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
     }
-    let left = all & !out.short != 0 || usize::from(top.most) >= 64;
-    Ok(if left { out } else { top })
+    if all & !out.short != 0 || usize::from(top.most) >= 64 {
+        return Ok(out);
+    }
+    above(cx, (&mut q, &at), legal & !all, (top, out))
+}
+
+/// How many X [`above`] asks about.
+const ABOVE: usize = 8;
+
+/// `out`, in which every X is refused, with the lowest X above them, one of `more`, that is not: the
+/// spell was offered for it, and that no way to pay for it was found is no doubt that there is one.
+/// `top` where that is refused too.
+#[cold]
+#[inline(never)]
+fn above<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (q, at): (&mut Asking<'_>, &Range<usize>),
+    more: u64,
+    (top, out): (XTop, XTop),
+) -> Result<XTop, StepError> {
+    // Engine point (CR 601.2h, wrong): only an X that cannot be paid for is offered then.
+    if gx_state::mutant::on("target-tax-x-above-unread") {
+        return Ok(top);
+    }
+    let xs = (0..64u16).filter(|&x| more >> x & 1 != 0 && x > top.most);
+    for x in xs.take(ABOVE) {
+        if !q.no_x(cx, at, (x, true))? {
+            return Ok(out.with(x));
+        }
+    }
+    Ok(top)
 }
 
 /// Of the ways `can` to pay the symbol `pip`, a bit each, those to offer (CR 107.4e, 107.4f).

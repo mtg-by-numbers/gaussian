@@ -8,7 +8,7 @@ use gx_prog::spell_legs::{MOVE_SELF, MOVE_SELF_EXILE};
 
 use super::engine::of;
 use super::player::{Ask, At, Bill, Move};
-use super::{CARDS, Cost, Mode, ty};
+use super::{CARDS, Cost, Mode, counters, ty};
 
 /// A part of the cost besides its mana and {T}.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -19,6 +19,8 @@ pub enum Part {
     SelfSac,
     SelfExile,
     SelfReturn,
+    /// Remove this many counters from the source.
+    Counters(u8),
 }
 
 /// The cost besides the mana: {T} or not, and the parts.
@@ -54,6 +56,11 @@ pub static PARTS: [&[Part]; 11] = [
 /// The cards that can have the ability: after their mana abilities.
 pub const SOURCES: [&str; 6] = ["S_ART", "S_CRE", "S_CRET", "S_LANT", "S_ARTL", "S_CREZ"];
 
+/// Whether the card `name` can have the ability.
+pub fn is_source(name: &str) -> bool {
+    SOURCES.contains(&name) || counters::MARKED.contains(&name)
+}
+
 impl Own {
     pub fn legs(self) -> Vec<Leg> {
         let leg = |p: &Part| match *p {
@@ -63,6 +70,7 @@ impl Own {
             Part::SelfSac => of(leg::SACRIFICE_SELF, 1, 0),
             Part::SelfExile => of(MOVE_SELF_EXILE, 0, 0),
             Part::SelfReturn => of(MOVE_SELF, 0, 0),
+            Part::Counters(n) => of(leg::REMOVE_COUNTERS_SELF, counters::word(n), 0),
         };
         self.parts.iter().map(leg).collect()
     }
@@ -77,7 +85,7 @@ impl Own {
 impl Bill<'_> {
     /// The place of the permanent whose ability is paid for.
     pub fn source(&self) -> u8 {
-        let is = |&p: &u8| SOURCES.contains(&CARDS[self.cards[usize::from(p)]].name);
+        let is = |&p: &u8| is_source(CARDS[self.cards[usize::from(p)]].name);
         self.all().find(is).unwrap()
     }
     /// The position and the question after the mana is paid.
@@ -101,6 +109,12 @@ impl Bill<'_> {
         for p in o.parts {
             match p {
                 Part::Life => at.life = at.life.checked_sub(2)?,
+                Part::Counters(n) => {
+                    if at.gone & me != 0 {
+                        return None;
+                    }
+                    at.marks = at.marks.checked_sub(*n)?;
+                }
                 Part::SelfSac | Part::SelfExile | Part::SelfReturn => {
                     if at.gone & me != 0 {
                         return None;

@@ -1,0 +1,81 @@
+# Four seats. A real creature with phasing (Oracle id c54c1517-cf7c-4afb-92f8-70c9d1591b45) phases out
+# in p1's untap step and in again in the next one, which triggers its counter ability; that and its
+# upkeep ability wait for the upkeep (CR 502.4, 702.26a). The counter is put on it; then p1 does not
+# pay and it phases out a second time. So the untap step after that brings it in, for a second
+# counter, where a creature that was in would have phased out (CR 702.26a).
+scenario a-real-phasing-creature-unpaid-in-upkeep-is-back-at-the-very-next-untap-step
+cites 702.26a 702.26c 502.4
+source cr-rule 702.26a
+seats 4
+format commander
+tag status keyword triggered counters multiplayer oracle
+def "Coil Beast" oracle c54c1517-cf7c-4afb-92f8-70c9d1591b45
+
+[setup]
+card p1 battlefield "Coil Beast" as @coil
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+phased-out @coil
+count p1 stack 0
+
+[actions]
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+phased-in @coil
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @coil +1/+1 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @coil
+counter @coil +1/+1 1
+
+[actions]
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+phased-in @coil
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @coil +1/+1 2

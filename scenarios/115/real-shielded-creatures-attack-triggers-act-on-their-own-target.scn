@@ -1,0 +1,77 @@
+# Four seats. Two real creatures that carry a shield counter have an attack trigger. The first
+# (Oracle id 513034fc-873a-4877-afb2-39ece1ea6a7c) may give one other creature flying: it is no target of its own
+# trigger (CR 115.1). In p2's turn the second (Oracle id 73829ae3-c8de-4e6d-9607-4b2e980ff144) sets the base
+# power and toughness of a creature its controller controls to 4/4 (CR 613.4b).
+scenario real-shielded-creatures-attack-triggers-act-on-their-own-target
+cites 115.1d
+source cr-rule 115.1d
+seats 4
+format commander
+tag trigger combat target counters oracle multiplayer
+def "Wing Agent" oracle 513034fc-873a-4877-afb2-39ece1ea6a7c
+def "Rat Voice" oracle 73829ae3-c8de-4e6d-9607-4b2e980ff144
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Wing Agent" as @agent counter shield 1
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Rat Voice" as @voice counter shield 1
+card p2 battlefield "Plain Bear" as @theirs
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @agent p3
+p1 attack done
+
+[expect]
+decision p1 choose
+offered target @bear
+offered target @voice
+not-offered target @agent
+offered choose done
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @bear flying
+not-keyword @agent flying
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @voice p3
+p2 attack done
+
+[expect]
+decision p2 choose
+offered target @voice
+offered target @theirs
+not-offered target @bear
+
+[actions]
+p2 choose target @theirs
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @theirs 4
+toughness @theirs 4
+power @voice 2

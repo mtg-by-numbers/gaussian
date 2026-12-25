@@ -459,7 +459,9 @@ mod layouts;
 mod quiet;
 pub use dynamic::{DYN, fresh_by_mask, fresh_or_answered};
 pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN};
-pub(crate) use quiet::{any_dirty, any_owed, has, members, owed_within, put, seen_sum};
+pub(crate) use quiet::{
+    any_dirty, any_dirty_mask, any_owed, has, members, owed_within, put, seen_sum,
+};
 
 // ---------------------------------------------------------------- stamps
 
@@ -611,6 +613,17 @@ where
     run::<false, _, _, _, _>(g, d, prog, w, (need, mask))
 }
 
+#[cold]
+#[inline(never)]
+fn first_unbuilt(need: u8) -> DeriveError {
+    for x in ViewId::ALL {
+        if need & x.bit() != 0 && !x.spec().built {
+            return DeriveError::NotBuilt(x);
+        }
+    }
+    DeriveError::NotBuilt(ViewId::SeatView)
+}
+
 /// The refresh of a [`pull`] that found something stale; `DYN_CE`: beside a
 /// live dynamic condition.
 #[inline(always)]
@@ -632,10 +645,8 @@ where
     let mut work = w.walk_parts();
     check(&facts, &parts, &work)?;
     parts.dr.raise_high(facts.slot_high);
-    for x in ViewId::ALL {
-        if need & x.bit() != 0 && !x.spec().built {
-            return Err(DeriveError::NotBuilt(x));
-        }
+    if need & !BUILT != 0 {
+        return Err(first_unbuilt(need));
     }
     let mut views = 0u8;
     let mut moved = 0u8;
@@ -698,17 +709,28 @@ fn refresh_closure<'a>(
             continue;
         };
         let x = spec.id;
-        let now = stamp(&parts.dr, spec);
+        let now = specs::stamp_in(&parts.dr, spec);
         let cur = parts.dr.view_generation(i);
         if !(ce_moved && x == ViewId::Chars) && cur != 0 && cur == sealed(now) {
             fresh |= x.bit();
             continue;
         }
         let full = cur == 0 || parts.dr.rebuild_owed(i);
-        let take_seat = takeable_fresh(&parts.dr, fresh, x, spec.seat_inputs, true);
-        let take_slot = takeable_fresh(&parts.dr, fresh, x, spec.slot_inputs, false);
-        let out = parts.dr.view_generation(CHARS_OUT);
-        let ce_out = ce_out_generation(&parts.dr);
+        let take_seat = if spec.seat_inputs != 0 {
+            takeable_fresh(&parts.dr, fresh, x, spec.seat_inputs, true)
+        } else {
+            0
+        };
+        let take_slot = if spec.slot_inputs != 0 {
+            takeable_fresh(&parts.dr, fresh, x, spec.slot_inputs, false)
+        } else {
+            0
+        };
+        let prev_out = match x {
+            ViewId::Ce => ce_out_generation(&parts.dr),
+            ViewId::Chars => parts.dr.view_generation(CHARS_OUT),
+            _ => 0,
+        };
         let mut r = Refresh {
             facts,
             parts: &mut *parts,
@@ -744,8 +766,8 @@ fn refresh_closure<'a>(
         fresh |= x.bit();
         *views |= x.bit();
         let output_moved = match x {
-            ViewId::Ce => ce_out_generation(&parts.dr) != ce_out,
-            ViewId::Chars => parts.dr.view_generation(CHARS_OUT) != out,
+            ViewId::Ce => ce_out_generation(&parts.dr) != prev_out,
+            ViewId::Chars => parts.dr.view_generation(CHARS_OUT) != prev_out,
             _ => true,
         };
         if output_moved {

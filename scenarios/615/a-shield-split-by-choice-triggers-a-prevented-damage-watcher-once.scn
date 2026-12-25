@@ -1,0 +1,47 @@
+# Two 5/5 attackers deal damage to p2 at once, whose shield is for the next 3 damage. p2 lets it
+# prevent 2 of the first one's damage (0 | 2 << 16 = 131072), so 1 of the other's (CR 615.7). It is
+# one prevention effect, so the watcher triggers once and reads 3 (CR 615.13).
+scenario a-shield-split-by-choice-triggers-a-prevented-damage-watcher-once
+cites 615.13 615.7
+source cr-rule 615.13
+seats 2
+format duel
+tag replace combat damage trigger
+def "Ward Chime" enchantment triggered damage-prevented "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Wide Bear" creature 5/5
+
+[setup]
+card p2 battlefield "Ward Chime"
+card p1 battlefield "Wide Bear" as @a
+card p1 battlefield "Wide Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+shield p2 3
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 131072
+
+[expect]
+life p2 13
+events ShieldUse 2
+events TriggerPend 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 16

@@ -6,6 +6,8 @@
 //! |---|---|---|
 //! | `LookArrange { n, pick, take, reveal, to, tapped, rest }` | `TAKE_TOP s1, ctx.controller, #n \| ctx.x`; a `LOOK_AT` of each, one batch; `LOAD rK, #k \| 0x8000` (`k` the up-to count, 255 for any number); `SEARCH rK, #pick, ctx.controller` (the look's choice among `s1`, into `s0`); `SET_OP s1, s0, #3`; a `REVEAL` of each pick, one batch, when `reveal`; the picks to `to`; then the rest | 701.20e, 701.20a, 400.6 |
 //! | `RevealArrange { player, .. }` | the same, from `player`'s library (`TAKE_TOP s1, <player>, ..`), with a `REVEAL rK, #255` of every card taken from the top in place of the `LOOK_AT` (no second reveal of the picks); `player` chooses and the picks enter under their control | 701.20a, 110.2a |
+//! | `LookOther { library, .. }` | the look with `TAKE_TOP s1, <library>, ..`: `ctx.controller` still looks, chooses and orders | 701.20e, 608.2d, 401.4 |
+//! | `to` or rest a graveyard, exile, the top, a hand | `MOVE_SET` of the set to zone 3, 5, 0 or 1, each card to its owner's | 400.3 |
 //! | `n` a number the game gives (a mana value, a power) | `TAKE_TOP s1, ctx.controller, rN`, `rN` computed once before it (CR 608.2h); a pick that compares against X in a triggered ability's body reads `ADD rM, ctx.x, #0` (CR 107.3m) | 107.1b, 701.20a |
 //! | take `Exactly(k)` | `LOAD rK, #k \| k << 8 \| 0x8000`: the choice's minimum is `k`, cut to the cards that pass | 701.20a |
 //! | take `Exactly(255)`, more than a look holds: every card that passes | `SET_OP s0, s0, #0`, then over `s1`: `TEST rY, #pick, rO`, `JUMP_IF_NOT rY` past `SET_ADD s0, rO, #0`, `NEXT`; no choice is asked | 608.2d, 701.20a |
@@ -22,8 +24,7 @@
 //! in a number other than one card is ordered by the looker (no refusal); a
 //! `PutFoundOnTop` with no search before it (`compile:put found without
 //! search`) or after a search of several cards (`engine:look arrange top
-//! order`, the same reason); the rest to exile (`engine:look arrange rest
-//! exile`: no lowering makes it).
+//! order`, the same reason).
 
 use super::super::operand::filter_ref_regs_x;
 use super::super::{Compiled, Text, filter_ref, filter_ref_regs, player};
@@ -37,10 +38,14 @@ use gx_ir::value::Value;
 
 /// `MOVE_SET`'s zone operand: the owner's graveyard.
 const GRAVEYARD: u16 = 3;
+/// `MOVE_SET`'s zone operand: the owner's hand.
+const HAND: u16 = 1;
+/// `MOVE_SET`'s zone operand: exile, face up.
+const EXILE: u16 = 5;
 /// `MOVE_SET`'s zone operand: the owner's library, position 0 (top).
 const LIBRARY_TOP: u16 = 0;
 /// `MOVE_SET`'s zone operand: the owner's library, position 1 (bottom).
-const LIBRARY_BOTTOM: u16 = 256;
+pub(super) const LIBRARY_BOTTOM: u16 = 256;
 /// `SEARCH`'s counts word for exactly one card from `s1`, the look's choice.
 const PICK_ONE: u32 = 1 | (1 << 8) | LOOK as u32;
 /// `SEARCH`'s count for any number of cards.
@@ -56,8 +61,8 @@ type Parts<'a> = (
     &'a Filter,
     &'a Take,
     bool,
-    &'a Dest,
-    &'a bool,
+    Dest,
+    bool,
     &'a Rest,
     bool,
 );
@@ -78,8 +83,8 @@ fn parts(x: &Library) -> Result<Parts<'_>, Refusal> {
             pick,
             take,
             false,
-            &Dest::Battlefield,
-            tapped,
+            Dest::Battlefield,
+            *tapped,
             rest,
             true,
         ),
@@ -92,7 +97,7 @@ fn parts(x: &Library) -> Result<Parts<'_>, Refusal> {
             to,
             tapped,
             rest,
-        } => (player, n, pick, take, *reveal, to, tapped, rest, false),
+        } => (player, n, pick, take, *reveal, *to, *tapped, rest, false),
         Library::RevealArrange {
             player,
             n,
@@ -101,7 +106,25 @@ fn parts(x: &Library) -> Result<Parts<'_>, Refusal> {
             to,
             tapped,
             rest,
-        } => (player, n, pick, take, false, to, tapped, rest, true),
+        } => (player, n, pick, take, false, *to, *tapped, rest, true),
+        Library::LookOther {
+            library,
+            n,
+            pick,
+            take,
+            to,
+            rest,
+        } => (
+            library,
+            n,
+            pick,
+            take,
+            false,
+            Dest::Zone(*to),
+            false,
+            rest,
+            false,
+        ),
         _ => return Err("compile:look arrange".into()),
     })
 }
@@ -112,7 +135,8 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
     let (who, n, pick, take, reveal, to, tapped, rest, all) = parts(x)?;
     // A reveal is from any seat's library, a look from yours (`guard`); the
     // other checks are the same.
-    guard(if all { &PlayerRef::You } else { who }, c, t)?;
+    let other = matches!(x, Library::LookOther { .. });
+    guard(if all || other { &PlayerRef::You } else { who }, c, t)?;
     let count = match n {
         Value::Fixed(k) if *k > TAKE_MAX => return Err("engine:look amount".into()),
         // CR 107.1b: no cards, or a negative number of them, is nothing to look at.
@@ -127,19 +151,17 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         _ if crate::toggle::on("look-count-is-one") => "#1".into(),
         v => crate::routine::value::amount(v, c, t)?,
     };
-    if *rest == Rest::Exile {
-        return Err("engine:look arrange rest exile".into());
-    }
-    let seat = player(who, t)?;
+    let (whose, seat) = seats(who, other, t)?;
     c.library = true;
     let r = t.reg()?;
-    t.lines.push(format!("TAKE_TOP s1, {seat}, {count}"));
+    t.lines.push(format!("TAKE_TOP s1, {whose}, {count}"));
     // CR 701.20a: a reveal shows every card to every player; a look shows
     // them to the looker.
     if all {
         each_in(1, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
     } else {
-        each_in(1, r, &format!("LOOK_AT {{o}}, {seat}"), t);
+        let sees = viewer(who, &whose);
+        each_in(1, r, &format!("LOOK_AT {{o}}, {sees}"), t);
     }
     let (most, least) = match take {
         Take::UpTo(k) => (u16::from(*k), 0),
@@ -163,9 +185,12 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
             each_in(0, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
         }
         if let Library::RevealArrangeCounters { counter, count, .. } = x {
-            put_with_counters(*tapped, (*counter, count), &seat, r, c, t)?;
+            put_with_counters(tapped, (*counter, count), &seat, r, c, t)?;
+        } else if let Some(zone) = zone_of(to) {
+            t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
+            t.found_live = false;
         } else {
-            put_found(*to, *tapped, &seat, Some(r), t)?;
+            put_found(to, tapped, &seat, Some(r), t)?;
         }
         // CR 608.2c: a later "this way" test of the cards taken reads `s0`.
         if matches!(to, Dest::Zone(Destination::Hand)) {
@@ -173,6 +198,38 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         }
     }
     leave_rest(rest, *n == Value::Fixed(1), &seat, c, t)
+}
+
+/// Whose library is looked at, and who looks, chooses and orders: you, also when
+/// the library is another player's (CR 701.20e, 608.2d).
+fn seats(who: &PlayerRef, other: bool, t: &mut Text<'_>) -> Result<(String, String), Refusal> {
+    let whose = player(who, t)?;
+    let you = || "ctx.controller".to_owned();
+    if !other {
+        return Ok((whose.clone(), whose));
+    }
+    // Test-only wrong compiles: your own library is read, or its owner chooses.
+    if crate::toggle::on("look-other-reads-yours") {
+        return Ok((you(), you()));
+    }
+    if crate::toggle::on("look-other-owner-chooses") {
+        return Ok((whose.clone(), whose));
+    }
+    Ok((whose, you()))
+}
+
+/// The zone a take goes to in one move, beside the hand and the battlefield
+/// ([`put_found`]'s): each card to its owner's (CR 400.3).
+fn zone_of(to: Dest) -> Option<u16> {
+    let zone = match to {
+        Dest::Zone(Destination::Graveyard) => GRAVEYARD,
+        Dest::Zone(Destination::Exile) => EXILE,
+        Dest::Zone(Destination::LibraryTop) => LIBRARY_TOP,
+        _ => return None,
+    };
+    // Test-only wrong compile (CR 400.7j): the card taken goes to the bottom.
+    let bottom = crate::toggle::on("look-take-to-the-bottom");
+    Some(if bottom { LIBRARY_BOTTOM } else { zone })
 }
 
 /// Whether the take is of every card that passes: `Exactly` more cards than a
@@ -215,7 +272,11 @@ fn leave_rest(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    // Test-only wrong compile (CR 608.2c): these go to the graveyard.
+    let buried = matches!(rest, Rest::Exile | Rest::Hand | Rest::Stay)
+        && crate::toggle::on("look-rest-to-the-graveyard");
     match rest {
+        _ if buried => t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0")),
         Rest::Bottom => random_bottom(t),
         Rest::Graveyard => {
             t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0"));
@@ -229,7 +290,8 @@ fn leave_rest(
         // CR 401.4: the looker orders the cards put back.
         Rest::Top => order_rest(LIBRARY_TOP, seat, c, t)?,
         Rest::BottomChosen => order_rest(LIBRARY_BOTTOM, seat, c, t)?,
-        Rest::Exile => {}
+        Rest::Exile => t.lines.push(format!("MOVE_SET s1, #{EXILE}, #0")),
+        Rest::Hand => t.lines.push(format!("MOVE_SET s1, #{HAND}, #0")),
         // CR 401.4: the cards not taken have not moved.
         Rest::Stay => {}
     }

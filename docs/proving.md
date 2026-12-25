@@ -7,9 +7,9 @@ model and tracks how strong new proofs are, from red-first checks, claim-scoped 
 
 ![How a new proof is checked: new scenarios are run red-first on the base (red, absent or vacuous), then a harness mutant must kill them for the ledger to say follows; a production mutant sweep runs beside it and reports its survivors](img/proving-how-strength-is-checked.svg)
 
-Latest red-first row: commit `a240861`, 2026-12-24 23:04; 559 merges recorded.
+Latest red-first row: commit `9b2d000`, 2026-12-25 04:25; 567 merges recorded.
 
-<div class="stats cols3"><a class="stat" href="#the-red-first-proof"><span class="stat-q">Red-first rate</span><span class="stat-v">26.5%</span><span class="stat-u">30 of 113 merges, last 7 days</span><span class="stat-c">all time: 54 of 250 merges</span></a><a class="stat" href="#the-red-first-proof"><span class="stat-q">Vacuous rate</span><span class="stat-v">8.6%</span><span class="stat-u">48 of 557 measured scenarios, last 7 days</span><span class="stat-c">all time: 14.9% (126 of 844)</span></a><a class="stat" href="#the-red-first-proof"><span class="stat-q">Happy-path-only rate</span><span class="stat-v">75.4%</span><span class="stat-u">420 of 557 measured scenarios, last 7 days</span><span class="stat-c">all time: 71.1% (600 of 844)</span></a><a class="stat" href="#the-red-first-proof"><span class="stat-q">Unmeasured (unrevertable)</span><span class="stat-v">0.9%</span><span class="stat-u">5 of 562 recorded scenarios, last 7 days</span><span class="stat-c">all time: 12.0% (115 of 959)</span></a><a class="stat" href="#the-red-first-proof"><span class="stat-q">Production changes with no scenario</span><span class="stat-v">75</span><span class="stat-u">of 194 recorded merges (0 unknown), last 7 days</span><span class="stat-c">all time: 237 of 559 merges</span></a><a class="stat" href="#the-production-sweep"><span class="stat-q">Production mutants</span><span class="stat-v">no data yet</span><span class="stat-u">latest sweep</span><span class="stat-c">waiting on mutants-survivors.tsv</span></a><a class="stat" href="#claim-scoped-mutants"><span class="stat-q">Scoped mutant rows</span><span class="stat-v">3,317</span><span class="stat-u">claim-scoped rows</span><span class="stat-c">of 4,157 harness mutants (840 rule-wide)</span></a><a class="stat" href="#what-proven-means-today"><span class="stat-q">Scenarios in corpus</span><span class="stat-v">5,225</span><span class="stat-u">scenarios in corpus</span><span class="stat-c">840 rule-wide, 3,317 scoped mutants</span></a></div>
+<div class="stats cols3"><a class="stat" href="#the-red-first-proof"><span class="stat-q">Red-first rate</span><span class="stat-v">25.4%</span><span class="stat-u">30 of 118 merges, last 7 days</span><span class="stat-c">all time: 54 of 255 merges</span></a><a class="stat" href="#the-red-first-proof"><span class="stat-q">Vacuous rate</span><span class="stat-v">7.5%</span><span class="stat-u">49 of 653 measured scenarios, last 7 days</span><span class="stat-c">all time: 13.5% (127 of 940)</span></a><a class="stat" href="#the-red-first-proof"><span class="stat-q">Happy-path-only rate</span><span class="stat-v">78.9%</span><span class="stat-u">515 of 653 measured scenarios, last 7 days</span><span class="stat-c">all time: 73.9% (695 of 940)</span></a><a class="stat" href="#the-red-first-proof"><span class="stat-q">Unmeasured (unrevertable)</span><span class="stat-v">7.9%</span><span class="stat-u">56 of 709 recorded scenarios, last 7 days</span><span class="stat-c">all time: 15.0% (166 of 1,106)</span></a><a class="stat" href="#the-red-first-proof"><span class="stat-q">Production changes with no scenario</span><span class="stat-v">78</span><span class="stat-u">of 202 recorded merges (0 unknown), last 7 days</span><span class="stat-c">all time: 240 of 567 merges</span></a><a class="stat" href="#the-production-sweep"><span class="stat-q">Production mutants</span><span class="stat-v">no data yet</span><span class="stat-u">latest sweep</span><span class="stat-c">waiting on mutants-survivors.tsv</span></a><a class="stat" href="#claim-scoped-mutants"><span class="stat-q">Scoped mutant rows</span><span class="stat-v">3,448</span><span class="stat-u">claim-scoped rows</span><span class="stat-c">of 4,288 harness mutants (840 rule-wide)</span></a><a class="stat" href="#what-proven-means-today"><span class="stat-q">Scenarios in corpus</span><span class="stat-v">5,547</span><span class="stat-u">scenarios in corpus</span><span class="stat-c">840 rule-wide, 3,448 scoped mutants</span></a></div>
 
 ## Strength over time
 
@@ -20,10 +20,18 @@ anchored to the latest recorded merge date.
 ![Weekly proof strength rates](img/proving-trend.svg)
 
 <details>
-<summary>Full numbers: per-merge red-first results, 559 rows</summary>
+<summary>Full numbers: per-merge red-first results, 567 rows</summary>
 
 | Date | Commit | PR | Red | Absent | Vacuous | Unrevertable | Verdict | Kind |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-25 | `9b2d000` | #7423 | 0 | 15 | 0 | 0 | none-red | measured |
+| 2026-12-25 | `a915127` | #7425 | 0 | 0 | 0 | 0 | skip | no-scenario |
+| 2026-12-25 | `6d15e08` | #7413 | 0 | 0 | 0 | 3 | unrevertable | measured |
+| 2026-12-25 | `94b43a3` | #7391 | 0 | 0 | 0 | 48 | unrevertable | measured |
+| 2026-12-25 | `e72928f` | #7399 | 0 | 0 | 0 | 0 | skip | no-scenario |
+| 2026-12-25 | `81dd036` | #7395 | 0 | 59 | 0 | 0 | none-red | measured |
+| 2026-12-25 | `8bbd578` | #7393 | 0 | 0 | 0 | 0 | skip | no-scenario |
+| 2026-12-25 | `7b3014c` | #7385 | 0 | 21 | 1 | 0 | none-red | measured |
 | 2026-12-24 | `a240861` | #7373 | 2 | 10 | 1 | 0 | ok | measured |
 | 2026-12-24 | `9022e85` | #7368 | 4 | 2 | 1 | 0 | ok | measured |
 | 2026-12-24 | `e9a106c` | #7365 | 0 | 1 | 0 | 0 | none-red | measured |
