@@ -80,6 +80,80 @@ fn less(mut s: State, i: usize) -> State {
     s
 }
 
+/// `s` with one plain source of the `i`th kind tapped, as each type.
+pub fn taps(ask: &Ask, s: &State, i: usize, out: &mut Vec<State>) {
+    let p = ask.play.plain[i];
+    for t in (0..6).filter(|t| s.spent[i] < p.n && p.mask >> t & 1 != 0) {
+        let mut q = *s;
+        q.spent[i] += 1;
+        assert!(q.add(mana::word(p.key | t << 8, 1)));
+        out.push(q);
+    }
+}
+
+/// `s` after `r`, in every way; whether one of them is out of the records.
+pub fn uses(ask: &Ask, s: &State, r: &Row, out: &mut Vec<State>) -> bool {
+    let (seat, mut open) = (ask.seat, false);
+    let help = seat
+        .adds(r)
+        .is_some_and(|y| y.mask & how::BITS == how::HELP);
+    if help || ask.taps_only && !r.only_taps() || !seat.can(r, s) {
+        return false;
+    }
+    let mut paid = Vec::new();
+    match seat.costs(r) {
+        Some(f) => fee(
+            *s,
+            f,
+            ask.play.fees[usize::from(r.fee) - 1],
+            0,
+            0,
+            &mut paid,
+        ),
+        None => paid.push(*s),
+    }
+    for picks in choices(seat.can_pick(r, s), r.n.into()) {
+        if seat.open(r, picks) {
+            open |= !paid.is_empty();
+            continue;
+        }
+        for &(mut q) in &paid {
+            seat.make(r, picks, &mut q);
+            out.extend(adds(ask, q, r));
+        }
+    }
+    open
+}
+
+/// `s` with the mana of `r`, for every choice of types.
+fn adds(ask: &Ask, mut s: State, r: &Row) -> Vec<State> {
+    let Some(y) = ask.seat.adds(r) else {
+        return vec![s];
+    };
+    assert!(s.add(y.words[0]) && s.add(y.words[1]));
+    let types: Vec<u16> = (0..6).filter(|t| y.mask >> t & 1 != 0).collect();
+    let mut out = vec![(s, 0u8)];
+    for i in 0..y.n {
+        let mut next = Vec::new();
+        for (s, had) in out {
+            for &t in &types {
+                let fits = match y.mask & how::BITS {
+                    how::SAME => i == 0 || had == 1 << t,
+                    how::DIFFERENT => had >> t & 1 == 0,
+                    _ => true,
+                };
+                let mut q = s;
+                if fits {
+                    assert!(q.add(mana::word(y.key | t << 8, 1)));
+                    next.push((q, had | 1 << t));
+                }
+            }
+        }
+        out = next;
+    }
+    out.into_iter().map(|o| o.0).collect()
+}
+
 impl Try<'_> {
     /// Whether some position that `s` leads to is paid.
     fn from(&mut self, s: State) -> bool {
@@ -121,74 +195,12 @@ impl Try<'_> {
 
     /// Every position one step from `s`.
     fn steps(&mut self, s: &State, out: &mut Vec<State>) {
-        for (i, p) in self.ask.play.plain.iter().enumerate() {
-            for t in (0..6).filter(|t| s.spent[i] < p.n && p.mask >> t & 1 != 0) {
-                let mut q = *s;
-                q.spent[i] += 1;
-                assert!(q.add(mana::word(p.key | t << 8, 1)));
-                out.push(q);
-            }
+        for i in 0..self.ask.play.plain.len() {
+            taps(self.ask, s, i, out);
         }
-        let seat = self.ask.seat;
-        for r in seat.rows() {
-            let help = seat
-                .adds(r)
-                .is_some_and(|y| y.mask & how::BITS == how::HELP);
-            if help || self.ask.taps_only && !r.only_taps() || !seat.can(r, s) {
-                continue;
-            }
-            let mut paid = Vec::new();
-            match seat.costs(r) {
-                Some(f) => fee(
-                    *s,
-                    f,
-                    self.ask.play.fees[usize::from(r.fee) - 1],
-                    0,
-                    0,
-                    &mut paid,
-                ),
-                None => paid.push(*s),
-            }
-            for picks in choices(seat.can_pick(r, s), r.n.into()) {
-                if seat.open(r, picks) {
-                    self.open |= !paid.is_empty();
-                    continue;
-                }
-                for &(mut q) in &paid {
-                    seat.make(r, picks, &mut q);
-                    out.extend(self.adds(q, r));
-                }
-            }
+        for r in self.ask.seat.rows() {
+            self.open |= uses(self.ask, s, r, out);
         }
-    }
-
-    /// `s` with the mana of `r`, for every choice of types.
-    fn adds(&self, mut s: State, r: &Row) -> Vec<State> {
-        let Some(y) = self.ask.seat.adds(r) else {
-            return vec![s];
-        };
-        assert!(s.add(y.words[0]) && s.add(y.words[1]));
-        let types: Vec<u16> = (0..6).filter(|t| y.mask >> t & 1 != 0).collect();
-        let mut out = vec![(s, 0u8)];
-        for i in 0..y.n {
-            let mut next = Vec::new();
-            for (s, had) in out {
-                for &t in &types {
-                    let fits = match y.mask & how::BITS {
-                        how::SAME => i == 0 || had == 1 << t,
-                        how::DIFFERENT => had >> t & 1 == 0,
-                        _ => true,
-                    };
-                    let mut q = s;
-                    if fits {
-                        assert!(q.add(mana::word(y.key | t << 8, 1)));
-                        next.push((q, had | 1 << t));
-                    }
-                }
-            }
-            out = next;
-        }
-        out.into_iter().map(|o| o.0).collect()
     }
 
     /// Whether the play is paid from the pool of `s`, with every choice of what its parts take.

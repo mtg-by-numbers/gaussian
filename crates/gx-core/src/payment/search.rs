@@ -24,6 +24,7 @@ use gx_state::event::mana;
 use super::step::bit;
 use super::table::{OBJS, OWN, PLAIN, Play, ROWS, Row, Seat, Set, State, flag, how};
 
+mod ahead;
 mod end;
 mod fit;
 mod like;
@@ -32,10 +33,11 @@ mod unit;
 
 pub use plan::{Move, Plan, STEPS, USES, Use};
 
+use ahead::Ahead;
 use end::End;
 use fit::There;
 use like::Like;
-use unit::{Bills, GROUPS, Gain, KINDS, Kinds, NONE, TOTAL, at, bits, group, mask_of};
+use unit::{Bill, Bills, GROUPS, Gain, KINDS, Kinds, NONE, TOTAL, at, bits, group, mask_of};
 
 /// Positions of a question.
 pub const POSITIONS: usize = 1_000;
@@ -104,7 +106,7 @@ pub fn search(ask: &Ask, plan: Option<&mut Plan>) -> Told {
         return told(Answer::Limit(Why::Size));
     }
     let (rows, help, odd) = split(ask);
-    let end = End::new(ask.seat, ask.play, rows, help);
+    let end = End::new(ask.seat, ask.play, help);
     let (there, units) = plain(ask);
     let paid = end.paid(ask.state, there);
     if paid && plan.is_none() {
@@ -117,13 +119,18 @@ pub fn search(ask: &Ask, plan: Option<&mut Plan>) -> Told {
     } else {
         Answer::No
     };
-    if !paid {
-        let ahead = rows != 0 && open_ahead(ask.seat, &end, ask.state);
-        if rows == 0 || !ahead && !end.hope(ask.state, there, units) {
-            return told(none);
-        }
+    if !paid && rows == 0 {
+        return told(none);
     }
-    hard(ask, end, none, plan)
+    let ahead = Ahead::new(&end, rows);
+    if !paid && !open_ahead(&ahead, &end, ask.state) && !ahead.hope(&end, ask.state, there, units) {
+        return told(none);
+    }
+    if paid {
+        hard(ask, (end, ahead), none, (&mut [], plan))
+    } else {
+        hard(ask, (end, ahead), none, (&mut [0; SEEN], plan))
+    }
 }
 
 /// The rows that may be used, those that help at the end, and whether one was left out.
@@ -147,14 +154,10 @@ fn split(ask: &Ask) -> (u64, u64, bool) {
 
 /// The mana of the pool and the plain sources as the total sees it, and how many units it is.
 fn plain(ask: &Ask) -> (There, u32) {
-    let bill = unit::Bill {
-        pips: ask.play.total,
-        either: 0,
-        admit: ask.play.admit,
-    };
+    let bill = Bill::new(ask.play.total, 0, ask.play.admit);
     let (mut there, mut units) = (There::EMPTY, 0);
     each_unit(ask, |key, mask, n| {
-        there.add(bill.reach(key, mask) as u16, n);
+        there.add(bill.reach(key, mask), n);
         units += u32::from(n);
     });
     (there, units)
@@ -174,16 +177,17 @@ fn each_unit(ask: &Ask, mut f: impl FnMut(u16, u8, u16)) {
 }
 
 /// Whether a step that the records do not hold may still come.
-fn open_ahead(seat: &Seat, end: &End, s: &State) -> bool {
+fn open_ahead(ahead: &Ahead, end: &End, s: &State) -> bool {
+    let seat = end.seat;
     let some = seat.tap_open | seat.go_open != 0;
-    bits(end.rows).any(|i| {
+    bits(ahead.rows).any(|i| {
         let r = at(&seat.row, i);
         let set = if some && r.n != 0 {
             at(&seat.pick, usize::from(r.pick).wrapping_sub(1))
         } else {
             0
         };
-        seat.open(&r, set) && end.uses(&r, s) != 0
+        seat.open(&r, set) && ahead.uses(end, &r, s) != 0
     })
 }
 
@@ -231,13 +235,14 @@ struct Turn {
 struct Search<'a> {
     seat: &'a Seat,
     end: End<'a>,
+    ahead: Ahead,
     bills: Bills,
     kinds: Kinds,
     gains: [Gain; super::table::YIELDS],
     like: Like,
     /// Whether a step out of the records may come at all.
     open: bool,
-    seen: [u64; SEEN],
+    seen: &'a mut [u64],
     positions: u32,
     ways: u32,
     why: Option<Why>,
@@ -248,7 +253,12 @@ struct Search<'a> {
 /// [`search`] where the plain mana does not settle it, or a plan is asked for.
 #[cold]
 #[inline(never)]
-fn hard(ask: &Ask, end: End, none: Answer, plan: Option<&mut Plan>) -> Told {
+fn hard(
+    ask: &Ask,
+    (end, mut ahead): (End, Ahead),
+    none: Answer,
+    (seen, plan): (&mut [u64], Option<&mut Plan>),
+) -> Told {
     let bills = Bills::new(ask.seat, ask.play);
     let limit = |answer, positions| Told { answer, positions };
     let mut kinds = Kinds::EMPTY;
@@ -273,6 +283,12 @@ fn hard(ask: &Ask, end: End, none: Answer, plan: Option<&mut Plan>) -> Told {
     if !fits {
         return limit(Answer::Limit(Why::Size), 0);
     }
+    // No mana there is pays the fee of these rows.
+    let dear = |&i: &usize| {
+        let fee = usize::from(at(&ask.seat.row, i).fee);
+        fee != 0 && !kinds.pay(&bills.get(fee), fee)
+    };
+    ahead.rows &= !bits(ahead.rows).filter(dear).fold(0, |s, i| s | 1 << i);
     let mut pos = Pos {
         s: *ask.state,
         units: [0; KINDS],
@@ -284,7 +300,7 @@ fn hard(ask: &Ask, end: End, none: Answer, plan: Option<&mut Plan>) -> Told {
             *u = u.saturating_add(n);
         }
     });
-    let like = Like::new(ask.seat, ask.play, end.rows, end.help);
+    let like = Like::new(ask.seat, ask.play, ahead.rows, end.help);
     like.trim(&mut pos.s);
     let mut search = Search {
         seat: ask.seat,
@@ -292,9 +308,10 @@ fn hard(ask: &Ask, end: End, none: Answer, plan: Option<&mut Plan>) -> Told {
         kinds,
         gains,
         like,
-        open: open_ahead(ask.seat, &end, ask.state),
+        open: open_ahead(&ahead, &end, ask.state),
         end,
-        seen: [0; SEEN],
+        ahead,
+        seen,
         positions: 0,
         ways: 0,
         why: None,
@@ -302,7 +319,7 @@ fn hard(ask: &Ask, end: End, none: Answer, plan: Option<&mut Plan>) -> Told {
         path: plan::Path::EMPTY,
     };
     let answer = if search.go(&pos, 0) {
-        if plan.is_none_or(|p| search.plan(ask, p)) {
+        if plan.is_none_or(|p| search.plan(ask, &pos, p)) {
             Answer::Yes
         } else {
             Answer::Limit(Why::Uses)
@@ -316,18 +333,14 @@ fn hard(ask: &Ask, end: End, none: Answer, plan: Option<&mut Plan>) -> Told {
 impl Search<'_> {
     /// Whether the play can be paid from `p`, `depth` steps on.
     fn go(&mut self, p: &Pos, depth: u8) -> bool {
-        let (mut there, mut units) = (There::EMPTY, 0u32);
-        for (k, &n) in p.units.iter().enumerate().filter(|k| *k.1 != 0) {
-            there.add((self.kinds.reach(k as u8) & TOTAL) as u16, n);
-            units += u32::from(n);
-        }
+        let (there, units) = self.there(p);
         if self.end.paid(&p.s, there) {
             self.path.finish(p.s, p.units, depth);
             return true;
         }
         // Once a step out of the records was met the answer is no longer no.
-        let ahead = self.open && self.why.is_none() && open_ahead(self.seat, &self.end, &p.s);
-        if !ahead && !self.end.hope(&p.s, there, units) || !self.fresh(p.hash()) {
+        let open = self.open && self.why.is_none() && open_ahead(&self.ahead, &self.end, &p.s);
+        if !open && !self.ahead.hope(&self.end, &p.s, there, units) || !self.fresh(p.hash()) {
             return false;
         }
         if usize::from(depth) >= STEPS {
@@ -340,7 +353,7 @@ impl Search<'_> {
                 return self.take(p, i, 0, depth);
             }
         }
-        for i in bits(self.end.rows & !self.like.free) {
+        for i in bits(self.ahead.rows & !self.like.free) {
             let r = at(&self.seat.row, i);
             if self.useful(&r)
                 && self.seat.can(&r, &p.s)
@@ -358,31 +371,29 @@ impl Search<'_> {
 
     /// Notes a position; `false` for one seen before, or when there is no room for more.
     fn fresh(&mut self, h: u64) -> bool {
-        let mut i = h as usize % SEEN;
-        loop {
+        let first = h as usize % SEEN;
+        for i in (first..SEEN).chain(0..first) {
             match self.seen.get_mut(i) {
                 Some(e) if *e == h => return false,
-                Some(e) if *e == 0 => {
-                    if self.positions as usize == POSITIONS {
-                        (self.why, self.halt) = (self.why.or(Some(Why::Positions)), true);
-                        return false;
-                    }
+                Some(e) if *e == 0 && (self.positions as usize) < POSITIONS => {
                     *e = h;
                     self.positions += 1;
                     return true;
                 }
-                _ => i = (i + 1) % SEEN,
+                Some(e) if *e != 0 => {}
+                _ => break,
             }
         }
+        (self.why, self.halt) = (Some(Why::Positions), true);
+        false
     }
 
     /// Whether a use of `r` can be good for anything: its mana, or a card that it moves.
     fn useful(&self, r: &Row) -> bool {
-        let gain = usize::from(r.add).checked_sub(1);
         let picks = at(&self.seat.pick, usize::from(r.pick).wrapping_sub(1));
         r.has(flag::OPEN)
             || self.open && self.seat.open(r, Set::MAX)
-            || gain.is_some_and(|i| self.gains.get(i).is_some_and(Gain::any_use))
+            || self.gain_of(r.add).any_use()
             || self.like.moves(self.seat, r.own(), bit(r.obj))
             || r.n != 0 && self.like.moves(self.seat, r.picked(), picks)
     }
@@ -413,7 +424,7 @@ impl Search<'_> {
     fn take(&mut self, p: &Pos, i: usize, picks: Set, depth: u8) -> bool {
         self.ways += 1;
         if self.ways > WAYS {
-            (self.why, self.halt) = (self.why.or(Some(Why::Positions)), true);
+            (self.why, self.halt) = (Some(Why::Positions), true);
             return false;
         }
         let r = at(&self.seat.row, i);
@@ -484,51 +495,43 @@ impl Search<'_> {
             self.why = self.why.or(Some(Why::Open));
             return false;
         }
-        let gain = usize::from(t.add).checked_sub(1);
-        let gain = gain.map_or(Gain::NOTHING, |i| {
-            self.gains.get(i).copied().unwrap_or(Gain::NOTHING)
-        });
+        let gain = self.gain_of(t.add);
+        let types = match gain.how {
+            how::EACH => 0,
+            how::SAME => 1,
+            _ => u32::from(gain.n).min(gain.mask.count_ones()),
+        };
         let before = q.units;
-        let add = |units: &mut [u16; KINDS], k: u8, n: u8| {
-            if let Some(u) = units.get_mut(usize::from(k)) {
-                *u = u.saturating_add(n.into());
-            }
-        };
-        for (k, n) in gain.words {
-            add(&mut q.units, k, n);
-        }
-        if gain.how == how::EACH {
-            add(&mut q.units, gain.any, gain.n);
-            if self.go(q, t.depth + 1) {
-                return self.path.step(t.depth, t.row, t.picks, 0);
-            }
-            q.units = before;
-            return false;
-        }
-        let fixed = q.units;
-        let types = if gain.how == how::SAME {
-            1
-        } else {
-            u32::from(gain.n).min(gain.mask.count_ones())
-        };
-        let each = if gain.how == how::SAME { gain.n } else { 1 };
-        for set in 1..=gain.mask {
+        for set in 0..=if types == 0 { 0 } else { gain.mask } {
             if set & !gain.mask != 0 || set.count_ones() != types || self.worse(&gain, set) {
                 continue;
             }
-            for ty in bits(set.into()) {
-                add(&mut q.units, at(&gain.each, ty), each);
-            }
+            gain.add(&mut q.units, set);
             if self.go(q, t.depth + 1) {
                 return self.path.step(t.depth, t.row, t.picks, set);
             }
-            q.units = fixed;
+            q.units = before;
             if self.halt {
                 break;
             }
         }
-        q.units = before;
         false
+    }
+
+    /// What a row with the yield `add` ([`Row::add`]) gives.
+    fn gain_of(&self, add: u8) -> Gain {
+        let i = usize::from(add).wrapping_sub(1);
+        self.gains.get(i).copied().unwrap_or(Gain::NOTHING)
+    }
+
+    /// The mana of `p` as the total sees it, and how many units it is.
+    fn there(&self, p: &Pos) -> (There, u32) {
+        let (mut there, mut units) = (There::EMPTY, 0);
+        for (k, &n) in p.units.iter().enumerate().filter(|k| *k.1 != 0) {
+            there.add((self.kinds.reach(k as u8) & TOTAL) as u16, n);
+            units += u32::from(n);
+        }
+        (there, units)
     }
 
     /// Whether another type in place of one of `set` is as good and more, or as good and earlier.

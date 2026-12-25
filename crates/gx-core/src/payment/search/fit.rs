@@ -70,19 +70,28 @@ impl There {
         }
     }
 
-    /// Whether it covers `want`.
-    pub fn covers(&self, want: &Want) -> bool {
+    /// Whether it covers `want`; `more` is what else serves a group of wants, and `wide` the wants that
+    /// all of that serves.
+    pub fn covers(&self, want: &Want, wide: u16, more: impl Fn(u16) -> u32) -> bool {
         let asked = want.iter().enumerate().filter(|w| *w.1 != 0);
         let all = asked.fold(0u16, |a, (i, _)| a | 1 << i);
-        // Every group of wants, from all of them down.
-        let mut group = all;
-        while group != 0 {
+        let holds = |group: u16| {
             let need: u32 = bits(group.into()).map(|i| u32::from(at(want, i))).sum();
-            let serves = self.items().iter().filter(|i| i.0 & group != 0);
-            if serves.map(|i| u32::from(i.1)).sum::<u32>() < need {
+            let serve = |i: &(u16, u16)| u32::from(i.0 & group != 0) * u32::from(i.1);
+            let serve: u32 = self.items().iter().map(serve).sum();
+            serve >= need || serve + more(group) >= need
+        };
+        if !holds(all) {
+            return false;
+        }
+        // What everything serves is asked for with all the rest; so all other groups are without it.
+        let rest = all & !self.items().iter().fold(wide, |a, i| a & i.0);
+        let mut group = rest;
+        while group != 0 {
+            if group != all && !holds(group) {
                 return false;
             }
-            group = (group - 1) & all;
+            group = (group - 1) & rest;
         }
         true
     }
@@ -98,18 +107,19 @@ impl There {
                 }
                 // The most of it that leaves the rest served.
                 let (mut lo, mut hi) = (0, n.min(at(&want, g)));
+                let mut mid = hi;
                 while lo < hi {
-                    let mid = hi - (hi - lo) / 2;
                     let (mut rest, mut left) = (self, want);
                     rest.take(i, mid);
                     if let Some(w) = left.get_mut(g) {
                         *w -= mid;
                     }
-                    if rest.covers(&left) {
+                    if rest.covers(&left, u16::MAX, |_| 0) {
                         lo = mid;
                     } else {
                         hi = mid - 1;
                     }
+                    mid = hi - (hi - lo) / 2;
                 }
                 if lo != 0 {
                     self.take(i, lo);

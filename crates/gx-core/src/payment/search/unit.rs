@@ -52,9 +52,23 @@ pub(super) struct Bill {
     pub either: u8,
     /// The restricted mana it admits.
     pub admit: u128,
+    /// The groups it has pips of, a bit each.
+    asks: u16,
 }
 
 impl Bill {
+    pub fn new(pips: Pips, either: u8, admit: u128) -> Self {
+        let mut out = Self {
+            pips,
+            either,
+            admit,
+            asks: 0,
+        };
+        let asks = (0..GROUPS).filter(|&g| out.want(g) != 0);
+        out.asks = asks.fold(0, |a, g| a | 1 << g);
+        out
+    }
+
     /// The pips of group `g`.
     pub fn want(&self, g: usize) -> u16 {
         match g {
@@ -73,7 +87,7 @@ impl Bill {
             SNOW | GENERIC => mask,
             _ => mask & 1 << g,
         };
-        if self.want(g) != 0 && fits != 0 && admits(self.admit, key) {
+        if self.asks >> g & 1 != 0 && fits != 0 && admits(self.admit, key) {
             fits
         } else {
             0
@@ -81,10 +95,14 @@ impl Bill {
     }
 
     /// The groups that a unit of `key` pays, its type one of `mask`.
-    pub fn reach(&self, key: u16, mask: u8) -> u64 {
-        (0..GROUPS)
-            .filter(|&g| self.types(g, key, mask) != 0)
-            .fold(0, |r, g| r | 1 << g)
+    pub fn reach(&self, key: u16, mask: u8) -> u16 {
+        if self.asks == 0 || mask == 0 || !admits(self.admit, key) {
+            return 0;
+        }
+        let has = |a: u8| u16::from(mana::attr(key) & a != 0);
+        let either = u16::from(mask & self.either != 0) << EITHER;
+        let all = u16::from(mask) | has(mana::SNOW) << SNOW | has(mana::GENERIC) << GENERIC;
+        (all | either) & self.asks
     }
 }
 
@@ -104,15 +122,14 @@ impl Bills {
     /// The total of `play` and the fees of `seat`.
     pub fn new(seat: &Seat, play: &Play) -> Self {
         let mut bill = [Bill::default(); BILLS];
-        for (i, b) in bill.iter_mut().enumerate() {
-            let Some(f) = i.checked_sub(1) else {
-                (b.pips, b.admit) = (play.total, play.admit);
-                continue;
+        for (i, b) in bill.iter_mut().enumerate().take(1 + usize::from(seat.fees)) {
+            *b = match i.checked_sub(1) {
+                None => Bill::new(play.total, 0, play.admit),
+                Some(f) => {
+                    let fee = at(&seat.fee, f);
+                    Bill::new(fee.pips, fee.either, at(&play.fees, f))
+                }
             };
-            if f < usize::from(seat.fees) {
-                let fee = at(&seat.fee, f);
-                (b.pips, b.either, b.admit) = (fee.pips, fee.either, at(&play.fees, f));
-            }
         }
         Self { bill }
     }
@@ -125,7 +142,9 @@ impl Bills {
     /// The reach of a unit of `key`, its type one of `mask`.
     pub fn reach(&self, key: u16, mask: u8) -> u64 {
         let each = self.bill.iter().enumerate();
-        each.fold(0, |r, (i, b)| r | b.reach(key, mask) << (GROUPS * i))
+        each.fold(0, |r, (i, b)| {
+            r | u64::from(b.reach(key, mask)) << (GROUPS * i)
+        })
     }
 }
 
@@ -171,6 +190,12 @@ impl Kinds {
         let used = self.reach.get(..self.n).unwrap_or(&[]);
         let i = used.iter().position(|&k| k == r && r != 0);
         i.map_or(NONE, |i| i as u8)
+    }
+
+    /// Whether every pip of bill `b`, the `i`th, has a kind that pays it.
+    pub fn pay(&self, b: &Bill, i: usize) -> bool {
+        let all = self.reach.iter().fold(0, |a, r| a | r);
+        (0..GROUPS).all(|g| b.want(g) == 0 || all & group(i, g) != 0)
     }
 
     /// The reach of kind `k`; 0 for [`NONE`].
@@ -251,6 +276,25 @@ impl Gain {
             out.any = kind(y.key, out.mask)?;
         }
         Some(out)
+    }
+
+    /// Adds it to `units`, the chosen units of the types `set`; 0 where their type is left open.
+    pub fn add(&self, units: &mut [u16; KINDS], set: u8) {
+        let mut add = |k: u8, n: u8| {
+            if let Some(u) = units.get_mut(usize::from(k)) {
+                *u = u.saturating_add(n.into());
+            }
+        };
+        for (k, n) in self.words {
+            add(k, n);
+        }
+        if set == 0 {
+            add(self.any, self.n);
+        }
+        for ty in bits(set.into()) {
+            let n = if self.how == how::SAME { self.n } else { 1 };
+            add(at(&self.each, ty), n);
+        }
     }
 
     /// Whether any unit of it pays anything.

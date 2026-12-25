@@ -8,8 +8,8 @@
 use gx_state::event::mana;
 
 use super::fit::There;
-use super::unit::{Bill, KINDS, TOTAL, at, bits, mask_of};
-use super::{Ask, Search};
+use super::unit::{Bill, KINDS, TOTAL, at, bits, group, mask_of};
+use super::{Ask, Pos, Search};
 use crate::payment::table::{OWN, PLAIN, Set, State, Step, Yield, how};
 
 /// Steps of a plan.
@@ -186,6 +186,21 @@ impl Path {
         true
     }
 
+    /// It without step `k`.
+    fn without(&self, k: u8) -> Self {
+        let mut out = *self;
+        out.n -= 1;
+        if let Some(rest) = out.step.get_mut(usize::from(k)..) {
+            rest.rotate_left(1);
+        }
+        out.m = 0;
+        for p in self.paid.iter().take(self.m).filter(|p| p.depth != k) {
+            let depth = p.depth - u8::from(p.depth > k);
+            out.paid(depth, p.group.into(), p.kind.into(), p.n);
+        }
+        out
+    }
+
     /// `n` units of `kind` pay pips of `group` of the fee of step `depth`. Always `true`.
     pub fn paid(&mut self, depth: u8, group: usize, kind: usize, n: u16) -> bool {
         if let Some(p) = self.paid.get_mut(self.m) {
@@ -219,13 +234,24 @@ struct Left {
 }
 
 impl Search<'_> {
-    /// Writes the plan of the way found; `false` when it does not fit.
-    pub(super) fn plan(&self, ask: &Ask, out: &mut Plan) -> bool {
+    /// Writes the plan of the way found from `start`; `false` when it does not fit.
+    pub(super) fn plan(&mut self, ask: &Ask, start: &Pos, out: &mut Plan) -> bool {
         *out = Plan::EMPTY;
-        let path = &self.path;
-        if path.m > USES {
+        if self.path.m > USES {
             return false;
         }
+        // The search uses some rows before it knows whether it needs them.
+        let mut k = self.path.n;
+        while let Some(i) = k.checked_sub(1) {
+            k = match self.walk(start, &self.path.without(i)) {
+                Some(less) => {
+                    self.path = less;
+                    less.n
+                }
+                None => i,
+            };
+        }
+        let path = &self.path;
         out.n = path.n;
         let mut left = self.left(ask, out);
         let mut fits = true;
@@ -275,6 +301,42 @@ impl Search<'_> {
             .take(cards.into())
             .fold(0, |d, x| d | 1 << x);
         fits
+    }
+
+    /// `path` from `start`, if every step can be taken and the end is paid. A unit that is not there
+    /// is replaced by the first other one that pays the same pip.
+    fn walk(&self, start: &Pos, path: &Path) -> Option<Path> {
+        let (mut p, mut out) = (*start, *path);
+        out.m = 0;
+        for (d, &(row, picks, set)) in path.step.iter().enumerate().take(path.n.into()) {
+            let r = at(&self.seat.row, row.into());
+            if !self.seat.can(&r, &p.s) || picks & !self.seat.can_pick(&r, &p.s) != 0 {
+                return None;
+            }
+            let fee = path.paid.iter().take(path.m);
+            for f in fee.filter(|f| usize::from(f.depth) == d) {
+                let (mut need, mut kind) = (f.n, usize::from(f.kind));
+                while need != 0 {
+                    let u = p.units.get_mut(kind)?;
+                    let n = need.min(*u);
+                    (need, *u) = (need - n, *u - n);
+                    if n != 0 {
+                        out.paid(f.depth, f.group.into(), kind, n);
+                    }
+                    if need != 0 {
+                        let pip = group(r.fee.into(), f.group.into());
+                        kind = bits(self.kinds.least(&p.units, pip)).next()?;
+                    }
+                }
+            }
+            self.seat.make(&r, picks, &mut p.s);
+            self.like.trim(&mut p.s);
+            self.gain_of(r.add).add(&mut p.units, set);
+        }
+        // The last step stands first, as the search writes it.
+        out.paid.get_mut(..out.m)?.reverse();
+        out.finish(p.s, p.units, path.n);
+        self.end.paid(&p.s, self.there(&p).0).then_some(out)
     }
 
     /// The row with which object `x` helps to pay a pip of group `g` in `s`, as a bit.

@@ -9,6 +9,8 @@ use gx_core::payment::table::{
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
 
+use super::slow;
+
 /// A question that owns its parts.
 #[derive(Clone)]
 pub struct Table {
@@ -26,9 +28,12 @@ pub struct Table {
 }
 
 /// Numbers from a seed (splitmix64).
-struct Deck(u64);
+pub struct Deck(u64);
 
 impl Deck {
+    pub fn new(seed: u64) -> Self {
+        Self(seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ 0x5eed)
+    }
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let z = (self.0 ^ self.0 >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -36,11 +41,11 @@ impl Deck {
         z ^ z >> 31
     }
     /// 0 to `n` - 1.
-    fn below(&mut self, n: u64) -> u8 {
+    pub fn below(&mut self, n: u64) -> u8 {
         (self.next() % n) as u8
     }
     /// True `n` times in 100.
-    fn often(&mut self, n: u64) -> bool {
+    pub fn often(&mut self, n: u64) -> bool {
         self.next() % 100 < n
     }
     /// Some of the lowest `n` bits.
@@ -96,8 +101,9 @@ impl Table {
         }
     }
 
-    pub fn deal(seed: u64) -> Self {
-        let d = &mut Deck(seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ 0x5eed);
+    /// Table `seed`, of at most `objs` objects.
+    pub fn deal(seed: u64, objs: u8) -> Self {
+        let d = &mut Deck::new(seed);
         let mut t = Self {
             seat: Seat::NONE,
             state: State::default(),
@@ -111,7 +117,7 @@ impl Table {
             delve: 0,
             taps_only: d.often(15),
         };
-        t.shared(d);
+        t.shared(d, objs);
         t.objects(d);
         t.position(d);
         t.price(d);
@@ -119,10 +125,10 @@ impl Table {
     }
 
     /// What rows pick, add and cost.
-    fn shared(&mut self, d: &mut Deck) {
+    fn shared(&mut self, d: &mut Deck, objs: u8) {
         let seat = &mut self.seat;
         seat.key = 1;
-        seat.objs = 1 + d.below(6);
+        seat.objs = 1 + d.below(objs.into());
         seat.yields = 4;
         for y in seat.add.iter_mut().take(4) {
             y.key = d.key();
@@ -205,6 +211,9 @@ impl Table {
     }
 
     fn cell(&mut self, left: u8) -> u8 {
+        if usize::from(self.seat.cells) == self.state.left.len() {
+            return 1;
+        }
         self.state.left[usize::from(self.seat.cells)] = left;
         self.seat.cells += 1;
         self.seat.cells
@@ -246,7 +255,7 @@ impl Table {
         }
         if d.often(30) {
             r.pick = 1 + d.below(3);
-            r.n = 1 + d.below(3) / 2;
+            r.n = [1, 1, 2, 2, 3][usize::from(d.below(5))];
             let place = usize::from(r.pick) - 1;
             if self.seat.from[place] != 0 || d.often(70) {
                 r.flags |= (d.goes() as u8) << flag::PICKED;
@@ -405,6 +414,57 @@ impl Table {
         if d.often(15) {
             self.delve = self.seat.card & (d.some(self.seat.objs) | d.some(self.seat.objs));
         }
+    }
+
+    /// Uses rows at will and then asks for exactly what is there: it can be paid. `None` where a
+    /// step was out of the records or nothing came of it.
+    pub fn played(mut self, d: &mut Deck) -> Option<Self> {
+        let (at, mut s) = (self.state, self.state);
+        for _ in 0..4 + d.below(12) {
+            let mut next = Vec::new();
+            let play = self.play();
+            let ask = self.ask(&play);
+            let kinds = self.plain.len() as u64;
+            let i = usize::from(d.below((kinds + u64::from(self.seat.rows)).max(1)));
+            if i >= self.plain.len() + usize::from(self.seat.rows) {
+                break;
+            }
+            match i.checked_sub(self.plain.len()) {
+                None => slow::taps(&ask, &s, i, &mut next),
+                Some(r) => drop(slow::uses(&ask, &s, &self.seat.row[r], &mut next)),
+            }
+            if !next.is_empty() {
+                s = next[d.next() as usize % next.len()];
+            }
+        }
+        self.total = [0; 8];
+        for &c in s.pool.iter().filter(|&&c| c != 0) {
+            let fits = |&g: &usize| slow::unit_pays(mana::key_of(c), g, self.admit);
+            let g: Vec<usize> = (0..8).filter(fits).collect();
+            for _ in 0..mana::count(c) {
+                if !g.is_empty() && !d.often(5) {
+                    self.total[g[usize::from(d.below(g.len() as u64))]] += 1;
+                }
+            }
+        }
+        self.life = u16::try_from(s.life).unwrap_or(0) * u16::from(self.life != 0);
+        self.energy = s.energy;
+        // Its own parts take what is left.
+        let (mut taps, mut gone) = (0, 0);
+        self.own.retain_mut(|p| {
+            let stays = matches!(p.goes, Goes::Stays);
+            let used = if stays { taps | s.tapped } else { gone };
+            let there = p.set & s.there(p.from) & !used;
+            p.n = (there.count_ones() as u8).min(p.n + 1);
+            let mut take = there;
+            while take.count_ones() > p.n.into() {
+                take &= take - 1;
+            }
+            *(if stays { &mut taps } else { &mut gone }) |= take;
+            p.n != 0
+        });
+        self.state = at;
+        (self.total != [0; 8]).then_some(self)
     }
 
     /// The least table that is as `bad`: whatever can go or be plain, goes.

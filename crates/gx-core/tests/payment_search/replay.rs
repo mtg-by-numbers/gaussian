@@ -212,3 +212,17 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
     );
     Ok(())
 }
+
+/// `plan` without step `k` and the mana that pays its fee.
+pub fn without(plan: &Plan, k: u8) -> Plan {
+    let mut out = *plan;
+    out.steps[usize::from(k)..].rotate_left(1);
+    out.n -= 1;
+    out.m = 0;
+    for u in plan.uses().iter().filter(|u| u.at != k) {
+        let at = u.at - u8::from(u.at > k);
+        out.uses[usize::from(out.m)] = Use { at, ..*u };
+        out.m += 1;
+    }
+    out
+}
