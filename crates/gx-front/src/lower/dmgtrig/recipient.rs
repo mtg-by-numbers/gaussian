@@ -15,7 +15,9 @@
 
 use super::field;
 use crate::json::Value;
+use crate::lower::filter::filter;
 use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::filter::{Filter, ObjRef};
 
 /// A node `{kind: k, args: a}`, without `args` when there is none.
 fn node(k: &str, a: Option<Value>) -> Value {
@@ -90,9 +92,14 @@ fn about_recipient(x: &Value, ev: &Value) -> Option<Result<(Value, Value), Refus
     let own = kind(sources) == Some("SameObject") && kind(args(sources)) == Some("Source");
     let other = !own && names(x, &source);
     if !names(x, &recipient) {
-        // The row of a tested recipient names the recipient, never the source.
+        // The row of a tested recipient names the recipient, never the source. (One
+        // that tests its source too has no row: `gx-compile` refuses the event.)
         let any = kind(field(field(d, "recipients"), "Objects")) == Some("Any");
-        return (other && !any).then(|| Err(shape("damage trigger names its source")));
+        let row = matches!(
+            filter(sources),
+            Ok(Filter::Any | Filter::SameObject(ObjRef::AttachedToSource))
+        );
+        return (other && !any && row).then(|| Err(shape("damage trigger names its source")));
     }
     // One occurrence names one recipient; damage grouped by its source does not.
     if field(d, "grouping").str() == Some("Source") {

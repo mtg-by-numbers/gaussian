@@ -7,6 +7,7 @@
 //! | `Effect::SkipYourNextUntap(One(o))` | `DESIGNATE o, #OBJ_SKIP_YOUR_UNTAP, ctx.controller` | 109.5, 502.3 |
 //! | either one `EventGroup`, in a trigger body | the same op with the event's object, by `evmember::each` | 603.2, 608.2h |
 //! | `Effect::SkipNextUntap` of a `Zone` set ("each attacking creature") | the first op in a `FOR_EACH_OBJ` over the set | 611.2c |
+//! | `Effect::SkipNextUntapLive` | refused `engine:untap next live set` (`super`) | 611.2c |
 //! | any other set | refused `engine:untap next set` | |
 //!
 //! The engine keeps a one-shot controller-following "skip untapping it" bit on
