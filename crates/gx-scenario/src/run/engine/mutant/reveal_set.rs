@@ -13,7 +13,7 @@ group! {
     ShownUntilYourLibrary,
     /// The revealed cards that did not match stay on top (wrong, CR 401.4).
     ShownRestStaysOnTop,
-    /// Only the revealed cards that have not moved since are counted (wrong, CR 608.2i).
+    /// Only the cards revealed or moved that have not moved since are counted (wrong, CR 608.2i).
     ShownCountReadLate,
     /// Of each player, only the opponents reveal their top card (wrong, CR 101.4).
     ShownTopsOfOpponentsOnly,
@@ -56,7 +56,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ShownUntilStopsAtTheFirst, &["701.20b"], &["a-real-reveal-until-two-lands-puts-both-down"]),
     (M::ShownUntilYourLibrary, &["701.20b"], &["a-real-reveal-until-four-lands-empties-an-opponents-library"]),
     (M::ShownRestStaysOnTop, &["701.20b"], &["a-real-reveal-until-two-lands-leaves-the-rest-under-the-library"]),
-    (M::ShownCountReadLate, &["701.20b"], &["a-real-reveal-until-an-artifact-counts-every-card-revealed"]),
+    (M::ShownCountReadLate, &["701.20b", "608.2i"], &["a-real-reveal-until-an-artifact-counts-every-card-revealed", "a-real-discarded-hand-counts-the-card-that-came-back"]),
     (M::ShownTopsOfOpponentsOnly, &["701.20b"], &["a-real-top-card-of-each-library-makes-a-token-for-each-nonland"]),
     (M::ShownTestIgnored, &["701.20b"], &["a-real-attack-pumps-attackers-for-each-nonland-top-card"]),
     (M::ShownAtRandomFromYourHand, &["701.20a"], &["a-real-random-card-of-a-hand-deals-its-mana-value"]),

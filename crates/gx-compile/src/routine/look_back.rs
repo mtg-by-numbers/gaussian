@@ -11,15 +11,15 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Count(MovedWhere(k, f))`, `Sum` or `Most` of a mill's or discard's `Moved(k)`, an instruction that can move cards between | the ops of `mill_this_way::count` or `fold`, right after effect `k`'s `MOVE_SET`; the read is their register | 608.2i |
-//! | `Count(Moved(k))` of a reveal's cards, which stay where they are (CR 701.20b), an instruction that can move cards between | `COUNT_SET` right after the reveal; the read is its register | 608.2c, 400.7 |
+//! | `Count(Moved(k))`, the size of the set a move, or a reveal, left (CR 701.20b), an instruction that can move cards between | `COUNT_SET` right after effect `k`; the read is its register | 608.2i, 400.7 |
 //! | the same with nothing between that moves cards | the ops at the read, unchanged | 608.2c |
 //! | `Count(MovedWhere(k, f))` of the one permanent target `i` effect `k` moves, `f` testing more than a zone and not "card" | `TEST rR, #f, ri` right before the `MOVE_SET` (`f` without its zone); `COUNT_SET rN, sK, #0` and `MUL rR, rR, rN` right after it; the read is `rR` | 109.2, 608.2i, 614.1a |
 //! | the same of several permanents | refuses `compile:this way set` unless the front end lowered it to `MovedBefore` | 109.2 |
 //! | the same reads of a step done for each player ([`mover`]), whose cards moved as one batch | as above, right after that batch | 101.4, 608.2h |
 //! | an instruction that acts on `Moved(k)` or `MovedWhere(k, f)` | its loop over the set as it runs: a card that moved on is not found | 608.2i, 400.7j |
 //!
-//! `Count(Moved(k))` of a move is the size of the set it left, which no later move changes, and a permanent's
-//! `MovedBefore` reads its last-known image. A card a reveal or a draw left is not a move's
+//! A card that moves again is a new object, in the set no more, so the size of a set shrinks as
+//! well. A permanent's `MovedBefore` reads its last-known image. A card a reveal or a draw left is not a move's
 //! result here ([`leaves`]): "if you didn't put the card onto the battlefield" asks where it is now.
 //! The body's own top level and each mode are covered; a move and its read both inside one
 //! nested list keep the read where it stands (no supported card has an instruction between them).
@@ -261,13 +261,11 @@ pub(super) fn arrived(tested: Vec<(Value, u8)>, set: u8, t: &mut Text<'_>) -> Re
     Ok(())
 }
 
-/// Whether the read `v` of what `e` moved gives the same number whenever it is made: the size
-/// of the set a move left (CR 608.2h). The cards a reveal shows can move on ([`reveals`]).
-fn any_time(v: &Value, e: &Effect) -> bool {
-    let size = matches!(v, Value::Count(s) if matches!(**s, ObjSet::Moved(_)));
-    // Wrong compile (scenario mutant, CR 608.2c): only the cards still there are counted.
-    let gone = crate::toggle::on("shown-count-read-late");
-    size && (gone || !reveals(mover(e)))
+/// Wrong compile (scenario mutant, CR 608.2i): the size `v` of a set is read as its instruction
+/// runs, so only the cards that have not moved on since are counted.
+fn size_read_late(v: &Value) -> bool {
+    crate::toggle::on("shown-count-read-late")
+        && matches!(v, Value::Count(s) if matches!(**s, ObjSet::Moved(_)))
 }
 
 /// Right after effect `i` of `list`: compiles each read of its moved cards that a later
@@ -299,7 +297,7 @@ pub(super) fn keep(
         if described && permanent_test(&v, i).is_some() {
             return Err(super::sacrifice::THIS_WAY.into());
         }
-        if !late || any_time(&v, e) {
+        if !late || size_read_late(&v) {
             continue;
         }
         // A read by player is made for one seat at a time, so no register here holds it. In
