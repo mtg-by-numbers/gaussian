@@ -118,7 +118,8 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             autopay::Auto::Ask => {
                 if let Some(n) = activate::judged_filter(cx, f, (seat, &t, admit)) {
-                    return activate::begin_auto(cx, seat, n.slot, n.ability).map(|()| Flow::Continue);
+                    return activate::begin_auto(cx, seat, n.slot, n.ability)
+                        .map(|()| Flow::Continue);
                 }
             }
         }

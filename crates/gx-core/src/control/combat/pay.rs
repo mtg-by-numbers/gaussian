@@ -146,7 +146,8 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             autopay::Auto::Ask => {
                 let who = (seat, &t.wide(), admit);
                 if let Some(n) = activate::judged_filter(cx, f, who) {
-                    return activate::begin_auto(cx, seat, n.slot, n.ability).map(|()| Flow::Continue);
+                    return activate::begin_auto(cx, seat, n.slot, n.ability)
+                        .map(|()| Flow::Continue);
                 }
             }
         }
