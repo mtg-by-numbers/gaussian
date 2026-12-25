@@ -71,6 +71,9 @@ pub mod cast_flag {
     /// new targets (CR 707.10c) in a `Cast` frame that starts at 601.2c
     /// and ends with no payment and no `CastCommitted` (707.10).
     pub const NEW_TARGETS: u16 = 16;
+    /// The mode of a [`NEW_TARGETS`] request (0 a changed target, 1 a copy's) whose one
+    /// target has to become another (CR 115.7a).
+    pub const MUST_CHANGE: u8 = 2;
     /// Cast by its suspend trigger (CR 702.62a): cast-as mode
     /// `control::cast::suspend::SUSPEND`, whose creature spell gains haste.
     pub const SUSPEND: u16 = 256;

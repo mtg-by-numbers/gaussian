@@ -80,6 +80,9 @@ pub(in crate::control::cast) fn spell_of<'p, G: EmitStore>(
     // Three fields, not the whole slot: a copied `Slot` outlives the `spell` call.
     let (card, face, cast_as) = {
         let s = g.regions().slots.get(usize::from(slot))?;
+        if s.stack_source != 0 {
+            return crate::control::cast::ability_effect(prog, s);
+        }
         (s.card, s.face, s.cast_as)
     };
     let mut sp = crate::control::cast::facedown::spell_of(prog, card, face)?;

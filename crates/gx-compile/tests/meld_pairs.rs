@@ -24,7 +24,6 @@ const UNSUPPORTED: &[(&str, &[&str])] = &[
         &[
             "ActivationGrant::AtLeastEachTurn",
             "EffectSubject::EachSpell",
-            "ObjectFilter::OnStack",
             "Operand::Integer",
             "Operand::Term[CostReductionSymbol/CostReduceGeneric]",
             "Operand::Term[SpellEffect/DecreaseManaCost]",

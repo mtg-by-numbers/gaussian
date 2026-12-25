@@ -360,6 +360,20 @@ compare. Three readings of the design above:
   ability's source against `FilterCx::source_ref` (`gx-core::filter_cx::source_ref`:
   live, else as the resolving ability's held last-known row has it). Compiled only at
   a routine's filter site.
+- **Abilities on the stack, and what an object there targets** (`atom::STACK_FACT`,
+  `atom::stack_fact`; CR 113.3, 113.7, 115.9). `Filter::StackAbility` is the status bit
+  `ABILITY`, or that and `ACTIVATED` (both set in the candidate of an ability on the stack,
+  never on a card or a permanent). The other tests are one mask over `Candidate::worn`, which
+  no object on the stack uses, and are filled only by a target's judge
+  (`gx-core::target::ability_source`); every other site refuses by name.
+  `Filter::AbilityOf(F)`: the clauses of `F` carry `SOURCE` and are tested on the ability's
+  source, live or as it last existed (CR 113.7a), beside the ability's own controller, zone
+  and status. `Filter::HasTargetMatching(F)`: the clauses of `F` carry `TARGET` and are
+  tested on each target as it is now, a target that is gone being passed over (CR 115.9b);
+  the object's own clause asks for `AIMS_AT_MATCH`. `Filter::HasTargetPlayer` asks for
+  `AIMS_AT_YOU`, `AIMS_AT_OTHER` or either. `Filter::SingleTarget` counts the targets
+  chosen, those that left too (`SINGLE`, CR 115.9a); `Filter::OneSameTarget` is "targets
+  only" (`ONE_SAME`, CR 115.9c). One filter takes one `HasTargetMatching` operand.
 - **Colour among a set** (`Filter::SharesColourAmong`, `atom::COMMON_COLOUR`; CR 105.1,
   105.2, 109.4): "shares a colour with the most common colour among all permanents, or
   one tied for it" (`value` 1) and "shares a colour with a creature you control"
@@ -1478,6 +1492,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `ATTACK_NEXT_TURN` | 0xBA | `obj` the seat | `obj` the object it must attack | - | `LINK` | `LinkSet` | [508](../rules/507-508-declare-attackers.md) | new |
 | `RUN_WORD` | 0xBB | `set` | `index` the first entry of the run | - | `STACK`, `ZONE` | `FrameSet` | [05](05-cast-resolve.md) | new |
 | `RUN_SHARE` | 0xBC | `dst` | `obj` a pick of the run word | `index` the first entry of the run | `STACK` | none | [05](05-cast-resolve.md) | new |
+| `MUST_CHANGE_TARGET` | 0xBD | `obj` a stack object with one target | - | - | `STACK` | none | [115](../rules/115-targets.md) | new |
 
 </details>
 
@@ -1486,10 +1501,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 27]
+  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 28]
 ```
 
-170 ops, against the 120 target of the vocabulary chart below. Every op that
+171 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

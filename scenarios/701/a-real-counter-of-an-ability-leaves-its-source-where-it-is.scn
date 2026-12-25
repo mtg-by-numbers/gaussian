@@ -1,0 +1,71 @@
+# A countered ability is removed from the stack and does nothing; its source stays where it is
+# and its cost stays paid (CR 701.6a, 118.1). The card counters an ability only: a spell on the
+# stack is not among its targets (CR 113.1c, 115.1).
+# Real Oracle cards:
+# - Stand-in Quieter (b3b00911-ece7-4484-bc36-f211ce72b6cc): an instant, counter target activated or triggered ability.
+# - Stand-in Sparker (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a red 1/1 creature, {T}: 1 damage to any target.
+# - Stand-in Zapper (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
+scenario a-real-counter-of-an-ability-leaves-its-source-where-it-is
+cites 701.6a 113.3b
+source cr-rule 701.6a
+seats 4
+format commander
+tag stack counter ability oracle multiplayer
+def "Stand-in Quieter" oracle b3b00911-ece7-4484-bc36-f211ce72b6cc
+def "Stand-in Sparker" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Zapper" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Stand-in Quieter" as @hush
+card p2 battlefield "Stand-in Sparker" as @spark
+card p2 hand "Stand-in Zapper" as @jolt
+await-ability @ping @spark
+mana p1 {U}
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @jolt target p1
+p2 activate @spark target p1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 2
+live @ping
+
+[actions]
+p1 cast @hush
+
+[expect]
+offered target @ping
+not-offered target @jolt
+
+[actions]
+p1 choose target @ping
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+stale @ping
+zone @spark battlefield
+tapped @spark
+life p1 40
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 38

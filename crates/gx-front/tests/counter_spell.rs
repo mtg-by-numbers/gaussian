@@ -133,10 +133,9 @@ fn non_graveyard_counter_and_ability_target_refuse() {
     );
 
     let ability_target = spell_announcement("Ability", r#"{"kind":"Any"}"#);
+    let ann = ability::announcement(Some(&ability_target)).expect("ability target lowers");
     assert_eq!(
-        ability::announcement(Some(&ability_target))
-            .err()
-            .as_deref(),
-        Some("ObjectKind::Ability")
+        ann[0].filter,
+        gx_ir::filter::Filter::StackAbility(gx_ir::filter::StackAbility::Any)
     );
 }

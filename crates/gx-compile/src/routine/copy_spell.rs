@@ -64,15 +64,21 @@ pub(super) fn effect(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     match e {
         Effect::CopySpell(x) => line(x, c, t),
         Effect::CopySpellTo(x) => line_to(x, c, t),
-        Effect::ChangeTargets(o) => change(*o, c, t),
+        Effect::ChangeTargets(o) => change(*o, "CHANGE_TARGETS", c, t),
+        // Scoped wrong compile (CR 115.7a): the target may be left as it is.
+        Effect::MustChangeTarget(o) if crate::toggle::on("must-change-target-optional") => {
+            change(*o, "CHANGE_TARGETS", c, t)
+        }
+        Effect::MustChangeTarget(o) => change(*o, "MUST_CHANGE_TARGET", c, t),
         _ => Ok(()),
     }
 }
 
-/// Compiles `Effect::ChangeTargets` into `t`: `CHANGE_TARGETS <spell>`, which
+/// Compiles `Effect::ChangeTargets` into `t`: `CHANGE_TARGETS <spell>` (`op`; for
+/// `Effect::MustChangeTarget` the op with no choice to keep the target), which
 /// asks the ability's controller for the new targets (CR 115.7a, 601.2c) and
 /// leaves a spell that is gone or has no target alone. Refusals as [`line`].
-fn change(spell: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+fn change(spell: ObjRef, op: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     guards(spell, c, t)?;
     // Scoped wrong compile (CR 115.7a): the targets are never changed.
     if crate::toggle::on("change-targets-lost") {
@@ -84,7 +90,7 @@ fn change(spell: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
     } else {
         resolve_obj(spell, t)?
     };
-    t.lines.push(format!("CHANGE_TARGETS {s}"));
+    t.lines.push(format!("{op} {s}"));
     Ok(())
 }
 
@@ -146,6 +152,13 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
 fn guards(spell: ObjRef, c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> {
     if !c.adds.is_empty() {
         return Err("engine:copy spell in a mana ability".into());
+    }
+    // CR 701.6a, 707.10: a spell already countered in this routine left the stack and has no held image.
+    if t.effects
+        .iter()
+        .any(|e| matches!(e, Effect::Counter(gx_ir::filter::ObjSet::One(o)) if *o == spell))
+    {
+        return Err("engine:copy countered spell".into());
     }
     if t.batched {
         return Err("engine:copy spell in a batch".into());

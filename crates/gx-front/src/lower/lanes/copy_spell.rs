@@ -50,7 +50,8 @@ fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
 }
 
 /// `Retarget` (CR 115.7): the ability's controller changes the targets of a
-/// spell or ability, or chooses new ones: `Effect::ChangeTargets`. Any other
+/// spell or ability, or chooses new ones: `Effect::ChangeTargets`; with no "may"
+/// around it, `Effect::MustChangeTarget` (CR 115.7a, [`optional`]). Any other
 /// actor, a `To`/`Random`/player rule for the new target and a trigger
 /// suppression refuse by name.
 fn retarget(a: &Value) -> Result<Effect, Refusal> {
@@ -60,12 +61,25 @@ fn retarget(a: &Value) -> Result<Effect, Refusal> {
     if !matches!(player_set(at(a, "actor")), Ok(PlayerSet::One(PlayerRef::You))) {
         return Err(shape("retarget actor"));
     }
-    if !matches!(at(a, "targets").str(), Some("Must" | "May")) {
-        return Err(shape("retarget targets"));
-    }
+    let must = match at(a, "targets").str() {
+        Some("Must") => true,
+        Some("May") => false,
+        _ => return Err(shape("retarget targets")),
+    };
     match obj_ref(at(a, "object")) {
+        Ok(o @ ObjRef::Target(_)) if must => Ok(Effect::MustChangeTarget(o)),
         Ok(o @ (ObjRef::Target(_) | ObjRef::Source)) => Ok(Effect::ChangeTargets(o)),
         _ => Err(shape("retarget object")),
+    }
+}
+
+/// The steps under a "you may": a player who may change targets or choose new ones may
+/// also leave each as it is (CR 115.7d, 608.2d).
+pub fn optional(steps: &mut [Effect]) {
+    for e in steps {
+        if let Effect::MustChangeTarget(o) = e {
+            *e = Effect::ChangeTargets(*o);
+        }
     }
 }
 

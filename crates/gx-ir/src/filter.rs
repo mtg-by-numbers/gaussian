@@ -512,6 +512,35 @@ pub enum Filter {
     /// [`Filter::BlockedBy`], read from the combat as it is; an object that has left is
     /// out of every pair (CR 506.4).
     BlockingObject(ObjRef),
+    // #7304 abilities on the stack (D-LABEL append)
+    /// The object is an ability on the stack of the named sort (CR 113.1, 113.3,
+    /// 405.1): never a spell, and never a mana ability, which does not use the
+    /// stack (CR 605.3b).
+    StackAbility(StackAbility),
+    /// The object is an ability on the stack whose source matches the filter
+    /// (CR 113.7): the source as it is now, or as it last existed once it has
+    /// left the zone it was in (CR 113.7a, 608.2h). A spell never matches.
+    AbilityOf(Box<Filter>),
+    /// The spell or ability has a player target (CR 115.1, 115.9b): any player, or one
+    /// that stands in the relation to the filter's "you".
+    HasTargetPlayer(Option<Relation>),
+    /// The spell or ability has one target: one instance of the word was answered, whatever
+    /// became of the target since (CR 115.9a).
+    SingleTarget,
+    /// Every target of the spell or ability is one same object or player (CR 115.9c): it
+    /// "targets only" what the filter beside this one describes.
+    OneSameTarget,
+}
+
+/// The sort of ability a [`Filter::StackAbility`] names (CR 113.3b, 113.3c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StackAbility {
+    /// Any ability.
+    Any,
+    /// An activated ability (CR 602.1), a loyalty ability among them (CR 606.1).
+    Activated,
+    /// A triggered ability (CR 603.1).
+    Triggered,
 }
 
 /// The permanents whose colours a [`Filter::SharesColourAmong`] reads.

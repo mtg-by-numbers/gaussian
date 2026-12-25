@@ -1,0 +1,62 @@
+# An ability on the stack is an illegal target for itself (CR 115.5). With no other ability on the
+# stack the ability that copies one cannot be activated (CR 601.2c, 602.2b); with one it can.
+# Real Oracle cards:
+# - Stand-in Engine (0bf299da-1854-4153-baea-3cee2eb01ee8): a legendary artifact, {2}, {T}: copy target activated or triggered ability you control.
+# - Stand-in Sparker (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a red 1/1 creature, {T}: 1 damage to any target.
+scenario a-real-ability-that-copies-abilities-is-not-its-own-target
+cites 115.5 601.2c
+source cr-rule 115.5
+seats 4
+format commander
+tag stack copy ability self oracle multiplayer
+def "Stand-in Engine" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+def "Stand-in Sparker" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 battlefield "Stand-in Engine" as @eng
+card p1 battlefield "Stand-in Sparker" as @spark
+await-ability @ping @spark
+await-ability @self @eng
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @eng 0
+
+[actions]
+p1 activate @spark target p2
+
+[expect]
+offered activate @eng 0
+live @ping
+
+[actions]
+p1 activate @eng
+
+[expect]
+offered target @ping
+not-offered target @self
+
+[actions]
+p1 choose target @ping
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38

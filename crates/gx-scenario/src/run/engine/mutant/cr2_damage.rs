@@ -38,14 +38,22 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ManaProducedNowhere, &["106.3"]),
     (M::EmptyManaProducesOne, &["106.5"]),
     (M::SpellAbilityDoesNothing, &["113.3a"]),
-    (M::ActivatedAbilityDoesNothing, &["113.3b"]),
-    (M::TriggeredAbilityDoesNothing, &["113.3c"]),
     (M::ManaAbilityUsesStack, &["113.4"]),
 ];
 
 /// This group's claim-scoped wrong engines: each fails only the one scenario
 /// that builds the tokens a fight pairs, not the other scenarios citing 701.14a.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ActivatedAbilityDoesNothing,
+        &["113.3b"],
+        &["what-each-ability-category-does"],
+    ),
+    (
+        M::TriggeredAbilityDoesNothing,
+        &["113.3c"],
+        &["what-each-ability-category-does"],
+    ),
     (
         M::FightEachNeverFights,
         &["701.14a"],

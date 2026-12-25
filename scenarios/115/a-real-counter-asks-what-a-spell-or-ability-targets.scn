@@ -1,0 +1,94 @@
+# The card counters a spell or ability that targets its controller or a creature its controller
+# controls. Each target is read as it is now (CR 115.9b): a spell at another player or at another
+# player's creature is not a legal target for the card (CR 115.1).
+# Real Oracle cards:
+# - Stand-in Flier (59c7496b-19a2-478b-b28f-6f153c2458ae): a flier, {U}, sacrifice it: counter target spell or ability that targets you or a creature you control.
+# - Stand-in Zapper (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
+# - Stand-in Sparker (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a red 1/1 creature, {T}: 1 damage to any target.
+# - Stand-in Bear (14c8f55d-d177-4c25-a931-ebeb9e6062a0): a 2/2 with no abilities.
+scenario a-real-counter-asks-what-a-spell-or-ability-targets
+cites 115.9b
+source cr-rule 115.9b
+seats 4
+format commander
+tag stack counter target oracle multiplayer
+def "Stand-in Flier" oracle 59c7496b-19a2-478b-b28f-6f153c2458ae
+def "Stand-in Zapper" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Sparker" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Flier" as @ward
+card p1 battlefield "Stand-in Bear" as @mine
+card p2 battlefield "Stand-in Bear" as @theirs
+card p2 battlefield "Stand-in Sparker" as @spark
+card p2 hand "Stand-in Zapper" as @atme
+card p2 hand "Stand-in Zapper" as @atmine
+card p2 hand "Stand-in Zapper" as @atp3
+card p2 hand "Stand-in Zapper" as @attheirs
+await-ability @ping @spark
+mana p1 {U}
+mana p2 {R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @atme target p1
+p2 cast @atmine target @mine
+p2 cast @atp3 target p3
+p2 cast @attheirs target @theirs
+p2 activate @spark target @mine
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+live @ping
+
+[actions]
+p1 activate @ward sacrifice @ward
+
+[expect]
+offered target @atme
+offered target @atmine
+offered target @ping
+not-offered target @atp3
+not-offered target @attheirs
+
+[actions]
+p1 choose target @atmine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @atmine graveyard
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @mine battlefield
+zone @theirs graveyard
+life p1 38
+life p3 38
