@@ -441,6 +441,11 @@ pub enum On {
     /// A player amasses (CR 701.47b, 603.2): an `Act` row of action `AMASSED`,
     /// `seat` the player. Appended.
     Amasses,
+    /// A creature exploits a creature (CR 702.110b, 603.2): an `Act` row of
+    /// action `EXPLOITED`, `a` the creature with exploit, `b` the creature
+    /// sacrificed and `seat` the controller of the exploit ability. It looks
+    /// back: a creature that exploits itself has exploited a creature. Appended.
+    Exploits,
 }
 
 impl On {
@@ -466,6 +471,8 @@ impl On {
                 | Self::DayNightChanges
                 // CR 603.10d: control-loss triggers look back to the prior controller.
                 | Self::ControlChange
+                // CR 702.110b: the exploiter may be the creature sacrificed.
+                | Self::Exploits
         )
     }
 
@@ -484,6 +491,7 @@ impl On {
                     | Self::PhasesOut
                     | Self::DayNightChanges
                     | Self::ControlChange
+                    | Self::Exploits
             )
     }
 }

@@ -1,0 +1,91 @@
+# Four seats. A real 2/2 suspects itself as it enters and makes a 2/2 token (Oracle id
+# 3d18cd9b-6013-48d7-9269-4787e7585a51). p1 casts it: it is suspected and p1's other creature
+# is not (CR 701.60a). It attacks on p1's next turn with menace: p3, who controls one
+# creature, may not block it. Before that, on p2's turn, it can't block and p1's other 2/2 can
+# (CR 701.60c).
+scenario a-real-creature-suspected-as-it-enters-has-menace-and-cant-block
+cites 701.60c
+source cr-rule 701.60c
+seats 4
+format commander
+tag oracle multiplayer keyword trigger block
+def "Pond Kin" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leaf Spirit" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Marked Thief" oracle 3d18cd9b-6013-48d7-9269-4787e7585a51
+
+[setup]
+card p1 hand "Marked Thief" as @x
+card p1 battlefield "Moss Bear" as @o
+card p2 battlefield "Leaf Spirit" as @a
+card p3 battlefield "Pond Kin" as @s
+mana p1 {3}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+not-suspected @x
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+suspected @x
+not-suspected @o
+has-keyword @x menace
+tokens p1 1 creature
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+offered block @o @a
+not-offered block @x @a
+
+[actions]
+p1 block done
+p1 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p3
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+not-offered block @s @x

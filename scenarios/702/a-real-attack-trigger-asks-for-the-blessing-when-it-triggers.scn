@@ -1,0 +1,54 @@
+# Four seats. A real 2/2 flyer with ascend has an attack trigger that gives it a +1/+1
+# counter, with an intervening "if" for the blessing (Oracle id
+# f8bf5df2-b783-4796-b2c6-eb4dd4167d62). p1 has the blessing and p2 has the same creature
+# without it. p1's attack triggers and the counter is put; p2's attack a turn later triggers
+# nothing (CR 702.131, 603.4).
+scenario a-real-attack-trigger-asks-for-the-blessing-when-it-triggers
+cites 702.131 603.4
+source cr-rule 702.131
+seats 4
+format commander
+tag oracle multiplayer keyword status trigger combat
+def "Quiet Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Sky Lion" oracle f8bf5df2-b783-4796-b2c6-eb4dd4167d62
+
+[setup]
+card p1 battlefield "Sky Lion" as @x
+card p2 battlefield "Sky Lion" as @y
+card p1 battlefield "Quiet Wood" x 9
+card p2 battlefield "Quiet Wood" x 4
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p3
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @x +1/+1 1
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @y p3
+[expect]
+count p2 stack 0
+counter @y +1/+1 0

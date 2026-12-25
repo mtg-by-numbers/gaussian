@@ -179,10 +179,15 @@ impl Subtypes {
     }
 
     /// The class byte of a mana rider (CR 106.6): `0x80 | row`, one row for each
-    /// distinct [`RiderKey`]; past 128 refuses `compile:mana riders`.
+    /// distinct [`RiderKey`]; past 126 refuses `compile:mana riders`.
     pub fn rider_class(&self, key: &RiderKey) -> Result<u8, Refusal> {
-        if matches!(key, RiderKey::Persist(_)) {
-            return Ok(gx_prog::mana_rider::PERSIST_CLASS);
+        if let RiderKey::Persist(d) = key {
+            return Ok(match d {
+                gx_ir::continuous::Duration::EndOfCombat => {
+                    gx_prog::mana_rider::PERSIST_COMBAT_CLASS
+                }
+                _ => gx_prog::mana_rider::PERSIST_CLASS,
+            });
         }
         let mut list = self.riders.borrow_mut();
         let k = list.iter().position(|x| x == key).unwrap_or_else(|| {
@@ -191,8 +196,8 @@ impl Subtypes {
         });
         u8::try_from(k)
             .ok()
-            // Row 127 is the persisting unit's (`RiderKey::Persist`).
-            .filter(|&k| k < gx_prog::mana_rider::PERSIST_ROW)
+            // Rows 126 and 127 are the persisting units' (`RiderKey::Persist`).
+            .filter(|&k| k < gx_prog::mana_rider::PERSIST_COMBAT_ROW)
             .map(gx_prog::mana_rider::class)
             .ok_or_else(|| "compile:mana riders".to_owned())
     }

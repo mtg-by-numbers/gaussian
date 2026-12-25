@@ -165,12 +165,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ClashMovesEarly, &["701.30c"]),
     (M::ProliferateOnlyOneKind, &["701.34"]),
     (M::ProliferateUnchosenToo, &["701.34", "701.34a"]),
-    (M::BolsterWrongCreature, &["701.39", "701.39a"]),
-    (M::BolsterWrongCreature, &["701.39a"]),
     (M::SupportSkipsOne, &["701.41", "701.41a"]),
     (M::SupportSkipsOne, &["701.41a"]),
-    (M::AdaptAlways, &["701.46", "701.46a"]),
-    (M::AdaptAlways, &["701.46a"]),
     (M::ConniveCountsLand, &["701.50", "701.50a"]),
     (M::EchoAskedNotRecorded, &["702.30", "702.30a"]),
 ];
@@ -178,6 +174,10 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The hook is on the stand-in's routine; a real card's is compiled.
+    (M::AdaptAlways, &["701.46", "701.46a"], &["adapt-adds-counters-only-with-none"]),
+    // The hook is on the stand-in's routine; a real card's is compiled.
+    (M::BolsterWrongCreature, &["701.39", "701.39a"], &["bolster-counters-go-on-the-least-toughness-creature"]),
     // The hooks rewrite only the hand-written clash routine; a real clash
     // card's routine is compiled (`cr_compile_keyword_act` `ClashEveryPlayer`).
     (

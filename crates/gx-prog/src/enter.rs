@@ -103,6 +103,11 @@ pub const DESIGNATE_EXPLORED: u8 = 22;
 /// engine stages `Act(AMASSED)`.
 pub const DESIGNATE_AMASSED: u8 = 23;
 
+/// `DESIGNATE obj, DESIGNATE_EXPLOITED, seat`: the resolving ability's source
+/// exploited `obj`, the creature `seat` sacrifices in the same batch (CR
+/// 702.110b); the engine stages `Act(EXPLOITED)`.
+pub const DESIGNATE_EXPLOITED: u8 = 25;
+
 /// The bits of [`Entry::flags`].
 pub mod flags {
     /// It enters tapped (CR 614.1d).

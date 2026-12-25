@@ -466,6 +466,9 @@ impl Exec<'_> {
             prop::SEAT_BIT => s.map(|i| 1 << i),
             prop::LIFE => s.and_then(|i| g.regions().seats.get(i).map(|x| x.life as u32)),
             prop::MONARCH => Self::monarch_of(g, v),
+            prop::CITYS_BLESSING => {
+                s.map(|i| u32::from(crate::trigger::cond::blessed_row(g, i as u8)))
+            }
             prop::ATTACKED_THIS_TURN => {
                 s.map(|i| u32::from(crate::trigger::cond::attacked_this_turn(g, i as u8)))
             }

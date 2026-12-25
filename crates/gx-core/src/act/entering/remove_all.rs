@@ -346,7 +346,7 @@ fn active_source<'a, B: ?Sized>(
         return None;
     }
     let you = src_ch.controller();
-    if e.reserve == u16::from(static_cond::CITYS_BLESSING) {
+    if e.reserve as u8 == static_cond::CITYS_BLESSING {
         let bit = 1u8 << designation::CITYS_BLESSING;
         if r.seats
             .get(usize::from(you))

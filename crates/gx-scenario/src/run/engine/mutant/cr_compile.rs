@@ -300,9 +300,15 @@ impl super::Mutation {
             Self::ThisWaySet(m) => Some(super::this_way_set::toggle(m)),
             Self::CardSetColours(m) => Some(super::card_set_colours::toggle(m)),
             Self::Empower(m) => Some(super::empower::toggle(m)),
+            Self::AdaptBolster(m) => Some(super::adapt_bolster::toggle(m)),
+            Self::AscendExploit(m) => Some(super::ascend_exploit::toggle(m)),
+            Self::Firebending(m) => Some(super::firebending::toggle(m)),
+            Self::Sunburst(m) => Some(super::sunburst::toggle(m)),
+            Self::CrCompileSuspect(m) => Some(super::cr_compile_suspect::toggle(m)),
             Self::RevealUntil(m) => Some(super::reveal_until::toggle(m)),
             Self::EarlierReads(m) => Some(super::earlier_reads::toggle(m)),
             Self::LookPlaces(m) => Some(super::look_places::toggle(m)),
+            Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }

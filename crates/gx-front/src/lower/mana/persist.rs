@@ -12,15 +12,18 @@ use gx_ir::continuous::Duration;
 use gx_ir::effect::Effect;
 
 /// The lowering of the `AddMana` arguments `a` when their restriction is exactly `Persists`, else
-/// `None`. Only "until end of turn" lowers; another duration refuses `shape:mana persists duration`.
+/// `None`. Only "until end of turn" and "until end of combat" lower; another duration refuses
+/// `shape:mana persists duration`.
 pub(super) fn lower(a: &Value) -> Option<Result<Effect, Refusal>> {
     let d = a.get("restriction")?.get("Persists")?;
     if a.get("restriction")?.obj()?.len() != 1 {
         return None;
     }
-    if d.str() != Some("EndOfTurn") {
-        return Some(Err(shape("mana persists duration")));
-    }
+    let until = match d.str() {
+        Some("EndOfTurn") => Duration::EndOfTurn,
+        Some("EndOfCombat") => Duration::EndOfCombat,
+        _ => return Some(Err(shape("mana persists duration"))),
+    };
     let Value::Obj(fields) = a else { return None };
     let plain = Value::Obj(
         fields
@@ -31,5 +34,5 @@ pub(super) fn lower(a: &Value) -> Option<Result<Effect, Refusal>> {
             })
             .collect(),
     );
-    Some(super::add_mana(&plain).map(|e| Effect::AddManaPersists(Box::new(e), Duration::EndOfTurn)))
+    Some(super::add_mana(&plain).map(|e| Effect::AddManaPersists(Box::new(e), until)))
 }

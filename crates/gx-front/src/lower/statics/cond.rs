@@ -37,6 +37,10 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         Some("PlayerState") if crate::lower::lanes::m1_l17::is_max_speed_you(a) => {
             Ok(StaticCond::MaxSpeed)
         }
+        // CR 702.131d: "as long as you have the city's blessing".
+        Some("PlayerState") if crate::lower::lanes::m1_l17::is_blessed_you(a) => {
+            Ok(StaticCond::CitysBlessing)
+        }
         // CR 700.13, 700.11, 611.3a, 500.4: a crime or a descent this turn.
         Some("PlayerState") => turn_tally(a).ok_or_else(refuse),
         // CR 122.1f, 611.3a: an opponent has N or more poison counters
@@ -127,6 +131,11 @@ fn negation(inner: &Value, s: &StaticAbility) -> Option<StaticCond> {
         | StaticCond::DevotionAtLeast(..)
         | StaticCond::TurnHistory(..)
         | StaticCond::SourceMatches(_)) => Some(StaticCond::Not(Box::new(c))),
+        // CR 508.1c, 509.1b, 702.131d: "unless you have the city's blessing", on
+        // attack and block rules alone.
+        c @ StaticCond::CitysBlessing if s.changes.iter().all(|x| matches!(x, Change::Rule(_))) => {
+            Some(StaticCond::Not(Box::new(c)))
+        }
         _ => None,
     }
 }
