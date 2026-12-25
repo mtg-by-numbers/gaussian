@@ -1,0 +1,54 @@
+# A spell costs {3}{B}{R} and 3 life (Oracle id a9e33138-e1c0-4b69-b868-1ce8493c073d). p1 has
+# {B}{R}{G}{G} and 4 life, and a land that adds {C}{C} and deals 2 damage to them (Oracle id
+# 23467047-6dba-4498-b783-1ebc4f74b8c2). With 2 life left the cost cannot be paid (CR 118.3, 119.4):
+# the cast and the mana are taken back (CR 601.2h, 734.1), and p1 is not asked before that which
+# mana is spent. With 2 life more it can be paid, and p1 is asked which five of the six are spent.
+scenario a-cast-whose-life-the-mana-took-is-taken-back-at-once
+cites 601.2h 118.3
+source cr-rule 601.2h
+seats 2
+format duel
+tag cast mana life oracle
+def "Smoke Vent" oracle a9e33138-e1c0-4b69-b868-1ce8493c073d
+def "Harsh Land" oracle 23467047-6dba-4498-b783-1ebc4f74b8c2
+def "Bear" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 hand "Smoke Vent" as @spell
+card p1 battlefield "Harsh Land" as @land
+card p2 battlefield "Bear" as @bear
+card p2 battlefield "Harsh Land" as @other
+mana p1 {B}{R}{G}{G}
+life p1 4
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @bear target @other
+p1 activate @land ability 0
+
+[expect]
+decision p1 priority
+zone @spell hand
+pool p1 4
+life p1 4
+untapped @land
+
+[actions]
+p1 op GAIN_LIFE p1 2
+p1 cast @spell target @bear target @other
+p1 activate @land ability 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+stack 1
+pool p1 1
+life p1 1
+tapped @land

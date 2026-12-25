@@ -36,6 +36,9 @@ use super::{ADDL_AT, CURSOR, FLAGS, SEAT, abandon, ask, flag, obj, stage};
 use crate::act::Acted;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
+mod rest;
+pub(super) use rest::rest_payable;
+
 /// Pre-approved additive reserve byte in `CastFrame` (D-ARCH1 rule 6): `0` =
 /// none; `slot + 1` = a tap awaiting a suspended `EventKind::Tap` replacement.
 /// The mana window's convoke taps (bit 0) and stuck answer (bit 7) share the
@@ -145,21 +148,29 @@ pub(in crate::control) fn owed_life<
     if f.kind != FrameKind::Cast || f.pc != stage::MANA {
         return 0;
     }
-    let symbols = if cx.env.flex_pips {
-        u32::from(super::flex::owed_life(cx, f))
-    } else {
-        0
-    };
-    let life = symbols.saturating_add(if cx.env.has_casting {
-        leg_life(cx, f)
-    } else {
-        0
-    });
+    let life = life_left(cx, f);
     // Engine point (CR 119.4, 601.2h): wrong, a mana ability may take any life there is.
     if life != 0 && gx_state::mutant::on("cast-life-not-kept") {
         return 0;
     }
     life
+}
+
+/// [`owed_life`] for a frame known to be a cast that has not paid yet.
+pub(super) fn life_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u32 {
+    let symbols = if cx.env.flex_pips {
+        u32::from(super::flex::owed_life(cx, f))
+    } else {
+        0
+    };
+    symbols.saturating_add(if cx.env.has_casting {
+        leg_life(cx, f)
+    } else {
+        0
+    })
 }
 
 /// The life parts of [`owed_life`] that are cost legs. Only a face with one in its

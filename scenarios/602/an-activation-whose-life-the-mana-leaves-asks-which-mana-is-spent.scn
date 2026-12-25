@@ -1,0 +1,38 @@
+# An ability costs {2} and 2 life (Oracle id a5e3ca74-ec33-4679-9366-8b1a45048783). p1 has {B} and
+# 5 life, and a land that adds {C}{C} and deals 2 damage to them (Oracle id
+# 23467047-6dba-4498-b783-1ebc4f74b8c2). The 3 life left pay the cost, so p1 is asked which two of
+# the three mana are spent (CR 118.3a, 602.2b).
+scenario an-activation-whose-life-the-mana-leaves-asks-which-mana-is-spent
+cites 602.2b 118.3a
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate mana life oracle
+def "Life Book" oracle a5e3ca74-ec33-4679-9366-8b1a45048783
+def "Harsh Land" oracle 23467047-6dba-4498-b783-1ebc4f74b8c2
+
+[setup]
+card p1 battlefield "Life Book" as @book
+card p1 battlefield "Harsh Land" as @land
+mana p1 {B}
+life p1 5
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @book ability 0
+p1 activate @land ability 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+stack 1
+pool p1 1
+life p1 1
+tapped @land

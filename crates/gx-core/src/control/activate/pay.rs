@@ -18,6 +18,8 @@ use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{PLAN, stage};
 use crate::{act, mana};
 
+mod rest;
+
 /// Whether the permanent in `slot` can pay a `{T}` cost: untapped (602.5a),
 /// and a creature not summoning sick unless it has haste (302.6, 702.10c).
 /// Reads the current `chars` view; callers pull `chars` first.
@@ -153,7 +155,7 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     src: ObjRef,
     ab: &Ability<'_>,
 ) -> Result<Option<Flow>, StepError> {
-    if asks(cx, f, src, ab)? {
+    if asks(cx, f, (seat, src), ab)? {
         return Ok(Some(Flow::Decide(super::super::Ask {
             seat,
             answerer: seat,
@@ -173,7 +175,7 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    src: ObjRef,
+    (seat, src): (u8, ObjRef),
     ab: &Ability<'_>,
 ) -> Result<bool, StepError> {
     if !spend::asks(cx, f)? {
@@ -183,7 +185,10 @@ fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if ab.tap && !can_tap(cx, src.slot) {
         return Ok(false);
     }
-    Ok(!super::costs::needs_source(ab) || !super::costs::gone(cx, src))
+    if super::costs::needs_source(ab) && super::costs::gone(cx, src) {
+        return Ok(false);
+    }
+    Ok(rest::payable(cx, f, (seat, src.slot), ab))
 }
 
 /// The units the engine's own rule takes for the mana ability in frame `f` inside a payment
