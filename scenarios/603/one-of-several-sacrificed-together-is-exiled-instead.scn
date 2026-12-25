@@ -1,0 +1,38 @@
+# One cost sacrifices X creatures, X being three. One of them has a finality counter and is exiled instead
+# (CR 122.1h); the cost is paid all the same (CR 118.11). The watcher among them sees itself and the third
+# die in that one event, and not the exiled one (CR 603.10a): two triggers.
+scenario one-of-several-sacrificed-together-is-exiled-instead
+cites 603.6c 118.11
+source cr-rule 603.6c
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 9bcaf141-1f1f-491f-aced-13dc093b9e2c
+def "Card B" oracle 26e549c0-a08b-475b-9138-6dde175cdf55
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @p
+card p1 battlefield "Card C" as @a counter finality 1
+card p1 battlefield "Card C" as @b
+card p2 battlefield "Card C" as @t1
+card p2 battlefield "Card C" as @t2
+card p2 battlefield "Card C" as @t3
+card p1 hand "Card B" as @k
+mana p1 {4}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k x 3 target @t1 target @t2 target @t3
+p1 choose @p
+p1 choose @a
+p1 choose @b
+[expect]
+zone @p graveyard
+zone @a exile
+zone @b graveyard
+events TriggerPend 2
+decision p1 trigger-order

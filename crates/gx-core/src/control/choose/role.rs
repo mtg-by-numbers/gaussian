@@ -117,6 +117,7 @@ fn choose_role(
     match (ck & 0x0f, dest.map(|d| d.kind)) {
         (kind::PAY, _) => PickRole::Pay,
         (kind::OPTION, _) if option::is_pay_x(frames, used, f.at) => PickRole::Pay,
+        (kind::OBJECT, _) if super::several::paid_by(frames, used, f).is_some() => PickRole::Pay,
         (kind::PERMANENT, _) => PickRole::Lose,
         (kind::HAND, Some(FrameKind::Game)) => PickRole::Bottom,
         (kind::HAND, Some(FrameKind::Resolve | FrameKind::Step)) => PickRole::Lose,

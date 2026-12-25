@@ -26,7 +26,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
-use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
@@ -395,6 +395,10 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if count(cx, o, seat, &l)? < owes - picked {
         return abandon(cx, f);
     }
+    // CR 603.2c, 603.10a: the objects of one part are picked first and move together.
+    if picked == 0 && super::several::open(cx, f, (o, seat), &l)? {
+        return Ok(Flow::Continue);
+    }
     Ok(ask(seat))
 }
 
@@ -567,35 +571,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     cx.set(f.at as usize + PENDING, 1, u64::from(si) + 1)?;
     let food = super::forage_leg::is_food(cx, &full, obj);
-    let (owner, n) = {
-        let r = cx.g.regions();
-        (r.slots.get(si as usize).map_or(0, |s| s.owner()), r.n)
-    };
-    let ev = match l.kind {
-        // CR 701.21a, 701.9a: sacrifice or discard moves to owner's graveyard.
-        leg::SACRIFICE | leg::DISCARD => {
-            let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
-            let cause = if l.kind == leg::DISCARD {
-                Cause::Discard
-            } else {
-                Cause::Sacrifice
-            };
-            Event::zone_move(0, obj.to_u32(), to, cause)
-        }
-        // CR 118.3, 400.3: bounce permanent or return graveyard card to owner's hand.
-        leg::MOVE | spell_legs::RETURN_FROM_GRAVEYARD => {
-            let to = pack_dest(zone::hand(usize::from(owner)), Pos::Top);
-            Event::zone_move(0, obj.to_u32(), to, Cause::Cost)
-        }
-        // CR 118.3, 406.2: exile permanent or card from hand or graveyard.
-        leg::MOVE_EXILE | spell_legs::EXILE_FROM_HAND | spell_legs::EXILE_FROM_GRAVEYARD => {
-            let to = pack_dest(zone::exile(n), Pos::Top);
-            Event::zone_move(0, obj.to_u32(), to, Cause::Exile)
-        }
-        spell_legs::BLIGHT => super::blight_leg::event(&l, obj),
-        spell_legs::FORAGE => super::forage_leg::event(cx, obj, owner),
-        _ => Event::tap(0, obj.to_u32()),
-    };
+    let ev = super::several::row(cx, &l, obj);
     super::paid_cost::record(cx, o, seat, &l, usize::from(si))?;
     let acted = super::super::step::act_cost(cx, ev)
         .map_err(|e| super::super::replace::step_error(e, f))?;

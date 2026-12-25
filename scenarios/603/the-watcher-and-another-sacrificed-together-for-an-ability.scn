@@ -1,0 +1,35 @@
+# An ability's cost sacrifices two creatures. They leave together, so the one that watches sees itself and
+# the other (CR 603.10a, 602.2b): two triggers.
+scenario the-watcher-and-another-sacrificed-together-for-an-ability
+cites 603.6c 118.3
+source cr-rule 603.6c
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 9bcaf141-1f1f-491f-aced-13dc093b9e2c
+def "Card B" oracle 496ab82e-24a9-4a74-ba4b-992c7309b44a
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @p
+card p1 battlefield "Card B" as @w
+card p1 battlefield "Card C" as @a
+card p1 graveyard "Card C" as @g
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w target @g
+p1 choose @p
+[expect]
+zone @p battlefield
+events TriggerPend 0
+[actions]
+p1 choose @a
+[expect]
+zone @p graveyard
+zone @a graveyard
+events TriggerPend 2
+decision p1 trigger-order

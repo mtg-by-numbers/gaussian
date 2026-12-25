@@ -1475,7 +1475,8 @@ back (734). The frame's `part` byte is the progress (leg in bits 0 to 3,
 objects chosen in bits 4 to 7). Pay life checks the total first (119.4);
 "sacrifice this" moves the source at once (701.21a); a chosen sacrifice or
 discard poses one `Choose` decision of the activator per object, listing
-candidates as slot + 16 ascending, and pays each answer through `act`.
+candidates as slot + 16 ascending, and pays through `act`: one object at its
+answer, several together after the last ("Several objects of one cost part").
 A leg that taps creatures for their total power (crew, saddle: CR 702.122a,
 702.171a, 601.2h) is one pick list, as delve's is: the cost stage pushes an
 `OBJECT` `Choose` frame over the `Activate` frame (`activate::costs::power`)
@@ -1508,6 +1509,31 @@ the ability is proposed it no longer needs its source (113.7a), so a
 sacrificed source does not abandon the activation. A mana ability with a
 leg is not counted by the `potential` scan. Cost: an ability with no leg
 pays one length compare when listed.
+
+#### Several objects of one cost part
+
+A part that moves two objects or more ("sacrifice two creatures", "discard two cards", "exile three
+other cards from your graveyard") moves them in one batch through `act`, in the
+cost of a spell, of an ability and of a payment made as an ability resolves (CR 601.2h, 602.2b,
+118.12). So a trigger that counts events sees one (603.2c), and permanents that leave together see
+each other leave (603.10a); a replacement still takes each object on its own (614.6).
+
+The part is one pick list, as crew's is: the cost stage pushes an `OBJECT` `Choose` frame over the
+`Cast` or `Activate` frame that pays (`control::choose::several`), its candidates marked once. The
+decisions are the ones it posed before, one per object with the same codes, but a pick moves nothing;
+the last pick hands all of them to `cast::several` or `activate::costs::several`, which records what
+the effect reads of them (400.7j, 608.2h) and moves them. The frame's `reg` byte, which names a
+register only over a `Resolve` frame, is 1 on this list and 0 on the others over the same two frames
+(delve, convoke, crew); `several::paid_by` tells a reader which payment a list belongs to.
+
+The objects of a batch go in ascending slot order, as those of any other batch do, not in the order of
+the picks. Still one at a time: a forage (701.61a), evidence (701.59a), a discard at random (701.9b), a
+part that taps or untaps, one that puts or takes counters, and
+`spell_legs::PUT_FROM_HAND_TOP`, whose picks are the order of the cards.
+
+A save made between two picks by an engine that moved each object at its pick holds no list and has
+the picks counted in the frame that pays (`cursor`, or `part` bits 4 to 7). The list opens at the
+first pick only, so such a payment is finished as it was begun.
 
 #### Target-dependent costs
 

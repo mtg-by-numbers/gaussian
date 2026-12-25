@@ -54,6 +54,16 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     o: ObjRef,
     exile: bool,
 ) -> Result<(), StepError> {
+    let ev = move_row(cx, o, exile);
+    emit(cx, f, &ev).map(|_| ())
+}
+
+/// The move of `o` that [`pay`] makes.
+pub(super) fn move_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    exile: bool,
+) -> Event {
     let (owner, n) = {
         let r = cx.g.regions();
         (
@@ -66,12 +76,7 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     } else {
         (zone::hand(usize::from(owner)), Cause::Cost)
     };
-    emit(
-        cx,
-        f,
-        &Event::zone_move(0, o.to_u32(), pack_dest(to, Pos::Top), cause),
-    )
-    .map(|_| ())
+    Event::zone_move(0, o.to_u32(), pack_dest(to, Pos::Top), cause)
 }
 
 /// The sacrifice of the object `obj` as a `ZoneMove`; the graveyard it names
@@ -125,10 +130,21 @@ pub(super) fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     f: FrameRef,
     o: ObjRef,
 ) -> Result<bool, StepError> {
+    match sacrifice_row(cx, o) {
+        Some(ev) => emit(cx, f, &ev),
+        None => Ok(true),
+    }
+}
+
+/// The move [`sacrifice`] makes of `o`; `None` in a wrong engine that moves nothing.
+pub(super) fn sacrifice_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> Option<Event> {
     // Engine point (CR 118.10): a sacrificed object stays on the battlefield
     // so the same payment can pay a second cost.
     if gx_state::mutant::on("sacrifice-cost-leaves-object") {
-        return Ok(true);
+        return None;
     }
     // Engine point (CR 701.21a, 700.4, 111.7): wrong, a token sacrificed to pay
     // a cost ceases to exist on the spot, never put into a graveyard, so no
@@ -138,7 +154,7 @@ pub(super) fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             .is_some_and(|s| s.status & zone::status::TOKEN != 0)
     {
         let gone = pack_dest(zone::NONE, Pos::Top);
-        return emit(cx, f, &Event::zone_move(0, o.to_u32(), gone, Cause::Cease));
+        return Some(Event::zone_move(0, o.to_u32(), gone, Cause::Cease));
     }
     let seat = if gx_state::mutant::on("sacrifice-cost-to-controller") {
         // Engine point (CR 701.21a): a sacrificed permanent goes to its
@@ -158,11 +174,7 @@ pub(super) fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         zone::graveyard(usize::from(seat))
     };
     let to = pack_dest(to, Pos::Top);
-    emit(
-        cx,
-        f,
-        &Event::zone_move(0, o.to_u32(), to, Cause::Sacrifice),
-    )
+    Some(Event::zone_move(0, o.to_u32(), to, Cause::Sacrifice))
 }
 
 /// Pays a chosen move leg (`leg::MOVE`, `leg::MOVE_EXILE`,
@@ -178,17 +190,25 @@ pub(super) fn pay_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     if kind == spell_legs::PUT_FROM_HAND_TOP {
         return pay_library_top(cx, f, o).map(|()| true);
     }
-    let exile = match kind {
-        leg::MOVE => false,
-        leg::MOVE_EXILE
-        | spell_legs::EXILE_FROM_GRAVEYARD
-        | spell_legs::EXILE_FROM_HAND
-        | spell_legs::CRAFT_EXILE => true,
-        spell_legs::RETURN_FROM_GRAVEYARD => gx_state::mutant::on("yard-return-to-exile"),
-        _ => return Ok(false),
+    let Some(exile) = exiles(kind) else {
+        return Ok(false);
     };
     pay(cx, f, o, exile)?;
     Ok(true)
+}
+
+/// Whether a chosen leg of `kind` exiles what it takes (`false`: it goes to its owner's hand);
+/// `None` for a leg that does neither.
+pub(super) fn exiles(kind: u8) -> Option<bool> {
+    match kind {
+        leg::MOVE => Some(false),
+        leg::MOVE_EXILE
+        | spell_legs::EXILE_FROM_GRAVEYARD
+        | spell_legs::EXILE_FROM_HAND
+        | spell_legs::CRAFT_EXILE => Some(true),
+        spell_legs::RETURN_FROM_GRAVEYARD => Some(gx_state::mutant::on("yard-return-to-exile")),
+        _ => None,
+    }
 }
 
 /// CR 118.3, 400.3, 602.2b: puts `o` from hand onto the top of its owner's library.

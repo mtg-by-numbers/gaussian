@@ -6,7 +6,8 @@ use super::{Answer, Kind};
 use crate::dsl::{Action, Arg};
 use crate::run::Refusal;
 use crate::run::engine::{CoreEngine, Either, Game, Layout, refused};
-use gx_core::control::{DecisionKind, FrameKind, Topic, activate, cast, frame_at};
+use gx_core::control::choose::several;
+use gx_core::control::{DecisionKind, FrameKind, FrameRef, Topic, activate, cast, frame_at};
 use gx_core::legal::{class, code};
 use gx_prog::casting::{self, flag as cflag};
 use gx_prog::spell::{Leg, leg};
@@ -32,6 +33,13 @@ const JUMP_START_CAST_AS: u8 = 24;
 const ESCAPE_CAST_AS: u8 = 25;
 type CostPick<'a> = (&'a str, u32);
 type PendingCast = (u16, u8, u8, u8, u16);
+
+/// The frame at `at`, or the cast or activation it pays when it is the pick list of one of its
+/// cost parts, which lies over it (CR 601.2h).
+pub(super) fn paying(frames: &[u8], used: u16, at: u16) -> Option<FrameRef> {
+    let f = frame_at(frames, used, at)?;
+    several::paid_by(frames, used, f).or(Some(f))
+}
 
 /// Whether `a` carries any `sacrifice`, `discard`, `exile` or `cost-mana` arg.
 pub(in crate::run::engine) fn has_costs(a: &Action) -> bool {
@@ -335,7 +343,7 @@ impl<G: Layout> Game<G> {
             return Ok(None);
         };
         let r = self.g.regions();
-        let f = frame_at(r.frames, r.control.used, dec.frame)
+        let f = paying(r.frames, r.control.used, dec.frame)
             .filter(|f| f.kind == FrameKind::Cast && f.pc == pc);
         Ok(f.and_then(|f| {
             let at = usize::from(f.at);
@@ -454,7 +462,7 @@ impl<G: Layout> Game<G> {
             return Ok(false);
         };
         let r = self.g.regions();
-        let Some(f) = frame_at(r.frames, r.control.used, dec.frame) else {
+        let Some(f) = paying(r.frames, r.control.used, dec.frame) else {
             return Ok(false);
         };
         Ok(match (f.kind, f.pc) {

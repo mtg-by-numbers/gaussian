@@ -373,7 +373,7 @@ const fn exiles(k: u8) -> bool {
 }
 
 /// Whether leg kind `k` pays by sacrificing the chosen permanent (CR 701.21a).
-const fn sacrifices(k: u8) -> bool {
+pub(super) const fn sacrifices(k: u8) -> bool {
     matches!(k, leg::SACRIFICE | leg::SACRIFICE_OTHER)
 }
 

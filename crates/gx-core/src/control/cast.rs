@@ -82,6 +82,7 @@ pub(super) mod question;
 mod required_cost;
 pub(crate) mod reserve;
 pub(crate) mod run;
+pub(in crate::control) mod several;
 pub(crate) mod splice;
 mod splice_legs;
 pub(crate) mod suspend;

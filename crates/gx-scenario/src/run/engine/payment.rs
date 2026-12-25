@@ -569,6 +569,7 @@ impl<G: Layout> Game<G> {
         let cast_like = ctl::frame_at(r.frames, r.control.used, dec.frame).is_some_and(|f| {
             matches!(f.kind, FrameKind::Cast | FrameKind::Activate)
                 || ctl::activate::progress(r.frames, r.control.used, f).is_some()
+                || ctl::choose::several::paid_by(r.frames, r.control.used, f).is_some()
         });
         let want = match dec.topic {
             Topic::YesNo => code(class::CHOOSE, 0),
