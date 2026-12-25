@@ -2,8 +2,8 @@
 # prevented: Card B (Oracle id f637d525-2f29-488a-9269-8e5aa377fbb7) of p2 deals its two damage
 # to p1, who has still drawn a card.
 scenario a-real-spell-that-prevents-the-next-zero-damage-prevents-none
-cites 615.7
-source cr-rule 615.7
+cites 608.2h
+source cr-rule 608.2h
 seats 2
 format duel
 tag prevention damage oracle
