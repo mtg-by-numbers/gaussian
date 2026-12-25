@@ -141,7 +141,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CommonColourUnread,
         &["105.2"],
-        &["a-real-bounce-spell-takes-a-permanent-of-the-most-common-colour"],
+        &[
+            "a-real-bounce-spell-takes-a-permanent-of-the-most-common-colour",
+            "a-real-cast-trigger-passes-over-a-spell-that-shares-a-colour",
+        ],
     ),
     (
         M::CommonColourTieFirst,

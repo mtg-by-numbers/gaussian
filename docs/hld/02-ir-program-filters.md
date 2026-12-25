@@ -366,6 +366,7 @@ compare. Three readings of the design above:
   (`value` 2). The candidate's five colour bits meet `FilterCx::common_colours`, which
   `gx-core::filter_cx::common_colour` fills by one pass over the battlefield (a
   phased-out permanent is skipped; colourless is no colour). `NE` is the negated form.
+  A trigger's subject reads the same set as its event happens (`gx-core::trigger::program`).
   Any other set refuses at the front end.
 - **Keyword family** (`Filter::HasFamily`, `atom::FAMILY`; CR 702.51a): "that has
   convoke". A family with a signature bit is that bit: decayed is

@@ -340,10 +340,12 @@ pub(super) fn tally<G: EmitStore + ?Sized>(
     cx: &FilterCx,
     power: bool,
 ) -> i32 {
-    // CR 701.42b: a name test reads the source's meld partner through the program.
+    // CR 701.42b: a name test reads the source's meld partner through the program; a colour test
+    // reads the colours of the set it names (CR 105.2).
     let fixed;
-    let cx = if f.reads_meld_partner() || f.reads_source_name() {
+    let cx = if crate::filter_cx::reads_a_fill(f) {
         fixed = FilterCx {
+            common_colours: crate::filter_cx::common_colour::fill(g, v, f, cx.controller),
             meld_name: crate::filter_cx::meld_name(g, prog, f, cx.source),
             source_name: crate::filter_cx::source_name(g, v, prog, f, cx.source, 0),
             ..*cx

@@ -11,7 +11,7 @@ use gx_view::sba_cand::ty;
 /// 0 when `f` reads none or the set has no colour (colourless is no colour, CR 105.1). A
 /// phased-out permanent is not counted (CR 702.26b). Test-only wrong engines: the colours are not
 /// read; a tie keeps only the first colour (the lowest bit).
-pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
+pub(crate) fn fill<G: gx_state::event::EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     f: &Filter,

@@ -19,7 +19,7 @@ use gx_view::derive::Buffer;
 
 use crate::control::{Ctx, GameStore, StepError};
 
-mod common_colour;
+pub(crate) mod common_colour;
 mod event_ref;
 mod host;
 pub(crate) mod read;
@@ -83,6 +83,12 @@ pub(crate) fn source_name<G: gx_state::event::EmitStore + ?Sized>(
     crate::act::lki::held_source_lki(g, source)
         .or_else(|| crate::act::pending_source_lki(g, source))
         .map_or(0, |e| e.name)
+}
+
+/// Whether `f` reads a name or a set's colours that a count's context must hold
+/// (CR 701.42b, 105.2).
+pub(crate) fn reads_a_fill(f: &Filter) -> bool {
+    f.reads_meld_partner() || f.reads_source_name() || f.common_colour_set().is_some()
 }
 
 /// Fills `cx.meld_name` and `cx.source_name` for filter `f` (CR 701.42b, 201.2a, 201.5).

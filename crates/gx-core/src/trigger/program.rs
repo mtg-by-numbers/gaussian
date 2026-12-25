@@ -544,6 +544,8 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             mark: crate::target::mark_of(g, &t.filter, e.source),
             protector: crate::chosen::protector_cx(g, &t.filter, e.source),
             source_name: crate::filter_cx::source_name(g, &v, prog, &t.filter, e.source, 0),
+            // CR 105.2: the colours of the set the filter names, as the event happens.
+            common_colours: crate::filter_cx::common_colour::fill(g, &v, &t.filter, ctl),
             ..FilterCx::default()
         };
         // CR 607.2: the ability's source's own choice, read only for an atom
