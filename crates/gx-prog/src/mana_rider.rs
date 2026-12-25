@@ -26,12 +26,24 @@ pub const SHARES_COMMANDER_TYPE: u8 = 2;
 pub const MANA_VALUE_AT_LEAST: u8 = 3;
 
 /// [`Row::test`]: a unit that counts no spell: mana that does not empty as steps end until the
-/// cleanup step's end-of-turn stage ([`PERSIST_ROW`]; CR 106.4, 500.5, 514.2).
+/// cleanup step's end-of-turn stage ([`PERSIST_ROW`]; CR 106.4, 500.5, 514.2), or until the
+/// combat phase ends ([`PERSIST_COMBAT_ROW`]; CR 511.3, 702.189a).
 pub const PERSISTS: u8 = 4;
-/// The row of the persisting unit ([`Row::arg`] 1: until end of turn; 2 is kept for end of combat).
+/// The row of the unit that persists until end of turn ([`Row::arg`] 1).
 pub const PERSIST_ROW: u8 = 127;
+/// The row of the unit that persists until end of combat ([`Row::arg`] 2). The rows a program's
+/// riders number are those below it.
+pub const PERSIST_COMBAT_ROW: u8 = 126;
 /// The class byte of a persisting unit, `0x80 | 127`: it pays anything, like any rider class.
 pub const PERSIST_CLASS: u8 = class(PERSIST_ROW);
+/// The class byte of a unit that persists until end of combat, `0x80 | 126`.
+pub const PERSIST_COMBAT_CLASS: u8 = class(PERSIST_COMBAT_ROW);
+
+/// Whether class byte `c` names a unit that persists, until end of turn or of combat.
+#[inline]
+pub const fn persists(c: u8) -> bool {
+    c >= PERSIST_COMBAT_CLASS
+}
 
 /// [`Row::grant`]: no haste.
 pub const NO_GRANT: u8 = 0;
@@ -85,5 +97,6 @@ mod tests {
         assert!((0..128u8).all(|c| row_of(c).is_none()));
         assert!((0..ROWS as u8).all(|r| row_of(class(r)) == Some(r)));
         assert_eq!((class(0), class(127)), (0x80, 0xFF));
+        assert!((0..=255u8).all(|c| persists(c) == matches!(row_of(c), Some(126 | 127))));
     }
 }

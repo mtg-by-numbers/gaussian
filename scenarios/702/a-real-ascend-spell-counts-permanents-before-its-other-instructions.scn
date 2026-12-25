@@ -1,0 +1,54 @@
+# Four seats. A real sorcery has ascend and draws two cards, or three with the city's blessing
+# (Oracle id c0dda0d0-1fae-4777-ba86-9fe7990bf3a8). p1 casts it with nine permanents: the
+# spell on the stack is no permanent, so p1 gets nothing and draws two. Then a land makes ten:
+# the second one gives p1 the blessing as its first instruction and draws three (CR 702.131a).
+# Ten permanents alone had given none.
+scenario a-real-ascend-spell-counts-permanents-before-its-other-instructions
+cites 702.131a
+source cr-rule 702.131a
+seats 4
+format commander
+tag oracle multiplayer keyword status cast draw
+def "Quiet Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Long Study" oracle c0dda0d0-1fae-4777-ba86-9fe7990bf3a8
+
+[setup]
+card p1 hand "Long Study" as @a
+card p1 hand "Long Study" as @b
+card p1 hand "Quiet Wood" as @l
+card p1 battlefield "Quiet Wood" x 9
+mana p1 {2}{U}{U}{U}{U}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+not-designated p1 citys-blessing
+count p1 library 8
+
+[actions]
+p1 play @l
+[expect]
+count p1 battlefield 10
+not-designated p1 citys-blessing
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+designated p1 citys-blessing
+count p1 library 5

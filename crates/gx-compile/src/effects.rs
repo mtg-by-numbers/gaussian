@@ -39,6 +39,7 @@ mod dynamic;
 mod grant;
 mod merge;
 mod play;
+mod suspect;
 use grant::{grant_part, granted_keyword, with_more};
 pub(crate) use play::play_cards;
 mod live;
@@ -400,7 +401,7 @@ pub(crate) fn table_with(
             let regs = chosen::needs_regs(x, doubles)?.then_some(X_REGS);
             t.push(live::scope(x, st, parts(x, regs, st, granted)?)?);
         }
-        if let Some(parts) = ring_parts(e) {
+        if let Some(parts) = ring_parts(e).or_else(|| suspect::parts(e)) {
             t.push(parts);
         }
         // CR 701.47a, 613.1d: the Army amass chooses becomes the subtype

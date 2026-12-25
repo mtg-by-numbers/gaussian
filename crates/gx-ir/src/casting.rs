@@ -181,6 +181,12 @@ pub enum Casting {
         cost: Box<crate::cost::Cost>,
         beyond: u8,
     },
+    // SIGN: gx-4e1d #7321, appended
+    /// Beam me up (CR 702.196a): its owner may cast it from their graveyard for
+    /// this cost, mana and one return of a creature they control to its owner's
+    /// hand, and it is exiled when it leaves the stack. It is no flashback:
+    /// nothing that asks for that keyword finds it.
+    BeamMeUp(Box<crate::cost::Cost>),
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).

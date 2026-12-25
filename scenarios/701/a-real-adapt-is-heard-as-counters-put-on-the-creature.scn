@@ -1,0 +1,60 @@
+# Four seats. A real 1/1 (Oracle id b9000917-4f09-42f4-ae85-fc1ac7571d93) adapts one and has
+# an ability that triggers when one or more +1/+1 counters are put on it: a card is drawn,
+# then one is discarded. The first adapt puts a counter and is heard once; the second puts
+# none (CR 701.46a) and is not heard.
+scenario a-real-adapt-is-heard-as-counters-put-on-the-creature
+cites 701.46a
+source cr-rule 701.46a
+seats 4
+format commander
+tag oracle multiplayer keyword counters triggered
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leaf Spirit" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Reef Adept" oracle b9000917-4f09-42f4-ae85-fc1ac7571d93
+
+[setup]
+card p1 battlefield "Reef Adept" as @x
+card p1 hand "Moss Bear" as @a
+card p1 hand "Leaf Spirit" as @b
+mana p1 {2}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @x +1/+1 1
+count p1 stack 1
+count p1 hand 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+[expect]
+decision p1 priority main1
+zone @a graveyard
+count p1 hand 2
+count p1 library 4
+
+[actions]
+p1 activate @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+counter @x +1/+1 1
+count p1 stack 0
+count p1 library 4

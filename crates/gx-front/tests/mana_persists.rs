@@ -46,7 +46,12 @@ fn a_fixed_production_and_a_choice_wrap() {
     let one = format!(r#"{{"ChooseOne":[{}]}}"#, xs.join(","));
     let plain = lower(&one, "null").expect("the unrestricted choice lowers");
     assert_eq!(lower(&one, EOT), Ok(persists(plain)));
-    // Another duration is its own refusal.
+    // "Until end of combat" wraps too (CR 511.2); another duration is its own refusal.
     let eoc = r#"{"Persists":"EndOfCombat"}"#;
-    assert_eq!(lower(&one, eoc), Err("shape:mana persists duration".into()));
+    assert!(matches!(
+        lower(&one, eoc),
+        Ok(Effect::AddManaPersists(_, Duration::EndOfCombat))
+    ));
+    let long = r#"{"Persists":"Indefinite"}"#;
+    assert_eq!(lower(&one, long), Err("shape:mana persists duration".into()));
 }

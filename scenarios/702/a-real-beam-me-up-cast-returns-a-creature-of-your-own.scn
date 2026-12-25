@@ -1,0 +1,60 @@
+# Four seats. A real {U} sorcery that draws a card has beam me up {2}{U} (Oracle id
+# b08c5b86-4f84-46a3-877f-bbf71ec17adb). It is in p1's graveyard; p1 controls a 1/1, a 2/2
+# that p2 owns and an enchantment, and p2 a 3/3. p1 casts it for {2}{U}: the two creatures p1
+# controls are offered, the enchantment and p2's 3/3 are not. p1 gives back the 2/2, which
+# goes to p2's hand, its owner's, before the spell resolves. The spell draws and is exiled (CR
+# 702.196a).
+scenario a-real-beam-me-up-cast-returns-a-creature-of-your-own
+cites 702.196a
+source cr-rule 702.196a
+seats 4
+format commander
+tag oracle multiplayer keyword cast graveyard cost
+def "High Song" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "Pond Kin" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leaf Spirit" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Signal Lost" oracle b08c5b86-4f84-46a3-877f-bbf71ec17adb
+
+[setup]
+card p1 graveyard "Signal Lost" as @x
+card p1 battlefield "Pond Kin" as @a
+card p2 battlefield "Moss Bear" as @b controller p1
+card p1 battlefield "High Song" as @e
+card p2 battlefield "Leaf Spirit" as @c
+mana p1 {2}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x as flashback
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+not-offered choose @e
+not-offered choose @c
+
+[actions]
+p1 choose @b
+[expect]
+zone @b hand
+count p2 hand 1
+count p1 hand 0
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+count p1 hand 1
+zone @x exile
+zone @a battlefield
+zone @e battlefield
