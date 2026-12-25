@@ -57,10 +57,10 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation
 use gx_ir::value::Value;
 
 pub use gx_prog::count::{
-    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_HAND, COUNT_HAND_HOST, COUNT_HOST_CREATURE,
-    COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_PLUS_YARD,
-    COUNT_TURN_TALLY, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, REL_HOST, REL_OPPONENT,
-    REL_YOU,
+    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_HAND, COUNT_HAND_ALL, COUNT_HAND_HOST,
+    COUNT_HOST_CREATURE, COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE,
+    COUNT_PLUS_YARD, COUNT_TURN_TALLY, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, REL_HOST,
+    REL_OPPONENT, REL_YOU,
 };
 use gx_prog::count::{
     COUNT_DISTINCT_SHIFT, DISTINCT_COLOURS, DISTINCT_LAND_TYPES, EXT_ATTACHED_SOURCE,
@@ -407,14 +407,15 @@ fn single(set: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
         return None;
     };
     if *zone == Zone::Hand {
-        // CR 402.1: the cards in the ability controller's hand, counted by
-        // the zone's length, so no card type or subtype is read. An Aura
-        // counts its host's controller's hand (CR 301.5f, 303.4m).
+        // CR 402.1: the cards in the ability controller's hand, in the attached
+        // host's controller's hand (CR 301.5f, 303.4m), or in all living players'
+        // hands combined (CR 604.3, 800.4a).
         let whose = match players {
             Some(PlayerSet::One(PlayerRef::You)) => 0,
             Some(PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource))) => {
                 COUNT_HAND_HOST
             }
+            Some(PlayerSet::All) => COUNT_HAND_ALL,
             _ => return None,
         };
         return (matches!(filter, Filter::Any | Filter::Card)).then_some((COUNT_HAND | whose, 0));

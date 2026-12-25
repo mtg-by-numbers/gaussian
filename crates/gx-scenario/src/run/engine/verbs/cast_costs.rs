@@ -7,7 +7,7 @@ use crate::dsl::{Action, Arg};
 use crate::run::Refusal;
 use crate::run::engine::{CoreEngine, Either, Game, Layout, refused};
 use gx_core::control::choose::several;
-use gx_core::control::{DecisionKind, FrameKind, FrameRef, Topic, activate, cast, frame_at};
+use gx_core::control::{DecisionKind, FrameKind, FrameRef, Topic, activate, cast, frame_at, spend};
 use gx_core::legal::{class, code};
 use gx_prog::casting::{self, flag as cflag};
 use gx_prog::spell::{Leg, leg};
@@ -319,15 +319,19 @@ impl<G: Layout> Game<G> {
             let r = g.g.regions();
             frame_at(r.frames, r.control.used, r.control.top)
         };
-        let play = |k| matches!(k, FrameKind::Cast | FrameKind::Activate);
-        if !top(self).is_some_and(|f| play(f.kind)) || self.pending()?.is_none() {
+        let pays = |k| {
+            matches!(
+                k,
+                FrameKind::Cast
+                    | FrameKind::Activate
+                    | FrameKind::DeclareAttackers
+                    | FrameKind::DeclareBlockers
+            )
+        };
+        if !top(self).is_some_and(|f| pays(f.kind)) || self.pending()?.is_none() {
             return Ok(false);
         }
-        Ok(top(self).is_some_and(|f| match f.kind {
-            FrameKind::Cast => f.pc == cast::stage::PAY,
-            FrameKind::Activate => f.pc == activate::stage::PAY,
-            _ => false,
-        }))
+        Ok(top(self).is_some_and(|f| spend::poses(f.kind, f.pc)))
     }
 
     /// Answers that question with the engine's own pick, after a payment the runner finished
