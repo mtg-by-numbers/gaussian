@@ -2,9 +2,9 @@
 //! `gx-scenario::run::engine::mutant::cost_claims`: wrong engines of two mana abilities whose
 //! costs want the same object (CR 118.3, 118.10, 601.2g-h; #6653): one creature or card pays for
 //! both, or what one cost used is no longer there for another that could still take it. There is
-//! one for each pair of kinds of cost: sacrifice, tap, discard, exile from the graveyard, and each
-//! of them in an ability that costs mana too. `tests/cost_claims.rs` runs them with the permanents
-//! in every order.
+//! one for each pair of kinds of cost: sacrifice, tap, discard, exile from the graveyard or a hand,
+//! forage, and each of the first four in an ability that costs mana too. `tests/cost_claims.rs`
+//! runs them with the permanents in every order.
 
 group! {
     CostClaims;
@@ -14,8 +14,8 @@ group! {
     /// One creature is tapped for two mana abilities, so a cast only two could pay is listed
     /// (wrong, CR 118.3, 118.10).
     TwoTapCostsTakeOne,
-    /// One card is discarded for two mana abilities, so a cast only two could pay is listed
-    /// (wrong, CR 118.10).
+    /// One hand card is discarded or exiled for two mana abilities, so a cast only two could pay
+    /// is listed (wrong, CR 118.10).
     TwoDiscardCostsTakeOne,
     /// One graveyard card is exiled for two mana abilities, so a cast only two could pay is
     /// listed (wrong, CR 118.10).
@@ -79,21 +79,50 @@ const MANA_AND_EXILE: &str =
     "an-ability-that-costs-mana-and-an-exile-shares-the-only-graveyard-card-once";
 const MANA_AND_SACRIFICE_TWICE: &str =
     "two-abilities-that-each-cost-mana-and-a-sacrifice-share-the-only-creature-once";
+const MANA_AND_TAP_TWICE: &str =
+    "two-abilities-that-each-cost-mana-and-a-tap-share-the-only-creature-once";
+const MANA_AND_DISCARD_TWICE: &str =
+    "two-abilities-that-each-cost-mana-and-a-discard-share-the-only-card-once";
+const MANA_AND_EXILE_TWICE: &str =
+    "two-abilities-that-each-cost-mana-and-an-exile-share-the-only-graveyard-card-once";
+const MANA_TAP_AND_SACRIFICE: &str =
+    "an-ability-that-costs-mana-a-tap-and-a-sacrifice-shares-the-only-creature-once";
+const MANA_TAP_AND_SACRIFICE_TWICE: &str =
+    "two-abilities-that-each-cost-mana-a-tap-and-a-sacrifice-share-the-only-creature-once";
+const HAND_EXILE_AND_DISCARD: &str = "an-exile-from-a-hand-and-a-discard-share-the-only-card-once";
+const HAND_EXILES: &str = "two-abilities-that-each-exile-a-card-from-a-hand-share-the-only-one-once";
+const FORAGE_AND_SACRIFICE: &str = "a-forage-and-a-sacrifice-share-the-only-food-once";
+const FORAGE_AND_EXILE: &str = "a-forage-and-an-exile-share-three-graveyard-cards-once";
+const FORAGES: &str = "two-forages-share-three-graveyard-cards-once";
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TwoSacrificeCostsTakeOne,
         &["601.2h", "118.10"],
-        &[SACRIFICES],
+        &[
+            SACRIFICES,
+            MANA_TAP_AND_SACRIFICE,
+            MANA_TAP_AND_SACRIFICE_TWICE,
+            FORAGE_AND_SACRIFICE,
+        ],
     ),
     (M::TwoTapCostsTakeOne, &["601.2h", "118.10"], &[TAPS]),
     (
         M::TwoDiscardCostsTakeOne,
         &["601.2h", "118.10"],
-        &[DISCARDS],
+        &[
+            DISCARDS,
+            MANA_AND_DISCARD_TWICE,
+            HAND_EXILE_AND_DISCARD,
+            HAND_EXILES,
+        ],
     ),
-    (M::TwoExileCostsTakeOne, &["601.2h", "118.10"], &[EXILES]),
+    (
+        M::TwoExileCostsTakeOne,
+        &["601.2h", "118.10"],
+        &[EXILES, MANA_AND_EXILE_TWICE, FORAGE_AND_EXILE, FORAGES],
+    ),
     (
         M::CostWithManaTakesWhatIsTaken,
         &["601.2h", "118.10"],
@@ -102,12 +131,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             MANA_AND_DISCARD,
             MANA_AND_EXILE,
             MANA_AND_SACRIFICE_TWICE,
+            MANA_AND_DISCARD_TWICE,
+            MANA_AND_EXILE_TWICE,
+            MANA_TAP_AND_SACRIFICE,
+            MANA_TAP_AND_SACRIFICE_TWICE,
         ],
     ),
     (
         M::TapCostTakesATappedPermanent,
         &["118.3"],
-        &[TAPS, TAP_THEN_SACRIFICE, MANA_AND_TAP],
+        &[TAPS, TAP_THEN_SACRIFICE, MANA_AND_TAP, MANA_AND_TAP_TWICE],
     ),
     (
         M::SacrificeCostNeedsAnUntappedOne,

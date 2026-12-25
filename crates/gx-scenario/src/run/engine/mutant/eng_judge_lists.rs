@@ -188,6 +188,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-creature-whose-mana-costs-a-discard-is-then-given-up-for-more",
             "a-creature-is-given-up-for-mana-beside-two-that-help-to-cast",
             "an-extra-cost-is-offered-when-a-forage-pays-for-it-with-a-card-given-up-first",
+            "a-spell-that-two-sources-pay-by-tapping-two-others-is-offered",
         ],
     ),
     (
