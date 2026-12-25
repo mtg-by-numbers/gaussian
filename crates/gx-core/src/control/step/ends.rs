@@ -20,11 +20,13 @@
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone::{self, status};
 use gx_view::ce::{self, Point};
-use gx_view::derive::{Buffer, ViewId};
+use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::{Ctx, GameStore, Proposed, StepError, combat, entry, full, propose, stage};
+use crate::control::combat::require;
 use crate::control::leave::{Ends, stage_shield_ends};
 
 /// Rows of `CeEnd` for the records whose duration ends at `at` (06
@@ -51,7 +53,8 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let w = {
         let v = cx.d.view();
         let buf = out.get_mut(..room).unwrap_or(&mut []);
-        ce::watch(&*cx.g, &v, at, buf)
+        let prog = cx.env.derive.prog;
+        ce::watch(&*cx.g, &v, at, &|rec| outlasts_phasing(prog, rec), buf)
     };
     let mut n = 0;
     for &k in out.iter().take(w.written) {
@@ -64,20 +67,40 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok((n, w.total == w.written))
 }
 
-/// Engine point (CR 702.26f): wrong, an effect on a phased-out permanent
-/// waits for it to phase in rather than end. Debug builds only.
+/// Whether `rec`, stored with a "for as long as" duration, is no such effect and goes on while the
+/// permanent it tracks is phased out: the Ring-bearer designation, which ends only as the
+/// permanent leaves or changes controller (CR 701.54a, 702.26d).
+pub(in crate::control) fn outlasts_phasing(prog: &dyn Program, rec: &CeRecord) -> bool {
+    // Engine point (CR 702.26d): wrong, it ends as well.
+    !gx_state::mutant::on("phasing-ends-ring-bearer")
+        && prog
+            .part(rec.routine, rec.part)
+            .is_some_and(|p| require::is_ring_bearer(&p))
+}
+
+/// Engine point (CR 702.26f): wrong, an effect on a phased-out permanent,
+/// or that tracks one, waits for it to phase in rather than end. Debug builds only.
 #[cold]
 fn waits_point<G: GameStore>(g: &mut G, k: u16) -> bool {
     if !gx_state::mutant::on("phased-out-effects-wait") {
         return false;
     }
+    use gx_state::event::emit::dur;
+    use gx_state::store::{ObjRef, resolve};
     let r = g.regions();
-    r.ce.get(usize::from(k))
-        .and_then(|rec| {
-            gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(rec.scope))
-        })
-        .and_then(|si| r.slots.get(usize::from(si)))
-        .is_some_and(|s| s.status & status::PHASED_OUT != 0)
+    let Some(rec) = r.ce.get(usize::from(k)) else {
+        return false;
+    };
+    let source = matches!(
+        rec.dur_kind,
+        dur::WHILE_PHASED_IN | dur::WHILE_CONTROLLED | dur::WHILE_TAPPED
+    );
+    [Some(rec.scope), source.then_some(rec.until)]
+        .into_iter()
+        .flatten()
+        .filter_map(|o| resolve(r.slots, ObjRef::from_u32(o)))
+        .filter_map(|si| r.slots.get(usize::from(si)))
+        .any(|s| s.status & status::PHASED_OUT != 0)
 }
 
 /// Whether some live record can end at `at`, from the store header's two

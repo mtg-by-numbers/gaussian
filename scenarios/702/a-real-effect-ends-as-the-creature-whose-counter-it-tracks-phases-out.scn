@@ -1,0 +1,55 @@
+# Four seats. p1's land (Oracle id 867dbd5a-c3cf-41ce-980b-c9babc6f30f2) puts a counter on p1's
+# creature (52e439d0-a263-4d53-9ae3-fa1f8aa8293e) and gives it a type for as long as it has one.
+# Here the duration tracks the creature it affects. The creature phases out and the duration ends
+# (CR 702.26f): it phases in with its counter (CR 702.26d) and without the type.
+scenario a-real-effect-ends-as-the-creature-whose-counter-it-tracks-phases-out
+cites 702.26f 611.2b
+source cr-rule 702.26f
+seats 4
+format commander
+tag effect counter layers status multiplayer oracle
+def "Dusk Well" oracle 867dbd5a-c3cf-41ce-980b-c9babc6f30f2
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+def "Veil Away" oracle 42bb7ea9-f6e4-4551-8d93-3b1eae84b865
+
+[setup]
+card p1 battlefield "Dusk Well" as @src
+card p1 battlefield "Fire Pup" as @pup
+card p1 hand "Veil Away" as @veil
+mana p1 {3}{B}{2}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src ability 1 target @pup
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @pup Wraith
+counter @pup shadow 1
+
+[actions]
+p1 cast @veil target @pup target done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @pup
+
+[actions]
+p1 pass-to p4 end
+p4 pass-to p1 main1
+
+[expect]
+phased-in @pup
+counter @pup shadow 1
+not-subtype @pup Wraith

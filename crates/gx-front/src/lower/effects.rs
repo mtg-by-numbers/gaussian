@@ -281,13 +281,11 @@ pub(crate) fn your_next_turn(d: &Value) -> bool {
 }
 
 /// Whether `d` is `WhileOnBattlefield(Source)`: "for as long as this stays on
-/// the battlefield" (CR 611.2b, 610.3), or `UntilEvent` of the source itself
-/// leaving the battlefield, "until this leaves the battlefield", which ends the
-/// effect at the same moment (CR 611.2b, 400.7).
+/// the battlefield" (CR 611.2b, 610.3). It ends as the source phases out (CR
+/// 702.26f), which [`until_source_leaves`] does not.
 pub(crate) fn while_source(d: &Value) -> bool {
     d.get("WhileOnBattlefield")
         .is_some_and(|w| kind(w) == Some("Source"))
-        || until_source_leaves(d)
 }
 
 /// Whether `d` is `UntilEvent(Object { LeavesBattlefield, SameObject(Source) })`.
@@ -374,6 +372,17 @@ fn counter_duration(a: &Value) -> Result<Duration, Refusal> {
     })
 }
 
+/// "Until the source leaves the battlefield" (CR 611.2a, 702.26d), with its wrong lowerings.
+fn leaves_duration(d: &Value) -> Option<Duration> {
+    let on = crate::toggle::on;
+    until_source_leaves(d).then(|| match () {
+        _ if on("while-source-never-ends") => Duration::Indefinite,
+        _ if on("while-source-ends-with-turn") => Duration::EndOfTurn,
+        _ if on("until-leaves-is-while-here") => Duration::WhileSourcePhasedIn,
+        _ => Duration::WhileSourceOnBattlefield,
+    })
+}
+
 /// The "for as long as" durations of the source (CR 611.2b): it stays on the
 /// battlefield, its ability's controller controls it, or it remains tapped.
 /// Wrong lowerings sit behind toggles for the scenarios' wrong engines.
@@ -383,14 +392,16 @@ fn while_duration(d: &Value) -> Option<Duration> {
         return Some(match () {
             _ if on("while-source-never-ends") => Duration::Indefinite,
             _ if on("while-source-ends-with-turn") => Duration::EndOfTurn,
-            _ => Duration::WhileSourceOnBattlefield,
+            // What saves from before CR 702.26f was kept hold.
+            _ if on("while-here-is-until-leaves") => Duration::WhileSourceOnBattlefield,
+            _ => Duration::WhileSourcePhasedIn,
         });
     }
     if while_you_control_source(d) {
         return Some(match () {
             _ if on("while-source-never-ends") => Duration::Indefinite,
             _ if on("while-controlled-ends-with-turn") => Duration::EndOfTurn,
-            _ if on("while-controlled-ignores-control") => Duration::WhileSourceOnBattlefield,
+            _ if on("while-controlled-ignores-control") => Duration::WhileSourcePhasedIn,
             _ => Duration::WhileYouControlSource,
         });
     }
@@ -414,7 +425,9 @@ pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
         Some("Indefinite") => Duration::Indefinite,
         _ if your_next_turn(d) => Duration::UntilYourNextTurn,
         _ if while_counter(a).is_some() => counter_duration(a)?,
-        _ => while_duration(d).ok_or_else(|| format!("Duration::{}", tag(d)))?,
+        _ => while_duration(d)
+            .or_else(|| leaves_duration(d))
+            .ok_or_else(|| format!("Duration::{}", tag(d)))?,
     };
     evaluation(a)?;
     if kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source") {

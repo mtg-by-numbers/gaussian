@@ -59,8 +59,11 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
             gx_ir::continuous::Duration::Indefinite => {
                 return Err("Duration::Indefinite".into());
             }
-            gx_ir::continuous::Duration::WhileSourceOnBattlefield => {
+            gx_ir::continuous::Duration::WhileSourcePhasedIn => {
                 return Err("Duration::WhileOnBattlefield".into());
+            }
+            gx_ir::continuous::Duration::WhileSourceOnBattlefield => {
+                return Err("Duration::UntilEvent".into());
             }
             gx_ir::continuous::Duration::WhileYouControlSource => {
                 return Err("Duration::WhileControlled".into());

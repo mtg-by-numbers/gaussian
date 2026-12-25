@@ -67,7 +67,8 @@ pub mod dur {
     pub const END_OF_TURN: u8 = 1;
     /// Until a step: `until` is the step code; ends when that step begins.
     pub const UNTIL_STEP: u8 = 2;
-    /// For as long as an object stays on the battlefield: `until` is its ObjRef.
+    /// Until an object leaves the battlefield: `until` is its ObjRef. Phasing out is no zone
+    /// change (CR 702.26d), so it goes on then; [`WHILE_PHASED_IN`] ends.
     pub const WHILE_ON_BATTLEFIELD: u8 = 3;
     /// For as long as an object's controller stays the record's controller.
     pub const WHILE_CONTROLLED: u8 = 4;
@@ -84,6 +85,9 @@ pub mod dur {
     /// For as long as the one object in `scope` has a counter of the kind
     /// whose id is `until` (CR 611.2b, 122.1, 400.7).
     pub const WHILE_COUNTER: u8 = 9;
+    /// For as long as an object stays on the battlefield and phased in: `until` is its ObjRef
+    /// (CR 611.2b, 702.26f).
+    pub const WHILE_PHASED_IN: u8 = 10;
 
     /// Whether a record of `kind` ends only at a named point (the cleanup,
     /// a step or a turn beginning, the end of combat), never at a plain

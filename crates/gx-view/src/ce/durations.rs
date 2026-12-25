@@ -1,4 +1,5 @@
-//! Continuous-effect duration watch (06 "Durations", CR 400.7, 611.2a, 611.2b, 511.3, 514.2).
+//! Continuous-effect duration watch (06 "Durations", CR 400.7, 611.2a, 611.2b, 511.3, 514.2,
+//! 702.26d, 702.26f).
 
 use gx_state::store::d06_layers::CeRecord;
 
@@ -31,12 +32,31 @@ pub struct Watch {
     pub total: usize,
 }
 
-fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
+/// `outlasts` says whether a record is no "for as long as" effect though it is stored as one: a
+/// designation, which goes on while its permanent is phased out (CR 702.26d).
+fn ends_at(
+    f: &Facts<'_>,
+    v: &View<'_>,
+    rec: &CeRecord,
+    at: Point,
+    outlasts: &dyn Fn(&CeRecord) -> bool,
+) -> bool {
     let on_bf = |r: u32| {
         f.resolve(r).filter(|&s| {
             f.slots
                 .get(s)
                 .is_some_and(|x| x.zone == gx_state::zone::battlefield(f.n))
+        })
+    };
+    // CR 702.26f, 611.2b: a "for as long as" duration no longer sees the object it tracks
+    // once that is phased out. Engine point: wrong, it goes on.
+    let seen = |r: u32| {
+        on_bf(r).filter(|&s| {
+            f.slots
+                .get(s)
+                .is_some_and(|x| x.status & gx_state::zone::status::PHASED_OUT == 0)
+                || gx_state::mutant::on("while-source-sees-phased-out")
+                || outlasts(rec)
         })
     };
     match (rec.dur_kind, at) {
@@ -60,14 +80,19 @@ fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
         (dur::UNTIL_YOUR_NEXT_TURN, Point::TurnBegins(s)) => {
             rec.controller() == s && !gx_state::mutant::on("next-turn-effect-never-ends")
         }
-        (dur::WHILE_ON_BATTLEFIELD, _) => on_bf(rec.until).is_none(),
+        (dur::WHILE_PHASED_IN, _) => seen(rec.until).is_none(),
+        // CR 702.26d: it has not left while it is phased out. Engine point: wrong, it ends.
+        (dur::WHILE_ON_BATTLEFIELD, _) => {
+            on_bf(rec.until).is_none()
+                || gx_state::mutant::on("phasing-ends-what-stays") && seen(rec.until).is_none()
+        }
         // The controller is layer 2's, from `chars` (D12, 611.2b).
-        (dur::WHILE_CONTROLLED, _) => !on_bf(rec.until)
+        (dur::WHILE_CONTROLLED, _) => !seen(rec.until)
             .and_then(|s| crate::chars::get(v, s))
             .is_some_and(|e| e.controller() == rec.controller()),
         // CR 611.2b: for as long as the source stays tapped on the battlefield.
         (dur::WHILE_TAPPED, _) if !gx_state::mutant::on("while-tapped-never-ends") => {
-            !on_bf(rec.until).is_some_and(|s| {
+            !seen(rec.until).is_some_and(|s| {
                 f.slots
                     .get(s)
                     .is_some_and(|x| x.status & gx_state::zone::status::TAPPED != 0)
@@ -76,7 +101,7 @@ fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
         // CR 611.2b, 122.1: for as long as the one scoped object, still on the
         // battlefield, has a counter of kind `until`.
         (dur::WHILE_COUNTER, _) if !gx_state::mutant::on("while-counter-never-ends") => {
-            !on_bf(rec.scope).is_some_and(|s| {
+            !seen(rec.scope).is_some_and(|s| {
                 f.slots
                     .get(s)
                     .is_some_and(|x| crate::sba_cand::counters_of(f, x, rec.until as u8) > 0)
@@ -156,15 +181,23 @@ pub fn records_unseen(v: &View<'_>) -> bool {
 /// as you control" reads the layer-2 controller (D12), and no other kind
 /// reads `v`. The caller emits one `CeEnd` for each, as one
 /// event batch. Every duration of CR 611.2 ends here; [`dur::INDEFINITE`]
-/// ends only when its object no longer exists (CR 400.7).
-pub fn watch<G: Source + ?Sized>(g: &G, v: &View<'_>, at: Point, out: &mut [u16]) -> Watch {
+/// ends only when its object no longer exists (CR 400.7). `outlasts` is asked
+/// only of a record whose tracked permanent is phased out: whether it goes on
+/// all the same (a designation; CR 702.26d, 702.26f).
+pub fn watch<G: Source + ?Sized>(
+    g: &G,
+    v: &View<'_>,
+    at: Point,
+    outlasts: &dyn Fn(&CeRecord) -> bool,
+    out: &mut [u16],
+) -> Watch {
     let f = g.facts();
     let mut w = Watch {
         written: 0,
         total: 0,
     };
     for (k, rec) in used(f.ce, f.ce_free) {
-        if !ends_at(&f, v, rec, at) {
+        if !ends_at(&f, v, rec, at, outlasts) {
             continue;
         }
         if let Some(o) = out.get_mut(w.total) {

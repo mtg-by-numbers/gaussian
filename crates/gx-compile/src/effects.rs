@@ -82,6 +82,8 @@ pub const WHILE_CONTROLLED: u16 = 4;
 pub const WHILE_TAPPED: u16 = 8;
 /// `ADD_EFFECT`'s duration for "while it has a counter" (`ce::dur::WHILE_COUNTER`, CR 611.2b); the counter id rides in the high byte.
 pub const WHILE_COUNTER: u16 = 9;
+/// `ADD_EFFECT`'s duration for "while the source stays, phased in" (`ce::dur::WHILE_PHASED_IN`, CR 611.2b, 702.26f).
+pub const WHILE_PHASED_IN: u16 = 10;
 /// `ADD_EFFECT`'s `a` bit: the scope is set register `(a >> 8) - 1`.
 pub const SET_SCOPE: u16 = 1 << 8;
 /// `ADD_EFFECT`'s `a` bit: no locked scope; the part's filter is read at each

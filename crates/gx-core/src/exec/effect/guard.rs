@@ -74,6 +74,7 @@ pub(super) fn dur_kind(kind: u16) -> Option<u8> {
                 | dur::WHILE_CONTROLLED
                 | dur::WHILE_TAPPED
                 | dur::WHILE_COUNTER
+                | dur::WHILE_PHASED_IN
         )
     })
 }

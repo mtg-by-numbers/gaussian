@@ -61,7 +61,8 @@ fn qualifying_seats<G: Source + ?Sized, D: Buffer + ?Sized>(
         return 0;
     }
     let v = d.view();
-    if gx_view::ce::watch(g, &v, gx_view::ce::Point::Check, &mut []).total != 0 {
+    let outlasts = |rec: &_| super::step::outlasts_phasing(prog, rec);
+    if gx_view::ce::watch(g, &v, gx_view::ce::Point::Check, &outlasts, &mut []).total != 0 {
         return 0;
     }
     let copies = chars::copies(v.ce_orders);

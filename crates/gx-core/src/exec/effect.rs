@@ -484,6 +484,7 @@ impl Exec<'_> {
                 | dur::WHILE_CONTROLLED
                 | dur::WHILE_TAPPED
                 | dur::WHILE_COUNTER
+                | dur::WHILE_PHASED_IN
         ) {
             let lone = (set == 0 && !live_scope).then_some(ctr);
             let Some((dk, u)) = guard::while_until(dur_kind, (src, lone), on_battlefield(g, src))

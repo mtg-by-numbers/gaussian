@@ -464,7 +464,10 @@ pub(super) fn live_excl(r: &CeRecord) -> u32 {
 fn until_is_obj(r: &CeRecord) -> bool {
     matches!(
         r.dur_kind,
-        dur::WHILE_ON_BATTLEFIELD | dur::WHILE_CONTROLLED | dur::WHILE_TAPPED
+        dur::WHILE_ON_BATTLEFIELD
+            | dur::WHILE_CONTROLLED
+            | dur::WHILE_TAPPED
+            | dur::WHILE_PHASED_IN
     )
 }
 

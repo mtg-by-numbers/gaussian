@@ -3,8 +3,8 @@
 //!
 //! | Parser kind | IR | CR |
 //! |---|---|---|
-//! | `CreateContinuousEffect { duration: WhileOnBattlefield(Source), .. }` | `Continuous { duration: WhileSourceOnBattlefield, .. }` | 611.2b |
-//! | `CreateContinuousEffect { duration: UntilEvent(Object { LeavesBattlefield, SameObject(Source) }), .. }` | `Continuous { duration: WhileSourceOnBattlefield, .. }` | 611.2b |
+//! | `CreateContinuousEffect { duration: WhileOnBattlefield(Source), .. }` | `Continuous { duration: WhileSourcePhasedIn, .. }` | 611.2b, 702.26f |
+//! | `CreateContinuousEffect { duration: UntilEvent(Object { LeavesBattlefield, SameObject(Source) }), .. }` | `Continuous { duration: WhileSourceOnBattlefield, .. }` | 611.2a, 702.26d |
 //! | `CreateContinuousEffect { duration: WhileControlled(Source, AbilityController), .. }` | `Continuous { duration: WhileYouControlSource, .. }` | 611.2b, 800.4a |
 //! | `CreateContinuousEffect { duration: WhileMatches { Source, Tapped }, .. }` | `Continuous { duration: WhileSourceTapped, .. }` | 611.2b |
 //! | `CreateContinuousEffect { duration: WhileMatches { Affected, Counters > 0 }, .. }` on one object | `Continuous { duration: WhileAffectedHasCounter(k), .. }` | 611.2b, 122.1 |
@@ -45,7 +45,7 @@ pub const HOOKS: Hooks = Hooks {
 fn exempt(a: &Value, k: &str) -> bool {
     let (key, ours): (&str, fn(&Value) -> bool) = match k {
         "Duration::WhileOnBattlefield" => ("WhileOnBattlefield", |a| dur(a, while_source)),
-        // "Until this leaves the battlefield" (CR 611.2b): the same duration.
+        // "Until this leaves the battlefield" (CR 611.2a, 702.26d).
         "Duration::UntilEvent" => ("UntilEvent", |a| dur(a, until_source_leaves)),
         "Duration::WhileControlled" => ("WhileControlled", |a| dur(a, while_you_control_source)),
         "Duration::WhileMatches" => ("WhileMatches", |a| {

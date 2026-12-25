@@ -1,0 +1,46 @@
+# Four seats. p1's creature (Oracle id 9a410f83-ed92-4b55-834a-c7cec8f5d1e2) holds p2's tapped
+# artifact for as long as p1 controls it, and an Aura (6e422d5e-d9f5-492d-b82a-31f7274d4153) gives
+# it phasing. In p1's untap step it phases out before p1's permanents untap (CR 502.1, 502.3). The
+# control has ended by then (CR 702.26f), so p2's artifact is not among them and stays tapped.
+scenario a-real-control-effect-ends-in-the-untap-step-its-source-phases-out-in
+cites 702.26f 611.2b
+source cr-rule 702.26f
+seats 4
+format commander
+tag effect control status keyword untap multiplayer oracle
+def "Dusk Warden" oracle 9a410f83-ed92-4b55-834a-c7cec8f5d1e2
+def "Brass Lamp" oracle 02acf8b2-6108-4496-9803-7199ca7e199a
+def "Drift Aura" oracle 6e422d5e-d9f5-492d-b82a-31f7274d4153
+
+[setup]
+card p1 battlefield "Dusk Warden" as @src
+card p2 battlefield "Brass Lamp" as @lamp
+card p1 battlefield "Drift Aura" as @aura attached @src
+mana p1 {1}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src target @lamp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op TAP @lamp
+
+[expect]
+controller @lamp p1
+tapped @lamp
+has-keyword @src phasing
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+phased-out @src
+controller @lamp p2
+tapped @lamp

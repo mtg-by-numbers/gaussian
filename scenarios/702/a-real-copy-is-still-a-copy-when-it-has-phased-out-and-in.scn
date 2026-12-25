@@ -1,0 +1,59 @@
+# Four seats. p1's creature card (Oracle id d4ec0df9-a4a3-48cf-a0aa-b1aea5c49142) entered as a copy
+# of p2's creature (342199e0-15b6-4824-83da-25caef2592b3) and phases out. What it entered as has no
+# duration (CR 611.2a, 707.2), and phasing is no zone change (CR 702.26d): it phases in a copy.
+scenario a-real-copy-is-still-a-copy-when-it-has-phased-out-and-in
+cites 702.26d
+source cr-rule 702.26d
+seats 4
+format commander
+tag copy status keyword multiplayer oracle
+def "Shifter" oracle d4ec0df9-a4a3-48cf-a0aa-b1aea5c49142
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Veil Away" oracle 42bb7ea9-f6e4-4551-8d93-3b1eae84b865
+
+[setup]
+card p1 hand "Shifter" as @copy
+card p2 battlefield "Plain Giant" as @giant
+card p1 hand "Veil Away" as @veil
+mana p1 {U}{U}{4}{2}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copy
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @giant
+
+[expect]
+same-name @copy @giant
+
+[actions]
+p1 cast @veil target @copy target done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events PhaseOut 1
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+
+[expect]
+events PhaseIn 1
+same-name @copy @giant
+power @copy 3

@@ -67,6 +67,8 @@ fn code(d: Duration) -> u16 {
         Duration::WhileSourceTapped => 8,
         // `ce::dur::WHILE_COUNTER` (CR 611.2b), the page counter's id 6 above it.
         Duration::WhileAffectedHasCounter(_) => 9 | 6 << 8,
+        // `ce::dur::WHILE_PHASED_IN` (CR 611.2b, 702.26f).
+        Duration::WhileSourcePhasedIn => 10,
     }
 }
 
@@ -80,6 +82,7 @@ fn every_duration_compiles_to_its_own_code() {
         Duration::WhileYouControlSource,
         Duration::WhileSourceTapped,
         Duration::WhileAffectedHasCounter(gx_ir::effect::Counter::Page),
+        Duration::WhileSourcePhasedIn,
     ];
     let mut seen = Vec::new();
     for d in all {
