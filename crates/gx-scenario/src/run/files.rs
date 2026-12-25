@@ -543,7 +543,9 @@ pub fn run_file_traced<E: Engine>(
     }
     let (outcome, failure) = if layout.is_empty() {
         let label = engine.label();
-        super::monitors::scope(&label, &rel, || run_traced(&sc, pin, engine))
+        let ran = super::monitors::scope(&label, &rel, || run_traced(&sc, pin, engine));
+        engine::acted::note((&label, &rel), &sc, ran.0.name(), |n| engine.acted(n));
+        ran
     } else {
         (Outcome::Invalid(layout), None)
     };
