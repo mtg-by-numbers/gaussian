@@ -11,6 +11,37 @@ use super::{
 };
 
 impl<const LEN: usize> MarkBuffer<LEN> {
+    /// Out-of-line non-data record handling (`KEEP`, `KEEP_DATA`, `FULL`) for
+    /// [`Self::walk_counting`], keeping `keep_live` and its mark-slice setup
+    /// off the hot data loop.
+    #[cold]
+    #[inline(never)]
+    fn count_non_data(
+        &self,
+        i: usize,
+        at: usize,
+        (reg, len): (u8, u8),
+        live: &mut bool,
+        (nkeep, nwords): (&mut usize, &mut usize),
+    ) -> usize {
+        if reg == region::FULL {
+            return UndoRec::SIZE + pad8(usize::from(len));
+        }
+        let hd = self.read_header(at);
+        if reg == region::KEEP {
+            *live = self.keep_live(&hd, i);
+            if *live {
+                *nkeep += usize::from(len);
+            }
+            UndoRec::SIZE + KEEP_BYTES * usize::from(len)
+        } else {
+            if *live {
+                *nwords += usize::from(len) / 2;
+            }
+            UndoRec::SIZE + pad8(usize::from(len))
+        }
+    }
+
     /// One forward walk from `start` to `end` that validates every record
     /// (a malformed one fails), writes the offsets of the first `N` to
     /// `out` and counts, for a rollback to mark `i`, the live keep events and
@@ -25,38 +56,33 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         end: usize,
         out: &mut [u32; N],
     ) -> Result<(usize, usize, usize), MarkError> {
-        let rec = self.rec();
+        let Some(rec) = self.rec().get(..end) else {
+            return Err(MarkError::Corrupt(end as u32));
+        };
         let (mut at, mut n, mut nkeep, mut nwords, mut live) =
             (start, 0usize, 0usize, 0usize, false);
-        while at < end {
-            if at + UndoRec::SIZE > end {
+        while at < rec.len() {
+            if at + UndoRec::SIZE > rec.len() {
                 return Err(MarkError::Corrupt(at as u32));
             }
             let Some(&[reg, len]) = rec.get(at..at + 2) else {
                 return Err(MarkError::Corrupt(at as u32));
             };
-            let body = if reg == region::KEEP {
-                KEEP_BYTES * usize::from(len)
+            if reg > region::LAST {
+                return Err(MarkError::Corrupt(at as u32));
+            }
+            let size = if region::is_data(reg) {
+                UndoRec::SIZE + pad8(usize::from(len))
             } else {
-                pad8(usize::from(len))
+                self.count_non_data(i, at, (reg, len), &mut live, (&mut nkeep, &mut nwords))
             };
-            let size = UndoRec::SIZE + body;
-            if reg > region::LAST || at + size > end {
+            if at + size > rec.len() {
                 return Err(MarkError::Corrupt(at as u32));
             }
             if let Some(x) = out.get_mut(n) {
                 *x = at as u32;
             }
             n += 1;
-            if !region::is_data(reg) && reg != region::FULL {
-                let hd = self.read_header(at);
-                if reg == region::KEEP {
-                    live = self.keep_live(&hd, i);
-                    nkeep += if live { hd.len as usize } else { 0 };
-                } else if live {
-                    nwords += hd.len as usize / 2;
-                }
-            }
             at += size;
         }
         Ok((n, nkeep, nwords))
@@ -64,6 +90,8 @@ impl<const LEN: usize> MarkBuffer<LEN> {
 
     /// Copies the live keep events, oldest first, to `keeps` and their kept
     /// orders to `words` ([`Self::count_keeps`] sized both).
+    #[cold]
+    #[inline(never)]
     fn copy_keeps(
         &self,
         i: usize,
@@ -193,7 +221,9 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         let end = self.head();
         let span = end.saturating_sub(start);
 
-        let nkeep = if span <= SEG_SMALL * 16 {
+        let nkeep = if start == end {
+            0
+        } else if span <= SEG_SMALL * 16 {
             self.rollback_walk::<SEG_SMALL, T>(i, start, end, target, keeps, words)?
         } else if span <= SEG_MED * 16 {
             self.rollback_walk_sized::<SEG_MED, T>(i, start, end, target, keeps, words)?
@@ -209,11 +239,8 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         self.truncate(start * usize::from(owned));
         let saved = u16::from_le_bytes([mark.reserve[0], mark.reserve[1]]);
         let state = MarkState::of(&mark);
-        let open = self.open_marks().min(MAX_MARKS);
-        if let Some(ms) = self.marks.get_mut(i..open) {
-            for m in ms {
-                *m = Mark::ZERO;
-            }
+        for m in self.marks.iter_mut().skip(i) {
+            *m = Mark::ZERO;
         }
         self.set_cursor(OPEN_AT, i as u8);
         let line = if owned { saved } else { 0 };
@@ -406,16 +433,14 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     }
 
     /// Restores the records at `offs`, last first: one header read and one
-    /// prior-byte slice per record.
+    /// prior-byte slice per record. Kept out of line so its loop stays free of
+    /// `rollback_kept`'s caller-saved reloads across `target.restore`.
+    #[inline(never)]
     fn restore_seg<T: UndoTarget>(&self, offs: &[u32], target: &mut T) -> Result<(), MarkError> {
         let rec = self.rec();
         for &o in offs.iter().rev() {
             let off = o as usize;
-            let Some(tail) = rec.get(off..) else {
-                return Err(MarkError::Target(off as u32));
-            };
-            let Some((&[reg, len, t0, t1, o0, o1, e0, e1], rest)) =
-                tail.split_first_chunk::<{ UndoRec::SIZE }>()
+            let Some(&[reg, len, t0, t1, o0, o1, e0, e1]) = rec.get(off..off + UndoRec::SIZE)
             else {
                 return Err(MarkError::Target(off as u32));
             };
@@ -429,7 +454,8 @@ impl<const LEN: usize> MarkBuffer<LEN> {
                 offset: u16::from_le_bytes([o0, o1]),
                 event: u16::from_le_bytes([e0, e1]),
             };
-            let prior = rest.get(..usize::from(len));
+            let p = off + UndoRec::SIZE;
+            let prior = rec.get(p..p + usize::from(len));
             if !prior.is_some_and(|b| target.restore(&hd, b)) {
                 return Err(MarkError::Target(off as u32));
             }

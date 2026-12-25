@@ -646,7 +646,8 @@ impl<const LEN: usize> MarkBuffer<LEN> {
 
     /// Drops every record pushed after `head` (a failed emit's partial
     /// records; `head` is a value [`MarkBuffer::head`] returned). No-op past the head.
-    #[inline(always)]
+    #[cold]
+    #[inline(never)]
     pub fn truncate_to(&mut self, head: usize) {
         if head < self.head() {
             self.truncate(head);
