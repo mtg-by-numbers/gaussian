@@ -24,7 +24,9 @@ use gx_view::derive::ViewId;
 
 use super::super::bar::{self, Lost};
 use super::super::try_potential_into_without_life;
-use super::super::{Ctx, GameStore, Met, SLOT_WORDS, StepError, costs};
+use super::super::{
+    Ctx, GameStore, Met, SLOT_WORDS, StepError, ability_of, bits, costs, mana_mask, try_controlled,
+};
 use crate::control::cast::costs::{GUARD_MAX, TAP_SET_MAX, some_set};
 use crate::mana::Supply;
 
@@ -80,7 +82,9 @@ pub(in super::super) const SETS_MAX: usize = 64;
 /// permanent (itself, or the one its leg sacrifices), as `costs::lost`'s tap
 /// reserve also counts. So a leg with `units` candidates past its picks keeps
 /// enough whatever the mana takes: the answer is the one given before, and the
-/// candidates past that count are never looked at. With nothing barred, a
+/// candidates past that count are never looked at. A mana ability that costs mana
+/// is fed by others that add no unit of the payment (CR 602.2b), so where the seat
+/// has one that count says nothing ([`fed`]), and every candidate is looked at. With nothing barred, a
 /// candidate that has no such mana ability and that no leg of the full walk
 /// looked at ([`Met::took_slot`]) changes no step of the walk when it is kept,
 /// so it is kept for free. When enough are free, the answer is again the one
@@ -112,21 +116,33 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let plain = reserved.is_none() && lost.is_none() && energy == 0;
     let who: costs::Who = (seat, slot, costs::removes_self(ab), None, None);
     let (mut cands, mut k, mut free, mut over) = ([0u16; GUARD_MAX], 0usize, 0usize, false);
-    costs::each_unordered(cx, l, who, |c| {
-        let kept_free =
-            plain && !met.took_slot(c) && among.is_some_and(|a| !bar::lost_bit(a, 0, c));
-        if kept_free {
-            free += 1;
-        } else if let Some(x) = cands.get_mut(k) {
-            *x = c;
-            k += 1;
-        } else {
-            over = true;
+    let mut enough = n + units;
+    loop {
+        (k, free) = (0, 0);
+        costs::each_unordered(cx, l, who, |c| {
+            let kept_free =
+                plain && !met.took_slot(c) && among.is_some_and(|a| !bar::lost_bit(a, 0, c));
+            if kept_free {
+                free += 1;
+            } else if let Some(x) = cands.get_mut(k) {
+                *x = c;
+                k += 1;
+            } else {
+                over = true;
+            }
+            free < n && free + k < enough && !over
+        });
+        if free >= n || over {
+            return Ok(true);
         }
-        free < n && free + k < n + units && !over
-    });
-    if free >= n || free + k >= n + units || over {
-        return Ok(true);
+        if free + k < enough {
+            break;
+        }
+        // Engine point (CR 602.2b): wrong, the count holds beside a mana ability that costs mana.
+        if gx_state::mutant::on("act-kept-count-past-fed-mana") || !fed(cx, seat)? {
+            return Ok(true);
+        }
+        enough = usize::MAX;
     }
     let need = n - free;
     let contested = cands.get(..k).unwrap_or(&[]);
@@ -142,6 +158,25 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     some_set(contested, None, need, &mut |set| {
         walk_pays(cx, seat, (barred, met), set.into_iter().flatten(), pays)
     })
+}
+
+/// Whether some mana ability of `seat` costs mana, which other mana abilities make first.
+fn fed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    for slot in bits(&try_controlled(cx, seat, true)?) {
+        let mut want = mana_mask(cx, slot)?;
+        while want != 0 {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            let prog = cx.env.derive.prog;
+            if ability_of(cx.g, &*cx.d, prog, slot, i).is_some_and(|ab| ab.cost != [0; 8]) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// How many sets of `need` there are among `k` candidates, counted up to past

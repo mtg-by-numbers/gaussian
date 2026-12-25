@@ -571,7 +571,9 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   and walks again (`afford::kept`). Their mana abilities that take them away,
   and other sources' sacrifice legs, cannot have them, but their `{T}` mana
   still counts. A candidate with no such mana ability that no leg of the full
-  walk looked at is kept with no walk. Keeping every other candidate is one
+  walk looked at is kept with no walk. More candidates past those the leg takes
+  than the total has mana symbols are enough too, unless a mana ability of the
+  seat costs mana, which others make first. Keeping every other candidate is one
   walk. When that walk does not pay, the sets of the size the leg still needs
   are searched. This is the twin of the cast's required-sacrifice check
   (#6241). Two candidates that each make the other's mana, or an outlet's only

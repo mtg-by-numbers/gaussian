@@ -1,0 +1,47 @@
+# A creature's ability costs {R}, {T} and another creature (Oracle id
+# b816b3cc-ae4b-4fb7-8b1a-e01ab83459a3). The only {R} comes from a creature that costs {1} to give
+# up (Oracle id 6223b1c0-bfe0-490c-b2d4-28537b05f571), and the only {1} for that from giving up the
+# other creature (Oracle id e05c6c80-a91a-45e0-b991-0014fd5a6472). No creature is left to sacrifice
+# (CR 118.3, 602.2b), so the ability is not offered. With one creature more it is, and it is paid.
+scenario a-creature-given-up-to-feed-another-for-mana-is-not-also-the-sacrifice
+cites 602.2b 118.3
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost mana oracle
+def "Old Slinger" oracle b816b3cc-ae4b-4fb7-8b1a-e01ab83459a3
+def "Brass Porter" oracle 6223b1c0-bfe0-490c-b2d4-28537b05f571
+def "Small Thrall" oracle e05c6c80-a91a-45e0-b991-0014fd5a6472
+def "Field Mouse" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Old Slinger" as @slinger
+card p1 battlefield "Brass Porter" as @porter
+card p1 battlefield "Small Thrall" as @thrall
+card p1 hand "Field Mouse" as @mouse
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @slinger
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @mouse p1 0
+
+[expect]
+offered activate @slinger
+
+[actions]
+p1 activate @thrall
+p1 activate @porter
+p1 activate @slinger target p2 sacrifice @mouse
+p1 pass
+p2 pass
+
+[expect]
+zone @thrall graveyard
+zone @porter graveyard
+zone @mouse graveyard
+tapped @slinger

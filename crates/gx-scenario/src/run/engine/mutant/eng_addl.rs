@@ -57,6 +57,9 @@ group! {
     /// The same for a sacrifice whose power, toughness or mana value the ability's effect reads
     /// alone (CR 602.2b, 601.2h, 118.3).
     ActReadSacrificeUnreserved,
+    /// More permanents than the cost has mana symbols are enough for its sacrifice, though a mana
+    /// ability that costs mana takes one more (CR 602.2b, 601.2h, 118.3).
+    ActKeptCountPastFedMana,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -104,6 +107,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::ActReadSacrificeUnreserved,
         "act-read-sacrifice-unreserved",
     ),
+    (M::ActKeptCountPastFedMana, "act-kept-count-past-fed-mana"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -212,6 +216,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-creature-given-up-for-mana-is-not-also-the-other-creature-whose-power-is-read",
         ],
     ),
+    (
+        M::ActKeptCountPastFedMana,
+        &["602.2b", "118.3"],
+        &["a-creature-given-up-to-feed-another-for-mana-is-not-also-the-sacrifice"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -267,5 +276,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::ActReadSacrificeUnreserved,
         "gx-core::control::activate::costs",
+    ),
+    (
+        M::ActKeptCountPastFedMana,
+        "gx-core::control::activate::afford",
     ),
 ];
