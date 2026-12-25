@@ -1,0 +1,51 @@
+# Four seats. A real sorcery (Oracle id c527eb80-ccac-40b8-8377-c31121613128): each player
+# discards their hand, then draws one card less than that player discarded. The players
+# discard three, one, no and four cards, so they draw two, none, none and three (CR
+# 608.2c, 107.1b): a player reads only their own cards.
+scenario a-real-spell-has-each-player-draw-one-less-than-they-discarded
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer players
+def "Hollow Trade" oracle c527eb80-ccac-40b8-8377-c31121613128
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Hollow Trade" as @x
+card p1 hand "Moss Bear" as @h10
+card p1 hand "Moss Bear" as @h11
+card p1 hand "Moss Bear" as @h12
+card p2 hand "Moss Bear" as @h20
+card p4 hand "Moss Bear" as @h40
+card p4 hand "Moss Bear" as @h41
+card p4 hand "Moss Bear" as @h42
+card p4 hand "Moss Bear" as @h43
+mana p1 {2}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+count p2 hand 0
+count p3 hand 0
+count p4 hand 3
+count p1 library 6
+count p2 library 8
+count p3 library 8
+count p4 library 5
+count p1 graveyard 4
+count p2 graveyard 1
+count p3 graveyard 0
+count p4 graveyard 4

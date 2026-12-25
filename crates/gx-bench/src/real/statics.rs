@@ -37,6 +37,7 @@ use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, linked, static_con
 const _: () = assert!(gx_compile::statics::cond::NONE == static_cond::NONE);
 const _: () = assert!(gx_compile::statics::cond::MONARCH == static_cond::MONARCH);
 const _: () = assert!(gx_compile::statics::cond::TEN_PERMANENTS == static_cond::TEN_PERMANENTS);
+const _: () = assert!(gx_compile::statics::cond::CITYS_BLESSING == static_cond::CITYS_BLESSING);
 const _: () = assert!(gx_compile::statics::cond::SOURCE_UNTAPPED == static_cond::SOURCE_UNTAPPED);
 const _: () =
     assert!(gx_compile::statics::cond::CONTROLS_AT_LEAST == static_cond::CONTROLS_AT_LEAST);
@@ -70,6 +71,8 @@ pub struct Statics {
     /// Some card has a static ability (`Program::has_statics`): a fact of the
     /// table, so a game whose cards have none never asks `statics` per slot.
     any: bool,
+    /// Some permanent has ascend (`Program::has_ascend`, CR 702.131b).
+    ascend_any: bool,
     /// The cards with a static that works off the battlefield, a bit per card
     /// id (`Program::statics_off_field`).
     off_field: Vec<u64>,
@@ -178,7 +181,7 @@ fn part_of(r: &PartRow, card: u16) -> Part {
         ),
         // CR 701.54a: a Ring-bearer's parts are an effect's alone
         // (`real::effects`); no static makes one, so this part is inert.
-        COp::RingBearer(_) => (layer::RULES, Op::Rule, 0, 0, 0, false),
+        COp::RingBearer(_) | COp::Suspect(_) => (layer::RULES, Op::Rule, 0, 0, 0, false),
     };
     let s = r.scope;
     Part {
@@ -212,6 +215,7 @@ impl Statics {
         let mut conds = Vec::with_capacity(rows.len());
         let (mut conds_any, mut dynamic_any, mut unless_any) = (false, false, false);
         let (mut any, mut hand_stack) = (false, false);
+        let mut ascend_any = false;
         let mut filters = Vec::new();
         let mut gates = Vec::new();
         let mut parts = Vec::new();
@@ -261,6 +265,7 @@ impl Statics {
                 dynamic_any |=
                     s.cond != static_cond::UNLESS_OTHER_POWER && s.cond >= static_cond::DYNAMIC;
                 unless_any |= s.cond == static_cond::UNLESS_OTHER_POWER;
+                ascend_any |= s.cond == static_cond::TEN_PERMANENTS;
                 hand_stack |= reads(Op::AddTypes, 0, s.cond);
                 c.push((s.cond, s.arg));
                 // Card then printed order, so the table is sorted (D-M2).
@@ -284,6 +289,7 @@ impl Statics {
             dynamic_any,
             unless_any,
             any,
+            ascend_any,
             off_field: Vec::new(),
             count_status,
             filters,
@@ -306,6 +312,12 @@ impl Statics {
     /// test off the per-slot lookup (CR 604.5, 604.6).
     pub fn any(&self) -> bool {
         self.any
+    }
+
+    /// Whether some card has ascend as a static ability (`Program::has_ascend`,
+    /// CR 702.131b): a game with none never counts permanents for it.
+    pub fn ascend(&self) -> bool {
+        self.ascend_any
     }
 
     /// Records the cards with a static that works off the battlefield, on any

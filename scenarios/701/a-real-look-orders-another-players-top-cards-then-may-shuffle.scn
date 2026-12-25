@@ -1,0 +1,63 @@
+# Four seats. A real instant (Oracle id 57f90b30-bcb0-447e-8788-5c5ded187207)
+# looks at the top three cards of target player's library and puts them back in an order
+# of the caster's choice: the first one picked lies deepest (CR 401.4). Only the caster
+# sees them (CR 701.20e). Told not to shuffle, that player keeps the order.
+scenario a-real-look-orders-another-players-top-cards-then-may-shuffle
+cites 701.20e
+source cr-rule 701.20e
+seats 4
+format commander
+tag multiplayer oracle reveal library cast target decision
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twin Wurm" oracle 38bdb4f8-012e-460c-ad20-e51bec1e6745
+def "Sudden End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Omen" oracle 57f90b30-bcb0-447e-8788-5c5ded187207
+
+[setup]
+card p2 hand "Stand-in Omen" as @x
+mana p2 {G}
+card p1 library "Moss Bear" as @a
+card p1 library "Sudden End" as @b
+card p1 library "Pale Field" as @c
+card p1 library "Twin Wurm" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @x target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @b
+offered choose @c
+known @a p2
+known @c p2
+not-known @a p1
+not-known @a p3
+not-known @d p2
+
+[actions]
+p2 choose @c
+p2 choose @a
+
+[expect]
+decision p2 choose
+library p1 @b @a @c @d
+
+[actions]
+p2 choose no
+
+[expect]
+decision p2 priority main1
+events Shuffle 0
+library p1 @b @a @c @d

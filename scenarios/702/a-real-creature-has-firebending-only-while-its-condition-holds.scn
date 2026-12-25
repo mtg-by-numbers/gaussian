@@ -1,0 +1,52 @@
+# Four seats. A real 1/2 has firebending 2 as long as a card with one subtype is in its
+# controller's graveyard (Oracle id 5ebfa3f5-f80a-4845-bba7-75c4ddb88682). p1's graveyard
+# holds one, p2's holds none though p2 controls the same creature. p1's attacks and adds two
+# red mana (CR 702.189a, 611.3a). On p2's turn p2's attacks and nothing triggers.
+scenario a-real-creature-has-firebending-only-while-its-condition-holds
+cites 702.189a 611.3a
+source cr-rule 702.189a
+seats 4
+format commander
+tag oracle multiplayer keyword trigger attack mana static
+def "Ash Cadet" oracle 5ebfa3f5-f80a-4845-bba7-75c4ddb88682
+def "Old Lecture" oracle 2f889671-a1d6-4034-881b-58c93897d707
+
+[setup]
+card p1 battlefield "Ash Cadet" as @x
+card p2 battlefield "Ash Cadet" as @y
+card p1 graveyard "Old Lecture"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+pool p1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @y p3
+[expect]
+count p2 stack 0
+pool p2 0

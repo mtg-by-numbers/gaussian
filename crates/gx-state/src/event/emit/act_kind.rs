@@ -66,6 +66,11 @@ pub const AMASSED: u8 = 16;
 /// the amount and `c` which prevention it was ([`prevented`]). Written only in a
 /// game with an ability that hears it. Appended.
 pub const DAMAGE_PREVENTED: u8 = 17;
+/// A creature exploited a creature (CR 702.110b): `a` the creature with exploit,
+/// `b` the creature its controller sacrificed as the exploit ability resolved, and
+/// `seat` that controller. In the sacrifice's own batch, so both are read as they
+/// were right before it. Appended.
+pub const EXPLOITED: u8 = 18;
 
 /// Which prevention a [`DAMAGE_PREVENTED`] row is about, for its `c`. Two rows of one batch
 /// with the same number are one prevention of damage from two sources (CR 615.13); outside its
@@ -114,4 +119,5 @@ pub const ALL: &[(u8, &str)] = &[
     (EXPLORED, "EXPLORED"),
     (AMASSED, "AMASSED"),
     (DAMAGE_PREVENTED, "DAMAGE_PREVENTED"),
+    (EXPLOITED, "EXPLOITED"),
 ];
