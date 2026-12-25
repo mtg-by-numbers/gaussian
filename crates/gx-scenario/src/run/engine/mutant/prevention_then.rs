@@ -75,7 +75,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::FromTokenOnce,
         &["615.5"],
-        &["a-real-prevention-of-spell-damage-you-deal-to-an-opponent-makes-a-token-for-each-damage"],
+        &[
+            "a-real-prevention-of-spell-damage-you-deal-to-an-opponent-makes-a-token-for-each-damage",
+            "a-token-made-for-prevented-damage-is-the-token-the-card-names",
+        ],
     ),
     (
         M::ThenSameCards,

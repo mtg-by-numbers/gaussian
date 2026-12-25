@@ -123,6 +123,11 @@ fn make_tokens<G: EmitStore + Source + ?Sized>(
         let make = Event::zone_move(ev.batch, slot | u32::from(token) << 16, dest, Cause::Create)
             .with_b(u32::from(token) | u32::from(seat) << 24)
             .with_flags(CREATE_TOKEN);
+        // A player who leaves is dealt no damage, so nothing is made for it (CR 614.6, 800.4a).
+        let make = match affected(ev) {
+            Affected::Seat(to) => super::rider::for_damage(make, to),
+            _ => make,
+        };
         super::rider::join(g, rows, at, make)?;
     }
     Ok(())

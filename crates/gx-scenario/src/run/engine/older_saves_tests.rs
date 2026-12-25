@@ -397,3 +397,40 @@ fn an_older_save_at_tokens_made_for_two_exiles_goes_on_as_it_did() {
     assert_eq!(ends(&mut e, &own, false), ends(&mut e, first, false));
     assert_ne!(ends(&mut e, &own, true), ends(&mut e, first, true));
 }
+
+/// The row of a token made for prevented damage says whose damage it is for only until the batch is written
+/// (`gx-core::replace::rider`), also when no other effect touches the tokens: each token's values name its card.
+#[test]
+fn tokens_made_for_prevented_damage_name_their_card_in_the_store() {
+    let text = "scenario tokens-for-prevented-damage
+cites 615.5
+source cr-rule 615.5
+seats 4
+format commander
+def \"Card Hot\" oracle be16e9d8-aa73-448b-919c-7d02e2e15911
+def \"Card Spark\" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield \"Card Hot\"
+card p1 hand \"Card Spark\" as @s
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+";
+    let Some(mut e) = at_question(text, Mutation::None) else {
+        return;
+    };
+    let bf = gx_state::zone::battlefield(4);
+    let named: Vec<_> = (four(&mut e).g.regions().slots.iter())
+        .filter(|s| s.zone == bf && s.status & gx_state::zone::status::TOKEN != 0)
+        .map(|s| s.base & 0xFFFF == u32::from(s.card))
+        .collect();
+    assert_eq!(named, [true, true]);
+}

@@ -334,7 +334,8 @@ A token made in place of a death, a sacrifice or another move goes with that mov
 creation row holds the slot of the object that moves in the high half of `a`, in
 place of the card, which `b` has too; the tokens a doubler makes from it hold the
 same one. If a player leaves during a question and the move is dropped, its tokens
-are dropped as well (`control::replace::rebuild`). A token added once for the whole
+are dropped as well (`control::replace::rebuild`). A token made in place of damage to
+a player (CR 615.5) holds that player's seat there, and goes when that player leaves. A token added once for the whole
 creation stays while any other token of that creation does. The card goes back into
 `a` before the batch is written.
 
