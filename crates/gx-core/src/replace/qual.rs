@@ -66,6 +66,9 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
                     || gx_state::mutant::on("energy-repl-hears-any-seat-counter"))
                 && ev.c() >> 8 != 0;
         }
+        if e.qualifier == gx_view::repl_index::put_counters::QUAL {
+            return super::put_counters::qual_ok(g, e, ev);
+        }
         let cause = 1u32.checked_shl(ev.cause.into()).unwrap_or(0);
         return match qual::row(e.qualifier) {
             Some(r) => r.causes & cause != 0,

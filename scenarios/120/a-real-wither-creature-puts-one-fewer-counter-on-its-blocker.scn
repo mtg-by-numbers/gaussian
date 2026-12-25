@@ -1,0 +1,37 @@
+# Card A (Oracle id 30d2437a-87c9-4f88-8fb8-b686d6522677) of p2 deals three damage to its
+# blocker, Card C (Oracle id 34ceb733-0329-4c1b-8d75-25c34fd4400f) of p1, as three -1/-1
+# counters; Card B (Oracle id 79770e65-740a-44c7-bea2-a24e6a722c22) of p1 makes them two. The
+# blocker, a 3/3 with none marked, is a 1/1 and lives.
+scenario a-real-wither-creature-puts-one-fewer-counter-on-its-blocker
+cites 120.3d
+source cr-rule 120.3d
+seats 2
+format duel
+tag replace counter oracle
+def "Card A" oracle 30d2437a-87c9-4f88-8fb8-b686d6522677
+def "Card B" oracle 79770e65-740a-44c7-bea2-a24e6a722c22
+def "Card C" oracle 34ceb733-0329-4c1b-8d75-25c34fd4400f
+
+[setup]
+card p1 battlefield "Card B" as @less
+card p1 battlefield "Card C" as @block
+card p2 battlefield "Card A" as @attack
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p2 attack @attack p1
+p2 pass
+p1 pass
+p1 block @block @attack
+p2 pass
+p1 pass
+
+[expect]
+counter @block -1/-1 2
+stats @block 1 1
+zone @block battlefield

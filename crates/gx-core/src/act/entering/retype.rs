@@ -172,34 +172,12 @@ where
             .find(|p| p.1 != 0 && p.0 == id)
             .map_or(0, |p| p.1);
         if n > was {
-            // The counters are put in after phase 1 has run, so a replacement
-            // of counters going on a permanent would not see them.
-            refuse_when_counters_replaced(g, d, pcx)?;
-            put(rows, (i + 1, ev.batch, me, seat), (id, n - was))?;
+            // The counters are put in after phase 1 has run, so what replaces
+            // counters going on a permanent is applied to them here.
+            let more = crate::replace::later_counters(g, d, pcx, rows, (me, seat, id, n - was))?;
+            put(rows, (i + 1, ev.batch, me, seat), (id, more))?;
             changed = true;
         }
     }
     Ok(changed)
-}
-
-/// Refuses by name when any replacement of counters put on something is in
-/// play (CR 614.12, 616.1f): [`after_type`] adds its counters after the stage
-/// that applies such an effect, so it would leave them unmodified. Nothing
-/// compiles to such an effect today; when one does, either the added row goes
-/// through that stage or this refusal and the effect's lowering are lifted
-/// together.
-fn refuse_when_counters_replaced<G: EmitStore + Source>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-) -> Result<(), ReplError>
-where
-    G::Derived: Buffer,
-{
-    gx_view::repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
-    let idx = gx_view::repl_index::read(&*d)?;
-    if idx.kinds() & K::AddCounters.mask() != 0 {
-        return Err(ReplError::EntryCounterReplaced);
-    }
-    Ok(())
 }

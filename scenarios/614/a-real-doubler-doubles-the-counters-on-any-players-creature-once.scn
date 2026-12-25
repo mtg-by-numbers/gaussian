@@ -1,0 +1,36 @@
+# Card A (Oracle id c665544f-557b-4631-a1dc-39571470ca2e) of p1 doubles the +1/+1 counters put
+# on any creature, p2's too. It applies once to the event of Card B (Oracle id
+# 650bf82e-7f83-470c-bf4a-34281bfe9341): two counters, not four.
+scenario a-real-doubler-doubles-the-counters-on-any-players-creature-once
+cites 614.5
+source cr-rule 614.5
+seats 2
+format duel
+tag replace counter oracle
+def "Card A" oracle c665544f-557b-4631-a1dc-39571470ca2e
+def "Card B" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @double
+card p1 battlefield "Card C" as @mine
+card p2 battlefield "Card C" as @theirs
+card p1 hand "Card B" as @one
+card p1 hand "Card B" as @two
+mana p1 {G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target @mine
+p1 pass
+p2 pass
+p1 cast @two target @theirs
+p1 pass
+p2 pass
+
+[expect]
+counter @mine +1/+1 2
+counter @theirs +1/+1 2

@@ -62,10 +62,11 @@ pub const KINDS: &[&str] = &[
     "EventChange::SetDestination",
     "ReplacementEvent::Tokens",
     "EventChange::ReplaceTokens",
+    "ReplacementEvent::Counters",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/13";
+pub const VERSION: &str = "replace/14";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -108,6 +109,11 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
             return None;
         }
         tokens_times(tokens, x).or_else(|| super::token_may::repl(tokens, x))?
+    } else if let Some(counters) = event.get("Counters") {
+        return Some(
+            super::replace_put_counters::repl(counters, x)
+                .map(|p| Ability::Replacement(Repl::PutCounters(Box::new(p)))),
+        );
     } else {
         let player = event.get("Player")?;
         if field(player, "event").str() == Some("GetEnergy") {

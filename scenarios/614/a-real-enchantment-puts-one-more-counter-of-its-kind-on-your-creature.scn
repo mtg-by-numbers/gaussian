@@ -1,0 +1,44 @@
+# Card A (Oracle id a1f3da21-af6d-450e-bf0b-985d158418e6) puts one more +1/+1 counter on a
+# creature of its controller p1: Card B (Oracle id 650bf82e-7f83-470c-bf4a-34281bfe9341) puts
+# two, not one. It changes neither the counter p1 puts on p2's creature nor the -1/-1 counter
+# of Card C (Oracle id 4eafe158-abff-43e9-aeae-596430c5ce21).
+scenario a-real-enchantment-puts-one-more-counter-of-its-kind-on-your-creature
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace counter oracle
+def "Card A" oracle a1f3da21-af6d-450e-bf0b-985d158418e6
+def "Card B" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Card C" oracle 4eafe158-abff-43e9-aeae-596430c5ce21
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @add
+card p1 battlefield "Card D" as @mine
+card p1 battlefield "Card D" as @other
+card p2 battlefield "Card D" as @theirs
+card p1 hand "Card B" as @one
+card p1 hand "Card B" as @two
+card p1 hand "Card C" as @minus
+mana p1 {G}{G}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target @mine
+p1 pass
+p2 pass
+p1 cast @two target @theirs
+p1 pass
+p2 pass
+p1 cast @minus target @other
+p1 pass
+p2 pass
+
+[expect]
+counter @mine +1/+1 2
+counter @theirs +1/+1 1
+counter @other -1/-1 1

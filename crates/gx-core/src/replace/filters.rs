@@ -279,7 +279,16 @@ fn putter_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev:
     let putter = if gx_state::mutant::on("counter-putter-is-recipient-controller") {
         controller_of(g, ch, ev.a)
     } else {
-        Some(ev.seat())
+        match (ev.seat(), ev.b) {
+            // A cost, a turn-based action or damage names no seat: the counters
+            // go on one's own permanent (CR 118.3, 714.3c), or its source's
+            // controller puts them (CR 120.3d).
+            (gx_state::event::SEAT_NONE, 0) => controller_of(g, ch, ev.a),
+            (gx_state::event::SEAT_NONE, src) => {
+                controller_of(g, ch, src).or_else(|| source_mod::lki_controller(g, src))
+            }
+            (s, _) => Some(s),
+        }
     };
     matches!(e.source_filter, filter::YOU | filter::OPPONENT)
         && relation_ok(e.source_filter, false, putter, you)

@@ -1,0 +1,29 @@
+# The cost of Card A (Oracle id cb814e16-acf7-41d5-a357-1323dcc369f3) puts a -1/-1 counter on
+# it. Card B (Oracle id 79770e65-740a-44c7-bea2-a24e6a722c22) replaces that with none, and the
+# cost is still paid: it untaps and has no counter.
+scenario a-real-cost-of-one-minus-counter-is-paid-with-none
+cites 118.11
+source cr-rule 118.11
+seats 2
+format duel
+tag replace counter oracle
+def "Card A" oracle cb814e16-acf7-41d5-a357-1323dcc369f3
+def "Card B" oracle 79770e65-740a-44c7-bea2-a24e6a722c22
+
+[setup]
+card p1 battlefield "Card B" as @less
+card p1 battlefield "Card A" as @druid tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @druid ability 2
+p1 pass
+p2 pass
+
+[expect]
+untapped @druid
+counter @druid -1/-1 0
+zone @druid battlefield
