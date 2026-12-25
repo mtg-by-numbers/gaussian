@@ -23,7 +23,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PreventNextNumberAsOne,
-        &["615.7"],
+        &["608.2h"],
         &[
             "a-real-spell-prevents-the-next-x-damage-over-two-events",
             "a-real-spell-that-prevents-the-next-zero-damage-prevents-none",

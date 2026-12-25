@@ -2,8 +2,8 @@
 # 542c5eaf-8b03-4406-a794-30c56b61d637) prevents two of the three damage Card B (Oracle id
 # 053a90b8-61b1-4390-afc0-c5eaef0138a9) deals to its target.
 scenario a-real-ability-prevents-as-much-damage-as-you-have-basic-land-types
-cites 615.7
-source cr-rule 615.7
+cites 608.2h
+source cr-rule 608.2h
 seats 2
 format duel
 tag prevention damage oracle
