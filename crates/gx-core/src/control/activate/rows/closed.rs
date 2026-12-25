@@ -21,8 +21,8 @@ use gx_view::{ce, chars, repl_index};
 
 use super::super::super::question::steady::{self, by};
 use super::super::costs::tap;
-use super::super::potential::manatrig;
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError, each};
+use super::heard::Triggers;
 use crate::replace;
 
 /// What the mana abilities of a seat could change.
@@ -39,12 +39,12 @@ pub(super) struct Can {
 }
 
 /// What the board says about every step.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub(super) struct Board {
     /// Mana is replaced as it is added (CR 106.12b, 614.1a).
     pub(super) mana: bool,
-    /// A triggered mana ability hears what mana abilities do (CR 605.1b, 106.12a).
-    pub(super) for_mana: bool,
+    /// The triggered mana abilities that hear what mana abilities do (CR 605.1b, 106.12a).
+    pub(super) triggers: Triggers,
     /// Something reads what is tapped.
     pub(super) tap: bool,
     /// Something reads what is there: on the battlefield, in a hand, in a graveyard.
@@ -75,7 +75,7 @@ pub(super) fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let watched = |cx: &mut Ctx<'_, '_, J, L, G, C>, k| tap::watched(cx, k);
     Ok(Board {
         mana: watched(cx, EventKind::AddMana),
-        for_mana: manatrig::adds_on_tap(cx, seat)?,
+        triggers: Triggers::read(cx, can)?,
         tap: steady::changes(cx, seat, by::TAP, None) || watched(cx, EventKind::Tap),
         there: steady::changes(cx, seat, by::MOVE | by::HAND | by::LAND, None),
         life: steady::changes(cx, seat, by::LIFE | by::SEAT, None)
