@@ -572,6 +572,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::SubjectCounters(..)
         | Cond::DayNight(_)
         | Cond::FlipWon => {}
+        Cond::FlipWonBy(p) => player_ref(*p, seen),
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
         Cond::DuringStep(_) => {}
