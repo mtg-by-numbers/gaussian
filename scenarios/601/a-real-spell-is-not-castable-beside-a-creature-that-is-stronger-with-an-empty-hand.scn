@@ -1,0 +1,29 @@
+# A real creature of the opponent (Card A) makes a spell cast at it cost {2} more (CR 601.2f).
+# Card C ({1}{R}) has two targets: a creature of its caster, which Card D is, and one of an opponent, which
+# only Card A is. Card D is stronger while the caster has no card in the hand, and the spell is the last one
+# there. It leaves the hand before anything is paid for it (CR 601.2a), and mana comes from lands alone, so
+# no payment changes that. Two lands do not pay {3}{R} (CR 601.2h).
+scenario a-real-spell-is-not-castable-beside-a-creature-that-is-stronger-with-an-empty-hand
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Card A" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card C" oracle 077ae62d-ed94-4365-a8b7-97fd99cff028
+def "Card D" oracle da67c329-ca12-45fc-a9cd-8fb6f27501a9
+
+[setup]
+card p2 battlefield "Card A" as @taxed
+card p1 battlefield "Card D" as @mine
+card p1 battlefield "Card B" as @l1
+card p1 battlefield "Card B" as @l2
+card p1 hand "Card C" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @a

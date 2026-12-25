@@ -124,6 +124,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "no-token-is-made-for-a-sacrifice-that-its-owners-departure-undoes",
             "no-token-is-made-for-a-creature-that-leaves-with-its-owner-before-it-is-exiled",
             "tokens-added-for-each-of-two-deaths-go-with-the-death-of-the-player-who-leaves",
+            "no-token-is-made-for-damage-prevented-to-a-player-who-leaves",
         ],
     ),
 ];

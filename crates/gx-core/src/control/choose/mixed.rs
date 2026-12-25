@@ -317,7 +317,8 @@ fn asks_defender(ops: &[gx_prog::op::d02_ir_program_filters::Op], at: usize) -> 
 /// ability on the stack (its card, wherever it is, not what took a freed slot), each target of a spell
 /// or ability on the stack, the source a "next time" shield names, and the
 /// object or the objects a delayed trigger names, while it waits and once it is on
-/// the stack. An "until" return is no trigger (CR 610.3), so what it returns is no
+/// the stack, and an object given up for the cost of a spell or ability on the
+/// stack whose text refers to it (`cast::paid_object`). An "until" return is no trigger (CR 610.3), so what it returns is no
 /// choice. A slot may be listed twice.
 pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a {
     let on = !gx_state::mutant::on("source-pick-ignores-stack-refs");
@@ -385,7 +386,19 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
         (sets && l.link == crate::trigger::link::HELD_ID && used(r.links_free, k)).then_some(())?;
         waits(usize::from(l.value)).and_then(|_| held(r.slots, l.owner))
     });
+    let paid = crate::control::cast::paid_object::slots(r.slots, (r.links, r.links_free), n);
+    let paid = paid.filter_map(|(i, inc)| {
+        let s = r.slots.get(i).filter(|s| there(s))?;
+        // The row keeps the low bits of the incarnation: enough to tell a token from what took its slot.
+        let then = if s.incarnation & 0xF == inc {
+            s.incarnation
+        } else {
+            !s.incarnation
+        };
+        (!another(s, then)).then_some(i)
+    });
     src.chain(targets)
+        .chain(paid)
         .chain(group)
         .chain(followed)
         .chain(shields)

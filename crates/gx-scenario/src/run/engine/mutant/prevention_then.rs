@@ -22,6 +22,10 @@ group! {
     /// Two preventions in one batch count the same top cards of the library (wrong,
     /// CR 615.5; #6992).
     ThenSameCards,
+    /// Cards are milled for damage prevented to a player who left (wrong, CR 614.6, 800.4a).
+    MillForDamageThatIsGone,
+    /// When a player leaves, the cards milled for the others are not the top ones (wrong, CR 701.17a).
+    MillsLeaveAGap,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -33,6 +37,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FromDamagedOnly, "prevention-from-damaged-only"),
     (M::FromTokenOnce, "prevention-from-token-once"),
     (M::ThenSameCards, "prevention-then-same-cards"),
+    (M::MillForDamageThatIsGone, "mill-for-damage-that-is-gone"),
+    (M::MillsLeaveAGap, "mills-leave-a-gap"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -57,7 +63,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MillOnce,
         &["701.17a"],
-        &["a-real-prevention-of-damage-to-you-mills-twice-that-many-cards"],
+        &[
+            "a-real-prevention-of-damage-to-you-mills-twice-that-many-cards",
+            "cards-milled-for-a-player-who-leaves-stay-for-the-damage-that-found-the-library-empty",
+        ],
     ),
     (
         M::FromThenDropped,
@@ -75,7 +84,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::FromTokenOnce,
         &["615.5"],
-        &["a-real-prevention-of-spell-damage-you-deal-to-an-opponent-makes-a-token-for-each-damage"],
+        &[
+            "a-real-prevention-of-spell-damage-you-deal-to-an-opponent-makes-a-token-for-each-damage",
+            "a-token-made-for-prevented-damage-is-the-token-the-card-names",
+        ],
     ),
     (
         M::ThenSameCards,
@@ -84,6 +96,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-attackers-damage-prevented-at-once-mills-for-each",
             "two-attackers-damage-to-you-prevented-at-once-mills-until-the-library-is-empty",
         ],
+    ),
+    (
+        M::MillForDamageThatIsGone,
+        &["614.6"],
+        &["nobody-mills-for-damage-prevented-to-a-player-who-leaves"],
+    ),
+    (
+        M::MillsLeaveAGap,
+        &["701.17a"],
+        &["the-top-cards-are-milled-when-a-player-the-damage-was-prevented-for-leaves"],
     ),
 ];
 
@@ -96,4 +118,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FromDamagedOnly, "gx-core::replace"),
     (M::FromTokenOnce, "gx-core::replace"),
     (M::ThenSameCards, "gx-core::replace"),
+    (M::MillForDamageThatIsGone, "gx-core::replace::milled"),
+    (M::MillsLeaveAGap, "gx-core::replace::milled"),
 ];

@@ -5,6 +5,7 @@
 //! [`ExecError::Legal`] before the copy exists.
 
 use super::{Exec, ExecError, Routine};
+use crate::control::cast::paid_object;
 use crate::control::resolve::splice;
 use gx_prog::op::{Arg, Ctx, Instr};
 use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
@@ -87,6 +88,43 @@ impl Exec<'_> {
                 .with_b(v.unwrap_or(stack_word::UNCHOSEN))
                 .with_c(stack_word::c(stack_word::TARGETS, i as u8, n as u8));
             self.stage(ev, pc)?;
+        }
+        Ok(())
+    }
+
+    /// Stages the objects paid for the original that its text refers to as the copy's too: a copy
+    /// refers to the objects that paid for the original (CR 707.10). With no room for them all
+    /// (`paid_object::room`) none is, counted in `unlinked`: they are no choices for the copy.
+    pub(super) fn stage_paid_objects<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        copy: ObjRef,
+        orig: ObjRef,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        // Engine point (CR 707.10): wrong, a copy refers to none of them.
+        if gx_state::mutant::on("copy-forgets-a-paid-object") {
+            return Ok(());
+        }
+        // On the stack the copy is a new object of its slot (CR 400.7).
+        let now = ObjRef {
+            incarnation: gx_state::zone::next_incarnation(copy.incarnation),
+            ..copy
+        };
+        let r = g.regions();
+        let rows = || paid_object::rows(r.links, r.links_free, orig.to_u32());
+        let n = rows().count();
+        if n == 0 {
+            return Ok(());
+        }
+        let staged = self.work.staged.iter().take(self.staged);
+        let ahead = staged.filter(|e| e.kind == K::LinkSet as u8).count();
+        if !paid_object::room(&r, ahead + n) {
+            self.unlinked = self.unlinked.saturating_add(1);
+            return Ok(());
+        }
+        for paid in rows() {
+            self.stage(paid_object::row(now.to_u32(), paid, 0), pc)?;
         }
         Ok(())
     }

@@ -559,6 +559,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cursor -= usize::from(ahead);
     let live = cx.live_mask();
     super::super::sba::forget_left(cx, f.below)?;
+    repl::milled::settle(cx.g, rows, live);
     // `i` is the row looked at, `o` its number before any drop: the row of
     // `keys`' bits.
     let (mut i, mut o) = (0, 0);
@@ -573,8 +574,8 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && keys.shown(o + 1)
             && names_left(cx.g, rows.rows(), i + 1);
         lost |= goes_with_creature(cx.g, rows, (i, o), keys, live);
-        // The moves stand before the tokens made in place of them.
-        lost |= repl::rider::orphan(rows.rows(), i);
+        // The moves stand before the tokens made in place of them; damage that was replaced is no row any more.
+        lost |= repl::rider::orphan(rows.rows(), i, live);
         o += 1;
         if !(lost || leaves_gone(rows, i, live) || gone(cx.g, rows, i, live)) {
             i += 1;

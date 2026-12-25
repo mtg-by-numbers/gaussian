@@ -361,6 +361,13 @@ pub mod link {
     /// to pay the total cost is never given up for mana afterwards (CR 601.2g,
     /// 601.2h, 702.51a, 702.126a). An object-lifetime mark (CR 400.7).
     pub const TAP_PAID: u16 = 0x7F7F;
+    /// Id on a spell or ability on the stack whose text refers to an object its
+    /// cost took ("the sacrificed creature"): `value` is that object's 16-bit tag
+    /// (`tag`) as it was paid, one `LINK_BY_VALUE` row per object (CR 400.7j,
+    /// `control::cast::paid_object`). Read by the choice of a source of damage (CR
+    /// 609.7a) while the owner is on the stack; a copy of the owner gets its own
+    /// (CR 707.10). An object-lifetime mark (CR 400.7).
+    pub const PAID_OBJECT: u16 = 0x7F82;
 
     /// Ids on a resolving spell about to leave the stack with text still to run (CR
     /// 608.2m, 800.4a; `control::resolve::later`): `value` is the routine of a fused
@@ -509,6 +516,7 @@ pub mod link {
         (MADNESS, "MADNESS"),
         (REPL_REFLEX, "REPL_REFLEX"),
         (TAP_PAID, "TAP_PAID"),
+        (PAID_OBJECT, "PAID_OBJECT"),
         (LATER_TEXT, "LATER_TEXT"),
         (LATER_SEAT, "LATER_SEAT"),
         (LATER_OBJECT.0, "LATER_OBJECT_0"),
@@ -547,6 +555,7 @@ pub mod link {
         (ENLISTED_BY, ENLISTED_BY),
         (CONVOKED, CONVOKED),
         (TAP_PAID, TAP_PAID),
+        (PAID_OBJECT, PAID_OBJECT),
         LATER_OBJECT,
         (ONCE_TAKEN, ONCE_TAKEN_LAST),
         (RESOLVED, RESOLVED + ONCE_TAKEN_N as u16 - 1),

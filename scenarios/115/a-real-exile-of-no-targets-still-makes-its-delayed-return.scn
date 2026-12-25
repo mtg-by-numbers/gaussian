@@ -1,0 +1,54 @@
+# Four seats. A real instant (Oracle id 376fa374-ead1-4728-ab8b-aca230b72031) is cast with X 0, so it
+# has no targets (CR 107.3a, 115.6). It resolves, exiles nothing and still makes its delayed triggered
+# ability (CR 603.7a), which triggers at the beginning of the next end step, is put on the stack and
+# returns nothing.
+scenario a-real-exile-of-no-targets-still-makes-its-delayed-return
+cites 115.6
+source cr-rule 115.6
+seats 4
+format commander
+tag trigger delayed oracle multiplayer
+def "Ceiling Trick" oracle 376fa374-ead1-4728-ab8b-aca230b72031
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Ceiling Trick" as @trick
+card p2 battlefield "Moss Bear" as @bear
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @trick x 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @trick graveyard
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @bear battlefield

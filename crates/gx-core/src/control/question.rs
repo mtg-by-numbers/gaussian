@@ -184,6 +184,9 @@ pub struct Asked {
     pub(super) vague: bool,
     /// Asked before any mana ability is under way: nothing else is still to happen.
     fresh: bool,
+    /// What is played may still be a card in the hand, which it leaves before anything is paid (CR
+    /// 601.2a).
+    in_hand: bool,
     /// Some permanent has a condition, and each stays as it is while nothing leaves its zone.
     still: bool,
     pub(super) rich: bool,
@@ -309,6 +312,7 @@ impl Asked {
             moves: false,
             vague: false,
             fresh: false,
+            in_hand: true,
             still: false,
             rich: false,
             counts: false,
@@ -722,6 +726,7 @@ pub(super) fn window_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let mut a = Asked::new();
     a.moves = hand.is_some_and(|h| h.moves);
     a.fresh = hand.is_none() && !under_way(cx, f);
+    a.in_hand = false;
     let seat = super::pay::payer(cx, f);
     begin(cx, seat, &mut a)?;
     a.q.total = cx.read_plan(usize::from(f.at)).saturating_pips();
@@ -770,16 +775,18 @@ fn from_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// total: the caller puts it in ([`Change::total`]). `tap` is what helps to pay for it, `admit`
 /// the restricted mana it admits. What the cast's own cost takes besides mana is not in it, so it
 /// is [`Partial`]. A no stands, but for a spell with delve whose own cost could put a card into
-/// the graveyard, where delve finds it (CR 601.2h, 702.66a): that is noted.
+/// the graveyard, where delve finds it (CR 601.2h, 702.66a): that is noted. `in_hand`: a condition
+/// on the hand is in doubt, for nobody asks again once the card has left it (CR 601.2a).
 pub(super) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, tap): (u16, cast::convoke::TapPay),
     admit: u128,
+    in_hand: bool,
 ) -> Result<Partial, Skip> {
     let mut a = Asked::new();
     begin(cx, seat, &mut a)?;
-    a.q.admit = admit;
+    (a.q.admit, a.in_hand) = (admit, in_hand);
     a.fresh = !from_yard(cx, slot);
     let recs = cx.env.derive.prog.casting(tap.0, tap.1);
     let costs = recs

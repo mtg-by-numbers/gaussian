@@ -30,14 +30,16 @@ use gx_view::derive::{Source, View};
 use gx_view::repl_index::{EMPTY, ReplIndex, reflex, routine};
 
 /// Tag, in the high half of `a`, of a staged creation row whose token is made in place of a move: the low bits are
-/// the slot of the object that moves. Any other row has the card there, which `b` has too, and a row an older
+/// the slot of the object that moves, or [`DEALT`]. Any other row has the card there, which `b` has too, and a row an older
 /// engine saved is always one of those. A frame saves the tag with the row, and [`unlink`] takes it off before the
 /// batch is written.
 const FOR_MOVE: u32 = 0xE000;
 /// Beside [`FOR_MOVE`]: one token added to the whole creation, not to one of its tokens (CR 614.5).
 const FOR_ALL: u32 = 0x1000;
 /// The slot under the tag.
-const SLOT: u32 = 0x0FFF;
+const SLOT: u32 = 0x07FF;
+/// In place of a slot, with the seat below it: the token is made for damage that player would have been dealt.
+const DEALT: u32 = 0x0800;
 const _: () = assert!(gx_state::store::n8::S as u32 <= SLOT);
 
 /// The tag of creation `ev`, if its token is made in place of a move.
@@ -55,12 +57,32 @@ const fn tagged(make: Event, tag: u32) -> Event {
     make.with_a((make.a & 0xFFFF) | tag << 16)
 }
 
-/// Whether creation `ev` is made in place of a move.
+/// `make`, the creation of a token in place of the move of the object in `slot` (CR 614.6).
+fn for_move(make: Event, slot: u32) -> Event {
+    instead(make, slot & SLOT)
+}
+
+/// `make`, the creation of a token in place of damage to player `seat` (CR 614.6, 615.5).
+pub(super) fn for_damage(make: Event, seat: u8) -> Event {
+    instead(make, DEALT | u32::from(seat))
+}
+
+/// `make` with the tag of what it replaces.
+fn instead(make: Event, of: u32) -> Event {
+    // Engine point (CR 614.6, 800.4a, wrong): the row names the card, as in a save of an older engine, and the
+    // token is made though what it replaces no longer happens.
+    if gx_state::mutant::on("token-for-a-move-that-is-gone") {
+        return tagged(make, make.b & 0xFFFF);
+    }
+    tagged(make, FOR_MOVE | of)
+}
+
+/// Whether creation `ev` is made in place of a move or of damage.
 pub(super) const fn made_for(ev: &Event) -> bool {
     tag(ev).is_some()
 }
 
-/// `make`, a creation, for the same move as the creation `of` is made for, if there is one.
+/// `make`, a creation, for the same event as the creation `of` is made for, if there is one.
 pub(super) const fn for_move_of(make: Event, of: &Event) -> Event {
     match tag(of) {
         Some(t) => tagged(make, t),
@@ -77,10 +99,14 @@ pub(super) fn for_all(rows: &mut Rows<'_>, from: usize, to: usize) {
     }
 }
 
-/// Whether row `at` makes a token in place of a move that is no longer in the batch: a player has left, and
-/// the event the token was part of does not happen (CR 614.6, 800.4a).
-pub(crate) fn orphan(rows: &[Event], at: usize) -> bool {
+/// Whether row `at` makes a token in place of a move that is no longer in the batch, or makes a token or mills in
+/// place of damage to a player who is not among the seats `live`: a player has left, and the event the row was part
+/// of does not happen (CR 614.6, 800.4a).
+pub(crate) fn orphan(rows: &[Event], at: usize, live: u8) -> bool {
     use super::each_token::{creates, creator};
+    if rows.get(at).is_some_and(|ev| super::milled::void(ev, live)) {
+        return true;
+    }
     let Some((ev, mine)) = rows
         .get(at)
         .filter(|ev| creates(ev))
@@ -88,23 +114,30 @@ pub(crate) fn orphan(rows: &[Event], at: usize) -> bool {
     else {
         return false;
     };
-    let moves = |slot: u32| {
+    let happens = |tag: u32| {
+        if tag & DEALT != 0 {
+            return u32::from(live) >> (tag & 0xF) & 1 != 0;
+        }
+        let slot = tag & SLOT;
         (rows.iter())
             .any(|r| r.event_kind() == Some(K::ZoneMove) && !creates(r) && r.a & 0xFFFF == slot)
     };
     if mine & FOR_ALL == 0 {
-        return !moves(mine & SLOT);
+        return !happens(mine);
     }
     // One more token for the whole creation goes when no other token of it is left.
-    !rows.iter().any(|r| {
-        creator(r) == creator(ev) && tag(r).is_none_or(|t| t & FOR_ALL == 0 && moves(t & SLOT))
-    })
+    !rows
+        .iter()
+        .any(|r| creator(r) == creator(ev) && tag(r).is_none_or(|t| t & FOR_ALL == 0 && happens(t)))
 }
 
-/// Takes the moves off the creation rows ([`FOR_MOVE`]) before the batch is written: `a` names the card again.
+/// Takes off what the staged rows say about the event they replace before the batch is written: `a` of a creation
+/// ([`FOR_MOVE`]) names the card again, and `b` of a mill nothing. A row says it only after an `EXILE_RIDER` entry
+/// (`MODIFIED`) or a prevention ([`super::then_from`], `PREVENTED`).
 #[inline(always)]
 pub(crate) fn unlink(rows: &mut Rows<'_>) {
-    if rows.result & super::result::MODIFIED != 0 {
+    use super::result::{MODIFIED, PREVENTED};
+    if rows.result & (MODIFIED | PREVENTED) != 0 {
         unlinked(rows);
     }
 }
@@ -115,6 +148,8 @@ fn unlinked(rows: &mut Rows<'_>) {
     for ev in rows.ev.iter_mut().take(rows.n) {
         if super::each_token::creates(ev) && made_for(ev) {
             *ev = tagged(*ev, ev.b & 0xFFFF);
+        } else if super::milled::noted(ev) {
+            *ev = ev.with_b(0);
         }
     }
 }
@@ -223,15 +258,7 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     )
     .with_b(u32::from(token) | u32::from(seat) << 24)
     .with_flags(CREATE_TOKEN);
-    // Engine point (CR 614.6, 800.4a, wrong): the row names the card, as in a save of an older engine, and the
-    // token is made though nothing was exiled for it.
-    let tag = if gx_state::mutant::on("token-for-a-move-that-is-gone") {
-        u32::from(token)
-    } else {
-        FOR_MOVE | ev.a & SLOT
-    };
-    let make = tagged(make, tag);
-    join(g, rows, at + 1, make)
+    join(g, rows, at + 1, for_move(make, ev.a & 0xFFFF))
 }
 
 /// Puts `make`, the creation of a token in place of a death or of damage, into the batch at row

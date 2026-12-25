@@ -138,6 +138,9 @@ pub struct Exec<'w> {
     drawn: Option<u32>,
     /// The `replace::result` bits of the last flushed batch.
     result: u8,
+    /// Copies left without the objects paid for the original, the links pool full
+    /// (`copy_to`); the caller adds them to `env.stalls`.
+    pub(crate) unlinked: u32,
     /// The next flushed batch's entering objects lose all abilities as they enter (CR 614.12).
     arrival_no_abilities: bool,
 }
@@ -183,6 +186,7 @@ impl<'w> Exec<'w> {
             rng: None,
             batches: 0,
             drawn: None,
+            unlinked: 0,
             result: 0,
             arrival_no_abilities: false,
         }

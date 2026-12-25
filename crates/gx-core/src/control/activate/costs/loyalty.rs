@@ -52,9 +52,10 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// that convoked a spell, carried onto its permanent) are one more per spell
 /// of a convoke deck and every link walk pays for each, so they go with their
 /// owner too; a delayed trigger that names the object may still read them.
-/// The tap-pay rows (`TAP_PAID`) are read only while the spell is paid for, and
+/// The tap-pay rows (`TAP_PAID`) are read only while the spell is paid for, the
+/// paid-object rows (`PAID_OBJECT`) only while their owner is on the stack, and
 /// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts.
-pub const OBJECT_MARKS: [u16; 27] = [
+pub const OBJECT_MARKS: [u16; 28] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -72,6 +73,7 @@ pub const OBJECT_MARKS: [u16; 27] = [
     crate::marks::link::PREPARED_COPY,
     crate::marks::link::CONVOKED,
     crate::marks::link::TAP_PAID,
+    crate::marks::link::PAID_OBJECT,
     crate::marks::link::LATER_TEXT,
     crate::marks::link::LATER_SEAT,
     crate::marks::link::LATER_OBJECT.0,

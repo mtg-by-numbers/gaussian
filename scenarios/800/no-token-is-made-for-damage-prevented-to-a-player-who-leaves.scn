@@ -1,0 +1,46 @@
+# CR 800.4a, 614.6, 615.5: an effect of p4 prevents the damage a spell of p4 would deal to each other player and creates
+# that many tokens instead. p4 orders two effects on those tokens. p3 leaves meanwhile, so no damage would be dealt to p3
+# and nothing is created for it: two tokens each for p1 and p2, that many more, and one of another kind.
+scenario no-token-is-made-for-damage-prevented-to-a-player-who-leaves
+cites 800.4 614.6 615.5
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave replace token oracle
+def "Card Hot" oracle be16e9d8-aa73-448b-919c-7d02e2e15911
+def "Card Many" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+def "Card More" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
+def "Card Sweep" oracle 99915b5a-5092-4900-8824-6de2aab1b2c1
+
+[setup]
+card p4 battlefield "Card Hot" as @maker
+card p4 battlefield "Card Many" as @b
+card p4 battlefield "Card More" as @e
+card p4 hand "Card Sweep" as @spell
+mana p4 {1}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 cast @spell
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p4 choose
+
+[actions]
+p3 concede
+p4 choose @b
+
+[expect]
+decision p4 priority main1
+tokens p4 8 creature
+tokens p4 1 artifact
+life p1 40

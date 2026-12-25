@@ -69,7 +69,13 @@ pub(super) fn apply<G: EmitStore + ?Sized>(
         u32::from(arg - MILL)
     };
     let count = n.saturating_mul(times) as usize;
-    if top_rows(g, rows, (at, ev.batch), (seat, count, arg == EXILE_TOP), 0)? == 0 {
+    let k = top_rows(g, rows, (at, ev.batch), (seat, count, arg == EXILE_TOP), 0)?;
+    if arg != EXILE_TOP {
+        // What the library lacks, this player still mills when cards milled for another's damage stay (CR 800.4a).
+        let lib = (seat, zone::library(usize::from(seat)), count - k);
+        super::milled::note(g, rows, (at, at + k), lib);
+    }
+    if k == 0 {
         rows.remove(at);
     }
     Ok(result::PREVENTED)

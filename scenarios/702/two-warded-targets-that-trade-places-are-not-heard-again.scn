@@ -1,0 +1,42 @@
+# Two targets of one spell trade places while new targets are chosen (CR 115.7d). Both were targets
+# before, so neither becomes one (CR 603.2e) and ward (CR 702.21a) triggers no more. p1 aims a spell
+# (Oracle id 787b494b-731b-4e99-8e46-157bc86f6eea) at two creatures of p2 with ward (Oracle id
+# dfb13eca-55fd-4ac6-aee3-2bdbfe9e1c4e); p2 chooses new targets (Oracle id
+# 74a7d880-5a49-412b-af4d-0b4cdb8453ee) and names the same two the other way round.
+scenario two-warded-targets-that-trade-places-are-not-heard-again
+cites 702.21a 115.7d
+source cr-rule 702.21a
+seats 2
+format duel
+tag keyword ward trigger target oracle
+def "Card A" oracle 74a7d880-5a49-412b-af4d-0b4cdb8453ee
+def "Card B" oracle 787b494b-731b-4e99-8e46-157bc86f6eea
+def "Card C" oracle dfb13eca-55fd-4ac6-aee3-2bdbfe9e1c4e
+
+[setup]
+card p2 battlefield "Card C" as @a
+card p2 battlefield "Card C" as @b
+card p1 hand "Card B" as @spell
+card p2 hand "Card A" as @aim
+mana p1 {1}{G}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @a target @b
+p2 order 0
+p1 pass
+p2 cast @aim target @spell
+p2 pass
+p1 pass
+p2 choose yes
+p2 choose target @b
+p2 choose target @a
+
+[expect]
+zone @aim graveyard
+zone @spell stack
+count p2 stack 2

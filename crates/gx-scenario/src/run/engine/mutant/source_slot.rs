@@ -36,7 +36,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ReusedSlotIsASource,
         &["609.7a"],
-        &["a-source-pick-does-not-offer-an-ability-in-the-place-of-a-token-that-is-gone"],
+        &[
+            "a-source-pick-does-not-offer-an-ability-in-the-place-of-a-token-that-is-gone",
+            "a-source-pick-does-not-offer-what-took-the-place-of-a-token-that-paid-for-an-ability",
+        ],
     ),
     (
         M::DepartedTokenForgotten,

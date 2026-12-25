@@ -613,6 +613,18 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if nt == 0 {
         return Ok(());
     }
+    ward_on(cx, stack_obj, caster, tgts.get(..nt).unwrap_or(&[]))
+}
+
+/// [`ward_on_targets`] for the distinct objects `tgts`, at most a run of them,
+/// that become targets of `stack_obj` now.
+#[inline]
+pub(super) fn ward_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    stack_obj: ObjRef,
+    caster: u8,
+    tgts: &[u32],
+) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     // The targets whose final entry has ward and is an opponent's: the trace
     // runs for those alone (one full walk each, #1577).
@@ -622,7 +634,7 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         let r = cx.g.regions();
         let bf = zone::battlefield(r.n);
         let v = cx.d.view();
-        for &t in tgts.get(..nt).unwrap_or(&[]) {
+        for &t in tgts {
             let Some(si) = store::resolve(r.slots, ObjRef::from_u32(t)).map(usize::from) else {
                 continue;
             };

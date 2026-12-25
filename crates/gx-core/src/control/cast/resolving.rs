@@ -7,8 +7,8 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
-use gx_state::event::emit::close_mark_logged;
-use gx_state::journal::MarkHandle;
+use gx_state::event::emit::{close_mark_logged, stack_word::MAX_RUN};
+use gx_state::journal::{MarkHandle, MarkOps, pool};
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{FLAGS, MARK, N_TGT, begin, stage};
@@ -625,7 +625,9 @@ pub(super) fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 
 /// The end of a copy's new targets, or of the new targets of a spell or ability
 /// on the stack: the mark closes and the frame pops back to the `Resolve` frame,
-/// whose routine goes on. The new targets are heard, and are no crime (CR 700.13).
+/// whose routine goes on. A copy's targets are heard whole, as it is put on the
+/// stack with them (CR 707.10c), of a changed spell's the ones it did not have
+/// ([`newly_aimed`]). Neither is a crime (CR 700.13).
 pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -633,6 +635,13 @@ pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let o = ObjRef::from_u32(cx.read(f.at as usize + super::OBJ, 4) as u32);
     let seat = cx.read(f.at as usize + super::SEAT, 1) as u8;
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
+    let copy = copys_new_targets(cx, o);
+    // Read while the mark is open: its records are the old targets.
+    let (aimed, n) = if copy {
+        ([0; MAX_RUN], 0)
+    } else {
+        newly_aimed(cx, o, h)
+    };
     close_mark_logged::<J, L, G>(cx.g, cx.log, h)
         .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
@@ -641,6 +650,60 @@ pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         crate::trigger::becomes_target::targeted(cx, o, seat)?;
         return Ok(Flow::Continue);
     }
-    crate::trigger::becomes_target::new_targets(cx, o, seat)?;
+    if copy {
+        crate::trigger::becomes_target::new_targets(cx, o, seat)?;
+    } else if n != 0 {
+        // Engine point (CR 702.21a): the player who chose stands for the
+        // spell's controller.
+        let by = if gx_state::mutant::on("changed-target-heard-by-chooser") {
+            seat
+        } else {
+            super::controller(cx.g, o)
+        };
+        crate::trigger::becomes_target::changed(cx, o, by, aimed.get(..n).unwrap_or(&[]))?;
+    }
     Ok(Flow::Continue)
+}
+
+/// The distinct objects the spell `o` targets now and did not when mark `h`
+/// opened, before its new targets were chosen (CR 115.7), and how many: an
+/// object that stays a target, at the same place or another, does not become
+/// one. The old targets are the mark's own records, so no state holds them.
+#[cold]
+#[inline(never)]
+fn newly_aimed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    h: MarkHandle,
+) -> ([u32; MAX_RUN], usize) {
+    let (mut new, mut n) = ([0; MAX_RUN], 0);
+    let r = cx.g.regions();
+    let run = r
+        .slots
+        .get(usize::from(o.slot))
+        .and_then(|s| gx_state::event::emit::stack_word::run(s.targets_at));
+    let Some((first, count)) = run else {
+        return (new, n);
+    };
+    let now = |i: usize| r.targets.get(i).map_or(0, |t| t.to_u32());
+    // Engine points (CR 702.21a, 115.7d): a target left as it is becomes one
+    // again; so does one whose old place was written before its new one.
+    let kept_again = gx_state::mutant::on("kept-target-heard-again");
+    let late = gx_state::mutant::on("traded-target-heard-again");
+    for i in first..first + count {
+        let v = now(i);
+        let had = |j: usize| {
+            let old = r.mb.word_at_mark(h, pool::TARGETS, j);
+            old.filter(|_| !(late && j < i)).unwrap_or_else(|| now(j)) == v
+        };
+        if v >= crate::exec::SEAT_LIMIT
+            && (kept_again || !(first..first + count).any(had))
+            && !new.get(..n).unwrap_or(&[]).contains(&v)
+            && let Some(dst) = new.get_mut(n)
+        {
+            *dst = v;
+            n += 1;
+        }
+    }
+    (new, n)
 }

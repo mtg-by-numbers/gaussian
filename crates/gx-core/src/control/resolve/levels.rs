@@ -16,10 +16,27 @@ fn left_by_if(ops: &[Op], last: u16) -> bool {
         })
 }
 
+/// What a resolved ability of a Class (CR 717.2a) or a Case (CR 720.3a) does last.
+/// `ended` is the routine and the op it ended at.
+#[inline]
+pub(super) fn level_or_solve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (si, triggered): (Option<usize>, bool),
+    (source, at): (u32, u16),
+    ended: (&[Op], u16),
+) -> Result<(), StepError> {
+    if triggered && cx.env.derive.prog.has_cases() {
+        apply_case_solve(cx, si, source, ended)?;
+    } else if !triggered && cx.env.derive.prog.has_class_levels() {
+        apply_class_level(cx, si, (source, at))?;
+    }
+    Ok(())
+}
+
 /// CR 717.2a, 717.2b: if the resolving activated ability is a Class level bar
 /// (`up_to >= 2`) and its source permanent is still phased in on the
 /// battlefield, raises the source's Class level designation to `up_to`.
-pub(super) fn apply_class_level<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn apply_class_level<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: Option<usize>,
     (source, at): (u32, u16),
@@ -63,7 +80,7 @@ pub(super) fn apply_class_level<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 /// trigger and its source permanent is still phased in on the battlefield and
 /// unsolved, marks the source solved via `SetFace{SOLVE, 1}`. `ended` is the
 /// routine and the op it ended at.
-pub(super) fn apply_case_solve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn apply_case_solve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: Option<usize>,
     source: u32,

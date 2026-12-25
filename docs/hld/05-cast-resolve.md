@@ -1257,7 +1257,7 @@ counters and adds mana. Each condition of a static ability (CR 611.3a), and of a
 | whether the source, or what a filter reads, is tapped | a tap, but not for the source of another player |
 | a number of counters, poison included | a cost or an effect that puts on or removes one, and damage (CR 120.3) |
 | a life total, life gained or lost this turn, max speed | life paid, lost or gained |
-| the cards in a hand | the payer's own spell, which is still there when the listing asks (CR 601.2a), and nothing for another player |
+| the cards in a hand | the payer's own spell as it goes to the stack (CR 601.2a): once it is there, or where the listing asks again with it there, nothing; nor for another player |
 | whose turn it is, the city's blessing (CR 702.131c) | nothing |
 | power, mana value, and every kind not named here | taken to change |
 
@@ -2163,6 +2163,18 @@ per routine body:
   `routine::targets` (exhaustive over the IR). It gives each `ObjRef` one `Tag`: the
   reference, what is read of it (`Act`, `Info`, `Controller`, `Owner`) and the time
   (`Announced`, `Now`, `Start`, `Before`, `After`, `LastKnown`). `asof::decide` is the rule.
+- A paid object's number is written on the spell or ability as the object is paid
+  (`cast::paid_cost`, `activate::costs::power_x`). Beside it goes one `PAID_OBJECT` link row
+  (`cast::paid_object`): the owner is the spell or ability, the value the 16-bit tag of the
+  object it took, tapped or gave up. The choice of a source of damage offers what the rows of
+  the objects on the stack name (609.7a). A copy gets rows of its own (707.10). A cost whose
+  object the text does not read writes none, and neither does a returned attacker whose text
+  reads only whom it attacked. The turn sweep frees the rows of an owner that is gone. Such a row
+  never takes room from another record: any other record that finds the pool full takes one over, and a
+  payment or a copy with neither a free row nor one of a dead owner is left without, counted in
+  `env.stalls`. The object is then no choice, and the game goes on. A save
+  from before the row has none, and there the choice does not offer the object. Open (#7184): a
+  token that paid has ceased to exist and is not offered, though 609.7a allows the choice.
 - The routine's prologue reads the plan, never the body: `Plan::before` names the targets
   copied at pc 0 (the target LKI above), `Plan::start` the controllers read at pc 0,
   `Plan::moved` and `Plan::counted` the counts and history tests made first, and
