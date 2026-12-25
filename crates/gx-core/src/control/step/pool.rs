@@ -1,13 +1,14 @@
 //! `gx-core::control::step::pool`: unspent mana empties as a step ends (CR
 //! 500.5, 106.4), except the types a seat's retained-mana rule keeps
-//! (`gx_prog::player_rule::kind::RETAIN_MANA`) and the units that persist (CR 106.4, 611.2a;
-//! `gx_prog::mana_rider::PERSIST_CLASS`) until the cleanup step's 514.2 turns them plain ([`wear`]).
+//! (`gx_prog::player_rule::kind::RETAIN_MANA`) and the units that persist (CR 106.4, 611.2a):
+//! `gx_prog::mana_rider::PERSIST_CLASS` until the cleanup step's 514.2 turns them plain ([`wear`]),
+//! `PERSIST_COMBAT_CLASS` until the step that ends the combat phase does (CR 511.3).
 //!
 //! Cost: a pool that holds nothing emits nothing. A pool that holds something
 //! pays one `Program::has_retain_mana` flag test; only a program with such a
 //! rule walks the battlefield for it, once per full pool.
 
-use gx_prog::mana_rider::PERSIST_CLASS;
+use gx_prog::mana_rider::{PERSIST_CLASS, PERSIST_COMBAT_CLASS};
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -33,10 +34,12 @@ fn kept<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether a pool cell is mana the seat keeps: unrestricted (class 0, CR
-/// 106.6) and of a kept type, or a persisting unit (CR 106.4, 611.2a).
-fn keeps(cell: u32, types: u8) -> bool {
+/// 106.6) and of a kept type, or a persisting unit (CR 106.4, 611.2a), one that
+/// persists until end of combat only while `combat` goes on (CR 511.3).
+fn keeps(cell: u32, types: u8, combat: bool) -> bool {
     let key = mana::key_of(cell);
     (mana::class(key) == PERSIST_CLASS && !gx_state::mutant::on("mana-persist-ignored"))
+        || (mana::class(key) == PERSIST_COMBAT_CLASS && combat)
         || (mana::class(key) == 0
             && types & 1u8.checked_shl(u32::from(mana::ty(key))).unwrap_or(0) != 0)
 }
@@ -45,9 +48,11 @@ fn keeps(cell: u32, types: u8) -> bool {
 /// `EmptyPool` is emitted only for a pool that holds something that does not
 /// stay. Mana a retained-mana rule keeps (CR 106.4), and mana that persists
 /// (CR 106.4, 611.2a), is added back, cell by cell, after the pool empties.
+/// `step` is the step that ends.
 pub(super) fn empty_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     b: u16,
+    step: u8,
 ) -> Result<(), StepError> {
     // Engine point (CR 703.4q): wrong, unspent mana stays as a step ends.
     if gx_state::mutant::on("mana-kept-across-steps") {
@@ -65,8 +70,12 @@ pub(super) fn empty_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         }
         let seat = s as u8;
         let types = kept(cx, seat)?;
+        // Wrong engines (scenario mutants): such mana goes with its step, or stays past combat.
+        let combat = !gx_state::mutant::on("mana-combat-persist-ignored")
+            && (!super::super::turn_end::combat_ends(cx, step)
+                || gx_state::mutant::on("mana-combat-persist-past-combat"));
         let cells = crate::mana::pool(cx.g, seat);
-        let stays = |c: &u32| mana::count(*c) != 0 && keeps(*c, types);
+        let stays = |c: &u32| mana::count(*c) != 0 && keeps(*c, types, combat);
         if !cells.iter().any(stays) {
             cx.emit_with(&Event::new(K::EmptyPool, b).with_seat(seat), &[])?;
             continue;

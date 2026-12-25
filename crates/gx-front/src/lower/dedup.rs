@@ -180,8 +180,9 @@ fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusa
         card.abilities.extend(abs?);
         return Ok(());
     }
-    // Graft: entry counters and an enters trigger (CR 702.58a).
-    if let Some(abs) = mech::kw3::graft::abilities(a) {
+    // Graft: entry counters and an enters trigger (CR 702.58a); sunburst: entry
+    // counters of a kind the face's types decide (CR 702.44a).
+    if let Some(abs) = mech::kw3::graft_or_sunburst(a, &card.types) {
         card.abilities.extend(abs?);
         return Ok(());
     }

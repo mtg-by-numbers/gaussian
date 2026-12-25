@@ -137,12 +137,12 @@ pub(super) fn walks_full(code: u8, kept: bool) -> bool {
 #[inline]
 pub(crate) fn walk_reserve(code: u8, idx: u8) -> u16 {
     match code {
-        static_cond::CITYS_BLESSING
-        | static_cond::CONTROLS_COMMANDER
+        static_cond::CONTROLS_COMMANDER
         | static_cond::HOST_CONTROLLER_MONARCH
         | static_cond::HOST_CONTROLLER_NOT_MONARCH
         | static_cond::MAX_SPEED => u16::from(code),
-        static_cond::CONTROLS_AT_LEAST
+        static_cond::CITYS_BLESSING
+        | static_cond::CONTROLS_AT_LEAST
         | static_cond::LIFE_AT_LEAST
         | static_cond::LIFE_OVER_START
         | static_cond::DURING_YOUR_TURN

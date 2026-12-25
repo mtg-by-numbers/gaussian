@@ -33,6 +33,12 @@ pub(super) fn filter(f: &Filter, k: u8, to: Relation) -> Filter {
                 *c,
                 Value::Expr(Box::new(Expr::Most(*q, within(s, k, to)))),
             ),
+            // CR 208.1: "the least power among creatures that player controls".
+            Expr::Least(q, s) => Filter::Compare(
+                *p,
+                *c,
+                Value::Expr(Box::new(Expr::Least(*q, within(s, k, to)))),
+            ),
             _ => f.clone(),
         },
         other => other.clone(),

@@ -222,6 +222,14 @@ pub const SPELLS_LAST_TURN_MAX: u8 = 49;
 /// passing the filter (read for that seat as "you") comparing by `cmp` with
 /// `value` (CR 508.3a, 603.2). False when the source attacks no player.
 pub const DEFENDER_COUNT: u8 = 50;
+/// The controller has the city's blessing (CR 702.131c, 702.131d, 603.4): "if
+/// you have the city's blessing", tested when the event occurs; the routine
+/// tests it again on resolution with a `GET` of `filter::prop::CITYS_BLESSING`.
+pub const CITYS_BLESSING: u8 = 51;
+/// The creature sacrificed to an exploit, which the event names beside the
+/// exploiter, passes the filter as it was on the battlefield (CR 702.110b,
+/// 603.2): "whenever a creature you control exploits a nontoken creature".
+pub const EXPLOITED_OTHER: u8 = 52;
 
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
@@ -277,4 +285,6 @@ pub const ALL: &[(u8, &str)] = &[
     (TRIBUTE_UNPAID, "TRIBUTE_UNPAID"),
     (SPELLS_LAST_TURN_MAX, "SPELLS_LAST_TURN_MAX"),
     (DEFENDER_COUNT, "DEFENDER_COUNT"),
+    (CITYS_BLESSING, "CITYS_BLESSING"),
+    (EXPLOITED_OTHER, "EXPLOITED_OTHER"),
 ];

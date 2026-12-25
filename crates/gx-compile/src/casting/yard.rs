@@ -42,6 +42,27 @@ pub(super) fn flashback_cost(
     })
 }
 
+/// CR 702.196a: beam me up's permission: [`flashback_cost`]'s record with the
+/// name of its own keyword, so that no filter reads it as flashback.
+pub(super) fn beam_me_up(
+    c: &gx_ir::cost::Cost,
+    st: &Subtypes,
+    rows: &Rows,
+) -> Result<prog::Casting, Refusal> {
+    let r = flashback_cost(c, st, rows)?;
+    // Wrong compile (CR 702.196a): the mana alone is paid.
+    let alt = if crate::toggle::on("beam-up-return-dropped") {
+        prog::Casting::NONE.alt
+    } else {
+        r.alt
+    };
+    Ok(prog::Casting {
+        alt,
+        subtype: prog::Casting::BEAM_ME_UP,
+        ..r
+    })
+}
+
 /// CR 702.138a: escape's one graveyard permission. The cost is mana and one
 /// move of other graveyard cards to exile; its mana is the record's `pips`, the
 /// move its one `alt` leg. Beside any other way to cast with a leg, or a

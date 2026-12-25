@@ -281,6 +281,19 @@ pub(super) fn monarch_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
             .is_some_and(|s| s.designations & bit != 0)
 }
 
+/// CR 702.131c, 702.131d, 603.4: whether seat `ctl` has the city's blessing.
+/// Engine points: any seat's blessing counts, or everybody has it.
+pub(crate) fn blessed_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
+    let bit = 1u8 << gx_state::event::designation::CITYS_BLESSING;
+    let rows = g.regions().seats;
+    gx_state::mutant::on("blessing-read-always")
+        || (gx_state::mutant::on("blessing-read-any-seat")
+            && rows.iter().any(|s| s.designations & bit != 0))
+        || rows
+            .get(usize::from(ctl))
+            .is_some_and(|s| s.designations & bit != 0)
+}
+
 /// CR 702.112a, 603.4: the source's renowned designation against the row.
 /// Engine point: the designation reads as unset.
 pub(super) fn renowned_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
@@ -581,6 +594,25 @@ pub(super) fn obj_matches<G: EmitStore + ?Sized>(
     })
 }
 
+/// The other object of a pair event, and whether any will do: of a block pair the
+/// blocker (`a` of the event, value 1, for a "becomes blocked by" row) or the attacker
+/// (`b`, value 0; CR 509.3a, 509.3d), of an exploit the sacrificed creature (`b`, read
+/// before the batch; CR 702.110b). Engine points: the test is skipped, or it reads the row's
+/// own creature.
+fn pair_other(c: &Cond, e: &Event) -> Option<(u32, bool)> {
+    if c.kind == cond::EXPLOITED_OTHER {
+        let own = gx_state::mutant::on("exploited-other-reads-own");
+        return Some((
+            if own { e.a } else { e.b },
+            gx_state::mutant::on("exploited-other-ignored"),
+        ));
+    }
+    let own = gx_state::mutant::on("block-pair-other-reads-own");
+    let other = if (c.value == 1) != own { e.a } else { e.b };
+    (e.event_kind() == Some(K::DeclareBlocker))
+        .then(|| (other, gx_state::mutant::on("block-pair-other-ignored")))
+}
+
 /// Whether condition `c` holds now for an ability controlled by `ctl`
 /// whose source is the object `source` (an ObjRef): [`cond::NONE`] always,
 /// a count or source test as the module says, an unknown kind never. `seen` is
@@ -678,18 +710,11 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::CAST_FROM => cast_from(g, source, c.value),
         // CR 601.2a, 603.2: the cast zone `CastCommitted` carries.
         cond::EVENT_CAST_FROM => ev.is_some_and(|e| arms::event_cast_from(e, c.value)),
-        // CR 509.3a, 509.3d, 603.2: the creature of the block pair the row's
-        // own filter does not read: the blocker (`a` of the event, value 1, for a
-        // "becomes blocked by" row) or the attacker (`b`, value 0).
-        cond::BLOCK_PAIR_OTHER => ev.is_some_and(|e| {
-            // Engine points (CR 509.3a, 603.2): the test is skipped; or it reads
-            // the row's own creature.
-            let own = gx_state::mutant::on("block-pair-other-reads-own");
-            let other = if (c.value == 1) != own { e.a } else { e.b };
-            e.event_kind() == Some(K::DeclareBlocker)
-                && (gx_state::mutant::on("block-pair-other-ignored")
-                    || obj_matches((g, &v, prog), (other, &c.filter, &cx), false))
-        }),
+        // The creature of the event the row's own filter does not read (CR 509.3a,
+        // 509.3d, 702.110b, 603.2).
+        cond::BLOCK_PAIR_OTHER | cond::EXPLOITED_OTHER => ev
+            .and_then(|e| pair_other(c, e))
+            .is_some_and(|(o, any)| any || obj_matches((g, &v, prog), (o, &c.filter, &cx), false)),
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
         cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),
@@ -713,6 +738,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // designation bit when the event occurs (`prop::MONARCH` reads the
         // same bit on resolution). Engine point: the test always holds.
         cond::MONARCH => monarch_row(g, ctl),
+        cond::CITYS_BLESSING => blessed_row(g, ctl),
         // CR 603.4, 500.4: a this-turn tally when the event occurs, the same
         // read `GET_TALLY` makes as the ability resolves.
         cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {

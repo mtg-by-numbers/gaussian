@@ -183,6 +183,8 @@ pub enum Op {
     AddTypesLinked(u8),
     /// A part of an effect's Ring-bearer designation (CR 701.54a, 701.54c).
     RingBearer(crate::rule::Ring),
+    /// A part of a suspect designation (CR 701.60c).
+    Suspect(crate::rule::Suspect),
 }
 
 /// One layer part of a static.
@@ -456,6 +458,15 @@ fn cond_arg(
         None => (cond::NONE, (0, 0)),
         Some(StaticCond::Monarch) => (cond::MONARCH, (0, 0)),
         Some(StaticCond::TenPermanents) => (cond::TEN_PERMANENTS, (0, 0)),
+        // CR 702.131d: the controller's designation, read in the layer walk.
+        Some(StaticCond::CitysBlessing) => {
+            // Wrong compile (scenario mutant): the static always applies.
+            if crate::toggle::on("blessing-static-gate-dropped") {
+                (cond::NONE, (0, 0))
+            } else {
+                (cond::CITYS_BLESSING, (0, 0))
+            }
+        }
         // A tax reads "while untapped" and "while attacking" off its checks'
         // flags; a static with layer parts keeps the code too (CR 611.3a).
         Some(StaticCond::SourceUntapped) if no_parts && tax_flags != 0 => (cond::NONE, (0, 0)),

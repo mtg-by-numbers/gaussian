@@ -1917,7 +1917,8 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.12 | exchange | `EXCHANGE_CONTROL`, `EXCHANGE_LIFE`; zones as `MOVE` pairs in one event batch |
 | 701.13 | exile | `EXILE` |
 | 701.14 | fight | two `DEAL_DAMAGE` between `BATCH_OPEN` and `BATCH_CLOSE` |
-| 701.15, 701.35, 701.43, 701.54, 701.60, 701.64 | goad, detain, exert, the Ring tempts you, suspect, harness | `DESIGNATE` |
+| 701.15, 701.35, 701.43, 701.54, 701.64 | goad, detain, exert, the Ring tempts you, harness | `DESIGNATE` |
+| 701.60 | suspect; its end | `ADD_EFFECT` of two parts marked suspect (menace, can't block) while the object stays on the battlefield, one record per object; `UNDESIGNATE o, OBJ_SUSPECT` |
 | 701.17 | mill | `MILL` |
 | 701.19 | regenerate | `ADD_EFFECT` of a regeneration shield |
 | 701.20 | reveal | `REVEAL` |

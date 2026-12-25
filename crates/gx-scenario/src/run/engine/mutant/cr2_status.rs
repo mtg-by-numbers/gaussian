@@ -145,22 +145,25 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TwoMonarchs, &["726.3"]),
     (M::InitiativeNeverSet, &["727.1"]),
     (M::TwoInitiatives, &["727.3"]),
-    (M::AscendAtNine, &["702.131", "702.131a"]),
     (M::MonarchNoEndDraw, &["726.2"]),
     (M::InitiativeNoCombatSteal, &["727.2"]),
     (M::InitiativeNotHandedOver, &["727.4"]),
     (M::InitiativeRepeatSilent, &["727.5"]),
     (M::SuspectCopied, &["701.60b"]),
-    (M::SuspectNoMenace, &["701.60c"]),
     (M::RingBearerCopied, &["701.54b"]),
     (M::MonarchStaticIgnored, &["726.5"]),
-    (M::AscendCheckMissing, &["702.131b"]),
     (M::AscendBlessingDropsAtNine, &["702.131c"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The hook is on the scenario word's program, which a real card does not use.
+    (M::SuspectNoMenace, &["701.60c"], &["suspect-grants-menace-and-prevents-blocking"]),
+    // The hook is on the stand-in's program row.
+    (M::AscendCheckMissing, &["702.131b"], &["an-ascend-permanent-gives-the-blessing-at-ten-permanents"]),
+    // The hook is on the stand-in spell's designation.
+    (M::AscendAtNine, &["702.131", "702.131a"], &["ascend-gives-the-blessing-at-ten-permanents"]),
     // The Ring wrong engine below breaks the scenario word's program,
     // which a tempt of a real card (`cr_compile_ring`'s scenarios) does not
     // use, so they claim only the scenarios written with that word.
