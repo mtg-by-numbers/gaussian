@@ -505,6 +505,7 @@ fn cast_lead(
 /// refused; CR 603.4), the limits, the event, then the targets and body
 /// (CR 603.1).
 pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
+    super::evsubj::paid_defender(x, ev)?;
     super::lanes::m1_t13::tapper_lowered(x, ev, |x| {
         super::dmgtrig::recipient_lowered(x, ev, triggered_as)
     })

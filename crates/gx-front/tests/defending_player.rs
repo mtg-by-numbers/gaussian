@@ -169,3 +169,33 @@ fn the_event_attackers_defending_player_is_refused_in_an_upkeep_trigger() {
         .expect_err("an upkeep trigger names no attacker");
     assert!(format!("{err:?}").contains("DefendingPlayerOf"), "{err:?}");
 }
+
+/// "You may sacrifice it. If you do, defending player loses 1 life", on `event`.
+fn pay_then_lose_life(event: &str) -> String {
+    let plain = lose_life_trigger(event);
+    let start = plain.find("[{\"args\": {\"operation\"").expect("the body");
+    let end = plain.find("]}, \"event\"").expect("the body's end");
+    let pay = r#"{"args": {"operation": {"args": {"cost": {"parts": [{"Sacrifice": {"objects": {"args": {"kind": "Source"}, "kind": "One"}}}]}, "optional": true, "player": {"kind": "AbilityController"}}, "kind": "PayCost"}, "result": 0}, "kind": "Effect"}"#;
+    format!(
+        r#"{}[{pay}, {{"args": {{"condition": {{"args": 0, "kind": "PaymentChosen"}}, "otherwise": {{"instructions": []}}, "then": {{"instructions": {}]}}}}, "kind": "If"}}{}"#,
+        &plain[..start],
+        &plain[start..end],
+        &plain[end..]
+    )
+}
+
+/// CR 118.12, 508.5: the defending player named after a payment is held back, by name, for an
+/// attacker that became blocked or was not blocked. The same words of an attack trigger lower.
+#[test]
+fn a_defending_player_after_a_payment_is_held_back() {
+    let unblocked = SELF_BLOCKED.replace("BecomesBlocked", "AttacksAndIsNotBlocked");
+    for event in [SELF_BLOCKED, &unblocked] {
+        let err = lower::lower(&face(&pay_then_lose_life(event))).expect_err("held back");
+        assert!(
+            format!("{err:?}").contains("defending player after a payment"),
+            "{err:?}"
+        );
+        lower::lower(&face(&lose_life_trigger(event))).expect("without a payment it lowers");
+    }
+    lower::lower(&face(&pay_then_lose_life(SELF_ATTACKS))).expect("an attack trigger lowers");
+}

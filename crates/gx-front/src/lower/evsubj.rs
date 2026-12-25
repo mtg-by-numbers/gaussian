@@ -13,6 +13,8 @@
 //! When a becomes-a-target trigger listens only for the source itself
 //! (`SameObject(Source)`), `EventSubject` in its body is the source (CR 603.2).
 
+use crate::json::Value;
+use crate::lower::{Refusal, args, kind, shape};
 use core::cell::Cell;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::dmgtrig::{Per, Recipients, Subject};
@@ -272,4 +274,48 @@ pub fn source_attacks() -> bool {
 /// attacker and whose stack object keeps its defending seat (CR 508.5).
 pub fn attacker_event() -> bool {
     ANY_ATTACKS.with(Cell::get)
+}
+
+/// Refuses "defending player" in what follows a payment ("you may sacrifice it. If you do, defending
+/// player ...", CR 118.12, 508.5) in a trigger of an attacker that became blocked, or was not
+/// blocked: held back until payments are open to new cards again (#7292). An attack trigger with
+/// the same words is not touched.
+pub fn paid_defender(x: &Value, ev: &Value) -> Result<(), Refusal> {
+    let event = ev.get("Object").and_then(|o| o.get("event")?.str());
+    let new = matches!(event, Some("BecomesBlocked" | "AttacksAndIsNotBlocked"));
+    if new && x.get("body").is_some_and(paid_then_defender) {
+        return Err(shape("defending player after a payment"));
+    }
+    Ok(())
+}
+
+/// Whether `v` holds an `If` on a payment with a `DefendingPlayerOf` in a branch.
+fn paid_then_defender(v: &Value) -> bool {
+    if kind(v) == Some("If") {
+        let a = args(v);
+        let holds = |m: &str, k| a.get(m).is_some_and(|b| holds(b, k));
+        let paid = holds("condition", "PaymentChosen");
+        if paid
+            && ["then", "otherwise"]
+                .iter()
+                .any(|m| holds(m, "DefendingPlayerOf"))
+        {
+            return true;
+        }
+    }
+    match v {
+        Value::Arr(xs) => xs.iter().any(paid_then_defender),
+        Value::Obj(m) => m.iter().any(|(_, x)| paid_then_defender(x)),
+        _ => false,
+    }
+}
+
+/// Whether a node of kind `k` is anywhere in `v`.
+fn holds(v: &Value, k: &str) -> bool {
+    kind(v) == Some(k)
+        || match v {
+            Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
+            Value::Obj(m) => m.iter().any(|(_, x)| holds(x, k)),
+            _ => false,
+        }
 }

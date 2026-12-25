@@ -64,7 +64,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UnblockedKeepsNoDefender,
         &["508.5"],
-        &["a-real-unblocked-attacker-that-was-sacrificed-still-names-its-defending-player"],
+        &["a-real-unblocked-attacker-killed-in-response-still-names-its-defending-player"],
     ),
 ];
 
