@@ -138,6 +138,13 @@ fn link_set_takes_a_paid_objects_row_before_a_dead_mark() {
         let ev = Event::new(K::LinkSet, 1)
             .with_a(live)
             .with_b((CHOSEN_TYPE_LINK + n) | n << 16);
+        let snap = *g;
+        let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+        let more = ev.with_b((CHOSEN_TYPE_LINK + 100 + n) | n << 16);
+        emit::<Undo, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+        emit::<Undo, (), St>(&mut g, &mut d, &mut (), &more, &[]).unwrap();
+        rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+        assert!(*g == snap, "review: rollback of taken rows, record {n}");
         let before = g.links;
         emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
         let changed: Vec<_> = (0..before.len()).filter(|&i| g.links[i] != before[i]).collect();
