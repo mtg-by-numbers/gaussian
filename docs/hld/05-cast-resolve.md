@@ -1162,9 +1162,16 @@ left out and nothing in the question can change the count: the ability counts pe
 they are, and no cost in the question gives up, exiles or discards something; or it counts the
 counters on its own source, which such a cost leaves alone. Besides, no mana ability changes
 counters by its cost, none has another effect than mana, and no static ability has a condition
-paying could change. A count of cards in a hand, of
-what is tapped, or of a power stays unread. An ability that adds nothing by the count is left out
-without a note (CR 106.4, 605.3b).
+paying could change. A count of cards in a hand or of
+what is tapped stays unread. An ability that adds nothing by the count, or by a type that was not
+chosen, is left out without a note (CR 106.4, 106.5, 605.3b). A count is whole, too, beside a cost
+that gives something up, where it is the same without all that such costs could take.
+
+Once what is played has left the hand, *what an ability would add now*
+(`activate::question::exact`) is read first: a power, a count that asks for one, and the way that the
+board takes through a condition ("add {G}{G} instead"). It stands only if no cost in the question
+gives anything up and no counter moves (`Asked::sized`): such a payment taps permanents, takes life
+and adds mana, which changes none of these. Otherwise the question is read again without it.
 
 Where the payment can change the count, or the amount depends on a condition, the *least* it can be
 is read (`counted::Reads::least`): the count without everything that some cost of the question could

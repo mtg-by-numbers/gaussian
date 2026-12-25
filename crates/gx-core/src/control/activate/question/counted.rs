@@ -44,7 +44,7 @@ use gx_view::ce::part::zone_bit;
 use super::super::potential::{chosen_ty, counted_without, each::different, least_branched};
 use super::super::{Ctx, GameStore, SLOT_WORDS};
 use super::condition;
-use crate::control::question::turn;
+use crate::control::question::{Asked, turn};
 use crate::judge::Yield;
 use crate::mana;
 
@@ -88,6 +88,8 @@ pub(super) struct Reads {
     /// The cards of a graveyard may be counted: what is played is no longer among them (CR 601.2a).
     /// Only a cost takes one from there while paying, and what else goes there raises the count.
     pub(super) yard: bool,
+    /// What an ability adds may be read as it is now ([`super::exact`]).
+    pub(super) now: bool,
 }
 
 impl Reads {
@@ -101,6 +103,7 @@ impl Reads {
             field: false,
             counters: false,
             yard: false,
+            now: false,
         }
     }
 
@@ -149,16 +152,25 @@ impl Reads {
     pub(super) const fn stay(&self, gives_up: bool) -> bool {
         !(self.counters || self.field && gives_up)
     }
+
+    /// Whether every amount read as it is now ([`Asked::sized`]) is that at any time of the payment
+    /// `a`: nothing leaves its zone and no counter moves.
+    pub(super) fn is_now(&self, a: &Asked) -> bool {
+        let lasts = a.left == 0 && !a.counters && !self.counters && !super::gives_up(a);
+        // Engine point (wrong): a size stays whatever is given up.
+        !a.sized || lasts || gx_state::mutant::on("judge-size-taken-to-stay")
+    }
 }
 
-/// The mana `ab` of `slot` adds for `seat` by the count now, without what `r` says can leave; `None`
-/// when its amount reads what else a payment could change, or is not read.
+/// The mana `ab` of `slot` adds for `seat` by the count now, without what `r` says can leave, and
+/// whether it is another with that; `None` when its amount reads what else a payment could change, or
+/// is not read.
 pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
     r: &Reads,
-) -> Option<Yield> {
+) -> Option<(Yield, bool)> {
     if !r.board {
         return None;
     }
@@ -177,14 +189,18 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     let gone = r.without(slot, ab);
     let word = counted_without(cx, ab, (seat, slot), &gone, at?)?;
+    // What leaves can go to a graveyard that is counted.
+    let varies = gone != [0; SLOT_WORDS]
+        && (of_yard(ab)
+            || counted_without(cx, ab, (seat, slot), &[0; SLOT_WORDS], at?) != Some(word));
     if word >> 24 != 0 || usize::from(unit::ty(unit::key_of(word))) >= unit::TYPES {
         return None;
     }
-    let words = [mana::with_snow(word, snow), 0];
-    Some(Yield {
-        words,
+    let add = Yield {
+        words: [mana::with_snow(word, snow), 0],
         ..Yield::default()
-    })
+    };
+    Some((add, varies))
 }
 
 /// The least `ab` of `slot` adds for `seat`, whatever the condition its amount depends on is when it
@@ -244,7 +260,7 @@ fn reads(op: Op, consts: &[u32], tap: bool, yard: bool) -> bool {
 }
 
 /// Whether `f` passes only cards of a graveyard, by what they keep there.
-fn of_cards(f: &Filter) -> bool {
+pub(super) fn of_cards(f: &Filter) -> bool {
     f.only_zone(zone_bit::GRAVEYARD) && lasting(f)
 }
 
@@ -294,6 +310,7 @@ pub(in crate::control) fn lasting(f: &Filter) -> bool {
         | cf::CHARS_COLORS
         | cf::CHARS_CONTROLLER
         | cf::CHARS_ABILITIES
+        | cf::CHARS_NAME
         | cf::CHARS_COPY;
     f.chars_reads & !chars == 0
         && f.self_reads & !(facet::ZONE | facet::OWNER) == 0

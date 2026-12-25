@@ -28,7 +28,7 @@ use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::yield_chosen;
+use super::{chosen_ty, yield_chosen, yield_raw};
 use crate::control::activate::{Ctx, GameStore, SLOT_WORDS};
 use crate::mana;
 
@@ -395,6 +395,70 @@ pub(in crate::control::activate) fn least_branched<
     let surely = surely.map(|(seat, slot, gone)| (seat, Some(slot), Some(gone), ab.tap));
     let holds = surely.filter(|&w| cond::taken_arm(cx, ops, consts, w, at) == Some(true));
     analyze_if_else(cx, ab, src, at, holds).unwrap_or([0; unit::CELLS])
+}
+
+/// The mana `ab` of the object in `slot` adds for `seat` if it resolves now, along the one way that
+/// the board takes through its jumps (CR 605.3b, 608.2c); `other` says of each op there that adds
+/// none, and is no jump, whether it may be. `None` for one that may not, for a jump or an amount
+/// that the board does not tell, and for a jump back.
+#[cold]
+#[inline(never)]
+pub(in crate::control::activate) fn resolved<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    mut other: impl FnMut(Op) -> bool,
+) -> Option<[u32; unit::CELLS]> {
+    let (ops, consts) = (ab.effect.ops, ab.effect.consts);
+    let snow = mana::slot_is_snow(&*cx.d, slot);
+    let (src, who) = (
+        (chosen_ty(cx, slot), snow),
+        (seat, Some(slot), None, ab.tap),
+    );
+    let target = |op: Op, at: usize| match Instr::decode(op).ok()?.args.get(at)? {
+        Arg::Imm(pc) => Some(usize::from(*pc)),
+        _ => None,
+    };
+    let (mut out, mut pc) = ([0; unit::CELLS], 0);
+    while let Some(&op) = ops.get(pc).filter(|o| !o.is(Opcode::Ret)) {
+        let next = if op.is(Opcode::JumpIf) {
+            let to = target(op, 1)?;
+            if cond::taken_arm(cx, ops, consts, who, pc)? {
+                to
+            } else {
+                pc + 1
+            }
+        } else if op.is(Opcode::Jump) {
+            target(op, 0)?
+        } else if op.is(Opcode::AddMana) {
+            if yield_raw(op, consts).is_none() {
+                let w = cond::counted_word(cx, ops, consts, who, pc)?;
+                if usize::from(unit::ty(unit::key_of(w))) >= unit::TYPES {
+                    return None;
+                }
+                mana::merge(&mut out, mana::with_snow(w, snow));
+            } else if let Some(w) = yield_chosen(op, consts, src) {
+                mana::merge(&mut out, w);
+            }
+            pc + 1
+        } else if !other(op) {
+            return None;
+        } else if op.is(Opcode::ForEachObj) {
+            cond::fold_end(ops, pc)?
+        } else {
+            pc + 1
+        };
+        if next <= pc {
+            return None;
+        }
+        pc = next;
+    }
+    Some(out)
 }
 
 /// Cold path for [`super::merge_all`] on branched abilities.

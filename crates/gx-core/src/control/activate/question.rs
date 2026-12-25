@@ -27,7 +27,7 @@ use super::super::question::{
 };
 use super::super::{FrameKind, admit};
 use super::costs::{self, pick, tap};
-use super::potential::{chosen_ty, each as units, ways, yield_chosen};
+use super::potential::{chosen_ty, each as units, ways, yield_chosen, yield_raw};
 use super::{Ctx, FrameRef, GameStore, SLOT_WORDS, StepError};
 use super::{ability_of, each, flag, flex, frame_ability, mana_mask, try_ready};
 use crate::judge::{Fee, How, NO_LIMIT, OBJS, Take, Use, Yield};
@@ -35,6 +35,7 @@ use crate::mana;
 
 mod after;
 mod comes;
+mod exact;
 pub(in crate::control) mod fall;
 mod marks;
 pub(in crate::control) mod yard;
@@ -287,25 +288,53 @@ pub(in crate::control) fn sources<
         return Ok(());
     }
     let board = !a.moves && !conditional(cx);
+    // First with every amount that is what it is now ([`exact`]), where nothing in the question
+    // could change one; where something could, once more without those.
+    // Engine point (wrong): a size or a condition that no payment changes is not read.
+    let now = board && !a.in_hand && !gx_state::mutant::on("judge-size-unread");
+    if now && counting(cx, seat, (&before, true, true), a)? {
+        return Ok(());
+    }
+    counting(cx, seat, (&before, board, false), a).map(|_| ())
+}
+
+/// Reads the mana abilities of `seat` after `before` into `a`, those that count the board too where
+/// that may be, and with `now` each amount as it is now ([`exact`]). `false`, and `a` is as it was,
+/// where one of these could change and is to be read another way.
+fn counting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (before, board, now): (&Asked, bool, bool),
+    a: &mut Asked,
+) -> Result<bool, Skip> {
     // Where the mana of different colours cannot be held beside the rest, the rest is read alone.
     for split in [true, false] {
-        let new = counted::Reads::new(board, leaving(a), split);
-        let (mut b, mut reads) = (before, new);
+        let mut new = counted::Reads::new(board, leaving(a), split);
+        new.now = now;
+        let (mut b, mut reads) = (*before, new);
         let mut read = gather(cx, seat, &mut b, Some(&mut reads));
         let gone = leaving(&b);
         // Engine point (wrong): what a source of different colours gives up stays in a count.
         let forgets = gx_state::mutant::on("judge-colours-given-up-uncounted");
         if b.apart() && read.is_ok() && !reads.holds(&gone) && !forgets {
-            (b, reads) = (before, new);
+            (b, reads) = (*before, new);
             reads.wide = Some(gone);
             read = gather(cx, seat, &mut b, Some(&mut reads));
+        }
+        if !reads.is_now(&b) {
+            return Ok(false);
         }
         // Too many abilities to hold is no reason to leave out the question without them.
         if matches!(read, Ok(true)) {
             let stays = board && reads.stay(gives_up(&b));
             let whole = stays && b.left == 0;
+            // Engine point (wrong): what leaves is taken to change every count.
+            let doubt = b.varies || gx_state::mutant::on("judge-count-in-doubt");
             // Mana of different colours counts nothing: whatever leaves, it is what it is.
             if whole || !reads.any || least(cx, &reads, &b)? {
+                // A count that is the same without all that could leave is whole too.
+                let stays = stays || board && reads.stay(false) && !doubt;
+                let whole = stays && b.left == 0;
                 read_as(&mut b, stays, whole);
                 *a = b;
                 a.counts = board && reads.any;
@@ -316,7 +345,7 @@ pub(in crate::control) fn sources<
             break;
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Notes what the amounts in `b` are worth: `whole`, or the least they can become. Where they stay as
@@ -623,7 +652,13 @@ fn source_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let count = reads.is_some();
     let mut known = amount(cx, slot, ab)?;
     if let Some(r) = reads.filter(|_| known.is_none()) {
-        known = counted::amount(cx, (seat, slot), ab, r).map(|y| (y, 0));
+        let counted = counted::amount(cx, (seat, slot), ab, r);
+        a.varies |= counted.is_some_and(|(_, varies)| varies);
+        known = counted.map(|(y, _)| (y, 0));
+        if known.is_none() && r.now {
+            known = exact::amount(cx, (seat, slot), ab, r.yard);
+            a.sized |= known.is_some();
+        }
     }
     // It adds nothing now (CR 106.5): no use, unless its cost could help another, or its tap.
     if known.is_some_and(|(y, _)| y.units() == 0) {
@@ -991,7 +1026,14 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
                 mana::merge(&mut cells, w);
             }
             None if op.is(Opcode::Ret) => {}
-            // An amount that is counted, or a type not chosen.
+            // CR 106.5: a type that was not chosen is none, and no mana is added.
+            // Engine point (wrong): it could be any amount.
+            None if yield_raw(op, ab.effect.consts).is_some()
+                && !gx_state::mutant::on("judge-type-not-chosen-unread") =>
+            {
+                adds = true;
+            }
+            // An amount that is counted.
             None if op.is(Opcode::AddMana) => return Ok(None),
             None => match lost(op, ab.effect.consts) {
                 Some(n) => hurts = hurts.saturating_add(n),
@@ -1012,15 +1054,29 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if hurts != 0 && changed(cx) {
         hurts = u16::MAX;
     }
-    let [a, b, rest @ ..] = cells;
     // One that adds none of any type is a whole answer too (CR 106.5).
     let none = adds && hurts == 0 && cells.iter().all(|&c| unit::count(c) == 0);
-    let whole = none || a != 0 && rest.iter().all(|&c| c == 0);
-    let add = Yield {
+    Ok(yielded(cells, none).map(|add| (add, hurts)))
+}
+
+/// The mana `cells` holds: two words, and a third type as units of that type alone; `None` for more,
+/// and for none at all unless `none` says that this is the whole answer.
+#[inline]
+fn yielded(cells: [u32; unit::CELLS], none: bool) -> Option<Yield> {
+    let [a, b, c, rest @ ..] = cells;
+    let (key, n) = (unit::key_of(c), u8::try_from(unit::count(c)));
+    // Engine point (wrong): three types are not read.
+    let third = c == 0 || !gx_state::mutant::on("judge-third-type-unread");
+    let whole = none || a != 0 && third && n.is_ok() && rest.iter().all(|&c| c == 0);
+    let mut add = Yield {
         words: [a, b],
         ..Yield::default()
     };
-    Ok(whole.then_some((add, hurts)))
+    if c != 0 {
+        add.key = unit::key(unit::class(key), 0, unit::attr(key));
+        (add.mask, add.n) = (mana::type_mask(key), n.unwrap_or(0));
+    }
+    whole.then_some(add)
 }
 
 /// The life that one activation of `ab` of the object in `slot` leaves `seat` more than before,

@@ -28,6 +28,7 @@ pub(in crate::control) fn worth(met: &activate::Met) -> bool {
 #[cfg(debug_assertions)]
 const WALK: &[&str] = &[
     "cast-cost-leg-asks-one-walk",
+    "coupled-bundle-of-many-skipped",
     "coupled-bundle-pair-first-only",
     "coupled-bundles-first-only",
     "coupled-cost-skips-ability-mana",
@@ -45,6 +46,7 @@ const WALK: &[&str] = &[
     "life-spent-on-mana-that-cannot-pay",
     "move-self-mana-potential-ignored",
     "multi-unit-helper-unpaired",
+    "one-type-arm-unread",
     "outer-source-always-a-helper",
     "outer-source-offered",
     "own-cost-card-type-classes-dropped",

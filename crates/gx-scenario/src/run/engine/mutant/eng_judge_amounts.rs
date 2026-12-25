@@ -78,6 +78,22 @@ group! {
     /// A source that counts the graveyard makes the question of the payment longer to answer, and what
     /// is then left open is hidden, though it was found without that source (wrong, CR 601.2g, 605.3a).
     PayWindowCountHidesAnAnswer,
+    /// A mana ability whose amount is its source's power, or depends on what its controller has, is
+    /// taken to add an amount nobody knows, so what it cannot pay for is offered (wrong, CR 601.2c,
+    /// 601.2h, 608.2c).
+    JudgeSizeUnread,
+    /// The power a mana ability reads is taken to stay though a creature that lowers it is given up
+    /// for mana, so what that pays for is hidden (wrong, CR 601.2g, 611.3b).
+    JudgeSizeTakenToStay,
+    /// A mana ability of a color that was not chosen is taken to add an amount nobody knows, so a
+    /// spell nobody can pay for is offered (wrong, CR 106.5, 601.2h).
+    JudgeTypeNotChosenUnread,
+    /// A mana ability that adds three types of mana is taken to add an amount nobody knows, so what it
+    /// cannot pay for is offered (wrong, CR 106.1, 601.2c, 601.2h).
+    JudgeThirdTypeUnread,
+    /// Whatever is given up for mana is taken to change every count, so what a count that stays cannot
+    /// pay for is offered (wrong, CR 601.2c, 601.2h, 608.2h).
+    JudgeCountInDoubt,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -105,6 +121,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PayWindowDiscardUncounted, "pay-window-discard-uncounted"),
     (M::AnnouncedDiscardUncounted, "announced-discard-uncounted"),
     (M::PayWindowCountHidesAnAnswer, "pay-window-count-hides-an-answer"),
+    (M::JudgeSizeUnread, "judge-size-unread"),
+    (M::JudgeSizeTakenToStay, "judge-size-taken-to-stay"),
+    (M::JudgeTypeNotChosenUnread, "judge-type-not-chosen-unread"),
+    (M::JudgeThirdTypeUnread, "judge-third-type-unread"),
+    (M::JudgeCountInDoubt, "judge-count-in-doubt"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -269,6 +290,42 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-source-is-offered-for-each-colour-though-one-that-counts-the-graveyard-makes-the-payment-long",
         ],
     ),
+    (
+        M::JudgeSizeUnread,
+        &["601.2f"],
+        &[
+            "a-target-that-adds-more-than-a-source-with-its-power-in-mana-pays-is-not-offered",
+            "a-real-spell-is-not-castable-when-the-land-that-adds-more-with-two-others-stands-alone",
+        ],
+    ),
+    (
+        M::JudgeSizeTakenToStay,
+        &["605.3b"],
+        &[
+            "a-mana-ability-that-wastes-mana-is-offered-beside-one-that-adds-more-once-a-creature-died",
+        ],
+    ),
+    (
+        M::JudgeTypeNotChosenUnread,
+        &["601.2f"],
+        &[
+            "a-real-spell-is-not-castable-beside-a-copy-of-a-source-that-chose-no-color",
+        ],
+    ),
+    (
+        M::JudgeThirdTypeUnread,
+        &["601.2f"],
+        &[
+            "a-target-that-adds-more-than-a-source-of-three-types-pays-is-not-offered",
+        ],
+    ),
+    (
+        M::JudgeCountInDoubt,
+        &["601.2f"],
+        &[
+            "a-target-that-adds-too-much-beside-a-count-that-nothing-given-up-changes-is-not-offered",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -296,4 +353,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PayWindowDiscardUncounted, "gx-core::control::activate::sacrifice::judged"),
     (M::AnnouncedDiscardUncounted, "gx-core::control::question::ask"),
     (M::PayWindowCountHidesAnAnswer, "gx-core::control::question"),
+    (M::JudgeSizeUnread, "gx-core::control::activate::question"),
+    (M::JudgeSizeTakenToStay, "gx-core::control::activate::question::counted"),
+    (M::JudgeTypeNotChosenUnread, "gx-core::control::activate::question"),
+    (M::JudgeThirdTypeUnread, "gx-core::control::activate::question"),
+    (M::JudgeCountInDoubt, "gx-core::control::activate::question"),
 ];

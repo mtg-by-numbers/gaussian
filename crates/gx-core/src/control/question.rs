@@ -203,7 +203,7 @@ pub struct Asked {
     fresh: bool,
     /// What is played may still be a card in the hand, which it leaves before anything is paid (CR
     /// 601.2a).
-    in_hand: bool,
+    pub(super) in_hand: bool,
     /// Whether an ability in it is of [`turn::YARD`].
     pub(super) more: bool,
     /// The permanents with abilities that are left out because they count the cards of a graveyard,
@@ -218,6 +218,11 @@ pub struct Asked {
     pub(super) rich: bool,
     /// An amount in it counts the board, which holds only while nothing is given up.
     pub(super) counts: bool,
+    /// An amount in it is that of now ([`activate::question`]'s `exact`): it holds only while no
+    /// counter moves either.
+    pub(super) sized: bool,
+    /// A count in it is another one once something that a cost could take is gone.
+    pub(super) varies: bool,
     /// The source an ability's own cost gives up, if no mana ability may tap it
     /// ([`Self::as_asked`]).
     pub(super) kept: u32,
@@ -349,6 +354,8 @@ impl Asked {
             still: false,
             rich: false,
             counts: false,
+            sized: false,
+            varies: false,
             kept: 0,
             work: WORK,
             lists: false,

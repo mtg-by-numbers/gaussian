@@ -196,7 +196,7 @@ impl<'p> Seen<'p> {
             let (slot, ab) = c.as_ref()?;
             counted::amount(cx, (seat, *slot), ab, &reads)
         });
-        let n = n.map(|y| y.map_or(0, |y| y.units()));
+        let n = n.map(|y| y.map_or(0, |(y, _)| y.units()));
         (n, conditional(cx) || scoped(cx))
     }
 }
