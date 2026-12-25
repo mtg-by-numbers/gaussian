@@ -1,0 +1,39 @@
+# CR 118.3, 602.5b: the only creature has an ability that costs {2}{W} and a counter removed from it. A
+# land makes {W} only while its controller has a creature. Removing the counter takes nothing away, so
+# that condition holds: one white, one colorless from the other land, and one of an artifact that taps
+# the creature. The other land could tap that creature too, for {G}, but it is tapped once.
+scenario a-condition-that-counts-the-source-holds-while-its-counter-is-still-to-be-removed
+cites 118.3 601.2g 602.2b
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost counters
+def "Card A" creature 2/2 activated {2}{W} "GAIN_LIFE ctx.controller, #3; RET" cost remove-counter +1/+1 1
+def "Card B" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} activate-only-if-controls 1 "creature you-control"
+def "Card C" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} cost tap 1 "creature"
+def "Card D" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} cost tap 1 "creature"
+
+[setup]
+card p1 battlefield "Card A" as @a counter +1/+1 5
+card p1 battlefield "Card B" as @white
+card p1 battlefield "Card C" as @land
+card p1 battlefield "Card D" as @artifact
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 0
+
+[actions]
+p1 activate @a ability 0
+p1 activate @white ability 0
+p1 activate @land ability 0
+p1 activate @artifact ability 0
+p1 choose @a
+
+[expect]
+counter @a +1/+1 4
+zone @a battlefield
+count p1 stack 1

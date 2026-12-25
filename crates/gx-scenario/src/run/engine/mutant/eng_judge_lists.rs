@@ -119,6 +119,9 @@ group! {
     /// The judge is not told which permanent gives the others their mana ability, so the mana window
     /// lists that one's own sacrifice first, after which nothing pays (wrong, CR 601.2g, 605.3a).
     JudgeGiverUnknown,
+    /// A mana ability with a condition is left out as soon as any cost gives something up, though what the
+    /// condition counts stays, so a payable cast is not offered (wrong, CR 601.2g, 602.5b).
+    JudgeConditionEndsWithAnyCost,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -176,6 +179,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ModeCostJudgeUnasked, "mode-cost-judge-unasked"),
     (M::PaymentJudgeDoesNotCount, "payment-judge-does-not-count"),
     (M::JudgeGiverUnknown, "judge-giver-unknown"),
+    (M::JudgeConditionEndsWithAnyCost, "judge-condition-ends-with-any-cost"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -184,6 +188,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::JudgeConditionEndsWithAnyCost,
+        &["601.2g", "602.5b"],
+        &["a-land-that-asks-for-an-artifact-pays-where-an-enchantment-is-given-up-for-mana"],
+    ),
     (
         M::JudgeGiverUnknown,
         &["601.2g", "605.3a"],
@@ -362,7 +371,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PayWindowAsksAboutOneSource,
         &["601.2g"],
-        &["a-source-s-plain-mana-is-listed-beside-its-conditional-mana", "a-source-s-plain-mana-is-listed-when-a-convoked-creature-meets-the-other-ability-s-condition"],
+        &["a-source-s-plain-mana-is-listed-beside-mana-whose-condition-a-cost-could-end", "a-source-s-plain-mana-is-listed-when-a-convoked-creature-meets-the-other-ability-s-condition"],
     ),
     (
         M::JudgeKeptSourceIsUsed,
@@ -459,4 +468,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ModeCostJudgeUnasked, "gx-core::control::cast::list_help"),
     (M::PaymentJudgeDoesNotCount, "gx-core::judge::count"),
     (M::JudgeGiverUnknown, "gx-core::control::question::given"),
+    (M::JudgeConditionEndsWithAnyCost, "gx-core::control::question::steady::on"),
 ];

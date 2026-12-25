@@ -394,7 +394,7 @@ pub(in crate::control) fn own_gives_up(a: &Asked) -> bool {
 }
 
 /// The objects that a cost in `a` could take away, by slot.
-fn leaving(a: &Asked) -> [u32; SLOT_WORDS] {
+pub(in crate::control) fn leaving(a: &Asked) -> [u32; SLOT_WORDS] {
     let (q, mut set) = (a.facts(), [0; SLOT_WORDS]);
     let takes = q.uses.iter().flat_map(|u| &u.takes).chain(q.own);
     let from = takes.filter(|t| away(t)).fold(0, |m, t| m | t.from);
@@ -580,6 +580,35 @@ fn thirsty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let life = !ab.costs.is_empty() && ab.costs.iter().all(|l| l.kind == leg::LIFE);
     let rest = Ability { costs: &[], ..*ab };
     Ok(life && try_ready(cx, seat, slot, &rest, true)?)
+}
+
+/// Whether each mana ability of the permanent in `slot` that has a condition keeps it when the objects
+/// `gone` leave ([`costs::outlasts`]).
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn outlasts<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    gone: &[u32; SLOT_WORDS],
+) -> Result<bool, Skip> {
+    let (mut want, prog) = (mana_mask(cx, slot)?, cx.env.derive.prog);
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i).filter(|ab| ab.mana) else {
+            continue;
+        };
+        let mut waits = ab.costs.iter().filter(|l| condition(l.kind));
+        if !waits.all(|l| costs::outlasts(cx, (seat, slot), l, gone)) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Notes that `ab` puts counters on or removes some, and of its cost: those put on could pay for

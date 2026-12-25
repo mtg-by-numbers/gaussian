@@ -47,6 +47,7 @@ use gx_state::zone;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::super::{Ctx, GameStore};
+use super::super::SLOT_WORDS;
 
 /// Whether `seat`, activating the ability of the permanent in `slot`,
 /// controls at least `l.n` (at least one when `n` is 0) permanents that
@@ -122,6 +123,33 @@ pub(in crate::control::activate) fn stays_off(l: &Leg) -> bool {
         && what
         && atoms.all(|a| kinds.contains(&a.kind))
         && !gx_state::mutant::on("judge-lost-condition-could-return")
+}
+
+/// Whether condition `l` of an ability of the permanent in `slot`, a count of permanents by what they
+/// are, holds for `seat` without the objects `gone` too (CR 602.5b, 601.2g).
+#[cold]
+#[inline(never)]
+pub(in crate::control::activate) fn outlasts<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    l: &Leg,
+    gone: &[u32; SLOT_WORDS],
+) -> bool {
+    if !stays_off(l) {
+        return false;
+    }
+    let (need, mut have) = (l.n.max(1), 0u16);
+    super::each_unordered(cx, l, (seat, slot, false, None, None), |s| {
+        let w = gone.get(usize::from(s / 32)).copied().unwrap_or(0);
+        have += u16::from(w >> (s % 32) & 1 == 0);
+        have < need
+    });
+    have >= need
 }
 
 /// [`holds`] for a leg with a mode bit: kept out of line, so the common count

@@ -1053,8 +1053,9 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         a.left |= left::LEG;
     }
-    // CR 602.5b: a condition holds on for as long as nothing leaves its zone. Once something can, a
-    // yes must not need an ability that has one, and without them there is no certain no.
+    // CR 602.5b: a condition holds on for as long as nothing leaves its zone. Once something it
+    // counts can ([`steady::on`]), a yes must not need an ability that has one, and without them
+    // there is no certain no.
     let away = |t: &Take| t.n != 0 && t.how != How::Tap;
     let mut goes = a.own.iter().any(away);
     let given = |t: u8| {
@@ -1063,7 +1064,7 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let early = goes || given(turn::EARLY);
     goes |= given(turn::BOTH);
-    if goes && a.conditions.0 {
+    if goes && a.conditions.0 && !steady::on::lasts(cx, seat, hand, a)? {
         // Engine point (wrong): nothing is known of such a payment.
         if gx_state::mutant::on("judge-condition-refuses-the-question") {
             return Err(Skip::Condition);

@@ -1157,7 +1157,9 @@ the taps and graveyard cards that help to pay for a spell. A mana ability it can
 out and noted (`question::left`): one with a cost of another kind, one that adds an amount
 that is not constant and is not read as described below, or returns a permanent to the hand, where it could be discarded. So is one
 with a condition (CR 602.5b) once something can leave its zone (`left::OFF`): a yes then needs no
-such ability, and there is no certain no. A type that another ability of its source adds without a
+such ability, and there is no certain no. It stays in where the condition counts permanents by what they
+are, enough are left without all that a cost in the question could take, and no effect has its source among
+that (`steady::on`). A type that another ability of its source adds without a
 condition stays. It asks
 nothing at all (`question::Skip`) for a cast with a spliced card, a cost of its own of another
 kind, a condition that reads its own source, a replacement of the mana, or
