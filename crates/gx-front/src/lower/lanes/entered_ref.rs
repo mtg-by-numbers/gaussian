@@ -42,7 +42,10 @@ pub(super) fn moved(v: &Value) -> Result<ObjSet, Refusal> {
     } else if v.get(TAKEN).is_some() {
         ObjSet::MovedWhere(i, Box::new(Filter::Any))
     } else {
-        ObjSet::Moved(i)
+        match crate::lower::arrived::arrived(v, Filter::Any) {
+            Filter::Any => ObjSet::Moved(i),
+            f => ObjSet::MovedWhere(i, Box::new(f)),
+        }
     })
 }
 

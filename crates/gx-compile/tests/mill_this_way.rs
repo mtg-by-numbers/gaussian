@@ -7,7 +7,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, assemble_text};
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, ChooseCards, Counter, Destination, Effect};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::value::Value;
 
 fn compile(effects: Vec<Effect>) -> Result<routine::Compiled, String> {
@@ -248,4 +248,21 @@ fn a_discarded_move_skips_a_card_in_a_library() {
         "the move tests not-in-library: {:?}",
         got.words
     );
+}
+
+/// CR 701.17c, 614.6: a read finds a milled card in a graveyard or in exile; a filter that
+/// names the graveyard first ("put into a graveyard this way") finds it there only.
+#[test]
+fn a_milled_card_is_found_in_exile_unless_the_words_name_the_graveyard() {
+    let land = || Filter::Type(CardType::Land);
+    let grave = || Filter::Zone(Zone::Graveyard);
+    let words = |f: Filter| {
+        let set = ObjSet::MovedWhere(0, Box::new(f));
+        let count = counters(Value::Count(Box::new(set)));
+        compile(vec![mill(PlayerSet::One(PlayerRef::You)), count]).expect("compiles").words
+    };
+    let named = words(Filter::AllOf(vec![grave(), land()]));
+    let found = words(land());
+    // Exile is one more filter word, and the graveyard is not added twice.
+    assert!(found.len() > named.len(), "{found:?} / {named:?}");
 }

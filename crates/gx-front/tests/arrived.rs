@@ -55,7 +55,8 @@ fn gain(from: &str, to: &str, phase: &str, r: u32) -> String {
     )
 }
 
-/// CR 608.2c: both arrivals are the earlier instruction's moved set.
+/// CR 608.2c, 614.6: both arrivals are the earlier instruction's moved set; a milled card is
+/// found in any public zone (CR 701.17c), so its read names the graveyard.
 #[test]
 fn an_arrival_is_the_moved_set() {
     let bf = r#""Battlefield""#;
@@ -66,7 +67,12 @@ fn an_arrival_is_the_moved_set() {
         (mill(), gain(r#""Library""#, "Graveyard", "After", 0)),
     ] {
         let got = spell(&[first, read.clone()]).unwrap_or_else(|e| panic!("{read}: {e}"));
-        assert!(got.contains("Moved(0)"), "{read}: {got}");
+        let want = if read.contains("Graveyard") {
+            "MovedWhere(0, AllOf([Zone(Graveyard), Any]))"
+        } else {
+            "Moved(0)"
+        };
+        assert!(got.contains(want), "{read}: {got}");
     }
 }
 
