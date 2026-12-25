@@ -25,7 +25,7 @@ use gx_view::repl_index;
 
 use super::super::super::{Ctx, GameStore, StepError, activate};
 use super::super::{Asked, condition, how, left, passive};
-use super::{by, does, lasting, leaves, of_filter, of_leg, of_static, pays_alone};
+use super::{by, does, lasting, of_filter, of_leg, of_static, pays_alone};
 use crate::judge::How;
 
 /// Whether no mana ability of `seat` that is off can come on while it pays what `a` asks, and none
@@ -44,7 +44,7 @@ pub(in crate::control) fn stays_off<
     if gx_state::mutant::on("attack-cost-nothing-turns-on") {
         return Ok(true);
     }
-    let does = does(a) | if leaves(a) { by::MOVE } else { 0 };
+    let does = does(a);
     let more = a.idle || a.dry || a.unfed || a.counters;
     if more || !pays_alone(cx, a) || starts(cx, seat, does) {
         return Ok(false);
