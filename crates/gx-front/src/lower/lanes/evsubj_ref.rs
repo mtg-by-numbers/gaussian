@@ -7,7 +7,7 @@
 //! | `ObjectRef::EventSubject`, while the body of a single-object trigger is lowered ([`evsubj::in_body`]) | `ObjRef::EventSubject` | 603.2, 608.2h |
 //! | `ObjectRef::EventSubject` anywhere else | `None`: the shared lowering's refusal | |
 //!
-//! | an intervening "if" on an enters trigger, `ObjectMatches(EventSubject, f)` where `f` compares the subject's power, toughness or mana value | `f` conjoined onto the event's `objects` (tested when the event occurs), and the body wrapped in an `If` that reads the same comparisons of the subject again (tested on resolution) | 603.4, 608.2h, 208.1 |
+//! | an intervening "if" about the event's object, `ObjectMatches(EventSubject, f)`, on an enters, a turned-face-up or a leaves-the-battlefield trigger ([`moment`]) | `f` conjoined onto the event's `objects` (tested when the event occurs), and the body wrapped in an `If` that tests the object again on resolution ([`retest`], [`left_retest`]) | 603.4, 603.10a, 608.2h, 208.1 |
 //!
 //! The compiler reads the reference as the one member of the trigger's event
 //! group (`routine::evmember`): a live member now, a member that left as it
@@ -21,15 +21,15 @@ use crate::lower::filter::filter as lower_filter;
 use crate::lower::{args, evsubj, kind, shape};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop};
 use gx_ir::flow::Cond;
 use gx_ir::arith::Expr;
-use gx_ir::value::Value as Num;
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
 pub const KINDS: &[&str] = &[];
 
-/// This lane's hooks: the object reference, an enters trigger's intervening
+/// This lane's hooks: the object reference, a trigger's intervening
 /// "if" on its subject, and the census exemption for that one kind.
 pub const HOOKS: Hooks = Hooks {
     obj_ref: Some(obj_ref),
@@ -43,52 +43,84 @@ fn obj_ref(v: &Value) -> Answer<ObjRef> {
     (kind(v) == Some("EventSubject") && evsubj::in_body()).then_some(Ok(ObjRef::EventSubject))
 }
 
-/// The filter of an intervening `ObjectMatches(EventSubject, f)` whose `f`
-/// holds only comparisons of the subject's numbers, `None` for any other
-/// condition.
+/// When the event's object is asked about, which settles how the "if" is tested again.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Moment {
+    /// It is on the battlefield as the ability triggers, and may change before the ability
+    /// resolves: the whole "if" is tested again.
+    Here,
+    /// It left the battlefield: what it was as it last existed never changes (CR 603.10a,
+    /// 608.2h), so only a comparison with another object is tested again.
+    Left,
+}
+
+/// The moment of the event `ev`, `None` for an event this lane does not take. Of an "A or B"
+/// event every alternative is one it takes (`lower::anyof` lowers each as its own ability).
+fn moment(ev: &Value) -> Option<Moment> {
+    let [(k, a)] = ev.obj()? else { return None };
+    let is = |m: &str, v: &str| a.get(m).and_then(Value::str) == Some(v);
+    match k.as_str() {
+        "ZoneChange" if is("to", "Battlefield") => Some(Moment::Here),
+        "ZoneChange" if is("from", "Battlefield") => Some(Moment::Left),
+        "Player" if is("event", "EntersUnderControl") => Some(Moment::Here),
+        "Object" if is("event", "TurnsFaceUp") => Some(Moment::Here),
+        "AnyOf" => {
+            let all = a.arr()?.iter().map(moment).collect::<Option<Vec<_>>>()?;
+            all.first().copied()
+        }
+        _ => None,
+    }
+}
+
+/// The filter of an intervening `ObjectMatches(EventSubject, f)`, `None` for any other
+/// condition. "It had a counter on it", of no named kind, is the counters lane's
+/// (`super::m1_l22`).
 fn subject_filter(ii: &Value) -> Option<&Value> {
     if kind(ii) != Some("ObjectMatches")
         || kind(args(ii).get("object")?) != Some("EventSubject")
+        || super::m1_l22::had_counters(args(ii))
     {
         return None;
     }
-    let f = args(ii).get("filter")?;
-    only_properties(f).then_some(f)
-}
-
-/// Whether `f` is a `Property` node or an `AllOf` / `AnyOf` of them.
-fn only_properties(f: &Value) -> bool {
-    match kind(f) {
-        Some("Property") => true,
-        Some("AllOf" | "AnyOf") => {
-            let xs = args(f).arr().unwrap_or(&[]);
-            !xs.is_empty() && xs.iter().all(only_properties)
-        }
-        _ => false,
-    }
+    args(ii).get("filter")
 }
 
 /// The census exemption: the subject named by the intervening "if" this lane
 /// lowers, on a trigger whose body does not name it.
 fn exempt(a: &Value, k: &str) -> bool {
-    k == "ObjectRef::EventSubject" && trigger_if(a).is_some()
+    k == "ObjectRef::EventSubject" && trigger_if(a)
 }
 
-/// The intervening "if" of the triggered ability `a` when it is this lane's.
-fn trigger_if(a: &Value) -> Option<&Value> {
+/// Whether the triggered ability `a` has an intervening "if" of this lane's.
+fn trigger_if(a: &Value) -> bool {
+    let x = args(a);
     match kind(a) {
-        Some("WithPresentation") => trigger_if(args(a).get("ability")?),
-        Some("Triggered") => subject_filter(args(a).get("intervening_if")?),
+        Some("WithPresentation") => x.get("ability").is_some_and(trigger_if),
+        Some("Triggered") => {
+            x.get("intervening_if").is_some_and(|c| subject_filter(c).is_some())
+                && x.get("event").is_some_and(|e| moment(e).is_some())
+        }
+        _ => false,
+    }
+}
+
+/// The filter of the objects `event` is about: a zone change or a turning face up, once each
+/// turn or not.
+fn objects_of(event: &mut TriggerEvent) -> Option<&mut Filter> {
+    match event {
+        TriggerEvent::OnceEachTurn(e) => objects_of(e),
+        TriggerEvent::ZoneChange { objects, .. } => Some(objects),
+        TriggerEvent::TurnedFaceUp(objects) => Some(objects),
         _ => None,
     }
 }
 
-/// "That creature" in an intervening "if" of an enters trigger (CR 603.4):
-/// tested when the creature enters, as a test on the event's objects, and
-/// again on resolution with the creature as it last existed (CR 608.2h), as
-/// `evolve` does (`lower::mech::kw3::kw4`).
+/// "That creature" in an intervening "if" (CR 603.4): tested as the event occurs, as a test on
+/// the event's objects, and again on resolution with the object as it is, or as it last existed
+/// (CR 608.2h), as `evolve` does (`lower::mech::kw3::kw4`).
 fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     let f = subject_filter(x.get("intervening_if")?)?;
+    let at = moment(ev)?;
     let without = Value::Obj(
         x.obj()?
             .iter()
@@ -98,67 +130,92 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
             })
             .collect(),
     );
-    let f = match lower_filter(f) {
-        Ok(f) => f,
-        Err(e) => return Some(Err(e)),
+    Some(tested(f, at, shared_triggered(&without, ev)))
+}
+
+/// The ability `rest`, lowered without its "if", with the "if" `f` about its event's object.
+fn tested(
+    f: &Value,
+    at: Moment,
+    rest: Result<Ability, crate::lower::Refusal>,
+) -> Result<Ability, crate::lower::Refusal> {
+    let f = lower_filter(f)?;
+    let again = match at {
+        Moment::Here => Some(retest(&f)?),
+        Moment::Left => left_retest(&f)?,
     };
-    let again = match retest(&f) {
-        Ok(c) => c,
-        Err(e) => return Some(Err(e)),
-    };
-    let (event, mut body) = match shared_triggered(&without, ev) {
-        Ok(Ability::Triggered { event, body }) => (event, body),
-        Ok(_) => return None,
-        Err(e) => return Some(Err(e)),
-    };
-    // Any other event (a leaves trigger's own lane) keeps its lowering.
-    let TriggerEvent::ZoneChange {
-        from,
-        to: Zone::Battlefield,
-        objects,
-    } = event
-    else {
-        return None;
+    let Ability::Triggered { mut event, mut body } = rest? else {
+        return Err(shape("event subject condition"));
     };
     if matches!(body.effects.first(), Some(Effect::Intervening(_))) {
-        return Some(Err(shape("event subject beside another intervening if")));
+        return Err(shape("event subject beside another intervening if"));
     }
+    let objects = objects_of(&mut event).ok_or_else(|| shape("event subject condition"))?;
     // Scoped wrong lowering (CR 603.4): the test on resolution is dropped.
-    if !crate::toggle::on("subject-if-not-retested") {
-        let effects = std::mem::take(&mut body.effects);
+    if let Some(cond) = again.filter(|_| !crate::toggle::on("subject-if-not-retested")) {
         body.effects = vec![Effect::If {
-            cond: again,
-            then: effects,
+            cond,
+            then: std::mem::take(&mut body.effects),
             otherwise: Vec::new(),
         }];
     }
     // Scoped wrong lowering (CR 603.4): the test when the event occurs is dropped.
-    let objects = if crate::toggle::on("subject-if-not-tested-at-event") {
-        objects
-    } else {
-        Filter::AllOf(vec![objects, f])
-    };
-    Some(Ok(Ability::Triggered {
-        event: TriggerEvent::ZoneChange {
-            from,
-            to: Zone::Battlefield,
-            objects,
-        },
-        body,
-    }))
+    if !crate::toggle::on("subject-if-not-tested-at-event") {
+        *objects = Filter::AllOf(vec![std::mem::replace(objects, Filter::Any), f]);
+    }
+    Ok(Ability::Triggered { event, body })
 }
 
-/// The resolution test of the subject filter `f`: each comparison read of the
-/// one-member event group, which holds a member that left as it last existed.
+/// The comparison `p cmp n` of the event's object: read of the one-member event group, which
+/// holds a member that left as it last existed (CR 608.2h).
+fn compared(p: Prop, cmp: Cmp, n: &Num) -> Cond {
+    let of = Num::Expr(Box::new(Expr::Sum(p, ObjSet::EventGroup)));
+    Cond::Compare(of, cmp, n.clone())
+}
+
+/// The resolution test of the subject filter `f` for an object that was on the battlefield as
+/// the ability triggered.
 fn retest(f: &Filter) -> Result<Cond, crate::lower::Refusal> {
+    let all = |xs: &[Filter]| xs.iter().map(retest).collect::<Result<_, _>>();
     Ok(match f {
-        Filter::Compare(p, cmp, n) => Cond::Compare(
-            Num::Expr(Box::new(Expr::Sum(*p, ObjSet::EventGroup))),
-            *cmp,
-            n.clone(),
-        ),
-        Filter::AllOf(xs) => Cond::All(xs.iter().map(retest).collect::<Result<_, _>>()?),
-        Filter::AnyOf(xs) => Cond::Any(xs.iter().map(retest).collect::<Result<_, _>>()?),
+        Filter::Compare(p, cmp, n) => compared(*p, *cmp, n),
+        Filter::AllOf(xs) => Cond::All(all(xs)?),
+        Filter::AnyOf(xs) => Cond::Any(all(xs)?),
+        f if own(f) => Cond::EventSubjectIs(f.clone()),
         _ => return Err(shape("event subject condition")),
     })
+}
+
+/// The resolution test of the subject filter `f` for an object that left: `None` when `f` asks
+/// only what the object itself was. A comparison with a number that may change is tested again.
+fn left_retest(f: &Filter) -> Result<Option<Cond>, crate::lower::Refusal> {
+    match f {
+        Filter::Compare(_, _, Num::Fixed(_)) => Ok(None),
+        Filter::Compare(p, cmp, n) => Ok(Some(compared(*p, *cmp, n))),
+        f if own(f) => Ok(None),
+        _ => Err(shape("event subject condition")),
+    }
+}
+
+/// Whether `f` asks only about the object itself: its types, colours, keywords and counters,
+/// and whether an Aura or an Equipment is attached to it.
+fn own(f: &Filter) -> bool {
+    match f {
+        Filter::AllOf(xs) | Filter::AnyOf(xs) => xs.iter().all(own),
+        Filter::Not(x) => own(x),
+        Filter::Compare(_, _, Num::Fixed(_))
+        | Filter::Type(_)
+        | Filter::Supertype(_)
+        | Filter::Subtype(_)
+        | Filter::Colour(_)
+        | Filter::Colourless
+        | Filter::Multicoloured
+        | Filter::Keyword(_)
+        | Filter::HasFamily(_)
+        | Filter::Token
+        | Filter::Enchanted
+        | Filter::Equipped
+        | Filter::Counters { value: Num::Fixed(_), .. } => true,
+        _ => false,
+    }
 }

@@ -112,6 +112,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::Connives(_)
         | TriggerEvent::Explores(_)
         | TriggerEvent::Fights(_)
+        | TriggerEvent::TurnedFaceUp(_)
         | TriggerEvent::Cast { .. }
         | TriggerEvent::CastGiven { .. } => true,
         // The group names the dealing source for a source's trigger (one
@@ -150,11 +151,8 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::Connives(_)
             | TriggerEvent::Explores(_)
             | TriggerEvent::Fights(_)
-    ) || matches!(
-        ev,
-        TriggerEvent::Damage(d)
-            if d.subject == Subject::Recipient && matches!(d.recipients, Recipients::Objects(_))
-    );
+            | TriggerEvent::TurnedFaceUp(_)
+    ) || matches!(ev, TriggerEvent::Damage(_)) && names_one_object(ev);
     let target = matches!(ev, TriggerEvent::BecomesTarget { .. });
     let self_subj = matches!(
         ev,
