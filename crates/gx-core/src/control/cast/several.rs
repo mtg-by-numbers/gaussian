@@ -2,7 +2,7 @@
 //! (CR 601.2b, 601.2h, 118.3): they are picked in one list ([`list`]) and move as one batch
 //! (CR 603.2c, 603.10a, D4).
 //!
-//! A forage and a part that taps are left as they were, an object at a time. So is a payment saved between
+//! A part that taps is left as it was, a permanent at a time. So is a payment saved between
 //! two picks by an engine that moved each object at its pick: [`open`] takes a part from its
 //! first pick only.
 //!
@@ -37,6 +37,7 @@ fn takes_several(l: &Leg) -> bool {
             | spell_legs::EXILE_FROM_GRAVEYARD
             | spell_legs::EXILE_FROM_HAND
             | spell_legs::RETURN_FROM_GRAVEYARD
+            | spell_legs::FORAGE
     );
     moves && l.n > 1
 }
@@ -49,17 +50,37 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     (o, seat): (ObjRef, u8),
     l: &Leg,
 ) -> Result<bool, StepError> {
-    let Some(n) = u8::try_from(l.n).ok().filter(|_| takes_several(l)) else {
+    if !takes_several(l) {
+        return Ok(false);
+    }
+    // CR 701.61a: a graveyard short of the cards leaves the Food, one pick.
+    let l = super::forage_leg::offer(cx, (o, seat), *l, 0)?;
+    let Some(n) = u8::try_from(l.n).ok().filter(|_| takes_several(&l)) else {
         return Ok(false);
     };
     let mut cands: SlotSet = [0; SLOT_WORDS];
-    costs::each(cx, o, seat, l, |c| {
+    costs::each(cx, o, seat, &l, |c| {
         if let Some(w) = cands.get_mut(usize::from(c.slot) / 32) {
             *w |= 1 << (c.slot % 32);
         }
         true
     })?;
-    list::open(cx, (f.at, seat), &cands, n).map(|()| true)
+    list::open(cx, (f.at, seat), &cands, Some(n)).map(|()| true)
+}
+
+/// After pick `si` of the list at `at`, for the cast `f`.
+pub(in crate::control) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (at, f): (usize, FrameRef),
+    si: usize,
+) -> Result<(), StepError> {
+    let o = obj(cx, f);
+    match costs::cost_leg(cx, f, o) {
+        Some(l) if l.kind == spell_legs::FORAGE => {
+            list::forage(cx, at, si, super::forage_leg::mixes())
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Pays with what the finished list `picks` holds: every pick is counted, the list pops, and

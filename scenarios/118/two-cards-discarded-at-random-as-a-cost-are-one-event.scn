@@ -1,0 +1,31 @@
+# One cost discards two cards at random: a "one or more" trigger triggers once (CR 603.2c, 701.9b).
+scenario two-cards-discarded-at-random-as-a-cost-are-one-event
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag oracle
+def "Card A" oracle 03f96c23-de0b-4b85-81f8-febc850aa621
+def "Card B" oracle a3635b3f-839c-4fe5-83a5-7c70e8630184
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape pick 3 1
+tape pick 2 0
+card p1 battlefield "Card A" as @m
+card p1 battlefield "Card B" as @s counter -1/-1 6
+card p1 hand "Card C" as @x
+card p1 hand "Card C" as @y
+card p1 hand "Card C" as @z
+mana p1 {2}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m target p2
+[expect]
+count p1 hand 1
+count p1 graveyard 2
+events TriggerPend 1

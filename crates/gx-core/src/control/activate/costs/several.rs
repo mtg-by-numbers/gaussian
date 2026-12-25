@@ -3,9 +3,8 @@
 //! 118.3): they are picked in one list ([`list`]) and move as one batch (CR 603.2c,
 //! 603.10a, D4).
 //!
-//! Left as they were, an object at a time: a forage, evidence, a discard at random, a part that
-//! taps, puts or takes counters, and `spell_legs::PUT_FROM_HAND_TOP`, whose picks are also the
-//! order of the cards.
+//! Left as they were, an object at a time: a part that taps, puts or takes counters, and
+//! `spell_legs::PUT_FROM_HAND_TOP`, whose picks are also the order of the cards.
 //!
 //! A payment saved between two picks by an engine that moved each object at its pick has
 //! picks counted in its frame, and goes on that way: [`open`] takes a part from its first
@@ -30,7 +29,7 @@ use super::super::super::combat::{SlotSet, members};
 use super::super::super::step::{self, Proposed};
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::super::{frame_ability, xcost};
-use super::{PART, Who, chosen_leg, dropped_pays, fit_set, moved, pick, power_x};
+use super::{PART, Who, chosen_leg, dropped_pays, evidence, fit_set, kw, moved, pick, power_x};
 
 /// Whether leg `l` moves two objects or more, each of the player's choice.
 fn takes_several(l: &Leg) -> bool {
@@ -45,6 +44,7 @@ fn takes_several(l: &Leg) -> bool {
             | spell_legs::EXILE_FROM_HAND
             | spell_legs::RETURN_FROM_GRAVEYARD
             | spell_legs::CRAFT_EXILE
+            | spell_legs::FORAGE
     ) || power_x::records(l.kind).is_some();
     moves && l.n > 1
 }
@@ -60,6 +60,10 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some(n) = u8::try_from(l.n).ok().filter(|_| takes_several(l)) else {
         return Ok(false);
     };
+    // CR 701.61a: a graveyard short of the cards leaves the Food, one pick.
+    if l.kind == spell_legs::FORAGE && !kw::cards_pay(cx, l, who) {
+        return Ok(false);
+    }
     let mut cands = fit_set(cx, l, who);
     if let Some(dead) = super::dead_picks(cx, f, ab)? {
         let mut rest = cands;
@@ -69,7 +73,30 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             cands = rest;
         }
     }
-    list::open(cx, (f.at, who.0), &cands, n).map(|()| true)
+    list::open(cx, (f.at, who.0), &cands, Some(n)).map(|()| true)
+}
+
+/// After pick `si` of the list at `at`, for the activation `f`.
+pub(in crate::control) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (at, f): (usize, FrameRef),
+    si: usize,
+) -> Result<(), StepError> {
+    let ab = frame_ability(cx, f).ok_or(StepError::BadFrame(f.at))?;
+    let leg = xcost::at_costs(cx, f, &ab, move |cx, ab| chosen_leg(cx, f, ab));
+    let Some((l, _)) = leg else {
+        return Err(StepError::BadFrame(f.at));
+    };
+    match l.kind {
+        spell_legs::FORAGE => list::forage(cx, at, si, kw::mixes()),
+        spell_legs::COLLECT_EVIDENCE => {
+            cx.pull(ViewId::Chars)?;
+            let set = list::picked(cx, at);
+            let enough = evidence::total(cx, &set) >= i64::from(l.n);
+            list::owe(cx, at, enough)
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Pays with what the finished list `picks` holds: the frame moves past the leg, the list
@@ -148,7 +175,9 @@ fn row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match l.kind {
         leg::DISCARD => Some(discard_row(cx, ab, o)),
         k if pick::sacrifices(k) || power_x::records(k).is_some() => moved::sacrifice_row(cx, o),
-        k => Some(moved::move_row(cx, o, moved::exiles(k)?)),
+        spell_legs::FORAGE if kw::on_battlefield(cx, si) => moved::sacrifice_row(cx, o),
+        // A forage's cards and evidence are exiled.
+        k => Some(moved::move_row(cx, o, moved::exiles(k).unwrap_or(true))),
     }
 }
 

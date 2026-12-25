@@ -2,11 +2,11 @@
 //! random" as a cost ([`leg::DISCARD_RANDOM`], CR 701.9b, 118.3, 602.2b).
 //!
 //! Each card is picked by one random result over the activator's hand as it
-//! is then (a `Chance` row, `Purpose::Pick`, bound the hand's size), the
-//! hand in its zone order, and discarded at once through `act` (D4), so
-//! replacements and look-back triggers see it as they see a chosen discard.
-//! The frame's `part` byte counts the cards discarded so far in bits 4 to 7,
-//! as a chosen leg's does. No decision is posed: nobody chooses the card.
+//! is then, less the cards already picked (a `Chance` row, `Purpose::Pick`,
+//! bound their number), the hand in its zone order. The cards are discarded
+//! in one batch through `act` (D4, CR 603.2c), so replacements and look-back
+//! triggers see them as they see chosen discards. No decision is posed:
+//! nobody chooses the card.
 //! A hand short of the cost's discards, chosen and random summed, cannot pay
 //! (CR 602.2b): the listing tests it ([`payable`]), and the cost stage fails the activation if it is short.
 //!
@@ -24,8 +24,12 @@ use gx_state::rng::{ChanceSource, Rng, Xoshiro256};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
+use super::super::super::choose::several;
+use super::super::super::combat::{SlotSet, members};
+use super::super::super::step;
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::{PART, Paid, emit};
+use super::super::SLOT_WORDS;
+use super::{PART, Paid};
 
 /// The cards in `seat`'s hand, in zone order.
 fn hand<G: GameStore>(g: &mut G, seat: u8) -> &[u16] {
@@ -117,8 +121,9 @@ fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Discards the leg's next card at random, or moves on past the leg (`nx`)
-/// once its `n` cards are discarded (CR 701.9b).
+/// Discards the leg's cards at random in one batch (CR 701.9b, 603.2c) and moves on past the
+/// leg (`nx`). A payment saved between two cards by an engine that discarded each alone has
+/// them counted in `part`, and owes the rest.
 pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -128,43 +133,74 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Result<Paid, StepError> {
     let at = f.at as usize;
     let part = cx.read(at + PART, 1) as u8;
-    if u16::from(part >> 4) >= l.n {
-        cx.set(at + PART, 1, u64::from(nx))?;
-        return Ok(Paid::On(Flow::Continue));
-    }
+    let owed = usize::from(l.n.saturating_sub(u16::from(part >> 4)));
     let me = super::who(cx, f, ab).1;
-    let n = matching(cx, seat, me, l);
-    if n == 0 {
-        return Ok(Paid::Fail);
+    let mut left = fitting(cx, seat, me, l);
+    let mut taken: SlotSet = [0; SLOT_WORDS];
+    for _ in 0..owed {
+        let n = left.iter().map(|w| w.count_ones()).sum::<u32>();
+        if n == 0 {
+            return Ok(Paid::Fail);
+        }
+        let x = pick(cx, n)?;
+        let b = cx.batch()?;
+        cx.emit_with(
+            &Event::chance(b, Purpose::Pick, n, x, C::FLAG).with_seat(seat),
+            &[],
+        )?;
+        // The `x`th card left, in the hand's zone order.
+        let card = (hand(cx.g, seat).iter().copied())
+            .filter(|&s| holds(&left, s))
+            .nth(x as usize);
+        let Some(slot) = card else {
+            return Ok(Paid::Fail);
+        };
+        // CR 400.7j: the card's number as it was in hand, read before it moves.
+        super::power_x::record_paid(cx, f, ab, l, usize::from(slot))?;
+        flip(&mut left, slot);
+        flip(&mut taken, slot);
     }
-    let bound = u32::try_from(n).unwrap_or(u32::MAX);
-    let x = pick(cx, bound)?;
-    let b = cx.batch()?;
-    cx.emit_with(
-        &Event::chance(b, Purpose::Pick, bound, x, C::FLAG).with_seat(seat),
-        &[],
-    )?;
-    // The `x`th passing card, in the hand's zone order.
-    let pos = (0..hand(cx.g, seat).len())
-        .filter(|&i| passes(cx, seat, me, l, i))
-        .nth(x as usize);
-    let Some(&slot) = pos.and_then(|i| hand(cx.g, seat).get(i)) else {
-        return Ok(Paid::Fail);
-    };
-    let inc =
-        cx.g.regions()
-            .slots
-            .get(usize::from(slot))
-            .map_or(0, |s| s.incarnation);
-    let o = ObjRef {
-        slot,
-        incarnation: inc,
-    };
-    // CR 400.7j: the card's number as it was in hand, read before it moves.
-    super::power_x::record_paid(cx, f, ab, l, usize::from(slot))?;
-    let moved = part.checked_add(16).ok_or(StepError::OutOfRange)?;
-    cx.set(at + PART, 1, u64::from(moved))?;
-    let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
-    emit(cx, f, &Event::zone_move(0, o.to_u32(), to, Cause::Discard))?;
+    cx.set(at + PART, 1, u64::from(nx))?;
+    let mut n = 0;
+    for si in members(&taken, 0) {
+        let incarnation = cx.g.regions().slots.get(si).map_or(0, |s| s.incarnation);
+        let o = ObjRef {
+            slot: si as u16,
+            incarnation,
+        };
+        let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
+        step::stage(cx, n, Event::zone_move(0, o.to_u32(), to, Cause::Discard))?;
+        n += 1;
+    }
+    several::move_all(cx, f.at, n)?;
     Ok(Paid::On(Flow::Continue))
+}
+
+/// The cards in `seat`'s hand that pass random leg `l`.
+fn fitting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    me: u16,
+    l: &Leg,
+) -> SlotSet {
+    let mut set: SlotSet = [0; SLOT_WORDS];
+    for i in 0..hand(cx.g, seat).len() {
+        if passes(cx, seat, me, l, i)
+            && let Some(&slot) = hand(cx.g, seat).get(i)
+        {
+            flip(&mut set, slot);
+        }
+    }
+    set
+}
+
+fn holds(set: &SlotSet, slot: u16) -> bool {
+    let (w, b) = (usize::from(slot) / 32, slot % 32);
+    set.get(w).is_some_and(|w| w >> b & 1 != 0)
+}
+
+fn flip(set: &mut SlotSet, slot: u16) {
+    if let Some(w) = set.get_mut(usize::from(slot) / 32) {
+        *w ^= 1 << (slot % 32);
+    }
 }

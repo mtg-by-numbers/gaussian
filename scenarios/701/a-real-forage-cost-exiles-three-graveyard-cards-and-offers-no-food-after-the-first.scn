@@ -49,7 +49,7 @@ offered choose @g4
 p1 choose @g1
 
 [expect]
-zone @g1 exile
+zone @g1 graveyard
 decision p1 choose
 offered choose @g2
 not-offered choose @food
