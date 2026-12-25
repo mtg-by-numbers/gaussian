@@ -15,9 +15,9 @@
 
 use super::{ChEntry, Facts, field, has_subtype, keyword, sig, sig_of, types};
 use crate::ce::part::{
-    COUNT_CMDR_MV, COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED,
-    COUNT_OTHER_SOURCE, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS, Program,
-    zone_bit,
+    COUNT_CMDR_MV, COUNT_HAND, COUNT_HAND_ALL, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT,
+    COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD,
+    COUNT_YARDS, Program, zone_bit,
 };
 use crate::derive::{self, View};
 use gx_prog::count::{
@@ -105,9 +105,22 @@ pub fn most(
     best.unwrap_or(0)
 }
 
-/// CR 402.1: the length of the hand of seat `who.ctl`, or of the controller
-/// of the object the source is attached to.
+/// CR 402.1, 800.4a: the length of the hand of seat `who.ctl`, of the
+/// controller of the object the source is attached to, or of all living
+/// players combined ([`COUNT_HAND_ALL`]).
 fn hand(f: &Facts<'_>, v: &View<'_>, arg: u64, who: Whose) -> i32 {
+    if arg & (COUNT_HAND_HOST | COUNT_HAND_ALL) == COUNT_HAND_ALL {
+        let mut total = 0i32;
+        for seat in 0..f.n {
+            if f.left & derive::seat_bit(seat) != 0 {
+                continue;
+            }
+            total += zone::header_of(f.index, zone::hand(seat))
+                .and_then(|h| f.zones.get(h))
+                .map_or(0, |z| i32::from(z.len));
+        }
+        return total;
+    }
     let seat = if arg & COUNT_HAND_HOST == 0 {
         Some(who.ctl)
     } else {

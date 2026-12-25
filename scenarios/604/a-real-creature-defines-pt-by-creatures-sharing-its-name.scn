@@ -1,0 +1,47 @@
+# CR 604.3a, 613.4a, 201.2: a real */* creature (Oracle id
+# 16cf1cf9-6900-406c-a5b4-0e5750f530e0) defines its power and toughness as the
+# number of creatures sharing its name on the battlefield. Other creatures do
+# not count, while an opponent's copy does (2/2 on battlefield and in hand);
+# casting a third copy raises all three to 3/3.
+scenario a-real-creature-defines-pt-by-creatures-sharing-its-name
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda names oracle
+def "Pack Rodent" oracle 16cf1cf9-6900-406c-a5b4-0e5750f530e0
+def "Green Cub" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Deep Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Pack Rodent" as @rat1
+card p1 hand "Pack Rodent" as @rat_hand
+card p1 battlefield "Green Cub"
+card p2 battlefield "Pack Rodent" as @rat2
+card p2 battlefield "Green Cub"
+mana p1 {2}{B}
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @rat1 2
+toughness @rat1 2
+power @rat2 2
+toughness @rat2 2
+power @rat_hand 2
+toughness @rat_hand 2
+
+[actions]
+p1 cast @rat_hand
+p1 pass
+p2 pass
+
+[expect]
+power @rat1 3
+toughness @rat1 3
+power @rat2 3
+toughness @rat2 3
+power @rat_hand 3
+toughness @rat_hand 3

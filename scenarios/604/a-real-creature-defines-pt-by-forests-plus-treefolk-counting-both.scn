@@ -1,0 +1,47 @@
+# CR 604.3a, 613.4a, 107.1a, 205.3m: a real */* creature (Oracle id
+# 3fd25479-b65c-48f7-bb74-95d49af65ac1) defines its power and toughness as the
+# number of Forests its controller controls plus the number of Treefolk its
+# controller controls. With itself (Treefolk) and a Forest Dryad (Forest) it is
+# 2/2 on battlefield and in hand; enchanting the Forest Dryad with an Aura that
+# gives it every creature type (Oracle id 2e41ae94-db31-4060-881b-a2f6d834c1ee)
+# makes the Forest Dryad count as both a Forest and a Treefolk, raising both to
+# 3/3.
+scenario a-real-creature-defines-pt-by-forests-plus-treefolk-counting-both
+cites 604.3a
+source cr-rule 604.3a
+seats 2
+format duel
+tag layer cda subtype oracle
+def "Ancient Bark" oracle 3fd25479-b65c-48f7-bb74-95d49af65ac1
+def "Living Grove" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Kin Mantle" oracle 2e41ae94-db31-4060-881b-a2f6d834c1ee
+def "Deep Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Ancient Bark" as @bark
+card p1 hand "Ancient Bark" as @in_hand
+card p1 battlefield "Living Grove" as @grove tapped
+card p1 hand "Kin Mantle" as @mantle
+mana p1 {1}{G}
+card p1 library "Deep Woods" x 5
+card p2 library "Deep Woods" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @bark 2
+toughness @bark 2
+power @in_hand 2
+toughness @in_hand 2
+
+[actions]
+p1 cast @mantle
+p1 choose @grove
+p1 pass
+p2 pass
+
+[expect]
+power @bark 3
+toughness @bark 3
+power @in_hand 3
+toughness @in_hand 3
