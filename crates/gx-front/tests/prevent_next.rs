@@ -132,7 +132,6 @@ fn out_of_scope_shapes_stay_refused() {
     let redirect = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"args":{"index":0,"slot":1},"kind":"Target"},"kind":"One"},"kind":"Objects"}}}},"kind":"ModifyEvent"}"#;
     let gain_life = r#"{"args":{"amount":{"args":1,"kind":"Constant"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"}"#;
     let limit_3 = r#"{"TotalDamage":{"args":3,"kind":"Constant"}}"#;
-    let limit_x = r#"{"TotalDamage":{"kind":"AnnouncedX"}}"#;
     let limit_0 = r#"{"TotalDamage":{"args":0,"kind":"Constant"}}"#;
     let any_src = r#"{"kind":"Any"}"#;
 
@@ -166,16 +165,6 @@ fn out_of_scope_shapes_stay_refused() {
             "Any",
             any_src,
             &[PREVENT, gain_life],
-        ),
-        // Non-constant limit (AnnouncedX).
-        total_damage_op(
-            TARGET_REC,
-            limit_x,
-            "Any",
-            "EndOfTurn",
-            "Any",
-            any_src,
-            &[PREVENT],
         ),
         // Zero limit.
         total_damage_op(
@@ -242,6 +231,57 @@ fn out_of_scope_shapes_stay_refused() {
         let err = ability::effect(op).expect_err("must refuse");
         assert!(err.contains("CreateReplacement"), "{err}");
     }
+}
+
+/// CR 615.7, 608.2h: an amount of X is read as the effect resolves.
+#[test]
+fn an_announced_x_lowers_as_the_amount() {
+    let op = total_damage_op(
+        TARGET_REC,
+        r#"{"TotalDamage":{"kind":"AnnouncedX"}}"#,
+        "Any",
+        "EndOfTurn",
+        "Any",
+        r#"{"kind":"Any"}"#,
+        &[PREVENT],
+    );
+    assert_eq!(
+        ability::effect(&op).expect("lowers"),
+        Effect::PreventNext {
+            to: Recipient::Target(0),
+            amount: Num::X,
+        }
+    );
+}
+
+/// CR 615.11, 105.2, 400.7b: release cards whose prevention is two effects, one
+/// for each group of recipients or colour of sources, and whose sources are one
+/// target spell on the stack.
+#[test]
+fn release_cards_with_two_shields_or_a_target_spell_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("prevent_next: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    let text = |id: &str| {
+        let lowered = ix
+            .lower_one(id)
+            .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
+            .unwrap_or_else(|| panic!("{id} should lower"));
+        format!("{:?}", lowered.card.abilities)
+    };
+    let each = text("ed854708-5a65-4293-bebc-d7c639407ba5");
+    assert_eq!(each.matches("PreventNext {").count(), 2, "{each}");
+    assert!(each.contains("to: Players(All)"), "{each}");
+    let colours = text("7b0f482d-35a3-47f1-8283-0fd47e30cc31");
+    assert_eq!(colours.matches("CreateShield(").count(), 2, "{colours}");
+    let spell = text("a116329a-343e-4f10-a122-38bf8b5ac2c8");
+    assert!(
+        spell.contains("sources: AllOf([SameObject(Target(0)), Zone(Stack)])"),
+        "{spell}"
+    );
 }
 
 /// CR 615.1, 615.7: real release cards with `ReplacementLimit::TotalDamage`

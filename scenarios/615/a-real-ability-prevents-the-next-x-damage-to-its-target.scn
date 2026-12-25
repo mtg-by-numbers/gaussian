@@ -1,0 +1,43 @@
+# p1 pays four mana for X = 2 of Card A (Oracle id 08ee7879-3c9d-43c6-a44e-f81180f938fd) and
+# targets a 2/2 creature: of the three damage of Card B (Oracle id
+# 053a90b8-61b1-4390-afc0-c5eaef0138a9) two is prevented and one is dealt. The other creature,
+# not shielded, dies to the same spell.
+scenario a-real-ability-prevents-the-next-x-damage-to-its-target
+cites 615.7
+source cr-rule 615.7
+seats 2
+format duel
+tag prevention damage oracle
+def "Card A" oracle 08ee7879-3c9d-43c6-a44e-f81180f938fd
+def "Card B" oracle 053a90b8-61b1-4390-afc0-c5eaef0138a9
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @box
+card p1 battlefield "Card C" as @safe
+card p1 battlefield "Card C" as @other
+card p2 hand "Card B" as @one
+card p2 hand "Card B" as @two
+mana p1 {4}
+mana p2 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p1 activate @box x 2 target @safe
+p1 pass
+p2 pass
+p2 cast @one target @safe
+p2 pass
+p1 pass
+p2 cast @two target @other
+p2 pass
+p1 pass
+
+[expect]
+damage @safe 1
+zone @safe battlefield
+zone @other graveyard

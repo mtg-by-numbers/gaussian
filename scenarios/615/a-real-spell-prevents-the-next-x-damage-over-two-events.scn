@@ -1,0 +1,42 @@
+# p1 casts Card A (Oracle id f8d1fbec-6ec1-47fa-ba02-fcee906db0d7) with X = 3: the next three
+# damage to p1 is prevented. Card B (Oracle id f637d525-2f29-488a-9269-8e5aa377fbb7) of p2
+# deals two, all prevented; the second one deals two, of which one is prevented.
+scenario a-real-spell-prevents-the-next-x-damage-over-two-events
+cites 615.7
+source cr-rule 615.7
+seats 2
+format duel
+tag prevention damage oracle
+def "Card A" oracle f8d1fbec-6ec1-47fa-ba02-fcee906db0d7
+def "Card B" oracle f637d525-2f29-488a-9269-8e5aa377fbb7
+
+[setup]
+card p1 hand "Card A" as @shield
+card p2 hand "Card B" as @one
+card p2 hand "Card B" as @two
+mana p1 {3}{W}
+mana p2 {3}{3}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p1 cast @shield x 3
+p1 pass
+p2 pass
+p2 cast @one target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 20
+
+[actions]
+p2 cast @two target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 19
