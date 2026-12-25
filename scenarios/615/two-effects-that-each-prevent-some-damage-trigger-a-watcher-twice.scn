@@ -1,0 +1,43 @@
+# Two static abilities each prevent 1 of the 5 damage dealt to p1. They are two prevention effects,
+# so the watcher triggers twice, for 1 each (CR 615.13).
+scenario two-effects-that-each-prevent-some-damage-trigger-a-watcher-twice
+cites 615.13
+source cr-rule 615.13
+seats 2
+format duel
+tag replace damage trigger
+def "Ward Chime" enchantment triggered damage-prevented "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Tin Aegis" artifact replacement damage prevent 1 affected=controller
+def "Ash Dart" instant cost {0} target any does "DEAL_DAMAGE ctx.self, r0, #5; RET"
+
+[setup]
+card p1 battlefield "Ward Chime"
+card p1 battlefield "Tin Aegis" as @aegis
+card p1 battlefield "Tin Aegis"
+card p2 hand "Ash Dart" as @dart
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @dart target p1
+p2 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @aegis
+
+[expect]
+life p1 17
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p2 pass-to p2 main2
+
+[expect]
+life p1 19

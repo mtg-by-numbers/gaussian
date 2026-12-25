@@ -61,6 +61,38 @@ pub const EXPLORED: u8 = 15;
 /// A player amassed (CR 701.47b): one `Act` once the amass is done, also when
 /// no Army could be chosen. `seat` the player. Appended.
 pub const AMASSED: u8 = 16;
+/// A prevention effect or protection prevented damage (CR 615.13, 702.16e): one
+/// `Act` per prevention and source of damage in the batch, `a` the source, `b`
+/// the amount and `c` which prevention it was ([`prevented`]). Written only in a
+/// game with an ability that hears it. Appended.
+pub const DAMAGE_PREVENTED: u8 = 17;
+
+/// Which prevention a [`DAMAGE_PREVENTED`] row is about, for its `c`. Two rows of one batch
+/// with the same number are one prevention of damage from two sources (CR 615.13); outside its
+/// batch a number says nothing.
+pub mod prevented {
+    /// The `nth` effect of the object in `slot`: a static ability's, or its shield counters'.
+    pub const fn effect(slot: u16, nth: u32) -> u32 {
+        (nth & 0x7FF) << 11 | slot as u32 & 0x7FF
+    }
+
+    /// Protection of the permanent in `slot`.
+    pub const fn protection(slot: u16) -> u32 {
+        1 << 22 | slot as u32
+    }
+
+    /// The shield in row `row`.
+    pub const fn shield(row: u16) -> u32 {
+        2 << 22 | row as u32
+    }
+
+    /// Whether `c` is a shield's.
+    pub const fn is_shield(c: u32) -> bool {
+        c >> 22 == 2
+    }
+
+    const _: () = assert!(crate::store::n8::S <= 0x800);
+}
 
 /// Every action id, with its name: the registry `tests/act_kind_ids.rs` checks (no id
 /// twice, every id listed).
@@ -81,4 +113,5 @@ pub const ALL: &[(u8, &str)] = &[
     (SURVEILED, "SURVEILED"),
     (EXPLORED, "EXPLORED"),
     (AMASSED, "AMASSED"),
+    (DAMAGE_PREVENTED, "DAMAGE_PREVENTED"),
 ];

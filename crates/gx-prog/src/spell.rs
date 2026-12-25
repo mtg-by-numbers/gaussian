@@ -350,8 +350,8 @@ pub enum On {
     /// A permanent phases out (CR 702.26): a `PhaseOut` row; it looks back
     /// (CR 603.10b). Appended.
     PhasesOut,
-    /// A prevention effect prevents damage from one source (CR 615.13): a
-    /// `ShieldUse` row with an amount over 0, one trigger per row. Appended.
+    /// Damage is prevented (CR 615.13): an `Act` event of action `DAMAGE_PREVENTED`
+    /// for each prevention and source, one trigger per prevention of a batch. Appended.
     DamagePrevented,
     /// A permanent is sacrificed (CR 701.21a): a `ZoneMove` off the battlefield
     /// whose cause is a sacrifice; it looks back (CR 603.10a). Appended.
@@ -466,9 +466,6 @@ impl On {
                 | Self::DayNightChanges
                 // CR 603.10d: control-loss triggers look back to the prior controller.
                 | Self::ControlChange
-                // CR 615.13: not a look-back of the rules. The match reads the shield that was
-                // used, and a use can free its row, so it is made before the batch is written.
-                | Self::DamagePrevented
         )
     }
 
@@ -487,7 +484,6 @@ impl On {
                     | Self::PhasesOut
                     | Self::DayNightChanges
                     | Self::ControlChange
-                    | Self::DamagePrevented
             )
     }
 }

@@ -1,0 +1,75 @@
+# Real cards. p2 borrows p1's creature in p4's turn and it phases out; the borrowing ends
+# before p1's turn begins, and it phases in at p2's untap step as p1's. In p3's end step
+# p3 borrows it until end of turn. In p4's turn p1 has had it only since p3's cleanup step, so
+# its tap ability can't be used (CR 302.6): what was true of the first time is over.
+# p4's @fresh is new, so its tap ability can't be used in that turn.
+scenario a-creature-back-while-phased-out-is-new-after-a-later-borrowing
+cites 302.6
+source cr-rule 302.6
+seats 4
+format commander
+tag keyword status control multiplayer oracle
+def "Drone" oracle cc4e8b8e-f615-4842-84c5-d6154986b666
+def "Grab" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Drone" as @drone
+card p4 battlefield "Drone" as @fresh sick
+card p2 hand "Grab" as @grab
+mana p2 {R}{R}{R}{R}{R}
+card p3 hand "Grab" as @again
+card p3 battlefield "Red Land" as @w1
+card p3 battlefield "Red Land" as @w2
+card p3 battlefield "Red Land" as @w3
+card p3 battlefield "Red Land" as @w4
+card p3 battlefield "Red Land" as @w5
+turn p4 main1
+priority p4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[expect]
+decision p4 priority
+not-offered activate @fresh
+
+[actions]
+p4 pass
+p1 pass
+p2 cast @grab target @drone
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p4 op PHASE_OUT @drone
+p4 pass-to p3 main1
+
+[expect]
+phased-in @drone
+controller @drone p1
+
+[actions]
+p3 pass-to p3 end
+p3 cast @again target @drone pay @w1 pay @w2 pay @w3 pay @w4 pay @w5
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+controller @drone p3
+
+[actions]
+p3 pass-to p4 main1
+
+[expect]
+controller @drone p1
+
+[actions]
+p4 pass
+
+[expect]
+decision p1 priority
+not-offered activate @drone

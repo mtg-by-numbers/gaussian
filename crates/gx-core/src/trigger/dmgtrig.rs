@@ -25,6 +25,7 @@ use super::{Match, Matches, Seen, slot_of};
 use crate::exec::SEAT_LIMIT;
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{seat, this};
+use gx_state::event::emit::act_kind;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_view::chars;
@@ -270,17 +271,9 @@ pub(super) fn named_side(prog: &dyn Program, e: &TrigEntry, ev: &Event) -> u32 {
     }
 }
 
-/// Whether the shield the `ShieldUse` row `ev` uses prevents damage (CR 615.13):
-/// a regeneration shield replaces a destruction (CR 701.19a) and a redirect
-/// shield gives the damage a new recipient (CR 614.9). Read before the batch is
-/// written ([`gx_prog::spell::On::looks_back`]): the use may free the row.
-#[cold]
-#[inline(never)]
-fn prevents<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, ev: &Event) -> bool {
-    // Engine point (CR 615.13; wrong): every shield's use is heard as a prevention.
-    gx_state::mutant::on("prevented-hears-every-shield")
-        || (g.regions().shields.get(ev.c() as usize))
-            .is_some_and(|sh| gx_view::repl_index::shield_prevents(prog, sh))
+/// Whether `ev` says that damage was prevented (CR 615.13).
+fn is_prevented(ev: &Event) -> bool {
+    ev.kind == K::Act as u8 && ev.cause == act_kind::DAMAGE_PREVENTED
 }
 
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
@@ -298,11 +291,6 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     ctl: u8,
 ) -> bool {
     let (ev, fl) = (at.ev, t.seat);
-    // CR 615.13: a prevention effect prevented some of one source's damage
-    // (`ShieldUse`, its amount in `b`); a use that prevented nothing triggers nothing.
-    if ev.event_kind() == Some(gx_state::event::EventKind::ShieldUse) {
-        return t.on == gx_prog::spell::On::DamagePrevented && ev.b != 0 && prevents(g, prog, ev);
-    }
     // CR 120.8, 603.2g: no damage dealt, no occurrence. Engine point
     // `prevented-damage-triggers` (wrong): a prevented, zero-damage row still
     // counts as an occurrence.
@@ -477,7 +465,7 @@ pub(super) fn fold_loss(
     rows: &[Event],
     (e, ri): (&TrigEntry, usize),
 ) -> bool {
-    if rows.get(ri).is_some_and(|r| r.kind == K::ShieldUse as u8) {
+    if rows.get(ri).is_some_and(is_prevented) {
         return fold_prevented(idx, m, rows, (e, ri));
     }
     let Some(ev) = rows.get(ri).filter(|ev| damage_loss(rows, ev)) else {
@@ -511,7 +499,7 @@ pub(super) fn fold_loss(
 
 /// CR 615.13: a "damage is prevented" ability triggers once each time one
 /// prevention effect is applied to damage events of one batch, whatever the
-/// number of its sources. A `ShieldUse` row of a shield (`c`) already matched
+/// number of its sources. A row of a prevention (`c`) already matched
 /// by the same ability adds its amount (`b`) to that match and returns `true`.
 #[cold]
 #[inline(never)]
@@ -531,7 +519,7 @@ fn fold_prevented(
         let Some(first) = rows.get(usize::from(x.row)) else {
             continue;
         };
-        if first.kind != ev.kind
+        if !is_prevented(first)
             || first.c() != ev.c()
             || !super::group::same_ability(&idx.entry(usize::from(x.entry)), e)
         {

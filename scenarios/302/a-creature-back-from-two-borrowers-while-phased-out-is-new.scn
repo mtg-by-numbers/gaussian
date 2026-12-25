@@ -1,0 +1,92 @@
+# Real cards. p3 has p1's creature for as long as p3's own creature stays. In p2's turn p2
+# borrows it until end of turn, and it phases out. p3's turn begins with it back with p3, and
+# then p3's creature is destroyed, so it is p1's from that moment. An effect phases it in
+# during p4's turn: p1 has not had it since p1's own last turn began, and its tap ability
+# can't be used until p1's next turn begins (CR 302.6, 702.26d).
+# p3's @fresh is new, so its tap ability can't be used in that turn.
+scenario a-creature-back-from-two-borrowers-while-phased-out-is-new
+cites 302.6
+source cr-rule 302.6
+seats 4
+format commander
+tag keyword status control multiplayer oracle
+def "Drone" oracle cc4e8b8e-f615-4842-84c5-d6154986b666
+def "Grab" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+def "Taker" oracle 5881aac2-4f31-45cb-bdb5-64a29ec23316
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Drone" as @drone
+card p3 battlefield "Drone" as @fresh sick
+card p3 hand "Taker" as @taker
+mana p3 {2}{U}{U}
+card p2 hand "Grab" as @grab
+card p2 battlefield "Red Land" as @w1
+card p2 battlefield "Red Land" as @w2
+card p2 battlefield "Red Land" as @w3
+card p2 battlefield "Red Land" as @w4
+card p2 battlefield "Red Land" as @w5
+turn p3 main1
+priority p3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[expect]
+decision p3 priority
+not-offered activate @fresh
+
+[actions]
+p3 cast @taker
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose target @drone
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+controller @drone p3
+
+[actions]
+p3 pass-to p2 main1
+p2 cast @grab target @drone pay @w1 pay @w2 pay @w3 pay @w4 pay @w5
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @drone p2
+
+[actions]
+p2 op PHASE_OUT @drone
+p2 pass-to p3 main1
+p3 op DESTROY @taker
+p3 op DESTROY @fresh
+p3 pass-to p4 main1
+
+[expect]
+zone @taker graveyard
+phased-out @drone
+
+[actions]
+p4 op PHASE_IN @drone
+p4 pass
+
+[expect]
+phased-in @drone
+controller @drone p1
+decision p1 priority
+not-offered activate @drone
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+decision p1 priority
+offered activate @drone

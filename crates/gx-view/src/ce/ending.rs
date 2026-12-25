@@ -14,7 +14,7 @@
 use gx_state::event::emit::dur;
 
 use super::part::{Op, Program};
-use super::{NO_RECORD, delta, entries, layer, part_of};
+use super::{NO_RECORD, delta, entries, layer, part_of, statics};
 use crate::derive::{Facts, View};
 
 /// Whether some live layer-2 control entry with an end can reach `slot`,
@@ -30,5 +30,18 @@ pub fn control_ends_on(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, slot: us
                 .is_some_and(|r| r.dur_kind != dur::INDEFINITE);
         ends && part_of(prog, e.routine, e.part).map(|p| p.op) == Some(Op::Control)
             && delta::reaches(f, prog, &e, slot)
+    })
+}
+
+/// Whether the object in slot `si` has a static ability that gives control of
+/// something (CR 613.1b), whether or not it functions now: a phased-out Aura's
+/// does again once it phases in (CR 702.26g).
+pub fn has_control_static(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
+    let Some(slot) = f.slots.get(si) else {
+        return false;
+    };
+    let (card, face) = statics::source_face(f, prog, slot, si);
+    statics::statics_of(prog, card, face).iter().any(|st| {
+        (0..st.parts).any(|i| part_of(prog, st.routine, i).map(|p| p.op) == Some(Op::Control))
     })
 }

@@ -1,0 +1,33 @@
+# A static ability prevents 2 of the 3 damage dealt to p1: a prevention with no
+# shield is a prevention too, so the watcher triggers once and reads 2 (CR 615.13).
+scenario a-static-prevention-triggers-a-prevented-damage-watcher
+cites 615.13
+source cr-rule 615.13
+seats 2
+format duel
+tag replace damage trigger
+def "Ward Chime" enchantment triggered damage-prevented "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Tin Aegis" artifact replacement damage prevent 2 affected=controller
+def "Ash Urn" artifact
+
+[setup]
+card p1 battlefield "Ward Chime"
+card p1 battlefield "Tin Aegis"
+card p2 battlefield "Ash Urn" as @urn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DEAL_DAMAGE @urn p1 3
+
+[expect]
+life p1 19
+events TriggerPend 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p1 21

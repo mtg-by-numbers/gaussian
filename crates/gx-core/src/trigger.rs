@@ -147,7 +147,7 @@ pub struct Match {
 mod matches;
 pub use matches::{Matches, Spill, with_matches, with_spill};
 
-fn bits(b: &Bits) -> impl Iterator<Item = usize> + '_ {
+pub(crate) fn bits(b: &Bits) -> impl Iterator<Item = usize> + '_ {
     // Ascending, one step per set bit (not 64 tests per word).
     b.iter().enumerate().flat_map(|(w, &x)| {
         let mut m = x;
@@ -295,9 +295,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     let amount = match kind_of(ev.kind) {
         // CR 603.2c, 120.3a: a seat's summed damage losses, folded in `observe`.
         Some(K::LoseLife) if x.amount != 0 => u32::from(x.amount),
-        // CR 615.13: all the damage one prevention effect prevented, folded in `observe`.
-        Some(K::ShieldUse) if x.amount != 0 => u32::from(x.amount),
-        Some(K::GainLife | K::LoseLife | K::ShieldUse) => ev.b,
+        Some(K::GainLife | K::LoseLife) => ev.b,
         Some(K::DamageDealt) => ev.c(),
         // CR 603.2c, 608.2h: the sum of the batch's placements on this object.
         Some(K::AddCounters) if x.amount != 0 => u32::from(x.amount),
@@ -306,6 +304,11 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
         // attacker's blockers in `c`, the amount the trigger tests at
         // resolution (`ctx.event_n`).
         Some(K::Act) if ev.cause == act_kind::BLOCKERS_DECLARED => ev.c(),
+        // CR 615.13: all the damage one prevention effect prevented, folded in `observe`.
+        Some(K::Act) if ev.cause == act_kind::DAMAGE_PREVENTED && x.amount != 0 => {
+            u32::from(x.amount)
+        }
+        Some(K::Act) if ev.cause == act_kind::DAMAGE_PREVENTED => ev.b,
         // CR 508.5: the defending player at declaration time (`def + 1`), kept
         // on the trigger so it still resolves if the attacker leaves combat or
         // the battlefield (CR 113.7a).

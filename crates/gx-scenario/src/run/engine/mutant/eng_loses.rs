@@ -36,6 +36,17 @@ group! {
     /// A "damage is prevented" row hears the use of every shield, one that
     /// regenerates or redirects too (CR 615.13, 614.9, 701.19a).
     PreventedHearsEveryShield,
+    /// A "damage is prevented" row hears shields only, not a static ability's or
+    /// protection's prevention (CR 615.13, 702.16e).
+    StaticPreventionUnheard,
+    /// A prevention is written into the batch when any ability waits for an action at all,
+    /// one that hears a scry too (CR 615.13).
+    PreventionWrittenForAnyActListener,
+    /// Only what a shield prevents at its first use of the batch is heard (CR 615.13).
+    PreventedReadsFirstShieldUse,
+    /// An effect is known by its place among all effects, which moves when a player leaves
+    /// while the batch waits, so it counts as two (CR 615.13, 800.4a).
+    PreventedByEntryNumber,
     /// Control-loss trigger reads new controller instead of prior (CR 603.10d).
     ControlChangeReadsNewController,
     /// A "when you lose control of" row hears a change of controller only, never the
@@ -62,6 +73,16 @@ pub const POINTS: &[(M, &str)] = &[
         "prevented-triggers-per-source",
     ),
     (M::PreventedHearsEveryShield, "prevented-hears-every-shield"),
+    (M::StaticPreventionUnheard, "static-prevention-unheard"),
+    (
+        M::PreventionWrittenForAnyActListener,
+        "prevention-written-for-any-act-listener",
+    ),
+    (
+        M::PreventedReadsFirstShieldUse,
+        "prevented-reads-first-shield-use",
+    ),
+    (M::PreventedByEntryNumber, "prevented-by-entry-number"),
     (
         M::ControlChangeReadsNewController,
         "control-change-reads-new-controller",
@@ -86,6 +107,35 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::StaticPreventionUnheard,
+        &["615.13"],
+        &[
+            "a-static-prevention-triggers-a-prevented-damage-watcher",
+            "a-static-prevention-is-heard-after-a-players-choice",
+            "a-protections-prevention-triggers-a-prevented-damage-watcher",
+            "a-prevention-with-a-rider-triggers-a-prevented-damage-watcher",
+            "a-shield-counters-prevention-triggers-a-prevented-damage-watcher",
+        ],
+    ),
+    (
+        M::PreventionWrittenForAnyActListener,
+        &["615.13"],
+        &["a-prevention-is-not-written-for-an-ability-that-hears-a-scry"],
+    ),
+    (
+        M::PreventedReadsFirstShieldUse,
+        &["615.13"],
+        &[
+            "a-shield-split-by-choice-triggers-a-prevented-damage-watcher-once",
+            "a-shield-used-up-by-simultaneous-damage-triggers-a-watcher-once",
+        ],
+    ),
+    (
+        M::PreventedByEntryNumber,
+        &["615.13"],
+        &["one-effect-is-one-prevention-when-a-player-leaves-between-its-two-uses"],
+    ),
     (
         M::LossDoesNotTrigger,
         &["603.9"],
@@ -153,6 +203,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "regeneration-is-no-prevention-for-a-prevented-damage-watcher",
             "redirected-damage-is-not-prevented-for-a-watcher",
+            "damage-redirected-beside-a-prevention-is-not-counted-as-prevented",
         ],
     ),
     (
@@ -182,6 +233,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::StaticPreventionUnheard, "gx-core::replace::noted"),
+    (M::PreventionWrittenForAnyActListener, "gx-core::replace::noted"),
+    (M::PreventedReadsFirstShieldUse, "gx-core::replace::noted"),
+    (M::PreventedByEntryNumber, "gx-core::replace::noted"),
     (M::LossDoesNotTrigger, "gx-core::trigger::program"),
     (M::LeftSeatRelationIgnored, "gx-core::trigger::program"),
     (M::LosesIgnoresLeavingObjects, "gx-core::trigger::program"),
@@ -191,7 +246,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PhasesInHearsPhaseOut, "gx-view::trig_index"),
     (M::PreventedHearsDamage, "gx-view::trig_index"),
     (M::PreventedTriggersPerSource, "gx-core::trigger::dmgtrig"),
-    (M::PreventedHearsEveryShield, "gx-core::trigger::dmgtrig"),
+    (M::PreventedHearsEveryShield, "gx-core::replace::noted"),
     (M::ControlChangeReadsNewController, "gx-core::trigger"),
     (M::ControlLossHearsOnlyChanges, "gx-view::trig_index::rebuild"),
     (

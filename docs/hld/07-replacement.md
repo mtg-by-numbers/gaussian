@@ -559,6 +559,16 @@ shield stages a `ShieldUse` with `b = 0` and leaves `remaining` untouched, a
 static prevention changes nothing, and the row is dealt in full. A use that
 prevented nothing triggers no "damage is prevented" watcher (CR 615.13).
 
+**What was prevented** (CR 615.13, `replace::noted`). When an ability waits for prevented
+damage, each prevention stages an `Act` row of action `DAMAGE_PREVENTED` at the batch's end, with the
+damage's source, the amount and which prevention it was. A static ability, a shield counter and
+protection (702.16e) stage theirs as they apply, so it stays with the rows a `Replace` frame saves.
+A shield's comes from its final `ShieldUse` rows when phase 1 is done, since a use can still grow; a
+shield that regenerates or moves the damage stages none. An ability triggers once for each prevention
+of a batch, for all its sources (`trigger::dmgtrig`). With no such ability no row is staged. A shield
+row does not say which resolution made it, so one effect that shields several recipients (615.11)
+counts once for each.
+
 **Body shield rows** (D-M1S-3; CR 614.1, 615.1): a replacement or prevention
 effect created by a resolving spell or ability is staged by the `SHIELD` op
 (`ShieldAdd`) into a shield row with flags bit 3 (`shield_flag::BODY`) set.
@@ -710,7 +720,7 @@ change nothing.
 A plain prevention is not asked about, static or a shield for all of the damage that is not "next time":
 either order leaves no damage. Such a shield applies unasked, so its use is heard
 as a prevention (CR 615.13). The order can still matter to such a trigger, which hears one application
-for all sources of a batch: that choice is not offered, and protection is never heard as a prevention. Damage that can't be prevented (CR 615.12) is skipped by it. Cost: one `chars` byte per damage row probe, and the
+for all sources of a batch: that choice is not offered. Damage that can't be prevented (CR 615.12) is skipped by it. Cost: one `chars` byte per damage row probe, and the
 source's colours only when that byte is set. A departed source's last known
 colours are not read.
 

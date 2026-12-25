@@ -66,7 +66,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 302.4b | Toughness is damage needed to destroy | `gx-core::control::sba` (704.5g) | `check` | follows; gx follows |
 | 302.4c | P/T: printed, then continuous effects | `gx-view::chars` layer 7 | `view` | follows; gx follows (2 scn): `scenarios/302/a-creatures-power-is-its-combat-damage.scn` |
 | 302.5 | Creatures attack and block | `gx-core::control::combat` | `frame` | follows; gx follows |
-| 302.6 | Summoning sickness | `gx-view::chars` summoning-sick signature bit; `gx-core::control::activate` and `control::combat` checks | `check` | follows; gx follows |
+| 302.6 | Summoning sickness | `gx-view::chars` summoning-sick signature bit; `gx-core::control::activate` and `control::combat` checks; a borrowing that ended while the permanent was phased out: `gx-core::control::follow::while_out` | `check` | follows; gx follows |
 | 302.7 | Marked damage and lethal damage | `gx-core::control::sba` (704.5g) | `check` | follows; gx follows (1 scn): `scenarios/302/a-creatures-toughness-is-its-lethal-line.scn` |
 | 303 | Group title | none | `definition` | none |
 | 303.1 | Enchantments: sorcery-speed cast | `gx-core::control::cast` (`Timing::Sorcery` gate, `cast.rs:268`); timing set in `gx-compile::layout` (`layout.rs:637`) | `check` | follows; gx follows |
