@@ -102,7 +102,7 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let taps = tap::taps(l.kind);
     let watched = if taps {
-        tap::watched(cx, EventKind::Tap)
+        tap::cant_watched(cx, EventKind::Tap)
     } else {
         gives_watched(cx, l.kind)
     };
@@ -401,7 +401,7 @@ pub(in crate::control) fn gives_watched<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     k: u8,
 ) -> bool {
-    event_of(k).is_some_and(|e| cx.env.derive.prog.has_cant_move() && tap::watched(cx, e))
+    event_of(k).is_some_and(|e| cx.env.derive.prog.has_cant_move() && tap::cant_watched(cx, e))
 }
 
 /// Whether the discard, sacrifice, exile or counters by which `seat` would pay a leg of

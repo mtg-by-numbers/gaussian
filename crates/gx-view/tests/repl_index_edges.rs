@@ -598,3 +598,64 @@ fn dredge_lists_only_in_owners_graveyard_and_refreshes_incrementally() {
     assert!(repl_index::numbering_in_order(&*w.g, &*w.d, &Prog));
     drop(guard);
 }
+
+/// `ReplIndex::has_cant` distinguishes `class::CANT` entries from `class::OTHER`
+/// replacements on the same event kind across full, slots, and shields rebuilds.
+#[test]
+fn has_cant_distinguishes_cant_from_other_across_rebuilds() {
+    let mut w = World::new();
+    let bf = zone::battlefield(N);
+    let _other_zm = w.create_face(0, bf, stub::DIE_TO_EXILE, 0);
+    let _other_ctr = w.create_face(1, bf, stub::DOUBLE_COUNTERS, 0);
+
+    let guard = gx_alloc::check::arm();
+    let idx = repl_index::pull(&*w.g, &mut *w.d, &Prog, &mut *w.w).unwrap();
+    assert_ne!(idx.kinds() & K::ZoneMove.mask(), 0);
+    assert_ne!(idx.kinds() & K::AddCounters.mask(), 0);
+    assert!(!idx.has_cant(K::ZoneMove));
+    assert!(!idx.has_cant(K::AddCounters));
+    assert!(!idx.has_cant(K::Tap));
+    assert!(!idx.has_cant(K::RemoveCounters));
+    drop(guard);
+
+    // Add a `class::CANT` ZoneMove permanent (`slots` rebuild).
+    let cant_zm = w.create_face(2, bf, stub::NOT_DESTROYED, 0);
+    let guard = gx_alloc::check::arm();
+    let idx = repl_index::pull(&*w.g, &mut *w.d, &Prog, &mut *w.w).unwrap();
+    assert!(idx.has_cant(K::ZoneMove));
+    assert!(!idx.has_cant(K::AddCounters));
+    assert!(!idx.has_cant(K::Tap));
+    drop(guard);
+
+    // Add a prevention shield (`shields` rebuild): `has_cant` must survive intact.
+    let sh = gx_state::store::d07_replacement::Shield {
+        recipient: cant_zm,
+        remaining: 1,
+        ..gx_state::store::d07_replacement::Shield::ZERO
+    };
+    let mut words = [0u16; gx_state::event::emit::SHIELD_WORDS];
+    assert!(gx_state::event::emit::shield_to_words(&sh, &mut words));
+    w.em(Event::new(K::ShieldAdd, 0).with_c(0), &words);
+    let guard = gx_alloc::check::arm();
+    let idx = repl_index::pull(&*w.g, &mut *w.d, &Prog, &mut *w.w).unwrap();
+    assert!(idx.has_cant(K::ZoneMove));
+    assert!(!idx.has_cant(K::Tap));
+    drop(guard);
+
+    // Remove the `class::CANT` permanent (`slots` rebuild): clears back to false
+    // even while the non-`CANT` `DIE_TO_EXILE` entry stays live.
+    w.em(
+        Event::zone_move(
+            0,
+            cant_zm,
+            pack_dest(zone::graveyard(0), Pos::Top),
+            Cause::Effect,
+        ),
+        &[],
+    );
+    let guard = gx_alloc::check::arm();
+    let idx = repl_index::pull(&*w.g, &mut *w.d, &Prog, &mut *w.w).unwrap();
+    assert_ne!(idx.kinds() & K::ZoneMove.mask(), 0);
+    assert!(!idx.has_cant(K::ZoneMove));
+    drop(guard);
+}
