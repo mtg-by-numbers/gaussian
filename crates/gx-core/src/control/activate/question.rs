@@ -4,6 +4,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
 mod counted;
+mod differ;
 
 pub(in crate::control) use counted::lasting;
 
@@ -22,7 +23,7 @@ use gx_view::derive::Buffer;
 use super::super::question::hand::{Hand, mark};
 use super::super::question::steady::{by, conditional, of_leg};
 use super::super::question::{
-    Asked, Skip, any_card, begin, condition, finish, holding, how, left, measures, passive,
+    Asked, Skip, any_card, begin, condition, finish, holding, how, left, measures, passive, turn,
 };
 use super::super::{FrameKind, admit};
 use super::costs::{self, pick, tap};
@@ -264,16 +265,33 @@ pub(in crate::control) fn sources<
         return Ok(());
     }
     let board = !a.moves && !conditional(cx);
-    let (mut b, mut reads) = (before, counted::Reads::new(board, leaving(a)));
-    // Too many abilities to hold is no reason to leave out the question without them.
-    if !matches!(gather(cx, seat, &mut b, Some(&mut reads)), Ok(true)) {
-        return Ok(());
-    }
-    let whole = board && b.left == 0 && reads.stay(gives_up(&b));
-    if whole || least(cx, &reads, &b)? {
-        b.left |= if whole { 0 } else { left::AMOUNT };
-        *a = b;
-        a.counts = board;
+    // Where the mana of different colours cannot be held beside the rest, the rest is read alone.
+    for split in [true, false] {
+        let new = counted::Reads::new(board, leaving(a), split);
+        let (mut b, mut reads) = (before, new);
+        let mut read = gather(cx, seat, &mut b, Some(&mut reads));
+        let gone = leaving(&b);
+        // Engine point (wrong): what a source of different colours gives up stays in a count.
+        let forgets = gx_state::mutant::on("judge-colours-given-up-uncounted");
+        if b.apart() && read.is_ok() && !reads.holds(&gone) && !forgets {
+            (b, reads) = (before, new);
+            reads.wide = Some(gone);
+            read = gather(cx, seat, &mut b, Some(&mut reads));
+        }
+        // Too many abilities to hold is no reason to leave out the question without them.
+        if matches!(read, Ok(true)) {
+            let whole = board && b.left == 0 && reads.stay(gives_up(&b));
+            // Mana of different colours counts nothing: whatever leaves, it is what it is.
+            if whole || !reads.any || least(cx, &reads, &b)? {
+                b.left |= if whole { 0 } else { left::AMOUNT };
+                *a = b;
+                a.counts = board && reads.any;
+                break;
+            }
+        }
+        if !b.apart() {
+            break;
+        }
     }
     Ok(())
 }
@@ -520,8 +538,29 @@ fn counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Mana ability `ab`, number `i`, of the object in `slot`, if it can be activated.
+/// Mana ability `ab`, number `i`, of the object in `slot`, if it can be activated: once for each of
+/// the two questions ([`turn`]) where they count something else.
 fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16, u8),
+    ab: &Ability<'_>,
+    a: &mut Asked,
+    reads: Option<&counted::Reads>,
+) -> Result<(), Skip> {
+    let wide = reads.filter(|r| r.wide.is_some() && ab.mana && counted::is(ab));
+    let Some(r) = wide.filter(|_| differ::ways(cx, at.1, ab).is_none()) else {
+        return source_of(cx, at, ab, a, reads);
+    };
+    for t in [turn::EARLY, turn::LATE] {
+        a.turn = t;
+        source_of(cx, at, ab, a, Some(&r.of(t)))?;
+    }
+    a.turn = turn::BOTH;
+    Ok(())
+}
+
+/// [`source`] for the question [`Asked::turn`] says.
+fn source_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, i): (u8, u16, u8),
     ab: &Ability<'_>,
@@ -562,14 +601,68 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         known = None;
     }
+    if let Some((ways, n)) = reads
+        .filter(|r| r.split)
+        .and_then(|_| differ::ways(cx, slot, ab))
+    {
+        // Engine point (wrong): there is one question, with all these ways in it.
+        if !gx_state::mutant::on("judge-colours-in-one-question") {
+            a.turn = turn::LATE;
+        }
+        for &add in ways.iter().take(n) {
+            uses_of(cx, (seat, slot, i), (ab, &rest), (add, 0), a)?;
+        }
+        a.turn = turn::BOTH;
+        return Ok(());
+    }
     if known.is_none() {
         // What it adds whatever its condition is then can still pay.
         a.left |= left::AMOUNT;
         known = reads.and_then(|r| Some((counted::floor(cx, (seat, slot), ab, r)?, 0)));
     }
-    let Some((add, hurts)) = known else {
-        return Ok(());
-    };
+    match known {
+        Some(known) => uses_of(cx, (seat, slot, i), (ab, &rest), known, a),
+        None => Ok(()),
+    }
+}
+
+/// The mana an ability under way is still to add: one of a few ways.
+pub(super) struct Coming([Yield; differ::WAYS], usize);
+
+impl Coming {
+    pub(super) fn ways(&self) -> &[Yield] {
+        self.0.get(..self.1).unwrap_or(&[])
+    }
+}
+
+/// The mana that `ab` of the object in `slot` adds once its cost is paid ([`amount`]), a way for each
+/// set of colours where they are to differ ([`differ`]); `None` when it is not read.
+pub(super) fn coming<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> Result<Option<Coming>, StepError> {
+    if let Some((add, _)) = amount(cx, slot, ab)? {
+        let mut ways = [Yield::default(); differ::WAYS];
+        ways[0] = add;
+        return Ok(Some(Coming(ways, 1)));
+    }
+    // Engine point (wrong): what such an ability adds is not known while its own cost is paid.
+    if gx_state::mutant::on("judge-colours-to-come-unread") {
+        return Ok(None);
+    }
+    Ok(differ::ways(cx, slot, ab).map(|(ways, n)| Coming(ways, n)))
+}
+
+/// Adds the uses of `ab`, ability `i` of the object in `slot`, that add `add` and take `hurts` life
+/// besides; `rest` is `ab` without its mana cost.
+fn uses_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, i): (u8, u16, u8),
+    (ab, rest): (&Ability<'_>, &Ability<'_>),
+    (add, hurts): (Yield, u16),
+    a: &mut Asked,
+) -> Result<(), Skip> {
     let Some(fee) = fee(cx, (seat, slot), ab, a)? else {
         a.left |= left::COSTS_MANA;
         return Ok(());
@@ -594,7 +687,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 701.61a: a forage is one of two costs, each an ability here. They share the `{T}`, a
     // source given up and an amount of life; not another limit.
     let Some(at) = rest.costs.iter().position(|l| l.kind == spell_legs::FORAGE) else {
-        return add_use(cx, (seat, slot), &rest, u, a);
+        return add_use(cx, (seat, slot), rest, u, a);
     };
     let whole = u.tap || costs::removes_self(ab);
     let mut both = [NO_LEG; LEGS];
@@ -612,7 +705,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             *l = way;
         }
         let costs = both.get(..n).unwrap_or(&[]);
-        add_use(cx, (seat, slot), &Ability { costs, ..rest }, u, a)?;
+        add_use(cx, (seat, slot), &Ability { costs, ..*rest }, u, a)?;
     }
     Ok(())
 }

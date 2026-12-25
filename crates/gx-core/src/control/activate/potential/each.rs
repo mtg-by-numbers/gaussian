@@ -104,6 +104,15 @@ pub(super) fn read(ab: &Ability<'_>, snow: bool) -> Option<Read> {
     read_of(ab.effect.ops, ab.effect.consts, snow)
 }
 
+/// The restriction key and the number of the units of different colours that `ab` adds, if it adds
+/// such ([`Distinct`]).
+pub(in crate::control::activate) fn different(ab: &Ability<'_>, snow: bool) -> Option<(u16, u8)> {
+    match read(ab, snow)? {
+        Read::Distinct(d) => Some((d.key, d.n)),
+        Read::Each(_) => None,
+    }
+}
+
 fn read_of(
     ops: &[gx_prog::op::d02_ir_program_filters::Op],
     consts: &[u32],

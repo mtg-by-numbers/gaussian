@@ -1,0 +1,54 @@
+# A spell costs {X}{U}{U} and the sacrifice of an artifact. A land makes {U}. Two more lands pay {2} for
+# an artifact that is given up for two mana of different colours, one of them {U}. Another artifact
+# has an effect on other permanents and could be the one given up for the cost: that changes no
+# colour, so the source is offered during the payment too (CR 106.1b, 601.2g, 605.3a). (#6245)
+scenario a-source-of-different-colours-pays-for-a-spell-whose-cost-could-take-an-artifact-others-are-ruled-by
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle eef64810-4187-40c1-8e59-1cb8773ebea3
+def "Card D" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Card E" oracle d38ad188-515e-4865-a0ed-5d0fd4c7b453
+def "Card F" oracle a7e7cacf-cc2f-45ce-abb1-7b66d1e2fabc
+def "Card G" oracle 42a3855d-25ab-45b3-9e5d-9a0f3da35a05
+
+[setup]
+card p1 battlefield "Card A" as @l0
+card p1 battlefield "Card B" as @l1
+card p1 battlefield "Card C" as @blue
+card p1 battlefield "Card D" as @body
+card p1 battlefield "Card E" as @ruler
+card p1 battlefield "Card F" as @globe
+card p1 hand "Card G" as @s
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s x 0
+p1 activate @l0
+p1 activate @l1
+
+[expect]
+decision p1 choose
+offered activate @globe 0
+
+[actions]
+p1 activate @globe
+p1 choose 1
+p1 choose 0
+p1 activate @blue ability 0
+p1 choose @body
+
+[expect]
+zone @s stack
+zone @globe graveyard
+zone @body graveyard

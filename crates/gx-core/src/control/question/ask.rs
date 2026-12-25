@@ -109,7 +109,7 @@ pub(in crate::control) fn cannot<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 pub(in crate::control) fn lost_with<J: Journal, L, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    to_come: Yield,
+    to_come: &[Yield],
     (hand, how): (&Hand, How),
     of: &[u32; SLOT_WORDS],
 ) -> Option<[u32; SLOT_WORDS]>

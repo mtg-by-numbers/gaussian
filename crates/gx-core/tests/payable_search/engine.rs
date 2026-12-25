@@ -88,6 +88,56 @@ fn legs(cost: Cost) -> &'static [Leg] {
     }
 }
 
+/// "Add two mana of different colors" as `gx-compile` writes it, the units of the five colours at `k0`
+/// to `k4`.
+const TWO: &str = "\
+    CHOOSE_VALUE r0, #260, ctx.controller\n\
+    EQ r1, r0, #0\n\
+    JUMP_IF_NOT r1, #19\n\
+    ADD_MANA ctx.controller, k0\n\
+    CHOOSE_VALUE r0, #260, ctx.controller\n\
+    EQ r1, r0, #0\n\
+    JUMP_IF_NOT r1, #9\n\
+    ADD_MANA ctx.controller, k1\n\
+    JUMP #45\n\
+    EQ r1, r0, #1\n\
+    JUMP_IF_NOT r1, #13\n\
+    ADD_MANA ctx.controller, k2\n\
+    JUMP #45\n\
+    EQ r1, r0, #2\n\
+    JUMP_IF_NOT r1, #17\n\
+    ADD_MANA ctx.controller, k3\n\
+    JUMP #45\n\
+    ADD_MANA ctx.controller, k4\n\
+    JUMP #45\n\
+    EQ r1, r0, #1\n\
+    JUMP_IF_NOT r1, #33\n\
+    ADD_MANA ctx.controller, k1\n\
+    CHOOSE_VALUE r0, #259, ctx.controller\n\
+    EQ r1, r0, #0\n\
+    JUMP_IF_NOT r1, #27\n\
+    ADD_MANA ctx.controller, k2\n\
+    JUMP #45\n\
+    EQ r1, r0, #1\n\
+    JUMP_IF_NOT r1, #31\n\
+    ADD_MANA ctx.controller, k3\n\
+    JUMP #45\n\
+    ADD_MANA ctx.controller, k4\n\
+    JUMP #45\n\
+    EQ r1, r0, #2\n\
+    JUMP_IF_NOT r1, #43\n\
+    ADD_MANA ctx.controller, k2\n\
+    CHOOSE_VALUE r0, #258, ctx.controller\n\
+    EQ r1, r0, #0\n\
+    JUMP_IF_NOT r1, #41\n\
+    ADD_MANA ctx.controller, k3\n\
+    JUMP #45\n\
+    ADD_MANA ctx.controller, k4\n\
+    JUMP #45\n\
+    ADD_MANA ctx.controller, k3\n\
+    ADD_MANA ctx.controller, k4\n\
+    RET";
+
 /// The colour index of each place of a [`Pool`]: black, red, green, colourless.
 const COLOUR: [u8; 4] = [2, 3, 4, 5];
 
@@ -105,8 +155,8 @@ fn action(mode: Mode) -> (u32, bool) {
 /// The invented cards and the spell, for one question.
 struct Book {
     ops: [Op; 2],
-    /// The routines of [`Amount::PerCreature`] and [`Amount::WithThree`].
-    grows: [[Op; 8]; 2],
+    /// The routines of [`Amount::PerCreature`], [`Amount::WithThree`] and [`Amount::Different`].
+    grows: [Vec<Op>; 3],
     /// `made[card][ability]`: the mana word the ability adds; before it what the routine counts,
     /// after it one unit more or twice the word.
     made: Vec<Vec<Vec<u32>>>,
@@ -119,7 +169,12 @@ impl Book {
     fn new((b, r, g, n): (u8, u8, u8, u8), mode: Mode, flex: bool) -> Self {
         let mut ops = [Op::ZERO; 2];
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut ops).unwrap();
-        let mut grows = [[Op::ZERO; 8]; 2];
+        let routine = |text: &str| {
+            let mut ops = vec![Op::ZERO; 64];
+            let n = assemble(text, &mut ops).unwrap();
+            ops.truncate(n);
+            ops
+        };
         let at = creatures().words();
         let each = format!(
             "COUNT r0, #0\nMUL r1, r0, k{}\nADD r1, r1, k{at}\nADD_MANA ctx.controller, r1\nRET",
@@ -130,8 +185,7 @@ impl Book {
              ADD_MANA ctx.controller, k{}\nRET",
             at + 1
         );
-        assemble(&each, &mut grows[0]).unwrap();
-        assemble(&three, &mut grows[1]).unwrap();
+        let grows = [routine(&each), routine(&three), routine(TWO)];
         let word = |a: &Act| {
             let i = a.made.iter().position(|&n| n > 0).unwrap();
             let of = |n: u8| mana::word(mana::key(0, COLOUR[i], mana::GENERIC), n);
@@ -140,6 +194,10 @@ impl Book {
             match a.amount {
                 Amount::Printed => words = vec![of(a.made[i])],
                 Amount::PerCreature => words.extend([of(0), of(a.made[i]) - of(0)]),
+                Amount::Different => {
+                    let one = |ty| mana::word(mana::key(0, ty, mana::GENERIC), 1);
+                    words = (0..5).map(one).collect();
+                }
                 Amount::WithThree => words.extend([of(a.made[i]), of(2 * a.made[i])]),
             }
             words
@@ -221,6 +279,7 @@ impl Program for Book {
             Amount::Printed => &self.ops,
             Amount::PerCreature => &self.grows[0],
             Amount::WithThree => &self.grows[1],
+            Amount::Different => &self.grows[2],
         };
         (a.effect.consts, a.effect.regs) = (&self.made[at][usize::from(i)], 2);
         a.effect.routine = 100 + 4 * c + u16::from(i);

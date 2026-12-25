@@ -89,3 +89,12 @@ fn a_counter_put_on_for_mana_pays_once() {
     assert!(ended[0][0] > 100, "{ended:?}");
     assert!(yes > 1_000 && no == 0 && open * 10 < yes, "{said:?}");
 }
+
+/// CR 601.2g, 106.1b, 605.3b: two mana of different colours are any two of the five, and never one twice;
+/// with nothing left out, each answer is known.
+#[test]
+fn two_mana_of_different_colours_are_known_exactly() {
+    let said = ask(&boards(&at(["PRISM", "ORB"]), &at(["CENSER", "HUSK", "KILN", "LENS"]), 2));
+    let [[yes, _, open], [_, no, unknown]] = said;
+    assert!(yes > 500 && no > 500 && open + unknown == 0, "{said:?}");
+}
