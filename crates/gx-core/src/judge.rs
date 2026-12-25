@@ -16,11 +16,13 @@
 //! asks [`crate::mana::pays`] at the end. An ability that costs mana ([`Fee`]) is paid with mana
 //! made before it, so where one is used the order is searched with the mana (`judge::fees`). What
 //! the question leaves out ([`Question::more`]) and a search past [`BUDGET`] turn a no into
-//! [`Answer::Unknown`], never the other way.
+//! [`Answer::Unknown`], never the other way. A search that gave up is counted once more: where
+//! what is left to tap is too little whatever it is used for, the answer is a no (`judge::count`).
 
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
 
+mod count;
 mod fees;
 mod flow;
 mod order;
@@ -424,6 +426,7 @@ pub(crate) fn judge_in(q: &Question<'_>, work: u32, plan: &mut Plan) -> Answer {
         return Answer::Unknown(Why::Apart);
     }
     match once(q, work, plan) {
+        Answer::Unknown(Why::Budget | Why::Order) if count::short(q) => Answer::No,
         Answer::Unknown(w @ (Why::Budget | Why::Order)) => by_colour(q, work, plan, w),
         a => a,
     }
