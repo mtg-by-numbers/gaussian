@@ -208,14 +208,30 @@ pub(super) fn cant_discard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     })
 }
 
-/// Whether some indexed replacement watches events of `kind`. With none,
-/// [`cant_event`] is false for every object.
+/// Whether some indexed replacement watches events of `kind`.
 pub(in super::super) fn watched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     kind: EventKind,
 ) -> bool {
     cx.pull(ViewId::ReplIndex).is_ok()
         && repl_index::read(&*cx.d).is_ok_and(|idx| idx.kinds() & kind.mask() != 0)
+}
+
+/// Whether some live `class::CANT` replacement watches events of `kind`
+/// (CR 614.17b). With none, [`cant_event`] is false for every object, even
+/// when non-`CANT` replacements (such as exile-instead-of-dying or commander
+/// redirects) watch the same kind.
+pub(in super::super) fn cant_watched<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    kind: EventKind,
+) -> bool {
+    cx.pull(ViewId::ReplIndex).is_ok()
+        && repl_index::read(&*cx.d).is_ok_and(|idx| idx.has_cant(kind))
 }
 
 /// Whether a `class::CANT` replacement drops the event `make` builds for the
@@ -232,7 +248,7 @@ pub(super) fn cant_event<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let Ok(idx) = repl_index::read(&*cx.d) else {
         return false;
     };
-    if idx.kinds() & kind.mask() == 0 {
+    if !idx.has_cant(kind) {
         return false;
     }
     let Some(inc) = cx.g.regions().slots.get(si).map(|s| s.incarnation) else {
@@ -254,6 +270,9 @@ pub(super) fn forbidden<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx.pull(ViewId::Chars)?;
     cx.pull(ViewId::ReplIndex)?;
     let idx = repl_index::read(&*cx.d).map_err(crate::control::derive_error)?;
+    if ev.event_kind().is_some_and(|k| !idx.has_cant(k)) {
+        return Ok(false);
+    }
     let ch = cx.d.view();
     let cand = crate::replace::probe(
         cx.g,

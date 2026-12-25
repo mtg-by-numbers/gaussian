@@ -17,9 +17,9 @@
 //! uses (03 "Bucket keys": [`bucket::COUNT`] in use).
 
 use super::{
-    Build, Layout, NIL, ReplDef, SLOT_INPUTS, class, commander, commander_here, counters, defs,
-    entry_from, entry_of, everywhere, filter, flags, put_u16, qual, rebound, regen_def, routine,
-    same, shield_def, u16_at, unearth, yard_grant,
+    Build, Layout, NIL, ReplDef, SLOT_INPUTS, cant_bit, class, commander, commander_here, counters,
+    defs, entry_from, entry_of, everywhere, filter, flags, put_u16, qual, rebound, regen_def,
+    routine, same, shield_def, u16_at, unearth, yard_grant,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -50,11 +50,14 @@ const fn grants_at(lay: &Layout) -> usize {
     lay.bucket(bucket::MAX - 2)
 }
 
-/// Where the kept counts start: the slot-entry count (u16), then the
-/// commander byte (1 + whether the build tested commanders).
-const fn counts_at(lay: &Layout) -> usize {
+/// Where the kept counts start: the slot-entry count (u16), the commander byte
+/// (1 + whether the build tested commanders), and the `cant_kinds` byte (u8).
+pub(super) const fn counts_at(lay: &Layout) -> usize {
     lay.bucket(bucket::MAX - 1)
 }
+// Even at the smallest layout (`n2::S = 320`, `E = 80`), one bucket set holds
+// 10 bytes, leaving room for the 4 kept bytes at `counts_at`.
+const _: () = assert!(gx_state::store::n2::S / 4 / 8 >= 4);
 
 #[cfg(debug_assertions)]
 mod forms {
@@ -175,6 +178,7 @@ fn full(
         n: 0,
         kinds: 0,
         zq: 0,
+        cant_kinds: 0,
         grants,
     };
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
@@ -218,6 +222,7 @@ fn slots(
         n: 0,
         kinds: 0,
         zq: 0,
+        cant_kinds: 0,
         grants,
     };
     let mut at = Ones::new(b.buf, src, bytes);
@@ -242,9 +247,17 @@ fn shields(
     let buf = &mut *r.parts.repl_index;
     clear(buf, &lay, k, old);
     let mut kinds = 0u128;
+    let mut cant_kinds = 0u8;
     for i in 0..k {
-        if let Some(kind) = kind_at(buf, i) {
+        if let Some(e) = buf
+            .get(ReplEntry::SIZE * i..ReplEntry::SIZE * (i + 1))
+            .map(entry_from)
+            && let Some(kind) = EventKind::from_u8(e.kind)
+        {
             kinds |= kind.mask();
+            if e.class() == class::CANT {
+                cant_kinds |= cant_bit(kind);
+            }
         }
     }
     // Recompute the slot entries' zone-move classes from their kept buckets
@@ -269,6 +282,7 @@ fn shields(
         n: k,
         kinds,
         zq,
+        cant_kinds,
         grants: yard_grant::YardGrants::EMPTY,
     };
     finish(b, r.prog, r.facts, commanders, ch, false)
@@ -481,7 +495,7 @@ fn finish(
             }
         }
     }
-    let (lay, kinds, zq, grants) = (b.lay, b.kinds, b.zq, b.grants);
+    let (lay, kinds, zq, cant_kinds, grants) = (b.lay, b.kinds, b.zq, b.cant_kinds, b.grants);
     let buf = b.buf;
     if let Some(x) = buf.get_mut(lay.kinds()..lay.kinds() + 16) {
         x.copy_from_slice(&kinds.to_le_bytes());
@@ -502,6 +516,9 @@ fn finish(
     put_u16(buf, counts, k as u16);
     if let Some(x) = buf.get_mut(counts + 2) {
         *x = 1 + u8::from(commanders);
+    }
+    if let Some(x) = buf.get_mut(counts + 3) {
+        *x = cant_kinds;
     }
     Ok(())
 }

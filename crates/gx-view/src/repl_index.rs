@@ -537,6 +537,18 @@ impl ReplIndex<'_> {
     pub fn cant_lose(&self) -> u8 {
         self.buf.get(self.lay.cant_lose()).copied().unwrap_or(0)
     }
+    /// Whether some live `class::CANT` entry watches `kind` (CR 614.17c): O(1)
+    /// byte test for the four cost-event kinds (`Tap`, `ZoneMove`, `AddCounters`,
+    /// `RemoveCounters`), falling back to `self.kinds()` for any other kind.
+    pub fn has_cant(&self, kind: EventKind) -> bool {
+        let bit = cant_bit(kind);
+        if bit == 0 {
+            return self.kinds() & kind.mask() != 0;
+        }
+        self.buf
+            .get(build::counts_at(&self.lay) + 3)
+            .is_some_and(|&m| m & bit != 0)
+    }
     /// Entry `i`.
     pub fn entry(&self, i: usize) -> ReplEntry {
         let at = ReplEntry::SIZE * i;
@@ -658,12 +670,26 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
     })
 }
 
+/// Bit in the `cant_kinds` summary byte (`build::counts_at(&lay) + 3`) for
+/// each event kind whose cost-legality checks look only for `class::CANT`
+/// entries (CR 614.17b); `0` for any other kind.
+const fn cant_bit(kind: EventKind) -> u8 {
+    match kind {
+        EventKind::Tap => 1 << 0,
+        EventKind::ZoneMove => 1 << 1,
+        EventKind::AddCounters => 1 << 2,
+        EventKind::RemoveCounters => 1 << 3,
+        _ => 0,
+    }
+}
+
 struct Build<'b> {
     buf: &'b mut [u8],
     lay: Layout,
     n: usize,
     kinds: u128,
     zq: u16,
+    cant_kinds: u8,
     grants: yard_grant::YardGrants,
 }
 
@@ -693,6 +719,9 @@ impl Build<'_> {
             return Ok(());
         };
         self.kinds |= kind.mask();
+        if e.class() == class::CANT {
+            self.cant_kinds |= cant_bit(kind);
+        }
         if matches!(kind, EventKind::ZoneMove) {
             self.zq |= zq;
             for c in 0..ZoneClass::COUNT as u8 {
