@@ -4,6 +4,8 @@
 //! |---|---|---|
 //! | `AnyNumber` | `routine::m1p_choose` | 701.9b, 608.2d |
 //! | `Cards { players, count }` | `DISCARD seat, n, #0` for one seat; `DISCARD ctx.controller, n, #1` for each player, `#2` for each opponent: one APNAP choice, then one batch | 701.9a, 701.9b, 101.4 |
+//! | `Picked`, `AllBut`, `Objects` of a hand | `picked` | 608.2d, 609.3, 701.9a |
+//! | `ChosenFromShown` | `shown` | 608.2d, 609.3, 701.20a, 701.9a |
 //! | `Cards { .., random: true }` | the same with 4 added to the flag: `#4`, `#5`, `#6`; the cards are drawn, no one is asked | 701.9b, 101.4 |
 //!
 //! The op poses the discarding player's choice of exactly the number of cards
@@ -21,8 +23,26 @@ use gx_ir::discard::Discard;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::value::Value;
 
+mod picked;
+mod shown;
+
 /// `DISCARD`'s flag for "at random" (`gx-core::exec::discard::random`, CR 701.9b).
 const RANDOM: u8 = 4;
+
+/// `x` as "you may" asks it (CR 608.2d): one pick list whose empty answer is no, never a yes
+/// or no first. `None` when `x` is not a pick of the controller's own cards of up to a number
+/// or of one.
+pub(super) fn may(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
+    match x {
+        Discard::Picked {
+            player: who @ PlayerRef::You,
+            filter,
+            n,
+            upto,
+        } if *upto || *n == 1 => Some(picked::picked(*who, filter, (*n, true), c, t)),
+        _ => None,
+    }
+}
 
 /// Compiles a discard instruction `x` into `t`.
 pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -36,8 +56,8 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         Discard::AnyNumber => return super::m1p::choose::discard_any(c, t),
         // CR 701.9a, 121.6c: discard the specific drawn card.
         Discard::Objects(s) => {
-            let gx_ir::filter::ObjSet::Moved(k) = s else {
-                return Err("compile:discard objects set".into());
+            let ObjSet::Moved(k) = s else {
+                return picked::matching(s, c, t);
             };
             let Some(reg) = super::sacrifice::drawn_reg(*k, t) else {
                 return Err("compile:discard objects set".into());
@@ -45,6 +65,14 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             t.lines.push(format!("DISCARD r{reg}, #0, #0"));
             return Ok(());
         }
+        Discard::Picked {
+            player,
+            filter,
+            n,
+            upto,
+        } => return picked::picked(*player, filter, (*n, *upto), c, t),
+        Discard::AllBut { player, keep } => return picked::all_but(*player, keep, c, t),
+        Discard::ChosenFromShown { .. } => return shown::line(x, c, t),
         // CR 608.2d, 609.3, 701.9a, 701.20a, 701.20e: reveal or look at `from`'s
         // hand, `chooser` picks `count` matching cards via one `CHOOSE_OBJS`
         // pick list, and `from` discards them in one batch.

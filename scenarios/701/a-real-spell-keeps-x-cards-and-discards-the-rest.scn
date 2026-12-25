@@ -1,0 +1,49 @@
+# Four seats. A real sorcery (Oracle id c6b26c1f-121f-4b7c-921e-429b623ca934) draws four
+# cards, then its controller chooses X cards in their hand and discards the rest. With X
+# one, one of the two other cards is kept and it and nothing else stays in hand (CR
+# 608.2d, 701.9a, 107.3a).
+scenario a-real-spell-keeps-x-cards-and-discards-the-rest
+cites 701.9a
+source cr-rule 701.9a
+seats 4
+format commander
+tag multiplayer oracle discard cast x
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Wide Reading" oracle c6b26c1f-121f-4b7c-921e-429b623ca934
+
+[setup]
+card p1 hand "Wide Reading" as @one
+card p1 hand "Moss Bear" as @a
+card p1 hand "Pale Field" as @b
+mana p1 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+count p1 hand 6
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 priority main1
+zone @a hand
+zone @b graveyard
+count p1 hand 1
+count p1 graveyard 6
+count p1 library 4

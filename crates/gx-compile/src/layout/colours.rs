@@ -216,7 +216,11 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
         | E::AddCounters { count: amount, .. }
         | E::RemoveCounters(_, _, amount) => value_mana_spent_colours(amount),
         E::Discard(d) => match &**d {
-            gx_ir::discard::Discard::Cards { count, .. } => value_mana_spent_colours(count),
+            gx_ir::discard::Discard::Cards { count: n, .. }
+            | gx_ir::discard::Discard::AllBut { keep: n, .. } => value_mana_spent_colours(n),
+            gx_ir::discard::Discard::ChosenFromShown { shown, count, .. } => {
+                value_mana_spent_colours(count) | shown.as_ref().map_or(0, value_mana_spent_colours)
+            }
             _ => 0,
         },
         E::CreateTokens(t)

@@ -619,7 +619,7 @@ fn milled_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let Some(r) = args(t).get("result").and_then(Value::int) else {
         return Ok(None);
     };
-    let kinds: &[&str] = if after { &["Mill", "Discard"] } else { &["Discard"] };
+    let kinds: &[&str] = if after { &["Mill", "Discard", PICKED] } else { &["Discard", PICKED] };
     let Some((idx, _)) = mover(ins, j, r, kinds)? else {
         return Ok(None);
     };
@@ -730,6 +730,9 @@ pub(in crate::lower) fn exiles(op_args: &Value) -> bool {
 /// The operations whose amount a `Performed` names (damage: CR 120.2, 120.3a).
 const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost", "PayAnyAmount", "DealDamage"];
 
+/// The discard of picked cards (`super::picked_discard`).
+const PICKED: &str = "DiscardObjects";
+
 /// The instruction before `j` whose `result` id is `r` when its operation is
 /// one of `kinds` and lowers to exactly one effect (so its effect index names
 /// it): that index and its operation.
@@ -756,7 +759,9 @@ pub(in crate::lower) fn mover<'a>(
     {
         return Ok(None);
     }
-    let before = instructions(&ins[..i])?.len();
+    // CR 608.2d: a discard of picked cards lowers together with its pick.
+    let from = i - usize::from(kinds.contains(&PICKED) && super::m1_t12::chose(ins, i));
+    let before = instructions(&ins[..from])?.len();
     if instructions(&ins[..=i])?.len() != before + 1 {
         return Ok(None);
     }

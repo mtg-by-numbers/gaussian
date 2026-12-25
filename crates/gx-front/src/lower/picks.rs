@@ -11,7 +11,9 @@
 //! `Optional` over one pick is the pick with a done. Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
 use super::ability::lane_pair;
-use super::lanes::{arrive_changes, hand_discard, note_objects, pay_by_cast, pay_by_doing};
+use super::lanes::{
+    arrive_changes, hand_discard, note_objects, pay_by_cast, pay_by_doing, picked_discard,
+};
 use super::library::look;
 use crate::json::Value;
 use crate::lower::kind;
@@ -35,6 +37,7 @@ fn taken(ins: &[Value], at: usize) -> Option<usize> {
         return Some(used);
     }
     if let Some((used, Ok(_))) = hand_discard::triple(ins, at)
+        .or_else(|| picked_discard::run(ins, at))
         .or_else(|| arrive_changes::run(ins, at))
         .or_else(|| note_objects::run(ins, at))
     {
