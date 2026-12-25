@@ -1,0 +1,52 @@
+# CR 611.2e, 614.12, 603.6a: a creature (Oracle id 820052b3-d217-4b30-acc4-fa5af7465e9e) returns a
+# dead opponent's creature (Oracle id 139fb542-89fd-4b9e-87e6-ec925bcca93a) that enters with three
+# +1/+1 counters on it. It enters already a Zombie with its own counters, triggering the Zombie
+# watcher of p1 (Oracle id 2916f041-f080-450f-ae79-dc09076d971a).
+scenario a-paid-return-made-a-zombie-keeps-its-enter-counters
+cites 611.2e 614.12
+source cr-rule 611.2e
+seats 4
+format commander
+tag battlefield layers entry replacement counter trigger oracle multiplayer
+def "Stand-in Necro" oracle 820052b3-d217-4b30-acc4-fa5af7465e9e
+def "Stand-in Hound" oracle 139fb542-89fd-4b9e-87e6-ec925bcca93a
+def "Stand-in Mourner" oracle 2916f041-f080-450f-ae79-dc09076d971a
+
+[setup]
+card p1 battlefield "Stand-in Necro" as @necro
+card p1 battlefield "Stand-in Mourner" as @mourner
+card p2 battlefield "Stand-in Hound" as @hound
+life p1 20
+life p2 20
+mana p1 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @hound battlefield
+controller @hound p1
+subtype @hound Zombie
+counter @hound +1/+1 3
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 21
+life p2 19
