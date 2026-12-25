@@ -638,6 +638,8 @@ macro_rules! each {
 
 mod core_engine;
 #[cfg(test)]
+mod older_saves_tests;
+#[cfg(test)]
 mod own_choice_tests;
 #[cfg(test)]
 mod packed_tests;

@@ -205,7 +205,7 @@ pub(super) fn copy_staged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         (&mut *env.staging, used),
     )
     .map_err(|e| step_error(act::ActError::Replace(e), f))?;
-    rebuilt_ahead(cx, f, rows, batch)
+    rebuilt_ahead(cx, f, rows, (batch, Ok(0)))
 }
 
 /// Writes "copies nothing" (answer 0) into the pending copy mark `row` of `f`: no permanent to

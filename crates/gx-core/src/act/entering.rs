@@ -89,6 +89,7 @@ pub(crate) mod grant;
 pub(crate) mod late;
 pub(crate) mod meld;
 pub(crate) mod own;
+pub(crate) mod picks;
 mod prepared;
 mod remove_all;
 pub(crate) mod retype;
@@ -490,7 +491,7 @@ where
         rows.entered = Rows::ALL;
         Which::All
     } else {
-        Which::Early
+        Which::Moved
     };
     if scan.has_entries() {
         choosing |= apply(g, d, pcx, (rows, payload), (scan, which), &mut None)?;
@@ -619,8 +620,8 @@ fn after_counters<G: EmitStore + Source + ?Sized>(
 enum Which {
     /// Every one.
     All,
-    /// All but the creations whose entries wait ([`late`]).
-    Early,
+    /// All but the creations, whose entries wait ([`late`]).
+    Moved,
     /// The one at this row.
     Row(usize),
 }
@@ -629,7 +630,7 @@ impl Which {
     /// The rows it looks at first and up to, of `n`.
     const fn span(self, n: usize) -> (usize, usize) {
         match self {
-            Self::All | Self::Early => (0, n),
+            Self::All | Self::Moved => (0, n),
             Self::Row(at) => (at, at + 1),
         }
     }
@@ -660,6 +661,10 @@ where
     let mut choosing = false;
     let mut i = which.span(0).0;
     while i < which.span(rows.n).1 {
+        if matches!(which, Which::Moved) && rows.rows().get(i).is_some_and(late::is_create) {
+            i += 1;
+            continue;
+        }
         let entry = bound::entering(g, pcx.prog, rows, i, (has_entries, has_grants))?;
         let Some((ev, si, own_entry)) = entry else {
             i += 1;
@@ -690,8 +695,6 @@ where
             at += 1;
         }
         let mut acc: grant::Counters = [(0, 0); grant::KINDS];
-        let before = (at, rows.n);
-        let (was, asked) = ((rows.result, defer), choosing);
         if let Some(e) = own_entry {
             let chose;
             let mut a = (&mut acc, &mut defer, matches!(which, Which::Row(_)));
@@ -713,11 +716,6 @@ where
             at += 1;
         }
         at = after_counters(g, pcx.prog, rows, (i, at, si, me), &ev, own_entry)?;
-        if late::not_now(which, rows, (i, at)) {
-            at = late::unstage(rows, i, before);
-            *rows.ev.get_mut(i).ok_or(ReplError::Staging)? = ev;
-            ((rows.result, defer), choosing) = (was, asked);
-        }
         i = at;
     }
     Ok(choosing)

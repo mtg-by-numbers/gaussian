@@ -99,6 +99,10 @@ pub mod result {
     pub const SKIPPED: u8 = 4;
     /// A member was prevented (CR 615).
     pub const PREVENTED: u8 = 8;
+    /// Internal flag, set in the frame of a question on a batch that creates tokens: how a token
+    /// enters is staged after its creation is settled (CR 616.1g). A frame without it was saved by an
+    /// engine that staged an entry that asks early with the batch ([`entering::late::older`]).
+    pub(crate) const LATE: u8 = 0x10;
     /// Internal flag: staged batch contains a `PatchAdd` row (cleared on `Phase1::Done`).
     pub(crate) const HAS_PATCH: u8 = 0x80;
     /// Internal flag: own entering modifiers deferred to phase 1 (cleared on `Phase1::Done`).
@@ -583,6 +587,12 @@ pub enum Phase1 {
         own_cand: bool,
         /// Who chooses.
         decider: u8,
+    },
+    /// How the token that creation row `cursor` makes enters is staged and asks something before
+    /// the counters it enters with are replaced (CR 616.1g, 614.12, 702.136a).
+    Ahead {
+        /// The row.
+        cursor: usize,
     },
 }
 

@@ -328,6 +328,7 @@ impl World {
             .collect();
         Some(match stop {
             Phase1::Done => (Batch(kept, rows.result, rows.n), None),
+            Phase1::Ahead { .. } => panic!("no token is created here"),
             Phase1::Choose { cursor, cand, .. } => (Batch(kept, rows.result, cursor), Some(cand)),
         })
     }

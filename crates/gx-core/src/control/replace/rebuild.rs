@@ -67,14 +67,12 @@ fn load_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let frame = Frame::new(r.frames, f)?;
     let k = usize::from(frame.u16_at(o.count())?);
     let cursor = usize::from(frame.u16_at(o.cursor())?);
-    if cursor >= k {
-        return Err(StepError::BadFrame(f.at));
-    }
     super::decode::load_rows(&frame, &o, k, rows)?;
     let applied = frame.set(o.applied(), o.sets)?;
-    rows.set_applied(cursor, applied)
+    let row = super::decode::asked_row(f, rows, cursor)?;
+    rows.set_applied(row, applied)
         .map_err(|_| StepError::BadFrame(f.at))?;
-    let mut applied_union = load_runs_before(&frame, &o, rows, cursor, cx.env.staging.len())?;
+    let mut applied_union = load_runs_before(&frame, &o, rows, row, cx.env.staging.len())?;
     for (u, a) in applied_union.iter_mut().zip(applied.iter()) {
         *u |= *a;
     }
@@ -354,6 +352,9 @@ fn asks_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let frame = Frame::new(cx.g.regions().frames, f)?;
         (frame.u16_at(o.cursor())?, frame.set(o.cand(), o.sets)?)
     };
+    if f.pc == super::AHEAD {
+        return Ok(cursor > 0);
+    }
     let at = rows.rows().get(usize::from(cursor));
     if f.pc != super::CHOOSE || !at.is_some_and(crate::act::entering::late::is_create) {
         return Ok(false);
@@ -534,6 +535,17 @@ pub(in crate::control) fn rebuilt<
     }
 }
 
+/// Where a rebuilt read-ahead-stage frame goes on ([`super::entry::rebuilt_ahead`]): `cursor` is the
+/// first row not final yet, for a frame that saved a place (`ahead`); `entering` is false when the
+/// token asked about is gone.
+fn ahead_place(ahead: bool, entering: bool, cursor: usize) -> Result<usize, usize> {
+    match (ahead, entering) {
+        (false, _) => Ok(0),
+        (true, true) => Ok(cursor + 1),
+        (true, false) => Err(cursor),
+    }
+}
+
 fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -541,6 +553,10 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     rows: &mut Rows<'_>,
 ) -> Result<crate::act::Acted, StepError> {
     let (batch, mut cursor) = load(cx, f, rows)?;
+    // `cursor` is the first row not final yet, `here` the one the question is about.
+    let mut here = super::decode::asked_row(f, rows, cursor)?;
+    let ahead = f.pc == super::AHEAD && cursor > 0;
+    cursor -= usize::from(ahead);
     let live = cx.live_mask();
     super::super::sba::forget_left(cx, f.below)?;
     // `i` is the row looked at, `o` its number before any drop: the row of
@@ -566,12 +582,13 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         land_gone |= ev.event_kind() == Some(EventKind::ZoneMove);
         not_devoured(cx.g, cx.env.derive.prog, rows, (i, o - 1), keys);
         let passed = i < cursor;
-        if i == cursor {
+        if i == here {
             entering = false;
             rows.result &= !crate::replace::result::OWN_APPLIED;
         }
         rows.remove(i);
         cursor -= usize::from(passed);
+        here -= usize::from(i < here);
         // A dropped damage row takes the rows staged from it (CR 120.3,
         // 702.15b): a lifelink gain, marked damage, a life loss.
         let mut gain_gone = false;
@@ -585,6 +602,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             gain_gone |= r.event_kind() == Some(EventKind::GainLife);
             rows.remove(i);
             cursor -= usize::from(i < cursor);
+            here -= usize::from(i < here);
             o += 1;
         }
         // The lifelink gain is staged after the damage rows ahead of its own,
@@ -597,10 +615,11 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if f.pc == super::ENTRY {
         return rebuilt_entry(cx, f, rows, batch);
     }
-    if f.pc == super::AHEAD {
-        return super::entry::rebuilt_ahead(cx, f, rows, batch);
-    }
     translate(cx, rows, &keys.entries, &keys.applied_union)?;
+    if f.pc == super::AHEAD {
+        let at = ahead_place(ahead, entering, cursor);
+        return super::entry::rebuilt_ahead(cx, f, rows, (batch, at));
+    }
     if entering {
         keep_entry(rows, cursor);
     }

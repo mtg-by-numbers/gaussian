@@ -271,23 +271,47 @@ pub fn suspend_entry<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 }
 
 /// Moves the staged batch `rows` into a new `Replace` frame at its read-ahead
-/// stage (CR 702.155b, 614.12): phase 1 has not run on the batch yet.
+/// stage (CR 702.155b, 614.12). A `cursor` of 0: phase 1 has not run on the batch yet. Else the
+/// question is about the token that the creation row `cursor - 1` makes: its creation is settled
+/// (CR 616.1g) and phase 1 goes on from that place after the answers ([`asked`]).
 pub fn suspend_ahead<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
     rows: &Rows<'_>,
-    batch: u16,
+    (batch, cursor): (u16, usize),
     payload: &[u16],
 ) -> Result<u16, StepError> {
+    // Engine point (CR 614.5, 616.1g, wrong): the question saves no place.
+    let cursor = if gx_state::mutant::on("early-question-forgets-creation") {
+        0
+    } else {
+        cursor
+    };
     let open = Open {
         batch,
-        cursor: 0,
+        cursor,
         cand: repl_index::EMPTY,
         own_cand: false,
         decider: 0,
     };
     suspend_step::<J, L, G>((AHEAD, false), g, d, log, rows, &open, payload)
+}
+
+/// The row a frame at stage `step` with `cursor` asks about, whose applied set and those of the rows
+/// behind it are saved; `None` when nothing is saved: phase 1 is over, or has not run.
+///
+/// At the read-ahead stage it is the first creation from row `cursor - 1` on: the rows an answer puts
+/// before the token (a sacrifice, CR 702.82a) come first and still meet phase 1.
+fn asked(step: u16, rows: &[gx_state::event::Event], cursor: usize) -> Option<usize> {
+    match step {
+        CHOOSE => Some(cursor),
+        AHEAD if cursor > 0 => (cursor - 1..rows.len()).find(|&i| {
+            rows.get(i)
+                .is_some_and(crate::act::entering::late::is_create)
+        }),
+        _ => None,
+    }
 }
 
 /// [`suspend`] at stage `step`. When the control stack has no room, or `pack` says that a question
@@ -306,10 +330,9 @@ fn suspend_step<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     // for it, not for the widest frame there can be (W6-8).
     let s = G::SLOTS;
     let mut runs = [(0u16, 0u16); MAX_RUNS];
-    let m = if step != CHOOSE {
-        0
-    } else {
-        runs_of(rows, open.cursor, &mut runs)?
+    let m = match asked(step, rows.rows(), open.cursor) {
+        Some(row) => runs_of(rows, row, &mut runs)?,
+        None => 0,
     };
     let at = (&runs, m);
     // The frame is sized on the payload it will hold, not on the staging
@@ -356,11 +379,8 @@ fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G
     let p = put_rows(g, &mut body, rows, payload, (o.rows() - 8, o.run(k, m) - 8))?;
     let size = replace_size(s, k, m, p);
     let mut set = [0u8; repl_index::SET_BYTES];
-    let applied = if step != CHOOSE {
-        repl_index::EMPTY
-    } else {
-        rows.applied_of(open.cursor)
-    };
+    let applied =
+        asked(step, rows.rows(), open.cursor).map_or(repl_index::EMPTY, |row| rows.applied_of(row));
     repl_index::to_bytes(&applied, &mut set);
     put(&mut body, o.applied() - 8, set.get(..o.sets).unwrap_or(&[]));
     repl_index::to_bytes(&open.cand, &mut set);
@@ -621,6 +641,7 @@ fn answer_chance_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     rows: &mut Rows<'_>,
 ) -> Result<act::Acted, act::ActError> {
     let (batch, cursor) = load(cx, f, rows).map_err(act::ActError::Frame)?;
+    crate::act::entering::late::older(&mut *cx.g, cx.env.derive.prog, rows, cursor)?;
     let next = {
         let env = &mut *cx.env;
         let via = ch.then(|| crate::act::shuffle::Via::new(&mut *env.chance));
@@ -670,6 +691,12 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     decider,
                 };
                 let frame = suspend::<J, L, G>(cx.g, cx.d, cx.log, rows, &open, cx.env.staging)
+                    .map_err(act::ActError::Frame)?;
+                Ok(act::Acted::Suspended { frame, batch })
+            }
+            Phase1::Ahead { cursor } => {
+                let at = (batch, cursor + 1);
+                let frame = suspend_ahead::<J, L, G>(cx.g, cx.d, cx.log, rows, at, cx.env.staging)
                     .map_err(act::ActError::Frame)?;
                 Ok(act::Acted::Suspended { frame, batch })
             }

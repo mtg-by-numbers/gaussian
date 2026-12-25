@@ -1,0 +1,58 @@
+# CR 616.1g, 614.5: Card B (Oracle id 84dc94b2-95fb-4d53-aaa2-191cb645639f) has doubled a
+# token copy of Card C (Oracle id 1003304f-af01-4235-af82-6ef901bd00bf), which has riot. While p1 is
+# asked for the first token, p4 leaves the game with Card U (Oracle id
+# fd19a009-d1ab-4148-a829-3d4c3af1b0b2), a replacement effect that was found before the doubler. The
+# doubler stays used, and each token is asked once.
+scenario a-departure-at-a-riot-question-does-not-use-the-doubler-again
+cites 616.1g 614.5 702.136a
+source cr-rule 616.1g
+seats 4
+format commander
+tag replace token oracle
+def "Card B" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def "Card C" oracle 1003304f-af01-4235-af82-6ef901bd00bf
+def "Card U" oracle fd19a009-d1ab-4148-a829-3d4c3af1b0b2
+def "Card S" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p4 battlefield "Card U" as @other
+card p1 battlefield "Card B" as @double
+card p1 battlefield "Card C" as @source
+card p1 hand "Card S" as @spell
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @source
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p4 concede
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 priority main1
+tokens p1 2 creature
+events AddCounters 1

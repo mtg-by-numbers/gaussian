@@ -115,6 +115,7 @@ impl World {
                 .expect("phase1")
             {
                 Phase1::Done => break,
+                Phase1::Ahead { .. } => panic!("no token is created here"),
                 Phase1::Choose { cand, decider, .. } => {
                     asked.push(decider);
                     let i = repl_index::first(&cand).expect("a candidate");

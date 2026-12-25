@@ -1,6 +1,6 @@
 //! Undo and fork at the replacement questions of a creation (`gx-core::replace::creation`; CR
 //! 614.5, 616.1, 616.1g; 03 "Undo marks"): each answer taken back leaves the same store, and a copy
-//! of the game answers the rest alike. A question asked before phase 1 saves no place in it.
+//! of the game, forked or saved and loaded, answers the rest alike.
 
 use super::*;
 use gx_state::event::{open_mark, rollback};
@@ -86,22 +86,27 @@ power @one 4
 power @two 4
 ";
 
-/// A token copy of a creature with riot (CR 702.136a), beside a doubler: the choice comes before
-/// phase 1.
-const EARLY: &str = "scenario a-question-before-phase-1
-cites 702.136a
-source cr-rule 702.136a
+/// A token copy of a creature with riot (CR 702.136a) is made twice, beside an effect that puts a
+/// counter on each: each token's choice comes after the doubler and before its counters. The first
+/// takes the counter, the second haste: a 2/2 with two counters and one with one.
+const EARLY: &str = "scenario a-question-as-a-token-enters
+cites 616.1g
+source cr-rule 616.1g
 seats 4
 format commander
 def \"Card A\" oracle 1003304f-af01-4235-af82-6ef901bd00bf
 def \"Card B\" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def \"Card C\" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
 def \"Card S\" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
 
 [setup]
 card p1 battlefield \"Card A\" as @source
 card p1 battlefield \"Card B\" as @double
+card p1 battlefield \"Card C\" as @counter
 card p1 hand \"Card S\" as @spell
 mana p1 {1}{U}{U}
+await-copy @one @source
+await-copy @two @source
 turn p1 main1
 priority p1
 
@@ -111,9 +116,14 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
+p1 choose 0
+p1 choose 1
 
 [expect]
-decision p1 choose
+decision p1 priority main1
+tokens p1 2 creature
+power @one 4
+power @two 3
 ";
 
 /// Everything the store holds of the game: objects, zones and the open frames.
@@ -178,8 +188,12 @@ fn undone_and_forked(text: &str, asks: usize) {
         rollback::<Full, Counts, _>(&mut *g.g, &mut *g.d, &mut g.log, h, &mut [], &[])
             .expect("rollback");
         assert!(held(&mut g.g) == before, "the store after the undo");
-        // A fork takes the answer first; the game then takes the same one.
-        let (store, derived) = (g.g.clone(), g.d.clone());
+        // A fork takes the answer first; the game, saved and loaded, then takes the same one.
+        let mut blob = vec![0; <n4::Store as gx_blob::StoreCodec>::MAX_BYTES];
+        let n = gx_blob::StoreCodec::encode(&*g.g, &mut blob).expect("a save");
+        let (mut store, derived) = (Box::new(n4::Store::EMPTY), g.d.clone());
+        gx_blob::StoreCodec::decode(&mut *store, &blob[..n]).expect("a load");
+        assert!(held(&mut store) == before, "the store after a load");
         e.apply(a).expect("the fork's answer");
         let g = four(&mut e);
         let fork = held(&mut g.g);
@@ -202,21 +216,23 @@ fn a_question_about_an_entry_is_undone_and_forked() {
     undone_and_forked(ENTRY, 4);
 }
 
-/// The frame of a question asked before phase 1 holds cursor 0 and no applied effect: the entry
-/// was staged with the batch, and phase 1 starts at the first row after the answer.
 #[test]
-fn a_question_before_phase_1_saves_no_place() {
+fn a_question_asked_early_is_undone_and_forked() {
+    undone_and_forked(EARLY, 2);
+}
+
+/// The frame of the first such question holds its place, one past the creation, and the doubler
+/// that was used on both tokens (CR 614.5).
+#[test]
+fn a_question_asked_early_saves_its_place() {
     use gx_core::control::{FrameKind, frame_at};
     use gx_state::store::d07_replacement::ReplaceFrame;
     let sc = dsl::parse(EARLY).expect("the scenario parses");
-    let Some((mut e, acts, wants)) = game(&sc) else {
+    let Some((mut e, acts, _)) = game(&sc) else {
         return;
     };
-    for a in acts {
+    for a in &acts[..acts.len() - 2] {
         e.apply(a).expect("an action");
-    }
-    for x in wants {
-        assert!(matches!(e.observe(x), Observed::Holds), "{x:?}");
     }
     let r = four(&mut e).g.regions();
     // The seat's choice sits on the batch it is about.
@@ -236,12 +252,38 @@ fn a_question_before_phase_1_saves_no_place() {
     };
     let word = |f: usize| u16::from_le_bytes([frame[tail(f)], frame[tail(f) + 1]]);
     let applied = core::mem::offset_of!(ReplaceFrame, applied);
+    assert_eq!(word(core::mem::offset_of!(ReplaceFrame, cursor)), 1);
     assert_eq!(
-        word(core::mem::offset_of!(ReplaceFrame, count)),
-        3,
-        "the creation, its mark and its counter"
+        frame[tail(core::mem::offset_of!(ReplaceFrame, runs))],
+        1,
+        "the second token"
     );
-    assert_eq!(word(core::mem::offset_of!(ReplaceFrame, cursor)), 0);
-    assert_eq!(frame[tail(core::mem::offset_of!(ReplaceFrame, runs))], 0);
-    assert!(frame[applied..applied + sets].iter().all(|&b| b == 0));
+    assert!(frame[applied..applied + sets].iter().any(|&b| b != 0));
+}
+
+/// A game saved by an engine that asked before the creation was settled: the frame holds place 0
+/// and no used effect. The answer stands for the token it was asked for, whose entry is not staged
+/// again (CR 614.5); the token the doubler adds has its own choice.
+#[test]
+fn an_older_save_at_an_early_question_goes_on() {
+    let sc = dsl::parse(EARLY).expect("the scenario parses");
+    let Some((mut e, acts, wants)) = game(&sc) else {
+        return;
+    };
+    let ask = acts.len() - 2;
+    e.mutation = Mutation::by_name("EntryBeforeCreation").expect("the older order");
+    for a in &acts[..ask] {
+        e.apply(a).expect("an action");
+    }
+    e.mutation = Mutation::None;
+    for a in &acts[ask..] {
+        e.apply(a).expect("an answer");
+    }
+    for x in wants {
+        assert!(
+            matches!(e.observe(x), Observed::Holds),
+            "{x:?} {:?}",
+            e.observe(x)
+        );
+    }
 }

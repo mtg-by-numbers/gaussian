@@ -23,11 +23,9 @@ group! {
     /// After a player leaves at a question about an entry, the entry is staged again (wrong, CR
     /// 614.12).
     EntryStagedAgain,
-    /// A token staged early and then made another token gets a second entry (wrong, CR 614.5).
-    EarlyEntryStagedAgain,
-    /// The rows a token is created with go when its entry waits: a Role is not attached (wrong, CR
-    /// 616.1g).
-    CreatedRowsDropped,
+    /// The frame of an early question saves no place: the effects on the creation are used again
+    /// (wrong, CR 614.5, 616.1g).
+    EarlyForgetsCreation,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -38,8 +36,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TokensNotInTurnOrder, "tokens-not-in-turn-order"),
     (M::EntryBeforeCreation, "token-entry-before-creation"),
     (M::EntryStagedAgain, "rebuilt-entry-staged-again"),
-    (M::EarlyEntryStagedAgain, "early-entry-staged-again"),
-    (M::CreatedRowsDropped, "late-entry-drops-created-rows"),
+    (M::EarlyForgetsCreation, "early-question-forgets-creation"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -106,17 +103,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::EarlyEntryStagedAgain,
-        &["614.5"],
-        &[
-            "a-real-riot-token-changed-to-another-gets-one-counter",
-            "a-real-amplify-token-changed-to-another-gets-one-counter",
-        ],
-    ),
-    (
-        M::CreatedRowsDropped,
+        M::EarlyForgetsCreation,
         &["616.1g"],
-        &["a-real-role-token-stays-attached-beside-a-counter-for-creatures"],
+        &[
+            "each-of-two-real-riot-tokens-is-asked-after-the-doubler",
+            "a-departure-at-a-riot-question-does-not-use-the-doubler-again",
+        ],
     ),
 ];
 
@@ -128,6 +120,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TokensNotInTurnOrder, "gx-core::replace"),
     (M::EntryBeforeCreation, "gx-core::act::entering"),
     (M::EntryStagedAgain, "gx-core::replace"),
-    (M::EarlyEntryStagedAgain, "gx-core::act::entering"),
-    (M::CreatedRowsDropped, "gx-core::act::entering"),
+    (M::EarlyForgetsCreation, "gx-core::control::replace"),
 ];
