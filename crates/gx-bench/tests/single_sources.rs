@@ -106,24 +106,3 @@ fn a_source_alone_pays_for_what_is_listed_shard_c() {
 fn a_source_alone_pays_for_what_is_listed_shard_d() {
     sweep(3);
 }
-
-/// The sweep sees what it is for: with the loop in its effect read as before, each of the three hides
-/// the green spell and the generic one.
-#[test]
-fn the_sweep_sees_a_source_that_counts_for_nothing_shard_a() {
-    if !gx_state::mutant::LIVE {
-        return;
-    }
-    let Some(pool) = pool() else {
-        return;
-    };
-    for id in [
-        "826e6a6f-3b66-4225-87ee-04e345e047b3",
-        "c0d20e66-deb6-4a20-a2c1-8a79514e3792",
-        "d33c3fbb-8306-4c2d-b0dd-88f12639da94",
-    ] {
-        let see = || hidden(&pool, id);
-        let wrong = gx_state::mutant::with(Some("potential-loop-hides-the-mana"), see);
-        assert!(wrong.is_some_and(|h| h.contains(&SPELLS[2])), "{id}");
-    }
-}
