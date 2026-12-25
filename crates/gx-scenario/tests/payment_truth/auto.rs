@@ -28,6 +28,8 @@ pub enum End {
     /// The engine refuses an answer that it lists.
     Error,
     TooMany,
+    /// The game could not be played: a mistake of this check, not of the engine.
+    NotPlayed(String),
 }
 
 /// The steps of a piece of scenario text after `head`, the scenario up to its first action.
@@ -72,7 +74,7 @@ impl Search<'_> {
         let sc = dsl::parse(&text).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
         let mut e = CoreEngine::new();
         if let Err(why) = e.setup(&sc) {
-            panic!("no game: {why:?}\n{text}");
+            return End::NotPlayed(format!("{why:?}\n{text}"));
         }
         for s in &sc.steps {
             let Step::Act(a) = &s.item else { continue };
@@ -82,13 +84,13 @@ impl Search<'_> {
                     println!("automatic payment: {why}\n{path}");
                     return End::Error;
                 }
-                Err(why) => panic!("not played: {why:?}\n{text}"),
+                Err(why) => return End::NotPlayed(format!("{why:?}\n{text}")),
             }
         }
         let asked = match e.pending_choice() {
             None => None,
             Some(Ok(c)) => Some(c),
-            Some(Err(why)) => panic!("no question to read: {why:?}\n{text}"),
+            Some(Err(why)) => return End::NotPlayed(format!("{why:?}\n{text}")),
         };
         let Some(asked) = asked else {
             return if paid(&mut e) {
@@ -146,4 +148,39 @@ pub fn pay(b: &Board, text: &str) -> End {
         games: GAMES,
     };
     search.from(begin)
+}
+
+/// The first payment window of the board's scenario `text`: whether it lists each of `entries`, an
+/// ability of a permanent named in the scenario. `Ok(None)`: something else is asked before it than
+/// a target, or the play asks for no mana. `Err`: a step was refused, so the board is not played.
+pub fn window(text: &str, entries: &[(String, usize)]) -> Result<Option<Vec<bool>>, String> {
+    let targets = ["easy", "land"].map(|at| {
+        let there = text.contains(&format!("@{at}\n"));
+        there.then(|| format!("p1 choose target @{at}\n"))
+    });
+    let targets: String = targets.into_iter().flatten().collect();
+    let facts = entries
+        .iter()
+        .map(|(n, a)| format!("offered activate @{n} {a}\n"));
+    let facts = facts.collect::<String>();
+    let text = format!("{text}{targets}[expect]\n{facts}");
+    let sc = dsl::parse(&text).map_err(|e| format!("{e:?}\n{text}"))?;
+    let mut e = CoreEngine::new();
+    e.setup(&sc).map_err(|why| format!("{why:?}\n{text}"))?;
+    let mut topic = "";
+    let mut listed = Vec::new();
+    for (n, s) in sc.steps.iter().enumerate() {
+        match &s.item {
+            // The play itself, then each target that is asked for.
+            Step::Act(a) if n == 0 || topic == "target" => {
+                e.apply(a).map_err(|why| format!("{why:?}\n{text}"))?;
+                let asked = e.pending_choice().transpose();
+                topic = asked.map_err(|why| format!("{why:?}"))?.map_or("", |c| c.topic);
+            }
+            Step::Act(_) => {}
+            _ if topic != MANA => return Ok(None),
+            fact => listed.push(holds(&mut e, fact)),
+        }
+    }
+    Ok(Some(listed))
 }

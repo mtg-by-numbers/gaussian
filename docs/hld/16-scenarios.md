@@ -1588,6 +1588,15 @@ begins it with automatic payment on. That may ask, so every answer that the engi
 play that it had to pay for (CR 601.2g, 601.2h). A play that is still hidden is not tried: its
 `auto` board counts from the change that offers it.
 
+**The payment window.** A third board (`window ...`) begins the play and reads the first window. For
+each mana ability `truth.rs` says whether it can be used now and whether some order still pays
+after it. The window fails when nothing it lists leads to a finished payment (`window-stuck`), and
+when it leaves out an ability that does (`window-hides`, CR 601.2g, 605.3a). It also fails when it
+lists one that leads nowhere (`window-dead-end`), but only where 05 promises not to ("A tap gives
+up the source's other abilities"): the source only taps, and another of its abilities does lead
+there. Not read: a window whose pool pays already, permanents that give others a mana ability, and
+abilities that pick several colours at once.
+
 **Taps only.** `truth.rs` can leave out every source whose cost is more than its own tap
 (`Sources::TapsOnly`), for the game option of that name. The engine is not compared with it yet.
 
@@ -1598,15 +1607,15 @@ right: take its line out, in the change that cured it. Never add a line for a mi
 change itself brings; a line needs an open issue.
 
 **When it runs.** On a pull request that touches the engine: the fixed boards, all known ones and
-1,500 of each deal, about 9,600 different ones, and automatic payment on the first 500 of each. The
-deals in full (6,000 of each, 36,506 different boards) are four targets of their own
-(`payment_truth_a` to `_d`, tagged `manual`), which only the full run on main names (`MAIN_ONLY` in
-`tools/ci/shard.py`). By hand: `bazelisk test //crates/gx-scenario:payment_truth_a`.
+1,500 of each deal, about 9,600 different ones, and automatic payment and the window on the first
+500 of each. The deals in full (6,000 of each, 36,506 different boards) are four targets of their
+own (`payment_truth_a` to `_d`, tagged `manual`), which only the full run on main names (`MAIN_ONLY`
+in `tools/ci/shard.py`). By hand: `bazelisk test //crates/gx-scenario:payment_truth_a`.
 
 **What it does not see.** Convoke, delve, X, craft, costs paid with cards in hand, hybrid mana,
 restricted mana, reductions and permanents that stop abilities; and, but for the few boards that
-begin with `pay` or `auto`, what happens after the play is begun. That automatic payment taps a
-source too many, or asks when it need not, is no failure here.
+begin with `pay`, `auto` or `window`, what happens after the play is begun. That automatic payment
+taps a source too many, or asks when it need not, is no failure here.
 
 ### Failure modes
 
