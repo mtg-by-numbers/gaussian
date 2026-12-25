@@ -1,6 +1,6 @@
 //! `gx-core::control::real`: real steps of a payment, made in place and taken back.
 //!
-//! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Automatic payment";
+//! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Real steps inside a listing";
 //! [03-events-journal.md](../../../../docs/hld/03-events-journal.md) "Savepoints".
 //!
 //! [`trial`] activates mana abilities by the rules code itself, on the game itself, lets the caller

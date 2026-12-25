@@ -3,7 +3,7 @@
 //! holds, so whatever a trial leaves behind shows as another list, another answer or a failed
 //! assertion.
 //!
-//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md) "Automatic payment".
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md) "Real steps inside a listing".
 
 use gx_state::mutant::trial as switch;
 use gx_state::zone;

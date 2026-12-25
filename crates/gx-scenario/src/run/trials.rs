@@ -1,6 +1,6 @@
 //! `gx-scenario::run::trials`: every list of a run made with real steps tried and taken back inside
 //! it, and made again from warm, emptied and zeroed `derived` (docs/hld/05-cast-resolve.md,
-//! "Automatic payment"; [16-scenarios.md](../../../../docs/hld/16-scenarios.md)).
+//! "Real steps inside a listing"; [16-scenarios.md](../../../../docs/hld/16-scenarios.md)).
 //!
 //! While a thread runs inside [`checked`], each transition of a scenario on the real engine makes
 //! its trials (`gx_core::control::real::probe`), and each decision it ends at is listed again

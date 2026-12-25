@@ -1597,6 +1597,23 @@ full run on main names (`MAIN_ONLY` in `tools/ci/shard.py`). By hand: `bazelisk 
 restricted mana, reductions and permanents that stop abilities; and, but for the few boards that
 begin with `pay`, what happens after the play is begun.
 
+### Real steps inside a listing
+
+`crates/gx-scenario/tests/trials.rs` runs every scenario of the corpus once more and, at each
+decision, does two things that must change nothing (`run::trials`):
+
+| Check | What must hold |
+|---|---|
+| Real steps ([05](05-cast-resolve.md#real-steps-inside-a-listing)) are made and taken back at several places inside every listing, for each seat's mana abilities | the list, the state hash and every generation but the undone facets' are those of a run without them |
+| The same decision is listed from the `derived` the game has, from one whose keys are cleared, and from one of zeros | the three lists are equal |
+| A listed mana ability is made as a trial and by the player's own answers | the two boards are equal |
+
+Three engines that are wrong on purpose show that it can fail: one that keeps the undone `CONTROL`
+generation, one that puts every generation back, one that puts nothing aside. The check is on in
+builds with debug assertions only and only on the thread that asks for it.
+
+**What it does not see.** Trials in whole games, and abilities a trial does not begin.
+
 ### Failure modes
 
 <details>

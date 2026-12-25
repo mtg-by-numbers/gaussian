@@ -1,7 +1,7 @@
 //! `gx-core::control::real::aside`: the working memory of a listing that a real step must neither
 //! read nor change, set aside while a trial runs.
 //!
-//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md) "Automatic payment".
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md) "Real steps inside a listing".
 
 use super::*;
 use crate::control::activate::{HandFor, Left, held::Held};
