@@ -139,20 +139,16 @@ where
     done.map(|_| asked && asking(rows))
 }
 
-/// The rows of a batch that still asks how one of its tokens enters. Fewer than phase 1 works with
-/// ([`crate::replace::MAX_ROWS`]): the frame of the question must hold them all on the control stack.
-const ASKED_ROWS: usize = 384;
-const _: () = assert!(ASKED_ROWS <= crate::replace::MAX_ROWS);
-
 /// Limit (CR 614.12a): the rows the batch has left once creation row `at` has its entry, for what its
 /// answers add. `None`: not even its question has room; the token then enters with nothing its text asks for
 /// or gives, and the game goes on. Left free are the counters that later tokens which ask nothing enter with,
 /// and a row that shows a later token asks. The later questions themselves are not provided for: each is
 /// asked while there is room, so a batch whose questions and answers all fit is asked in full.
 pub(crate) fn spare(prog: &dyn Program, rows: &Rows<'_>, at: usize) -> Option<usize> {
+    use crate::replace::MAX_ROWS;
     let mut keep = 0;
     let mut asks = false;
-    if rows.n > ASKED_ROWS / 2 {
+    if rows.n > MAX_ROWS / 2 {
         let later = rows.rows().iter().skip(at + 1).filter(|ev| is_create(ev));
         for e in later.filter_map(|ev| own::create_entry(prog, ev)) {
             let first = e.counted().is_some() || e.counter(0, 0).is_some();
@@ -161,7 +157,7 @@ pub(crate) fn spare(prog: &dyn Program, rows: &Rows<'_>, at: usize) -> Option<us
             keep += if own::asks_any(&e) { 0 } else { plain };
         }
     }
-    ASKED_ROWS.checked_sub(rows.n + keep + usize::from(asks))
+    MAX_ROWS.checked_sub(rows.n + keep + usize::from(asks))
 }
 
 /// The flag of a mark row whose token's entry an older engine staged with the batch ([`older`]).
@@ -192,6 +188,8 @@ fn asked_older(rows: &Rows<'_>) -> usize {
 /// be asked, with `new` rows each, or is `full` already. It then goes on as that engine did, which gave
 /// those tokens no such entry: a saved game never stops here that went on there.
 fn as_older(rows: &Rows<'_>, full: bool, new: usize) -> bool {
+    /// The rows of a batch in that engine.
+    const OLDER_ROWS: usize = 384;
     let older = asked_older(rows);
     // The rows of each token asked before split the effects used on the creation into one more run
     // of the frame.
@@ -204,7 +202,7 @@ fn as_older(rows: &Rows<'_>, full: bool, new: usize) -> bool {
             .any(|r| r.a as u16 == ev.a as u16 && super::chosen::link_of(r).is_some())
     };
     let others = (rows.rows().iter()).filter(|ev| is_create(ev) && !has(ev));
-    rows.n + new * others.count() > ASKED_ROWS
+    rows.n + new * others.count() > OLDER_ROWS
 }
 
 /// Records in a batch that creates tokens and stops for a question that their entries are staged
