@@ -583,7 +583,7 @@ where
         || (t & ty::CREATURE != 0 && gx_state::mutant::on("damage-dealt-as-counters"));
     if t & ty::CREATURE != 0 && minus {
         let c = u32::from(counter::MINUS_ONE) | points::minus_counters(kw, n).min(0xFFFF) << 8;
-        put(points::minus_row(ev.batch, (to, src), c));
+        put(points::minus_row(ev.batch, (to, src), src_ctl, c));
         if let Some(e) = points::wither_mark(kw, ev) {
             put(e);
         }

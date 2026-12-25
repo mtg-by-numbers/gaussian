@@ -27,6 +27,10 @@ group! {
     /// A removal of several counters is one occurrence for a row that hears
     /// each counter (CR 603.2c broken).
     RemovalOneOccurrence,
+    /// The -1/-1 counters of wither or infect damage name no player, so the
+    /// controller of the damaged creature is heard as the one who puts them
+    /// (CR 120.3d broken).
+    DamageCountersNameNoPutter,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -38,6 +42,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NoRemoverIsActiveSeat, "removal-by-no-player-is-the-active-seat"),
     (M::RemoverIsHolder, "removal-by-the-holder"),
     (M::RemovalOneOccurrence, "removed-counters-one-occurrence"),
+    (M::DamageCountersNameNoPutter, "damage-counters-name-no-putter"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -81,6 +86,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["122.6"],
         &["each-counter-removed-at-once-is-an-occurrence"],
     ),
+    (
+        M::DamageCountersNameNoPutter,
+        &["120.3d", "702.90c"],
+        &[
+            "counters-from-a-real-infect-source-are-put-by-its-controller",
+            "counters-from-a-stolen-infect-source-are-put-by-its-last-controller",
+            "counters-from-real-wither-combat-damage-are-put-by-the-attacker",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -92,4 +106,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NoRemoverIsActiveSeat, "gx-core::trigger::last_removed"),
     (M::RemoverIsHolder, "gx-core::trigger::program"),
     (M::RemovalOneOccurrence, "gx-core::trigger::last_removed"),
+    (M::DamageCountersNameNoPutter, "gx-core::act::points"),
 ];
