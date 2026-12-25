@@ -3,7 +3,7 @@
 # 8a3ad2ef-8bcb-40c0-85de-f03328c2b644) may be cast from any zone it could be played from as itself
 # or bestowed (CR 702.103a): p1 casts one each way, the second as an Aura on the first.
 scenario a-real-bestow-card-is-cast-bestowed-from-exile-by-a-may-play
-cites 702.103a 601.3
+cites 702.103a 601.3e
 source cr-rule 702.103a
 seats 2
 format duel

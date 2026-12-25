@@ -4,8 +4,8 @@
 # it may be cast as the creature; as its Adventure it is a sorcery, which this permission leaves
 # out (CR 716.3a).
 scenario a-real-adventurer-card-on-top-of-the-library-is-cast-as-its-creature
-cites 716.3 716.3a
-source cr-rule 716.3
+cites 601.3e
+source cr-rule 601.3e
 seats 2
 format duel
 tag cast permission oracle

@@ -5,8 +5,8 @@
 # 9842734c-1eac-4509-a731-4c22017ae586), and an aftermath half for one in a graveyard (CR 702.127a;
 # Oracle id 7bc3f92f-68a2-4934-afc4-89f6d0e8cf98).
 scenario a-real-split-card-is-cast-as-either-half-from-exile-by-a-may-play
-cites 709.3 702.102a 702.127a
-source cr-rule 709.3
+cites 601.3e 702.102a 702.127a
+source cr-rule 601.3e
 seats 2
 format duel
 tag cast exile split oracle

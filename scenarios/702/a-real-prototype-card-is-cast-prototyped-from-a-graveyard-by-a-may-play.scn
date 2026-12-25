@@ -3,8 +3,8 @@
 # milled so may be cast prototyped, for its prototype cost (CR 702.160a, 719.3, 601.3); its full cost
 # can't be paid here, so the normal way is not offered. It enters as the prototype (CR 719.3b).
 scenario a-real-prototype-card-is-cast-prototyped-from-a-graveyard-by-a-may-play
-cites 702.160a 719.3 601.3
-source cr-rule 702.160a
+cites 719.3 601.3e
+source cr-rule 719.3
 seats 2
 format duel
 tag cast graveyard oracle

@@ -3,8 +3,8 @@
 # 7e84aff5-2cb6-4214-befd-3d2de31229e5) is played as itself or as its Adventure (CR 716.3). Cast as the
 # Adventure it goes to exile as it resolves and may then be cast as the creature alone (CR 716.3d).
 scenario a-real-adventurer-card-is-cast-as-its-adventure-from-exile-by-a-may-play
-cites 716.3 716.3d
-source cr-rule 716.3
+cites 601.3e
+source cr-rule 601.3e
 seats 2
 format duel
 tag cast exile oracle
