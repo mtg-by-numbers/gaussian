@@ -210,6 +210,12 @@ impl Exec<'_> {
             return Ok(());
         };
         let seat = Self::seat(g, owner, pc, op)?;
+        // CR 800.4a, 101.3: a player who has left has no library to look at, and the rest of a
+        // look they had begun ends with them.
+        if super::super::each::left(g, seat) {
+            self.aux = 0;
+            return Ok(());
+        }
         // Your own library, chosen by you (the lowering emits nothing else).
         if !surveil && self.val(routine, c, pc, op)? != Some(owner) {
             return Err(ExecError::Unsupported(op));

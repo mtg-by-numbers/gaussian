@@ -1,0 +1,54 @@
+# Each player sacrifices two creatures. A borrowed one leaves with its owner while the player who chose it
+# is still choosing (CR 800.4a): that player still has two to sacrifice (CR 701.21a, 608.2d).
+scenario a-player-whose-chosen-creature-leaves-with-its-owner-chooses-another
+cites 800.4
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave oracle
+def "Card Two" oracle 9167998d-5cac-47d7-99f2-f38122f7b8e7
+def "Card Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Leash" oracle 5912546a-acc2-448c-b042-64bdac5ec129
+
+[setup]
+card p1 hand "Card Two" as @s
+card p1 battlefield "Card Cub" as @a1
+card p1 battlefield "Card Cub" as @a2
+card p2 battlefield "Card Cub" as @lent
+card p3 battlefield "Card Cub" as @c1
+card p3 battlefield "Card Cub" as @c2
+card p3 battlefield "Card Cub" as @c3
+card p1 battlefield "Card Leash" attached @lent as @leash
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}{B}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @lent
+p2 concede
+p1 choose @a1
+
+[expect]
+decision p1 choose
+offered choose @a2
+
+[actions]
+p1 choose @a2
+p3 choose @c1
+p3 choose @c2
+
+[expect]
+zone @a1 graveyard
+zone @a2 graveyard
+zone @c1 graveyard
+zone @c2 graveyard
+zone @c3 battlefield

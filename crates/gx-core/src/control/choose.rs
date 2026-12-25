@@ -152,6 +152,7 @@ use cands::{answers, any_left, framed, open, open_marked, open_one};
 pub use chosen::{asks_copy, asks_host};
 pub use delivery::deliver;
 use delivery::deliver_all;
+pub(in crate::control) use delivery::forget_leavers;
 
 const H: usize = FrameHeader::SIZE;
 const CKIND: usize = offset_of!(FrameChoose, ckind);
@@ -425,6 +426,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(cast_f) = super::cast::splice::Ops(cx).is_choose(at) {
         return super::cast::splice::Ops(cx).run(f, cast_f);
     }
+    delivery::owe_again(cx, at, ck)?;
     let seat = byte(cx.g, at + SEAT);
     let picked = byte(cx.g, at + PICKED);
     let max = byte(cx.g, at + MAX);

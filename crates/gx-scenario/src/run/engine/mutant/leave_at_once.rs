@@ -14,6 +14,12 @@ group! {
     AmplifyShowsForACreatureThatLeft,
     /// Cards a leaver was putting onto the battlefield still enter (wrong, CR 800.4b).
     LeaverStillPutsCardsDown,
+    /// A departure undoes the picks of the players still in the game (wrong, CR 800.4a).
+    DepartureUndoesEveryPick,
+    /// A borrowed creature its leaving controller picked is still sacrificed (wrong, CR 800.4a).
+    LeaversBorrowedPickStays,
+    /// A pick that left with its owner still counts for the player choosing (wrong, CR 608.2d).
+    DepartedPickStillCounts,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,6 +40,9 @@ pub const POINTS: &[(M, &str)] = &[
         M::LeaverStillPutsCardsDown,
         "leaver-still-puts-cards-down",
     ),
+    (M::DepartureUndoesEveryPick, "departure-undoes-every-pick"),
+    (M::LeaversBorrowedPickStays, "leavers-borrowed-pick-stays"),
+    (M::DepartedPickStillCounts, "departed-pick-still-counts"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -68,6 +77,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-player-who-puts-cards-down-leaves-while-a-copy-is-chosen-and-the-cards-stay",
         ],
     ),
+    (
+        M::DepartureUndoesEveryPick,
+        &["800.4"],
+        &[
+            "a-creature-chosen-for-an-each-player-sacrifice-leaves-with-its-owner",
+        ],
+    ),
+    (
+        M::LeaversBorrowedPickStays,
+        &["800.4"],
+        &["a-borrowed-creature-chosen-by-a-player-who-leaves-is-not-sacrificed"],
+    ),
+    (
+        M::DepartedPickStillCounts,
+        &["800.4"],
+        &[
+            "a-land-chosen-to-untap-leaves-with-its-owner-and-another-is-chosen",
+            "a-player-whose-chosen-creature-leaves-with-its-owner-chooses-another",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -79,4 +108,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::replace",
     ),
     (M::LeaverStillPutsCardsDown, "gx-core::act::entering"),
+    (M::DepartureUndoesEveryPick, "gx-core::control::choose"),
+    (M::LeaversBorrowedPickStays, "gx-core::control::choose"),
+    (M::DepartedPickStillCounts, "gx-core::control::choose"),
 ];
