@@ -6,6 +6,8 @@
 //! `gx_state::mutant::on("name")` (docs/hld/16-scenarios.md, "Engine points").
 //! Compiled in a debug build only.
 
+#![allow(clippy::enum_variant_names)]
+
 group! {
     EngEnterPrice;
     /// It is asked whatever the player's life (CR 119.4, 119.8).
