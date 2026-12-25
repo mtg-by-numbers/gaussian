@@ -236,7 +236,8 @@ impl Asked {
     }
 
     /// [`Self::only`], with that permanent gone before all else: no other cost taps it or takes it,
-    /// but for its card in the graveyard (CR 118.3).
+    /// but for its card in the graveyard (CR 118.3), and no other permanent has an ability from it any
+    /// more (CR 611.3b).
     pub(in crate::control) fn gone_first(self, slot: u16, ability: u8) -> Self {
         let mut a = self.only(slot, ability);
         // Engine point (wrong): another cost of the plan may take it before.
@@ -244,6 +245,11 @@ impl Asked {
             return a;
         }
         let me = a.bits(|s| s == slot);
+        // Engine point (wrong): a way to pay that still uses what it gives is the only one looked at.
+        if a.is_given() && !gx_state::mutant::on("pay-window-first-giver-still-gives") {
+            let given = a.uses.iter_mut().filter(|u| u.giver() & me != 0);
+            given.for_each(|u| u.most = 0);
+        }
         let takes = a.uses.iter_mut().flat_map(|u| &mut u.takes);
         for t in takes.chain(&mut a.own).filter(|t| t.how != How::Yard) {
             t.from &= !me;

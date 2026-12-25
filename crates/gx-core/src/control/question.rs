@@ -1309,10 +1309,11 @@ fn holding_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether an effect could end or change when the permanent in `slot` leaves ([`holding`],
-/// [`steady::conditional`]).
+/// `told` as there; [`steady::conditional`]).
 pub(super) fn holds_effects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
+    told: bool,
 ) -> bool {
     // Engine point (wrong): what the source gives the others is there without it.
     if gx_state::mutant::on("pay-window-effect-outlives-its-source") {
@@ -1321,7 +1322,7 @@ pub(super) fn holds_effects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let mut me = [0; SLOT_WORDS];
     hand::mark(&mut me, slot);
     steady::conditional(cx)
-        || holding(cx, false).map_or(true, |h| h.iter().zip(&me).any(|(h, m)| h & m != 0))
+        || holding(cx, told).map_or(true, |h| h.iter().zip(&me).any(|(h, m)| h & m != 0))
 }
 
 /// Whether an effect is worked out anew from the objects there are, which could read a size.
@@ -1338,7 +1339,7 @@ impl Asked {
     }
 
     /// Whether an effect gives an object an ability.
-    pub(super) fn is_given(&self) -> bool {
+    pub(in crate::control) fn is_given(&self) -> bool {
         self.q.given
     }
 

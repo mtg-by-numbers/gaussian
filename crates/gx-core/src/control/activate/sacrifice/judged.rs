@@ -251,7 +251,9 @@ fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // Where a cost can still take the card the source becomes in the graveyard, a plan that
         // can begin with this ability, of all the source has, says the same.
         let first = asked.gone_first(slot, i);
-        let frees = || question::holds_effects(cx, slot);
+        // What it gives others is off in `first`.
+        let told = first.is_given();
+        let frees = || question::holds_effects(cx, slot, told);
         return Ok(match first.way(&Change::default()) {
             Ok(w) if w.can_begin((slot, i), frees) => Answer::Yes,
             Err(e @ Answer::Unknown(_)) => e,
