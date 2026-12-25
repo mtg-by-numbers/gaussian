@@ -376,9 +376,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             // Each alternative of an optional replacement is a rider face, in
             // the order the entries are made.
             Ability::Replacement(Repl::TokensMay(faces) | Repl::TokensEach { tokens: faces, .. }) => {
-                for token in faces {
-                    repl_face(token, &mut r, st)?;
-                }
+                faces.iter().try_for_each(|token| repl_face(token, &mut r, st))?;
             }
             Ability::Replacement(Repl::TokensOf { change, .. }) => {
                 if let Repl::TokensChange { token, .. } = &**change {
