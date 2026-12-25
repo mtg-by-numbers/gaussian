@@ -16,6 +16,8 @@ pub struct At {
     pub hand: u8,
     pub yard: u8,
     pub life: u8,
+    /// The counters on the source of [`super::counters`], of which a board has one.
+    pub marks: u8,
     pub free: Pool,
     pub bound: Pool,
     pub due: u8,
@@ -189,6 +191,7 @@ impl Bill<'_> {
             Cost::Exile => at.yard > 0,
             Cost::TwoLife => at.life >= 2,
             Cost::Big => self.big(at),
+            Cost::Counters(n) => at.marks >= n,
         };
         let mana: u8 = at.free.iter().chain(&at.bound).sum();
         (can && mana >= a.pay).then_some(s)
@@ -201,6 +204,7 @@ impl Bill<'_> {
             Cost::None | Cost::Big => {}
             Cost::Itself => (at.gone, at.yard) = (at.gone | 1 << p, at.yard + 1),
             Cost::TwoLife => at.life -= 2,
+            Cost::Counters(n) => at.marks -= n,
         }
         self.adds(at, p, i)
     }

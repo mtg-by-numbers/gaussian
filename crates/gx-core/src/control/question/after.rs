@@ -261,14 +261,15 @@ impl Asked {
                 n += 1;
             }
         }
-        if n == 0 {
+        let lost = self.owed();
+        if n == 0 && lost == [0; USES] {
             return None;
         }
         let mut out = After {
             // One amount of work for them all, the same whichever are asked: half of what one question
             // may take. A no that takes longer to find is not known, and the answer stays listed.
             a: self.share(asks.saturating_mul(2)),
-            lost: [0; USES],
+            lost,
             convoke: false,
             delve: false,
         };
@@ -291,6 +292,15 @@ impl Asked {
             }
         }
         (out.lost != [0; USES]).then_some(out)
+    }
+
+    /// The abilities that take a counter the play's own cost needs (CR 118.3): they lose, unasked.
+    fn owed(&self) -> [u8; USES] {
+        let mut lost = [0; USES];
+        for (to, u) in lost.iter_mut().zip(&self.uses).take(self.n) {
+            *to = if self.owes_marks(u) { WHOLE } else { 0 };
+        }
+        lost
     }
 
     /// Whether `of` asks about the ability in place `at`, with type `ty` if it is a choice of them.

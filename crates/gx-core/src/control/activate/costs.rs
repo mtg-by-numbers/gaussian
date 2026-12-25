@@ -49,7 +49,7 @@ mod exert;
 mod taphost;
 pub(super) use energy::most as energy_most;
 mod grant;
-pub(super) use counters::remove_reps;
+pub(super) use counters::{amount_kind, remove_reps};
 pub(super) use grant::KEY as GRANT_KEY;
 mod identity_life;
 mod kw;

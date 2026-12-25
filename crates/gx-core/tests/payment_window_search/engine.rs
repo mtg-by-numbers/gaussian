@@ -21,8 +21,8 @@ use gx_view::ce::part::{Face, Part, Program, Static, features::Features, static_
 #[path = "battle.rs"]
 mod battle;
 
-use super::own::{Own, SOURCES};
-use super::{Act, CARDS, Cost, Made, Mode, Pool, Start};
+use super::own::{Own, is_source};
+use super::{Act, CARDS, Cost, Made, Mode, Pool, Start, counters};
 
 /// The spell paid for, the permanent whose ability is paid for ([`Mode::Relic`]), and a card with
 /// nothing on it. Card `i` of [`CARDS`] is `FIRST + i`.
@@ -65,6 +65,7 @@ static TAP_ONE: [Leg; 1] = [of(leg::TAP_UNTAPPED, 1, ty::CREATURE)];
 static TAP_TWO: [Leg; 1] = [of(leg::TAP_UNTAPPED, 2, ty::CREATURE)];
 static DISCARD: [Leg; 1] = [of(leg::DISCARD, 1, 0)];
 static YARD: [Leg; 1] = [of(EXILE_FROM_GRAVEYARD, 1, 0)];
+static COUNTER: [Leg; 1] = [of(leg::REMOVE_COUNTERS_SELF, counters::word(1), 0)];
 static LIFE: [Leg; 1] = [of(leg::LIFE, 2, 0)];
 
 fn legs(cost: Cost) -> &'static [Leg] {
@@ -79,6 +80,7 @@ fn legs(cost: Cost) -> &'static [Leg] {
         Cost::Exile => &YARD,
         Cost::TwoLife => &LIFE,
         Cost::Big => &battle::BIG,
+        Cost::Counters(_) => &COUNTER,
     }
 }
 
@@ -278,7 +280,7 @@ impl Program for Book {
             return Some(a);
         }
         if let Some((own, legs)) = &self.own
-            && SOURCES.contains(&card.name)
+            && is_source(card.name)
             && usize::from(i) == acts.len()
         {
             (a.tap, a.costs, a.cost) = (own.tap, legs, self.cost);
@@ -387,6 +389,8 @@ pub struct Seen {
     pub hand: u8,
     pub yard: u8,
     pub life: u8,
+    /// The counters on the source of [`counters`] while it is there.
+    pub marks: u8,
     pub free: Pool,
     pub bound: Pool,
 }
@@ -398,6 +402,8 @@ pub struct Payment {
     /// The slot of each permanent of the board.
     slots: Vec<u16>,
     seat: u8,
+    /// The slot of the source of [`counters`].
+    marked: Option<usize>,
 }
 
 fn first(life: u32, autopay: bool) -> Spot {
@@ -441,6 +447,7 @@ impl Payment {
             x: Box::new(Scratch::ZERO),
             slots: vec![],
             seat,
+            marked: None,
         };
         let old = at.asked;
         let slots = me.with(&mut at, |cx| {
@@ -480,6 +487,12 @@ impl Payment {
                 }
                 slots.push(slot);
             }
+            if let (Some(p), 1..) = (counters::place(cards), start.marks) {
+                let ev = Event::new(EventKind::AddCounters, cx.batch().unwrap());
+                let o = u32::from(cx.g.slots[usize::from(slots[p])].incarnation) << 16;
+                let ev = ev.with_a(o | u32::from(slots[p]));
+                cx.emit_with(&ev.with_c(counters::put(start.marks)), &[]).unwrap();
+            }
             for (class, pool) in [(0, start.free), (BOUND, start.bound)] {
                 for (k, &n) in pool.iter().enumerate().filter(|&(_, &n)| n > 0) {
                     let ev = Event::new(EventKind::AddMana, 0).with_seat(seat);
@@ -499,6 +512,7 @@ impl Payment {
             (slots, cx.decision().unwrap().unwrap())
         });
         (me.slots, at.asked) = slots;
+        me.marked = counters::place(cards).map(|p| me.slots[p].into());
         (me, at)
     }
 
@@ -710,6 +724,7 @@ impl Payment {
             hand: count(zone::hand(s), SPELL) as u8,
             yard: count(zone::graveyard(s), 0) as u8,
             life: at.g.seats[s].life.max(0) as u8,
+            marks: self.marked.map_or(0, |i| if here(i) { counters::on(&at.g.slots[i]) } else { 0 }),
             free,
             bound,
         }

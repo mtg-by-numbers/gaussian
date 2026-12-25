@@ -26,6 +26,7 @@ const fn start(hand: u8, yard: u8) -> Start {
         yard,
         free: NO,
         bound: NO,
+        marks: 0,
     }
 }
 

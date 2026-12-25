@@ -257,8 +257,8 @@ impl Listing {
 /// permanent in that slot ([`closed`]).
 ///
 /// A cost that takes life changes what the mana abilities are read as (CR 119.4): they are read
-/// with that much life owed. One that gives up what an amount counts is written first, and they are
-/// read after it (CR 106.4).
+/// with that much life owed. One that gives up what an amount counts, or removes counters that a mana
+/// ability could, is written first, and they are read after it (CR 106.4, 118.3).
 pub fn over<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -277,7 +277,8 @@ pub fn over<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a = with(cx, seat, life, &mut cost)?;
     }
     anew |= a.owed > u16::MAX.into() && !a.as_often()
-        || a.counts && activate::question::own_gives_up(&a) && !a.own_uncounted();
+        || a.counts && activate::question::own_gives_up(&a) && !a.own_uncounted()
+        || a.marked & a.unmarked.0 != 0;
     if anew {
         if mana.is_some() && !cx.env.judge.asks_mana(ANEW) {
             return Err(Skip::Room);

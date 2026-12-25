@@ -19,6 +19,7 @@ use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
+use super::sacrifice::losing::beside_own;
 use super::{
     Ctx, GameStore, Left, Met, StepError, costs, held, try_potential_into_without_life,
     try_potential_met,
@@ -172,7 +173,7 @@ pub(super) fn counted_twice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let own = |l: &Leg| {
         matches!(
             l.kind,
-            leg::LIFE | leg::FLEX_PIP | spell_legs::MANA_COST_OF_SOURCE
+            leg::LIFE | leg::FLEX_PIP | leg::REMOVE_COUNTERS_SELF | spell_legs::MANA_COST_OF_SOURCE
         ) || (looked && question::how(l.kind).is_some())
     };
     ((looked && met.taps_twice()) || ab.costs.iter().any(own)) && counted_slow(cx, at, ab, met)
@@ -203,11 +204,14 @@ fn counted_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let (symbols, n) = super::flex::own_symbols(ab);
     let symbols = symbols.get(..n).unwrap_or(&[]);
-    if (ab.cost == [0; 8] && n == 0) || !takes.and_symbols(symbols).shared(cx, seat, Some(met)) {
+    // Counters that a mana ability of the same source could remove too.
+    let marks = ab.costs.iter().any(|l| l.kind == leg::REMOVE_COUNTERS_SELF) && beside(cx, slot);
+    let shared = marks || takes.and_symbols(symbols).shared(cx, seat, Some(met));
+    if (ab.cost == [0; 8] && n == 0) || !shared {
         return false;
     }
     let own = takes.n + u32::from(ab.tap);
-    !(n == 0 && twice::Sure::of(cx, seat, (None, false)).pay(&ab.cost, own))
+    !(n == 0 && !marks && twice::Sure::of(cx, seat, (None, false)).pay(&ab.cost, own))
         && twice::purse(cx, seat).is_some_and(|mut purse| {
             let play = code(class::ACTIVATE, super::operand(slot, i));
             twice::refuses(cx, seat, play, symbols, None, &mut purse)
@@ -266,18 +270,33 @@ fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ab.cost
     };
     let takes = ab.costs.iter().any(|l| question::how(l.kind).is_some());
+    let coupled = pot.coupled.len != 0;
     let worth = (ask::worth(met) && reach::within(cx, (pot, met, 0), &t))
-        || (takes || pot.coupled.len != 0) && {
+        || (takes || coupled || ab.tap) && {
             // The walk's own test has told it, but for a supply that dropped a unit.
             let told = told.unwrap_or_else(|| {
                 // CR 106.6: mana that may not pay for it is none.
                 let admit = crate::control::admit::listing(cx, seat, slot, Some(ab));
                 mana::told(pot, &t, admit.unwrap_or(u128::MAX))
             });
-            // An own cost that takes nothing needs the judge only where the walk's search ended early.
-            told == mana::Told::Open || takes && told == mana::Told::Pays
+            // An own cost that takes nothing needs the judge only where the walk's search ended early,
+            // or where the walk leaves out a source that its `{T}` taps and that pays all the same.
+            told != mana::Told::Lacks
+                && (takes || coupled && told == mana::Told::Open || ab.tap && beside(cx, slot))
         };
     worth && ask::activation(cx, seat, (slot, i))
+}
+
+/// Whether the permanent in `slot` has a mana ability that neither taps it nor gives it up: the walk
+/// leaves out all of a source whose own `{T}` the cost needs, and that ability can still pay (CR
+/// 601.2g, 602.2b).
+#[cold]
+fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    let bar = super::Bar::slot(Some(slot));
+    super::mana_mask(cx, slot).is_ok_and(|want| beside_own(cx, &bar, slot, want) != 0)
 }
 
 /// [`pays_in`] of a mana ability begun with priority ([`fed::first`]): the pool or the other plain

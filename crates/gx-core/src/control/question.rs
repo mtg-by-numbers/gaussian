@@ -175,10 +175,12 @@ pub struct Asked {
     pub(super) unfed: bool,
     /// The objects a mana ability's own cost moves elsewhere than into the graveyard.
     pub(super) strays: u32,
-    /// The objects that a mana ability without `{T}` puts a counter on as its cost, and whether a cost
-    /// takes what has some size ([`measures`]).
+    /// The objects that a mana ability without `{T}` puts a counter on as its cost, or removes one
+    /// from, and whether a cost takes what has some size ([`measures`]).
     pub(super) marked: u32,
     pub(super) measured: bool,
+    /// What the play's own cost removes counters from, how many and of which kind (0 for several).
+    pub(super) unmarked: (u32, u16, u8),
     /// A graveyard cost takes only some cards.
     pub(super) picky: bool,
     /// The life of the seat, under 0 too, and what the play itself costs of it ([`gain`]).
@@ -325,6 +327,7 @@ impl Asked {
             strays: 0,
             marked: 0,
             measured: false,
+            unmarked: (0, 0, 0),
             picky: false,
             held: 0,
             owed: 0,

@@ -54,7 +54,7 @@ pub(in crate::control::activate) fn remove_reps<
 }
 
 /// The amount (bits 0 to 7) and counter kind (bits 8 to 15) of a leg's number `n`.
-pub(super) const fn amount_kind(n: u16) -> (u8, u8) {
+pub(in crate::control::activate) const fn amount_kind(n: u16) -> (u8, u8) {
     ((n & 0xff) as u8, (n >> 8) as u8)
 }
 

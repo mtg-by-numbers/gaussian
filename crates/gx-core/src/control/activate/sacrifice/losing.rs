@@ -200,7 +200,12 @@ pub(super) fn push(slot: u16, mut listed: u64, sink: &mut Sink) -> bool {
 /// The mana abilities `want` of `slot` that can be activated before the play's own cost is paid.
 /// Of the source that cost needs, those that neither tap it nor give it up (CR 601.2g, 601.2h,
 /// 602.2b): the bar still refuses each, and [`super::Lister::offered`] lists the one the judge needs.
-pub(super) fn beside_own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::activate) fn beside_own<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     bar: &Bar,
     slot: u16,

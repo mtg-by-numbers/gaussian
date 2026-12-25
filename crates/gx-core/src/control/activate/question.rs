@@ -36,6 +36,7 @@ use crate::mana;
 mod after;
 mod comes;
 pub(in crate::control) mod fall;
+mod marks;
 pub(in crate::control) mod yard;
 
 /// The own cost of the activation in frame `f`, at its mana window: nothing of it is paid yet.
@@ -150,6 +151,7 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             leg::LIFE => a.owes_life(l.n),
             // Their mana is in the total, their life taken by the caller (CR 107.4f).
             leg::FLEX_PIP => {}
+            leg::REMOVE_COUNTERS_SELF => marks::own(l, me.from, a),
             _ if passive(l) => {}
             // CR 701.9b, 601.2h: which card it is shows after the mana is made: any that fits will do.
             leg::DISCARD_RANDOM => {
@@ -807,8 +809,10 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             leg::REQUIRES_CONTROL if l.n & leg::SOURCE_MATCHES != 0 => return Err(Skip::Condition),
             k if condition(k) => a.conditions.0 = true,
             // Counters to put on or remove: with `{T}` it is one activation all the same.
-            leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF if ab.tap => {}
+            leg::ADD_COUNTERS_SELF if ab.tap => {}
             leg::ADD_COUNTERS_SELF if put_once(ab) => a.marked |= 1 << (u.obj & 31),
+            // Without `{T}` the counters there are its limit ([`marks::limit`]).
+            leg::REMOVE_COUNTERS_SELF => {}
             k => {
                 let (Some(how), Some(t)) = (how(k), u.takes.get_mut(parts)) else {
                     return Ok(None);
@@ -822,12 +826,20 @@ fn legs_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if u.most == 0 {
         u.most = times(&u, a);
     }
-    let some = u.most != 0;
-    // It is off until there is more life: [`Asked::rich`].
+    let Some(limit) = marks::limit(cx, slot, ab, (&mut u, limit), a)? else {
+        return Ok(None);
+    };
+    Ok(known(&mut u, a).then_some((u, limit)))
+}
+
+/// Whether `u` can be activated, now or with more life ([`Asked::rich`]: it is off until then), or
+/// takes counters that are all owed to the play itself ([`Asked::owes_marks`]: off, and still known).
+fn known(u: &mut Use, a: &Asked) -> bool {
+    let some = u.most != 0 || a.owes_marks(u);
     if a.rich {
         u.most = 0;
     }
-    Ok(some.then_some((u, limit)))
+    some
 }
 
 /// Whether cost parts of kind `k` limit how often an ability can be activated (CR 602.5b).

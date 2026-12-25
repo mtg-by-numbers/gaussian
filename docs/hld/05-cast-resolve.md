@@ -1214,6 +1214,14 @@ payment (CR 603.3, 603.7, 603.12), and a mark that keeps the source from untappi
 turn: the limit is what ends it. Where a counter could change what the question reads, such as a size
 that a cost, a condition or a static ability looks at, the ability has no use in it, noted.
 
+**Counters removed as a cost** (CR 118.3, 122.1, 602.2b) limit how often an ability without `{T}` is used: the
+counters on its source, shared by all such abilities of it. The source can be the one whose own ability is paid
+for, with `{T}` in that cost: removing a counter doesn't tap it (CR 601.2g, 605.3a). The walk behind the
+priority list leaves out all of a source that the cost taps, so there the list asks the judge. Counters that
+the play's own cost removes from that source are not there for its mana ability, in the list and in the window;
+a no is noted where the two name different kinds. Left out and noted where another mana ability of the source puts some on or removes some
+beside `{T}`, and, as above, where a counter could change what the question reads.
+
 **An alternative cost that taps permanents** (CR 118.9) is asked about when the walk without those
 permanents cannot pay: one of them can have a mana ability with no `{T}`, used before it is tapped.
 The tap is the cast's own cost in the question, so what it taps is tapped for nothing else.
