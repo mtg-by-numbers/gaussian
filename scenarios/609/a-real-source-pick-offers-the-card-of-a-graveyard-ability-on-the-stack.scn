@@ -1,0 +1,50 @@
+# Real cards. p1 activates an ability of a card in p1's graveyard that returns the card. With
+# the ability on the stack, p2 chooses a source of damage. The ability refers to its card, so
+# p2 may choose it, though it is in a graveyard (CR 609.7a). A card there that nothing refers
+# to is no choice.
+scenario a-real-source-pick-offers-the-card-of-a-graveyard-ability-on-the-stack
+cites 609.7a
+source cr-rule 609.7a
+seats 4
+format commander
+tag choose source damage graveyard oracle
+def "Shaman" oracle 1c329131-bef2-41c6-823a-136c110ff0ad
+def "Star" oracle 265204a9-0ce2-4a0a-a9ea-8537cd94b079
+
+[setup]
+card p1 graveyard "Shaman" as @shaman
+card p1 graveyard "Star" as @idle
+card p2 battlefield "Star" as @star
+mana p1 {1}{R}
+mana p2 {4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @shaman ability 1
+p1 pass
+p2 activate @star
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @star
+not-offered choose @idle
+offered choose @shaman
+
+[actions]
+p2 choose @shaman
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @shaman battlefield
