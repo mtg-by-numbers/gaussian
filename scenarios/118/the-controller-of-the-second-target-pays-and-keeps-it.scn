@@ -1,9 +1,9 @@
-# CR 608.2b, 118.12: Card T (Oracle id 626882c5-15a8-43ea-ab08-33a7e949c88c) returns its first target
+# CR 118.12: Card T (Oracle id 626882c5-15a8-43ea-ab08-33a7e949c88c) returns its first target
 # to hand, and its second unless the controller of that one pays {1}. Both targets are there: that
 # controller is asked, pays and keeps it.
 scenario the-controller-of-the-second-target-pays-and-keeps-it
-cites 608.2b 118.12
-source cr-rule 608.2b
+cites 118.12
+source cr-rule 118.12
 seats 4
 format commander
 def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
