@@ -1097,6 +1097,13 @@ object, on the battlefield (`question::given`). Elsewhere a no stays "not known"
 A payment window that asks what is left once a giver goes first leaves out the abilities it gave
 (`Asked::gone_first`). `judge::Use::quick` names in the same way the only effect that gives a new creature
 the haste its {T} needs (CR 302.6), where the creature has none of its own.
+What else such an effect gives is told too where it changes no payment (`given::told`): an ability that
+adds no mana, a keyword like flying while no cost picks by keywords, a size while no cost and no amount
+reads one.
+
+A cost paid from two zones (craft, CR 702.167a; a forage, CR 701.61a) is two parts of the play's own cost,
+one for permanents and one for graveyard cards (`question::mixed`). The judge is asked once for each way
+to divide it: a yes to one is a yes, and only a no to all is a no.
 
 The judge is not asked where the card's move to the stack changes what a mana ability may take or
 what its condition reads (CR 601.2a), nor where mana pays as another type (CR 609.4b): it knows neither. Where a target could make the
