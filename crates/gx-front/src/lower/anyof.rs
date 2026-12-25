@@ -371,6 +371,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Scries(_) => Class::Other(38),
         T::Surveils(_) => Class::Other(39),
         T::Explores(_) => Class::Other(40),
+        // CR 702.110b: exploiting a creature is its own occurrence.
+        T::Exploits(_) => Class::Other(41),
         // CR 107.14: getting energy is its own occurrence.
         T::GetsEnergy(_) => Class::Other(27),
         // CR 309.4: a room's ability is its own occurrence.

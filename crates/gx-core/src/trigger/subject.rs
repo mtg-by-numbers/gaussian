@@ -79,6 +79,7 @@ fn names_object(ev: &Event) -> bool {
                 | act_kind::CONNIVED
                 | act_kind::EXPLORED
                 | act_kind::EXERTED
+                | act_kind::EXPLOITED
                 | act_kind::FOUGHT
                 | act_kind::CREWED
                 | act_kind::FULLY_UNLOCKED

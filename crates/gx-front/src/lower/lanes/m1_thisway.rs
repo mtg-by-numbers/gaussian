@@ -320,6 +320,7 @@ pub(in crate::lower) fn refers(v: &Value) -> bool {
             (matches!(kind(v), Some("Transition" | "Performed")) && v.get(EFFECT).is_none())
                 || crate::lower::found_read::is_read(v)
                 || super::m1_earlier::is_read(v)
+                || super::affected_set::is_read(v)
                 || m.iter().any(|(_, x)| refers(x))
         }
         Value::Arr(xs) => xs.iter().any(refers),
@@ -554,6 +555,9 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
     if let Some(m) = super::m1_earlier::resolve(ins, j, n)? {
         return Ok(Some(m));
     }
+    if let Some(m) = super::affected_set::resolve(ins, j, n)? {
+        return Ok(Some(m));
+    }
     if let Some(m) = milled_ref(ins, j, n)? {
         return Ok(Some(m));
     }
@@ -747,6 +751,24 @@ const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost", "PayAnyAmoun
 /// The discard of picked cards (`super::picked_discard`).
 const PICKED: &str = "DiscardObjects";
 
+/// The one instruction of a "for each player" loop `x`, or of the "may" that is all of its
+/// body, and `x` itself when it is no such loop: the loop is one effect, and what it moved is
+/// what every player's pass moved (CR 101.4, 608.2c).
+pub(super) fn step(x: &Value) -> &Value {
+    fn only<'a>(x: &'a Value, k: &str) -> Option<&'a Value> {
+        let body = args(x).get("body").filter(|_| kind(x) == Some(k))?;
+        match body.get("instructions").and_then(Value::arr)? {
+            [one] => Some(one),
+            _ => None,
+        }
+    }
+    let one = only(x, "ForEachPlayer").unwrap_or(x);
+    if std::ptr::eq(one, x) {
+        return x;
+    }
+    only(one, "Optional").unwrap_or(one)
+}
+
 /// The instruction before `j` whose `result` id is `r` when its operation is
 /// one of `kinds` and lowers to exactly one effect (so its effect index names
 /// it): that index and its operation.
@@ -756,12 +778,13 @@ pub(in crate::lower) fn mover<'a>(
     r: i64,
     kinds: &[&str],
 ) -> Result<Option<(i64, &'a Value)>, Refusal> {
-    let Some(i) = ins[..j].iter().position(|x| {
+    let is = |x: &Value| {
         kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
-    }) else {
+    };
+    let Some(i) = ins[..j].iter().position(|x| is(step(x))) else {
         return Ok(None);
     };
-    let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
+    let op = args(step(&ins[i])).get("operation").unwrap_or(&Value::Null);
     if !kind(op).is_some_and(|k| kinds.contains(&k)) {
         return Ok(None);
     }

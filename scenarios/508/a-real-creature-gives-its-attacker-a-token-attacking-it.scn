@@ -1,0 +1,62 @@
+# Four seats. A real creature of p1 (Oracle id 09619943-6aec-4080-ace5-a0c6ebb23f1c)
+# lets the controller of an attacking creature of its type make a token that is tapped
+# and attacking. It is p2's turn and p2 attacks p3, so the token is p2's, and p2 says
+# whom it attacks: any opponent of p2, p1 among them, although p1 controls the ability
+# (CR 508.4). The token deals its damage to p1.
+scenario a-real-creature-gives-its-attacker-a-token-attacking-it
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack token oracle multiplayer
+def "Stand-in Captain" oracle 09619943-6aec-4080-ace5-a0c6ebb23f1c
+def "Stand-in Raider" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+
+[setup]
+card p1 battlefield "Stand-in Captain" as @x
+card p2 battlefield "Stand-in Raider" as @w
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @w p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+count p2 battlefield 2
+count p1 battlefield 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+p2 pass-to p2 main2
+
+[expect]
+life p1 39
+life p2 40
+life p4 40

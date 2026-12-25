@@ -1,0 +1,53 @@
+# Four seats. A real 5/3 attacks p2 (Oracle id afcb21bb-aeb3-4024-9ce1-68ba7fb64b2d) and p2
+# sacrifices a creature with the least power among those p2 controls. p2 has two with power 1
+# and a 3/3; p3's 0/4 is not looked at. The two are offered, the 3/3 is not, and p2 chooses
+# (CR 701.21a).
+scenario a-real-edict-for-the-least-power-offers-only-those-tied-for-it
+cites 701.21a
+source cr-rule 701.21a
+seats 4
+format commander
+tag oracle multiplayer sacrifice triggered combat
+def "Mud Ox" oracle 19b4cf0b-e1e4-4e50-80bc-673bc6ef8bb8
+def "Pond Kin" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Hill Scout" oracle 18710b5e-5403-48cd-9541-8154ba0a0b30
+def "Leaf Spirit" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Barrow King" oracle afcb21bb-aeb3-4024-9ce1-68ba7fb64b2d
+
+[setup]
+card p1 battlefield "Barrow King" as @x
+card p2 battlefield "Hill Scout" as @a
+card p2 battlefield "Pond Kin" as @b
+card p2 battlefield "Leaf Spirit" as @c
+card p3 battlefield "Mud Ox" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @b
+not-offered choose @c
+
+[actions]
+p2 choose @a
+[expect]
+zone @a graveyard
+zone @b battlefield
+zone @c battlefield
+zone @d battlefield

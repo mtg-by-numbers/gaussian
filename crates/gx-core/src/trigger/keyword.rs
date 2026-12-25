@@ -378,7 +378,7 @@ fn seat_cond_ok(
     reserve: u16,
 ) -> bool {
     let Some(s) = seats.get(usize::from(ctl)) else {
-        return reserve != u16::from(static_cond::CITYS_BLESSING)
+        return reserve as u8 != static_cond::CITYS_BLESSING
             && reserve != u16::from(static_cond::MAX_SPEED);
     };
     match reserve as u8 {

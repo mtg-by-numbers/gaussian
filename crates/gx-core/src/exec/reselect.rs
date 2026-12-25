@@ -1,7 +1,9 @@
-//! `gx-core::exec` `RESELECT` (CR 508.7, 802.2): its controller chooses again
+//! `gx-core::exec` `RESELECT` (CR 508.7, 802.2): a player chooses again
 //! which player, planeswalker or battle an attacking creature attacks.
 //!
-//! - `RESELECT creature, only` offers the creature's controller the defenders of
+//! - `RESELECT creature, only` offers the ability's controller, or the creature's own when
+//!   `only` holds [`ITS_CONTROLLER`] (a creature put onto the battlefield attacking under
+//!   another player, CR 508.4), the defenders of
 //!   `control::combat::reselect` (an `OPTION` choice: `CHOOSE | i` is the
 //!   `i`-th defender of that list) and stages one `ReselectAttack` row for the
 //!   one picked. The creature stays attacking and is not considered to have
@@ -40,6 +42,8 @@ const ASKED: u32 = 1 << 31;
 const WAS_DEAD: u32 = 1 << 30;
 /// The saved register's high half is `aux`'s low sixteen bits, its low half `iter`.
 const HIGH: u32 = 0xFFFF;
+/// Bit of the second operand: the creature's controller chooses, not the ability's.
+const ITS_CONTROLLER: u32 = 1 << 8;
 
 impl Exec<'_> {
     /// `RESELECT creature` (CR 508.7, 802.2).
@@ -77,7 +81,8 @@ impl Exec<'_> {
         let Some(only) = self.val(at.routine, b, pc, op)? else {
             return Ok(());
         };
-        let only = (only != 0).then(|| (only - 1) as u8);
+        let its = only & ITS_CONTROLLER != 0;
+        let only = (only & 0xFF).checked_sub(1).map(|s| s as u8);
         let Some(si) = live(g, o) else { return Ok(()) };
         let Some(now) = reselect::target_of(g, o) else {
             return Ok(());
@@ -106,7 +111,11 @@ impl Exec<'_> {
             Some(i) => i as usize,
             None if total == 1 => 0,
             None if total == 0 => return Ok(()),
-            None => return self.ask_defender(g, total, pc),
+            None => {
+                let its =
+                    (its.then(|| g.regions().slots.get(si).map(|s| s.controller()))).flatten();
+                return self.ask_defender(g, total, its, pc);
+            }
         };
         let Some(def) = reselect::defenders(g, &*d, active, index, only).1 else {
             return Ok(());
@@ -126,12 +135,13 @@ impl Exec<'_> {
         self.stage(ev, pc)
     }
 
-    /// Suspends on the choice among `total` defenders (`OPTION`), saving the
-    /// answer register's value.
+    /// Suspends on the choice among `total` defenders (`OPTION`) by the ability's controller
+    /// or by seat `by`, saving the answer register's value.
     fn ask_defender<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         total: usize,
+        by: Option<u8>,
         pc: u16,
     ) -> Result<(), ExecError> {
         let op = gx_prog::op::Opcode::Reselect;
@@ -146,7 +156,7 @@ impl Exec<'_> {
             .get(Ctx::Controller as usize)
             .copied()
             .unwrap_or(0);
-        let seat = Self::seat(g, chooser, pc, op)?;
+        let seat = Self::seat(g, by.map_or(chooser, u32::from), pc, op)?;
         let i = usize::from(ANSWER);
         let saved = self.regs.r.get(i).copied().unwrap_or(0);
         let dead = self.regs.dead & (1 << ANSWER) != 0;

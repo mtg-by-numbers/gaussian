@@ -27,6 +27,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         // Seam M1-IR2 (M1L-17, M1L-22): none reads a kick.
         Cond::OpponentHasMore(_)
         | Cond::Monarch(_)
+        | Cond::CitysBlessing(_)
         | Cond::MaxSpeed(_)
         | Cond::AttacksEnchanted(_)
         | Cond::DayNight(_)

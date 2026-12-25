@@ -82,6 +82,19 @@ pub enum Ring {
     Unmarked,
 }
 
+/// One part of an effect's suspect designation (CR 701.60a, 701.60c): the program's part
+/// table marks it with `gx_core::control::combat::require::SUSPECT`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Suspect {
+    /// Layer 6: the creature has menace, marked.
+    Menace,
+    /// The rules layer: the creature can't block, marked.
+    CantBlock,
+    /// Menace with no marker: the wrong compile `suspect-real-unmarked` makes, which neither
+    /// a second suspect nor the end of one finds.
+    Unmarked,
+}
+
 /// The rule bits of `x`, `None` for a combat tax (a tax is a combat check,
 /// not a rule bit: [`crate::combat`]) and for a seat rule (a player rule,
 /// [`crate::player_rule`]).
