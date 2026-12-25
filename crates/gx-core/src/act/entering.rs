@@ -65,6 +65,7 @@
 //! instant/sorcery moves onto the battlefield, CR 400.4a); [`stage`] skips its per-row drop check
 //! when [`any`] saw none, and [`apply`] runs only when [`any`] found an entry.
 
+use exceptions::Exceptions;
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::Cond;
 use gx_state::event::emit::{enter_face, kind_of};
@@ -84,6 +85,7 @@ mod bound;
 pub(crate) mod chapter;
 pub(crate) mod chosen;
 pub(crate) mod copying;
+mod exceptions;
 mod gate;
 pub(crate) mod grant;
 pub(crate) mod late;
@@ -679,7 +681,13 @@ where
             || (down.is_some() && !face_down_entry_kept())
             || (own_entry.is_some()
                 && (own::staged_remove_all(pcx.prog, rows.rows(), payload, Some(me))
-                    || remove_all::check(g, d, pcx, (si, mf, 0), &ev)?));
+                    || remove_all::check(
+                        g,
+                        d,
+                        pcx,
+                        (si, mf, Exceptions::of(rows.rows(), &ev)),
+                        &ev,
+                    )?));
         let own_entry = own_entry.filter(|_| !suppressed);
         if own_entry.is_none() && !has_grants {
             i += 1;
