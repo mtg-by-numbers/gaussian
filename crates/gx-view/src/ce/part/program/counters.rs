@@ -29,6 +29,12 @@ macro_rules! items {
                         .any(|(c, f)| gx_prog::player_rule::bans(self.player_rules(c, f)))
                 })
             };
+            let skip = || {
+                self.card_masks().is_none_or(|m| {
+                    m.cards_with_rules()
+                        .any(|(c, f)| gx_prog::player_rule::skips(self.player_rules(c, f)))
+                })
+            };
             r::STATE
                 | flag(!ds.is_empty(), r::DUNGEON)
                 | flag(ds.iter().any(|d| d.named), r::NAMED)
@@ -40,6 +46,7 @@ macro_rules! items {
                 | flag(self.has_rooms(), r::ROOM)
                 | flag(self.has_player_rules() && ban(), r::CAST_BAN)
                 | flag(self.has_source_pick(), r::SOURCE_PICK)
+                | flag(self.has_player_rules() && skip(), r::SKIP_STEP)
         }
         /// Whether some face has a chapter ability (CR 715.2): gates every Saga
         /// path with one flag test. False by default.

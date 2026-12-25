@@ -5,12 +5,12 @@ use gx_state::zone::status;
 use gx_view::ce::part::Program;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Source};
-use gx_view::repl_index::{self, NIL, ReplDef, ReplIndex, defs};
+use gx_view::repl_index::{self, NIL, ReplDef, ReplIndex, defs, skip_step};
 
 /// Whether the current `repl_index` in `d` follows 07's pinned entry
 /// numbering ("Entry numbering"): the battlefield and command-zone emblem
-/// indexed slots in slot order, each slot's definitions in definition order, its
-/// counters' rules entries (122.1c, 122.1h) after them, a commander's 903.9b
+/// indexed slots in slot order, each slot's definitions in definition order, the
+/// steps it has players skip (614.10), its counters' rules entries (122.1c, 122.1h) after them, a commander's 903.9b
 /// rules entry after those (any zone but the command zone), an unearthed permanent's 702.84a rules entry after that, then
 /// the live shield rows in row order, with nothing else live. A slot is indexed
 /// when it is neither phased out nor face down and its `chars` entry has not
@@ -44,10 +44,9 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
             incarnation: slot.incarnation,
         }
         .to_u32();
-        if gx_view::emblem::functions(slot, prog, f.n)
-            && slot.status & hidden == 0
-            && !lost(si)
-            && let Some((card, face)) = chars::ability_face(prog, copies, slot, ch.chars, si)
+        let visible =
+            gx_view::emblem::functions(slot, prog, f.n) && slot.status & hidden == 0 && !lost(si);
+        if visible && let Some((card, face)) = chars::ability_face(prog, copies, slot, ch.chars, si)
         {
             let own = defs(prog, card, face).iter().copied();
             let own = own.filter(repl_index::everywhere::on_battlefield);
@@ -77,40 +76,27 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
             }
             i += 1;
         }
-        // CR 122.1c, 122.1h: its shield and finality counters' rules entries follow.
-        let rules = repl_index::counter_defs(&f, slot);
+        // CR 614.10: the steps its abilities have players skip.
+        let skips = skip_step::listed(prog, (copies, f.piles), (slot, ch.chars, si), visible);
+        let Some(next) = numbered(&idx, i, src, skips) else {
+            return false;
+        };
+        i = next;
+        // The rules entries that follow, in this order: its shield and finality counters' (CR 122.1c,
+        // 122.1h), a commander's (903.9b), its draw entry while it is in a library (121.1), an
+        // unearthed permanent's (702.84a) and a rebound spell's (702.88a).
+        let rules = [
+            (commanders && repl_index::commander_here(slot, f.n)).then(repl_index::commander_def),
+            (commanders && repl_index::commander_drawable(slot, f.n))
+                .then(repl_index::commander_draw_def),
+            repl_index::unearth_here(&f, slot, si).then(repl_index::unearth_def),
+            repl_index::rebound::here(prog, &f, slot, si).then(repl_index::rebound::def),
+        ];
+        let rules = repl_index::counter_defs(&f, slot).chain(rules.into_iter().flatten());
         let Some(next) = numbered(&idx, i, src, rules) else {
             return false;
         };
         i = next;
-        // A commander's 903.9b rules entry follows its slot's own entries.
-        if commanders && repl_index::commander_here(slot, f.n) {
-            if idx.entry(i) != repl_index::entry_of(&repl_index::commander_def(), src, NIL) {
-                return false;
-            }
-            i += 1;
-        }
-        // Its draw entry, while it is in a library (CR 121.1).
-        if commanders && repl_index::commander_drawable(slot, f.n) {
-            if idx.entry(i) != repl_index::entry_of(&repl_index::commander_draw_def(), src, NIL) {
-                return false;
-            }
-            i += 1;
-        }
-        // An unearthed permanent's 702.84a rules entry follows.
-        if repl_index::unearth_here(&f, slot, si) {
-            if idx.entry(i) != repl_index::entry_of(&repl_index::unearth_def(), src, NIL) {
-                return false;
-            }
-            i += 1;
-        }
-        // A rebound spell's 702.88a rules entry follows.
-        if repl_index::rebound::here(prog, &f, slot, si) {
-            if idx.entry(i) != repl_index::entry_of(&repl_index::rebound::def(), src, NIL) {
-                return false;
-            }
-            i += 1;
-        }
     }
     shields_numbered(g, &idx, i)
 }
