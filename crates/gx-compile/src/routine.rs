@@ -449,7 +449,6 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::PreventNext { .. }
         | Effect::PreventNextFromChosenSource { .. }
         | Effect::RedirectNext { .. }
-        | Effect::NextTimeFrom(_)
         | Effect::PlayHidden { .. }
         | Effect::Reflexive { .. }
         | Effect::SacrificeAny { .. }
@@ -502,6 +501,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::SkipYourNextUntap(s) => untap_next::line(s, true, c, t)?,
         Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
         Effect::GameRule(r) => turn_rule::game_line(r, t)?,
+        Effect::NextTimeFrom(x) => shield::next_time(x, c, t)?,
         Effect::BecomeRenowned(s) => renowned::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {
             attach::later(e, c, t)?
