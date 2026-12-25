@@ -37,7 +37,7 @@ mod program_filter;
 pub(crate) mod protection;
 mod qual;
 mod regen;
-mod rider;
+pub(crate) mod rider;
 mod shield;
 mod source;
 mod then;

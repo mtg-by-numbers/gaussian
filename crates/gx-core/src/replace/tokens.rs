@@ -127,8 +127,22 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
     } else {
         ev.flags() & enter_face::CREATE_TAPPED
     };
-    for _ in 0..many {
+    for k in 0..many {
         let slot = fresh_slot(g, rows, ev)?.a & 0xFFFF;
+        let of = if many > 1 && super::rider::made_for(&ev) {
+            // The rows added so far stand right behind the row.
+            let met = rows.rows();
+            let old = |i: &usize| !(at + 1..=at + k).contains(i);
+            (0..rows.n)
+                .filter(old)
+                .filter_map(|i| met.get(i))
+                .filter(|r| is_create(r) && affected_ok(g, prog, ch, e, (r, met)))
+                .nth(k)
+                .copied()
+                .unwrap_or(ev)
+        } else {
+            ev
+        };
         let make = Event::zone_move(
             ev.batch,
             slot | u32::from(token) << 16,
@@ -137,7 +151,7 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
         )
         .with_b(u32::from(token) | u32::from(seat) << 24)
         .with_flags(CREATE_EXTRA | tapped);
-        rows.insert_child(at, make)?;
+        rows.insert_child(at, super::rider::for_move_of(make, &of))?;
     }
     Ok(())
 }
@@ -193,7 +207,7 @@ fn swap<G: EmitStore + Source + ?Sized>(
             .with_b(u32::from(token) | u32::from(seat) << 24)
             .with_flags(row.flags() & !CREATE_PATCH);
         if let Some(r) = rows.ev.get_mut(i) {
-            *r = swapped;
+            *r = super::rider::for_move_of(swapped, &row);
         }
         if let Some(a) = rows.applied.get_mut(i) {
             a.iter_mut().zip(faces.iter()).for_each(|(w, f)| *w |= *f);

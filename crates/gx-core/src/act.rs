@@ -335,7 +335,7 @@ pub(crate) fn commit_done<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source
     d: &mut G::Derived,
     log: &mut L,
     pcx: &mut PullCx<'_>,
-    rows: &Rows<'_>,
+    rows: &mut Rows<'_>,
     batch: u16,
     (payload, shuf): (&[u16], Option<&dyn ShuffleSource>),
 ) -> Result<Acted, ActError>
@@ -348,6 +348,7 @@ where
         phase1: true,
         shuf,
     };
+    replace::rider::unlink(rows);
     commit::<J, L, G, observe::NoObserve>(g, d, log, pcx, rows.rows(), batch, run)?;
     Ok(Acted::Done {
         batch,
@@ -430,6 +431,7 @@ where
                         .map_err(ActError::Frame)?;
                 return Ok(Acted::Suspended { frame, batch });
             }
+            replace::rider::unlink(rows);
             commit::<J, L, G, O>(g, d, log, pcx, rows.rows(), batch, run)?;
             if pcx.prog.has_turn_entries() && entering::turn::after_flip() {
                 entering::turn::emit_after::<J, L, G>(g, d, log, pcx, rows.rows())?;

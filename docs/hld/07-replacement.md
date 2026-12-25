@@ -326,6 +326,15 @@ unleash, devour, amplify, tribute). Phase 1 then stops at that token
 the creation row + 1, with the applied sets of that row and of those after it. A
 `cursor` of 0 is a question about a card, before phase 1.
 
+A token made in place of a death, a sacrifice or another move goes with that move
+(`gx-core::replace::rider`; CR 614.6, 800.4a). While the batch is staged, the
+creation row holds the slot of the object that moves in the high half of `a`, in
+place of the card, which `b` has too; the tokens a doubler makes from it hold the
+same one. If a player leaves during a question and the move is dropped, its tokens
+are dropped as well (`control::replace::rebuild`). A token added once for the whole
+creation stays while any other token of that creation does. The card goes back into
+`a` before the batch is written.
+
 Only the entries of a batch that takes all abilities away as its objects enter
 are still staged with the batch, for the token first meant (CR 613.1f).
 
@@ -446,8 +455,10 @@ entries (`Entry::devour`, `Entry::amplify`: the counters each pick earns) asked 
 stage: one `DEVOUR_LINK` or `AMPLIFY_LINK` mark after the move and one placeholder +1/+1 counter row.
 The question is one `Choose` frame of the object kind with a minimum of none and `DONE`, never a yes or
 no for each creature, over the creatures its controller controls or the cards of its hand that share a
-creature type. What already moves in the batch is no choice, a creature sacrificed for another permanent
-of it among them (CR 614.13a). When the creature can't enter any more because a player left, its
+creature type. That type is one of the creature as it enters, with the exceptions of the copy it is (CR
+614.12, 707.9b, `gx-core::act::entering::picks`). What already moves in the batch is no choice, a
+creature sacrificed for another permanent of it among them (CR 614.13a). When the creature can't enter
+any more because a player left, its
 sacrifices and reveals leave the batch with its move (CR 800.4a, `replace::rebuild`).
 A chosen creature that left with its owner is not devoured: the mark and the counter row count one less
 (CR 702.82a, 800.4a, `replace::entry::devour::uncount`).

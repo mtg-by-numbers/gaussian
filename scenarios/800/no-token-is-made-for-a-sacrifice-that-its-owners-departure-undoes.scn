@@ -1,0 +1,47 @@
+# CR 800.4a, 702.82a: a creature is chosen for one that devours, and another player's effect would exile it instead and
+# create a token. The owner of the devouring creature leaves at a later question of the same event, so nothing is
+# sacrificed or exiled, and no token is made for it.
+scenario no-token-is-made-for-a-sacrifice-that-its-owners-departure-undoes
+cites 800.4 702.82a
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave replace token oracle
+def "Card Rise" oracle e5223a09-f732-4747-8914-e6546ab0ef4c
+def "Card Gorger" oracle f2126eb9-892c-4788-95cc-6f3e59f0375d
+def "Card Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Auto" oracle 53c730c6-2f8c-4af8-b400-b9d573a71e60
+def "Card Exiler" oracle e1cfd1cb-44a5-429f-a5c1-e6d29bad1c71
+
+[setup]
+card p1 hand "Card Rise" as @s
+mana p1 {7}{B}{B}
+card p2 graveyard "Card Gorger" as @g
+card p4 graveyard "Card Auto" as @u
+card p1 battlefield "Card Cub" as @c
+card p1 battlefield "Card Cub" as @d
+card p4 battlefield "Card Exiler" as @k
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c
+p1 choose done
+p2 concede
+p1 choose Goblin
+
+[expect]
+decision p1 priority main1
+zone @c battlefield
+zone @d battlefield
+zone @u battlefield
+tokens p4 0 creature

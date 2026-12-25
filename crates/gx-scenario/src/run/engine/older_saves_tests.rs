@@ -97,15 +97,15 @@ fn at_question(text: &str, mutation: Mutation) -> Option<CoreEngine> {
     Some(e)
 }
 
-/// The objects of player 1 on the battlefield with their counters, and the riot answers for haste.
+/// The objects on the battlefield, each player's with their counters, and the riot answers for haste.
 fn end(g: &mut Game<n4::Store>) -> String {
     let r = g.g.regions();
     let bf = gx_state::zone::battlefield(4);
     let mut all: Vec<_> = (r.slots.iter())
-        .filter(|s| s.zone == bf && s.controller() == 0)
+        .filter(|s| s.zone == bf)
         .map(|s| {
             let n = gx_view::sba_cand::counter::counters_total(r.counter_spill, s);
-            (s.card, n)
+            (s.controller(), s.card, n)
         })
         .collect();
     all.sort_unstable();
@@ -309,4 +309,91 @@ fn an_older_save_of_very_many_tokens_never_stops() {
             assert_eq!(with, asked, "{n} tokens, save {i}");
         }
     }
+}
+
+/// Damage kills a creature of two players; an effect of player 4 exiles each instead and creates a
+/// token, and player 4 orders the effects on those tokens (CR 614.6, 616.1).
+const SWEEP: &str = "scenario an-older-save-of-tokens-for-two-deaths
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+def \"Card E\" oracle e1cfd1cb-44a5-429f-a5c1-e6d29bad1c71
+def \"Card C\" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def \"Card S\" oracle 99915b5a-5092-4900-8824-6de2aab1b2c1
+def \"Card M\" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+def \"Card A\" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
+def \"Card D\" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+
+[setup]
+card p4 battlefield \"Card E\"
+card p4 battlefield \"Card M\"
+card p4 battlefield \"Card A\"
+card p4 battlefield \"Card D\"
+card p2 battlefield \"Card C\"
+card p3 battlefield \"Card C\"
+card p1 hand \"Card S\" as @spell
+mana p1 {1}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+";
+
+/// Player 3 leaves.
+fn concede(e: &mut CoreEngine) {
+    let text = format!("{SWEEP}p3 concede\n");
+    let sc = dsl::parse(&text).expect("the scenario parses");
+    match sc.steps.last().map(|s| &s.item) {
+        Some(dsl::Step::Act(a)) => drop(e.apply(a).expect("player 3 leaves")),
+        _ => panic!("the last step is an action"),
+    }
+}
+
+/// An older engine did not name, in the row of a token made in place of an exile, the object that is
+/// exiled (`gx-core::replace::rider`). Its save at each question about such tokens loads, and goes on
+/// to the same ends as in the older engine: with every player there, and when player 3 leaves at
+/// that question.
+#[test]
+fn an_older_save_at_tokens_made_for_two_exiles_goes_on_as_it_did() {
+    let older = Mutation::by_name("TokenForAMoveThatIsGone").expect("the older rows");
+    let Some(mut old) = at_question(SWEEP, older) else {
+        return;
+    };
+    let mut saves = Vec::new();
+    walk(&mut old, &mut BTreeSet::new(), &mut |e| {
+        saves.push(saved(e))
+    });
+    assert!(saves.len() > 1, "more than one question");
+    let mut e = at_question(SWEEP, Mutation::None).expect("card data");
+    let own = saved(&mut e);
+    let ends = |engine: &mut CoreEngine, save: &[u8], leaves: bool| {
+        load(engine, save);
+        if leaves {
+            concede(engine);
+        }
+        let mut ends = BTreeSet::new();
+        walk(engine, &mut ends, &mut |_| {});
+        ends
+    };
+    for (i, b) in saves.iter().enumerate() {
+        for leaves in [false, true] {
+            let before = ends(&mut old, b, leaves);
+            assert!(!before.is_empty());
+            assert_eq!(
+                ends(&mut e, b, leaves),
+                before,
+                "save {i}, player 3 leaves: {leaves}"
+            );
+        }
+    }
+    // The first question is one where the older rows matter: a save of this engine makes one token less.
+    let first = saves.first().expect("a save");
+    assert_eq!(ends(&mut e, &own, false), ends(&mut e, first, false));
+    assert_ne!(ends(&mut e, &own, true), ends(&mut e, first, true));
 }

@@ -44,18 +44,25 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (row, link, seat): (usize, u16, u8),
 ) -> Result<Flow, StepError> {
     let hand = link == AMPLIFY_LINK;
+    cx.pull(ViewId::Chars)?;
+    let prog = cx.env.derive.prog;
+    let mut rows = repl::take_rows(&mut cx.env.derive.work)
+        .map_err(|e| step_error(act::ActError::Replace(e), f))?;
+    let read = load(cx, f, &mut rows);
     // Read before the list opens (CR 614.12, 702.38a).
-    let mine = if hand {
-        super::copy::entering_chars(cx, f, (row, seat))
+    let mine = if hand && read.is_ok() {
+        picks::entering(
+            cx.g,
+            (prog, &cx.d.view()),
+            (rows.rows(), &*cx.env.staging),
+            row,
+        )
     } else {
         None
     };
     let mut offer = Offer::new(link, seat, mine);
-    let mut rows = repl::take_rows(&mut cx.env.derive.work)
-        .map_err(|e| step_error(act::ActError::Replace(e), f))?;
-    let read = load(cx, f, &mut rows);
     rows.rows().iter().for_each(|ev| offer.staged(ev));
-    let max = picks::most(cx.env.derive.prog, &rows, row);
+    let max = picks::most(prog, &rows, row);
     cx.env.derive.work.put_repl(rows.into_buf());
     read?;
     let spec = choose::Spec {
@@ -69,7 +76,6 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let at = super::packed::ask(cx, f, &spec)?;
     cx.pull(ViewId::Chars)?;
-    let prog = cx.env.derive.prog;
     for i in 0..cx.g.regions().slots.len() {
         if offer.takes(cx.g, (prog, &cx.d.view()), i) {
             choose::object::mark(cx, at, i as u16)?;

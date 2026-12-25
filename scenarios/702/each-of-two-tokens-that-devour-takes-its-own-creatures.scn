@@ -1,0 +1,61 @@
+# CR 702.82a, 614.12a, 614.13a: the creation of a token that devours is doubled. Each of the two tokens asks its own
+# question as it enters, and a creature sacrificed for the first is no choice for the second.
+scenario each-of-two-tokens-that-devour-takes-its-own-creatures
+cites 702.82a 614.12a 614.13a 616.1g
+source cr-rule 702.82a
+seats 4
+format commander
+tag replace keyword token oracle
+def "Card Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Brood" oracle a9a6c2ba-30ba-4e45-9ea0-ea9833342069
+def "Card Twice" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+
+[setup]
+card p1 battlefield "Card Brood" as @b
+card p1 battlefield "Card Twice" as @pp
+card p1 battlefield "Card Cub" as @c
+card p1 battlefield "Card Cub" as @d
+turn p4 end
+priority p4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @c
+
+[actions]
+p1 choose @c
+p1 choose done
+
+[expect]
+decision p1 choose
+not-offered choose @c
+offered choose @d
+offered choose @b
+
+[actions]
+p1 choose @d
+p1 choose done
+
+[expect]
+zone @c graveyard
+zone @d graveyard
+zone @b battlefield

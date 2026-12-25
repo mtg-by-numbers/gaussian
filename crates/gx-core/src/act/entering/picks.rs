@@ -6,11 +6,12 @@
 //! with nothing to pick would do so one after the other within one answer.
 
 use gx_prog::subtype_kinds::ty;
+use gx_state::event::emit::patch::patch_body_from_words;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone::{self, status};
-use gx_view::ce::part::Program;
+use gx_view::ce::part::{Program, copy_val};
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, PullCx, Source, View, ViewId};
 
@@ -86,6 +87,65 @@ impl Offer {
     }
 }
 
+/// What the pick list of the mark at row `at` of `rows` compares a card with: the permanent the mark is for, as
+/// it would exist on the battlefield (CR 614.12, 702.38a), so with the exceptions of what it copies (CR 707.9b)
+/// and the effects it meets there. `words` are the batch's payload.
+pub(crate) fn entering<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (prog, ch): (&dyn Program, &View<'_>),
+    (rows, words): (&[Event], &[u16]),
+    at: usize,
+) -> Option<ChEntry> {
+    let slot = |ev: &Event| ObjRef::from_u32(ev.a).slot;
+    let me = rows.get(at).map(slot)?;
+    let mv = (rows.get(..at)?.iter().rev())
+        .find(|m| m.event_kind() == Some(K::ZoneMove) && slot(m) == me)?;
+    let mut e = super::grant::entering_read(g, prog, ch, rows, mv)?.entry(prog);
+    // Engine point (CR 707.9b, wrong): an exception made with the token itself is not read.
+    if let Some(add) =
+        made_with(rows, mv).filter(|_| !gx_state::mutant::on("amplify-reads-no-new-exception"))
+    {
+        with_added(g, prog, &mut e, (mv, words.get(add.a as usize..)?));
+    }
+    Some(e)
+}
+
+/// The row that makes the copy exceptions of the token `mv` creates, when the store has them only once the
+/// batch is written (CR 707.9b).
+fn made_with<'a>(rows: &'a [Event], mv: &Event) -> Option<&'a Event> {
+    let id = u32::from(super::own::create_patch(mv));
+    (rows.iter()).find(|r| id != 0 && r.event_kind() == Some(K::PatchAdd) && r.c() == id)
+}
+
+/// Adds to `e` the subtypes that the exceptions in `words` give the token `mv` creates, and those of the
+/// exceptions they are added to (CR 707.9b).
+fn with_added<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    e: &mut ChEntry,
+    (mv, words): (&Event, &[u16]),
+) {
+    let Some(body) = patch_body_from_words(words) else {
+        return;
+    };
+    let older = copy_val::pack(mv.b as u16, (mv.b >> 16) as u8, body.parent);
+    let (_, older) = chars::values_patched(prog, g.regions().patches, older);
+    let mut ids = chars::subtypes(prog, e);
+    for id in older
+        .into_iter()
+        .chain(prog.copy_except(body.template).add_subtypes)
+    {
+        if id != 0
+            && !ids.contains(&id)
+            && let Some(free) = ids.iter_mut().find(|c| **c == 0)
+        {
+            *free = id;
+        }
+    }
+    e.subtypes = ids;
+    e.flags |= ch_flag::SUBTYPES;
+}
+
 /// Whether card `b` shares a creature type with card `a` (CR 205.3m, 702.73a).
 fn shares(prog: &dyn Program, a: &ChEntry, b: &ChEntry) -> bool {
     // Engine point (CR 702.38a): any card of the hand may be revealed.
@@ -123,13 +183,16 @@ where
             continue;
         };
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        let mine = chars::face_entry(pcx.prog, ev.b as u16, (ev.b >> 16) as u8);
-        let mut offer = Offer::new(link, super::create_owner(&ev), Some(mine));
-        rows.rows().iter().for_each(|r| offer.staged(r));
         let ch = d.view();
-        if super::late::spare(pcx.prog, rows, at) == Some(0)
-            || !(0..g.regions().slots.len()).any(|s| offer.takes(g, (pcx.prog, &ch), s))
-        {
+        let full = super::late::spare(pcx.prog, rows, at) == Some(0);
+        // The payload is not at hand here: the list itself, which is taken from the frame, reads it.
+        if !full && link == AMPLIFY_LINK && made_with(rows.rows(), &ev).is_some() {
+            continue;
+        }
+        let mine = entering(g, (pcx.prog, &ch), (rows.rows(), &[]), i - 1);
+        let mut offer = Offer::new(link, super::create_owner(&ev), mine);
+        rows.rows().iter().for_each(|r| offer.staged(r));
+        if full || !(0..g.regions().slots.len()).any(|s| offer.takes(g, (pcx.prog, &ch), s)) {
             settle(rows, i - 1, (0, 0));
             i -= usize::from(link == AMPLIFY_LINK);
         }
