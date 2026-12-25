@@ -45,6 +45,9 @@ group! {
     /// Taps to help that can pay nothing of the total are weighed beside sources of different colours,
     /// so that the payment stops with such a source not offered (wrong, CR 601.2g, 605.3a).
     JudgeIdleHelpWeighed,
+    /// The search for the first way to pay a cast takes all the steps there are, so that the second way
+    /// is not looked for and the cast is hidden (wrong, CR 601.2b, 601.2g).
+    ListingJudgeFirstWayTakesAll,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -61,6 +64,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeColoursInOneQuestion, "judge-colours-in-one-question"),
     (M::JudgeColoursGivenUpUncounted, "judge-colours-given-up-uncounted"),
     (M::JudgeIdleHelpWeighed, "judge-idle-help-weighed"),
+    (M::ListingJudgeFirstWayTakesAll, "listing-judge-first-way-takes-all"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -139,6 +143,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::ListingJudgeFirstWayTakesAll,
+        &["601.2g"],
+        &["a-spell-stays-castable-by-its-second-price-when-the-search-for-the-first-one-runs-out"],
+    ),
+    (
         M::JudgeIdleHelpWeighed,
         &["601.2g"],
         &["sources-of-different-colours-pay-beside-artifacts-whose-improvise-has-nothing-to-pay"],
@@ -169,4 +178,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeColoursInOneQuestion, "gx-core::control::activate::question"),
     (M::JudgeColoursGivenUpUncounted, "gx-core::control::activate::question"),
     (M::JudgeIdleHelpWeighed, "gx-core::control::question"),
+    (M::ListingJudgeFirstWayTakesAll, "gx-core::control::question::listing"),
 ];

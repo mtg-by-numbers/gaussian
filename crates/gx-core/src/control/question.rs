@@ -1311,7 +1311,10 @@ impl Asked {
             }
             *plan = Plan::NONE;
             said = then.answer(c, plan);
-            spent = spent.saturating_add(plan.nodes.saturating_mul(then.n as u32));
+            // Of a later question that ran out, only what the first one took is told: `Purse::says`.
+            if said != Answer::Unknown(Why::Budget) {
+                spent = spent.saturating_add(plan.nodes.saturating_mul(then.n as u32));
+            }
             by = to;
         }
         plan.nodes = spent / (self.n as u32).max(1);

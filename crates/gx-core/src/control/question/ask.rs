@@ -314,6 +314,7 @@ pub(in crate::control) fn cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     };
     // A spell with `{X}` is asked about at that total only.
     let said = (0..if at.is_some() { 1 } else { 2 }).any(|way| {
+        purse.another_way();
         let a = super::listed::cast(cx, seat, ((slot, face), way), board.moved());
         yes(a.map(|a| at.map_or(a, |t| a.at_total(*t))), &mut purse)
     });
