@@ -183,3 +183,51 @@ fn another_seat_is_not_shown_the_cards() {
         assert!(slots.iter().all(|n| *n == Named::Unlisted), "{slots:?}");
     }
 }
+
+/// A search of library, hand and graveyard offers cards of all three zones in one `LIBRARY`
+/// choice (CR 701.23a): the library card is named by card, the hand and graveyard cards are
+/// listed objects, all three encode distinctly, the kit passes, and no other seat learns the
+/// hand or library card.
+#[test]
+fn same_card_in_library_hand_and_graveyard_encodes_distinctly_and_hides_from_others() {
+    let mut w = World::new();
+    let put_in = |w: &mut World, slot: u32, z: u8| {
+        let dest = pack_dest(z, Pos::Bottom);
+        w.apply(&Event::zone_move(0, slot, dest, Cause::Create).with_b(305 | 1u32 << 24));
+    };
+    put_in(&mut w, 10, zone::library(1));
+    put_in(&mut w, 11, zone::hand(1));
+    put_in(&mut w, 12, zone::graveyard(1));
+    w.look(10, 1);
+    let at = w.pose();
+    let codes = [
+        code(class::CHOOSE, 10),
+        code(class::CHOOSE, 11),
+        code(class::CHOOSE, 12),
+    ];
+    let d = pick(at, 1, 3);
+    let p = Pending::of(&d, &codes);
+    let r = rows(&mut w, 1, &p);
+    assert_ne!(r[0], r[1], "library and hand copy share a row");
+    assert_ne!(r[0], r[2], "library and graveyard copy share a row");
+    assert_ne!(r[1], r[2], "hand and graveyard copy share a row");
+    // Library card is Named::Card (kind 4); hand and graveyard cards are Named::Object (kind 1).
+    assert_eq!((r[0][1], r[0][2]), (4, 305));
+    assert_eq!(r[1][1], 2);
+    assert_eq!(r[2][1], 2);
+    let rep = kit::check_seat(
+        &Rows1,
+        &mut *w.g,
+        None::<&mut kit::Chars<'_, St, Dv>>,
+        Some(&p),
+        3,
+    );
+    assert!(rep.is_ok(), "{rep:?}");
+    // Other seats see the graveyard card only, never the library or hand copy.
+    for seat in [0u8, 2, 3] {
+        let v = w.view(seat);
+        let seen_305: Vec<_> = v.objects().filter(|o| o.card == 305).collect();
+        assert_eq!(seen_305.len(), 1, "seat {seat} sees only graveyard copy");
+        assert!(v.options(&p).is_err());
+    }
+}

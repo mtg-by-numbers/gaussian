@@ -33,7 +33,7 @@ fn search(also: &str, either: bool, choices: &[String]) -> String {
 /// `if you search your library this way, shuffle`, of the search `r`.
 fn shuffle_if_searched(r: u32) -> String {
     format!(
-        r#"{{"kind":"If","args":{{"condition":{{"kind":"Searched","args":{r}}},"then":{{"instructions":[{{"kind":"Effect","args":{{"result":9,"operation":{{"kind":"Shuffle","args":{{"players":{{"One":{YOU}}}}}}}}}}}]}},"otherwise":{{"instructions":[]}}}}}}"#
+        r#"{{"kind":"If","args":{{"condition":{{"kind":"Searched","args":{r}}},"then":{{"instructions":[{{"kind":"Effect","args":{{"result":9,"operation":{{"kind":"Shuffle","args":{{"players":{{"kind":"One","args":{YOU}}}}}}}}}}}]}},"otherwise":{{"instructions":[]}}}}}}"#
     )
 }
 

@@ -9,11 +9,10 @@ format commander
 tag decision oracle
 def "Stand-in Quest" oracle 539583f4-21c8-4b61-a2c5-f612fadc3ffa
 def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
-def "Ember Drake" creature 4/4 subtype Dragon
+def "Ember Drake" oracle 0bf1f2c1-2148-4302-a6e7-d509a005a85f
 
 [setup]
-card p1 battlefield "Stand-in Quest" as @quest
-counter @quest quest 5
+card p1 battlefield "Stand-in Quest" as @quest counter quest 5
 card p1 hand "Red Peak" as @peak
 card p1 hand "Ember Drake" as @held
 card p1 library "Ember Drake" as @deep

@@ -54,7 +54,8 @@ p3 choose @deep
 decision p1 priority main1
 zone @deep hand
 count p3 hand 1
-known @deep p1
+not-known @deep p1
 zone @worn graveyard
+events Reveal 1
 events Shuffle 1
 tape-empty

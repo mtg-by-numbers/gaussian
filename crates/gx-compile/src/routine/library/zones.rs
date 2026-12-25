@@ -111,7 +111,14 @@ pub(super) fn search(z: &SearchZones, c: &mut Compiled, t: &mut Text<'_>) -> Res
     } else {
         LIBRARY
     };
-    t.lines.push(format!("LOAD r{k}, #{most}"));
+    // Wrong compile (rule-wide scenario mutant `SearchMustFind`, CR 701.23b): a match has to be found.
+    let min = if crate::toggle::on("search-must-find") {
+        1u16 << 8
+    } else {
+        0
+    };
+    t.lines
+        .push(format!("LOAD r{k}, #{}", u16::from(most) | min));
     if n > 1 {
         t.lines.push(format!("SET_OP s{n}, s{n}, #0"));
     }
@@ -164,8 +171,15 @@ fn ask(
     t.lines[skip] = format!("JUMP #{end}");
     // Wrong compile (scenario mutant, CR 701.24a): only a card found in the library counts.
     if crate::toggle::on("search-shuffles-only-on-library-find") {
+        let (o, hit) = (t.reg()?, t.reg()?);
         let f = filter_ref_regs(c, &Filter::Zone(Zone::Library), t)?;
-        t.lines.push(format!("COUNT_SET r{asked}, s0, {f}"));
+        t.lines.push(format!("LOAD r{asked}, #0"));
+        let head = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!("TEST r{hit}, {f}, r{o}"));
+        t.lines.push(format!("ADD r{asked}, r{asked}, r{hit}"));
+        t.lines.push(format!("NEXT #{head}"));
+        t.lines[head] = format!("FOR_EACH_IN r{o}, s0, #{}", t.pc());
     }
     t.library_asked = Some(Some(asked));
     Ok(())

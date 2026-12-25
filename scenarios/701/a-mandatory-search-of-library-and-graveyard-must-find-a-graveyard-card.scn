@@ -1,0 +1,64 @@
+# A real sorcery (Oracle id b184d12d-41d8-4a74-99b1-8c7fced212f8) searches library for a basic land and then
+# searches library and graveyard together for a named card. Because the graveyard is public and must be
+# searched, a match there prevents finding nothing, while library and graveyard copies are offered together.
+scenario a-mandatory-search-of-library-and-graveyard-must-find-a-graveyard-card
+cites 701.23a 701.24a
+source cr-rule 701.23a
+seats 4
+format commander
+tag decision oracle
+def "Stand-in Call" oracle b184d12d-41d8-4a74-99b1-8c7fced212f8
+def "Stand-in Mage" oracle 5e2aff26-c9f0-4e4b-bc5e-b2cb46e04293
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape shuffle p1 3 2 1
+card p1 hand "Stand-in Call" as @call
+card p1 graveyard "Stand-in Mage" as @yard
+card p1 library "Stand-in Wood" as @land
+card p1 library "Stand-in Mage" as @deep
+card p1 library "Filler Card" as @other
+card p1 library "Filler Card" x 1
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {3}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @call
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @land
+offered choose done
+
+[actions]
+p1 choose @land
+
+[expect]
+decision p1 choose
+offered choose @yard
+offered choose @deep
+not-offered choose @other
+not-offered choose done
+known @other p1
+not-known @other p2
+
+[actions]
+p1 choose @yard
+
+[expect]
+decision p1 priority main1
+zone @land battlefield
+tapped @land
+zone @yard hand
+zone @deep library
+events Reveal 1
+events Shuffle 1
+tape-empty

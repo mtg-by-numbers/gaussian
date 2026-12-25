@@ -13,10 +13,9 @@ source cr-rule 701.23a
 seats 4
 format commander
 def \"Card S\" oracle 60043b87-6008-4cfa-9d8f-6ee6e3f70766
-def \"Brass Idol\" artifact cost {1}
+def \"Brass Idol\" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
 
 [setup]
-tape shuffle p1 4 3 2 1
 card p1 hand \"Card S\" as @spell
 card p1 graveyard \"Brass Idol\"
 card p1 graveyard \"Brass Idol\"
@@ -49,7 +48,6 @@ def \"Card G\" oracle f2ce9e55-07c0-4f36-a59e-127693fc0f62
 def \"Card C\" oracle a54fb3de-0581-461e-be33-dc4f4d16a33e
 
 [setup]
-tape shuffle p1 4 3 2 1
 card p1 hand \"Card S\" as @spell
 card p1 hand \"Card G\"
 card p1 graveyard \"Card G\"
@@ -74,7 +72,7 @@ p4 pass
 /// The game at its first question; `None` with no card data in this checkout.
 fn at_question(text: &str) -> Option<CoreEngine> {
     let sc = dsl::parse(text).expect("the scenario parses");
-    let mut e = CoreEngine::new();
+    let mut e = CoreEngine::with_rng_fallback(7);
     match e.setup(&sc) {
         Err(Lined {
             item: Refusal::NotImpl(m),
@@ -147,7 +145,7 @@ fn a_save_changes_nothing(text: &str, ways: &[&[u16]]) {
 #[test]
 fn a_game_saved_in_a_search_of_two_zones_plays_on() {
     // The library or not, then a card; after "yes" a third match and "done" too.
-    a_save_changes_nothing(ONE, &[&[0, 0], &[0, 1], &[0, 2], &[0, 3], &[1, 0], &[1, 1]]);
+    a_save_changes_nothing(ONE, &[&[0, 0], &[0, 1], &[1, 0], &[1, 1], &[1, 2], &[1, 3]]);
 }
 
 #[test]
@@ -155,6 +153,125 @@ fn a_game_saved_between_two_finds_plays_on() {
     // "You may", the library or not, a card of each name.
     a_save_changes_nothing(
         TWO,
-        &[&[0, 0, 0, 0], &[0, 0, 0, 1], &[0, 0, 1, 0], &[0, 1, 0]],
+        &[
+            &[0],
+            &[1, 0, 0],
+            &[1, 0, 2],
+            &[1, 1, 0, 0],
+            &[1, 1, 0, 1],
+            &[1, 1, 2, 0],
+        ],
     );
+}
+
+/// Asserts that `hidden_slots` are zeroed in slots and cleared in every Choose and Resolve set
+/// of `g` when redacted by `gx-blob::redact` for seats 1..4 (CR 400.2, 701.23a, 701.23e).
+fn assert_redacted_hidden(g: &mut Game<n4::Store>, hidden_slots: &[usize]) {
+    use gx_blob::redact::redact;
+
+    let mut raw = vec![0u8; n4::Store::MAX_BYTES];
+    let end = g.g.encode(&mut raw).expect("encode");
+    let mut out = vec![0u8; end];
+    for seat in 1u8..4 {
+        let n = redact(&n4::Store::BLOB, &raw[..end], seat, &mut out).expect("redact");
+        assert_eq!(n, end);
+        let mut dec = Box::new(n4::Store::EMPTY);
+        dec.decode(&out[..n]).expect("decode redacted");
+        let r = dec.regions();
+        for &si in hidden_slots {
+            assert_eq!(r.slots[si].card, 0, "seat {seat} saw slot {si} card id");
+            assert_eq!(
+                r.slots[si].known & (1 << seat),
+                0,
+                "seat {seat} saw slot {si} known bit"
+            );
+        }
+        assert_frames_clear(r.frames, r.control, r.slots.len(), hidden_slots, seat);
+    }
+}
+
+fn assert_frames_clear(
+    frames: &[u8],
+    ctl: &gx_state::store::d04_control_stack::Control,
+    nslots: usize,
+    hidden_slots: &[usize],
+    seat: u8,
+) {
+    use gx_state::event::emit::{frame, set_tail};
+    use gx_state::store::d04_control_stack::{FrameChoose, FrameResolve};
+
+    let mut at = usize::from(ctl.top);
+    let (sbytes, cbytes) = (nslots / 8, nslots.div_ceil(8).next_multiple_of(8));
+    for _ in 0..ctl.depth {
+        let kind = frames[at + frame::KIND];
+        let below = u16::from_le_bytes([frames[at + frame::BELOW], frames[at + frame::BELOW + 1]]);
+        if kind == ctl::FrameKind::Choose as u8 {
+            let base = at + FrameChoose::SIZE;
+            for set in [base, base + cbytes] {
+                for &si in hidden_slots {
+                    assert_eq!(
+                        frames[set + si / 8] & (1 << (si % 8)),
+                        0,
+                        "seat {seat} Choose {si}"
+                    );
+                }
+            }
+        } else if kind == ctl::FrameKind::Resolve as u8 {
+            let t = at + FrameResolve::SIZE;
+            for j in 0..usize::from(frames[t + set_tail::K]) {
+                let base = t + set_tail::SETS + j * sbytes;
+                for &si in hidden_slots {
+                    assert_eq!(
+                        frames[base + si / 8] & (1 << (si % 8)),
+                        0,
+                        "seat {seat} Resolve {j} {si}"
+                    );
+                }
+            }
+        }
+        if below == frame::NONE_BELOW {
+            break;
+        }
+        at = usize::from(below);
+    }
+}
+
+/// A card found in the hand or library stays hidden from every other seat in `gx-blob::redact`
+/// both while the pick list is open and between picks of a two-card search (CR 400.2, 701.23e).
+#[test]
+fn hidden_cards_stay_redacted_before_and_between_picks() {
+    for first_pick in [0u16, 2u16] {
+        let Some(mut e) = at_question(TWO) else {
+            return;
+        };
+        let g = four(&mut e);
+        let hidden: Vec<usize> = {
+            let r = g.g.regions();
+            let (h0, l0) = (gx_state::zone::hand(0), gx_state::zone::library(0));
+            r.slots
+                .iter()
+                .enumerate()
+                .filter(|(_, sl)| sl.card != 0 && (sl.zone == h0 || sl.zone == l0))
+                .map(|(i, _)| i)
+                .collect()
+        };
+        assert!(hidden.len() >= 2, "hand and library cards present");
+        for ans in [1u16, 1u16] {
+            let dec = g.pending().expect("step").expect("may");
+            g.control(|g, d, log, env| {
+                ctl::apply::<Full, Counts, n4::Store, ScenarioTape>(g, d, log, env, dec.tag, ans)
+            })
+            .expect("apply yes");
+        }
+        assert_redacted_hidden(g, &hidden);
+        let dec = g.pending().expect("step").expect("pick 1");
+        assert_eq!(dec.topic, ctl::Topic::Library);
+        g.control(|g, d, log, env| {
+            ctl::apply::<Full, Counts, n4::Store, ScenarioTape>(g, d, log, env, dec.tag, first_pick)
+        })
+        .expect("apply pick 1");
+        let dec2 = g.pending().expect("step").expect("pick 2");
+        assert_eq!(dec2.topic, ctl::Topic::Library);
+        assert_redacted_hidden(g, &hidden);
+    }
 }

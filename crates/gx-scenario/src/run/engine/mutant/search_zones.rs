@@ -4,6 +4,8 @@
 //! behind `toggle::on("name")` ([`toggle`] names them); the engine points are one-line wrong branches in
 //! `gx-core::control::choose::library` behind `gx_state::mutant::on("name")`, compiled in a debug build only.
 
+#![allow(clippy::enum_variant_names)]
+
 group! {
     SearchZones;
     /// "If you search your library this way" is always true (wrong, CR 701.24a, 608.2c).
@@ -22,6 +24,8 @@ group! {
     SearchShowsLibraryToAll,
     /// A library that is not searched is looked at (wrong, CR 401.2).
     SearchLooksThoughDeclined,
+    /// An optional multi-zone search runs without asking (wrong, CR 608.2d, 701.24a).
+    SearchMayForced,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -42,25 +46,54 @@ const NOTHING: &str = "a-search-of-a-library-and-a-graveyard-may-find-nothing";
 const FOUND: &str = "only-the-searcher-sees-the-library-of-a-search-of-two-zones";
 const HAND: &str = "a-search-of-a-hand-that-spares-the-library-may-find-nothing";
 const KINDS: &str = "a-search-of-three-zones-takes-one-card-of-each-of-two-names";
+const TARGET: &str = "a-target-player-searches-their-own-library-and-graveyard";
+const EMPTY: &str = "an-empty-library-can-be-searched-beside-a-graveyard";
+const NOMATCH: &str = "a-search-of-two-zones-with-no-match-shuffles-only-when-library-searched";
+const ALLTHREE: &str = "a-search-of-three-zones-offers-the-same-card-in-each-zone";
+const TRIGGERS: &str = "a-card-found-in-a-graveyard-triggers-entry-and-leaving";
+const CMDR: &str = "a-commander-in-a-graveyard-is-found-while-command-zone-is-unsearched";
+const MANDATORY: &str = "a-mandatory-search-of-library-and-graveyard-must-find-a-graveyard-card";
+const MAYDEC: &str = "declining-a-may-search-asks-nothing-more-and-shuffles-nothing";
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (M::SearchAlwaysShuffles, &["701.24a"], &[DECLINED]),
+    (
+        M::SearchAlwaysShuffles,
+        &["701.24a"],
+        &[DECLINED, NOMATCH, CMDR],
+    ),
     (
         M::SearchShufflesOnlyOnLibraryFind,
         &["701.24a", "701.23b"],
-        &[YARD, NOTHING],
+        &[YARD, NOTHING, EMPTY, NOMATCH, TRIGGERS],
     ),
-    (M::SearchGraveyardOnly, &["701.23a"], &[YARD, FOUND]),
+    (
+        M::SearchGraveyardOnly,
+        &["701.23a"],
+        &[YARD, TARGET, ALLTHREE, MANDATORY],
+    ),
     (M::SearchForcedToFind, &["701.23b"], &[NOTHING]),
     (
         M::SearchZonesWithoutHand,
         &["701.23a", "701.23b"],
-        &[HAND, KINDS],
+        &[HAND, KINDS, ALLTHREE],
     ),
-    (M::SearchGraveyardMayFail, &["701.24a"], &[DECLINED]),
-    (M::SearchShowsLibraryToAll, &["701.23a"], &[YARD, FOUND]),
-    (M::SearchLooksThoughDeclined, &["701.24a"], &[DECLINED]),
+    (
+        M::SearchGraveyardMayFail,
+        &["701.24a", "701.23a"],
+        &[DECLINED, CMDR, MANDATORY],
+    ),
+    (
+        M::SearchShowsLibraryToAll,
+        &["701.23a"],
+        &[YARD, FOUND, TARGET, ALLTHREE, MANDATORY],
+    ),
+    (
+        M::SearchLooksThoughDeclined,
+        &["701.24a"],
+        &[DECLINED, NOMATCH],
+    ),
+    (M::SearchMayForced, &["701.24a"], &[MAYDEC]),
 ];
 
 /// The module each mutation breaks.
@@ -94,6 +127,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::SearchLooksThoughDeclined,
         "gx-core::control::choose::library::zones",
     ),
+    (M::SearchMayForced, "gx-compile::routine::flow::may"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle` (`None` for an engine point).
@@ -105,6 +139,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::SearchForcedToFind => Some("search-forced-to-find"),
         M::SearchZonesWithoutHand => Some("search-zones-without-hand"),
         M::SearchGraveyardMayFail => Some("search-graveyard-may-fail"),
+        M::SearchMayForced => Some("search-may-forced"),
         M::SearchShowsLibraryToAll | M::SearchLooksThoughDeclined => None,
     }
 }

@@ -8,9 +8,9 @@ seats 4
 format commander
 tag decision oracle multiplayer
 def "Stand-in Seeker" oracle 60043b87-6008-4cfa-9d8f-6ee6e3f70766
-def "Brass Idol" artifact cost {1}
-def "Clay Idol" artifact cost {2}
-def "Iron Idol" artifact cost {3}
+def "Brass Idol" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Clay Idol" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Iron Idol" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
 
 [setup]
 tape shuffle p1 5 4 3 2 1
