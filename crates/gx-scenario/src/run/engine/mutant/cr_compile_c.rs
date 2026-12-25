@@ -381,6 +381,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-spell-keeps-its-targets-tapped-through-one-untap-step",
             "a-real-your-untap-lock-holds-for-the-activator-who-keeps-the-creature",
+            "a-real-damage-trigger-keeps-the-damaged-creature-tapped",
+            "a-real-spell-keeps-each-attacking-creature-tapped",
+            "a-real-blocker-keeps-the-creature-it-blocked-tapped",
         ],
     ),
     (

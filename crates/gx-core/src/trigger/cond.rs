@@ -557,6 +557,26 @@ fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> boo
         .is_some_and(|w| i16::from(w) == value)
 }
 
+/// Whether the other object of `e`'s pair passes `f` (CR 603.2): the blocker (`a`,
+/// value 1, for a "becomes blocked by" row) or the attacker (`b`, value 0) of a
+/// block (CR 509.3a, 509.3d), the source of damage for a row about its recipient.
+fn pair_other<G: EmitStore + ?Sized>(
+    (g, v, prog): (&mut G, &gx_view::derive::View<'_>, &dyn Program),
+    (f, cx, value): (&pf::Filter, &FilterCx, i16),
+    e: &Event,
+) -> bool {
+    if value == cond::PAIR_DAMAGE_SOURCE {
+        return super::dmgtrig::source_ok(g, v, prog, (f, cx), e);
+    }
+    // Engine points (CR 509.3a, 603.2): the test is skipped; or it reads
+    // the row's own creature.
+    let own = gx_state::mutant::on("block-pair-other-reads-own");
+    let other = if (value == 1) != own { e.a } else { e.b };
+    e.event_kind() == Some(K::DeclareBlocker)
+        && (gx_state::mutant::on("block-pair-other-ignored")
+            || obj_matches((g, v, prog), (other, f, cx), false))
+}
+
 /// Whether live object `obj` matches `f` under `cx` (with counters if requested).
 pub(super) fn obj_matches<G: EmitStore + ?Sized>(
     (g, v, prog): (&mut G, &gx_view::derive::View<'_>, &dyn Program),
@@ -679,18 +699,11 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 601.2a, 603.2, 108.3: the cast zone `CastCommitted` carries,
         // optional caster-ownership test, and optional negation.
         cond::EVENT_CAST_FROM => ev.is_some_and(|e| arms::event_cast_from(g, e, c, ctl)),
-        // CR 509.3a, 509.3d, 603.2: the creature of the block pair the row's
-        // own filter does not read: the blocker (`a` of the event, value 1, for a
-        // "becomes blocked by" row) or the attacker (`b`, value 0).
-        cond::BLOCK_PAIR_OTHER => ev.is_some_and(|e| {
-            // Engine points (CR 509.3a, 603.2): the test is skipped; or it reads
-            // the row's own creature.
-            let own = gx_state::mutant::on("block-pair-other-reads-own");
-            let other = if (c.value == 1) != own { e.a } else { e.b };
-            e.event_kind() == Some(K::DeclareBlocker)
-                && (gx_state::mutant::on("block-pair-other-ignored")
-                    || obj_matches((g, &v, prog), (other, &c.filter, &cx), false))
-        }),
+        // CR 509.3a, 509.3d, 603.2: the object of the pair the row's own filter
+        // does not read.
+        cond::BLOCK_PAIR_OTHER => {
+            ev.is_some_and(|e| pair_other((g, &v, prog), (&c.filter, &cx, c.value), e))
+        }
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
         cond::SUBJECT_COUNTERS => ev.is_some_and(|e| subject_counters(g, e, c)),

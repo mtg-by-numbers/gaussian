@@ -271,6 +271,18 @@ fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
     if let Some(old) = misread::fix(f) {
         return lower_face(&old);
     }
+    // Two cards whose text the data misreads, read back from the original (#3536).
+    if let Some(right) = misread::corrected(f) {
+        let since = crate::fields::mark();
+        let out = lower_face_as(&right)?;
+        crate::fields::read_rewritten(since, &f.card, &right.card);
+        return Ok(out);
+    }
+    lower_face_as(f)
+}
+
+/// [`lower_face`] of the data as it stands.
+fn lower_face_as(f: &FaceRec) -> Result<Face, Refusal> {
     let spoiled = misread::spoil(f);
     let f = spoiled.as_ref().unwrap_or(f);
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);

@@ -205,8 +205,12 @@ pub const CAST_X: u8 = 45;
 /// The other creature of the block pair the event names passes the filter
 /// (CR 509.3a, 509.3d, 603.2): "whenever this creature blocks or becomes
 /// blocked by a white creature". `value` 0 reads the attacker (the row's own
-/// creature blocked), 1 the blocker (the row's own creature was blocked).
+/// creature blocked), 1 the blocker (the row's own creature was blocked),
+/// [`PAIR_DAMAGE_SOURCE`] the source of the damage the row's own object was dealt.
 pub const BLOCK_PAIR_OTHER: u8 = 46;
+/// The [`BLOCK_PAIR_OTHER`] `value` of a damage row about its recipient: the
+/// other object of the pair is the source of the damage (CR 120.3, 603.2).
+pub const PAIR_DAMAGE_SOURCE: i16 = 2;
 /// At least `value` (by `cmp`) creatures passing the filter were declared as
 /// attacking the defending player of the `DeclareAttacker` event, a seat or the
 /// controller of a planeswalker (CR 508.1b, 508.3b; never a battle, never one

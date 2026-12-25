@@ -4,6 +4,10 @@
 //! reading fail (CR 110.4a, 603.2c, 608.2k). With the toggle off nothing is
 //! touched: the data reads both right.
 //!
+//! Two more cards are corrected always ([`corrected`]): the data gives "the other
+//! creature" of a damage trigger as "that creature", so nothing in it tells them
+//! from a card that says "that creature".
+//!
 //! | Text | Old reading |
 //! |---|---|
 //! | "one or more permanent cards are put into your graveyard" | cards you own, not tokens, of any card type |
@@ -21,6 +25,48 @@ use crate::ogram::FaceRec;
 pub const PERMANENT_CARDS: &str = "a3635b3f-839c-4fe5-83a5-7c70e8630184";
 /// The card whose "that card" is read as its source.
 pub const THAT_CARD: &str = "5144361a-0308-49b8-96e6-c948d4beae09";
+
+/// The Auras whose damage trigger acts on "the other creature": the one dealt
+/// damage by the enchanted creature, and never the enchanted creature itself.
+pub const OTHER_CREATURE: [&str; 2] = [
+    "a1ee715e-bab5-4edc-89ba-610cf71bb048",
+    "d2abfcd1-c00c-43fa-a9ca-a9577b3c8a60",
+];
+
+/// Takes the enchanted creature, the source of the damage, out of the recipients
+/// of a damage event: where it damages itself there is no other creature (CR
+/// 603.2, 608.2c).
+fn other_than_host(v: &mut Value) -> Option<()> {
+    let d = at(v, "Damage")?;
+    let host = at(d, "sources")?.clone();
+    if kind(&host) != Some("SameObject") {
+        return None;
+    }
+    let o = at(at(d, "recipients")?, "Objects")?;
+    let node = |k: &str, a| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), a),
+        ])
+    };
+    let was = std::mem::replace(o, Value::Null);
+    *o = node("AllOf", Value::Arr(vec![was, node("Not", host)]));
+    Some(())
+}
+
+/// The face with its misread text put right, for one of [`OTHER_CREATURE`];
+/// `None` for any other face.
+pub fn corrected(f: &FaceRec) -> Option<FaceRec> {
+    // Wrong lowering (scenario mutant `OtherCreatureAsThat`): the data as it is.
+    if !OTHER_CREATURE.contains(&f.oracle_id.as_str())
+        || crate::toggle::on("other-creature-as-that")
+    {
+        return None;
+    }
+    let mut card = f.card.clone();
+    let n = walk(at(&mut card, "abilities")?, other_than_host);
+    (n > 0).then(|| FaceRec { card, ..f.clone() })
+}
 
 /// Member `k` of object `v`.
 fn at<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut Value> {

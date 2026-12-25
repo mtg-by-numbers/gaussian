@@ -7,14 +7,15 @@
 
 mod agg;
 mod extra;
+mod filtered;
 mod yard_subtype;
 
 use extra::Extra;
 
 use super::trial;
 use crate::ce::part::{
-    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_HAND_HOST, COUNT_YARD,
-    COUNT_YARDS, Op, Part, layer, zone_bit,
+    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_YARD, COUNT_YARDS, Op,
+    Part, layer, zone_bit,
 };
 use crate::chars::{ChEntry, Walk, field, has_subtype, sig, sig_of};
 use crate::derive;
@@ -411,17 +412,7 @@ impl Walk<'_, '_> {
             return self.commander_count(ctl, p.arg);
         }
         if p.arg & COUNT_HAND != 0 {
-            // CR 301.5f, 303.4m: an Aura counts its host's controller's hand.
-            let ctl = if p.arg & COUNT_HAND_HOST == 0 {
-                Some(ctl)
-            } else {
-                self.host_controller(e)
-            };
-            let Some(ctl) = ctl else {
-                return 0;
-            };
-            let hand = zone::hand(usize::from(ctl));
-            return self.hand_cards(hand);
+            return self.hand_count(p.arg, ctl, e);
         }
         let types_any = p.arg as u16;
         let rel = ((p.arg >> 16) & 3) as u8;
@@ -495,7 +486,7 @@ impl Walk<'_, '_> {
             m if m & AGG_MANA_SYMBOLS_BIT != 0 => {
                 Some(self.agg_mana_symbols((m & 0x1F) as u8, arg, (p.ext, subtype), (rel, ctl), e))
             }
-            _ => None,
+            mode => self.filtered_count(mode, arg, (p.ext, subtype), (rel, ctl), e),
         }
     }
 

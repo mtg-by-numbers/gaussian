@@ -1,0 +1,51 @@
+# A real 2/2 first striker (Oracle id 5b2e1105-5af0-4f34-bfe9-15a2f6881edd)
+# destroys a creature it deals combat damage to: the trigger is written about
+# the source, and its body names the damaged creature (CR 603.2, 120.3). A 5/5
+# blocks it: 2 first-strike damage does not kill the 5/5, the trigger does,
+# before regular damage is dealt, so the first striker lives. A second one is
+# unblocked: 2 damage to the player is not damage to a creature, so exactly one
+# ability triggers.
+scenario a-real-first-strike-damage-trigger-destroys-the-creature-that-was-hit
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag combat damage trigger oracle
+def "Vale Striker" oracle 5b2e1105-5af0-4f34-bfe9-15a2f6881edd
+def "Old Beast" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Vale Striker" as @blocked
+card p1 battlefield "Vale Striker" as @free
+card p2 battlefield "Old Beast" as @beast
+card p1 library "Moss Bear" x 5
+card p2 library "Moss Bear" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @blocked p2
+p1 attack @free p2
+p1 pass
+p2 pass
+p2 block @beast @blocked
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+damage @beast 2
+events TriggerPend 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @beast graveyard
+zone @blocked battlefield
+zone @free battlefield
+life p2 18
+life p1 20
+events TriggerPend 1

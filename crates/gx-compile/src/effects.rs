@@ -605,7 +605,9 @@ fn early_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool
     let early = t.has_this_way_moves()
         && x_pump(x)?.is_some()
         && crate::layout::copy::one(x)?.is_none()
-        && format!("{:?}", x.changes).contains("Moved(");
+        && ["Moved(", "MovedWhere("]
+            .iter()
+            .any(|k| format!("{:?}", x.changes).contains(k));
     if early {
         emit_pump(x, c, t)?;
     }
@@ -693,8 +695,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         {
             one_object(x, s, (part, dur, doubles), c, t)?;
         }
-        Recipient::Objects(ObjSet::Moved(k)) if !doubles => {
-            live::moved_set(x, *k, part, dur, c, t)?;
+        // CR 608.2c, 611.2c: or the group an earlier instruction acted on.
+        Recipient::Objects(s @ (ObjSet::Moved(_) | ObjSet::Affected(_))) if !doubles => {
+            live::earlier_set(x, s, (part, dur), c, t)?;
         }
         // CR 611.2c, 111.1: the objects the last creation made, already in
         // `s0` (`routine::created`).

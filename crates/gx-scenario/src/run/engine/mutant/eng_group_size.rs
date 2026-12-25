@@ -11,12 +11,19 @@ group! {
     /// The run of a group of more than 32 starts at an entry that its word cannot name, so the
     /// ability is about other entries (wrong, CR 603.2c).
     LongRunStartsAnywhere,
+    /// Of the triggers that wait on the stack only the first keeps what a member that leaves last
+    /// looked like (wrong, CR 603.2c, 608.2h).
+    LeavingMemberToldToOneTrigger,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::GroupKeepsThirtyTwo, "group-keeps-thirty-two"),
     (M::LongRunStartsAnywhere, "long-run-starts-anywhere"),
+    (
+        M::LeavingMemberToldToOneTrigger,
+        "leaving-member-told-to-one-trigger",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -39,10 +46,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2c"],
         &["two-watchers-of-thirty-three-entering-creatures-each-give-every-one-a-counter"],
     ),
+    (
+        M::LeavingMemberToldToOneTrigger,
+        &["603.2c", "608.2h"],
+        &[
+            "two-watchers-of-thirty-three-creatures-that-leave-while-both-wait-are-each-about-all-of-them",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::GroupKeepsThirtyTwo, "gx-core::trigger::group"),
     (M::LongRunStartsAnywhere, "gx-state::event::emit::cast"),
+    (M::LeavingMemberToldToOneTrigger, "gx-core::act::lki"),
 ];

@@ -1,7 +1,7 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/build:card_data.bzl", "CENSUS_FILES", "ORACLE")
 load("//tools/build:opt.bzl", "TEST_OPT")
-load("//tools/build:tests.bzl", "gx_tests")
+load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 load("//tools/gen:gen.bzl", "gx_mutant_groups")
 
 # The wrapper program, read by `gx-bench`'s `real_program_defaults` test.
@@ -112,6 +112,17 @@ rust_binary(
         "//crates/gx-alloc:gx_alloc",
         "//crates/gx-oracle:gx_oracle",
     ],
+)
+
+# The `#[cfg(test)]` tests inside src/: `gx_tests` declares targets for `tests/*.rs` only.
+# Some run scenarios of the corpus and real cards, so they read what `gx_ledger` reads.
+gx_unit_test(
+    name = "unit",
+    crate = ":gx_scenario",
+    tags = ["card-data"],
+    data = LEDGER_DATA + ORACLE_DATA,
+    rustc_flags = TEST_OPT,
+    env = dict(ORACLE_ENV, RUST_TEST_THREADS = "2"),
 )
 
 # The tests/*.rs files, bundled into a few rust_tests (tools/build/tests.bzl).
