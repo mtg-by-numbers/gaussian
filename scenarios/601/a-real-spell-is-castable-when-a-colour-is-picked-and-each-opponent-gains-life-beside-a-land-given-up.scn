@@ -1,0 +1,37 @@
+# A real land (Oracle id d33c3fbb-8306-4c2d-b0dd-88f12639da94) adds {R} or {G}, and each opponent gains 1
+# life. Another (Oracle id e0c3c87b-83e3-4cff-b05f-78a192e2bba4) is given up for {G}{U}. A real {R}{G}
+# creature (Oracle id 333555d6-3fcc-4021-ab60-afc36d723877) needs {R} from the first and {G} from the
+# other. The life takes nothing from the mana, so the spell is offered, and paid; {U} is left (CR 601.2g,
+# 605.3a, 605.3b).
+scenario a-real-spell-is-castable-when-a-colour-is-picked-and-each-opponent-gains-life-beside-a-land-given-up
+cites 601.2g 605.3b
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Orchard" oracle d33c3fbb-8306-4c2d-b0dd-88f12639da94
+def "Stand-in Trench" oracle e0c3c87b-83e3-4cff-b05f-78a192e2bba4
+def "Stand-in Cat" oracle 333555d6-3fcc-4021-ab60-afc36d723877
+
+[setup]
+card p1 battlefield "Stand-in Orchard" as @orchard
+card p1 battlefield "Stand-in Trench" as @trench
+card p1 hand "Stand-in Cat" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+p1 activate @trench ability 1
+p1 activate @orchard ability 1
+
+[expect]
+zone @h0 stack
+zone @trench graveyard
+life p2 21
+pool p1 1

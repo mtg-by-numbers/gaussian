@@ -209,6 +209,12 @@ pub struct Asked {
     pub(super) moves: bool,
     /// Damage or a loss of life by a mana ability could give life, but it is not known to now.
     pub(super) vague: bool,
+    /// An ability could give a player life besides its mana: what reads life is in doubt.
+    pub(super) heals: bool,
+    /// That player could be the one who pays, and how much comes is not told ([`Self::could_heal`]).
+    pub(super) grows: bool,
+    /// A mana ability that cannot be activated now costs life, and maybe more.
+    pub(super) bled: bool,
     /// Asked before any mana ability is under way: nothing else is still to happen.
     fresh: bool,
     /// Whether the play's own cost could tap its source, which it gives up after that, and the question
@@ -363,6 +369,9 @@ impl Asked {
             dry: false,
             moves: false,
             vague: false,
+            heals: false,
+            grows: false,
+            bled: false,
             fresh: false,
             beside: false,
             in_hand: true,
@@ -1658,6 +1667,9 @@ impl Asked {
             said != Answer::Unknown(Why::Apart) || help_left_apart(),
             "a use was added after the sort"
         );
+        if said == Answer::No && self.could_heal(c.life) {
+            return Answer::Unknown(Why::More);
+        }
         if said == Answer::Yes || self.due == 0 && q.uses.iter().all(|u| u.gives == 0) {
             return said;
         }

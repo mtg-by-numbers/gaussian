@@ -1,0 +1,45 @@
+# A spell costs {W}{B}, at 1 life. One source adds white or black, one adds white and gives its player 3
+# life, and one costs 2 life for black. Once the second is tapped there are 4 life, and 2 of them can be
+# paid (CR 119.3, 119.4). White of the first source can still be finished with black of the last (CR
+# 601.2g, 605.3a), so both colours are listed. 2 life are left, and one white mana.
+scenario a-colour-stays-listed-while-a-mana-ability-that-gives-life-can-give-what-another-costs
+cites 601.2g 605.3a 119.4
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana life
+def "Twin Glass" artifact activated {T} "CHOOSE_VALUE r0, #258, ctx.controller; EQ r1, r0, #0; JUMP_IF_NOT r1, #5; ADD_MANA ctx.controller, k0; JUMP #8; EQ r1, r0, #1; JUMP_IF_NOT r1, #8; ADD_MANA ctx.controller, k1; RET" adds {W} adds {B}
+def "Kind Bell" artifact activated {T} "ADD_MANA ctx.controller, k0; GAIN_LIFE ctx.controller, #3; RET" adds {W}
+def "Blood Coin" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost pay life 2
+def "The Spell" sorcery cost {W}{B} does "RET"
+
+[setup]
+life p1 1
+card p1 battlefield "Twin Glass" as @glass
+card p1 battlefield "Kind Bell" as @bell
+card p1 battlefield "Blood Coin" as @coin
+card p1 hand "The Spell" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 activate @glass ability 0
+
+[expect]
+decision p1 choose
+offered amount 0
+offered amount 1
+
+[actions]
+p1 choose 0
+p1 activate @bell ability 0
+p1 activate @coin ability 0
+
+[expect]
+decision p1 priority
+zone @spell stack
+life p1 2
+pool p1 1

@@ -22,7 +22,21 @@ impl Asked {
     /// Whether life comes from an ability, or could once an effect on it leaves: while the cost of
     /// another is in hand, no no is certain then (CR 119.4, 120.3f).
     pub(super) fn life_comes(&self) -> bool {
-        self.vague || self.gives()
+        self.vague || self.grows || self.gives()
+    }
+
+    /// Whether life that a mana ability gives besides its mana could pay for something: an ability, the
+    /// play itself, or the `paid` asked about (CR 119.3, 119.4). Else a no stands without it.
+    pub(super) fn could_heal(&self, paid: u32) -> bool {
+        let costs = || {
+            self.uses
+                .iter()
+                .take(self.n)
+                .any(|u| u.life != 0 || u.hurts != 0)
+        };
+        // Engine point (wrong): it could always pay for something.
+        let always = gx_state::mutant::on("judge-healing-in-doubt");
+        self.grows && (always || paid != 0 || self.owes || self.bled || costs())
     }
 
     /// Takes it that no ability leaves its player with more life.

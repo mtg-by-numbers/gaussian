@@ -275,8 +275,8 @@ pub(super) fn in_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if ab.effect.ops.iter().any(hurts) && gains(cx, (who.0, who.1), ab) != Some(0) {
         hand.helps = true;
     }
-    // A counter it puts on its source could help another ability.
-    hand.helps |= after::puts(ab);
+    // Or a counter it puts on its source could help another ability.
+    hand.helps |= after::puts(ab) || after::heals(ab) == Some(true);
     hand
 }
 
@@ -469,7 +469,7 @@ pub(in crate::control) fn life_replaced<
         EventKind::GainLife,
     ];
     let life = |u: &Use| u.life != 0 || u.hurts != 0 || u.gives != 0;
-    a.facts().uses.iter().any(life) && kinds.into_iter().any(|k| tap::watched(cx, k))
+    (a.heals || a.facts().uses.iter().any(life)) && kinds.into_iter().any(|k| tap::watched(cx, k))
 }
 
 /// The mana abilities of `seat`; `true` when one counts the board and none gives life. With `reads` those are read
@@ -583,6 +583,7 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if !try_ready(cx, seat, slot, ab, true)? {
         waits(cx, (seat, slot), ab, a)?;
+        a.bled |= ab.costs.iter().any(|l| l.kind == leg::LIFE);
         // What the payment could still make payable. `finish` knows whether anything fills the
         // graveyard; energy comes from no mana ability the question holds.
         let evidence = |l: &Leg| l.kind == spell_legs::COLLECT_EVIDENCE;
@@ -841,6 +842,10 @@ fn uses_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a.left |= left::COSTS_MANA;
         return Ok(());
     };
+    if let Some(own) = after::heals(ab) {
+        a.heals = true;
+        a.grows |= own;
+    }
     let gives = if hurts == 0 {
         Some(0)
     } else {
@@ -1181,12 +1186,8 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             None if op.is(Opcode::AddMana) => return Ok(None),
             None => match lost(op, ab.effect.consts) {
                 Some(n) => hurts = hurts.saturating_add(n),
-                None => {
-                    let prog = cx.env.derive.prog;
-                    if !*only.get_or_insert_with(|| after::only(prog, ab)) {
-                        return Ok(None);
-                    }
-                }
+                None if *only.get_or_insert_with(|| besides(cx, ab)) => {}
+                None => return Ok(None),
             },
         }
     }
@@ -1201,6 +1202,17 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // One that adds none of any type is a whole answer too (CR 106.5).
     let none = adds && hurts == 0 && cells.iter().all(|&c| unit::count(c) == 0);
     Ok(yielded(cells, none).map(|add| (add, hurts)))
+}
+
+/// Whether what `ab` does besides its mana is known, and takes nothing from it ([`after::only`]). What
+/// comes in place of a gain of life is not known (CR 614.1a).
+#[cold]
+fn besides<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+) -> bool {
+    after::only(cx.env.derive.prog, ab)
+        && !(after::heals(ab).is_some() && tap::watched(cx, EventKind::GainLife))
 }
 
 /// The mana `cells` holds: two words, and a third type as units of that type alone; `None` for more,

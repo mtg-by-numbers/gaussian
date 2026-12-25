@@ -1300,6 +1300,13 @@ before the activation. The rules also allow the activation first and that mana a
 window (CR 605.3a), which differs only when that mana gives up the ability's own source (CR
 113.7a): where another ability can, the question is noted (`left::FED`).
 
+Life a mana ability gives besides its mana takes nothing from that mana (CR 605.3b), so the ability is
+in the question for the mana it adds, with no life counted (`activate::question::after::heals`). A yes
+stands without the life. Where the player who activates it could be the one who gains, and some cost takes
+life (an ability's, also one off for want of it, the play's own, or a symbol's), a no is not sure (CR 119.3,
+119.4; `Asked::could_heal`). Life for each opponent in turn leaves a no as it is. While an effect watches a gain of
+life (CR 614.1a) such an ability is left out, as one that is not read.
+
 Damage a mana ability deals and life it loses besides are not counted by the judge. As a rule they never
 help, so a no stands: lifelink gives back what the damage took. They help where damage of a lifelink
 source takes no life of its player (infect, another recipient or a redirect, CR 120.3b, 614.9), or an

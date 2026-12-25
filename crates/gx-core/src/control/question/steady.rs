@@ -59,7 +59,7 @@ pub(in crate::control) mod by {
 /// What the ways to pay `a` could do ([`pays_alone`]).
 fn does(a: &Asked) -> u8 {
     let uses = || a.uses.iter().take(a.n);
-    let life = a.due != 0 || uses().any(|u| u.life != 0 || u.hurts != 0 || u.gives != 0);
+    let life = a.due != 0 || a.heals || uses().any(|u| u.life != 0 || u.hurts != 0 || u.gives != 0);
     // Damage to a player can be dealt in the form of counters (CR 120.3b).
     let hurts = uses().any(|u| u.hurts != 0);
     let goes = leaves(a);
