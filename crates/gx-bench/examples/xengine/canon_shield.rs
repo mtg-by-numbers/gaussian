@@ -23,7 +23,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::{ReplEntry, Shield};
 use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
-use gx_view::repl_index::{self, NIL, flags, routine};
+use gx_view::repl_index::{self, Bits, NIL, ReplIndex, flags, routine};
 
 use super::{Cand, CanonSession};
 
@@ -96,6 +96,57 @@ struct Board {
     effects: Vec<ReplEntry>,
 }
 
+/// A row of the batch, whether the shields apply to it, and the other effects that do.
+type Read<'r> = (&'r Event, bool, Vec<ReplEntry>);
+
+/// The shields and the other effects on the rows of `sets`, and what applies to each row. `known` goes
+/// where an effect is there that the plan doesn't know.
+fn sort_effects<'r>(
+    idx: &ReplIndex<'_>,
+    stored: &[Shield],
+    sets: &[(&'r Event, Bits)],
+    known: &mut bool,
+) -> (Vec<ReplEntry>, Vec<ReplEntry>, Vec<Read<'r>>) {
+    let amount = |e: &ReplEntry| {
+        let form = routine::form(e.routine);
+        let row = stored
+            .get(usize::from(e.shield))
+            .filter(|_| e.shield != NIL);
+        row.filter(|_| matches!(form, routine::SHIELD | routine::SHIELD_GAIN))
+            .map(|s| s.remaining)
+    };
+    let mut shields: Vec<ReplEntry> = Vec::new();
+    let mut others: Vec<ReplEntry> = Vec::new();
+    let mut read = Vec::new();
+    for (r, set) in sets {
+        let (mut own, mut rest, mut m) = (Vec::new(), Vec::new(), *set);
+        while let Some(i) = repl_index::first(&m) {
+            repl_index::remove(&mut m, i);
+            let e = idx.entry(i);
+            match amount(&e) {
+                Some(left) if left != SHIELD_ALL => own.push(e),
+                left => {
+                    let all = routine::form(e.routine) == routine::PREVENT
+                        && routine::arg(e.routine) == routine::ALL;
+                    *known &= (left.is_some() || all) && e.flags() & flags::OPTIONAL == 0;
+                    rest.push(e);
+                }
+            }
+        }
+        *known &= own.is_empty() || shields.is_empty() || own == shields;
+        if shields.is_empty() {
+            shields.clone_from(&own);
+        }
+        for e in &rest {
+            if !others.contains(e) {
+                others.push(*e);
+            }
+        }
+        read.push((*r, !own.is_empty(), rest));
+    }
+    (shields, others, read)
+}
+
 impl<P: Program> CanonSession<'_, P> {
     /// The native index answering a contested shield's split (CR 615.7);
     /// `None` when `codes` is none, `Some(None)` once the game stopped.
@@ -156,9 +207,47 @@ impl<P: Program> CanonSession<'_, P> {
         rows: &[Event],
         cursor: usize,
     ) -> Option<Board> {
-        let to = affected(&rows[cursor]);
         let mut known = !self.protection_first(f);
-        // (row, its candidate effects) of each row the batch still deals.
+        let sets = self.shield_sets(f, rows, cursor)?;
+        let lone = split_entry(codes);
+        let idx = repl_index::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).ok()?;
+        let stored = EmitStore::regions(self.g).shields;
+        let (mut shields, mut others, mut read) = sort_effects(&idx, stored, &sets, &mut known);
+        if !known {
+            // One shield's split alone is asked as before.
+            shields = vec![idx.entry(usize::from(lone?))];
+            others.clear();
+            for r in &mut read {
+                (r.1, r.2) = (true, Vec::new());
+            }
+        }
+        let pools = shields.iter().enumerate().map(|(k, e)| Pool {
+            left: stored
+                .get(usize::from(e.shield))
+                .map_or(0, |s| u32::from(s.remaining))
+                .saturating_sub(used(rows, e.shield)),
+            kind: (0..k).find(|&j| kin(stored, &shields[j], e)).unwrap_or(k),
+        });
+        let mut b = Board {
+            hits: Vec::new(),
+            sources: Vec::new(),
+            pools: pools.collect(),
+            effects: shields,
+        };
+        self.shield_hits(&mut b, read, &others)?;
+        b.effects.append(&mut others);
+        Some(b)
+    }
+
+    /// Each row the batch still deals to the cursor row's player or permanent, with its candidate
+    /// effects.
+    fn shield_sets<'r>(
+        &mut self,
+        f: FrameRef,
+        rows: &'r [Event],
+        cursor: usize,
+    ) -> Option<Vec<(&'r Event, Bits)>> {
+        let to = affected(&rows[cursor]);
         let mut sets = Vec::new();
         for (i, r) in rows.iter().enumerate().skip(cursor) {
             if !meets(r, to) || r.c() == 0 {
@@ -181,67 +270,17 @@ impl<P: Program> CanonSession<'_, P> {
             };
             sets.push((r, set));
         }
-        let lone = split_entry(codes);
-        let idx = repl_index::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).ok()?;
-        let stored = EmitStore::regions(self.g).shields;
-        let amount = |e: &ReplEntry| {
-            let form = routine::form(e.routine);
-            let row = stored
-                .get(usize::from(e.shield))
-                .filter(|_| e.shield != NIL);
-            row.filter(|_| matches!(form, routine::SHIELD | routine::SHIELD_GAIN))
-                .map(|s| s.remaining)
-        };
-        let mut shields: Vec<ReplEntry> = Vec::new();
-        let mut others: Vec<ReplEntry> = Vec::new();
-        let mut read = Vec::new();
-        for (r, set) in &sets {
-            let (mut own, mut rest, mut m) = (Vec::new(), Vec::new(), *set);
-            while let Some(i) = repl_index::first(&m) {
-                repl_index::remove(&mut m, i);
-                let e = idx.entry(i);
-                match amount(&e) {
-                    Some(left) if left != SHIELD_ALL => own.push(e),
-                    left => {
-                        let all = routine::form(e.routine) == routine::PREVENT
-                            && routine::arg(e.routine) == routine::ALL;
-                        known &= (left.is_some() || all) && e.flags() & flags::OPTIONAL == 0;
-                        rest.push(e);
-                    }
-                }
-            }
-            known &= own.is_empty() || shields.is_empty() || own == shields;
-            if shields.is_empty() {
-                shields.clone_from(&own);
-            }
-            for e in &rest {
-                if !others.contains(e) {
-                    others.push(*e);
-                }
-            }
-            read.push((*r, !own.is_empty(), rest));
-        }
-        if !known {
-            // One shield's split alone is asked as before.
-            shields = vec![idx.entry(usize::from(lone?))];
-            others.clear();
-            for r in &mut read {
-                (r.1, r.2) = (true, Vec::new());
-            }
-        }
-        let pools = shields.iter().enumerate().map(|(k, e)| Pool {
-            left: stored
-                .get(usize::from(e.shield))
-                .map_or(0, |s| u32::from(s.remaining))
-                .saturating_sub(used(rows, e.shield)),
-            kind: (0..k).find(|&j| kin(stored, &shields[j], e)).unwrap_or(k),
-        });
-        let mut b = Board {
-            hits: Vec::new(),
-            sources: Vec::new(),
-            pools: pools.collect(),
-            effects: Vec::new(),
-        };
+        Some(sets)
+    }
+
+    /// Adds the hit of each source of the rows `read` to `b`, whose effects are the shields so far;
+    /// `others` get the numbers after them. `None` once the game stopped.
+    fn shield_hits(
+        &mut self,
+        b: &mut Board,
+        read: Vec<Read<'_>>,
+        others: &[ReplEntry],
+    ) -> Option<()> {
         for (r, shielded, rest) in read {
             let s = source(r)?;
             if let Some(i) = b.sources.iter().position(|x| x.0 == s) {
@@ -255,12 +294,8 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "shield split: source ref");
                 return None;
             };
-            let number = |e| {
-                others
-                    .iter()
-                    .position(|o| o == e)
-                    .map(|i| shields.len() + i)
-            };
+            let first = b.effects.len();
+            let number = |e| others.iter().position(|o| o == e).map(|i| first + i);
             b.sources.push((s, owner));
             b.hits.push(Hit {
                 at,
@@ -269,9 +304,7 @@ impl<P: Program> CanonSession<'_, P> {
                 others: rest.iter().filter_map(number).collect(),
             });
         }
-        shields.append(&mut others);
-        b.effects = shields;
-        Some(b)
+        Some(())
     }
 
     /// Asks the affected player the split and the orders of board `b`.
