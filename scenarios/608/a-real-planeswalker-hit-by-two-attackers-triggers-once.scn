@@ -2,8 +2,8 @@
 # a 2/2 and a 3/3 in one combat damage step: the counters go in one event, so "one or more" is one
 # trigger, and it deals the 4 that were there (CR 603.2c, 510.2, 120.3c).
 scenario a-real-planeswalker-hit-by-two-attackers-triggers-once
-cites 120.3c
-source cr-rule 120.3c
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag trigger counter damage combat oracle multiplayer
