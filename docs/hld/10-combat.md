@@ -443,8 +443,11 @@ goes through `emit` under an undo mark, which is rolled back before the list goe
 (`afford::tapped`), so nothing that counts events, no log and no random draw sees it.
 So a mana ability that its tap turns on or off, or a cost that takes a tapped or an
 untapped creature, is read as it will be (602.5b, 611.3a). The set of the others says
-enough, and no event is made for them. Beside a static ability in effect that applies
-to tapped or untapped creatures, or counts untapped permanents, every one is tapped.
+enough, and no event is made for them. An effect on tapped or untapped creatures
+reads nothing when no payment asks for what it gives, toughness or flying say
+(`afford::heeds`). A size that counts untapped permanents reads the taps of those that
+the count can include, by controller and card type, and none when only its own source
+has that size and the taps leave it on the same side of every number that is asked for.
 When the answer is not known, when no mark is free, and when a
 replacement effect watches taps (614.1), the mana there could be is counted
 instead (`activate::bar::pays_tapped`): with the chosen creatures, then without

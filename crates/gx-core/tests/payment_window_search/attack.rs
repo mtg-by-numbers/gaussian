@@ -176,6 +176,23 @@ fn an_attack_is_listed_when_what_its_tap_or_a_land_turns_on_can_pay() {
     assert!(left > 0, "no longer hidden: take `waits` out");
 }
 
+/// A source that is off while two creatures or more are untapped, on boards of up to five of them:
+/// the taps of the attackers turn it on (CR 508.1f, 508.1i, 604.3).
+#[test]
+fn an_attack_is_listed_when_its_taps_lower_a_count_of_untapped_creatures() {
+    let (mut draw, mut found, mut asked) = (Draw(6), vec![], 0);
+    let place = |name| CARDS.iter().position(|c| c.name == name).unwrap();
+    for _ in 0..60 {
+        let mut cards: Vec<_> = ["FORGE", "SWARM", "HUSK"].map(place).to_vec();
+        cards.extend((0..draw.next(4)).map(|_| place(["HUSK", "SWARM", "LENS"][draw.next(3)])));
+        let (f, a) = walk(&cards, false);
+        asked += a;
+        found.extend(f);
+    }
+    assert!(asked > 10 * 60, "{asked}");
+    assert!(found.is_empty(), "{} of {asked}: {found:#?}", found.len());
+}
+
 /// The boards of one seed; `GX_ATTACKS` walks more of them.
 #[test]
 fn an_attack_is_listed_when_its_cost_can_be_paid() {

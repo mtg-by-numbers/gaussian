@@ -27,6 +27,7 @@ use crate::control::{Ctx, GameStore, StepError, activate, admit};
 use crate::judge::{Answer, Why, Yield};
 use crate::mana;
 
+mod heeds;
 mod offers;
 mod tapped;
 mod unpaid;
@@ -221,7 +222,11 @@ fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (how, seen) = match payer.how {
         _ if taps == none => (Taps::Unread, none),
         Some(how) => how,
-        None => *payer.how.insert(tapped::how(cx, seat)?),
+        None => {
+            // The attackers declared, and one more.
+            let most = declared.iter().map(|w| w.count_ones()).sum::<u32>() + 1;
+            *payer.how.insert(tapped::how(cx, seat, most)?)
+        }
     };
     let mut key = taps;
     key.iter_mut().zip(seen).for_each(|(k, s)| *k &= s);

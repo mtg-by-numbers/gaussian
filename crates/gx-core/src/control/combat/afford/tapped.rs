@@ -3,6 +3,7 @@
 //!
 //! Design: [10-combat.md](../../../../../../docs/hld/10-combat.md).
 
+use gx_prog::count::{COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, REL_OPPONENT, REL_YOU};
 use gx_prog::filter::{Filter, prop, sig, status as bit};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
@@ -12,13 +13,16 @@ use gx_state::event::{Event, EventKind, facet};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone::{self, status};
 use gx_view::ce;
-use gx_view::ce::part::static_cond as cond;
+use gx_view::ce::part::{Op as PartOp, Part, static_cond as cond};
 use gx_view::chars;
-use gx_view::derive::{Buffer, View, ViewId};
+use gx_view::derive::{Buffer, Program, View, ViewId};
 use gx_view::repl_index;
 
+use super::super::exclude::has_slot;
+use super::heeds::{self, Heeds};
 use super::unpaid::under_mark;
 use super::{Slots, tap_slot};
 use crate::control::{Ctx, GameStore, StepError, activate};
@@ -35,10 +39,12 @@ pub(super) enum Taps {
 }
 
 /// [`Taps`] for some untapped attackers of `seat` and its mana abilities, and the permanents whose
-/// tap something reads. The tap of another attacker changes nothing but what that one can pay.
+/// tap something reads, as long as `taps` of them tap or fewer. The tap of another attacker
+/// changes nothing but what that one can pay.
 pub(super) fn how<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    taps: u32,
 ) -> Result<(Taps, Slots), StepError> {
     let mut seen = [0; activate::SLOT_WORDS];
     cx.pull(ViewId::ReplIndex)?;
@@ -50,28 +56,37 @@ pub(super) fn how<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if gx_state::mutant::on("attack-cost-judged-before-the-tap") {
         return Ok((Taps::Unread, seen));
     }
+    let mut heeded = Heeds::REST;
     conditions(cx, |field, slot, read| {
-        let whose = match read {
-            Cond::Static(code, f) => asks(code, f),
-            Cond::Cant(true, _) => Whose::All,
-            Cond::Cant(false, f) => Whose::passing(f),
+        let (whose, f) = match read {
+            Cond::Static(code, f) => (asks(code, f), f),
+            Cond::Cant(true, f) => (Whose::All, f),
+            Cond::Cant(false, f) => (Whose::passing(f), f),
         };
         whose.mark(field, slot, &mut seen);
+        heeded.add(f.map_or(Heeds::REST, heeds::of_filter));
         false
     });
     let mut own = [0; activate::SLOT_WORDS];
-    // A static ability in effect applies to what is tapped or counts it: broad, it reads any.
-    let scoped = ce::status_scoped(&cx.d.view());
-    let all = activate::any_mana_ability(cx, seat, |slot, ab| match reads(ab) {
-        Whose::All | Whose::Passing(_) => true,
-        Whose::Own => {
-            tap_slot(&mut own, slot);
-            false
+    let mut sized = own;
+    let all = activate::any_mana_ability(cx, seat, |slot, ab| {
+        let asked = heeds::of_ability(ab);
+        if asked.asks(heeds::OWN_SIZE) {
+            tap_slot(&mut sized, slot);
         }
-        Whose::None => false,
+        heeded.add(asked);
+        match reads(ab) {
+            Whose::All | Whose::Passing(_) | Whose::Counted(_) => true,
+            Whose::Own => {
+                tap_slot(&mut own, slot);
+                false
+            }
+            Whose::None => false,
+        }
     })?;
+    layers(cx, heeded, (&sized, taps), &mut seen);
     for (s, o) in seen.iter_mut().zip(own) {
-        *s |= if all || scoped { u32::MAX } else { o };
+        *s |= if all { u32::MAX } else { o };
     }
     let taps = if seen.iter().any(|&w| w != 0) {
         Taps::Read
@@ -92,6 +107,8 @@ enum Whose<'a> {
     Own,
     /// Those that pass the filter, tapped or not.
     Passing(&'a Filter),
+    /// Those that a part's count `arg` with [`COUNT_UNTAPPED`] could include, tapped or not.
+    Counted(u64),
     /// Any, as far as is known.
     All,
 }
@@ -116,8 +133,31 @@ impl<'a> Whose<'a> {
                     }
                 }
             }
+            Self::Counted(arg) => {
+                let you = chars::get(v, usize::from(slot)).map(|e| e.controller());
+                for &s in field {
+                    let e = chars::get(v, usize::from(s));
+                    if e.is_none_or(|e| counted(arg, &e, you)) {
+                        tap_slot(seen, s);
+                    }
+                }
+            }
         }
     }
+}
+
+/// Whether the count `arg` of an effect that `you` control could include `e`, by its controller
+/// and card types (CR 107.1a, 109.5); not known who that is, by its types.
+fn counted(arg: u64, e: &ChEntry, you: Option<u8>) -> bool {
+    const RELATION: u64 = 3 << 16;
+    let types = (u128::from_le_bytes(e.signature) >> sig::TYPES) as u16;
+    let (any, none) = (arg as u16, (arg >> COUNT_TYPES_NOT_SHIFT) as u16);
+    let theirs = you.is_none_or(|you| match arg & RELATION {
+        REL_YOU => e.controller() == you,
+        REL_OPPONENT => e.controller() != you,
+        _ => true,
+    });
+    theirs && (any == 0 || types & any != 0) && types & none == 0
 }
 
 /// Whether an object with the signature `s` has the card types that `f` asks for.
@@ -216,6 +256,87 @@ fn conditions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             })
         })
     })
+}
+
+/// Adds to `seen` the permanents that a static ability in effect applies to, or counts, by whether
+/// they are tapped, if it changes what a payment could ask for: `heeded`, the size of a source in
+/// `sized` that reads its own, or what another such ability asks for. One that is granted, or
+/// grants one, is not looked into and could read any. A size that `taps` taps cannot bring to a
+/// number that is asked for stays as good as it is.
+fn layers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mut heeded: Heeds,
+    (sized, taps): (&Slots, u32),
+    seen: &mut Slots,
+) {
+    let (v, prog, r) = (cx.d.view(), cx.env.derive.prog, cx.g.regions());
+    let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+    if !ce::status_scoped(&v) {
+        return;
+    }
+    let (moves, doubles) = effects(&v, prog, &mut heeded);
+    let any = heeded.of_any();
+    // What counts for the size of its own source alone, each source once.
+    let (mut held, mut counts) = ([0; activate::SLOT_WORDS], [0; activate::SLOT_WORDS]);
+    for e in ce::entries(&v) {
+        let at = ((&v, field), e.src as u16);
+        let part = prog.part(e.routine, e.part);
+        let plain = |p: &Part| e.flags & ce::flag::GRANTED == 0 && p.op != PartOp::GrantStatic;
+        let Some(p) = part.filter(plain) else {
+            Whose::All.mark(at.0, at.1, seen);
+            continue;
+        };
+        let own = heeds::own_size(&e, &p) && !has_slot(sized, at.1);
+        if !(if own { heeded } else { any }).asks(heeds::changed(&p)) {
+            continue;
+        }
+        if p.op.is_pt_count() && p.arg & COUNT_UNTAPPED != 0 {
+            let whose = match moves || e.record != ce::NO_RECORD {
+                true => Whose::All,
+                false => Whose::Counted(p.arg),
+            };
+            let once = own && !doubles && p.ext == 0 && !has_slot(&counts, at.1);
+            if once && far(&v, (at.1, &p), heeded, taps) {
+                tap_slot(&mut counts, at.1);
+                whose.mark(at.0, at.1, &mut held);
+            } else {
+                whose.mark(at.0, at.1, seen);
+            }
+        }
+        Whose::passing(prog.part_filter(e.routine, e.part)).mark(at.0, at.1, seen);
+    }
+    // Another effect of the taps could bring the size nearer.
+    if seen.iter().any(|&w| w != 0) {
+        seen.iter_mut().zip(held).for_each(|(s, h)| *s |= h);
+    }
+}
+
+/// Adds to `heeded` what the effects of `v` ask for. Whether one on what is tapped could change what
+/// a count includes, a type or a controller; and whether one could double a size.
+fn effects(v: &View<'_>, prog: &dyn Program, heeded: &mut Heeds) -> (bool, bool) {
+    let (mut moves, mut doubles) = (false, false);
+    for e in ce::entries(v) {
+        let part = prog.part(e.routine, e.part);
+        let f = prog.part_filter(e.routine, e.part);
+        heeded.add(f.map_or(Heeds::REST, heeds::of_filter));
+        heeded.add(match part {
+            Some(p) if p.op.is_pt_count() => heeds::of_count(&p),
+            Some(_) => Heeds::REST,
+            None => Heeds::of(heeds::ALL),
+        });
+        moves |= f.is_some_and(tests) && part.is_none_or(|p| heeds::changed(&p) == heeds::ALL);
+        doubles |= part.is_none_or(|p| p.op == PartOp::Double);
+    }
+    (moves, doubles)
+}
+
+/// Whether `taps` taps cannot bring the size that `p` counts for `slot` to a number that `heeded`
+/// compares one with.
+fn far(v: &View<'_>, (slot, p): (u16, &Part), heeded: Heeds, taps: u32) -> bool {
+    let by = i32::from(p.p).abs().max(i32::from(p.t).abs());
+    let by = by.saturating_mul(taps.min(1 << 15) as i32);
+    let apart = |c: ChEntry| heeded.apart(c.power, by) && heeded.apart(c.toughness, by);
+    chars::get(v, usize::from(slot)).is_some_and(apart)
 }
 
 /// Whether `f` tests what is tapped.
