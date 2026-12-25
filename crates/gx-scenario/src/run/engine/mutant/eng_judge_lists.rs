@@ -119,12 +119,17 @@ group! {
     /// The judge is not told which permanent gives the others their mana ability, so the mana window
     /// lists that one's own sacrifice first, after which nothing pays (wrong, CR 601.2g, 605.3a).
     JudgeGiverUnknown,
+    /// CR 302.6, 611.3b: wrong, a new creature keeps haste without what gives it.
+    JudgeHasteOutlastsItsGiver,
     /// A mana ability with a condition is left out as soon as any cost gives something up, though what the
     /// condition counts stays, so a payable cast is not offered (wrong, CR 601.2g, 602.5b).
     JudgeConditionEndsWithAnyCost,
     /// The judge tries each way to use a land whose mana nothing here admits, runs out of work, and a
     /// payable cast is not offered (wrong, CR 106.6, 601.2g).
     JudgeTriesManaOfNoUse,
+    /// CR 702.138a, 601.2g: wrong, a graveyard cast short of cards waits only for sources that give
+    /// themselves up.
+    EscapeShortCountEndsIt,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -182,8 +187,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ModeCostJudgeUnasked, "mode-cost-judge-unasked"),
     (M::PaymentJudgeDoesNotCount, "payment-judge-does-not-count"),
     (M::JudgeGiverUnknown, "judge-giver-unknown"),
+    (M::JudgeHasteOutlastsItsGiver, "judge-haste-outlasts-its-giver"),
     (M::JudgeConditionEndsWithAnyCost, "judge-condition-ends-with-any-cost"),
     (M::JudgeTriesManaOfNoUse, "judge-tries-mana-of-no-use"),
+    (M::EscapeShortCountEndsIt, "escape-short-count-ends-it"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -193,6 +200,14 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
+        M::EscapeShortCountEndsIt,
+        &["601.2g", "702.138a"],
+        &[
+            "an-escape-short-of-cards-is-offered-where-a-creature-given-up-for-mana-is-the-last-one",
+            "a-graveyard-cast-for-its-own-cost-counts-a-creature-given-up-for-mana-among-the-cards-it-exiles",
+        ],
+    ),
+    (
         M::JudgeTriesManaOfNoUse,
         &["106.6", "601.2g"],
         &["an-escape-is-offered-beside-a-land-whose-mana-pays-for-creature-spells-alone"],
@@ -201,6 +216,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::JudgeConditionEndsWithAnyCost,
         &["601.2g", "602.5b"],
         &["a-land-that-asks-for-an-artifact-pays-where-an-enchantment-is-given-up-for-mana"],
+    ),
+    (
+        M::JudgeHasteOutlastsItsGiver,
+        &["601.2g"],
+        &["a-creature-that-gives-haste-is-not-given-up-first-where-a-new-one-is-to-be-tapped-for-blue"],
     ),
     (
         M::JudgeGiverUnknown,
@@ -233,7 +253,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::YardCastJudgeUnasked,
         &["601.2g", "702.34a", "702.127a"],
-        &["a-flashback-cost-that-two-sources-pay-by-tapping-two-others-is-offered", "an-aftermath-half-is-offered-where-a-source-exiles-the-one-given-up"],
+        &["a-flashback-cost-that-two-sources-pay-by-tapping-two-others-is-offered", "an-aftermath-half-is-offered-where-a-source-exiles-the-one-given-up", "a-retrace-cast-is-offered-where-a-creature-given-up-for-mana-is-exiled-for-the-rest", "a-jump-start-cast-is-offered-where-a-creature-given-up-for-mana-is-exiled-for-the-rest"],
     ),
     (
         M::YardCastJudgeCountLeftOut,
@@ -477,6 +497,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ModeCostJudgeUnasked, "gx-core::control::cast::list_help"),
     (M::PaymentJudgeDoesNotCount, "gx-core::judge::count"),
     (M::JudgeGiverUnknown, "gx-core::control::question::given"),
+    (M::JudgeHasteOutlastsItsGiver, "gx-core::control::question::given"),
     (M::JudgeConditionEndsWithAnyCost, "gx-core::control::question::steady::on"),
     (M::JudgeTriesManaOfNoUse, "gx-core::judge::search::spare"),
+    (
+        M::EscapeShortCountEndsIt,
+        "gx-core::control::cast::origin::escape",
+    ),
 ];

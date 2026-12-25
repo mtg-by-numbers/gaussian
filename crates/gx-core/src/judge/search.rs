@@ -391,8 +391,8 @@ fn gift(q: &Question<'_>, x: (usize, usize), y: (usize, usize), n: usize) -> boo
 #[cold]
 #[inline(never)]
 fn gifts(q: &Question<'_>, (x, a): (usize, usize), (y, b): (usize, usize), n: usize) -> bool {
-    let needs = |i: usize| at(q.uses, i).needs;
-    let gives = |u: &Use| [x + 1, y + 1].contains(&usize::from(u.needs));
+    let needs = |i: usize| at(q.uses, i).giver();
+    let gives = |u: &Use| u.giver() & (1 << (x & 31) | 1 << (y & 31)) != 0;
     (0..n).any(|i| needs(a + i) != needs(b + i)) || q.uses.iter().any(gives)
 }
 
@@ -684,10 +684,7 @@ impl Search<'_> {
     #[inline(never)]
     fn orphaned(&mut self) {
         for (u, a) in self.q.uses.iter().enumerate() {
-            if a.needs
-                .checked_sub(1)
-                .is_some_and(|x| !self.works(x.into()))
-            {
+            if bits(a.giver()).any(|x| !self.works(x)) {
                 put(&mut self.cap, u, 0);
                 self.dead |= 1 << (u & 63);
             }

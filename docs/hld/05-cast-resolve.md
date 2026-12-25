@@ -1095,7 +1095,8 @@ A mana ability that another permanent's effect gives ends when that permanent le
 where one static effect alone gives the ability, the ability costs no mana, and the giver is another
 object, on the battlefield (`question::given`). Elsewhere a no stays "not known" once the giver can leave.
 A payment window that asks what is left once a giver goes first leaves out the abilities it gave
-(`Asked::gone_first`).
+(`Asked::gone_first`). `judge::Use::quick` names in the same way the only effect that gives a new creature
+the haste its {T} needs (CR 302.6), where the creature has none of its own.
 
 The judge is not asked where the card's move to the stack changes what a mana ability may take or
 what its condition reads (CR 601.2a), nor where mana pays as another type (CR 609.4b): it knows neither. Where a target could make the
@@ -1113,6 +1114,11 @@ A play the walk does not find (`question::ask::cast`) also asks both ways to pay
 its part of the allowance. Where the first way runs out over mana of different colours, which is asked
 about after the rest, only what the rest took is charged (`Purse::another_way`): the second way has as
 much as without such a source.
+
+A graveyard cast that exiles more other cards than lie there (`cast::origin::escape`) goes on when the
+sources that give themselves up make up the difference (`legs::yard::to_come`), or when the cost of some
+mana ability could give up another permanent or discard a card (`legs::yard::buries`). In the second case
+it is listed only on a sure yes: one payment has to put enough cards there and still pay (CR 601.2g-h, 702.138a).
 
 **What an answer is worth** depends on what the question leaves out, and its type says it. Callers
 never see the `judge::Question` itself.

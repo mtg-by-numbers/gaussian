@@ -134,7 +134,10 @@ pub(super) fn castable<
     let yard = rec.alt.kind == spell_legs::EXILE_FROM_GRAVEYARD;
     // The cards still to come, walked once and only for an exile leg.
     let mut come = None;
-    if have < rec.alt.n && !short_now_enough_later(cx, seat, &rec, have, &mut come)? {
+    let short = have < rec.alt.n && !short_now_enough_later(cx, seat, &rec, have, &mut come)?;
+    // The cost of a mana ability can put other cards there too. Whether one payment makes enough of
+    // them is for the judge alone to say (CR 601.2g, 601.2h).
+    if short && !(yard && judged(cx, seat)?) {
         return Ok(false);
     }
     spell.cost = rec.pips;
@@ -156,14 +159,37 @@ pub(super) fn castable<
         })?;
         memo.reserve(slot, among, rec.alt.n.saturating_sub(come));
     }
-    // Engine point (wrong): the walk alone says what an escape cost can be paid with.
-    if !gx_state::mutant::on("escape-cast-judge-unasked") {
+    if !unasked() {
         memo.way = Some(Way::Yard(FACE, YARD));
     }
-    let ok = printed_testable(cx, seat, (slot, card), &spell, memo, false, 0);
+    let ok = printed_testable(cx, seat, (slot, card), &spell, memo, false, 0)
+        .map(|ok| ok && (!short || memo.asks(cx, (seat, slot, 0), None)));
     memo.way = None;
     memo.release();
     ok
+}
+
+/// Whether a cast short of graveyard cards is one to ask the judge about: some mana ability of `seat`
+/// has a cost that could put a card there.
+#[cold]
+#[inline(never)]
+fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    // Engine point (wrong): only sources that give themselves up are counted.
+    let counted = gx_state::mutant::on("escape-short-count-ends-it");
+    Ok(!counted && !now_only() && !unasked() && crate::control::activate::buries(cx, seat)?)
+}
+
+/// Engine point (wrong): only the cards in the graveyard now are counted, and nobody is asked.
+fn now_only() -> bool {
+    gx_state::mutant::on("escape-count-ignores-cards-to-come")
+}
+
+/// Engine point (wrong): the walk alone says what an escape cost can be paid with.
+fn unasked() -> bool {
+    gx_state::mutant::on("escape-cast-judge-unasked")
 }
 
 /// Whether escape's exile, `have` graveyard cards short of its count now, is
@@ -182,12 +208,7 @@ fn short_now_enough_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     have: u16,
     come: &mut Option<u16>,
 ) -> Result<bool, StepError> {
-    // The wrong engine (point `escape-count-ignores-cards-to-come`) counts
-    // only the cards there now.
-    if !rec.escape()
-        || rec.alt.kind != spell_legs::EXILE_FROM_GRAVEYARD
-        || (gx_state::mutant::LIVE && gx_state::mutant::on("escape-count-ignores-cards-to-come"))
-    {
+    if !rec.escape() || rec.alt.kind != spell_legs::EXILE_FROM_GRAVEYARD || now_only() {
         return Ok(false);
     }
     let c = crate::control::activate::to_come(cx, seat)?;

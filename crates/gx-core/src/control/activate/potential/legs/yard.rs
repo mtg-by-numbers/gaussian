@@ -30,7 +30,9 @@ use super::super::{Ctx, GameStore, StepError};
 use super::{Pools, Skip, claim_leg};
 use crate::control::activate::bar::{self, Lost};
 use crate::control::activate::{costs, each, mana_mask, plain, try_ready};
+use crate::control::question;
 use crate::exec::zone_code;
+use crate::judge::How;
 
 /// The legs forage leg `l` stands for: the exile of `l.n` graveyard cards,
 /// and the sacrifice of one permanent its filter passes (CR 701.61a).
@@ -164,6 +166,33 @@ pub(crate) fn to_come<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         Ok(true)
     })?;
     Ok(n)
+}
+
+/// Whether the cost of some mana ability of `seat` gives up a permanent or discards a card, which
+/// could put it into a graveyard (CR 701.21a, 701.9a). Broad: not whether it can be paid.
+#[cold]
+#[inline(never)]
+pub(crate) fn buries<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    let (prog, mut any) = (cx.env.derive.prog, false);
+    each(cx, seat, true, |cx, slot| {
+        let at = plain::face_of(cx.g, &*cx.d, prog, slot);
+        let mut want = mana_mask(cx, slot)?;
+        while want != 0 && !any {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            let ab = plain::ability_in(&*cx.d, prog, at, slot, i);
+            let leaves = |l: &Leg| {
+                matches!(l.kind, leg::SACRIFICE_SELF | spell_legs::FORAGE)
+                    || question::how(l.kind) == Some(How::Leave)
+            };
+            any |= ab.is_some_and(|(ab, _)| ab.costs.iter().any(leaves));
+        }
+        Ok(!any)
+    })?;
+    Ok(any)
 }
 
 /// Whether the object in `slot` is a card that goes to the graveyard of `seat` when it is given

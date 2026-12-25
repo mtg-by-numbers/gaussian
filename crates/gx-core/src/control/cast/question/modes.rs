@@ -1,13 +1,15 @@
 //! `gx-core::control::cast::question::modes`: a cast that is not begun yet and is not the plain
 //! one, read into a question for the payment judge: one half of a split card, a flashback, an aftermath half, an
-//! escape (CR 709.3, 702.34a, 702.127a, 702.138a, 118.9, 601.2b, 601.2f).
+//! escape, a retrace, a jump-start (CR 709.3, 702.34a, 702.81a, 702.127a, 702.133a, 702.138a, 118.9,
+//! 601.2b, 601.2f).
 //!
-//! The mana cost is another one, and a flashback or an escape can ask for more than mana: that part
+//! The mana cost can be another one, and all but the halves can ask for more than mana: that part
 //! is the cast's own cost, so what it takes pays for no mana ability too (CR 118.3).
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
 use gx_prog::casting::{Casting, flag as record};
+use gx_prog::spell::Leg;
 use gx_state::event::emit::cast_as;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -19,6 +21,22 @@ use super::super::super::question::{Asked, Skip};
 use super::super::super::{Ctx, GameStore, commander};
 use super::super::{mode_cost, origin, required_cost};
 use super::listed::priced;
+
+/// The face and the mode the spell has for those a cast code names.
+pub(in crate::control) const fn named(face: u8, mode: u8) -> (u8, u8) {
+    let (face, mode) = origin::escape::begin(face, mode);
+    let (face, mode) = origin::retrace::begin(face, mode);
+    origin::jumpstart::begin(face, mode)
+}
+
+/// What more than its mana cost a cast as `mode` asks for, beside its record (CR 702.81a, 702.133a).
+fn beside(mode: u8) -> Option<Leg> {
+    match mode {
+        origin::RETRACE => Some(origin::retrace::land_leg()),
+        origin::JUMP_START => Some(origin::jumpstart::DISCARD_CARD),
+        _ => None,
+    }
+}
 
 /// The way a cast code names for `card`, in its player's hand or graveyard: its record, the face the
 /// spell has, and whether the printed cost is paid.
@@ -32,7 +50,7 @@ fn by(
         let c = chars::casting_active(prog, card, f).find(|c| is(c));
         c.copied().ok_or(Skip::NoPlay)
     };
-    Ok(match origin::escape::begin(face, mode) {
+    Ok(match named(face, mode) {
         (f, cast_as::HALF) if hand && f != 0 => (None, f, true),
         (0, origin::FLASHBACK) if yard => {
             let c = active(0, Casting::flashback)?;
@@ -40,6 +58,14 @@ fn by(
         }
         (2, origin::AFTERMATH) if yard && origin::aftermath::has(prog, card) => (None, 2, true),
         (f, origin::escape::CAST_AS) if yard => (Some(active(f, Casting::legged)?), f, false),
+        (0, origin::RETRACE) if yard => {
+            active(0, Casting::retrace)?;
+            (None, 0, true)
+        }
+        (0, origin::JUMP_START) if yard => {
+            active(0, Casting::jump_start)?;
+            (None, 0, true)
+        }
         _ => return Err(Skip::Special),
     })
 }
@@ -57,7 +83,8 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let s = s.ok_or(Skip::NoPlay)?;
     let (card, n) = (s.card, usize::from(seat));
     let place = (s.zone == zone::hand(n), s.zone == zone::graveyard(n));
-    let (rec, face, printed) = by(prog, card, (face, mode), place)?;
+    let from = (face, mode);
+    let (rec, face, printed) = by(prog, card, from, place)?;
     let mut spell = prog.spell(card, face).ok_or(Skip::NoPlay)?;
     if printed {
         a.add_symbols(prog.flex_pips(card, face).iter().copied(), &mut spell.cost)?;
@@ -71,6 +98,13 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         return Err(Skip::Special);
     }
     let mut own = required_cost::additional_leg(prog, cx.g, slot, face);
+    if let Some(l) = beside(named(from.0, from.1).1) {
+        // Two parts at once: the engine asks for one of them.
+        if own.is_some() {
+            return Err(Skip::Special);
+        }
+        own = Some(l);
+    }
     if let Some(c) = rec {
         spell.cost = if c.legged() {
             c.pips
@@ -78,7 +112,6 @@ pub(in crate::control) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C
             c.cost(spell.cost)
         };
         if c.alt.kind != 0 {
-            // Two parts at once: the engine asks for one of them.
             if own.is_some() {
                 return Err(Skip::Special);
             }

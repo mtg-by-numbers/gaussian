@@ -278,7 +278,7 @@ impl Asked {
             self.strays,
         ];
         // One that gives others an ability is not like one that gives none (CR 611.3b).
-        let gives = |u: &Use| [o + 1, p + 1].contains(&u.needs);
+        let gives = |u: &Use| u.giver() & (1 << (o & 31) | 1 << (p & 31)) != 0;
         rest.into_iter().all(two)
             && !(self.q.given && uses.iter().any(gives))
             && self.own.iter().take(self.m).all(|t| two(t.from))
