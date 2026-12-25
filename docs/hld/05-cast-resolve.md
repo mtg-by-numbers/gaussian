@@ -2130,6 +2130,11 @@ answering the window with those abilities in slot order, less the
   cost, and then, with its yield, the total? A float only turns mana of that
   potential into the same mana in the pool, so a no is final; where sources share
   a cost, or the potential is not exact, the question decides nothing.
+  Where all rules give no step, the judge is asked for a plan (`activate::judged_filter`, #6991): the count
+  can miss a payment, as where a land has another ability for restricted mana too. A plan of
+  nothing but sources that tap themselves, one at least for a mana cost, is begun, one step at each
+  opening. One that takes life, deals damage, gives an object up, leaves a colour to pick or uses convoke is
+  the seat's. The judge does not weigh creatures against other sources as the rule does.
 - **A source that gives up an object it chooses, after it.** When the filter
   step gives none and the potential pays the locked total (`activate::chosen`),
   the rule activates the lowest-slot, lowest-index ready mana ability with

@@ -121,7 +121,9 @@ pub use potential::{
     potential, potential_except, potential_into, potential_into_bar, potential_into_except,
     potential_into_without,
 };
-pub(crate) use sacrifice::judged::{next as judged_next, pays as judged_pays};
+pub(crate) use sacrifice::judged::{
+    filter as judged_filter, next as judged_next, pays as judged_pays,
+};
 pub(crate) use sacrifice::losing::{Eats, Listed, all as all_eats, one as one_eats};
 pub use sacrifice::{first_sacrificing, list_paying_for};
 pub(crate) use sacrifice::{

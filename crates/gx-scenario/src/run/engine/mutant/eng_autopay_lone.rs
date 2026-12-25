@@ -46,6 +46,9 @@ group! {
     /// Automatic payment sacrifices a source the total still needs tapped, for its
     /// own `{T}` or another source's cost (wrong, CR 601.2g, 118.3).
     AutopaySacrificesBeforeTheTap,
+    /// Automatic payment asks where its own count misses a payment with a mana ability that costs mana,
+    /// though nothing but sources that tap themselves pays (wrong, CR 601.2g, 605.3a; #6991).
+    AutopayFilterLeftToItsCount,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -71,6 +74,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AutopayPlansFromTheTappingSource, "autopay-plans-from-the-tapping-source"),
     (M::AutopaySpendsAnObjectForAnyType, "autopay-spends-an-object-for-any-type"),
     (M::AutopaySacrificesBeforeTheTap, "autopay-sacrifices-before-the-tap"),
+    (M::AutopayFilterLeftToItsCount, "autopay-filter-left-to-its-count"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -115,6 +119,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AutopayPlansFromTheTappingSource, &["601.2g", "118.10"], &["the-payer-plans-the-rest-without-the-source-that-taps-another"]),
     (M::AutopaySpendsAnObjectForAnyType, &["601.2g", "605.3a"], &["the-payer-exiles-a-card-for-the-colour-the-cost-needs"]),
     (M::AutopaySacrificesBeforeTheTap, &["601.2g", "118.3"], &["the-payer-taps-a-source-before-it-sacrifices-it", "the-payer-sacrifices-no-creature-another-source-has-to-tap"]),
+    (M::AutopayFilterLeftToItsCount, &["601.2g"], &["the-payer-pays-a-filter-land-with-a-land-that-an-artifact-gives-another-mana-ability", "an-attack-cost-is-paid-through-a-filter-land-beside-an-artifact-that-gives-lands-another-mana-ability"]),
 ];
 
 /// The module each engine point breaks.
@@ -146,4 +151,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AutopayPlansFromTheTappingSource, "gx-core::control::cast::autopay::tap_last"),
     (M::AutopaySpendsAnObjectForAnyType, "gx-core::control::activate::chosen"),
     (M::AutopaySacrificesBeforeTheTap, "gx-core::control::activate::sacrifice"),
+    (M::AutopayFilterLeftToItsCount, "gx-core::control::activate::sacrifice::judged"),
 ];
