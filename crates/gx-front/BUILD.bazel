@@ -331,6 +331,7 @@ gx_tests(
     # tests/named_faces/mod.rs reads the release once for a file with many single-face tests.
     extra_srcs = {
         "any_number_real": ["tests/named_faces/mod.rs"],
+        "arrival_changes_target": ["tests/named_faces/mod.rs"],
         "earlier_reads": ["tests/named_faces/mod.rs"],
         "chosen_value": ["tests/named_faces/mod.rs"],
         "damage_replacements": ["tests/named_faces/mod.rs"],

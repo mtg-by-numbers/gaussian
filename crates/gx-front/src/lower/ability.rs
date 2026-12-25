@@ -458,6 +458,7 @@ fn lane_run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refus
         .or_else(|| super::lanes::arrive_changes::run_moved(ins, i))
         .or_else(|| super::lanes::note_objects::run(ins, i))
         .or_else(|| super::players::attackers_loop(ins, i))
+        .or_else(|| super::lanes::pick_set::run(ins, i))
 }
 
 /// A `Program` of effect instructions.
@@ -650,6 +651,7 @@ pub(crate) fn keyword_node(v: &Value) -> &Value {
 
 /// One `Ability`, through any presentation wrapper (CR 207.2c).
 pub fn ability(a: &Value) -> Result<Ability, Refusal> {
+    let _payments = super::pay::number::enter(a);
     // Two whole-ability rewrites, an M1 lane's ability (SEAM-M1), else today's arms.
     if let Some(r) = super::arrived::ability(a).or_else(|| super::lanes::ability(a)) {
         return r;

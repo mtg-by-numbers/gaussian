@@ -1,0 +1,58 @@
+# Four seats. A real sorcery (Oracle id 888ccda6-896f-40f3-93a1-efc48254af34) returns
+# two cards at random from its caster's graveyard to their hand. Nobody is asked:
+# the first is one of the three cards there, the second; the second is one of the two
+# still there, the last (CR 608.2h, 701.9b). Cast again with two cards there, it
+# returns both and nothing is drawn.
+scenario a-real-spell-returns-two-cards-drawn-at-random
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle random tape cast graveyard multiplayer
+def "Old Roots" oracle 888ccda6-896f-40f3-93a1-efc48254af34
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Spark" oracle 91fd731c-e076-4f2d-9f22-872880c3cc3d
+def "Pit Walker" oracle be22faba-07e0-4036-b700-82769989250b
+
+[setup]
+card p1 hand "Old Roots" as @one
+card p1 hand "Old Roots" as @two
+mana p1 {3}{G}{3}{G}
+card p1 graveyard "Moss Bear" as @a
+card p1 graveyard "Quick Spark" as @b
+card p1 graveyard "Pit Walker" as @c
+tape pick 3 1
+tape pick 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b hand
+zone @c hand
+zone @one graveyard
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tape-empty
+zone @a hand
+zone @one hand
+zone @two graveyard
+decision p1 priority main1

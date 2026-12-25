@@ -1,0 +1,42 @@
+# CR 118.12a: the first noncreature spell of an opponent lets p1 draw unless that
+# player pays the power of p1's creature (Oracle id
+# 5def9f38-0a0b-4e8d-9f9d-29dcb46520b4), two with a counter. p3 cast the spell, so
+# p3 is asked and pays two of three; p1 draws nothing.
+scenario a-real-counted-price-is-asked-of-the-player-who-cast
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag cost trigger oracle multiplayer
+def "Quick Spark" oracle 9d5e82d3-79ac-4dbe-80e8-1db6dd6c8767
+def "Dawn Watch" oracle 5def9f38-0a0b-4e8d-9f9d-29dcb46520b4
+
+[setup]
+card p1 battlefield "Dawn Watch" as @watch counter +1/+1 1
+card p3 hand "Quick Spark" as @spark
+mana p3 {G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @spark
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 1
+
+[expect]
+pool p3 1
+count p1 hand 0

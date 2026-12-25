@@ -42,6 +42,8 @@ fn late(op: Op) -> bool {
         Op::Control
             | Op::AddTypes(_)
             | Op::SetTypes(_)
+            | Op::RemoveTypes(_)
+            | Op::RemoveSubtypes(_)
             | Op::AddColors(_)
             | Op::SetColors(_)
             | Op::AddSubtypes(_)

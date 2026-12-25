@@ -94,7 +94,7 @@ pub(crate) fn ability_row(
     }
     use_limits(limits, &mut legs);
     // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
-    let paid = paid::mark(cost, body, &mut legs)?;
+    let paid = paid::mark(cost, body, &mut legs, st)?;
     // CR 601.2h: pay what needs the source before the leg that removes it.
     parts::self_leaving_last(&mut legs);
     if body.targets.len() > MAX_TARGETS {

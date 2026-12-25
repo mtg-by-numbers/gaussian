@@ -319,6 +319,7 @@ files! {
     per_player_targets = "per_player_targets.rs",
     performed = "performed.rs",
     phasing = "phasing.rs",
+    pick_set = "pick_set.rs",
     play_cards = "play_cards.rs",
     play_milled = "play_milled.rs",
     play_permits = "play_permits.rs",

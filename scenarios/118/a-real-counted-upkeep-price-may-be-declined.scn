@@ -1,0 +1,43 @@
+# CR 118.12, 608.2c: an upkeep trigger puts a counter on its source and lets its
+# controller pay one mana for each (Oracle id
+# 133109c3-a2ca-4231-b3b1-baa700800b07). p1 has the two mana and declines: the
+# source is tapped and deals that much damage, two, to p1.
+scenario a-real-counted-upkeep-price-may-be-declined
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost trigger oracle multiplayer
+def "Pale Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Moss Blob" oracle 133109c3-a2ca-4231-b3b1-baa700800b07
+
+[setup]
+card p1 battlefield "Moss Blob" as @blob counter +1/+1 1
+card p1 battlefield "Pale Shore" as @s1
+card p1 battlefield "Pale Shore" as @s2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 activate @s1
+p1 activate @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+pool p1 2
+tapped @blob
+life p1 38

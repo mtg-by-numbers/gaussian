@@ -1,0 +1,46 @@
+# Card A (Oracle id 28fe909b-06e0-424c-9f75-c824a25f5865) of p1 doubles the +1/+1 counters put
+# on a creature p1 controls and applies once to the event of Card B (Oracle id
+# 650bf82e-7f83-470c-bf4a-34281bfe9341): two counters, not four. A second event is doubled
+# again: four in all. p2's creature gets one.
+scenario a-real-doubler-doubles-the-counters-of-one-event-once
+cites 614.5
+source cr-rule 614.5
+seats 2
+format duel
+tag replace counter oracle
+def "Card A" oracle 28fe909b-06e0-424c-9f75-c824a25f5865
+def "Card B" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @double
+card p1 battlefield "Card C" as @mine
+card p2 battlefield "Card C" as @theirs
+card p1 hand "Card B" as @one
+card p1 hand "Card B" as @two
+card p1 hand "Card B" as @three
+mana p1 {G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target @mine
+p1 pass
+p2 pass
+
+[expect]
+counter @mine +1/+1 2
+
+[actions]
+p1 cast @two target @mine
+p1 pass
+p2 pass
+p1 cast @three target @theirs
+p1 pass
+p2 pass
+
+[expect]
+counter @mine +1/+1 4
+counter @theirs +1/+1 1

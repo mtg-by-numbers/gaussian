@@ -329,7 +329,10 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
                 .collect();
             Ok(batch(arms))
         }
-        Some("CreateReplacement") => match super::super::lanes::m1p_created::multi(a) {
+        Some("CreateReplacement") => match super::super::lanes::m1p_created::multi(a)
+            .or_else(|| super::super::lanes::prevent_next::multi(a))
+            .or_else(|| super::super::lanes::m1_t8::either_colour(a))
+        {
             Some(r) => r,
             None => effect(op).map(|e| vec![e]),
         },

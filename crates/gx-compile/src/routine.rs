@@ -101,6 +101,7 @@ pub mod pay;
 mod pay_any;
 mod pay_chosen;
 mod pay_object;
+mod pick;
 mod pick_together;
 pub(in crate::routine) mod players;
 mod populate;
@@ -159,6 +160,8 @@ pub struct Compiled {
     pub library: bool,
     /// It reads `ctx.x`.
     pub x: bool,
+    /// A pick is made among the event's group (`pick`, CR 400.7, 608.2c).
+    pub picks_group: bool,
     /// Target registers it reads: one past the highest `ri`.
     pub targets: u8,
     /// Scalar registers it uses: targets, then loop and value registers.
@@ -243,8 +246,9 @@ pub(crate) struct Text<'s> {
     /// property is read as the routine runs (CR 608.2h, 400.7j).
     paid_object: bool,
     /// A `Cond::Is(ObjRef::Paid(_), _)` test recorded its pre-move `0`/`1`
-    /// result into `ctx.x` (`spell_legs::MATCHES`, CR 400.7j, 608.2h).
-    paid_cond: bool,
+    /// result into `ctx.x` (`spell_legs::MATCHES`, CR 400.7j, 608.2h): the
+    /// filters tested, the first the lowest bit.
+    paid_cond: Vec<gx_ir::filter::Filter>,
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
     /// inner loops omit `BATCH_OPEN`/`BATCH_CLOSE` and single-object arms are
     /// deduplicated without clobbering target registers.
@@ -300,7 +304,7 @@ pub(crate) struct Text<'s> {
     /// emitted on the current path (`library::look::guard`); saved/restored
     /// across mutually exclusive `ChooseAmong` arms.
     pub(super) look_used: bool,
-    /// Payments made by a pick among a mill's cards (`pay_chosen`): (effect index, register).
+    /// Payments made by a pick among a mill's cards (`pay_chosen`): (payment number, register).
     pub(super) chosen_pays: Vec<(usize, u8)>,
     /// Result registers in body order: manifests, single-card top exiles, returns, picks.
     pub(super) made: Vec<u8>,
@@ -438,7 +442,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         Effect::Sacrifice { .. } | Effect::SacrificeN { .. } => sacrifice::line(e, c, t)?,
-        Effect::ChooseCardsTogether(picks) => pick_together::line(picks, c, t)?,
+        Effect::ChooseCardsTogether(_) | Effect::Pick(_) => pick::line(e, c, t)?,
         Effect::ChooseMove { .. } | Effect::ChooseCards(_) => sacrifice::choose_move(e, c, t)?,
         e if choose_act::takes(e) => choose_act::line(e, c, t)?,
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
@@ -660,7 +664,7 @@ fn new_text<'s>(
         reads_event_subject: false,
         paid_second: targets::paid_second(b),
         paid_object: held_once.2,
-        paid_cond: targets::paid_cond(b).is_some(),
+        paid_cond: targets::paid_cond(b).map_or_else(Vec::new, |(_, fs)| fs),
         batched: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
