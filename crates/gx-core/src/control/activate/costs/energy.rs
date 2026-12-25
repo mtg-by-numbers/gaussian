@@ -19,7 +19,12 @@ use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{OBJ, PART, Paid, emit};
 
 /// The energy counters `seat` holds.
-fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::activate) fn held<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> u32 {

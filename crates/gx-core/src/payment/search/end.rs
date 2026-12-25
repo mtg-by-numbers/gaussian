@@ -1,0 +1,133 @@
+//! `gx-core::payment::search::end`: the last payment.
+//!
+//! At the end the play's own parts, the late helpers and the mana are paid together (CR 601.2h).
+//! What taps is one count ([`There`]): an untapped object serves a pip as a helper (CR 702.51a) or a
+//! part that taps it. What leaves is another ([`Parts`]): an object can be tapped and then given up,
+//! but it leaves once. The cards of the graveyard that no part takes pay generic pips (CR 702.66a).
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
+
+use gx_prog::spell::GENERIC;
+
+use super::fit::{Parts, There, WANTS, Want, wants};
+use super::unit::{at, bits};
+use crate::payment::step::bit;
+use crate::payment::table::{Goes, OWN, Play, Row, Seat, Set, State, Zone, how};
+
+/// The last payment of a question.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct End<'a> {
+    pub seat: &'a Seat,
+    pub play: &'a Play<'a>,
+    /// The rows that help with it, a bit each.
+    pub help: u64,
+    /// The wants: pips, and objects to tap.
+    pub want: Want,
+}
+
+impl<'a> End<'a> {
+    pub fn new(seat: &'a Seat, play: &'a Play<'a>, help: u64) -> Self {
+        let mut want = wants(&play.total);
+        for (w, p) in want.iter_mut().skip(8).zip(play.own) {
+            if matches!(p.goes, Goes::Stays) {
+                *w = p.n.into();
+            }
+        }
+        Self {
+            seat,
+            play,
+            help,
+            want,
+        }
+    }
+
+    /// Its own parts that make objects leave; `yard`: only those that take from the graveyard.
+    fn leaving(&self, s: &State, yard: bool) -> Parts {
+        let mut out = Parts::default();
+        for (o, p) in out.part.iter_mut().zip(self.play.own) {
+            if !matches!(p.goes, Goes::Stays) && (!yard || matches!(p.from, Zone::Yard)) {
+                *o = (p.set & s.there(p.from), p.n);
+            }
+        }
+        out
+    }
+
+    /// The parts of its own that `x` can be tapped for, as wants.
+    fn taps(&self, x: Set, s: &State) -> u16 {
+        let mut out = 0;
+        for (i, p) in self.play.own.iter().enumerate().take(OWN) {
+            if matches!(p.goes, Goes::Stays) && p.set & s.there(p.from) & !s.tapped & x != 0 {
+                out |= 1 << (8 + i);
+            }
+        }
+        out
+    }
+
+    /// What row `r` helps with: the wants its unit serves.
+    pub fn helps(&self, r: &Row) -> u16 {
+        let types = self.seat.adds(r).map_or(0, |y| y.mask & !how::BITS);
+        let all = 1 << GENERIC | u16::from(types);
+        (0..=GENERIC)
+            .filter(|&g| all >> g & 1 != 0 && at(&self.want, g) != 0)
+            .fold(0, |w, g| w | 1 << g)
+    }
+
+    /// The untapped objects that serve a want when tapped now, with those wants.
+    pub fn tappers(&self, s: &State) -> impl Iterator<Item = (usize, u16)> {
+        let mut objs = 0;
+        for i in bits(self.help) {
+            let r = at(&self.seat.row, i);
+            if self.seat.can(&r, s) {
+                objs |= bit(r.obj);
+            }
+        }
+        for p in self.play.own {
+            if matches!(p.goes, Goes::Stays) {
+                objs |= p.set & s.there(p.from) & !s.tapped;
+            }
+        }
+        bits(objs.into()).map(move |x| {
+            let of = bits(self.help).map(|i| at(&self.seat.row, i));
+            let mine = of.filter(|r| usize::from(r.obj) == x && self.seat.can(r, s));
+            let helps = mine.fold(0, |w, r| w | self.helps(&r));
+            (x, helps | self.taps(1 << x, s))
+        })
+    }
+
+    /// The parts that make objects leave, as they stand.
+    pub fn leave(&self, s: &State) -> Parts {
+        self.leaving(s, false)
+    }
+
+    /// The cards that pay for generic pips beside its own parts.
+    pub fn delve(&self, s: &State) -> u16 {
+        let cards = self.play.delve & s.yard;
+        if cards == 0 || at(&self.want, GENERIC) == 0 {
+            return 0;
+        }
+        let yard = self.leaving(s, true);
+        let used = yard.size().saturating_sub(yard.most(!cards));
+        cards.count_ones().saturating_sub(used) as u16
+    }
+
+    /// Whether everything is paid in `s` with the mana `there`.
+    pub fn paid(&self, s: &State, mut there: There) -> bool {
+        if !self.owed(s) || !self.leave(s).met() {
+            return false;
+        }
+        there.add(1 << GENERIC, self.delve(s));
+        for (_, w) in self.tappers(s) {
+            there.add(w, 1);
+        }
+        debug_assert!(!there.full);
+        there.covers(&self.want, u16::MAX, |_| 0)
+    }
+
+    /// Whether the life and the energy of its own cost are there (CR 119.4).
+    pub fn owed(&self, s: &State) -> bool {
+        let life = i32::from(self.play.life);
+        (life == 0 || s.life >= life) && s.energy >= self.play.energy
+    }
+}
+
+const _: () = assert!(WANTS <= u16::BITS as usize);

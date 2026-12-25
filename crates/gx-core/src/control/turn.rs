@@ -650,8 +650,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if super::turn_end::ending(cx) {
         return super::turn_end::advance_turn(cx, f, old, seat);
     }
+    let mut skip_mask = 0u16;
     for _ in 0..8 {
-        let p = read_plan(cx, f);
+        let mut p = read_plan(cx, f);
+        p.skips &= !skip_mask;
+        let before = pos;
         match plan_next_prev(&mut pos, &p) {
             (Next::Push(s), prev) => {
                 write_pos(cx, f, old, pos)?;
@@ -659,6 +662,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return Ok(Flow::Continue);
             }
             (Next::Skip(bit), _) => {
+                if super::turn_end::defer_step_skip(cx, seat, bit)? {
+                    skip_mask |= 7u16 << (3 * bit);
+                    pos = before;
+                    continue;
+                }
                 if bit == skip::UNTAP && phasing_point() {
                     super::phasing::untap(cx)?;
                 }

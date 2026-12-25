@@ -66,7 +66,7 @@ fn waits(prog: &dyn Program, ab: &Ability<'_>, op: Op) -> bool {
 
 /// Whether the effect of `ab` puts counters on its own source, and `{T}` lets it do so once. What could
 /// feel them is noted ([`Asked::puts`](super::Asked)).
-pub(super) fn puts(ab: &Ability<'_>) -> bool {
+pub(in crate::control::activate) fn puts(ab: &Ability<'_>) -> bool {
     let own = |i: Instr| matches!(i.args.first(), Some(Arg::Ctx(Slot::Source)));
     let is = |o: &Op| o.is(Opcode::AddCounters) && Instr::decode(*o).is_ok_and(own);
     // Engine point (CR 605.3b, wrong): with such a part the mana is not known.

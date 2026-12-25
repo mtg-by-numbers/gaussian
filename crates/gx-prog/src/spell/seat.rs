@@ -36,6 +36,8 @@ pub const WALKERS: u8 = 1 << 3;
 /// that its other bits name ("whenever you attack", CR 508.3d;
 /// "whenever you're attacked", CR 508.3b); every declared attacker is its
 /// own event batch, so the row tests the combat table for an earlier one.
+/// A `Blocks` row with it is heard for the first creature its blocker blocks
+/// only ("whenever this creature blocks", CR 509.3a).
 pub const FIRST: u8 = 1 << 4;
 /// With [`FIRST`]: once for each defending player, and only an attack on a
 /// player counts ("whenever you attack a player", CR 508.3e).
