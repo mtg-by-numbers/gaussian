@@ -3,8 +3,8 @@
 # prevented and p1 gains two life. The damage after that is dealt, and so was that of p2's Card
 # C (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) before.
 scenario a-real-spell-gains-the-life-of-the-next-damage-of-its-target
-cites 615.8
-source cr-rule 615.8
+cites 615.5
+source cr-rule 615.5
 seats 2
 format duel
 tag replacement oracle
@@ -20,8 +20,8 @@ card p1 hand "Card A" as @awe
 mana p1 {W}
 card p1 library "Filler Card" x 9
 card p2 library "Filler Card" x 9
-turn {turn}
-priority {prio}
+turn p1 main1
+priority p1
 
 [actions]
 p1 cast @awe target @red

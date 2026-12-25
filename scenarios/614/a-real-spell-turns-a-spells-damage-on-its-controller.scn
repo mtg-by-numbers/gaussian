@@ -14,11 +14,11 @@ def "Card B" oracle f637d525-2f29-488a-9269-8e5aa377fbb7
 card p1 hand "Card A" as @turn
 card p2 hand "Card B" as @sting
 mana p1 {3}{R}{W}
-mana p2 {1}{G}
+mana p2 {3}{G}
 card p1 library "Filler Card" x 9
 card p2 library "Filler Card" x 9
-turn {turn}
-priority {prio}
+turn p2 main1
+priority p2
 
 [actions]
 p2 cast @sting target p1

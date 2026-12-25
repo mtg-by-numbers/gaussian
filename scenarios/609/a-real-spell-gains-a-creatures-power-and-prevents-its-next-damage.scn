@@ -2,8 +2,8 @@
 # 14c8f55d-d177-4c25-a931-ebeb9e6062a0), a 2/2: p1 gains two life for its power. Its next
 # damage is prevented with no more life gained, and the damage after that is dealt.
 scenario a-real-spell-gains-a-creatures-power-and-prevents-its-next-damage
-cites 615.8
-source cr-rule 615.8
+cites 609.7
+source cr-rule 609.7
 seats 2
 format duel
 tag replacement oracle
@@ -16,8 +16,8 @@ card p1 hand "Card A" as @light
 mana p1 {1}{W}
 card p1 library "Filler Card" x 9
 card p2 library "Filler Card" x 9
-turn {turn}
-priority {prio}
+turn p1 main1
+priority p1
 
 [actions]
 p1 cast @light target @green

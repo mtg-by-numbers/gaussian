@@ -19,11 +19,12 @@ card p2 battlefield "Card B" as @red
 mana p1 {1}{W}{W}
 card p1 library "Filler Card" x 9
 card p2 library "Filler Card" x 9
-turn {turn}
-priority {prio}
+turn p1 main1
+priority p1
 
 [actions]
 p1 activate @mage ability 0
+p1 choose @paid
 p1 pass
 p2 pass
 p1 choose @red

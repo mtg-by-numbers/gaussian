@@ -1,7 +1,6 @@
-# Card A (Oracle id 6454c457-a278-431a-9e8d-bfd1a966bdde) gives p1 a speed of one, and it rises
-# once in each turn of p1 in which p2 loses life. At speed two a draw stays one draw; at four,
-# which is max speed, it is two. The draw of p1's third turn comes before the fourth point of
-# speed.
+# Card A (Oracle id 6454c457-a278-431a-9e8d-bfd1a966bdde) gives p1 a speed of one as soon as a
+# player would get priority, and it rises once in each turn of p1 in which p2 loses life. At
+# speed three a draw stays one draw; at four, which is max speed, it is two.
 scenario a-real-creature-draws-two-only-at-max-speed
 cites 614.11
 source cr-rule 614.11
@@ -14,29 +13,42 @@ def "Card A" oracle 6454c457-a278-431a-9e8d-bfd1a966bdde
 card p1 battlefield "Card A" as @host
 card p1 library "Filler Card" x 9
 card p2 library "Filler Card" x 9
-turn {turn}
-priority {prio}
+turn p1 main1
+priority p1
 
 [actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 main1
+p1 op LOSE_LIFE p2 1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 main1
 p1 op LOSE_LIFE p2 1
 p1 op DRAW p1 1
-
-[expect]
-count p1 hand 1
-
-[actions]
-p1 pass-to p1 main2
-p1 pass-to p1 main1
-p1 op LOSE_LIFE p2 1
-p1 pass-to p1 main2
-p1 pass-to p1 main1
 
 [expect]
 count p1 hand 3
 
 [actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 main1
+
+[expect]
+count p1 hand 4
+
+[actions]
 p1 op LOSE_LIFE p2 1
+p1 pass
+p2 pass
 p1 op DRAW p1 1
 
 [expect]
-count p1 hand 5
+count p1 hand 6
