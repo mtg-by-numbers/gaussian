@@ -99,7 +99,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::MillForDamageThatIsGone,
-        &["614.6", "800.4a"],
+        &["614.6"],
         &["nobody-mills-for-damage-prevented-to-a-player-who-leaves"],
     ),
     (
