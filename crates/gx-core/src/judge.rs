@@ -141,6 +141,9 @@ pub struct Use {
     /// The object whose effect alone gives it, counted from 1; 0 for an ability of its own. It is there
     /// for as long as that object is (CR 611.3b).
     pub needs: u8,
+    /// The object whose effect alone gives its own object haste, counted from 1, where its `{T}` needs
+    /// that (CR 302.6); 0 for none. It is there for as long as that object is, too.
+    pub quick: u8,
     /// Its cost has `{T}`.
     pub tap: bool,
     /// Its cost moves its own source away.
@@ -167,9 +170,10 @@ pub struct Use {
 }
 
 impl Use {
-    /// The object whose effect alone gives it ([`Self::needs`]), as a bitmask; none for its own.
+    /// The other objects that have to stay for it ([`Self::needs`], [`Self::quick`]), as a bitmask.
     pub(crate) fn giver(&self) -> u32 {
-        self.needs.checked_sub(1).map_or(0, |x| 1 << (x & 31))
+        let bit = |x: u8| x.checked_sub(1).map_or(0, |x| 1 << (x & 31));
+        bit(self.needs) | bit(self.quick)
     }
 
     /// Whether each activation takes something besides mana that it cannot take again: its `{T}`, an

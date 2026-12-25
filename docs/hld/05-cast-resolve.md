@@ -1086,7 +1086,8 @@ A mana ability that another permanent's effect gives ends when that permanent le
 where one static effect alone gives the ability, the ability costs no mana, and the giver is another
 object, on the battlefield (`question::given`). Elsewhere a no stays "not known" once the giver can leave.
 A payment window that asks what is left once a giver goes first leaves out the abilities it gave
-(`Asked::gone_first`).
+(`Asked::gone_first`). `judge::Use::quick` names in the same way the only effect that gives a new creature
+the haste its {T} needs (CR 302.6), where the creature has none of its own.
 
 The judge is not asked where the card's move to the stack changes what a mana ability may take or
 what its condition reads (CR 601.2a), nor where mana pays as another type (CR 609.4b): it knows neither. Where a target could make the

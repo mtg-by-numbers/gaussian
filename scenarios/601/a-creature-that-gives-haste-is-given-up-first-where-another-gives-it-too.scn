@@ -1,0 +1,48 @@
+# Four creatures of one type, all new. One gives the type "Sacrifice this permanent: Add {B}{B}.", one
+# "{T}: Add one mana of any color." and two give it haste. A delve spell of {7}{U} takes its blue mana from
+# a tapped creature. One of the two may be given up at once: the others keep haste (CR 302.6, 601.2g, 604.2).
+scenario a-creature-that-gives-haste-is-given-up-first-where-another-gives-it-too
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle 18e7ba0d-88a5-466b-9228-d3f5aae8f83e
+def "Card B" oracle 2c09ca09-8e62-4fe3-9b3d-61573dd2ffbc
+def "Card C" oracle e0f05979-daba-43eb-b356-24284e7ca99c
+def "Card D" oracle 5b6bdf5a-2742-4851-92cd-a857a3852836
+
+[setup]
+card p1 battlefield "Card A" sick as @giver
+card p1 battlefield "Card B" sick as @taps
+card p1 battlefield "Card C" sick as @haste
+card p1 battlefield "Card C" sick as @haste2
+card p1 hand "Card D" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @haste 0
+offered activate @haste2 0
+
+[actions]
+p1 activate @haste ability 0
+p1 activate @giver ability 2
+p1 activate @taps ability 1
+p1 activate @haste2 ability 1
+p1 activate @haste2 ability 0
+p1 delve
+p1 choose @haste
+p1 choose done
+p1 choose done
+
+[expect]
+zone @spell stack
+zone @haste exile
+zone @haste2 graveyard

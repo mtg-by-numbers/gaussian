@@ -184,7 +184,7 @@ impl Left {
     fn wanted(&self, s: &Search<'_>, x: usize, (u, times): (usize, u8)) -> bool {
         let mut uses = s.q.uses.iter().enumerate();
         uses.any(|(v, a)| {
-            usize::from(a.needs) == x + 1 && self.reps(v) > if v == u { times } else { 0 }
+            a.giver() >> (x & 31) & 1 != 0 && self.reps(v) > if v == u { times } else { 0 }
         })
     }
 }

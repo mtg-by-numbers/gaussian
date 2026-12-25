@@ -824,6 +824,20 @@ fn needs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     by.and_then(|by| a.obj(by).ok()).map_or(0, |x| x + 1)
 }
 
+/// [`Use::quick`] of the permanent in `slot`; 0 as there.
+#[cold]
+#[inline(never)]
+fn quick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    a: &mut Asked,
+) -> u8 {
+    let by = given::quick(cx, slot);
+    let x = by.and_then(|by| a.obj(by).ok()).map_or(0, |x| x + 1);
+    a.note_given(a.is_given() || x != 0);
+    x
+}
+
 /// Adds `u` with what the cost parts of `ab` take, or notes that the judge does not hold them.
 fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -838,6 +852,11 @@ fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     if a.is_given() {
         u.needs = needs(cx, (at.1, u.tag), a);
+    }
+    let r = cx.g.regions_ref();
+    let slot = r.slots.get(usize::from(at.1));
+    if u.tap && slot.is_some_and(|s| s.status & zone::status::SICK != 0) {
+        u.quick = quick(cx, at.1, a);
     }
     // Engine point (wrong): each colour is an ability of its own, and the judge runs out of steps.
     let apart = u.fee == 0 && (limit == 0 || u.tap || u.leaves);

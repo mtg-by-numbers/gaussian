@@ -119,6 +119,8 @@ group! {
     /// The judge is not told which permanent gives the others their mana ability, so the mana window
     /// lists that one's own sacrifice first, after which nothing pays (wrong, CR 601.2g, 605.3a).
     JudgeGiverUnknown,
+    /// CR 302.6, 611.3b: wrong, a new creature keeps haste without what gives it.
+    JudgeHasteOutlastsItsGiver,
     /// A mana ability with a condition is left out as soon as any cost gives something up, though what the
     /// condition counts stays, so a payable cast is not offered (wrong, CR 601.2g, 602.5b).
     JudgeConditionEndsWithAnyCost,
@@ -185,6 +187,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ModeCostJudgeUnasked, "mode-cost-judge-unasked"),
     (M::PaymentJudgeDoesNotCount, "payment-judge-does-not-count"),
     (M::JudgeGiverUnknown, "judge-giver-unknown"),
+    (M::JudgeHasteOutlastsItsGiver, "judge-haste-outlasts-its-giver"),
     (M::JudgeConditionEndsWithAnyCost, "judge-condition-ends-with-any-cost"),
     (M::JudgeTriesManaOfNoUse, "judge-tries-mana-of-no-use"),
     (M::EscapeShortCountEndsIt, "escape-short-count-ends-it"),
@@ -213,6 +216,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::JudgeConditionEndsWithAnyCost,
         &["601.2g", "602.5b"],
         &["a-land-that-asks-for-an-artifact-pays-where-an-enchantment-is-given-up-for-mana"],
+    ),
+    (
+        M::JudgeHasteOutlastsItsGiver,
+        &["601.2g"],
+        &["a-creature-that-gives-haste-is-not-given-up-first-where-a-new-one-is-to-be-tapped-for-blue"],
     ),
     (
         M::JudgeGiverUnknown,
@@ -489,6 +497,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ModeCostJudgeUnasked, "gx-core::control::cast::list_help"),
     (M::PaymentJudgeDoesNotCount, "gx-core::judge::count"),
     (M::JudgeGiverUnknown, "gx-core::control::question::given"),
+    (M::JudgeHasteOutlastsItsGiver, "gx-core::control::question::given"),
     (M::JudgeConditionEndsWithAnyCost, "gx-core::control::question::steady::on"),
     (M::JudgeTriesManaOfNoUse, "gx-core::judge::search::spare"),
     (

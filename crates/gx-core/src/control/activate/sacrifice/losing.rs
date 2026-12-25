@@ -8,8 +8,6 @@ use gx_state::rng::ChanceSource;
 
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
-use gx_view::ce;
-use gx_view::derive::Buffer;
 
 use super::super::{Bar, ability_of, costs, flex, operand, plain, walk};
 use crate::control::question::after::After;
@@ -121,7 +119,7 @@ impl Eats {
 }
 
 /// Adds what the abilities `all` of the permanent in `slot` take from others when one gives its source
-/// up, and an effect of that one gives them their mana ability (CR 611.3b): which of them needs it is
+/// up, and an effect of that one gives them their mana ability or haste (CR 611.3b): which of them needs it is
 /// not told.
 #[inline(always)]
 pub(super) fn note_giver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -130,7 +128,7 @@ pub(super) fn note_giver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     all: u64,
     eats: &mut Eats,
 ) {
-    if ce::grants(&cx.d.view()) {
+    if given::from(cx, slot) {
         gives_up(cx, slot, all, eats);
     }
 }
@@ -143,13 +141,12 @@ fn gives_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     all: u64,
     eats: &mut Eats,
 ) {
-    let gives = given::from(cx, slot);
     let mut leaves = |i: u8| {
         all >> i & 1 != 0
             && ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i)
                 .is_some_and(|ab| costs::removes_self(&ab))
     };
-    if gives && (0..64u8).any(&mut leaves) {
+    if (0..64u8).any(&mut leaves) {
         (eats.more, eats.objs) = (true, u8::MAX);
     }
 }
