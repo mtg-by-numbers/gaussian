@@ -3,8 +3,9 @@
 
 use gx_compile::layout::types as ty;
 use gx_core::control::activate;
+use gx_core::control::cast::stage;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng};
-use gx_core::control::{apply, game, question, step};
+use gx_core::control::{apply, game, question, spend, step};
 use gx_core::judge::{Answer, Yield};
 use gx_core::legal;
 use gx_prog::casting::{Casting, flag};
@@ -536,12 +537,47 @@ impl Payment {
     }
 
     /// The position after answer `i` at `at`, which stays as it is.
+    /// Which mana pays the whole cost is taken as the engine would: the search asks what can
+    /// still be paid, and nothing is after that.
     pub fn answer(&mut self, at: &Spot, i: usize) -> Spot {
         self.try_answer(at, i).unwrap_or_else(|e| panic!("{e}"))
     }
 
     /// [`Self::answer`], or why the engine refuses what it listed.
     pub fn try_answer(&mut self, at: &Spot, i: usize) -> Result<Spot, String> {
+        let mut to = self.answer_one(at, i)?;
+        while matches!(self.spends(&mut to, 0), Some(None)) {
+            to = self.answer_one(&to, 0)?;
+        }
+        Ok(to)
+    }
+
+    /// At the question which mana of the pool pays a cost: `Some(None)` for the cost of the spell
+    /// or ability paid for, and for a mana ability's the mana answer `n` spends, from the
+    /// restricted half of the pool or not, and its place there. `None` at any other question.
+    pub fn spends(&mut self, at: &mut Spot, n: u32) -> Option<Option<(bool, u8)>> {
+        if at.asked.kind != DecisionKind::Choose {
+            return None;
+        }
+        let (frame, seat) = (at.asked.frame, self.seat);
+        self.with(at, |cx| {
+            let f = cx.frame(frame).unwrap();
+            if !matches!(f.kind, FrameKind::Cast | FrameKind::Activate) || f.pc != stage::PAY {
+                return None;
+            }
+            let below = cx.frame(f.below).map(|p| p.kind);
+            if !matches!(below, Some(FrameKind::Cast | FrameKind::Activate)) {
+                return Some(None);
+            }
+            let way = spend::way(cx, f, n).unwrap().unwrap();
+            let i = way.iter().position(|&u| u > 0).unwrap();
+            let key = mana::key_of(gx_core::mana::pool(cx.g, seat)[i]);
+            let k = COLOUR.iter().position(|&t| t == mana::ty(key)).unwrap();
+            Some(Some((mana::class(key) == BOUND, k as u8)))
+        })
+    }
+
+    fn answer_one(&mut self, at: &Spot, i: usize) -> Result<Spot, String> {
         let mut to = at.clone();
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
