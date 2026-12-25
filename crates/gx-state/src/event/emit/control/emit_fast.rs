@@ -93,12 +93,7 @@ fn frame_set_bare<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
     let Some(dst) = r.frames.get_mut(off..off + w) else {
         return false;
     };
-    match dst {
-        [a] => *a = v[0],
-        [a, b] => [*a, *b] = [v[0], v[1]],
-        [a, b, c, e] => [*a, *b, *c, *e] = [v[0], v[1], v[2], v[3]],
-        _ => dst.copy_from_slice(v.get(..w).unwrap_or(&[])),
-    }
+    super::write_frame_bytes(dst, v);
     true
 }
 
@@ -200,19 +195,12 @@ fn finish_seats(dr: &mut DerivedRegions<'_>, w: facet::FacetSet, mut seats: u16)
     }
 }
 
-/// [`emit_control`]'s `PriorityTo` fold, out of line: its header save reads
-/// the whole header image, so it gets a `Regions` of its own. A refused fold
-/// truncates the mark buffer back, as [`emit_control`] does for the others.
+/// [`emit_control`]'s `PriorityTo` fold, out of line: validates `seat`, pushes
+/// at most one 1-byte header record (atomic on reserve), then writes priority.
 #[inline(never)]
 fn fold_priority_to<G: EmitStore + ?Sized>(
     g: &mut G,
     ev: &Event,
 ) -> Result<(ObjRef, Touched), EmitError> {
-    let mut r = g.regions();
-    let head = r.mb.head();
-    let res = r.fold_priority_to(ev);
-    if res.is_err() {
-        r.mb.truncate_to(head);
-    }
-    res
+    g.regions().fold_priority_to(ev)
 }

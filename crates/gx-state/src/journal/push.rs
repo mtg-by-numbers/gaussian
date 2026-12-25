@@ -6,6 +6,26 @@
 
 use super::*;
 
+/// Packs a 1..=8 byte slice into a zero-padded 8-byte word without calling
+/// `memcpy` for the common 1/2/3/4/8-byte field saves.
+#[inline(always)]
+fn pack_small(prior: &[u8]) -> [u8; 8] {
+    match *prior {
+        [a] => [a, 0, 0, 0, 0, 0, 0, 0],
+        [a, b] => [a, b, 0, 0, 0, 0, 0, 0],
+        [a, b, c] => [a, b, c, 0, 0, 0, 0, 0],
+        [a, b, c, d] => [a, b, c, d, 0, 0, 0, 0],
+        [a, b, c, d, e, f, g, h] => [a, b, c, d, e, f, g, h],
+        _ => {
+            let mut w = [0u8; 8];
+            for (dst, &src) in w.iter_mut().zip(prior) {
+                *dst = src;
+            }
+            w
+        }
+    }
+}
+
 impl<const LEN: usize> MarkBuffer<LEN> {
     /// Pushes one record: `rec`'s region, target, offset and event index, and
     /// the `prior` bytes the write is about to replace (`len` is set from it;
@@ -31,6 +51,48 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             return Ok(false);
         }
         let plen = prior.len();
+        let (t, o, e) = (
+            rec.target.to_le_bytes(),
+            rec.offset.to_le_bytes(),
+            rec.event.to_le_bytes(),
+        );
+        let hd = [rec.region, plen as u8, t[0], t[1], o[0], o[1], e[0], e[1]];
+        if (1..=8).contains(&plen) {
+            const TOTAL: usize = UndoRec::SIZE + 8;
+            let at = self.head();
+            let free = Self::CAPACITY - at;
+            if TOTAL > free {
+                return Err(CapacityExceeded {
+                    what: Capacity::Undo,
+                    need: TOTAL as u32,
+                    free: free as u32,
+                });
+            }
+            let word = pack_small(prior);
+            if let Some(dst) = self
+                .bytes
+                .get_mut(CURSOR_BYTES + at..CURSOR_BYTES + at + TOTAL)
+                && let Some((h, body)) = dst.split_first_chunk_mut::<{ UndoRec::SIZE }>()
+                && let Some((b, _)) = body.split_first_chunk_mut::<8>()
+            {
+                *h = hd;
+                *b = word;
+            }
+            self.set_head(at + TOTAL);
+            return Ok(true);
+        }
+        self.push_data_large(hd, prior)
+    }
+
+    /// Out-of-line push for prior slices over 8 bytes, keeping the hot
+    /// `<= 8`-byte path free of variable-length `memcpy` and padding logic.
+    #[inline(never)]
+    fn push_data_large(
+        &mut self,
+        hd: [u8; UndoRec::SIZE],
+        prior: &[u8],
+    ) -> Result<bool, CapacityExceeded> {
+        let plen = prior.len();
         if plen > MAX_PRIOR {
             return Err(CapacityExceeded::record(plen));
         }
@@ -45,22 +107,12 @@ impl<const LEN: usize> MarkBuffer<LEN> {
                 free: free as u32,
             });
         }
-        let (t, o, e) = (
-            rec.target.to_le_bytes(),
-            rec.offset.to_le_bytes(),
-            rec.event.to_le_bytes(),
-        );
-        let hd = [rec.region, plen as u8, t[0], t[1], o[0], o[1], e[0], e[1]];
-        // One slice for header + prior + pad (already reserved above; no indexing lint).
         if let Some(dst) = self
             .bytes
             .get_mut(CURSOR_BYTES + at..CURSOR_BYTES + at + total)
             && let Some((h, body)) = dst.split_first_chunk_mut::<{ UndoRec::SIZE }>()
         {
             *h = hd;
-            // Zero the tail word only when padding bytes exist: a live record
-            // holds no byte a fork left behind, and a multiple-of-8 prior
-            // overwrites the entire body.
             if !plen.is_multiple_of(8)
                 && let Some(tail) = body.get_mut(padded - 8..padded)
             {
