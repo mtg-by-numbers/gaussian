@@ -3,9 +3,10 @@
 //! CR 106.4, 605.3b). The engine's pool cells carry no source, so the driver
 //! keeps a ledger: each mana ability the case activates adds what it made.
 
-use crate::dsl::Zone;
-use crate::run::engine::GameRead;
+use crate::dsl::{Arg, Zone};
+use crate::run::engine::{GameRead, PaymentPending};
 use gx_oracle::vizier::Refusal;
+use gx_oracle::vizier::case::{Act, COLOURS, Payment};
 
 use super::Driver;
 
@@ -55,6 +56,71 @@ impl Driver<'_> {
         }
         ledger.retain(|m| m.1 > 0);
         Ok(())
+    }
+
+    /// [`Self::payment`], and what a mana ability paid by it made is entered under that
+    /// ability's source: once its cost is paid it resolves in the same step as the
+    /// `payment` line that pays the last of it (CR 605.3b).
+    pub(super) fn payment_made(
+        &mut self,
+        at: usize,
+        by: usize,
+        kind: &Payment,
+    ) -> Result<(), Refusal> {
+        let open = self.paid_mana(by)?;
+        let before = self.pool_of(by)?;
+        self.payment(at, by, kind)?;
+        let Some((source, ty)) = open.filter(|_| *kind != Payment::Cancel) else {
+            return Ok(());
+        };
+        if !self.pay_none()? {
+            return Ok(());
+        }
+        let Payment::Activate { source: last, .. } = kind else {
+            return self.made_by(by, &source, &before);
+        };
+        // Entered under the last source paid with, one entry a type.
+        let ledger = self.made.get_mut(by).into_iter().flatten();
+        for m in ledger.rev().take_while(|m| m.2 == *last) {
+            if ty.is_none_or(|t| t == usize::from(m.0)) {
+                m.2.clone_from(&source);
+            }
+        }
+        Ok(())
+    }
+
+    /// The source of the mana ability whose own mana window is open for `by`, and the
+    /// type the case has it produce.
+    fn paid_mana(&mut self, by: usize) -> Result<Option<(String, Option<usize>)>, Refusal> {
+        if !matches!(self.pay_state()?, PaymentPending::Window { .. }) {
+            return Ok(None);
+        }
+        let begun = self.case.actions[..self.at]
+            .iter()
+            .rev()
+            .find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay | Act::Payment { .. }));
+        let Some(Act::Activate {
+            by: b,
+            source,
+            ability,
+            producing,
+            ..
+        }) = begun
+        else {
+            return Ok(None);
+        };
+        if *b != by {
+            return Ok(None);
+        }
+        // A special action has a cost and no ability of that number (CR 116.2).
+        let Ok(index) = self.printed(source, *ability, producing.as_deref()) else {
+            return Ok(None);
+        };
+        let Arg::Handle(h) = self.handle(source)? else {
+            return Ok(None);
+        };
+        let ty = (producing.as_deref()).and_then(|p| COLOURS.iter().position(|&c| c == p));
+        Ok((self.eng.is_mana_ability(&h, index)).then(|| (source.clone(), ty)))
     }
 
     /// What an ability on top of the stack needs remembered to name it as the
