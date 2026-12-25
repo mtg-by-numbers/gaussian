@@ -784,20 +784,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
         stage::PAY => {
-            // CR 118.3a, 602.2b: the payer says which mana is spent.
-            if pay::asks(cx, f, src, &ab)? {
-                return Ok(Flow::Decide(super::Ask {
-                    seat,
-                    answerer: seat,
-                    kind: super::DecisionKind::Choose,
-                }));
-            }
-            let way = super::spend::forced(cx, f)?;
-            if !pay::pay(cx, f, seat, src, &ab, way)? {
-                return abandon(cx, f, no_stack);
-            }
-            cx.set_pc(f.at, pay::after_pay(&ab))
-                .map(|()| Flow::Continue)
+            let flow = pay::stage(cx, f, seat, src, &ab)?;
+            flow.map_or_else(|| abandon(cx, f, no_stack), Ok)
         }
         stage::COMMIT if no_stack => stages::effect(cx, f, seat, src, &ab),
         stage::COMMIT => stages::commit(cx, f, seat),

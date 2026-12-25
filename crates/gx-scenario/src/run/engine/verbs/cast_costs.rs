@@ -261,6 +261,8 @@ impl<G: Layout> Game<G> {
             self.pay_window_auto(a.seat.0)?;
         }
         if !paid {
+            // A line that names the cost says nothing about the mana, which is asked first.
+            n += self.spend_as_the_engine(a.seat.0)?;
             n += self.pay_cast_costs(a, costs)?;
         }
         if !costs.is_empty() && !hold_mana && self.cast_stage_open(false)? {

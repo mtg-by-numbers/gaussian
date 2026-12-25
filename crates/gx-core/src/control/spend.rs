@@ -13,7 +13,8 @@
 //! payment a way is left out when the payment judge says for certain that the outer payment cannot
 //! be finished after it. All are listed where that is every way: the payment is stuck then, and the
 //! window behind offers to abandon it. With automatic payment on nothing is asked, nor where there are
-//! more ways than a list of actions holds: the engine then takes the way of option 0.
+//! more ways than a list of actions holds, or too many takings to try: the engine then takes the way
+//! of option 0.
 
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
@@ -25,11 +26,18 @@ use crate::cost::WidePips;
 use crate::legal::{LIST, Sink, arg_of, class, class_of, code};
 use crate::mana;
 
+#[cfg(test)]
+mod tests;
+
 /// The units one way takes from each cell of the pool.
 pub type Way = [u16; unit::CELLS];
 
 /// More ways than this are listed without asking the judge about each.
 const JUDGED: u32 = 32;
+
+/// Takings of the whole total that [`Due::look`] tries, whether they pay it or not. A total of many
+/// coloured symbols against a pool of many kinds has millions, and hardly one of them pays.
+const TRIES: usize = 4 * LIST;
 
 /// A payment at stage `PAY`: the pool, the locked total, the mana it admits.
 struct Due {
@@ -44,45 +52,22 @@ impl Due {
         typed + u32::from(self.total.generic)
     }
 
-    /// Calls `f` with every way to pay in canonical order, until it says `false`.
+    /// Calls `f` with every way to pay in canonical order, until it says `false`. Only for a payment
+    /// that is [`Self::open`]: no other walk is known to be short.
     fn each(&self, f: &mut dyn FnMut(&Way) -> bool) {
+        self.takings(&mut |w| !self.pays(w) || f(w));
+    }
+
+    /// Calls `f` with every taking of as many units as the total has, paying or not, in canonical
+    /// order, until it says `false`.
+    fn takings(&self, f: &mut dyn FnMut(&Way) -> bool) {
         let mut have = [0u16; unit::CELLS];
         for (h, &c) in have.iter_mut().zip(&self.cells) {
             if unit::count(c) > 0 && mana::admits(self.admit, unit::key_of(c)) {
                 *h = unit::count(c);
             }
         }
-        self.pick(&have, &mut [0; unit::CELLS], (0, self.units()), f);
-    }
-
-    /// [`Self::each`] from cell `i` on, with `left` units still to take.
-    fn pick(
-        &self,
-        have: &Way,
-        take: &mut Way,
-        (i, left): (usize, u32),
-        f: &mut dyn FnMut(&Way) -> bool,
-    ) -> bool {
-        if left == 0 {
-            return !self.pays(take) || f(take);
-        }
-        let rest: u32 = have.iter().skip(i).map(|&n| u32::from(n)).sum();
-        let Some(&h) = have.get(i).filter(|_| rest >= left) else {
-            return true;
-        };
-        let least = left.saturating_sub(rest - u32::from(h));
-        for n in (least..=left.min(u32::from(h))).rev() {
-            if let Some(t) = take.get_mut(i) {
-                *t = n as u16;
-            }
-            if !self.pick(have, take, (i + 1, left - n), f) {
-                return false;
-            }
-        }
-        if let Some(t) = take.get_mut(i) {
-            *t = 0;
-        }
-        true
+        pick(&have, &mut [0; unit::CELLS], (0, self.units()), f);
     }
 
     /// Whether the units `take` names pay the total by themselves.
@@ -96,20 +81,59 @@ impl Due {
         mana::pays_cells(&cells, &self.total, self.admit)
     }
 
-    /// Whether two ways leave different mana, and a list of actions holds them all ([`LIST`]).
+    /// How many takings were tried, and how many of them pay: at most one more than [`TRIES`] and
+    /// than [`LIST`].
+    fn look(&self) -> (usize, usize) {
+        let (mut tried, mut ways) = (0, 0);
+        self.takings(&mut |w| {
+            tried += 1;
+            ways += usize::from(self.pays(w));
+            tried <= TRIES && ways <= LIST
+        });
+        (tried, ways)
+    }
+
+    /// Whether two ways leave different mana, a list of actions holds them all ([`LIST`]) and they
+    /// are found without many tries ([`TRIES`]).
     fn open(&self) -> bool {
         let pool: u32 = self.cells.iter().map(|&c| u32::from(unit::count(c))).sum();
         let kinds = self.cells.iter().filter(|&&c| unit::count(c) > 0).count();
         if kinds < 2 || self.units() == 0 || pool <= self.units() {
             return false;
         }
-        let mut n = 0;
-        self.each(&mut |_| {
-            n += 1;
-            n <= LIST
-        });
-        (2..=LIST).contains(&n)
+        let (tried, ways) = self.look();
+        tried <= TRIES && (2..=LIST).contains(&ways)
     }
+}
+
+/// Every way to take `left` units from cell `i` of `have` on, given to `f` until it says `false`.
+/// Each branch ends in a taking, so the walk is as short as `f` makes it.
+fn pick(
+    have: &Way,
+    take: &mut Way,
+    (i, left): (usize, u32),
+    f: &mut dyn FnMut(&Way) -> bool,
+) -> bool {
+    if left == 0 {
+        return f(take);
+    }
+    let rest: u32 = have.iter().skip(i).map(|&n| u32::from(n)).sum();
+    let Some(&h) = have.get(i).filter(|_| rest >= left) else {
+        return true;
+    };
+    let least = left.saturating_sub(rest - u32::from(h));
+    for n in (least..=left.min(u32::from(h))).rev() {
+        if let Some(t) = take.get_mut(i) {
+            *t = n as u16;
+        }
+        if !pick(have, take, (i + 1, left - n), f) {
+            return false;
+        }
+    }
+    if let Some(t) = take.get_mut(i) {
+        *t = 0;
+    }
+    true
 }
 
 fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -237,11 +261,17 @@ pub(super) fn answered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let mut sink = Sink::all(&mut buf);
     list(cx, f, &mut sink)?;
     let n = sink.count() as usize;
-    // Past the buffer nothing was left out, so every way is listed.
+    // Past the buffer no way was left out as dead, only the own number of option 0 is.
     if n <= buf.len() && !buf.iter().take(n).any(|&c| c == action) {
         return Err(StepError::OutOfRange);
     }
-    way(cx, f, arg_of(action))?.ok_or(StepError::OutOfRange)
+    let named = way(cx, f, arg_of(action))?.ok_or(StepError::OutOfRange)?;
+    // The engine's own way is option 0 and is not listed by its number too.
+    let d = due(cx, f)?;
+    if arg_of(action) != 0 && own(cx, f, &d)? == Some(named) {
+        return Err(StepError::OutOfRange);
+    }
+    Ok(named)
 }
 
 /// The way the engine takes when it does not ask.

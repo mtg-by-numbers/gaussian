@@ -14,7 +14,7 @@ use gx_state::zone::status;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::spend::{self, Way};
-use super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{PLAN, stage};
 use crate::{act, mana};
 
@@ -121,9 +121,33 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(true)
 }
 
+/// Stage `PAY`: the payer says which mana is spent (CR 118.3a, 602.2b), then the cost is paid;
+/// `None` when it cannot be.
+pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    src: ObjRef,
+    ab: &Ability<'_>,
+) -> Result<Option<Flow>, StepError> {
+    if asks(cx, f, src, ab)? {
+        return Ok(Some(Flow::Decide(super::super::Ask {
+            seat,
+            answerer: seat,
+            kind: super::super::DecisionKind::Choose,
+        })));
+    }
+    let way = spend::forced(cx, f)?;
+    if !pay(cx, f, seat, src, ab, way)? {
+        return Ok(None);
+    }
+    cx.set_pc(f.at, after_pay(ab))?;
+    Ok(Some(Flow::Continue))
+}
+
 /// Whether the payment in frame `f` stops to ask which mana pays it (CR 118.3a): never when
 /// another part of it cannot be paid.
-pub(super) fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     src: ObjRef,

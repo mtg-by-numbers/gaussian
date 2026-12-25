@@ -37,9 +37,7 @@ offered activate @held 0
 not-offered activate @yard 0
 
 [actions]
-p1 activate @held
-p1 choose 0
-p1 choose @held
+p1 activate @held discard @held
 
 [expect]
 zone @held graveyard

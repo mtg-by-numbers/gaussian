@@ -625,6 +625,22 @@ fn paid_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     costs::after_pay(cx, f, o)
 }
 
+/// Pays with the mana the caster's answer `action` names (CR 118.3a, 601.2h).
+fn pay_as_said<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    action: u32,
+) -> Result<(), StepError> {
+    let way = super::spend::answered(cx, f, action)?;
+    let (o, seat) = frame_spell_of(cx, f);
+    let cells = mana::pool(cx.g, seat);
+    let paid = mana::spend(cx, seat, (cells, way))?;
+    if !flex::pay_life(cx, f, seat)? {
+        return Err(StepError::OutOfRange);
+    }
+    paid_mana(cx, f, (o, seat), paid).map(|_| ())
+}
+
 /// Stage 0 (601.2a): `PushSpell` through `act`, then the card's new
 /// object on the stack, the target count and the next stage.
 fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -777,20 +793,16 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     kind: DecisionKind,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if kind == DecisionKind::Choose && f.pc == stage::MANA {
-        return pay::window(cx, f, sink);
-    }
-    if kind == DecisionKind::Choose && f.pc == stage::PAY {
-        return super::spend::list(cx, f, sink);
-    }
-    if kind == DecisionKind::Choose && f.pc == stage::COSTS {
-        return cx.costing(f, |cx| costs::list(cx, f, sink));
-    }
-    if kind == DecisionKind::Choose && matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
-        return announce_list(cx, f, sink);
-    }
-    if kind != DecisionKind::Choose || f.pc != stage::TARGETS {
+    if kind != DecisionKind::Choose {
         return Ok(());
+    }
+    match f.pc {
+        stage::MANA => return pay::window(cx, f, sink),
+        stage::PAY => return super::spend::list(cx, f, sink),
+        stage::COSTS => return cx.costing(f, |cx| costs::list(cx, f, sink)),
+        stage::ANNOUNCE | stage::DIVIDE => return announce_list(cx, f, sink),
+        stage::TARGETS => {}
+        _ => return Ok(()),
     }
     let prog = cx.env.derive.prog;
     let o = obj(cx, f);
@@ -854,14 +866,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return pay::answer(cx, f, action);
     }
     if f.pc == stage::PAY {
-        let way = super::spend::answered(cx, f, action)?;
-        let (o, seat) = frame_spell_of(cx, f);
-        let cells = mana::pool(cx.g, seat);
-        let paid = mana::spend(cx, seat, (cells, way))?;
-        if !flex::pay_life(cx, f, seat)? {
-            return Err(StepError::OutOfRange);
-        }
-        return paid_mana(cx, f, (o, seat), paid).map(|_| ());
+        return pay_as_said(cx, f, action);
     }
     if f.pc == stage::COSTS {
         return cx.costing(f, |cx| costs::answer(cx, f, action));
