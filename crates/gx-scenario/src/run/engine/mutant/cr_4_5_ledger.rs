@@ -89,7 +89,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::BlockCostOwnTapsUnread,
-        &["509.1e"],
+        &["611.3a"],
         &["a-block-is-offered-when-only-a-land-tapped-for-it-turns-a-source-on"],
     ),
 ];

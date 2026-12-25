@@ -3,8 +3,8 @@
 # 4, which nothing has yet. While the cost is paid (CR 509.1e, 605.3a) the only land taps for {G}, the
 # blocker has power 4 or more then, and that turns the other on (CR 602.5b, 611.3a).
 scenario a-block-is-offered-when-only-a-land-tapped-for-it-turns-a-source-on
-cites 509.1e 509.1d
-source cr-rule 509.1e
+cites 611.3a
+source cr-rule 611.3a
 seats 2
 format duel
 tag combat mana oracle
