@@ -1,0 +1,87 @@
+# Four seats. A real sorcery (Oracle id 07617648-6490-4719-acec-7705671f7e01)
+# makes a planeswalker token with six loyalty counters. Its controller may
+# activate one of its two abilities each turn, in a main phase of their own
+# with an empty stack (CR 606.3): the second takes three counters as it is
+# activated and draws a card, the first takes one and surveils one (CR 606.4,
+# 701.71a). No other player is offered them.
+scenario a-real-empowered-token-activates-one-loyalty-ability-a-turn
+cites 606.3 606.4
+source cr-rule 606.3
+seats 4
+format commander
+tag activate token loyalty keyword oracle multiplayer
+def "Quiet Lesson" oracle 07617648-6490-4719-acec-7705671f7e01
+
+[setup]
+card p1 hand "Quiet Lesson" as @lesson
+await @mind "Jace"
+mana p1 {3}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lesson
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @mind ability 1
+
+[expect]
+counter @mind loyalty 3
+count p1 stack 1
+count p1 hand 1
+not-offered activate @mind 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 hand 2
+counter @mind loyalty 3
+not-offered activate @mind 0
+not-offered activate @mind 1
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+not-offered activate @mind 0
+not-offered activate @mind 1
+
+[actions]
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+offered activate @mind 0
+offered activate @mind 1
+
+[actions]
+p1 activate @mind ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+counter @mind loyalty 2
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority main1
+counter @mind loyalty 2
+not-offered activate @mind 0

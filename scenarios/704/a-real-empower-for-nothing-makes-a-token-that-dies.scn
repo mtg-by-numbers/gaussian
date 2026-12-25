@@ -1,0 +1,38 @@
+# Four seats. A real creature (Oracle id b775a404-ec0a-47ff-bb9d-eae2273d945b)
+# empowers, as it attacks, for the number of creatures its controller
+# controls. It is destroyed before the ability resolves, so the number is 0:
+# the token is made all the same and gets no counter (CR 701.71a), and as a
+# planeswalker with 0 loyalty it goes to the graveyard and is gone when
+# state-based actions are checked (CR 704.5i, 704.5d).
+scenario a-real-empower-for-nothing-makes-a-token-that-dies
+cites 704.5i 701.71a
+source cr-rule 704.5i
+seats 4
+format commander
+tag keyword token counters loyalty combat trigger sba oracle multiplayer
+def "Drill Captain" oracle b775a404-ec0a-47ff-bb9d-eae2273d945b
+
+[setup]
+card p1 battlefield "Drill Captain" as @capt
+await @mind "Jace"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @capt p2
+p1 op DESTROY @capt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0
+events ZoneMove 4

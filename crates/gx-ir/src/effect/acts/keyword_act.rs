@@ -99,6 +99,18 @@ pub enum KeywordAct {
         /// What they attack: a planeswalker or battle.
         object: ObjRef,
     },
+    // SIGN: #7313, appended
+    /// The controller chooses one permanent of the battlefield set `set` and puts `n` counters
+    /// on it (CR 122.1, 608.2d, 701.71a): one pick list. With one candidate it is taken and
+    /// nothing is asked; with none nothing happens. `n` is read once, before the choice (CR 608.2h).
+    CountersOnChosen {
+        /// The permanents to choose among: a battlefield `Zone` set.
+        set: ObjSet,
+        /// The kind of counter.
+        counter: crate::effect::Counter,
+        /// How many.
+        n: Value,
+    },
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

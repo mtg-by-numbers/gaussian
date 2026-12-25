@@ -1,0 +1,48 @@
+# Four seats. p1 casts a real sorcery that empowers for six and then draws a
+# card (Oracle id 07617648-6490-4719-acec-7705671f7e01). p1 controls no token
+# of the kind the rule names, so one is made; it has no loyalty of its own and
+# gets six loyalty counters in the same resolution, before state-based actions
+# are checked, so it stays (CR 701.71a, 704.3, 704.5i). It is the one
+# candidate and nothing is asked (CR 608.2d); the draw follows (CR 608.2c).
+scenario a-real-empower-makes-the-token-and-puts-the-counters-on-it
+cites 701.71a
+source cr-rule 701.71a
+seats 4
+format commander
+tag keyword token counters loyalty oracle multiplayer
+def "Quiet Lesson" oracle 07617648-6490-4719-acec-7705671f7e01
+
+[setup]
+card p1 hand "Quiet Lesson" as @lesson
+await @mind "Jace"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lesson
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 stack 0
+tokens p1 1 planeswalker
+tokens p2 0
+zone @mind battlefield
+controller @mind p1
+counter @mind loyalty 6
+has-type @mind planeswalker
+not-type @mind creature
+subtype @mind Jace
+colour @mind U
+events AddCounters 1
+count p1 hand 1
+offered activate @mind 0
+offered activate @mind 1
