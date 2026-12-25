@@ -76,10 +76,8 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         }
     };
     let pair = pair_of(head);
-    // CR 701.23a: a search of several zones names them in its header; `OTHER` makes the seat the
-    // player searched, and the controller the searcher.
-    let area = zones::Area::of(head, seat, ctl);
-    let seat = area.map_or(seat, |a| a.searcher);
+    // CR 701.23a: a search of several zones names them in its header.
+    let area = zones::Area::of(head, seat);
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let spec = crate::control::choose::Spec {
         kind: if pair.is_some() {

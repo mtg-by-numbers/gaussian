@@ -313,16 +313,16 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Copies up to `out.len()` object refs `seat` does not know from zone `z` starting
+/// Copies up to `out.len()` unknown object refs from `seat`'s library starting
 /// at `offset`, returning `(written, next_offset, has_more)`.
-fn unknown_chunk<G: EmitStore>(
+fn library_unknown_chunk<G: EmitStore>(
     g: &mut G,
-    (seat, z): (u8, u8),
+    seat: u8,
     offset: usize,
     out: &mut [u32],
 ) -> (usize, usize, bool) {
     let r = g.regions();
-    let seg = zone::segment(r.order, r.zones, r.index, z);
+    let seg = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
     let slice = seg.get(offset..).unwrap_or(&[]);
     let take = slice.len().min(out.len());
     let bit = 1u32 << seat;
@@ -356,15 +356,6 @@ pub(crate) fn look_at_library<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<(), StepError> {
-    look_at_zone(cx, seat, zone::library(usize::from(seat)))
-}
-
-/// [`look_at_library`] for `seat` looking at the cards of zone `z`.
-fn look_at_zone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    z: u8,
-) -> Result<(), StepError> {
     // Engine point `search-shows-library-to-all`: every seat looks (the wrong engine for CR 701.23a).
     let bit = if gx_state::mutant::on("search-shows-library-to-all") {
         (1u32 << cx.seats()) - 1
@@ -375,7 +366,7 @@ fn look_at_zone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut offset = 0usize;
     let mut objs = [0u32; 128];
     loop {
-        let (len, next, more) = unknown_chunk(cx.g, (seat, z), offset, &mut objs);
+        let (len, next, more) = library_unknown_chunk(cx.g, seat, offset, &mut objs);
         offset = next;
         if len > 0 {
             let b = match batch {

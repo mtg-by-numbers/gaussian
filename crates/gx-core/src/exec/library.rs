@@ -81,13 +81,9 @@ pub mod zones_head {
     pub const GRAVEYARD: u32 = 1 << 13;
     /// The hand is searched.
     pub const HAND: u32 = 1 << 14;
-    /// The seat operand is the player searched; the ability's controller searches.
-    pub const OTHER: u32 = 1 << 15;
     /// The fewest cards found is the number of matches in the graveyard, up to the most cards
     /// (CR 400.2: a public zone hides no match).
-    pub const PUBLIC: u32 = 1 << 16;
-    /// Every match in the graveyard is found (CR 400.2, 701.23b).
-    pub const EVERY: u32 = 1 << 17;
+    pub const PUBLIC: u32 = 1 << 15;
     /// The bits that name a zone.
     pub const ZONES: u32 = LIBRARY | GRAVEYARD | HAND;
 }
