@@ -91,6 +91,21 @@ pub fn piled_defs<'p>(
     )
 }
 
+/// The step-skip definitions the index lists for slot `si`, in the order it lists them, after the
+/// slot's own definitions; none for a slot that is not `visible`.
+#[inline]
+pub fn listed<'p>(
+    prog: &'p dyn Program,
+    piles: (bool, &'p [gx_state::store::d11_copy_faces::Pile]),
+    (slot, ch, si): (&Slot, &[u8], usize),
+    visible: bool,
+) -> impl Iterator<Item = ReplDef> + Clone + use<'p> {
+    let here = enabled(prog) && (visible || (outlives_source() && slot.zone != zone::NONE));
+    here.then(|| piled_defs(prog, piles, slot, ch, si))
+        .into_iter()
+        .flatten()
+}
+
 /// Whether slot `si` (including its mutate pile) has any step-skip definition.
 #[inline]
 pub fn has_piled(
