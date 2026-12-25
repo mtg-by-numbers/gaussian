@@ -6,36 +6,49 @@
 
 use super::{
     BARE_AT, Capacity, CapacityExceeded, Event, KEEP_BYTES, MAX_MARKS, Mark, MarkBuffer, MarkError,
-    MarkHandle, MarkState, OPEN_AT, SAVE_USED_AT, UndoRec, UndoTarget, region,
+    MarkHandle, MarkState, OPEN_AT, SAVE_USED_AT, UndoRec, UndoTarget, pad8, record_size_in,
+    region,
 };
 
 impl<const LEN: usize> MarkBuffer<LEN> {
     /// One forward walk from `start` to `end` that validates every record
-    /// (a malformed one fails), writes the offsets of the first [`SEG`] to
+    /// (a malformed one fails), writes the offsets of the first `N` to
     /// `out` and counts, for a rollback to mark `i`, the live keep events and
     /// kept order words ([`Self::keep_live`]). Returns the records walked and
     /// the two counts. A header is decoded only for keep records; the data
     /// records are decoded once, by the restore.
     #[inline(always)]
-    fn walk_counting(
+    fn walk_counting<const N: usize>(
         &self,
         i: usize,
         start: usize,
         end: usize,
-        out: &mut [u32; SEG],
+        out: &mut [u32; N],
     ) -> Result<(usize, usize, usize), MarkError> {
+        let rec = self.rec();
         let (mut at, mut n, mut nkeep, mut nwords, mut live) =
             (start, 0usize, 0usize, 0usize, false);
         while at < end {
-            let size = self
-                .record_size(at, end)
-                .ok_or(MarkError::Corrupt(at as u32))?;
+            if at + UndoRec::SIZE > end {
+                return Err(MarkError::Corrupt(at as u32));
+            }
+            let Some(&[reg, len]) = rec.get(at..at + 2) else {
+                return Err(MarkError::Corrupt(at as u32));
+            };
+            let body = if reg == region::KEEP {
+                KEEP_BYTES * usize::from(len)
+            } else {
+                pad8(usize::from(len))
+            };
+            let size = UndoRec::SIZE + body;
+            if reg > region::LAST || at + size > end {
+                return Err(MarkError::Corrupt(at as u32));
+            }
             if let Some(x) = out.get_mut(n) {
                 *x = at as u32;
             }
             n += 1;
-            let reg = self.rec().get(at).copied().unwrap_or(0);
-            if reg == region::KEEP || reg == region::KEEP_DATA {
+            if !region::is_data(reg) && reg != region::FULL {
                 let hd = self.read_header(at);
                 if reg == region::KEEP {
                     live = self.keep_live(&hd, i);
@@ -178,9 +191,65 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         let mark = *self.marks.get(i).ok_or(MarkError::NoMark)?;
         let start = mark.buffer_at as usize;
         let end = self.head();
+        let span = end.saturating_sub(start);
 
+        let nkeep = if span <= SEG_SMALL * 16 {
+            self.rollback_walk::<SEG_SMALL, T>(i, start, end, target, keeps, words)?
+        } else if span <= SEG_MED * 16 {
+            self.rollback_walk_sized::<SEG_MED, T>(i, start, end, target, keeps, words)?
+        } else if span <= SEG_1K * 16 {
+            self.rollback_walk_sized::<SEG_1K, T>(i, start, end, target, keeps, words)?
+        } else {
+            self.rollback_walk_sized::<SEG_LARGE, T>(i, start, end, target, keeps, words)?
+        };
+
+        // Nothing left to own the buffer (the outermost mark, no bare savepoint):
+        // empty it, bytes a released bare savepoint left below `start` too (#1627).
+        let owned = (i as u8 | self.bytes.get(BARE_AT).copied().unwrap_or(0)) != 0;
+        self.truncate(start * usize::from(owned));
+        let saved = u16::from_le_bytes([mark.reserve[0], mark.reserve[1]]);
+        let state = MarkState::of(&mark);
+        let open = self.open_marks().min(MAX_MARKS);
+        if let Some(ms) = self.marks.get_mut(i..open) {
+            for m in ms {
+                *m = Mark::ZERO;
+            }
+        }
+        self.set_cursor(OPEN_AT, i as u8);
+        let line = if owned { saved } else { 0 };
+        if let Some(d) = self.bytes.get_mut(SAVE_USED_AT..SAVE_USED_AT + 2) {
+            d.copy_from_slice(&line.to_le_bytes());
+        }
+        Ok((state, nkeep))
+    }
+
+    /// Out-of-line larger-span rollback so small rollbacks do not reserve the
+    /// larger offset buffers on the stack.
+    #[inline(never)]
+    fn rollback_walk_sized<const N: usize, T: UndoTarget>(
+        &self,
+        i: usize,
+        start: usize,
+        end: usize,
+        target: &mut T,
+        keeps: &mut [Event],
+        words: &mut [u16],
+    ) -> Result<usize, MarkError> {
+        self.rollback_walk::<N, T>(i, start, end, target, keeps, words)
+    }
+
+    #[inline(always)]
+    fn rollback_walk<const N: usize, T: UndoTarget>(
+        &self,
+        i: usize,
+        start: usize,
+        end: usize,
+        target: &mut T,
+        keeps: &mut [Event],
+        words: &mut [u16],
+    ) -> Result<usize, MarkError> {
         // One validating walk: record offsets and the live keep counts.
-        let mut seg = [0u32; SEG];
+        let mut seg = [0u32; N];
         let (n, nkeep, nwords) = self.walk_counting(i, start, end, &mut seg)?;
         if nwords > words.len() {
             let ce = CapacityExceeded {
@@ -198,38 +267,22 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             };
             return Err(MarkError::Capacity(ce));
         }
-
         self.restore_walked(start, end, n, &mut seg, target)?;
-
         // Keep events, oldest first; most rollbacks have none.
         if nkeep | nwords != 0 {
             self.copy_keeps(i, start, end, keeps, words)?;
         }
-
-        // Nothing left to own the buffer (the outermost mark, no bare savepoint):
-        // empty it, bytes a released bare savepoint left below `start` too (#1627).
-        let owned = (i as u8 | self.bytes.get(BARE_AT).copied().unwrap_or(0)) != 0;
-        self.truncate(start * usize::from(owned));
-        let saved = u16::from_le_bytes([mark.reserve[0], mark.reserve[1]]);
-        let state = MarkState::of(&mark);
-        for m in self.marks.iter_mut().skip(i) {
-            *m = Mark::ZERO;
-        }
-        self.set_cursor(OPEN_AT, i as u8);
-        let line = if owned { saved } else { 0 };
-        if let Some(d) = self.bytes.get_mut(SAVE_USED_AT..SAVE_USED_AT + 2) {
-            d.copy_from_slice(&line.to_le_bytes());
-        }
-        Ok((state, nkeep))
+        Ok(nkeep)
     }
 
     /// Restores the prior bytes of every record from `start` to `end` through
     /// `target`, newest first; keep, keep-data and `Full` records restore
     /// nothing. Linear in the records: one forward walk validates every
-    /// record before any byte is restored and keeps the first [`SEG`] record
-    /// offsets, which is the whole range in every search step. A longer range
-    /// takes checkpoints every `stride` records (at most [`SEG`] of them), then
-    /// walks each segment forward once and restores it backward. No allocation.
+    /// record before any byte is restored and keeps the first `SEG_SMALL` /
+    /// [`SEG`] / `SEG_LARGE` record offsets, covering every typical search
+    /// rollout in one walk. A longer range takes checkpoints every `stride`
+    /// records (at most [`SEG`] of them), then walks each segment forward once
+    /// and restores it backward. No allocation.
     #[inline(always)]
     pub(super) fn restore_range<T: UndoTarget>(
         &self,
@@ -237,58 +290,117 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         end: usize,
         target: &mut T,
     ) -> Result<(), MarkError> {
-        let mut seg = [0u32; SEG];
-        let n = self.walk(start, end, usize::MAX, 1, &mut seg)?;
+        let span = end.saturating_sub(start);
+        if span <= SEG_SMALL * 16 {
+            let mut seg = [0u32; SEG_SMALL];
+            let n = self.walk_one(start, end, usize::MAX, &mut seg)?;
+            self.restore_walked(start, end, n, &mut seg, target)
+        } else if span <= SEG_MED * 16 {
+            self.restore_range_sized::<SEG_MED, T>(start, end, target)
+        } else if span <= SEG_1K * 16 {
+            self.restore_range_sized::<SEG_1K, T>(start, end, target)
+        } else {
+            self.restore_range_sized::<SEG_LARGE, T>(start, end, target)
+        }
+    }
+
+    #[inline(never)]
+    fn restore_range_sized<const N: usize, T: UndoTarget>(
+        &self,
+        start: usize,
+        end: usize,
+        target: &mut T,
+    ) -> Result<(), MarkError> {
+        let mut seg = [0u32; N];
+        let n = self.walk_one(start, end, usize::MAX, &mut seg)?;
         self.restore_walked(start, end, n, &mut seg, target)
     }
 
     /// [`Self::restore_range`] after a forward walk of `n` records from
-    /// `start` has validated them and left the first [`SEG`] offsets in `seg`.
+    /// `start` has validated them and left the first `seg.len()` offsets in `seg`.
     #[inline(always)]
     fn restore_walked<T: UndoTarget>(
         &self,
         start: usize,
         end: usize,
         n: usize,
-        seg: &mut [u32; SEG],
+        seg: &mut [u32],
         target: &mut T,
     ) -> Result<(), MarkError> {
-        if n <= SEG {
+        if n <= seg.len() {
             return self.restore_seg(seg.get(..n).unwrap_or(&[]), target);
         }
+        self.restore_chunked(start, end, n, seg, target)
+    }
+
+    /// Checkpoint fallback for ranges with more records than `seg.len()`.
+    #[cold]
+    #[inline(never)]
+    fn restore_chunked<T: UndoTarget>(
+        &self,
+        start: usize,
+        end: usize,
+        n: usize,
+        seg: &mut [u32],
+        target: &mut T,
+    ) -> Result<(), MarkError> {
+        let cap = seg.len().max(SEG);
+        let mut extra = [0u32; SEG];
+        let buf: &mut [u32] = if seg.len() >= SEG { seg } else { &mut extra };
         let stride = n.div_ceil(SEG);
         let mut checks = [0u32; SEG];
-        self.walk(start, end, usize::MAX, stride, &mut checks)?;
+        self.walk_stride(start, end, stride, &mut checks)?;
         for c in (0..n.div_ceil(stride)).rev() {
             let from = checks.get(c).copied().unwrap_or(0) as usize;
-            let k = self.walk(from, end, stride, 1, seg)?;
-            self.restore_seg(seg.get(..k.min(SEG)).unwrap_or(&[]), target)?;
+            let k = self.walk_one(from, end, stride, buf)?;
+            self.restore_seg(buf.get(..k.min(cap)).unwrap_or(&[]), target)?;
         }
         Ok(())
     }
 
-    /// Walks at most `max` records forward from `at` to `end`, writing the
-    /// offset of every `every`-th one to `out` while it has room; returns the
-    /// records walked. A malformed record fails.
-    fn walk(
+    /// Walks at most `max` records forward from `at` to `end`, writing every
+    /// offset to `out` while it has room; returns the records walked.
+    fn walk_one(
         &self,
         mut at: usize,
         end: usize,
         max: usize,
-        every: usize,
         out: &mut [u32],
     ) -> Result<usize, MarkError> {
+        let rec = self.rec();
         let mut n = 0usize;
         while at < end && n < max {
-            if n.is_multiple_of(every)
-                && let Some(x) = out.get_mut(n / every)
-            {
+            if let Some(x) = out.get_mut(n) {
                 *x = at as u32;
             }
             n += 1;
-            at += self
-                .record_size(at, end)
-                .ok_or(MarkError::Corrupt(at as u32))?;
+            at += record_size_in(rec, at, end).ok_or(MarkError::Corrupt(at as u32))?;
+        }
+        Ok(n)
+    }
+
+    /// Walks forward from `at` to `end`, writing the offset of every
+    /// `every`-th record to `out` while it has room (no division per record).
+    fn walk_stride(
+        &self,
+        mut at: usize,
+        end: usize,
+        every: usize,
+        out: &mut [u32],
+    ) -> Result<usize, MarkError> {
+        let rec = self.rec();
+        let (mut n, mut rem, mut out_i) = (0usize, 0usize, 0usize);
+        while at < end {
+            if rem == 0 {
+                if let Some(x) = out.get_mut(out_i) {
+                    *x = at as u32;
+                    out_i += 1;
+                }
+                rem = every;
+            }
+            rem -= 1;
+            n += 1;
+            at += record_size_in(rec, at, end).ok_or(MarkError::Corrupt(at as u32))?;
         }
         Ok(n)
     }
@@ -296,14 +408,28 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     /// Restores the records at `offs`, last first: one header read and one
     /// prior-byte slice per record.
     fn restore_seg<T: UndoTarget>(&self, offs: &[u32], target: &mut T) -> Result<(), MarkError> {
+        let rec = self.rec();
         for &o in offs.iter().rev() {
             let off = o as usize;
-            let hd = self.read_header(off);
-            if !region::is_data(hd.region) {
+            let Some(tail) = rec.get(off..) else {
+                return Err(MarkError::Target(off as u32));
+            };
+            let Some((&[reg, len, t0, t1, o0, o1, e0, e1], rest)) =
+                tail.split_first_chunk::<{ UndoRec::SIZE }>()
+            else {
+                return Err(MarkError::Target(off as u32));
+            };
+            if !region::is_data(reg) {
                 continue;
             }
-            let p = off + UndoRec::SIZE;
-            let prior = self.rec().get(p..p + hd.len as usize);
+            let hd = UndoRec {
+                region: reg,
+                len,
+                target: u16::from_le_bytes([t0, t1]),
+                offset: u16::from_le_bytes([o0, o1]),
+                event: u16::from_le_bytes([e0, e1]),
+            };
+            let prior = rest.get(..usize::from(len));
             if !prior.is_some_and(|b| target.restore(&hd, b)) {
                 return Err(MarkError::Target(off as u32));
             }
@@ -315,6 +441,14 @@ impl<const LEN: usize> MarkBuffer<LEN> {
 /// Record offsets one rollback segment holds; a buffer holds at most
 /// `SEG x SEG` records, so at most `SEG` checkpoints cover any range.
 pub(super) const SEG: usize = 128;
+/// Small stack offset buffer for single-decision rollbacks (`<= 1 KiB` span).
+const SEG_SMALL: usize = 64;
+/// Medium stack offset buffer for short multi-step rollbacks (`<= 4 KiB` span).
+const SEG_MED: usize = 256;
+/// 1K offset buffer for mid-depth rollouts (`<= 16 KiB` span).
+const SEG_1K: usize = 1024;
+/// Large stack offset buffer for deep search rollouts (`<= 2048` records in one walk).
+const SEG_LARGE: usize = 2048;
 
 /// A keep record's row. A kept shuffle's order offset is rewritten by its
 /// first data record; an empty library's has none, so it reads 0.

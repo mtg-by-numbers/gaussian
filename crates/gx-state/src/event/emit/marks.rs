@@ -161,8 +161,12 @@ const KEPT_WORDS: usize = 2 * crate::rng::MAX_SHUFFLE;
 /// facets of the bits the restore flipped (`was` to `now`). A rolled-back
 /// tap then sets `TAPPED` dirty, not every status facet with `CHARS_BASE`,
 /// so a rollback no longer forces a full `ce` and `chars` refresh.
+#[inline(always)]
 fn slot_restore_facets(off: usize, len: usize, was: u16, now: u16) -> FacetSet {
     let (st, st_end, end) = (slot_at::STATUS, slot_at::STATUS + 2, off + len);
+    if off == st && len == 2 {
+        return verify::status_facets(was, now);
+    }
     let below = if off < st {
         verify::slot_range_facets(off, end.min(st) - off)
     } else {
@@ -220,6 +224,7 @@ impl<B> Restore<'_, '_, '_, B> {
     }
 
     /// A slot record restore: the bytes back at `off`, and what they dirty.
+    #[inline(always)]
     fn slot(&mut self, t: usize, off: usize, p: &[u8]) -> bool {
         let Some(sl) = self.r.slots.get_mut(t) else {
             return false;
@@ -254,6 +259,7 @@ impl<B> Restore<'_, '_, '_, B> {
     }
 
     /// A seat record restore.
+    #[inline(always)]
     fn seat(&mut self, t: usize, off: usize, p: &[u8]) -> bool {
         let Some(sl) = self.r.seats.get_mut(t) else {
             return false;
@@ -390,12 +396,14 @@ impl<B> Restore<'_, '_, '_, B> {
 }
 
 impl<B> UndoTarget for Restore<'_, '_, '_, B> {
+    #[inline]
     fn restore(&mut self, rec: &UndoRec, p: &[u8]) -> bool {
         let (t, off) = (rec.target as usize, rec.offset as usize);
         match rec.region {
+            region::CONTROL => self.control(rec.target, off, p),
             region::SLOT => self.slot(t, off, p),
-            region::SEAT => self.seat(t, off, p),
             region::HEADER => self.header(off, p),
+            region::SEAT => self.seat(t, off, p),
             region::ORDER => self.order(rec.target, p),
             region::POOLS => match rec.target {
                 pool::COUNTER_CELLS => {
@@ -446,7 +454,6 @@ impl<B> UndoTarget for Restore<'_, '_, '_, B> {
                 self.facets |= f;
                 true
             }
-            region::CONTROL => self.control(rec.target, off, p),
             region::COMBAT => {
                 self.facets |= facet::COMBAT;
                 super::combat::restore(self.r, self.d, rec.target, off, p)
@@ -463,6 +470,8 @@ impl<B> UndoTarget for Restore<'_, '_, '_, B> {
 impl<B> Restore<'_, '_, '_, B> {
     /// The record regions: `ce` records (06) and the trigger records,
     /// pending area, delayed records and LKI rows (08, D17).
+    #[cold]
+    #[inline(never)]
     fn records(&mut self, reg: u8, target: u16, off: usize, p: &[u8]) -> bool {
         match reg {
             region::CE => {
@@ -505,6 +514,7 @@ impl<B> Restore<'_, '_, '_, B> {
     /// mask) it keeps no image and no seat diff: a whole field is written
     /// alone, any other range through the image (#354). A seat field takes the
     /// whole image and the seats it dirties (#392).
+    #[inline(always)]
     fn header(&mut self, off: usize, p: &[u8]) -> bool {
         if off + p.len() > header_at::END {
             return false;
@@ -572,6 +582,7 @@ impl<B> Restore<'_, '_, '_, B> {
         }
     }
 
+    #[inline(always)]
     fn control(&mut self, target: u16, off: usize, p: &[u8]) -> bool {
         use super::control::{plan_from_bytes, plan_to_bytes, target as t};
         match target {

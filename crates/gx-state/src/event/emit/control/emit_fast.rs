@@ -142,8 +142,11 @@ fn emit_control_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             (K::FramePush, 0)
         }
         // A frame holding set images falls to `emit`.
-        FRAME_POP if !g.regions().pop_holds_images() => {
+        FRAME_POP => {
             let mut r = g.regions();
+            if r.pop_holds_images() {
+                return emit::<J, L, G>(g, d, log, ev, payload);
+            }
             let head = r.mb.head();
             if let Err(e) = r.fold_frame_pop::<false>(ev) {
                 r.mb.truncate_to(head);
