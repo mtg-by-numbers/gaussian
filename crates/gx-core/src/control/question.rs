@@ -222,6 +222,12 @@ impl Partial {
             a => a,
         }
     }
+
+    /// What the question says for itself: a yes here is no yes for the game, which may ask for more,
+    /// but there is one for any lower cost too.
+    pub(super) fn raw(&self, c: &Change<'_>) -> Answer {
+        self.0.says(c)
+    }
 }
 
 /// What a question holds, for tools that count and describe questions.

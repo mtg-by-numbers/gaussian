@@ -17,6 +17,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#target-dependent-costs).
 
+pub(in crate::control::cast) mod number;
 pub(in crate::control::cast) mod whole;
 
 use core::ops::Range;
@@ -30,37 +31,37 @@ use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
 use super::super::announce::mode_of;
-use super::super::candidates::listed;
+use super::super::candidates::{listed, upto};
 use super::super::modes::target_range;
 use super::super::origin::target_match::{Records, passes, records};
-use super::super::{FLAGS, MAX_MODES, SLOT_BASE, flag, total};
+use super::super::{FLAGS, MAX_MODES, SLOT_BASE, X_AT, flag, total};
 use super::targeting::{Delta, Hits};
 use super::{Active, Listing, eased};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::question::{self, Asked, Change, Partial, Skip};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
-use crate::judge::{Answer, Yield};
+use crate::judge::{Answer, Why, Yield};
 use crate::legal::{Sink, class, code};
 use whole::announced::Begun;
 
 /// The slots of candidate objects, a bit each.
 pub(in crate::control::cast) type Set = [u32; SLOT_WORDS];
 
-/// The candidates of one place, and whether one of them is no object (a player is never taxed).
+/// The candidates of one place, and how many of them are no object (a player is never taxed).
 struct Place {
     objects: Set,
-    player: bool,
+    players: u32,
 }
 
 impl Place {
     const NONE: Self = Self {
         objects: [0; SLOT_WORDS],
-        player: false,
+        players: 0,
     };
 
     fn add(&mut self, c: u32) -> bool {
         match c.checked_sub(SLOT_BASE) {
-            None => self.player = true,
+            None => self.players += 1,
             Some(s) => {
                 if let Some(w) = self.objects.get_mut(s as usize / 32) {
                     *w |= 1 << (s % 32);
@@ -68,6 +69,14 @@ impl Place {
             }
         }
         true
+    }
+
+    /// Without the object `v`.
+    fn drop(&mut self, v: u32) {
+        let slot = ObjRef::from_u32(v).slot;
+        if let Some(w) = self.objects.get_mut(usize::from(slot) / 32) {
+            *w &= !(1 << (slot % 32));
+        }
     }
 }
 
@@ -197,6 +206,9 @@ impl Way {
     };
 }
 
+/// The answer where the judge is not asked.
+const NOT_ASKED: Answer = Answer::Unknown(Why::Partial);
+
 /// Asks the judge about one total after another, with one reading of the position.
 pub(super) struct Asker {
     /// The reading, for its no alone; `None` when the judge is not asked about such a payment.
@@ -206,6 +218,12 @@ pub(super) struct Asker {
 }
 
 impl Asker {
+    /// One that knows nothing: only a choice of targets there is none of is refused.
+    pub(super) const SILENT: Self = Self {
+        asked: None,
+        last: None,
+    };
+
     pub(super) fn new(asked: Result<Partial, Skip>) -> Self {
         Self {
             asked: asked.ok(),
@@ -215,18 +233,26 @@ impl Asker {
 
     /// Whether `total`, with `life` owed besides, cannot be paid, on a clear no alone.
     pub(super) fn refuses(&self, total: Pips, life: u16) -> bool {
+        self.raw(total, life) == Answer::No
+    }
+
+    /// What the question says for itself of `total` with `life` owed besides ([`Partial::raw`]).
+    fn raw(&self, total: Pips, life: u16) -> Answer {
         // Engine point (wrong): what the judge does not know is a no.
         let hides = gx_state::mutant::on("target-tax-in-doubt-hides");
+        if hides {
+            return Answer::No;
+        }
         let Some(a) = &self.asked else {
-            return hides;
+            return NOT_ASKED;
         };
-        // More life than there is cannot be paid (CR 119.4): `says` tells that too.
+        // More life than there is cannot be paid (CR 119.4): the question tells that too.
         let c = Change {
             total: Some(total),
             life: life.into(),
             ..Change::default()
         };
-        hides || a.says(&c) == Answer::No
+        a.raw(&c)
     }
 }
 
@@ -258,8 +284,18 @@ fn begun_refuses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ask: &Asker,
     spell: &Spell<'_>,
-    (b, d): (&Begun, &Delta),
+    by: (&Begun, &Delta),
 ) -> Result<bool, StepError> {
+    Ok(begun_raw(cx, ask, spell, by)? == Answer::No)
+}
+
+/// [`Asker::raw`] for the total of the cast `b` with what its targets change besides, `d`.
+fn begun_raw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ask: &Asker,
+    spell: &Spell<'_>,
+    (b, d): (&Begun, &Delta),
+) -> Result<Answer, StepError> {
     // The life of the symbols announced is off the question's already. A reduction of coloured
     // mana alone (CR 118.7) is taken as any: the total is too low, never too high.
     let d = d.and(&Delta {
@@ -272,46 +308,172 @@ fn begun_refuses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         ..Delta::NONE
     });
     let t = total::locked_with(cx, b.f, b.o, spell, &d.less, (1, d.more))?;
-    Ok(t.is_some_and(|t| ask.refuses(t.saturating_pips(), b.life)))
+    Ok(t.map_or(NOT_ASKED, |t| ask.raw(t.saturating_pips(), b.life)))
 }
 
-/// Of the objects in `at`, those whose added cost makes a total that cannot be paid, as `refuses`
-/// says of it. `chosen`: the targets the spell has, which give the hits `before`. `recs`: the
-/// spell's own reductions by the target asked about, for its caster.
-fn unpayable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    active: &Active,
-    (at, chosen, before): (&Set, &[u32], &Hits),
-    (seat, recs): (u8, &Records),
-    ask: &mut Asker,
-    mut refuses: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, &Asker, &Delta) -> Result<bool, StepError>,
-) -> Result<Set, StepError> {
-    let mut out: Set = [0; SLOT_WORDS];
-    for slot in bits(at) {
+/// The most kinds of targets that are asked about at one decision; a target of any further stays.
+const KINDS: usize = 16;
+
+/// One kind of target: the hits it gives, what it changes in the cost, and what the targets after it
+/// add at the least.
+#[derive(Clone, Copy)]
+struct Kind {
+    hits: Hits,
+    by: Delta,
+    sums: Option<number::Sums>,
+    no: bool,
+}
+
+impl Kind {
+    /// The changes to ask about: none, and nothing is told, with too few objects for the word.
+    fn costs(&self) -> impl Iterator<Item = Delta> {
+        let sums = self.sums.iter().flat_map(number::Sums::each);
+        sums.map(|s| self.by.and(s))
+    }
+}
+
+/// What the judge said of the changes asked about at one decision. What finds no room is asked again.
+struct Said([Option<(Delta, Answer)>; KINDS]);
+
+impl Said {
+    /// Whether `d` cannot be paid, as `ask` says of it or said of another change: what cannot be paid
+    /// cannot be with more on top, what has a payment has one with less, and where the search for
+    /// more came to no end it is not begun again for less.
+    fn refuses(
+        &mut self,
+        d: &Delta,
+        ask: impl FnOnce(&Delta) -> Result<Answer, StepError>,
+    ) -> Result<bool, StepError> {
+        let told = |(c, said): &(Delta, Answer)| match said {
+            Answer::No if c.within(d) => Some(true),
+            Answer::Yes | Answer::Unknown(Why::Budget) if d.within(c) => Some(false),
+            Answer::Unknown(_) if c == d => Some(false),
+            _ => None,
+        };
+        if let Some(no) = self.0.iter().flatten().find_map(told) {
+            return Ok(no);
+        }
+        let said = ask(d)?;
+        if let Some(free) = self.0.iter_mut().find(|a| a.is_none()) {
+            *free = Some((*d, said));
+        }
+        Ok(said == Answer::No)
+    }
+}
+
+/// The candidates of one decision and what the cost has before it.
+struct Offer<'a> {
+    active: &'a Active,
+    /// The objects that can be chosen, and how many players, which add nothing.
+    place: &'a Place,
+    /// The targets the spell has, and the hits they give.
+    chosen: &'a [u32],
+    before: Hits,
+    /// How many more targets the word needs after this one ([`number`]).
+    rest: usize,
+    /// The caster, and the spell's own reductions by the target asked about.
+    seat: u8,
+    recs: &'a Records,
+}
+
+impl Offer<'_> {
+    /// The hits the object in `slot` gives and what it changes; `None` for one that adds nothing, as
+    /// one chosen already does: a target counts once, however often it is chosen (CR 601.2f).
+    fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        slot: u16,
+    ) -> Result<Option<(Hits, Delta)>, StepError> {
         let Some(s) = cx.g.regions().slots.get(usize::from(slot)) else {
-            continue;
+            return Ok(None);
         };
         let v = ObjRef {
             slot,
             incarnation: s.incarnation,
         };
-        // A target counts once, however often it is chosen (CR 601.2f).
-        if chosen.contains(&v.to_u32()) {
-            continue;
+        if self.chosen.contains(&v.to_u32()) {
+            return Ok(None);
         }
-        let (by, _) = active.added_by(cx, v, before)?;
+        let hits = self.active.own_hits(cx, v)?;
+        let prog = cx.env.derive.prog;
+        let (by, _) = self.active.beside(prog, &hits, &self.before);
         if by.more == [0; 8] {
-            continue;
+            return Ok(None);
         }
-        let by = by.and(&own(cx, seat, v, recs));
-        let no = match ask.last {
-            Some((d, no)) if d == by => no,
+        Ok(Some((hits, by.and(&own(cx, self.seat, v, self.recs)))))
+    }
+
+    /// The kinds of targets there are, none of them refused yet.
+    fn kinds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ) -> Result<[Option<Kind>; KINDS], StepError> {
+        let crowd = match self.rest {
+            0 => None,
             _ => {
-                let no = refuses(cx, ask, &by)?;
-                ask.last = Some((by, no));
-                no
+                let pool = number::Pool {
+                    objects: &self.place.objects,
+                    free: self.place.players,
+                    not: None,
+                    others: self.chosen,
+                };
+                Some(number::Crowd::of(cx, self.active, &pool)?)
             }
         };
+        let prog = cx.env.derive.prog;
+        let mut kinds: [Option<Kind>; KINDS] = [None; KINDS];
+        for slot in bits(&self.place.objects) {
+            let Some((hits, by)) = self.read(cx, slot)? else {
+                continue;
+            };
+            let alike = |k: &Option<Kind>| k.is_none_or(|k| k.hits == hits && k.by == by);
+            if let Some(k @ None) = kinds.iter_mut().find(|k| alike(k)) {
+                let sums = match &crowd {
+                    None => Some(number::Sums::NOTHING),
+                    Some(c) => {
+                        let (_, all) = self.active.beside(prog, &hits, &self.before);
+                        number::least(prog, self.active, (c, Some(&hits)), &all, self.rest)
+                    }
+                };
+                let no = false;
+                *k = Some(Kind { hits, by, sums, no });
+            }
+        }
+        Ok(kinds)
+    }
+}
+
+/// Of the objects in `offer`, those whose added cost, with the least that the targets after them add,
+/// makes a total that cannot be paid, as `raw` says of it.
+fn unpayable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    offer: &Offer<'_>,
+    mut raw: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, &Delta) -> Result<Answer, StepError>,
+) -> Result<Set, StepError> {
+    let mut kinds = offer.kinds(cx)?;
+    // The highest first: its answer mostly is one for the others.
+    let mut said = Said([None; KINDS]);
+    let costs = kinds.iter().flatten().flat_map(Kind::costs);
+    if let Some(d) = costs.max_by_key(|d| super::targeting::mana(&d.more)) {
+        said.refuses(&d, |d| raw(cx, d))?;
+    }
+    for k in kinds.iter_mut().flatten() {
+        let mut no = k.costs().next().is_some();
+        for d in k.costs() {
+            no = no && said.refuses(&d, |d| raw(cx, d))?;
+        }
+        k.no = no;
+    }
+    let mut out: Set = [0; SLOT_WORDS];
+    if !kinds.iter().flatten().any(|k| k.no) {
+        return Ok(out);
+    }
+    for slot in bits(&offer.place.objects) {
+        let Some((hits, by)) = offer.read(cx, slot)? else {
+            continue;
+        };
+        let mut kinds = kinds.iter().flatten();
+        let no = kinds.any(|k| k.no && k.hits == hits && k.by == by);
         if let Some(w) = out.get_mut(usize::from(slot) / 32) {
             *w |= u32::from(no) << (slot % 32);
         }
@@ -351,21 +513,12 @@ fn refused_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (specs, i, lookahead): (&[Target], usize, bool),
     done: bool,
 ) -> Result<Option<Set>, StepError> {
+    let prog = cx.env.derive.prog;
     let at = usize::from(f.at);
     // New targets for a copy or a changed target cost nothing (CR 115.7, 707.10c).
     if cx.read(at + FLAGS, 1) as u8 & flag::NEW_TARGETS != 0 {
         return Ok(None);
     }
-    let Some(s) = cx.g.regions().slots.get(usize::from(o.slot)).copied() else {
-        return Ok(None);
-    };
-    let prog = cx.env.derive.prog;
-    let mut active = Active::NONE;
-    // More modifiers than are kept is a stall counted where the total is set.
-    if Active::collect(cx, s.controller(), &mut active).is_err() || !active.taxes() {
-        return Ok(None);
-    }
-    let recs = records(prog, s.card, s.face);
     // A later target could take something off the cost of this one (CR 601.2f). A spell's own
     // reduction reads its one target.
     let end = if spell.modes == 0 {
@@ -376,30 +529,76 @@ fn refused_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let last = end == Some(i + 1)
         && prog.target_counts(spell.routine) == 0
         && prog.run_word(spell.routine) == 0;
+    let mut rest = 0;
+    if number::sets(prog.target_counts(spell.routine), i) {
+        let (mut first, up_to) = (i, prog.up_to_targets(spell.routine));
+        while first > 0 && upto::continues(up_to, first) {
+            first -= 1;
+        }
+        rest = (cx.read(at + X_AT, 2) as usize).saturating_sub(i - first + 1);
+    }
+    let all = |cx: &mut Ctx<'_, '_, J, L, G, C>, by: u8| {
+        let mut place = Place::NONE;
+        listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
+            place.add(c)
+        })?;
+        Ok(place)
+    };
+    refused_of(cx, f, (o, spell), all, (i, rest, last), done)
+}
+
+/// [`refused`] for the candidates `all` finds for the caster. `i`: how many targets are chosen;
+/// `rest`: how many the word needs after this one; `last`: whether none is chosen after it.
+fn refused_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, spell): (ObjRef, &Spell<'_>),
+    all: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>, u8) -> Result<Place, StepError>,
+    (i, rest, last): (usize, usize, bool),
+    done: bool,
+) -> Result<Option<Set>, StepError> {
+    let Some(s) = cx.g.regions().slots.get(usize::from(o.slot)).copied() else {
+        return Ok(None);
+    };
+    // Engine point (CR 601.2c, wrong): the targets the word needs after this one are not counted.
+    let rest = if gx_state::mutant::on("target-tax-later-picks-free") {
+        0
+    } else {
+        rest
+    };
+    let prog = cx.env.derive.prog;
+    let mut active = Active::NONE;
+    // More modifiers than are kept is a stall counted where the total is set.
+    if Active::collect(cx, s.controller(), &mut active).is_err() || !active.taxes() {
+        return Ok(None);
+    }
+    let recs = records(prog, s.card, s.face);
     if (active.eases() || recs.n != 0) && !last {
         return Ok(None);
     }
-    let mut place = Place::NONE;
-    let by = (s.controller(), 0);
-    listed(cx, (specs, i), (o.slot, lookahead), by, |c| place.add(c))?;
-    let chosen = super::super::targets_of(cx.g, o, i);
+    let place = all(cx, s.controller())?;
+    let (chosen, _) = super::super::targets_run(cx.g, o);
     // A cast with a spliced card, whose cost is more yet, is not asked about.
-    let mut ask = Asker::new(question::window(cx, f, Yield::default()).map(Asked::partial));
+    let ask = Asker::new(question::window(cx, f, Yield::default()).map(Asked::partial));
     let chosen = chosen.get(..i).unwrap_or(&[]);
-    let before = active.target_hits(cx, o)?;
-    let at = (&place.objects, chosen, &before);
-    let own = (s.controller(), &recs);
-    let out = unpayable(cx, &active, at, own, &mut ask, |cx, ask, d| {
-        let b = Begun {
-            f,
-            o,
-            more: [0; 8],
-            life: 0,
-            less: [0; 8],
-        };
-        begun_refuses(cx, ask, spell, (&b, d))
-    })?;
-    let left = place.player || out != place.objects;
+    let offer = Offer {
+        active: &active,
+        place: &place,
+        chosen,
+        before: active.target_hits(cx, o)?,
+        rest,
+        seat: s.controller(),
+        recs: &recs,
+    };
+    let b = Begun {
+        f,
+        o,
+        more: [0; 8],
+        life: 0,
+        less: [0; 8],
+    };
+    let out = unpayable(cx, &offer, |cx, d| begun_raw(cx, &ask, spell, (&b, d)))?;
+    let left = place.players != 0 || out != place.objects;
     Ok((out != [0; SLOT_WORDS] && (left || done)).then_some(out))
 }
 

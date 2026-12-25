@@ -40,7 +40,7 @@ use super::super::super::origin::target_match::{Records, records};
 use super::super::super::{MAX_MODES, SLOT_BASE, on_stack, origin, total};
 use super::super::targeting::{Delta, Hits};
 use super::super::{Active, MAX_ACTIVE, apply_active};
-use super::{Asker, Set, Way, begun_refuses, no_way, own};
+use super::{Asker, Set, Way, begun_refuses, no_way, number, own};
 use crate::control::activate::{SLOT_WORDS, bits};
 use crate::control::{Ctx, GameStore, StepError, admit, commander, question};
 use announced::Begun;
@@ -75,6 +75,10 @@ struct Cast<'a> {
     skip: u8,
     /// The X the total has already: the least its targets allow in the listing, else what is announced.
     x: u8,
+    /// The words whose number of targets X sets, as `Program::target_counts`, and that number, or a
+    /// lower one while X is not announced.
+    counts: u16,
+    number: usize,
     /// Whether that X is the one announced, at which the targets must be legal.
     exact: bool,
     /// The cast begun, whose frame gives the total in place of the parts here.
@@ -83,7 +87,13 @@ struct Cast<'a> {
 
 impl Cast<'_> {
     fn fills(&self, i: usize) -> bool {
-        !upto::optional(self.up_to, i) && self.skip >> i & 1 == 0
+        let open = if number::sets(self.counts, i) {
+            // The whole word is asked about at its first place.
+            self.number == 0 || !number::starts(self.counts, self.up_to, i)
+        } else {
+            upto::optional(self.up_to, i)
+        };
+        !open && self.skip >> i & 1 == 0
     }
 }
 
@@ -210,7 +220,7 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         .fold(1u32, |n, p| n.saturating_mul(p.options().into()));
     let by_x = spell.targets.iter().any(|t| t.filter.reads_x());
     let any_x = way.x.is_none() && spell.x != 0 && active.by_value(prog);
-    if ways > WAYS || any_x || unread(cx, spell, slot, (alt, by_x), active) {
+    if ways > WAYS || any_x || unread(cx, slot, (alt, by_x), active) {
         return Ok(false);
     }
     let up_to = prog.up_to_targets(spell.routine);
@@ -256,6 +266,9 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         up_to,
         skip,
         x,
+        counts: prog.target_counts(spell.routine),
+        // With no X asked about, X = 0 needs no target of such a word and adds the least.
+        number: way.x.filter(|_| !alt).map_or(0, usize::from),
         exact: way.x.is_some(),
         begun: None,
     };
@@ -288,12 +301,11 @@ fn least_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     feasible_x::first(cx, spell, (slot, seat, 0), (false, kicked))
 }
 
-/// Whether a number of targets is chosen first, or an alternative cost has an X (CR 107.3a) that a
-/// target or a modifier reads (CR 202.3e): the search does not read these, and the spell is
-/// offered as before. Else that X changes only what is given up for the cost, not the total.
+/// Whether an alternative cost has an X (CR 107.3a) that a target or a modifier reads (CR 202.3e):
+/// the search does not read these, and the spell is offered as before. Else that X changes only what
+/// is given up for the cost, not the total.
 fn unread<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spell: &Spell<'_>,
     slot: u16,
     (alt, by_x): (bool, bool),
     active: &Active,
@@ -301,12 +313,8 @@ fn unread<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let prog = cx.env.derive.prog;
     // Engine point (CR 118.9, wrong): a cost with an X of its own is not asked about.
     let whole = gx_state::mutant::on("target-tax-alternative-x-unread");
-    prog.target_counts(spell.routine) != 0
-        || prog.run_word(spell.routine) != 0
-        || (alt
-            && (by_x
-                || (whole || active.by_value(prog))
-                    && feasible_x::alt_leg(cx.g, prog, slot).is_some()))
+    alt && (by_x
+        || (whole || active.by_value(prog)) && feasible_x::alt_leg(cx.g, prog, slot).is_some())
 }
 
 /// Whether `seat` may spend mana as though it were of another type for the card in `slot`.
@@ -454,6 +462,14 @@ impl Search<'_> {
             candidates_with(cx, t, me, (seat, 0), Some(&so.refs), &mut add)?;
         }
         let rest = k + 1..at.end;
+        if number::sets(cast.counts, k) {
+            // Another place could take an object of the word again, which then adds nothing.
+            return if last && !by_x && cast.recs.n == 0 {
+                self.word(cx, k, (&objects, seats), so)
+            } else {
+                Ok(true)
+            };
+        }
         let other = joint::excluded(t, false);
         // A player adds nothing (CR 601.2f reads the objects that are targets).
         while seats != 0 {
@@ -472,6 +488,48 @@ impl Search<'_> {
             }
         }
         self.objects(cx, (t, k, last), (&objects, rest), so)
+    }
+
+    /// [`Self::fill`] with as many targets as X says for the word of place `k`, the last one asked
+    /// about, of the `objects` and as many `seats` as it takes.
+    fn word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        k: usize,
+        (objects, seats): (&Set, u32),
+        so: Chosen,
+    ) -> Result<bool, StepError> {
+        let me = self.cast.who.1;
+        let own = cx.g.regions().slots.get(usize::from(me)).map(|s| {
+            ObjRef {
+                slot: me,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        });
+        let pool = number::Pool {
+            objects,
+            free: seats.count_ones(),
+            not: own,
+            others: &so.all,
+        };
+        let number = self.cast.number;
+        let crowd = number::Crowd::of(cx, self.active, &pool)?;
+        let prog = cx.env.derive.prog;
+        let Some(sums) = number::least(prog, self.active, (&crowd, None), &so.hits, number) else {
+            return Ok(true);
+        };
+        for sum in sums.each() {
+            let adds = Adds {
+                by: *sum,
+                x: 0,
+                hits: so.hits,
+            };
+            if !self.refuses(cx, &so.with(k, u32::MAX, &adds))? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// [`Self::fill`] with the objects of the place `k`: those that add nothing first.

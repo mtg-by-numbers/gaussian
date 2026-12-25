@@ -22,6 +22,9 @@ group! {
     AnnouncedXOfOwnCostUnread,
     /// A higher X is offered though what its targets add to the cost is not told (CR 601.2f broken).
     AnnouncedTaxedTargetsUnread,
+    /// A higher X is offered that the mana pays only without what its X targets add, where that is not
+    /// told (CR 601.2c, 601.2f broken; #7049).
+    AnnouncedXOfTargetsTold,
     /// A source that is tapped for mana and could then be sacrificed for more is counted for one of
     /// them, and nothing says that the count is short (CR 601.2g, 605.3a broken).
     ShortCountUnsaid,
@@ -96,6 +99,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnnouncedJudgeUnasked, "announced-judge-unasked"),
     (M::AnnouncedXOfOwnCostUnread, "announced-judge-x-of-its-own-cost-unread"),
     (M::AnnouncedTaxedTargetsUnread, "announced-judge-taxed-targets-unread"),
+    (M::AnnouncedXOfTargetsTold, "announced-judge-x-of-targets-taken-as-told"),
     (M::ShortCountUnsaid, "tap-then-sac-short-count-unsaid"),
     (M::ListingJudgeForNoX, "listing-judge-asked-for-no-x"),
     (M::ListingJudgeToldNoReduction, "listing-judge-told-no-target-reduction"),
@@ -166,6 +170,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AnnouncedTaxedTargetsUnread,
         &["601.2f"],
         &["an-x-whose-last-target-costs-more-than-all-the-mana-is-not-offered"],
+    ),
+    (
+        M::AnnouncedXOfTargetsTold,
+        &["601.2f"],
+        &["a-real-x-target-spell-offers-no-x-that-only-the-mana-without-the-added-cost-pays"],
     ),
     (
         M::AnnouncedJudgeUnasked,
@@ -287,6 +296,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnnouncedJudgeUnasked, "gx-core::control::question::ask"),
     (M::AnnouncedXOfOwnCostUnread, "gx-core::control::cast::announce"),
     (M::AnnouncedTaxedTargetsUnread, "gx-core::control::cast::costmods"),
+    (M::AnnouncedXOfTargetsTold, "gx-core::control::cast::costmods"),
     (
         M::ShortCountUnsaid,
         "gx-core::control::activate::potential::slot",

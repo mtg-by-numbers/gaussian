@@ -74,8 +74,6 @@ impl<'a> Asking<'a> {
         // Engine point (CR 601.2b, wrong): what is announced is not asked about.
         if !active.taxes()
             || fl & flag::NEW_TARGETS != 0
-            || prog.target_counts(spell.routine) != 0
-            || prog.run_word(spell.routine) != 0
             || gx_state::mutant::on("target-tax-announced-unread")
         {
             return None;
@@ -112,6 +110,8 @@ impl<'a> Asking<'a> {
             up_to,
             skip,
             x: paid_x(cx, f, fl),
+            counts: prog.target_counts(spell.routine),
+            number: cx.read(usize::from(f.at) + X_AT, 2) as usize,
             exact: false,
             begun: Some(at),
         };
@@ -184,6 +184,7 @@ impl<'a> Asking<'a> {
         }
         self.cast.x = u8::try_from(x).unwrap_or(u8::MAX);
         self.cast.exact = exact;
+        self.cast.number = usize::from(x);
         let x = self.cast.x;
         with_x(cx, spell, x, |cx| self.refuses(cx, at.clone(), (more, 0)))
     }
@@ -196,7 +197,29 @@ impl<'a> Asking<'a> {
         at: &Range<usize>,
         among: RangeInclusive<u16>,
     ) -> Result<u16, StepError> {
-        let (mut lo, mut most) = among.into_inner();
+        let (lo, mut most) = among.into_inner();
+        if self.cast.counts != 0 && lo < most {
+            // Above the number of targets there are, each X is refused unasked.
+            let ask = self.ask.replace(Asker::SILENT);
+            most = self.search(cx, at, lo, most)?;
+            self.ask = ask;
+        }
+        self.search(cx, at, lo, most)
+    }
+
+    /// [`Self::highest`] from `lo` to `most`: mostly the last can be paid for, and no other is asked
+    /// about.
+    fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        at: &Range<usize>,
+        mut lo: u16,
+        mut most: u16,
+    ) -> Result<u16, StepError> {
+        if lo < most && !self.no_x(cx, at, (most, false))? {
+            return Ok(most);
+        }
+        most = most.saturating_sub(u16::from(lo < most));
         while lo < most {
             let mid = lo + (most - lo).div_ceil(2);
             if self.no_x(cx, at, (mid, false))? {
@@ -292,7 +315,7 @@ pub(in crate::control::cast) fn modes<
 }
 
 /// The highest X to offer, at most `hi` (CR 107.3a): a higher one only costs more, so each no
-/// holds for all above it. Where a modifier reads the mana value that is not so, and `hi` stays.
+/// holds for all above it, and so does a word that needs X targets (CR 601.2c). Where a modifier reads the mana value that is not so, and `hi` stays.
 #[inline(never)]
 pub(in crate::control::cast) fn most_x<
     J: Journal,
@@ -307,7 +330,8 @@ pub(in crate::control::cast) fn most_x<
 ) -> Result<u16, StepError> {
     // An alternative cost has an X of its own (CR 107.3a).
     let alt = cx.read(usize::from(f.at) + FLAGS, 1) as u8 & flag::ALT != 0;
-    if alt || spell.x == 0 || hi == 0 {
+    let numbers = cx.env.derive.prog.target_counts(spell.routine) >> 8 != 0;
+    if alt || (spell.x == 0 && !numbers) || hi == 0 || x_untaxed() {
         return Ok(hi);
     }
     let Some(mut q) = Asking::before_x(cx, f, o, spell) else {
@@ -322,6 +346,11 @@ pub(in crate::control::cast) fn most_x<
     } else {
         lo
     })
+}
+
+/// Engine point (CR 601.2f, wrong): what a target adds is not asked about when X is announced.
+fn x_untaxed() -> bool {
+    gx_state::mutant::on("announced-judge-taxed-targets-unread")
 }
 
 /// Whether [`priced`] and [`most_x`] can tell what the targets of the cast add at an X, or none adds
@@ -344,10 +373,14 @@ pub(in crate::control::cast) fn told<
     };
     let mut active = Active::NONE;
     let taxes = Active::collect(cx, s.controller(), &mut active).is_err() || active.taxes();
-    // Engine point (CR 601.2f, wrong): what a target adds is not asked about.
-    !taxes
-        || gx_state::mutant::on("announced-judge-taxed-targets-unread")
-        || Asking::of(cx, f, o, spell).is_some_and(|q| q.places(cx).is_some())
+    // Where X says how many targets there are, [`most_x`] takes an X away on a clear no alone, and one
+    // it does not know must not come in by what it costs without them (CR 601.2c, 601.2f).
+    // Engine point (wrong): it is told there too.
+    let prog = cx.env.derive.prog;
+    let counts = (prog.target_counts(spell.routine) != 0 || prog.run_word(spell.routine) != 0)
+        && !gx_state::mutant::on("announced-judge-x-of-targets-taken-as-told");
+    let asked = |cx: &mut _| Asking::of(cx, f, o, spell).is_some_and(|q| q.places(cx).is_some());
+    !taxes || x_untaxed() || !counts && asked(cx)
 }
 
 /// Of the X in `top` those to offer, where the price differs with X by more than X itself: each X
@@ -365,7 +398,7 @@ pub(in crate::control::cast) fn priced<
     by: Option<&ByX>,
     top: XTop,
 ) -> Result<XTop, StepError> {
-    let Some(by) = by.filter(|_| !tax_unread()) else {
+    let Some(by) = by.filter(|_| !tax_unread() && !x_untaxed()) else {
         return Ok(top);
     };
     let Some(mut q) = Asking::of(cx, f, o, spell) else {

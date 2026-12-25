@@ -53,6 +53,12 @@ group! {
     /// A spell is listed for an alternative cost with an X of its own though what its only target
     /// adds cannot be paid (wrong, CR 118.9, 601.2f, 601.2h; #7049).
     TargetTaxAlternativeXUnread,
+    /// Of X targets a spell needs only one is asked about when X is announced, so an X is offered whose
+    /// targets add more than can be paid (wrong, CR 107.3a, 601.2c, 601.2f; #7049).
+    TargetTaxOneOfX,
+    /// A target is offered though what it adds leaves too little for the targets that X still asks for
+    /// (wrong, CR 107.3a, 601.2c, 601.2f; #7049).
+    TargetTaxLaterPicksFree,
     /// The judge's question leaves out every mana ability whose amount counts the board, so a spell
     /// is listed that they cannot pay for (wrong, CR 106.4, 601.2g, 601.2h; #7049).
     JudgeCountUnread,
@@ -78,6 +84,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TargetTaxValueWithoutX, "target-tax-value-without-x"),
     (M::TargetTaxPlayerChosenAgain, "target-tax-player-chosen-again"),
     (M::TargetTaxAlternativeXUnread, "target-tax-alternative-x-unread"),
+    (M::TargetTaxOneOfX, "target-tax-one-of-x"),
+    (M::TargetTaxLaterPicksFree, "target-tax-later-picks-free"),
     (M::JudgeCountUnread, "judge-count-unread"),
     (M::JudgeCountTakenToStay, "judge-count-taken-to-stay"),
 ];
@@ -220,6 +228,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::TargetTaxOneOfX,
+        &["601.2f"],
+        &[
+            "a-real-x-target-spell-offers-no-x-whose-targets-add-more-than-can-be-paid",
+            "a-real-mode-with-x-targets-offers-no-x-whose-targets-add-more-than-can-be-paid",
+        ],
+    ),
+    (
+        M::TargetTaxLaterPicksFree,
+        &["601.2f"],
+        &[
+            "a-real-x-target-spell-leaves-out-a-target-that-leaves-too-little-for-the-next",
+        ],
+    ),
+    (
         M::JudgeCountUnread,
         &["601.2f"],
         &[
@@ -253,6 +276,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TargetTaxValueWithoutX, "gx-core::control::cast::costmods"),
     (M::TargetTaxPlayerChosenAgain, "gx-core::control::cast::costmods"),
     (M::TargetTaxAlternativeXUnread, "gx-core::control::cast::costmods"),
+    (M::TargetTaxOneOfX, "gx-core::control::cast::costmods"),
+    (M::TargetTaxLaterPicksFree, "gx-core::control::cast::costmods"),
     (M::JudgeCountUnread, "gx-core::control::activate::question"),
     (M::JudgeCountTakenToStay, "gx-core::control::activate::question"),
 ];

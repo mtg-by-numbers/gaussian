@@ -360,7 +360,11 @@ fn list_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if top.short != 0 && by_x::list(cx, (spell, o.slot, seat, alt), top, sink)? {
         return Ok(());
     }
-    let hi = super::count::held_to_room(cx, spell, top.most);
+    let mut hi = super::count::held_to_room(cx, spell, top.most);
+    // CR 601.2c, 601.2f, 601.2h: nor more targets than the costs they add can be paid for.
+    if cx.env.derive.prog.target_counts(spell.routine) >> 8 != 0 {
+        hi = announced::most_x(cx, f, (o, spell), hi)?;
+    }
     if !x::needs(cx, spell, o.slot, alt) || gx_state::mutant::on("announce-x-unfiltered") {
         let hi = announced::most_x(cx, f, (o, spell), hi)?;
         sink.push_range(code(class::CHOOSE, 0), u32::from(hi) + 1);
