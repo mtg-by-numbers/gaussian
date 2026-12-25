@@ -72,7 +72,15 @@ fn other_moves_refuse() {
         (moves(you, r#""One""#, SOURCE, "null"), "shape:moved counter kind"),
         (moves(you, r#""AnyNumber""#, SOURCE, PLUS), "shape:moved counter amount"),
         (moves(you, r#""All""#, CREATURES, PLUS), "shape:moved counters' object"),
-        (moves("ActivePlayer", r#""One""#, SOURCE, PLUS), "shape:counter mover"),
+        (
+            moves(you, r#""One""#, SOURCE, PLUS).replacen(
+                r#"{"kind":"AbilityController"}"#,
+                &format!(r#"{{"args":{},"kind":"ControllerOf"}}"#, r#"{"kind":"Source"}"#),
+                1,
+            ),
+            "shape:counter mover",
+        ),
+        (moves("ActivePlayer", r#""One""#, SOURCE, PLUS), "PlayerRef::ActivePlayer"),
     ] {
         assert_eq!(lowered(&op), Err(want.to_owned()), "{op}");
     }
