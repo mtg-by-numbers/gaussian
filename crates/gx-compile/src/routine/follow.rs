@@ -149,7 +149,25 @@ pub fn source_counters(ev: &TriggerEvent, c: &super::Compiled) -> Result<(), Ref
     if c.reads_source_counters && !is_before_move(ev) {
         return Err("engine:counters as it last existed".into());
     }
+    // CR 400.7: a member of a group that left the battlefield is held as it was, and a pick is
+    // among what the members became, which no op reads for a group yet.
+    if c.picks_group && left_battlefield(ev) {
+        return Err("engine:pick among a group that left the battlefield".into());
+    }
     Ok(())
+}
+
+fn left_battlefield(ev: &TriggerEvent) -> bool {
+    match ev {
+        TriggerEvent::ZoneChange { from, to, .. } => {
+            from.is_none_or(|z| z == Zone::Battlefield) && *to != Zone::Battlefield
+        }
+        TriggerEvent::Leaves(_) => true,
+        TriggerEvent::NthEachTurn(inner, _) | TriggerEvent::OnceEachTurn(inner) => {
+            left_battlefield(inner)
+        }
+        _ => false,
+    }
 }
 
 fn is_before_move(ev: &TriggerEvent) -> bool {

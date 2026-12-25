@@ -71,7 +71,7 @@ fn real_totaled_cards_lower_with_their_caps() {
         } else if id == MODAL_TOTALED {
             modal += 1;
             let rs = lower::judge(&schema, f).expect_err("a capped modal word is refused");
-            assert!(rs.iter().any(|r| r == "Count::AnyNumber"), "{id}: {rs:?}");
+            assert!(rs.iter().any(|r| r == "shape:cost count"), "{id}: {rs:?}");
         }
     }
     assert_eq!((seen, modal), (4, 1), "all five cards are in the release");
