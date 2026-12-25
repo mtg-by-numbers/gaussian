@@ -1,0 +1,51 @@
+# CR 800.4a, 701.17a, 701.17b, 615.5: p1's spell would deal 2 damage to each opponent. p1's permanent prevents it, and
+# each opponent mills as many cards instead. p3's library has three cards: two for p2's damage, and one of the two for
+# p3's own. p2 leaves while p4 chooses which effect applies to p4's damage: p3 now mills for p3's own damage alone,
+# the two cards on top. p4 takes the effect of p4's own permanent, by which only p4 mills, twice as many.
+scenario the-top-cards-are-milled-when-a-player-the-damage-was-prevented-for-leaves
+cites 800.4a 701.17a 701.17b 615.5
+source cr-rule 800.4a
+seats 4
+format commander
+tag replace damage mill leave oracle
+def "Card All" oracle 2e3ec514-fc9e-4964-a493-2a6cc9e63630
+def "Card Own" oracle 92380c57-0a92-48eb-b562-2be149b5792a
+def "Card Sweep" oracle 99915b5a-5092-4900-8824-6de2aab1b2c1
+
+[setup]
+card p1 battlefield "Card All" as @all
+card p4 battlefield "Card Own" as @own
+card p1 hand "Card Sweep" as @spell
+mana p1 {1}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" as @first
+card p3 library "Filler Card" as @second
+card p3 library "Filler Card" as @third
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p4 choose
+
+[actions]
+p2 concede
+p4 choose @own
+
+[expect]
+decision p1 priority main1
+life p3 40
+life p4 40
+zone @first graveyard
+zone @second graveyard
+zone @third library
+count p4 graveyard 6
+count p4 library 2

@@ -99,11 +99,14 @@ pub(super) fn for_all(rows: &mut Rows<'_>, from: usize, to: usize) {
     }
 }
 
-/// Whether row `at` makes a token in place of a move that is no longer in the batch, or of damage to a player who is
-/// not among the seats `live`: a player has left, and the event the token was part of does not happen (CR 614.6,
-/// 800.4a).
+/// Whether row `at` makes a token in place of a move that is no longer in the batch, or makes a token or mills in
+/// place of damage to a player who is not among the seats `live`: a player has left, and the event the row was part
+/// of does not happen (CR 614.6, 800.4a).
 pub(crate) fn orphan(rows: &[Event], at: usize, live: u8) -> bool {
     use super::each_token::{creates, creator};
+    if rows.get(at).is_some_and(|ev| super::milled::void(ev, live)) {
+        return true;
+    }
     let Some((ev, mine)) = rows
         .get(at)
         .filter(|ev| creates(ev))
@@ -128,9 +131,9 @@ pub(crate) fn orphan(rows: &[Event], at: usize, live: u8) -> bool {
         .any(|r| creator(r) == creator(ev) && tag(r).is_none_or(|t| t & FOR_ALL == 0 && happens(t)))
 }
 
-/// Takes off what the staged creation rows say about the event they replace ([`FOR_MOVE`]) before the batch is
-/// written: `a` names the card again. A row says it only after an `EXILE_RIDER` entry (`MODIFIED`) or a prevention
-/// ([`super::then_from`], `PREVENTED`).
+/// Takes off what the staged rows say about the event they replace before the batch is written: `a` of a creation
+/// ([`FOR_MOVE`]) names the card again, and `b` of a mill nothing. A row says it only after an `EXILE_RIDER` entry
+/// (`MODIFIED`) or a prevention ([`super::then_from`], `PREVENTED`).
 #[inline(always)]
 pub(crate) fn unlink(rows: &mut Rows<'_>) {
     use super::result::{MODIFIED, PREVENTED};
@@ -145,6 +148,8 @@ fn unlinked(rows: &mut Rows<'_>) {
     for ev in rows.ev.iter_mut().take(rows.n) {
         if super::each_token::creates(ev) && made_for(ev) {
             *ev = tagged(*ev, ev.b & 0xFFFF);
+        } else if super::milled::noted(ev) {
+            *ev = ev.with_b(0);
         }
     }
 }

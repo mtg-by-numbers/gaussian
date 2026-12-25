@@ -339,6 +339,12 @@ a player (CR 615.5) holds that player's seat there, and goes when that player le
 creation stays while any other token of that creation does. The card goes back into
 `a` before the batch is written.
 
+Cards that opponents mill in place of damage to a player go when that player leaves too
+(`gx-core::replace::milled`). While the batch is staged, `b` of such a row, which a move into a
+graveyard does not use, holds that player's seat; a library too short for all the damage also notes on one of its rows whose
+damage lacks how many cards. When the batch is built again, the rows that go are those of the deepest
+cards, so the others are the top ones (CR 701.17a). `b` is 0 again before the batch is written.
+
 Only the entries of a batch that takes all abilities away as its objects enter
 are still staged with the batch, for the token first meant (CR 613.1f).
 

@@ -1,0 +1,46 @@
+# CR 800.4a, 614.6, 615.5: p1's spell would deal 2 damage to each opponent. p1's permanent prevents it, and each
+# opponent mills as many cards instead. Such an effect of p4's own applies to p4's damage too, and p4 chooses one of
+# them. p3 leaves at that question: p3 is dealt no damage, so p2 and p4 mill 2 cards for p2's and 2 for p4's.
+scenario nobody-mills-for-damage-prevented-to-a-player-who-leaves
+cites 800.4a 614.6 615.5
+source cr-rule 800.4a
+seats 4
+format commander
+tag replace damage mill leave oracle
+def "Card All" oracle 2e3ec514-fc9e-4964-a493-2a6cc9e63630
+def "Card Own" oracle 92380c57-0a92-48eb-b562-2be149b5792a
+def "Card Sweep" oracle 99915b5a-5092-4900-8824-6de2aab1b2c1
+
+[setup]
+card p1 battlefield "Card All" as @all
+card p4 battlefield "Card Own" as @own
+card p1 hand "Card Sweep" as @spell
+mana p1 {1}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p4 choose
+
+[actions]
+p3 concede
+p4 choose @all
+
+[expect]
+decision p1 priority main1
+life p2 40
+life p4 40
+count p1 graveyard 1
+count p2 graveyard 4
+count p4 graveyard 4

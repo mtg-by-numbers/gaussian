@@ -559,6 +559,7 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cursor -= usize::from(ahead);
     let live = cx.live_mask();
     super::super::sba::forget_left(cx, f.below)?;
+    repl::milled::settle(cx.g, rows, live);
     // `i` is the row looked at, `o` its number before any drop: the row of
     // `keys`' bits.
     let (mut i, mut o) = (0, 0);

@@ -91,7 +91,13 @@ fn mills<G: EmitStore + ?Sized>(
         if s == seat || crate::exec::each::left(g, s) || (only && Some(s) != hit) {
             continue;
         }
+        let from = k;
         k = top_rows(g, rows, (at, ev.batch), (s, count, false), k)?;
+        // A player who leaves is dealt no damage, so nobody mills for it (CR 614.6, 800.4a).
+        if let Some(hit) = hit {
+            let lib = (hit, zone::library(usize::from(s)), count - (k - from));
+            super::milled::note(g, rows, (at + from, at + k), lib);
+        }
     }
     Ok(k)
 }
