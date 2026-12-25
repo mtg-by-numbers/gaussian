@@ -152,13 +152,16 @@ fn conjuncts<'a>(f: &'a gx_ir::filter::Filter, out: &mut Vec<&'a gx_ir::filter::
 
 /// Compiles a static ability whose subject is a seat into `row`: a game-end
 /// prohibition is a replacement row ([`crate::replace::game_end`], CR 101.2,
-/// 104.3a, 104.2b) and everything else a player rule.
+/// 104.3a, 104.2b), so is "can't gain life" or "can't draw cards"
+/// ([`crate::replace::cant::seat_event`], CR 119.7, 121.3), and everything else a player rule.
 pub fn seat_static(
     s: &StaticAbility,
     st: &Subtypes,
     face: &mut crate::layout::Row,
 ) -> Result<(), Refusal> {
-    if !crate::replace::game_end(s, &mut face.repl)? {
+    if !crate::replace::game_end(s, &mut face.repl)?
+        && !crate::replace::cant::seat_event(s, &mut face.repl)?
+    {
         row(s, st, &mut face.player_rules)?;
     }
     Ok(())

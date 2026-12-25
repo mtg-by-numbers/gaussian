@@ -140,13 +140,14 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
         }
         super::pull(self.0)?;
         let seat = self.0.read(f.at as usize + BLK_SEAT, 1) as u8;
-        let mut mine = pairs::blockers(self.0, seat);
-        if !has_slot(&mine.slots, slot) || has_slot(excl, slot) {
+        let active = Active::collect_blocks(self.0);
+        let mut mine = pairs::blockers(self.0, seat).with_extra(self.0, &active);
+        if !mine.offers(usize::from(slot)) || has_slot(excl, slot) {
             return Ok(true);
         }
-        let active = Active::collect_blocks(self.0);
         let owed = pairs::owed_min_blockers(self.0, seat, &active);
         mine.slots.iter_mut().zip(excl).for_each(|(w, &e)| *w &= !e);
+        mine.more.iter_mut().zip(excl).for_each(|(w, &e)| *w &= !e);
         if let Some(r) = owed
             && !self.has_owed_partner(r, &mine, &active, slot)?
         {
@@ -208,16 +209,17 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
         let active = Active::collect_blocks(self.0);
         let (owed, mut mine) = (
             pairs::owed_min_blockers(self.0, seat, &active),
-            pairs::blockers(self.0, seat),
+            pairs::blockers(self.0, seat).with_extra(self.0, &active),
         );
         mine.slots.iter_mut().zip(excl).for_each(|(w, &e)| *w &= !e);
+        mine.more.iter_mut().zip(excl).for_each(|(w, &e)| *w &= !e);
         let mut blocks = Blocks::new(checks::declared_block_cost(self.0, &active, seat));
         let solved = active
             .has_block_reqs()
             .then(|| pairs::build_solver(self.0, seat, &mine, &active));
         let req = solved.as_ref().map(|(p, m)| (p, *m));
         let n_rows = super::n_rows(self.0.g);
-        for slot in super::members(&mine.slots, 0) {
+        for slot in super::members(&mine.offered(), 0) {
             let Some(u) = super::unit(self.0, slot) else {
                 continue;
             };

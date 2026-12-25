@@ -43,18 +43,15 @@ impl Active {
             {
                 continue;
             }
-            let Some(c) = cx
-                .env
-                .derive
-                .prog
-                .combat_checks(r.card, r.face)
-                .get(usize::from(r.chk))
-                .copied()
-            else {
+            // CR 611.2a: a check of a static, or one an effect made.
+            let Some(c) = super::check_of(cx.env.derive.prog, r) else {
                 continue;
             };
             if passes(cx, &c.who, u, (r.ctl, r.slot)) {
-                n = n.saturating_add(u16::from(r.check.pips[0]));
+                n = n.saturating_add(match r.check.pips[0] {
+                    gx_prog::combat::ANY_NUMBER => u16::MAX,
+                    k => u16::from(k),
+                });
             }
         }
         n

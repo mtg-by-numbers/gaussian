@@ -30,6 +30,10 @@ fn the_exact_shapes_lower() {
         lowered(r#"{"CombatDamage":"UseToughness"}"#),
         Ok(Change::Rule(Box::new(Rule::ToughnessDamage)))
     );
+    assert_eq!(
+        lowered(r#"{"CombatDamage":"NoAssignment"}"#),
+        Ok(Change::NoCombatDamage)
+    );
 }
 
 #[test]
@@ -41,9 +45,10 @@ fn another_shape_keeps_its_refusal() {
     ] {
         assert_eq!(lowered(body), Err("RuleChange::AttackException".to_owned()), "{body}");
     }
-    for body in [r#"{"CombatDamage":"AsUnblocked"}"#, r#"{"CombatDamage":"NoAssignment"}"#] {
-        assert_eq!(lowered(body), Err("RuleChange::CombatDamage".to_owned()), "{body}");
-    }
+    assert_eq!(
+        lowered(r#"{"CombatDamage":"AsUnblocked"}"#),
+        Err("RuleChange::CombatDamage".to_owned()),
+    );
 }
 
 /// A card of the issue per rule: the toughness one and the defender one.
