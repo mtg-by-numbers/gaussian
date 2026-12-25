@@ -2961,9 +2961,10 @@ also at most the amount, read once as it is sized, since each target takes at le
 (`cast::divide::run_cap`, CR 601.2d). After the picks, the share stage asks each chosen pick its
 share in entry order (`divide::next`, `run_split`, the bounds `share_bounds` gives a place), and
 share `e` is the share of targets-run entry `e`: the choice run holds a share per entry of the
-targets run (`divide::words`, at most 17 words for 32 entries; a divided run does not grow, and past 32 it is
-a counted capacity stall), so no gx-ir variant and no layout
-change is needed. At resolution `routine::word` loops the picks, and the share of each is
+targets run (`divide::words`, two to a word after the mode word). A divided run grows as any open
+run does, up to the 62 entries whose shares a choice run of 32 words holds (`divide::MAX_SHARES`:
+61 targets, as the word itself takes an entry); one more is a counted capacity stall. So no gx-ir
+variant and no layout change is needed. At resolution `routine::word` loops the picks, and the share of each is
 `RUN_SHARE rK, r<place>, #n` (0xBC): the share of the entry, from `n`, that holds the loop's
 object; a pick the recheck wrote out holds no share (CR 608.2b). Engine point
 `divided-run-held-to-seven` (`divide::run_cap`) holds the word to the seven places of the spread,

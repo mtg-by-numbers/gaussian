@@ -1,0 +1,222 @@
+# Two seats. The real sorcery (Oracle id 52be3da7-1e55-44c4-88bc-fb578a635ec0) divides an
+# amount among any number of target creatures, here 41: the greatest power among the
+# creatures its caster controls (power 3 and 38 +1/+1 counters; CR 601.2d, 208.1). 41 other
+# creatures are legal targets and 40 are chosen (CR 601.2c); nothing limits their number but
+# the amount, as each takes at least 1. The first is given 2, the most that leaves 1 for each
+# of the 39 others. On resolution the first dies, 39 are dealt 1, and the one not chosen is
+# dealt none (CR 120.2, 608.2c).
+scenario a-real-divided-damage-gives-each-of-forty-targets-its-share
+cites 601.2d 601.2c
+source cr-rule 601.2d
+seats 2
+format duel
+tag target divide oracle
+def "Wide Salvo" oracle 52be3da7-1e55-44c4-88bc-fb578a635ec0
+def "Marsh Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grove Brute" oracle 9cda6cb8-c254-413a-babd-0e24e7b89cc4
+
+[setup]
+card p1 hand "Wide Salvo" as @salvo
+card p1 battlefield "Grove Brute" as @brute counter +1/+1 38
+card p2 battlefield "Marsh Vole" as @v1
+card p2 battlefield "Marsh Vole" as @v2
+card p2 battlefield "Marsh Vole" as @v3
+card p2 battlefield "Marsh Vole" as @v4
+card p2 battlefield "Marsh Vole" as @v5
+card p2 battlefield "Marsh Vole" as @v6
+card p2 battlefield "Marsh Vole" as @v7
+card p2 battlefield "Marsh Vole" as @v8
+card p2 battlefield "Marsh Vole" as @v9
+card p2 battlefield "Marsh Vole" as @v10
+card p2 battlefield "Marsh Vole" as @v11
+card p2 battlefield "Marsh Vole" as @v12
+card p2 battlefield "Marsh Vole" as @v13
+card p2 battlefield "Marsh Vole" as @v14
+card p2 battlefield "Marsh Vole" as @v15
+card p2 battlefield "Marsh Vole" as @v16
+card p2 battlefield "Marsh Vole" as @v17
+card p2 battlefield "Marsh Vole" as @v18
+card p2 battlefield "Marsh Vole" as @v19
+card p2 battlefield "Marsh Vole" as @v20
+card p2 battlefield "Marsh Vole" as @v21
+card p2 battlefield "Marsh Vole" as @v22
+card p2 battlefield "Marsh Vole" as @v23
+card p2 battlefield "Marsh Vole" as @v24
+card p2 battlefield "Marsh Vole" as @v25
+card p2 battlefield "Marsh Vole" as @v26
+card p2 battlefield "Marsh Vole" as @v27
+card p2 battlefield "Marsh Vole" as @v28
+card p2 battlefield "Marsh Vole" as @v29
+card p2 battlefield "Marsh Vole" as @v30
+card p2 battlefield "Marsh Vole" as @v31
+card p2 battlefield "Marsh Vole" as @v32
+card p2 battlefield "Marsh Vole" as @v33
+card p2 battlefield "Marsh Vole" as @v34
+card p2 battlefield "Marsh Vole" as @v35
+card p2 battlefield "Marsh Vole" as @v36
+card p2 battlefield "Marsh Vole" as @v37
+card p2 battlefield "Marsh Vole" as @v38
+card p2 battlefield "Marsh Vole" as @v39
+card p2 battlefield "Marsh Vole" as @v40
+card p2 battlefield "Marsh Vole" as @v41
+mana p1 {3}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @salvo
+p1 choose target @v1
+p1 choose target @v2
+p1 choose target @v3
+p1 choose target @v4
+p1 choose target @v5
+p1 choose target @v6
+p1 choose target @v7
+p1 choose target @v8
+p1 choose target @v9
+p1 choose target @v10
+p1 choose target @v11
+p1 choose target @v12
+p1 choose target @v13
+p1 choose target @v14
+p1 choose target @v15
+p1 choose target @v16
+p1 choose target @v17
+p1 choose target @v18
+p1 choose target @v19
+p1 choose target @v20
+p1 choose target @v21
+p1 choose target @v22
+p1 choose target @v23
+p1 choose target @v24
+p1 choose target @v25
+p1 choose target @v26
+p1 choose target @v27
+p1 choose target @v28
+p1 choose target @v29
+p1 choose target @v30
+p1 choose target @v31
+
+[expect]
+decision p1 choose
+offered target @v32
+offered choose done
+not-offered target @v31
+
+[actions]
+p1 choose target @v32
+p1 choose target @v33
+p1 choose target @v34
+p1 choose target @v35
+p1 choose target @v36
+p1 choose target @v37
+p1 choose target @v38
+p1 choose target @v39
+p1 choose target @v40
+p1 choose done
+
+[expect]
+decision p1 choose
+offered amount 2
+not-offered amount 3
+
+[actions]
+p1 choose 2
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+
+[expect]
+decision p1 priority
+share @salvo 1 2
+share @salvo 2 1
+share @salvo 31 1
+share @salvo 32 1
+share @salvo 40 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @v1 graveyard
+damage @v2 1
+damage @v3 1
+damage @v4 1
+damage @v5 1
+damage @v6 1
+damage @v7 1
+damage @v8 1
+damage @v9 1
+damage @v10 1
+damage @v11 1
+damage @v12 1
+damage @v13 1
+damage @v14 1
+damage @v15 1
+damage @v16 1
+damage @v17 1
+damage @v18 1
+damage @v19 1
+damage @v20 1
+damage @v21 1
+damage @v22 1
+damage @v23 1
+damage @v24 1
+damage @v25 1
+damage @v26 1
+damage @v27 1
+damage @v28 1
+damage @v29 1
+damage @v30 1
+damage @v31 1
+damage @v32 1
+damage @v33 1
+damage @v34 1
+damage @v35 1
+damage @v36 1
+damage @v37 1
+damage @v38 1
+damage @v39 1
+damage @v40 1
+damage @v41 0
+zone @v41 battlefield
