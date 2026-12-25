@@ -74,7 +74,7 @@ fn moment(ev: &Value) -> Option<Moment> {
 
 /// The filter of an intervening `ObjectMatches(EventSubject, f)`, `None` for any other
 /// condition. A test for a counter of any kind is the counters lane's (`super::m1_l22`).
-fn subject_filter(ii: &Value) -> Option<&Value> {
+pub(super) fn subject_filter(ii: &Value) -> Option<&Value> {
     if kind(ii) != Some("ObjectMatches")
         || kind(args(ii).get("object")?) != Some("EventSubject")
         || super::m1_l22::had_counters(args(ii))
@@ -162,6 +162,20 @@ fn tested(
     if !crate::toggle::on("subject-if-not-tested-at-event") {
         *objects = Filter::AllOf(vec![std::mem::replace(objects, Filter::Any), f]);
     }
+    Ok(Ability::Triggered { event, body })
+}
+
+/// The triggered ability `a` with its body under the test `f` of the event's object, made on
+/// resolution (CR 603.4) with the object as it last existed (CR 608.2h).
+pub(super) fn tested_again(a: Ability, f: &Value) -> Result<Ability, crate::lower::Refusal> {
+    let Ability::Triggered { event, mut body } = a else {
+        return Err(shape("event subject outside a trigger"));
+    };
+    body.effects = vec![Effect::If {
+        cond: retest(&lower_filter(f)?)?,
+        then: std::mem::take(&mut body.effects),
+        otherwise: Vec::new(),
+    }];
     Ok(Ability::Triggered { event, body })
 }
 

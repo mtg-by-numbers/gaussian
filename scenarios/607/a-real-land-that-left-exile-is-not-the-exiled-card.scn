@@ -1,0 +1,67 @@
+# Two seats. A real creature (Oracle id be014a79-5550-4f79-8789-b4d6783d7ec8) exiles a land as
+# it enters. The land leaves exile for its owner's hand and is exiled again: it is a new object
+# (CR 400.7), which the creature's ability did not exile (CR 607.2a). The creature leaves, and
+# the land stays in exile. A land that left exile and is in a hand stays there too.
+scenario a-real-land-that-left-exile-is-not-the-exiled-card
+cites 607.2a 400.7
+source cr-rule 607.2a
+seats 2
+format duel
+tag linked exile choose oracle
+def "Land Eater" oracle be014a79-5550-4f79-8789-b4d6783d7ec8
+def "Shell Eater" oracle 771f9ba4-6c65-4497-ad48-869994435556
+def "Forest Land" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Land Eater" as @eater
+card p1 hand "Shell Eater" as @shell
+card p1 battlefield "Forest Land" as @again
+card p1 battlefield "Forest Land" as @held
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+mana p1 {3}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @eater
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose @again
+p1 cast @shell
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose @held
+
+[expect]
+zone @again exile
+decision p1 priority
+zone @held exile
+
+[actions]
+p1 op MOVE @again hand
+p1 op MOVE @held hand
+p1 op EXILE @again
+
+[expect]
+zone @again exile
+zone @held hand
+
+[actions]
+p1 op DESTROY @eater
+p1 pass
+p2 pass
+p1 op DESTROY @shell
+p1 pass
+p2 pass
+
+[expect]
+zone @eater graveyard
+zone @shell graveyard
+zone @again exile
+zone @held hand
+stack 0

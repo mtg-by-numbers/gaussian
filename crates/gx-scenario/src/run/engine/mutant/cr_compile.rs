@@ -256,6 +256,8 @@ impl super::Mutation {
             Self::DieRoll(m) => Some(super::die_roll::toggle(m)),
             Self::TokenMakerName(m) => Some(super::token_maker_name::toggle(m)),
             Self::CombatLeaves(m) => Some(super::combat_leaves::toggle(m)),
+            Self::ExchangeControl(m) => Some(super::exchange_control::toggle(m)),
+            Self::SubjectIfOther(m) => Some(super::subject_if_other::toggle(m)),
             Self::CountedPayment(m) => Some(super::counted_payment::toggle(m)),
             Self::PaidObject(m) => Some(super::paid_object::toggle(m)),
             Self::CrCompileDamagedObject(m) => {
@@ -380,6 +382,7 @@ impl super::Mutation {
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
             Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
+            Self::HeldObject(m) => Some(super::held_object::toggle(m)),
             Self::BoundCount(_)
             | Self::EachObject(_)
             | Self::MovedPerPlayer(_) => self.loop_toggle(),

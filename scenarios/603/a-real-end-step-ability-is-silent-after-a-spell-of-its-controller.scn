@@ -1,0 +1,32 @@
+# The same creature (oracle id 4d67357c-5939-45c8-a656-aaf76728a5a6) in a turn in
+# which its controller cast a spell: it does not trigger (CR 603.4).
+scenario a-real-end-step-ability-is-silent-after-a-spell-of-its-controller
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger turn oracle multiplayer
+def "Night Wolf" oracle 4d67357c-5939-45c8-a656-aaf76728a5a6
+def "Ember Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Night Wolf" as @wolf
+card p1 hand "Ember Bolt" as @bolt
+card p1 battlefield "Red Ridge" as @r1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+
+[actions]
+p1 cast @bolt target p3 pay @r1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+[expect]
+count p1 stack 0
+count p1 battlefield 2

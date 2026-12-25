@@ -115,14 +115,6 @@ fn has_counters(v: &Value) -> bool {
     }
 }
 
-/// Whether `ii` is a non-counter `ObjectMatches(EventSubject, _)` on a
-/// `LeavesBattlefield` trigger (CR 603.4, 603.10a).
-fn is_leaves_subject_if(ii: &Value, ev: &Value) -> bool {
-    subject_of(ii) == Some(true)
-        && leaves_event_objects(ev).is_some()
-        && args(ii).get("filter").is_some_and(|f| !has_counters(f))
-}
-
 /// The `sources` filter of a combat damage event whose subject is its source
 /// (CR 510.2, 603.2).
 fn combat_damage_sources(ev: &Value) -> Option<&Value> {
@@ -152,7 +144,7 @@ fn exempt(a: &Value, k: &str) -> bool {
         return false;
     };
     if let Some(ii) = t.get("intervening_if")
-        && (is_leaves_subject_if(ii, t.get("event").unwrap_or(&Value::Null))
+        && (super::subj_if::split(t, t.get("event").unwrap_or(&Value::Null)).is_some()
             || is_damage_subject_if(ii, t.get("event").unwrap_or(&Value::Null)))
     {
         return true;
@@ -163,14 +155,6 @@ fn exempt(a: &Value, k: &str) -> bool {
     let (mut subject, mut source) = (0, 0);
     count(b, &mut subject, &mut source);
     subject > 0
-}
-
-/// The `objects` filter of an `Object { event: "LeavesBattlefield" }` event.
-fn leaves_event_objects(ev: &Value) -> Option<&Value> {
-    let obj = ev.get("Object")?;
-    (obj.get("event").and_then(Value::str) == Some("LeavesBattlefield"))
-        .then(|| obj.get("objects"))
-        .flatten()
 }
 
 /// Turn each `Is(Source, f)` of `c` into `EventSubjectIs(f)`; the number turned.
@@ -263,26 +247,13 @@ fn damage_subject_if(x: &Value, ev: &Value) -> Option<Result<Ability, crate::low
 /// object's last-known characteristics (CR 603.4, 603.10a): those never change
 /// once it has left, so the filter conjoins onto the event's `objects`.
 fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
-    if let Some(ii) = x.get("intervening_if")
-        && is_leaves_subject_if(ii, ev)
-        && let Some(ev_objs) = leaves_event_objects(ev)
-        && let Some(cond_f) = args(ii).get("filter")
-    {
-        let merged = Value::Obj(vec![
-            ("kind".into(), Value::Str("AllOf".into())),
-            ("args".into(), Value::Arr(vec![ev_objs.clone(), cond_f.clone()])),
-        ]);
-        let ev2 = map_members(ev, |k, v| {
-            if k == "Object" {
-                map_members(v, |ok, ov| if ok == "objects" { merged.clone() } else { ov.clone() })
-            } else {
-                v.clone()
-            }
+    if let Some((x2, ev2)) = super::subj_if::split(x, ev) {
+        // Under a test made again on resolution the body reads the event's object.
+        let a = triggered(&x2, &ev2).unwrap_or_else(|| shared_triggered(&x2, &ev2));
+        return Some(match super::subj_if::against_another(x) {
+            Some(f) => a.and_then(|a| super::evsubj_ref::tested_again(a, f)),
+            None => a,
         });
-        let x2 = map_members(x, |k, v| {
-            if k == "intervening_if" { Value::Null } else { v.clone() }
-        });
-        return Some(shared_triggered(&x2, &ev2));
     }
     if let Some(r) = damage_subject_if(x, ev) {
         return Some(r);
@@ -303,7 +274,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
         shared_triggered(&x2, ev)
     };
     let lowered = lowered.and_then(|a| match a {
-        Ability::Triggered { event, mut body } if evsubj::names_one_object(&event) => {
+        Ability::Triggered { event, mut body } if evsubj::names_one_object(&event) || evsubj::holds_one() => {
             if convert(&mut body.effects) != subject {
                 return Err(shape("event subject condition"));
             }

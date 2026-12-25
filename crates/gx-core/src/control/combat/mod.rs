@@ -648,15 +648,26 @@ pub(crate) fn blocked_by_bits<B: ?Sized>(
 fn blocked_by_slow<B: ?Sized>(r: &Regions<'_, B>, f: &Filter, c: u32, fx: &FilterCx, q: u32) -> u8 {
     let mut bits = 0u8;
     for a in f.atoms.iter().take(usize::from(f.atoms_n)) {
+        let target = || {
+            let i = u8::try_from(a.value).ok()?;
+            fx.targets.get(usize::from(i)).map(|&t| (i, t))
+        };
         let (bit, blk, src) = match a.kind {
             atom::BLOCKED_BY_SOURCE => (blocked_by::SOURCE, fx.source, true),
-            atom::BLOCKED_BY_TARGET => match u8::try_from(a.value)
-                .ok()
-                .and_then(|i| fx.targets.get(usize::from(i)).map(|&t| (i, t)))
-            {
+            atom::BLOCKED_BY_TARGET => match target() {
                 Some((i, t)) => (blocked_by::target(i), t, false),
                 None => continue,
             },
+            atom::BLOCKING_SOURCE | atom::BLOCKING_EVENT_OBJECT => {
+                let event = a.kind == atom::BLOCKING_EVENT_OBJECT;
+                let atk = if event { fx.event_object } else { fx.source };
+                bits |= blocking_bit(r, blocked_by::SOURCE, atk, c);
+                continue;
+            }
+            atom::BLOCKING_TARGET => {
+                bits |= target().map_or(0, |(i, t)| blocking_bit(r, blocked_by::target(i), t, c));
+                continue;
+            }
             atom::CONVOKED_SOURCE => {
                 if super::cast::convoke::convoked_by(r, fx.source, c) {
                     bits |= blocked_by::CONVOKED_SOURCE;
@@ -678,6 +689,27 @@ fn blocked_by_slow<B: ?Sized>(r: &Regions<'_, B>, f: &Filter, c: u32, fx: &Filte
         }
     }
     bits
+}
+
+/// `bit` when `c` blocks the attacker `atk` (CR 509.1g): the pair [`blocked_by_slow`] reads, the
+/// candidate its blocker. An attacker that has left is out of every pair (CR 506.4), so nothing is
+/// found blocking it.
+fn blocking_bit<B: ?Sized>(r: &Regions<'_, B>, bit: u8, atk: u32, c: u32) -> u8 {
+    // Engine point (CR 509.1g): a creature that blocks any attacker counts.
+    let any = gx_state::mutant::on("blocking-any-attacker")
+        && (r.combatants.iter())
+            .any(|x| x.obj == c && x.flags & combat_role::MASK == combat_role::BLOCKER);
+    // Engine point (CR 509.1g): the pair is read as "blocked by".
+    let (atk, blk) = if gx_state::mutant::on("blocking-read-as-blocked-by") {
+        (c, atk)
+    } else {
+        (atk, c)
+    };
+    if any || combat_blocked_by(r.combat, r.combatants, r.block_pairs, atk, Some(blk)) {
+        bit
+    } else {
+        0
+    }
 }
 
 fn has_lki_block<B: ?Sized>(r: &Regions<'_, B>, q: u32, src: u32, c: u32) -> bool {

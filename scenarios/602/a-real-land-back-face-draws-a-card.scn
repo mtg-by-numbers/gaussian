@@ -1,0 +1,63 @@
+# The same land draws a card for four mana.
+scenario a-real-land-back-face-draws-a-card
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle trigger delayed multiplayer
+def "Stand-in Galleon" oracle 88b18901-50cd-461c-b1bc-be900210be8e
+def "Stand-in Great Ox" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Galleon" as @g
+card p1 battlefield "Stand-in Great Ox" as @x
+card p1 battlefield "Stand-in Wood" as @f0
+card p1 battlefield "Stand-in Wood" as @f1
+card p1 battlefield "Stand-in Wood" as @f2
+card p1 battlefield "Stand-in Wood" as @f3
+card p1 battlefield "Stand-in Wood" as @f4
+card p1 battlefield "Stand-in Wood" as @f5
+card p1 library "Stand-in Moss Cub" as @t
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g
+p1 choose @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @g ability 2 pay @f0 pay @f1 pay @f2 pay @f3
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t hand
+count p1 hand 1
+count p1 graveyard 0
+tapped @g

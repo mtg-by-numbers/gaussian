@@ -13,14 +13,13 @@
 use gx_prog::filter::Filter;
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs::{EXILE_FROM_GRAVEYARD, FORAGE};
-use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::{CURSOR, SlotWalk};
+use super::CURSOR;
 
 /// The leg to offer after `picked` cards are exiled: a forage that has begun
 /// is only the exile of graveyard cards (CR 701.61a: the ways are not mixed).
@@ -74,22 +73,6 @@ pub(super) fn offer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     })
 }
 
-/// Adds the caster's graveyard to the slots a forage leg reads.
-pub(super) fn seed<G: GameStore>(g: &mut G, seat: u8, l: &Leg, w: &mut SlotWalk) {
-    if l.kind != FORAGE {
-        return;
-    }
-    let r = g.regions();
-    for &si in zone::segment(
-        r.order,
-        r.zones,
-        r.index,
-        zone::graveyard(usize::from(seat)),
-    ) {
-        w.insert(si);
-    }
-}
-
 /// Whether the object in `si` is a card in a graveyard (not a permanent).
 fn in_yard<G: GameStore>(g: &mut G, si: usize) -> bool {
     let r = g.regions();
@@ -133,22 +116,6 @@ pub(super) fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         cards
     };
     Ok(if food { l.n } else { cards })
-}
-
-/// The event paying forage pick `obj` (owner `owner`): a Food is sacrificed,
-/// a graveyard card exiled (CR 701.61a).
-pub(super) fn event<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    obj: ObjRef,
-    owner: u8,
-) -> Event {
-    if in_yard(cx.g, usize::from(obj.slot)) {
-        let to = pack_dest(zone::exile(cx.g.regions().n), Pos::Top);
-        Event::zone_move(0, obj.to_u32(), to, Cause::Exile)
-    } else {
-        let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
-        Event::zone_move(0, obj.to_u32(), to, Cause::Sacrifice)
-    }
 }
 
 /// After a pick of leg `l` was paid: a Food ends the forage, so every pick it

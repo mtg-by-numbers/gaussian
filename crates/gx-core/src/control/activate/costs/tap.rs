@@ -36,14 +36,13 @@
 use core::mem::offset_of;
 
 use gx_prog::filter::Clause;
+use gx_prog::part::Takes;
 use gx_prog::spell::{Leg, leg};
-use gx_prog::spell_legs;
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
@@ -54,11 +53,6 @@ use super::{Who, each, fit_set};
 /// The cost plan's `x` word (05-cost-plan.toml: `PLAN + 14`), a
 /// collect-evidence leg's running total. See the module docs.
 pub(super) const TOTAL_AT: usize = offset_of!(CastFrame, plan) + 14;
-
-/// Whether leg kind `k` taps permanents as its cost (CR 602.2b, 702.122a).
-pub(super) const fn taps(k: u8) -> bool {
-    k == leg::TAP_UNTAPPED || spell_legs::taps_power(k)
-}
 
 /// The layer-7 power of the object in `si`, counters and pumps included
 /// (CR 613.4c), as the arithmetic the total sums; 0 for an object with no
@@ -91,11 +85,11 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     l: &Leg,
     w: Who,
 ) -> bool {
-    if super::evidence::is(l.kind) {
+    if l.part().gives() {
         return super::evidence::payable(cx, l, w);
     }
     let need = i64::from(l.n);
-    if !spell_legs::taps_power(l.kind) {
+    if l.part().takes != Takes::Sum {
         let mut have = 0i64;
         each(cx, l, w, |_| {
             have += 1;
@@ -194,20 +188,6 @@ pub(super) fn cant_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cant_event(cx, si, EventKind::Tap, Event::tap)
 }
 
-/// Whether a `class::CANT` replacement stops the discard of the hand card in
-/// `si` (CR 614.17b, 701.9a): a discard cost holding it cannot be paid with
-/// that card. Expects `chars` pulled, as [`cant_tap`].
-pub(super) fn cant_discard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    si: usize,
-    seat: u8,
-) -> bool {
-    let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
-    cant_event(cx, si, EventKind::ZoneMove, |src, obj| {
-        Event::zone_move(src, obj, to, Cause::Discard)
-    })
-}
-
 /// Whether some indexed replacement watches events of `kind`.
 pub(in super::super) fn watched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -284,32 +264,4 @@ pub(super) fn forbidden<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         &[],
     );
     Ok(!repl_index::is_empty(&cand) && crate::replace::narrow(&idx, &cand).1)
-}
-
-/// Pays one pick of a [`leg::TAP_UNTAPPED`] leg (CR 602.2b, 601.2h): the
-/// permanent in `si` is tapped at once, and the leg's pick count moves on. A
-/// [`leg::TAP_POWER`] leg is no pick of this kind: it is one pick list
-/// ([`super::power`]).
-pub(super) fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    si: usize,
-    l: &Leg,
-    part: u8,
-) -> Result<(), StepError> {
-    if l.kind != leg::TAP_UNTAPPED {
-        return Err(StepError::OutOfRange);
-    }
-    // The high nibble counts the picks, or the word for a large leg.
-    super::count_pick(cx, f, l, part)?;
-    let inc = cx.g.regions().slots.get(si).map_or(0, |s| s.incarnation);
-    let o = ObjRef {
-        slot: si as u16,
-        incarnation: inc,
-    };
-    // Tap replacements and "becomes tapped" triggers see it (D4, CR 603.2),
-    // as they do for `{T}`. A `class::CANT` tap row makes the permanent no
-    // candidate ([`cant_tap`]), so this tap always happens; a row that
-    // suspends is decided when its `Replace` frame resolves.
-    super::emit(cx, f, &Event::tap(0, o.to_u32())).map(|_| ())
 }

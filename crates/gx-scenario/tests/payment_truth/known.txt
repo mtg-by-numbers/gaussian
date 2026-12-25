@@ -1,5 +1,8 @@
 # ISSUE KIND BOARD: what the engine gets wrong today, each under the open issue of its cause.
-# KIND: hidden (payable and not offered), unpayable (offered), paid-wrong, or stops (it panics).
+# KIND: hidden (payable and not offered), unpayable (offered), paid-wrong, stops (it panics), or
+# auto-undone (automatic payment loses a play that can be paid for), auto-error, and for the payment
+# window: window-stuck (it lists nothing that pays), window-hides (it leaves out a way to pay) and
+# window-dead-end (it lists what leads nowhere, where the design promises not to).
 #
 # The check fails when a board that is not here is wrong, when one is wrong in another way than its
 # line says, and when one that is here comes out right:
@@ -1733,3 +1736,499 @@
 
 # payable but hidden
 7518 hidden use 1787ac2f life 20 pool B : 239fea8d 239fea8d 64b63847 64b63847
+
+# automatic payment: the play is lost
+6746 auto-undone auto cast 333555d6 life 1 : 23467047 2cc8c24f 8d02b297 c0d20e66
+6746 auto-undone auto cast 655a2b78 dear life 1 : 026f4a4b 026f4a4b 6a462a69 8d02b297 b34bb2dc f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 08e6c786 128b6751 32e5339e af4b67c5 cbef6ad5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 08e6c786 128b6751 56719f6a 68e1f7e0 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 08e6c786 1b3d7fce 32e5339e af4b67c5 b34bb2dc f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 08e6c786 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 0ee14128 1861e642 196d6ef6 315ddc7a f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 0ee14128 32e5339e 8d02b297 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 0ee14128 6a462a69 8d02b297 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 128b6751 1861e642 196d6ef6 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 128b6751 1861e642 315ddc7a af4b67c5 b34bb2dc f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 128b6751 196d6ef6 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 128b6751 315ddc7a 32e5339e 68e1f7e0 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 128b6751 32e5339e 68ac061a af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 128b6751 6a462a69 8d02b297 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 1861e642 262a5d83 2cc8c24f 756b4bc9 d33c3fbb
+6746 auto-undone auto cast 655a2b78 dear life 1 : 1861e642 315ddc7a 56719f6a af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 1861e642 315ddc7a af4b67c5 b34bb2dc f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 1861e642 351091cb 6a462a69 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 1b3d7fce 315ddc7a 756b4bc9 b34bb2dc bdeb440d f720f80a f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 : 315ddc7a 32e5339e af4b67c5 cbef6ad5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 seats 4 : 0ee14128 128b6751 32e5339e 68ac061a f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 seats 4 : 0ee14128 1861e642 315ddc7a 756b4bc9 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 seats 4 : 0ee14128 315ddc7a 32e5339e 68ac061a f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 seats 4 : 128b6751 1861e642 315ddc7a af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 seats 4 : 128b6751 315ddc7a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 seats 4 : 1861e642 262a5d83 756b4bc9 9ea58a77
+6746 auto-undone auto cast 655a2b78 dear life 1 seats 4 : 1861e642 68ac061a 6a462a69 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 seats 4 : 196d6ef6 315ddc7a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 seats 4 : 196d6ef6 32e5339e 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 1 seats 4 mod b86d3142 : 0ee14128 1861e642 196d6ef6 756b4bc9 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 : 0ee14128 1861e642 196d6ef6 32e5339e af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 : 0ee14128 1861e642 196d6ef6 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 : 0ee14128 1861e642 32e5339e af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 : 0ee14128 8d02b297 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 : 128b6751 1861e642 196d6ef6 af0ad159 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 : 128b6751 1861e642 315ddc7a af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 : 128b6751 196d6ef6 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 : 128b6751 315ddc7a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 : 1861e642 196d6ef6 756b4bc9 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 : 1861e642 2cc8c24f 6a462a69 e0c3c87b f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 : 196d6ef6 315ddc7a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 : 315ddc7a 32e5339e 32e5339e af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 mod b86d3142 : 0ee14128 128b6751 1861e642 32e5339e af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 mod b86d3142 : 0ee14128 128b6751 1861e642 68ac061a 756b4bc9 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 mod b86d3142 : 0ee14128 1861e642 32e5339e 756b4bc9 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 mod b86d3142 : 0ee14128 1861e642 68ac061a af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 mod b86d3142 : 0ee14128 32e5339e 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 mod b86d3142 : 1861e642 196d6ef6 315ddc7a 32e5339e 32e5339e af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 mod b86d3142 : 1861e642 315ddc7a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 mod b86d3142 : 1861e642 6a462a69 9ea58a77 b34bb2dc f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 : 026f4a4b 1861e642 1b3d7fce 20347559
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 : 08e6c786 0ee14128 8d02b297 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 : 0ee14128 315ddc7a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 : 0ee14128 6a462a69 8d02b297 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 : 0ee14128 756b4bc9 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 : 0ee14128 8d02b297 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 : 1861e642 196d6ef6 315ddc7a 68e1f7e0 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 : 1861e642 20347559 a3fb7228 a94bb381
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 : 1861e642 2cc8c24f 6a462a69 a3fb7228 c0d20e66 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 : 1861e642 315ddc7a 68e1f7e0 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 : 20347559 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 mod b86d3142 : 08e6c786 1861e642 756b4bc9 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 mod b86d3142 : 0ee14128 128b6751 1861e642 196d6ef6 68ac061a f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 mod b86d3142 : 1861e642 196d6ef6 756b4bc9 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 2 seats 4 mod b86d3142 : 1b3d7fce 315ddc7a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 3 : 08e6c786 1861e642 756b4bc9 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 3 : 08e6c786 32e5339e 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 3 : 1861e642 68ac061a a94bb381
+6746 auto-undone auto cast 655a2b78 dear life 3 : 1861e642 6a462a69 af0ad159 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 3 : 315ddc7a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 3 mod b86d3142 : 1861e642 1b3d7fce 20347559 262a5d83
+6746 auto-undone auto cast 655a2b78 dear life 3 mod b86d3142 : 196d6ef6 6a462a69 8d02b297 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 3 seats 4 : 1861e642 196d6ef6 af4b67c5 cbef6ad5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 3 seats 4 : 1861e642 20347559 b34bb2dc d33c3fbb
+6746 auto-undone auto cast 655a2b78 dear life 3 seats 4 : 196d6ef6 56719f6a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 3 seats 4 : 315ddc7a 32e5339e af4b67c5 b34bb2dc f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 : 08e6c786 0ee14128 128b6751 32e5339e 68ac061a f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 : 0ee14128 1861e642 196d6ef6 756b4bc9 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 : 0ee14128 315ddc7a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 : 0ee14128 6a462a69 8d02b297 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 : 0fe16212 1861e642 1b3d7fce 756b4bc9
+6746 auto-undone auto cast 655a2b78 dear life 4 : 128b6751 1861e642 32e5339e 32e5339e af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 : 128b6751 315ddc7a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 : 128b6751 32e5339e 756b4bc9 8d02b297 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 : 128b6751 56719f6a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 mod b86d3142 : 08e6c786 1861e642 1b3d7fce 756b4bc9 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 mod b86d3142 : 0ee14128 315ddc7a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 mod b86d3142 : 0ee14128 6a462a69 8d02b297 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 mod b86d3142 : 6a462a69 8d02b297 af4b67c5 b34bb2dc f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 seats 4 : 08e6c786 1861e642 af4b67c5 b34bb2dc b34bb2dc f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 seats 4 : 0ee14128 315ddc7a 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 seats 4 : 196d6ef6 32e5339e 6a462a69 8d02b297 f720f80a
+6746 auto-undone auto cast 655a2b78 dear life 4 seats 4 : 196d6ef6 6a462a69 8d02b297 af4b67c5 f720f80a
+6746 auto-undone auto cast 655a2b78 life 1 : 1861e642 a94bb381
+6746 auto-undone auto cast 655a2b78 life 1 seats 4 : 1861e642 c0d20e66
+6746 auto-undone auto cast 655a2b78 life 2 : 1861e642 2cc8c24f a94bb381
+6746 auto-undone auto cast 655a2b78 life 2 : 1861e642 c0d20e66
+6746 auto-undone auto cast 6d1f8073 life 2 : 1861e642 2cc8c24f a94bb381
+6746 auto-undone auto cast 76558381 life 4 : 1861e642 262a5d83 8d02b297 a94bb381
+6746 auto-undone auto cast 76558381 life 4 : 23467047 2cc8c24f 315ddc7a 315ddc7a d33c3fbb e0c3c87b
+6746 auto-undone auto cast 837182db dear life 2 : 08e6c786 128b6751 32e5339e 56719f6a af4b67c5 f720f80a
+6746 auto-undone auto cast 837182db dear life 2 : 128b6751 315ddc7a 32e5339e af4b67c5 f720f80a
+6746 auto-undone auto cast a9e33138 life 3 : 0fe16212 1b3d7fce 56719f6a 68e1f7e0 9ea58a77 b34bb2dc
+6746 auto-undone auto cast a9e33138 life 3 : 20347559 262a5d83 315ddc7a 8d02b297 b34bb2dc c0d20e66
+6746 auto-undone auto cast a9e33138 life 4 : 1861e642 a3fb7228 a94bb381 b34bb2dc
+6746 auto-undone auto cast cc7dcb89 dear life 1 : 08e6c786 315ddc7a 32e5339e af4b67c5 f720f80a
+6746 auto-undone auto cast cc7dcb89 dear life 1 mod b86d3142 : 1861e642 2cc8c24f a94bb381
+6746 auto-undone auto cast cc7dcb89 dear life 2 : 1861e642 756b4bc9 9ea58a77
+6746 auto-undone auto cast cc7dcb89 dear life 2 seats 4 : 08e6c786 128b6751 32e5339e 56719f6a af4b67c5 f720f80a
+6746 auto-undone auto cast fd74f8eb life 1 : 1861e642 c0d20e66
+6746 auto-undone auto cast fd74f8eb life 2 : 23467047 8d02b297 a94bb381
+6746 auto-undone auto use 03fe19bb life 20 : 2e5e0abd 4d18bcba c18013e4
+6746 auto-undone auto use 03fe19bb life 20 pool B : 239fea8d 2e5e0abd 8d02b297 c18013e4
+6746 auto-undone auto use 03fe19bb life 20 pool C : 043f869d 239fea8d 2e5e0abd 4d18bcba bdeb440d
+6746 auto-undone auto use 03fe19bb life 20 pool C : 2e5e0abd 32e5339e 6223b1c0 8d02b297
+6746 auto-undone auto use 03fe19bb life 20 pool C : 2e5e0abd 4d18bcba 4d18bcba 68e1f7e0 68e1f7e0
+6746 auto-undone auto use 1787ac2f life 20 : 32e5339e 68e1f7e0 fa602f8f
+6746 auto-undone auto use 239fea8d life 20 : 0677f49e 2e5e0abd 4d18bcba 4d18bcba
+6746 auto-undone auto use 25fc274f life 20 : 1861e642 239fea8d 2e5e0abd 64b63847 c18013e4
+6746 auto-undone auto use 25fc274f life 20 : 1861e642 239fea8d 64b63847 8d02b297 fa602f8f
+6746 auto-undone auto use 25fc274f life 20 : 239fea8d 8d02b297 c18013e4 fa602f8f
+6746 auto-undone auto use 25fc274f life 20 : 239fea8d c886fa01 fa602f8f
+6746 auto-undone auto use 25fc274f life 20 : 2e5e0abd 32e5339e 8d02b297 fa602f8f
+6746 auto-undone auto use 25fc274f life 20 : 2e5e0abd 3e922661 8d02b297 c18013e4
+6746 auto-undone auto use 25fc274f life 20 : 2e5e0abd 6223b1c0 781542b7 bdeb440d c18013e4
+6746 auto-undone auto use 25fc274f life 20 : 4d18bcba 64b63847 68ac061a fa602f8f
+6746 auto-undone auto use 25fc274f life 20 : 64b63847 64b63847 c18013e4 fa602f8f
+6746 auto-undone auto use 25fc274f life 20 : 64b63847 8d02b297 bdeb440d fa602f8f
+6746 auto-undone auto use 25fc274f life 20 pool C : 0677f49e 2e5e0abd 3e922661 bdeb440d c18013e4
+6746 auto-undone auto use 25fc274f life 20 pool G : 0677f49e 6223b1c0 8d02b297 fa602f8f
+6746 auto-undone auto use 25fc274f life 20 pool G : 2e5e0abd 68e1f7e0 8d02b297 fa602f8f
+6746 auto-undone auto use 25fc274f life 20 pool G : 2e5e0abd 8d02b297 c18013e4
+6746 auto-undone auto use 25fc274f life 20 pool R : 2e5e0abd 64b63847 68ac061a c18013e4
+6746 auto-undone auto use 25fc274f life 20 pool R : 2e5e0abd 68ac061a c18013e4
+6746 auto-undone auto use 87e65e36 life 20 : 0677f49e 1861e642 6223b1c0 781542b7
+6746 auto-undone auto use 87e65e36 life 20 : 14c8f55d 6223b1c0 68ac061a 8d02b297 fa602f8f
+6746 auto-undone auto use 87e65e36 life 20 : 239fea8d 2e5e0abd 64b63847 8d02b297 e05c6c80
+6746 auto-undone auto use 87e65e36 life 20 : 239fea8d 2e5e0abd 8d02b297 c18013e4
+6746 auto-undone auto use 87e65e36 life 20 : 24472823 2e5e0abd 8d02b297
+6746 auto-undone auto use 87e65e36 life 20 : 24472823 32e5339e 3e922661 68e1f7e0
+6746 auto-undone auto use 87e65e36 life 20 : 24472823 3e922661 68e1f7e0 e05c6c80
+6746 auto-undone auto use 87e65e36 life 20 : 24472823 4d18bcba 6223b1c0 781542b7
+6746 auto-undone auto use 87e65e36 life 20 : 2e5e0abd 6223b1c0 781542b7 8d02b297
+6746 auto-undone auto use 87e65e36 life 20 : 2e5e0abd 64b63847 8d02b297
+6746 auto-undone auto use 87e65e36 life 20 : 2e5e0abd 64b63847 8d02b297 bdeb440d
+6746 auto-undone auto use 87e65e36 life 20 : 2e5e0abd 68954295 8d02b297
+6746 auto-undone auto use 87e65e36 life 20 : 2e5e0abd 781542b7 8d02b297
+6746 auto-undone auto use 87e65e36 life 20 : 2e5e0abd 8d02b297
+6746 auto-undone auto use 87e65e36 life 20 : 32e5339e 3e922661 68e1f7e0 781542b7
+6746 auto-undone auto use 87e65e36 life 20 : 32e5339e 4d18bcba 6223b1c0 781542b7
+6746 auto-undone auto use 87e65e36 life 20 : 32e5339e 64b63847 7779525d 781542b7 bdeb440d
+6746 auto-undone auto use 87e65e36 life 20 : 68e1f7e0 781542b7 781542b7 bdeb440d c18013e4
+6746 auto-undone auto use 87e65e36 life 20 : 781542b7 8d02b297 c886fa01 fa602f8f
+6746 auto-undone auto use 87e65e36 life 20 : 8d02b297 e05c6c80 fa602f8f fa602f8f
+6746 auto-undone auto use 87e65e36 life 20 pool B : 1861e642 239fea8d 8d02b297 c886fa01
+6746 auto-undone auto use 87e65e36 life 20 pool B : 2e5e0abd 8d02b297
+6746 auto-undone auto use 87e65e36 life 20 pool B : 6223b1c0 bdeb440d c18013e4 fa602f8f
+6746 auto-undone auto use 87e65e36 life 20 pool B : 64b63847 8d02b297 fa602f8f
+6746 auto-undone auto use 87e65e36 life 20 pool B : 68e1f7e0 781542b7 e05c6c80
+6746 auto-undone auto use 87e65e36 life 20 pool C : 1861e642 3e922661 8d02b297 fa602f8f
+6746 auto-undone auto use 87e65e36 life 20 pool C : 1861e642 781542b7 e05c6c80
+6746 auto-undone auto use 87e65e36 life 20 pool C : 239fea8d 2e5e0abd 6223b1c0 8d02b297
+6746 auto-undone auto use 87e65e36 life 20 pool C : 239fea8d 781542b7 bdeb440d c18013e4
+6746 auto-undone auto use 87e65e36 life 20 pool C : 2e5e0abd 3e922661 8d02b297
+6746 auto-undone auto use 87e65e36 life 20 pool C : 2e5e0abd 64b63847 64b63847 8d02b297
+6746 auto-undone auto use 87e65e36 life 20 pool C : 2e5e0abd 64b63847 8d02b297
+6746 auto-undone auto use 87e65e36 life 20 pool C : 2e5e0abd 8d02b297
+6746 auto-undone auto use 87e65e36 life 20 pool C : 6223b1c0 781542b7 8d02b297
+6746 auto-undone auto use 87e65e36 life 20 pool C : 64b63847 7779525d 8d02b297 fa602f8f
+6746 auto-undone auto use 87e65e36 life 20 pool G : 0677f49e 239fea8d 6223b1c0 6223b1c0 781542b7
+6746 auto-undone auto use 87e65e36 life 20 pool G : 6223b1c0 6223b1c0 781542b7
+6746 auto-undone auto use 87e65e36 life 20 pool G : 6223b1c0 bdeb440d c18013e4
+6746 auto-undone auto use 87e65e36 life 20 pool R : 239fea8d 32e5339e 8d02b297 c18013e4
+6746 auto-undone auto use 8c8c9f16 life 20 : 0677f49e 239fea8d 6223b1c0 781542b7
+6746 auto-undone auto use 8c8c9f16 life 20 : 239fea8d 2e5e0abd 64b63847 8d02b297
+6746 auto-undone auto use 8c8c9f16 life 20 : 2e5e0abd 32e5339e 32e5339e 8d02b297 c886fa01
+6746 auto-undone auto use 8c8c9f16 life 20 : 2e5e0abd 32e5339e 64b63847 8d02b297
+6746 auto-undone auto use 8c8c9f16 life 20 : 2e5e0abd 781542b7 8d02b297
+6746 auto-undone auto use 8c8c9f16 life 20 : 6223b1c0 6223b1c0 7779525d 8d02b297
+6746 auto-undone auto use 8c8c9f16 life 20 : 64b63847 8d02b297 fa602f8f
+6746 auto-undone auto use 8c8c9f16 life 20 pool C : 0677f49e 8d02b297 8d02b297 fa602f8f
+6746 auto-undone auto use 8c8c9f16 life 20 pool C : 239fea8d 2e5e0abd 6223b1c0 64b63847 8d02b297
+6746 auto-undone auto use 8c8c9f16 life 20 pool R : 0677f49e 1861e642 2e5e0abd 2e5e0abd 8d02b297
+6746 auto-undone auto use 8c8c9f16 life 20 pool R : 2e5e0abd 3e922661 8d02b297 e05c6c80
+6746 auto-undone auto use a5e3ca74 life 2 : 20347559 262a5d83 616d6013 9ea58a77
+6746 auto-undone auto use a5e3ca74 life 3 : 23467047 2cc8c24f 6a462a69 af0ad159
+6746 auto-undone auto use af6124cf life 20 : 14c8f55d 239fea8d 64b63847 8d02b297 fa602f8f
+6746 auto-undone auto use af6124cf life 20 : 1861e642 68e1f7e0 781542b7 8d02b297
+6746 auto-undone auto use af6124cf life 20 : 2e5e0abd 64b63847 68ac061a 781542b7 8d02b297
+6746 auto-undone auto use af6124cf life 20 : 2e5e0abd 64b63847 8d02b297 bdeb440d
+6746 auto-undone auto use af6124cf life 20 : 8d02b297 fa602f8f
+6746 auto-undone auto use af6124cf life 20 pool C : 239fea8d 781542b7 8d02b297 fa602f8f
+6746 auto-undone auto use af6124cf life 20 pool G : 1861e642 781542b7 781542b7
+6746 auto-undone auto use af6124cf life 20 pool G : 781542b7 8d02b297 8d02b297 fa602f8f
+6746 auto-undone auto use af6124cf life 20 pool R : 2e5e0abd 8d02b297
+6746 auto-undone auto use af6124cf life 20 pool R : 3e922661 8d02b297 bdeb440d fa602f8f
+6746 auto-undone auto use af6124cf life 20 pool R : 68e1f7e0 781542b7 8d02b297
+6746 auto-undone auto use b816b3cc life 20 : 2e5e0abd 68ac061a 781542b7 8d02b297
+6746 auto-undone auto use b816b3cc life 20 : 6223b1c0 64b63847 68e1f7e0 8d02b297 fa602f8f
+6746 auto-undone auto use b816b3cc life 20 pool B : 2e5e0abd 3e922661 6223b1c0 781542b7 8d02b297
+6746 auto-undone auto use b816b3cc life 20 pool C : 0677f49e 239fea8d 6223b1c0 8d02b297 fa602f8f
+6746 auto-undone auto use b816b3cc life 20 pool C : 239fea8d 2e5e0abd 8d02b297 c18013e4 e05c6c80
+6746 auto-undone auto use b816b3cc life 20 pool C : 781542b7 8d02b297 fa602f8f
+6746 auto-undone auto use e0af613a life 20 : 043f869d 0677f49e 2e5e0abd 8d02b297
+6746 auto-undone auto use e0af613a life 20 : 1861e642 239fea8d 68e1f7e0 fa602f8f
+6746 auto-undone auto use e0af613a life 20 : 1861e642 2e5e0abd
+6746 auto-undone auto use e0af613a life 20 : 239fea8d 2e5e0abd 4d18bcba 781542b7
+6746 auto-undone auto use e0af613a life 20 : 2e5e0abd 32e5339e 68ac061a 8d02b297
+6746 auto-undone auto use e0af613a life 20 : 2e5e0abd 4d18bcba 68e1f7e0 e05c6c80
+6746 auto-undone auto use e0af613a life 20 pool C : 043f869d 043f869d 2e5e0abd bdeb440d
+6746 auto-undone auto use e0af613a life 20 pool G : 239fea8d 2e5e0abd 8d02b297 c886fa01
+
+# automatic payment: the play is lost
+7524 auto-undone auto cast 655a2b78 dear life 1 mod b86d3142 : 08e6c786 0ee14128 1861e642 196d6ef6 1b3d7fce 32e5339e f720f80a
+7524 auto-undone auto cast 655a2b78 dear life 2 : 0ee14128 196d6ef6 32e5339e 56719f6a 56719f6a f720f80a
+7524 auto-undone auto cast 655a2b78 dear life 3 : 0ee14128 1861e642 196d6ef6 32e5339e f720f80a
+7524 auto-undone auto cast 655a2b78 dear life 4 : 08e6c786 0ee14128 196d6ef6 32e5339e b34bb2dc b34bb2dc f720f80a
+7524 auto-undone auto cast 837182db dear life 1 mod b86d3142 : 0ee14128 128b6751 196d6ef6 32e5339e f720f80a
+7524 auto-undone auto cast 837182db dear life 2 seats 4 : 0ee14128 196d6ef6 32e5339e 32e5339e f720f80a
+7524 auto-undone auto cast 837182db dear life 3 : 08e6c786 0ee14128 196d6ef6 32e5339e f720f80a
+7524 auto-undone auto cast cc7dcb89 dear life 1 : 0ee14128 128b6751 196d6ef6 32e5339e f720f80a
+7524 auto-undone auto cast cc7dcb89 dear life 1 : 0ee14128 196d6ef6 1b3d7fce 32e5339e f720f80a
+7524 auto-undone auto cast cc7dcb89 dear life 2 : 08e6c786 0ee14128 196d6ef6 32e5339e f720f80a
+7524 auto-undone auto cast cc7dcb89 dear life 2 : 0ee14128 128b6751 196d6ef6 32e5339e f720f80a
+7524 auto-undone auto cast cc7dcb89 dear life 2 : 0ee14128 196d6ef6 32e5339e f720f80a
+7524 auto-undone auto cast cc7dcb89 dear life 2 mod b86d3142 : 0ee14128 128b6751 196d6ef6 32e5339e f720f80a
+7524 auto-undone auto cast cc7dcb89 dear life 2 seats 4 mod b86d3142 : 0ee14128 128b6751 196d6ef6 32e5339e b34bb2dc f720f80a
+7524 auto-undone auto cast cc7dcb89 dear life 3 : 0ee14128 196d6ef6 32e5339e 32e5339e f720f80a
+7524 auto-undone auto cast cc7dcb89 dear life 4 mod b86d3142 : 0ee14128 196d6ef6 32e5339e f720f80a
+
+# automatic payment: the play is lost
+7525 auto-undone auto cast 76558381 life 2 : 026f4a4b 351091cb d33c3fbb e0c3c87b
+7525 auto-undone auto cast 76558381 life 2 : 23467047 9ea58a77 d33c3fbb e0c3c87b
+7525 auto-undone auto cast 76558381 life 2 : 23467047 a94bb381 af0ad159
+7525 auto-undone auto cast 76558381 life 2 seats 4 : 23467047 351091cb a94bb381 af0ad159
+
+# automatic payment: the play is lost
+7526 auto-undone auto cast 837182db dear life 2 : 68e1f7e0 9ea58a77
+7526 auto-undone auto cast 837182db dear life 2 mod b86d3142 : 68e1f7e0 9ea58a77 f720f80a
+
+# automatic payment: the play is lost
+7527 auto-undone auto use 94e8b0a9 life 1 seats 4 : 20347559 20347559 6a462a69 9ea58a77 a94bb381 e0c3c87b
+7527 auto-undone auto use 94e8b0a9 life 3 : 026f4a4b 23467047 32e5339e
+7527 auto-undone auto use 94e8b0a9 life 3 : 23467047 262a5d83 32e5339e
+7527 auto-undone auto use 94e8b0a9 life 3 : 23467047 2cc8c24f 56719f6a
+7527 auto-undone auto use 94e8b0a9 life 3 : 23467047 2cc8c24f 6a462a69 8d02b297
+7527 auto-undone auto use 94e8b0a9 life 3 : 23467047 2cc8c24f d33c3fbb
+7527 auto-undone auto use 94e8b0a9 life 3 pool B : 23467047 2cc8c24f
+7527 auto-undone auto use 94e8b0a9 life 3 pool B : 23467047 2cc8c24f 9ea58a77
+
+# automatic payment: the engine stops
+7517 stops auto cast 655a2b78 life 1 : 2cc8c24f 68ac061a 9ea58a77 c0d20e66
+7517 stops auto cast 655a2b78 life 1 mod b86d3142 : 2cc8c24f 68ac061a 6a462a69 9ea58a77 c0d20e66
+7517 stops auto cast 66442396 life 1 seats 4 : 262a5d83 2cc8c24f 68ac061a 9ea58a77 c0d20e66
+7517 stops auto cast c17b9e5b life 3 mod b86d3142 : 2cc8c24f 351091cb 9ea58a77 c0d20e66
+7517 stops auto cast cc7dcb89 life 1 : 2cc8c24f 351091cb 68ac061a 9ea58a77 c0d20e66
+
+# automatic payment: the engine stops
+7528 stops auto cast 655a2b78 dear life 2 : 20347559 e0c3c87b e0c3c87b
+7528 stops auto cast 655a2b78 dear life 2 mod b86d3142 : 20347559 6a462a69 e0c3c87b e0c3c87b
+
+# the payment window: stops
+7517 stops window cast 655a2b78 life 1 mod b86d3142 : 2cc8c24f 68ac061a 6a462a69 9ea58a77 c0d20e66
+7517 stops window cast 66442396 life 1 seats 4 : 262a5d83 2cc8c24f 68ac061a 9ea58a77 c0d20e66
+7517 stops window cast cc7dcb89 life 1 : 2cc8c24f 351091cb 68ac061a 9ea58a77 c0d20e66
+
+# the payment window: stops
+7528 stops window cast 655a2b78 dear life 1 : 56719f6a af0ad159 cbef6ad5
+
+# the payment window: window-dead-end
+7532 window-dead-end window cast 333555d6 life 1 : 0fe16212 262a5d83 616d6013 d33c3fbb
+7532 window-dead-end window cast 655a2b78 dear life 1 mod b86d3142 : 026f4a4b 0fe16212 a94bb381 bdeb440d e0c3c87b
+7532 window-dead-end window cast 655a2b78 dear life 1 seats 4 mod b86d3142 : 0ee14128 0fe16212 351091cb 6a462a69 8d02b297
+7532 window-dead-end window cast 837182db dear life 1 : 026f4a4b 0ee14128 0ee14128 0fe16212 68e1f7e0 756b4bc9
+7532 window-dead-end window cast 837182db dear life 1 : 026f4a4b 0ee14128 0fe16212 af0ad159 cbef6ad5
+7532 window-dead-end window cast 837182db dear life 1 : 026f4a4b 0fe16212 756b4bc9 8d02b297
+7532 window-dead-end window cast 837182db dear life 1 : 0fe16212 1861e642 2cc8c24f a3fb7228 af0ad159
+7532 window-dead-end window cast 837182db dear life 1 : 0fe16212 2cc8c24f 756b4bc9 af0ad159 cbef6ad5 f720f80a
+7532 window-dead-end window cast 837182db dear life 1 mod b86d3142 : 026f4a4b 0fe16212 8d02b297 b34bb2dc b34bb2dc
+7532 window-dead-end window cast 837182db dear life 1 seats 4 : 0fe16212 2cc8c24f 6a462a69 756b4bc9 af0ad159 f720f80a
+7532 window-dead-end window cast 837182db dear life 1 seats 4 : 0fe16212 351091cb 8d02b297
+7532 window-dead-end window cast 837182db life 1 seats 4 : 026f4a4b 0fe16212 bdeb440d d33c3fbb
+7532 window-dead-end window cast a9e33138 life 3 : 0fe16212 1861e642 315ddc7a 351091cb a3fb7228 a94bb381
+7532 window-dead-end window cast a9e33138 life 3 : 0fe16212 23467047 a94bb381 b34bb2dc bdeb440d cbef6ad5
+7532 window-dead-end window cast a9e33138 life 3 : 0fe16212 32e5339e c0d20e66 cbef6ad5
+7532 window-dead-end window cast a9e33138 life 3 seats 4 : 0fe16212 20347559 56719f6a c0d20e66 cbef6ad5
+7532 window-dead-end window cast cc7dcb89 dear life 1 : 026f4a4b 0fe16212 32e5339e
+7532 window-dead-end window cast cc7dcb89 dear life 1 : 026f4a4b 0fe16212 32e5339e f720f80a
+7532 window-dead-end window cast cc7dcb89 dear life 1 : 0ee14128 0fe16212 2cc8c24f 616d6013 b34bb2dc d33c3fbb
+7532 window-dead-end window cast cc7dcb89 dear life 1 : 0fe16212 262a5d83 68ac061a
+7532 window-dead-end window cast cc7dcb89 dear life 1 mod b86d3142 : 0fe16212 2cc8c24f 68ac061a
+7532 window-dead-end window use 94e8b0a9 life 1 : 0ee14128 0fe16212 1b3d7fce 20347559
+7532 window-dead-end window use 94e8b0a9 life 1 : 0fe16212 23467047 56719f6a e0c3c87b
+7532 window-dead-end window use 94e8b0a9 life 1 : 0fe16212 56719f6a 68ac061a
+7532 window-dead-end window use 94e8b0a9 life 1 : 0fe16212 56719f6a cbef6ad5 e0c3c87b
+7532 window-dead-end window use 94e8b0a9 life 1 : 0fe16212 c0d20e66 e0c3c87b
+7532 window-dead-end window use 94e8b0a9 life 1 pool B : 0fe16212 0fe16212 56719f6a
+7532 window-dead-end window use 94e8b0a9 life 1 pool B : 0fe16212 0fe16212 6a462a69
+7532 window-dead-end window use 94e8b0a9 life 1 pool C : 0fe16212 1861e642 2cc8c24f 315ddc7a 68e1f7e0
+7532 window-dead-end window use 94e8b0a9 life 1 pool C : 0fe16212 20347559 a3fb7228
+7532 window-dead-end window use 94e8b0a9 life 1 pool C : 0fe16212 a3fb7228 cbef6ad5 e0c3c87b
+7532 window-dead-end window use 94e8b0a9 life 1 seats 4 : 0ee14128 0fe16212 1861e642 8d02b297 a94bb381
+7532 window-dead-end window use 94e8b0a9 life 1 seats 4 : 0fe16212 262a5d83 68ac061a 6a462a69
+7532 window-dead-end window use 94e8b0a9 life 1 seats 4 pool B : 0fe16212 315ddc7a 8d02b297
+7532 window-dead-end window use 94e8b0a9 life 2 seats 4 pool B : 026f4a4b 0fe16212 bdeb440d
+7532 window-dead-end window use 94e8b0a9 life 2 seats 4 pool C : 0fe16212 262a5d83 f720f80a
+7532 window-dead-end window use 94e8b0a9 life 3 seats 4 : 0fe16212 23467047 315ddc7a
+7532 window-dead-end window use 9a691e96 life 1 : 026f4a4b 0fe16212 56719f6a af0ad159 d33c3fbb
+7532 window-dead-end window use 9a691e96 life 1 : 0fe16212
+7532 window-dead-end window use 9a691e96 life 1 : 0fe16212 1861e642 315ddc7a
+7532 window-dead-end window use 9a691e96 life 1 : 0fe16212 20347559 bdeb440d
+7532 window-dead-end window use 9a691e96 life 1 : 0fe16212 23467047 32e5339e a3fb7228
+7532 window-dead-end window use 9a691e96 life 1 : 0fe16212 23467047 8d02b297 a3fb7228 d33c3fbb
+7532 window-dead-end window use 9a691e96 life 1 : 0fe16212 262a5d83 c0d20e66
+7532 window-dead-end window use 9a691e96 life 1 : 0fe16212 68ac061a
+7532 window-dead-end window use 9a691e96 life 1 : 0fe16212 a3fb7228 e0c3c87b
+7532 window-dead-end window use 9a691e96 life 1 : 0fe16212 b34bb2dc
+7532 window-dead-end window use 9a691e96 life 1 seats 4 : 0fe16212 315ddc7a 616d6013
+7532 window-dead-end window use 9a691e96 life 1 seats 4 : 0fe16212 6a462a69
+7532 window-dead-end window use 9a691e96 life 1 seats 4 : 0fe16212 af0ad159
+7532 window-dead-end window use 9a691e96 life 1 seats 4 : 0fe16212 b34bb2dc c0d20e66 e0c3c87b
+7532 window-dead-end window use a5827d57 life 1 : 0ee14128 0fe16212 262a5d83
+7532 window-dead-end window use a5827d57 life 1 : 0fe16212
+7532 window-dead-end window use a5827d57 life 1 : 0fe16212 20347559 56719f6a 68ac061a
+7532 window-dead-end window use a5827d57 life 1 : 0fe16212 23467047 68e1f7e0 f720f80a
+7532 window-dead-end window use a5827d57 life 1 : 0fe16212 2cc8c24f 6a462a69
+7532 window-dead-end window use a5827d57 life 1 : 0fe16212 315ddc7a d33c3fbb
+7532 window-dead-end window use a5827d57 life 1 : 0fe16212 32e5339e 6a462a69
+7532 window-dead-end window use a5827d57 life 1 : 0fe16212 56719f6a
+7532 window-dead-end window use a5827d57 life 1 : 0fe16212 68e1f7e0 756b4bc9 b34bb2dc
+7532 window-dead-end window use a5827d57 life 1 seats 4 : 0ee14128 0fe16212 c0d20e66
+7532 window-dead-end window use a5827d57 life 1 seats 4 : 0fe16212 1861e642 56719f6a
+7532 window-dead-end window use a5827d57 life 1 seats 4 : 0fe16212 315ddc7a 351091cb e0c3c87b
+7532 window-dead-end window use a5827d57 life 1 seats 4 : 0fe16212 351091cb 8d02b297
+7532 window-dead-end window use a5e3ca74 life 2 : 026f4a4b 0ee14128 0fe16212 1861e642
+7532 window-dead-end window use a5e3ca74 life 2 : 026f4a4b 0fe16212 1861e642 8d02b297
+7532 window-dead-end window use a5e3ca74 life 2 : 026f4a4b 0fe16212 315ddc7a 68e1f7e0 8d02b297
+7532 window-dead-end window use a5e3ca74 life 2 : 026f4a4b 0fe16212 56719f6a af0ad159
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 1861e642
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 1861e642 20347559
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 20347559 6a462a69 c0d20e66 cbef6ad5
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 20347559 756b4bc9 e0c3c87b
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 23467047 315ddc7a bdeb440d
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 23467047 56719f6a 756b4bc9 8d02b297
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 262a5d83 a3fb7228
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 2cc8c24f 315ddc7a 68e1f7e0
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 2cc8c24f 315ddc7a 8d02b297
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 2cc8c24f 756b4bc9
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 2cc8c24f b34bb2dc c0d20e66
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 315ddc7a 756b4bc9 f720f80a
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 351091cb 616d6013 68e1f7e0 6a462a69
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 351091cb 9ea58a77 bdeb440d
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 56719f6a af0ad159
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 68e1f7e0 68e1f7e0 b34bb2dc
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 68e1f7e0 9ea58a77
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 9ea58a77 a94bb381
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 9ea58a77 b34bb2dc
+7532 window-dead-end window use a5e3ca74 life 2 : 0fe16212 a3fb7228 e0c3c87b
+7532 window-dead-end window use a5e3ca74 life 2 pool B : 026f4a4b 0fe16212 e0c3c87b
+7532 window-dead-end window use a5e3ca74 life 2 pool B : 0fe16212 315ddc7a 351091cb 8d02b297
+7532 window-dead-end window use a5e3ca74 life 2 pool B : 0fe16212 32e5339e c0d20e66
+7532 window-dead-end window use a5e3ca74 life 2 pool B : 0fe16212 616d6013 68e1f7e0
+7532 window-dead-end window use a5e3ca74 life 2 pool B : 0fe16212 8d02b297 a3fb7228 bdeb440d
+7532 window-dead-end window use a5e3ca74 life 2 pool B : 0fe16212 a94bb381 b34bb2dc
+7532 window-dead-end window use a5e3ca74 life 2 pool C : 026f4a4b 0fe16212
+7532 window-dead-end window use a5e3ca74 life 2 pool C : 026f4a4b 0fe16212 616d6013 b34bb2dc
+7532 window-dead-end window use a5e3ca74 life 2 pool C : 026f4a4b 0fe16212 b34bb2dc cbef6ad5
+7532 window-dead-end window use a5e3ca74 life 2 pool C : 026f4a4b 0fe16212 b34bb2dc e0c3c87b
+7532 window-dead-end window use a5e3ca74 life 2 pool C : 0ee14128 0fe16212 68ac061a
+7532 window-dead-end window use a5e3ca74 life 2 pool C : 0ee14128 0fe16212 8d02b297
+7532 window-dead-end window use a5e3ca74 life 2 pool C : 0fe16212 1861e642 20347559 a3fb7228 d33c3fbb
+7532 window-dead-end window use a5e3ca74 life 2 pool C : 0fe16212 23467047
+7532 window-dead-end window use a5e3ca74 life 2 pool C : 0fe16212 262a5d83 d33c3fbb f720f80a
+7532 window-dead-end window use a5e3ca74 life 2 pool C : 0fe16212 56719f6a d33c3fbb
+7532 window-dead-end window use a5e3ca74 life 2 pool C : 0fe16212 bdeb440d
+7532 window-dead-end window use a5e3ca74 life 2 pool C : 0fe16212 c0d20e66
+7532 window-dead-end window use a5e3ca74 life 2 pool C : 0fe16212 c0d20e66 e0c3c87b
+7532 window-dead-end window use a5e3ca74 life 2 seats 4 : 0fe16212 1861e642 2cc8c24f
+7532 window-dead-end window use a5e3ca74 life 2 seats 4 : 0fe16212 315ddc7a 68ac061a
+7532 window-dead-end window use a5e3ca74 life 2 seats 4 : 0fe16212 315ddc7a 9ea58a77 d33c3fbb
+7532 window-dead-end window use a5e3ca74 life 2 seats 4 : 0fe16212 56719f6a 68e1f7e0 bdeb440d
+7532 window-dead-end window use a5e3ca74 life 2 seats 4 pool B : 026f4a4b 0fe16212 6a462a69 8d02b297
+7532 window-dead-end window use a5e3ca74 life 2 seats 4 pool B : 0fe16212
+7532 window-dead-end window use a5e3ca74 life 2 seats 4 pool B : 0fe16212 6a462a69 756b4bc9
+7532 window-dead-end window use a5e3ca74 life 2 seats 4 pool B : 0fe16212 8d02b297 a3fb7228
+7532 window-dead-end window use a5e3ca74 life 2 seats 4 pool C : 0ee14128 0fe16212 1861e642
+7532 window-dead-end window use a5e3ca74 life 2 seats 4 pool C : 0fe16212 262a5d83
+7532 window-dead-end window use a5e3ca74 life 2 seats 4 pool C : 0fe16212 a3fb7228 e0c3c87b
+
+# the payment window: window-dead-end
+7534 window-dead-end window cast 333555d6 life 1 : 1b3d7fce 262a5d83 af0ad159 bdeb440d
+7534 window-dead-end window cast 333555d6 life 2 : 1b3d7fce 20347559 262a5d83 af0ad159
+7534 window-dead-end window cast 837182db dear life 4 : a94bb381 af0ad159
+7534 window-dead-end window cast 837182db dear life 4 mod b86d3142 : a94bb381 af0ad159
+7534 window-dead-end window cast cc7dcb89 dear life 4 mod b86d3142 : 262a5d83 756b4bc9 e0c3c87b f720f80a
+
+# the payment window: window-dead-end
+7536 window-dead-end window cast 837182db dear life 2 : 0fe16212 32e5339e 756b4bc9 f720f80a
+
+# the payment window: window-hides
+7508 window-hides window cast 333555d6 life 1 : 23467047 23467047 6a462a69 a3fb7228 d33c3fbb e0c3c87b
+7508 window-hides window cast 333555d6 life 1 seats 4 : 32e5339e af0ad159 c0d20e66
+7508 window-hides window cast 333555d6 life 1 seats 4 mod b86d3142 : 20347559 2cc8c24f a94bb381 e0c3c87b
+7508 window-hides window cast 333555d6 life 2 : 0ee14128 23467047 262a5d83 af0ad159 b34bb2dc d33c3fbb
+7508 window-hides window cast 333555d6 life 2 : af0ad159 af0ad159 d33c3fbb
+7508 window-hides window cast 333555d6 life 2 : af0ad159 d33c3fbb
+7508 window-hides window cast 333555d6 life 2 mod b86d3142 : 1861e642 262a5d83 d33c3fbb e0c3c87b
+7508 window-hides window cast 333555d6 life 2 seats 4 mod b86d3142 : 0fe16212 a94bb381 af0ad159 f720f80a
+7508 window-hides window cast 333555d6 life 3 mod b86d3142 : 026f4a4b 315ddc7a 56719f6a 68ac061a a94bb381 e0c3c87b
+7508 window-hides window cast 333555d6 life 4 mod b86d3142 : 0ee14128 2cc8c24f a94bb381 e0c3c87b f720f80a
+7508 window-hides window cast 655a2b78 dear life 1 : 0ee14128 1861e642 1b3d7fce 20347559 e0c3c87b
+7508 window-hides window cast 655a2b78 dear life 1 : 0ee14128 1b3d7fce 2cc8c24f cbef6ad5 e0c3c87b
+7508 window-hides window cast 655a2b78 dear life 1 mod b86d3142 : 2cc8c24f a94bb381 cbef6ad5 e0c3c87b
+7508 window-hides window cast 655a2b78 dear life 2 : 20347559 616d6013 a94bb381 e0c3c87b
+7508 window-hides window cast 655a2b78 dear life 2 mod b86d3142 : 262a5d83 2cc8c24f a94bb381 cbef6ad5 e0c3c87b
+7508 window-hides window cast 655a2b78 dear life 2 seats 4 : 0ee14128 1b3d7fce 2cc8c24f 32e5339e af0ad159 b34bb2dc
+7508 window-hides window cast 655a2b78 dear life 2 seats 4 : 0fe16212 2cc8c24f a94bb381 af0ad159 af0ad159
+7508 window-hides window cast 655a2b78 dear life 2 seats 4 : 2cc8c24f 351091cb c0d20e66 cbef6ad5 e0c3c87b
+7508 window-hides window cast 655a2b78 dear life 3 : 20347559 a94bb381 cbef6ad5 e0c3c87b
+7508 window-hides window cast 655a2b78 dear life 3 : 32e5339e a3fb7228 af0ad159 c0d20e66
+7508 window-hides window cast 6d1f8073 life 1 : 20347559 23467047 616d6013 d33c3fbb e0c3c87b
+7508 window-hides window cast 6d1f8073 life 1 seats 4 : 616d6013 a94bb381 e0c3c87b
+7508 window-hides window cast 6d1f8073 life 2 : 026f4a4b 0fe16212 68e1f7e0 a94bb381 e0c3c87b
+7508 window-hides window cast 6d1f8073 life 2 : 0fe16212 1861e642 a94bb381 e0c3c87b
+7508 window-hides window cast 6d1f8073 life 2 mod b86d3142 : 315ddc7a a3fb7228 a94bb381 e0c3c87b
+7508 window-hides window cast 6d1f8073 life 3 : 1861e642 20347559 56719f6a a94bb381 e0c3c87b
+7508 window-hides window cast 6d1f8073 life 3 mod b86d3142 : 026f4a4b 20347559 6a462a69 a94bb381 e0c3c87b
+7508 window-hides window cast 837182db dear life 1 : 20347559 756b4bc9 a94bb381 e0c3c87b
+7508 window-hides window cast 837182db dear life 1 : 262a5d83 a94bb381 e0c3c87b
+7508 window-hides window cast 837182db dear life 1 : 6a462a69 a94bb381 cbef6ad5 e0c3c87b
+7508 window-hides window cast 837182db dear life 1 mod b86d3142 : 23467047 56719f6a 616d6013 a94bb381 e0c3c87b
+7508 window-hides window cast 837182db dear life 1 mod b86d3142 : 262a5d83 56719f6a 6a462a69 a94bb381 cbef6ad5 e0c3c87b
+7508 window-hides window cast 837182db dear life 1 seats 4 : 262a5d83 616d6013 a94bb381 e0c3c87b
+7508 window-hides window cast 837182db dear life 2 : 262a5d83 68e1f7e0 6a462a69 a94bb381 e0c3c87b
+7508 window-hides window cast 837182db dear life 2 seats 4 mod b86d3142 : 1861e642 20347559 262a5d83 a94bb381 e0c3c87b
+7508 window-hides window cast 837182db dear life 2 seats 4 mod b86d3142 : 20347559 68e1f7e0 a94bb381 e0c3c87b f720f80a f720f80a
+7508 window-hides window cast 837182db dear life 2 seats 4 mod b86d3142 : 315ddc7a a94bb381 cbef6ad5 e0c3c87b
+7508 window-hides window cast 837182db dear life 4 seats 4 : 262a5d83 6a462a69 756b4bc9 a94bb381 cbef6ad5 e0c3c87b
+7508 window-hides window cast 837182db dear life 4 seats 4 : 56719f6a a94bb381 e0c3c87b
+7508 window-hides window cast 837182db life 1 : 351091cb 68ac061a a94bb381 e0c3c87b
+7508 window-hides window cast 837182db life 1 : a94bb381 e0c3c87b
+7508 window-hides window cast 837182db life 1 mod b86d3142 : 20347559 56719f6a 756b4bc9 a94bb381 e0c3c87b
+7508 window-hides window cast 837182db life 2 : 0ee14128 23467047 56719f6a a94bb381 e0c3c87b
+7508 window-hides window cast 837182db life 3 : 0ee14128 20347559 a3fb7228 a94bb381 e0c3c87b
+7508 window-hides window cast 837182db life 4 mod b86d3142 : 351091cb a94bb381 e0c3c87b
+7508 window-hides window cast a9e33138 life 4 : 0fe16212 1861e642 2cc8c24f af0ad159 c0d20e66
+7508 window-hides window cast a9e33138 life 4 : 1861e642 20347559 af0ad159 d33c3fbb
+
+# the payment window: window-hides
+7524 window-hides window cast 655a2b78 dear life 1 mod b86d3142 : 08e6c786 0ee14128 1861e642 196d6ef6 1b3d7fce 32e5339e f720f80a
+7524 window-hides window cast 655a2b78 dear life 2 : 0ee14128 196d6ef6 32e5339e 56719f6a 56719f6a f720f80a
+7524 window-hides window cast 655a2b78 dear life 3 : 0ee14128 1861e642 196d6ef6 32e5339e f720f80a
+7524 window-hides window cast 655a2b78 dear life 4 : 08e6c786 0ee14128 196d6ef6 32e5339e b34bb2dc b34bb2dc f720f80a
+7524 window-hides window cast 837182db dear life 2 : 0ee14128 196d6ef6 32e5339e cbef6ad5 f720f80a
+7524 window-hides window cast 837182db dear life 4 : 08e6c786 0ee14128 196d6ef6 32e5339e af0ad159 f720f80a
+7524 window-hides window cast cc7dcb89 dear life 1 : 0ee14128 1861e642 196d6ef6 32e5339e f720f80a
+7524 window-hides window cast cc7dcb89 dear life 1 : 0ee14128 196d6ef6 1b3d7fce 32e5339e f720f80a
+7524 window-hides window cast cc7dcb89 dear life 2 seats 4 mod b86d3142 : 0ee14128 128b6751 196d6ef6 32e5339e b34bb2dc f720f80a
+7524 window-hides window cast cc7dcb89 dear life 3 mod b86d3142 : 0ee14128 128b6751 1861e642 196d6ef6 32e5339e f720f80a
+
+# the payment window: window-hides
+7533 window-hides window cast 333555d6 life 1 : 026f4a4b 262a5d83 56719f6a 756b4bc9 a3fb7228 d33c3fbb
+7533 window-hides window cast 333555d6 life 1 : 026f4a4b 262a5d83 68e1f7e0 756b4bc9 d33c3fbb
+7533 window-hides window cast 333555d6 life 1 : 026f4a4b 2cc8c24f 68ac061a d33c3fbb e0c3c87b
+7533 window-hides window cast 333555d6 life 1 : 262a5d83 2cc8c24f 68e1f7e0 d33c3fbb
+7533 window-hides window cast 655a2b78 dear life 1 mod b86d3142 : 1b3d7fce 351091cb 351091cb 56719f6a 616d6013 9ea58a77
+7533 window-hides window cast 655a2b78 dear life 1 seats 4 : 026f4a4b 1861e642 20347559 e0c3c87b
+7533 window-hides window cast 837182db dear life 1 : 262a5d83 2cc8c24f 315ddc7a af0ad159 c0d20e66
+7533 window-hides window cast 837182db life 1 : 2cc8c24f 351091cb a3fb7228 a94bb381 cbef6ad5 f720f80a
+7533 window-hides window cast 837182db life 1 : 2cc8c24f 351091cb a94bb381
+7533 window-hides window cast 837182db life 1 seats 4 : 262a5d83 2cc8c24f a94bb381 af0ad159 af0ad159
+7533 window-hides window cast cc7dcb89 dear life 1 : 23467047 262a5d83 a3fb7228 af0ad159 b34bb2dc c0d20e66
+
+# the payment window: window-hides
+7536 window-hides window cast 333555d6 life 1 mod b86d3142 : 0fe16212 68e1f7e0 756b4bc9 a94bb381
+7536 window-hides window cast 333555d6 life 1 seats 4 : 026f4a4b 1861e642 8d02b297 a94bb381
+7536 window-hides window cast 333555d6 life 5 : 0fe16212 68e1f7e0 756b4bc9 a94bb381
+
+# the payment window: window-stuck
+7524 window-stuck window cast 837182db dear life 1 mod b86d3142 : 0ee14128 128b6751 196d6ef6 32e5339e f720f80a
+7524 window-stuck window cast 837182db dear life 2 seats 4 : 0ee14128 196d6ef6 32e5339e 32e5339e f720f80a
+7524 window-stuck window cast 837182db dear life 3 : 08e6c786 0ee14128 196d6ef6 32e5339e f720f80a
+7524 window-stuck window cast cc7dcb89 dear life 1 : 0ee14128 128b6751 196d6ef6 32e5339e f720f80a
+7524 window-stuck window cast cc7dcb89 dear life 2 : 08e6c786 0ee14128 196d6ef6 32e5339e f720f80a
+7524 window-stuck window cast cc7dcb89 dear life 2 : 0ee14128 128b6751 196d6ef6 32e5339e f720f80a
+7524 window-stuck window cast cc7dcb89 dear life 2 : 0ee14128 196d6ef6 32e5339e f720f80a
+7524 window-stuck window cast cc7dcb89 dear life 2 mod b86d3142 : 0ee14128 128b6751 196d6ef6 32e5339e f720f80a
+7524 window-stuck window cast cc7dcb89 dear life 3 : 0ee14128 196d6ef6 32e5339e 32e5339e f720f80a
+7524 window-stuck window cast cc7dcb89 dear life 4 mod b86d3142 : 0ee14128 196d6ef6 32e5339e f720f80a
+
+# the payment window: window-stuck
+7526 window-stuck window cast 837182db dear life 2 : 68e1f7e0 9ea58a77
+7526 window-stuck window cast 837182db dear life 2 mod b86d3142 : 68e1f7e0 9ea58a77 f720f80a

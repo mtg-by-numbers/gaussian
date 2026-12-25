@@ -36,6 +36,14 @@ pub fn each(this: u8) -> bool {
     m != 0 && m.is_multiple_of(2)
 }
 
+/// Whether the placement row with marker byte `this` hears every counter put
+/// as an occurrence of its own (CR 603.2c).
+#[inline]
+pub fn put_each(this: u8) -> bool {
+    let bits = counters::THIS | counters::EACH;
+    this & (LAST | bits) == bits
+}
+
 /// The entry flags of the counters row with marker byte `this`: once each
 /// turn (CR 603.2h), and a removal row's event group, its object, which "it"
 /// reads (CR 603.2, 608.2h; the program's group mark is `LAST`'s bit).

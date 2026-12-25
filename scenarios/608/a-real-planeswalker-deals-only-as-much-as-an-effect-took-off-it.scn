@@ -1,0 +1,37 @@
+# The planeswalker that deals as much damage as loyalty counters are removed from it (oracle id
+# 2867d539-6a63-4fae-aae2-a7fdd4dd9f28) has one counter when a spell (oracle id
+# b24d1540-ed8b-4df3-abfe-1b8492a58388) takes two off each planeswalker: one is removed, so it
+# deals 1, not 2 (CR 608.2h, 609.3).
+scenario a-real-planeswalker-deals-only-as-much-as-an-effect-took-off-it
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger counter damage oracle multiplayer
+def "Fire Mage" oracle 2867d539-6a63-4fae-aae2-a7fdd4dd9f28
+def "Grim Bargain" oracle b24d1540-ed8b-4df3-abfe-1b8492a58388
+
+[setup]
+card p1 battlefield "Fire Mage" as @mage counter loyalty 1
+card p2 hand "Grim Bargain" as @spell
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+
+[actions]
+p2 cast @spell mode 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @mage graveyard
+life p3 39

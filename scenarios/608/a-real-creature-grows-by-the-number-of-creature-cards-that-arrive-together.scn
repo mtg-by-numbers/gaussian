@@ -1,0 +1,47 @@
+# A creature that gets a +1/+1 counter for each creature card one event puts into its
+# controller's graveyard (oracle id aeee8308-76aa-4ed5-b7b2-04fb9e29c676): three
+# cards are milled at once, two of them creatures (CR 603.2c), and the count is taken
+# as it resolves (CR 608.2h).
+scenario a-real-creature-grows-by-the-number-of-creature-cards-that-arrive-together
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger counter graveyard oracle multiplayer
+def "Pit Insect" oracle aeee8308-76aa-4ed5-b7b2-04fb9e29c676
+def "Mill Mage" oracle 2df8f253-1d3c-4b1f-8549-93fb90623474
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ember Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Green Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Pit Insect" as @bug
+card p1 battlefield "Mill Mage" as @mage
+card p1 library "Field Hound" x 1
+card p1 library "Ember Bolt" x 1
+card p1 library "Field Hound" x 1
+card p1 library "Ember Bolt" x 4
+card p1 battlefield "Green Glade" as @g1
+card p1 battlefield "Green Glade" as @g2
+card p1 battlefield "Green Glade" as @g3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 activate @mage ability 0 target p1 pay @g1 pay @g2 pay @g3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+count p1 graveyard 3
+count p1 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @bug +1/+1 2

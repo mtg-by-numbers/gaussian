@@ -507,6 +507,11 @@ pub enum Filter {
     /// battlefield, a face-down spell on the stack, or a face-down exiled card.
     /// Face-up objects are expressed as `Filter::Not(Box::new(Filter::FaceDown))`.
     FaceDown,
+    // #2735 the other side of a block pair (D-LABEL append)
+    /// The object is a creature blocking the named one (CR 509.1g): the other side of
+    /// [`Filter::BlockedBy`], read from the combat as it is; an object that has left is
+    /// out of every pair (CR 506.4).
+    BlockingObject(ObjRef),
 }
 
 /// The permanents whose colours a [`Filter::SharesColourAmong`] reads.

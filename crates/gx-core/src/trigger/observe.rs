@@ -405,6 +405,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         }
                         amount = u16::try_from(n).unwrap_or(u16::MAX);
                     }
+                    let (times, amount) = last_removed::occurrences(prog, &e, ev, amount);
                     let m = Match {
                         entry: i as u16,
                         row: ri as u16,
@@ -413,11 +414,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                         subject,
                         amount,
                     };
-                    last_removed::push_each(prog, &e, ev, m, out)?;
-                    // CR 603.2d: each extra trigger is the same match again.
-                    if again {
-                        super::again::repeat(g, d, prog, (&e, &at), m, out)?;
-                    }
+                    push_times(g, d, prog, (&e, &at), (m, times, again), out)?;
                     // Engine point (CR 702.29d): a cycled card's discard matches twice.
                     if gx_state::mutant::on("cycled-discard-triggers-twice")
                         && ev.flags() & gx_state::event::emit::CYCLED != 0
@@ -436,10 +433,31 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     Ok(())
 }
 
+/// Pushes match `m` of entry `e` for each of its `times` occurrences (CR
+/// 603.2c), and with `again` once more for each additional trigger (CR 603.2d).
+#[inline(always)]
+fn push_times<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    (e, at): (&TrigEntry, &Seen<'_>),
+    (m, times, again): (Match, u32, bool),
+    out: &mut Matches,
+) -> Result<(), TrigError> {
+    for _ in 0..times {
+        out.push(m)?;
+        if again {
+            super::again::repeat(g, d, prog, (e, at), m, out)?;
+        }
+    }
+    Ok(())
+}
+
 /// CR 603.2c, 608.2h: a placement of the same kind of counter on an object a
 /// counters row already matched in this batch adds its count to that match,
 /// so the ability reads the sum (`ctx.event_n`), as a damage group does
-/// (`dmgtrig::join`). The count saturates to the pending row's two bytes.
+/// (`dmgtrig::join`). "One or more counters" taken off it are summed over their
+/// kinds. The count saturates to the pending row's two bytes.
 #[cold]
 #[inline(never)]
 fn fold_counters(
@@ -460,7 +478,8 @@ fn fold_counters(
         let first = rows.get(usize::from(x.row));
         let same = x.subject == subject
             && same_ability(&idx.entry(x.entry as usize), e)
-            && first.is_some_and(|r| r.c() & 0xff == ev.c() & 0xff);
+            && (ev.kind == K::RemoveCounters as u8
+                || first.is_some_and(|r| r.c() & 0xff == ev.c() & 0xff));
         if !same {
             continue;
         }
@@ -559,13 +578,17 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     // CR 603.2c, 608.2f: the counters one instruction puts on one object are
     // one event, so a counters row already matched for this object in the
     // batch hears no second placement; another object's placement, or another
-    // kind's (its own row), is an event of its own.
-    if kind_of(ev.kind) == Some(K::AddCounters)
+    // kind's (its own row), is an event of its own. So are the counters one event takes
+    // off one object, as two attackers do to a planeswalker (CR 510.2), unless the row
+    // hears each counter.
+    if (kind_of(ev.kind) == Some(K::AddCounters) || last_removed::one_or_more(prog, e, ev))
         && m.as_slice()
             .iter()
             .any(|x| x.subject == at.subject && same_ability(&idx.entry(x.entry as usize), e))
         // Engine point (CR 603.2c): each placement of one object triggers.
         && !gx_state::mutant::on("counter-placements-trigger-each")
+        // CR 603.2c: a row that hears each counter hears those of every placement.
+        && !last_removed::each(prog, e)
     {
         return EntryMatch::Fold;
     }

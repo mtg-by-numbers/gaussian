@@ -1,0 +1,53 @@
+# The same planeswalker (oracle id 2867d539-6a63-4fae-aae2-a7fdd4dd9f28) with four counters, hit by
+# a 2/2 and a 3/3 in one combat damage step: the counters go in one event, so "one or more" is one
+# trigger, and it deals the 4 that were there (CR 603.2c, 510.2, 120.3c).
+scenario a-real-planeswalker-hit-by-two-attackers-triggers-once
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger counter damage combat oracle multiplayer
+def "Fire Mage" oracle 2867d539-6a63-4fae-aae2-a7fdd4dd9f28
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rough Colossus" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+
+[setup]
+card p1 battlefield "Fire Mage" as @mage counter loyalty 4
+card p2 battlefield "Field Hound" as @two
+card p2 battlefield "Rough Colossus" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @two @mage
+p2 attack @three @mage
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose target p3
+[expect]
+zone @mage graveyard
+count p1 stack 1
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+life p3 36
+count p1 stack 0

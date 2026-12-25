@@ -30,6 +30,8 @@ mod view;
 pub(crate) use arms::source_cast_x;
 pub(crate) use view::holds_view;
 mod compare;
+mod damage;
+mod distinct;
 mod nth;
 mod some_player;
 mod targets;
@@ -340,6 +342,27 @@ pub(super) fn tally<G: EmitStore + ?Sized>(
     cx: &FilterCx,
     power: bool,
 ) -> i32 {
+    let mut n = 0i32;
+    each_passing(g, v, prog, f, cx, |si, _| {
+        n += if power {
+            i32::from(chars::power(v, si).unwrap_or(0))
+        } else {
+            1
+        };
+    });
+    n
+}
+
+/// Calls `on` with the slot and the entry of each object [`tally`] counts, in slot order.
+#[inline(always)]
+fn each_passing<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    f: &pf::Filter,
+    cx: &FilterCx,
+    mut on: impl FnMut(usize, &gx_state::store::d06_layers::ChEntry),
+) {
     // CR 701.42b: a name test reads the source's meld partner through the program.
     let fixed;
     let cx = if f.reads_meld_partner() || f.reads_source_name() {
@@ -357,7 +380,6 @@ pub(super) fn tally<G: EmitStore + ?Sized>(
     // permanents also takes cards of other zones, as if they stood on the board.
     let off_board = gx_state::mutant::on("permanent-scan-takes-other-zones");
     let named = f.only_zone(zone_bit::BATTLEFIELD) && !off_board;
-    let mut n = 0i32;
     for (si, s) in r.slots.iter().enumerate() {
         if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
             continue;
@@ -391,14 +413,9 @@ pub(super) fn tally<G: EmitStore + ?Sized>(
             c.blocked_by = crate::control::combat::blocked_by_bits(&r, f, o, cx, 0);
         }
         if pf::test(f, &c, cx) {
-            n += if power {
-                i32::from(chars::power(v, si).unwrap_or(0))
-            } else {
-                1
-            };
+            on(si, &e);
         }
     }
-    n
 }
 
 /// The first object (lowest slot) passing the filter of [`cond::COUNT`] row
@@ -621,6 +638,19 @@ pub(super) fn obj_matches<G: EmitStore + ?Sized>(
     })
 }
 
+/// Whether `c`'s count holds with the seat of event `ev` as the filter's "you" (CR 603.4).
+fn event_count<G: EmitStore + ?Sized>(
+    (g, v, prog): (&mut G, &gx_view::derive::View<'_>, &dyn Program),
+    c: &Cond,
+    mut cx: FilterCx,
+    ev: Option<&Event>,
+) -> bool {
+    event_seat(g, v, ev).is_some_and(|s| {
+        cx.controller = s;
+        compare(tally(g, v, prog, &c.filter, &cx, false), c.cmp, c.value)
+    })
+}
+
 /// Whether condition `c` holds now for an ability controlled by `ctl`
 /// whose source is the object `source` (an ObjRef): [`cond::NONE`] always,
 /// a count or source test as the module says, an unknown kind never. `seen` is
@@ -670,7 +700,14 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::SUM_POWER_AT_LEAST => {
             compare(tally(g, &v, prog, &c.filter, &cx, true), c.cmp, c.value)
         }
+        cond::DISTINCT_POWERS | cond::DISTINCT_TYPES | cond::DISTINCT_NAMES => {
+            distinct::holds(g, &v, prog, c, &cx)
+        }
         cond::LIFE | cond::EVENT_LIFE => life(g, &v, c, ctl, ev),
+        cond::EVENT_DAMAGE | cond::EVENT_DAMAGE_TO | cond::EVENT_DAMAGE_BY => {
+            seen.is_some_and(|(e, later)| damage::holds(c, e, later))
+        }
+        cond::OPP_POISON => some_player::opponent_poison(g, c, ctl),
         cond::LOWEST_LIFE => some_player::lowest_life(g, c),
         // CR 603.4, 601.2i: the most spells one player cast in the turn before.
         cond::SPELLS_LAST_TURN_MAX => compare(
@@ -679,13 +716,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             c.value,
         ),
         // CR 603.4: "that player" is the filter's "you".
-        cond::EVENT_COUNT => event_seat(g, &v, ev).is_some_and(|s| {
-            let cx = FilterCx {
-                controller: s,
-                ..cx
-            };
-            compare(tally(g, &v, prog, &c.filter, &cx, false), c.cmp, c.value)
-        }),
+        cond::EVENT_COUNT => event_count((g, &v, prog), c, cx, ev),
         // CR 603.4, 603.2: "that player" against the controller, the one
         // filter read with each as "you". Engine point: the event's seat is
         // counted as the controller.

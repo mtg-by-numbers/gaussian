@@ -335,7 +335,10 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool) -> u
             TriggerEvent::CastGiven { .. } => this::SPELL_SOURCE,
             TriggerEvent::Damage(x) => crate::dmgtrig::this_bits(x),
             TriggerEvent::Discarded { .. } => crate::discard::this_bits(ev),
-            TriggerEvent::CountersPut { counter, .. } => counters::this_bits(*counter, nth),
+            TriggerEvent::CountersPut { counter, .. } => counters::this_bits(*counter, false, nth),
+            TriggerEvent::EachCounterPut { counter, .. } => {
+                counters::this_bits(*counter, true, nth)
+            }
             TriggerEvent::LastCounterRemoved { .. } => counters::last_bits(nth),
             // Checked by `event_parts`, which refuses a kind with no code.
             TriggerEvent::CountersRemoved { counter, each, .. } => {
@@ -438,7 +441,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
         // `counters` marker bits; `gx-view::trig_index` reads them as the
         // `K::AddCounters` event and the counter id.
-        T::CountersPut { objects, by, .. } => (
+        T::CountersPut { objects, by, .. } | T::EachCounterPut { objects, by, .. } => (
             On::Enter,
             match by {
                 Some(p) => seat_of(p)?,

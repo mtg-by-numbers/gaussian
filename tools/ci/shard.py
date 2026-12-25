@@ -45,7 +45,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
 COST = os.path.join(HERE, "shard-cost.json")
 # Tests too long for a pull request, one Bazel target each: the payment check's full deal
 # (docs/hld/16-scenarios.md, "The payment check").
-MAIN_ONLY = ["//crates/gx-scenario:payment_truth_" + s for s in "ab"]
+MAIN_ONLY = ["//crates/gx-scenario:payment_truth_" + s for s in "abcd"]
 
 
 def load_cost(path=COST):
