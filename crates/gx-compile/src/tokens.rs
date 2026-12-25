@@ -329,6 +329,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::GainLifeTimes(_)
                 | Repl::GetEnergyTimes(_)
                 | Repl::PutCounters(_)
+                | Repl::GainLifeInstead { .. }
                 | Repl::TokensTimes(_)
                 | Repl::DamageMultiply { .. }
                 | Repl::DamagePlus { .. }

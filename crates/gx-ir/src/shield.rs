@@ -101,6 +101,13 @@ pub enum DamageHow {
     Times(u8),
     /// Half of it is prevented, rounded up; the rest is dealt (CR 615.1).
     PreventHalfUp,
+    // #7307 (D-LABEL append)
+    /// That much plus a number is dealt (CR 614.1a).
+    Plus(u8),
+    /// That much minus a number is dealt, which prevents nothing (CR 614.1a).
+    Minus(u8),
+    /// Half of it, rounded down, is dealt, which prevents nothing (CR 614.1a).
+    HalfDown,
 }
 
 /// A static change of damage of one class, over any source filter and

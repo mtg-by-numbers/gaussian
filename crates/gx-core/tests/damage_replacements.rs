@@ -62,6 +62,9 @@ const _: () = {
     assert!(c::put_counters::WORD == repl_index::put_counters::MINUS_ONE);
     assert!(c::put_counters::WORD == repl_index::put_counters::HALF);
     assert!(c::put_counters::MAX as u16 == repl_index::put_counters::MAX);
+    assert!(c::less::LESS == repl_index::less::LESS);
+    assert!(c::routine::GAIN_INSTEAD == repl_index::routine::GAIN_INSTEAD);
+    assert!(c::less::LOSE_THAT_MUCH == repl_index::less::LOSE_THAT_MUCH);
 };
 
 /// The rows a static `Repl` compiles to, as the view reads them.

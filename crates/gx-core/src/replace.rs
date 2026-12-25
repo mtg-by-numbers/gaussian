@@ -29,6 +29,7 @@ mod damage_to;
 mod each_token;
 mod entering;
 mod filters;
+mod less;
 pub(crate) mod lifelink;
 pub mod matching;
 pub(crate) mod milled;
@@ -438,6 +439,9 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             *r = e;
         }
     };
+    if let Some(r) = less::apply(rows, at, &ev, id) {
+        return Ok(r);
+    }
     Ok(match routine::form(id) {
         routine::DROP => {
             rows.remove(at);
