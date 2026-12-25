@@ -1,0 +1,41 @@
+# Two copies of a creature each give every creature of their type "Sacrifice this permanent: Add
+# {B}{B}." A third one of the type has none of its own. For {3}{B} the first copy may be given up first:
+# the other copy still gives the others the ability (CR 601.2g, 604.2, 611.3b). (#7257)
+scenario one-of-two-creatures-that-give-the-same-sacrifice-for-mana-may-be-given-up-first
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana cost oracle
+def "Card A" oracle 18e7ba0d-88a5-466b-9228-d3f5aae8f83e
+def "Card B" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Card C" oracle 1adcf587-9035-4299-a2bd-62f805fdd897
+
+[setup]
+card p1 battlefield "Card A" as @giver
+card p1 battlefield "Card A" as @second
+card p1 battlefield "Card B" as @kin
+card p1 hand "Card C" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered activate @giver 0
+offered activate @second 0
+
+[actions]
+p1 activate @giver ability 0
+p1 activate @kin ability 0
+p1 choose done
+
+[expect]
+zone @giver graveyard
+zone @kin graveyard
+zone @second battlefield
+zone @spell stack

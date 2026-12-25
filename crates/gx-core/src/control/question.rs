@@ -22,6 +22,7 @@ use gx_prog::spell_legs;
 use gx_state::event::{EventKind, mana};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone::{self, ZoneClass, ZoneKind, status};
 use gx_view::ce;
 use gx_view::derive::{Buffer, ViewId};
@@ -31,6 +32,7 @@ mod act;
 pub(super) mod after;
 pub(super) mod ask;
 mod gain;
+pub(super) mod given;
 pub(super) mod hand;
 pub(super) mod helped;
 mod listed;
@@ -303,6 +305,7 @@ impl Asked {
             yard: 0,
             delve: 0,
             delves: false,
+            given: false,
             fed: false,
             more: false,
         };
@@ -601,10 +604,12 @@ impl Asked {
             let same = Use {
                 add: v.add,
                 tag: v.tag,
+                needs: v.needs,
                 ..u
             } == *v;
             if let (true, Some((k, m)), Some((l, n))) = (same && alike, unit(&u.add), unit(&v.add))
                 && k == l
+                && u.needs == v.needs
             {
                 v.add = Yield {
                     key: k,
@@ -1247,20 +1252,47 @@ fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if goes == [0; SLOT_WORDS] {
         return Ok(false);
     }
-    let holding = holding(cx)?;
+    let holding = holding(cx, a.q.given)?;
     Ok(goes.iter().zip(&holding).any(|(g, h)| g & h != 0))
 }
 
 /// The objects with which an effect or a prohibition ends or changes when they leave (CR 611.3b,
-/// 614.17): its source, or any object for one that is worked out anew from others.
+/// 614.17): its source, or any object for one that is worked out anew from others. With `told` not
+/// for an effect that does no more than give what [`Use::needs`] tells the judge ([`given::told`]):
+/// said where one gives an ability at all ([`Asked::is_given`]).
+#[inline(never)]
 pub(super) fn holding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    told: bool,
+) -> Result<[u32; SLOT_WORDS], Skip> {
+    if told {
+        return holding_untold(cx);
+    }
+    holding_of(cx, |_, _| false)
+}
+
+#[cold]
+#[inline(never)]
+fn holding_untold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<[u32; SLOT_WORDS], Skip> {
+    holding_of(cx, given::told)
+}
+
+/// [`holding`] but for the effects `told`.
+#[inline(always)]
+fn holding_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    told: impl Fn(&Ctx<'_, '_, J, L, G, C>, &CeEntry) -> bool,
 ) -> Result<[u32; SLOT_WORDS], Skip> {
     cx.pull(ViewId::ReplIndex)?;
     let mut set = [0; SLOT_WORDS];
     for e in ce::entries(&cx.d.view()) {
         if e.flags & ce::flag::FULL_WALK != 0 {
             return Ok([u32::MAX; SLOT_WORDS]);
+        }
+        if told(cx, &e) {
+            continue;
         }
         hand::mark(&mut set, e.src as u16);
     }
@@ -1288,7 +1320,7 @@ pub(super) fn holds_effects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let mut me = [0; SLOT_WORDS];
     hand::mark(&mut me, slot);
     steady::conditional(cx)
-        || holding(cx).map_or(true, |h| h.iter().zip(&me).any(|(h, m)| h & m != 0))
+        || holding(cx, false).map_or(true, |h| h.iter().zip(&me).any(|(h, m)| h & m != 0))
 }
 
 /// Whether an effect is worked out anew from the objects there are, which could read a size.
@@ -1302,6 +1334,16 @@ impl Asked {
     /// Notes that cards in the graveyard help to pay (CR 702.66a), also when none is there yet.
     pub(super) fn has_delve(&mut self) {
         self.q.delves = true;
+    }
+
+    /// Whether an effect gives an object an ability.
+    pub(super) fn is_given(&self) -> bool {
+        self.q.given
+    }
+
+    /// Notes that.
+    pub(super) fn note_given(&mut self, given: bool) {
+        self.q.given = given;
     }
 
     /// Lets the graveyard card in `slot` pay one generic pip (CR 702.66a).

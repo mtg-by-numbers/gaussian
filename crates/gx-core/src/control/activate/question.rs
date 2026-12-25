@@ -17,13 +17,15 @@ use gx_state::event::{EventKind, mana as unit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
+use gx_view::ce;
 use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::super::question::hand::{Hand, mark};
 use super::super::question::steady::{by, conditional, of_leg};
 use super::super::question::{
-    Asked, Skip, any_card, begin, condition, finish, holding, how, left, measures, passive, turn,
+    Asked, Skip, any_card, begin, condition, finish, given, holding, how, left, measures, passive,
+    turn,
 };
 use super::super::{FrameKind, admit};
 use super::costs::{self, pick, tap};
@@ -370,7 +372,7 @@ fn least<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !reads.board || gone == [0; SLOT_WORDS] {
         return Ok(true);
     }
-    let holding = holding(cx)?;
+    let holding = holding(cx, false)?;
     Ok(gone.iter().zip(&holding).all(|(g, h)| g & h == 0))
 }
 
@@ -441,6 +443,7 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if super::potential::manatrig::adds_on_tap(cx, seat)? {
         a.left |= left::TRIGGER;
     }
+    a.note_given(ce::grants(&cx.d.view()));
     let mut any = all(cx, seat, a, reads)?;
     // CR 119.4, 601.2g: what one gives can pay for those that cost more life than there is now.
     if a.gives() {
@@ -779,6 +782,19 @@ fn uses_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// [`Use::needs`] of ability `i` of the permanent in `slot`: 0 too where there is no place for the one
+/// that gives it, and then no payment here gives that one up.
+#[cold]
+#[inline(never)]
+fn needs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    id: (u16, u8),
+    a: &mut Asked,
+) -> u8 {
+    let by = given::giver(cx, id);
+    by.and_then(|by| a.obj(by).ok()).map_or(0, |x| x + 1)
+}
+
 /// Adds `u` with what the cost parts of `ab` take, or notes that the judge does not hold them.
 fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -787,10 +803,13 @@ fn add_use<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     u: Use,
     a: &mut Asked,
 ) -> Result<(), Skip> {
-    let Some((u, limit)) = legs_of(cx, at, ab, u, a)? else {
+    let Some((mut u, limit)) = legs_of(cx, at, ab, u, a)? else {
         a.left |= left::LEG;
         return Ok(());
     };
+    if a.is_given() {
+        u.needs = needs(cx, (at.1, u.tag), a);
+    }
     // Engine point (wrong): each colour is an ability of its own, and the judge runs out of steps.
     let apart = u.fee == 0 && (limit == 0 || u.tap || u.leaves);
     if apart && gx_state::mutant::on("judge-colour-rows-apart") {

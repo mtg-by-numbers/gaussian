@@ -36,7 +36,7 @@ pub(super) const FACE: u8 = 3;
 
 /// Rewrites `(FACE, YARD)` into printed face `0` with cast-as mode
 /// [`CAST_AS`]; leaves every other pair unchanged.
-pub(in crate::control::cast) const fn begin(face: u8, cast_as: u8) -> (u8, u8) {
+pub(in crate::control) const fn begin(face: u8, cast_as: u8) -> (u8, u8) {
     if cast_as == YARD && face == FACE {
         (0, CAST_AS)
     } else {

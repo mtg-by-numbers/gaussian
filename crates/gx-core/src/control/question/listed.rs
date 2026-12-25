@@ -112,6 +112,8 @@ pub(super) fn yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         finish(cx, seat, None, &mut a)?;
         activate::question::yard::behind(cx, seat, None, &mut a)
     };
+    // The code of a cast with escape names a face that the card on the stack does not have.
+    let (face, _) = cast::origin::escape::begin(face, mode);
     cast::on_stack::with(cx, (slot, seat, face), read)?.ok_or(Skip::NoPlay)??;
     a.cast(slot);
     Ok(a)

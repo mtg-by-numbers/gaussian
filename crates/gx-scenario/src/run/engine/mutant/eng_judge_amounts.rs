@@ -234,7 +234,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PayWindowEffectOutlivesItsSource,
         &["601.2g"],
         &[
-            "a-creature-that-gives-the-others-their-mana-ability-is-not-sacrificed-first",
+            "a-creature-that-gives-a-sacrifice-for-mana-beside-one-that-gives-haste-is-not-sacrificed-first",
         ],
     ),
     (

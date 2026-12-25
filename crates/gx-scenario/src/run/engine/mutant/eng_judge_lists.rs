@@ -116,6 +116,9 @@ group! {
     /// Where the judge's search runs out of work, what is left to tap is not counted, and the window
     /// lists an answer that leaves too little (wrong, CR 601.2g).
     PaymentJudgeDoesNotCount,
+    /// The judge is not told which permanent gives the others their mana ability, so the mana window
+    /// lists that one's own sacrifice first, after which nothing pays (wrong, CR 601.2g, 605.3a).
+    JudgeGiverUnknown,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -172,6 +175,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EscapeCastJudgeUnasked, "escape-cast-judge-unasked"),
     (M::ModeCostJudgeUnasked, "mode-cost-judge-unasked"),
     (M::PaymentJudgeDoesNotCount, "payment-judge-does-not-count"),
+    (M::JudgeGiverUnknown, "judge-giver-unknown"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -180,6 +184,16 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::JudgeGiverUnknown,
+        &["601.2g", "605.3a"],
+        &[
+            "the-creature-that-gives-another-its-sacrifice-for-mana-is-given-up-last",
+            "the-creature-that-gives-another-its-sacrifice-for-mana-is-given-up-last-the-other-order",
+            "no-creature-is-given-up-to-a-land-while-its-gift-of-mana-is-still-needed",
+            "no-creature-is-given-up-to-a-land-while-its-gift-of-mana-is-still-needed-the-other-order",
+        ],
+    ),
     (
         M::HandAbilityJudgeUnasked,
         &["602.2b", "605.3a"],
@@ -444,4 +458,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EscapeCastJudgeUnasked, "gx-core::control::cast::origin::escape"),
     (M::ModeCostJudgeUnasked, "gx-core::control::cast::list_help"),
     (M::PaymentJudgeDoesNotCount, "gx-core::judge::count"),
+    (M::JudgeGiverUnknown, "gx-core::control::question::given"),
 ];

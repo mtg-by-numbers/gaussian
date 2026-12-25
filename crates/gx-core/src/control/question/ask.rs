@@ -127,7 +127,7 @@ where
     let holding = if taps || !hand.read() {
         [0; SLOT_WORDS]
     } else {
-        holding(cx).ok()?
+        holding(cx, a.is_given()).ok()?
     };
     let all: u32 = of.iter().map(|w| w.count_ones()).sum();
     let mut left = a.bits(|s| hand::has(of, s) && !hand::has(&holding, s));
@@ -462,7 +462,11 @@ pub(in crate::control) fn from_yard<
         said = !moved && yes(super::listed::yard(cx, seat, id).map(at_total), &mut purse) || {
             let first = fall::first(cx, (seat, Some(slot)), |cx, add| {
                 let a = super::listed::yard(cx, seat, id).map(at_total);
-                yes(a.and_then(|a| a.all().with(&[add]).ok_or(Skip::Room)), &mut purse).then_some(())
+                yes(
+                    a.and_then(|a| a.all().with(&[add]).ok_or(Skip::Room)),
+                    &mut purse,
+                )
+                .then_some(())
             });
             first.is_ok_and(|f| f.is_some())
         };

@@ -378,7 +378,22 @@ pub(super) fn equal(
             return false;
         }
     }
-    true
+    !gift(q, (x, a), (y, b), n)
+}
+
+/// Whether abilities that effects give keep objects `x` and `y` with their `n` abilities apart: the one
+/// has another giver than the other, or one of the two gives some object an ability.
+#[inline(always)]
+fn gift(q: &Question<'_>, x: (usize, usize), y: (usize, usize), n: usize) -> bool {
+    q.given && gifts(q, x, y, n)
+}
+
+#[cold]
+#[inline(never)]
+fn gifts(q: &Question<'_>, (x, a): (usize, usize), (y, b): (usize, usize), n: usize) -> bool {
+    let needs = |i: usize| at(q.uses, i).needs;
+    let gives = |u: &Use| [x + 1, y + 1].contains(&usize::from(u.needs));
+    (0..n).any(|i| needs(a + i) != needs(b + i)) || q.uses.iter().any(gives)
 }
 
 impl Search<'_> {
@@ -656,6 +671,27 @@ impl Search<'_> {
             put(&mut self.cap, u, most);
         }
         self.has_takes = has_takes;
+        self.orphans();
+    }
+
+    /// Rules out the abilities whose giver is gone (CR 611.3b, [`Use::needs`]).
+    fn orphans(&mut self) {
+        if self.q.given {
+            self.orphaned();
+        }
+    }
+    #[cold]
+    #[inline(never)]
+    fn orphaned(&mut self) {
+        for (u, a) in self.q.uses.iter().enumerate() {
+            if a.needs
+                .checked_sub(1)
+                .is_some_and(|x| !self.works(x.into()))
+            {
+                put(&mut self.cap, u, 0);
+                self.dead |= 1 << (u & 63);
+            }
+        }
     }
 
     /// Makes ready what only a search needs: the abilities that are out, the objects' order, the
@@ -663,6 +699,7 @@ impl Search<'_> {
     fn ready(&mut self, can: &mut [[Picks; 2]; OBJS]) {
         if self.fees {
             self.kill();
+            self.orphans();
         }
         self.arrange();
         if self.q.uses.iter().flat_map(|u| &u.takes).any(|t| t.n > 0) {

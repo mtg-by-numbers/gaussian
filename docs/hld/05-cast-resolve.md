@@ -1081,6 +1081,11 @@ is where:
 - creatures help to pay and a mana ability costs mana: that mana could be a creature's own, for
   abilities only (CR 106.6).
 
+A mana ability that another permanent's effect gives ends when that permanent leaves (CR 604.2, 611.3b).
+`judge::Use::needs` names the giver, so the judge uses the ability before it gives the giver up. It is told
+where one static effect alone gives the ability, the ability costs no mana, and the giver is another
+object, on the battlefield (`question::given`). Elsewhere a no stays "not known" once the giver can leave.
+
 The judge is not asked where the card's move to the stack changes what a mana ability may take or
 what its condition reads (CR 601.2a), nor where mana pays as another type (CR 609.4b): it knows neither. Where a target could make the
 cast cost less (CR 601.2f) it is asked at each such price (`costmods::eased::prices`), and not at all
