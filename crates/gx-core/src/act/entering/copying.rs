@@ -366,15 +366,67 @@ pub(crate) fn staged_copy(rows: &[Event], ev: &Event) -> Option<u32> {
     if gx_state::mutant::on("repl-entering-read-ignores-copy") {
         return None;
     }
+    record_row(rows, ev).and_then(|i| rows.get(i)).map(|r| r.b)
+}
+
+/// The row of `rows` with the record of what the object move `ev` makes copies.
+fn record_row(rows: &[Event], ev: &Event) -> Option<usize> {
     let me = super::made_ref(ev);
-    let at = rows
-        .iter()
-        .position(|r| r.event_kind() == Some(K::ZoneMove) && super::made_ref(r) == me)?;
-    rows.get(at + 1..)?
-        .iter()
-        .take_while(|r| r.event_kind() != Some(K::ZoneMove))
-        .find(|r| r.event_kind() == Some(K::CeAdd) && r.b != 0)
-        .map(|r| r.b)
+    let is = |r: &Event, k: K| r.event_kind() == Some(k);
+    let mv = (rows.iter()).position(|r| is(r, K::ZoneMove) && super::made_ref(r) == me)?;
+    (mv + 1..rows.len())
+        .take_while(|&i| rows.get(i).is_some_and(|r| !is(r, K::ZoneMove)))
+        .find(|&i| rows.get(i).is_some_and(|r| is(r, K::CeAdd) && r.b != 0))
+}
+
+/// The flag of a copy's record row while phase 1 runs: what the copied card does itself as it enters is an
+/// option of the order (CR 616.1c, 616.1e). A record without it had that staged with the answer. [`settled`]
+/// takes it off.
+const WAITS: u8 = 8;
+
+/// The entry of the object move `ev` makes, when it enters as a copy and that entry waits for the order.
+pub(super) fn waiting(prog: &dyn Program, rows: &[Event], ev: &Event) -> Option<Entry> {
+    let r = rows.get(record_row(rows, ev)?)?;
+    (r.flags() & WAITS != 0).then(|| Entry {
+        copy: gx_prog::spell::Cond::NONE,
+        ..copied_entry(prog, r.b)
+    })
+}
+
+/// Phase 1 is over: no copy waits any more.
+pub(crate) fn settled(rows: &mut Rows<'_>) {
+    for r in rows.ev.iter_mut().take(rows.n) {
+        if r.event_kind() == Some(K::CeAdd) && r.flags() & WAITS != 0 {
+            *r = r.with_flags(r.flags() & !WAITS);
+        }
+    }
+}
+
+/// Whether what the copied card does itself as the move at row `mi` puts it down can wait for the order (CR
+/// 616.1e): other objects' own effects do already, or one meets the copy and no other object of the batch has
+/// its own staged, which phase 1 would then apply once more.
+fn can_wait<G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &mut Rows<'_>,
+    mi: usize,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    // Engine point (CR 616.1e, wrong): what the copied card does itself is no option of the order.
+    if gx_state::mutant::on("copied-entry-goes-first") {
+        return Ok(false);
+    }
+    if rows.result & crate::replace::result::OWN_DEFERRED != 0 {
+        return Ok(true);
+    }
+    for i in (0..rows.n).filter(|&i| i != mi) {
+        let made = rows.rows().get(i).is_some_and(super::late::is_create);
+        if !made && own::deferred_own((g, d, pcx), rows, i, false)? {
+            return Ok(false);
+        }
+    }
+    super::asks::meets_other((g, d, pcx), rows, mi..mi + 1)
 }
 
 /// Wrong engines `entry-copy-after-the-triggers` and `entry-copy-takes-the-pump` (debug builds
@@ -576,9 +628,7 @@ where
         e.copy = gx_prog::spell::Cond::NONE;
     }
     let lost = value_copied.is_none() && gx_state::mutant::on("entry-copy-declined-loses-tapped");
-    if chain.tapped_after(pcx.prog, chain.n) && !lost {
-        e.flags |= flags::TAPPED;
-    }
+    let tapped = chain.tapped_after(pcx.prog, chain.n) && !lost;
     // Only the last answer is what the object is: the earlier records go.
     while at > first + 1 {
         rows.remove(first);
@@ -593,11 +643,48 @@ where
         used += RECORD_WORDS * usize::from(staged);
         at += usize::from(staged);
     }
-    let seat = super::entry_seat(g, pcx.prog, si, &mv);
+    own_effects(
+        (g, d, pcx),
+        rows,
+        (mi, first, at),
+        (si, me, &mv),
+        (e, tapped),
+    )?;
+    Ok(used)
+}
+
+/// Stages at `at` what the object `me` of the move `mv` at row `mi` does itself as it enters with the entry `e`, with
+/// the grants of other permanents, or leaves the former to the order ([`can_wait`]). Its copy record is at `first`,
+/// if it has one; `tapped`: it enters tapped by what let it copy (CR 616.1c).
+fn own_effects<G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &mut Rows<'_>,
+    (mi, first, mut at): (usize, usize, usize),
+    (si, me, mv): (usize, u32, &Event),
+    (mut e, tapped): (Entry, bool),
+) -> Result<(), ReplError>
+where
+    G::Derived: Buffer,
+{
+    let waits = first < at && can_wait((g, d, pcx), rows, mi)?;
+    if waits && tapped {
+        *rows.ev.get_mut(mi).ok_or(ReplError::Staging)? = own::entered_tapped(mv);
+    } else if tapped {
+        e.flags |= flags::TAPPED;
+    }
+    let seat = super::entry_seat(g, pcx.prog, si, mv);
     let mut acc: grant::Counters = [(0, 0); grant::KINDS];
-    let mut a = (&mut acc, &mut Some(false), false);
-    (at, _) = own::apply_own(g, d, pcx, rows, &mut a, (mi, at, si, me, &mv, &e))?;
-    at = copy_grants(g, d, pcx, rows, (&mv, si, me, at), (&mut acc, &e))?;
+    let mut a = (&mut acc, &mut Some(waits), false);
+    (at, _) = own::apply_own(g, d, pcx, rows, &mut a, (mi, at, si, me, mv, &e))?;
+    if waits
+        && rows.result & crate::replace::result::OWN_DEFERRED != 0
+        && let Some(r) = rows.ev.get_mut(first)
+    {
+        *r = r.with_flags(r.flags() | WAITS);
+    }
+    let own = super::asks::waiting(rows.rows(), me, Some(e));
+    at = copy_grants(g, d, pcx, rows, (mv, si, me, at), (&mut acc, &e))?;
+    at = super::asks::along(rows, (at, mv.batch, me), own, &mut acc)?;
     for (id, n) in acc {
         if n == 0 {
             break;
@@ -605,8 +692,7 @@ where
         super::insert_counter(rows, at, mv.batch, me, seat, (id, n))?;
         at += 1;
     }
-    echo_and_prepared(g, pcx, rows, (at, si, me, &mv), &e)?;
-    Ok(used)
+    echo_and_prepared(g, pcx, rows, (at, si, me, mv), &e)
 }
 
 /// Adds the counters and posed choices the grants of battlefield permanents give the object `me`

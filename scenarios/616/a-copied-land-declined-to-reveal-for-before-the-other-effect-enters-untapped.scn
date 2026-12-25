@@ -1,0 +1,47 @@
+# CR 616.1c, 616.1e, 616.1f: a land that enters tapped as a copy (Card Copy, Oracle id
+# 4001b868-ada1-43f4-92e2-27ab0e80c913) copies the land that asks for a card to reveal (Card Land, Oracle
+# id 458d2b12-f578-4392-98d3-c3bc83f316c4). That it enters tapped belongs to the copy effect, which is
+# applied first. The copied land's own effect is applied next, with nothing revealed, and "lands you
+# control enter untapped" (Card Scout, Oracle id e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2) last.
+scenario a-copied-land-declined-to-reveal-for-before-the-other-effect-enters-untapped
+cites 616.1c 616.1f 614.12a
+source cr-rule 616.1f
+seats 2
+format duel
+tag replace choose copy oracle
+def "Card Land" oracle 458d2b12-f578-4392-98d3-c3bc83f316c4
+def "Card Scout" oracle e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2
+def "Card Copy" oracle 4001b868-ada1-43f4-92e2-27ab0e80c913
+def "Card Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card Scout" as @scout
+card p2 battlefield "Card Land" as @town
+card p1 hand "Card Copy" as @copy
+card p1 hand "Card Shore" as @shore
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @copy
+[expect]
+decision p1 choose
+offered choose @town
+[actions]
+p1 choose @town
+[expect]
+decision p1 choose
+[actions]
+p1 choose @copy
+[expect]
+decision p1 choose
+not-known @shore p2
+[actions]
+p1 choose 1
+[expect]
+zone @copy battlefield
+untapped @copy
+not-known @shore p2
+decision p1 priority main1

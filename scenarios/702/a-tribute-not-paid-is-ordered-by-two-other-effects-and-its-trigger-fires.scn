@@ -1,0 +1,60 @@
+# CR 702.104a, 702.104b, 616.1e, 616.1f: an opponent doesn't pay the tribute of a creature (Card Giant,
+# Oracle id 69a134f2-c0c4-496f-b354-8325437af8ca) that enters beside "enters tapped" (Card Tapper, Oracle
+# id 4bba3663-7f3c-4589-88aa-cf0bfe36b171), "enters untapped" (Card Untapper, Oracle id
+# fd19a009-d1ab-4148-a829-3d4c3af1b0b2) and one more counter (Card Giver, Oracle id
+# cf612cbe-7af8-48fd-875e-a669e05cfb49). Its player has it enter untapped by applying that effect last. The
+# counter from Card Giver is no tribute, so the trigger fires.
+scenario a-tribute-not-paid-is-ordered-by-two-other-effects-and-its-trigger-fires
+cites 702.104a 702.104b 616.1f
+source cr-rule 702.104a
+seats 4
+format commander
+tag replace keyword counter choose trigger oracle
+def "Card Untapper" oracle fd19a009-d1ab-4148-a829-3d4c3af1b0b2
+def "Card Giver" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
+def "Card Tapper" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+def "Card Giant" oracle 69a134f2-c0c4-496f-b354-8325437af8ca
+
+[setup]
+card p1 hand "Card Giant" as @s
+card p1 battlefield "Card Giver" as @g
+card p2 battlefield "Card Tapper" as @sov
+card p2 battlefield "Card Untapper" as @un
+mana p1 {9}{R}{R}{G}{G}{B}{B}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @sov
+
+[expect]
+decision p1 priority main1
+counter @s +1/+1 1
+untapped @s
+stack 1

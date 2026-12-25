@@ -298,9 +298,12 @@ What an entering permanent does itself is one of these effects, for a card and f
 that effect, not after all the others: a reveal, a type, a colour, a word, one of two sizes, riot,
 unleash and read ahead (`gx-core::act::entering::asks`). The `Replace` frame then waits at its `CHOOSE`
 stage with an empty candidate list under the `Choose` frame that asks, and phase 1 goes on from the same
-row after the answer. With no other effect on the permanent nothing changes. Asked outside the order are
-the choices that pick objects (devour, amplify, tribute, entering as a copy; issue 7134) and one that
-another permanent gives.
+row after the answer. With no other effect on the permanent nothing changes. "Enter as a copy" is asked
+before the order (CR 616.1c), and what the copied card does itself is then in the order like a printed
+card's (`gx-core::act::entering::copying`). Asked before the order are the choices that pick objects
+(devour, amplify, tribute) and one that another permanent gives: every result of the order can be reached
+that way. One case is left out: a copy that enters together with a permanent whose own entry was staged
+with the batch, as nothing met it, has its copied entry staged with the answer too.
 
 "Instead create one of each" of several tokens is one effect and one entry
 (`gx-core::replace::each_token`; CR 614.1a). When it applies, it takes every
