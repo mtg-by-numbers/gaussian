@@ -23,6 +23,7 @@ use gx_prog::format::FormatId;
 use gx_run::pair::arm;
 use gx_run::pair::game::{Source, Tables};
 use gx_run::watched::{self, Finding};
+use gx_state::mutant::trial as place;
 
 const DECKS: &str = include_str!("watched_decks.tsv");
 
@@ -33,6 +34,10 @@ const TABLES: [([&str; 2], u64); 4] = [
     (["coverage", "heuristic"], 40),
     (["search-tree-8", "hbot"], 10),
 ];
+
+/// By hand, what the payment questions of the games met (`gx_state::mutant::trial`): how many, those
+/// with plain mana alone, those with a step only the rules code can make, those with too much for a table.
+static MET: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
 /// Decisions after which a game counts as capped.
 const CAP: u64 = 6_000;
@@ -94,12 +99,18 @@ fn play_all(t: &Tables, ids: &[String], games: impl Fn(u64) -> u64) -> (Vec<(Cou
     std::thread::scope(|s| {
         for _ in 0..THREADS {
             s.spawn(|| {
+                place::counting(Some(std::env::var_os("GX_WATCH_GAMES").is_some()));
                 while let Some(&(at, n)) = list.get(next.fetch_add(1, Ordering::Relaxed) as usize) {
                     let r = game(t, ids, at, n);
                     let mut o = out.lock().expect("no game panicked");
                     o.0[at].0.add(&r.counts);
                     o.0[at].1 += r.decisions;
                     o.1.extend(r.found);
+                }
+                let met = place::take_held();
+                let of = [place::QUESTIONS, place::PLAIN, place::OPEN, place::FULL];
+                for (all, at) in MET.iter().zip(of) {
+                    all.fetch_add(met[at], Ordering::Relaxed);
                 }
             });
         }
@@ -136,6 +147,8 @@ fn no_action_is_taken_back_or_repeated_without_progress() {
         }
     }
     if by_hand.is_some() {
+        let met = MET.each_ref().map(|n| n.load(Ordering::Relaxed));
+        eprintln!("watched_games: payment questions {}, with plain mana alone {}, with an open step {}, with too much {}", met[0], met[1], met[2], met[3]);
         return eprintln!("{bad}");
     }
     for k in KNOWN {

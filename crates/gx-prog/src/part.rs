@@ -280,7 +280,7 @@ parts! {
     INSTANT_ONLY = 9: Nothing Nobody 0, Stays, 0;
     REQUIRES_CONTROL = 10: Test Nobody FIELD, Stays, 0;
     LIFE_IDENTITY = 11: Life Nobody 0, Stays, 0;
-    SACRIFICE_OTHER_POWER = 12: Give Pick FIELD, Sacrificed, OTHER | POWER | KEEPS_X | UNASKED;
+    SACRIFICE_OTHER_POWER = 12: Give Pick FIELD, Sacrificed, OTHER | POWER | KEEPS_X;
     TAP_UNTAPPED = 13: Tap Pick FIELD, Stays, 0;
     TAP_POWER = 14: Tap Sum FIELD, Stays, OTHER | CREW;
     REDUCE_EACH = 15: Nothing Nobody FIELD, Stays, 0;
@@ -292,11 +292,11 @@ parts! {
     FLEX_PIP = 21: Mana Nobody 0, Stays, 0;
     X_MANA = 22: Mana Nobody 0, Stays, KEEPS_X;
     DISCARD_RANDOM = 23: Give Random HAND, Discarded, 0, as DISCARD;
-    SACRIFICE_POWER = 24: Give Pick FIELD, Sacrificed, POWER | KEEPS_X | UNASKED;
-    SACRIFICE_TOUGHNESS = 25: Give Pick FIELD, Sacrificed, TOUGHNESS | KEEPS_X | UNASKED;
+    SACRIFICE_POWER = 24: Give Pick FIELD, Sacrificed, POWER | KEEPS_X;
+    SACRIFICE_TOUGHNESS = 25: Give Pick FIELD, Sacrificed, TOUGHNESS | KEEPS_X;
     SACRIFICE_OTHER_TOUGHNESS = 26: Give Pick FIELD, Sacrificed,
-        OTHER | TOUGHNESS | KEEPS_X | UNASKED;
-    SACRIFICE_MANA_VALUE = 27: Give Pick FIELD, Sacrificed, MANA_VALUE | KEEPS_X | UNASKED;
+        OTHER | TOUGHNESS | KEEPS_X;
+    SACRIFICE_MANA_VALUE = 27: Give Pick FIELD, Sacrificed, MANA_VALUE | KEEPS_X;
     MOVE_SELF = 28: Give Source FIELD, Hand, 0;
     MOVE_SELF_EXILE = 29: Give Source FIELD, Exile, 0;
     EXILE_FROM_GRAVEYARD = 30: Give Pick YARD, Exile, 0;
@@ -306,7 +306,7 @@ parts! {
     LIFE_HALF = 34: Life Nobody 0, Stays, 0;
     ONCE_EVER = 35: Mark Nobody 0, Stays, 0;
     SACRIFICE_OTHER_MANA_VALUE = 36: Give Pick FIELD, Sacrificed,
-        OTHER | MANA_VALUE | KEEPS_X | UNASKED;
+        OTHER | MANA_VALUE | KEEPS_X;
     RETURN_FROM_GRAVEYARD = 37: Give Pick YARD, Hand, UNASKED;
     EXILE_FROM_HAND = 38: Give Pick HAND, Exile, 0;
     REDUCE_IF = 39: Nothing Nobody FIELD, Stays, 0;
@@ -321,7 +321,7 @@ parts! {
     SACRIFICE_X = 48: Give PickX FIELD, Sacrificed, KEEPS_X, as SACRIFICE;
     COLLECT_EVIDENCE = 49: Give Sum YARD, Exile, 0;
     BLIGHT = 50: Put Pick FIELD, Stays, ONE;
-    FORAGE = 51: Give Pick FIELD | YARD, Forage, UNASKED;
+    FORAGE = 51: Give Pick FIELD | YARD, Forage, 0;
     EXERT_SELF = 52: Exert Source FIELD, Stays, 0;
     REMOVE_COUNTERS_FROM = 53: Take Pick FIELD, Stays, ONE;
     MAX_PER_TURN = 54: Mark Nobody FIELD, Stays, 0;

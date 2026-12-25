@@ -1,0 +1,430 @@
+//! `gx-core::control::activate::rows::held`: the packed steps of a payment held against the same steps
+//! made by the rules code (debug builds, for tests; `gx_state::mutant::trial`).
+//!
+//! At a board every closed row that [`Seat::can`] allows is made by a trial, its picks and types
+//! answered from the lists the rules code gives. Then the board there is read once more and has to be
+//! the one [`Seat::make`] says: the same objects in the same zones, tapped or not, the same life,
+//! energy and mana, and the same rows usable with the same picks. A second row follows the first
+//! where it can. What a row does not allow, open or closed, the rules code must not allow either.
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
+
+use gx_state::event::mana as unit;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::mutant::trial::{self as switch, Apart, held as count};
+use gx_state::rng::ChanceSource;
+
+use super::super::super::FrameKind;
+use super::super::super::real::{Step, Went, trial};
+use super::super::{Ctx, GameStore, StepError};
+use super::{Built, build};
+use crate::legal::{self, Sink};
+use crate::mana;
+use crate::payment::step::bit;
+use crate::payment::table::{Fee, Row, Seat, Set, State, Yield, flag, how};
+
+/// Answers one step is given at most.
+const ASKS: usize = 16;
+/// Entries of a list that are read.
+const LIST: usize = 64;
+/// The code of slot 0 in a list of objects.
+const FIRST: u32 = 16;
+
+/// Counts, for a test that asks for it, one payment question of `seat` and whether a step that the
+/// rules code would have to make can be used in it.
+pub(in crate::control) fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    if !switch::counting(None) {
+        return Ok(());
+    }
+    let mut b = Built::NONE;
+    build(cx, seat, false, &mut b)?;
+    count(switch::QUESTIONS);
+    let of = |r: &Row| !b.t.can(r, &b.s) || !b.t.open(r, b.t.can_pick(r, &b.s));
+    if b.t.full != 0 {
+        count(switch::FULL);
+    } else if b.t.rows().iter().all(|r| !b.t.can(r, &b.s)) {
+        count(switch::PLAIN);
+    } else if !b.t.rows().iter().all(of) {
+        count(switch::OPEN);
+    }
+    Ok(())
+}
+
+/// One step as it was made.
+#[derive(Clone, Copy)]
+struct Made {
+    slot: u16,
+    ability: u8,
+    says: [u32; ASKS],
+    n: usize,
+}
+
+/// What a trial of one more step came to.
+enum Came {
+    /// It was made, and the board is as the records say.
+    Same([u32; unit::CELLS]),
+    /// It was not made.
+    Not,
+    /// It asks, for a pick of its cost or for something else, and these are the first entries of the
+    /// list.
+    Asks(bool, [u32; LIST], usize),
+    /// The board is another.
+    Other(&'static str, u32, u32),
+}
+
+/// Holds the rows of `seat` against the rules code at the board as it is. `turn` picks the first of
+/// the pairs that are made. `inside` a payment the rules code lists less than the rows allow: what
+/// that payment still needs is not theirs to know, but the search's (`crate::payment::table::Own`).
+pub fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, inside): (u8, bool),
+    turn: u32,
+) -> Result<(), StepError> {
+    let was = switch::arm(false);
+    let mut b = Built::NONE;
+    let r = build(cx, seat, true, &mut b).and_then(|()| each(cx, (seat, inside), turn, &b));
+    switch::arm(was);
+    r
+}
+
+fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    who: (u8, bool),
+    turn: u32,
+    b: &Built,
+) -> Result<(), StepError> {
+    count(switch::BOARDS);
+    if b.t.full != 0 {
+        count(switch::FULL);
+        return Ok(());
+    }
+    let first = turn as usize % usize::from(b.t.rows).max(1);
+    for (i, r) in b.t.rows().iter().enumerate() {
+        let Some((made, picks, pool)) = one(cx, who, (b, &b.s), r, None)? else {
+            continue;
+        };
+        if i != first {
+            continue;
+        }
+        let mut s = b.s;
+        b.t.make(r, picks, &mut s);
+        s.pool = pool;
+        for next in b.t.rows() {
+            if one(cx, who, (b, &s), next, Some(&made))?.is_some() {
+                count(switch::PAIRS);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Makes row `r` at the position `s` of the table `b`, after `before` if there is one, and holds the
+/// board there against the records: the step, what it picked and the pool then.
+fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, inside): (u8, bool),
+    (b, s): (&Built, &State),
+    r: &Row,
+    before: Option<&Made>,
+) -> Result<Option<(Made, Set, [u32; unit::CELLS])>, StepError> {
+    let slot = b.t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
+    let mut made = Made {
+        slot,
+        ability: r.ability,
+        says: [0; ASKS],
+        n: 0,
+    };
+    let can = b.t.can(r, s);
+    let mut picks: Set = 0;
+    for n in 0..=ASKS {
+        made.n = n;
+        let open = b.t.open(r, picks);
+        let came = trying(cx, seat, (b, s), r, (before, &made, picks), can && !open)?;
+        let apart = |what, a, b| {
+            switch::apart(Apart {
+                what,
+                step: (slot, r.ability),
+                before: before.map(|m| (m.slot, m.ability)),
+                a,
+                b,
+            });
+        };
+        match came {
+            Came::Same(pool) if can && !open => {
+                count(switch::CLOSED);
+                return Ok(Some((made, picks, pool)));
+            }
+            Came::Same(_) if can => {
+                count(switch::OPEN);
+                return Ok(None);
+            }
+            Came::Same(_) => {
+                apart("made, though no row allows it", 0, 0);
+                return Ok(None);
+            }
+            Came::Other(what, x, y) => {
+                apart(what, x, y);
+                return Ok(None);
+            }
+            Came::Not if poor(&b.t, r, s) => {
+                count(switch::SHORT);
+                return Ok(None);
+            }
+            Came::Not if !can => {
+                count(switch::CANNOT);
+                return Ok(None);
+            }
+            Came::Not if inside => {
+                count(switch::KEPT);
+                return Ok(None);
+            }
+            Came::Not if open => {
+                count(switch::OPEN);
+                return Ok(None);
+            }
+            Came::Not => {
+                apart("not made, though a row allows it", 0, 0);
+                return Ok(None);
+            }
+            Came::Asks(cost, list, len) => {
+                let list = list.get(..len.min(LIST)).unwrap_or(&[]);
+                let picking = cost && r.pick != 0;
+                if picking && can && !open {
+                    let left = b.t.can_pick(r, s) & !picks;
+                    let real = objects(&b.t, list);
+                    let fewer = inside && real.is_some_and(|x| x & !left == 0);
+                    if real != Some(left) && !fewer || len > LIST {
+                        apart("another list of picks", left, real.unwrap_or(0));
+                        return Ok(None);
+                    }
+                    if real != Some(left) {
+                        count(switch::KEPT);
+                    }
+                }
+                let at = (usize::from(slot) + n).checked_rem(list.len());
+                let (Some(&code), Some(to)) = (at.and_then(|i| list.get(i)), made.says.get_mut(n))
+                else {
+                    return Ok(None);
+                };
+                *to = code;
+                if picking {
+                    picks |= objects(&b.t, &[code]).unwrap_or(0);
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Whether the pool at `s` does not pay the mana that `r` costs: a trial has no other.
+fn poor(t: &Seat, r: &Row, s: &State) -> bool {
+    let pays = |f: &Fee| mana::pays(&mana::Supply::of(s.pool), &f.pips, 0);
+    !t.costs(r).is_none_or(pays)
+}
+
+/// The objects that `list` names; `None` where one is not in the table.
+fn objects(t: &Seat, list: &[u32]) -> Option<Set> {
+    let mut set = 0;
+    for &code in list {
+        let slot = u16::try_from(legal::arg_of(code).checked_sub(FIRST)?).ok()?;
+        let n = usize::from(t.objs);
+        set |= bit(t.slots.iter().take(n).position(|&s| s == slot)? as u8);
+    }
+    Some(set)
+}
+
+/// One trial of the step `made`, after `before`; with `holds` the board then is held against the
+/// records.
+fn trying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (b, s): (&Built, &State),
+    r: &Row,
+    (before, made, picks): (Option<&Made>, &Made, Set),
+    holds: bool,
+) -> Result<Came, StepError> {
+    let lead = before.unwrap_or(made);
+    let path = [lead, made].map(|m| Step {
+        slot: m.slot,
+        ability: m.ability,
+        says: m.says.get(..m.n).unwrap_or(&[]),
+    });
+    let path = path.get(usize::from(before.is_none())..).unwrap_or(&[]);
+    trial(cx, seat, path, |cx, went| match went {
+        Went::Done if holds => {
+            let mut then = *s;
+            b.t.make(r, picks, &mut then);
+            same(cx, seat, (b, r), (&s.pool, &then))
+        }
+        Went::Done => Ok(Came::Same([0; unit::CELLS])),
+        Went::Asks(ask) => {
+            let mut buf = [0u32; LIST];
+            let mut sink = Sink::head(&mut buf);
+            let top = cx.top().ok_or(StepError::NoGame)?;
+            // Several objects of one part are asked for by a frame of their own.
+            let of = (top.kind == FrameKind::Choose).then(|| cx.frame(top.below));
+            let of = of.unwrap_or(Some(top));
+            let cost = of.is_some_and(|f| {
+                f.kind == FrameKind::Activate && f.pc == super::super::stage::COSTS
+            });
+            legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
+            let n = sink.count() as usize;
+            Ok(Came::Asks(cost, buf, n))
+        }
+        _ => Ok(Came::Not),
+    })?
+}
+
+/// Holds the board as it is against `then`, the position after row `r`; `pool` is the mana before it.
+fn same<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (b, r): (&Built, &Row),
+    (pool, then): (&[u32; unit::CELLS], &State),
+) -> Result<Came, StepError> {
+    let mut now = Built::NONE;
+    build(cx, seat, true, &mut now)?;
+    let real = objects_now(cx, seat, &b.t);
+    // A token there is in no list, and gone before anybody can act (CR 111.7).
+    let cards = b.t.card;
+    let pairs = [
+        ("other objects on the battlefield", then.field, real.field),
+        ("another hand", then.hand & cards, real.hand & cards),
+        ("another graveyard", then.yard & cards, real.yard & cards),
+        ("other objects tapped", then.tapped, real.tapped),
+        ("another energy", then.energy.into(), now.s.energy.into()),
+        ("another life", then.life as u32, now.s.life as u32),
+    ];
+    for (what, a, b) in pairs {
+        if a != b {
+            return Ok(Came::Other(what, a, b));
+        }
+    }
+    if let Some((a, z)) = other_mana(&b.t, r, pool, &now.s.pool) {
+        return Ok(Came::Other("other mana", a, z));
+    }
+    if now.t.full != 0 {
+        count(switch::FULL);
+        return Ok(Came::Same(now.s.pool));
+    }
+    if let Some(x) = lacks((&b.t, then), (&now.t, &now.s), false) {
+        return Ok(Came::Other("a row is not there", x, 0));
+    }
+    if let Some(x) = lacks((&now.t, &now.s), (&b.t, then), true) {
+        return Ok(Came::Other("a row too many is there", x, 0));
+    }
+    Ok(Came::Same(now.s.pool))
+}
+
+/// Where the objects of `t` are now.
+fn objects_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    t: &Seat,
+) -> State {
+    use gx_state::zone::{self, status};
+    let (r, p, mut s) = (cx.g.regions(), usize::from(seat), State::default());
+    for (i, &slot) in t.slots.iter().enumerate().take(usize::from(t.objs)) {
+        let Some(o) = r.slots.get(usize::from(slot)) else {
+            continue;
+        };
+        let on = |x: bool| if x { bit(i as u8) } else { 0 };
+        s.field |= on(o.zone == zone::battlefield(r.n));
+        s.hand |= on(o.zone == zone::hand(p));
+        s.yard |= on(o.zone == zone::graveyard(p));
+        s.tapped |= on(o.zone == zone::battlefield(r.n) && o.status & status::TAPPED != 0);
+    }
+    s
+}
+
+/// How the pool went from `was` to `is`, where row `r` of `t` does not say so.
+fn other_mana(
+    t: &Seat,
+    r: &Row,
+    was: &[u32; unit::CELLS],
+    is: &[u32; unit::CELLS],
+) -> Option<(u32, u32)> {
+    let sum = |p: &[u32]| p.iter().map(|&c| u32::from(unit::count(c))).sum::<u32>();
+    let y = t.adds(r).copied().unwrap_or_default();
+    let fee = t
+        .costs(r)
+        .map_or(0, |f| f.pips.iter().map(|&n| u32::from(n)).sum());
+    let adds = sum(&y.words) + u32::from(y.n);
+    let (a, z) = (sum(was) + adds, sum(is) + fee);
+    if a != z {
+        return Some((a, z));
+    }
+    if fee != 0 {
+        return None;
+    }
+    // What is there more than before, the fixed units taken off.
+    let mut more = *is;
+    for &w in was.iter().chain(&y.words) {
+        let c = more
+            .iter_mut()
+            .find(|c| unit::count(**c) != 0 && unit::key_of(**c) == unit::key_of(w));
+        match c {
+            _ if unit::count(w) == 0 => {}
+            Some(c) if unit::count(*c) >= unit::count(w) => *c -= u32::from(unit::count(w)) << 16,
+            _ => return Some((w, 0)),
+        }
+    }
+    let kinds = || more.iter().filter(|&&c| unit::count(c) != 0);
+    let fits = |c: &u32| {
+        let k = unit::key_of(*c);
+        unit::key(unit::class(k), 0, unit::attr(k)) == y.key
+            && mana::type_mask(k) & y.mask & !how::BITS != 0
+    };
+    let as_said = match y.mask & how::BITS {
+        how::SAME => kinds().count() <= 1,
+        how::DIFFERENT => kinds().all(|&c| unit::count(c) == 1),
+        _ => true,
+    };
+    let bad = kinds().find(|&c| !fits(c) || !as_said)?;
+    Some((*bad, u32::from(y.key) | u32::from(y.mask) << 16))
+}
+
+/// A closed row that can be used in the first and has no equal in the second: its slot and ability.
+/// With `open` an open row of the second for the same ability is one.
+fn lacks((t, s): (&Seat, &State), (u, v): (&Seat, &State), open: bool) -> Option<u32> {
+    let slot = |t: &Seat, o: u8| t.slots.get(usize::from(o)).copied().unwrap_or(0);
+    let named = |t: &Seat, set: Set| {
+        let mut all = [0u32; super::super::SLOT_WORDS];
+        for i in 0..t.objs {
+            if set & bit(i) != 0 {
+                super::super::super::question::hand::mark(&mut all, slot(t, i));
+            }
+        }
+        all
+    };
+    let left = |r: &Row, s: &State| {
+        let i = usize::from(r.cell).checked_sub(1);
+        i.map_or(0, |i| s.left.get(i).copied().unwrap_or(0))
+    };
+    let alike = |r: &Row, q: &Row| {
+        slot(t, r.obj) == slot(u, q.obj)
+            && (r.ability, r.n, r.life, r.uses, r.flags)
+                == (q.ability, q.n, q.life, q.uses, q.flags)
+            && t.adds(r).copied().unwrap_or(Yield::default())
+                == u.adds(q).copied().unwrap_or(Yield::default())
+            && t.costs(r).copied() == u.costs(q).copied()
+            && left(r, s) == left(q, v)
+            && named(t, t.can_pick(r, s)) == named(u, u.can_pick(q, v))
+    };
+    let mut rows = t
+        .rows()
+        .iter()
+        .filter(|r| !r.has(flag::OPEN) && t.can(r, s));
+    let left_open = |r: &Row, q: &Row| {
+        open && q.has(flag::OPEN) && q.ability == r.ability && slot(t, r.obj) == slot(u, q.obj)
+    };
+    let lost = rows.find(|r| {
+        !u.rows()
+            .iter()
+            .any(|q| left_open(r, q) || u.can(q, v) && alike(r, q))
+    })?;
+    Some(u32::from(slot(t, lost.obj)) << 8 | u32::from(lost.ability))
+}

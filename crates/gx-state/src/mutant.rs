@@ -398,6 +398,9 @@ pub mod trial {
             pub(super) static ON: Cell<bool> = const { Cell::new(false) };
             pub(super) static SEEN: Cell<[u64; COUNTS]> = const { Cell::new([0; COUNTS]) };
             pub(super) static WRONG: Cell<Option<super::Wrong>> = const { Cell::new(None) };
+            pub(super) static HELD: Cell<[u64; COUNTS]> = const { Cell::new([0; COUNTS]) };
+            pub(super) static COUNTING: Cell<bool> = const { Cell::new(false) };
+            pub(super) static APART: Cell<Option<super::Apart>> = const { Cell::new(None) };
         }
     }
 
@@ -473,6 +476,108 @@ pub mod trial {
         #[cfg(not(debug_assertions))]
         {
             let _ = place;
+        }
+    }
+
+    /// Places of [`held`]: boards whose packed rows were held against the rules code.
+    pub const BOARDS: usize = 0;
+    /// Boards with too much for a table.
+    pub const FULL: usize = 1;
+    /// Closed steps made both ways, the same.
+    pub const CLOSED: usize = 2;
+    /// Second closed steps among them.
+    pub const PAIRS: usize = 3;
+    /// Open steps.
+    pub const OPEN: usize = 4;
+    /// Steps whose mana cost the pool does not pay.
+    pub const SHORT: usize = 5;
+    /// Steps that neither allows.
+    pub const CANNOT: usize = 6;
+    /// Steps and picks that a payment around them keeps from being made.
+    pub const KEPT: usize = 7;
+    /// Payment questions counted ([`counting`]).
+    pub const QUESTIONS: usize = 8;
+    /// Those in which nothing but plain mana can be used.
+    pub const PLAIN: usize = 9;
+
+    /// Whether payment questions are counted on this thread; `set` says so first.
+    pub fn counting(set: Option<bool>) -> bool {
+        #[cfg(debug_assertions)]
+        {
+            if let Some(on) = set {
+                live::COUNTING.set(on);
+            }
+            live::COUNTING.get()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = set;
+            false
+        }
+    }
+
+    /// Counts one more packed step at `place`.
+    pub fn held(place: usize) {
+        #[cfg(debug_assertions)]
+        {
+            let mut seen = live::HELD.get();
+            if let Some(n) = seen.get_mut(place) {
+                *n += 1;
+                live::HELD.set(seen);
+            }
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = place;
+        }
+    }
+
+    /// The counts of [`held`] since the last call.
+    pub fn take_held() -> [u64; COUNTS] {
+        #[cfg(debug_assertions)]
+        {
+            live::HELD.replace([0; COUNTS])
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            [0; COUNTS]
+        }
+    }
+
+    /// A packed step and the rules code that came apart.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct Apart {
+        /// In what.
+        pub what: &'static str,
+        /// The slot and the ability.
+        pub step: (u16, u8),
+        /// Those of the step made before it.
+        pub before: Option<(u16, u8)>,
+        /// What the records say.
+        pub a: u32,
+        /// What is there.
+        pub b: u32,
+    }
+
+    /// Keeps `x`, the first since the last [`take_apart`].
+    pub fn apart(x: Apart) {
+        #[cfg(debug_assertions)]
+        if live::APART.get().is_none() {
+            live::APART.set(Some(x));
+        }
+        #[cfg(not(debug_assertions))]
+        let _ = x;
+    }
+
+    /// Takes it.
+    pub fn take_apart() -> Option<Apart> {
+        #[cfg(debug_assertions)]
+        {
+            live::APART.take()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            None
         }
     }
 

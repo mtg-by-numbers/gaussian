@@ -113,6 +113,7 @@ files! {
     template_token_sac = "template_token_sac.rs",
     template_token_zone = "template_token_zone.rs",
     template_tokens_fly = "template_tokens_fly.rs",
+    packed = "packed.rs",
     trials = "trials.rs",
     trig_faces = "trig_faces.rs",
     trigger_round_mutant = "trigger_round_mutant.rs",
