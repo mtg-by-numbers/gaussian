@@ -59,11 +59,35 @@ pub(in super::super) fn spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     ab.costs.len() > 1 && removes_self(ab) && !taps_first(cx, (seat, slot), ab)
 }
 
-/// Whether `ab` can tap its source for "tap an untapped creature" and give it up after that (CR
-/// 601.2h, 602.2b). The parts are paid in the order they are written in, so the tap has to come
-/// first. Only where `seat` has nothing else to tap: then no other cost can want the source, as the
-/// ability needs it untapped. And only where that one tap is all the cost chooses, without `{T}`, and
-/// not for a mana ability, which the potential walks count.
+/// Whether the cost of `ab` could tap its source for "tap an untapped creature" and give it up after
+/// that (CR 601.2h, 602.2b). The parts are paid in the order they are written in, so the tap has to
+/// come first. Only where that one tap is all the cost chooses, without `{T}`, and not for a mana
+/// ability, which the potential walks count.
+#[inline]
+pub(in super::super) fn could_tap_own(ab: &Ability<'_>) -> bool {
+    ab.costs.len() > 1 && !ab.mana && !ab.tap && removes_self(ab) && own_tap(ab).is_some()
+}
+
+/// The part of the cost of `ab`, which gives up its source, that could tap it first
+/// ([`could_tap_own`]).
+#[cold]
+#[inline(never)]
+fn own_tap<'a>(ab: &Ability<'a>) -> Option<&'a Leg> {
+    let picks = |l: &&Leg| super::needs_candidates(l.kind) || super::tap::taps(l.kind);
+    let mut chosen = ab.costs.iter().filter(picks);
+    let (Some(l), None) = (chosen.next(), chosen.next()) else {
+        return None;
+    };
+    let at = |f: &dyn Fn(&Leg) -> bool| ab.costs.iter().position(f);
+    // Engine point (CR 601.2h): wrong, what is given up as "this" is not tapped first.
+    let never = (l.kind, l.n) != (leg::TAP_UNTAPPED, 1)
+        || at(&|x| x.kind == leg::TAP_UNTAPPED) > at(&is_self)
+        || gx_state::mutant::on("own-source-never-tapped-first");
+    (!never).then_some(l)
+}
+
+/// Whether `ab` taps its source first ([`could_tap_own`]) because `seat` has nothing else to tap: then
+/// no other cost can want the source, as the ability needs it untapped.
 #[cold]
 #[inline(never)]
 fn taps_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -71,21 +95,12 @@ fn taps_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (seat, slot): (u8, u16),
     ab: &Ability<'_>,
 ) -> bool {
-    let picks = |l: &&Leg| super::needs_candidates(l.kind) || super::tap::taps(l.kind);
-    let mut chosen = ab.costs.iter().filter(picks);
-    let (Some(l), None) = (chosen.next(), chosen.next()) else {
-        return false;
-    };
-    let at = |f: &dyn Fn(&Leg) -> bool| ab.costs.iter().position(f);
-    // Engine point (CR 601.2h): wrong, what is given up as "this" is not tapped first.
-    if (l.kind, l.n) != (leg::TAP_UNTAPPED, 1)
-        || ab.tap
-        || ab.mana
-        || at(&|x| x.kind == leg::TAP_UNTAPPED) > at(&is_self)
-        || gx_state::mutant::on("own-source-never-tapped-first")
-    {
+    if !could_tap_own(ab) {
         return false;
     }
+    let Some(l) = own_tap(ab) else {
+        return false;
+    };
     let mut other = cx.pull(ViewId::Chars).is_err();
     super::each_unordered(cx, l, (seat, slot, true, None, None), |_| {
         other = true;

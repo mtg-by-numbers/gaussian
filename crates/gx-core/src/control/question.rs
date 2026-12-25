@@ -43,8 +43,8 @@ pub(super) mod reach;
 pub(super) mod steady;
 pub(super) mod twice;
 mod used;
-pub(super) use listed::pays_mana;
 pub use listed::play;
+pub(super) use listed::{pays_mana, taps_own};
 #[cfg(test)]
 mod tests;
 
@@ -211,6 +211,9 @@ pub struct Asked {
     pub(super) vague: bool,
     /// Asked before any mana ability is under way: nothing else is still to happen.
     fresh: bool,
+    /// Whether the play's own cost could tap its source, which it gives up after that, and the question
+    /// taps another for it ([`beside`]); set before the cost is read, it is that other question.
+    pub(super) beside: bool,
     /// What is played may still be a card in the hand, which it leaves before anything is paid (CR
     /// 601.2a).
     pub(super) in_hand: bool,
@@ -361,6 +364,7 @@ impl Asked {
             moves: false,
             vague: false,
             fresh: false,
+            beside: false,
             in_hand: true,
             more: false,
             yards: [0; YARDS],
@@ -841,7 +845,19 @@ pub(super) fn window_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     to_come: &[Yield],
     hand: Option<&Hand>,
 ) -> Result<Asked, Skip> {
+    window_as(cx, f, to_come, hand, false)
+}
+
+/// [`window_with`]; `mine`: the play's own cost taps its source where it could ([`beside`]).
+fn window_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    to_come: &[Yield],
+    hand: Option<&Hand>,
+    mine: bool,
+) -> Result<Asked, Skip> {
     let mut a = Asked::new();
+    a.beside = mine;
     a.moves = hand.is_some_and(|h| h.moves);
     a.fresh = hand.is_none() && !under_way(cx, f);
     a.in_hand = false;
@@ -860,7 +876,26 @@ pub(super) fn window_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let mana = mana.as_ref().map(|(slot, ab)| (*slot, ab));
     finish_of(cx, seat, (hand, mana), &mut a)?;
     activate::question::yard::behind(cx, seat, mana, &mut a)?;
+    if a.beside && !mine && beside(&a) {
+        return window_as(cx, f, to_come, hand, true);
+    }
     Ok(a)
+}
+
+/// Whether the source of an ability has to be tapped for "tap an untapped creature" in its cost before
+/// that cost gives it up, though there is another creature: `a`, which taps another, surely cannot be
+/// paid (CR 601.2h, 602.2b). Where it can be, or that is not known, another is tapped. No other cost
+/// taps that source ([`Asked::kept`]), so a payment that needs it to is none.
+#[cold]
+#[inline(never)]
+fn beside(a: &Asked) -> bool {
+    // Engine point (CR 601.2h): wrong, the source is tapped for it only where it is alone.
+    if gx_state::mutant::on("own-source-tapped-only-alone") {
+        return false;
+    }
+    let mut kept = (*a).as_asked();
+    kept.left = a.left;
+    kept.says(&Change::default()) == Answer::No
 }
 
 /// Whether something but a question to the player stands above frame `f`: a mana ability, whose

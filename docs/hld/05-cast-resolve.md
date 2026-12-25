@@ -955,9 +955,12 @@ the rules never take by themselves.
 
 **A source that the cost taps and then gives up.** The parts of a cost are paid in the order they
 are written in, so "tap an untapped creature, sacrifice this" can be paid with the source alone (CR
-601.2h, 602.2b; `costs::spent`). The engine takes the source only where its player has nothing else to
+601.2h, 602.2b; `costs::spent`). The engine takes the source where its player has nothing else to
 tap for that part; then the ability needs it untapped, and no mana ability may use it. Beside another
-creature, with `{T}`, for more than one tap, or in a mana ability, the source stays out of the tap.
+creature it does so only where the judge is sure that the payment cannot be made with that one tapped,
+since it has to make the mana (`question::beside`): the ability is listed on the judge's sure yes, and
+each question of its window is asked that way. The counting walks never read it so. With `{T}`, for
+more than one tap, or in a mana ability, the source stays out of the tap.
 
 **What the cost taps is not mana too.** The count leaves out a source that the tap leg cannot do
 without. It does not see two creatures that it can each do without and that make the mana
