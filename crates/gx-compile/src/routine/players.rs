@@ -394,6 +394,11 @@ fn bind_library(l: &Library, k: u8, r: u8) -> Library {
             pair: pair.clone(),
             into: *into,
         },
+        Library::SearchZones(z) => {
+            let mut z = z.clone();
+            (z.searcher, z.owner) = (player(&z.searcher, k, r), player(&z.owner, k, r));
+            Library::SearchZones(z)
+        }
         Library::Shuffle(p) => Library::Shuffle(set(p, k, r)),
         Library::Put {
             from,

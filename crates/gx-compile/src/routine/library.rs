@@ -5,6 +5,7 @@
 //! | `Search { max, exact, filter }` | `LOAD rK, #max \| min << 8`; `SEARCH rK, #filter, ctx.controller` | 701.23 |
 //! | `SearchUpTo { max, .. }` | the amount of `max` (read now, before the search); `MAX rK, <amount>, #0` where the number can be below 0; `MIN rK, <amount>, #254`; `SEARCH rK, #filter, ctx.controller` (the minimum is 0; an X of 0 poses no choice, and a `Shuffle` after it still runs) | 107.3, 701.23a, 701.24a |
 //! | `SearchPair { pair, .. }` | [`pair`]: `LOAD rK, #n`; `SET_OP s<n>, s<n>, #0`; `SEARCH rK, #head, ctx.controller` (header word, `n` filter rows) | 701.23b |
+//! | `SearchZones` | [`zones`]: `CHOOSE_MAY` about the library when the text says "and/or", then `SEARCH` with a header word that names the zones | 701.23a, 701.23b |
 //! | `Shuffle(players)` | `SHUFFLE p` per player | 701.24a |
 //! | `Put { Selected, Battlefield, tapped }` | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; `PUT_ONTO_BATTLEFIELD r, ctx.controller, #tapped`; `NEXT`; `BATCH_CLOSE` | 400.6, 614.1d |
 //! | `Put { Selected, .. }` of a one-card search that a later `Moved(k)` reads | the put as below, then `LOAD rN, #0` (before it) and, after it, `TEST rY, #zone, rN`; `JUMP_IF rY`; `LOAD rN, #0`: `rN` holds the card as the object it became, or 0 when none was found or it did not reach the zone the put names (`put_read`; the register a draw's drawn card uses) | 400.7, 608.2c, 614.1 |
@@ -39,6 +40,7 @@ pub(in crate::routine) mod look;
 mod pair;
 mod pile_set;
 mod piles;
+mod zones;
 
 use super::cast_permit::permit;
 use super::{
@@ -50,6 +52,8 @@ use gx_ir::effect::Destination;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
+use look::looked;
+pub(super) use zones::library_searched;
 
 /// Whether the routine so far holds a search: a `SEARCH` that is not a
 /// look's choice (`look`).
@@ -156,6 +160,7 @@ fn search(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal
         t.lines.push(format!("SEARCH r{k}, {f}, {who}"));
     }
     t.found_live = true;
+    t.library_asked = Some(None);
     Ok(())
 }
 
@@ -225,6 +230,7 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
     match x {
         Library::Search { .. } | Library::SearchUpTo { .. } => search(x, c, t)?,
         Library::SearchPair { .. } => pair::search(x, c, t)?,
+        Library::SearchZones(z) => zones::search(z, c, t)?,
         Library::Shuffle(p) => shuffle(p, c, t)?,
         Library::Put {
             from: Chosen::Selected(0),

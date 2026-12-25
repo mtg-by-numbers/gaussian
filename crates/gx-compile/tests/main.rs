@@ -380,6 +380,7 @@ files! {
     search_any_number = "search_any_number.rs",
     search_in_body = "search_in_body.rs",
     search_up_to = "search_up_to.rs",
+    search_zones = "search_zones.rs",
     seat_guards = "seat_guards.rs",
     shared_name = "shared_name.rs",
     shares_name = "shares_name.rs",

@@ -1,0 +1,60 @@
+# A real creature (Oracle id 60043b87-6008-4cfa-9d8f-6ee6e3f70766) searches library and/or graveyard for a
+# cheap artifact card. A commander in the graveyard is found when the library is left out, while a commander
+# sitting in the command zone is not in any searched zone.
+scenario a-commander-in-a-graveyard-is-found-while-command-zone-is-unsearched
+cites 701.24a 903.9b
+source cr-rule 701.24a
+seats 4
+format commander
+tag decision oracle commander
+def "Stand-in Seeker" oracle 60043b87-6008-4cfa-9d8f-6ee6e3f70766
+def "Stand-in Leader" oracle 010630c6-5d7b-43e0-90a9-3e3cef9a4e6b
+def "Brass Idol" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+
+[setup]
+tape shuffle p1 4 3 2 1
+commander p1 "Stand-in Leader" graveyard as @cmd
+commander p2 "Stand-in Leader" as @othercmd
+card p1 hand "Stand-in Seeker" as @seeker
+card p1 graveyard "Brass Idol" as @idol
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {3}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seeker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+decision p1 choose
+offered choose @idol
+not-offered choose @othercmd
+not-offered choose done
+
+[actions]
+p1 choose @cmd
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 32768
+
+[expect]
+decision p1 priority main1
+zone @cmd hand
+zone @othercmd command
+events Shuffle 0
+events Reveal 1

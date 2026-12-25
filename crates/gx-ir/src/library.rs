@@ -176,6 +176,41 @@ pub struct SeparateSet {
     pub other: Option<PileFate>,
 }
 
+// SIGN: #7300, appended
+/// `searcher` searches `owner`'s zones, all named ones together, for up to `max` cards passing
+/// the filter, or for up to one card of each of several filters (CR 701.23a, 701.23b). The found
+/// cards go to result register `into`, as for [`Library::Search`].
+///
+/// With `asked` the text says "and/or": the searcher says first whether they search the library,
+/// and the other zones are searched when they do not. A no looks at nothing in the library and
+/// offers nothing of it. `Cond::LibrarySearched` reads the answer (CR 701.24a, 608.2c).
+///
+/// A card in the library or the hand may be left there (CR 701.23b); a match in a graveyard is
+/// public (CR 400.2) and is found: the search ends without a find only if a hidden zone could
+/// have been searched alone, or no graveyard card passes.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SearchZones {
+    /// Who searches and chooses.
+    pub searcher: PlayerRef,
+    /// Whose zones.
+    pub owner: PlayerRef,
+    /// The searcher chooses whether the library is searched; else it is.
+    pub asked: bool,
+    /// The graveyard is searched too.
+    pub graveyard: bool,
+    /// The hand is searched too.
+    pub hand: bool,
+    /// What a found card must be: one filter for up to `max` cards, or two to five filters for
+    /// up to one card of each.
+    pub filters: Vec<Filter>,
+    /// The most cards found with one filter; 255 is any number.
+    pub max: u8,
+    /// "All cards": every match in the graveyard is found, whatever else is (CR 701.23b, 400.2).
+    pub every: bool,
+    /// The result register the found cards are kept in.
+    pub into: u8,
+}
+
 /// One library instruction (CR 701.23, 701.24, 701.22, 701.25).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Library {
@@ -586,4 +621,7 @@ pub enum Library {
         /// Whose hand, and who reveals.
         player: PlayerRef,
     },
+    // SIGN: #7300, appended
+    /// One search of several zones of a player (CR 701.23a): see [`SearchZones`].
+    SearchZones(Box<SearchZones>),
 }

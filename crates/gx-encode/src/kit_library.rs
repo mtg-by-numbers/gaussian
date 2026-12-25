@@ -17,17 +17,26 @@ use crate::view::{Named, Operand};
 
 /// A library pick as the searcher knows it, read from the slots directly:
 /// the card in the slot and its place among the known copies of that card
-/// in that zone, else `Unlisted`; `None` for a code that is no choice.
+/// in that zone, else `Unlisted`; `None` for a code that is no choice and for a
+/// card the viewer lists (a graveyard's, or one of their own hand).
 pub(crate) fn named<G: EmitStore + ?Sized>(g: &mut G, c: u32, viewer: u8) -> Option<Named> {
     let Action::Choose { n } = operand::decode(c) else {
         return None;
     };
     let r = g.regions();
     let nn = r.n;
+    let listed = |s: &Slot| {
+        s.zone == zone::hand(usize::from(viewer)) || zone::kind(s.zone, nn) == ZoneKind::Graveyard
+    };
     let known = |s: &Slot| seat_view::sees(s, viewer, nn);
     let s = usize::try_from(n).ok().and_then(|i| r.slots.get(i));
+    if s.is_some_and(listed) {
+        return None;
+    }
     Some(match s {
-        Some(s) if zone::kind(s.zone, nn) == ZoneKind::Library && known(s) => {
+        Some(s)
+            if matches!(zone::kind(s.zone, nn), ZoneKind::Library | ZoneKind::Hand) && known(s) =>
+        {
             let nth = r.slots[..n as usize]
                 .iter()
                 .filter(|x| x.zone == s.zone && x.card == s.card && known(x))
