@@ -1,0 +1,36 @@
+# A real creature (Oracle id c0d20e66-deb6-4a20-a2c1-8a79514e3792) adds {G}, and gives its player 1 life
+# if another creature of its type is there. None is, and the mana comes in any case. With one real land
+# (Oracle id b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6) it pays for a real {1}{G} creature (Oracle id
+# 0994d596-0b15-4156-8e94-5b566dcad6cd): the spell is offered, and paid (CR 601.2g, 605.3a, 605.3b).
+scenario a-creature-that-gives-life-beside-another-of-its-type-pays-for-a-real-spell
+cites 601.2g 605.3b
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Brawler" oracle c0d20e66-deb6-4a20-a2c1-8a79514e3792
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Cub" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+life p1 20
+card p1 battlefield "Stand-in Brawler" as @source
+card p1 battlefield "Stand-in Grove" as @land
+card p1 hand "Stand-in Cub" as @h0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+p1 activate @land
+p1 activate @source
+
+[expect]
+zone @h0 stack
+pool p1 0
+life p1 20
