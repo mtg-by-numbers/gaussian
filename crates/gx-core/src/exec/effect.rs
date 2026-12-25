@@ -78,14 +78,10 @@ fn on_battlefield<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<u16> {
 
 impl Exec<'_> {
     /// Indices the open batch's staged `CeAdd` rows already claim: records
-    /// in the low word, locked sets in the high word, as bit masks of the
-    /// first 32 records (enough: a batch holds few effects).
+    /// (the first 64, [`Self::claims`] finds the others) and locked sets, as bit masks.
     fn claimed(&self) -> (u64, u32) {
         let (mut recs, mut sets) = (0u64, 0u32);
-        for ev in self.work.staged.iter().take(self.staged) {
-            if ev.event_kind() != Some(K::CeAdd) {
-                continue;
-            }
+        for ev in self.adds() {
             if let Some(b) = 1u64.checked_shl(ev.c()) {
                 recs |= b;
             }
@@ -98,6 +94,21 @@ impl Exec<'_> {
             }
         }
         (recs, sets)
+    }
+
+    /// Whether the open batch claims record `k`: `recs` ([`Self::claimed`]) holds the first 64, a
+    /// later one is looked up in the staged rows.
+    fn claims(&self, recs: u64, k: usize) -> bool {
+        if k < 64 {
+            return recs & 1 << k != 0;
+        }
+        self.adds().any(|e| e.c() as usize == k)
+    }
+
+    /// The open batch's staged `CeAdd` rows.
+    fn adds(&self) -> impl Iterator<Item = &Event> {
+        let staged = self.work.staged.iter().take(self.staged);
+        staged.filter(|e| e.event_kind() == Some(K::CeAdd))
     }
 
     /// The running routine's id: an explicit routine id (a fused spell's
@@ -540,7 +551,7 @@ impl Exec<'_> {
             written |= 1 << p.layer;
         }
         // A `CeAdd` staged in this batch is stamped after the old record.
-        if !l4 || self.claimed().0 != 0 {
+        if !l4 || self.adds().next().is_some() {
             return Ok(());
         }
         let ending = |k: usize| {
@@ -617,8 +628,7 @@ impl Exec<'_> {
             }
         }
         let r = g.regions();
-        let spare =
-            (0..r.ce.len()).find(|&k| free(r.ce_free, k) && (k >= 64 || recs & 1 << k == 0));
+        let spare = (0..r.ce.len()).find(|&k| free(r.ce_free, k) && !self.claims(recs, k));
         let k = spare.map_or_else(|| self.free_a_record(g, pc), Ok)?;
         let r = g.regions();
         let locked = if set == 0 {
