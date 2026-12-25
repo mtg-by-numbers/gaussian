@@ -143,6 +143,7 @@ files! {
     drawn_follow_up = "drawn_follow_up.rs",
     dredge_lowering = "dredge_lowering.rs",
     dungeon_cards = "dungeon_cards.rs",
+    earlier_reads = "earlier_reads.rs",
     effect_durations = "effect_durations.rs",
     embalm = "embalm.rs",
     emblem = "emblem.rs",

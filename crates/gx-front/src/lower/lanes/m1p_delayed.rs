@@ -519,18 +519,22 @@ fn after_exile(v: &Value) -> Option<i64> {
     (kind(t) == Some("Transition") && after).then(|| args(t).get("result").and_then(Value::int))?
 }
 
-/// Effect index of an earlier `Move` of a `Zone` set onto the battlefield (`created::is_creation`, CR 400.7).
+/// Effect index of an earlier `Move` of a `Zone` set, or of the cards an earlier mill left that pass a
+/// test, onto the battlefield (`created::is_creation`, CR 400.7).
 fn put_bf_index(before: &[Value], r: i64) -> Option<i64> {
     let i = before
         .iter()
         .position(|x| kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r))?;
     let op = args(&before[i]).get("operation").unwrap_or(&Value::Null);
+    let objects = args(op).get("objects").unwrap_or(&Value::Null);
     (kind(op) == Some("Move")
         && args(op).get("destination").and_then(|d| d.get("Battlefield")).is_some()
-        && kind(args(op).get("objects").unwrap_or(&Value::Null)) == Some("Zone"))
+        && (kind(objects) == Some("Zone") || super::m1_earlier::matching(objects)))
     .then_some(())?;
+    let marked = super::m1_earlier::prefix(before, i).ok()?;
+    let upto = marked.as_deref().or(before.get(..=i))?;
     let n = instructions(before.get(..i)?).ok()?.len();
-    (instructions(before.get(..=i)?).ok()?.len() == n + 1).then(|| i64::try_from(n).ok())?
+    (instructions(upto).ok()?.len() == n + 1).then(|| i64::try_from(n).ok())?
 }
 
 /// Rewrites the immediate `CreateDelayedTrigger` `inst` (its arguments `d`) that reads the cards of

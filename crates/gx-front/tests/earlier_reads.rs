@@ -1,0 +1,181 @@
+//! A later instruction that reads what an earlier one of the same body moved
+//! (`lanes::m1_earlier`, CR 608.2c). Real cards, cited by Oracle id. Skips, saying so,
+//! when the release is absent.
+
+gx_alloc::install!();
+
+#[path = "named_faces/mod.rs"]
+mod named_faces;
+
+use gx_front::json::{self, Value};
+use gx_front::lower;
+use gx_front::ogram;
+
+/// The pinned release, or `None` when it is absent.
+fn release() -> Option<ogram::Release> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("earlier_reads: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    Some(ogram::Release::open(&dir).expect("the pinned release checks"))
+}
+
+/// The lowered card `id` as debug text, or its refusal reasons.
+fn read(id: &str) -> Option<Result<String, Vec<String>>> {
+    let (schema, faces) = named_faces::faces(release, include_str!("earlier_reads.rs"))?;
+    let f = faces.iter().find(|f| f.oracle_id == id);
+    let f = f.unwrap_or_else(|| panic!("{id} is in the release"));
+    Some(lower::judge(&schema, f).map(|l| format!("{:?}", l.card)))
+}
+
+/// Each read and the IR it lowers to: the earlier instruction's effect index and the test
+/// of what it moved.
+const READS: &[(&str, &[&str])] = &[
+    // Cards returned to your hand: those you own (CR 108.3).
+    ("2cce7250-f8f9-4c0a-87b1-ba3c5b8ed6b3", &["Count(MovedWhere(0, Owner(You)))"]),
+    // The creature cards of a mill, then what they became (CR 400.7).
+    (
+        "324493fc-a205-4177-aa94-cf4672844c81",
+        &["Set(MovedWhere(1, Type(Creature)))", "on: Objects(Created(2))", "hold: Some(Created(2))"],
+    ),
+    // One of the instant and sorcery cards of a mill, inside a "may".
+    (
+        "8ebf337d-eac0-40de-978c-3a8fc3bbe03c",
+        &["set: MovedWhere(0, AnyOf([Type(Instant), Type(Sorcery)]))"],
+    ),
+    // The exiled top card's own numbers (CR 608.2h), by a word and by the result.
+    (
+        "f39777be-39af-4a97-a70d-824d713bf145",
+        &["power: Expr(Sum(Power, Moved(0)))", "toughness: Expr(Sum(Toughness, Moved(0)))"],
+    ),
+    ("18591d9e-c9f5-4ae8-aee1-8580bc8fa600", &["Expr(Sum(ManaValue, Moved(0)))"]),
+    ("7c5cd912-eddb-47c8-a31b-8ad2af46abd3", &["power: Expr(Sum(ManaValue, Moved(0)))"]),
+    // "Dies this way": in a graveyard (CR 700.4).
+    (
+        "003bf21f-6815-4098-a186-aa15f5947541",
+        &["Compare(Count(MovedWhere(0, Zone(Graveyard))), Ge, Fixed(1))"],
+    ),
+    (
+        "daa86c76-aacb-4244-9639-81f758c634b2",
+        &["Compare(Count(MovedWhere(0, Zone(Graveyard))), Ge, Fixed(1))"],
+    ),
+    // "If a land / an artifact / one you controlled or a token was destroyed this way".
+    (
+        "55281479-9d30-4f3e-afd0-66b0df5de68c",
+        &["Compare(Count(MovedWhere(0, Type(Land))), Ge, Fixed(1))"],
+    ),
+    (
+        "cb19d2f7-0511-4c66-ba4c-f38516920c20",
+        &["Compare(Count(MovedWhere(0, Type(Artifact))), Ge, Fixed(1))"],
+    ),
+    (
+        "b9d51e07-851f-4b7b-bffe-7c1efff0714c",
+        &["Compare(Count(MovedWhere(0, AnyOf([Controller(You), Token]))), Ge, Fixed(1))"],
+    ),
+    // "If a permanent was returned this way", "if it was a token".
+    (
+        "8ecd3743-7c32-41ce-9ac1-c8c855a47302",
+        &["Compare(Count(MovedWhere(0, Any)), Ge, Fixed(1))"],
+    ),
+    (
+        "f17b9356-a329-4f89-b690-afc2eaff4977",
+        &["Compare(Count(MovedWhere(0, Token)), Ge, Fixed(1))"],
+    ),
+    // Lowered, and refused by the compiler: a discard by several players, and a set of
+    // destroyed targets returned.
+    (
+        "878e5e0d-beb9-4f8d-a640-62140c907e52",
+        &["Count(MovedWhere(0, Owner(You)))"],
+    ),
+    (
+        "5c780dda-ee76-482a-a610-53c321c4fdec",
+        &["MovedWhere(0, Zone(Graveyard))"],
+    ),
+];
+
+#[test]
+fn a_later_instruction_reads_what_an_earlier_one_moved() {
+    for (id, want) in READS {
+        let Some(got) = read(id) else { return };
+        let got = got.unwrap_or_else(|e| panic!("{id}: {e:?}"));
+        for w in *want {
+            assert!(got.contains(w), "{id}: no {w} in {got}");
+        }
+    }
+}
+
+/// Reads that name no one instruction, or that the typed form writes as another text would
+/// be written, refuse by name.
+const REFUSED: &[(&str, &str)] = &[
+    // The typed form lost "in your graveyard".
+    ("658bccf8-fe73-4d6a-b37b-7a58034e5e5d", "ObjectSet::Recorded"),
+    // Every card but the ones moved.
+    ("0fb9a8a2-4331-4259-9460-a37397554962", "shape:earlier read"),
+    // Two instructions do the action the word names.
+    ("9567d963-4815-466b-a319-6d138b6a0cd2", "shape:earlier ambiguous"),
+    // "If it had counters on it": true of a target that was not destroyed.
+    ("5f4d0a43-ff5b-4f75-9144-a218ec352489", "shape:earlier held"),
+    // A commander put into the command zone instead was an artifact too (CR 903.9b).
+    ("54917578-9493-499e-b200-51d5cf7978ff", "shape:result before"),
+];
+
+#[test]
+fn a_read_that_could_mean_something_else_refuses() {
+    for (id, why) in REFUSED {
+        let Some(got) = read(id) else { return };
+        let got = got.expect_err(id);
+        assert!(got.iter().any(|r| r == why), "{id}: {why} is not in {got:?}");
+    }
+}
+
+/// A card taken from a graveyard to a hand is `m1_l19`'s read, as before this lane.
+#[test]
+fn a_card_returned_from_a_graveyard_keeps_its_own_reading() {
+    let id = "f9485c76-122d-4faf-9194-b84ed9c41378";
+    let Some(got) = read(id) else { return };
+    let got = got.unwrap_or_else(|e| panic!("{id}: {e:?}"));
+    assert!(got.contains("Expr(Of(ColorCount, Target(0)))"), "{got}");
+}
+
+/// `v` with each triggered ability's "if" set to `iff` (CR 603.4).
+fn with_if(v: &mut Value, iff: &Value) {
+    match v {
+        Value::Obj(m) => {
+            for (k, x) in m.iter_mut() {
+                if k == "intervening_if" {
+                    *x = iff.clone();
+                } else {
+                    with_if(x, iff);
+                }
+            }
+        }
+        Value::Arr(xs) => xs.iter_mut().for_each(|x| with_if(x, iff)),
+        _ => {}
+    }
+}
+
+/// An "if" condition of the trigger is one effect before the body's (CR 603.4), so the
+/// earlier instruction is effect 1 and not 0.
+#[test]
+fn a_leading_condition_moves_the_index() {
+    let Some((schema, faces)) = named_faces::faces(release, include_str!("earlier_reads.rs")) else {
+        return;
+    };
+    let iff = json::parse(IF_YOUR_TURN.as_bytes()).expect("json");
+    for (id, want) in [
+        ("8ecd3743-7c32-41ce-9ac1-c8c855a47302", "Count(MovedWhere(1, Any))"),
+        ("8ebf337d-eac0-40de-978c-3a8fc3bbe03c", "set: MovedWhere(1, AnyOf("),
+        ("f39777be-39af-4a97-a70d-824d713bf145", "Sum(Toughness, Moved(1))"),
+    ] {
+        let f = faces.iter().find(|f| f.oracle_id == id).expect("in the release");
+        let mut f = f.clone();
+        with_if(&mut f.card, &iff);
+        let got = lower::judge(&schema, &f).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+        let got = format!("{:?}", got.card);
+        assert!(got.contains(want), "{id}: no {want} in {got}");
+    }
+}
+
+/// "If it's your turn".
+const IF_YOUR_TURN: &str =
+    r#"{"args":{"kind":"AbilityController"},"kind":"PlayerIsActive"}"#;

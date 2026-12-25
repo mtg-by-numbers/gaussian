@@ -1,0 +1,44 @@
+# A real creature (Oracle id f39777be-39af-4a97-a70d-824d713bf145) exiles the
+# top card of its controller's library whenever it attacks; if that is a
+# creature card, it gets +X/+Y until end of turn, X the card's power and Y its
+# toughness (CR 608.2h, 400.7j). The first top card is a 4/3 creature card, so
+# the 4/4 becomes 8/7; it is not read as what the attacker is.
+scenario a-real-attacker-grows-by-the-power-and-toughness-of-the-creature-card-it-exiled
+cites 608.2h 400.7j
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer oracle attack exile library pump
+def "Mire Growth" oracle f39777be-39af-4a97-a70d-824d713bf145
+def "Reed Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Mire Growth" as @ooze
+card p1 library "Reed Wurm" as @top
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ooze p2
+
+[expect]
+stats @ooze 4 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top exile
+stats @ooze 8 7
