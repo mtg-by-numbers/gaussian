@@ -1,0 +1,49 @@
+# An artifact that turns into a 3/6 creature until end of combat (oracle id
+# 96162b22-41e7-4559-aa1b-c18f42abcb52): it is offered as an attacker, is still
+# a creature in the end of combat step, and stops being one as the combat phase
+# ends (CR 500.5a). Outside combat the ability is not offered.
+scenario a-real-artifact-is-a-creature-until-end-of-combat
+cites 500.5a
+source cr-rule 500.5a
+seats 4
+format commander
+tag combat turn activate oracle multiplayer
+def "Idle Engine" oracle 96162b22-41e7-4559-aa1b-c18f42abcb52
+
+[setup]
+card p1 battlefield "Idle Engine" as @engine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}
+turn p1 begin-combat
+
+[actions]
+p1 activate @engine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+has-type @engine creature
+power @engine 3
+toughness @engine 6
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+offered attack @engine p3
+[actions]
+p1 attack @engine p3
+p1 pass-to p1 end-combat
+[expect]
+life p3 37
+has-type @engine creature
+[actions]
+p1 pass-to p1 main2
+[expect]
+not-type @engine creature
+not-offered activate @engine

@@ -250,6 +250,7 @@ impl super::Mutation {
             Self::RandomDiscard(m) => super::random_discard::toggle(m),
             Self::DiscardPicked(m) => Some(super::discard_picked::toggle(m)),
             Self::DieRoll(m) => Some(super::die_roll::toggle(m)),
+            Self::CombatLeaves(m) => Some(super::combat_leaves::toggle(m)),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::EngPhasedDurations(m) => super::eng_phased_durations::toggle(m),

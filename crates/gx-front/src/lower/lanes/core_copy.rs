@@ -76,6 +76,9 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
             gx_ir::continuous::Duration::UntilYourNextTurn => {
                 return Err("Duration::UntilNextTurn".into());
             }
+            gx_ir::continuous::Duration::EndOfCombat => {
+                return Err("Duration::EndOfCombat".into());
+            }
         }
         Ok(Effect::Continuous(Continuous {
             duration: gx_ir::continuous::Duration::EndOfTurn,
