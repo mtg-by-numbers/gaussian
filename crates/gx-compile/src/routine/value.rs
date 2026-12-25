@@ -25,6 +25,15 @@ pub(super) fn target_may_be_player(i: u8, targets: &[Target]) -> bool {
     })
 }
 
+/// The refusal of a player no op reads here: the payer of an "any player may pay" payment
+/// (`pay_first` alone reads it), or the enchanted player of another object.
+fn unread(p: &PlayerRef) -> Refusal {
+    match p {
+        PlayerRef::FirstWilling(_) => "engine:who of any player paid".into(),
+        _ => "engine:enchanted player read".into(),
+    }
+}
+
 pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(match p {
         PlayerRef::You => "ctx.controller".into(),
@@ -64,9 +73,7 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
                 .push(format!("GET r{r}, ctx.self, #{}", prop::ENCHANTED_PLAYER));
             format!("r{r}")
         }
-        // The payer of an "any player may pay" payment (`pay_first`), read anywhere else.
-        PlayerRef::FirstWilling(_) => return Err("engine:who of any player paid".into()),
-        PlayerRef::EnchantedBy(_) => return Err("engine:enchanted player read".into()),
+        PlayerRef::FirstWilling(_) | PlayerRef::EnchantedBy(_) => return Err(unread(p)),
         PlayerRef::DefendingPlayerOf(o) => return defending(*o, t),
         PlayerRef::OwnerOf(ObjRef::AttachedToSource | ObjRef::AttachedToSourceLki) => {
             return host_owner(t);
@@ -121,7 +128,6 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
                     }
                     return Ok(format!("r{dst}"));
                 }
-                // CR 608.2h: as it is, or as it last was before the step that moved it.
                 ObjRef::Bound(b) => return super::each_object::whose(b, k, t),
                 other => (resolve_obj(other, t)?, t.reg()?),
             };

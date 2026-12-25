@@ -189,6 +189,17 @@ fn credited<T>(d: &Value, c: Value, f: impl FnOnce(&Value) -> Result<T, Refusal>
     out
 }
 
+/// The target "that creature" names, as the set or the single object `v` (CR 115.1, 603.7c).
+fn one_target(v: &Value) -> Option<u8> {
+    // An "up to one target" word: the lanes before this one leave a word of one place as it
+    // is and spread or mark any other.
+    if kind(v) == Some("Targets") && v.get(crate::lower::xrun::RUN).is_none() {
+        return args(v).int().and_then(|s| u8::try_from(s).ok());
+    }
+    (kind(v) == Some("One") && kind(args(v)) == Some("Target"))
+        .then(|| crate::lower::filter::target_index(args(args(v))).ok())?
+}
+
 /// Generic lowering for `DelayedStart::Immediately` (CR 603.7a, 603.7b, 603.7c).
 fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
     let Some(next) = immediate_next(d) else {
@@ -231,16 +242,7 @@ fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
             return credited(d, with(d, "body", b), |c| lower_immediate(c, hold));
         }
         let mut target = None;
-        let body2 = swap_outer(body, &mut target, &|v| {
-            // CR 115.1, 603.7c: "that creature" of an "up to one target" word: the lanes before
-            // this one leave a word of one place as it is and spread or mark any other.
-            if kind(v) == Some("Targets") && v.get(crate::lower::xrun::RUN).is_none() {
-                return args(v).int().and_then(|s| u8::try_from(s).ok());
-            }
-            (kind(v) == Some("One") && kind(args(v)) == Some("Target"))
-                .then(|| crate::lower::filter::target_index(args(args(v))).ok())?
-        })
-        .ok_or_else(denied)?;
+        let body2 = swap_outer(body, &mut target, &one_target).ok_or_else(denied)?;
         let i = target.ok_or_else(denied)?;
         let hold = Some(ObjSet::One(ObjRef::Target(i)));
         return credited(d, with(d, "body", body2), |c| lower_immediate(c, hold));

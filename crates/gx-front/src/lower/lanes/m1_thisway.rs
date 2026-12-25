@@ -436,24 +436,9 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
     let mut out = ins.to_vec();
     let mut changed = false;
     for (j, inst) in ins.iter().enumerate() {
-        let a = args(inst);
-        // An `If`'s condition and arms read the body's earlier instructions.
         if kind(inst) == Some("If") {
-            let mut a = a.clone();
-            let mut hit = false;
-            let cond = a.get("condition").unwrap_or(&Value::Null);
-            if let Some(new) = map_node(cond, &mut |n| resolve(ins, j, n))? {
-                a = with(&a, "condition", new);
-                hit = true;
-            }
-            for arm in ["then", "otherwise"] {
-                if let Some(new) = body_arm(ins, j, a.get(arm).unwrap_or(&Value::Null), false)? {
-                    a = with(&a, arm, new);
-                    hit = true;
-                }
-            }
-            if hit {
-                out[j] = with(inst, "args", a);
+            if let Some(new) = branch(ins, j, inst)? {
+                out[j] = new;
                 changed = true;
             }
             continue;
@@ -480,6 +465,25 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
         }
     }
     Ok(changed.then_some(out))
+}
+
+/// The `If` instruction `inst` at position `j` of `ins`: its condition and arms read the
+/// body's earlier instructions.
+fn branch(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
+    let mut a = args(inst).clone();
+    let mut hit = false;
+    let cond = a.get("condition").unwrap_or(&Value::Null);
+    if let Some(new) = map_node(cond, &mut |n| resolve(ins, j, n))? {
+        a = with(&a, "condition", new);
+        hit = true;
+    }
+    for arm in ["then", "otherwise"] {
+        if let Some(new) = body_arm(ins, j, a.get(arm).unwrap_or(&Value::Null), false)? {
+            a = with(&a, arm, new);
+            hit = true;
+        }
+    }
+    Ok(hit.then(|| with(inst, "args", a)))
 }
 
 /// Effect instruction `inst`, read at position `j` of `ins`, with its

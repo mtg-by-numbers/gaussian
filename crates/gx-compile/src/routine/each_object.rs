@@ -85,8 +85,17 @@ fn at_once(e: &Effect) -> Result<bool, Refusal> {
     })
 }
 
+/// Compiles the loop `e`, over players or over objects.
+pub(super) fn either(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
+        Effect::ForEachPlayer(x) => super::players::line(x, c, t),
+        Effect::ForEachObject(x) => line(x, c, t),
+        _ => Err("compile:loop".into()),
+    }
+}
+
 /// Compiles the loop `x`.
-pub(super) fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let kinds = (x.body.iter().map(at_once)).collect::<Result<Vec<_>, _>>()?;
     let once = kinds.iter().any(|k| *k);
     if once && kinds.iter().any(|k| !*k) {
