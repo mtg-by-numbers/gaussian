@@ -465,6 +465,26 @@ fn names_left<G: EmitStore>(g: &mut G, rows: &[Event], at: usize) -> bool {
     !mv.is_some_and(|m| crate::act::entering::made_ref_of(g, m, usize::from(o.slot)) == ev.a)
 }
 
+/// `now` when `ev` is a move, else `was`.
+fn last_move(was: Option<Event>, ev: Event, now: Option<Event>) -> Option<Event> {
+    if ev.event_kind() == Some(EventKind::ZoneMove) {
+        now
+    } else {
+        was
+    }
+}
+
+/// Whether `ev` is the life paid for the permanent that the dropped move `mv` made
+/// (`super::entry::price`): its source is that permanent, which no longer enters (CR 800.4a).
+fn paid_to_enter(mv: Option<Event>, ev: &Event) -> bool {
+    use gx_state::store::ObjRef;
+    let slot = |v: u32| ObjRef::from_u32(v).slot;
+    ev.event_kind() == Some(EventKind::LoseLife)
+        && mv.is_some_and(|mv| slot(mv.a) == slot(ev.a) && mv.a != ev.a)
+        // Engine point (CR 800.4a): wrong, the life is paid for a permanent that left.
+        && !gx_state::mutant::on("enter-price-paid-for-a-permanent-that-left")
+}
+
 /// Whether row `i` of `rows` (row `o` of `keys`) was a pick for a creature that can't enter any more: a card
 /// revealed for amplify or a creature sacrificed for devour goes with the move of its creature, which comes
 /// after it (CR 702.38a, 702.82a, 800.4a).
@@ -566,26 +586,27 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // `i` is the row looked at, `o` its number before any drop: the row of
     // `keys`' bits.
     let (mut i, mut o) = (0, 0);
-    // The move of the land whose reveal comes next is gone.
-    let mut land_gone = false;
+    // The move right before the row looked at, when it is gone: a land's reveal or its price goes with it.
+    let mut land_gone = None;
     let mut entering = keys.entering;
     while let Some(ev) = rows.ev.get(i).filter(|_| i < rows.n).copied() {
         let mut lost = keys.held(o) && !crate::act::entering::resolves(cx.g, rows.rows(), i);
         // A land's question and its reveal go together, and both with the land.
-        lost |= keys.shown(o) && land_gone;
+        lost |= keys.shown(o) && land_gone.is_some();
         lost |= asks_reveal(rows.rows(), i)
             && keys.shown(o + 1)
             && names_left(cx.g, rows.rows(), i + 1);
+        lost |= paid_to_enter(land_gone, &ev);
         lost |= goes_with_creature(cx.g, rows, (i, o), keys, live);
         // The moves stand before the tokens made in place of them; damage that was replaced is no row any more.
         lost |= repl::rider::orphan(rows.rows(), i, live);
         o += 1;
         if !(lost || leaves_gone(rows, i, live) || gone(cx.g, rows, i, live)) {
             i += 1;
-            land_gone &= ev.event_kind() != Some(EventKind::ZoneMove);
+            land_gone = last_move(land_gone, ev, None);
             continue;
         }
-        land_gone |= ev.event_kind() == Some(EventKind::ZoneMove);
+        land_gone = last_move(land_gone, ev, Some(ev));
         not_devoured(cx.g, cx.env.derive.prog, rows, (i, o - 1), keys);
         let passed = i < cursor;
         if i == here {

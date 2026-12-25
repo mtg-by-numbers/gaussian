@@ -355,6 +355,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::RegenerateSelf
                 | Repl::CantEnter { .. }
                 | Repl::CantCast { .. }
+                | Repl::SkipStep { .. }
                 | Repl::UmbraArmor,
             ) => {}
             Ability::Anchored { ability, .. } => {

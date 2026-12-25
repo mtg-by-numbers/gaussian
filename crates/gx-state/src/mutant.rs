@@ -381,3 +381,110 @@ pub mod limit {
         }
     }
 }
+
+/// The switch and the counts of the real-step probe (`gx-core`'s `control::real::probe`): while it
+/// is on, a listing makes real steps and takes them back at the places where a payment question may
+/// ask for one, and has to come out the same. Test-only, live with debug assertions, by thread.
+pub mod trial {
+    /// Places of the counts.
+    pub const COUNTS: usize = 12;
+
+    #[cfg(debug_assertions)]
+    mod live {
+        extern crate std;
+        use super::COUNTS;
+        use core::cell::Cell;
+        std::thread_local! {
+            pub(super) static ON: Cell<bool> = const { Cell::new(false) };
+            pub(super) static SEEN: Cell<[u64; COUNTS]> = const { Cell::new([0; COUNTS]) };
+            pub(super) static WRONG: Cell<Option<super::Wrong>> = const { Cell::new(None) };
+        }
+    }
+
+    /// A wrong way to take a trial back, by which a test shows that its checks see one.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Wrong {
+        /// The `CONTROL` generation stays where the trial left it.
+        KeepsControl,
+        /// Every generation goes back, those that key a view too.
+        RestoresAll,
+        /// Nothing is taken back.
+        KeepsAll,
+    }
+
+    /// The wrong way this thread's trials are taken back; `None`, a constant, without debug
+    /// assertions.
+    #[inline(always)]
+    pub fn wrong() -> Option<Wrong> {
+        #[cfg(debug_assertions)]
+        {
+            live::WRONG.get()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            None
+        }
+    }
+
+    /// Sets it.
+    pub fn go_wrong(how: Option<Wrong>) {
+        #[cfg(debug_assertions)]
+        live::WRONG.set(how);
+        #[cfg(not(debug_assertions))]
+        let _ = how;
+    }
+
+    /// Whether this thread's listings make trials; `false`, a constant, without debug assertions.
+    #[inline(always)]
+    pub fn armed() -> bool {
+        #[cfg(debug_assertions)]
+        {
+            live::ON.get()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            false
+        }
+    }
+
+    /// Turns it on or off and says what it was.
+    pub fn arm(on: bool) -> bool {
+        #[cfg(debug_assertions)]
+        {
+            live::ON.replace(on)
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = on;
+            false
+        }
+    }
+
+    /// Counts one more at `place`.
+    pub fn count(place: usize) {
+        #[cfg(debug_assertions)]
+        {
+            let mut seen = live::SEEN.get();
+            if let Some(n) = seen.get_mut(place) {
+                *n += 1;
+                live::SEEN.set(seen);
+            }
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = place;
+        }
+    }
+
+    /// The counts since the last call.
+    pub fn take() -> [u64; COUNTS] {
+        #[cfg(debug_assertions)]
+        {
+            live::SEEN.replace([0; COUNTS])
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            [0; COUNTS]
+        }
+    }
+}

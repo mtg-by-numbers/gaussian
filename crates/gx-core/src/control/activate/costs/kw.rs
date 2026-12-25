@@ -9,49 +9,25 @@
 //! exiled only graveyard cards are offered.
 //!
 //! [`spell_legs::REMOVE_COUNTERS_FROM`] removes counters from one permanent the
-//! activator controls and chooses ([`remove_from`], CR 118.3, 602.2b, 122.8).
+//! activator controls and chooses (CR 118.3, 602.2b, 122.8).
 //!
 //! Cost: one walk of the battlefield and one of the graveyard per payable test.
 
-use gx_prog::spell::{Leg, leg};
+use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
-use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
-use gx_state::zone;
-use gx_view::sba_cand::counter::{self, MINUS_ONE};
+use gx_view::sba_cand::counter;
 
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::{PART, SLOT_BASE, Who, each, each_unordered, emit, moved};
+use super::{PART, SLOT_BASE, Who, each, each_unordered, event};
 use crate::legal::{Sink, class, code};
-
-/// Whether leg kind `k` is paid by one pick that takes its counters: a blight, or a
-/// counter removal from a chosen permanent.
-pub(super) const fn pays(k: u8) -> bool {
-    matches!(k, spell_legs::BLIGHT | spell_legs::REMOVE_COUNTERS_FROM)
-}
-
-/// Whether the counters by which `seat` would pay a leg [`pays`] names, of kind `k` and
-/// number `n`, with the object in `si` can't be put or taken (CR 614.17b).
-pub(super) fn cant_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (k, n): (u8, u16),
-    si: usize,
-    seat: u8,
-) -> bool {
-    if k == spell_legs::BLIGHT {
-        let word = u32::from(MINUS_ONE) | u32::from(n) << 8;
-        return super::counters::cant(cx, EventKind::AddCounters, (si, seat), word);
-    }
-    taken(cx, si, n)
-        .is_some_and(|word| super::counters::cant(cx, EventKind::RemoveCounters, (si, seat), word))
-}
 
 /// The counters a remove-from leg of number `n` takes from the object in `si`, as the
 /// event's word: of any kind, the kind with the lowest id it holds.
-fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: usize,
     n: u16,
@@ -65,30 +41,14 @@ fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Some(u32::from(kind) | u32::from(amount) << 8)
 }
 
-/// Pays the pick `o` of a leg [`pays`] names.
-pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    o: ObjRef,
-    l: &Leg,
-) -> Result<(), StepError> {
-    if l.kind == spell_legs::BLIGHT {
-        blight(cx, f, o, l.n).map(|_| ())
-    } else {
-        remove_from(cx, f, o, l).map(|_| ())
-    }
-}
-
 /// How many objects leg `l` picks: one creature for a blight of any count, one
 /// permanent for a counter removal of any amount.
 pub(super) fn picks(l: &Leg) -> u16 {
     // Mutant: a blight is payable with no creature to take the counters (CR 701.68b).
     if l.kind == spell_legs::BLIGHT && gx_state::mutant::on("blight-no-creature-needed") {
         0
-    } else if pays(l.kind) {
-        1
     } else {
-        l.n
+        l.picks()
     }
 }
 
@@ -115,7 +75,7 @@ pub(super) fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     part: u8,
     si: usize,
 ) -> Result<(), StepError> {
-    if l.kind == spell_legs::FORAGE && part >> 4 > 0 && !mixes() && on_battlefield(cx, si) {
+    if l.kind == spell_legs::FORAGE && part >> 4 > 0 && !mixes() && event::on_battlefield(cx, si) {
         return Err(StepError::OutOfRange);
     }
     Ok(())
@@ -176,57 +136,26 @@ pub(super) fn cards_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cards >= l.n
 }
 
-/// Pays the blight pick `o`: `n` -1/-1 counters on it, one row (CR 701.68a).
-pub(super) fn blight<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    o: ObjRef,
-    n: u16,
-) -> Result<bool, StepError> {
-    // Mutant: the blight puts no counter.
-    if gx_state::mutant::on("blight-cost-no-counters") {
-        return Ok(true);
-    }
-    let word = u32::from(MINUS_ONE) | u32::from(n) << 8;
-    emit(
-        cx,
-        f,
-        &Event::new(EventKind::AddCounters, 0)
-            .with_a(o.to_u32())
-            .with_c(word),
-    )
-}
-
-/// Whether the object in slot `si` is on the battlefield.
-pub(super) fn on_battlefield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    si: usize,
-) -> bool {
-    let r = cx.g.regions();
-    r.slots
-        .get(si)
-        .is_some_and(|s| s.zone == zone::battlefield(r.n))
-}
-
 /// Pays a forage pick `o` (CR 701.61a): a graveyard card is exiled and counts
 /// as one of the `n`; a permanent is sacrificed and ends the leg.
 pub(super) fn forage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
-    (l, part, picked): (&Leg, u8, u16),
+    (ab, l): (&Ability<'_>, &Leg),
+    (part, picked): (u8, u16),
 ) -> Result<(), StepError> {
     let at = f.at as usize + PART;
-    if on_battlefield(cx, usize::from(o.slot)) {
+    if event::on_battlefield(cx, usize::from(o.slot)) {
         let done = u64::from((part & 15) | (l.n.min(15) as u8) << 4);
-        if moved::sacrifice(cx, f, o)? {
+        if event::pay(cx, f, (ab, l), o)? {
             cx.set(at, 1, done)?;
         }
         return Ok(());
     }
     let k = picked.saturating_add(1).min(15) as u8;
     cx.set(at, 1, u64::from((part & 15) | k << 4))?;
-    moved::pay(cx, f, o, true)
+    event::pay(cx, f, (ab, l), o).map(|_| ())
 }
 
 /// Lists the candidates of forage leg `l` (CR 701.61a): each Food, and each
@@ -282,25 +211,4 @@ pub(super) fn holds(l: &Leg, pool: &[CounterCell], s: &Slot) -> bool {
         counter::counters_in(pool, s, kind)
     };
     amount != 0 && kind != 0 && held >= u32::from(amount)
-}
-
-/// Pays the pick `o` of a remove-from leg: `n` counters leave it in one row
-/// (CR 122.8, 118.3). A leg of any kind takes the kind with the lowest id the
-/// permanent holds.
-pub(super) fn remove_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    o: ObjRef,
-    l: &Leg,
-) -> Result<bool, StepError> {
-    // Mutant: the removal takes no counter.
-    if gx_state::mutant::on("remove-counters-from-takes-none") {
-        return Ok(true);
-    }
-    let word = taken(cx, usize::from(o.slot), l.n).ok_or(StepError::OutOfRange)?;
-    let ev = Event::new(EventKind::RemoveCounters, 0)
-        .with_a(o.to_u32())
-        .with_c(word);
-    let ev = super::counters::paid_by(cx, f, ev);
-    emit(cx, f, &ev)
 }

@@ -1,0 +1,52 @@
+# CR 119.4, 614.12a, 704.5a: a player may pay 2 life only with 2 life or
+# more. p1 has 1: this land (Oracle id 16052b52-ade1-406f-a06b-ce7ea607fb63) asks nothing and
+# enters tapped. p2 has exactly 2, is asked, pays, and loses the game with 0
+# life.
+scenario a-real-land-asks-for-life-only-while-its-player-has-that-much
+cites 614.12a
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay life land oracle multiplayer
+def "Red Grove" oracle 16052b52-ade1-406f-a06b-ce7ea607fb63
+def "Trail Lizard" oracle 6fd9ece7-366f-45c7-a8ea-edb4ca637a06
+
+[setup]
+card p2 battlefield "Trail Lizard" as @lizard
+card p1 hand "Red Grove" as @one
+card p2 hand "Red Grove" as @two
+life p1 1
+life p2 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @one
+
+[expect]
+decision p1 priority main1
+tapped @one
+life p1 1
+
+[actions]
+p1 pass
+p2 activate @lizard
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @two
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+stale @two
+life p1 1

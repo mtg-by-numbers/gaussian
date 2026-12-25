@@ -1,0 +1,55 @@
+# Whenever another of its controller's creatures enters or dies with more power than it has, this
+# creature gets a +1/+1 counter (oracle id 2348f3d4-02cc-4611-a7e0-b77604d5f2e8). A 3/3 dies, and
+# with the ability on the stack the source grows to 4/4: the test is made again as the ability
+# resolves and fails, so there is no counter (CR 603.4, 608.2h).
+scenario a-real-creature-that-outgrew-the-dead-one-gets-no-counter
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger counter oracle multiplayer
+def "Elf Guard" oracle 2348f3d4-02cc-4611-a7e0-b77604d5f2e8
+def "Rough Colossus" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+def "Quick Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Dark Blade" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Green Glade" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Black Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Elf Guard" as @elf
+card p1 battlefield "Rough Colossus" as @big
+card p1 hand "Quick Growth" as @grow
+card p2 hand "Dark Blade" as @kill
+card p1 battlefield "Green Glade" as @g1
+card p2 battlefield "Black Fen" as @b1
+card p2 battlefield "Black Fen" as @b2
+card p2 battlefield "Black Fen" as @b3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 pass
+p2 cast @kill target @big pay @b1 pay @b2 pay @b3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @big graveyard
+count p1 stack 1
+[actions]
+p1 cast @grow target @elf pay @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+stats @elf 4 4
+counter @elf +1/+1 0

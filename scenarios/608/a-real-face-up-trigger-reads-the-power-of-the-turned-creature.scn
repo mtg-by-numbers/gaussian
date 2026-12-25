@@ -1,0 +1,42 @@
+# Four seats. A real creature (Oracle id 78f9ec0f-6015-4024-aca6-9a14cba373fa) has each
+# creature of its controller that turns face up deal damage equal to its power to each
+# opponent. A face-down creature with a printed power of 3 is turned up: the number is read as
+# the ability resolves (CR 608.2h), so each opponent takes 3 and not the 2 of the face-down
+# card.
+scenario a-real-face-up-trigger-reads-the-power-of-the-turned-creature
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer trigger face-down morph damage
+def "Unmasker" oracle 78f9ec0f-6015-4024-aca6-9a14cba373fa
+def "Hidden Goat" oracle a084bca4-fe72-443e-adf4-ab5456c7e699
+
+[setup]
+card p1 battlefield "Unmasker" as @t
+card p1 battlefield "Hidden Goat" as @g face-down
+mana p1 {1}{R}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @g up
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 37
+life p3 37
+life p4 37

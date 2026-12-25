@@ -165,6 +165,11 @@ pub const COUNT_SUBTYPES_ANY: u64 = 12;
 /// (CR 107.1a, 205.3m, 604.3, [`COUNT_DISTINCT_SHIFT`]).
 pub const COUNT_SUBTYPES_SUM: u64 = 13;
 
+/// Battlefield permanents that are face down (`sig::STATUS` bit
+/// [`crate::filter::status::FACE_DOWN`]; CR 708.2, 604.3,
+/// [`COUNT_DISTINCT_SHIFT`]).
+pub const COUNT_FACE_DOWN: u64 = 14;
+
 /// Bit 5 of the 6-bit [`COUNT_DISTINCT_SHIFT`] field (values `0x20..=0x3F`):
 /// the low 5 bits hold a WUBRG colour mask (1..=31) and the count is the total
 /// number of mana symbols of those colours in the mana costs of the counted

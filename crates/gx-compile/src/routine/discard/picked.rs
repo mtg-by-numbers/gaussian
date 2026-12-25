@@ -141,7 +141,7 @@ pub(in crate::routine) fn matching(
 
 /// The seat word of a pick by `who` in register `k`, returned: `n` cards (none when it is
 /// below zero), or with `upto` that many at most, from what `mode` names.
-pub(super) fn counted(
+pub(in crate::routine) fn counted(
     (n, upto): (&Value, bool),
     who: &PlayerRef,
     mode: u8,

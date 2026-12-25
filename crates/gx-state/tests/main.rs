@@ -67,6 +67,7 @@ files! {
     monstrous = "monstrous.rs",
     mutant_switch = "mutant_switch.rs",
     patch_pool = "patch_pool.rs",
+    pending_full = "pending_full.rs",
     player_control_sight = "player_control_sight.rs",
     push_spell_damaged = "push_spell_damaged.rs",
     reselect_attack_fold = "reselect_attack_fold.rs",

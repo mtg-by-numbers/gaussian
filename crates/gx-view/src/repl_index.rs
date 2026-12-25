@@ -71,6 +71,7 @@ pub mod put_counters;
 pub mod rebound;
 pub mod reflex;
 mod same;
+pub mod skip_step;
 pub mod unearth;
 pub mod yard_grant;
 pub use bits::{count, first, from_bytes, has, insert, is_empty, remove, to_bytes};
@@ -396,6 +397,13 @@ pub mod qual {
     /// Cause `Discard` only, any zones: "if a player would discard this card"
     /// (CR 701.9a, 702.35a).
     pub const DISCARDED: u8 = 8;
+    /// Base qualifier id for a `StepBegin` step skip (CR 614.10):
+    /// `STEP_BASE + step_id` (`0..=11`, matching `gx-core::control::step::id`).
+    /// Like [`COMBAT`] and [`WON`], it has no cause row; `gx-core::replace::qual`
+    /// tests `ev.c()` against the step id.
+    pub const STEP_BASE: u8 = 16;
+    /// Highest step qualifier id (`STEP_BASE + 11`, Cleanup).
+    pub const STEP_LAST: u8 = STEP_BASE + 11;
 
     const CREATE: u32 = 1 << Cause::Create as u32;
     /// Each row's causes; every row takes any from-zone and to-zone. A
@@ -661,8 +669,13 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
             .and_then(|s| {
                 let si = usize::from(r.slot);
                 let own = build::piled_defs(prog, (copies, f.piles), s, v.chars, si);
+                let vis = build::visible(prog, &f, v.chars, si, s) && skip_step::enabled(prog);
+                let skips = vis
+                    .then(|| skip_step::piled_defs(prog, (copies, f.piles), s, v.chars, si))
+                    .into_iter()
+                    .flatten();
                 let g = yard_grant::def_for(&grants, v.chars, si, s);
-                same::slot_step(own, g, s, &idx, n, i, src)
+                same::slot_step(own, skips, g, s, &idx, (n, i), src)
             });
         let Some(step) = step else { return false };
         (i, prev) = (i + step, Some(r.slot));

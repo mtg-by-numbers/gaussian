@@ -383,6 +383,17 @@ impl Exec<'_> {
                     if every {
                         held = super::counters::kinds_on(g, si, &mut kinds);
                     }
+                    let mut cw = cw;
+                    if op == Opcode::RemoveCounters && !every {
+                        // CR 609.3, 122.1: no more than are there; a trigger may ask how many.
+                        let there = super::counters::counters_on(g, si, id as u8);
+                        let more = gx_state::mutant::on("removed-counters-are-the-asked");
+                        let n = if more { count } else { count.min(there) };
+                        if n == 0 {
+                            return Ok(());
+                        }
+                        cw = u32::from(id) | n << 8;
+                    }
                     self.by_controller(Event::new(kind, 0).with_a(o).with_c(cw))
                 }
                 None => return Ok(()),

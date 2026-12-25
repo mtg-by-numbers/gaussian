@@ -707,6 +707,8 @@ where
         rows.remove(cursor);
         return Ok(cursor);
     }
+    let done = rows.ev.get(..cursor).unwrap_or(&[]);
+    let n = counters::only_what_is_there(g, done, &mut out, n);
     lifelink::stage_results(rows, cursor, out.get(..n).ok_or(ReplError::Staging)?)?;
     // Engine point (CR 120.4d): wrong, the results happen but the damage event
     // does not: the row goes and its results, now at `cursor`, are probed next.

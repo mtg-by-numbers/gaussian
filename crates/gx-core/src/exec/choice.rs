@@ -48,6 +48,7 @@ mod name;
 mod objs;
 pub mod option;
 mod random;
+mod random_among;
 
 impl Exec<'_> {
     /// Whether `CHOOSE_MAY` at `pc` guards a `DRAW` from an empty library:

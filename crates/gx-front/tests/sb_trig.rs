@@ -152,6 +152,24 @@ fn turned_face_up_lowers_with_its_object_filter() {
         event(&face_up(r#"{"kind":"Any"}"#)),
         Ok(TriggerEvent::TurnedFaceUp(Filter::Any))
     );
+    // CR 708.8: a redundant top-level State("FaceDown") on a TurnsFaceUp trigger
+    // is stripped (TurnFaceUp clears FACE_DOWN before triggers observe it), while
+    // other conjuncts stay intact.
+    let fd_you = r#"{"kind":"AllOf","args":[{"kind":"State","args":"FaceDown"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}"#;
+    assert_eq!(
+        event(&face_up(fd_you)),
+        Ok(TriggerEvent::TurnedFaceUp(Filter::Controller(
+            gx_ir::filter::Relation::You
+        )))
+    );
+    // Negated State("FaceDown") is not stripped.
+    let not_fd = r#"{"kind":"Not","args":{"kind":"State","args":"FaceDown"}}"#;
+    assert_eq!(
+        event(&face_up(not_fd)),
+        Ok(TriggerEvent::TurnedFaceUp(Filter::Not(Box::new(
+            Filter::FaceDown
+        ))))
+    );
 }
 
 /// CR 601.2, 115.9b: uncounted `SpellTargeting` lowers; counted refuses.

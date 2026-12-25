@@ -1,0 +1,55 @@
+# CR 704.5m, 205.1a, 704.5p: Card T (Oracle id 0a5e6223-ca31-4605-9c33-9ce492aaf556) makes an Aura
+# (Card A, Oracle id cd0d7141-46d2-4aa3-bc77-6b3b4513803e) a Treasure: it comes off and stays. Card V
+# (Oracle id c56ea5ce-c8de-46c2-a8dd-bdd41467a28c) makes every permanent an enchantment as well. The
+# former Aura is still no Aura, so it stays. Once Card T has left it is an Aura attached to nothing,
+# and is put into the graveyard.
+scenario a-real-aura-that-became-a-treasure-stays-when-it-is-an-enchantment-again
+cites 704.5m 205.1a
+source cr-rule 704.5m
+seats 2
+format duel
+def "Card T" oracle 0a5e6223-ca31-4605-9c33-9ce492aaf556
+def "Card A" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+def "Card V" oracle c56ea5ce-c8de-46c2-a8dd-bdd41467a28c
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card B" as @bear
+card p2 battlefield "Card A" as @aura attached @bear
+card p1 hand "Card T" as @cage
+card p1 hand "Card V" as @all
+mana p1 {5}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cage target @aura
+p1 pass
+p2 pass
+
+[expect]
+unattached @aura
+subtype @aura Treasure
+not-type @aura enchantment
+
+[actions]
+p1 cast @all
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+zone @aura battlefield
+has-type @aura enchantment
+not-subtype @aura Aura
+
+[actions]
+p1 op DESTROY @cage
+p1 pass
+
+[expect]
+zone @cage graveyard
+zone @aura graveyard

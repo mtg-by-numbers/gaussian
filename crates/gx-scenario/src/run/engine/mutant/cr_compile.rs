@@ -245,6 +245,7 @@ impl super::Mutation {
             Self::CompileTargetRange(m) => Some(super::compile_target_range::toggle(m)),
             Self::CompileTypeEdits(m) => super::compile_type_edits::toggle(m),
             Self::StaticDevotion(m) => super::static_devotion::toggle(m),
+            Self::CounterMoves(m) => Some(super::counter_moves::toggle(m)),
             Self::CompilePhaseOutOne(m) => super::compile_phase_out_one::toggle(m),
             Self::CompileCounterNames(m) => Some(super::compile_counter_names::toggle(m)),
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
@@ -253,12 +254,17 @@ impl super::Mutation {
             Self::DiscardPicked(m) => Some(super::discard_picked::toggle(m)),
             Self::RevealSet(m) => Some(super::reveal_set::toggle(m)),
             Self::DieRoll(m) => Some(super::die_roll::toggle(m)),
+            Self::TokenMakerName(m) => Some(super::token_maker_name::toggle(m)),
             Self::CombatLeaves(m) => Some(super::combat_leaves::toggle(m)),
+            Self::ExchangeControl(m) => Some(super::exchange_control::toggle(m)),
+            Self::SubjectIfOther(m) => Some(super::subject_if_other::toggle(m)),
             Self::CountedPayment(m) => Some(super::counted_payment::toggle(m)),
             Self::PaidObject(m) => Some(super::paid_object::toggle(m)),
             Self::CrCompileDamagedObject(m) => {
                 Some(super::cr_compile_damaged_object::toggle(m))
             }
+            Self::TopCard(m) => Some(super::top_card::toggle(m)),
+            Self::PickSet(m) => super::pick_set::toggle(m),
             Self::CrCompilePreventAmounts(m) => Some(super::cr_compile_prevent_amounts::toggle(m)),
             Self::CrCompileLess(m) => Some(super::cr_compile_less::toggle(m)),
             Self::CrCompileDrawn(m) => Some(super::cr_compile_drawn::toggle(m)),
@@ -319,6 +325,16 @@ impl super::Mutation {
         }
     }
 
+    /// The compile toggle of a wrong loop over seats or objects.
+    const fn loop_toggle(self) -> Option<&'static str> {
+        match self {
+            Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
+            Self::MovedPerPlayer(m) => Some(super::moved_per_player::toggle(m)),
+            Self::EachObject(m) => Some(super::each_object::toggle(m)),
+            _ => None,
+        }
+    }
+
     /// [`Self::compile_toggle`] for the rule-wide groups, whose wrong engine
     /// breaks a real card's compile too, and for the lanes listed after them.
     const fn rule_wide_toggle(self) -> Option<&'static str> {
@@ -367,8 +383,10 @@ impl super::Mutation {
             Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
-            Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
-            Self::MovedPerPlayer(m) => Some(super::moved_per_player::toggle(m)),
+            Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
+            Self::BoundCount(_)
+            | Self::EachObject(_)
+            | Self::MovedPerPlayer(_) => self.loop_toggle(),
             Self::DredgeCompile(m) => Some(super::dredge_compile::toggle(m)),
             Self::SpliceCompile(m) => Some(super::splice_compile::toggle(m)),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,

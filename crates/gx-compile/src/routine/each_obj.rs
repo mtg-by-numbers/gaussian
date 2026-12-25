@@ -47,6 +47,13 @@ pub(super) fn each_obj_ops(
             }
             Ok(())
         }
+        // CR 608.2c: the objects an earlier instruction picked and kept.
+        ObjSet::Moved(k) if pick::kept(*k) => {
+            mill_this_way::each_moved_ops(*k, &Filter::Any, !alone, c, t, emit)
+        }
+        ObjSet::MovedWhere(k, f) if pick::kept(*k) => {
+            mill_this_way::each_moved_ops(*k, f, !alone, c, t, emit)
+        }
         ObjSet::Created(_) => created::each_ops(alone, t, emit),
         // CR 608.2c, 611.2c: the group an earlier effect acted on.
         ObjSet::Affected(k) if !alone => affected::each_ops(*k, c, t, emit),

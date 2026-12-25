@@ -16,7 +16,8 @@ use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::pay::Pay;
 
 /// "Exile target card from a graveyard."
 fn exile_target() -> Ability {
@@ -129,4 +130,36 @@ fn the_unbuilt_uses_refuse() {
     };
     let got = face(vec![activated(body), return_linked(0, Destination::Hand)]).err();
     assert_eq!(got.as_deref(), Some("engine:linked exile of this object"));
+}
+
+/// "You may pay by moving a creature to `to`", of the players `of`.
+fn pays(of: Option<PlayerSet>, to: Destination) -> Ability {
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: of,
+        filter: Filter::Type(CardType::Creature),
+    };
+    activated(Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Pay(Box::new(Pay {
+            cost: Cost {
+                parts: vec![CostPart::Move { set, count: 1, to }],
+            },
+        }))],
+        ..Default::default()
+    })
+}
+
+/// CR 607.2a: a payment that exiles a permanent writes no link yet, so beside a reader of "the
+/// exiled card" it is refused by name, whichever way the payment would compile. The payment
+/// alone, and one that returns the permanent to hand beside the same reader, still compile.
+#[test]
+fn a_payment_that_exiles_beside_a_reader_refuses() {
+    for of in [None, Some(PlayerSet::One(PlayerRef::You))] {
+        let reader = || return_linked(0, Destination::Hand);
+        let got = face(vec![pays(of, Destination::Exile), reader()]).err();
+        assert_eq!(got.as_deref(), Some("engine:linked exile of a payment"));
+        face(vec![pays(of, Destination::Exile)]).expect("no reader");
+        face(vec![pays(of, Destination::Hand), reader()]).expect("nothing is exiled");
+    }
 }

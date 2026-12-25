@@ -11,6 +11,7 @@
 //! | `n` a number the game gives (a mana value, a power) | `TAKE_TOP s1, ctx.controller, rN`, `rN` computed once before it (CR 608.2h); a pick that compares against X in a triggered ability's body reads `ADD rM, ctx.x, #0` (CR 107.3m) | 107.1b, 701.20a |
 //! | take `Exactly(k)` | `LOAD rK, #k \| k << 8 \| 0x8000`: the choice's minimum is `k`, cut to the cards that pass | 701.20a |
 //! | take `Exactly(255)`, more than a look holds: every card that passes | `SET_OP s0, s0, #0`, then over `s1`: `TEST rY, #pick, rO`, `JUMP_IF_NOT rY` past `SET_ADD s0, rO, #0`, `NEXT`; no choice is asked | 608.2d, 701.20a |
+//! | `to` the battlefield, and a rest that moves | after the put, over the picks: `TEST rY, #library, rO`; `JUMP_IF_NOT rY` past `SET_ADD s1, rO, #0`; `NEXT`: a card that could not enter goes with the rest | 303.4g, 608.2c |
 //! | rest `Bottom` | `MOVE_SET s1, #1024, #0` (the library at position 4, random) | 401.4 |
 //! | rest `Graveyard` | `MOVE_SET s1, #3, #0`, its set kept for a later `Count(Moved(k))` of the look (the rest, never the cards taken) | 701.20a, 608.2c, 614.6 |
 //! | rest `Top`, `n` is 1 | none: the one card not taken is still on top | 401.4 |
@@ -32,7 +33,7 @@ use crate::filter::Refusal;
 use crate::routine::library::look::{LOOK, TAKE_MAX, each_in, guard, random_bottom, reveal_mask};
 use crate::routine::library::{put_found, searched};
 use gx_ir::effect::Destination;
-use gx_ir::filter::{Filter, PlayerRef};
+use gx_ir::filter::{Filter, PlayerRef, Zone};
 use gx_ir::library::{Dest, Library, Rest, Take};
 use gx_ir::value::Value;
 
@@ -184,20 +185,73 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         if reveal {
             each_in(0, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
         }
-        if let Library::RevealArrangeCounters { counter, count, .. } = x {
-            put_with_counters(tapped, (*counter, count), &seat, r, c, t)?;
-        } else if let Some(zone) = zone_of(to) {
-            t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
-            t.found_live = false;
-        } else {
-            put_found(to, tapped, &seat, Some(r), t)?;
-        }
+        put_picks(x, (to, tapped, &seat, r), c, t)?;
         // CR 608.2c: a later "this way" test of the cards taken reads `s0`.
         if matches!(to, Dest::Zone(Destination::Hand)) {
             crate::routine::mill_this_way::record_taken(t, 0);
         }
     }
     leave_rest(rest, *n == Value::Fixed(1), &seat, c, t)
+}
+
+/// The picks in `s0` to `to`; a card that could not enter the battlefield joins the cards not
+/// taken when these go somewhere ([`not_entered`]).
+fn put_picks(
+    x: &Library,
+    (to, tapped, seat, r): (Dest, bool, &str, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let (_, n, .., rest, _) = parts(x)?;
+    let from = if let Library::RevealArrangeCounters { counter, count, .. } = x {
+        put_with_counters(tapped, (*counter, count), seat, r, c, t)?
+    } else if let Some(zone) = zone_of(to) {
+        t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
+        t.found_live = false;
+        return Ok(());
+    } else {
+        put_found(to, tapped, seat, Some(r), t)?;
+        0
+    };
+    // The cards not taken stay where they are, and so does one that could not enter.
+    let stays = *rest == Rest::Stay || (*rest == Rest::Top && *n == Value::Fixed(1));
+    if stays || matches!(to, Dest::Zone(_)) {
+        return Ok(());
+    }
+    not_entered(from, r, c, t)
+}
+
+/// Adds to `s1`, the cards not taken, each card of set register `from` that is still in the
+/// library after the put: an Aura with nothing to enchant does not enter (CR 303.4g), so it
+/// was not put onto the battlefield and goes where the others go (CR 608.2c).
+pub(in crate::routine) fn not_entered(
+    from: u8,
+    r: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // Wrong compile (scenario mutant, CR 303.4g): the card stays where it was.
+    if crate::toggle::on("picked-card-not-entered-stays") {
+        return Ok(());
+    }
+    let f = filter_ref(c, &Filter::Zone(Zone::Library), t.st)?;
+    let left = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("TEST r{left}, {f}, r{r}"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("SET_ADD s1, r{r}, #0"));
+    let next = t.pc();
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{r}, s{from}, #{end}");
+    }
+    if let Some(l) = t.lines.get_mut(skip) {
+        *l = format!("JUMP_IF_NOT r{left}, #{next}");
+    }
+    Ok(())
 }
 
 /// Whose library is looked at, and who looks, chooses and orders: you, also when
@@ -294,7 +348,27 @@ fn leave_rest(
         Rest::Hand => t.lines.push(format!("MOVE_SET s1, #{HAND}, #0")),
         // CR 401.4: the cards not taken have not moved.
         Rest::Stay => {}
+        Rest::MayGraveyard => may_put(GRAVEYARD, seat, c, t)?,
+        Rest::MayBottom => may_put(LIBRARY_BOTTOM, seat, c, t)?,
     }
+    Ok(())
+}
+
+/// The one card not taken, if there is one, goes to `zone` when `seat` picks it: one pick list
+/// that a player may leave empty, not a yes or no (CR 608.2d). No card left, nothing is asked.
+fn may_put(zone: u16, seat: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // The pick takes the set of the card taken, so a later "this way" cannot read it.
+    if t.this_way.read() {
+        return Err("compile:look rest may, read after".into());
+    }
+    let f = pick_ref(&Filter::Any, c, t)?;
+    let k = t.reg()?;
+    // Wrong compile (scenario mutant, CR 608.2d): the card must go.
+    let least = u16::from(crate::toggle::on("top-card-rest-forced"));
+    t.lines
+        .push(format!("LOAD r{k}, #{}", 1 | least << 8 | LOOK));
+    t.lines.push(format!("SEARCH r{k}, {f}, {seat}"));
+    t.lines.push(format!("MOVE_SET s0, #{zone}, #0"));
     Ok(())
 }
 
@@ -302,7 +376,7 @@ fn leave_rest(
 /// counters of `counter` as it enters (CR 110.2a, 122.6, 614.1c). The picks
 /// are copied to a free set register for the loop, and `s0` collects the
 /// objects that arrive, for a later instruction that reads them (CR 608.2c,
-/// 400.7, `created`).
+/// 400.7, `created`). Returns the register of the picks.
 fn put_with_counters(
     tapped: bool,
     (counter, count): (gx_ir::effect::Counter, &Value),
@@ -310,7 +384,7 @@ fn put_with_counters(
     r: u8,
     c: &mut Compiled,
     t: &mut Text<'_>,
-) -> Result<(), Refusal> {
+) -> Result<u8, Refusal> {
     let id = crate::routine::counter::of(counter)?;
     let enter = u16::from(id) | crate::routine::put_counter::flag::ENTERING;
     let n = crate::routine::value::amount(count, c, t)?;
@@ -332,7 +406,7 @@ fn put_with_counters(
         *l = format!("FOR_EACH_IN r{r}, s{from}, #{end}");
     }
     t.found_live = false;
-    Ok(())
+    Ok(from)
 }
 
 /// The filter of the pick. CR 107.3m: a triggered ability keeps its X in

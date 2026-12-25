@@ -1,0 +1,84 @@
+# Four seats. Two players control a real creature (Oracle id 38538aff-b6f9-4c30-992e-7fd78da3c44a)
+# and both die at once. Each player's top card is shown to everyone (CR 701.20a), and that player
+# alone may put it onto the battlefield, under their own control. A card that costs too much is
+# offered to nobody and goes to the hand.
+scenario a-real-creature-of-each-of-two-players-dies-and-shows-its-controllers-card
+cites 701.20a
+source cr-rule 701.20a
+seats 4
+format commander
+tag multiplayer oracle library reveal trigger dies
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twin Wurm" oracle 38bdb4f8-012e-460c-ad20-e51bec1e6745
+def "Clean Slate" oracle 34515b16-c9a4-4f98-8c77-416a7a523407
+def "Leaf Runner" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Shaper" oracle 38538aff-b6f9-4c30-992e-7fd78da3c44a
+
+[setup]
+card p1 battlefield "Stand-in Shaper" as @x
+card p2 battlefield "Stand-in Shaper" as @y
+card p2 battlefield "Stand-in Shaper" as @z
+card p1 hand "Clean Slate" as @s
+mana p1 {2}{W}{W}
+card p1 library "Moss Bear" as @a
+card p2 library "Leaf Runner" as @b
+card p2 library "Twin Wurm" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+known @b p1
+known @b p4
+offered choose @b
+
+[actions]
+p2 choose @b
+
+[expect]
+zone @b battlefield
+controller @b p2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c hand
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+known @a p3
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a battlefield
+controller @a p1
+events Reveal 3

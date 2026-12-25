@@ -37,6 +37,9 @@ pub enum Step {
     DeclareAttackers,
     /// The end of combat step (CR 511).
     EndCombat,
+    // SIGN (gx-a4e7, #7324): appended last.
+    /// The untap step (CR 502).
+    Untap,
 }
 
 mod trigger_event;
@@ -564,6 +567,18 @@ pub enum Repl {
     /// "If one or more counters would be put on a permanent, another number of
     /// them is put on it instead" (CR 122.6, 614.1a).
     PutCounters(Box<crate::put_counters::PutCounters>),
+    // SIGN (gx-a4e7, #7324): appended last.
+    /// "`who` skips their `step` step" (CR 614.10): a lasting replacement
+    /// effect that functions while its permanent is on the battlefield
+    /// (CR 113.6, 611.3a), dropping each matching `StepBegin` event for `who`
+    /// (relative to the permanent's controller: that player, their opponents,
+    /// or every player).
+    SkipStep {
+        /// The players whose step is skipped.
+        who: crate::filter::PlayerSet,
+        /// Which step is skipped (CR 502, 503, 504).
+        step: Step,
+    },
     /// "If a player would gain life, that player gains none, or loses that much
     /// life, instead" (CR 119.3, 614.1a).
     GainLifeInstead {

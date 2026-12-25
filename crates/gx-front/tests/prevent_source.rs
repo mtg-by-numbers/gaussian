@@ -122,7 +122,9 @@ fn out_of_scope_shapes_stay_refused() {
     ];
     for body in &refused {
         let err = ability::body(Some(body), Vec::new()).expect_err("must refuse");
-        assert!(err.contains("ChooseObjects"), "{err}");
+        // The pick alone lowers (`pick_set`), so a near miss may stop at its read.
+        let stops = ["ChooseObjects", "shape:pick"];
+        assert!(stops.iter().any(|k| err.contains(k)), "{err}");
     }
 }
 

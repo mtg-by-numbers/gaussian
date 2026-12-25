@@ -18,6 +18,8 @@
 use crate::schema::d12_state_blob::BlobHeader;
 use crate::schema::{self, CR_EDITION, LEVEL_L0, LEVEL_L1, MAGIC, Section, Wire};
 use gx_state::journal::MarkBuffer;
+use gx_state::store::d08_triggers::Pending;
+use gx_state::zone;
 
 mod check;
 pub(crate) use check::{check_store, mark_parts, put_marks};
@@ -250,8 +252,8 @@ pub trait Put {
 
 /// A section payload that reads itself in place (object-safe [`Wire`]).
 pub trait Get {
-    /// Reads the payload.
-    fn get_dyn(&mut self, r: &mut Reader<'_>) -> Result<(), CodecError>;
+    /// Reads the payload of `bytes` bytes.
+    fn get_dyn(&mut self, bytes: usize, r: &mut Reader<'_>) -> Result<(), CodecError>;
 }
 
 impl<T: Wire> Put for T {
@@ -261,8 +263,8 @@ impl<T: Wire> Put for T {
 }
 
 impl<T: Wire> Get for T {
-    fn get_dyn(&mut self, r: &mut Reader<'_>) -> Result<(), CodecError> {
-        self.get(r)
+    fn get_dyn(&mut self, bytes: usize, r: &mut Reader<'_>) -> Result<(), CodecError> {
+        self.get_first(bytes, r)
     }
 }
 
@@ -365,8 +367,21 @@ pub fn get_all(
 ) -> Result<(), CodecError> {
     sections.iter().zip(fields).try_for_each(|(s, f)| {
         check_frame(r, s)?;
-        f.get_dyn(r)
+        f.get_dyn(s.bytes, r)
     })
+}
+
+/// The pending rows from `rows` on empty and free, whatever the mask of a shorter table
+/// said past its last row (its padding bits are zero, "in use").
+pub(crate) fn free_from(pending: &mut [Pending], free: &mut [u32], rows: usize) {
+    let len = pending.len();
+    for (i, p) in pending.iter_mut().enumerate().skip(rows) {
+        *p = Pending::ZERO;
+        zone::set_bit(free, i, true);
+    }
+    for i in len.max(rows)..free.len() * 32 {
+        zone::set_bit(free, i, false);
+    }
 }
 
 /// Every frame checked and every payload skipped: the end of the sections.
@@ -514,6 +529,26 @@ pub(crate) fn check_blob(
     })
 }
 
+/// [`check_blob`] against `now`, or against `older` when a section has the length it has
+/// there: a game saved before its table grew (#6576). Returns the table that fits.
+fn check_either<'a, const K: usize>(
+    bytes: &[u8],
+    (now, older): (&'a [Section; K], &'a [Section; K]),
+    schema: u16,
+    seats: u8,
+) -> Result<(&'a [Section; K], Checked), CodecError> {
+    match check_blob(bytes, now, schema, seats) {
+        Err(CodecError::Length { tag, found, .. })
+            if older
+                .iter()
+                .any(|s| s.tag == tag && s.bytes == found as usize) =>
+        {
+            check_blob(bytes, older, schema, seats).map(|c| (older, c))
+        }
+        c => c.map(|c| (now, c)),
+    }
+}
+
 /// The mark section's frame (tag one past the last region's, 12 "L1
 /// contents"): its length must reach the blob's end exactly. Returns the
 /// payload's offset.
@@ -605,8 +640,12 @@ macro_rules! codec {
             }
 
             fn decode(&mut self, bytes: &[u8]) -> Result<(), CodecError> {
-                let s = &schema::$m::SECTIONS;
-                let c = check_blob(bytes, s, Self::SCHEMA, Self::SEATS)?;
+                let (s, c) = check_either(
+                    bytes,
+                    (&schema::$m::SECTIONS, &schema::$m::OLDER),
+                    Self::SCHEMA,
+                    Self::SEATS,
+                )?;
                 check_store(bytes, s, &c, &gx_state::store::$m::Store::EMPTY.slots)?;
                 let marks = match c.mark {
                     Some(at) => {
@@ -620,7 +659,7 @@ macro_rules! codec {
                 let body = bytes.get(..c.end).ok_or(CodecError::Truncated { at: 0, need: c.end })?;
                 let mut r = Reader::new(body);
                 r.take(BlobHeader::SIZE)?;
-                schema::$m::get(self, &mut r)?;
+                schema::$m::get(self, s, &mut r)?;
                 if let Some((used, marks)) = marks {
                     self.mark_buffer
                         .load(used, &marks)

@@ -102,6 +102,7 @@ pub(crate) use hand::any as hand_or_yard;
 pub(in crate::control) use listing::try_list_with;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list_paying_bar};
+pub(in crate::control) use mana_trigger::unseen as trigger_unseen;
 pub(crate) use mana_trigger::{paying_mana_ability, top_activate_flags};
 pub(in crate::control) use pay::{own_way, refused};
 pub(in crate::control) use plain::Memo as PlainMemo;
@@ -542,6 +543,22 @@ pub fn begin_auto<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Result<(), StepError> {
     let mut r = prepare(cx, seat, slot, i)?;
     r.auto = r.mana;
+    open(cx, r)
+}
+
+/// [`begin`] of a mana ability for a real step of a trial ([`super::real`]): with no undo mark of its
+/// own, since the trial's savepoint takes everything back.
+pub(super) fn begin_bare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    i: u8,
+) -> Result<(), StepError> {
+    let mut r = prepare(cx, seat, slot, i)?;
+    if !r.mana {
+        return Err(StepError::OutOfRange);
+    }
+    r.parts = false;
     open(cx, r)
 }
 

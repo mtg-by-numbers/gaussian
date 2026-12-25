@@ -1,0 +1,35 @@
+# The same creature (oracle id f444a0f8-32d8-4748-af58-51a1a8ed72b4) left alone: it
+# goes to the other player and the target comes to the player who activated it (CR
+# 701.12b).
+scenario a-real-creature-exchanges-itself-for-another
+cites 701.12b
+source cr-rule 701.12b
+seats 4
+format commander
+tag control exchange oracle multiplayer
+def "Swap Minion" oracle f444a0f8-32d8-4748-af58-51a1a8ed72b4
+def "Great Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Blue Shoal" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Swap Minion" as @minion
+card p2 battlefield "Great Wurm" as @wurm
+card p1 battlefield "Blue Shoal" as @u1
+card p1 battlefield "Blue Shoal" as @u2
+card p1 battlefield "Blue Shoal" as @u3
+card p1 battlefield "Blue Shoal" as @u4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 activate @minion ability 0 target @wurm pay @u1 pay @u2 pay @u3 pay @u4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+controller @wurm p1
+controller @minion p2

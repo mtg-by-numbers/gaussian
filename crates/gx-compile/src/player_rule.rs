@@ -81,7 +81,11 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
         Change::FlashFor(f) => PlayerRule {
             kind: kind::FLASH_FOR,
             n: 0,
-            filter: crate::filter::compile(f, Site::Other, st)?,
+            filter: crate::filter::refuse_face_down_spell(crate::filter::compile(
+                f,
+                Site::Other,
+                st,
+            )?)?,
         },
         // CR 500.5, 106.4: the mana type is the colour's pip order (W U B R G).
         Change::RetainMana(c) => PlayerRule {
@@ -180,7 +184,77 @@ pub fn ban(
     out.push(PlayerRule {
         kind: kind::CANT_CAST,
         n,
-        filter: crate::filter::compile(spells, Site::Other, st)?,
+        filter: crate::filter::refuse_face_down_spell(crate::filter::compile(
+            spells,
+            Site::Other,
+            st,
+        )?)?,
+    });
+    Ok(())
+}
+
+/// Compiles "`who` skips their `step` step" (CR 614.10), optionally gated on a
+/// pure game-state condition (`Repl::When`), into `face.player_rules` (and
+/// `face.repl_conds` when conditional).
+pub fn skip_step(
+    (who, step): (PlayerSet, gx_ir::ability::Step),
+    cond: Option<&gx_ir::flow::Cond>,
+    st: &Subtypes,
+    face: &mut crate::layout::Row,
+) -> Result<(), Refusal> {
+    use crate::replace::filter as rf;
+    use gx_ir::ability::Step;
+    use gx_prog::player_rule::{ban, skip};
+    use gx_prog::spell::cond as sc;
+
+    if !matches!(step, Step::Untap | Step::Upkeep | Step::Draw) {
+        return Err("engine:skip step section".to_owned());
+    }
+    let step_id = crate::layout::parts::step_id(step);
+    let (who_code, affected) = match who {
+        PlayerSet::One(PlayerRef::You) => (ban::YOU, rf::YOU),
+        PlayerSet::Opponents(PlayerRef::You) => (ban::OPPONENTS, rf::OPPONENT),
+        PlayerSet::All => (ban::EACH, rf::ANY),
+        _ => return Err("engine:skip step players".to_owned()),
+    };
+    if face.player_rules.len() >= MAX_PER_FACE {
+        return Err("engine:player rules".to_owned());
+    }
+    let n = match cond {
+        None => skip::encode(who_code, step_id),
+        Some(ir_cond) => {
+            let c = crate::routine::flow::row::cond_of_ir(ir_cond, st)?;
+            let ok = c.filter.ops_n == 0
+                && (matches!(
+                    c.kind,
+                    sc::COUNT
+                        | sc::SOURCE
+                        | sc::ATTACHED
+                        | sc::SUM_POWER_AT_LEAST
+                        | sc::LIFE
+                        | sc::LOWEST_LIFE
+                        | sc::OPPONENTS
+                        | sc::MONARCH
+                        | sc::RENOWNED
+                ) || (c.kind == sc::TURN_HISTORY
+                    && c.tally_id()
+                        .is_some_and(|id| id < gx_prog::spell::tally::WATCH_FROM))
+                    || (c.kind == sc::MAX_SPEED && c.value != 1));
+            if !ok {
+                return Err("engine:conditional replacement condition".to_owned());
+            }
+            let k = u8::try_from(face.repl_conds.len())
+                .ok()
+                .filter(|&k| k < 8)
+                .ok_or("engine:conditional replacement rows")?;
+            face.repl_conds.push((c, affected));
+            skip::encode_cond(k, step_id)
+        }
+    };
+    face.player_rules.push(PlayerRule {
+        kind: kind::SKIP_STEP,
+        n,
+        ..PlayerRule::NONE
     });
     Ok(())
 }

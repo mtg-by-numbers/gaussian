@@ -299,6 +299,18 @@ fn attached_to_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     }
 }
 
+/// Compiles `Filter::BlockingObject(o)` (CR 509.1g, 603.2): a creature blocking the
+/// ability's source, a target, or the object the event names.
+fn blocking_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
+    let one = |kind| Ok(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1));
+    match o {
+        ObjRef::Source => one(atom::BLOCKING_SOURCE),
+        ObjRef::EventSubject => one(atom::BLOCKING_EVENT_OBJECT),
+        ObjRef::Target(i) => relation::blocking(i, neg),
+        _ => Err("engine:filter blocking atom".into()),
+    }
+}
+
 /// Compiles `Filter::BlockedBy(o)` (CR 509.1h, 509.2, 608.2h): attacking
 /// creature blocked by the ability's source or an earlier/resolving target.
 fn blocked_by_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
@@ -393,6 +405,7 @@ pub(super) fn literal(
         return lit;
     }
     let st = |b: u32| sig_lit(sig::STATUS + b, neg);
+    let eq = |kind, v| Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], v);
     Ok(match f {
         Filter::Type(t) => sig_lit(sig::TYPES + type_bit(*t), neg),
         Filter::Supertype(s) => sig_lit(sig::SUPER + supertype_bit(*s), neg),
@@ -416,12 +429,12 @@ pub(super) fn literal(
         Filter::AttackedControllerThisCombat => relation::attacked_you(neg),
         // CR 712.6, 701.27: the slot's TRANSFORMED bit.
         Filter::Transformed => st(status::TRANSFORMED),
+        // CR 708.2, 406.3: the slot's FACE_DOWN bit.
+        Filter::FaceDown => st(status::FACE_DOWN),
         // CR 509.1h, 702.49c: unblocked attacking creature (declare blockers through end of combat).
         Filter::Unblocked => Lit::Atom(atom::UNBLOCKED, if neg { cmp::NE } else { cmp::EQ }, 1),
         // CR 506.7: the combat row's had-to-attack bit.
-        Filter::HadToAttack => {
-            Lit::Atom(atom::HAD_TO_ATTACK, if neg { cmp::NE } else { cmp::EQ }, 1)
-        }
+        Filter::HadToAttack => eq(atom::HAD_TO_ATTACK, 1),
         // CR 700.9, 301.5, 303.4: the candidate's attachment state, read where the
         // engine fills it (it shares the counters' sites).
         Filter::Modified => worn_lit(atom::worn::MODIFIED, neg),
@@ -429,16 +442,10 @@ pub(super) fn literal(
         Filter::Enchanted => worn_lit(atom::worn::ENCHANTED, neg),
         // CR 301.5, 303.4, 702.151a: the candidate is attached to some object
         // (its own slot's attachment, read where the attachment is filled).
-        Filter::IsAttached => {
-            Lit::Atom(atom::ATTACHED_ANY, [cmp::EQ, cmp::NE][usize::from(neg)], 1)
-        }
+        Filter::IsAttached => eq(atom::ATTACHED_ANY, 1),
         // CR 702.51a: a fact of the face the candidate has, read where the engine
         // fills it (it shares the printed kinds' sites).
-        Filter::HasFamily(f) => Lit::Atom(
-            atom::FAMILY,
-            [cmp::EQ, cmp::NE][usize::from(neg)],
-            i16::from(family::bit(*f)),
-        ),
+        Filter::HasFamily(f) => eq(atom::FAMILY, i16::from(family::bit(*f))),
         // Handled by `turn_history_lit` above.
         Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
@@ -466,9 +473,7 @@ pub(super) fn literal(
         // CR 607.2, 614.1c: the source's own entry choice, read through the
         // filter context (`FilterCx::chosen_type`, `chosen_colour`).
         Filter::ChosenType => Lit::Atom(atom::CHOSEN_TYPE, if neg { cmp::NE } else { cmp::EQ }, 1),
-        Filter::ChosenColour => {
-            Lit::Atom(atom::CHOSEN_COLOUR, if neg { cmp::NE } else { cmp::EQ }, 1)
-        }
+        Filter::ChosenColour => eq(atom::CHOSEN_COLOUR, 1),
         Filter::Keyword(k) => sig_lit(keyword_at(k.clone())?, neg),
         Filter::Controller(r) => relation_lit(false, *r, neg)?,
         Filter::Owner(r) => relation_lit(true, *r, neg)?,
@@ -496,6 +501,7 @@ pub(super) fn literal(
         // CR 301.5, 303.4, 613: the host's own types, controller and combat status.
         Filter::AttachedToMatching(f) => host::attached_to_matching(f, neg)?,
         Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
+        Filter::BlockingObject(o) => blocking_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
         Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg, site)?,
         // CR 105.1, 105.2: the colours tied for most common among permanents, read as tested.
@@ -537,6 +543,30 @@ fn attacking(kind: u8, r: Relation, neg: bool) -> Result<Lit, Refusal> {
     Ok(Lit::Atom(kind, op, i16::from(code)))
 }
 
+/// Refusal when a pre-cast spell site (cost change, cast ban, flash grant, or
+/// library/cast permission) tests whether a spell is face down: `face_candidate`
+/// does not set `status::FACE_DOWN` while cost/payment changes are frozen (CR 708.4).
+pub const FACE_DOWN_SPELL: &str = "engine:face down spell filter";
+
+/// Whether any clause of `f` tests the `FACE_DOWN` status bit (CR 708.2).
+pub(crate) fn reads_face_down(f: &pf::Filter) -> bool {
+    let bit = 1u128 << (sig::STATUS + status::FACE_DOWN);
+    f.clauses
+        .iter()
+        .take(usize::from(f.n))
+        .any(|c| c.mask & bit != 0)
+}
+
+/// Returns `f` unchanged unless a clause tests whether a spell is face down,
+/// in which case it refuses [`FACE_DOWN_SPELL`].
+pub(crate) fn refuse_face_down_spell(f: pf::Filter) -> Result<pf::Filter, Refusal> {
+    if reads_face_down(&f) {
+        Err(FACE_DOWN_SPELL.into())
+    } else {
+        Ok(f)
+    }
+}
+
 /// Compiles one filter for `site`, numbering subtypes in `st`, at a site
 /// whose engine fills nothing beyond the object: a compare against a value
 /// that is not a constant refuses (`engine:filter number`), and so does a
@@ -572,6 +602,12 @@ pub(crate) fn compile_in(
     sx: &Scratch<'_>,
 ) -> Result<pf::Filter, Refusal> {
     let pf = build(f, site, st, sx)?;
+    // CR 509.1g, 603.2: the source's pairs and the event object's share one bit.
+    if pf.holds(atom::BLOCKING_EVENT_OBJECT)
+        && (pf.holds(atom::BLOCKING_SOURCE) || pf.holds(atom::BLOCKED_BY_SOURCE))
+    {
+        return Err("engine:filter blocking two objects".into());
+    }
     let missing = pf.needs
         & (needs::X
             | needs::OPERANDS

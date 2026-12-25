@@ -102,6 +102,10 @@ impl OracleBook {
         if self.mutation == Mutation::TriggerTargetsDropped {
             t.effect.targets = &[];
         }
+        // CR 603.3: a real card's trigger never triggers either.
+        if self.mutation == Mutation::NothingTriggers {
+            t.on = gx_prog::spell::On::Step(0xFF);
+        }
         t
     }
 }
@@ -295,6 +299,21 @@ impl Program for OracleBook {
         self.stub_chance || self.book.has_chance_rows()
     }
 
+    fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule] {
+        let rules = self.book.player_rules(card, face);
+        if matches!(
+            self.mutation,
+            Mutation::NoReplacements | Mutation::SkipIgnored
+        ) && rules
+            .iter()
+            .all(|r| r.kind == gx_prog::player_rule::kind::SKIP_STEP)
+        {
+            &[]
+        } else {
+            rules
+        }
+    }
+
     fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef] {
         if matches!(
             self.mutation,
@@ -483,7 +502,6 @@ impl Program for OracleBook {
         fn has_player_rules(&self) -> bool;
         fn has_play_permits(&self) -> bool;
         fn has_retain_mana(&self) -> bool;
-        fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule];
         fn cant_be_countered(&self, card: u16, face: u8) -> bool;
         fn trigger_cant_be_countered(&self, routine: u16) -> bool;
         fn has_class_levels(&self) -> bool;

@@ -313,6 +313,8 @@ pub fn over<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mana: Option<(u16, &Ability<'_>)>,
     mut cost: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, &mut Asked) -> Result<(), Skip>,
 ) -> Result<Asked, Skip> {
+    #[cfg(debug_assertions)]
+    crate::control::real::probe::here(cx, seat)?;
     let work = part(cx, seat)?;
     let (mut a, mut anew) = match with(cx, seat, 0, &mut cost) {
         Err(Skip::Room) => (Asked::new(), true),

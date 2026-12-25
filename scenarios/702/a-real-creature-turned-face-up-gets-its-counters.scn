@@ -1,0 +1,40 @@
+# A creature that puts two +1/+1 counters on another permanent of its controller that is
+# turned face up, if it is a creature (oracle id 2373e035-25f7-473a-9386-2093f77d3f94): the
+# permanent of the event gets them, not the source (CR 603.2, 603.4, 708.8).
+scenario a-real-creature-turned-face-up-gets-its-counters
+cites 702.37e
+source cr-rule 702.37e
+seats 4
+format commander
+tag trigger face-down oracle multiplayer
+def "Trail Hound" oracle 2373e035-25f7-473a-9386-2093f77d3f94
+def "Veiled Beast" oracle 4891923b-9c8c-4816-9623-d9362e4eb503
+def "Black Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Trail Hound" as @dog
+card p1 battlefield "Veiled Beast" as @veil face-down
+card p1 battlefield "Black Fen" as @b1
+card p1 battlefield "Black Fen" as @b2
+card p1 battlefield "Black Fen" as @b3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 activate @b1
+p1 activate @b2
+p1 activate @b3
+p1 play @veil up
+[expect]
+count p1 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @veil +1/+1 2
+counter @dog +1/+1 0

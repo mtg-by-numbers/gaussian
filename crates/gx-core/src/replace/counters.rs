@@ -10,6 +10,7 @@
 //! damage to the object is one application, one counter (CR 615.13).
 
 use super::{Affected, Event, K, ReplError, Rows, affected, amount, result};
+use gx_state::event::EmitStore;
 use gx_view::repl_index::routine;
 
 /// A `PREVENT` of all the damage that also removes one +1/+1 counter (CR 615.5);
@@ -224,4 +225,58 @@ pub(super) fn absorb_simultaneous(
         }
     }
     total
+}
+
+/// Of the first `n` results `out` of a damage event, a removal of loyalty or defense counters takes
+/// no more than the permanent has, less what the earlier rows `done` of the same event take off it
+/// (CR 120.3c, 120.3h, 122.1, 510.2): a trigger may ask how many were removed. A removal of none is
+/// dropped. The number of results left. Engine point: the damage is said to be removed.
+#[inline]
+pub(super) fn only_what_is_there<G: EmitStore + ?Sized>(
+    g: &mut G,
+    done: &[Event],
+    out: &mut [Event],
+    n: usize,
+) -> usize {
+    let removal = |e: &Event| e.kind == K::RemoveCounters as u8;
+    match out.iter().take(n).position(removal) {
+        Some(at) => capped(g, done, out, (n, at)),
+        None => n,
+    }
+}
+
+/// [`only_what_is_there`] of the removal at `at`.
+#[cold]
+#[inline(never)]
+fn capped<G: EmitStore + ?Sized>(
+    g: &mut G,
+    done: &[Event],
+    out: &mut [Event],
+    (n, at): (usize, usize),
+) -> usize {
+    if gx_state::mutant::LIVE && gx_state::mutant::on("removed-counters-are-the-damage") {
+        return n;
+    }
+    let Some(ev) = out.get(at).copied() else {
+        return n;
+    };
+    let id = ev.c() & 0xff;
+    let r = g.regions();
+    let have = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(ev.a))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .map_or(0, |s| {
+            gx_view::sba_cand::counters_in(r.counter_spill, s, id as u8)
+        });
+    let same =
+        |e: &&Event| e.kind == ev.kind && e.batch == ev.batch && e.a == ev.a && e.c() & 0xff == id;
+    let gone: u32 = done.iter().filter(same).map(|e| e.c() >> 8).sum();
+    let left = (ev.c() >> 8).min(have.saturating_sub(gone));
+    if left == 0 {
+        out.copy_within(at + 1..n, at);
+        return n - 1;
+    }
+    if let Some(e) = out.get_mut(at) {
+        *e = ev.with_c(id | left << 8);
+    }
+    n
 }
