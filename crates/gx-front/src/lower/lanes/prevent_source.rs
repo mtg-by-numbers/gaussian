@@ -210,10 +210,10 @@ fn exiles_top(a: &Value, much: impl Fn(&Value) -> bool, you: impl Fn(&Value) -> 
 
 /// The `CreateReplacement` arguments `ra` of one source's next damage this turn, as
 /// its damage event and what it does; `source` tests the event's source kind.
-fn next_time<'a>(
-    ra: &'a Value,
+fn next_time(
+    ra: &Value,
     source: impl Fn(Option<&str>) -> bool,
-) -> Option<(&'a Value, NextThen)> {
+) -> Option<(&Value, NextThen)> {
     let ev = field(ra, "event");
     let dmg = field(ev, "Damage");
     let body = field(ra, "body");
