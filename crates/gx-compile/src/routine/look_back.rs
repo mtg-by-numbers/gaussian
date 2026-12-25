@@ -11,12 +11,13 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Count(MovedWhere(k, f))`, `Sum` or `Most` of a mill's or discard's `Moved(k)`, an instruction that can move cards between | the ops of `mill_this_way::count` or `fold`, right after effect `k`'s `MOVE_SET`; the read is their register | 608.2i |
+//! | `Count(Moved(k))` of a reveal's cards, which stay where they are (CR 701.20b), an instruction that can move cards between | `COUNT_SET` right after the reveal; the read is its register | 608.2c, 400.7 |
 //! | the same with nothing between that moves cards | the ops at the read, unchanged | 608.2c |
 //! | `Count(MovedWhere(k, f))` of the one permanent target `i` effect `k` moves, `f` testing more than a zone and not "card" | `TEST rR, #f, ri` right before the `MOVE_SET` (`f` without its zone); `COUNT_SET rN, sK, #0` and `MUL rR, rR, rN` right after it; the read is `rR` | 109.2, 608.2i, 614.1a |
 //! | the same of several permanents | refuses `compile:this way set` unless the front end lowered it to `MovedBefore` | 109.2 |
 //! | an instruction that acts on `Moved(k)` or `MovedWhere(k, f)` | its loop over the set as it runs: a card that moved on is not found | 608.2i, 400.7j |
 //!
-//! `Count(Moved(k))` is the size of the set, which no later move changes, and a permanent's
+//! `Count(Moved(k))` of a move is the size of the set it left, which no later move changes, and a permanent's
 //! `MovedBefore` reads its last-known image. A card a reveal or a draw left is not a move's
 //! result here ([`leaves`]): "if you didn't put the card onto the battlefield" asks where it is now.
 //! The body's own top level and each mode are covered; a move and its read both inside one
@@ -38,7 +39,7 @@ use gx_ir::value::Value;
 fn looks_at(v: &Value) -> Option<(u8, bool)> {
     match v {
         Value::Count(s) => match &**s {
-            ObjSet::MovedWhere(k, _) => Some((*k, false)),
+            ObjSet::Moved(k) | ObjSet::MovedWhere(k, _) => Some((*k, false)),
             _ => None,
         },
         Value::Expr(e) => match &**e {
@@ -47,6 +48,14 @@ fn looks_at(v: &Value) -> Option<(u8, bool)> {
         },
         _ => None,
     }
+}
+
+/// Whether effect `e` reveals cards that stay where they are as the set a later read names
+/// (CR 701.20b): the set still lists them as the objects they were, so a card moved later is
+/// no longer found there, and its size too is taken right after the reveal.
+fn reveals(e: &Effect) -> bool {
+    matches!(e, Effect::Library(l) if matches!(**l, Library::RevealMatching { .. }
+        | Library::RevealTops { .. } | Library::RevealAtRandom { .. }))
 }
 
 /// Whether effect `e` moves cards to a zone and leaves them as the set a later read names.
@@ -61,6 +70,7 @@ fn leaves(e: &Effect) -> bool {
             | Effect::Sacrifice { .. }
             | Effect::SacrificeN { .. }
     ) || matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTop { .. }))
+        || reveals(e)
 }
 
 /// Whether the moving effect `e` ([`leaves`]) moves permanents only.
@@ -104,7 +114,7 @@ fn moves(e: &Effect) -> bool {
     );
     let library = matches!(e, Effect::Library(l)
         if matches!(**l, Library::Shuffle(_) | Library::RevealTop { .. } | Library::RevealFound(_)));
-    !still && !library
+    !still && !library && !reveals(e)
 }
 
 /// Notes, as the walk leaves effect `e`, that it can have moved cards.
@@ -253,7 +263,11 @@ pub(super) fn keep(
         if described && permanent_test(&v, i).is_some() {
             return Err(super::sacrifice::THIS_WAY.into());
         }
-        if !late {
+        // The size of a moved set is the same whenever it is read.
+        let size = matches!(&v, Value::Count(s) if matches!(**s, ObjSet::Moved(_)));
+        // Wrong compile (scenario mutant, CR 608.2c): only the cards still there are counted.
+        let gone = size && crate::toggle::on("shown-count-read-late");
+        if !late || gone || (size && !reveals(e)) {
             continue;
         }
         // A property of a permanent is read as it last existed (`sacrifice::capture`).
