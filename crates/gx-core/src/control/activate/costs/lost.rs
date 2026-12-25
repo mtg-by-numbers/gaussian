@@ -29,7 +29,8 @@ use super::super::potential::has_tap_pool;
 use super::super::walk::decode_overflow_slot;
 use super::super::{SLOT_WORDS, bits, plain, try_controlled};
 use super::{
-    Outer, Who, each_unordered, needs_candidates, needs_self, payable_without, removes_self, tap,
+    Outer, Who, each_unordered, needs_candidates, needs_self, payable_without, removes_self, spent,
+    tap,
 };
 
 mod spare;
@@ -347,7 +348,7 @@ fn mark_tap_helpers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let who: Who = (
         seat,
         slot,
-        removes_self(ab),
+        spent(cx, (seat, slot), ab),
         ab.tap.then_some(Outer::gone(slot)),
         None,
     );
