@@ -1,0 +1,46 @@
+# While p1 pays for a spell, the pool holds one red and two black mana, and a mana ability that
+# costs {2} is activated. p1 is asked which two are spent (CR 118.3a, 602.2b) and spends both
+# black, so the red one stays and no second red one is made for a life.
+scenario the-payer-says-which-mana-pays-a-mana-ability
+cites 118.3a 601.2g 601.2h
+source cr-rule 118.3a
+seats 4
+format commander
+def "Card A" oracle 7358e164-5704-4e78-9b21-6a9bf2a968ce
+def "Card B" oracle 695ce90b-a5a2-4d8c-ac05-07f04010603e
+def "Card C" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card D" oracle 9bb1de3f-b6af-4ee2-b896-a05aae50e238
+
+[setup]
+card p1 battlefield "Card A" as @p0
+card p1 battlefield "Card B" as @p1
+card p1 battlefield "Card C" as @p2
+card p1 battlefield "Card C" as @p3
+card p1 battlefield "Card C" as @p4
+card p1 hand "Card D" as @s
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 activate @p2
+p1 activate @p1 ability 3
+p1 activate @p3
+p1 activate @p4
+p1 activate @p0
+
+[expect]
+decision p1 choose main1
+
+[actions]
+p1 choose 2
+p1 choose done
+
+[expect]
+zone @s stack
+life p1 39
+pool p1 0

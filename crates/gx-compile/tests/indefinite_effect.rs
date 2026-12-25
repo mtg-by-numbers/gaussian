@@ -69,6 +69,8 @@ fn code(d: Duration) -> u16 {
         Duration::WhileAffectedHasCounter(_) => 9 | 6 << 8,
         // `ce::dur::WHILE_PHASED_IN` (CR 611.2b, 702.26f).
         Duration::WhileSourcePhasedIn => 10,
+        // `ce::dur::END_OF_COMBAT` (CR 511.2).
+        Duration::EndOfCombat => 6,
     }
 }
 

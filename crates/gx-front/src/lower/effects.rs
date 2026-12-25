@@ -35,10 +35,11 @@ use gx_ir::keyword::Keyword;
 use gx_ir::rule::Rule;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
-pub const KINDS: [&str; 10] = [
+pub const KINDS: [&str; 11] = [
     "Operation::CreateContinuousEffect",
     "Duration::EndOfTurn",
     "Duration::Indefinite",
+    "Duration::EndOfCombat",
     // `UntilNextTurn` of the ability's controller (CR 611.2a, 500.1); of another
     // player it stays refused.
     "Duration::UntilNextTurn",
@@ -203,7 +204,8 @@ fn live_designated(affected: &Value) -> bool {
 fn designated(objs: &Value) -> bool {
     match kind(objs) {
         Some("One") => matches!(kind(args(objs)), Some("Source" | "Target")),
-        Some("Targets") => args(objs).int().is_some(),
+        // The objects an earlier instruction made are fixed too (CR 608.2c, 611.2c).
+        Some("Targets" | "Created") => args(objs).int().is_some(),
         // A resolved `Transition` names the specific objects an earlier
         // instruction acted on, not a live zone query (CR 611.2c).
         Some("Transition") => objs.get(super::lanes::m1_thisway::EFFECT).is_some(),
@@ -421,6 +423,12 @@ pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
     let d = a.get("duration").unwrap_or(&Value::Null);
     let dur = match d.str() {
         Some("EndOfTurn") => Duration::EndOfTurn,
+        // CR 500.5a, 511.2: "this combat" and "until end of combat" end as the combat phase ends.
+        // Wrong lowering: they last the turn.
+        Some("EndOfCombat") if crate::toggle::on("end-of-combat-lasts-the-turn") => {
+            Duration::EndOfTurn
+        }
+        Some("EndOfCombat") => Duration::EndOfCombat,
         // CR 611.2a: no stated end; the effect lasts as long as the game does.
         Some("Indefinite") => Duration::Indefinite,
         _ if your_next_turn(d) => Duration::UntilYourNextTurn,

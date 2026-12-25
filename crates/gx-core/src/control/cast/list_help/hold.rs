@@ -708,6 +708,26 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         }
     }
 
+    /// Whether the judge surely says that the graveyard card in `slot` cannot be cast the way
+    /// [`Self::way`] names (`question::ask::yard_lost`).
+    #[cold]
+    #[inline(never)]
+    pub(in crate::control::cast) fn denied<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (seat, slot): (u8, u16),
+    ) -> bool {
+        let Some(Way::Yard(face, mode)) = self.way else {
+            return false;
+        };
+        ask::yard_lost(cx, seat, (slot, face, mode))
+    }
+
     /// Puts a walk of `seat`'s potential with the card in `slot` (in a hand,
     /// or an adventure in exile) on the stack in place of the listing's own full one, as
     /// [`Self::walk_moved`] does for a graveyard card: whether it stands in,

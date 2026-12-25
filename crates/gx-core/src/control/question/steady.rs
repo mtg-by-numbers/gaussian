@@ -29,7 +29,7 @@ use super::Asked;
 use super::hand::mark;
 
 mod apart;
-mod off;
+pub(in crate::control) mod off;
 pub(super) mod on;
 #[cfg(test)]
 mod tests;

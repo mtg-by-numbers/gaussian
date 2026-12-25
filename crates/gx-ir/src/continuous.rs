@@ -54,6 +54,10 @@ pub enum Duration {
     /// [`Self::WhileSourceOnBattlefield`] is "until the source leaves", which
     /// phasing out does not end (CR 702.26d).
     WhileSourcePhasedIn,
+    // #7293 (appended)
+    /// Until the combat phase it is in, or the next one, ends: "this combat" and "until end
+    /// of combat" (CR 500.5a, 511.2). It holds through the end of combat step.
+    EndOfCombat,
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.

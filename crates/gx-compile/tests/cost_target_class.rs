@@ -15,11 +15,12 @@ const ONCE: &str = "once per spell";
 const EACH: &str = "per target";
 
 /// Oracle id, class, and whether it adds to the cost.
-const CARDS: [(&str, &str, bool); 4] = [
+const CARDS: [(&str, &str, bool); 5] = [
     ("aab55af7-8084-47b6-910f-75a75a6313a4", EACH, true),
     ("ddf38a32-302a-4658-9eaf-b813ebe275c9", ONCE, true),
     ("df561b38-fe2a-4db9-a9d4-ec25b1c7572a", ONCE, true),
     ("e233cb5b-7237-4271-8157-9179cc897b6c", ONCE, false),
+    ("faf081dc-1fb2-47ac-a9c7-8001b4904120", EACH, true),
 ];
 
 /// Whether `a` can compile to a cost modifier row.

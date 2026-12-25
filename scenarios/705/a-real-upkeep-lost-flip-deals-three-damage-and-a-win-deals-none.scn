@@ -1,0 +1,55 @@
+# CR 705.2: a real {0} artifact (Oracle id 2c63e4e1-89d2-4bc6-a232-94e75c4b1c8a)
+# triggers at its controller's upkeep to flip a coin and deal 3 damage to its
+# controller if they lose. On the first upkeep p1 loses the flip (tails) and
+# drops from 20 to 17 life; on the next upkeep p1 wins the flip (heads) and
+# stays at 17 life.
+scenario a-real-upkeep-lost-flip-deals-three-damage-and-a-win-deals-none
+cites 705.2
+source cr-rule 705.2
+seats 2
+format duel
+tag coin trigger damage oracle
+def "Luck Vault" oracle 2c63e4e1-89d2-4bc6-a232-94e75c4b1c8a
+
+[setup]
+card p1 battlefield "Luck Vault" as @vault
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+tape coin tails
+tape coin heads
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+decision p1 priority upkeep
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 17
+events Chance 1
+
+[actions]
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+decision p1 priority upkeep
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 17
+events Chance 2
+tape-empty

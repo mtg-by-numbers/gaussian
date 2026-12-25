@@ -397,7 +397,7 @@ pub(crate) fn event_subject_became<G: EmitStore + ?Sized>(g: &mut G) -> u32 {
     if let Some(si) = resolving_stack_slot(g) {
         let r = g.regions();
         let many = gx_state::event::emit::ability_group(r.slots, r.choices, si)
-            .and_then(|(at, _)| stack_word::run(at))
+            .and_then(|(at, _)| crate::trigger::held::group_run(r.targets, at))
             .is_some_and(|(_, n)| n > 1);
         if many {
             return 0;

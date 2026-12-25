@@ -24,7 +24,7 @@ use gx_state::store::d08_triggers::{Delayed, Pending, TrigEntry};
 use gx_view::derive::{Buffer, Source};
 use gx_view::trig_index::{ABILITY_RECORD, flags};
 
-use super::group::MAX_GROUP_WORDS;
+use super::group::RUN_WORDS;
 use super::{Before, Matches, TrigError, stage};
 
 /// `Delayed.flags` bit 1: the named permanent phased out "until" this delayed
@@ -156,7 +156,7 @@ pub(super) fn named_of<G: EmitStore + Source + ?Sized>(
 
 /// `TriggerPend` of a delayed record that names `named` (CR 610.3, 610.4):
 /// the words `stage` lays out, then `named` as a one-member live event group
-/// (`pend::GROUP`, as `group::emit_grouped` lays it out), so the stack object
+/// (`pend::GROUP`, as `group::emit_group` lays it out), so the stack object
 /// holds it through `TriggerPut` and frees it at `PopStack`.
 pub(super) fn pend_named<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
@@ -177,7 +177,7 @@ where
     // `fold_trigger_pend` reads them before the group count.
     let facts = usize::from(s.cause & pbit::SUBJECT_FACTS != 0)
         + usize::from(s.cause & pbit::SOURCE_FACTS != 0);
-    let mut w = [0u16; MAX_GROUP_WORDS];
+    let mut w = [0u16; RUN_WORDS];
     let at = TRIG_RECORD_WORDS + images * TRIG_LKI_WORDS + facts * gx_state::facts::WORDS;
     if let (Some(dst), Some(src)) = (w.get_mut(..at), s.w.get(..at)) {
         dst.copy_from_slice(src);

@@ -260,6 +260,41 @@ fn object_and_seat_folds_are_all_or_nothing() {
     }
 }
 
+/// CR 601.2c (#6670): the write of the entry just past the run's last, with a larger count,
+/// grows the run of stack object `o` (three entries, the first and last chosen): the entries
+/// before keep their places and the rest are unchosen, at every size. A larger count at any
+/// other entry, and a run the pool has no piece for, change nothing.
+fn grown_runs_are_all_or_nothing(g: &St, d: &Dv, o: u32) {
+    let (mut g, mut d) = (Box::new(*g), Box::new(*d));
+    let t = obj(&g, 7);
+    let write = |i: usize, n: usize| {
+        Event::new(K::StackWord, 1)
+            .with_a(o)
+            .with_b(t)
+            .with_c(stack_word::c(stack_word::TARGETS, i as u8, n as u8))
+    };
+    let entries = |g: &St| {
+        let (first, n) = stack_word::run(g.slots[5].targets_at).unwrap();
+        (first..first + n).map(|i| g.targets[i].to_u32()).collect::<Vec<_>>()
+    };
+    for i in [1, 2] {
+        assert!(em::<NoJournal>(&mut g, &mut d, write(i, 32), &[]).is_err());
+    }
+    let mut want = entries(&g);
+    for n in [32, 33, 64, stack_word::MAX_TARGETS] {
+        let at = want.len();
+        assert!(all_or_nothing(&g, &d, write(at, n), &[]) >= 3);
+        let armed = gx_alloc::check::arm();
+        em::<NoJournal>(&mut g, &mut d, write(at, n), &[]).unwrap();
+        assert_eq!(armed.disarm(), 0);
+        want.push(t);
+        want.resize(n, stack_word::UNCHOSEN);
+        assert_eq!(entries(&g), want);
+        let used = |w: &u32| w.count_zeros() as usize;
+        assert_eq!(g.targets_free.iter().map(used).sum::<usize>(), n);
+    }
+}
+
 /// The casting folds main gained later (05; CR 106.4, 601.2c, 601.2h,
 /// 601.2i): `AddMana`, `SpendMana`, `CastCommitted`, and `StackWord`'s
 /// first write (run, slot and entry), a later write, and its release.
@@ -294,6 +329,7 @@ fn cast_folds_are_all_or_nothing() {
     let second = word(2, obj(&g, 6));
     assert!(all_or_nothing(&g, &d, second, &[]) >= 1);
     em::<NoJournal>(&mut g, &mut d, second, &[]).unwrap();
+    grown_runs_are_all_or_nothing(&g, &d, o);
     let release = Event::new(K::StackWord, 1)
         .with_a(o)
         .with_c(stack_word::c(stack_word::TARGETS, 0, 3) | stack_word::RELEASE);

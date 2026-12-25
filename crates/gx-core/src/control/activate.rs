@@ -103,6 +103,7 @@ pub(in crate::control) use listing::try_list_with;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list_paying_bar};
 pub(crate) use mana_trigger::{paying_mana_ability, top_activate_flags};
+pub(in crate::control) use pay::{own_way, refused};
 pub(in crate::control) use plain::Memo as PlainMemo;
 pub use potential::Left;
 pub use potential::plain_ability_word;
@@ -121,7 +122,10 @@ pub use potential::{
     potential, potential_except, potential_into, potential_into_bar, potential_into_except,
     potential_into_without,
 };
-pub(crate) use sacrifice::judged::{next as judged_next, pays as judged_pays};
+pub(crate) use sacrifice::auto::instead as judged_instead;
+pub(crate) use sacrifice::judged::{
+    filter as judged_filter, next as judged_next, pays as judged_pays,
+};
 pub(crate) use sacrifice::losing::{Eats, Listed, all as all_eats, one as one_eats};
 pub use sacrifice::{first_sacrificing, list_paying_for};
 pub(crate) use sacrifice::{
@@ -423,6 +427,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if f.pc == stage::MANA && kind == super::DecisionKind::Choose {
         return super::pay::window(cx, f, sink);
     }
+    if f.pc == stage::PAY {
+        return super::spend::list(cx, f, sink);
+    }
     if f.pc == stage::MODE {
         if kind == super::DecisionKind::Choose
             && let Some(ab) = frame_ability(cx, f)
@@ -463,6 +470,16 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     if f.pc == stage::MANA {
         return super::pay::answer(cx, f, action);
+    }
+    if f.pc == stage::PAY {
+        let ab = frame_ability(cx, f).ok_or(StepError::OutOfRange)?;
+        let way = super::spend::answered(cx, f, action)?;
+        let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+        let src = ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32);
+        if !pay::pay(cx, f, seat, src, &ab, Some(way))? {
+            return Err(StepError::OutOfRange);
+        }
+        return cx.set_pc(f.at, pay::after_pay(&ab));
     }
     if f.pc == stage::MODE {
         let ab = frame_ability(cx, f).ok_or(StepError::OutOfRange)?;
@@ -771,11 +788,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
         stage::PAY => {
-            if !pay::pay(cx, f, seat, src, &ab)? {
-                return abandon(cx, f, no_stack);
-            }
-            cx.set_pc(f.at, pay::after_pay(&ab))
-                .map(|()| Flow::Continue)
+            let flow = pay::stage(cx, f, seat, src, &ab)?;
+            flow.map_or_else(|| abandon(cx, f, no_stack), Ok)
         }
         stage::COMMIT if no_stack => stages::effect(cx, f, seat, src, &ab),
         stage::COMMIT => stages::commit(cx, f, seat),

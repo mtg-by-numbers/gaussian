@@ -1,0 +1,53 @@
+# A creature that its controller may untap and take out of combat when it
+# becomes blocked (oracle id 0f485ea1-af00-4f6c-8e70-103ba172aa18). Once
+# removed the creature is no attacker (CR 506.4): it deals no combat damage and
+# takes none. Its blocker stays a blocking creature and is not hurt.
+scenario a-real-blocked-attacker-that-is-removed-from-combat-deals-and-takes-no-damage
+cites 506.4
+source cr-rule 506.4
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Slip Guard" oracle 0f485ea1-af00-4f6c-8e70-103ba172aa18
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Slip Guard" as @guard
+card p2 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @guard p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @hound @guard
+[expect]
+tapped @guard
+blocked @guard
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+[expect]
+untapped @guard
+out-of-combat @guard
+blocking @hound
+[actions]
+p1 pass-to p1 end-combat
+[expect]
+zone @guard battlefield
+damage @guard 0
+damage @hound 0
+life p2 40

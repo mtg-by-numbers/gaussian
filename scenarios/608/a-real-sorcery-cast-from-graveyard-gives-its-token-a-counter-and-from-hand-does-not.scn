@@ -1,0 +1,46 @@
+# CR 601.2a, 608.2c: a real sorcery costing {1}{W}{W} with flashback {4}{W}{W}
+# (Oracle id 9c45682f-48b5-4e58-9277-ff4211f389ae) creates two 2/2 Spirit tokens
+# and puts a +1/+1 counter on each Spirit you control if the spell was cast from
+# anywhere other than its caster's hand. Cast from hand the tokens stay 2/2;
+# cast via flashback from the graveyard the Spirits receive a +1/+1 counter and
+# become 3/3.
+scenario a-real-sorcery-cast-from-graveyard-gives-its-token-a-counter-and-from-hand-does-not
+cites 608 601
+source cr-rule 608
+seats 2
+format duel
+tag cast flashback token counter oracle
+def "Spirit Muster" oracle 9c45682f-48b5-4e58-9277-ff4211f389ae
+
+[setup]
+card p1 hand "Spirit Muster" as @hand_copy
+card p1 graveyard "Spirit Muster" as @yard_copy
+await @h1 "Spirit"
+await @h2 "Spirit"
+await @y1 "Spirit"
+await @y2 "Spirit"
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hand_copy
+p1 pass
+p2 pass
+
+[expect]
+zone @hand_copy graveyard
+power @h1 2
+power @h2 2
+
+[actions]
+p1 cast @yard_copy as flashback
+p1 pass
+p2 pass
+
+[expect]
+zone @yard_copy exile
+power @y1 3
+power @y2 3

@@ -251,6 +251,7 @@ impl<G: Layout> Game<G> {
             .any(|x| matches!(x, Arg::Word(w) if w == "hold-mana"));
         if !hold_mana && self.window_open()? {
             n += self.answer(a, Answer::done())?;
+            n += self.spend_as_the_engine(a.seat.0)?;
         } else if paused
             && !hold_mana
             && self
@@ -260,6 +261,8 @@ impl<G: Layout> Game<G> {
             self.pay_window_auto(a.seat.0)?;
         }
         if !paid {
+            // A line that names the cost says nothing about the mana, which is asked first.
+            n += self.spend_as_the_engine(a.seat.0)?;
             n += self.pay_cast_costs(a, costs)?;
         }
         if !costs.is_empty() && !hold_mana && self.cast_stage_open(false)? {
@@ -304,7 +307,44 @@ impl<G: Layout> Game<G> {
         {
             return Ok(0);
         }
-        self.answer(a, Answer::done())
+        let n = self.answer(a, Answer::done())?;
+        Ok(n + self.spend_as_the_engine(a.seat.0)?)
+    }
+
+    /// Whether the pending decision asks which mana of the pool pays a cost (CR 118.3a).
+    pub(in crate::run::engine) fn spend_asked(&mut self) -> Result<bool, Refusal> {
+        // The top frame first, which reads only: `pending` runs the engine on, and nothing but
+        // the play in progress happens while a cast or an activation is on top.
+        let top = |g: &mut Self| {
+            let r = g.g.regions();
+            frame_at(r.frames, r.control.used, r.control.top)
+        };
+        let play = |k| matches!(k, FrameKind::Cast | FrameKind::Activate);
+        if !top(self).is_some_and(|f| play(f.kind)) || self.pending()?.is_none() {
+            return Ok(false);
+        }
+        Ok(top(self).is_some_and(|f| match f.kind {
+            FrameKind::Cast => f.pc == cast::stage::PAY,
+            FrameKind::Activate => f.pc == activate::stage::PAY,
+            _ => false,
+        }))
+    }
+
+    /// Answers that question with the engine's own pick, after a payment the runner finished
+    /// itself: a scenario that wants another one says `hold-mana` and pays by hand.
+    pub(in crate::run::engine) fn spend_as_the_engine(&mut self, seat: u8) -> Result<u32, Refusal> {
+        if !self.spend_asked()? {
+            return Ok(0);
+        }
+        let r = self.g.regions();
+        let cast = frame_at(r.frames, r.control.used, r.control.top)
+            .is_some_and(|f| f.kind == FrameKind::Cast);
+        let before = self.pool_cells(usize::from(seat));
+        self.send(seat, code(class::CHOOSE, 0), Kind::Pay)?;
+        if cast {
+            self.refund(seat, &before);
+        }
+        Ok(1)
     }
 
     fn pause_delve_autopay(&mut self, a: &Action, costs: &[CostPick<'_>]) -> bool {

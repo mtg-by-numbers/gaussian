@@ -1,0 +1,52 @@
+# p1 controls two watchers of one or more creatures entering; each puts a counter on each of those
+# creatures. 33 creatures enter at once: each ability triggers once, and each is about all 33
+# (CR 603.2c), so every one of them has two counters, the first and the last too. The ability that
+# resolves first takes nothing from the list of the other.
+scenario two-watchers-of-thirty-three-entering-creatures-each-give-every-one-a-counter
+cites 603.2c
+source cr-rule 603.2c
+seats 2
+format duel
+tag trigger zone batch
+def "Hearth Banner" enchantment triggered enters batch "FOR_EACH_OBJ r0, #0, #3; ADD_COUNTERS r0, #1, #1; NEXT #0; RET" filter "event-group"
+def "Mass Return" sorcery cost {0} filter "creature in-graveyard" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; MOVE r0, #2, #0; NEXT #1; BATCH_CLOSE; RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Hearth Banner"
+card p1 battlefield "Hearth Banner"
+card p1 graveyard "Marsh Vole" as @first
+card p1 graveyard "Marsh Vole" x 31
+card p1 graveyard "Marsh Vole" as @last
+card p1 hand "Mass Return" as @ret
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ret
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 35
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+
+[expect]
+counter @first +1/+1 1
+counter @last +1/+1 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @first +1/+1 2
+counter @last +1/+1 2

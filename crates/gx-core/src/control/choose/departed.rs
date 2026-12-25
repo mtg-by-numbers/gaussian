@@ -166,8 +166,9 @@ impl Gone<'_> {
 }
 
 /// The objects that are gone, that two link rows say something of and that no ability on the stack has
-/// for its source, each once. While a choice is open these are the ones that something names
-/// (`act::gone_token`): any other is no choice, and it would take a slot from one that is.
+/// for its source, each once. While a choice is open these are the ones that something names, or that a
+/// trigger not on the stack yet lists (`act::gone_token`): any other is no choice, and it would take a
+/// slot from one that is.
 fn others<'a>(r: &'a Read<'a>) -> impl Iterator<Item = Gone<'a>> + 'a {
     let of_ability = move |o: u32| {
         r.slots
@@ -271,7 +272,8 @@ fn mark_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                         .slots
                         .get(usize::from(slot))
                         .is_some_and(|a| a.stack_source == o);
-                    (own || !only_own)
+                    // One that only a trigger not on the stack yet lists is kept, and is no choice.
+                    (own || !only_own && is_named(&r, prog, o))
                         && (any
                             || pf::test(f, &chars::candidate(prog, &x.chars(), o, f, None), fcx))
                 });

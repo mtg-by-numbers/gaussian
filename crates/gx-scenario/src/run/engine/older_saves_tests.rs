@@ -6,6 +6,7 @@ use super::undo_tests::four;
 use super::*;
 use gx_blob::StoreCodec as _;
 use gx_core::control as ctl;
+use gx_state::event::EventKind;
 use std::collections::BTreeSet;
 
 /// A copy of `keyword`'s creature is made, beside a doubler when `twice`; `more` are other cards of
@@ -396,6 +397,80 @@ fn an_older_save_at_tokens_made_for_two_exiles_goes_on_as_it_did() {
     let first = saves.first().expect("a save");
     assert_eq!(ends(&mut e, &own, false), ends(&mut e, first, false));
     assert_ne!(ends(&mut e, &own, true), ends(&mut e, first, true));
+}
+
+/// Two tokens are made at once, copies of a creature with amplify except that each has one more
+/// creature type, which the one card in hand shares.
+const TWO_WITH_A_NEW_TYPE: &str = "scenario an-older-save-at-amplify-of-a-new-type
+cites 702.38a
+source cr-rule 702.38a
+seats 4
+format commander
+def \"Card K\" oracle 696bff10-4e46-48a7-b2af-13387b9d9da0
+def \"Card S\" oracle 0b786547-67ed-49fa-9981-35c4c2175f62
+def \"Card H\" oracle fc8ee6e1-a2e1-4033-a164-7968fc79dd27
+def \"Card D\" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+
+[setup]
+card p1 battlefield \"Card K\" as @source
+card p1 battlefield \"Card D\"
+card p1 hand \"Card H\"
+card p1 hand \"Card S\" as @spell
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{R}{R}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell mode 0 target @source
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+";
+
+/// Makes the waiting batch of `g` what an older engine wrote: its `PatchAdd` rows do not say
+/// their patch (`b` 0). How many rows that changed.
+fn forget_patches(g: &mut Game<n4::Store>) -> usize {
+    let mut changed = 0;
+    for at in 0..g.g.frames.len() - 16 {
+        let bytes: [u8; 16] = g.g.frames[at..at + 16].try_into().expect("16 bytes");
+        let ev = Event::from_bytes(&bytes);
+        // The row of patch 1, the first the game makes, with its short form.
+        if ev.event_kind() == Some(EventKind::PatchAdd) && ev.c() == 1 && ev.b != 0 {
+            g.g.frames[at..at + 16].copy_from_slice(&ev.with_b(0).to_bytes());
+            changed += 1;
+        }
+    }
+    changed
+}
+
+/// An older engine's `PatchAdd` row did not say its patch. Its save at the first of two amplify
+/// questions loads and asks both, since each token has the type the exception gives it (CR 702.38a,
+/// 707.9b, 614.12): every answer leads where it leads in a game this engine played.
+#[test]
+fn an_older_save_at_amplify_of_a_type_from_an_exception_asks_for_each_token() {
+    let Some(mut e) = at_question(TWO_WITH_A_NEW_TYPE, Mutation::None) else {
+        return;
+    };
+    let own = saved(&mut e);
+    let mut fresh = BTreeSet::new();
+    walk(&mut e, &mut fresh, &mut |_| {});
+    load(&mut e, &own);
+    assert_eq!(
+        forget_patches(four(&mut e)),
+        1,
+        "both tokens have one patch"
+    );
+    let older = saved(&mut e);
+    assert_ne!(older, own);
+    load(&mut e, &older);
+    let mut ends = BTreeSet::new();
+    walk(&mut e, &mut ends, &mut |_| {});
+    assert_eq!(ends, fresh);
+    // The first option of each question reveals the card: both tokens get their counter.
+    load(&mut e, &older);
+    line(&mut e, false, &mut |_| {});
+    assert_eq!(counters(four(&mut e)), [1, 1]);
 }
 
 /// The row of a token made for prevented damage says whose damage it is for only until the batch is written

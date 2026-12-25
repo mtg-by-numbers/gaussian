@@ -10,7 +10,7 @@ use crate::trigger::repl_reflex::card_operand;
 use gx_prog::copy::SINGLE_FACED;
 use gx_prog::filter;
 use gx_prog::op::{Arg, Instr, Opcode};
-use gx_state::event::emit::patch::{PatchBody, patch_body_to_words};
+use gx_state::event::emit::patch::{PatchBody, patch_body_to_words, patch_row};
 use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::free_scan;
@@ -344,6 +344,7 @@ impl Exec<'_> {
         self.stage(
             Event::new(K::PatchAdd, 0)
                 .with_a(off as u32)
+                .with_b(patch_row(body))
                 .with_c(u32::from(id)),
             pc,
         )?;
