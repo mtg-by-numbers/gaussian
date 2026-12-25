@@ -61,10 +61,7 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     }
     // CR 608.2c: a later instruction reads the cards discarded this way.
     if t.this_way.read() {
-        if *random {
-            return Err("engine:discard random this way".into());
-        }
-        return super::discard_this_way::line(players, count, c, t);
+        return super::discard_this_way::line(players, count, *random, c, t);
     }
     // The op draws from the hand as it stands, so it opens its own batch.
     if *random && t.batched {

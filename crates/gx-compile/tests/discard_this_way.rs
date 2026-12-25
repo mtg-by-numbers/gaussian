@@ -183,10 +183,23 @@ fn a_random_discard_adds_its_flag_to_the_op() {
     }
 }
 
-/// A random discard whose cards a later instruction reads is refused by name:
-/// the plain op keeps no set of them (CR 608.2c).
+/// CR 701.9b, 608.2c: one card discarded at random that a later instruction
+/// reads is drawn into a set, and nobody is asked.
 #[test]
-fn a_random_discard_a_count_reads_is_refused() {
+fn a_random_discard_of_one_card_leaves_it_in_a_set() {
+    let b = body(vec![
+        cards(you(), Value::Fixed(1), true),
+        draw(count(ObjSet::Moved(0))),
+    ]);
+    assert_ops(
+        &b,
+        "CHOOSE_RANDOM r0, #0, ctx.controller\nSET_OP s0, s0, #0\nSET_ADD s0, r0, #0\nMOVE_SET s0, #3, #4\nCOUNT_SET r0, s0, #0\nDRAW ctx.controller, r0",
+    );
+}
+
+/// More than one is refused by name: the picks are not drawn apart.
+#[test]
+fn a_random_discard_of_two_a_count_reads_is_refused() {
     let b = body(vec![
         cards(you(), Value::Fixed(2), true),
         draw(count(ObjSet::Moved(0))),
