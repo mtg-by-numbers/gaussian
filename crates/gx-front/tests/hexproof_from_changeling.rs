@@ -103,11 +103,11 @@ fn changeling_with_another_change_refuses() {
         lower::judge(&schema, &face_rec(&other)).err(),
         Some(vec!["shape:changeling".to_owned()])
     );
-    // A subtype that is no creature type refuses by name in the census
-    // (CR 205.3i): the edit's list is of every subtype.
+    // A land type added beside it (CR 205.3i) has a lowering of its own, and
+    // refuses here as the creature type does.
     let land = other.replace(r#"["Bear"]"#, r#"["Forest"]"#);
     assert_eq!(
         lower::judge(&schema, &face_rec(&land)).err(),
-        Some(vec!["SubtypeEdit::Add[NonCreature]".to_owned()])
+        Some(vec!["shape:changeling".to_owned()])
     );
 }

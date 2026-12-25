@@ -1,0 +1,61 @@
+# Four seats. A real creature's ability switches the power and toughness of each creature until end of
+# turn (Oracle id 3aafbf63-35c0-4f62-9281-a4d460e8d6f3). Once, a 1/4 that a real Equipment gives
+# +2/+0 is 4/3, the bonus first and the switch last; a creature that enters later is not switched
+# (CR 611.2c). Twice, each is as it was, and only the latecomer, there for the second alone, is
+# switched (CR 613.4d). A creature with no power dies at the first (CR 704.5f).
+scenario a-real-switch-of-each-creature-twice-changes-nothing
+cites 613.4d
+source cr-rule 613.4d
+seats 4
+format commander
+tag layers oracle multiplayer
+def "Fever Spirit" oracle 3aafbf63-35c0-4f62-9281-a4d460e8d6f3
+def "Shell Back" oracle 7a4ae76b-6241-4fa8-b239-5ec941a0e7df
+def "Stone Face" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+def "Bone Cleaver" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+
+[setup]
+card p1 battlefield "Fever Spirit" as @spirit
+card p2 battlefield "Shell Back" as @shell
+card p2 battlefield "Bone Cleaver" as @cleaver attached @shell
+card p3 battlefield "Stone Face" as @wall
+card p4 hand "Shell Back" as @late
+mana p1 {2}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @spirit
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @shell 4
+toughness @shell 3
+zone @wall graveyard
+
+[actions]
+p4 op MOVE @late battlefield
+
+[expect]
+power @late 1
+toughness @late 4
+
+[actions]
+p1 activate @spirit
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @shell 3
+toughness @shell 4
+power @late 4
+toughness @late 1

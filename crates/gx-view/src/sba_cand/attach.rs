@@ -5,11 +5,11 @@
 //! re-tests the host's attach chain (the slot's `attach_head`, 01): the
 //! cost is the host's attachments, zero for a host with none. What kind of
 //! attachment an object is (Aura, Equipment, Fortification) comes from its
-//! face (`Face::attach`), as `chars` holds no subtypes yet.
+//! face (`Face::attach`), unless an effect took that subtype away (`lost_kind`).
 
 use super::{Facts, Field, Layout, View, obj, obj_bits, on_battlefield, put_slot, ty};
-use crate::ce::part::{Face, Program, attach};
-use crate::chars;
+use crate::ce::part::{Face, Program, attach, copy_val};
+use crate::chars::{self, ch_flag};
 use crate::derive::seat_bit;
 use gx_state::event::emit::host_seat;
 use gx_state::store::ObjRef;
@@ -101,6 +101,7 @@ pub(super) fn bits(
     }
     if (types & (ty::CREATURE | BATTLE) != 0 && !creature_aura && !battle_stays)
         || kind == attach::NONE
+        || lost_kind(prog, e, kind)
     {
         return unattach_bit(types);
     }
@@ -133,6 +134,39 @@ pub(super) fn bits(
     } else {
         illegal(kind)
     }
+}
+
+/// Whether an effect took from the attachment with `chars` entry `e`, whose face
+/// is of kind `kind`, the subtype that makes it one (CR 205.1a, 301.5c, 704.5p).
+/// An entry whose subtypes no effect changed costs one flag test.
+#[inline(always)]
+fn lost_kind(prog: &dyn Program, e: &gx_state::store::d06_layers::ChEntry, kind: u8) -> bool {
+    e.flags & ch_flag::SUBTYPES != 0 && lost_printed_kind(prog, e, kind)
+}
+
+/// [`lost_kind`] for an entry with subtypes of its own. A face that does not
+/// print the subtype (an Aura by bestow, CR 702.103b) lost none.
+#[cold]
+#[inline(never)]
+fn lost_printed_kind(
+    prog: &dyn Program,
+    e: &gx_state::store::d06_layers::ChEntry,
+    kind: u8,
+) -> bool {
+    let name = match kind {
+        attach::AURA => "Aura",
+        attach::EQUIPMENT => "Equipment",
+        attach::FORTIFICATION => "Fortification",
+        _ => return false,
+    };
+    let (card, face) = (copy_val::card(e.copy), copy_val::face(e.copy));
+    // Engine point (wrong): the printed kind keeps it attached.
+    face & copy_val::PROFILE == 0
+        && !gx_state::mutant::on("former-equipment-stays-attached")
+        && prog
+            .subtypes(card, face)
+            .iter()
+            .any(|&id| prog.subtype_name(id) == Some(name) && !chars::has_subtype(prog, e, id))
 }
 
 /// The entry choice of the host in `slot`, when its protection byte `p` says a
