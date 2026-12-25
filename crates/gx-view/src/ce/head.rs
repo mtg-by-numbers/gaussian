@@ -115,7 +115,8 @@ pub mod dyn_code {
     /// `static_cond::SOURCE_UNTAPPED`: reads slot facet `TAPPED` of its own
     /// source.
     pub const SOURCE_UNTAPPED: u16 = 1 << 0;
-    /// `static_cond::CONTROLS_AT_LEAST`: reads battlefield types and control.
+    /// `static_cond::CONTROLS_AT_LEAST` and `DEVOTION_AT_LEAST`: read the
+    /// battlefield, types or mana costs, and control.
     pub const CONTROLS_AT_LEAST: u16 = 1 << 1;
     /// `static_cond::CONTROLS_COMMANDER`: reads commander control and markers.
     pub const CONTROLS_COMMANDER: u16 = 1 << 2;
@@ -185,7 +186,7 @@ pub mod dyn_code {
     pub const fn bit(code: u8) -> u16 {
         match code {
             static_cond::SOURCE_UNTAPPED => SOURCE_UNTAPPED,
-            static_cond::CONTROLS_AT_LEAST => CONTROLS_AT_LEAST,
+            static_cond::CONTROLS_AT_LEAST | static_cond::DEVOTION_AT_LEAST => CONTROLS_AT_LEAST,
             static_cond::CONTROLS_COMMANDER => CONTROLS_COMMANDER,
             static_cond::LIFE_AT_LEAST => LIFE_AT_LEAST,
             static_cond::LIFE_OVER_START => LIFE_OVER_START,

@@ -45,6 +45,7 @@ pub mod modal;
 pub mod pay;
 pub mod play;
 pub mod players;
+pub mod put_counters;
 pub mod rule;
 pub mod scoped;
 pub mod shield;

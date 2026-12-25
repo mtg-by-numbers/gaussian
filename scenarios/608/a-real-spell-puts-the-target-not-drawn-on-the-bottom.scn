@@ -1,0 +1,45 @@
+# Four seats. A real sorcery (Oracle id 36a7d1a6-4eb8-4ddc-942c-00fd2acbf2ee) takes
+# three target creature cards in its caster's graveyard, returns two of them at random
+# to the battlefield and puts the other on the bottom of the library. The second and
+# the third are drawn, so the first is the other one (CR 608.2h).
+scenario a-real-spell-puts-the-target-not-drawn-on-the-bottom
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle random tape cast targets graveyard library multiplayer
+def "Grave Lots" oracle 36a7d1a6-4eb8-4ddc-942c-00fd2acbf2ee
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pit Walker" oracle be22faba-07e0-4036-b700-82769989250b
+def "Hill Titan" oracle 67419470-3418-466f-b3c1-4ded1d0ee34b
+
+[setup]
+card p1 hand "Grave Lots" as @t
+mana p1 {3}{B}{R}
+card p1 graveyard "Moss Bear" as @a
+card p1 graveyard "Pit Walker" as @b
+card p1 graveyard "Hill Titan" as @c
+card p1 graveyard "Moss Bear" as @d
+tape pick 3 1
+tape pick 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t target @a target @b target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tape-empty
+zone @b battlefield
+zone @c battlefield
+zone @a library
+zone @d graveyard
+count p1 library 9

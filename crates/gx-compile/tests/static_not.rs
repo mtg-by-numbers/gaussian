@@ -97,4 +97,9 @@ fn the_threshold_gates_have_their_own_codes() {
     );
     let r = compile(StaticCond::HandAtLeast(2)).expect("compiles");
     assert_eq!((r.cond, r.arg), (cond::HAND_AT_LEAST, (0, 2 | cond::NOT)));
+    let r = compile(StaticCond::DevotionAtLeast(0b1_0000, 5)).expect("compiles");
+    assert_eq!(
+        (r.cond, r.arg),
+        (cond::DEVOTION_AT_LEAST, (0b1_0000, 5 | cond::NOT))
+    );
 }

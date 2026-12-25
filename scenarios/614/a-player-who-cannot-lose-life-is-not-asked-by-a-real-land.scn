@@ -1,0 +1,28 @@
+# CR 119.8, 614.12a: a player who can't lose life can't pay any. p1 has 40
+# life and an opponent has an effect that says so: this land (Oracle id 16052b52-ade1-406f-a06b-ce7ea607fb63)
+# asks nothing and enters tapped.
+scenario a-player-who-cannot-lose-life-is-not-asked-by-a-real-land
+cites 614.12a
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay life land oracle multiplayer
+def "Red Grove" oracle 16052b52-ade1-406f-a06b-ce7ea607fb63
+
+[setup]
+card p2 battlefield "Stub Opponents Cant Lose"
+card p1 hand "Red Grove" as @one
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @one
+
+[expect]
+decision p1 priority main1
+tapped @one
+life p1 40

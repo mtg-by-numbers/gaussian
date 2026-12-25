@@ -32,6 +32,12 @@ pub fn symbols(prog: &dyn Program, f: &Facts<'_>, e: &ChEntry, si: usize, mask: 
     {
         (card, face) = (s.card, s.face);
     }
+    of_card(prog, (card, face), mask)
+}
+
+/// The mana symbols of the colours in `mask` in the mana cost of face `face` of
+/// card `card` (CR 700.5); none for a face-down permanent (CR 708.2).
+pub fn of_card(prog: &dyn Program, (card, face): (u16, u8), mask: u8) -> u32 {
     let has = |colour: u8| u32::from(mask >> colour & 1);
     let Some(spell) = prog
         .spell(card, face)

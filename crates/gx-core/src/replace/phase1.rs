@@ -423,6 +423,7 @@ where
         }
     }
     crate::act::entering::copying::settled(rows);
+    crate::act::entering::chosen::settled(rows);
     rows.result &= !(result::OWN_DEFERRED | result::OWN_APPLIED);
     Ok(None)
 }

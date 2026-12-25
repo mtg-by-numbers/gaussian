@@ -460,6 +460,7 @@ fn lane_run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refus
         .or_else(|| super::lanes::arrive_changes::run_moved(ins, i))
         .or_else(|| super::lanes::note_objects::run(ins, i))
         .or_else(|| super::players::attackers_loop(ins, i))
+        .or_else(|| super::lanes::pick_set::run(ins, i))
 }
 
 /// A `Program` of effect instructions.

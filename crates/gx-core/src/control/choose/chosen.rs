@@ -104,6 +104,7 @@ pub(super) fn any_candidate(prog: &dyn Program, link: u16) -> bool {
         || link == crate::chosen::RIOT_LINK
         || link == crate::chosen::REVEAL_LINK
         || link == crate::chosen::UNLEASH_LINK
+        || link == crate::chosen::ENTER_PRICE_LINK
     {
         return true;
     }

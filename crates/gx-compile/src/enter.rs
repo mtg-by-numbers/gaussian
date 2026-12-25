@@ -141,7 +141,7 @@ impl Rows {
             // CR 208.2b: no gx_ir entry carries a size choice yet.
             sizes: [None; 2],
             riot: self.choose == Some(Choose::Riot),
-            reveal: self.reveal.unwrap_or(Cond::NONE),
+            reveal: self.reveal.or(life(self.choose)).unwrap_or(Cond::NONE),
             unleash: self.choose == Some(Choose::Unleash),
             devour: pick_counters(self.choose).0,  // CR 702.82a
             amplify: pick_counters(self.choose).1, // CR 702.38a
@@ -162,6 +162,19 @@ impl Rows {
             },
         }
     }
+}
+
+/// The price in life of an entry choice (CR 119.4; [`gx_prog::enter::Entry::price`]).
+fn life(c: Option<Choose>) -> Option<Cond> {
+    let Some(Choose::PayLife(n)) = c else {
+        return None;
+    };
+    Some(Cond {
+        kind: cond::LIFE,
+        cmp: gx_prog::filter::cmp::GE,
+        value: i16::from(n),
+        ..Cond::NONE
+    })
 }
 
 /// The counters of an entry choice: (devour, amplify, tribute).
@@ -224,7 +237,7 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         if rest.kind != cond::NONE || k.kind != cond::COUNT {
             return Err("engine:enter reveal".into());
         }
-        if rows.reveal.is_some() {
+        if rows.reveal.is_some() || life(rows.choose).is_some() {
             return Err("engine:enter reveal twice".into());
         }
         rows.reveal = Some(k);
