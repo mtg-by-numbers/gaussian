@@ -118,7 +118,7 @@ impl Build<'_> {
 
     /// The `row` of once-each-turn entry `e` of slot `si`: how many entries of the same ability the
     /// slot has already, or [`NIL`] for the first. Two effects may each give an object one ability, and
-    /// each instance has a use of its own (CR 113.2c, 603.2h).
+    /// each instance has a use of its own (CR 113.2c).
     fn instance(&self, e: &TrigEntry, si: usize) -> u16 {
         // Engine point (CR 113.2c): the instances are one ability.
         if gx_state::mutant::on("like-instances-share-a-limit") {

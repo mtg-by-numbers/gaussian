@@ -515,7 +515,7 @@ with no trigger record pays one word test per 32 rows per move and no scan. `Tri
 
 Each use of a once-each-turn ability in a turn is a trigger record of its own. Two
 effects may each give an object the same ability, and each instance has its own use
-(CR 113.2c, 603.2h): `trig_index` numbers the instances in the entry's `row` (`0xFFFF`
+(CR 113.2c): `trig_index` numbers the instances in the entry's `row` (`0xFFFF`
 for the first, then 1, 2, ...), and instance `i`, from 0, is spent when more than `i`
 records of the ability hold this turn. The instances are alike, so the count does not
 say which effect gave the one that triggered: when that effect ends and another gives

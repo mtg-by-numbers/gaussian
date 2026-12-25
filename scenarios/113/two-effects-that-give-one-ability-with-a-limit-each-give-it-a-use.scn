@@ -1,10 +1,10 @@
-# CR 113.2c, 603.2h: Card G (Oracle id d5e5cf55-eb9e-4f01-9056-791215411b27) gives Card E (Oracle id
+# CR 113.2c: Card G (Oracle id d5e5cf55-eb9e-4f01-9056-791215411b27) gives Card E (Oracle id
 # 68954295-54e3-4303-a6bc-fc4547a4e3a3) an ability that triggers as it becomes tapped, only once
 # each turn. A token copy of Card G, made by Card H (Oracle id 83b43aba-bf9c-4da2-967d-9daa632e97d2),
 # gives it the same ability again. The creature becomes tapped: each instance triggers. It becomes
 # tapped once more in that turn: both are spent.
 scenario two-effects-that-give-one-ability-with-a-limit-each-give-it-a-use
-cites 113.2c 603.2h
+cites 113.2c
 source cr-rule 113.2c
 seats 4
 format commander

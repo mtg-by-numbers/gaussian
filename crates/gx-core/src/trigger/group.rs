@@ -65,7 +65,7 @@ pub(super) fn same_ability(o: &TrigEntry, e: &TrigEntry) -> bool {
 }
 
 /// Which of the like abilities of its source once-each-turn entry `e` is, from 0: two effects may
-/// each give an object the same ability, and each instance has a use of its own (CR 113.2c, 603.2h).
+/// each give an object the same ability, and each instance has a use of its own (CR 113.2c).
 /// The instances are alike, so instance `i` is spent when more than `i` uses are on record.
 fn instance(e: &TrigEntry) -> usize {
     if e.flags & flags::ONCE_EACH_TURN == 0 || e.flags & flags::DELAYED != 0 || e.row == NIL {
@@ -75,7 +75,7 @@ fn instance(e: &TrigEntry) -> usize {
 }
 
 /// Whether once-each-turn entry `e`, whose limit the routines `group` share, has triggered in turn
-/// `turn` (CR 603.2h): each use is a trigger record of its own.
+/// `turn` (CR 113.2c): each use is a trigger record of its own.
 pub(super) fn spent<G: EmitStore + ?Sized>(
     g: &mut G,
     e: &TrigEntry,
