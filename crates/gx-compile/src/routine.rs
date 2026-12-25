@@ -307,6 +307,9 @@ pub(crate) struct Text<'s> {
     pub(super) carry: Option<u8>,
     /// True while a `Library::Search`'s found set in `s0` is not yet consumed by a put (CR 701.23a).
     pub(super) found_live: bool,
+    /// Set by a search: the register that says whether the library was searched, `None` in it when
+    /// it always was (`Cond::LibrarySearched`, CR 701.24a).
+    pub(super) library_asked: Option<Option<u8>>,
     /// True once a library-set op (`s1`, `SEARCH`, `SCRY`, `SURVEIL`) has been
     /// emitted on the current path (`library::look::guard`); saved/restored
     /// across mutually exclusive `ChooseAmong` arms.
@@ -513,6 +516,7 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         Effect::SkipYourNextUntap(s) => untap_next::line(s, true, c, t)?,
         Effect::TurnRuleUntilYourNextTurn(r) => turn_rule::line(r, true, t)?,
         Effect::GameRule(r) => turn_rule::game_line(r, t)?,
+        Effect::NextTimeFrom(x) => shield::next_time(x, c, t)?,
         Effect::BecomeRenowned(s) => renowned::line(s, t)?,
         Effect::DelayedTrigger(_) | Effect::Attach { .. } | Effect::LookAtRandomInHand { .. } => {
             attach::later(e, c, t)?
@@ -694,6 +698,7 @@ fn new_text<'s>(
         pay_any: None,
         carry: None,
         found_live: false,
+        library_asked: None,
         look_used: false,
         chosen_pays: Vec::new(),
         made: Vec::new(),

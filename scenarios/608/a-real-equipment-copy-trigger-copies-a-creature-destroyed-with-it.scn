@@ -1,0 +1,51 @@
+# CR 608.2h: the real Equipment (83b43aba-bf9c-4da2-967d-9daa632e97d2) triggers
+# at beginning of combat to make a nonlegendary haste token copy of equipped creature.
+# When both the Equipment and its creature are destroyed simultaneously while the
+# trigger waits, the 5/5 haste token copy is created from last known information.
+scenario a-real-equipment-copy-trigger-copies-a-creature-destroyed-with-it
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger copy oracle multiplayer
+def "Stand-in Hazel" oracle 3ef03975-0f46-43aa-b461-bd3b6f5d4613
+def "Stand-in Ivy" oracle 83b43aba-bf9c-4da2-967d-9daa632e97d2
+def "Stand-in Grove" oracle 96230edf-568a-47dd-b877-9d92aa58fac8
+def "Stand-in Dune" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Hazel" as @d
+card p1 battlefield "Stand-in Ivy" as @x attached @d
+card p2 battlefield "Stand-in Grove" as @disk
+card p2 battlefield "Stand-in Dune" as @i0
+await-copy @tok @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 activate @disk pay @i0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @x graveyard
+zone @d graveyard
+count p1 stack 1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+count p1 battlefield 1
+tokens p1 1 creature
+power @tok 5
+toughness @tok 5
+has-keyword @tok haste

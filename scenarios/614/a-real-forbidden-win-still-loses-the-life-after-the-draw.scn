@@ -1,0 +1,39 @@
+# p1 controls Card A (Oracle id af66da4b-2f36-4dd2-a5c6-18e6023c5aba) and Card B (Oracle id
+# aa286dd5-aa19-446d-9003-684d81eb57ca) with one card in the library, while p2 controls Card C
+# (Oracle id b148578c-c0bf-4785-b97c-4b6f83028008) so p1 cannot win. Card D (Oracle id
+# c81ca8ff-92f3-481e-82f7-0673b6c74ea0) is p1's last card in hand: the draw becomes two draws
+# and a loss of one life. The first draw takes the last card; the second becomes a win that is
+# forbidden and dropped, and the loss of life after it still happens.
+scenario a-real-forbidden-win-still-loses-the-life-after-the-draw
+cites 614.11
+source cr-rule 614.11
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle af66da4b-2f36-4dd2-a5c6-18e6023c5aba
+def "Card B" oracle aa286dd5-aa19-446d-9003-684d81eb57ca
+def "Card C" oracle b148578c-c0bf-4785-b97c-4b6f83028008
+def "Card D" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Card A" as @zombie
+card p1 battlefield "Card B" as @mad
+card p2 battlefield "Card C" as @angel
+card p1 hand "Card D" as @one
+mana p1 {U}
+card p1 library "Filler Card" x 1
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+
+[expect]
+alive p1
+alive p2
+count p1 hand 1
+count p1 library 0
+life p1 19

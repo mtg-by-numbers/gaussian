@@ -1,0 +1,41 @@
+# Card A (Oracle id 21565b0d-f814-49ca-8613-f40040c4ba6c) covers damage to anything: Card B
+# (Oracle id c0ce54a1-14a1-45f3-91d0-c57b581afc63) of p2 would deal two damage to p1's Card C
+# (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0), and deals them to p2 instead. The damage
+# after that is dealt to the creature.
+scenario a-real-spell-turns-damage-to-a-creature-on-its-sources-controller
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 21565b0d-f814-49ca-8613-f40040c4ba6c
+def "Card B" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card C" as @own
+card p2 battlefield "Card B" as @red
+card p1 hand "Card A" as @turn
+mana p1 {3}{R}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @turn
+p1 pass
+p2 pass
+p1 choose @red
+p2 op DEAL_DAMAGE @red @own 2
+
+[expect]
+damage @own 0
+life p2 18
+
+[actions]
+p2 op DEAL_DAMAGE @red @own 1
+
+[expect]
+damage @own 1
+life p2 18

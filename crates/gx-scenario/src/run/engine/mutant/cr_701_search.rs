@@ -178,6 +178,7 @@ pub const fn compile_toggle(m: M) -> Option<&'static str> {
     match m {
         M::SearchIgnored => Some("search-ignored"),
         M::SearchFilterIgnored => Some("search-filter-ignored"),
+        M::SearchMustFind => Some("search-must-find"),
         M::SearchQuantityMayFail => Some("search-a-card-may-fail"),
         _ => None,
     }

@@ -77,20 +77,48 @@ pub const SHIELD_ONCE_SOURCE_ANY_YOU: u16 = 0x93;
 /// `SHIELD` form: single-event (`ONCE`) step-skip shield for seat `a` ending at
 /// cleanup (CR 500.11, 614.10, 514.2); `b` holds `1 + step_id` (1 untap, 2 upkeep, 3 draw).
 pub const SHIELD_SKIP_STEP_THIS_TURN: u16 = 0x94;
+/// `SHIELD` form: `SHIELD_ONCE_SOURCE` whose controller gains the life prevented (CR 615.5).
+pub const SHIELD_ONCE_SOURCE_GAIN: u16 = 0x95;
+/// `SHIELD` form: `SHIELD_ONCE_SOURCE_ANY` whose controller gains the life prevented (CR 615.5).
+pub const SHIELD_ONCE_SOURCE_ANY_GAIN: u16 = 0x96;
+/// `SHIELD` form: `SHIELD_ONCE_SOURCE` whose controller exiles as many cards from the top of their library (CR 615.5).
+pub const SHIELD_ONCE_SOURCE_EXILE: u16 = 0x97;
+/// `SHIELD` form: `SHIELD_ONCE_SOURCE_ANY` whose controller exiles as many cards from the top of their library (CR 615.5).
+pub const SHIELD_ONCE_SOURCE_ANY_EXILE: u16 = 0x98;
+/// `SHIELD` form: `SHIELD_ONCE_SOURCE` that redirects to the source's controller (CR 614.9).
+pub const SHIELD_ONCE_SOURCE_BACK: u16 = 0x99;
+/// `SHIELD` form: `SHIELD_ONCE_SOURCE_ANY` that redirects to the source's controller (CR 614.9).
+pub const SHIELD_ONCE_SOURCE_ANY_BACK: u16 = 0x9A;
+
+/// Whether `form` stages a `ONCE` shield row keyed to one source of damage.
+pub const fn once_source(form: u16) -> bool {
+    matches!(
+        form & 0xFF,
+        SHIELD_ONCE_SOURCE
+            | SHIELD_ONCE_SOURCE_ANY
+            | SHIELD_ONCE_SOURCE_YOU
+            | SHIELD_ONCE_SOURCE_ANY_YOU
+            | SHIELD_ONCE_SOURCE_GAIN..=SHIELD_ONCE_SOURCE_ANY_BACK
+    )
+}
+
+/// Whether a [`once_source`] `form` covers damage to any recipient.
+pub const fn once_source_any(form: u16) -> bool {
+    matches!(
+        form & 0xFF,
+        SHIELD_ONCE_SOURCE_ANY
+            | SHIELD_ONCE_SOURCE_ANY_YOU
+            | SHIELD_ONCE_SOURCE_ANY_GAIN
+            | SHIELD_ONCE_SOURCE_ANY_EXILE
+            | SHIELD_ONCE_SOURCE_ANY_BACK
+    )
+}
 
 /// Whether `ops` make a shield of a source of damage a player chooses (CR 609.7a).
 pub fn picks_source(ops: &[d02_ir_program_filters::Op]) -> bool {
     ops.iter().any(|op| {
         op.is(Opcode::Shield)
-            && Instr::decode(*op).is_ok_and(|i| {
-                matches!(i.args[2], Arg::Imm(k) if matches!(
-                    k & 0xFF,
-                    SHIELD_ONCE_SOURCE
-                        | SHIELD_ONCE_SOURCE_ANY
-                        | SHIELD_ONCE_SOURCE_YOU
-                        | SHIELD_ONCE_SOURCE_ANY_YOU
-                ))
-            })
+            && Instr::decode(*op).is_ok_and(|i| matches!(i.args[2], Arg::Imm(k) if once_source(k)))
     })
 }
 /// A chosen-source `SHIELD` form carries, from this bit up, the properties of

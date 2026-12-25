@@ -128,6 +128,10 @@ pub mod prop {
     /// 1 if the seat the operand names has the city's blessing, else 0 (CR
     /// 702.131c, 702.131d): any number of seats may have it.
     pub const CITYS_BLESSING: u8 = 39;
+    /// The object the operand is attached to now or, once it left, the one it
+    /// was attached to as it left, even if that host also left while the
+    /// ability waited (CR 603.10a, 608.2h).
+    pub const HOST_LKI: u8 = 40;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).

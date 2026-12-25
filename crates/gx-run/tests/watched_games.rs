@@ -23,6 +23,7 @@ use gx_prog::format::FormatId;
 use gx_run::pair::arm;
 use gx_run::pair::game::{Source, Tables};
 use gx_run::watched::{self, Finding};
+use gx_state::mutant::trial as place;
 
 const DECKS: &str = include_str!("watched_decks.tsv");
 
@@ -33,6 +34,24 @@ const TABLES: [([&str; 2], u64); 4] = [
     (["coverage", "heuristic"], 40),
     (["search-tree-8", "hbot"], 10),
 ];
+
+/// By hand, what the payment questions of the games met (`gx_state::mutant::trial`): how many, those
+/// with plain mana alone, those with a step only the rules code can make, those with too much for a table.
+static MET: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+
+/// Adds what this thread's games met.
+fn met() {
+    let seen = place::take_held();
+    let of = [place::QUESTIONS, place::PLAIN, place::OPEN, place::FULL];
+    for (all, at) in MET.iter().zip(of) {
+        all.fetch_add(seen[at], Ordering::Relaxed);
+    }
+}
+
+fn say_met() {
+    let n = MET.each_ref().map(|n| n.load(Ordering::Relaxed));
+    eprintln!("watched_games: payment questions {}, with plain mana alone {}, with an open step {}, with too much {}", n[0], n[1], n[2], n[3]);
+}
 
 /// Decisions after which a game counts as capped.
 const CAP: u64 = 6_000;
@@ -94,6 +113,7 @@ fn play_all(t: &Tables, ids: &[String], games: impl Fn(u64) -> u64) -> (Vec<(Cou
     std::thread::scope(|s| {
         for _ in 0..THREADS {
             s.spawn(|| {
+                place::counting(Some(std::env::var_os("GX_WATCH_GAMES").is_some()));
                 while let Some(&(at, n)) = list.get(next.fetch_add(1, Ordering::Relaxed) as usize) {
                     let r = game(t, ids, at, n);
                     let mut o = out.lock().expect("no game panicked");
@@ -101,6 +121,7 @@ fn play_all(t: &Tables, ids: &[String], games: impl Fn(u64) -> u64) -> (Vec<(Cou
                     o.0[at].1 += r.decisions;
                     o.1.extend(r.found);
                 }
+                met();
             });
         }
     });
@@ -136,6 +157,7 @@ fn no_action_is_taken_back_or_repeated_without_progress() {
         }
     }
     if by_hand.is_some() {
+        say_met();
         return eprintln!("{bad}");
     }
     for k in KNOWN {
@@ -145,4 +167,48 @@ fn no_action_is_taken_back_or_repeated_without_progress() {
         }
     }
     assert!(bad.is_empty(), "\n{bad}");
+}
+
+/// By hand, `GX_STEP_DECKS=DIR` with a folder of `.ids.tsv` commander decks: 80 four-seat games, half
+/// of them of the heuristic bot, and what their payment questions met.
+#[test]
+fn payment_questions_of_real_decks() {
+    use gx_run::pair::pool::{DeckPool, DeckSchedule, DeckSplit, PoolConfig};
+    let Some(dir) = std::env::var_os("GX_STEP_DECKS") else { return };
+    let pool = DeckPool::load(PoolConfig {
+        dir: dir.into(),
+        standins: true,
+        schedule: DeckSchedule::RoundRobin,
+        split: DeckSplit::All,
+        holdout: 0.15,
+        base_seed: 1,
+        seeds_per_pod: 1,
+        turns: None,
+        count_allocs: false,
+        seats: 4,
+        format: FormatId::Commander,
+    })
+    .expect("the decks load");
+    eprintln!("watched_games: {} decks, {} left out", pool.len(), pool.skipped());
+    let next = AtomicU64::new(1);
+    std::thread::scope(|s| {
+        for _ in 0..2 * THREADS {
+            s.spawn(|| {
+                place::counting(Some(true));
+                loop {
+                    let seed = next.fetch_add(1, Ordering::Relaxed);
+                    if seed > 80 {
+                        break;
+                    }
+                    let t = pool.for_seed(seed).expect("a pod");
+                    let names = [if seed.is_multiple_of(2) { "hbot" } else { "random" }; 4];
+                    let mut arms = arm::seated_for(&Policies::builtin(), &names, &t.book, &t.facts).expect("arms");
+                    let r = gx_run::pair::game::play(&t, seed, &mut arms, CAP);
+                    eprintln!("watched_games: game {seed}: {:?}", r.map(|p| p.decisions));
+                }
+                met();
+            });
+        }
+    });
+    say_met();
 }

@@ -616,3 +616,36 @@ fn colour_created_shields_compile_all_five_arms() {
         assert_eq!(def.source, filter::COLOUR_W + i as u16);
     }
 }
+
+/// CR 614.9, 615.5, 615.8: `Effect::NextTimeFrom` stages one `ONCE` row of the form of
+/// what follows, over a target or a chosen source.
+#[test]
+fn the_next_damage_of_one_source_compiles_to_the_form_of_what_follows() {
+    use gx_ir::shield::{NextSource, NextThen, NextTime};
+    use gx_prog::op;
+    let text = |from, to, then| {
+        let card = spell(vec![Effect::NextTimeFrom(Box::new(NextTime { from, to, then }))]);
+        layout::compile(&card, &Subtypes::default()).map(|row| {
+            let mut s = String::new();
+            disassemble(&row.ops, &mut s).unwrap();
+            s
+        })
+    };
+    let you = || Some(Recipient::Players(PlayerSet::One(PlayerRef::You)));
+    for (then, fixed, any) in [
+        (NextThen::Prevented, op::SHIELD_ONCE_SOURCE, op::SHIELD_ONCE_SOURCE_ANY),
+        (NextThen::GainLife, op::SHIELD_ONCE_SOURCE_GAIN, op::SHIELD_ONCE_SOURCE_ANY_GAIN),
+        (NextThen::ExileTop, op::SHIELD_ONCE_SOURCE_EXILE, op::SHIELD_ONCE_SOURCE_ANY_EXILE),
+        (NextThen::ToItsController, op::SHIELD_ONCE_SOURCE_BACK, op::SHIELD_ONCE_SOURCE_ANY_BACK),
+    ] {
+        for (to, form) in [(you(), fixed), (None, any)] {
+            assert!(op::once_source(form) && op::once_source_any(form) == to.is_none());
+            let chosen = text(NextSource::Chosen(Filter::Any), to.clone(), then).expect("chosen");
+            assert!(chosen.contains("CHOOSE_OBJS") && chosen.contains(&format!("#{form}")));
+            let this = text(NextSource::Object(ObjRef::Source), to, then).expect("this");
+            assert!(!this.contains("CHOOSE_OBJS") && this.contains(&format!("#{form}")), "{this}");
+        }
+    }
+    let host = NextSource::Object(ObjRef::AttachedToSource);
+    assert!(text(host, None, NextThen::Prevented).is_err());
+}

@@ -308,22 +308,18 @@ fn parts(
                     })?,
                     false,
                 ),
-                // A flash grant's subject is a seat: an effect's recipient is
-                // an object, so the change has no home (CR 601.3e). A player
-                // prohibition of the game's end is a seat's rule too
-                // (`crate::replace::game_end` serves a static's; CR 101.2,
-                // 104.3a, 104.2b).
-                Change::FlashFor(_) | Change::ProhibitGameEnd { .. } => {
+                // A seat's rules (CR 601.3e, 101.2, 104.2b, 104.3a, 121.3): an effect's
+                // recipient is an object, so they have no home here.
+                Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::NoDraws => {
                     return Err("engine:player rule effect".to_owned());
                 }
-                // A check of a face's statics too: an effect that made one has
-                // no home either (a layer part is per object, CR 509.1b).
-                // "Can't be blocked by" from an effect: `block::part`; the other
-                // direction has no record that names its attacker.
-                Change::BlockedBy(by) => block::part(x, &by, st)?,
-                Change::CantBlock(_) => return Err("engine:cant block by effect".to_owned()),
-                Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
-                Change::MinBlockers(_) => return Err("engine:min blockers not built".to_owned()),
+                // A combat check of the object the effect names (CR 509.1a, 509.1b).
+                ref b @ (Change::BlockedBy(_)
+                | Change::CantBlock(_)
+                | Change::MaxBlockers(_)
+                | Change::MinBlockers(_)
+                | Change::BlockExtra(_)
+                | Change::NoCombatDamage) => block::part(x, b, st)?,
                 // A granted ability (CR 113.10, 611.2a): see `grant_part`.
                 Change::GrantAbility(a) => grant_part(&a, st, granted, &mut more)?,
                 // Layers 4 and 7b from a linked card (seam M1Z-3): built by M1Z-5.

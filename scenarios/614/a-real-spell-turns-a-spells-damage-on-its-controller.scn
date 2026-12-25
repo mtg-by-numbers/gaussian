@@ -1,0 +1,35 @@
+# p2 casts Card B (Oracle id f637d525-2f29-488a-9269-8e5aa377fbb7) at p1. p1 answers with Card
+# A (Oracle id 21565b0d-f814-49ca-8613-f40040c4ba6c) and chooses that spell: its two damage are
+# dealt to p2, its controller, instead.
+scenario a-real-spell-turns-a-spells-damage-on-its-controller
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replacement oracle
+def "Card A" oracle 21565b0d-f814-49ca-8613-f40040c4ba6c
+def "Card B" oracle f637d525-2f29-488a-9269-8e5aa377fbb7
+
+[setup]
+card p1 hand "Card A" as @turn
+card p2 hand "Card B" as @sting
+mana p1 {3}{R}{W}
+mana p2 {3}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @sting target p1
+p2 pass
+p1 cast @turn
+p1 pass
+p2 pass
+p1 choose @sting
+p2 pass
+p1 pass
+
+[expect]
+life p1 20
+life p2 18

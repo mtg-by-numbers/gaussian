@@ -28,6 +28,26 @@ fn classify_player_set(p: &PlayerSet, multi: &mut usize, player_arms: &mut usize
     }
 }
 
+/// Counts the arm of a union batch whose recipient is `to`.
+fn classify_recipient(
+    to: Option<&Recipient>,
+    targets: &[Target],
+    multi: &mut usize,
+    player_arms: &mut usize,
+) {
+    match to {
+        Some(Recipient::Target(i)) if names_player(*i, targets) => *player_arms += 1,
+        Some(Recipient::Players(p)) => classify_player_set(p, multi, player_arms),
+        Some(
+            Recipient::Target(_)
+            | Recipient::Objects(_)
+            | Recipient::Live(_)
+            | Recipient::AttackedBy(_),
+        )
+        | None => {}
+    }
+}
+
 /// Recursively counts multi-seat and player-affecting arms in a union batch,
 /// descending through nested union-batch sentinels (CR 608.2f).
 fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arms: &mut usize) {
@@ -43,17 +63,15 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             Effect::RedirectNext { shield, .. } => {
                 scan_union(std::slice::from_ref(&**shield), targets, multi, player_arms);
             }
+            Effect::NextTimeFrom(x) => {
+                classify_recipient(x.to.as_ref(), targets, multi, player_arms);
+            }
             Effect::Damage { to, .. }
             | Effect::DamageFrom { to, .. }
             | Effect::PreventNext { to, .. }
-            | Effect::PreventNextFromChosenSource { to: Some(to), .. } => match to {
-                Recipient::Target(i) if names_player(*i, targets) => *player_arms += 1,
-                Recipient::Players(p) => classify_player_set(p, multi, player_arms),
-                Recipient::Target(_)
-                | Recipient::Objects(_)
-                | Recipient::Live(_)
-                | Recipient::AttackedBy(_) => {}
-            },
+            | Effect::PreventNextFromChosenSource { to: Some(to), .. } => {
+                classify_recipient(Some(to), targets, multi, player_arms);
+            }
             Effect::GainLife(p, _)
             | Effect::LoseLife(p, _)
             | Effect::Draw(p, _)

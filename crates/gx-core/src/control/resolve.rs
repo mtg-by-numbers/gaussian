@@ -182,7 +182,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     env.stalls = env.stalls.saturating_add(ex.unlinked);
     match r {
         Ok(_) => {
-            if super::turn_end::ending(cx) {
+            if cx.game_over() || super::turn_end::ending(cx) {
                 return done(cx);
             }
             if let Some(card) = fused.filter(|_| fl & flag::RIGHT_HALF == 0) {

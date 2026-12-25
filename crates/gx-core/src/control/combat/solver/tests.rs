@@ -358,3 +358,29 @@ fn exhaustive_dfs_equivalence_with_skip_mask_and_caps() {
         }
     }
 }
+
+#[test]
+fn extra_block_capacity_obeys_two_requirements() {
+    let (mut n, mut a) = ([FlowNode::ZERO; 128], [FlowArc::ZERO; 1024]);
+    let mut p = BlockProblem::empty();
+    p.nb = 1;
+    p.na = 2;
+    p.att_rew[0] = 1;
+    p.att_rew[1] = 1;
+    p.blk_req[0] = 1;
+    p.set_blocker_cap(0, 2, false);
+    p.set_edge(0, 0, true, 0);
+    p.set_edge(0, 1, true, 0);
+    // Blocking both obeys blk_req once (1) + both attackers (2) = 3.
+    assert_eq!(p.max_reward(&mut n, &mut a, 0, None), Some(3));
+    assert!(p.extendable(&mut n, &mut a, 3, 0, 0));
+    assert!(p.extendable(&mut n, &mut a, 3, 0, 1));
+    // After blocking attacker 0, blocker still has capacity 1 (blk_req already met).
+    p.att_rew[0] = 0;
+    p.set_blocker_cap(0, 1, true);
+    p.legal[0] = 1 << 1;
+    p.free[0] = 1 << 1;
+    assert_eq!(p.max_reward(&mut n, &mut a, 0, None), Some(1));
+    assert!(p.extendable(&mut n, &mut a, 1, 0, 1));
+    assert!(!p.can_skip_blocker(&mut n, &mut a, 1, 0, 0));
+}

@@ -1,0 +1,71 @@
+# CR 113.2c: p1 controls Card W (Oracle id fd077d1a-f395-41c2-b1df-dd5e2f723abf)
+# and Card E (Oracle id 68954295-54e3-4303-a6bc-fc4547a4e3a3). After Card P
+# (Oracle id 650bf82e-7f83-470c-bf4a-34281bfe9341) triggers the granted ability,
+# p2 gains control of both the same giver and Card E using Card S (Oracle id
+# 634d6357-af76-4e25-8c63-81522bc726f5). Putting another counter on Card E the
+# same turn does not trigger the same giver's spent ability again.
+scenario a-stolen-holder-and-same-giver-stay-spent-that-turn
+cites 113.2c
+source cr-rule 113.2c
+seats 4
+format commander
+def "Card W" oracle fd077d1a-f395-41c2-b1df-dd5e2f723abf
+def "Card E" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card P" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Card S" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+
+[setup]
+card p1 battlefield "Card W" as @g1
+card p1 battlefield "Card E" as @e
+card p1 hand "Card P" as @p1
+card p2 hand "Card S" as @s1
+card p2 hand "Card S" as @s2
+card p2 hand "Card P" as @p2
+mana p1 {G}
+mana p2 {8}{R}{R}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @p1 target @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+counter @e +1/+1 2
+
+# p2 takes both the same giver and the holder in the same turn.
+[actions]
+p1 pass
+p2 cast @s1 target @g1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 cast @s2 target @e
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 cast @p2 target @e
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+events TriggerPend 1
+counter @e +1/+1 3

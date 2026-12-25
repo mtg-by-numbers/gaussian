@@ -198,7 +198,10 @@ is 3, one entry for each run of up to six of one kind, in walk order); a static
 grant whose quality reads its granter's entry choice (CR 607.2d) either resolves
 "from the chosen colour" inline to a WUBRG bit in layer 6 (`PROTECTION_CHOSEN`
 without `PROTECTION_FILTERED`) or records `(id, marks)` pairs under
-`chars_spill_kind::GRANTED_PROTECTION_CHOSEN` (kind 8). A `RemoveKeywords` part
+`chars_spill_kind::GRANTED_PROTECTION_CHOSEN` (kind 8). A granted once-each-turn
+triggered ability records `(routine, ts13)` pairs under
+`chars_spill_kind::GRANTED_ONCE_TRIGGER` (kind 9), so `trig_index` keys each
+granted instance by its granting effect's timestamp (CR 113.2c, 602.5c, 613.7). A `RemoveKeywords` part
 naming protection drops the ids recorded so far, and a `RemoveAll` part drops
 every grant. `chars::protected_from` reads the chain only behind the
 `PROTECTION_FILTERED` bit, on its cold path.

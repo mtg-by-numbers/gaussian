@@ -13,7 +13,8 @@
 //! [`game_end`] compiles the two player prohibitions of CR 101.2, 104.3a and
 //! 104.2b: a static whose only change is `Change::ProhibitGameEnd` is one
 //! `SeatLeaves` (loss) or `GameOver` (win) row of the can't class, affected
-//! its controller or their opponents (see [`game_end`]).
+//! its controller or their opponents (see [`game_end`]). [`cant::seat_event`] compiles "can't gain
+//! life" and "can't draw cards" the same way (CR 119.7, 121.3).
 
 use crate::filter::{Refusal, Subtypes};
 use gx_ir::ability::{CounterRider, DamageClass, DamageThen, RedirectTo, Repl};
@@ -22,9 +23,11 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Rela
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
-mod cant;
+pub(crate) mod cant;
 mod dies_rider;
+pub mod drawn;
 mod from;
+pub mod less;
 pub mod put_counters;
 mod token_rows;
 pub mod turn;
@@ -237,6 +240,9 @@ pub mod routine {
     /// Instead, `arg` copies of the event: a creation row becomes `arg`
     /// tokens (CR 614.1a, 111.1).
     pub const REPEAT: u8 = 6;
+    /// The event becomes another one; with `less::LOSE_THAT_MUCH`, a gain of life
+    /// becomes a loss of as much.
+    pub const GAIN_INSTEAD: u8 = 7;
     /// [`REPEAT`] argument bits that make a creation row take a rider token
     /// (`gx_view::repl_index::routine::TOKEN_PLUS`, `TOKEN_SWAP`).
     pub const TOKEN_PLUS: u16 = 0x800;
@@ -738,6 +744,8 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         }
         Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) | Repl::GetEnergyTimes(_) => amount_def(r),
         Repl::PutCounters(p) => put_counters::def(p, pf)?,
+        Repl::GainLifeInstead { players, lose } => less::gain_def(players, *lose)?,
+        Repl::DrawInstead { players, instead } => drawn::def(players, *instead)?,
         // CR 614.1a, 111.1: each creation row under your control is repeated.
         Repl::TokensTimes(n) => ReplDef {
             kind: kind::ZONE_MOVE,

@@ -18,7 +18,7 @@
 use gx_state::store::d10_combat::{FlowArc, FlowNode};
 
 use super::Unit;
-use super::checks::{self, Active};
+use super::checks::Active;
 
 /// Most blockers or attackers modeled in one seat's block flow.
 pub(super) const MAX_SIDE: usize = 48;
@@ -58,6 +58,7 @@ pub(super) struct BlockProblem {
     na: usize,
     b_slot: [u16; MAX_SIDE],
     blk_req: [u16; MAX_SIDE],
+    b_cap: [u16; MAX_SIDE],
     a_row: [u16; MAX_SIDE],
     att_rew: [u16; MAX_SIDE],
     /// Lure requirement weight for legal pair `(b_idx, a_idx)` (CR 509.1c),
@@ -81,6 +82,7 @@ impl BlockProblem {
             na: 0,
             b_slot: [0; MAX_SIDE],
             blk_req: [0; MAX_SIDE],
+            b_cap: [1; MAX_SIDE],
             a_row: [0; MAX_SIDE],
             att_rew: [0; MAX_SIDE],
             pair_lure: [[0; MAX_SIDE]; MAX_SIDE],
@@ -104,8 +106,28 @@ impl BlockProblem {
         if let Some(r) = self.blk_req.get_mut(i) {
             *r = active.block_req(u).min(MAX_WEIGHT);
         }
+        if let Some(c) = self.b_cap.get_mut(i) {
+            *c = 1;
+        }
         self.nb += 1;
         Some(i)
+    }
+
+    /// Sets remaining block capacity for blocker `b_idx` (`already`: clear its own block req).
+    pub(super) fn set_blocker_cap(&mut self, b_idx: usize, cap: u16, already: bool) {
+        if let Some(c) = self.b_cap.get_mut(b_idx) {
+            *c = cap;
+        }
+        if already && let Some(r) = self.blk_req.get_mut(b_idx) {
+            *r = 0;
+        }
+    }
+
+    /// Combatant row of attacker `a_idx`.
+    pub(super) fn attacker_row(&self, a_idx: usize) -> Option<usize> {
+        (a_idx < self.na)
+            .then(|| self.a_row.get(a_idx).copied().map(usize::from))
+            .flatten()
     }
 
     /// Adds a live attacker at combatant row `row` with `(total, declared)`
@@ -225,6 +247,17 @@ impl BlockProblem {
         skip_mask: u64,
         extra_a: Option<usize>,
     ) -> Option<i32> {
+        self.max_reward_with(nodes, arcs, skip_mask, None, extra_a)
+    }
+
+    fn max_reward_with(
+        &self,
+        nodes: &mut [FlowNode],
+        arcs: &mut [FlowArc],
+        skip_mask: u64,
+        extra_b: Option<usize>,
+        extra_a: Option<usize>,
+    ) -> Option<i32> {
         let (branch, n_branch) = self.menace_branches(skip_mask, extra_a);
         let cases = 1u32 << n_branch;
         let mut best: Option<i32> = None;
@@ -235,7 +268,8 @@ impl BlockProblem {
                     active_menace |= 1u64 << j;
                 }
             }
-            if let Some(v) = solve_branch(self, nodes, arcs, skip_mask, extra_a, active_menace) {
+            let fixed = (extra_b, extra_a);
+            if let Some(v) = solve_branch(self, nodes, arcs, skip_mask, fixed, active_menace) {
                 best = Some(best.map_or(v, |b| b.max(v)));
             }
         }
@@ -265,10 +299,16 @@ impl BlockProblem {
         b_idx: usize,
         a_idx: usize,
     ) -> bool {
-        b_idx < MAX_SIDE
-            && self
-                .max_reward(nodes, arcs, skip_mask | (1u64 << b_idx), Some(a_idx))
-                .is_some_and(|rem| self.gain(b_idx, a_idx) + rem >= base_m)
+        if b_idx >= MAX_SIDE {
+            return false;
+        }
+        let (mask, extra_b) = if self.b_cap.get(b_idx).copied().unwrap_or(1) > 1 {
+            (skip_mask, Some(b_idx))
+        } else {
+            (skip_mask | (1u64 << b_idx), None)
+        };
+        self.max_reward_with(nodes, arcs, mask, extra_b, Some(a_idx))
+            .is_some_and(|rem| self.gain(b_idx, a_idx) + rem >= base_m)
     }
 
     /// Whether excluding `b_idx` on top of `skip_mask` still obeys `>= base_m`.
@@ -544,7 +584,7 @@ fn solve_branch(
     nodes: &mut [FlowNode],
     arcs: &mut [FlowArc],
     skip_mask: u64,
-    extra_a: Option<usize>,
+    (extra_b, extra_a): (Option<usize>, Option<usize>),
     active_menace: u64,
 ) -> Option<i32> {
     let n_nodes = 2 + prob.nb + prob.na;
@@ -553,7 +593,20 @@ fn solve_branch(
     let cap_max = u16::try_from(prob.nb).unwrap_or(u16::MAX);
 
     for i in 0..prob.nb {
-        if skip_mask & (1u64 << i) == 0 && !g.add_edge(SRC, (2 + i) as u16, 1, 0) {
+        if skip_mask & (1u64 << i) != 0 {
+            continue;
+        }
+        let raw_cap = prob.b_cap.get(i).copied().unwrap_or(1);
+        let (cap, br) = if extra_b == Some(i) {
+            (raw_cap.saturating_sub(1), 0i16)
+        } else {
+            (raw_cap, prob.blk_req.get(i).copied().unwrap_or(0) as i16)
+        };
+        let b_node = (2 + i) as u16;
+        if cap >= 1 && !g.add_edge(SRC, b_node, 1, -br) {
+            return None;
+        }
+        if cap > 1 && !g.add_edge(SRC, b_node, cap - 1, 0) {
             return None;
         }
     }
@@ -571,7 +624,7 @@ fn solve_branch(
         }
         let a_node = (2 + prob.nb + j) as u16;
         if !add_sink_arcs(&mut g, a_node, lb, att_rew, sink_cap)
-            || !add_pair_arcs(&mut g, prob, j, a_node, skip_mask)
+            || !add_pair_arcs(&mut g, prob, j, a_node, skip_mask, (extra_b, extra_a))
         {
             return None;
         }
@@ -628,28 +681,23 @@ fn add_pair_arcs(
     j: usize,
     a_node: u16,
     skip_mask: u64,
+    (extra_b, extra_a): (Option<usize>, Option<usize>),
 ) -> bool {
     let bit = 1u64 << j;
     for i in 0..prob.nb {
-        if skip_mask & (1u64 << i) != 0 {
+        if skip_mask & (1u64 << i) != 0 || (extra_b == Some(i) && extra_a == Some(j)) {
             continue;
         }
         if prob.free.get(i).copied().unwrap_or(0) & bit != 0 {
             let b_node = (2 + i) as u16;
-            // Fits: `blk_req` and `pair_lure` are capped at MAX_WEIGHT (16).
-            let br = prob.blk_req.get(i).copied().unwrap_or(0) as i16;
+            // Fits: `pair_lure` is capped at MAX_WEIGHT (16); `blk_req` sits on SRC->b_node.
             let lr = i16::from(prob.pair_lure(i, j));
-            if !g.add_edge(b_node, a_node, 1, -(br + lr)) {
+            if !g.add_edge(b_node, a_node, 1, -lr) {
                 return false;
             }
         }
     }
     true
-}
-
-/// Whether blocker `u` and attacker `a` have zero block cost under `active`.
-pub(super) fn pair_is_free(active: &Active, u: &Unit, a: &Unit) -> bool {
-    checks::is_zero(&active.block_cost(u, a, checks::Blocking::NOTHING))
 }
 
 #[cfg(test)]
