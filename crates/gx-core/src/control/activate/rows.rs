@@ -516,9 +516,14 @@ impl Built {
     }
 }
 
+/// Whether a table for each of `seats` fits in `free` bytes.
+const fn room(seats: usize, free: usize) -> bool {
+    size_of::<Seat>() * seats <= free
+}
+
 const _: () = {
     assert!(PICKS <= u16::BITS as usize && WAYS <= ROWS);
     assert!(OBJS == Set::BITS as usize && YIELDS < 255 && FEES < 255 && CELLS < 255);
     // The rows have room behind the cached supply of every seat, in both layouts (doc 01's ledger).
-    assert!(824 * 4 <= 4_296 && 824 * 8 <= 6_680);
+    assert!(room(4, 4_296) && room(8, 6_680));
 };

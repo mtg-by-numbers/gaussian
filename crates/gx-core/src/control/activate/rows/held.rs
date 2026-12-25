@@ -68,9 +68,8 @@ enum Came {
     Same([u32; unit::CELLS]),
     /// It was not made.
     Not,
-    /// It asks, for a pick of its cost or for something else, and these are the first entries of the
-    /// list.
-    Asks(bool, [u32; LIST], usize),
+    /// It asks, for a pick of its cost or for something else, with a list of so many entries.
+    Asks(bool, usize),
     /// The board is another.
     Other(&'static str, u32, u32),
 }
@@ -146,7 +145,9 @@ fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for n in 0..=ASKS {
         made.n = n;
         let open = b.t.open(r, picks);
-        let came = trying(cx, seat, (b, s), r, (before, &made, picks), can && !open)?;
+        let mut buf = [0u32; LIST];
+        let out = (can && !open, &mut buf);
+        let came = trying(cx, seat, (b, s), r, (before, &made, picks), out)?;
         let apart = |what, a, b| {
             switch::apart(Apart {
                 what,
@@ -193,8 +194,8 @@ fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 apart("not made, though a row allows it", 0, 0);
                 return Ok(None);
             }
-            Came::Asks(cost, list, len) => {
-                let list = list.get(..len.min(LIST)).unwrap_or(&[]);
+            Came::Asks(cost, len) => {
+                let list = buf.get(..len.min(LIST)).unwrap_or(&[]);
                 let picking = cost && r.pick != 0;
                 if picking && can && !open {
                     let left = b.t.can_pick(r, s) & !picks;
@@ -241,14 +242,14 @@ fn objects(t: &Seat, list: &[u32]) -> Option<Set> {
 }
 
 /// One trial of the step `made`, after `before`; with `holds` the board then is held against the
-/// records.
+/// records. The first entries of the list where it asks go to `buf`.
 fn trying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (b, s): (&Built, &State),
     r: &Row,
     (before, made, picks): (Option<&Made>, &Made, Set),
-    holds: bool,
+    (holds, buf): (bool, &mut [u32; LIST]),
 ) -> Result<Came, StepError> {
     let lead = before.unwrap_or(made);
     let path = [lead, made].map(|m| Step {
@@ -265,8 +266,7 @@ fn trying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         Went::Done => Ok(Came::Same([0; unit::CELLS])),
         Went::Asks(ask) => {
-            let mut buf = [0u32; LIST];
-            let mut sink = Sink::head(&mut buf);
+            let mut sink = Sink::head(buf);
             let top = cx.top().ok_or(StepError::NoGame)?;
             // Several objects of one part are asked for by a frame of their own.
             let of = (top.kind == FrameKind::Choose).then(|| cx.frame(top.below));
@@ -276,7 +276,7 @@ fn trying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             });
             legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
             let n = sink.count() as usize;
-            Ok(Came::Asks(cost, buf, n))
+            Ok(Came::Asks(cost, n))
         }
         _ => Ok(Came::Not),
     })?

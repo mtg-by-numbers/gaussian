@@ -201,7 +201,7 @@ fn payment_questions_of_real_decks() {
                         break;
                     }
                     let t = pool.for_seed(seed).expect("a pod");
-                    let names = [if seed % 2 == 0 { "hbot" } else { "random" }; 4];
+                    let names = [if seed.is_multiple_of(2) { "hbot" } else { "random" }; 4];
                     let mut arms = arm::seated_for(&Policies::builtin(), &names, &t.book, &t.facts).expect("arms");
                     let r = gx_run::pair::game::play(&t, seed, &mut arms, CAP);
                     eprintln!("watched_games: game {seed}: {:?}", r.map(|p| p.decisions));
