@@ -209,6 +209,13 @@ pub mod static_cond {
     /// decided by `chars::Walk::cond_holds` over the graveyard segment. Shares
     /// the `dyn_code` bit of [`YARD_AT_LEAST`]: it reads the same things.
     pub const YARD_SUBTYPE_AT_LEAST: u8 = 24;
+    /// Applies only while the source's controller's devotion to the colours of a
+    /// mask is at least `n` (`Program::static_cond_arg` `(mask, n)`, CR 611.3a,
+    /// 700.5): kept with `FULL_WALK` and decided by `chars::Walk::cond_holds`
+    /// from the mana costs of the permanents as the copy and control layers left
+    /// them (CR 700.5a). Shares the `dyn_code` bit of [`CONTROLS_AT_LEAST`]: it
+    /// reads the same things.
+    pub const DEVOTION_AT_LEAST: u8 = 25;
     /// The flag of a negated gate: the top bit of the count byte of
     /// `Program::static_cond_arg` (CR 611.3a, 508.1c, 509.1b). The gate keeps
     /// its code, its reader and its `dyn_code` bit; its answer is turned
@@ -240,6 +247,7 @@ pub mod static_cond {
             | HOST_CONTROLLER_MONARCH
             | HOST_CONTROLLER_NOT_MONARCH
             | CONTROLS_AT_LEAST
+            | DEVOTION_AT_LEAST
             | CONTROLS_COMMANDER
             | LIFE_AT_LEAST
             | LIFE_OVER_START

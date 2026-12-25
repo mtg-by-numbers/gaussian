@@ -496,6 +496,13 @@ fn cond_arg(
         Some(&StaticCond::YardTypesAtLeast(n)) => (cond::YARD_TYPES_AT_LEAST, (0, n)),
         // CR 611.3a, 402.1: the controller's hand is counted in the walk.
         Some(&StaticCond::HandAtLeast(n)) => (cond::HAND_AT_LEAST, (0, n)),
+        // CR 611.3a, 700.5: the symbols are counted in the walk.
+        Some(&StaticCond::DevotionAtLeast(mask, n)) => {
+            // Wrong compile (CR 700.5): a symbol of any colour counts.
+            let any = crate::toggle::on("devotion-gate-any-colour");
+            let mask = if any { 0b1_1111 } else { mask };
+            (cond::DEVOTION_AT_LEAST, (u16::from(mask), n))
+        }
         // CR 611.3a, 500.4: the controller's tally id rides in the mask.
         Some(&StaticCond::TurnHistory(h, n)) => {
             let own = PlayerSet::One(PlayerRef::You);

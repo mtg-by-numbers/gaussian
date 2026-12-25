@@ -110,6 +110,7 @@ pub(super) fn walks_full(code: u8, kept: bool) -> bool {
         && matches!(
             code,
             static_cond::CONTROLS_AT_LEAST
+                | static_cond::DEVOTION_AT_LEAST
                 | static_cond::CONTROLS_COMMANDER
                 | static_cond::LIFE_AT_LEAST
                 | static_cond::LIFE_OVER_START
@@ -143,6 +144,7 @@ pub(crate) fn walk_reserve(code: u8, idx: u8) -> u16 {
         | static_cond::HOST_CONTROLLER_NOT_MONARCH
         | static_cond::MAX_SPEED => u16::from(code),
         static_cond::CONTROLS_AT_LEAST
+        | static_cond::DEVOTION_AT_LEAST
         | static_cond::LIFE_AT_LEAST
         | static_cond::LIFE_OVER_START
         | static_cond::DURING_YOUR_TURN
@@ -190,6 +192,7 @@ pub(crate) fn dynamic_holds(
         // CR 506.4, 508.1k: attacking once its attack is paid for, until it leaves combat.
         static_cond::SOURCE_ATTACKING => f.status(slot) & status::ATTACKING != 0,
         static_cond::CONTROLS_AT_LEAST
+        | static_cond::DEVOTION_AT_LEAST
         | static_cond::CONTROLS_COMMANDER
         | static_cond::LIFE_AT_LEAST
         | static_cond::LIFE_OVER_START

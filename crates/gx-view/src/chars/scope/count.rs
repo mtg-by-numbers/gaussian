@@ -299,6 +299,47 @@ impl Walk<'_, '_> {
         have >= i32::from(n)
     }
 
+    /// Whether the `DEVOTION_AT_LEAST` condition of entry `e` holds for its
+    /// controller `ctl`: the mana symbols of the colours of the condition's mask
+    /// among the mana costs of the permanents `ctl` controls, phased in, are at
+    /// least `n` (CR 611.3a, 700.5). The copy and control layers have been
+    /// applied, and no later layer moves a mana cost (CR 700.5a, 707.2). A source
+    /// slot that is gone holds nothing.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn devotion_holds(&self, e: &CeEntry, ctl: u8) -> bool {
+        let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
+            return false;
+        };
+        let (mask, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
+        // Engine point: the source's own mana cost does not count.
+        let but_own = gx_state::mutant::on("static-devotion-skips-its-source");
+        let mut have = 0u32;
+        for &si in zone::segment(
+            self.f.order,
+            self.f.zones,
+            self.f.index,
+            zone::battlefield(self.f.n),
+        ) {
+            let si = usize::from(si);
+            if self
+                .f
+                .slots
+                .get(si)
+                .is_none_or(|s| s.status & status::PHASED_OUT != 0)
+                || but_own && si == e.src as u16 as usize
+            {
+                continue;
+            }
+            if let Some(w) = self.entry(si)
+                && w.controller() == ctl
+            {
+                have += crate::chars::devotion::symbols(self.prog, self.f, &w, si, mask as u8);
+            }
+        }
+        have >= u32::from(n)
+    }
+
     /// [`Self::count_yards`] with `pass` deciding each typed candidate.
     fn count_yards_if(
         &self,
